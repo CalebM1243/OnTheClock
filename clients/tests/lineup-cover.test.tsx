@@ -202,22 +202,56 @@ describe("a spot nobody on the bench can fill names the pickup the Waivers tab l
     expect(screen.getByRole("button", { name: "See the pickup on Waivers" })).toBeTruthy();
   });
 
-  it("shows today's sentence and the button while it loads and when it fails", async () => {
+  it("says it is looking while it loads, then names the pickup", async () => {
     let release: () => void = () => {};
     const slow = new Promise<ReturnType<typeof answer>>((resolve) => {
       release = () => resolve(answer(200, advice(move(WARD))));
     });
     show(lineup("QB"), () => slow);
-    await waitFor(() => screen.getByText(/No one on your bench to start there/));
-    expect(said()).toBe("No one on your bench to start there.");
+    await waitFor(() => expect(said()).toContain("Looking for a free player…"));
     expect(screen.getByRole("button", { name: "See the pickup on Waivers" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
     release();
     await waitFor(() => expect(said()).toContain("Free now"));
-    cleanup();
+    expect(said()).not.toContain("Looking for");
+  });
+
+  it("says the check failed, not that nobody is free, and a second try finds him", async () => {
+    let tries = 0;
+    const run = show(lineup("QB"), () => {
+      tries += 1;
+      return tries === 1
+        ? Promise.reject(new Error("offline"))
+        : Promise.resolve(answer(200, advice(move(WARD))));
+    });
+    await waitFor(() => expect(said()).toContain("Couldn't check for free players."));
+    expect(said()).not.toContain("Free now");
+    expect(screen.getByRole("button", { name: "See the pickup on Waivers" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(said()).toContain("Free now: Cam Ward (QB · TEN)."));
+    expect(said()).not.toContain("Couldn't check");
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+    expect(run.urls.filter((u) => u.includes("/waivers"))).toHaveLength(2);
+  });
+
+  it("says the check failed when the server answers with an error", async () => {
     show(lineup("QB"), () => Promise.resolve(answer(503)));
-    await waitFor(() => screen.getByText(/No one on your bench to start there/));
-    await new Promise((r) => setTimeout(r, 20));
-    expect(said()).toBe("No one on your bench to start there.");
+    await waitFor(() => expect(said()).toContain("Couldn't check for free players."));
+  });
+
+  it("a late answer from a request given up on does not undo the second try", async () => {
+    const waiting: Array<() => void> = [];
+    let tries = 0;
+    show(lineup("QB"), () => {
+      tries += 1;
+      if (tries === 1) return Promise.reject(new Error("offline"));
+      return new Promise((resolve) => waiting.push(() => resolve(answer(200, advice(move(WARD))))));
+    });
+    await waitFor(() => screen.getByRole("button", { name: "Try again" }));
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(said()).toContain("Looking for a free player…"));
+    waiting.forEach((release) => release());
+    await waitFor(() => expect(said()).toContain("Free now"));
   });
 
   it("makes no waiver request when the spot has a fix", async () => {
@@ -339,6 +373,6 @@ describe("switching leagues", () => {
     rerender(<Lineup {...props} leagueId="222" />);
     await waitFor(() => screen.getByText(/No one on your bench to start there/));
     await new Promise((r) => setTimeout(r, 30));
-    expect(said()).toBe("No one on your bench to start there.");
+    expect(said()).toBe("No one on your bench to start there. Couldn't check for free players.");
   });
 });

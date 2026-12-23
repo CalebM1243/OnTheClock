@@ -1,8 +1,14 @@
-import { cleanup, render, screen, act } from "@testing-library/preact";
+import { cleanup, fireEvent, render, screen, act } from "@testing-library/preact";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { howSureText } from "../src/league/HowSure";
-import { Loading, SLOW_AFTER_MS, SLOW_TEXT } from "../src/league/Loading";
+import {
+  Loading,
+  SLOW_AFTER_MS,
+  SLOW_TEXT,
+  STUCK_AFTER_MS,
+  STUCK_TEXT,
+} from "../src/league/Loading";
 
 afterEach(() => {
   cleanup();
@@ -71,5 +77,39 @@ describe("the loading line", () => {
     });
     expect(screen.queryByText(SLOW_TEXT, { exact: false })).toBeNull();
     expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
+describe("the loading line offers Try again after 15 seconds (#1007)", () => {
+  beforeEach(() => vi.useFakeTimers());
+  const wait = (ms: number) =>
+    act(async () => {
+      await vi.advanceTimersByTimeAsync(ms);
+    });
+
+  it("shows the button at 15 seconds, not before, and starts the wait over when tapped", async () => {
+    let taps = 0;
+    render(<Loading onAgain={() => (taps += 1)}>Reading…</Loading>);
+    expect(STUCK_AFTER_MS).toBe(15_000);
+    await wait(STUCK_AFTER_MS - 1);
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+    expect(screen.getByRole("status").textContent).toContain(SLOW_TEXT);
+    await wait(1);
+    expect(screen.getByRole("status").textContent).toContain(STUCK_TEXT);
+    expect(STUCK_TEXT).toBe("Still waiting. Your signal may be weak.");
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(taps).toBe(1);
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+    await wait(STUCK_AFTER_MS - 1);
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+    await wait(1);
+    expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
+  });
+
+  it("has no button when the page can't ask again", async () => {
+    render(<Loading>Reading…</Loading>);
+    await wait(STUCK_AFTER_MS * 2);
+    expect(screen.queryByRole("button")).toBeNull();
+    expect(screen.getByRole("status").textContent).toContain(SLOW_TEXT);
   });
 });

@@ -40,6 +40,8 @@ export interface LiveRead<R> extends Fresh {
   readonly loaded: R | null;
   /** One more read, quietly (like the timer's). */
   readonly ask: () => Promise<Asked>;
+  /** Gives up on the read under way (its late answer is ignored) and sends a new one. */
+  readonly restart: () => void;
 }
 
 export interface LiveReadOptions<R> {
@@ -123,6 +125,32 @@ function useRereads<R extends { readonly kind: string }>(plan: {
   }, [loaded, failures, arrivedAt, rounds]);
 }
 
+/** What a tap does: ask again, or (`restart`) give up on the read under way and ask anew. */
+function useTaps<R extends { readonly kind: string }>(it: {
+  readonly ask: (mode: Mode) => Promise<Asked>;
+  readonly busy: { current: boolean };
+  readonly shown: { current: R | null };
+  readonly generation: { current: number };
+  readonly setLoaded: (answer: R | null) => void;
+}): { readonly refresh: () => void; readonly restart: () => void } {
+  const { ask, busy, shown, generation, setLoaded } = it;
+  const refresh = useCallback((): void => {
+    if (busy.current) return;
+    if (shown.current !== null && shown.current.kind !== "ok") {
+      shown.current = null;
+      setLoaded(null);
+    }
+    void ask("manual");
+  }, [ask, busy, shown, setLoaded]);
+  // The read under way is dropped: its late answer is ignored (the generation moved on).
+  const restart = useCallback((): void => {
+    generation.current += 1;
+    busy.current = false;
+    void ask("loud");
+  }, [ask, busy, generation]);
+  return { refresh, restart };
+}
+
 export function useLiveRead<R extends { readonly kind: string }>(
   options: LiveReadOptions<R>,
 ): LiveRead<R> {
@@ -194,14 +222,7 @@ export function useLiveRead<R extends { readonly kind: string }>(
 
   useRereads({ loaded, failures, arrivedAt, pace: options.pace, ask: () => void ask("quiet") });
 
-  const refresh = useCallback((): void => {
-    if (busy.current) return;
-    if (shown.current !== null && shown.current.kind !== "ok") {
-      shown.current = null;
-      setLoaded(null);
-    }
-    void ask("manual");
-  }, [ask]);
+  const { refresh, restart } = useTaps({ ask, busy, shown, generation, setLoaded });
   const quiet = useCallback(() => ask("quiet"), [ask]);
   return {
     loaded,
@@ -210,6 +231,7 @@ export function useLiveRead<R extends { readonly kind: string }>(
     failed: failures > 0 && loaded?.kind === "ok",
     refresh,
     ask: quiet,
+    restart,
   };
 }
 

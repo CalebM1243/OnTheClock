@@ -331,7 +331,9 @@ describe("trade analyzer page", () => {
         />,
       );
       await screen.findByText("Trade analyzer");
-      expect(screen.getByRole("status").textContent).toMatch(text);
+      // The ideas panel's own waiting line is a status too: look at the deadline note.
+      const notes = screen.getAllByRole("status").map((el) => el.textContent ?? "");
+      expect(notes.some((note) => text.test(note))).toBe(true);
       fireEvent.click(screen.getByLabelText(/Star Back/));
       const button = screen.getByRole("button", { name: "Analyze trade" });
       expect((button as HTMLButtonElement).disabled).toBe(false);

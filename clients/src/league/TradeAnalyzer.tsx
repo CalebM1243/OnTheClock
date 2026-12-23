@@ -30,6 +30,7 @@ import {
   type NamedPlayer,
   type LoadedTradeLeague,
 } from "./trade-load";
+import { Loading } from "./Loading";
 import type { LeagueTab, TabProps } from "./types";
 
 export interface TradeAnalyzerProps {
@@ -55,7 +56,11 @@ export function TradeAnalyzer(props: TradeAnalyzerProps): JSX.Element {
       live = false;
     };
   }, [fetch, serverUrl, token, platform, leagueId, username, attempt]);
-  if (loaded === null) return <p class="ots-status">Reading the league's rosters…</p>;
+  if (loaded === null) {
+    return (
+      <Loading onAgain={() => setAttempt((n) => n + 1)}>Reading the league's rosters…</Loading>
+    );
+  }
   if (loaded.kind !== "ok") {
     return <Problem problem={loaded} onRetry={() => setAttempt((n) => n + 1)} />;
   }

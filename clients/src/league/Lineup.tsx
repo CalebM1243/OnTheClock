@@ -61,34 +61,53 @@ export interface LineupProps {
 interface Pickups {
   /** The Waivers tab's own answer, once read; `null` while it loads or if it can't be read. */
   readonly advice: WaiverAdvice | null;
+  /** "looking": the request is out; "failed": it was lost (not the same as "nobody free");
+   * "idle": nothing was asked, or it was answered. */
+  readonly status?: "idle" | "looking" | "failed";
+  /** Asks again after a lost check. */
+  readonly again?: (() => void) | undefined;
   readonly open?: (() => void) | undefined;
 }
 const PickupContext = createContext<Pickups>({ advice: null });
 
 /** The league's Waivers answer, asked for only when a spot has nobody on the bench to fill
  * it, so every other visit costs nothing. */
-function usePickups(props: LineupProps, loaded: LoadedLineup | null): WaiverAdvice | null {
+function usePickups(
+  props: LineupProps,
+  loaded: LoadedLineup | null,
+): {
+  readonly advice: WaiverAdvice | null;
+  readonly status: "idle" | "looking" | "failed";
+  readonly again: () => void;
+} {
   const { serverUrl, fetch, token, platform, leagueId, username } = props;
   const [advice, setAdvice] = useState<WaiverAdvice | null>(null);
+  const [status, setStatus] = useState<"idle" | "looking" | "failed">("idle");
+  const [attempt, setAttempt] = useState(0);
   const stuck = loaded?.kind === "ok" && loaded.lineup.holes.some((hole) => hole.fix === null);
   useEffect(() => {
     if (!stuck || (platform === "sleeper" && username === null)) {
       setAdvice(null);
+      setStatus("idle");
       return undefined;
     }
     let live = true;
+    setStatus("looking");
     const read =
       platform === "espn"
         ? loadEspnAdvice(fetch, serverUrl, token, leagueId)
         : loadAdvice(fetch, serverUrl, token, leagueId, username ?? "");
     void read.then((r) => {
-      if (live && r.kind === "ok") setAdvice(r.advice);
+      if (!live) return;
+      if (r.kind === "ok") setAdvice(r.advice);
+      // A lost check is not "nobody is free": say so, and offer to ask again.
+      setStatus(r.kind === "problem" ? "failed" : "idle");
     });
     return () => {
       live = false;
     };
-  }, [stuck, loaded, fetch, serverUrl, token, platform, leagueId, username]);
-  return advice;
+  }, [stuck, loaded, attempt, fetch, serverUrl, token, platform, leagueId, username]);
+  return { advice, status, again: () => setAttempt((n) => n + 1) };
 }
 
 export function Lineup(props: LineupProps): JSX.Element {
@@ -121,7 +140,7 @@ export function Lineup(props: LineupProps): JSX.Element {
       clearTimeout(timer);
     };
   }, [pending, asked, props.rainRetryMs, ask, loaded]);
-  if (loaded === null) return <Loading>Working out your lineup…</Loading>;
+  if (loaded === null) return <Loading onAgain={read.restart}>Working out your lineup…</Loading>;
   if (loaded.kind === "needs-key") return <NeedsKey wrongKey={loaded.wrongKey} />;
   if (loaded.kind === "stale")
     return <Stale message={loaded.message} onAgain={loaded.over === true ? undefined : again} />;
@@ -140,7 +159,7 @@ export function Lineup(props: LineupProps): JSX.Element {
   const { onOpenTab } = props;
   const open = onOpenTab === undefined ? undefined : (): void => onOpenTab("waivers");
   return (
-    <PickupContext.Provider value={{ advice: pickups, open }}>
+    <PickupContext.Provider value={{ ...pickups, open }}>
       <LineupView
         lineup={loaded.lineup}
         platform={platform}
@@ -292,7 +311,14 @@ function HoleItem(props: {
         <>
           <p class="otl-effect">
             No one on your bench to start there.{cover !== "" && ` ${cover}`}
+            {pickups.status === "looking" && " Looking for a free player…"}
+            {pickups.status === "failed" && " Couldn't check for free players."}
           </p>
+          {pickups.status === "failed" && pickups.again !== undefined && (
+            <button type="button" class="ot-btn" onClick={pickups.again}>
+              Try again
+            </button>
+          )}
           {pickups.open !== undefined && (
             <button type="button" class="ot-btn" onClick={pickups.open}>
               See the pickup on Waivers
