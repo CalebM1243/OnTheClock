@@ -31,11 +31,28 @@ export interface Advice {
 }
 
 export interface AlertsOut {
+  readonly allLeagues: boolean | null;
+  readonly allWaivers: boolean;
   readonly available: boolean;
   readonly devices: number;
   readonly leagues: readonly WatchedOut[];
+  readonly leftOut: readonly LeftOutOut[];
   readonly publicKey: string | null;
   readonly reason: string | null;
+}
+
+export interface AllIn {
+  readonly on: boolean;
+  readonly timeZone: string;
+  readonly username: string;
+  readonly waivers: boolean;
+}
+
+export interface AllOut {
+  readonly allLeagues: boolean;
+  readonly allWaivers: boolean;
+  readonly leagues: readonly WatchedOut[];
+  readonly leftOut: readonly LeftOutOut[];
 }
 
 export interface Auction {
@@ -780,6 +797,12 @@ export interface LeaguemateReport {
 
 export interface LeaguesOut {
   readonly leagues: readonly WatchedOut[];
+}
+
+export interface LeftOutOut {
+  readonly leagueId: string;
+  readonly name: string;
+  readonly platform: "sleeper" | "espn";
 }
 
 export interface LikelyPick {
@@ -2004,6 +2027,7 @@ export interface WaiverTrend {
 }
 
 export interface WatchedOut {
+  readonly found: boolean;
   readonly leagueId: string;
   readonly platform: "sleeper" | "espn";
   readonly waivers: boolean;

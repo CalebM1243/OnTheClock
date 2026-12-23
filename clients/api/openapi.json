@@ -174,6 +174,22 @@
    "AlertsOut": {
     "additionalProperties": false,
     "properties": {
+     "allLeagues": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Allleagues"
+     },
+     "allWaivers": {
+      "default": false,
+      "title": "Allwaivers",
+      "type": "boolean"
+     },
      "available": {
       "title": "Available",
       "type": "boolean"
@@ -187,6 +203,13 @@
        "$ref": "#/components/schemas/WatchedOut"
       },
       "title": "Leagues",
+      "type": "array"
+     },
+     "leftOut": {
+      "items": {
+       "$ref": "#/components/schemas/LeftOutOut"
+      },
+      "title": "Leftout",
       "type": "array"
      },
      "publicKey": {
@@ -220,6 +243,72 @@
      "leagues"
     ],
     "title": "AlertsOut",
+    "type": "object"
+   },
+   "AllIn": {
+    "additionalProperties": false,
+    "properties": {
+     "on": {
+      "title": "On",
+      "type": "boolean"
+     },
+     "timeZone": {
+      "default": "",
+      "pattern": "^[A-Za-z0-9_+/-]{0,64}$",
+      "title": "Timezone",
+      "type": "string"
+     },
+     "username": {
+      "default": "",
+      "pattern": "^[A-Za-z0-9_]{0,40}$",
+      "title": "Username",
+      "type": "string"
+     },
+     "waivers": {
+      "default": false,
+      "title": "Waivers",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "on"
+    ],
+    "title": "AllIn",
+    "type": "object"
+   },
+   "AllOut": {
+    "additionalProperties": false,
+    "properties": {
+     "allLeagues": {
+      "title": "Allleagues",
+      "type": "boolean"
+     },
+     "allWaivers": {
+      "title": "Allwaivers",
+      "type": "boolean"
+     },
+     "leagues": {
+      "items": {
+       "$ref": "#/components/schemas/WatchedOut"
+      },
+      "title": "Leagues",
+      "type": "array"
+     },
+     "leftOut": {
+      "items": {
+       "$ref": "#/components/schemas/LeftOutOut"
+      },
+      "title": "Leftout",
+      "type": "array"
+     }
+    },
+    "required": [
+     "allLeagues",
+     "allWaivers",
+     "leagues",
+     "leftOut"
+    ],
+    "title": "AllOut",
     "type": "object"
    },
    "Auction": {
@@ -4162,6 +4251,34 @@
      "leagues"
     ],
     "title": "LeaguesOut",
+    "type": "object"
+   },
+   "LeftOutOut": {
+    "additionalProperties": false,
+    "properties": {
+     "leagueId": {
+      "title": "Leagueid",
+      "type": "string"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "platform": {
+      "enum": [
+       "sleeper",
+       "espn"
+      ],
+      "title": "Platform",
+      "type": "string"
+     }
+    },
+    "required": [
+     "platform",
+     "leagueId",
+     "name"
+    ],
+    "title": "LeftOutOut",
     "type": "object"
    },
    "LikelyPick": {
@@ -10678,6 +10795,11 @@
    "WatchedOut": {
     "additionalProperties": false,
     "properties": {
+     "found": {
+      "default": false,
+      "title": "Found",
+      "type": "boolean"
+     },
      "leagueId": {
       "title": "Leagueid",
       "type": "string"
@@ -11067,6 +11189,47 @@
      }
     },
     "summary": "Alerts Status",
+    "tags": [
+     "alerts"
+    ]
+   }
+  },
+  "/api/v1/alerts/all": {
+   "post": {
+    "operationId": "watch_all_api_v1_alerts_all_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/AllIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/AllOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Watch All",
     "tags": [
      "alerts"
     ]
