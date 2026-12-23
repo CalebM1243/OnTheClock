@@ -73,4 +73,32 @@ describe("right after the person's own pick", () => {
     expect(view.advice.status).toBe("ready");
     expect(view.advice.title).toBe("Best pick now");
   });
+
+  it("ends with 'That was your last pick' when there is no following pick", () => {
+    const state = afterOwnPick();
+    (state.advice!.advice as any).followingPickNo = null;
+    const reason = buildView(state, 7, NOW).advice.reason ?? "";
+    expect(reason).toMatch(/^You took .+\. That was your last pick\.$/);
+    expect(reason).not.toContain("Planning");
+  });
+
+  it("keeps the options when the person is on the clock again at once (two picks in a row)", () => {
+    const state = afterOwnPick();
+    const board = structuredClone(state.live) as any;
+    board.snapshot.onTheClock = {
+      ...board.snapshot.onTheClock,
+      pickNo: 32,
+      slot: 7,
+      managerId: state.advice!.advice.managerId,
+    };
+    board.snapshot.version = (board.snapshot.version as number) + 1;
+    const twice = reduce(state, { kind: "message", message: board });
+    const view = buildView(twice, 7, NOW);
+    expect(view.clock?.mode).toBe("mine");
+    expect(view.advice.reason ?? "").not.toMatch(/You took/);
+    expect(view.advice.best).not.toBeNull();
+    const taken = state.live!.snapshot.picks.find((pick) => pick.pickNo === 31)!.player.playerKey;
+    expect(view.advice.listed.some((row) => row.playerId === taken)).toBe(false);
+    expect(view.advice.best!.playerId).not.toBe(taken);
+  });
 });

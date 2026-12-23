@@ -2027,8 +2027,13 @@ function cardWords(
 /** The answer on the clock is for the pick the person has just made (the board shows
  * it, new advice is on its way): say what was taken, calmly, not "Best pick now" in the
  * on-the-clock look for a pick that is over. */
-function justPicked(snapshot: DraftSnapshot, draft: ServedAdvice["advice"]): AdviceView | null {
-  if (!draft.onTheClock || draft.pickNo === null) return null;
+function justPicked(
+  snapshot: DraftSnapshot,
+  draft: ServedAdvice["advice"],
+  myTurn: boolean,
+): AdviceView | null {
+  // Two picks in a row: the person is on the clock again and needs the options now.
+  if (myTurn || !draft.onTheClock || draft.pickNo === null) return null;
   const made = snapshot.picks.find(
     (pick) =>
       pick.pickNo === draft.pickNo && pick.manager.platformId === draft.managerId && !pick.isKeeper,
@@ -2036,7 +2041,13 @@ function justPicked(snapshot: DraftSnapshot, draft: ServedAdvice["advice"]): Adv
   if (made === undefined) return null;
   const name = made.player.name.trim();
   const took = name === "" ? "Pick made." : `You took ${name}.`;
-  return noAdvice("pending", `${took} Planning your next pick…`);
+  // After the last pick there is nothing left to plan.
+  return noAdvice(
+    "pending",
+    draft.followingPickNo === null
+      ? `${took} That was your last pick.`
+      : `${took} Planning your next pick…`,
+  );
 }
 
 function snakeAdvice(
@@ -2046,7 +2057,7 @@ function snakeAdvice(
   nflTeams: ReadonlyMap<string, string>,
   moment: AdviceMoment,
 ): AdviceView {
-  const took = justPicked(snapshot, served.advice);
+  const took = justPicked(snapshot, served.advice, moment.myTurn);
   if (took !== null) return took;
   const teams = snapshot.context.settings.teams;
   const draft = served.advice;
