@@ -13,7 +13,9 @@
   var failed = false;
 
   function waiting() {
-    return document.querySelector("[data-boot]") !== null;
+    // Still the only thing in the app's place: an app that started and left it (hidden by
+    // the page's style) is a running app, which must never be reloaded.
+    return document.querySelector("#app > [data-boot]:only-child") !== null;
   }
 
   /** Counts this reload; false when two were already made this minute (or can't be counted). */

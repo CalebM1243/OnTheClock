@@ -8,6 +8,7 @@ const EMPTY_APP = '<main id="app"></main>';
 
 export const BOOT_CSS = `<style>
 .otc-boot{box-sizing:border-box;min-height:100vh;padding:24px;background:#0f1318;color:#e8eaed;font:16px/1.5 system-ui,-apple-system,sans-serif}
+.otc-boot:not(:only-child){display:none}
 .otc-boot p{margin:0 0 12px}
 .otc-boot-first,.otc-boot-slow{opacity:0;visibility:hidden;animation:otc-boot-show 0s forwards}
 .otc-boot-first{animation-delay:1s}

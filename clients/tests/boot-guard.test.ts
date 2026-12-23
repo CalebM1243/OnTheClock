@@ -32,32 +32,19 @@ describe("the first screen of every page", () => {
   // Static text with no script cannot be left blank by a lost script.
   const STATIC = ["/guide/index.html", "/privacy/index.html", "/terms/index.html"];
 
-  it("lists the pages it checks", () => {
-    expect(all.map((p) => p.path).sort()).toEqual(
-      [
-        "/index.html",
-        "/account/index.html",
-        "/board/index.html",
-        "/cheatsheet/index.html",
-        "/dynasty/index.html",
-        "/keepers/index.html",
-        "/league/index.html",
-        "/practice/index.html",
-        "/rewind/index.html",
-        "/scouting/index.html",
-        "/stats/index.html",
-        "/strategies/index.html",
-        ...STATIC,
-      ].sort(),
-    );
+  it("finds every page, including ones added later", () => {
+    expect(all.length).toBeGreaterThanOrEqual(15);
+    expect(all.map((p) => p.path)).toContain("/league/index.html");
+    expect(all.map((p) => p.path)).toContain("/practice/index.html");
   });
 
   it("gets the text, the style and the guard script first, on every page with an app", () => {
     for (const { path, html } of all) {
       const built = withBootGuard(html, path);
-      if (STATIC.includes(path)) {
+      // A page with a script must have the guard; only pages with no script may go without.
+      if (!html.includes("<script")) {
+        expect(STATIC, path).toContain(path);
         expect(built, path).toBe(html);
-        expect(html, path).not.toContain("<script");
         continue;
       }
       const up = path === "/index.html" ? "./" : "../";
@@ -71,6 +58,15 @@ describe("the first screen of every page", () => {
         /<script(?![^>]*\bsrc=)|\son\w+=/,
       );
     }
+  });
+
+  it("leaves a running app alone: the text stays only while it is all #app holds", () => {
+    const built = withBootGuard(
+      readFileSync(join(DASHBOARD, "league/index.html"), "utf8"),
+      "/league/index.html",
+    );
+    expect(built).toContain(".otc-boot:not(:only-child){display:none}");
+    expect(GUARD).toContain("#app > [data-boot]:only-child");
   });
 
   it("changes nothing else, and does it once", () => {
@@ -272,5 +268,64 @@ describe("the guard script", () => {
     expect(reload).toHaveBeenCalledTimes(1);
     fire("click", { target: { closest: () => null }, preventDefault });
     expect(reload).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("the guard on a real page", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    document.body.replaceChildren();
+  });
+
+  function run(appStarted: boolean) {
+    const app = document.createElement("main");
+    app.id = "app";
+    const boot = document.createElement("div");
+    boot.setAttribute("data-boot", "");
+    app.append(boot);
+    if (appStarted) app.append(document.createElement("div"));
+    document.body.replaceChildren(app);
+    const listeners = new Map<string, (event: object) => void>();
+    const reload = vi.fn();
+    const storage = new Map<string, string>();
+    const win = {
+      addEventListener: (type: string, f: (event: object) => void) => void listeners.set(type, f),
+    };
+    // eslint-disable-next-line @typescript-eslint/no-implied-eval
+    new Function(
+      "window",
+      "document",
+      "sessionStorage",
+      "location",
+      "navigator",
+      "setTimeout",
+      "Date",
+      GUARD,
+    )(
+      win,
+      document,
+      {
+        getItem: (k: string) => storage.get(k) ?? null,
+        setItem: (k: string, v: string) => void storage.set(k, v),
+      },
+      { reload },
+      { onLine: true },
+      setTimeout,
+      Date,
+    );
+    listeners.get("error")?.({ target: { tagName: "SCRIPT" } });
+    vi.advanceTimersByTime(3000);
+    return reload;
+  }
+
+  it("reloads while the text is all the app's place holds", () => {
+    vi.useFakeTimers();
+    expect(run(false)).toHaveBeenCalled();
+  });
+
+  it("never reloads an app that started and left the text beside its own screen", () => {
+    vi.useFakeTimers();
+    const reload = run(true);
+    expect(reload).not.toHaveBeenCalled();
   });
 });
