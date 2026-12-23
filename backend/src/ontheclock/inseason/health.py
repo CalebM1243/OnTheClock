@@ -27,6 +27,9 @@ SEASON_DATES = ("09-08", "01-08")
 STATE_STALE = timedelta(hours=36)
 THIS_WEEK_STALE = timedelta(hours=30)
 PLAYERS_STALE = timedelta(hours=50)
+PRESEASON_DATES = ("08-01", "09-07")
+"""From 1 August to the eve of the regular season's surely-on dates: this year's season
+projections are owed daily (the 2027 tests stand on them)."""
 SPRING_STALE = timedelta(days=9)
 """A weekly capture with two days to retry; also the grace after 1 April."""
 FULL_SHARE = 0.95
@@ -52,6 +55,13 @@ def judge(entries: Sequence[Capture], now: datetime) -> Health:
         return _spring(entries, now)
     states = [c for c in entries if c.kind == "state"]
     latest = max(states, key=lambda c: c.taken_at) if states else None
+    if in_window(now.date(), PRESEASON_DATES):
+        state = NflState.from_info(latest.info) if latest else None
+        fresh = latest is not None and now - latest.taken_at <= STATE_STALE
+        if not (
+            fresh and state and state.season == str(now.year) and state.season_type == "regular"
+        ):
+            return _preseason(entries, state if fresh else None, now)
     in_season_dates = in_window(now.date(), SEASON_DATES)
     if latest is None or now - latest.taken_at > STATE_STALE:
         if in_season_dates:
@@ -77,6 +87,28 @@ def _spring(entries: Sequence[Capture], now: datetime) -> Health:
     if now - opened < SPRING_STALE:
         return Health("off", "the first spring capture is not due yet")
     return Health("late", f"{season} season projections not saved in {SPRING_STALE.days} days")
+
+
+def _preseason(entries: Sequence[Capture], state: NflState | None, now: datetime) -> Health:
+    """1 August until the regular season is on: this year's season projections must be at
+    most :data:`PLAYERS_STALE` old (on 1 to 3 August the weekly spring copy still counts),
+    whatever the calendar says; player status too once it says ``pre``."""
+    season = str(now.year)
+    grace = SPRING_STALE if now.day <= 3 and now.month == 8 else PLAYERS_STALE
+    saved = max(
+        (c.taken_at for c in entries if c.kind == "season-projections" and c.key == season),
+        default=None,
+    )
+    problems = []
+    if saved is None or now - saved > grace:
+        problems.append(f"{season} season projections not saved in {_hours(grace)} h")
+    if state is not None and state.season == season and state.season_type == "pre":
+        players = max((c.taken_at for c in entries if c.kind == "players"), default=None)
+        if players is None or now - players > PLAYERS_STALE:
+            problems.append(f"player status not saved in {_hours(PLAYERS_STALE)} h")
+    if problems:
+        return Health("late", "; ".join(problems))
+    return Health("ok", f"{season} season projections saved {saved:%Y-%m-%d}")
 
 
 def _regular(

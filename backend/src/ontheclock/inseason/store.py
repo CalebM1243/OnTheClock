@@ -74,7 +74,7 @@ LOCK = ".captures.lock"
 MAX_MANIFEST_BYTES = 50_000_000
 MAX_FILE_BYTES = 60_000_000
 """Reading a stored file back refuses anything larger (unzipped)."""
-DEFAULT_MAX_BYTES = 200_000_000
+DEFAULT_MAX_BYTES = 300_000_000
 DEFAULT_MIN_FREE_BYTES = 100_000_000
 _KEY = re.compile(r"[0-9a-z]{1,12}(/[0-9a-z]{1,12})?")
 _HEX = re.compile(r"[0-9a-f]{64}")

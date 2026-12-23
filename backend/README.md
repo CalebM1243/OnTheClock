@@ -1018,7 +1018,7 @@ file works too). See `src/ontheclock/config.py`.
 | `ONTHECLOCK_KEPT_DIR` | none (`/data/kept` in the image) | Where copies of Sleeper's season projections and player list are kept, used after a restart. Not set: nothing is kept. See `docs/DEPLOY.md` |
 | `ONTHECLOCK_OWN_WEEK_DIR` | none (`/data/own_week` in the image) | Where the files behind the stand-in for Sleeper's weekly numbers are kept (about 150 MB). Not set: no stand-in. See `docs/WAIVERS.md` |
 | `ONTHECLOCK_WEEKLY_SOURCE` | `auto` | This week's numbers on the Sleeper League pages: `auto` (Sleeper's; the stand-in, for the owner, when they can't be read), `sleeper` or `own` |
-| `ONTHECLOCK_CAPTURES_MAX_MB` | `200` | The most the captures may take on disk |
+| `ONTHECLOCK_CAPTURES_MAX_MB` | `300` | The most the captures may take on disk |
 | `ONTHECLOCK_CAPTURES_MIN_FREE_MB` | `100` | Captures stop saving when the disk has less than this left |
 | `ONTHECLOCK_STATS_PUBLIC` | `false` | Opens `GET /api/v1/stats` and `GET /api/v1/strategies` (the stats and strategies pages' data) to callers without a key. Nothing else is opened |
 | `ONTHECLOCK_PUBLIC_URL` | none (`https://` + `RAILWAY_PUBLIC_DOMAIN` if set) | This server's own address: where Google sends people back after sign-in, and the only origin that may use a sign-in cookie |
