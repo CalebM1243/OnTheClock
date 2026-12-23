@@ -87,9 +87,12 @@ describe("the guide's button names", () => {
   });
 
   it("names the League page's main buttons in their order", () => {
-    const labels = [...MAIN_TABS.map((tab) => tab.label), "More"];
+    const labels = [...MAIN_TABS.map((tab) => tab.short ?? tab.label), "More"];
     expect(text(guide())).toContain(
-      `The buttons under the league name are ${labels.join(", ").replace(/, ([^,]*)$/, " and $1")}`,
+      `The buttons under the league name are ${labels
+        .join(", ")
+        .replace(/, ([^,]*)$/, " and $1")
+        .replace("Trades", "Trades (the trade analyzer)")}`,
     );
   });
 });
