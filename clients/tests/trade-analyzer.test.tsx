@@ -39,6 +39,7 @@ const TRADE_LEAGUE: TradeLeagueOut = {
   weeksCounted: 6,
   projectionsAt: "2026-12-15T12:00:00Z",
   maxPlayers: 10,
+  weeklySource: "sleeper",
   deadlineAt: null,
   deadlineWeek: null,
   teams: [

@@ -49,6 +49,7 @@ const ADVICE: WaiverAdvice = {
   ],
   alerts: [],
   hasDefenders: false,
+  weeklySource: "sleeper",
   irReturns: [],
   guillotine: null,
 };

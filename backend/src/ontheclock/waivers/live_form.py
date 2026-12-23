@@ -81,6 +81,9 @@ class LiveForm:
     """Share of Sleeper's weekly projection in this week's expected points (0 to 1)."""
     playing: frozenset[str] | None = None
     """NFL teams with a game this week (``None``: not known, every team plays)."""
+    mix_this_week: bool = True
+    """Mix this week's projection into later weeks. Off for a stand-in's numbers, which
+    that was never tested with."""
     healed: frozenset[str] = frozenset()
     """Players taken as if they had not missed a game (see :meth:`healthy`)."""
     _cache: dict[str, float] = field(default_factory=dict, repr=False, compare=False)
@@ -104,7 +107,8 @@ class LiveForm:
         form = self._per_game(player_id, later=later)
         player = self.players.get(player_id)
         if (
-            player is None
+            not self.mix_this_week
+            or player is None
             or player.position is None
             or player.status
             or player.this_week <= 0.0

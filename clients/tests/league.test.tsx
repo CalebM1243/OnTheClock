@@ -16,6 +16,7 @@ import {
   newsWindowText,
   saveChoice,
   validUsername,
+  weeklySourceText,
   type LeagueFetch,
 } from "../src/league/load";
 import { espnSourceLine } from "../src/league/Waivers";
@@ -65,6 +66,7 @@ const ADVICE: WaiverAdvice = {
   linesAt: null,
   injuriesAt: null,
   hasDefenders: false,
+  weeklySource: "sleeper",
   trendingAt: "2026-10-14T17:30:00Z",
   newsWindow: null,
   refreshSeconds: null,
@@ -613,4 +615,11 @@ describe("where an ESPN league's answer comes from", () => {
     expect(espnSourceLine(null, readAt, now)).toContain("open on ESPN with the extension (4 days");
     expect(espnSourceLine(undefined, readAt, now)).not.toContain("Sleeper");
   });
+});
+
+it("says when this week's numbers are not Sleeper's", () => {
+  expect(weeklySourceText("sleeper")).toBe("");
+  expect(weeklySourceText(undefined)).toBe("");
+  render(<AdviceView advice={{ ...ADVICE, weeklySource: "own" }} now={0} onRefresh={() => {}} />);
+  expect(document.body.textContent).toContain("haven't been compared with Sleeper's");
 });

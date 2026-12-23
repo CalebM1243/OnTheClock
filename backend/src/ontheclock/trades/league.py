@@ -66,6 +66,8 @@ class TradeLeague:
     free: frozenset[str]
     """Players on no team (the wire the replacement level is read from)."""
     projections_at: datetime | None = None
+    weekly_source: str = "sleeper"
+    """Where this week's numbers came from (:mod:`ontheclock.waivers.stand_in`)."""
     """When the projections were read, for the page to show their age."""
     deadline_at: datetime | None = None
     """When trades close (ESPN gives a time)."""
