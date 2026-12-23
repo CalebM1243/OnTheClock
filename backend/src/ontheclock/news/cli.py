@@ -28,6 +28,11 @@ ontheclock news audit --out data/news --run ID [ID ...] [--agree-with ID] [--dry
 ontheclock news score-2026 --events FILE ... --projections FILE --ranks FILE --playerids FILE
                            (--check | --results DIR --events-sha256 HASH ...)
     the 2026 test's one scoring run (docs/NEWS_TEST_2026.md)
+ontheclock news score-2027 weekly --captures DIR --ranks FILE --ids FILE --schedule FILE
+                                  --results DIR [--season 2027 ...] [--check]
+ontheclock news score-2027 preseason --evidence DIR --results DIR [--pool DIR
+                                  --pool-protocol CUTOFF=DEADLINE] [--alone] [--check]
+    the two 2027 tests (docs/PRESEASON_TEST_2027.md)
 ontheclock news list                         the sources, their terms, when checked
 ontheclock news coverage --data data/nflverse --season 2025 --from 2025-03-01 --to 2025-08-20
     how many of the 32 teams each source mentions in a past offseason window (scores
@@ -48,7 +53,7 @@ from pathlib import Path
 from ontheclock.adapters import consensus
 from ontheclock.adapters.sleeper.snapshots import SnapshotError
 from ontheclock.domain.nfl import NFL_TEAMS
-from ontheclock.news import arms, audit_run, ranks, score2026, seal_cli
+from ontheclock.news import arms, audit_run, ranks, score2026, score2027, seal_cli
 from ontheclock.news.agent import AgentError
 from ontheclock.news.anchor import AUTHORITIES
 from ontheclock.news.audit import SEED
@@ -179,6 +184,39 @@ def _add_arms(commands: argparse._SubParsersAction[argparse.ArgumentParser]) -> 
     command.add_argument("--deadline", type=_aware, help="only printed in the seal command")
 
 
+def _protocol_pair(text: str) -> tuple[datetime, datetime]:
+    cutoff, _, deadline = text.partition("=")
+    return _aware(cutoff).astimezone(UTC), _aware(deadline).astimezone(UTC)
+
+
+def _add_score(commands: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+    score = commands.add_parser("score-2027", help="score the 2027 tests")
+    tests = score.add_subparsers(dest="test", required=True)
+    weekly = tests.add_parser("weekly", help="the weekly test of the ranks mix")
+    weekly.add_argument("--captures", type=Path, required=True)
+    weekly.add_argument("--ranks", type=Path, required=True, help="db_fpecr.parquet")
+    weekly.add_argument("--ids", type=Path, required=True, help="db_playerids.csv")
+    weekly.add_argument("--schedule", type=Path, required=True, help="nflverse games.csv")
+    weekly.add_argument("--season", type=int, action="append", help="default 2027; repeatable")
+    pre = tests.add_parser("preseason", help="the sealed preseason versions")
+    pre.add_argument("--evidence", type=Path, default=DEFAULT_EVIDENCE)
+    pre.add_argument(
+        "--protocol",
+        type=_protocol_pair,
+        action="append",
+        metavar="CUTOFF=DEADLINE",
+        help="default: the plan's three of 2027",
+    )
+    pre.add_argument("--pool", type=Path, help="the 2028 evidence folder")
+    pre.add_argument(
+        "--pool-protocol", type=_protocol_pair, action="append", metavar="CUTOFF=DEADLINE"
+    )
+    pre.add_argument("--alone", action="store_true", help="score 2028 alone, never pooled")
+    for command in (weekly, pre):
+        command.add_argument("--results", type=Path, required=True, help="`sleeper weekly` files")
+        command.add_argument("--check", action="store_true", help="open no results file")
+
+
 def add_parser(platforms: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     news = platforms.add_parser("news", help="the news layer's evidence log")
     commands = news.add_subparsers(dest="command", required=True)
@@ -238,6 +276,7 @@ def add_parser(platforms: argparse._SubParsersAction[argparse.ArgumentParser]) -
     _add_leak_and_audit(commands)
     _add_arms(commands)
     score2026.add_parser(commands, DEFAULT_EVIDENCE)
+    _add_score(commands)
     seal_cli.add_parser(commands, DEFAULT_EVIDENCE, _aware, _checkpoint)
     commands.add_parser("list", help="the sources and their terms")
     cover = commands.add_parser("coverage", help="teams covered per source in a past window")
@@ -280,6 +319,8 @@ def run(args: argparse.Namespace) -> int:
         return _arms(args)
     if args.command == "ranks":
         return _ranks(args)
+    if args.command == "score-2027":
+        return _score_2027(args)
     if args.command == "fit-effects":
         return _fit_effects(args)
     return _collect(args)
@@ -405,6 +446,51 @@ def _ranks(args: argparse.Namespace) -> int:
         return 1
     for line in done.lines:
         print(line)
+    return 0
+
+
+def _score_2027(args: argparse.Namespace) -> int:
+    def say(line: str) -> None:
+        print(line)
+
+    try:
+        if args.test == "weekly":
+            request = score2027.WeeklyRequest(
+                args.captures,
+                args.ranks,
+                args.ids,
+                args.results,
+                args.schedule,
+                tuple(args.season or (2027,)),
+                args.check,
+            )
+            score2027.weekly(request, say)
+        else:
+            score2027.preseason(
+                score2027.PreseasonRequest(
+                    args.evidence,
+                    args.results,
+                    dict(args.protocol) if args.protocol else score2027.PLAN,
+                    args.pool,
+                    dict(args.pool_protocol or ()) or None,
+                    args.alone,
+                    args.check,
+                ),
+                say,
+                AUTHORITIES,
+                _now(),
+            )
+    except (
+        score2027.ScoreError,
+        ranks.RanksError,
+        EvidenceError,
+        SnapshotError,
+        OSError,
+        ValueError,
+        KeyError,
+    ) as error:
+        print(f"failed: {error}", file=sys.stderr)
+        return 1
     return 0
 
 
