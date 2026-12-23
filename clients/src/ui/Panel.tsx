@@ -553,6 +553,13 @@ function PlanTab({ advice, plan }: { readonly advice: AdviceView; readonly plan:
   );
 }
 
+/** What a screen reader hears of the card: nothing while the answer is provisional or for
+ * an earlier board, then the first player once, when it is the final one on your turn. */
+function spokenBest(advice: AdviceView, mine: boolean): string {
+  const ready = mine && advice.fresh && !advice.checking;
+  return ready && advice.best !== null ? `Best pick: ${advice.best.name}` : "";
+}
+
 function AdviceTab({ advice, mine }: { readonly advice: AdviceView; readonly mine: boolean }) {
   if (advice.status === "ready" && advice.auction !== null) {
     return (
@@ -618,7 +625,7 @@ function AdviceTab({ advice, mine }: { readonly advice: AdviceView; readonly min
           ))}
         </ul>
         <span class="otc-sr" role="status">
-          {mine && advice.fresh && !advice.checking ? `Best pick: ${best.name}` : ""}
+          {spokenBest(advice, mine)}
         </span>
         {best.changedFrom === null ? null : (
           <p class="otc-was" role="status">
