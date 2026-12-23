@@ -319,20 +319,24 @@ if ($Action -eq "Check") {
         if ([datetime]::UtcNow -ge $deadline) { break }
         $run = $null
         try {
+            # Taken before the server starts: it reads at its start too, and a copy written
+            # during a slow start is still new.
+            $began = [datetime]::UtcNow.AddSeconds(-2)
             $run = Start-Backup $folder $listen $true $deadline
             $state = Get-ModelsState $run.Health
             if ($state -eq "present") {
                 $chosen = $folder
-                # Ask for the page that makes the server read Sleeper's projections once; a
-                # copy written after this moment is a new one, what an old one can't show.
-                $began = [datetime]::UtcNow.AddSeconds(-2)
+                # Ask for the page that makes the server read Sleeper's projections once. A
+                # copy of the season being drafted written since the start is a new one;
+                # an old one, or another season's (the server reads again whatever it has
+                # kept), proves nothing about this draft.
                 try { Invoke-WebRequest -UseBasicParsing -Uri "http://127.0.0.1:$listen/api/v1/dynasty/trade-values" -TimeoutSec 30 | Out-Null } catch { Write-Verbose "projections read: $($_.Exception.Message)" }
                 # The read is over when that answer came (a failed one answers at once); the
                 # copy is written a moment later.
                 $wait = [datetime]::UtcNow.AddSeconds(15)
                 if ($wait -gt $deadline) { $wait = $deadline }
                 while ([datetime]::UtcNow -lt $wait -and -not $fresh -and -not $run.Process.HasExited) {
-                    $fresh = @(Get-KeptSeasons | Where-Object { $_.LastWriteTimeUtc -ge $began }) | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+                    $fresh = @(Get-KeptSeasons | Where-Object { $_.Name -eq "projections-$draftSeason.json.gz" -and $_.LastWriteTimeUtc -ge $began }) | Sort-Object LastWriteTime -Descending | Select-Object -First 1
                     if (-not $fresh) { Start-Sleep -Milliseconds 500 }
                 }
                 break

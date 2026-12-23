@@ -54,7 +54,8 @@ function New-Models([string]$Repo, [string]$Name, [datetime]$Written, [switch]$B
 
 function Invoke-Backup([string[]]$Arguments) {
     # Runs the script in a window of its own, like the owner would; returns text and exit code.
-    $text = (& $shell -NoProfile -ExecutionPolicy Bypass -File $script @Arguments 2>&1 | Out-String)
+    # -Today pins the season being drafted (2027), which the stand-in's copy is of.
+    $text = (& $shell -NoProfile -ExecutionPolicy Bypass -File $script @Arguments -Today 2026-12-23 2>&1 | Out-String)
     return [pscustomobject]@{ Text = $text; Code = $LASTEXITCODE }
 }
 
@@ -131,7 +132,7 @@ try {
     Check (Test-Gone) "no server left after the check"
 
     # --- a Sleeper read that never produces a copy, and old copies (draft season 2027)
-    $day = @("-Today", "2026-12-23")
+    $day = @()
     Remove-Item -Recurse -Force $kept
     $env:OTC_STUB_NOKEPT = "1"
     $r = Invoke-Backup (@("-RepoRoot", $repo, "-TimeoutSeconds", "30") + $day)
@@ -142,6 +143,11 @@ try {
     Set-Content $last "x"; (Get-Item $last).LastWriteTime = [datetime]"2026-07-01"
     $r = Invoke-Backup (@("-RepoRoot", $repo, "-TimeoutSeconds", "30") + $day)
     Check ($r.Code -eq 1 -and $r.Text -match "NOT READY" -and $r.Text -match "projections-2026.json.gz" -and $r.Text -match "not for the 2027 draft") "only last season's old copy: not ready, names it"
+    # A fresh copy of last season only (the server reads again what it has kept): not ready.
+    $env:OTC_STUB_SEASON = "2026"
+    $r = Invoke-Backup (@("-RepoRoot", $repo, "-TimeoutSeconds", "30") + $day)
+    Remove-Item Env:OTC_STUB_SEASON
+    Check ($r.Code -eq 1 -and $r.Text -match "NOT READY" -and $r.Text -match "not for the 2027 draft") "a new copy of last season only: not ready"
     # An old copy of the season being drafted and no new one: not plainly Ready, says its date.
     $old = Join-Path $kept "projections-2027.json.gz"
     Set-Content $old "x"; (Get-Item $old).LastWriteTime = [datetime]"2026-07-01"
@@ -195,7 +201,7 @@ try {
     $hidden = @{}
     if ($onWindows) { $hidden["WindowStyle"] = "Hidden" }
     $window = Start-Process -FilePath $shell -PassThru @hidden -RedirectStandardOutput $startOut -RedirectStandardError $startErr `
-        -ArgumentList @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "`"$script`"", "-RepoRoot", "`"$repo`"", "-Action", "Start", "-Port", "$port")
+        -ArgumentList @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "`"$script`"", "-RepoRoot", "`"$repo`"", "-Action", "Start", "-Port", "$port", "-Today", "2026-12-23")
     try {
         $deadline = (Get-Date).AddSeconds(60)
         $text = ""
