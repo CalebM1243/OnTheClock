@@ -116,10 +116,22 @@ seasons of real points, and players kept in many leagues are the same players, s
 intervals are somewhat narrow. The auction side of the
 calculator is not tested (three auctions with keepers in the data).
 
+## The league the page asks about
+
+The format comes from "Your league", the one record every draft prep page shares
+(`ontheclock.setup.v1`, `clients/src/site/league-setup.ts`, edited in the bar at the top
+of the page): teams, scoring, lineup, flex and bench spots, draft spot, snake or
+auction, budget. The page keeps only what a keeper league adds, in "Keeper rules"
+(`ontheclock.keepers.extras.v1`): the most keepers, snake or linear rounds and the
+reversal round. A link from the draft panel (`?teams=10&type=auction...`) names its own
+format, which is used for that visit only: changing anything in the bar goes back to the
+saved league. The old page's saved format is still read (its rules, its league fields
+through "Your league"), never deleted.
+
 ## Reading a Sleeper league
 
-`GET /api/v1/keepers/sleeper/{league_id}?user=&roundsEarlier=` (and the page's "Fill in
-from your Sleeper league"): the league's format (teams, lineup, scoring, bench, flex,
+`GET /api/v1/keepers/sleeper/{league_id}?user=&roundsEarlier=` (the page's "Read my
+keepers from Sleeper", which also puts the league into "Your league"): the league's format (teams, lineup, scoring, bench, flex,
 tight end premium, kicker, the coming draft's type, reversal round, your slot, budget,
 `max_keepers`) and your roster. Sleeper has no keeper prices of its own, so each
 player's cost follows the most common rule: the round he was drafted in last season

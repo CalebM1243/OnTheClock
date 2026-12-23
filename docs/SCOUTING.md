@@ -81,6 +81,14 @@ Model + history vs ADP only: -0.0453 [-0.0517, -0.0389]; vs no history: -0.0018
 - Reports are kept in server memory for 30 minutes per league (at most 64): public
   Sleeper data, nothing per account, nothing on disk.
 
+## Which league
+
+The page scouts the league named in "Your league" (the bar at the top, shared by every
+draft prep page: `ontheclock.setup.v1`): a Sleeper league (filled in from its link and
+your username) or an ESPN league the extension sent. It has no league box of its own. A
+league chosen on the League page is written into the same record
+(`clients/src/site/league-link.ts`), and the League page opens with the record's league.
+
 ## ESPN leagues
 
 ESPN answers a private league's past seasons only with the member's own login, so the

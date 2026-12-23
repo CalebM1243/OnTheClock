@@ -10,13 +10,12 @@ import { useEffect, useState } from "preact/hooks";
 
 import type { EspnLeagueKept } from "../core/api.gen";
 import type { TextStore } from "../dashboard/remembered";
-import type { LeagueFormat } from "../core/api.gen";
 import { leagueIdFrom, readLeague, type KeepersFetch } from "../keepers/load";
-import { cleanSlots } from "../cheatsheet/settings";
 import { loadEspnLeagues, type LeagueFetch } from "../league/load";
 import {
   MAX_TEAMS,
   fitTeams,
+  setupFromSleeper,
   sizeNote,
   MIN_TEAMS,
   benchOf,
@@ -229,29 +228,6 @@ function savedUser(storage: LeagueBarProps["storage"]): string {
   }
 }
 
-function sleeperSetup(l: LeagueFormat, id: string, slot: number): Partial<LeagueSetup> {
-  // From the usual lineup, not the last league's: Sleeper's answer has the quarterback
-  // lineup, flex spots (all kinds), bench and whether there is a kicker, nothing more.
-  const slots = withSlots(cleanSlots(undefined), {
-    lineup: l.lineup,
-    flex: l.flex,
-    bench: l.bench,
-  });
-  return {
-    source: { kind: "sleeper", id },
-    platform: "sleeper",
-    teams: fitTeams(l.teams),
-    scoring: l.scoring,
-    scoringChecked: true,
-    tePremium: l.tePremium,
-    passTd: 4,
-    auction: l.draftType === "auction",
-    budget: l.budget,
-    slot: l.slot !== null && l.slot > 0 ? Math.min(l.slot, fitTeams(l.teams)) : slot,
-    slots: l.kicker ? slots : { ...slots, K: 0 },
-  };
-}
-
 function SleeperFill(props: LeagueBarProps & { readonly set: (p: Partial<LeagueSetup>) => void }) {
   const { storage, set } = props;
   const [link, setLink] = useState("");
@@ -288,7 +264,7 @@ function SleeperFill(props: LeagueBarProps & { readonly set: (p: Partial<LeagueS
     } catch {
       // The username is only a convenience.
     }
-    set(sleeperSetup(answer.value.league, id, props.setup.slot));
+    set(setupFromSleeper(answer.value.league, id, props.setup.slot));
     setMessage(
       `${sizeNote(answer.value.league.teams)}Filled in from your Sleeper league. Sleeper doesn't say how many RB, WR and TE start or what a passing touchdown pays: check those (4 points and the usual 2 RB, 2 WR, 1 TE are used).`,
     );

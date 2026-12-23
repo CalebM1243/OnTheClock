@@ -8,14 +8,18 @@ import { useEffect, useState } from "preact/hooks";
 
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
 import { chooseLinked, parseDeepLink } from "./deep-link";
+import {
+  adoptLeagueFromSetup,
+  rememberEspn,
+  rememberPlatform,
+  rememberSleeper,
+} from "../site/league-link";
 import { LeagueBar, LeagueChooser } from "./LeagueChooser";
 import {
-  ESPN_CHOICE_KEY,
   loadChoice,
   loadPlatform,
   loadUserLeagues,
   saveChoice,
-  savePlatform,
   type LeagueChoice,
   type Platform,
 } from "./load";
@@ -107,7 +111,10 @@ function OpenPage(
 export function LeagueApp(props: LeagueAppProps): JSX.Element {
   const { storage, links, tabHistory, serverUrl, fetch } = props;
   const [token, useKey] = useRememberedKey(storage);
-  const [platform, setPlatform] = useState<Platform>(() => loadPlatform(storage));
+  const [platform, setPlatform] = useState<Platform>(() => {
+    adoptLeagueFromSetup(storage); // "Your league", set on any prep page, is opened first
+    return loadPlatform(storage);
+  });
   const [choice, setChoice] = useState<LeagueChoice | null>(() => loadChoice(storage));
   const [switching, setSwitching] = useState(false);
   const { view, open, show } = useOpenTab(tabHistory);
@@ -140,16 +147,16 @@ export function LeagueApp(props: LeagueAppProps): JSX.Element {
     platform,
     choice,
     onPlatform: (next: Platform): void => {
-      savePlatform(storage, next);
+      rememberPlatform(storage, next);
       setPlatform(next);
     },
     onSleeper: (next: LeagueChoice): void => {
-      saveChoice(storage, next);
+      rememberSleeper(storage, next);
       setChoice(next);
       changed();
     },
     onEspn: (leagueId: string): void => {
-      storage.setItem(ESPN_CHOICE_KEY, leagueId);
+      rememberEspn(storage, leagueId);
       changed();
     },
   };

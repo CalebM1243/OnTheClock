@@ -8,7 +8,7 @@
  * page or the prep board saved last (in that order), so nobody sets it up again; those old
  * keys are read, never deleted.
  */
-import type { RosterSlot, SheetSettings } from "../core/api.gen";
+import type { LeagueFormat, RosterSlot, SheetSettings } from "../core/api.gen";
 import type { TextStore } from "../dashboard/remembered";
 import {
   cleanSettings,
@@ -293,4 +293,28 @@ export function describeSetup(setup: LeagueSetup): string {
     LINEUP_WORDS[lineupOf(setup.slots)],
     setup.auction ? "auction" : "snake",
   ].join(" · ");
+}
+
+/** The setup a Sleeper league read gives (`slot`: the draft spot kept when it names none). */
+export function setupFromSleeper(l: LeagueFormat, id: string, slot: number): Partial<LeagueSetup> {
+  // From the usual lineup, not the last league's: Sleeper's answer has the quarterback
+  // lineup, flex spots (all kinds), bench and whether there is a kicker, nothing more.
+  const slots = withSlots(cleanSlots(undefined), {
+    lineup: l.lineup,
+    flex: l.flex,
+    bench: l.bench,
+  });
+  return {
+    source: { kind: "sleeper", id },
+    platform: "sleeper",
+    teams: fitTeams(l.teams),
+    scoring: l.scoring,
+    scoringChecked: true,
+    tePremium: l.tePremium,
+    passTd: 4,
+    auction: l.draftType === "auction",
+    budget: l.budget,
+    slot: l.slot !== null && l.slot > 0 ? Math.min(l.slot, fitTeams(l.teams)) : slot,
+    slots: l.kicker ? slots : { ...slots, K: 0 },
+  };
 }

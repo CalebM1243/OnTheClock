@@ -502,7 +502,11 @@ const scoutingShown = {
                 "ontheclock.dashboard.v1",
                 JSON.stringify({ token: "k".repeat(24), draftId: null, slots: {} }),
             );
-            globalThis.localStorage.setItem("ontheclock.scouting.v1", "1180208371531350016");
+            // "Your league" names the Sleeper league to scout.
+            globalThis.localStorage.setItem(
+                "ontheclock.setup.v1",
+                JSON.stringify({ source: { kind: "sleeper", id: "1180208371531350016" } }),
+            );
         });
         await page.reload();
         await page.getByRole("heading", { name: "Before the draft" }).waitFor();
@@ -519,8 +523,20 @@ const scoutingEspnShown = {
             const listed = route.request().url().endsWith("/api/v1/espn/leagues");
             const body = listed
                 ? [
-                      { leagueId: "111", season: 2026, readAt: "2026-12-15T00:00:00Z" },
-                      { leagueId: "222", season: 2026, readAt: "2026-12-15T00:00:00Z" },
+                      {
+                          leagueId: "111",
+                          season: 2026,
+                          readAt: "2026-12-15T00:00:00Z",
+                          teams: 12,
+                          slots: {},
+                      },
+                      {
+                          leagueId: "222",
+                          season: 2026,
+                          readAt: "2026-12-15T00:00:00Z",
+                          teams: 10,
+                          slots: {},
+                      },
                   ]
                 : { ...report, platform: "espn", readAt: new Date().toISOString() };
             return route.fulfill({
@@ -535,7 +551,10 @@ const scoutingEspnShown = {
                 "ontheclock.dashboard.v1",
                 JSON.stringify({ token: "k".repeat(24), draftId: null, slots: {} }),
             );
-            globalThis.localStorage.setItem("ontheclock.league.platform.v1", "espn");
+            globalThis.localStorage.setItem(
+                "ontheclock.setup.v1",
+                JSON.stringify({ source: { kind: "espn", id: "111" } }),
+            );
         });
         await page.reload();
         await page.getByRole("heading", { name: "Before the draft" }).waitFor();

@@ -6,6 +6,8 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { BoardApp } from "../src/board/BoardApp";
 import { CheatSheetApp } from "../src/cheatsheet/CheatSheetApp";
+import { KeepersApp } from "../src/keepers/KeepersApp";
+import { ScoutingApp } from "../src/scouting/ScoutingApp";
 import { LeagueBar } from "../src/site/LeagueBar";
 import {
   DEFAULT_SETUP,
@@ -472,6 +474,29 @@ describe("one setup for the prep pages", () => {
     );
     cleanup();
     render(<CheatSheetApp serverUrl="https://otc.example" storage={store} fetch={fetch} />);
+    expect(screen.getByText("8 teams · PPR · superflex · snake")).toBeTruthy();
+    // The keeper page asks the server about the same league.
+    cleanup();
+    const bodies: string[] = [];
+    const keepers = ((url: string, init: { body?: string }) => {
+      if (init.body !== undefined) bodies.push(init.body);
+      return ok(url.includes("/keepers/players") ? [] : {});
+    }) as never;
+    render(
+      <KeepersApp
+        serverUrl="https://otc.example"
+        storage={store}
+        fetch={keepers}
+        search={`?k=${encodeURIComponent("5|Ann Back|1")}`}
+      />,
+    );
+    expect(screen.getByText("8 teams · PPR · superflex · snake")).toBeTruthy();
+    fireEvent.click(await screen.findByRole("button", { name: "Compare my keepers" }));
+    await waitFor(() => expect(bodies).toHaveLength(1));
+    expect(JSON.parse(bodies[0] ?? "{}").league).toMatchObject({ teams: 8, lineup: "sf" });
+    // And the scouting page shows it too, with no league form of its own.
+    cleanup();
+    render(<ScoutingApp serverUrl="https://otc.example" storage={store} fetch={fetch} />);
     expect(screen.getByText("8 teams · PPR · superflex · snake")).toBeTruthy();
   });
 });

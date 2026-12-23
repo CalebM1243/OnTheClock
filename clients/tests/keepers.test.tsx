@@ -11,10 +11,13 @@ import {
   findPlayers,
   formatFrom,
   formatFromLink,
-  fromRead,
+  candidatesFromRead,
+  formatFromSetup,
+  loadExtras,
+  saveExtras,
+  DEFAULT_EXTRAS,
   keepersFromLink,
   leagueIdFrom,
-  loadFormat,
   loadPlan,
   looksLikePlan,
   looksLikeRead,
@@ -22,9 +25,9 @@ import {
   readLeague,
   requestBody,
   resolveLinked,
-  saveFormat,
   type KeepersFetch,
 } from "../src/keepers/load";
+import { DEFAULT_SETUP, loadSetup, saveSetup, withSlots } from "../src/site/league-setup";
 import { Panel } from "../src/ui/Panel";
 import { demo, demoState, NOW } from "./helpers";
 
@@ -141,17 +144,47 @@ describe("the request", () => {
       draftType: "auction",
     });
     const s = store();
-    expect(loadFormat(s)).toEqual(DEFAULT_FORMAT);
+    expect(loadExtras(s)).toEqual(DEFAULT_EXTRAS);
     s.setItem("ontheclock.keepers.format.v1", "{not json");
-    expect(loadFormat(s)).toEqual(DEFAULT_FORMAT);
-    saveFormat(s, { ...DEFAULT_FORMAT, teams: 10 });
-    expect(loadFormat(s).teams).toBe(10);
+    expect(loadExtras(s)).toEqual(DEFAULT_EXTRAS);
+    // What the old page saved is kept: the rules it asked, not the league.
+    s.setItem(
+      "ontheclock.keepers.format.v1",
+      JSON.stringify({ teams: 10, maxKeepers: 2, reversalRound: 3, draftType: "linear" }),
+    );
+    expect(loadExtras(s)).toEqual({ maxKeepers: 2, reversalRound: 3, linear: true });
+    saveExtras(s, { maxKeepers: 4, reversalRound: 0, linear: false });
+    expect(loadExtras(s)).toEqual({ maxKeepers: 4, reversalRound: 0, linear: false });
     const linked = formatFromLink(
       "?teams=10&lineup=sf&type=auction&slot=3&budget=x",
       DEFAULT_FORMAT,
     );
     expect(linked).toMatchObject({ teams: 10, lineup: "sf", draftType: "auction", slot: 3 });
     expect(linked.budget).toBe(200);
+  });
+
+  it("builds the format from Your league and the keeper rules", () => {
+    const setup = {
+      ...DEFAULT_SETUP,
+      teams: 8,
+      scoring: "half" as const,
+      slot: 5,
+      slots: withSlots(DEFAULT_SETUP.slots, { lineup: "sf", flex: 2, bench: 4 }),
+    };
+    const extras = { maxKeepers: 2, reversalRound: 3, linear: false };
+    expect(formatFromSetup(setup, extras)).toMatchObject({
+      teams: 8, scoring: "half", lineup: "sf", flex: 2, bench: 4, slot: 5,
+      draftType: "snake", reversalRound: 3, maxKeepers: 2,
+    }); // prettier-ignore
+    expect(formatFromSetup(setup, { ...extras, linear: true })).toMatchObject({
+      draftType: "linear",
+      reversalRound: 0,
+    });
+    expect(formatFromSetup({ ...setup, auction: true, budget: 300 }, extras)).toMatchObject({
+      draftType: "auction",
+      budget: 300,
+      reversalRound: 0,
+    });
   });
 
   it("checks the plan's shape", () => {
@@ -247,17 +280,70 @@ describe("the page", () => {
     expect(s.getItem("ontheclock.dashboard.v1")).toContain("new-key");
   });
 
-  it("starts from the format a link gives", () => {
+  it("uses the format a link gives for that visit only", () => {
+    const s = store();
     render(
       <KeepersApp
         serverUrl={SERVER}
-        storage={store()}
+        storage={s}
         fetch={fake({})}
         search="?type=auction&teams=10"
       />,
     );
-    expect(screen.getByLabelText<HTMLInputElement>("Teams").value).toBe("10");
-    expect(screen.getByLabelText("Budget ($)")).toBeTruthy();
+    expect(screen.getByText(/This visit uses the draft's own settings/)).toBeTruthy();
+    // An auction has no round order or reversal round.
+    expect(screen.queryByLabelText("Round order")).toBeNull();
+    expect(s.getItem("ontheclock.setup.v1")).toBeNull();
+    // Changing anything in the bar goes back to the saved league.
+    fireEvent.click(screen.getByRole("button", { name: "Change" }));
+    fireEvent.input(screen.getByLabelText("Teams"), { target: { value: "8" } });
+    expect(screen.queryByText(/This visit uses the draft's own settings/)).toBeNull();
+    expect(screen.getByLabelText("Round order")).toBeTruthy();
+  });
+
+  it("asks about the league set on any prep page, with no league form of its own", async () => {
+    const seen: Seen[] = [];
+    const fetchFn = fake(
+      {
+        "/keepers/players": { status: 200, body: [] },
+        "/api/v1/keepers": { status: 200, body: PLAN },
+      },
+      seen,
+    );
+    const s = store();
+    saveSetup(s, {
+      ...DEFAULT_SETUP,
+      teams: 8,
+      scoring: "half",
+      slot: 5,
+      slots: withSlots(DEFAULT_SETUP.slots, { lineup: "sf", flex: 2, bench: 4 }),
+    });
+    render(
+      <KeepersApp
+        serverUrl={SERVER}
+        storage={s}
+        fetch={fetchFn}
+        search={`?k=${encodeURIComponent("5|Ann Back|1")}`}
+      />,
+    );
+    expect(screen.getByText("8 teams · half PPR · superflex · snake")).toBeTruthy();
+    expect(screen.queryByLabelText("Lineup")).toBeNull();
+    expect(screen.queryByLabelText("Scoring")).toBeNull();
+    fireEvent.click(await screen.findByRole("button", { name: "Compare my keepers" }));
+    await waitFor(() => expect(seen.some((x) => x.method === "POST")).toBe(true));
+    const league = JSON.parse(seen.find((x) => x.method === "POST")?.body ?? "{}").league;
+    expect(league).toMatchObject({
+      teams: 8, scoring: "half", lineup: "sf", flex: 2, bench: 4, slot: 5, draftType: "snake",
+    }); // prettier-ignore
+  });
+
+  it("keeps the keeper rules between visits", () => {
+    const s = store();
+    render(<KeepersApp serverUrl={SERVER} storage={s} fetch={fake({})} />);
+    fireEvent.change(screen.getByLabelText("Most keepers"), { target: { value: "5" } });
+    fireEvent.change(screen.getByLabelText("Round order"), { target: { value: "linear" } });
+    expect(loadExtras(s)).toMatchObject({ maxKeepers: 5, linear: true });
+    expect(screen.queryByLabelText(/Reversal round/)).toBeNull();
   });
 });
 
@@ -285,17 +371,13 @@ describe("reading a Sleeper league", () => {
     expect(leagueIdFrom("12")).toBeNull();
   });
 
-  it("fills the format and the projected players, blank where nothing was read", () => {
-    const filled = fromRead(READ, DEFAULT_FORMAT);
-    expect(filled.format).toMatchObject({
-      teams: 10, lineup: "sf", scoring: "half", bench: 7, flex: 2, tePremium: 0.5,
-      kicker: false, slot: 4, reversalRound: 3, maxKeepers: 2,
-    }); // prettier-ignore
-    expect(filled.candidates.map((c) => [c.playerId, c.cost])).toEqual([
+  it("lists the projected players, blank where nothing was read", () => {
+    const candidates = candidatesFromRead(READ);
+    expect(candidates.map((c) => [c.playerId, c.cost])).toEqual([
       ["1", "5"],
       ["2", ""],
     ]);
-    expect(readSummary(READ, filled.candidates)).toBe(
+    expect(readSummary(READ, candidates)).toBe(
       "Read 2 of your players. Costs are from the 2026 draft, 1 round(s) earlier: change any " +
         "your league prices differently. 1 weren't drafted then (waiver pickups): give them " +
         "your league's cost.",
@@ -332,8 +414,14 @@ describe("reading a Sleeper league", () => {
     fireEvent.input(screen.getByLabelText("Your Sleeper username"), { target: { value: "me" } });
     fireEvent.click(read);
     await waitFor(() => expect(screen.getByText(/Read 2 of your players/)).toBeTruthy());
-    expect(screen.getByLabelText<HTMLInputElement>("Teams").value).toBe("10");
+    // The league went into "Your league" (and so every prep page); the rules stayed here.
+    expect(screen.getByText(/10 teams · half PPR · superflex · snake/)).toBeTruthy();
     expect(screen.getByLabelText<HTMLInputElement>(/Reversal round/).value).toBe("3");
+    expect(screen.getByLabelText<HTMLInputElement>("Most keepers").value).toBe("2");
+    expect(loadSetup(s)).toMatchObject({
+      teams: 10, scoring: "half", slot: 4, source: { kind: "sleeper", id: "1180000000000000001" },
+    }); // prettier-ignore
+    expect(loadExtras(s)).toEqual({ maxKeepers: 2, reversalRound: 3, linear: false });
     expect(screen.getAllByLabelText<HTMLInputElement>("Costs round").map((i) => i.value)).toEqual([
       "5",
       "",
