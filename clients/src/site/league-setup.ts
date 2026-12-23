@@ -28,6 +28,18 @@ const BOARD_KEY = "ontheclock.board.format.v1";
 export const MIN_TEAMS = 4;
 export const MAX_TEAMS = 16;
 
+/** The nearest size the pages take (4 to 16 teams). */
+export function fitTeams(teams: number): number {
+  return Math.min(MAX_TEAMS, Math.max(MIN_TEAMS, Math.round(teams)));
+}
+
+/** A line for a league whose size the pages can't take, or "" when it fits. */
+export function sizeNote(teams: number): string {
+  return teams >= MIN_TEAMS && teams <= MAX_TEAMS
+    ? ""
+    : `Your league has ${teams} teams; these pages take ${MIN_TEAMS} to ${MAX_TEAMS}, so ${fitTeams(teams)} is used. `;
+}
+
 export type Source =
   | { readonly kind: "typed" }
   | { readonly kind: "sleeper"; readonly id: string }

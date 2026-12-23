@@ -278,6 +278,57 @@ describe("the Your league bar", () => {
     expect(describeSetup(now())).toContain("PPR");
   });
 
+  it("uses the nearest size for an ESPN league the pages can't take", async () => {
+    const espn = [
+      { leagueId: "999", season: 2027, readAt: "2027-08-01T00:00:00Z", teams: 20, slots: {} },
+    ];
+    const fetch = ((url: string) => ok(url.includes("/espn/leagues") ? espn : {})) as never;
+    const { now } = bar({ slot: 3 }, fetch);
+    fireEvent.click(screen.getByRole("button", { name: "Change" }));
+    fireEvent.click(await screen.findByRole("button", { name: /Use ESPN league 999/ }));
+    expect(now().teams).toBe(16);
+    expect(
+      screen.getByText("Your league has 20 teams; these pages take 4 to 16, so 16 is used."),
+    ).toBeTruthy();
+  });
+
+  it("uses the nearest size for a Sleeper league the pages can't take", async () => {
+    const read = {
+      league: {
+        teams: 18,
+        lineup: "1qb",
+        scoring: "half",
+        bench: 6,
+        flex: 1,
+        tePremium: 0,
+        kicker: true,
+        draftType: "snake",
+        slot: 17,
+        budget: 200,
+        reversalRound: 0,
+        maxKeepers: 2,
+      },
+      players: [],
+      costSeason: null,
+      roundsEarlier: 0,
+    };
+    const { now } = bar({}, ((url: string) =>
+      ok(url.includes("/espn/leagues") ? [] : read)) as never);
+    fireEvent.click(screen.getByRole("button", { name: "Change" }));
+    fireEvent.input(screen.getByLabelText("Sleeper league link"), {
+      target: { value: "1180000000000000001" },
+    });
+    fireEvent.input(screen.getByLabelText("Your Sleeper username"), {
+      target: { value: "someone" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Fill in from Sleeper" }));
+    await waitFor(() => expect(now().source.kind).toBe("sleeper"));
+    expect(now()).toMatchObject({ teams: 16, slot: 16 });
+    expect(screen.getByRole("status").textContent).toContain(
+      "Your league has 18 teams; these pages take 4 to 16, so 16 is used.",
+    );
+  });
+
   it("fills in from a Sleeper league", async () => {
     const read = {
       league: {

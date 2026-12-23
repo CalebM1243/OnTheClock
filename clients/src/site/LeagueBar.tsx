@@ -16,6 +16,8 @@ import { cleanSlots } from "../cheatsheet/settings";
 import { loadEspnLeagues, type LeagueFetch } from "../league/load";
 import {
   MAX_TEAMS,
+  fitTeams,
+  sizeNote,
   MIN_TEAMS,
   benchOf,
   cleanSetup,
@@ -238,14 +240,14 @@ function sleeperSetup(l: LeagueFormat, id: string, slot: number): Partial<League
   return {
     source: { kind: "sleeper", id },
     platform: "sleeper",
-    teams: l.teams,
+    teams: fitTeams(l.teams),
     scoring: l.scoring,
     scoringChecked: true,
     tePremium: l.tePremium,
     passTd: 4,
     auction: l.draftType === "auction",
     budget: l.budget,
-    slot: l.slot !== null && l.slot > 0 ? l.slot : slot,
+    slot: l.slot !== null && l.slot > 0 ? Math.min(l.slot, fitTeams(l.teams)) : slot,
     slots: l.kicker ? slots : { ...slots, K: 0 },
   };
 }
@@ -288,7 +290,7 @@ function SleeperFill(props: LeagueBarProps & { readonly set: (p: Partial<LeagueS
     }
     set(sleeperSetup(answer.value.league, id, props.setup.slot));
     setMessage(
-      "Filled in from your Sleeper league. Sleeper doesn't say how many RB, WR and TE start or what a passing touchdown pays: check those (4 points and the usual 2 RB, 2 WR, 1 TE are used).",
+      `${sizeNote(answer.value.league.teams)}Filled in from your Sleeper league. Sleeper doesn't say how many RB, WR and TE start or what a passing touchdown pays: check those (4 points and the usual 2 RB, 2 WR, 1 TE are used).`,
     );
   };
   return (
@@ -320,6 +322,7 @@ function SleeperFill(props: LeagueBarProps & { readonly set: (p: Partial<LeagueS
 
 function EspnFill(props: LeagueBarProps & { readonly set: (p: Partial<LeagueSetup>) => void }) {
   const [leagues, setLeagues] = useState<readonly EspnLeagueKept[]>([]);
+  const [note, setNote] = useState("");
   useEffect(() => {
     let live = true;
     void loadEspnLeagues(props.fetch as LeagueFetch, props.serverUrl, props.token).then((got) => {
@@ -338,21 +341,27 @@ function EspnFill(props: LeagueBarProps & { readonly set: (p: Partial<LeagueSetu
           type="button"
           class="ot-btn"
           key={league.leagueId}
-          onClick={() =>
+          onClick={() => {
+            setNote(league.teams === null ? "" : sizeNote(league.teams));
             props.set({
               source: { kind: "espn", id: league.leagueId },
               platform: "espn",
-              teams: league.teams ?? props.setup.teams,
+              teams: league.teams === null ? props.setup.teams : fitTeams(league.teams),
               // ESPN's scoring isn't in what the extension reads: never guessed silently.
               scoringChecked: false,
               ...(Object.keys(league.slots).length > 0 ? { slots: league.slots } : {}),
-            })
-          }
+            });
+          }}
         >
           Use ESPN league {league.leagueId}
           {league.teams === null ? "" : ` (${league.teams} teams)`}
         </button>
       ))}
+      {note === "" ? null : (
+        <p class="ots-league-note" role="status">
+          {note}
+        </p>
+      )}
     </div>
   );
 }
