@@ -297,9 +297,10 @@ class AlertLoop:
         now = self.clock()
         try:
             await self._alerts(now)
-        finally:
-            # After the alerts, so a slow Sleeper never holds back one that is due.
-            await self._look(now)
+        except Exception:  # not a cancel: stopping the server must not start a look
+            log.exception("phone alerts: the round failed")
+        # After the alerts, so a slow Sleeper never holds back one that is due.
+        await self._look(now)
 
     async def _alerts(self, now: datetime) -> None:
         slate = await self.lines.upcoming()

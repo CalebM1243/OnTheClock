@@ -705,9 +705,51 @@ def test_the_look_still_runs_when_the_alerts_fail(store: PushStore) -> None:
 
     world.loop._alerts = alerts  # type: ignore[method-assign]
     world.loop._look = look  # type: ignore[method-assign]
-    with pytest.raises(RuntimeError):
-        asyncio.run(world.loop.tick())
+    asyncio.run(world.loop.tick())
     assert ran == ["look"]
+
+
+def test_stopping_the_server_does_not_start_a_look(store: PushStore) -> None:
+    world = World(store, both_sunday(), SUNDAY - timedelta(hours=3))
+    ran: list[str] = []
+
+    async def alerts(now: Any) -> None:
+        await asyncio.sleep(30)
+
+    async def look(now: Any) -> None:
+        ran.append("look")
+
+    world.loop._alerts = alerts  # type: ignore[method-assign]
+    world.loop._look = look  # type: ignore[method-assign]
+
+    async def stop() -> None:
+        task = asyncio.ensure_future(world.loop.tick())
+        await asyncio.sleep(0.05)
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+
+    asyncio.run(stop())
+    assert ran == []
+
+
+def test_two_openings_after_a_failed_look_look_only_once(
+    api: tuple[TestClient, Finder],
+    keys: dict[str, Any],  # noqa: F811
+) -> None:
+    client, finder = api
+    jake = keys["jake"]
+    finder.sleeper_leagues = sleeper("11")
+    client.post(f"{ALERTS}/devices", json=_device(), headers=jake)
+    client.post(f"{ALERTS}/all", json={"on": True, "username": "jo_s"}, headers=jake)
+    finder.sleeper_leagues = None  # Sleeper fails
+    store = client.app.state.alerts.store  # type: ignore[attr-defined]
+    store.update_setting(1, lambda s: replace(s, looked=0.0, tried=0.0))
+    client.get(ALERTS, headers=jake)
+    asked = len(finder.asked)
+    client.get(ALERTS, headers=jake)
+    client.get(ALERTS, headers=jake)
+    assert len(finder.asked) == asked  # tried a moment ago: not again for ten minutes
 
 
 # ------------------------------------------------------------------ what a change must not break
@@ -799,7 +841,9 @@ def test_the_card_looks_up_only_when_the_last_look_is_old(
     client.get(ALERTS, headers=jake)
     assert len(finder.asked) == asked  # just looked
     store = client.app.state.alerts.store  # type: ignore[attr-defined]
-    store.update_setting(1, lambda s: replace(s, looked=time.time() - 3600))
+    store.update_setting(
+        1, lambda s: replace(s, looked=time.time() - 3600, tried=time.time() - 3600)
+    )
     client.get(ALERTS, headers=jake)
     assert len(finder.asked) > asked
 

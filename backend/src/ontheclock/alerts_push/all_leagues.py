@@ -97,7 +97,7 @@ async def look_failed(store: PushStore, account: int, now: float | None = None) 
     await asyncio.to_thread(
         store.update_setting,
         account,
-        lambda s: replace(s, looked=stamp - LOOK_EVERY_SECONDS + RETRY_SECONDS),
+        lambda s: replace(s, looked=stamp - LOOK_EVERY_SECONDS + RETRY_SECONDS, tried=stamp),
     )
 
 

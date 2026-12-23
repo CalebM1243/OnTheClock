@@ -111,6 +111,9 @@ class Setting:
     looked: float = 0.0
     """When the leagues were last looked up (epoch seconds; the next look is due a day
     later)."""
+    tried: float = 0.0
+    """When a look was last tried, even if it failed: opening the card waits at least ten
+    minutes between tries."""
     excluded: frozenset[str] = frozenset()
     """Leagues turned off by hand while the switch is on (hashed league tags)."""
     left_out: tuple[tuple[str, str, str], ...] = ()
@@ -493,6 +496,7 @@ class PushStore:
                 username=str(told.get("username", "")),
                 zone=str(told.get("zone", "")),
                 looked=float(told.get("looked", 0.0)),
+                tried=float(told.get("tried", 0.0)),
                 excluded=frozenset(str(x) for x in told.get("excluded", [])),
                 left_out=tuple((str(a), str(b), str(c)) for a, b, c in told.get("leftOut", [])),
             )
@@ -508,6 +512,7 @@ class PushStore:
                 "username": setting.username,
                 "zone": setting.zone,
                 "looked": setting.looked,
+                "tried": setting.tried,
                 "excluded": sorted(setting.excluded),
                 "leftOut": [list(x) for x in setting.left_out],
             }
@@ -654,7 +659,7 @@ class PushStore:
                 )
             left_out = tuple((item.platform, item.league_id, item.title) for _, item in left)
             looked = stamp - LOOK_EVERY_SECONDS + RETRY_SECONDS if failed else stamp
-            new = replace(setting, looked=looked, left_out=left_out)
+            new = replace(setting, looked=looked, tried=stamp, left_out=left_out)
             db.execute(
                 "INSERT OR REPLACE INTO account_alerts VALUES (?, ?)",
                 (account, self._sealed_setting(account, new)),

@@ -209,7 +209,7 @@ async def alerts_status(request: Request) -> AlertsOut:
     if (
         setting.on
         and alerts.finder is not None
-        and time.time() - setting.looked > CARD_FRESH_SECONDS
+        and time.time() - max(setting.looked, setting.tried) > CARD_FRESH_SECONDS
     ):
         # Opening the card looks again, so a league added today shows at once.
         try:
@@ -243,6 +243,7 @@ async def watch_all(request: Request, body: AllIn) -> AllOut:
             username=body.username or now.username,
             zone=body.time_zone or now.zone,
             looked=0.0,
+            tried=0.0,
         )
 
     setting = await asyncio.to_thread(
