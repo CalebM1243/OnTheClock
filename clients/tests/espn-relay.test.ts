@@ -310,6 +310,7 @@ describe("EspnRelay", () => {
     rig.call.answer(200, {});
     await settle();
     const before = rig.calls.length;
+    expect(HEARTBEAT_MS).toBe(10_000);
     await rig.tick(HEARTBEAT_MS - 1);
     expect(rig.calls).toHaveLength(before);
     await rig.tick(1);
@@ -820,6 +821,54 @@ describe("EspnRelay", () => {
     expect(port.told).toEqual([]);
     await rig.tick(120_000);
     expect(rig.calls).toHaveLength(1);
+  });
+
+  it("tells the server once, with the write key, when the draft tab's port closes", async () => {
+    const rig = new Rig();
+    const port = await rig.page();
+    await rig.startFeed(port);
+    const before = rig.calls.length;
+    rig.relay.disconnected(port);
+    rig.relay.disconnected(port);
+    await settle();
+    expect(rig.calls).toHaveLength(before + 1);
+    expect(rig.call.url).toBe(`https://otc.example.test/api/v1/espn/feeds/${FEED}/goodbye`);
+    expect(rig.call.body).toEqual({ writeKey: KEY });
+    expect(rig.call.headers.Authorization).toBe(`Bearer ${"t".repeat(40)}`);
+    rig.call.answer(204);
+    await settle();
+    await rig.tick(120_000);
+    expect(rig.calls).toHaveLength(before + 1);
+  });
+
+  it("says nothing when no feed has started, and ignores an older server's 404", async () => {
+    const rig = new Rig();
+    const early = await rig.page();
+    rig.relay.disconnected(early);
+    await settle();
+    expect(rig.calls).toHaveLength(1); // only the start itself
+    const rig2 = new Rig();
+    const port = await rig2.page();
+    await rig2.startFeed(port);
+    rig2.relay.disconnected(port);
+    await settle();
+    rig2.call.answer(404, { detail: "Not Found" });
+    await settle();
+    await rig2.tick(120_000);
+    expect(rig2.logs).toEqual([]);
+    expect(rig2.calls.filter((c) => c.url.endsWith("/goodbye"))).toHaveLength(1);
+  });
+
+  it("does not wait on a goodbye that never answers, and a failed one is not retried", async () => {
+    const rig = new Rig();
+    const port = await rig.page();
+    await rig.startFeed(port);
+    rig.relay.disconnected(port);
+    await settle();
+    rig.call.fail();
+    await settle();
+    await rig.tick(120_000);
+    expect(rig.calls.filter((c) => c.url.endsWith("/goodbye"))).toHaveLength(1);
   });
 
   it("drops a page whose port broke", async () => {

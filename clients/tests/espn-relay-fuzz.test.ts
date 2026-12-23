@@ -179,6 +179,7 @@ async function run(seed: number, steps: number): Promise<void> {
     where,
   ).toEqual([]);
   relay.disconnected(port);
+  await settle(); // the goodbye to the server starts a moment later
   for (const call of open()) call.fail();
   await settle();
   expect(timers.waiting, `${where}: a timer outlived the page`).toBe(0);

@@ -2000,6 +2000,13 @@ function answers(
   };
 }
 
+/** A board known to be behind is not "Live", whatever the socket says: the dot is
+ * amber and says "Behind". */
+function notLiveWhenBehind(view: ConnectionView, live: LiveMessage | null): ConnectionView {
+  const behind = live !== null && (live.feed === "stopped" || live.snapshot.stale);
+  return behind && view.label === "Live" ? { ...view, tone: "busy", label: "Behind" } : view;
+}
+
 /** The channel has stopped for good with the draft still going: what is on screen is
  * an old board, so it has no clock to show. */
 function followingStopped(state: DraftState): boolean {
@@ -2044,7 +2051,7 @@ export function buildView(
     statusAt: state.statusAt,
     troubleSince: state.troubleSince,
   });
-  const connection = refind !== null ? refindView(refind) : base;
+  const connection = notLiveWhenBehind(refind !== null ? refindView(refind) : base, state.live);
   if (snapshot === null || state.live === null) return boardless(connection, slot);
   const managerId = slot === null ? null : (snapshot.context.slotToManagerId[String(slot)] ?? null);
   const nflTeams = knownNflTeams(snapshot, state.advice);
