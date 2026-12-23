@@ -31,6 +31,7 @@ from ontheclock.inseason.seasons import (
     write_seasons,
 )
 from ontheclock.sealed import in_tune_part, is_left_out
+from ontheclock.waivers.replay import ReplayLeague
 from tests import version_helpers as made
 
 STAR = made.STAR
@@ -181,7 +182,7 @@ def test_a_star_on_the_wire_is_picked_up_and_no_moves_makes_none(rows: dict[str,
 def test_a_started_player_is_locked_and_cannot_be_dropped(season: lg.Season) -> None:
     league = made.league()
     found = lg.Scorings(season)(league)
-    built = lg.ReplayLeague.build(league, found.stats, leg_offset=1)
+    built = ReplayLeague.build(league, found.stats, leg_offset=1)
     seat = replay.Seat(
         season.table, replay.World(league, season.table), built, 1, (1, 2),
         reports=season.reports, lines=season.lines, number=found.number,
@@ -198,6 +199,7 @@ def test_a_started_player_is_locked_and_cannot_be_dropped(season: lg.Season) -> 
 
 def test_a_league_the_replay_cannot_run_says_why(season: lg.Season) -> None:
     good = made.league()
+    assert good.draft is not None
     scorings = lg.Scorings(season)
     cases: list[tuple[dict[str, Any], str]] = [
         ({"kind": "dynasty"}, "not a redraft"),
@@ -238,7 +240,7 @@ def test_a_league_the_replay_cannot_run_says_why(season: lg.Season) -> None:
 def test_only_competitive_managers_count(season: lg.Season) -> None:
     league = made.league()
     stats = lg.Scorings(season)(league).stats
-    initial = {t: set() for t in range(1, 9)}
+    initial: dict[int, set[str]] = {t: set() for t in range(1, 9)}
     assert lg.competitive(league, season, stats, initial) == list(range(1, 9))
     quiet = tuple(Week(week=w.week, teams=w.teams) for w in league.weeks)
     assert not lg.competitive(league.model_copy(update={"weeks": quiet}), season, stats, initial)
@@ -578,7 +580,12 @@ def test_the_rehearsal_tries_question_7(
     root: Path, season: lg.Season, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     seen: list[str] = []
-    monkeypatch.setattr(run, "version_stage", lambda o, s: seen.append(o.year) or "7.")
+
+    def note(o: run.Options, s: Any) -> str:
+        seen.append(o.year)
+        return "7."
+
+    monkeypatch.setattr(run, "version_stage", note)
     options = _options(root, tmp_path / "out", season, only_version=True)
     with pytest.raises(SystemExit, match="--rehearsal"):
         run.rehearse(options)
@@ -612,7 +619,12 @@ def test_the_command_takes_question_7s_files(
     from ontheclock.backtest.in_season import cli
 
     asked: list[run.Options] = []
-    monkeypatch.setattr(cli, "run", lambda options: asked.append(options) or "done")
+
+    def ask(options: run.Options) -> str:
+        asked.append(options)
+        return "done"
+
+    monkeypatch.setattr(cli, "run", ask)
     base = [
         "backtest", "in-season", "--season", "2026", "--seasons", "s", "--weekly-stats", "w",
         "--projections", "p", "--games", "g", "--out", "o",
@@ -684,7 +696,7 @@ def test_each_look_reads_the_last_copy_before_it(tmp_path: Path) -> None:
     assert weeks["1"]["sun"][0]["spread_line"] == "3"
     assert weeks["2"]["wed"][0]["spread_line"] == "3"
     early = lines.build(repo, "2026", now=thursday)
-    assert set(early["weeks"]) == {"1"}  # type: ignore[arg-type]
+    assert set(early["weeks"]) == {"1"}  # type: ignore[call-overload]
     assert set(early["weeks"]["1"]) == {"wed"}  # type: ignore[index]
     text = lines.write(repo, "2026", tmp_path / "out" / "lines.json")
     assert "lines written" in text
@@ -754,7 +766,7 @@ def test_the_props_move_the_number_only_where_sleeper_shows_one(season: lg.Seaso
     assert low.number(player, 3) == sunday_props.FLOOR
 
     league = made.league()
-    built = lg.ReplayLeague.build(league, found.stats, leg_offset=1)
+    built = ReplayLeague.build(league, found.stats, leg_offset=1)
     seat = sunday_props.PricedSeat(
         season.table, replay.World(league, season.table), built, 1, (3,),
         reports=season.reports, lines=season.lines, number=found.number,

@@ -260,7 +260,7 @@ def minute(day: date, hour: int) -> int:
 def league(league_hash: str = LEAGUE_HASH, **overrides: Any) -> LeagueSeason:
     """Eight teams that start their first eight picks and do something every week."""
     everyone = players()
-    picks = []
+    picks: list[DraftPickRecord] = []
     rosters = {t: team_drafted(t) for t in range(1, SEATS + 1)}
     for r in range(ROUNDS):
         for t in range(1, SEATS + 1):
