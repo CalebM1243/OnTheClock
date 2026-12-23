@@ -645,7 +645,7 @@ describe("news windows", () => {
     expect(screen.getByText("Week 6 waiver moves")).toBeTruthy();
   });
 
-  it("leaves the page alone outside a window", async () => {
+  it("asks again every 5 minutes outside a window, while visible", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     const urls: string[] = [];
     const fetch: LeagueFetch = (url) => {
@@ -663,7 +663,7 @@ describe("news windows", () => {
     );
     await vi.waitFor(() => screen.getByText("Week 6 waiver moves"));
     await vi.advanceTimersByTimeAsync(3_600_000);
-    expect(urls).toHaveLength(1);
+    expect(urls).toHaveLength(12); // the first read, then one every 5 minutes (the hour's last is a hair late)
   });
 });
 

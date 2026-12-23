@@ -276,9 +276,14 @@ function EspnChooser(props: ChooserProps): JSX.Element {
     return <KeyForm wrongKey={leagues.wrongKey} onKey={props.onKey} />;
   if (leagues.kind === "problem" || leagues.kind === "stale") {
     return (
-      <p class="otd-problem" role="alert">
-        {leagues.message}
-      </p>
+      <>
+        <p class="otd-problem" role="alert">
+          {leagues.message}
+        </p>
+        <button type="button" class="ot-btn" onClick={() => setAttempt((n) => n + 1)}>
+          Try again
+        </button>
+      </>
     );
   }
   if (leagues.leagues.length === 0) {

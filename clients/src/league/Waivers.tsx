@@ -18,7 +18,6 @@ import { GuillotineSection } from "./Guillotine";
 import {
   ageText,
   weeklySourceText,
-  ESPN_CHOICE_KEY,
   loadAdvice,
   loadChoice,
   loadEspnAdvice,
@@ -35,6 +34,8 @@ import { limitText } from "./news-alerts";
 import { KeyForm } from "../site/KeyForm";
 import type { LeagueAppProps, LeagueTab } from "./types";
 import { Loading } from "./Loading";
+import { chosenEspnLeague } from "./espn-choice";
+import { Freshness, useLiveRead, type Fresh } from "./keep-current";
 import { orderText } from "./order";
 import { Stale } from "./Stale";
 import { HowSure } from "./HowSure";
@@ -50,53 +51,23 @@ export function SleeperPanel(props: PanelProps): JSX.Element {
   // The league is chosen in the bar above the tabs (LeagueChooser): changing it shows
   // this panel again from the start.
   const choice = loadChoice(storage);
-  const [loaded, setLoaded] = useState<Loaded | null>(null);
-  const [attempt, setAttempt] = useState({ n: 0, refresh: false });
-  const [waited, setWaited] = useState(0);
-
-  useEffect(() => {
-    if (choice === null) return undefined;
-    let live = true;
-    setLoaded(null);
-    const { leagueId, username } = choice;
-    void loadAdvice(fetch, serverUrl, token, leagueId, username, undefined, attempt.refresh).then(
-      (result) => {
-        if (live) setLoaded(result);
-      },
-    );
-    return () => {
-      live = false;
-    };
-  }, [fetch, serverUrl, token, choice?.leagueId, choice?.username, attempt]);
-
-  // In a news window, ask again once the server's news may have moved on: quietly
-  // (what is shown stays if the new answer fails) and not while the page is hidden.
-  const every = loaded?.kind === "ok" ? autoRefreshMs(loaded.advice) : null;
-  useEffect(() => {
-    if (choice === null || every === null) return undefined;
-    let live = true;
-    const timer = setTimeout(() => {
-      if (typeof document !== "undefined" && document.visibilityState === "hidden") {
-        setWaited((n) => n + 1); // look again after another wait
-        return;
-      }
-      void loadAdvice(fetch, serverUrl, token, choice.leagueId, choice.username).then((result) => {
-        if (!live) return;
-        if (result.kind === "ok") setLoaded(result);
-        else setWaited((n) => n + 1);
-      });
-    }, every);
-    return () => {
-      live = false;
-      clearTimeout(timer);
-    };
-  }, [fetch, serverUrl, token, choice?.leagueId, choice?.username, every, loaded, waited]);
-
-  const retry = (): void => setAttempt((a) => ({ n: a.n + 1, refresh: true }));
+  const read = useLiveRead<Loaded>({
+    key:
+      choice === null ? null : [serverUrl, token, choice.leagueId, choice.username].join("\u0000"),
+    read: (refresh) =>
+      choice === null
+        ? Promise.resolve<Loaded>({ kind: "problem", message: "" })
+        : loadAdvice(fetch, serverUrl, token, choice.leagueId, choice.username, undefined, refresh),
+    now,
+    // In a news window the server says how soon its news may have moved on.
+    pace: (shown) => (shown.kind === "ok" ? autoRefreshMs(shown.advice) : null),
+  });
+  const retry = read.refresh;
   if (choice === null) return <></>;
   return (
     <Body
-      loaded={loaded}
+      loaded={read.loaded}
+      fresh={read}
       now={now()}
       onKey={props.onKey}
       onRetry={retry}
@@ -151,11 +122,7 @@ export function EspnPanel(props: PanelProps): JSX.Element {
   const { serverUrl, storage, fetch, now, token } = props;
   const [leagues, setLeagues] = useState<LoadedLeagues | null>(null);
   // Chosen in the bar above the tabs (LeagueChooser), which shows this panel anew.
-  const chosen = ((): string | null => {
-    const kept = storage.getItem(ESPN_CHOICE_KEY);
-    return kept !== null && /^\d{1,12}$/.test(kept) ? kept : null;
-  })();
-  const [loaded, setLoaded] = useState<Loaded | null>(null);
+  const chosen = chosenEspnLeague(storage);
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
@@ -174,24 +141,22 @@ export function EspnPanel(props: PanelProps): JSX.Element {
   const known = leagues?.kind === "ok" ? leagues.leagues : [];
   const league = known.find((k) => k.leagueId === chosen) ?? known[0] ?? null;
   const leagueId = league?.leagueId ?? null;
-  useEffect(() => {
-    if (leagueId === null) return undefined;
-    let live = true;
-    setLoaded(null);
-    void loadEspnAdvice(fetch, serverUrl, token, leagueId).then((result) => {
-      if (live) setLoaded(result);
-    });
-    return () => {
-      live = false;
-    };
-  }, [fetch, serverUrl, token, leagueId, attempt]);
+  const read = useLiveRead<Loaded>({
+    key: leagueId === null ? null : [serverUrl, token, leagueId].join("\u0000"),
+    read: () =>
+      leagueId === null
+        ? Promise.resolve<Loaded>({ kind: "problem", message: "" })
+        : loadEspnAdvice(fetch, serverUrl, token, leagueId),
+    now,
+  });
+  const { loaded } = read;
 
-  const retry = (): void => setAttempt((n) => n + 1);
+  const retryList = (): void => setAttempt((n) => n + 1);
   if (leagues === null) return <Loading>Looking for your ESPN leagues…</Loading>;
   if (leagues.kind !== "ok") {
-    return <Body loaded={leagues} now={now()} onKey={props.onKey} onRetry={retry} />;
+    return <Body loaded={leagues} now={now()} onKey={props.onKey} onRetry={retryList} />;
   }
-  if (league === null) return <NoEspnLeague onRetry={retry} storage={storage} token={token} />;
+  if (league === null) return <NoEspnLeague onRetry={retryList} storage={storage} token={token} />;
   return (
     <>
       <p class="otl-note">
@@ -204,9 +169,10 @@ export function EspnPanel(props: PanelProps): JSX.Element {
       <AveragedNote loaded={loaded} />
       <Body
         loaded={loaded}
+        fresh={read}
         now={now()}
         onKey={props.onKey}
-        onRetry={retry}
+        onRetry={read.refresh}
         seen={{ storage, key: `espn:${league.leagueId}` }}
       />
     </>
@@ -251,6 +217,8 @@ export function espnSourceLine(
 
 function Body(props: {
   readonly loaded: Loaded | null;
+  /** The live read behind `loaded`, when the page keeps it current. */
+  readonly fresh?: Fresh | undefined;
   readonly seen?: SeenStore | undefined;
   readonly now: number;
   readonly onKey: (key: string) => void;
@@ -265,6 +233,7 @@ function Body(props: {
         now={props.now}
         onRefresh={props.onRetry}
         seen={props.seen}
+        fresh={props.fresh}
       />
     );
   if (loaded.kind === "needs-key")
@@ -298,10 +267,13 @@ function MovesSection(props: {
   readonly advice: WaiverAdvice;
   readonly now: number;
   readonly onRefresh: () => void;
+  /** The last read failed: "checked every N min" would not be true. */
+  readonly readFailed?: boolean;
 }): JSX.Element {
   const { advice } = props;
   const age = ageText(advice.projectionsAt, props.now);
-  const newsLine = newsWindowText(advice.newsWindow, advice.refreshSeconds);
+  const newsLine =
+    props.readFailed === true ? "" : newsWindowText(advice.newsWindow, advice.refreshSeconds);
   const sourceLine = weeklySourceText(advice.weeklySource);
   return (
     <section class="ots-card" aria-labelledby="otl-moves-title">
@@ -424,6 +396,8 @@ export function AdviceView(props: {
   readonly now: number;
   readonly onRefresh: () => void;
   readonly seen?: SeenStore | undefined;
+  /** The live read behind `advice`: says when it may be older than it looks. */
+  readonly fresh?: Fresh | undefined;
 }): JSX.Element {
   const { advice } = props;
   // A knocked-out team has nothing to claim: no moves card, no news about its players.
@@ -433,6 +407,7 @@ export function AdviceView(props: {
   const guillotineFirst = out || guillotine?.over === true;
   return (
     <>
+      {props.fresh !== undefined && <Freshness read={props.fresh} what="newer moves" />}
       {guillotine !== null && guillotineFirst && <GuillotineSection league={guillotine} />}
       {!out && (
         <>
@@ -443,7 +418,12 @@ export function AdviceView(props: {
             now={props.now}
             label={playerLabel}
           />
-          <MovesSection advice={advice} now={props.now} onRefresh={props.onRefresh} />
+          <MovesSection
+            advice={advice}
+            now={props.now}
+            onRefresh={props.onRefresh}
+            readFailed={props.fresh?.failed === true}
+          />
           <StreamSection advice={advice} now={props.now} />
         </>
       )}
