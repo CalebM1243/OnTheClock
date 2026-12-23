@@ -506,7 +506,8 @@ def game_lines_of(app: FastAPI) -> GameLines:
 
         settings: Settings | None = getattr(app.state, "settings", None)
         keep = KeptCopies(None if settings is None else settings.kept_dir)
-        lines = GameLines(times=times, keep=keep, current=current)
+        fallback = settings is not None and settings.schedule_fallback
+        lines = GameLines(times=times, keep=keep, current=current, fallback=fallback)
         app.state.game_lines = lines
     return lines
 

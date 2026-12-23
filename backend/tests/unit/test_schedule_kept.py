@@ -271,3 +271,22 @@ def test_199_rows_are_neither_saved_nor_loaded(tmp_path: Path) -> None:
     assert keep.load_schedule() is None
     keep.save_schedule(many_rows()[:MIN_SCHEDULE_ROWS], NOW)
     assert keep.load_schedule() is not None
+
+
+def test_the_fallback_can_be_switched_off(tmp_path: Path) -> None:
+    feed = Feed(tmp_path)
+    feed.file_up = False
+    feed.sleeper[(2026, 16)] = sleeper_week()
+    assert feed.slate() is not None
+    off = Feed(tmp_path)
+    off.file_up = False
+    off.sleeper[(2026, 16)] = sleeper_week()
+    off.lines = GameLines(
+        client=off.lines._client,
+        monotonic=lambda: off.seconds,
+        clock=lambda: off.now,
+        times=off.lines._times,
+        current=off.lines._current,
+        fallback=False,
+    )
+    assert off.slate() is None

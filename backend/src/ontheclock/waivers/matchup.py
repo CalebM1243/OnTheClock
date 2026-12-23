@@ -455,6 +455,7 @@ class GameLines:
         times: KickoffTimes | None = None,
         keep: Keep | None = None,
         current: Current | None = None,
+        fallback: bool = True,
     ) -> None:
         """``times``: newer kickoff times than the file's (``None``: the file's).
         ``keep``: where the last good file is saved, and loaded from at the first need
@@ -463,6 +464,7 @@ class GameLines:
         self._times = times
         self._keep = keep
         self._current = current
+        self._fallback = fallback
         self._loaded = keep is None
         self.status = ReadStatus(clock)
         """Whether the file's last read worked (``/healthz``)."""
@@ -624,7 +626,7 @@ class GameLines:
 
     async def _sleeper_times(self, season: int, week: int) -> Mapping[Matchup, datetime] | None:
         """The week's games as Sleeper has them (no file to start from), or ``None``."""
-        if self._times is None:
+        if self._times is None or not self._fallback:
             return None
         times = self._times
         found = await self._asked((season, week), lambda: times(season, week))
@@ -644,7 +646,7 @@ class GameLines:
 
     async def _sleeper_slate(self) -> Slate | None:
         """No file and no copy: the week with the next game from Sleeper's kickoffs."""
-        if self._current is None:
+        if self._current is None or not self._fallback:
             self._nothing()
             return None
         now_week = await self._asked("current", self._current)
