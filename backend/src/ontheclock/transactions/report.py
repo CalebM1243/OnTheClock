@@ -77,7 +77,7 @@ def card_of(
             key=lambda m: (-abs(m.swing), m.week),
         )
     )
-    profiles = () if data is None else profiles_of(data, report.grades, names)
+    profiles = () if data is None else profiles_of(data, report.grades, names, regret)
     return Card(
         moves,
         report.teams,

@@ -433,13 +433,13 @@ def test_one_shared_forecast_reader_lives_on_the_app_and_the_switch_removes_it()
 def test_the_alert_loop_is_built_with_the_same_shared_reader(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from types import SimpleNamespace
     from typing import cast
 
     from fastapi import FastAPI
 
     from ontheclock import main
     from ontheclock.alerts_push import loop as alert_loop
+    from ontheclock.api.alerts import Alerts
     from ontheclock.api.lineup import hrrr_of
 
     built: list[Any] = []
@@ -454,7 +454,7 @@ def test_the_alert_loop_is_built_with_the_same_shared_reader(
         built.clear()
         with TestClient(create_app(Settings(environment="test", rain=rain))) as api:
             app = cast(FastAPI, api.app)
-            app.state.alerts = SimpleNamespace(store=None, sender=None)
+            app.state.alerts = Alerts(store=None, sender=None)  # type: ignore[arg-type]
             built.clear()
             main._alert_loop(app)
             expected = hrrr_of(app)

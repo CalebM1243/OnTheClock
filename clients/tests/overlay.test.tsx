@@ -1017,7 +1017,7 @@ describe("Overlay: the person's own team (ESPN)", () => {
     const r = rig(espn(4));
     await r.start();
     r.feed({ slot: 4 });
-    const best = (): Element | null => r.overlay.panel!.querySelector(".otc-best-name");
+    const best = (): Element | null => r.overlay.panel!.querySelector(".otc-best-name, .otc-plan");
     await waitFor(() => expect(best()).not.toBeNull());
     r.port.send(board(8));
     await waitFor(() => expect(best()).toBeNull());

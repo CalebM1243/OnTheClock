@@ -9,6 +9,7 @@ import secrets
 import sqlite3
 from collections.abc import AsyncIterator, Callable, Iterator, Mapping, Sequence
 from contextlib import asynccontextmanager
+from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
 
@@ -33,6 +34,7 @@ from ontheclock.adapters.sleeper.client import redacting_logs
 from ontheclock.adapters.sleeper.source import PollingConfig
 from ontheclock.alerts_push import espn as espn_alerts
 from ontheclock.alerts_push import loop as alert_loop
+from ontheclock.alerts_push.all_leagues import AppFinder
 from ontheclock.alerts_push.store import PUSH_FILE, PushStore, opened_push_store
 from ontheclock.alerts_push.webpush import Sender
 from ontheclock.api import (
@@ -488,6 +490,15 @@ def _alert_loop(app: FastAPI) -> contextlib.AbstractAsyncContextManager[None]:
         account = None if accounts is None else accounts.account_by_id(account_id)
         return account is not None and not account.disabled
 
+    async def espn_kept(account_id: int) -> list[Kept]:
+        restorer: Restorer | None = app.state.league_restorer
+        if restorer is not None:
+            await restorer.restore(app, account_id, None, (Kind.WAIVERS,))
+        return waivers.get_espn_store_of(app).leagues(caller_key(account_id))
+
+    # "Alert me for all my leagues": the card and the daily look find leagues with this.
+    finder = AppFinder(service, espn_kept)
+    app.state.alerts = replace(ready, finder=finder)
     sleeper_waivers = alert_loop.SleeperWaiverReader(service, lines, owner)
     return alert_loop.running(
         alert_loop.AlertLoop(
@@ -505,6 +516,7 @@ def _alert_loop(app: FastAPI) -> contextlib.AbstractAsyncContextManager[None]:
             },
             late_readers={"sleeper": sleeper_waivers.late},
             rain=hrrr_of(app),
+            finder=finder,
         )
     )
 
@@ -976,7 +988,15 @@ def _add_healthz(app: FastAPI, settings: Settings) -> None:
             "liveNews": _live_news(request.app),
             **_captures_health(request.app),
             **_monitor_health(request.app),
+            # The weekly files (#859): off, ok, or late when the last full refresh is
+            # over 36 hours old. A fact about the server only; names no one.
+            "weeklyFiles": _weekly_files(request.app),
         }
+
+
+def _weekly_files(app: FastAPI) -> str:
+    stand_in: StandIn | None = getattr(app.state, "stand_in", None)
+    return "off" if stand_in is None else stand_in.health()
 
 
 def _live_news(app: FastAPI) -> str:

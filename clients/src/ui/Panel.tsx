@@ -33,6 +33,7 @@ import type {
   OpponentRow,
   OpponentsView,
   OptionRow,
+  PlanView,
   PanelView,
   UpcomingView,
 } from "../core/view";
@@ -249,7 +250,61 @@ function RowFindings({
   );
 }
 
-function OptionRows(props: { readonly rows: readonly OptionRow[]; readonly label: string | null }) {
+/** Between turns: the short list to work down, one row each, the likely one marked. */
+function PlanCard({ advice, plan }: { readonly advice: AdviceView; readonly plan: PlanView }) {
+  const label = advice.oddsLabel ?? "There at your pick";
+  return (
+    <section class="otc-card otc-plan" data-mine="false" aria-label={advice.title}>
+      <div class="otc-card-top">
+        <span class="otc-label">{advice.title}</span>
+        <span class="otc-card-role">{plan.heading}</span>
+      </div>
+      {advice.gone === null ? null : (
+        <p class="otc-gone" role="status">
+          {advice.gone}
+        </p>
+      )}
+      <ol class="otc-plan-rows">
+        {plan.rows.map((row, index) => (
+          <li
+            class="otc-plan-row"
+            key={row.playerId}
+            data-likely={plan.likely === index ? "true" : "false"}
+          >
+            <span class="otc-rank num">
+              <span class="otc-sr">Rank </span>
+              {row.rank}
+            </span>
+            <span class="otc-plan-who">
+              <Player
+                playerId={row.playerId}
+                injury={row.injury}
+                name={row.name}
+                position={row.position}
+                sub={[row.nflTeam, row.role].filter(Boolean).join(" · ")}
+              />
+              {row.dynastyLine === null ? null : (
+                <span class="otc-dynasty-line num">{row.dynastyLine}</span>
+              )}
+              <NewsBadge news={row.news} />
+              <RowFindings findings={row.findings} />
+            </span>
+            <span class="otc-plan-odds">
+              <Chance chance={row.chance} label={label} />
+              {plan.likely === index ? <span class="otc-plan-flag">Likely still there</span> : null}
+            </span>
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
+function OptionRows(props: {
+  readonly rows: readonly OptionRow[];
+  readonly label: string | null;
+  readonly title?: string;
+}) {
   const [shown, more] = useShown(props.rows.length);
   if (props.rows.length === 0) return null;
   const label = props.label;
@@ -259,13 +314,13 @@ function OptionRows(props: { readonly rows: readonly OptionRow[]; readonly label
         class="otc-table"
         data-cols={label === null ? "options-plain" : "options"}
         role="table"
-        aria-label="Other options"
+        aria-label={props.title ?? "Other options"}
       >
         <div class="otc-row-head otc-label" role="row">
           <span role="columnheader">
             <span class="otc-sr">Rank</span>
           </span>
-          <span role="columnheader">Other options</span>
+          <span role="columnheader">{props.title ?? "Other options"}</span>
           <span role="columnheader" class="otc-right">
             vs best
           </span>
@@ -488,6 +543,16 @@ function Dynasty({ banner }: { readonly banner: DynastyBanner | null }) {
   );
 }
 
+function PlanTab({ advice, plan }: { readonly advice: AdviceView; readonly plan: PlanView }) {
+  return (
+    <div class="otc-fade">
+      <PlanCard advice={advice} plan={plan} />
+      <OptionRows rows={advice.others} label={advice.oddsLabel} title={plan.afterLabel} />
+      <Notes notes={advice.notes} />
+    </div>
+  );
+}
+
 function AdviceTab({ advice, mine }: { readonly advice: AdviceView; readonly mine: boolean }) {
   if (advice.status === "ready" && advice.auction !== null) {
     return (
@@ -506,6 +571,7 @@ function AdviceTab({ advice, mine }: { readonly advice: AdviceView; readonly min
     );
   }
   const best = advice.best;
+  if (advice.plan !== null) return <PlanTab advice={advice} plan={advice.plan} />;
   return (
     <div class="otc-fade">
       <Dynasty banner={advice.dynasty} />
