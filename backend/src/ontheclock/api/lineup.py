@@ -31,6 +31,8 @@ from ontheclock.lineups.league import LineupWeek
 from ontheclock.lineups.live import live_week
 from ontheclock.lineups.odds import Spread, player_spread, spread_range
 from ontheclock.lineups.sleeper import LineupService
+from ontheclock.waivers.matchup import GameLines
+from ontheclock.waivers.resting import LAST_WEEK, settled_notes
 from ontheclock.waivers.service import LeagueNotReadyError
 
 router = APIRouter(
@@ -276,15 +278,27 @@ def _slot(app: FastAPI) -> asyncio.Semaphore:
     return slot
 
 
+async def _rested(out: LineupOut, week: LineupWeek, lines: GameLines) -> LineupOut:
+    """In week 18, a note for each of my players' clubs whose seed is settled."""
+    if week.week != LAST_WEEK or week.out:
+        return out
+    clubs = await lines.settled_clubs(week.season)
+    if clubs is None:
+        return out
+    teams = {known.team for p in week.mine.active if (known := week.players.get(p))}
+    return out.model_copy(update={"notes": [*out.notes, *settled_notes(clubs, teams)]})
+
+
 async def _answer(request: Request, week: LineupWeek) -> LineupOut:
     app = request.app
     lines = get_game_lines(request)
     week = live_week(week, await lines.week(week.season, week.week), lines.now())
     async with _slot(app):
         try:
-            return await asyncio.wait_for(asyncio.to_thread(lineup_out, week), ADVICE_SECONDS)
+            out = await asyncio.wait_for(asyncio.to_thread(lineup_out, week), ADVICE_SECONDS)
         except TimeoutError as exc:
             raise HTTPException(status_code=503, detail="The advice took too long") from exc
+    return await _rested(out, week, lines)
 
 
 def get_lineups(request: Request) -> LineupService:
