@@ -23,6 +23,7 @@ import {
 } from "../league/load";
 import { loadScouting, shareText, type Scouted } from "./load";
 import { PageHeader } from "../site/PageHeader";
+import { KeyForm } from "../site/KeyForm";
 import { SiteFooter } from "../ui/SiteNav";
 
 export interface ScoutingAppProps {
@@ -56,7 +57,7 @@ export function ScoutingApp(props: ScoutingAppProps): JSX.Element {
   };
   return (
     <div class="ots-frame">
-      <PageHeader page={"scouting"} title="scouting" />
+      <PageHeader page={"scouting"} />
       <div class="otl-platforms" role="group" aria-label="Platform">
         {(["sleeper", "espn"] as const).map((name) => (
           <button
@@ -446,41 +447,5 @@ function EarlyTable(props: {
         ))}
       </tbody>
     </table>
-  );
-}
-
-function KeyForm(props: {
-  readonly wrongKey: boolean;
-  readonly onKey: (key: string) => void;
-}): JSX.Element {
-  const [value, setValue] = useState("");
-  return (
-    <form
-      class="otd-setup"
-      onSubmit={(event) => {
-        event.preventDefault();
-        const key = value.trim();
-        if (key !== "") props.onKey(key);
-      }}
-    >
-      <p>Scouting reports are open to invited users. Enter your access key.</p>
-      <label>
-        Access key
-        <input
-          type="password"
-          autocomplete="off"
-          maxLength={512}
-          value={value}
-          onInput={(event) => setValue((event.target as HTMLInputElement).value)}
-        />
-      </label>
-      {props.wrongKey && (
-        <p class="otd-problem" role="alert">
-          That key didn't work. Check you copied all of it (it starts with otc_), or ask the person
-          who invited you for a new one.
-        </p>
-      )}
-      <button type="submit">Show the report</button>
-    </form>
   );
 }

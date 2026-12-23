@@ -310,6 +310,7 @@ describe("EspnRelay", () => {
     rig.call.answer(200, {});
     await settle();
     const before = rig.calls.length;
+    expect(HEARTBEAT_MS).toBe(10_000);
     await rig.tick(HEARTBEAT_MS - 1);
     expect(rig.calls).toHaveLength(before);
     await rig.tick(1);
@@ -796,6 +797,41 @@ describe("EspnRelay", () => {
     await rig.startFeed(port);
   });
 
+  it("moves a running feed to a server on this computer, and the reloaded page fills it with the whole board", async () => {
+    // The draft-night backup (docs/DRAFT_DAY.md): the owner saves http://127.0.0.1:8000
+    // with no key while a feed on the real server is running, then reloads the draft tab.
+    const rig = new Rig();
+    const port = await rig.page();
+    await rig.startFeed(port);
+    rig.lines(port, ["SELECTED 1 2 3"]);
+    await rig.tick(FLUSH_DELAY_MS);
+    expect(rig.call.url).toBe(`https://otc.example.test/api/v1/espn/feeds/${FEED}/frames`);
+
+    rig.settings = { serverUrl: "http://127.0.0.1:8000", token: "" };
+    rig.relay.settingsChanged();
+    await settle();
+    expect(rig.call.url).toBe("http://127.0.0.1:8000/api/v1/espn/feeds");
+    expect(rig.call.headers.Authorization).toBeUndefined();
+    await rig.startFeed(port, FEED_2);
+
+    // The page reloads: a new page connects and starts again, and the room sends its
+    // INIT, the whole board so far. All of it goes to the feed on this computer.
+    rig.relay.disconnected(port);
+    const reloaded = new Port();
+    rig.relay.connected(reloaded);
+    rig.relay.received(reloaded, START);
+    await settle();
+    expect(rig.call.url).toBe("http://127.0.0.1:8000/api/v1/espn/feeds");
+    expect(rig.call.headers.Authorization).toBeUndefined();
+    await rig.startFeed(reloaded, FEED_2);
+    rig.lines(reloaded, ["INIT whole-board-so-far", "SELECTING 4 30000"]);
+    await rig.tick(FLUSH_DELAY_MS);
+    expect(rig.call.url).toBe(`http://127.0.0.1:8000/api/v1/espn/feeds/${FEED_2}/frames`);
+    expect(rig.call.body.lines).toEqual(["INIT whole-board-so-far", "SELECTING 4 30000"]);
+    // Nothing more went to the old server after the switch: its start and one frames call.
+    expect(rig.calls.filter((c) => c.url.startsWith("https://otc.example.test"))).toHaveLength(2);
+  });
+
   it("refuses a league too large to send", async () => {
     const rig = new Rig();
     const port = new Port();
@@ -820,6 +856,54 @@ describe("EspnRelay", () => {
     expect(port.told).toEqual([]);
     await rig.tick(120_000);
     expect(rig.calls).toHaveLength(1);
+  });
+
+  it("tells the server once, with the write key, when the draft tab's port closes", async () => {
+    const rig = new Rig();
+    const port = await rig.page();
+    await rig.startFeed(port);
+    const before = rig.calls.length;
+    rig.relay.disconnected(port);
+    rig.relay.disconnected(port);
+    await settle();
+    expect(rig.calls).toHaveLength(before + 1);
+    expect(rig.call.url).toBe(`https://otc.example.test/api/v1/espn/feeds/${FEED}/goodbye`);
+    expect(rig.call.body).toEqual({ writeKey: KEY });
+    expect(rig.call.headers.Authorization).toBe(`Bearer ${"t".repeat(40)}`);
+    rig.call.answer(204);
+    await settle();
+    await rig.tick(120_000);
+    expect(rig.calls).toHaveLength(before + 1);
+  });
+
+  it("says nothing when no feed has started, and ignores an older server's 404", async () => {
+    const rig = new Rig();
+    const early = await rig.page();
+    rig.relay.disconnected(early);
+    await settle();
+    expect(rig.calls).toHaveLength(1); // only the start itself
+    const rig2 = new Rig();
+    const port = await rig2.page();
+    await rig2.startFeed(port);
+    rig2.relay.disconnected(port);
+    await settle();
+    rig2.call.answer(404, { detail: "Not Found" });
+    await settle();
+    await rig2.tick(120_000);
+    expect(rig2.logs).toEqual([]);
+    expect(rig2.calls.filter((c) => c.url.endsWith("/goodbye"))).toHaveLength(1);
+  });
+
+  it("does not wait on a goodbye that never answers, and a failed one is not retried", async () => {
+    const rig = new Rig();
+    const port = await rig.page();
+    await rig.startFeed(port);
+    rig.relay.disconnected(port);
+    await settle();
+    rig.call.fail();
+    await settle();
+    await rig.tick(120_000);
+    expect(rig.calls.filter((c) => c.url.endsWith("/goodbye"))).toHaveLength(1);
   });
 
   it("drops a page whose port broke", async () => {

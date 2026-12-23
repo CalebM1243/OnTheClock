@@ -21,10 +21,15 @@ Nothing waits or grows without an end:
   decoding an ``INIT`` is bounded work, and only one is read per batch;
 * a feed may send about two batches a second (``batches_per_second``, ``batch_burst``);
 * a feed nobody follows is ended by the registry on the same time limits;
-* the extension says something at least every 30 seconds (an empty batch is a
-  heartbeat). After ``quiet_seconds`` without one the board is marked stale
-  (``SourceDegraded``); after ``give_up_seconds`` the feed ends with an error and the
-  hub drops it;
+* the extension says something at least every 10 seconds (an empty batch is a
+  heartbeat; an older extension beats every 30). After ``quiet_seconds`` without one
+  the board is marked stale (``SourceDegraded``); after ``give_up_seconds`` the feed
+  ends with an error and the hub drops it;
+* when the draft tab's connection to the extension closes, the extension says so once
+  (:meth:`EspnDraftSource.goodbye`). If no batch (and no new feed, which ends this one)
+  follows within ``goodbye_grace_seconds``, the board is marked stale at once: a tab
+  closed, or a computer asleep, is not left 40 seconds as "Live". The feed does not
+  end: the next batch clears it;
 * the heartbeat says the tab is there, not that its room is heard. ESPN changing its
   draft room (a socket the tap doesn't know, lines it can't read) would leave a tab
   beating over a board that never moves. So the board is marked stale too when, in a
@@ -122,8 +127,12 @@ def _utcnow() -> datetime:
 class FeedLimits:
     max_lines: int = 500
     """Lines in one batch."""
-    quiet_seconds: float = 90.0
-    """Without a batch for this long, the board is marked stale."""
+    quiet_seconds: float = 40.0
+    """Without a batch for this long, the board is marked stale. The extension beats
+    every 10 s; this leaves room for an older one that beats every 30 s."""
+    goodbye_grace_seconds: float = 3.0
+    """After the extension says its tab's connection closed, this long without a batch
+    (a reload sends one, or starts a new feed, within it) marks the board stale."""
     give_up_seconds: float = 1800.0
     """Without a batch for this long, the feed ends (the draft tab was closed)."""
     max_watch_seconds: float = 12 * 3600.0
@@ -148,7 +157,13 @@ class FeedLimits:
     board is marked stale: ESPN has changed how it says picks."""
 
     def __post_init__(self) -> None:
-        for name in ("quiet_seconds", "give_up_seconds", "max_watch_seconds", "room_quiet_seconds"):
+        for name in (
+            "quiet_seconds",
+            "give_up_seconds",
+            "max_watch_seconds",
+            "room_quiet_seconds",
+            "goodbye_grace_seconds",
+        ):
             if getattr(self, name) <= 0:
                 raise ValueError(f"{name} must be > 0")
         if self.quiet_seconds >= self.give_up_seconds:
@@ -213,6 +228,8 @@ class EspnDraftSource:
         """``last_heard``: when a pick line (or the room's state on join) was last read."""
         self.unreadable = 0
         """Pick lines in a row that could not be read."""
+        self._goodbye_at: float | None = None
+        """When the extension said its tab closed, until the next batch."""
         self._reported: str | None = None
         """Why the board was marked stale by this feed (not by missing picks)."""
         self.lines_read = 0
@@ -296,6 +313,16 @@ class EspnDraftSource:
         until that could change by the clock alone."""
         now = self._monotonic()
         quiet = now - self.last_push
+        until_goodbye = math.inf
+        if self._goodbye_at is not None:
+            gone = now - self._goodbye_at
+            if gone >= self.limits.goodbye_grace_seconds:
+                return (
+                    "the draft room's tab was closed or lost its connection; "
+                    "the board may be behind",
+                    math.inf,
+                )
+            until_goodbye = self.limits.goodbye_grace_seconds - gone
         if quiet >= self.limits.quiet_seconds:
             return (
                 "no word from the draft room's tab for a while; the board may be behind",
@@ -307,7 +334,7 @@ class EspnDraftSource:
                 "have changed it); the board may be behind",
                 math.inf,
             )
-        until_quiet = self.limits.quiet_seconds - quiet
+        until_quiet = min(self.limits.quiet_seconds - quiet, until_goodbye)
         if self.tracker.status is not DraftStatus.DRAFTING:
             return None, until_quiet
         silent = now - self.last_heard
@@ -394,6 +421,7 @@ class EspnDraftSource:
                 events.extend(self.tracker.apply(each, observed_at))
         self.lines_read += read
         self.last_push = self._monotonic()
+        self._goodbye_at = None
         if self._reported is not None:
             # Missing picks filled meanwhile must not clear what this feed reported.
             events = [e for e in events if not isinstance(e, SourceRecovered)]
@@ -412,6 +440,16 @@ class EspnDraftSource:
             missing=self.tracker.missing(),
             complete=self.tracker.complete,
         )
+
+    def goodbye(self) -> None:
+        """The extension says the draft tab's connection to it closed. If no batch
+        follows within ``goodbye_grace_seconds``, the board is marked stale (the feed
+        does not end). Repeats are harmless: the first one counts."""
+        if self._closed:
+            return
+        if self._goodbye_at is None:
+            self._goodbye_at = self._monotonic()
+        self._wake.set()
 
     def rematch(self, index: SleeperIndex) -> None:
         """Match the board's players again, now that Sleeper's player list is here."""

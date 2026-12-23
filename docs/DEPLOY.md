@@ -282,7 +282,12 @@ keys. Deleting the folder is safe.
 
 The server also keeps about 150 MB of public nflverse, ffopportunity and DynastyProcess
 files in `/data/own_week` (`ONTHECLOCK_OWN_WEEK_DIR`; the image sets it), fetched from
-August to February and only with at least 500 MB free. `ONTHECLOCK_WEEKLY_SOURCE=sleeper`
+August to February. A refresh replaces files rather than adding them, so it runs when the
+free disk plus what this folder already holds is at least 260 MB and at least 100 MB is free
+(the volume is 500 MB; asking for 500 MB free never passed after the first run, #859). A
+refusal is logged with both numbers. `/healthz` shows `weeklyFiles`: `off` (March to July, or
+no folder), `ok`, or `late` when the last fully successful refresh is over 36 hours old
+(`late` opens a server alert, [MONITORING.md](MONITORING.md)). `ONTHECLOCK_WEEKLY_SOURCE=sleeper`
 turns it off. See [WAIVERS.md](WAIVERS.md), "This week's numbers without Sleeper".
 
 ## Automatic deploys
@@ -347,7 +352,11 @@ delete the token). New models still go up the usual way: step 7 with `-Models`.
 
 **Roll back by hand**: in Railway, the service's **Deployments**, an earlier one, the
 **...** menu, **Rollback** (or **Redeploy**). The next merge deploys `main` again; to
-stop that, turn automatic deploys off first.
+stop that, turn automatic deploys off first. Railway keeps the old image for only 24
+hours after it is replaced on the free plan (72 on Hobby): after that **Rollback** is
+gone. Then check out the last good commit and run `deploy\railway-deploy.ps1` from the
+PC without `-Models` (the models already on the volume stay). If the server stays down
+on draft night, this PC can serve the draft instead: [DRAFT_DAY.md](DRAFT_DAY.md).
 
 ## Railway settings
 

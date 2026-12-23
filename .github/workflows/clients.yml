@@ -132,7 +132,7 @@ jobs:
         run: npm run build:extension && npm run build:dashboard && npm run build:demo
       - name: Run them
         if: steps.affected.outputs.run == 'true'
-        timeout-minutes: 4
+        timeout-minutes: 6
         run: npm run test:e2e
       - name: The panel connects (and this check fails when it can't)
         if: steps.affected.outputs.run == 'true'

@@ -16,6 +16,7 @@ import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 
+from ontheclock.accounts import AccountStore
 from ontheclock.adapters.espn.mapping import POSITIONS, PRO_TEAMS, defense_team
 from ontheclock.adapters.espn.players import SleeperIndex
 from ontheclock.adapters.sleeper.client import DEFAULT_PROJECTIONS_URL
@@ -604,3 +605,75 @@ def test_a_superflex_league_reads_superflex_adp(
 def test_a_week_the_nfl_has_not_reached_is_refused(sleeper: FakeSleeperAPI) -> None:
     with _api() as api:
         assert _ask(api, _snapshot(period=10)).status_code == 409
+
+
+def test_a_marked_idea_is_skipped_on_an_espn_league_by_espns_own_ids(
+    sleeper: FakeSleeperAPI, tmp_path: Path
+) -> None:
+    """The marks hold ESPN's player ids; the finder works on its own, so they are
+    turned over before it skips them."""
+    path = tmp_path / "accounts.sqlite3"
+    with AccountStore(path) as store:
+        headers = {"Authorization": f"Bearer {store.create('jake')[1]}"}
+    settings = Settings(
+        environment="production",
+        accounts_db=path,
+        admin_token="a" * 40,  # type: ignore[arg-type]
+        data_key="d" * 43,  # type: ignore[arg-type]
+        api_requests_per_minute=100_000,
+    )
+    with TestClient(create_app(settings)) as api:
+        posted = api.post(f"{ROUTE}/waivers", json=_snapshot(), headers=headers)
+        assert posted.status_code == 200, posted.text
+        first = api.post(f"{ROUTE}/trade-ideas", json={"team": "4"}, headers=headers).json()
+        assert first["offers"] == {"available": True, "offers": []}
+        top = first["ideas"][0]
+        mark = {
+            "teamId": top["teamId"],
+            "label": top["label"],
+            "gives": [p["playerId"] for p in top["gives"]],
+            "gets": [p["playerId"] for p in top["gets"]],
+            "week": first["week"],
+            "yourWeekly": top["yourWeekly"],
+            "theirWeekly": top["theirWeekly"],
+            "status": "refused",
+        }
+        assert api.put(f"{ROUTE}/trade-offers", json=mark, headers=headers).status_code == 200
+        after = api.post(f"{ROUTE}/trade-ideas", json={"team": "4"}, headers=headers).json()
+        seen = [
+            (sorted(p["playerId"] for p in i["gives"]), sorted(p["playerId"] for p in i["gets"]))
+            for i in after["ideas"]
+        ]
+        assert (sorted(mark["gives"]), sorted(mark["gets"])) not in seen
+        [offer] = after["offers"]["offers"]
+        assert offer["status"] == "refused"
+        assert [p["playerId"] for p in offer["gives"]] == mark["gives"]
+        listed = api.get(f"{ROUTE}/trade-offers", params={"team": "4"}, headers=headers).json()
+        assert listed["offers"][0]["id"] == offer["id"]
+
+
+def test_the_offers_come_with_the_answer_when_an_espn_league_has_no_ideas(
+    sleeper: FakeSleeperAPI, tmp_path: Path
+) -> None:
+    path = tmp_path / "accounts.sqlite3"
+    with AccountStore(path) as store:
+        headers = {"Authorization": f"Bearer {store.create('jake')[1]}"}
+    settings = Settings(
+        environment="production",
+        accounts_db=path,
+        admin_token="a" * 40,  # type: ignore[arg-type]
+        data_key="d" * 43,  # type: ignore[arg-type]
+        api_requests_per_minute=100_000,
+    )
+    mark = {
+        "teamId": "2", "label": "Them", "gives": ["1"], "gets": ["2"], "week": 9,
+        "yourWeekly": 1.0, "theirWeekly": -1.0, "status": "offered",
+    }  # fmt: skip
+    with TestClient(create_app(settings)) as api:
+        posted = api.post(f"{ROUTE}/waivers", json=_snapshot(scoringItems=None), headers=headers)
+        assert posted.status_code == 200, posted.text
+        assert api.put(f"{ROUTE}/trade-offers", json=mark, headers=headers).status_code == 200
+        body = api.post(f"{ROUTE}/trade-ideas", json={"team": "4"}, headers=headers).json()
+    assert body["ideas"] == []
+    assert "newest extension" in body["unavailable"]
+    assert [o["status"] for o in body["offers"]["offers"]] == ["offered"]

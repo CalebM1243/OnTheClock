@@ -191,8 +191,13 @@ describe("your turn with advice for an earlier board", () => {
     const plan = buildView(before, 7, NOW);
     expect(view.advice.best?.name).toBe(plan.advice.best?.name);
     // The same order, less whoever has been taken since.
-    const names = plan.advice.others.map((r) => r.name);
-    const left = view.advice.others.map((r) => r.name);
+    const inOrder = (advice: typeof plan.advice) =>
+      [...(advice.plan?.rows ?? []), ...advice.others]
+        .sort((a, b) => a.rank - b.rank)
+        .map((r) => r.name)
+        .slice(advice.plan === null ? 0 : 1);
+    const names = inOrder(plan.advice);
+    const left = inOrder(view.advice);
     expect(names.filter((name) => left.includes(name))).toEqual(left);
     render(<Panel view={view} onChooseSlot={() => {}} onRetry={() => {}} />);
     expect(screen.getByText(/Updating for the latest pick/)).toBeTruthy();

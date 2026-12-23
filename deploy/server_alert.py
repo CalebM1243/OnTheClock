@@ -91,7 +91,10 @@ MAX_PROBLEMS = 12
 def problems_in(body: dict[str, Any] | None) -> list[str]:
     """What is wrong, one line each, from /healthz's answer (None: no answer)."""
     if body is None:
-        return ["Down: the server did not answer /healthz (three tries over two minutes)."]
+        return [
+            "Down: the server did not answer /healthz (three tries over two minutes). "
+            "On draft night your PC can take over: docs/DRAFT_DAY.md."
+        ]
     found: list[str] = []
     if set(body) == {"status"}:
         # A server with ONTHECLOCK_STATUS_TOKEN shows only its status without it (#225).
@@ -105,6 +108,11 @@ def problems_in(body: dict[str, Any] | None) -> list[str]:
     models = body.get("models")
     if models is not None and models != "present":
         found.append(f"Models: {str(models)[:40]}. Predictions fall back without them.")
+    if body.get("weeklyFiles") == "late":
+        found.append(
+            "Weekly files late: the Wednesday forecast's files and Sleeper's weekly "
+            "stand-in were not refreshed in over 36 hours (docs/MONITORING.md)."
+        )
     alerts = body.get("alerts")
     if isinstance(alerts, list):
         for alert in alerts:

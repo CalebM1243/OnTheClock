@@ -24,6 +24,7 @@ import {
 import { NotesView } from "./NotesView";
 import { GapsView, MoversView, TiersView, type NoteActions } from "./views";
 import { PageHeader } from "../site/PageHeader";
+import { KeyForm } from "../site/KeyForm";
 import { SiteFooter } from "../ui/SiteNav";
 
 export interface BoardAppProps {
@@ -70,7 +71,7 @@ export function BoardApp(props: BoardAppProps): JSX.Element {
   };
   return (
     <div class="ots-frame">
-      <PageHeader page={"board"} title="prep board" />
+      <PageHeader page={"board"} />
       <FormatBar format={format} onChange={choose} />
       <div class="otl-platforms otb-views" role="group" aria-label="Board view">
         {VIEWS.map((v) => (
@@ -278,44 +279,5 @@ function About(props: { readonly board: BoardOut }): JSX.Element {
       does it{board.researchUsed ? ", with our research applied" : ""}. ADP is Sleeper's list for
       the format.
     </p>
-  );
-}
-
-function KeyForm(props: {
-  readonly wrongKey: boolean;
-  readonly onKey: (key: string) => void;
-}): JSX.Element {
-  const [value, setValue] = useState("");
-  return (
-    <form
-      class="otd-setup"
-      onSubmit={(event) => {
-        event.preventDefault();
-        const key = value.trim();
-        if (key !== "") props.onKey(key);
-      }}
-    >
-      <p>
-        The prep board is open to invited users. <a href="../">Sign in on the draft panel</a>, or
-        enter your access key.
-      </p>
-      <label>
-        Access key
-        <input
-          type="password"
-          autocomplete="off"
-          maxLength={512}
-          value={value}
-          onInput={(event) => setValue((event.target as HTMLInputElement).value)}
-        />
-      </label>
-      {props.wrongKey && (
-        <p class="otd-problem" role="alert">
-          That key didn't work. Check you copied all of it (it starts with otc_), or ask the person
-          who invited you for a new one.
-        </p>
-      )}
-      <button type="submit">Show my board</button>
-    </form>
   );
 }

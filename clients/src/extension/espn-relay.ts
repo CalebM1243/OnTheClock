@@ -26,7 +26,9 @@ export const ESPN_PORT_NAME = "ontheclock-espn-capture";
 export const FEED_ID = /^espn-[0-9a-f]{32}$/;
 export const MAX_LINES = 20_000;
 export const BATCH = 500;
-export const HEARTBEAT_MS = 30_000;
+/** Quiet this long and the server marks the board stale (its `quiet_seconds` is 40 s;
+ * an older extension beat every 30 s). */
+export const HEARTBEAT_MS = 10_000;
 export const FLUSH_DELAY_MS = 400;
 /** The least time between two batches that new lines start: the server takes two a
  * second from a feed (after a burst), so a bidding war must not send faster. */
@@ -266,6 +268,27 @@ export class EspnRelay {
     if (capture === undefined) return;
     capture.stopped = true;
     this.clearTimer(capture);
+    // The draft tab's connection closed (the tab, or the computer, went away): the
+    // server hears it now rather than after its quiet time.
+    if (capture.feed !== null) void this.sayGoodbye(capture.feed);
+  }
+
+  /** Tell the server once, best effort, that the tab is gone. An older server answers
+   * 404, a failed request is not tried again: the quiet time still covers both. */
+  private async sayGoodbye(feed: { feedId: string; writeKey: string }): Promise<void> {
+    try {
+      const settings = await this.deps.loadSettings();
+      const checked = serverFor(settings);
+      if (!checked.ok) return;
+      await this.post(
+        { url: checked.url, token: settings.token },
+        `/api/v1/espn/feeds/${feed.feedId}/goodbye`,
+        { writeKey: feed.writeKey },
+        false,
+      );
+    } catch {
+      // Nothing to do: the server notices the silence by itself.
+    }
   }
 
   /** The server settings changed: every page starts its feed again on them. */

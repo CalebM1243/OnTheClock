@@ -31,6 +31,7 @@ import {
     practiceState,
     tradeAnalysis,
     tradeIdeas,
+    tradeIdeasWithOffers,
     tradeLeague,
     transactionsCard,
     waiverAdvice,
@@ -183,6 +184,16 @@ async function practiceSideways(browser, base) {
     }
 }
 
+/** Opens a League page by its name: straight from the buttons, or through "More". */
+async function openTab(page, label) {
+    const name = label === "Trade analyzer" ? "Trades" : label;
+    const bar = page.getByRole("group", { name: "Section" });
+    const direct = bar.getByRole("button", { name, exact: true });
+    if ((await direct.count()) > 0) return direct.click();
+    await bar.getByRole("button", { name: "More", exact: true }).click();
+    await page.getByRole("button", { name: label, exact: true }).click();
+}
+
 /** A platform picked in the chooser the league bar opens. */
 async function switchTo(page, platform) {
     await page.getByRole("button", { name: "Switch league" }).click();
@@ -199,7 +210,7 @@ function screens() {
                 path: "/league/",
                 extremes,
                 act: async (page) => {
-                    await page.getByRole("button", { name: label, exact: true }).click();
+                    await openTab(page, label);
                     if (id === "trade") {
                         // One player from each side, then the analysis.
                         await page.locator(".otl-trade-players input").first().waitFor();
@@ -238,6 +249,33 @@ function screens() {
                 await page.getByRole("list", { name: "Your Sleeper leagues" }).waitFor();
             },
         });
+    for (const extremes of [false, true])
+        list.push({
+            name: `league-trade-offers${extremes ? "-extremes" : ""}`,
+            path: "/league/",
+            extremes,
+            act: async (page) => {
+                await page.route("**/trade-ideas", (route) =>
+                    json(route, tradeIdeasWithOffers(extremes)),
+                );
+                await openTab(page, "Trade analyzer");
+                await page.getByRole("heading", { name: "Your offers" }).waitFor();
+                await page.getByRole("button", { name: "They accepted" }).waitFor();
+            },
+        });
+    list.push({
+        name: "league-trade-offers-ideas-hidden",
+        path: "/league/",
+        extremes: false,
+        act: async (page) => {
+            await page.route("**/trade-ideas", (route) =>
+                json(route, { ...tradeIdeasWithOffers(), hidden: true, ideas: [] }),
+            );
+            await openTab(page, "Trade analyzer");
+            await page.getByRole("heading", { name: "Your offers" }).waitFor();
+            await page.getByRole("button", { name: "They accepted" }).waitFor();
+        },
+    });
     for (const [state, status, body, text] of [
         ["empty", 200, { ...tradeIdeas(), ideas: [] }, "No trade looks worth offering this week."],
         ["too-slow", 503, { detail: "slow" }, "couldn't look for trades"],
@@ -248,7 +286,7 @@ function screens() {
             extremes: false,
             act: async (page) => {
                 await page.route("**/trade-ideas", (route) => json(route, body, status));
-                await page.getByRole("button", { name: "Trade analyzer", exact: true }).click();
+                await openTab(page, "Trade analyzer");
                 await page.getByText(text).waitFor();
             },
         });
@@ -280,7 +318,7 @@ function screens() {
                     ]);
                 });
                 await switchTo(page, "ESPN");
-                await page.getByRole("button", { name: "Trade analyzer", exact: true }).click();
+                await openTab(page, "Trade analyzer");
                 await page.getByText(text).first().waitFor();
             },
         });
