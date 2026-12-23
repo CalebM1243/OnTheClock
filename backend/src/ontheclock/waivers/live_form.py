@@ -170,10 +170,14 @@ class LiveForm:
         """Expected points in a later ``week``, as known when deciding ``now``."""
         if week <= now:
             return self.expected(player_id, now)
-        player = self.players.get(player_id)
-        if player is None:
+        if (chance := self.later_chance(player_id, week, now)) == 0.0:
             return 0.0
-        if player.no_game(week, now):
+        return chance * self._later_per_game(player_id, later=True)
+
+    def later_chance(self, player_id: str, week: int, now: int) -> float:
+        """Chance he plays a ``week`` after ``now``, as known when deciding ``now``."""
+        player = self.players.get(player_id)
+        if player is None or player.no_game(week, now):
             return 0.0
         chance = player.return_chance(week - now)
         if chance is None:
@@ -181,7 +185,7 @@ class LiveForm:
             if streak and not player.status and player.this_week > 0:
                 streak = 0  # back: Sleeper expects him to play this week
             chance = chance_to_play(streak, share, week - now)
-        return chance * self._later_per_game(player_id, later=True)
+        return chance
 
     def healthy(self, players: Mapping[str, LivePlayer], player_id: str) -> LiveForm:
         """This outlook as if ``player_id`` had never been hurt: ``players`` has his

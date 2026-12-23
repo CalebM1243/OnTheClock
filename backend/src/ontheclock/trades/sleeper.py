@@ -64,6 +64,37 @@ class TradeService:
         adp = adp_of(rows, ppr=scoring.get("rec", 0.0), superflex=superflex)
         return replace(read, adp=adp, weekly_source=source)
 
+    async def board(
+        self,
+        season: int,
+        week: int,
+        scoring: Mapping[str, float],
+        players: Sequence[str],
+        *,
+        superflex: bool,
+    ) -> tuple[Outlook, dict[str, float]]:
+        """The form outlook and ADP for a league that isn't Sleeper's (ESPN trade
+        ideas), read as for a Sleeper league of ``scoring`` (Sleeper's stat keys) that
+        rosters ``players``."""
+        state = obj(await self._waivers.client.get_raw_nfl_state())
+        now = state.get("week")
+        if (
+            str(state.get("season")) != str(season)
+            or state.get("season_type") != "regular"
+            or not isinstance(now, int)
+            or not 1 <= week <= min(now, MAX_WEEK)
+        ):
+            raise LeagueNotReadyError("trade ideas are for the current regular season")
+        _, _, outlook, _, _ = await self._waivers.league_players(
+            {"scoring_settings": dict(scoring)},
+            str(season),
+            week,
+            [{"players": list(players)}],
+            lines=self._lines,
+        )
+        rows = await self._waivers.season_rows(str(season))
+        return outlook, adp_of(rows, ppr=scoring.get("rec", 0.0), superflex=superflex)
+
 
 def adp_of(rows: Sequence[SleeperStatRow], *, ppr: float, superflex: bool) -> dict[str, float]:
     """Each player's average draft position in the season projections, for the kind of
