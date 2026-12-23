@@ -619,6 +619,7 @@ class SleeperLeagueFormat(DomainModel):
 
 @router.get("/sleeper/leagues/{league_id}/format", response_model=SleeperLeagueFormat)
 async def sleeper_league_format(
+    request: Request,
     league_id: Annotated[str, Path(pattern=r"^\d{1,25}$")],
     service: Annotated[WaiverService, Depends(get_waivers)],
 ) -> SleeperLeagueFormat:
@@ -638,17 +639,21 @@ async def sleeper_league_format(
         name=name.strip()[:MAX_LEAGUE_NAME] or None if isinstance(name, str) else None,
         status=status,
         draft_id=league_draft_id(league.get("draft_id")),
-        has_players=await _rosters_have_players(service, league_id)
+        has_players=await _rosters_have_players(request, service, league_id)
         if status in ("pre_draft", "drafting")
         else None,
     )
 
 
-async def _rosters_have_players(service: WaiverService, league_id: str) -> bool | None:
-    """Whether any roster of the league lists a player; ``None`` when that can't be read."""
+async def _rosters_have_players(
+    request: Request, service: WaiverService, league_id: str
+) -> bool | None:
+    """Whether any roster of the league lists a player; ``None`` when that can't be read.
+    A second Sleeper call, so it waits for the account's others (:func:`league_place`)."""
     try:
-        rosters = await service.client.get_raw(f"/league/{league_id}/rosters")
-    except (NotFoundError, UnexpectedPayloadError, PlatformUnavailableError):
+        async with places_of(request.app).place(_caller_key(request)):
+            rosters = await service.client.get_raw(f"/league/{league_id}/rosters")
+    except (TooManyWaiting, NotFoundError, UnexpectedPayloadError, PlatformUnavailableError):
         return None
     if not isinstance(rosters, list):
         return None
