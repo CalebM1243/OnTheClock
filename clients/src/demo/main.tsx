@@ -231,6 +231,15 @@ function feed(): void {
     return;
   }
   const [live, availability, advice] = demoMessages(options);
+  if (state === "took") {
+    // Our pick (31) was just made: the board has it, the answer is still the one for it.
+    const [after] = demoMessages({ ...options, picksMade: 31 });
+    store.dispatch({ kind: "message", message: live });
+    store.dispatch({ kind: "message", message: availability });
+    store.dispatch({ kind: "message", message: advice });
+    store.dispatch({ kind: "message", message: after });
+    return;
+  }
   const special = SPECIAL_STATES[state];
   if (special !== undefined) {
     special(live, options);

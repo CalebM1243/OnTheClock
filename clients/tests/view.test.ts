@@ -177,8 +177,10 @@ describe("buildView: what can be missing or wrong", () => {
   });
 
   it("marks advice and predictions for an earlier board as not fresh", () => {
-    const [live] = demoMessages(demo({ picksMade: 31 }));
-    const state = reduce(demoState({ picksMade: 30 }), { kind: "message", message: live });
+    const [live] = demoMessages(demo({ picksMade: 30 }));
+    const newer = structuredClone(live);
+    (newer.snapshot as { version: number }).version += 1;
+    const state = reduce(demoState({ picksMade: 30 }), { kind: "message", message: newer });
     const view = buildView(state, 7, NOW);
     expect(view.advice.fresh).toBe(false);
     expect(view.odds.fresh).toBe(false);
