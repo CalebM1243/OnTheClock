@@ -257,13 +257,15 @@ async function oddsProblems(page, device, extremes) {
 
 /** The Playoff odds page once the playoffs have started: the chance at the title and its
  * sentence are on a phone's first screen, with the teams still in under them. */
-async function playoffsProblems(page, device) {
+async function playoffsProblems(page, device, extremes) {
     const out = [];
     const now = page.locator(".otl-now");
     if ((await now.count()) !== 1)
         return ["odds playoffs: your own chance is not stated at the top"];
     const box = await now.boundingBox();
-    if (device.viewport.width <= 420 && (box === null || box.y + box.height > 664))
+    // An extreme league name fills many lines above the card: only an ordinary one must
+    // show the chance on the first screen.
+    if (!extremes && device.viewport.width <= 420 && (box === null || box.y + box.height > 664))
         out.push("odds playoffs: the chance is not on screen without scrolling at 390 x 664");
     const numBox = await now.locator(".otl-now-num").boundingBox();
     if (numBox === null || numBox.height > 60)
@@ -324,7 +326,7 @@ function screens() {
             name: `league-odds-playoffs${extremes ? "-extremes" : ""}`,
             path: "/league/",
             extremes,
-            verify: playoffsProblems,
+            verify: (page, device) => playoffsProblems(page, device, extremes),
             act: async (page) => {
                 await page.route("**/playoff-odds**", (route) =>
                     json(route, playoffOddsInPlayoffs(extremes)),
