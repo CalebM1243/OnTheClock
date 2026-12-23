@@ -10524,6 +10524,11 @@
       ],
       "title": "Insetlineup"
      },
+     "inactivesOut": {
+      "default": false,
+      "title": "Inactivesout",
+      "type": "boolean"
+     },
      "kind": {
       "enum": [
        "injury",

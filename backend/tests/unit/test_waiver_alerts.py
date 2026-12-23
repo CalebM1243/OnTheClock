@@ -320,3 +320,34 @@ def test_the_counted_number_decides_the_order_not_the_full_one() -> None:
     }
     names = [p.player_id for p in _advise(players, ROSTER, started=frozenset({"q1"})).roster]
     assert names.index("r3") < names.index("r2")
+
+
+@pytest.mark.parametrize("settled", [False, True])
+def test_the_alert_says_when_the_inactives_are_out(settled: bool) -> None:
+    """Issue #893: a Questionable player whose number was read after the inactive list
+    came out is flagged, so the page doesn't ask to check them."""
+    from ontheclock.api.waivers import WaiverAdvice
+
+    players = _team("Questionable")
+    players["r1"] = replace(players["r1"], doubt_settled=settled)
+    advice = _advise(players, ROSTER)
+    out = WaiverAdvice.of(advice)
+    (alert,) = out.alerts
+    assert alert.action == "watch"
+    assert alert.inactives_out is settled
+
+
+def test_a_sleeper_number_read_after_kickoff_is_not_marked_down_either() -> None:
+    """Sleeper leagues have no ESPN number to drop back to: one read once the game is
+    under way counts in full, as one read just before it (issue #893)."""
+    from datetime import timedelta
+
+    from ontheclock.waivers.live import QUESTIONABLE_SHARE, with_doubt
+
+    kickoff = AT + timedelta(hours=1)
+    player = _player("r1", Position.RB, 14.0, 14.0, "Questionable")
+    before = with_doubt(player, kickoff, kickoff - timedelta(minutes=1))
+    after = with_doubt(player, kickoff, kickoff + timedelta(minutes=30))
+    assert (before.share, before.doubt_settled) == (after.share, after.doubt_settled) == (1.0, True)
+    early = with_doubt(player, kickoff, kickoff - timedelta(hours=3))
+    assert (early.share, early.doubt_settled) == (QUESTIONABLE_SHARE, False)

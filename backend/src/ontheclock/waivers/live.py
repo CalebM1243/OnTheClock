@@ -135,6 +135,9 @@ class LivePlayer:
     unmarked: bool = False
     """``this_week`` is a healthy player's number despite ``injury`` (neither platform
     marks a Questionable player down)."""
+    doubt_settled: bool = False
+    """Questionable, and his number was read once the inactive list was out (so it is not
+    marked down): the news alert no longer says to check the inactives."""
     sleeper_number: float | None = None
     """ESPN leagues, Questionable and ESPN at 0: Sleeper's number this week when above 0
     (shown in the reason for a hole; ``this_week`` is Sleeper's when it settled the
@@ -192,7 +195,7 @@ def with_doubt(
     if player.status != "questionable":
         return player
     if kickoff is not None and read_at is not None and read_at >= kickoff - INACTIVES_OUT:
-        return replace(player, unmarked=True)
+        return replace(player, unmarked=True, doubt_settled=True)
     return replace(player, unmarked=True, share=QUESTIONABLE_SHARE, plays=QUESTIONABLE_PLAYS)
 
 

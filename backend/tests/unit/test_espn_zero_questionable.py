@@ -48,9 +48,12 @@ def test_before_the_inactives_he_stays_0_and_the_reason_names_both() -> None:
     assert hole.reason == "Questionable: ESPN projects 0, Sleeper 16.7"
 
 
-def test_exactly_at_the_edge() -> None:
+def test_exactly_at_the_edge_and_after_kickoff() -> None:
     assert _counted(_zero(KICKOFF - INACTIVES_OUT)) == pytest.approx(16.7)
-    assert _counted(_zero(KICKOFF)) == 0.0
+    assert _counted(_zero(KICKOFF)) == pytest.approx(
+        16.7
+    )  # his game starting changes nothing (#893)
+    assert _counted(_zero(KICKOFF + timedelta(minutes=1))) == pytest.approx(16.7)
 
 
 @pytest.mark.parametrize("status", ["OUT", "DOUBTFUL", "INJURY_RESERVE"])
