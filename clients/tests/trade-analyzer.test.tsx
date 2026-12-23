@@ -482,7 +482,7 @@ describe("trades worth offering", () => {
     show(espn.fetch, "espn");
     await screen.findByText(/only tested on made-up leagues/);
     expect(espn.urls.join()).toContain(`/api/v1/espn/leagues/${LEAGUE}/trade-ideas {"team":"1"}`);
-    expect(screen.getByText(/analyzer uses ESPN's numbers alone/)).toBeTruthy();
+    expect(screen.getByText(/analyzer values players its own way/)).toBeTruthy();
     expect(screen.getByText(/Ideas are for redraft leagues/)).toBeTruthy();
     expect(document.body.textContent).not.toMatch(/helps both|win-win/i);
     cleanup();

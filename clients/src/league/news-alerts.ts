@@ -111,8 +111,22 @@ export function limitText(limit: number | null | undefined, player: WaiverPlayer
     : "";
 }
 
-/** What to do about it, in a sentence. */
-export function actionText(alert: WaiverAlert, label: (p: WaiverPlayer) => string): string {
+const BEFORE_KICKOFF = "Check the inactives about 90 minutes before his kickoff";
+
+/** `inLineup` is "he'd start if healthy": a player in doubt can still be left out. */
+function watchText(inLineup: boolean, benched: boolean): string {
+  if (!inLineup) return "Bench player: no change needed.";
+  return benched
+    ? `He is left out of your best lineup while in doubt. ${BEFORE_KICKOFF}: if he is cleared, he may be worth starting.`
+    : `He still starts for now. ${BEFORE_KICKOFF}.`;
+}
+
+/** What to do about it, in a sentence. `benched`: the best lineup shown leaves him out. */
+export function actionText(
+  alert: WaiverAlert,
+  label: (p: WaiverPlayer) => string,
+  benched = false,
+): string {
   switch (alert.action) {
     case "replace": {
       const move = alert.replacement;
@@ -132,9 +146,7 @@ export function actionText(alert: WaiverAlert, label: (p: WaiverPlayer) => strin
         ? "Bench him. No free agent beats your bench by enough to claim."
         : "Keep him on the bench.";
     case "watch":
-      return alert.inLineup
-        ? "He still starts for now. Check the inactives about 90 minutes before his kickoff."
-        : "Bench player: no change needed.";
+      return watchText(alert.inLineup, benched);
     case "claim": {
       const adds = alert.adds === null ? "" : ` (${alert.adds.toLocaleString("en-US")} adds today)`;
       const limit = limitText(alert.overLimit, alert.player);
