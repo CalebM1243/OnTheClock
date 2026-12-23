@@ -63,6 +63,8 @@ const ADVICE: WaiverAdvice = {
   alerts: [],
   hasDefenders: false,
   weeklySource: "sleeper",
+  smallMoves: false,
+  wednesdayForecast: false,
   irReturns: [],
   lookAgain: null,
   guillotine: null,

@@ -388,18 +388,29 @@ function MovesSection(props: {
           {line}
         </p>
       ))}
+      {advice.wednesdayForecast && (
+        <p class="otl-window">
+          For quarterbacks, running backs, receivers and tight ends, these points come from our
+          Wednesday forecast.
+        </p>
+      )}
       <IrNotices returns={advice.irReturns} />
       {advice.moves.length === 0 ? (
         <p>No add beats your roster by enough to be worth a claim this week.</p>
       ) : (
         <ol class="otl-moves">
           {advice.moves.map((move) => (
-            <MoveItem key={move.add.playerId} move={move} now={props.now} />
+            <MoveItem
+              key={move.add.playerId}
+              move={move}
+              now={props.now}
+              small={advice.smallMoves && move.gain < SMALL_GAIN}
+            />
           ))}
         </ol>
       )}
       {advice.lookAgain && <p class="otl-window">{lookAgainText(advice.lookAgain)}</p>}
-      <MovesNote moves={advice.moves} />
+      <MovesNote moves={advice.moves} small={advice.smallMoves} />
       {advice.hasDefenders && (
         <p class="otl-note">
           We don't have projections for defensive players, so we never suggest dropping them.
@@ -442,14 +453,19 @@ export function lookAgainText(at: string): string {
 }
 
 /** Where the moves come from: the usual helper, or the late guillotine bid rule. */
-function MovesNote(props: { readonly moves: readonly WaiverMove[] }): JSX.Element {
+function MovesNote(props: {
+  readonly moves: readonly WaiverMove[];
+  readonly small: boolean;
+}): JSX.Element {
   // Missing from an answer saved or served before the field existed.
   const late = props.moves.some((move) => typeof move.weeksLeft === "number");
   return (
     <p class="otl-note">
       {late
         ? "Moves come from projected points over all the weeks left, and each one assumes you win those above it. A bid is a quarter of the money you'd have left for a player who adds 2 or more points a week, else $1. The rule was tested on made-up leagues."
-        : "Moves come from projected points over the next few weeks. They are not proven to beat competitive managers' waiver moves."}{" "}
+        : props.small
+          ? "Moves come from projected points over the next few weeks. Small gains are listed too. These moves have not been shown to beat the most active managers' own."
+          : "Moves come from projected points over the next few weeks. They are still being tested against real managers' waiver moves, and are not proven to beat competitive managers'."}{" "}
       This page never makes a claim for you. Check the news before you claim: a role can change
       overnight.
     </p>
@@ -663,7 +679,14 @@ function overWeeks(weeks: number | null | undefined): string {
   return weeks === 1 ? " this week" : ` over ${weeks} weeks`;
 }
 
-function MoveItem(props: { readonly move: WaiverMove; readonly now: number }): JSX.Element {
+/** A move worth less than this is called a small gain (the usual floor for a move). */
+const SMALL_GAIN = 6;
+
+function MoveItem(props: {
+  readonly move: WaiverMove;
+  readonly now: number;
+  readonly small: boolean;
+}): JSX.Element {
   const { move } = props;
   return (
     <li class="otl-move">
@@ -672,6 +695,7 @@ function MoveItem(props: { readonly move: WaiverMove; readonly now: number }): J
       </strong>
       <span class="otl-gain">
         +{move.gain.toFixed(1)} pts{overWeeks(move.weeksLeft)}
+        {props.small && " · small gain"}
       </span>
       <span class="otl-why">
         {move.drop !== null

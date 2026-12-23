@@ -384,6 +384,10 @@ class WeeklyStatsStore:
         await self.read(season, week)
         return self.rows(week)
 
+    def age(self, week: int) -> float:
+        """Seconds since the copy held of ``week`` was read."""
+        return self._monotonic() - self._weeks[week].at
+
     def rows(self, week: int) -> list[list[SleeperStatRow]]:
         """The rows held for weeks 1 to ``week - 1`` (:meth:`read` them first)."""
         return _unpack_weeks(self.held(week))

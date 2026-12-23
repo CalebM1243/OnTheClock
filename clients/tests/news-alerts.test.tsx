@@ -97,6 +97,8 @@ function advice(extra: Partial<WaiverAdvice> = {}): WaiverAdvice {
     injuriesAt: null,
     hasDefenders: false,
     weeklySource: "sleeper",
+    smallMoves: false,
+    wednesdayForecast: false,
     trendingAt: null,
     newsWindow: null,
     refreshSeconds: null,

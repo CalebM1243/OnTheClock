@@ -78,6 +78,9 @@ RESERVE_STATUSES = frozenset({"ir", "pup"})
 HELPER = Helper()
 PLAIN_HELPER = Helper(min_gain=UNCORRECTED_MIN_GAIN)
 """The helper on :class:`LiveKnowledge`."""
+SMALL_MOVES_HELPER = Helper(min_gain=2.0, max_moves=4)
+"""The owner's Sleeper leagues where the lower floor was tested (issue #724,
+:mod:`ontheclock.waivers.small_moves`). :class:`Helper`'s own default stays."""
 MOVES_SHOWN = 5
 TRENDING_SHOWN = 5
 """How many of the players most added across Sleeper, and free in this league, are
@@ -403,6 +406,10 @@ class LiveAdvice:
     weekly_source: str = "sleeper"
     """Where this week's numbers came from: ``sleeper``, or the stand-in's ``own``
     forecast or season estimate (``form``), see :mod:`ontheclock.waivers.stand_in`."""
+    small_moves: bool = False
+    """The moves come from the helper with the lower floor (:data:`SMALL_MOVES_HELPER`)."""
+    wednesday_forecast: bool = False
+    """... and are valued with the Wednesday forecast."""
 
 
 def with_unlisted(
@@ -448,6 +455,7 @@ def advise(
     locked: Mapping[str, RosterSlot] | None = None,
     addable: Mapping[str, Add] | None = None,
     add_now_first: bool = False,
+    lineup: LiveOutlook | None = None,
 ) -> LiveAdvice:
     """This week's lineup and best moves for a team. ``rostered``: every player on any
     team in the league (never offered). ``last_week``: the league's last regular-season
@@ -467,7 +475,9 @@ def advise(
     ``budget_total``: the league's full FAAB budget, which sets the size of bids
     (``None``: $100). ``addable``: who can be added now or only claimed; with
     ``add_now_first`` (Sunday before the games) the moves that can be made now are
-    picked from those alone and listed first."""
+    picked from those alone and listed first. ``lineup``: what this week's starters are
+    picked from, when not ``knowledge`` (the Wednesday forecast values moves; it doesn't
+    set the lineup)."""
     addable = dict(addable or {})
     seats = lineup_seats(roster_positions)
     unlisted = unlisted or {}
@@ -512,7 +522,8 @@ def advise(
         view, players, budget_left, helper, started, waiting if add_now_first else frozenset()
     )
     listed = [*roster, *returning]
-    worth = {p: knowledge.expected(p, week) for p in listed}
+    today = knowledge if lineup is None else lineup
+    worth = {p: today.expected(p, week) for p in listed}
     # Locked starters stay. Anyone else who has played is expected 0, so is never picked.
     able = sorted(view.roster - set(locked))
     starters = [*locked, *best_lineup(view.open_seats(), able, positions, worth)]
@@ -639,7 +650,8 @@ def _moves(
     started: frozenset[str],
     waiting: frozenset[str],
 ) -> tuple[LiveMove, ...]:
-    """The helper's claims, each checked against the roster the ones before it leave."""
+    """The helper's claims, each checked against the roster the ones before it leave.
+    The helper with the lower floor keeps its own limit: more was not tested."""
     roster = set(view.roster)
     out = []
     for claim in _claims(view, helper, waiting):
@@ -652,10 +664,12 @@ def _moves(
 
 
 def _claims(view: SeatView, helper: Helper, waiting: frozenset[str]) -> list[Claim]:
-    """Up to :data:`MOVES_SHOWN` of the helper's claims. With players in ``waiting``
+    """Up to :data:`MOVES_SHOWN` of the helper's claims (the helper with the lower floor
+    keeps its own limit: more was not tested). With players in ``waiting``
     (they can't be added now), the helper first runs without them, so that what can be
     done at once comes first; then on the roster that leaves, with everyone."""
-    helper = replace(helper, max_moves=MOVES_SHOWN)
+    shown = helper.max_moves if helper == SMALL_MOVES_HELPER else MOVES_SHOWN
+    helper = replace(helper, max_moves=shown)
     if not waiting & view.free:
         return list(helper.claims(view))
     now = replace(
@@ -676,7 +690,7 @@ def _claims(view: SeatView, helper: Helper, waiting: frozenset[str]) -> list[Cla
         played=tuple(p for p in view.played if p not in added),
         stash=tuple(p for p in view.stash if p not in moved),
     )
-    return [*first, *replace(helper, max_moves=MOVES_SHOWN - len(first)).claims(rest)]
+    return [*first, *replace(helper, max_moves=shown - len(first)).claims(rest)]
 
 
 def _move(

@@ -54,6 +54,8 @@ function view(extra: Partial<WaiverAdvice>): void {
     alerts: [],
     irReturns: [],
     weeklySource: "sleeper",
+    smallMoves: false,
+    wednesdayForecast: false,
     streams: [],
     linesAt: "2026-12-22T16:00:00Z",
     injuriesAt: null,
