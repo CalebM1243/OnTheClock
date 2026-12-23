@@ -9,6 +9,7 @@ import secrets
 import sqlite3
 from collections.abc import AsyncIterator, Callable, Iterator, Mapping, Sequence
 from contextlib import asynccontextmanager
+from datetime import datetime
 from pathlib import Path
 
 import httpx
@@ -80,6 +81,7 @@ from ontheclock.inseason.schedule import kickoffs_from
 from ontheclock.inseason.store import CaptureStore
 from ontheclock.league_copies import COPIES_FILE, Kind, Restorer, opened_copies
 from ontheclock.lineups.espn import LineupStore, get_lineup_store_of
+from ontheclock.lineups.league import LineupWeek
 from ontheclock.lineups.sleeper import LineupService
 from ontheclock.log_privacy import redact_server_logs
 from ontheclock.model_upload import ModelSwapper
@@ -124,6 +126,7 @@ from ontheclock.sessions.room_list import EspnRoomList, RoomLists, SleeperRoomLi
 from ontheclock.signin import SignIn
 from ontheclock.trades.store import TradeLeagueStore, get_trade_store_of
 from ontheclock.transactions.store import CardStore
+from ontheclock.waivers.espn import EspnWaiverSnapshot
 from ontheclock.waivers.espn_news import News
 from ontheclock.waivers.espn_numbers import FOLDER as ESPN_NUMBERS_FOLDER
 from ontheclock.waivers.espn_numbers import EspnNumbers
@@ -430,7 +433,12 @@ def _espn_alert_reader(app: FastAPI) -> espn_alerts.EspnReader:
         service = waivers.get_espn_news(app)
         return None if service is None else await service.read(season, week, max_age)
 
-    return espn_alerts.EspnReader(kept, news)
+    async def week_of(
+        snapshot: EspnWaiverSnapshot, read_at: datetime, told: News | None
+    ) -> tuple[LineupWeek, datetime | None]:
+        return await waivers.espn_alert_week(app, snapshot, read_at, told)
+
+    return espn_alerts.EspnReader(kept, news, week_of)
 
 
 def _push_subject(settings: Settings) -> str:

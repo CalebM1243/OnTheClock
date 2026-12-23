@@ -35,7 +35,8 @@ you are told it wasn't checked. A guillotine team that is out gets nothing.
 ## ESPN leagues
 
 The server can't read ESPN itself, so it uses what the extension sent the last time the
-league was open on ESPN, with Sleeper's injury news since then applied. Every alert ends
+league was open on ESPN, worked out as the Lineup tab does it (Sleeper's injury news since
+then, and the averaged weekly numbers). Every alert ends
 with that age, "As of your ESPN visit Sat 8:10 PM.", in your phone's time zone (Eastern,
 marked ET, if unknown). A change made on ESPN after that visit isn't seen: open the league
 again after changing your lineup.

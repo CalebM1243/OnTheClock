@@ -4,11 +4,13 @@ message, and never silence when nothing was checked. The league is the captured 
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
+import sqlite3
 import zlib
 from collections.abc import Iterator
 from dataclasses import replace
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -18,14 +20,24 @@ from fastapi.testclient import TestClient
 from ontheclock import main
 from ontheclock.accounts import AccountStore
 from ontheclock.adapters.sleeper.projections import SleeperStatRow
+from ontheclock.alerts_push import espn
+from ontheclock.alerts_push import loop as alert_loop
 from ontheclock.alerts_push.espn import EspnReader, visit_note
 from ontheclock.alerts_push.loop import Read
 from ontheclock.alerts_push.store import League, PushStore
+from ontheclock.api.lineup import lineup_out
+from ontheclock.api.waivers import espn_alert_week
 from ontheclock.config import Settings
+from ontheclock.lineups.advice import advise
+from ontheclock.lineups.espn import espn_week
+from ontheclock.lineups.league import LineupWeek
+from ontheclock.main import create_app
 from ontheclock.sealing import DataKey
+from ontheclock.sessions.espn_players import PlayerListLimits, SleeperPlayerList
 from ontheclock.waivers.espn import EspnWaiverSnapshot
-from ontheclock.waivers.espn_news import News
+from ontheclock.waivers.espn_news import EspnNews, News
 from ontheclock.waivers.espn_store import Kept
+from ontheclock.waivers.service import WaiverService
 from tests.unit.test_alerts_loop import SUNDAY, World, at, slate
 from tests.unit.test_espn_injury_news import (
     QB_OUT_AT_READ,
@@ -35,6 +47,9 @@ from tests.unit.test_espn_injury_news import (
     _index,
     _sleeper,
 )
+from tests.unit.test_espn_projection_average import SCORED, Lines
+from tests.unit.test_espn_projection_average import Sleeper as SleeperNumbers
+from tests.unit.test_espn_projection_average import _payload as names
 
 SATURDAY_NIGHT = at("2027-10-02", "21:10")
 NOW = SUNDAY - timedelta(minutes=50)
@@ -77,6 +92,16 @@ def news(
     return News(moved_on, rows, NOW - age, _index())
 
 
+class NoGames:
+    """The schedule, where a test needs none."""
+
+    async def week(self, season: int, week: int) -> None:
+        return None
+
+    async def byes(self, season: int) -> dict[str, int]:
+        return {}
+
+
 def read(found: Kept | None, told: News | None) -> Read:
     async def keeper(account: int, league_id: str) -> Kept | None:
         return found
@@ -85,7 +110,13 @@ def read(found: Kept | None, told: News | None) -> Read:
         assert (season, week, max_age) == (SEASON, WEEK, 300.0)
         return told
 
-    reader = EspnReader(keeper, reporter, clock=lambda: NOW)
+    app = create_app(Settings(espn_injury_news=True))
+    app.state.game_lines = NoGames()
+
+    async def week_of(snapshot: EspnWaiverSnapshot, read_at: datetime, latest: News | None) -> Any:
+        return await espn_alert_week(app, snapshot, read_at, latest)
+
+    reader = EspnReader(keeper, reporter, week_of, clock=lambda: NOW)
     league = League("espn", "11111111", zone="America/Chicago")
     return asyncio.run(reader(1, league, SCHEDULE))
 
@@ -264,3 +295,161 @@ def test_the_servers_reader_finds_what_the_extension_sent(tmp_path: Path) -> Non
             assert found.week is not None
             assert found.week.mine.starters is not None
             assert found.note.startswith("As of your ESPN visit")
+
+
+BENCH_RECEIVER = 4600981
+
+
+class Boosted(SleeperNumbers):
+    """Sleeper expects far more of one bench receiver than ESPN does."""
+
+    async def get_week_projections(self, season: str, week: int) -> list[SleeperStatRow]:
+        rows = await super().get_week_projections(season, week)
+        theirs = _sleeper(BENCH_RECEIVER)
+        return [
+            row.model_copy(update={"stats": {**row.stats, "rec": 60.0}})
+            if row.player_id == theirs
+            else row
+            for row in rows
+        ]
+
+
+def test_an_alert_is_worked_out_as_the_lineup_tab_does_it(tmp_path: Path) -> None:
+    accounts = tmp_path / "accounts.sqlite3"
+    with AccountStore(accounts, key=DataKey("d" * 44)) as held:
+        account, key = held.create("jake")
+    settings = Settings(
+        environment="production",
+        accounts_db=accounts,
+        data_key="d" * 44,  # type: ignore[arg-type]
+        espn_injury_news=True,
+        espn_projection_average=True,
+    )
+
+    async def players() -> Any:
+        return names()
+
+    app = create_app(settings)
+    headers = {"Authorization": f"Bearer {key}"}
+    with TestClient(app) as api:
+        app.state.espn_news = EspnNews(
+            WaiverService(Boosted(), in_season_form=False),  # type: ignore[arg-type]
+            SleeperPlayerList(players, PlayerListLimits(min_players=0)),
+        )
+        app.state.game_lines = Lines()
+        posted = api.post("/api/v1/espn/leagues/11111111/waivers", json=SCORED, headers=headers)
+        assert posted.status_code == 200, posted.text
+        tab = api.get("/api/v1/espn/leagues/11111111/lineup", headers=headers).json()
+        assert api.portal is not None
+        found = api.portal.call(
+            main._espn_alert_reader(app),
+            account.id,
+            League("espn", "11111111"),
+            replace(SCHEDULE, kickoffs={}),
+        )
+    assert found.week is not None
+    mine = lineup_out(found.week).model_dump(mode="json", by_alias=True)
+    assert mine["changes"] == tab["changes"]
+    assert mine["holes"] == tab["holes"]
+    # The choice turns on Sleeper's number: ESPN's alone would not start him.
+    started = [c["start"]["playerId"] for c in tab["changes"] if c["start"] is not None]
+    assert str(BENCH_RECEIVER) in started
+    alone = advise(espn_week(EspnWaiverSnapshot.model_validate(SCORED), datetime.now(UTC)))
+    assert str(BENCH_RECEIVER) not in [s.start for s in alone.changes]
+
+
+def test_a_read_from_the_same_week_of_another_season_is_no_read() -> None:
+    assert read(replace(kept(), season=SEASON - 1), news()) == Read(missing=True)
+
+
+def test_news_that_cannot_be_matched_to_players_checks_nothing() -> None:
+    unmatched = News(False, {}, NOW, None)
+    assert read(kept(), unmatched) == Read(failed=True)
+
+
+def test_a_read_that_never_returns_is_a_failed_read(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def never(*_: object) -> Any:
+        await asyncio.sleep(30)
+
+    monkeypatch.setattr(espn, "READ_SECONDS", 0.01)
+    reader = EspnReader(never, never, never, clock=lambda: NOW)
+    found = asyncio.run(asyncio.wait_for(reader(1, League("espn", "1"), SCHEDULE), 5))
+    assert found == Read(failed=True)
+
+
+def test_a_team_knocked_out_is_not_reported_as_unchecked() -> None:
+    out = replace(espn_week(EspnWaiverSnapshot.model_validate(SNAPSHOT), NOW), out=True)
+    out = replace(out, mine=replace(out.mine, starters=None))
+
+    async def keeper(*_: object) -> Kept:
+        return kept()
+
+    async def reporter(*_: object) -> News:
+        return news()
+
+    async def week_of(*_: object) -> tuple[LineupWeek, datetime]:
+        return out, NOW
+
+    reader = EspnReader(keeper, reporter, week_of, clock=lambda: NOW)
+    assert asyncio.run(reader(1, League("espn", "1"), SCHEDULE)).week == out
+
+
+@pytest.mark.parametrize("stamp", [(2027, 3), (2026, 4)])
+def test_told_once_a_week_not_once_ever(store: PushStore, stamp: tuple[int, int]) -> None:
+    world = _world(store, Read(missing=True))
+    season, week = stamp
+    store.remember(1, League("espn", "5", warned=season * 100 + week))
+    world.now = SUNDAY - timedelta(minutes=40)
+    world.run_to(SUNDAY)
+    assert len(world.sent) == 1
+
+
+def test_the_zone_is_kept_and_an_older_record_still_opens(store: PushStore) -> None:
+    store.watch(1, League("espn", "5", zone="America/Chicago", warned=202704))
+    [saved] = store.leagues(1)
+    assert (saved.zone, saved.warned) == ("America/Chicago", 202704)
+    tag = store._league_key("espn", "5")
+    before = {"platform": "espn", "leagueId": "5", "username": "u", "teams": [], "week": 4}
+    sealed = store._key.seal_bytes(json.dumps(before).encode(), store._league_context(1, tag))
+    with contextlib.closing(sqlite3.connect(store.path)) as db, db:
+        db.execute("UPDATE leagues SET data = ?", (sealed,))
+    assert store.leagues(1) == [League("espn", "5", "u", (), 4)]
+
+
+def test_an_espn_league_is_turned_on_without_a_username(tmp_path: Path) -> None:
+    accounts = tmp_path / "accounts.sqlite3"
+    with AccountStore(accounts, key=DataKey("d" * 44)) as held:
+        account, key = held.create("jake")
+    app = create_app(
+        Settings(environment="production", accounts_db=accounts, data_key="d" * 44)  # type: ignore[arg-type]
+    )
+    body = {"platform": "espn", "leagueId": "5", "timeZone": "America/Chicago", "on": True}
+    with TestClient(app) as api:
+        answer = api.post(
+            "/api/v1/alerts/leagues", json=body, headers={"Authorization": f"Bearer {key}"}
+        )
+        assert answer.status_code == 200, answer.text
+        [saved] = app.state.alerts_store.leagues(account.id)
+    assert (saved.platform, saved.zone) == ("espn", "America/Chicago")
+
+
+def test_the_server_gives_the_loop_an_espn_reader(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    given: dict[str, object] = {}
+
+    class Spy(alert_loop.AlertLoop):
+        def __init__(self, *args: Any, **kwargs: Any) -> None:
+            super().__init__(*args, **kwargs)
+            given.update(self.readers)
+
+    monkeypatch.setattr(alert_loop, "AlertLoop", Spy)
+    accounts = tmp_path / "accounts.sqlite3"
+    with AccountStore(accounts, key=DataKey("d" * 44)) as held:
+        held.create("jake")
+    app = create_app(
+        Settings(environment="production", accounts_db=accounts, data_key="d" * 44)  # type: ignore[arg-type]
+    )
+    with TestClient(app):
+        pass
+    assert isinstance(given["espn"], EspnReader)

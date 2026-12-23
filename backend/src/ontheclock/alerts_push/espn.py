@@ -1,7 +1,8 @@
 """An ESPN league for an alert (docs/ALERTS.md).
 
 The server can't read a private ESPN league by itself and keeps no ESPN sign-in, so this
-is **the last read the extension sent**, with Sleeper's newer injury news on it. Every
+is **the last read the extension sent**, worked out as the Lineup tab does it, with
+Sleeper's newer injury news and numbers. Every
 alert says how old that read is, and without a read from this NFL week the person is
 told the lineup wasn't checked.
 """
@@ -15,9 +16,9 @@ from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from ontheclock.alerts_push.store import League
-from ontheclock.lineups.espn import espn_week
+from ontheclock.lineups.league import LineupWeek
 from ontheclock.waivers.espn import EspnWaiverSnapshot
-from ontheclock.waivers.espn_news import News, newer_statuses
+from ontheclock.waivers.espn_news import News
 from ontheclock.waivers.espn_store import Kept
 from ontheclock.waivers.matchup import Slate
 
@@ -33,6 +34,11 @@ KeptReader = Callable[[int, str], Awaitable[Kept | None]]
 """``(account, league id)``: the league as last read, restored after a restart."""
 NewsReader = Callable[[int, int, float], Awaitable[News | None]]
 """``(season, week, max age in seconds)``: Sleeper's injury news."""
+WeekOf = Callable[
+    [EspnWaiverSnapshot, datetime, News | None], Awaitable[tuple[LineupWeek, datetime | None]]
+]
+"""``(snapshot, read at, news)``: the week the Lineup tab works from, and when the injury
+news in it was read."""
 
 
 def visit_note(read_at: datetime, zone: str) -> str:
@@ -49,10 +55,12 @@ class EspnReader:
         self,
         kept: KeptReader,
         news: NewsReader,
+        week_of: WeekOf,
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
     ) -> None:
         self._kept = kept
         self._news = news
+        self._week_of = week_of
         self._clock = clock
 
     async def __call__(self, account: int, league: League, slate: Slate) -> Read:
@@ -73,20 +81,12 @@ class EspnReader:
         news = await self._news(snapshot.season, snapshot.period, MAX_AGE_SECONDS)
         if news is not None and news.moved_on:
             return Read(missing=True)
+        week, injuries_at = await self._week_of(snapshot, kept.read_at, news)
         now = self._clock()
-        statuses = {}
-        current = (
-            news is not None
-            and news.players is not None
-            and news.read_at is not None
-            and now - news.read_at <= STALE
-        )
-        if news is not None and news.players is not None:
-            statuses = newer_statuses(snapshot.players, news, kept.read_at)
+        current = injuries_at is not None and now - injuries_at <= STALE
         if not current and now - kept.read_at > FRESH_ENOUGH:
             # Neither the read nor the injury news is current: nothing was checked.
             return Read(failed=True)
-        week = espn_week(snapshot, kept.read_at, statuses)
         if week.mine.starters is None and not week.out:
             # Without the set lineup there is nothing to compare: not "all fine".
             return Read(missing=True)
