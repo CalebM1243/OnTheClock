@@ -63,6 +63,16 @@ script="$(curl -sS -m 5 "$base/app/" | grep -o 'assets/[^"]*\.js' | head -1)"
 [ -n "$script" ] || fail "the page names no script"
 [ "$(code "$base/app/$script")" = 200 ] || fail "the dashboard's script is not served"
 
+echo "--- the extension page and the zip are served, and the zip is the one extension.json describes"
+[ "$(code "$base/app/extension/")" = 200 ] || fail "/app/extension/ should serve the extension page"
+info="$(curl -sS -m 10 "$base/app/extension/extension.json")"
+want="$(sed -n 's/.*"sha256": "\([0-9a-f]\{64\}\)".*/\1/p' <<<"$info")"
+[ -n "$want" ] || fail "extension.json has no sha256"
+got="$(curl -sS -m 30 "$base/app/extension/ontheclock-extension.zip" | sha256sum | cut -d' ' -f1)"
+[ "$got" = "$want" ] || fail "the served zip ($got) is not the one extension.json describes ($want)"
+grep -q '"extension": "[0-9a-f]\{64\}"' <<<"$(curl -sS -m 5 "$base/app/build-id.json" | sed 's/,/,\n/g; s/":"/": "/g')" \
+    || fail "build-id.json has no extension fingerprint"
+
 echo "--- shared token: asks for it"
 start -e ONTHECLOCK_API_TOKEN=ci-only-token-0123456789-abcdefghijklmnop
 [ "$(code "$context")" = 401 ] || fail "token set, none sent: expected 401"

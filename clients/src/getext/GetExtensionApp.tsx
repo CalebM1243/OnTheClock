@@ -43,8 +43,8 @@ function PhoneNotice(props: {
   return (
     <div class="ote-phone" role="group" aria-label="You need a computer">
       <p>
-        <strong>You need a computer for this, once.</strong> Chrome on a phone can't run extensions.
-        Send yourself the link and open it there.
+        <strong>The extension goes on a computer.</strong> Chrome on a phone can't run extensions.
+        You install it once; send yourself the link and open it there.
       </p>
       <button
         type="button"

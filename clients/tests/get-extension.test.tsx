@@ -47,7 +47,7 @@ describe("the extension page", () => {
     for (const step of steps) expect(flat).toContain(step);
     expect(screen.getByText("Check it worked")).toBeTruthy();
     expect(screen.getByText("Updating it")).toBeTruthy();
-    expect(screen.queryByText(/You need a computer/)).toBeNull();
+    expect(screen.queryByText(/The extension goes on a computer/)).toBeNull();
   });
 
   it("still offers the download when the info file can't be read", async () => {
@@ -75,7 +75,7 @@ describe("the extension page", () => {
         }}
       />,
     );
-    screen.getByText(/You need a computer for this, once/);
+    screen.getByText(/The extension goes on a computer/);
     fireEvent.click(screen.getByRole("button", { name: "Share the link" }));
     await screen.findByText("Link shared.");
     expect(shared[0]?.url).toBe("https://x.test/app/extension/");
@@ -136,7 +136,7 @@ describe("every 'no ESPN league' text links to the page", () => {
   it("is one component with the address of the page", () => {
     const component = readFileSync(join(root, "src/ui/GetExtension.tsx"), "utf8");
     expect(component).toContain("EXTENSION_PAGE");
-    expect(component).toContain("you need a computer once");
+    expect(component).toContain("which you install once on a computer");
     expect(readFileSync(join(root, "src/getext/load.ts"), "utf8")).toContain(
       'EXTENSION_PAGE = "/app/extension/"',
     );
@@ -231,6 +231,12 @@ describe("the zip the image serves", () => {
       // is not the web store zip.
       const text = made.toString("latin1");
       expect(text).toContain("OnTheClock-0.1.0/manifest.json");
+      // The folder the zip was made from: the pinned key, and the extension's fingerprint.
+      const packaged = join(dist, "package", "extension");
+      expect(JSON.parse(readFileSync(join(packaged, "manifest.json"), "utf8")).key).toMatch(
+        /^MIIB/,
+      );
+      expect(readFileSync(join(packaged, "background.js"), "utf8")).toContain(info.source);
       expect(readInfo(info)).not.toBeNull();
       // Same source, same zip.
       execFileSync("node", ["scripts/package-extension.mjs"], {
