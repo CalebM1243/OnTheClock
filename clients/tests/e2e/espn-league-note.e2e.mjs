@@ -1,0 +1,248 @@
+// The note on an ESPN league page and the read right after signing in, in a real
+// Chromium (src/extension/espn-league-note.ts):
+//
+//   npm run build:extension && node tests/e2e/espn-league-note.e2e.mjs
+//
+// A stand-in for lm-api-reads.fantasy.espn.com (HTTPS, a throwaway certificate) and for
+// OnTheClock's server. The league page is opened BEFORE the extension is signed in; then
+// the person signs in (the settings gain a token). The league must reach the server within
+// 10 seconds with no reload, with one more read of ESPN only. The note's words are checked
+// in a screenshot taken for the person to look at (the page cannot see its closed shadow
+// root, which is the point). Nothing reaches the internet; every wait has a limit and the
+// run is cut off after two minutes.
+import { execFileSync } from "node:child_process";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createServer as httpServer } from "node:http";
+import { createServer as httpsServer } from "node:https";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+import { chromium } from "playwright-core";
+
+const root = fileURLToPath(new URL("../..", import.meta.url));
+const WAIT = 20_000;
+const HOST = "lm-api-reads.fantasy.espn.com";
+const SWID = "{0A1B2C3D-0000-4000-8000-ABCDEFABCDEF}";
+const TOKEN = "league-note-e2e-token-0123456789";
+const LEAGUE_ID = "1249989";
+const SHOTS = process.env.OTC_SHOTS ?? null;
+
+const watchdog = setTimeout(() => {
+    console.error("e2e: still running after 120 seconds, giving up");
+    process.exit(2);
+}, 120_000);
+
+function check(ok, what) {
+    if (!ok) throw new Error(`e2e: ${what}`);
+    console.log(`ok: ${what}`);
+}
+
+async function until(what, test, ms = WAIT) {
+    const end = Date.now() + ms;
+    while (Date.now() < end) {
+        const found = test();
+        if (found) return found;
+        await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    throw new Error(`e2e: gave up waiting for ${what}`);
+}
+
+const LEAGUE = {
+    id: Number(LEAGUE_ID),
+    scoringPeriodId: 14,
+    status: { finalScoringPeriod: 17 },
+    settings: {
+        rosterSettings: { lineupSlotCounts: { 0: 1, 2: 2, 20: 6 } },
+        scheduleSettings: { matchupPeriodCount: 14, playoffTeamCount: 6 },
+    },
+    teams: [
+        { id: 3, owners: [SWID], roster: { entries: [] } },
+        { id: 5, owners: ["{99999999-0000-4000-8000-ABCDEFABCDEF}"], roster: { entries: [] } },
+    ],
+};
+
+async function main() {
+    const work = mkdtempSync(join(tmpdir(), "ontheclock-league-note-"));
+    const extension = join(work, "extension");
+    cpSync(join(root, "dist/extension"), extension, { recursive: true });
+    const before = readFileSync(join(extension, "manifest.json"), "utf8");
+    const manifest = JSON.parse(before);
+    check(
+        // A development build adds "tabs" to look for draft pages before it reloads itself.
+        manifest.permissions.every((p) =>
+            ["storage", "identity", "activeTab", "alarms", "tabs"].includes(p),
+        ) &&
+            JSON.stringify(manifest.host_permissions) ===
+                JSON.stringify([
+                    "https://ontheclock-production.up.railway.app/*",
+                    "https://lm-api-reads.fantasy.espn.com/*",
+                    "http://localhost/*",
+                    "http://127.0.0.1/*",
+                ]),
+        "the build asks for no new permission",
+    );
+
+    execFileSync(
+        "openssl",
+        [
+            ...["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2"],
+            ...["-subj", `/CN=${HOST}`, "-keyout", join(work, "key.pem")],
+            ...["-out", join(work, "cert.pem")],
+        ],
+        { stdio: "ignore" },
+    );
+    const espnRequests = [];
+    const espn = httpsServer(
+        { key: readFileSync(join(work, "key.pem")), cert: readFileSync(join(work, "cert.pem")) },
+        (request, response) => {
+            const cors = {
+                "access-control-allow-origin": "https://fantasy.espn.com",
+                "access-control-allow-credentials": "true",
+                "access-control-allow-headers": "x-fantasy-filter",
+            };
+            if (request.method === "OPTIONS") {
+                response.writeHead(204, cors).end();
+                return;
+            }
+            espnRequests.push(request.url ?? "");
+            const body = request.url?.includes("kona_player_info")
+                ? { players: [], positionAgainstOpponent: {} }
+                : LEAGUE;
+            response.writeHead(200, { ...cors, "content-type": "application/json" });
+            response.end(JSON.stringify(body));
+        },
+    );
+    await new Promise((resolve) => espn.listen(0, "127.0.0.1", resolve));
+
+    const posts = [];
+    const ours = httpServer((request, response) => {
+        const chunks = [];
+        request.on("data", (chunk) => chunks.push(chunk));
+        request.on("end", () => {
+            posts.push({ url: request.url ?? "", auth: request.headers.authorization ?? "" });
+            response.writeHead(200, { "content-type": "application/json" });
+            response.end("{}");
+        });
+    });
+    await new Promise((resolve) => ours.listen(0, "127.0.0.1", resolve));
+    const serverUrl = `http://127.0.0.1:${ours.address().port}`;
+    const waiversPosts = () => posts.filter((p) => p.url.endsWith(`/${LEAGUE_ID}/waivers`));
+
+    const profile = join(work, "profile");
+    mkdirSync(join(profile, "Default"), { recursive: true });
+    writeFileSync(
+        join(profile, "Default", "Preferences"),
+        JSON.stringify({ extensions: { ui: { developer_mode: true } } }),
+    );
+    const context = await chromium.launchPersistentContext(profile, {
+        channel: "chromium",
+        headless: true,
+        ...(process.env.OTC_CHROMIUM ? { executablePath: process.env.OTC_CHROMIUM } : {}),
+        args: [
+            `--disable-extensions-except=${extension}`,
+            `--load-extension=${extension}`,
+            `--host-resolver-rules=MAP ${HOST} 127.0.0.1:${espn.address().port}`,
+            "--ignore-certificate-errors",
+            "--no-proxy-server",
+            "--disable-features=LocalNetworkAccessChecks,BlockInsecurePrivateNetworkRequests,PrivateNetworkAccessChecks",
+        ],
+    });
+    context.setDefaultTimeout(WAIT);
+    try {
+        const worker =
+            context.serviceWorkers().find((w) => w.url().includes("background")) ??
+            (await context.waitForEvent("serviceworker", { timeout: WAIT }));
+        // Nobody is signed in: the built-in server address and no token.
+        await worker.evaluate(() => globalThis.chrome.storage.local.clear());
+        await context.addCookies([
+            { name: "SWID", value: SWID, domain: ".fantasy.espn.com", path: "/", secure: true },
+            {
+                name: "espn_s2",
+                value: "secret",
+                domain: ".fantasy.espn.com",
+                path: "/",
+                secure: true,
+            },
+        ]);
+        await context.route("https://fantasy.espn.com/**", (route) =>
+            route.fulfill({
+                contentType: "text/html",
+                body: "<!doctype html><html><body><h1>A stand-in league page</h1></body></html>",
+            }),
+        );
+
+        // 1. The league is opened before signing in: ESPN is read once, nothing is sent.
+        const page = await context.newPage();
+        await page.goto(
+            `https://fantasy.espn.com/football/team?leagueId=${LEAGUE_ID}&seasonId=2026`,
+        );
+        await until("the first read of ESPN", () => espnRequests.length >= 3);
+        await new Promise((resolve) => setTimeout(resolve, 1500));
+        check(waiversPosts().length === 0, "signed out: nothing is sent to the server");
+        const readsSignedOut = espnRequests.length;
+        if (SHOTS) await page.screenshot({ path: join(SHOTS, "note-sign-in.png") });
+
+        // 2. The person signs in: the league is sent within 10 seconds, with no reload.
+        const signedInAt = Date.now();
+        await worker.evaluate(
+            ([url, token]) => globalThis.chrome.storage.local.set({ serverUrl: url, token }),
+            [serverUrl, TOKEN],
+        );
+        await until("the league after sign-in", () => waiversPosts().length >= 1, 10_000);
+        check(
+            Date.now() - signedInAt <= 10_000,
+            "after signing in the league is sent within 10 seconds",
+        );
+        check(waiversPosts()[0].auth === `Bearer ${TOKEN}`, "it is sent with the new sign-in");
+        await new Promise((resolve) => setTimeout(resolve, 1500));
+        if (SHOTS) await page.screenshot({ path: join(SHOTS, "note-sent.png") });
+
+        // 3. Signing in twice more, and twenty settings changes: no more reads.
+        const readsAfterSignIn = espnRequests.length;
+        check(readsAfterSignIn > readsSignedOut, "signing in made one more read of ESPN");
+        for (let i = 0; i < 20; i++) {
+            await worker.evaluate(
+                (n) =>
+                    globalThis.chrome.storage.local.set({
+                        token: `league-note-e2e-token-${n}-0123456789`,
+                    }),
+                i,
+            );
+        }
+        await new Promise((resolve) => setTimeout(resolve, 2500));
+        check(
+            espnRequests.length === readsAfterSignIn,
+            "twenty more sign-ins read ESPN no more, the league being read",
+        );
+
+        // 4. No login anywhere in what we keep, and no new permission.
+        const dump = JSON.stringify(
+            await worker.evaluate(() => globalThis.chrome.storage.local.get(null)),
+        );
+        check(
+            [SWID, "0A1B2C3D", "espn_s2"].every((s) => !dump.includes(s)),
+            "no ESPN login is kept in storage",
+        );
+        check(
+            readFileSync(join(extension, "manifest.json"), "utf8") === before,
+            "the manifest is unchanged",
+        );
+    } finally {
+        await context.close();
+        espn.close();
+        ours.close();
+        rmSync(work, { recursive: true, force: true });
+    }
+}
+
+main()
+    .then(() => {
+        clearTimeout(watchdog);
+        console.log("e2e: passed");
+        process.exit(0);
+    })
+    .catch((error) => {
+        console.error(error);
+        process.exit(1);
+    });
