@@ -155,6 +155,16 @@ only when a spot with nobody to fill it locks at the kickoff and wasn't told yet
 20 seconds for these reads in a check (`PICKUP_SECONDS`), so slow reads can't use up the time to
 send; after that, and when a read fails, the line is today's.
 
+### An empty spot (issue #969)
+
+A spot that is empty in the set lineup with nobody on the bench to fill it has no kickoff
+of its own, so it is told at the week's first kickoff, once (the `empty:{slot}` key), and
+only when a free player can be named by the rule above: "Your RB spot is empty. No one on
+your bench can fill in: Cam Ward is free." When none can (none fits, claim only, his game
+started, the read failed or ran out of time) the alert says nothing for it, and there is no
+Waivers read at any other kickoff. A spot a bench player can fill is told at his kickoff as
+before. Sleeper and ESPN, waiver messages on or off.
+
 ## The Sunday waiver alert
 
 A second checkbox, **Also waiver moves: the evening before claims run, Sunday and Monday night**, off at first. Looking

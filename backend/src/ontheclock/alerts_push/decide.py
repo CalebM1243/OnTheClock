@@ -145,6 +145,17 @@ class _Week:
         return f" Rain forecast in {' and '.join(cities)}." if cities else ""
 
 
+def _first_kickoff(kickoffs: Mapping[str, datetime]) -> datetime | None:
+    """The week's first kickoff."""
+    return min(kickoffs.values(), default=None)
+
+
+def _empty_here(hole: Hole, kickoffs: Mapping[str, datetime], kickoff: datetime) -> bool:
+    """A spot that is empty in the set lineup with nobody on the bench to fill it has no
+    kickoff of its own: it is told at the week's first (issue #969), so once and early."""
+    return hole.player is None and hole.fix is None and kickoff == _first_kickoff(kickoffs)
+
+
 def stuck_alert_due(
     week: LineupWeek,
     advice: Advice,
@@ -160,7 +171,7 @@ def stuck_alert_due(
     look = _Week(week, kickoffs)
     return any(
         hole.fix is None
-        and look.kickoff(hole.player) == kickoff
+        and (look.kickoff(hole.player) == kickoff or _empty_here(hole, kickoffs, kickoff))
         and (hole.player or f"empty:{hole.slot}") not in told.out
         for hole in advice.holes
     )
@@ -195,10 +206,14 @@ def alert_for(
         start = None if hole.fix is None else hole.fix.start
         fix_now = look.kickoff(start) == kickoff
         own = look.kickoff(hole.player)
-        if own == kickoff or (own is None and fix_now):
+        empty = _empty_here(hole, kickoffs, kickoff)
+        if own == kickoff or (own is None and fix_now) or empty:
             line = look.trouble(hole)
             if hole.fix is None or start is None:
-                line += f" {look.stuck(hole)[0]}"
+                text, has_cover = look.stuck(hole)
+                if empty and not has_cover:
+                    continue  # nobody legal can fill it: nothing to say
+                line += f" {text}"
             else:
                 line += f" Start {look.name(start)} (+{hole.fix.points:.1f})."
             out[hole.player or f"empty:{hole.slot}"] = line
