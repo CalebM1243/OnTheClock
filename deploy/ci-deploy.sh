@@ -226,9 +226,18 @@ if after="$(wait_for "$commit" "$health_timeout")"; then
     # also accepted when nothing answered before the deploy (a stopped server, e.g. a
     # Railway trial that ended, brought back with an empty disk): rolling that back
     # would take the site down again. Only "missing" counts: "unreadable" is still a fault.
-    if [ -z "$before" ] && [ "$after_models" = missing ] && [ "$up" = 0 ]; then
-        echo "::warning::The server is back, but its disk looks new (no models). Load the models once from the PC: deploy/railway-deploy.ps1 -Models <folder>. Then sign in again, turn phone alerts on again, and open each ESPN league once (docs/DEPLOY.md, 'Server back with an empty disk')."
-        say "WARNING: nothing answered before this deploy and the new server is healthy on commit $short, but has no models (a new disk?). Accepted, no rollback. Load them once from the PC: deploy/railway-deploy.ps1 -Models <folder>"
+    # The same goes for a failing exit of "railway up" (a dropped log stream, say) when
+    # nothing was running before: the wanted commit answers, and a rollback has nothing
+    # better to go back to.
+    if [ -z "$before" ] && { [ "$after_models" = missing ] || [ "$after_models" = present ]; }; then
+        if [ "$up" != 0 ]; then
+            echo "::warning::railway up exited $up, but nothing was running before and the new server answers /healthz on commit $short, so it is kept."
+            say "WARNING: railway up exited $up, but the new server answers as commit $short and nothing was running before; keeping it"
+        fi
+        if [ "$after_models" = missing ]; then
+            echo "::warning::The server is back, but its disk looks new (no models). Load the models once from the PC: deploy/railway-deploy.ps1 -Models <folder>. Then sign in again, turn phone alerts on again, and open each ESPN league once (docs/DEPLOY.md, 'Server back with an empty disk')."
+            say "WARNING: nothing answered before this deploy and the new server is healthy on commit $short, but has no models (a new disk?). Accepted, no rollback. Load them once from the PC: deploy/railway-deploy.ps1 -Models <folder>"
+        fi
         say "deployed commit $short: /healthz ok, models $after_models"
         exit 0
     elif [ "$after_models" != present ] && [ "$before_models" != missing ]; then

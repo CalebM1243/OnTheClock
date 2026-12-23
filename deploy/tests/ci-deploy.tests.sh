@@ -359,11 +359,40 @@ p=()
 [ "$(calls 'railway api')" = 1 ] || p+=("expected a rollback for unreadable models")
 check "stopped server, models unreadable: still rolls back" "${p[@]}"
 
-scenario none "$(h NEW missing)" 1
+for disk in missing present; do
+    scenario none "$(h NEW $disk)" 1
+    run "$c2"
+    p=()
+    [ "$code" = 0 ] || p+=("exit $code, expected 0")
+    [ "$(calls 'railway api')" = 0 ] || p+=("rolled back a server that answers")
+    echo "$out" | grep -q "railway up exited 1" || p+=("should name the exit code of railway up")
+    check "stopped server, models $disk, railway up exits 1: kept with a warning" "${p[@]}"
+done
+
+# Only a REMOVED deployment in the list: nothing to roll back to, exit must still be 0.
+scenario none "$(h NEW missing)"
+echo '[{"id":"dep-removed","status":"REMOVED"}]' >"$state/list"
+run "$c2"
+p=()
+[ "$code" = 0 ] || p+=("exit $code, expected 0")
+[ "$(calls 'railway api')" = 0 ] || p+=("tried a rollback")
+check "stopped server, empty disk, list holds only a REMOVED deployment: exit 0" "${p[@]}"
+
+scenario none "$(h NEW missing)"
+echo '[{"id":"dep-removed","status":"REMOVED"},{"id":"dep-old","status":"SUCCESS"}]' >"$state/list"
+run "$c2"
+p=()
+[ "$code" = 0 ] || p+=("exit $code, expected 0")
+[ "$(calls 'railway api')" = 0 ] || p+=("rolled back")
+check "stopped server, empty disk, list holds REMOVED and SUCCESS: exit 0, no rollback" "${p[@]}"
+
+# A live server before: a failed up still rolls back.
+scenario "$(h "$c1" present)" "$(h NEW present)" 1
 run "$c2"
 p=()
 [ "$code" = 1 ] || p+=("exit $code, expected 1")
-check "stopped server, empty disk, but railway up failed: fails" "${p[@]}"
+[ "$(calls 'railway api')" = 1 ] || p+=("expected a rollback when a server was live and up failed")
+check "live server before, railway up failed: rolls back as today" "${p[@]}"
 
 # Live with models then new without: rolls back (see above); same when it answered
 # without saying ("unknown", the old-server test above). One failed request before a
