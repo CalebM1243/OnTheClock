@@ -64,6 +64,7 @@ describe("a knocked-out team", () => {
     moves: [],
     budgetLeft: null,
     projectionsAt: null,
+    resting: [],
     trending: [],
     trendingAt: null,
     newsWindow: null,

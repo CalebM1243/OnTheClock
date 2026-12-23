@@ -645,6 +645,20 @@ Waiver replay on the 2025 tune part (388 seats), points a week, new minus old: -
 [-0.66, -0.26] at a floor of 10 and +0.16 [-0.06, 0.37] at a floor of 6. At 10 it mostly
 removes moves, so it shipped with the lower floor above.
 
+## Settled seeds in week 18
+
+In week 18 the Waivers and Lineup tabs say which clubs, of the players shown, have a
+settled playoff seed: "The Bills' seed is settled: their starters may sit." On 2013-2025,
+stars (10+ PPR points a game) of clubs whose own result could not change the seed lost
+about 72% of their usual points in week 18, beyond what injuries take in earlier weeks
+(issue #591, which also has the figures for the other situations).
+
+`waivers/resting.py` works it out from nflverse's schedule file (CC BY 4.0): it tries 4,000
+sets of week-18 results, seeds each with the NFL's tie-breakers through strength of
+schedule, and takes the clubs that are always in and whose own game moves the seed under 2%
+of the time. It runs in the background and the answer is kept for the day. Nothing is said
+while an earlier game has no result or the file can't be read.
+
 ## Streaming a defense
 
 A defense move has to add the full floor (6 points, or 10 on season projections) in every week, so the helper seldom suggests a

@@ -369,6 +369,11 @@ function MovesSection(props: {
         </button>
       </p>
       {newsLine !== "" && <p class="otl-window">{newsLine}</p>}
+      {advice.resting?.map((line) => (
+        <p key={line} class="otl-window">
+          {line}
+        </p>
+      ))}
       <IrNotices returns={advice.irReturns} />
       {advice.moves.length === 0 ? (
         <p>No add beats your roster by enough to be worth a claim this week.</p>

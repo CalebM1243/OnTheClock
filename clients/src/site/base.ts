@@ -66,6 +66,8 @@ const BUTTONS = `
 const FIELDS = `
 :where(.ots-frame) :where(label) { color: var(--ot-text-2); font-size: var(--ot-text-sm); }
 :where(.ots-frame) :where(input:not([type="checkbox"], [type="radio"]), select, textarea) { box-sizing: border-box; min-height: var(--ot-control); padding: 0 var(--ot-space-3); border-radius: var(--ot-radius-md); border: 1px solid var(--ot-line-strong); background: var(--ot-inset); color: var(--ot-text); font: inherit; font-size: var(--ot-text-base); min-width: 0; }
+/* Safari on iPhone zooms the page in on a field whose text is under 16px, and stays there. */
+@media (pointer: coarse), (max-width: 480px) { :where(.ots-frame) :where(input:not([type="checkbox"], [type="radio"]), select, textarea) { font-size: 16px; } }
 :where(.ots-frame) :where(input::placeholder) { color: var(--ot-faint); }
 :where(.ots-frame) :where(input:hover, select:hover) { border-color: var(--ot-muted); }
 :where(.ots-frame) :where(input[aria-invalid="true"]) { border-color: var(--ot-bad); }

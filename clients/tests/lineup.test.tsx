@@ -112,6 +112,13 @@ describe("the Lineup tab's words", () => {
     expect(chanceChange(0.0001)).toBe("win chance unchanged");
   });
 
+  it("writes a range below zero with a word, so the signs don't run together", () => {
+    const kicker = { ...p("Cold Leg"), low: -4, high: 8 };
+    const text = view({ ...QUIET, best: [{ slot: "K", player: kicker }] });
+    expect(text).toContain("-4 to 8");
+    expect(text).not.toContain("-4–8");
+  });
+
   it("leads with the odds, then holes, changes, the upside swap and close calls", () => {
     const text = view(LINEUP);
     const order = [

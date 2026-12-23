@@ -598,6 +598,13 @@ def advise(week: LineupWeek) -> Advice:
     if week.live is not None and week.live.note is not None:
         notes.append(week.live.note)
     mine = _mine(full, notes)
+    # The Waivers tab counts him as coming back; here he can't start until he has.
+    notes.extend(
+        f"{week.players[p].name} is in an IR slot but is projected to play. He is left out "
+        "of these lineups until you move him off IR."
+        for p in week.mine.ir[:MAX_PLAYERS_SHOWN]
+        if full.points(p) > 0 and p not in full.started()
+    )
     against = _against(full, mine, notes)
     roster, current, locked = mine.roster, mine.current, mine.locked
     planner = _Planner(roster, current, against.chance)
