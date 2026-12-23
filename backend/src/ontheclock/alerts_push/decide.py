@@ -9,7 +9,8 @@ two can't disagree. An alert is for what locks at the kickoff:
 * from :data:`SWAPS_FROM_MINUTES` before, when the inactive lists are out: open changes
   with the man to start or to sit playing now, worth :data:`MIN_POINTS` or more together,
   once (also after an alert for a starter who is out);
-* one reminder (Sleeper leagues, :func:`alert_for` with ``remind``), from
+* one reminder (a lineup read as of now, Sleeper or a fresh ESPN read: :func:`alert_for`
+  with ``remind``), from
   :data:`REMIND_FROM_MINUTES` to :data:`LAST_MINUTES` before, for what an earlier alert
   named and a lineup read now still shows open.
 """
@@ -145,7 +146,8 @@ def alert_for(
     """The alert due now for ``kickoff``, ``minutes`` away, or ``None``. ``week`` is the
     one ``advice`` came from; ``kickoffs`` this week's, by team. ``sent``: swaps already
     sent for any other kickoff (:func:`told_keys`), which are not sent again. ``remind``:
-    the reminder may be due (a lineup read as of now, so Sleeper only)."""
+    the reminder may be due (a lineup read as of now: Sleeper, or an ESPN read newer than
+    the last message)."""
     if week.out:
         return None
     can_alert = told.count < MAX_ALERTS

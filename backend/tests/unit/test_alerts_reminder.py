@@ -158,7 +158,7 @@ def test_no_replacement_on_the_bench_means_no_reminder(store: PushStore) -> None
     assert "No one on your bench can fill in" in world.bodies[0]
 
 
-def test_an_espn_league_gets_no_reminder(store: PushStore) -> None:  # noqa: F811
+def test_an_espn_read_without_a_time_gets_no_reminder(store: PushStore) -> None:  # noqa: F811
     world = World(store, both_sunday(), minutes(90))
     world.reminders = None
     world.restart()
@@ -167,6 +167,62 @@ def test_an_espn_league_gets_no_reminder(store: PushStore) -> None:  # noqa: F81
     store.watch(1, League("espn", "1", "someone"))
     world.run_to(SUNDAY)
     assert len(world.sent) == 1
+
+
+def espn_world(store: PushStore, first: float) -> World:  # noqa: F811
+    """An ESPN league whose starter A is out, first told ``first`` minutes before kickoff."""
+    world = World(store, both_sunday(), minutes(first))
+    world.reminders = None
+    world.restart()
+    world.reads["1"] = Read(week(a_out(), ["A"]))
+    store.add(1, device("phone1"))
+    store.watch(1, League("espn", "1", "someone"))
+    world.run_to(minutes(first))
+    assert titles(world) == [f"Kickoff in {int(first)} min"]
+    return world
+
+
+def espn_read(starters: list[str], read_minutes_before: float) -> Read:
+    return Read(week(a_out(), starters), read_at=minutes(read_minutes_before))
+
+
+def test_an_espn_read_after_the_alert_showing_the_change_not_made_gets_a_reminder(
+    store: PushStore,  # noqa: F811
+) -> None:
+    world = espn_world(store, 80)
+    world.reads["1"] = espn_read(["A"], 30)  # read 30 minutes before kickoff, still A
+    world.run_to(SUNDAY)
+    assert titles(world) == ["Kickoff in 80 min", "Reminder, kickoff in 25 min"]
+    assert world.bodies[1] == OUT
+
+
+def test_an_espn_read_after_the_alert_showing_the_change_made_gets_none(
+    store: PushStore,  # noqa: F811
+) -> None:
+    world = espn_world(store, 80)
+    world.reads["1"] = espn_read(["B"], 30)  # he started B
+    world.run_to(SUNDAY)
+    assert titles(world) == ["Kickoff in 80 min"]
+
+
+def test_an_espn_read_from_before_the_alert_gets_no_reminder(store: PushStore) -> None:  # noqa: F811
+    world = espn_world(store, 40)
+    # 41 minutes before kickoff: 1 minute before the alert and 16 minutes old at the check
+    world.reads["1"] = espn_read(["A"], 41)
+    world.run_to(SUNDAY)
+    assert titles(world) == ["Kickoff in 40 min"]
+
+
+@pytest.mark.parametrize(("age", "reminded"), [(20.0, True), (21.0, False)])
+def test_an_espn_read_at_most_20_minutes_old_counts(
+    store: PushStore,  # noqa: F811
+    age: float,
+    reminded: bool,
+) -> None:
+    world = espn_world(store, 80)
+    world.reads["1"] = espn_read(["A"], 25 + age)  # age at the check 25 minutes before kickoff
+    world.run_to(SUNDAY)
+    assert (len(world.sent) == 2) is reminded
 
 
 def test_a_restart_between_the_alert_and_the_reminder_and_after_it(store: PushStore) -> None:  # noqa: F811

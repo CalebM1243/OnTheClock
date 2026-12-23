@@ -18,6 +18,7 @@
     "http://localhost/*",
     "http://127.0.0.1/*"
   ],
+  "optional_permissions": ["background"],
   "optional_host_permissions": ["https://*/*"],
   "background": {
     "service_worker": "background.js"

@@ -551,7 +551,7 @@ def test_espn_takes_the_run_free_players_on_waivers_share_and_reads_on_its_eveni
     assert found.run == WEDNESDAY_RUN
     assert found.read is not None
     assert found.read.advice is not None
-    assert found.read.note.startswith("As of your ESPN visit")
+    assert found.read.note.startswith("As of ESPN at")
     elsewhere = espn_look(process, at(MON, "20:10"))
     assert elsewhere.run == WEDNESDAY_RUN
     assert elsewhere.read is None

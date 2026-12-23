@@ -64,7 +64,7 @@ def ask(found: tuple[WaiverAdvice, Kept] | None) -> WaiverRead:
 def test_a_recent_read_names_the_tabs_moves_and_its_age() -> None:
     read = ask((answer(), kept()))
     assert waiver_lines(read.advice) == waiver_lines(tab())  # type: ignore[arg-type]
-    assert read.note == "As of your ESPN visit Sun 7:00 AM."
+    assert read.note == "As of ESPN at Sun 7:00 AM."
     assert read.say == ""
 
 
@@ -108,7 +108,7 @@ def test_a_league_that_breaks_is_a_failed_read(caplog: pytest.LogCaptureFixture)
 
 
 def test_the_age_ends_the_message_and_open_espn_is_sent_once(store: PushStore) -> None:
-    note = "As of your ESPN visit Sun 7:00 AM."
+    note = "As of ESPN at Sun 7:00 AM."
     world = Sunday(store, both(), ALERT)
     world.want("1", WaiverRead(one_move().advice, note=note))
     world.want("2", WaiverRead(say=OPEN_ESPN))
@@ -179,7 +179,7 @@ def test_the_alert_and_the_espn_tab_name_the_same_moves() -> None:
 
     espn = EspnWaiverReader(held, clock=lambda: read.read_at + timedelta(minutes=1))
     got = asyncio.run(espn(1, League("espn", "11"), week))
-    assert got.note.startswith("As of your ESPN visit")
+    assert got.note.startswith("As of ESPN at")
 
 
 def test_the_server_reads_espn_leagues_for_the_sunday_alert(
@@ -234,7 +234,7 @@ def test_the_read_is_given_the_newer_news_even_from_a_week_that_has_passed(moved
 def test_the_moves_follow_once_the_league_has_been_opened(store: PushStore) -> None:
     """ "Open your league on ESPN" doesn't use up the alert: after the fresh read the moves
     are sent once, and the open-it line is not repeated while the read stays old."""
-    note = "As of your ESPN visit Sun 7:00 AM."
+    note = "As of ESPN at Sun 7:00 AM."
     world = Sunday(store, both(), ALERT)
     world.want("1", WaiverRead(say=OPEN_ESPN))
     world.run_to(ALERT + timedelta(minutes=10))
