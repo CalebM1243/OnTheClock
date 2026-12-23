@@ -129,7 +129,7 @@ jobs:
           $COVERAGE_FLAGS --durations=15
       - name: Say how many parts there are
         if: steps.affected.outputs.run == 'true' && github.event.pull_request.draft != true
-        run: echo "${{ strategy.job-total }}" > .coverage.parts
+        run: echo "${{ strategy.job-total }}" > shards-total
       - name: Keep this part's coverage
         if: steps.affected.outputs.run == 'true' && github.event.pull_request.draft != true
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -137,7 +137,7 @@ jobs:
           name: coverage-${{ matrix.shard }}
           path: |
             backend/.coverage.shard${{ matrix.shard }}
-            backend/.coverage.parts
+            backend/shards-total
           include-hidden-files: true
           if-no-files-found: error
           overwrite: true
@@ -179,7 +179,7 @@ jobs:
         timeout-minutes: 3
         run: |
           # The number of parts comes from the test job's own matrix (each part writes it).
-          expected=$(cat coverage-parts/.coverage.parts)
+          expected=$(cat coverage-parts/shards-total)
           parts=$(find coverage-parts -name '.coverage.shard*' | wc -l)
           if [ "$parts" -ne "$expected" ]; then
             echo "::error::expected the coverage of $expected parts, found $parts"
