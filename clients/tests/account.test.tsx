@@ -1,6 +1,6 @@
 /** The account page (`/app/account/`): what is kept, and deleting it. */
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { AccountApp, SIGN_IN_HREF } from "../src/account/AccountApp";
 import {
@@ -17,9 +17,25 @@ import {
 } from "../src/account/load";
 import type { AccountDataOut, DeletedOut } from "../src/core/api.gen";
 import type { TextStore } from "../src/dashboard/remembered";
+import { forgetAccountProbe } from "../src/site/account-probe";
 import { NEEDS_HTTPS } from "../src/stats/load";
 
-afterEach(cleanup);
+/** The server's `GET /auth/me`: whether it offers Google. */
+function stubGoogle(google: boolean): void {
+  forgetAccountProbe();
+  vi.stubGlobal("fetch", () =>
+    Promise.resolve(
+      new Response(JSON.stringify({ google, signedIn: false, email: null }), { status: 200 }),
+    ),
+  );
+}
+
+beforeEach(() => stubGoogle(true));
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  forgetAccountProbe();
+});
 
 const KEY = "ontheclock.dashboard.v1";
 const TOKEN = "otc_account-token-0123456789";
@@ -236,6 +252,14 @@ describe("the page", () => {
     expect(
       screen.getByText("ESPN leagues read for waiver advice (server memory only)"),
     ).toBeTruthy();
+  });
+
+  it("shows no Google button where the server doesn't offer it (and the key form still works)", async () => {
+    stubGoogle(false);
+    render(<AccountApp serverUrl={BASE} storage={new Store()} fetch={server().fetch} />);
+    await screen.findByLabelText("Your access key");
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(screen.queryByRole("link", { name: "Sign in with Google" })).toBeNull();
   });
 
   it("deletes only once the name is typed, then forgets the key", async () => {

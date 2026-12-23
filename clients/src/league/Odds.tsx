@@ -14,7 +14,7 @@ import {
 import { ODDS_CSS } from "./odds.styles";
 import { PlayoffOdds } from "./PlayoffOdds";
 import type { LeagueTab, TabProps } from "./types";
-import { ESPN_CHOICE_KEY } from "./Waivers";
+import { chosenEspnLeague, LeaguesNotRead, type ChosenLeague } from "./Moves";
 import { Loading } from "./Loading";
 
 function OddsPanel(props: TabProps): JSX.Element {
@@ -23,6 +23,8 @@ function OddsPanel(props: TabProps): JSX.Element {
   const choice = loadChoice(storage);
   const leagueId = platform === "sleeper" ? (choice?.leagueId ?? null) : espnId;
   if (leagueId === undefined) return <Loading>Looking for your ESPN leagues…</Loading>;
+  if (leagueId !== null && typeof leagueId !== "string")
+    return <LeaguesNotRead failed={leagueId} />;
   if (leagueId === null) {
     return (
       <p class="ots-status">
@@ -49,18 +51,16 @@ function OddsPanel(props: TabProps): JSX.Element {
 
 /** The ESPN league to show: the one picked last, else the first the extension sent;
  * `null` when there is none, `undefined` while looking (always `null` for Sleeper). */
-function useEspnLeagueId(props: TabProps, platform: Platform): string | null | undefined {
+function useEspnLeagueId(props: TabProps, platform: Platform): ChosenLeague {
   const { serverUrl, storage, fetch, token } = props;
-  const [espnId, setEspnId] = useState<string | null | undefined>(undefined);
+  const [espnId, setEspnId] = useState<ChosenLeague>(undefined);
   useEffect(() => {
     if (platform !== "espn") return undefined;
     let live = true;
     void loadEspnLeagues(fetch, serverUrl, token).then((result) => {
       if (!live) return;
       rememberEspnLeagues(storage, result, token);
-      const known = result.kind === "ok" ? result.leagues : [];
-      const kept = storage.getItem(ESPN_CHOICE_KEY);
-      setEspnId((known.find((k) => k.leagueId === kept) ?? known[0])?.leagueId ?? null);
+      setEspnId(chosenEspnLeague(storage, result));
     });
     return () => {
       live = false;

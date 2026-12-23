@@ -10,8 +10,10 @@ import {
   loadChoice,
   loadEspnLeagues,
   rememberEspnLeagues,
+  type LoadedLeagues,
   type Platform,
 } from "./load";
+import { NeedsKey } from "./NeedsKey";
 import { PROFILES_CSS } from "./profiles.styles";
 import { RECAP_CSS } from "./recap.styles";
 import { Transactions } from "./Transactions";
@@ -20,20 +22,36 @@ import type { LeagueTab, TabProps } from "./types";
 import { ESPN_CHOICE_KEY, type PanelProps } from "./Waivers";
 import { Loading } from "./Loading";
 
+/** What reading the ESPN leagues came to when it didn't give a list: the server wants a
+ * sign-in (`needs-key`), or it couldn't say (`problem`, `stale`). Never "no league yet". */
+export type LeaguesFailed = Exclude<LoadedLeagues, { kind: "ok" }>;
+
+/** A league id; `null`: none; `undefined`: still looking; or why the leagues can't be read. */
+export type ChosenLeague = string | null | undefined | LeaguesFailed;
+
+/** The ESPN league to show from what the server answered: the one picked last, else the
+ * first sent; `null` only when the server really has none. */
+export function chosenEspnLeague(
+  storage: { getItem(key: string): string | null },
+  result: LoadedLeagues,
+): string | null | LeaguesFailed {
+  if (result.kind !== "ok") return result;
+  const kept = storage.getItem(ESPN_CHOICE_KEY);
+  return (result.leagues.find((k) => k.leagueId === kept) ?? result.leagues[0])?.leagueId ?? null;
+}
+
 /** The league the tabs read: the one chosen on the Waivers tab (Sleeper) or the ESPN
  * league the extension last sent. `undefined` while ESPN leagues load; `null`: none. */
-export function useChosenLeague(props: TabProps): string | null | undefined {
+export function useChosenLeague(props: TabProps): ChosenLeague {
   const { serverUrl, storage, fetch, token, platform } = props;
-  const [espnId, setEspnId] = useState<string | null | undefined>(undefined);
+  const [espnId, setEspnId] = useState<ChosenLeague>(undefined);
   useEffect(() => {
     if (platform !== "espn") return undefined;
     let live = true;
     void loadEspnLeagues(fetch, serverUrl, token).then((result) => {
       if (!live) return;
       rememberEspnLeagues(storage, result, token);
-      const known = result.kind === "ok" ? result.leagues : [];
-      const kept = storage.getItem(ESPN_CHOICE_KEY);
-      setEspnId((known.find((k) => k.leagueId === kept) ?? known[0])?.leagueId ?? null);
+      setEspnId(chosenEspnLeague(storage, result));
     });
     return () => {
       live = false;
@@ -42,9 +60,20 @@ export function useChosenLeague(props: TabProps): string | null | undefined {
   return platform === "sleeper" ? (loadChoice(storage)?.leagueId ?? null) : espnId;
 }
 
+/** The sign-in form when the server wants one, else why the leagues couldn't be read. */
+export function LeaguesNotRead(props: { readonly failed: LeaguesFailed }): JSX.Element {
+  const { failed } = props;
+  if (failed.kind === "needs-key") return <NeedsKey wrongKey={failed.wrongKey} />;
+  return (
+    <p class="otd-problem" role="alert">
+      {failed.message}
+    </p>
+  );
+}
+
 /** What a tab shows while there is no league to read yet. */
 export function NoLeague(props: {
-  readonly leagueId: null | undefined;
+  readonly leagueId: null | undefined | LeaguesFailed;
   readonly platform: Platform;
   readonly storage?: { getItem(key: string): string | null };
   readonly token?: string;
@@ -52,6 +81,7 @@ export function NoLeague(props: {
   if (props.leagueId === undefined) {
     return <Loading>Looking for your ESPN leagues…</Loading>;
   }
+  if (props.leagueId !== null) return <LeaguesNotRead failed={props.leagueId} />;
   return (
     <p class="ots-status">
       {props.platform === "sleeper"
@@ -75,7 +105,7 @@ export function MovesPanel(
 ): JSX.Element {
   const { serverUrl, fetch, token, platform } = props;
   const leagueId = useChosenLeague(props);
-  if (leagueId === undefined || leagueId === null) {
+  if (typeof leagueId !== "string") {
     return (
       <NoLeague
         leagueId={leagueId}

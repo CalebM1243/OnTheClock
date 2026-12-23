@@ -37,6 +37,9 @@ export interface ChooserProps {
   readonly choice: LeagueChoice | null;
   readonly onSleeper: (choice: LeagueChoice) => void;
   readonly onEspn: (leagueId: string) => void;
+  /** The Sleeper username typed before, kept so a trip to sign in doesn't lose it. */
+  readonly savedUser?: string | undefined;
+  readonly onUserTyped?: (user: string) => void;
 }
 
 function Platforms(props: ChooserProps): JSX.Element {
@@ -72,7 +75,11 @@ function teamsText(league: SleeperUserLeague): string {
 }
 
 function SleeperChooser(props: ChooserProps): JSX.Element {
-  const [user, setUser] = useState(props.choice?.username ?? "");
+  const [user, setUser] = useState(props.choice?.username ?? props.savedUser ?? "");
+  const typed = (next: string): void => {
+    setUser(next);
+    props.onUserTyped?.(next);
+  };
   const [problem, setProblem] = useState("");
   const [found, setFound] = useState<LoadedUserLeagues | "loading" | null>(null);
   const done = found !== null && found !== "loading" ? found : null;
@@ -81,7 +88,7 @@ function SleeperChooser(props: ChooserProps): JSX.Element {
       <FindLeagues
         {...props}
         user={user}
-        onUser={setUser}
+        onUser={typed}
         found={found}
         onFound={setFound}
         onProblem={setProblem}

@@ -11,6 +11,7 @@ import { useEffect, useState } from "preact/hooks";
 
 import type { AccountDataOut, DeletedOut, ImportedLeagueOut } from "../core/api.gen";
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
+import { useAccountProbe } from "../site/account-probe";
 import { PageHeader } from "../site/PageHeader";
 import { SiteFooter } from "../ui/SiteNav";
 import {
@@ -123,9 +124,7 @@ function Body(props: {
           This page is using the operator's shared key, which isn't anyone's account, so there is
           nothing of yours to show or delete. Sign in with your own account to see it.
         </p>
-        <a class="otd-google" href={SIGN_IN_HREF}>
-          Sign in with Google
-        </a>
+        <GoogleLink />
       </div>
     );
   return (
@@ -351,11 +350,23 @@ function Deleted(props: { readonly result: DeletedOut }): JSX.Element {
   );
 }
 
+/** Google's button, only where the server offers it. */
+function GoogleLink(): JSX.Element | null {
+  if (useAccountProbe()?.google !== true) return null;
+  return (
+    <a class="otd-google" href={SIGN_IN_HREF}>
+      Sign in with Google
+    </a>
+  );
+}
+
 function SignIn(props: {
   readonly wrongKey: boolean;
   readonly onKey: (key: string) => void;
 }): JSX.Element {
   const [value, setValue] = useState("");
+  // Google's button only where the server offers it; the key form is there at once.
+  const google = useAccountProbe()?.google === true;
   return (
     <form
       class="otd-setup"
@@ -366,11 +377,9 @@ function SignIn(props: {
       }}
     >
       <p>Sign in to see what OnTheClock keeps about you, or to delete it.</p>
-      <a class="otd-google" href={SIGN_IN_HREF}>
-        Sign in with Google
-      </a>
+      <GoogleLink />
       <label>
-        Or use your access key
+        {google ? "Or use your access key" : "Your access key"}
         <input
           name="key"
           type="password"
