@@ -6099,6 +6099,11 @@
    "PowerRankings": {
     "additionalProperties": false,
     "properties": {
+     "includesPlayoffs": {
+      "default": false,
+      "title": "Includesplayoffs",
+      "type": "boolean"
+     },
      "leagueAveragePoints": {
       "title": "Leagueaveragepoints",
       "type": "number"

@@ -18,4 +18,4 @@ def weeks_from_espn(snapshot: EspnHistorySnapshot) -> LeagueWeeks:
         }
         if scores:
             weekly[week.week] = scores
-    return LeagueWeeks(weekly, team_names(snapshot))
+    return LeagueWeeks(weekly, team_names(snapshot), snapshot.regular_weeks or None)

@@ -12,6 +12,7 @@ from ontheclock.transactions.profiles import (
     BADGE_WIRE_HAWK,
     profiles_of,
 )
+from ontheclock.transactions.regret import lineup_regret
 
 SEATS = (RosterSlot.RB,)
 NAMES = {"a": "Ann", "b": "Bo", "c": "Cy", "d": "Di", "x": "Xavier"}
@@ -242,18 +243,38 @@ def test_lineup_accuracy_skips_unknown_weeks_and_empty_rosters() -> None:
     assert team[2].lineup_efficiency is None  # best lineup scored 0: nothing to judge
 
 
-def test_lineup_accuracy_compares_like_with_like() -> None:
-    # An unmapped starter (IDP) and a negative D/ST can't lift or sink the score past
-    # what the best lineup could do; too many starters never pass 100%.
+def test_lineup_numbers_are_the_lineup_regret_tabs_own() -> None:
+    """Issue #814: a negative starter counts as scored (as on the Lineup regret tab), and
+    both tabs read one function, so the two never differ."""
     points = {1: {"a": 10.0, "u": 30.0, "n": -3.0, "b": 5.0}}
-    unknown = _data_with({1: {1: {"a", "u"}}}, points, {1: {1: {"u"}}}, frozenset({"u"}))
-    assert profiles_of(unknown, (), {})[0].lineup_efficiency == 0.0
     negative = _data_with({1: {1: {"n", "b"}}}, points, {1: {1: {"n"}}})
-    assert profiles_of(negative, (), {})[0].lineup_efficiency == 0.0
-    assert profiles_of(negative, (), {})[0].bench_points == 5.0
+    [mine] = profiles_of(negative, (), {})
+    [tab] = lineup_regret(negative, {}).teams
+    assert (mine.bench_points, mine.lineup_efficiency) == (8.0, -0.6)  # 5 - (-3); -3 / 5
+    assert mine.bench_points == round(tab.regret, 1)
+    assert mine.lineup_efficiency == tab.actual / tab.best
+    # An unmapped starter (IDP) is not lifted to 0 either: it counts what he scored.
+    unknown = _data_with({1: {1: {"a", "u"}}}, points, {1: {1: {"u"}}}, frozenset({"u"}))
+    assert profiles_of(unknown, (), {})[0].bench_points == 0.0
     crowded = _data_with({1: {1: {"a", "b"}}}, points, {1: {1: {"a", "b"}}})
     over = profiles_of(crowded, (), {})[0]
-    assert (over.lineup_efficiency, over.bench_points) == (1.0, 0.0)
+    [crowd_tab] = lineup_regret(crowded, {}).teams
+    assert over.lineup_efficiency == crowd_tab.actual / crowd_tab.best  # same, even if odd
+    assert over.bench_points == 0.0
+
+
+def test_the_same_weeks_as_lineup_regret_when_it_is_given() -> None:
+    """The Managers tab reads the weeks the Lineup regret tab was worked out over (the
+    regular season), not every week in the data."""
+    points = {1: {"a": 10.0, "b": 2.0}, 2: {"a": 10.0, "b": 2.0}}
+    rosters = {w: {1: {"a", "b"}} for w in (1, 2)}
+    starters = {1: {1: {"b"}}, 2: {1: {"b"}}}
+    data = _data_with(rosters, points, starters)
+    regular = lineup_regret(data, {}, None, [1])  # week 2 is a playoff week
+    [short] = profiles_of(data, (), {}, regular)
+    [every] = profiles_of(data, (), {})
+    assert (short.weeks, short.bench_points) == (1, 8.0)
+    assert (every.weeks, every.bench_points) == (2, 16.0)
 
 
 def _pickups(team: int, n: int, hits: int) -> list[Move]:
@@ -333,3 +354,13 @@ def test_a_pickup_that_adds_under_a_point_is_still_a_hit() -> None:
 def test_a_team_whose_best_lineup_scored_under_a_point_still_has_an_efficiency() -> None:
     data = _data_with({1: {1: {"a", "b"}}}, {1: {"a": 0.5, "b": 0.25}}, {1: {1: {"b"}}})
     assert profiles_of(data, (), {})[0].lineup_efficiency == 0.5
+
+
+def test_the_card_hands_the_regret_tab_to_the_managers_tab() -> None:
+    from ontheclock.transactions.report import card_of
+
+    points = {1: {"a": 10.0, "b": 2.0}, 2: {"a": 10.0, "b": 2.0}}
+    data = _data_with({w: {1: {"a", "b"}} for w in (1, 2)}, points, {1: {1: {"b"}}, 2: {1: {"b"}}})
+    regular = lineup_regret(data, {}, None, [1])
+    card = card_of(grade_season(data, []), {}, 2, data=data, regret=regular)
+    assert [(p.weeks, p.bench_points) for p in card.profiles] == [(1, 8.0)]

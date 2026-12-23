@@ -147,7 +147,7 @@ def _lineups(
 ) -> tuple[dict[int, float], dict[int, float], dict[int, int]]:
     """Lineup accuracy, bench points and weeks per team, from the Lineup regret tab's own
     numbers (one function, the same weeks)."""
-    efficiency = {t.team: min(t.actual / t.best, 1.0) for t in regret.teams if t.best > 0}
+    efficiency = {t.team: t.actual / t.best for t in regret.teams if t.best > 0}
     bench = {t.team: t.regret for t in regret.teams}
     weeks = {t.team: len(t.weeks) for t in regret.teams}
     return efficiency, bench, weeks

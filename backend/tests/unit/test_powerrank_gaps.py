@@ -251,3 +251,30 @@ def test_sleeper_failures_map_to_their_status(exc: Exception, status: int, detai
         response = api.get("/api/v1/sleeper/leagues/123/power")
     assert response.status_code == status
     assert response.json()["detail"] == detail
+
+
+def test_the_ranking_says_when_it_includes_playoff_weeks() -> None:
+    """Issue #814: a ranking built past the regular season is flagged; a shorter one, or
+    a league that doesn't say where its regular season ends, is not."""
+    from ontheclock.api.powerrank import ranked
+    from ontheclock.powerrank.service import LeagueWeeks
+
+    weekly = {w: {1: 100.0 + w, 2: 90.0 + w, 3: 80.0 + w} for w in (1, 2, 3)}
+    now = datetime.now(UTC)
+    for regular, expected in [(2, True), (3, False), (14, False), (None, False)]:
+        out = ranked(LeagueWeeks(weekly, {}, regular), now)
+        assert out.week == 3
+        assert out.includes_playoffs is expected
+
+
+@pytest.mark.parametrize(
+    ("settings", "expected"),
+    [({"playoff_week_start": 15}, 14), ({"playoff_week_start": 1}, None), ({}, None),
+     ({"playoff_week_start": True}, None), ({"playoff_week_start": "15"}, None), (None, None)],
+)  # fmt: skip
+def test_the_sleeper_regular_season_comes_from_the_playoff_start(
+    settings: object, expected: int | None
+) -> None:
+    from ontheclock.powerrank.service import _regular_weeks
+
+    assert _regular_weeks({"settings": settings}) == expected
