@@ -28,7 +28,14 @@ from ontheclock.playoffodds.bracket import (
 )
 from ontheclock.playoffodds.weekly import SeasonGames, _model
 
-__all__ = ["BracketReport", "BracketTeam", "bracket_report", "points_forecast", "seed_order"]
+__all__ = [
+    "BracketReport",
+    "BracketTeam",
+    "bracket_report",
+    "points_forecast",
+    "round_columns",
+    "seed_order",
+]
 
 BASIS_POINTS = "points"
 BASIS_LINEUP = "lineup"
@@ -91,7 +98,7 @@ def seed_order(games: SeasonGames, ids: Sequence[int]) -> list[int]:
     return [ids[i] for i in order]
 
 
-def _round_columns(field: Field, regular: int, r: int) -> range:
+def round_columns(field: Field, regular: int, r: int) -> range:
     counts = field.week_counts or (1,) * field.rounds
     start = regular + sum(counts[:r])
     return range(start, start + (counts[r] if r < len(counts) else 1))
@@ -111,7 +118,7 @@ def points_forecast(games: SeasonGames, ids: Sequence[int], field: Field, done: 
 
     def forecast(team: int, r: int) -> tuple[float, float]:
         row = index[team]
-        cols = _round_columns(field, regular, r)
+        cols = round_columns(field, regular, r)
         played = [c for c in cols if c < done]
         scored = float(np.nansum(games.points[row, played])) if played else 0.0
         rest = len(cols) - len(played)
@@ -206,7 +213,7 @@ def bracket_report(
     odds = title_odds(field_now, forecast)
     this = win_this_round(field_now, forecast)
     r = field_now.round_index
-    cols = _round_columns(field_now, fmt.regular_weeks, r)
+    cols = round_columns(field_now, fmt.regular_weeks, r)
     played = [c for c in cols if c < done]
     week = start + (played[-1] + 1 if played else cols[0])
     teams = []
