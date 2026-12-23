@@ -9,8 +9,9 @@ two windows (US Eastern time) and less often otherwise:
   leagues, 80% of claims ran Wednesday 3 AM (day 2) and leagues set to day 1 ran
   Tuesday 3 AM. Leagues with daily waivers also run at 3 AM on other days, so for them
   every evening before a run counts.
-* **Game day**: Thursday, Sunday and Monday from the morning reports to the last
-  kickoff (inactives come out about 90 minutes before each kickoff).
+* **Game day**: Thursday to Monday from the morning reports to the last kickoff
+  (inactives come out about 90 minutes before each kickoff). Friday and Saturday have
+  games on Thanksgiving, at Christmas and late in the season.
 """
 
 from __future__ import annotations
@@ -30,7 +31,9 @@ DAILY_LEAD = timedelta(hours=6)
 DEFAULT_RUN_DAY = 2
 """Wednesday (Sleeper's default)."""
 GAME_DAYS: Mapping[int, tuple[time, time]] = {
-    3: (time(17, 0), time(21, 0)),  # Thursday night
+    3: (time(11, 0), time(21, 0)),  # Thursday
+    4: (time(11, 0), time(21, 0)),  # Friday
+    5: (time(11, 0), time(21, 0)),  # Saturday
     6: (time(8, 0), time(21, 0)),  # Sunday
     0: (time(17, 0), time(21, 0)),  # Monday night
 }

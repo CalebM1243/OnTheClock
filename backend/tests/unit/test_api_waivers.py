@@ -320,9 +320,10 @@ def test_news_is_read_every_five_minutes_the_day_before_the_waiver_run(
 
 
 def test_the_leagues_waiver_day_and_calm_days(league: FakeSleeperAPI) -> None:
+    wednesday = datetime(2026, 12, 16, 17, 0, tzinfo=UTC)
     friday = datetime(2026, 12, 18, 17, 0, tzinfo=UTC)
     with _api() as api:
-        _timed(api, friday, [0.0])
+        _timed(api, wednesday, [0.0])
         body = api.get(ROUTE, params={"user": "me_user"}).json()
         assert (body["newsWindow"], body["refreshSeconds"]) == (None, 1800)
     _league_with(league, settings={"waiver_type": 2, "waiver_budget": 100,
@@ -339,7 +340,7 @@ def test_the_leagues_waiver_day_and_calm_days(league: FakeSleeperAPI) -> None:
 def test_refresh_reads_the_news_again_once_a_minute_old(league: FakeSleeperAPI) -> None:
     now = [0.0]
     with _api() as api:
-        _timed(api, datetime(2026, 12, 18, 17, 0, tzinfo=UTC), now)  # calm: 30 minutes
+        _timed(api, datetime(2026, 12, 16, 17, 0, tzinfo=UTC), now)  # calm: 30 minutes
         api.get(ROUTE, params={"user": "me_user"})
         calls = len(league.router.calls)
         now[0] = 59

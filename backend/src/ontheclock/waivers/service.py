@@ -208,7 +208,9 @@ class WaiverService:
         shows and values him. Then the positions of the others it leaves out, and
         where this week's numbers came from. ``owner``: the person asking is the
         server's owner, who may be given the stand-in."""
-        numbers = await self._numbers(season, week, owner=owner)
+        # Inactives are out 90 minutes before kickoff: the Lineup tab can't wait long.
+        max_age = refresh_seconds(news_window(self._clock()))
+        numbers = await self._numbers(season, week, owner=owner, max_age=max_age)
         season_rows = numbers.season
         scoring = finite_numbers(league.get("scoring_settings"))
         table = league_scoring(
