@@ -178,6 +178,22 @@ def test_a_team_without_a_name_is_never_given_the_managers_shown_name() -> None:
     assert owner_team_names(users) == {"2": "Bees"}
 
 
+def test_the_guillotine_card_names_a_team_by_its_co_owner_too() -> None:
+    rosters = _rosters(3, 1)
+    rosters[0]["owner_id"] = "u-plain"
+    rosters[0]["co_owners"] = ["u-co"]
+    users = [
+        {"user_id": "u-plain", "display_name": "SecretName"},
+        {"user_id": "u-co", "display_name": "Other", "metadata": {"team_name": "Lambs"}},
+    ]
+    league = _league()
+    state = elimination_state(league, rosters, week=3)
+    assert state is not None
+    view = guillotine_view(state, league, rosters, users, 1)
+    assert view.names[rosters[0]["roster_id"]] == "Lambs"
+    assert "SecretName" not in repr(view.names)
+
+
 def test_a_season_past_week_18_is_over() -> None:
     rosters = _rosters(3, 1)
     rosters[3]["settings"]["eliminated"] = 18
