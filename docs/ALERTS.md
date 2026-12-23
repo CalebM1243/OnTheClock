@@ -84,6 +84,11 @@ done: up to 2 moves and 1 defense swap for players who can be added now (docs/WA
 "Check that Player A isn't on waivers". "Waivers before kickoff: Add Player A, drop Player B
 (+7.4 over the next weeks)." A tap opens that league's Waivers tab.
 
+An ESPN league the person opened this season is also read in the background while Chrome
+runs (docs/WAIVERS.md, "Kept up to date by itself"), so these alerts see fresh data without
+an ESPN tab; if ESPN won't answer the extension's own request, an alert still needs the
+league opened as before.
+
 "Open your league on ESPN" doesn't use up the alert: once the league has been opened
 (a fresh read) before the kickoff's window ends, the moves are sent once, and the
 open-it line is never sent twice. Every alert, lineup or waiver, has its own tag (the

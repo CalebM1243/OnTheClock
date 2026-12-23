@@ -7,6 +7,15 @@ import {
   DevReloader,
   DRAFT_PAGE_PATTERNS,
 } from "./dev-reload";
+import { BACKGROUND_ALARM, BackgroundLeagues } from "./espn-background";
+import {
+  draftIsOpen,
+  ensureAlarm,
+  onStorageChange,
+  readInBackground,
+  reloadBusy,
+  rememberFromSend,
+} from "./espn-background-wiring";
 import { sendSnapshot, snapshotMessage } from "./espn-league";
 import { callShare, shareMessage } from "./espn-share";
 import { ESPN_PORT_NAME, EspnRelay, type Reply } from "./espn-relay";
@@ -70,14 +79,47 @@ declare const __OTC_DEV_BUILD__: string | null;
 /** The draft pages connected now: a development build reloads only when there are none. */
 const draftPages = new Set<chrome.runtime.Port>();
 
+const draftTabs = () => chrome.tabs.query({ url: DRAFT_PAGE_PATTERNS });
+
+/** The server's address and token for a send, or why not. */
+async function serverNow(): Promise<
+  { ok: true; url: string; token: string } | { ok: false; problem: string }
+> {
+  const settings = await loadServerSettings(chrome.storage.local);
+  const checked = serverFor(settings);
+  return checked.ok ? { ...checked, token: settings.token } : checked;
+}
+
+// ESPN leagues opened once stay current by themselves (espn-background.ts). The worker
+// reads them with the person's ESPN login, which Chrome adds to the request because of
+// the host permission; no cookie is ever read here.
+const background: BackgroundLeagues = new BackgroundLeagues({
+  local: chrome.storage.local,
+  session: chrome.storage.session,
+  now: () => Date.now(),
+  signedIn: async () => (await serverNow()).ok,
+  draftOpen: () => draftIsOpen(draftPages.size, draftTabs),
+  read: (league, withHistory) =>
+    readInBackground(
+      {
+        server: serverNow,
+        progress: () => background.progress(),
+        espnFetch: (url, init) => fetch(url, init),
+        post: (url, init) => fetch(url, { ...init, credentials: "omit", cache: "no-store" }),
+      },
+      league,
+      withHistory,
+    ),
+  log: (text) => console.info(`OnTheClock: ${text}`),
+});
+
 const devReload = new DevReloader({
   builtAs: __OTC_DEV_BUILD__,
   readBuildFile: async () => {
     const answer = await fetch(chrome.runtime.getURL(DEV_BUILD_FILE), { cache: "no-store" });
     return answer.ok ? answer.text() : null;
   },
-  busy: async () =>
-    draftPages.size > 0 || (await chrome.tabs.query({ url: DRAFT_PAGE_PATTERNS })).length > 0,
+  busy: () => reloadBusy(draftPages.size, draftTabs, background),
   lastReloadFor: async () => {
     const kept = await chrome.storage.local.get(DEV_RELOAD_KEY);
     const value: unknown = kept[DEV_RELOAD_KEY];
@@ -86,6 +128,14 @@ const devReload = new DevReloader({
   rememberReloadFor: (buildId) => chrome.storage.local.set({ [DEV_RELOAD_KEY]: buildId }),
   reload: () => chrome.runtime.reload(),
   log: (text) => console.warn(`OnTheClock: ${text}`),
+});
+
+// The alarm wakes the worker every few minutes (see ensureAlarm for why it is only
+// created when missing). No wake at start-up: a page speaking to the worker starts it too,
+// before the draft page's link is known.
+void ensureAlarm(chrome.alarms);
+chrome.alarms.onAlarm.addListener((alarm) => {
+  if (alarm.name === BACKGROUND_ALARM) void background.wake();
 });
 
 if (__OTC_DEV_BUILD__ !== null) {
@@ -153,11 +203,16 @@ chrome.runtime.onMessage.addListener((message: unknown, sender, reply) => {
       );
     })
     .catch(() => "waivers: the saved settings could not be read")
-    .then((text) => reply(text));
+    .then(async (text) => {
+      await rememberFromSend(background, snapshot, text).catch(() => undefined);
+      reply(text);
+    });
   return true; // the answer comes later
 });
 
 chrome.storage.onChanged.addListener((changes, area) => {
+  // Signing out stops the background reads and forgets the leagues.
+  onStorageChange(changes, area, background);
   if (area === "local" && SERVER_KEYS.some((key) => key in changes)) {
     relay.settingsChanged();
     espn.settingsChanged();

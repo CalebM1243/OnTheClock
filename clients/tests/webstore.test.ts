@@ -7,6 +7,7 @@ import { drawIcon, ICON_SIZES, iconPng, paddingFor } from "../scripts/icons.mjs"
 import { encodePng, readPng } from "../scripts/png.mjs";
 import {
   codeProblems,
+  ESPN_API_HOST,
   forWebStore,
   MAX_DESCRIPTION,
   PAGE_HOSTS,
@@ -113,7 +114,10 @@ describe("the Chrome Web Store build's manifest", () => {
 
   it("drops the key and asks for localhost only when needed, leaving the source alone", () => {
     expect("key" in store).toBe(false);
-    expect(store.host_permissions).toEqual([`https://${SERVER_HOST}/*`]);
+    expect(store.host_permissions).toEqual([
+      `https://${SERVER_HOST}/*`,
+      `https://${ESPN_API_HOST}/*`,
+    ]);
     expect(store.optional_host_permissions).toEqual(
       expect.arrayContaining(["https://*/*", "http://localhost/*", "http://127.0.0.1/*"]),
     );

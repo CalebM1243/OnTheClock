@@ -1240,6 +1240,32 @@ what the server made of it.
   page stays open, and soon after the page moves to another league. The person's own
   team is the one whose owners include the account id in the page's `SWID` cookie,
   compared in the page; it never leaves it.
+* **Kept up to date by itself** (`clients/src/extension/espn-background.ts`, issue #798):
+  after a league page was read and the server took its waivers, the worker remembers
+  six facts about the league (league number, season, the person's team number, when it
+  was last sent, when its history was last sent, and why it stopped; never the SWID, a
+  cookie, or a league or team name; at most 10 leagues, the one visited longest ago
+  dropped first) in `chrome.storage.local`. The worker reads it again with no tab open:
+  with a host permission for `lm-api-reads.fantasy.espn.com`, Chrome adds the person's
+  ESPN cookies to the worker's own request, so the worker never sees one (no `cookies`
+  permission). It is the same `LeagueReader` as a page, given the remembered team in
+  place of the SWID lookup. An alarm wakes the worker every 5 minutes; a wake reads each
+  league that is due, one league and one request at a time: waivers and lineup every 30
+  minutes (every 15 on Thursday, Saturday, Sunday and Monday from 9 AM to 9 PM Eastern),
+  the history, rivalries and past drafts once a day for one league per wake. A league an
+  open tab sent within that time is skipped, and nothing is read while a draft page is
+  connected or open. A league is read only for the season it was visited in, until its
+  last scoring period is over (or 1 March after the season), so each league needs one
+  visit a season. A 401 or 403, a league that is gone or a team that is no longer in it
+  stops that league (its `problem` says why) until the next visit; any other failure
+  waits 30 minutes, then 1, 2 and 4 hours (kept in `chrome.storage.session`). The
+  settings page lists the leagues with when each was last sent, a **Stop** button for
+  each, and a switch for all of it (on by default). Signing out forgets the leagues. A
+  read marks itself busy so a self-reload of a development build (`dev-reload.ts`)
+  waits for it, for at most 3 minutes; a worker stopped mid-history starts that league's
+  history again on the next wake, and nothing half-read is sent. **Not yet seen with real
+  ESPN:** whether ESPN answers a request from the worker (no `Origin` or referrer); the
+  visit-based way above keeps working either way.
 * **How many free agents**: 250, in one request (about 0.9 MB from ESPN, at most every 30
   minutes). Replaying 218 Sleeper leagues of 2025 as a stand-in (most owned across 240
   leagues; 4,153 team-weeks with a suggested move), the helper's best pickup was outside

@@ -109,7 +109,10 @@ Shared, not per account (public data, or counters):
 
 ## In the browser (extension storage)
 
-Settings, the sign-in (or access key), the panel's layout. The ESPN account id (SWID)
+Settings, the sign-in (or access key), the panel's layout, and for the ESPN leagues kept
+up to date in the background (up to 10; WAIVERS.md): per league its number, season, the
+person's team number, when it was last sent and why it stopped, and a switch. No ESPN
+login, cookie, league name or team name; signing out or the switch stops it. The ESPN account id (SWID)
 and members' names are used in the page to find the person's team and match past seasons
 by owner id, and are never sent.
 

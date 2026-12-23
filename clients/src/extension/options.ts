@@ -10,6 +10,14 @@ import {
   type Outcome,
   type SignInDeps,
 } from "./options-logic";
+import {
+  ENABLED_KEY,
+  LEAGUES_KEY,
+  STOPPED_BY_PERSON,
+  leagueRows,
+  readLeagues,
+  withLeague,
+} from "./espn-background-state";
 import { hintText, PAGE_HINT_KEY, readHint } from "./page-hint";
 import { DEFAULT_SERVER_URL, loadServerSettings } from "./settings";
 
@@ -215,3 +223,44 @@ void refresh({ fields: true }).then(async () => {
   const settings = await loadServerSettings(chrome.storage.local);
   if (settings.token !== "" || settings.serverUrl !== DEFAULT_SERVER_URL) await check();
 });
+
+/** "ESPN leagues kept up to date": the switch, and each league with a Stop button. */
+async function showEspnLeagues(): Promise<void> {
+  const kept = await chrome.storage.local.get([ENABLED_KEY, LEAGUES_KEY]);
+  element("espn-on", HTMLInputElement).checked = kept[ENABLED_KEY] !== false;
+  const rows = leagueRows(readLeagues(kept[LEAGUES_KEY]), Date.now());
+  element("espn-empty", HTMLParagraphElement).hidden = rows.length > 0;
+  element("espn-leagues", HTMLUListElement).replaceChildren(
+    ...rows.map((row) => {
+      const item = document.createElement("li");
+      const text = document.createElement("span");
+      text.textContent = row.text;
+      item.append(text);
+      if (!row.stopped) {
+        const stop = document.createElement("button");
+        stop.type = "button";
+        stop.textContent = "Stop";
+        stop.setAttribute("aria-label", `Stop updating league ${row.leagueId}`);
+        stop.addEventListener("click", () => {
+          void chrome.storage.local.get([LEAGUES_KEY]).then((now) =>
+            chrome.storage.local.set({
+              [LEAGUES_KEY]: withLeague(readLeagues(now[LEAGUES_KEY]), row.leagueId, {
+                problem: STOPPED_BY_PERSON,
+              }),
+            }),
+          );
+        });
+        item.append(stop);
+      }
+      return item;
+    }),
+  );
+}
+
+element("espn-on", HTMLInputElement).addEventListener("change", (event) => {
+  void chrome.storage.local.set({ [ENABLED_KEY]: (event.target as HTMLInputElement).checked });
+});
+chrome.storage.onChanged.addListener((_changes, area) => {
+  if (area === "local") void showEspnLeagues();
+});
+void showEspnLeagues();
