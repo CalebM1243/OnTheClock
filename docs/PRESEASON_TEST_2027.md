@@ -638,8 +638,8 @@ is written with the January 2028 scoring, next to TOP5; this paragraph is the wh
   season (one standard deviation), so a true lead of 20 wins about 63% of seasons and one of 60 about
   85%. "Ahead in 2027" and "behind in 2027" both say little.
 - **Row 2 is the steadier version that was tried on expert ranks alone.** A 25% ADP version was also
-  tried on the app-like recipe (+3 points a season [-21, +27] over the recipe), and neither beat the
-  recipe there. A close relative (half ADP mixed in,
+  tried on one site's points mixed with 25% expert ranks (+3 points a season [-21, +27] over that
+  mix alone), and neither clearly beat that mix there. A close relative (half ADP mixed in,
   other seasons and inputs) had failed its own rule before, at +1.07 points a week [-1.20, +3.34].
   Its past numbers flatter it.
 - **The count of registered extras goes up by two,** from two (paid prices, TOP5) to four. They can't
