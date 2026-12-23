@@ -736,3 +736,41 @@ def test_the_stage_replays_no_league_that_does_not_fit(
     with pytest.raises(SystemExit, match="no league"):
         run.espn_stage(options, held)
     assert (tmp_path / "out" / "espn-counts.jsonl").read_text().strip()
+    assert not (tmp_path / "out" / "espn.jsonl").exists()  # nothing was even tried
+
+
+def test_the_crowd_reads_only_leagues_that_were_counted(tmp_path: Path) -> None:
+    from ontheclock.backtest.in_season.rows import Rows
+
+    rows = Rows(tmp_path, "counts")
+    assert list(run._counts_of(rows)) == []
+    rows.path.write_text(
+        json.dumps({"league": "a", "skipped": "not a redraft league"})
+        + "\n"
+        + json.dumps({"league": "b", **row()})
+        + "\n",
+        "utf-8",
+    )
+    assert [r["league"] for r in run._counts_of(rows)] == ["b"]
+
+
+def test_the_world_counts_every_claim_not_only_the_ones_we_lost_to(season: lg.Season) -> None:
+    assert espn_seat(season, 1).world.claims_only is False
+
+
+def test_the_roster_is_trimmed_to_last_weeks_size_on_wednesday_and_this_weeks_on_sunday(
+    season: lg.Season,
+) -> None:
+    found = lg.Scorings(season)(er.as_espn(made.league()))
+    seat = espn_seat(season, 1)
+    asked: list[int] = []
+    cap = seat.cap
+
+    def noted(roster: Any, week: int) -> int:
+        asked.append(week)
+        return cap(roster, week)
+
+    seat.cap = noted  # type: ignore[method-assign]
+    seat.play(er.Package("p", er.EspnHelper(), found.wed, found.sun))
+    # week 1: Wednesday asks for week 0 twice, Sunday week 1 twice; week 2 Wednesday: week 1
+    assert asked[:10] == [0, 0, 1, 1, 1, 1, 2, 2, 2, 2]

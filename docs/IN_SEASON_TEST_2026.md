@@ -575,7 +575,7 @@ in a week we are last for the rest of it.
   and the dummy (the package with the shares dealt among the same week's players) minus today's
   advice, then the package minus the dummy. The dummy is not a zero check: it keeps the floor of
   2, the new forecast and the backup claims, so it does about as well as the package when only
-  those matter (in the 2025 rehearsal it did, +1.3 against about +1.2). The package minus the dummy
+  those matter (over 2022 to 2025 it did, +1.3 against about +1.2). The package minus the dummy
   is what the real shares add. The report prints seats, leagues, the spread and the smallest
   effect one season can show. Means here weigh every team equally; the research figures in #795
   weigh seasons equally, which is why +0.70 against the manager's roster stands where #795 has
