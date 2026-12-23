@@ -34,6 +34,8 @@ export interface LeagueTab {
   readonly id: string;
   /** The button's text. */
   readonly label: string;
+  /** A shorter word for the button, where the row is tight. */
+  readonly short?: string;
   /** Called as a function (not mounted as its own component), so two tabs returning
    * the same component keep its state when switching between them. */
   readonly panel: (props: TabProps) => JSX.Element;

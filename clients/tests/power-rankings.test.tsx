@@ -1,3 +1,4 @@
+import { openTab } from "./more-tabs";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -191,7 +192,7 @@ describe("power rankings", () => {
     render(
       <LeagueApp serverUrl="https://example.test" storage={store} fetch={fetch} now={() => 0} />,
     );
-    fireEvent.click(screen.getByRole("button", { name: "Power rankings" }));
+    openTab("Power rankings");
     await waitFor(() => expect(screen.getByText("Power rankings after week 9")).toBeTruthy());
     expect(urls.some((u) => u.endsWith(`/sleeper/leagues/${LEAGUE}/power`))).toBe(true);
   });

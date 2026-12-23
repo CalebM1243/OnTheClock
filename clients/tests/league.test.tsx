@@ -1,3 +1,4 @@
+import { startOn } from "./more-tabs";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -257,7 +258,15 @@ describe("loadAdvice", () => {
 
 describe("LeagueApp", () => {
   function app(store: Store, fetch: LeagueFetch) {
-    render(<LeagueApp serverUrl="https://x.test" storage={store} fetch={fetch} now={() => NOW} />);
+    render(
+      <LeagueApp
+        serverUrl="https://x.test"
+        storage={store}
+        fetch={fetch}
+        now={() => NOW}
+        tabHistory={startOn("waivers")}
+      />,
+    );
   }
 
   it("asks for a league first and loads nothing until then", () => {
@@ -309,7 +318,7 @@ describe("LeagueApp", () => {
     app(new Store(), fetch);
     const bar = screen.getByRole("group", { name: "Section" });
     const names = [...bar.querySelectorAll("button")].map((b) => b.textContent);
-    expect(names.slice(0, 3)).toEqual(["Waivers", "Lineup", "Trade analyzer"]);
+    expect(names).toEqual(["Lineup", "Waivers", "Trades", "More"]);
     Object.defineProperty(bar, "clientWidth", { value: 360, configurable: true });
     Object.defineProperty(bar, "scrollWidth", { value: 1300, configurable: true });
     for (const [left, more] of [
@@ -599,7 +608,13 @@ describe("news windows", () => {
       return Promise.resolve(answer(status, WINDOW));
     };
     render(
-      <LeagueApp serverUrl="https://x.test" storage={remembered()} fetch={fetch} now={() => NOW} />,
+      <LeagueApp
+        serverUrl="https://x.test"
+        storage={remembered()}
+        fetch={fetch}
+        now={() => NOW}
+        tabHistory={startOn("waivers")}
+      />,
     );
     await vi.waitFor(() => screen.getByText(/Waiver run soon: injury news is checked every 5 min/));
     expect(urls).toHaveLength(1);
@@ -626,7 +641,13 @@ describe("news windows", () => {
       return Promise.resolve(answer(200, ADVICE));
     };
     render(
-      <LeagueApp serverUrl="https://x.test" storage={remembered()} fetch={fetch} now={() => NOW} />,
+      <LeagueApp
+        serverUrl="https://x.test"
+        storage={remembered()}
+        fetch={fetch}
+        now={() => NOW}
+        tabHistory={startOn("waivers")}
+      />,
     );
     await vi.waitFor(() => screen.getByText("Week 6 waiver moves"));
     await vi.advanceTimersByTimeAsync(3_600_000);
@@ -654,7 +675,15 @@ describe("ESPN leagues", () => {
 
   function espnApp(store: Store, fetch: LeagueFetch) {
     store.setItem("ontheclock.dashboard.v1", JSON.stringify({ token: TOKEN }));
-    render(<LeagueApp serverUrl="https://x.test" storage={store} fetch={fetch} now={() => NOW} />);
+    render(
+      <LeagueApp
+        serverUrl="https://x.test"
+        storage={store}
+        fetch={fetch}
+        now={() => NOW}
+        tabHistory={startOn("waivers")}
+      />,
+    );
     fireEvent.click(screen.getByRole("button", { name: "ESPN" }));
   }
 
@@ -691,6 +720,7 @@ describe("ESPN leagues", () => {
         storage={store}
         fetch={espnServer().fetch}
         now={() => NOW}
+        tabHistory={startOn("waivers")}
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: "ESPN" }));
@@ -760,7 +790,13 @@ describe("how sure the waiver advice is", () => {
     store.setItem("ontheclock.dashboard.v1", JSON.stringify({ token: TOKEN }));
     const fetch: LeagueFetch = () => Promise.resolve(answer(200, advice));
     const { container } = render(
-      <LeagueApp serverUrl="https://x.test" storage={store} fetch={fetch} now={() => NOW} />,
+      <LeagueApp
+        serverUrl="https://x.test"
+        storage={store}
+        fetch={fetch}
+        now={() => NOW}
+        tabHistory={startOn("waivers")}
+      />,
     );
     await waitFor(() => screen.getByText(/Week 6 waiver moves/));
     return container;
@@ -802,7 +838,13 @@ describe("an ESPN waiver read a week behind", () => {
           : answer(status, { detail: "x" }),
       );
     return render(
-      <LeagueApp serverUrl="https://x.test" storage={store} fetch={fetch} now={() => NOW} />,
+      <LeagueApp
+        serverUrl="https://x.test"
+        storage={store}
+        fetch={fetch}
+        now={() => NOW}
+        tabHistory={startOn("waivers")}
+      />,
     );
   }
 

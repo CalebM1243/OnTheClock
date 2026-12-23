@@ -461,6 +461,7 @@ export const tradeTab: LeagueTab = {
   needsOpponents: true,
   id: "trade",
   label: "Trade analyzer",
+  short: "Trades",
   panel: (props) => <TradePanel {...props} />,
   css: ANALYZER_CSS,
 };

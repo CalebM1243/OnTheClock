@@ -1,3 +1,4 @@
+import { openTab } from "./more-tabs";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/preact";
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -182,7 +183,7 @@ describe("schedule luck", () => {
       <LeagueApp serverUrl="https://example.test" storage={store} fetch={fetch} now={() => 0} />,
     );
     fireEvent.click(screen.getByRole("button", { name: "ESPN" }));
-    fireEvent.click(screen.getByRole("button", { name: "Luck" }));
+    openTab("Luck");
     await waitFor(() => expect(screen.getByText("Who the schedule helped and hurt")).toBeTruthy());
     expect(urls.some((u) => u.endsWith("/espn/leagues/555/transactions"))).toBe(true);
   });
