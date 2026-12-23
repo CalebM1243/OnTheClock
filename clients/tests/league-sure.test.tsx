@@ -34,7 +34,7 @@ describe("the loading line", () => {
     const line = screen.getByRole("status");
     expect(line.textContent).toBe("Grading your league's moves…");
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(SLOW_AFTER_MS - 1);
+      await vi.advanceTimersByTimeAsync(2999);
     });
     expect(line.textContent).not.toContain(SLOW_TEXT);
     await act(async () => {
@@ -42,6 +42,25 @@ describe("the loading line", () => {
     });
     expect(line.textContent).toBe(`Grading your league's moves… ${SLOW_TEXT}`);
     expect(SLOW_TEXT).toBe("The first look can take about 15 seconds.");
+    expect(SLOW_AFTER_MS).toBe(3000);
+  });
+
+  it("clears its timer when it goes away before 3 seconds", async () => {
+    const set = vi.spyOn(globalThis, "setTimeout");
+    const clear = vi.spyOn(globalThis, "clearTimeout");
+    const { unmount } = render(<Loading>Working…</Loading>);
+    const index = set.mock.calls.findIndex((call) => call[1] === 3000);
+    expect(index).toBeGreaterThanOrEqual(0);
+    const timer = set.mock.results[index]?.value;
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1000);
+    });
+    await act(async () => {
+      unmount();
+    });
+    expect(clear.mock.calls.some((call) => call[0] === timer)).toBe(true);
+    set.mockRestore();
+    clear.mockRestore();
   });
 
   it("goes when the answer comes, and never fires after it", async () => {
