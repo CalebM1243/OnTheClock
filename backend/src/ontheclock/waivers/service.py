@@ -32,12 +32,14 @@ from ontheclock.backtest.scoring import league_scoring
 from ontheclock.domain.enums import Position, RosterSlot
 from ontheclock.domain.models import ScoringSettings
 from ontheclock.inseason.seasons import finite_numbers
+from ontheclock.sessions.tasks import looked_at
 from ontheclock.waivers.elimination_sleeper import (
     SleeperElimination,
     elimination_state,
     guillotine_view,
     is_guillotine,
 )
+from ontheclock.waivers.ir_slots import ir_allowed
 from ontheclock.waivers.knowledge import Estimate, Knowledge, News
 from ontheclock.waivers.live import (
     MAX_SEATS,
@@ -92,6 +94,8 @@ WEEKLY_RETRY_SECONDS = 60.0
 STATS_KEPT = 4
 """Built season stats kept, one per week and scoring table (building one takes most of a
 second late in a season, on a thread that shares the interpreter with live drafts)."""
+BUILDS_AT_ONCE = 2
+"""Builds of season stats running at a time; the rest wait without holding a thread."""
 NFL_STATE_SECONDS = 5 * 60.0
 MAX_WEEK = 18
 USERS_TTL_SECONDS = 24 * 3600.0
@@ -158,6 +162,8 @@ class WaiverService:
         self._weekly_failed: float | None = None
         self._nfl: tuple[tuple[str, int] | None, float] | None = None
         self._stats: OrderedDict[tuple[object, ...], SeasonStats] = OrderedDict()
+        self._building: dict[tuple[object, ...], asyncio.Task[SeasonStats]] = {}
+        self._builds = asyncio.Semaphore(BUILDS_AT_ONCE)
 
     @property
     def client(self) -> SleeperClient:
@@ -575,9 +581,28 @@ class WaiverService:
             return stats
         for old in [k for k in self._stats if k[-2:] != source]:
             del self._stats[old]
-        held = weekly.held(week)  # taken on the loop: the store may change under a thread
-        # Unpacked in the thread too: live drafts wait on the loop.
-        stats = await asyncio.to_thread(form_stats_of, week, held, season_rows.rows, scoring)
+        task = self._building.get(key)
+        if task is None:
+            held = weekly.held(week)  # taken on the loop: the store may change under a thread
+            task = asyncio.create_task(
+                self._build_stats(key, week, held, season_rows.rows, scoring), name="season-stats"
+            )
+            self._building[key] = task
+            task.add_done_callback(lambda _: self._building.pop(key, None))
+            task.add_done_callback(looked_at)
+        return await asyncio.shield(task)  # one build for everyone who asks meanwhile
+
+    async def _build_stats(
+        self,
+        key: tuple[object, ...],
+        week: int,
+        held: tuple[tuple[Any, ...], ...],
+        rows: list[SleeperStatRow],
+        scoring: ScoringSettings,
+    ) -> SeasonStats:
+        async with self._builds:
+            # Unpacked in the thread too: live drafts wait on the loop.
+            stats = await asyncio.to_thread(form_stats_of, week, held, rows, scoring)
         self._stats[key] = stats
         while len(self._stats) > STATS_KEPT:
             self._stats.popitem(last=False)
@@ -685,33 +710,6 @@ def _active(roster: Mapping[str, Any]) -> list[str]:
     (never free) but are neither in the lineup nor offered as a drop."""
     away = set(_players(roster, "reserve")) | set(_players(roster, "taxi"))
     return [p for p in _players(roster) if p not in away]
-
-
-IR_ALWAYS = frozenset({"ir", "pup"})
-"""Sleeper statuses (lower case) every league lets sit in an IR slot."""
-IR_BY_SETTING: Mapping[str, str] = {
-    "out": "reserve_allow_out",
-    "doubtful": "reserve_allow_doubtful",
-    "sus": "reserve_allow_sus",
-    "na": "reserve_allow_na",
-    "cov": "reserve_allow_cov",
-    "dnr": "reserve_allow_dnr",
-}
-"""The other statuses, each allowed by the league setting named."""
-NEVER_IR = frozenset({"", "questionable"})
-
-
-def ir_allowed(status: str | None, settings: Mapping[str, float]) -> bool | None:
-    """Whether a player with this Sleeper injury status may sit in the league's IR
-    slots; ``None`` for a status we don't know, or one whose setting the league doesn't
-    send (nothing is said about him)."""
-    key = (status or "").strip().lower()
-    if key in IR_ALWAYS:
-        return True
-    if key in IR_BY_SETTING:
-        allow = settings.get(IR_BY_SETTING[key])
-        return None if allow is None else allow == 1
-    return False if key in NEVER_IR else None
 
 
 def _injured_reserve(
