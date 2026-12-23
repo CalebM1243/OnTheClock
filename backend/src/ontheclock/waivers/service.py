@@ -38,6 +38,7 @@ from ontheclock.waivers.elimination_sleeper import (
     guillotine_view,
     is_guillotine,
 )
+from ontheclock.waivers.helper import Helper
 from ontheclock.waivers.knowledge import Estimate, Knowledge, News
 from ontheclock.waivers.live import (
     MAX_SEATS,
@@ -333,23 +334,9 @@ class WaiverService:
             rostered = frozenset(p for t in chop.alive for p in t.players)
             mine = next((t for t in chop.alive if t.roster_id == team.get("roster_id")), None)
             budget_left = None if mine is None else mine.budget_left
-        # The lower floor, and the forecast, only where they were tested: the owner's
-        # account, Sleeper's own numbers with this season's games, and no guillotine.
-        helper = forecast = None
-        if (
-            owner
-            and chop is None
-            and numbers.stand_in is None
-            and isinstance(outlook, LiveForm)
-            and lines is not None
-        ):
-            when = week_window(await lines.week(int(season), week), lines.now())
-            if when is Window.GAMES_ON:
-                helper = SMALL_MOVES_HELPER
-            elif when is Window.BEFORE_KICKOFF:
-                forecast = await self._forecast(season, week, players, outlook, numbers, table)
-                if forecast is not None:
-                    helper = SMALL_MOVES_HELPER
+        helper, forecast = await self._small_moves(
+            season, week, players, outlook, numbers, table, lines, asked=owner and chop is None
+        )
         # Off the event loop: the lineup search takes a fair part of a second in big leagues.
         advice = await asyncio.to_thread(
             advise,
@@ -434,6 +421,37 @@ class WaiverService:
         while len(self._users) > USERS_KEPT:
             self._users.popitem(last=False)
         return users
+
+    async def _small_moves(
+        self,
+        season: str,
+        week: int,
+        players: Mapping[str, LivePlayer],
+        today: LiveOutlook,
+        numbers: _Numbers,
+        scoring: ScoringSettings,
+        lines: GameLines | None,
+        *,
+        asked: bool,
+    ) -> tuple[Helper | None, WednesdayOutlook | None]:
+        """The helper with the lower floor (``None``: the usual one) and the outlook
+        with the Wednesday forecast (``None``: today's numbers). The floor, and the
+        forecast, only where they were tested: Sleeper's own numbers with this season's
+        games. ``asked``: the owner asks, about a league that isn't a guillotine."""
+        if (
+            not asked
+            or numbers.stand_in is not None
+            or not isinstance(today, LiveForm)
+            or lines is None
+        ):
+            return None, None
+        when = week_window(await lines.week(int(season), week), lines.now())
+        if when is Window.GAMES_ON:
+            return SMALL_MOVES_HELPER, None
+        if when is not Window.BEFORE_KICKOFF:
+            return None, None
+        forecast = await self._forecast(season, week, players, today, numbers, scoring)
+        return (None if forecast is None else SMALL_MOVES_HELPER), forecast
 
     async def _forecast(
         self,
