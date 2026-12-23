@@ -279,6 +279,20 @@ def test_rosters_a_week_behind_give_no_forecast(tmp_path: Path) -> None:
     assert _ask(store) is None
 
 
+def test_only_the_roster_columns_it_reads_are_held(tmp_path: Path) -> None:
+    store = _ready(tmp_path)
+    plain = _ask(store)
+    wide = [{**row, "college": "x" * 40} for row in made.roster_rows(W - 1)]
+    made.install(
+        Cache(tmp_path), "weekly_rosters", made.SEASON, made.csv_bytes(wide), made.wednesday(W)
+    )
+    assert {tuple(row) for row in store._rosters(made.SEASON)} == {store_module.ROSTER_COLUMNS}
+    again = _ask(_store(tmp_path))
+    assert plain is not None
+    assert again is not None
+    assert (again.points, again.app) == (plain.points, plain.app)
+
+
 @pytest.mark.parametrize("copy", ["lines", "ranks", "hurt", "ids"])
 @pytest.mark.parametrize("damage", [None, "{", "[1]", '{"6": 3, "wk": 3, "events": [[1]]}'])
 def test_a_missing_or_damaged_saved_copy_leaves_a_forecast(
