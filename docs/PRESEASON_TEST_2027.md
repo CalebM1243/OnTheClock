@@ -29,7 +29,7 @@ correct a date the NFL moves.
 | Prompt version that passed the audit | #425 | `extract_v1` |
 | Are Sleeper's saved weekly numbers free of later news? | the leak check, #337 | the weekly odds are provisional |
 | First kickoff of 2027 | the NFL schedule, in May | assumed 8 September or later |
-| Script and SHA-256 for the combined number (amendment 5) | its coding issue | no verdict on it |
+| Script and SHA-256 for the combined number (amendment 5) | #871 | no verdict on it |
 | Code commit and SHA-256 of `effects.json`, the prompt and the scoring script | the freeze | |
 
 **What an answer may change, fixed now:**
@@ -568,5 +568,5 @@ its own switch (#670), plus the status cut, which didn't show a draft gain (#408
 released file, whose picks carry their own times. So it isn't sealed with the others, and #695 needs no reader of
 Underdog's site.
 
-**Still open until 30 June 2027:** the scoring script and its SHA-256, and the preseason test's 2.0% level in
+**Still open until 30 June 2027:** the scoring script and its SHA-256 (#871), and the preseason test's 2.0% level in
 `news score-2027`.
