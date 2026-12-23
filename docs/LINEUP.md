@@ -110,9 +110,14 @@ part, 367 leagues, points a week (95%, leagues and players resampled):
 
 | Managers | Gain | Team-weeks |
 |---|---|---|
-| All | +1.70 [+0.78, +2.49] | 51,424 |
-| Active (10+ adds, at most 3 starters not projected to play) | **+0.91 [+0.50, +1.30]** | 36,525 |
-| Active by the waiver replay's rule (at most 3 empty slots) | +0.73 [-0.01, +1.41] | 38,492 |
+| All | +1.70 [+0.77, +2.50] | 51,424 |
+| Active (10+ adds, at most 3 starters not projected to play) | **+0.92 [+0.50, +1.33]** | 35,720 |
+| Active by the waiver replay's rule (at most 3 empty slots) | +0.73 [-0.04, +1.39] | 38,492 |
+
+Adds are counted over the regular-season weeks. The saved rosters don't say who sits on
+injured reserve, so the best lineup may pick such a player; leagues with those slots gave
++1.03 [+0.58, +1.46] for active managers and those without +1.34 [-0.25, +2.97] (review
+of PR 688), so no sign that this flatters the app.
 
 The numbers know the inactives ([WAIVERS.md](WAIVERS.md), "Sleeper's own weekly
 numbers"), so this is for a lineup set just before kickoff. Which "active" rule is used

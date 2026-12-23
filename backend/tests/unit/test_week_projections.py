@@ -9,6 +9,7 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 import pytest
 
 from ontheclock import cli
@@ -16,11 +17,11 @@ from ontheclock.adapters.sleeper.projections import STAT_ROWS, SleeperStatRow
 from ontheclock.backtest.scoring import league_scoring
 from ontheclock.domain.enums import Position
 from ontheclock.inseason.seasons import LeagueKindCode, LeagueSeason, write_seasons
-from ontheclock.sealed import is_sealed
+from ontheclock.sealed import in_tune_part, is_sealed
 from ontheclock.waivers import reports as rp
 from ontheclock.waivers.backtest import _ByLeague
 from ontheclock.waivers.knowledge import Knowledge
-from ontheclock.waivers.lineup_check import LineupReport, TeamLineups, run_lineup_check
+from ontheclock.waivers.lineup_check import DRAWS, LineupReport, TeamLineups, run_lineup_check
 from ontheclock.waivers.replay import EMPTY_SLOT, ReplayLeague, replay
 from ontheclock.waivers.stats import SeasonStats
 from ontheclock.waivers.strategies import SimpleRule
@@ -267,6 +268,95 @@ def test_leagues_left_out_are_counted(update: dict[str, Any], reason: str) -> No
     assert report.skipped[reason] + report.skipped["sealed"] == 1
 
 
+def test_a_managers_own_starter_counts_against_the_app() -> None:
+    """r1 plays (13 points) but reads 0, so the app starts w2 (10) instead: -3 a week for
+    team 1, nothing for the others."""
+    stats = make_stats()
+    table = numbers_table({w: {"r1": 0.0} for w in range(1, WEEKS + 1)})
+    season = make_season(stats, league_hash="a" * 16)
+    report = run_lineup_check([season], lambda _: table)
+    first, *others = report.teams
+    assert first.weeks == WEEKS
+    assert first.gained == pytest.approx(WEEKS * (10 - 13))
+    assert first.swaps == {"r1": -13.0 * WEEKS, "w2": 10.0 * WEEKS}
+    assert first.starts == {"r1": -WEEKS, "w2": WEEKS}
+    assert list(first.swaps) == sorted(first.swaps)  # the range must not follow set order
+    assert [t.gained for t in others] == [0.0] * 3
+    # An average starter: the mean of what the real starters of the position scored.
+    scored: dict[Position, list[float]] = {}
+    for week in season.weeks:
+        for team in week.teams:
+            for player in team.starters:
+                scored.setdefault(POSITIONS[player], []).append(team.player_points[player])
+    assert report.levels == pytest.approx({p: sum(v) / len(v) for p, v in scored.items()})
+
+
+def test_teams_without_an_owner_or_a_full_lineup_are_left_out() -> None:
+    season = make_season(make_stats(), league_hash="a" * 16)
+    nobody = season.rosters[0].model_copy(update={"owner_hash": None})
+    short = tuple(
+        week.model_copy(
+            update={
+                "teams": tuple(
+                    t.model_copy(update={"starters": t.starters[:-1]}) if t.roster_id == 2 else t
+                    for t in week.teams
+                )
+            }
+        )
+        if week.week > 1
+        else week
+        for week in season.weeks
+    )
+    changed = season.model_copy(update={"rosters": (nobody, *season.rosters[1:]), "weeks": short})
+    report = run_lineup_check([changed], lambda _: numbers_table({}))
+    assert sorted(t.weeks for t in report.teams) == [1, WEEKS, WEEKS]
+
+
+def test_the_parts_split_leagues_as_the_backtests_do() -> None:
+    found = seasons(40)
+    table = numbers_table({})
+    readable = [s for s in found if not is_sealed(_ByLeague(s.league_hash))]
+    for part, tune in (("tune", True), ("test", False)):
+        report = run_lineup_check(found, lambda _: table, part=part)
+        expected = {
+            s.league_hash for s in readable if in_tune_part(_ByLeague(s.league_hash)) is tune
+        }
+        assert expected
+        assert {t.league for t in report.teams} == expected
+
+
+def test_the_range_is_the_sum_done_by_hand() -> None:
+    teams = [
+        TeamLineups("a", True, True, 3, 8.0, {"r1": -9.0, "w1": 17.0}, {"r1": -1, "w1": 1}),
+        TeamLineups("a", True, True, 2, 4.0, {"r2": 4.0}, {"r2": 1}),
+        TeamLineups("b", True, True, 5, -20.0, {"r1": -30.0, "w1": 10.0}, {"r1": -3, "w1": 2}),
+        TeamLineups("c", True, True, 1, 6.0, {"w2": 6.0}, {"w2": 1}),
+    ]
+    level = {"r1": 10.0, "r2": 10.0, "w1": 7.0, "w2": 7.0}
+    report = LineupReport(None, teams)
+    report.positions = {p: Position.RB if p.startswith("r") else Position.WR for p in level}
+    report.levels = {Position.RB: 10.0, Position.WR: 7.0}
+    leagues, players = ["a", "b", "c"], ["r1", "w1", "r2", "w2"]
+    rng = np.random.default_rng(0)
+    draws = []
+    for _ in range(DRAWS):
+        league_weight = dict(zip(leagues, rng.poisson(1.0, len(leagues)), strict=True))
+        player_weight = dict(zip(players, rng.poisson(1.0, len(players)), strict=True))
+        points = weeks = 0.0
+        for team in teams:
+            for player, swapped in team.swaps.items():
+                average = team.starts[player] * level[player]
+                points += league_weight[team.league] * (
+                    player_weight[player] * (swapped - average) + average
+                )
+            weeks += league_weight[team.league] * team.weeks
+        draws.append(points / max(weeks, 1.0))
+    low, high = np.percentile(draws, [2.5, 97.5])
+    found = report.difference()
+    assert found is not None
+    assert (found.mean, found.low, found.high) == pytest.approx((-2.0 / 11, low, high))
+
+
 # ------------------------------------------------------------------------ commands
 
 
@@ -303,12 +393,22 @@ def test_the_waiver_command_reads_the_numbers(
     results = _write_weeks(tmp_path / "results", {})
     numbers = _write_weeks(tmp_path / "numbers", {2: {"r1": 0.0}, 3: {"w3": 0.0}})
     (tmp_path / "preseason.json").write_text("[]")
-    nfl = _cache(tmp_path / "nfl", injuries=[injury("w3", 3, "Out")])
+    nfl = _cache(
+        tmp_path / "nfl",
+        injuries=[injury("w3", 3, "Out"), injury("r1", 2, "Questionable")],
+    )
     args = ["backtest", "waivers", "--seasons", str(tmp_path / "seasons"), "--season", "2025",
             "--weekly-stats", str(results), "--projections", str(tmp_path / "preseason.json"),
-            "--week-projections", str(numbers), "--nflverse", str(nfl)]  # fmt: skip
-    assert cli.main(args) == 0
-    assert "week projections: claims took our own estimate for" in capsys.readouterr().out
+            "--week-projections", str(numbers), "--nflverse", str(nfl),
+            "--strategies", "nothing,simple"]  # fmt: skip
+    with_it, without = tmp_path / "with.json", tmp_path / "without.json"
+    assert cli.main([*args, "--out", str(with_it)]) == 0
+    # r1's week 2 only: w3 was ruled out, and Questionable is not ruled out.
+    assert "for 1 player-weeks (1 players)" in capsys.readouterr().out
+    at = args.index("--week-projections")
+    assert cli.main([*args[:at], *args[at + 2 :], "--out", str(without)]) == 0
+    read, own = (json.loads(f.read_text())["seats"] for f in (with_it, without))
+    assert [s["nothing"]["per_week"] for s in read] != [s["nothing"]["per_week"] for s in own]
     (numbers / f"2025-w{WEEKS:02d}.json").unlink()
     with pytest.raises(SystemExit, match=f"2025-w{WEEKS:02d}"):
         cli.main(args)

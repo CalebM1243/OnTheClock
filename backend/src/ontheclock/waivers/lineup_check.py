@@ -205,12 +205,14 @@ def _league(league: ReplayLeague, points: dict[Position, list[float]]) -> list[T
             idle += sum(projected.get(p, 0.0) <= 0 for p in team.starters)
             scored = team.player_points
             weeks += 1
-            gained += sum(scored.get(p, 0.0) for p in app) - sum(scored.get(p, 0.0) for p in real)
-            for player in app ^ real:
+            gained += sum(scored.get(p, 0.0) for p in sorted(app))
+            gained -= sum(scored.get(p, 0.0) for p in sorted(real))
+            # Sorted: the order decides which random weight each player gets in the range.
+            for player in sorted(app ^ real):
                 sign = 1 if player in app else -1
                 swaps[player] = swaps.get(player, 0.0) + sign * scored.get(player, 0.0)
                 starts[player] += sign
-            for player in real:
+            for player in sorted(real):
                 if (position := positions.get(player)) is not None:
                     found = points.setdefault(position, [0.0, 0.0])
                     found[0] += scored.get(player, 0.0)
@@ -224,8 +226,8 @@ def _league(league: ReplayLeague, points: dict[Position, list[float]]) -> list[T
                     is_active_manager(league, roster.roster_id),
                     weeks,
                     gained,
-                    dict(swaps),
-                    dict(starts),
+                    dict(sorted(swaps.items())),
+                    dict(sorted(starts.items())),
                 )
             )
     return out

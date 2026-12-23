@@ -366,15 +366,10 @@ class Knowledge:
         if self.this_week is None:
             return self._own_expected(player_id, week)
         number = self.this_week.number(player_id, week)
-        if (
-            number != 0.0
-            or self.kickoff
-            or not self.stats.has_game(player_id, week)
-            or self.this_week.is_out(player_id, week)
-        ):
+        if number != 0.0 or self.kickoff or self.this_week.is_out(player_id, week):
             return number
         # Before the injury report a 0 may be Sunday's inactive list: not known yet.
-        if own := self._own_expected(player_id, week):
+        if own := self._own_expected(player_id, week):  # 0 on a bye
             self.this_week.replaced.add((player_id, week))
         return own
 

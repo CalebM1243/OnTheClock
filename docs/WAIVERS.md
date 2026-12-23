@@ -93,15 +93,15 @@ seats), `results` news. Points a week, 95% with leagues and players resampled:
 
 | Against real managers | Our estimate | Sleeper's number |
 |---|---|---|
-| Helper, all | -7.01 [-12.72, -0.73] | -1.05 [-4.77, +2.84] |
-| Helper, active | -9.00 [-15.69, -2.36] | -3.05 [-7.45, +1.17] |
+| Helper, all | -6.09 [-12.43, +0.99] | +0.88 [-3.10, +4.75] |
+| Helper, active | -8.05 [-14.79, -0.23] | -0.98 [-5.03, +3.63] |
 | No moves, all | -10.89 [-15.40, -6.65] | -6.36 [-10.70, -2.34] |
-| Helper less no moves, all | +3.89 [+0.11, +8.47] | +5.31 [+2.72, +8.03] |
+| Helper less no moves, all | +4.80 [+0.40, +10.67] | +7.24 [+3.56, +11.22] |
 
 Most of the change is lineups: with `results` news our estimate doesn't know the
-inactives, and Sleeper's number does at kickoff, as a real manager does. Behind active
-managers is still the middle estimate. One season, tune part only; the held-out part has
-not been read.
+inactives, and Sleeper's number does at kickoff, as a real manager does. With Sleeper's
+number the helper is level with real managers: neither side is shown to be ahead. One
+season, tune part only; the held-out part has not been read.
 
 ## The backtest
 
