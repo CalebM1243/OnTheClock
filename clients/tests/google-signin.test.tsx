@@ -156,6 +156,21 @@ describe("the key form with Google sign-in off, or no clear answer", () => {
     expect(screen.getByLabelText("Access key")).toBeTruthy();
   });
 
+  it("waits 6 seconds, no more and no less", async () => {
+    expect(PROBE_TIMEOUT_MS).toBe(6000);
+    vi.useFakeTimers();
+    let aborted = false;
+    vi.stubGlobal("fetch", (_url: string, init: RequestInit) => {
+      init.signal?.addEventListener("abort", () => (aborted = true));
+      return new Promise<Response>(() => undefined);
+    });
+    void probeAccount();
+    await vi.advanceTimersByTimeAsync(5900);
+    expect(aborted).toBe(false);
+    await vi.advanceTimersByTimeAsync(200);
+    expect(aborted).toBe(true);
+  });
+
   it("asks again after a failure, so a brief outage doesn't hide the button for good", async () => {
     serverSays(() => json({}, 503));
     expect(await probeAccount()).toBeNull();
