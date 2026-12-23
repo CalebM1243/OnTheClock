@@ -945,6 +945,41 @@ what the server made of it.
   lineup or offered as a drop (Sleeper's IR and taxi players the same) unless they may no
   longer sit in IR (see **IR slots** above). The answer's
   data age is when the extension read ESPN.
+* **Questionable players** (issue #590). ESPN doesn't mark one down, so his number
+  counts for 0.63 (the page still shows ESPN's number, and beside it what he is counted
+  as), wherever the status came from.
+  From 90 minutes before his kickoff (the inactive list is out; by the time of the ESPN
+  read) it counts in full. A number of 0 stays 0. His win odds use a 0.72 chance to
+  play. For an ESPN-listed Questionable or Doubtful player with a number this week, the
+  average for later weeks is the rest-of-season total over the games his team has left,
+  as ESPN's own average divides by one too few. Doubtful counts as not playing, on both
+  platforms, and the pages show 0.0, as for one ruled out. Injured reserve stays 0 until
+  the status changes.
+
+  ESPN's number next to the player's own healthy number (his other weeks), 2026:
+
+  | Status | Read | Player-weeks | Share of his healthy number |
+  |---|---|---|---|
+  | Healthy | weeks 1-14, as ESPN keeps them | 1,664 | 99.5% [99.3, 99.7] |
+  | Questionable, played | weeks 1-14, as ESPN keeps them | 83 | 98% [94, 101] |
+  | Questionable, ESPN not at 0 | weeks 15 and 16, before kickoff | 28 | 98% [94, 103] |
+  | Questionable, both rows together | | 111 | 98% [95, 101] |
+  | Questionable, ESPN at 0 | weeks 15 and 16, before kickoff | 5 of 33 | 0% |
+
+  Questionable players averaging 8 or more PPR points (final report, snap counts):
+
+  | Seasons | Player-weeks | Played | Worth next to a healthy player |
+  |---|---|---|---|
+  | 2018-2023 (fit) | 977 | 70% [67, 74] | 61% [57, 66] |
+  | 2024 | 138 | 69% [60, 77] | 65% [54, 76] |
+  | 2025 | 120 | 73% [63, 81] | 68% [56, 82] |
+  | 2026, weeks 1-15 | 103 | 74% [65, 82] | 64% [52, 77] |
+
+  Played by last practice, 2021-2025: full 90%, limited 73%, none 53% (we have no
+  practice reports live, so the factor goes by status alone). Doubtful, all players:
+  1 of 265. In a replay of real 2025 lineups the factor gained +0.70 points a week
+  [+0.2, +1.3] for a lineup set once, +0.33 [+0.1, +0.7] with late swaps. Sleeper's
+  numbers for Questionable players are not measured yet.
 * **Injury news** (`waivers/espn_news.py`): the rosters and projections are ESPN's, from
   the last read; the injury statuses are Sleeper's where Sleeper has news about the player
   since that read (a read newer than the news wins; only Sleeper's news time counts, not a

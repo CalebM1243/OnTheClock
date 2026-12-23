@@ -796,6 +796,7 @@ export interface LineupOut {
 }
 
 export interface LineupPlayerOut {
+  readonly counted: number | null;
   readonly high: number;
   readonly injury: string | null;
   readonly locked: boolean;
@@ -1890,6 +1891,7 @@ export interface WaiverMove {
 }
 
 export interface WaiverPlayer {
+  readonly counted: number | null;
   readonly injury: string | null;
   readonly name: string;
   readonly perGame: number;

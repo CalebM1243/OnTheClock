@@ -322,9 +322,9 @@ def _spy(monkeypatch: pytest.MonkeyPatch, module: object, name: str) -> list[obj
     given: list[object] = []
     real = getattr(module, name)
 
-    def spy(*args: object) -> object:
+    def spy(*args: object, **kwargs: object) -> object:
         given.append(args[-1])
-        return real(*args)
+        return real(*args, **kwargs)
 
     monkeypatch.setattr(module, name, spy)
     return given
