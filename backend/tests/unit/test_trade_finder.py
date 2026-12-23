@@ -28,7 +28,6 @@ from ontheclock.trades.finder_backtest import (
     Outcome,
     decide,
     decisions,
-    payoff,
     run_finder_backtest,
     select,
     summary,
@@ -42,6 +41,7 @@ from ontheclock.trades.lookalike import (
     lineup_totals,
     load_model,
 )
+from ontheclock.trades.payoff import payoff
 from ontheclock.trades.points import PlayerPoints
 from ontheclock.trades.sleeper import adp_of
 from ontheclock.waivers.knowledge import Knowledge
@@ -254,8 +254,8 @@ def test_every_idea_follows_the_rules_and_matches_the_analyzer() -> None:
     ideas = finder.find_trades(league, "1", model=_any_model())
     assert 1 <= len(ideas) <= finder.IDEAS_SHOWN
     assert len({i.team_id for i in ideas}) == len(ideas)
-    assert [i.mine_per_week for i in ideas] == sorted(
-        (i.mine_per_week for i in ideas), reverse=True
+    assert [i.finder_mine_per_week for i in ideas] == sorted(
+        (i.finder_mine_per_week for i in ideas), reverse=True
     )
     mine = set(league.team("1").players)  # type: ignore[union-attr]
     for idea in ideas:
@@ -266,7 +266,7 @@ def test_every_idea_follows_the_rules_and_matches_the_analyzer() -> None:
         for player in (*idea.gives, *idea.gets):
             assert league.players[player].position not in (Position.K, Position.DEF)
         assert idea.mine_per_week > 0
-        assert idea.theirs_per_week >= -finder.OTHER_TEAM_COST
+        assert idea.finder_theirs_per_week >= -finder.OTHER_TEAM_COST
         analyzed = analyze_trade(league, "1", idea.team_id, idea.gives, idea.gets)
         assert analyzed.sides[0].value == pytest.approx(idea.sides[0].value)
         assert analyzed.sides[1].value == pytest.approx(idea.sides[1].value)
@@ -300,7 +300,7 @@ def test_no_game_from_the_deciding_week_on_changes_a_suggestion() -> None:
     later, _ = season_league(week=6, stats=replace(stats, points=changed))
     after = finder.find_trades(later, "2", model=_any_model())
     assert _trades(after) == _trades(before)
-    assert [i.mine_per_week for i in after] == [i.mine_per_week for i in before]
+    assert [i.finder_mine_per_week for i in after] == [i.finder_mine_per_week for i in before]
 
 
 @pytest.mark.parametrize(
@@ -493,7 +493,7 @@ def test_the_live_estimate_is_read_too() -> None:
     assert finder.unavailable(league) is None
     ideas = finder.find_trades(league, "1", model=_any_model())
     assert ideas
-    assert all(i.mine_per_week > 0 for i in ideas)
+    assert all(i.finder_mine_per_week > 0 for i in ideas)
 
 
 def test_the_command_reads_the_files_and_reports(
@@ -638,6 +638,7 @@ def _analyzed(
     values: list[tuple[str, float, float]],
     *,
     mine: int = 8,
+    shown: dict[int, float] | None = None,
 ) -> tuple[list[finder.Idea], int]:
     """The ideas, and how often the analyzer ran, when the shortlist is one trade per
     ``(team, my points a week, their points a week)``."""
@@ -657,8 +658,14 @@ def _analyzed(
         n = int(next(iter(give)).removeprefix("give"))
         _, gain, theirs = values[n]
         return (
-            SimpleNamespace(value=gain * weeks, gives=tuple(give), gets=tuple(get), dropped=()),
-            SimpleNamespace(value=theirs * weeks),
+            SimpleNamespace(
+                value=(shown or {}).get(n, gain) * weeks,
+                finder_value=gain * weeks,
+                gives=tuple(give),
+                gets=tuple(get),
+                dropped=(),
+            ),
+            SimpleNamespace(value=theirs * weeks, finder_value=theirs * weeks),
         )
 
     table = _quick_table(mine, {"2": 8})
@@ -689,9 +696,13 @@ def _dropping(
         trade = (tuple(sorted(give)), tuple(sorted(get)))
         ran.append(trade)
         mine = SimpleNamespace(
-            value=1.0 * weeks, gives=trade[0], gets=trade[1], dropped=dropped.get(trade, ())
+            value=1.0 * weeks,
+            finder_value=1.0 * weeks,
+            gives=trade[0],
+            gets=trade[1],
+            dropped=dropped.get(trade, ()),
         )
-        return mine, SimpleNamespace(value=0.0)
+        return mine, SimpleNamespace(value=0.0, finder_value=0.0)
 
     table = _quick_table(8, {"2": 8})
     monkeypatch.setattr(finder, "_table", lambda *a: table)
@@ -797,7 +808,11 @@ def test_three_ideas_each_with_another_team_best_first(monkeypatch: pytest.Monke
         ("5", 3.0, 0.0),
     ]
     ideas, _ = _analyzed(monkeypatch, values)
-    assert [(i.team_id, i.mine_per_week) for i in ideas] == [("2", 5.0), ("4", 4.0), ("5", 3.0)]
+    assert [(i.team_id, i.finder_mine_per_week) for i in ideas] == [
+        ("2", 5.0),
+        ("4", 4.0),
+        ("5", 3.0),
+    ]
 
 
 @pytest.mark.parametrize(("mine", "kept"), [(7, False), (8, True)])
@@ -904,3 +919,45 @@ def test_without_game_stats_there_is_no_table(outlook: Any) -> None:
     league = replace(season_league()[0], outlook=outlook)
     with pytest.raises(TradeError, match="game stats"):
         finder._table(league, None, None)  # type: ignore[arg-type]
+
+
+def test_an_idea_showing_zero_or_less_is_skipped_for_the_next_that_passes(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The finder chooses by its own blend, but the number shown for the user must be a
+    gain: the best idea by the blend shows 0 here, so the next one is offered."""
+    values = [("2", 5.0, 0.0), ("3", 4.0, 0.0), ("4", 3.0, 0.0)]
+    ideas, _ = _analyzed(monkeypatch, values, shown={0: 0.0})
+    assert [i.team_id for i in ideas] == ["3", "4"]
+    assert all(i.mine_per_week > 0 for i in ideas)
+    ideas, _ = _analyzed(monkeypatch, values, shown={0: -1.0, 1: 0.0})
+    assert [i.team_id for i in ideas] == ["4"]
+    # shown above 0 keeps it, and the blend still sets the order and the limits
+    ideas, _ = _analyzed(monkeypatch, values, shown={0: 0.01})
+    assert [i.team_id for i in ideas] == ["2", "3", "4"]
+
+
+def _key(idea: finder.Idea) -> tuple[str, tuple[str, ...], tuple[str, ...]]:
+    return idea.team_id, idea.gives, idea.gets
+
+
+@pytest.mark.parametrize("week", [4, 6, 9])
+def test_choosing_is_the_same_as_before_except_ideas_that_show_nothing(
+    monkeypatch: pytest.MonkeyPatch, week: int
+) -> None:
+    """Old rule: the shown number and the blend were one. Ranking and both cost limits
+    by the blend are unchanged, so every old idea that shows a gain is still offered, in
+    the same order."""
+    league, _ = season_league(week=week)
+    new = {
+        t.team_id: finder.find_trades(league, t.team_id, model=_any_model()) for t in league.teams
+    }
+    monkeypatch.setattr(finder.Idea, "mine_per_week", property(lambda i: i.finder_mine_per_week))
+    old = {
+        t.team_id: finder.find_trades(league, t.team_id, model=_any_model()) for t in league.teams
+    }
+    monkeypatch.undo()
+    for team, before in old.items():
+        kept = [_key(i) for i in before if i.sides[0].value > 0]
+        chosen = [_key(i) for i in new[team]]
+        assert [k for k in chosen if k in kept] == kept

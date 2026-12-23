@@ -31,10 +31,43 @@ Lineup tab. All leagues due at the same moment share one notification. The same 
 not sent twice, even across a restart; a second one for a kickoff only when another
 starter is out, never a third. A swap that spans two nearby kickoffs (a 4:05 and a
 4:25 PM game) is named once, not again for the second kickoff. A starter who is out is
-still told about twice: the first alert (80 minutes before) names his cover, and the
-swap's own alert (45 minutes before) gives the real deadline. If a league could not be
-read at all by 20 minutes before, you are told it wasn't checked. A guillotine team that
-is out gets nothing.
+still told about twice when his cover locks first: the first alert names the cover, and
+the swap's own alert (45 minutes before the cover's kickoff) gives the real deadline. When
+the cover plays at the later kickoff the swap isn't sent again, since the change locks at
+the starter's own earlier one. Open swaps are told once
+from 45 minutes before even when an alert for a starter who is out went out for that
+kickoff (+0.05 [+0.03, +0.07] a week for 0.01 more alerts a week, 2022-2025).
+If a league could not be
+read at all by 20 minutes before, you are told it wasn't checked. A guillotine team that is out gets nothing.
+
+### The reminder
+
+Someone who sets the lineup once and follows every alert keeps 97% of what looking before
+every kickoff adds (+0.63 [+0.37, +0.91] points a week on 2022-2025 Sleeper leagues), but
+every alert missed costs about 5 points, and a quarter missed leaves +0.07 [-0.22, +0.37].
+So **one reminder** is sent for a kickoff, at the first check from 25 to 10 minutes
+before it, when all of these hold ("Reminder, kickoff in 25 min"):
+
+* the last message for this kickoff was sent at least 15 minutes ago (a first alert at
+  20 minutes gets none);
+* the change locks at this kickoff (the earlier of the two kickoffs of the men it moves), so
+  a change is reminded once, at the first kickoff that locks it;
+* something it named is still open in a lineup read now: the same starter is still in
+  and has a cover on the bench, or the same swap is still advised and locks then. Only
+  what is still open is named, with the same words and link; nothing new is mixed in;
+* swaps alone are still worth 1 point or more together (a starter who is out always counts).
+
+Sleeper leagues only: an ESPN read is as old as the last visit, so a change already made
+there would be nagged about. "No one on your bench can fill in" is never repeated. At
+most 3 lineup messages for a league and kickoff: an alert for a starter who is out, the
+swaps or a second out, and the reminder. A starter newly out at the same check keeps its
+own alert and shares the message with the reminder. The reminder and the time of the last
+message are saved with the alert before it goes (a record from before has no time and gets
+no reminder), and a push that reached no phone doesn't count as sent. Measured with the
+live alert code, a quarter of alerts missed by chance, 2022-2025, over competitive
+managers' real lineups: +0.07 with no reminder, +0.49 [+0.23, +0.78] with it (+0.42
+[+0.36, +0.48] added). Not known: how often people miss an alert, or whether someone away
+all day misses the reminder too.
 
 ## The Sunday waiver alert
 
@@ -58,9 +91,9 @@ league opened as before.
 
 "Open your league on ESPN" doesn't use up the alert: once the league has been opened
 (a fresh read) before the kickoff's window ends, the moves are sent once, and the
-open-it line is never sent twice. Each waiver message has its own tag (the kickoff and
-the time of the check), so one never replaces another still on the phone, and the moves
-arrive with a sound. Nothing to do means no notification. A league still unreadable 35 minutes before gets
+open-it line is never sent twice. Every alert, lineup or waiver, has its own tag (the
+kickoff and the time of the check), so one never silently replaces another still on the
+phone, such as another league's, and the moves arrive with a sound. Nothing to do means no notification. A league still unreadable 35 minutes before gets
 "Couldn't check your waivers". All leagues share one notification, apart from the lineup
 alert and its limit of two a kickoff. A guillotine team that is out gets nothing; one still
 in is told only of players it can certainly add.

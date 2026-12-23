@@ -968,14 +968,21 @@ def test_the_trade_replays_are_given_each_weight_set(monkeypatch: pytest.MonkeyP
 def test_a_saved_trade_is_the_first_side_minus_the_second() -> None:
     def side(lineup: float, real: float, best: str) -> Any:
         return SimpleNamespace(
-            weeks=8, players=2, lineup=lineup, sum=lineup, blend=lineup, real=real, best=best
+            weeks=8,
+            players=2,
+            lineup=lineup,
+            sum=lineup,
+            blend=lineup,
+            real=real,
+            card=real,
+            best=best,
         )
 
     sides = (side(10, 7, "x"), side(4, 2, "y"))
     saved = jobs._trade(SimpleNamespace(picks=1, sides=sides))  # type: ignore[arg-type]
     assert saved == {
         "picks": 1, "weeks": 8, "players": 2, "lineup": 6, "sum": 6, "blend": 6, "real": 5,
-        "a": "x", "b": "y",
+        "card": 5, "a": "x", "b": "y",
     }  # fmt: skip
 
 
@@ -1106,8 +1113,11 @@ def test_more_players_make_the_same_gap_less_sure(monkeypatch: pytest.MonkeyPatc
 def test_the_second_conditions_of_questions_3_and_4() -> None:
     assert report._scale_passes(rg.Estimate(SHOWN_SCALE, 0.5, 0.95, 0.1))
     assert not report._scale_passes(rg.Estimate(0.9, 0.5, 1.2, 0.1))  # could be 1
-    assert report._honest(rg.Estimate(0.9, 0.6, 1.1, 0.1))
-    assert not report._honest(rg.Estimate(0.7, 0.45, 1.1, 0.1))  # could be a coin
+    assert not report._scale_passes(rg.Estimate(0.2, -0.1, 0.5, 0.1))  # could be nothing
+    above = rg.Estimate(0.6, 0.2, 1.0, 0.2)
+    assert report._honest(rg.Estimate(0.9, 0.6, 1.1, 0.1), above)
+    assert not report._honest(rg.Estimate(0.9, 0.6, 1.1, 0.1), rg.Estimate(0.1, -0.2, 0.4, 0.1))
+    assert not report._honest(rg.Estimate(0.5, 0.2, 0.8, 0.1), above)  # too sure: 1 is out
 
 
 def test_ranges_resample_leagues_and_players() -> None:
@@ -1195,3 +1205,121 @@ def test_equal_gains_are_split_by_hold_value_unless_told_not_to(
         view, {"a", "z"}, {"n"}, worth, hold, {"n": 1.0}, set(), 0.0
     )
     assert found == (5.0, "n", dropped)
+
+
+def test_a_bench_players_boom_is_not_credited_by_the_trade_check_only_by_the_report_card() -> None:
+    """Nobody could have started the bench player the week he boomed: the new ``real``
+    (lineups set by the estimate known before the week) leaves it out, the report card's
+    hindsight lineup counts it."""
+    league, stats = made_season("0" * 16)
+    first = {t.roster_id: t for t in league.weeks[0].teams}
+    ranked = {
+        t: sorted(
+            (p for p in first[t].players if stats.positions[p] in (Position.RB, Position.WR)),
+            key=lambda p: stats.preseason[p],
+        )
+        for t in (1, 2)  # worst first
+    }
+    give, get = ranked[1][0], ranked[2][0]
+    assert max(stats.preseason[give], stats.preseason[get]) < 6  # both are bench scrubs
+    boom_week = 10
+    boomed = list(stats.points)
+    boomed[boom_week - 1] = {**boomed[boom_week - 1], get: 90.0}
+    stats = replace(stats, points=tuple(boomed))
+    trade = Transaction(
+        type=TransactionType.TRADE,
+        status=TransactionStatus.COMPLETE,
+        week=3,
+        roster_ids=(1, 2),
+        adds={give: 2, get: 1},
+        drops={give: 1, get: 2},
+    )
+    moved = {give: get, get: give}
+    weeks = []
+    for week in league.weeks:
+        teams = week.teams
+        if week.week >= 3:
+            teams = tuple(
+                x.model_copy(update={"players": tuple(moved.get(p, p) for p in x.players)})
+                for x in week.teams
+            )
+        teams = tuple(
+            x.model_copy(
+                update={
+                    "player_points": {
+                        p: stats.week_points(week.week).get(p, 0.0) for p in x.players
+                    }
+                }
+            )
+            for x in teams
+        )
+        weeks.append(
+            week.model_copy(
+                update={"teams": teams, "transactions": (trade,) if week.week == 3 else ()}
+            )
+        )
+    out = TradeBacktest()
+    check_season(league.model_copy(update={"weeks": tuple(weeks)}), stats, News.RESULTS, out)
+    receiver = next(s for s in out.trades[0].sides if s.got == 1 and s.best == get)
+    assert receiver.card - receiver.real > 30  # the hindsight lineup holds his 90
+
+
+def test_question_4_fails_when_gap_sizes_say_nothing_about_who_wins() -> None:
+    """Shuffled gap sizes score above 0.5 with the lineup change as forecast, so beating
+    0.5 is no proof: the multiplier has to beat the shuffled one."""
+    rng = np.random.default_rng(5)
+    found = [
+        _row(n, float(rng.uniform(1, 200)), 20.0 if rng.random() < 0.6 else -20.0)
+        for n in range(3000)
+    ]
+    four = report.question_4(found)
+    assert not four.passed
+    assert any("less shuffled gap sizes" in note for note in four.notes)
+
+
+def test_question_3_fails_when_the_forecast_says_nothing() -> None:
+    assert not report.question_3(_scaled(0.0)).passed
+
+
+def test_trades_of_a_league_with_odd_scoring_are_left_out() -> None:
+    found = _scaled(0.65, count=4)
+    found[0]["odd"] = True
+    assert len(report.trades_of(found, VERDICT).leagues) == 3
+    assert len(report.trades_of(found, VERDICT, every=True).leagues) == 3
+
+
+def test_odd_scoring_is_a_team_averaging_over_300_before_the_playoffs() -> None:
+    league, _ = made_season("0" * 16)
+    assert not jobs.odd_scoring(league)
+
+    def high(week: Any, points: float) -> Any:
+        team = week.teams[0].model_copy(update={"points": points})
+        return week.model_copy(update={"teams": (team, *week.teams[1:])})
+
+    odd = league.model_copy(update={"weeks": tuple(high(w, 310.0) for w in league.weeks)})
+    assert jobs.odd_scoring(odd)
+    late = league.model_copy(
+        update={"weeks": tuple(high(w, 900.0) if w.week >= 15 else w for w in league.weeks)}
+    )
+    assert not jobs.odd_scoring(late)
+
+
+def test_question_3_says_what_each_range_calls_for() -> None:
+    verdict = report._scale_verdict
+    assert "scaled by" in verdict(rg.Estimate(0.7, 0.4, 0.9, 0.1))
+    # includes 1 but not the scale: out
+    assert verdict(rg.Estimate(1.0, 0.8, 1.2, 0.1)) == "the scale is taken out"
+    # below 1, above 0, misses the scale: the average of the two seasons
+    assert "average" in verdict(rg.Estimate(0.4, 0.2, 0.5, 0.1))
+    assert "average" in verdict(rg.Estimate(0.9, 0.8, 0.95, 0.1))
+    # holds both 1 and the scale: the data says nothing against it
+    assert (
+        verdict(rg.Estimate(0.85, 0.3, 1.3, 0.3))
+        == "not shown in 2026, and the scale stays as it is"
+    )
+    # reaches 0: nothing was shown
+    assert (
+        verdict(rg.Estimate(0.2, -0.1, 0.5, 0.2))
+        == "not shown in 2026, and the scale stays as it is"
+    )
+    assert verdict(rg.NOTHING) == "nothing changes"

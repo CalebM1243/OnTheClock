@@ -210,9 +210,7 @@ def test_the_real_league_gets_the_trade_analyzer(api: TestClient) -> None:
     assert mine["pointsDelta"] == pytest.approx(-theirs["pointsDelta"], abs=0.11)
     assert mine["lineupBefore"] > 0
     assert mine["lineupAfter"] > 0
-    assert mine["value"] == pytest.approx(
-        mine["lineupDelta"] + result["sumWeight"] * mine["pointsDelta"], abs=0.11
-    )
+    assert mine["value"] == pytest.approx(mine["lineupDelta"], abs=0.11)
     assert result["confidence"]["favoured"] in {a, b}
     # PR 469's formula, capped at 95%: this lopsided trade (two starters for one, over
     # three weeks left) comes out near 81%.

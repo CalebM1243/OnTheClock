@@ -141,9 +141,11 @@ Things that are deliberate:
   draft page, asks the worker for a draft by id and is sent only what the panel shows.
   The worker checks every message a page sends it and serves a bounded number of pages.
 - **Nothing waits or retries without an end.** A socket that does not open is dropped
-  after 10 seconds; reconnects back off (1, 2, 4 ... 30 seconds, a minute when the
-  server says it is full) and stop after 12 failed tries in a row, with a "Try again"
-  button; a server that answers and hangs up straight away counts as failing. The
+  after 10 seconds; reconnects back off (1, 2, 4 ... 5 seconds for the first 3 minutes
+  of trouble, then up to 30 seconds; a minute when the server says it is full) and stop
+  after 12 failed tries in a row and 30 minutes, with a "Try again" button (a "Try now"
+  while the wait runs); the browser saying the network is gone drops the connection at
+  once; a server that answers and hangs up straight away counts as failing. The
   content script reconnects to a restarted worker the same way. "Try again" pressed
   again within 3 seconds does nothing, so pressing it in a loop cannot get round this.
 - **The page can't restyle the panel or reach into it** (a closed shadow root,

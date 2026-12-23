@@ -57,4 +57,12 @@ export const DYNASTY_CSS = `
 .otdy-bar { display: inline-block; vertical-align: middle; width: 80px; height: 4px; margin-right: var(--ot-space-2); border-radius: 2px; background: var(--ot-line); overflow: hidden; }
 .otdy-bar i { display: block; height: 100%; background: var(--ot-accent); }
 .otdy-formats button:focus-visible, .otdy-items button:focus-visible, .otdy-found button:focus-visible, .otdy-pick button:focus-visible, .otdy-check:focus-visible, .otdy-search input:focus-visible, .otdy-pick select:focus-visible, .otdy-filters input:focus-visible, .otdy-filters select:focus-visible, .ots-card table:focus-visible { outline: 2px solid var(--ot-link); outline-offset: 2px; }
+.otdy-sub, .otdy-short { display: none; }
+@media (max-width: 520px) {
+  .otdy-wide, .otdy-bar { display: none; }
+  .otdy-sub { display: block; color: var(--ot-muted); font-size: var(--ot-text-xs); }
+  .otdy-long { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .otdy-short { display: inline; }
+  .ots-card table th, .ots-card table td { padding-left: 6px; padding-right: 6px; }
+}
 `;
