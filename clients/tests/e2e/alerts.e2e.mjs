@@ -185,7 +185,9 @@ async function main() {
         await page.getByRole("button", { name: "Lineup", exact: true }).click();
         await page.getByRole("button", { name: "Turn on alerts" }).click();
         await page.getByRole("checkbox").check();
-        await page.getByRole("checkbox", { name: /waiver moves on Sunday/ }).check();
+        await page
+            .getByRole("checkbox", { name: /waiver moves on Sunday and Monday night/ })
+            .check();
         await page.getByRole("button", { name: "Send a test alert" }).click();
         await page.getByText("Sent. It should arrive").waitFor();
         check(

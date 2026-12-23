@@ -29,6 +29,8 @@ from ontheclock.alerts_push.decide import (
 from ontheclock.alerts_push.store import League, PushStore, Told
 from ontheclock.alerts_push.sunday import (
     UNCHECKED,
+    LateLook,
+    late_look,
     sunday_kickoff,
     waiver_lines,
 )
@@ -37,6 +39,7 @@ from ontheclock.alerts_push.sunday import (
 )
 from ontheclock.alerts_push.webpush import Delivery, Sender
 from ontheclock.api.waivers import WaiverAdvice, streamed
+from ontheclock.domain.enums import Position
 from ontheclock.lineups.advice import advise
 from ontheclock.lineups.league import LineupWeek
 from ontheclock.lineups.live import live_week
@@ -59,6 +62,11 @@ MAX_LINES = 12
 PLATFORMS = {"sleeper": "Sleeper", "espn": "ESPN"}
 WAIVER_MARK = 0.5
 """Added to a kickoff to keep what was sent about waivers apart from the lineup's."""
+LATE_MARK = 0.25
+"""Added to the end of a late look's window to keep what was sent apart from the
+noon alert's and from the other late looks'."""
+LEFT_OUT = frozenset({Position.K, Position.DEF})
+"""The late looks add no kicker or defense (issue #747)."""
 
 
 @dataclass(frozen=True)
@@ -109,6 +117,11 @@ class SleeperWaiverReader:
         self._owner = owner
 
     async def __call__(self, account: int, league: League, slate: Slate) -> WaiverRead:
+        return await self._read(account, league, slate, frozenset())
+
+    async def _read(
+        self, account: int, league: League, slate: Slate, leave_out: frozenset[Position]
+    ) -> WaiverRead:
         try:
             async with asyncio.timeout(READ_SECONDS):
                 live = await self._waivers.advice(
@@ -116,6 +129,7 @@ class SleeperWaiverReader:
                     league.username,
                     lines=self._lines,
                     owner=self._owner(account),
+                    leave_out=leave_out,
                 )
                 advice = await streamed(live, self._lines, live.guillotine)
         except (LeagueNotReadyError, NotFoundError):
@@ -128,6 +142,18 @@ class SleeperWaiverReader:
         if advice.week != slate.week or stale:
             return WaiverRead(failed=True)
         return WaiverRead(advice)
+
+    async def late(self, account: int, league: League, slate: Slate) -> WaiverRead:
+        """The answer for a late look: only where the tab uses the lower floor, with no
+        kicker or defense added (left out before the moves are picked) and no defense
+        swap. A league that doesn't qualify has nothing to say."""
+        read = await self._read(account, league, slate, LEFT_OUT)
+        advice = read.advice
+        if advice is None:
+            return read
+        if not advice.small_moves:
+            return WaiverRead()
+        return WaiverRead(advice.model_copy(update={"streams": []}))
 
 
 class SleeperReader:
@@ -202,20 +228,23 @@ class AlertLoop:
         active: Callable[[int], bool],
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
         waiver_readers: dict[str, WaiverReader] | None = None,
+        late_readers: dict[str, WaiverReader] | None = None,
     ) -> None:
-        """``active``: whether the account may still use the server."""
+        """``active``: whether the account may still use the server. ``late_readers``: the
+        reads for the late Sunday and Monday looks (Sleeper only)."""
         self.store = store
         self.sender = sender
         self.lines = lines
         self.readers = readers
         self.waiver_readers = waiver_readers or {}
+        self.late_readers = late_readers or {}
         self.active = active
         self.clock = clock
 
     async def tick(self) -> None:
         now = self.clock()
         slate = await self.lines.upcoming()
-        if slate is None or not due_kickoffs(slate, now):
+        if slate is None or not (due_kickoffs(slate, now) or late_look(slate, now)):
             return
         slot = asyncio.Semaphore(AT_ONCE)
 
@@ -245,6 +274,7 @@ class AlertLoop:
         if due:
             await self._send(account, due)
         await self._waivers(account, slate)
+        await self._late_waivers(account, slate)
 
     async def _waivers(self, account: int, slate: Slate) -> None:
         """The Sunday waiver alert: each league is looked at once, and all with
@@ -284,23 +314,62 @@ class AlertLoop:
         if due:
             await self._send_waivers(account, due)
 
-    async def _send_waivers(self, account: int, due: list[_Due]) -> None:
+    async def _late_waivers(self, account: int, slate: Slate) -> None:
+        """The three late looks (Sunday 3:45 PM and 7:30 PM, Monday 7 PM Eastern): each
+        league is read once per look and all with a move share one notification. A look
+        with nothing to say is silent, and one that couldn't be read is tried again at the
+        next check; it never says it couldn't look."""
+        look = late_look(slate, self.clock())
+        if look is None:
+            return
+        due: list[_Due] = []
+        for league in await asyncio.to_thread(self.store.leagues, account):
+            reader = self.late_readers.get(league.platform)
+            if not league.waivers or reader is None:
+                continue
+            told = await asyncio.to_thread(self.store.told, account, league, self._late_at(look))
+            if told.count:
+                continue
+            try:
+                read = await reader(account, league, slate)
+                lines = [] if read.advice is None else waiver_lines(read.advice)
+            except Exception:
+                log.exception("phone alerts: a league's late waiver check failed")
+                continue
+            if read.failed:
+                continue
+            done = Told(1, checked=True)
+            if lines:
+                due.append(_Due(league, look.end, tuple(lines), done, told))
+            else:
+                await asyncio.to_thread(self.store.tell, account, league, self._late_at(look), done)
+        if due:
+            await self._send_waivers(account, due, look)
+
+    @staticmethod
+    def _late_at(look: LateLook) -> float:
+        return look.end.timestamp() + LATE_MARK
+
+    async def _send_waivers(
+        self, account: int, due: list[_Due], look: LateLook | None = None
+    ) -> None:
         kickoff = due[0].kickoff
+        mark = WAIVER_MARK if look is None else LATE_MARK
         lines = list(dict.fromkeys(line for item in due for line in item.lines))
         if len(lines) > MAX_LINES:
             lines = [*lines[: MAX_LINES - 1], "More on your Waivers tab."]
-        await self._remember(account, due, WAIVER_MARK)
+        await self._remember(account, due, mark)
         await self._deliver(
             account,
             due,
             {
-                "title": "Waivers before kickoff",
+                "title": "Waivers before kickoff" if look is None else look.title,
                 "body": "\n".join(lines),
                 "url": _link(due[0].league, "waivers"),
                 "tag": f"waivers-{int(kickoff.timestamp())}",
             },
             kickoff,
-            WAIVER_MARK,
+            mark,
         )
 
     async def _league(self, account: int, league: League, read: Read, slate: Slate) -> list[_Due]:
