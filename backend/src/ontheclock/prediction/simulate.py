@@ -274,14 +274,7 @@ def _run_mixture(
         auto = (arch == k - 1) if listed is not None else no_auto
         # Same-team stacks lean the learned styles only, not autopick.
         stack_u = stack_utility(model.stacks, universe, batch, team)
-        lean = None if offsets is None else offsets.get(team)
-        if lean is not None:
-            # The team's own-guys offsets, for the learned styles like the stacks.
-            stack_u = (
-                np.broadcast_to(lean, (batch.runs, universe.size)).astype(np.float32)
-                if stack_u is None
-                else stack_u + lean
-            )
+        stack_u = _add_lean(stack_u, None if offsets is None else offsets.get(team), batch.runs)
         # Gumbel-max: adding Gumbel noise and taking the best is one softmax sample per
         # run. The noise is drawn for every player, so the random stream is fixed.
         rng.standard_exponential(dtype=np.float32, out=noise)
@@ -302,6 +295,18 @@ def _run_mixture(
             noise,
         )
         record(done, _apply_choice(batch, universe, team, choice))
+
+
+def _add_lean(
+    stack_u: NDArray[np.float32] | None, lean: NDArray[np.float32] | None, runs: int
+) -> NDArray[np.float32] | None:
+    """The stack offsets with the team's own-guys offsets added (both for the learned
+    styles only), as (runs, players), or ``None`` when neither adds anything."""
+    if lean is None:
+        return stack_u
+    if stack_u is None:
+        return np.broadcast_to(lean, (runs, lean.size)).astype(np.float32)
+    return np.asarray(stack_u + lean, dtype=np.float32)
 
 
 def _apply_choice(

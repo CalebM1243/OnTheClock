@@ -51,7 +51,7 @@ from ontheclock.prediction.dataset import (
     AdpBook,
     scoring_in_range,
 )
-from ontheclock.prediction.leans import lean_offset
+from ontheclock.prediction.leans import Lean, lean_offset
 from ontheclock.prediction.models import LogitMixture, PickModel, load_model
 from ontheclock.prediction.pipeline import trained_max_rounds, trained_team_range
 from ontheclock.prediction.priors import HistoryReport, Starts
@@ -449,6 +449,21 @@ class _Held:
     live: LiveState
 
 
+def _lean_offsets(
+    model: PickModel, leans: Mapping[str, Lean], teams: Mapping[str, int], universe: Universe
+) -> dict[int, NDArray[np.float32]]:
+    """Team index -> its manager's per-player offsets, for the managers that have a lean
+    and a model that carries weights for it (none otherwise)."""
+    if not isinstance(model, LogitMixture) or model.leans is None:
+        return {}
+    found: dict[int, NDArray[np.float32]] = {}
+    for manager_id, lean in leans.items():
+        offset = lean_offset(model.leans, lean, universe)
+        if offset is not None and manager_id in teams:
+            found[teams[manager_id]] = offset
+    return found
+
+
 def _packed(limits: NDArray[np.int64] | None) -> bytes | None:
     """Position limits as something to compare."""
     return None if limits is None else limits.tobytes()
@@ -606,12 +621,7 @@ class LivePredictor:
         if isinstance(model, LogitMixture) and same_league is not None:
             league = {teams[m] for m in same_league if m in teams}
             apart = stand_apart(model, starts, bases, league)
-        offsets: dict[int, NDArray[np.float32]] = {}
-        if isinstance(model, LogitMixture) and model.leans is not None and leans:
-            for manager_id, lean in leans.items():
-                offset = lean_offset(model.leans, lean, universe)
-                if offset is not None and manager_id in teams:
-                    offsets[teams[manager_id]] = offset
+        offsets = _lean_offsets(model, leans, teams, universe)
         unknown = 0
         # Keepers first, whether they sit on a roster or on the board as a keeper pick.
         for team_state in engine.snapshot().teams:
