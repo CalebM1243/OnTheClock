@@ -37,8 +37,10 @@ export interface SiteSection {
   readonly pages: readonly SiteLink[];
 }
 
-/** The menu: five links. Prep and Results are groups of separate pages (each keeps its
- * own address and its own code); the header draws them as a row of links. */
+/**
+ * The menu: five links. Prep and Results are groups of separate pages. Each page keeps
+ * its own address and its own code; the header draws a group as a row of links.
+ */
 export const SITE_PAGES: readonly SiteSection[] = [
   {
     href: "/app/league/",

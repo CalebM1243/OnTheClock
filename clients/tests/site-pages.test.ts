@@ -84,3 +84,29 @@ describe("the access-key form", () => {
     );
   });
 });
+
+describe("every page's header", () => {
+  it("names a page the menu knows (or none, for the account page)", () => {
+    const known = new Set<string>(ALL_PAGES.map((p) => p.page));
+    const seen: string[] = [];
+    const walk = (dir: string): void => {
+      for (const name of readdirSync(dir)) {
+        const path = join(dir, name);
+        if (statSync(path).isDirectory()) walk(path);
+        else if (/\.tsx$/.test(name)) {
+          const text = readFileSync(path, "utf8");
+          for (const m of text.matchAll(/<PageHeader\s+page=\{?(?:"([a-z]+)"|(null))\}?/g)) {
+            const page = m[1] ?? "null";
+            seen.push(`${path}: ${page}`);
+            expect(page === "null" || known.has(page), `${path} uses PageHeader page=${page}`).toBe(
+              true,
+            );
+          }
+        }
+      }
+    };
+    walk(resolve("src"));
+    // 12 pages draw the shared header: every page of the site but the three script-free ones.
+    expect(seen).toHaveLength(12);
+  });
+});

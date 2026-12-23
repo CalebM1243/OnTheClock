@@ -86,6 +86,11 @@ async function problemsOf(browser, base, path, [device, settings]) {
                     menuLinks: phone ? 0 : links(".ot-sitenav-list a, .site-row a"),
                     button: phone ? links(".ot-sitenav-btn, .site-fold summary") : 1,
                     row: links(".ots-pages a"),
+                    rowLines: new Set(
+                        [...document.querySelectorAll(".ots-pages a")].map((e) =>
+                            Math.round(e.getBoundingClientRect().top),
+                        ),
+                    ).size,
                     rowWide: Math.max(
                         0,
                         ...[...document.querySelectorAll(".ots-pages")].map(
@@ -117,6 +122,7 @@ async function problemsOf(browser, base, path, [device, settings]) {
         const rowExpected = ROWS[path] ?? 0;
         if (found.row !== rowExpected)
             lines.push(`the row of pages has ${found.row} links, expected ${rowExpected}`);
+        if (found.rowLines > 1) lines.push(`the row of pages wraps onto ${found.rowLines} lines`);
         if (found.rowWide > 1) lines.push("the row of pages scrolls sideways");
         if (found.wide > 1) lines.push(`the page is ${found.wide} px wider than the screen`);
         if (found.cut.length > 0) lines.push(`text cut off in: ${found.cut.join(", ")}`);
