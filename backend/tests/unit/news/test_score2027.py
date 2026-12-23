@@ -1316,8 +1316,8 @@ def test_the_level_moves_the_range_and_the_dealt_limit_only() -> None:
     assert plain.change == strict.change
     assert plain.against_reshaped == strict.against_reshaped
     (low, high), (low2, high2) = plain.ranges[0], strict.ranges[0]
-    assert low2 <= low + 1e-9
-    assert high2 >= high - 1e-9
+    assert low2 < low
+    assert high2 > high
     assert "95% range" in plain.lines(("teams",))[1]
     assert "96% range" in strict.lines(("teams",))[1]
     assert "97.5% of dealt" in plain.lines(("teams",))[3]

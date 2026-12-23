@@ -8,7 +8,7 @@ import csv
 import json
 import shutil
 import string
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -20,7 +20,8 @@ import pytest
 from ontheclock.cli import main
 from ontheclock.inseason.store import CaptureStore
 from ontheclock.news import combined2027 as c27
-from ontheclock.news.score2027 import POSITIONS, ScoreError
+from ontheclock.news import score2027 as s27
+from ontheclock.news.score2027 import POSITIONS, ScoreError, sha256_of
 
 FREE = {"QB": 14.0, "RB": 8.0, "WR": 9.0, "TE": 7.0}
 COUNTS = {"QB": 6, "RB": 10, "WR": 12, "TE": 6}
@@ -728,9 +729,10 @@ def test_a_missing_or_late_input_stops_the_run_with_the_reason(
     # the first season is 2027, and the plan has no third
     code, _, err = run_cli(world.args(seasons=(2026,)), capsys)
     assert code == 1
-    assert "2027 or later" in err
-    code, _, err = run_cli(world.args(seasons=(2027, 2028, 2029)), capsys)
+    assert "2027 and 2028 only" in err
+    code, _, err = run_cli(world.args(seasons=(2028, 2029)), capsys)
     assert code == 1
+    assert "2027 and 2028 only" in err
 
 
 def test_a_changed_coefficients_file_stops_the_command(
@@ -830,3 +832,309 @@ def test_combined_fit_runs_through_the_command(
         "error cut, status",
         "error cut, both",
     ]
+
+
+# ------------------------------------------------------------------- the pass rule, pinned
+
+
+def tiny(k: int) -> tuple[c27.Season, Any, Any, Any]:
+    pos = ("QB",) * 4 + ("RB",) * 8 + ("WR",) * 8 + ("TE",) * 4
+    n = len(pos)
+    rank = np.array([1, 2, 3, 4] + list(range(1, 9)) * 2 + [1, 2, 3, 4], float)
+    change = np.array([(i * 7 + k * 3) % 11 - 5 for i in range(n)], float)
+    noise = np.array([((i * 5 + k) % 9 - 4) * 3.0 for i in range(n)]) + 0.8 * change
+    expert = np.full(n, 100.0)
+    season = c27.Season(
+        2027 + k,
+        tuple(f"p{i}" for i in range(n)),
+        pos,
+        rank,
+        rank,
+        0,
+        np.zeros(n, np.int64),
+        np.zeros(n),
+        np.array([i % 5 for i in range(n)]),
+        change,
+    )
+    return season, change, expert, expert + noise
+
+
+def test_exact_numbers_of_one_small_case_at_both_levels() -> None:
+    both = [tiny(0), tiny(1)]
+    args = ([b[0] for b in both], [b[3] for b in both], [b[1] for b in both], [b[2] for b in both])
+    strict = c27.judge(*args, 0.5, 2000)
+    loose = c27.judge(*args, 2.5, 2000)
+    assert strict.agreement == pytest.approx(12.8)
+    assert loose.agreement == pytest.approx(12.8)
+    assert (strict.low, strict.high) == pytest.approx((7.755486, 17.580102), abs=1e-5)
+    assert strict.dealt_limit == pytest.approx(14.246062, abs=1e-5)
+    assert (loose.low, loose.high) == pytest.approx((9.055241, 16.541667), abs=1e-5)
+    assert loose.dealt_limit == pytest.approx(11.905, abs=1e-5)
+    # at 2.5% the same data is shown, at 0.5% it is not (the dealt limit is above it)
+    assert (strict.shown, loose.shown) == (False, True)
+    assert strict.players == 48
+
+
+def single(seed: int) -> tuple[c27.Season, Any, Any, Any]:
+    rng = np.random.default_rng(seed)
+    pos = ("QB",) * 4 + ("RB",) * 8 + ("WR",) * 8 + ("TE",) * 4
+    n = len(pos)
+    rank = np.array([1, 2, 3, 4] + list(range(1, 9)) * 2 + [1, 2, 3, 4], float)
+    change = np.round(rng.normal(0, 5, n))
+    expert = np.full(n, 100.0)
+    team = np.array([i % 3 for i in range(n)])
+    result = expert + rng.normal(0, 4, n) + np.where(team == 0, 2.5 * change, -0.2 * change)
+    season = c27.Season(
+        2027, tuple(f"p{i}" for i in range(n)), pos, rank, rank, 0,
+        np.zeros(n, np.int64), np.zeros(n), team, change,
+    )  # fmt: skip
+    return season, change, expert, result
+
+
+def test_a_result_above_the_dealt_limit_whose_range_reaches_zero_is_not_shown() -> None:
+    season, change, expert, result = single(0)
+    found = c27.judge([season], [result], [change], [expert], 2.5, 2000)
+    assert found.beats_dealt
+    assert found.low <= 0
+    assert not found.range_above_zero
+    assert not found.shown
+
+
+def test_a_range_above_zero_that_is_not_above_the_dealt_limit_is_not_shown() -> None:
+    season, change, expert, result = single(9)
+    found = c27.judge([season], [result], [change], [expert], 2.5, 2000)
+    assert found.range_above_zero
+    assert not found.beats_dealt
+    assert not found.shown
+
+
+@pytest.mark.parametrize(
+    ("low", "agreement", "shown"),
+    [(0.1, 2.0, True), (0.0, 2.0, False), (-0.1, 2.0, False), (0.1, 1.0, False), (0.1, 0.5, False)],
+)
+def test_both_conditions_are_needed_and_equal_does_not_pass(
+    low: float, agreement: float, shown: bool
+) -> None:
+    verdict = c27.Verdict(agreement, low, 5.0, 1.0, 2.5, 10)
+    assert verdict.shown is shown
+
+
+def test_the_blocks_of_six_start_at_a_random_offset() -> None:
+    season, _, _, _ = tiny(0)
+    index = c27.dealt_index(season, 400, np.random.default_rng(1))
+    rb = list(range(4, 12))  # the eight backs, in expert order
+    # with no offset the first block is players 0 to 5: the first back can take the sixth
+    assert any(row[rb[0]] == rb[5] for row in index)
+    # with the largest offset the first block holds one player and the second starts at the
+    # second: the seventh back can take the second
+    assert any(row[rb[6]] == rb[1] for row in index)
+    # a player never takes one from beyond his block
+    assert all(abs(rb.index(row[i]) - rb.index(i)) <= 5 for row in index for i in rb)
+    # nobody is ever dealt another position's change
+    positions = np.asarray(season.positions)
+    assert all((positions[row] == positions).all() for row in index)
+
+
+def test_the_two_seeds_are_the_plans_and_the_range_follows_the_level() -> None:
+    both = [tiny(0), tiny(1)]
+    args = ([b[0] for b in both], [b[3] for b in both], [b[1] for b in both], [b[2] for b in both])
+    assert c27.SEEDS == (4265, 4266)
+    one = c27.judge(*args, 0.5, 500)
+    assert one == c27.judge(*args, 0.5, 500)  # fixed seeds
+    assert c27.judge(*args, 2.5, 500).low > one.low  # the level moves the range
+
+
+def test_the_amendments_constants() -> None:
+    assert (c27.LEVEL, c27.LEVEL_MAIN_SHOWN, c27.BLOCK, s27.DRAWS) == (0.5, 2.5, 6, 10_000)
+    assert c27.TOP == {"QB": 24, "RB": 60, "WR": 75, "TE": 24}
+    assert c27.SEASONS == (2027, 2028)
+    assert c27.MISSING_PLUS == 5
+    assert timedelta(days=3) == c27.STATUS_MAX_AGE
+
+
+# ------------------------------------------------------------------- the inputs, pinned
+
+
+def table_of(*entries: tuple[str, str, str]) -> c27.IdTable:
+    names: dict[tuple[str, str], tuple[str, ...]] = {}
+    by_name: dict[str, tuple[str, ...]] = {}
+    for name, position, sid in entries:
+        key = c27._normal(name)
+        names[key, position] = (*names.get((key, position), ()), sid)
+        by_name[key] = (*by_name.get(key, ()), sid)
+    return c27.IdTable({}, {}, names, by_name)
+
+
+def lists(**counts: int) -> dict[str, tuple[str, ...]]:
+    return {p: tuple(f"{p.lower()}{i}" for i in range(1, counts.get(p, 1) + 1)) for p in POSITIONS}
+
+
+def season_of(
+    order: dict[str, tuple[str, ...]],
+    prices: list[c27.Price],
+    table: c27.IdTable,
+    have: dict[str, dict[str, Any]],
+) -> c27.Season:
+    ranking = c27.Ranking(date(2027, 8, 26), order, ())
+    everyone: dict[str, dict[str, Any]] = {
+        p: {"team": "KC"} for p in (i for o in order.values() for i in o)
+    } | have
+    return c27.build_season(2027, ranking, prices, everyone, table, {}, c27.load_coefficients())
+
+
+def test_the_24th_quarterback_and_the_60th_back_stay_and_the_next_one_goes() -> None:
+    season = season_of(lists(QB=26, RB=62, WR=1, TE=1), [], table_of(), {})
+    ids = set(season.ids)
+    assert {"qb24", "rb60"} <= ids
+    assert not ({"qb25", "qb26", "rb61", "rb62"} & ids)
+
+
+def test_a_player_priced_inside_the_top_stays_though_the_experts_rank_him_lower() -> None:
+    table = table_of(("Late Qb", "QB", "late"))
+    prices = [c27.Price("Late Qb", "QB", 3.0)]
+    season = season_of(lists(QB=30), prices, table, {"late": {"team": "KC"}})
+    i = season.ids.index("late")
+    assert season.urank[i] == 1.0
+    assert season.erank[i] == 30 + c27.MISSING_PLUS  # not on the experts' list: last + 5
+    assert "qb25" not in season.ids  # no price, expert rank 25
+
+
+def test_the_cheaper_of_two_prices_for_one_player_counts() -> None:
+    table = table_of(("Qb One", "QB", "qb1"), ("Qb Two", "QB", "qb2"))
+    prices = [
+        c27.Price("Qb One", "QB", 50.0),
+        c27.Price("Qb Two", "QB", 40.0),
+        c27.Price("Qb One", "QB", 30.0),  # the cheaper pick of the same player
+    ]
+    season = season_of(lists(QB=2), prices, table, {})
+    assert season.urank[season.ids.index("qb1")] == 1.0
+    assert season.urank[season.ids.index("qb2")] == 2.0
+
+
+def test_a_player_priced_at_one_position_and_ranked_at_another_is_one_row() -> None:
+    table = table_of(("Odd Player", "WR", "te1"))
+    prices = [c27.Price("Odd Player", "WR", 20.0)]
+    season = season_of(lists(QB=1, RB=1, WR=2, TE=2), prices, table, {})
+    assert season.ids.count("te1") == 1
+    assert season.positions[season.ids.index("te1")] == "TE"  # the experts' list decides
+    assert season.erank[season.ids.index("te1")] == 1.0
+
+
+def test_points_above_a_free_agent_never_go_below_zero() -> None:
+    season = season_of(
+        lists(QB=2), [], table_of(), {"qb1": {"team": "KC", "injury_status": "Questionable"}}
+    )
+    coef = c27.load_coefficients()
+    value = np.full(len(season.ids), 5.0)  # everyone far below a free agent
+    parts = c27.changes(season, value, coef)
+    assert (parts.status == 0).all()
+    assert (season.group == 1).sum() == 1
+
+
+def test_two_players_with_one_name_the_one_on_the_list_then_one_with_a_team() -> None:
+    table = table_of(
+        ("Mike Williams", "WR", "retired"),
+        ("Mike Williams", "WR", "current"),
+        ("Mike Williams", "WR", "other"),
+    )
+    have = {"retired": {"team": None}, "current": {"team": "NYJ"}, "other": {"team": "LAC"}}
+    found, fits = table.match("Mike Williams", "WR", have)
+    assert (found, fits) == ("current", 3)  # the first with a team, not the first in the file
+    found, fits = table.match("Mike Williams", "WR", have, ["other"])
+    assert (found, fits) == ("other", 3)  # on the position's expert list
+    found, _ = table.match("Mike Williams", "WR", {"retired": {"team": None}})
+    assert found == "retired"
+    assert table.match("Nobody Here", "WR", have) == (None, 0)
+
+
+def test_such_names_are_named_in_the_report() -> None:
+    table = table_of(("Mike Williams", "WR", "old"), ("Mike Williams", "WR", "new"))
+    prices = [c27.Price("Mike Williams", "WR", 20.0)]
+    ranking = c27.Ranking(date(2027, 8, 26), lists(WR=1), (), ("Dup Name",))
+    have: dict[str, dict[str, Any]] = {
+        "old": {"team": None},
+        "new": {"team": "NYJ"},
+        "wr1": {"team": "KC"},
+    }
+    for p in ("qb1", "rb1", "te1"):
+        have[p] = {"team": "KC"}
+    season = c27.build_season(2027, ranking, prices, have, table, {}, c27.load_coefficients())
+    line = next(x for x in season.lines if "more than one player" in x)
+    assert "Dup Name" in line
+    assert "Mike Williams" in line
+    assert ": 2 (" in line
+
+
+def test_a_scrape_on_the_cutoffs_day_and_one_exactly_14_days_old_are_read(world: World) -> None:
+    ids = c27.read_ids(world.ids)
+    have: dict[str, Any] = {sleeper_id(p, n): {} for p, n in world.players()}
+    body = world.ranks.read_bytes()
+    # the later scrape is the 26th: a cutoff late on the 26th reads it
+    assert c27.read_ranking(
+        body, ids, have, datetime(2027, 8, 26, 23, 59, tzinfo=UTC)
+    ).scraped == date(2027, 8, 26)
+    # the earlier scrape, the 20th, is exactly 14 days before 3 September, and 15 before the 4th
+    rows = [r for r in pq.read_table(world.ranks).to_pylist() if r["scrape_date"] == "2027-08-20"]
+    pq.write_table(pa.Table.from_pylist(rows), world.ranks)
+    old = world.ranks.read_bytes()
+    assert c27.read_ranking(old, ids, have, datetime(2027, 9, 3, 12, tzinfo=UTC)).scraped == date(
+        2027, 8, 20
+    )
+    with pytest.raises(ScoreError, match="more than 14 days"):
+        c27.read_ranking(old, ids, have, datetime(2027, 9, 4, 0, 1, tzinfo=UTC))
+
+
+def test_an_old_status_copy_stops_the_run_and_the_cutoff_is_printed(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], few_draws: None
+) -> None:
+    world = World(tmp_path / "w", (2027,))
+    # the copy was taken 26 August 06:00; three days later to the minute is accepted
+    code, out, err = run_cli(
+        world.args("--cutoff", "2027=2027-08-29T06:00:00+00:00", "--check"), capsys
+    )
+    assert (code, err) == (0, "")
+    assert "2027: cutoff 2027-08-29T06:00:00+00:00" in out
+    code, _, err = run_cli(
+        world.args("--cutoff", "2027=2027-08-29T06:00:01+00:00", "--check"), capsys
+    )
+    assert code == 1
+    assert "more than 3 days before the cutoff" in err
+
+
+def test_a_verdict_comes_only_for_2027_and_2028_together(
+    world: World, capsys: pytest.CaptureFixture[str], few_draws: None
+) -> None:
+    _, out, _ = run_cli(world.args(seasons=(2028,)), capsys)
+    assert "\nverdict:" not in out
+    assert "no verdict from one season" in out
+    _, out, _ = run_cli(world.args(), capsys)
+    assert "\nverdict:" in out
+
+
+def test_the_report_names_all_three_files_it_depends_on(
+    world: World, capsys: pytest.CaptureFixture[str], few_draws: None
+) -> None:
+    _, out, _ = run_cli(world.args("--check"), capsys)
+    first = out.splitlines()[:4]
+    assert first[0].startswith("combined2027_v1 sha256:")
+    assert first[1].startswith("also frozen: score2027.py sha256:")
+    assert first[2].startswith("also frozen: ranks.py sha256:")
+    assert sha256_of(c27.score2027_file()) in first[1]
+    assert sha256_of(c27.ranks_file()) in first[2]
+
+
+def test_shown_with_and_without_a_fall_in_squared_error() -> None:
+    verdict = c27.Verdict(5.0, 1.0, 9.0, 2.0, 0.5, 6)
+    result = np.array([10.0, -10.0, 5.0])
+    expert = np.zeros(3)
+    right = c27.Changes(expert, result * 0.5, np.zeros(3))  # half the miss: the error falls
+    wrong = c27.Changes(expert, result * 3.0, np.zeros(3))  # three times the miss: it rises
+    assert "squared error fell" in c27._reading(verdict, [result], [right])
+    assert "did not fall" in c27._reading(verdict, [result], [wrong])
+    assert (
+        c27._error_cut([result], [right.both], [expert])
+        > 0
+        > c27._error_cut([result], [wrong.both], [expert])
+    )
+    off = c27.Verdict(-1.0, -2.0, 1.0, 2.0, 0.5, 6)
+    assert "closed" in c27._reading(off, [result], [right])

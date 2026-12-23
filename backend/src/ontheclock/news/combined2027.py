@@ -23,9 +23,9 @@ import csv
 import json
 import math
 import re
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -33,6 +33,7 @@ import numpy as np
 import numpy.typing as npt
 
 from ontheclock.inseason.store import CaptureStore
+from ontheclock.news import ranks, score2027
 from ontheclock.news.ranks import MAX_AGE, parquet_rows
 from ontheclock.news.score2027 import (
     DRAWS,
@@ -74,6 +75,10 @@ CHUNK = 1000
 FIRST_SEASON = 2027
 CUTOFF_MONTH_DAY = (8, 27)
 """The plan's late-August cutoff of 2027 (and, unless told otherwise, of later seasons)."""
+STATUS_MAX_AGE = timedelta(days=3)
+"""The status copy may be at most this much older than the cutoff (the copies are daily)."""
+SEASONS = (2027, 2028)
+"""The plan's two seasons, pooled, one look in January 2029; no third."""
 MAX_PRICE_ADP = 190.0
 """A priced player above this who can't be matched is not worth naming in the report."""
 
@@ -189,12 +194,25 @@ class IdTable:
     names: Mapping[tuple[str, str], tuple[str, ...]]
     by_name: Mapping[str, tuple[str, ...]]
 
-    def match(self, name: str, position: str, have: Mapping[str, Any]) -> str | None:
-        """A Sleeper id in ``have`` for this name and position, else any position."""
+    def match(
+        self,
+        name: str,
+        position: str,
+        have: Mapping[str, Any],
+        prefer: Collection[str] = (),
+    ) -> tuple[str | None, int]:
+        """A Sleeper id in ``have`` for this name and position (else any position), and how
+        many different players fit. With more than one: one on ``prefer`` (the position's
+        expert list), else one with a team, else the first."""
         key = _normal(name)
         found = [s for s in self.names.get((key, position), ()) if s in have]
         found = found or [s for s in self.by_name.get(key, ()) if s in have]
-        return found[0] if found else None
+        found = list(dict.fromkeys(found))
+        if not found:
+            return None, 0
+        best = next((s for s in found if s in prefer), None)
+        best = best or next((s for s in found if have[s].get("team")), None)
+        return best or found[0], len(found)
 
 
 def _clean(value: str | None) -> str | None:
@@ -240,6 +258,8 @@ class Ranking:
     order: Mapping[str, tuple[str, ...]]
     """Per position, Sleeper ids from the best expert rank down."""
     unmatched: tuple[tuple[str, str], ...]
+    ambiguous: tuple[str, ...] = ()
+    """Names that fit more than one player in the status copy."""
 
 
 def read_ranking(body: bytes, ids: IdTable, have: Mapping[str, Any], cutoff: datetime) -> Ranking:
@@ -271,6 +291,7 @@ def read_ranking(body: bytes, ids: IdTable, have: Mapping[str, Any], cutoff: dat
         raise ScoreError(f"the newest whole scrape, {scraped}, is more than 14 days before {day}")
     order: dict[str, tuple[str, ...]] = {}
     missed: list[tuple[str, str]] = []
+    several: list[str] = []
     for position in PAGES:
         seen: set[str] = set()
         listed: list[str] = []
@@ -281,14 +302,16 @@ def read_ranking(body: bytes, ids: IdTable, have: Mapping[str, Any], cutoff: dat
             seen.add(player_id)
             sleeper = ids.fantasypros.get(player_id)
             if sleeper not in have:
-                sleeper = ids.match(name, position, have)
+                sleeper, fits = ids.match(name, position, have)
+                if fits > 1:
+                    several.append(name)
             if sleeper is None or sleeper in taken:
                 missed.append((position, name))
                 continue
             taken.add(sleeper)
             listed.append(sleeper)
         order[position] = tuple(listed)
-    return Ranking(scraped, order, tuple(missed))
+    return Ranking(scraped, order, tuple(missed), tuple(dict.fromkeys(several)))
 
 
 @dataclass(frozen=True)
@@ -384,8 +407,11 @@ def build_season(
     paid: dict[str, float] = {}
     paid_at: dict[str, str] = {}
     lost: list[str] = []
+    several = list(ranking.ambiguous)
     for price in prices:
-        player = ids.match(price.name, price.position, have)
+        player, fits = ids.match(price.name, price.position, have, ranking.order[price.position])
+        if fits > 1:
+            several.append(price.name)
         if player is None:
             if price.adp < MAX_PRICE_ADP:
                 lost.append(f"{price.name} ({price.position}, {price.adp:.0f})")
@@ -394,7 +420,12 @@ def build_season(
             paid[player] = price.adp
             paid_at[player] = price.position
     rows: list[tuple[str, str, float, float, bool]] = []
-    taken: set[str] = set()
+    home: dict[str, str] = {}
+    for position in POSITIONS:
+        for player in ranking.order[position]:
+            home.setdefault(player, position)  # a player on two expert lists: the first
+    for player, position in paid_at.items():
+        home.setdefault(player, position)  # priced only: where he is priced
     for position in POSITIONS:
         listed = ranking.order[position]
         if not listed:
@@ -408,9 +439,8 @@ def build_season(
         both = dict.fromkeys([*er, *ur])
         for player in both:
             near = min(er.get(player, math.inf), ur.get(player, math.inf))
-            if near > TOP[position] or player in taken:
+            if near > TOP[position] or home[player] != position:
                 continue
-            taken.add(player)
             rows.append(
                 (
                     player,
@@ -451,6 +481,9 @@ def build_season(
         f"{season}: ranked, no Sleeper id: {len(ranking.unmatched)}; priced before pick "
         f"{MAX_PRICE_ADP:.0f} and not matched: {len(lost)}"
         + (f" ({', '.join(lost[:10])})" if lost else ""),
+        f"{season}: names that fit more than one player (the one on the list, else with a "
+        f"team, else the first was taken): {len(set(several))}"
+        + (f" ({', '.join(sorted(set(several))[:10])})" if several else ""),
     )
     return Season(
         season, player_ids, positions, erank, urank, int(sum(r[4] for r in rows)),
@@ -755,15 +788,32 @@ def _status_copy(
     capture = store.as_of("players", "nfl", cutoff)
     if capture is None:
         raise ScoreError(f"no player status copy on or before {cutoff.isoformat()}")
+    if cutoff - capture.taken_at > STATUS_MAX_AGE:
+        raise ScoreError(
+            f"the last player status copy, {capture.taken_at.isoformat()}, is more than "
+            f"{STATUS_MAX_AGE.days} days before the cutoff {cutoff.isoformat()}"
+        )
     raw = store.load(capture)
     if not isinstance(raw, dict):
         raise ScoreError("the player status copy is not a table of players")
     return raw, f"{capture.taken_at.isoformat()} sha256:{capture.sha256}"
 
 
+def score2027_file() -> Path:
+    """``score2027.py`` (``load_week``, ``ScoreError``): this script uses it as is."""
+    return Path(score2027.__file__)
+
+
+def ranks_file() -> Path:
+    """``ranks.py`` (``parquet_rows``, ``MAX_AGE``): this script uses it as is."""
+    return Path(ranks.__file__)
+
+
 def _header(say: Callable[[str], None], coef: Coefficients) -> None:
     here = Path(__file__)
     say(f"{SCRIPT_VERSION} sha256:{sha256_of(here)}")
+    for borrowed in (score2027_file(), ranks_file()):
+        say(f"also frozen: {borrowed.name} sha256:{sha256_of(borrowed)}")
     say(f"coefficients combined2027.json sha256:{coef.sha256}")
 
 
@@ -771,10 +821,8 @@ def run(request: Request, say: Callable[[str], None], draws: int = DRAWS) -> Non
     coef = load_coefficients()
     _header(say, coef)
     seasons = sorted(set(request.seasons))
-    if not seasons or min(seasons) < FIRST_SEASON:
-        raise ScoreError(f"seasons are {FIRST_SEASON} or later")
-    if len(seasons) > 2:
-        raise ScoreError("one or two seasons: the plan has no third")
+    if not seasons or not set(seasons) <= set(SEASONS):
+        raise ScoreError("the plan covers the seasons 2027 and 2028 only")
     for path in (request.ranks, request.ids):
         say(f"input {path.name} sha256:{sha256_of(path)}")
     ids = read_ids(request.ids)
@@ -784,6 +832,7 @@ def run(request: Request, say: Callable[[str], None], draws: int = DRAWS) -> Non
     for year in seasons:
         cutoff = cutoff_of(year, request.cutoffs)
         have, copy = _status_copy(store, cutoff)
+        say(f"{year}: cutoff {cutoff.isoformat()}")
         say(f"{year}: status copy {copy}")
         price_path = request.prices.get(year)
         if price_path is None:
@@ -812,17 +861,15 @@ def run(request: Request, say: Callable[[str], None], draws: int = DRAWS) -> Non
     say(f"combined number, seasons {', '.join(str(s.season) for s in built)}:")
     for line in verdict.lines():
         say(f"  {line}")
-    if len(built) == 2:
+    if [b.season for b in built] == list(SEASONS):
         say(f"verdict: {'SHOWN' if verdict.shown else 'not shown'}")
-        say(_reading(verdict, built, values, parts))
+        say(_reading(verdict, values, parts))
     else:
         say("no verdict from one season: this is reported only")
     _side(say, built, results, parts, level, draws)
 
 
-def _reading(
-    verdict: Verdict, seasons: Sequence[Season], values: Sequence[Floats], parts: Sequence[Changes]
-) -> str:
+def _reading(verdict: Verdict, values: Sequence[Floats], parts: Sequence[Changes]) -> str:
     error = _error_cut(values, [p.both for p in parts], [p.expert for p in parts])
     if not verdict.shown:
         return "Not shown: closed. It never switches advice on."

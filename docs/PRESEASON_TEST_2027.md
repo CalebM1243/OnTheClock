@@ -494,7 +494,7 @@ four versions and the weekly test don't change. The preseason test's level does 
 - **Inputs, all dated by the late-August cutoff:**
   - Ranks: the position pages of the redraft consensus (`ecr_type` `rp`) in DynastyProcess's file, newest
     scrape on or before 27 August.
-  - Status: the last daily player status copy before the cutoff.
+  - Status: the last daily player status copy before the cutoff, at most 3 days older than it (an older copy stops the run).
   - Paid prices: Underdog's Best Ball Mania picks of 21 to 27 August, first round of the contest only.
     They are read from the file Underdog releases afterwards "for research and transparency
     purposes" (its page for 2025 is dated 12 September), with every result column dropped on reading.
@@ -577,8 +577,15 @@ with the packaged coefficients file whose SHA-256 is named above. Run on the stu
 from public files for 2020 to 2024 only, `combined-fit` gives the error cuts 28.4 (prices alone), 8.8
 (status alone) and 37.9 (both), and its refit gives back +6.366, 17.72% and 52.05%.
 
-**Still open until 30 June 2027:** the SHA-256 of `news/combined2027.py`, written here after review
-and nowhere before: `not yet filled in`.
+**Fixed by review of the script (#871).** The verdict is made for exactly 2027 and 2028 pooled and for
+no other pair of seasons; one season is reported without a verdict. A status copy more than 3 days
+older than the cutoff stops the run. A name that fits several players in the status copy takes the one
+on that position's expert list, else one with a team, else the first, and the report names such cases.
+The script uses `load_week` of `news/score2027.py` and `parquet_rows` and `MAX_AGE` of `news/ranks.py` as
+they are, so the hashes of all three files are named below and each report prints them.
+
+**Still open until 30 June 2027:** the SHA-256 of `news/combined2027.py`, `news/score2027.py` and
+`news/ranks.py`, written here after review and nowhere before: `not yet filled in`.
 
 **6. 23 December 2026: our draft against an ADP drafter, and a half-ADP version, as side results
 (#891).** No 2027 data existed. The four versions, the measures, the pass rules and amendment 5

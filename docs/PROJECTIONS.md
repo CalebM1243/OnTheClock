@@ -1036,8 +1036,8 @@ lines were made at.
 One draft number from the experts' ranks, paid drafters' prices and injury status, fixed by
 amendment 5 of [PRESEASON_TEST_2027.md](PRESEASON_TEST_2027.md) (#871). Nothing is fitted here: every
 coefficient comes from `news/combined2027.json`, and the run stops unless that file has the SHA-256
-the amendment names. Its verdict comes only with both seasons (`--seasons 2027 2028`), once, in
-January 2029; one season is reported without a verdict.
+the amendment names. Its verdict comes only with exactly 2027 and 2028 together (`--seasons 2027 2028`), once, in
+January 2029; one season is reported without a verdict, and no other season is accepted.
 
 ```
 ontheclock news combined-prices --picks data/combined/bbm-round1.csv --seasons 2027 2028 --out data/combined
@@ -1054,12 +1054,13 @@ ontheclock news score-2027 combined --seasons 2027 2028 --ranks data/score/db_fp
 - **Inputs.** `--ranks`/`--ids` are DynastyProcess' two files (pages `qb-cheat`, `ppr-rb-cheat`,
   `ppr-wr-cheat`, `ppr-te-cheat` of `ecr_type` `rp`: the newest scrape holding all four, on or before
   the cutoff's day and at most 14 days old; a player missing from one list gets that list's last rank
-  plus 5). `--captures` is the server's copies: the last `players` copy before the cutoff gives status
-  and team (a player without a team is a group of his own). `--catches` is a folder holding nflverse's
+  plus 5). `--captures` is the server's copies: the last `players` copy before the cutoff (at most 3 days
+  older than it) gives status and team (a player without a team is a group of his own). `--catches` is a folder holding nflverse's
   `stats_player_week_<last season>.csv`. `--results` holds `sleeper weekly` files, weeks 1 to 17. The
   cutoff is 27 August 23:59 UTC of each season unless `--cutoff SEASON=ISO` says otherwise.
 - **Level.** 0.5%, or 2.5% with `--main-shown` (the preseason test's main version was shown).
-- **Report.** Hashes of the script, the coefficients and every input; each season's player counts,
+- **Report.** Hashes of the script, of `score2027.py` and `ranks.py` (which it uses as they are), the
+  coefficients and every input, and the cutoff used; each season's player counts,
   players without a price, Questionable and reserve; the agreement with its range and its dealt
   limit; side results without a verdict (gap alone, status alone, squared error, each position,
   points per game x 17). `--check` runs all that needs no results and opens no results file.
