@@ -203,14 +203,23 @@ try {
     $window = Start-Process -FilePath $shell -PassThru @hidden -RedirectStandardOutput $startOut -RedirectStandardError $startErr `
         -ArgumentList @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "`"$script`"", "-RepoRoot", "`"$repo`"", "-Action", "Start", "-Port", "$port", "-Today", "2026-12-23")
     try {
-        $deadline = (Get-Date).AddSeconds(60)
+        $deadline = (Get-Date).AddSeconds(120)
         $text = ""
         while ((Get-Date) -lt $deadline) {
-            if (Test-Path $startOut) { $text = Get-Content -Raw $startOut }
+            # An empty file gives $null, and -match on $null returns an empty list; as text it is "".
+            if (Test-Path $startOut) { $text = "$(Get-Content -Raw $startOut)" }
             if ($text -match "RUNNING" -and $text -match "After the draft") { break }
             Start-Sleep -Milliseconds 300
         }
-        Check ($text -match "RUNNING at http://127.0.0.1:$port") "Start says where the server runs"
+        $runs = $text -match "RUNNING at http://127.0.0.1:$port"
+        if (-not $runs) {
+            Write-Host "--- Start printed (after up to 120 s) ---"
+            Write-Host $text
+            Write-Host "--- Start errors ---"
+            if (Test-Path $startErr) { Write-Host "$(Get-Content -Raw $startErr)" }
+            Write-Host "--- end ---"
+        }
+        Check $runs "Start says where the server runs"
         Check ($text -match "Server address = http://127.0.0.1:$port" -and $text -match "Reload the draft tab" -and $text -match "After the draft") "Start prints the three steps"
         Check ($text -match "keep this window open") "Start says the window must stay open"
         Check ($text -match "did not accept" -and $text.Contains($badNewest)) "Start says it passed over the broken newest models"

@@ -200,8 +200,8 @@ function accessOutcome(status: number, account: string | null): Outcome {
       kind: "good",
       text:
         account === null
-          ? "Ready. The server answered and let you in. Open a draft room to see the panel."
-          : `Ready. Connected as ${account}. Open a draft room to see the panel.`,
+          ? "Ready. The server answered and let you in. Open a draft room to see the panel, or in the season your ESPN league page (Sleeper: the website)."
+          : `Ready. Connected as ${account}. Open a draft room to see the panel, or in the season your ESPN league page (Sleeper: the website).`,
     };
   }
   switch (status) {

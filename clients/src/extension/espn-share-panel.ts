@@ -8,6 +8,7 @@ import { webDigest, type Digest } from "../core/espn";
 import { leaguePageFromUrl, type LeaguePage } from "../core/espn-waivers";
 import { accountId } from "./espn-league";
 import type { ReadJson } from "./espn-scouting";
+import type { NoteAction, NoteView } from "./espn-league-note";
 import { readShare, SHARE_MESSAGE, type ShareAnswer, type ShareRequest } from "./espn-share";
 
 export const PANEL_ID = "ontheclock-espn-share";
@@ -39,6 +40,11 @@ const CSS = `
   p { margin: 0 0 8px; }
   .row { display: flex; gap: 8px; flex-wrap: wrap; }
   .root { display: flex; flex-direction: column; align-items: flex-end; }
+  .note { width: min(360px, calc(100vw - 32px)); margin-bottom: 8px; padding: 12px 14px;
+    border-radius: 12px; background: #161b22; color: #e6edf3; border: 1px solid #2a323d; }
+  .note h2 { margin: 0 0 4px; font-size: 14px; }
+  .note .row { margin-top: 8px; }
+  .main { display: flex; flex-direction: column; align-items: flex-end; }
 `;
 
 export interface SharePanelDeps {
@@ -60,6 +66,7 @@ type Attributes = { readonly className?: string; readonly onClick?: () => void }
 export class SharePanel {
   private host: HTMLElement | null = null;
   private root: HTMLElement | null = null;
+  private slot: HTMLElement | null = null;
 
   /** What the panel shows. Its shadow root is closed: page scripts can't reach it. */
   get content(): HTMLElement | null {
@@ -85,12 +92,13 @@ export class SharePanel {
     const page = this.page();
     if (page === null) {
       this.host?.remove();
-      this.host = this.root = null;
+      this.host = this.root = this.slot = null;
       this.leagueId = null;
       return;
     }
     if (this.host !== null && this.leagueId === page.leagueId) return;
     this.leagueId = page.leagueId;
+    this.slot?.replaceChildren();
     this.mount();
     this.closed();
   }
@@ -106,12 +114,41 @@ export class SharePanel {
     const shadow = host.attachShadow({ mode: "closed" });
     const style = doc.createElement("style");
     style.textContent = CSS;
+    const outer = doc.createElement("div");
+    outer.className = "root";
+    const slot = doc.createElement("div");
+    slot.setAttribute("role", "status");
+    slot.setAttribute("aria-live", "polite");
     const root = doc.createElement("div");
-    root.className = "root";
-    shadow.append(style, root);
+    root.className = "main";
+    outer.append(slot, root);
+    shadow.append(style, outer);
     doc.documentElement.append(host);
     this.host = host;
     this.root = root;
+    this.slot = slot;
+  }
+
+  /** Show a note above the button about this league (null: take it away). Text only. */
+  setNote(
+    view: NoteView | null,
+    handlers: { run: (action: NoteAction) => void; close: () => void },
+  ): void {
+    if (this.slot === null) return;
+    if (view === null) {
+      this.slot.replaceChildren();
+      return;
+    }
+    const note = this.element("div", "", { className: "note" });
+    note.append(this.element("h2", view.title), ...view.lines.map((l) => this.element("p", l)));
+    const row = this.element("div", "", { className: "row" });
+    const action = view.action;
+    if (action !== null) {
+      row.append(this.button(action.label, () => handlers.run(action.run), "go"));
+    }
+    row.append(this.button("Close", handlers.close));
+    note.append(row);
+    this.slot.replaceChildren(note);
   }
 
   private element(tag: string, text: string, attributes: Attributes = {}): HTMLElement {
