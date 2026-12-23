@@ -5,7 +5,7 @@ only when such a spot exists."""
 from __future__ import annotations
 
 from collections.abc import Iterator
-from datetime import timedelta
+from datetime import datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -434,3 +434,28 @@ def test_an_empty_spot_is_told_in_an_espn_league_too(store: PushStore) -> None:
         )
         == 1
     )
+
+
+def _with_thursday(store: PushStore, start: datetime) -> Sunday:
+    from tests.unit.test_alerts_loop import THURSDAY
+
+    world = Sunday(store, slate(CHI=THURSDAY, BUF=EARLY, MIA=LATE), start)
+    world.watch("1", Read(week([player("B", "MIA", 8.0, "Out")], ["EMPTY"])))
+    world.waivers["1"] = _answer([_mv("Now", team="MIA")])
+    return world
+
+
+def test_an_empty_spot_is_not_told_for_a_thursday_game(store: PushStore) -> None:
+    from tests.unit.test_alerts_loop import THURSDAY
+
+    world = _with_thursday(store, THURSDAY - timedelta(minutes=70))
+    world.run_to(THURSDAY + timedelta(hours=1))
+    assert world.bodies == []  # not told before Thursday night's game
+    assert world.waivers_asked == []
+
+
+def test_a_spot_emptied_after_thursday_is_told_on_sunday(store: PushStore) -> None:
+    world = _with_thursday(store, EARLY - timedelta(minutes=60))
+    world.run_to(LATE)
+    spot = "Your RB spot is empty. No one on your bench can fill in: Now is free."
+    assert sum(spot in b for b in world.bodies) == 1

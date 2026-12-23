@@ -23,9 +23,12 @@ from datetime import datetime, timedelta
 
 from ontheclock.alerts_push.cover import cover_for
 from ontheclock.alerts_push.store import Told
+from ontheclock.alerts_push.sunday import EARLIEST_KICKOFF
 from ontheclock.api.waivers import WaiverAdvice, WaiverMove
 from ontheclock.lineups.advice import Advice, Hole, Swap
 from ontheclock.lineups.league import LineupWeek
+from ontheclock.waivers.addable import SUNDAY
+from ontheclock.waivers.matchup import EASTERN
 
 FIRST_MINUTES = 80
 LAST_MINUTES = 10
@@ -146,13 +149,18 @@ class _Week:
 
 
 def _first_kickoff(kickoffs: Mapping[str, datetime]) -> datetime | None:
-    """The week's first kickoff."""
-    return min(kickoffs.values(), default=None)
+    """The first Sunday kickoff the Sunday waiver alert goes by (the week's first from
+    :data:`~ontheclock.alerts_push.sunday.EARLIEST_KICKOFF`, Eastern), else the first on
+    a Sunday at all: not Thursday night's, which comes before many people have set their
+    Sunday spots."""
+    sunday = [k for k in kickoffs.values() if k.astimezone(EASTERN).weekday() == SUNDAY]
+    afternoon = [k for k in sunday if k.astimezone(EASTERN).time() >= EARLIEST_KICKOFF]
+    return min(afternoon or sunday, default=None)
 
 
 def _empty_here(hole: Hole, kickoffs: Mapping[str, datetime], kickoff: datetime) -> bool:
     """A spot that is empty in the set lineup with nobody on the bench to fill it has no
-    kickoff of its own: it is told at the week's first (issue #969), so once and early."""
+    kickoff of its own: it is told at the first Sunday kickoff (issue #969), so once and early."""
     return hole.player is None and hole.fix is None and kickoff == _first_kickoff(kickoffs)
 
 

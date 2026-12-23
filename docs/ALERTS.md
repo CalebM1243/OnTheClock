@@ -158,7 +158,7 @@ send; after that, and when a read fails, the line is today's.
 ### An empty spot (issue #969)
 
 A spot that is empty in the set lineup with nobody on the bench to fill it has no kickoff
-of its own, so it is told at the week's first kickoff, once (the `empty:{slot}` key), and
+of its own, so it is told at the first Sunday kickoff (the one the Saturday message and the waiver alert go by, not Thursday night's), once (the `empty:{slot}` key), and
 only when a free player can be named by the rule above: "Your RB spot is empty. No one on
 your bench can fill in: Cam Ward is free." When none can (none fits, claim only, his game
 started, the read failed or ran out of time) the alert says nothing for it, and there is no
