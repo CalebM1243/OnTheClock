@@ -2000,20 +2000,6 @@ function followingStopped(state: DraftState): boolean {
   );
 }
 
-/** The connection as the panel says it: looking for the draft again, or "Behind"
- * where the socket is open but the board is known to be behind. */
-function shownConnection(
-  state: DraftState,
-  base: ConnectionView,
-  refind: Refind | null,
-): ConnectionView {
-  if (refind !== null) return refindView(refind);
-  const behind =
-    state.live !== null && (state.live.feed === "stopped" || state.live.snapshot.stale);
-  // A board that is known to be behind is not "Live", whatever the socket says.
-  return behind && base.label === "Live" ? { ...base, tone: "busy", label: "Behind" } : base;
-}
-
 /** The clock, unless the board on screen is an old one nothing is updating. */
 function shownClock(
   state: DraftState,
@@ -2047,7 +2033,7 @@ export function buildView(
     statusAt: state.statusAt,
     troubleSince: state.troubleSince,
   });
-  const connection = shownConnection(state, base, refind);
+  const connection = refind !== null ? refindView(refind) : base;
   if (snapshot === null || state.live === null) return boardless(connection, slot);
   const managerId = slot === null ? null : (snapshot.context.slotToManagerId[String(slot)] ?? null);
   const nflTeams = knownNflTeams(snapshot, state.advice);
