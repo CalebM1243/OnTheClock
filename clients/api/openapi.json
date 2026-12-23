@@ -9217,6 +9217,30 @@
     "title": "SpeedRow",
     "type": "object"
    },
+   "StartOut": {
+    "additionalProperties": false,
+    "description": "A player whose starts change with the trade.",
+    "properties": {
+     "after": {
+      "title": "After",
+      "type": "number"
+     },
+     "before": {
+      "title": "Before",
+      "type": "number"
+     },
+     "player": {
+      "$ref": "#/components/schemas/TradePlayerOut"
+     }
+    },
+    "required": [
+     "player",
+     "before",
+     "after"
+    ],
+    "title": "StartOut",
+    "type": "object"
+   },
    "Status": {
     "enum": [
      "offered",
@@ -9574,6 +9598,10 @@
    "TradeAnalysisOut": {
     "additionalProperties": false,
     "properties": {
+     "byesKnown": {
+      "title": "Byesknown",
+      "type": "boolean"
+     },
      "confidence": {
       "$ref": "#/components/schemas/ConfidenceOut"
      },
@@ -9610,7 +9638,8 @@
      "weeksCounted",
      "sides",
      "projectionsAt",
-     "confidence"
+     "confidence",
+     "byesKnown"
     ],
     "title": "TradeAnalysisOut",
     "type": "object"
@@ -10003,6 +10032,13 @@
       "title": "Pointsgot",
       "type": "number"
      },
+     "starts": {
+      "items": {
+       "$ref": "#/components/schemas/StartOut"
+      },
+      "title": "Starts",
+      "type": "array"
+     },
      "teamId": {
       "title": "Teamid",
       "type": "string"
@@ -10010,6 +10046,13 @@
      "value": {
       "title": "Value",
       "type": "number"
+     },
+     "weekly": {
+      "items": {
+       "$ref": "#/components/schemas/WeekOut"
+      },
+      "title": "Weekly",
+      "type": "array"
      }
     },
     "required": [
@@ -10024,7 +10067,9 @@
      "lineupBefore",
      "lineupAfter",
      "lineupDelta",
-     "value"
+     "value",
+     "starts",
+     "weekly"
     ],
     "title": "TradeSideOut",
     "type": "object"
@@ -11067,6 +11112,33 @@
      "waivers"
     ],
     "title": "WatchedOut",
+    "type": "object"
+   },
+   "WeekOut": {
+    "additionalProperties": false,
+    "properties": {
+     "bye": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Bye",
+      "type": "array"
+     },
+     "change": {
+      "title": "Change",
+      "type": "number"
+     },
+     "week": {
+      "title": "Week",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "week",
+     "change",
+     "bye"
+    ],
+    "title": "WeekOut",
     "type": "object"
    },
    "WhatIfByeOut": {

@@ -6,6 +6,7 @@ does (its lifespan), asks /healthz and asks for pick advice in a followed draft.
 from __future__ import annotations
 
 import logging
+import re
 import sqlite3
 from collections.abc import Callable
 from datetime import UTC, date, datetime, timedelta
@@ -13,6 +14,7 @@ from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
+from pydantic import SecretStr
 
 from ontheclock import damaged
 from ontheclock.accounts import SCHEMA_VERSION as ACCOUNTS_SCHEMA
@@ -351,3 +353,186 @@ def test_verify_raises_on_a_problem_row_and_not_on_ok() -> None:
     damaged.verify(_Rows([("ok",)]))  # type: ignore[arg-type]
     with pytest.raises(sqlite3.DatabaseError):
         damaged.verify(_Rows([("row 3 missing from index i",)]))  # type: ignore[arg-type]
+
+
+# ------------------------------------------------------------------ trade offers and alert settings
+
+
+OFFER_KEY = "k" * 44
+
+
+def _offer(folder: Path, account: str) -> None:
+    from ontheclock.sealing import DataKey
+    from ontheclock.trades.offers import OFFERS_FILE, OfferStore, Status
+
+    store = OfferStore(folder / OFFERS_FILE, DataKey(OFFER_KEY))
+    store.mark(
+        account,
+        store.league_tag("sleeper", "1"),
+        team_id="2",
+        label="Team B",
+        gives=("a1",),
+        gets=("b1",),
+        week=9,
+        yours=1.5,
+        theirs=-0.5,
+        status=Status.OFFERED,
+    )
+    store.close()
+
+
+def _offer_client(folder: Path) -> TestClient:
+    return TestClient(
+        create_app(
+            Settings(
+                environment="test",
+                accounts_db=folder / ACCOUNTS_FILE,
+                data_key=SecretStr(OFFER_KEY),
+                api_requests_per_minute=100_000,
+                sleeper_retry_backoff_seconds=0,
+            ),
+            polling=FAST,
+        )
+    )
+
+
+def test_numbers_are_found_in_the_trade_offers_file(tmp_path: Path) -> None:
+    _offer(tmp_path, "account:41")
+    assert damaged.highest_account_number(tmp_path) == 41
+    _offer(tmp_path, "account:5")
+    assert damaged.highest_account_number(tmp_path) == 41
+
+
+def test_numbers_are_found_in_the_alert_settings_alone(tmp_path: Path) -> None:
+    from ontheclock.alerts_push.store import PUSH_FILE, PushStore
+
+    PushStore(tmp_path / PUSH_FILE, key=None).close()
+    db = sqlite3.connect(tmp_path / PUSH_FILE)
+    db.execute("INSERT INTO account_alerts VALUES (63, x'00')")
+    db.commit()
+    db.close()
+    assert damaged.highest_account_number(tmp_path) == 63
+
+
+def test_a_new_account_after_a_damaged_accounts_file_sees_no_old_offers(tmp_path: Path) -> None:
+    from ontheclock.sealing import DataKey
+    from ontheclock.trades.offers import OFFERS_FILE, OfferStore
+
+    folder, _ = _folder(tmp_path)  # account 1
+    (folder / NOTES_FILE).unlink()  # only the saved offers still hold the number
+    _offer(folder, "account:1")
+    _junk(ACCOUNTS_FILE)(folder)
+    with _offer_client(folder) as api:
+        assert api.get("/healthz").json()["accounts"] == "none"
+    with AccountStore(folder / ACCOUNTS_FILE) as accounts:
+        newest = accounts.create("new")[0].id
+    assert newest == 2
+    offers = OfferStore(folder / OFFERS_FILE, DataKey(OFFER_KEY))
+    try:
+        assert offers.offers(f"account:{newest}") == []
+        assert len(offers.offers("account:1")) == 1
+    finally:
+        offers.close()
+
+
+@pytest.mark.parametrize("damage", [_junk, _half], ids=["junk", "half"])
+def test_a_damaged_trade_offers_file_is_moved_aside_and_the_server_starts(
+    tmp_path: Path,
+    damage: Callable[[str], Callable[[Path], None]],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    from ontheclock.trades.offers import OFFERS_FILE
+
+    folder, _ = _folder(tmp_path)
+    _offer(folder, "account:1")
+    damage(OFFERS_FILE)(folder)
+    with caplog.at_level(logging.ERROR), _offer_client(folder) as api:
+        health = api.get("/healthz").json()
+        assert health["status"] == "ok"
+        assert health["data"] == "damaged"
+        assert api.app.state.trade_offers.enabled is True  # type: ignore[attr-defined]
+    assert _count_aside(folder, OFFERS_FILE) == 1
+    assert "trade offers: its file was damaged" in caplog.text
+
+
+def test_a_locked_trade_offers_file_renames_nothing_and_starts_with_offers_off(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from ontheclock.trades.offers import OFFERS_FILE, OfferStore
+
+    folder, _ = _folder(tmp_path)
+    _offer(folder, "account:1")
+    original = OfferStore.__init__
+
+    def locked(self: OfferStore, path: Path | None = None, key: object = None) -> None:
+        if path is not None:
+            raise sqlite3.OperationalError("database is locked")
+        original(self, None, key)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(OfferStore, "__init__", locked)
+    with _offer_client(folder) as api:
+        assert api.get("/healthz").json()["data"] == "damaged"
+        assert api.app.state.trade_offers.enabled is False  # type: ignore[attr-defined]
+    assert list(folder.glob("*.damaged-*")) == []
+    assert (folder / OFFERS_FILE).exists()
+
+
+def test_every_side_file_that_holds_an_account_number_is_searched_for_numbers() -> None:
+    """The next store that keeps rows per account must be added to ``damaged._QUERIES``,
+    table by table, or a new account could be given an old account's number."""
+    source = Path(damaged.__file__).parent
+    searched = {name: " ".join(queries) for name, queries in damaged._QUERIES}
+    seen: set[str] = set()
+    for path in source.rglob("*.py"):
+        text = path.read_text()
+        match = re.search(r'^[A-Z_]+_FILE = "([a-z_]+\.sqlite3)"', text, re.MULTILINE)
+        if match is None or match.group(1) == ACCOUNTS_FILE:
+            continue
+        name = match.group(1)
+        for table, body in re.findall(
+            r"CREATE TABLE IF NOT EXISTS (\w+) \(([^;]*?)\);", text, re.DOTALL
+        ):
+            if re.search(r"^\s*account\s", body, re.MULTILINE):
+                seen.add(name)
+                assert f"FROM {table}" in searched.get(name, ""), (
+                    f"{name}: table {table} has an account column but isn't in damaged._QUERIES"
+                )
+    assert seen == {
+        "notes.sqlite3",
+        "imports.sqlite3",
+        "phone_alerts.sqlite3",
+        "espn_leagues.sqlite3",
+        "trade_offers.sqlite3",
+    }
+
+
+def test_a_trade_offers_file_broken_inside_that_still_opens_is_moved_aside(tmp_path: Path) -> None:
+    """Opening and the schema work; only the integrity check sees the broken page."""
+    from ontheclock.sealing import DataKey
+    from ontheclock.trades.offers import OFFERS_FILE, OfferStore, Status
+
+    folder, _ = _folder(tmp_path)
+    store = OfferStore(folder / OFFERS_FILE, DataKey(OFFER_KEY))
+    league = store.league_tag("sleeper", "1")
+    for n in range(400):
+        store.mark(
+            "account:1",
+            league,
+            team_id="2",
+            label="Team B " * 20,
+            gives=(f"a{n}",),
+            gets=(f"b{n}",),
+            week=9,
+            yours=1.5,
+            theirs=-0.5,
+            status=Status.OFFERED,
+        )
+    store.close()
+    path = folder / OFFERS_FILE
+    data = bytearray(path.read_bytes())
+    assert len(data) > 4096 * 6
+    data[4096 * 3 : 4096 * 3 + 4096] = b"\xff" * 4096
+    path.write_bytes(bytes(data))
+    with _offer_client(folder) as api:
+        assert api.get("/healthz").json()["data"] == "damaged"
+    assert _count_aside(folder, OFFERS_FILE) == 1

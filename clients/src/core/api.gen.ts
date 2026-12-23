@@ -1761,6 +1761,15 @@ export interface SpeedRow {
   readonly turns: number;
 }
 
+/**
+ * A player whose starts change with the trade.
+ */
+export interface StartOut {
+  readonly after: number;
+  readonly before: number;
+  readonly player: TradePlayerOut;
+}
+
 export const Status_VALUES = ["offered", "accepted", "refused", "not_interested"] as const;
 export type Status = (typeof Status_VALUES)[number];
 
@@ -1824,6 +1833,7 @@ export interface TeamState {
 }
 
 export interface TradeAnalysisOut {
+  readonly byesKnown: boolean;
   readonly confidence: ConfidenceOut;
   readonly projectionsAt: string | null;
   readonly sides: readonly TradeSideOut[];
@@ -1898,8 +1908,10 @@ export interface TradeSideOut {
   readonly pointsDelta: number;
   readonly pointsGiven: number;
   readonly pointsGot: number;
+  readonly starts: readonly StartOut[];
   readonly teamId: string;
   readonly value: number;
+  readonly weekly: readonly WeekOut[];
 }
 
 export interface TradeTeamOut {
@@ -2078,6 +2090,12 @@ export interface WatchedOut {
   readonly leagueId: string;
   readonly platform: "sleeper" | "espn";
   readonly waivers: boolean;
+}
+
+export interface WeekOut {
+  readonly bye: readonly string[];
+  readonly change: number;
+  readonly week: number;
 }
 
 export interface WhatIfByeOut {

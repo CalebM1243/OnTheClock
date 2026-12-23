@@ -1285,6 +1285,19 @@ what the server made of it.
   history again on the next wake, and nothing half-read is sent. **Not yet seen with real
   ESPN:** whether ESPN answers a request from the worker (no `Origin` or referrer); the
   visit-based way above keeps working either way.
+* **Keeps reading with Chrome closed** (`clients/src/extension/keep-running.ts`, issue
+  #802): Chrome's `background` permission makes Chrome start when the person signs in to the
+  computer and keep running with no window (in the tray), so the reads above go on with every
+  window closed. It is an optional permission, never asked at install: a switch on the
+  settings page, off at first and shown only when at least one league is kept up to date (or
+  the permission is already on), asks for it when ticked (Chrome needs the click) and gives it
+  back when unticked; a "no" leaves it off with a line saying so. Switching "Keep my ESPN
+  leagues up to date" off takes the switch away and gives the permission back. `tests/webstore.test.ts`
+  allows `background` only as optional. **Not verified until a live check on the owner's PC:**
+  that Chrome on Windows honours it for an unpacked extension (with the switch on and all
+  windows closed for an hour, a league's "last sent" on the settings page moves). The
+  alerts' ESPN reminder (docs/ALERTS.md) needs a read from the last 20 minutes, which is what
+  the background reading gives.
 * **Says when it needs something** (`clients/src/extension/freshness.ts`, issue #801): a "!"
   on the toolbar button and a line at the top of the settings page, so silence means all is
   well and nobody reloads it "just in case". Three causes. (1) A development build older

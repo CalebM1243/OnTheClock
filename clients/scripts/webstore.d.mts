@@ -1,5 +1,6 @@
 /** Types for webstore.mjs (a plain Node script, imported by the tests). */
 export const PERMISSIONS: Record<string, string>;
+export const OPTIONAL_PERMISSIONS: Record<string, string>;
 export const PAGE_HOSTS: string[];
 export const SERVER_HOST: string;
 export const ESPN_API_HOST: string;

@@ -905,3 +905,98 @@ def test_the_real_server_wires_the_finder_and_restores_before_reading_espn(
         app.state.league_restorer = Restorer()  # type: ignore[attr-defined]
         assert asyncio.run(app.state.alerts.finder.espn(7)) == []  # type: ignore[attr-defined]
         assert asked == [(7, None)]
+
+
+# ------------------------------------------------------------------ taking a place
+
+
+def test_a_look_for_the_page_waits_its_turn_like_the_league_pages(
+    api: tuple[TestClient, Finder],
+    keys: dict[str, Any],  # noqa: F811
+) -> None:
+    from ontheclock.api.turns import Places
+
+    client, finder = api
+    jake = keys["jake"]
+    finder.sleeper_leagues = sleeper("11")
+    assert client.post(f"{ALERTS}/devices", json=_device(), headers=jake).status_code == 200
+    body = {"on": True, "waivers": False, "username": "jo_s", "timeZone": "America/Chicago"}
+    first = client.post(f"{ALERTS}/all", json=body, headers=jake).json()
+    assert [x["leagueId"] for x in first["leagues"]] == ["11"]
+    finder.asked.clear()
+    # No place is free for this account: it gets what was found before, with no call out.
+    client.app.state.league_places = Places(most=0)  # type: ignore[attr-defined]
+    again = client.post(f"{ALERTS}/all", json=body, headers=jake)
+    assert again.status_code == 200
+    assert [x["leagueId"] for x in again.json()["leagues"]] == ["11"]
+    assert finder.asked == []
+    store = client.app.state.alerts.store  # type: ignore[attr-defined]
+    assert store.setting(1).tried > 0  # the look counts as failed, so it tries again later
+    # Opening the card takes a place too.
+    store.update_setting(1, lambda s: replace(s, looked=0.0, tried=0.0))
+    card = client.get(ALERTS, headers=jake)
+    assert card.status_code == 200
+    assert [x["leagueId"] for x in card.json()["leagues"]] == ["11"]
+    assert finder.asked == []
+
+
+def test_a_place_is_held_during_the_look_and_freed_after_a_timeout(
+    api: tuple[TestClient, Finder],
+    keys: dict[str, Any],  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from ontheclock.account_data import caller_key
+    from ontheclock.api import alerts as alerts_api
+    from ontheclock.api.turns import places_of
+
+    client, finder = api
+    jake = keys["jake"]
+    assert client.post(f"{ALERTS}/devices", json=_device(), headers=jake).status_code == 200
+    held_during: list[int] = []
+
+    async def slow_sleeper(username: str) -> list[Found] | None:
+        held_during.append(places_of(client.app)._held[caller_key(1)])  # type: ignore[arg-type]
+        await asyncio.sleep(30)
+        return []
+
+    finder.sleeper = slow_sleeper  # type: ignore[method-assign]
+    monkeypatch.setattr(alerts_api, "LOOK_BUDGET", 0.2)
+    body = {"on": True, "waivers": False, "username": "jo_s", "timeZone": "America/Chicago"}
+    started = time.monotonic()
+    done = client.post(f"{ALERTS}/all", json=body, headers=jake)
+    assert done.status_code == 200
+    assert time.monotonic() - started < 10
+    assert held_during == [1]
+    assert places_of(client.app)._held[caller_key(1)] == 0  # type: ignore[arg-type]
+
+
+def test_the_leagues_left_out_stop_at_two_hundred(
+    api: tuple[TestClient, Finder],
+    keys: dict[str, Any],  # noqa: F811
+) -> None:
+    from ontheclock.api.alerts import MAX_EXCLUDED
+
+    client, _ = api
+    jake = keys["jake"]
+    assert client.post(f"{ALERTS}/devices", json=_device(), headers=jake).status_code == 200
+    client.post(f"{ALERTS}/all", json={"on": True, "username": "jo"}, headers=jake)
+    store = client.app.state.alerts.store  # type: ignore[attr-defined]
+
+    def turn(n: int, on: bool) -> None:
+        body = {"platform": "sleeper", "leagueId": str(n), "username": "jo", "on": on}
+        assert client.post(f"{ALERTS}/leagues", json=body, headers=jake).status_code == 200
+
+    for n in range(MAX_EXCLUDED + 1):
+        turn(n, False)
+    assert len(store.setting(1).excluded) == MAX_EXCLUDED
+    turn(MAX_EXCLUDED + 5, False)
+    assert len(store.setting(1).excluded) == MAX_EXCLUDED
+    # Turning one that is noted back on still removes its note at the limit.
+    noted = next(
+        n
+        for n in range(MAX_EXCLUDED)
+        if store.tag_of("sleeper", str(n)) in store.setting(1).excluded
+    )
+    turn(noted, True)
+    assert len(store.setting(1).excluded) == MAX_EXCLUDED - 1
+    assert store.tag_of("sleeper", str(noted)) not in store.setting(1).excluded
