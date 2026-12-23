@@ -1,8 +1,8 @@
 # Phone alerts
 
 A notification on the phone shortly before a kickoff, only when something needs doing.
-Read-only, through standard Web Push: free, with no account or paid service. Sleeper
-leagues; ESPN leagues are not covered yet (issue #690).
+Read-only, through standard Web Push: free, with no account or paid service. Sleeper and
+ESPN leagues; an ESPN league is only as fresh as your last visit to it (below).
 
 ## Using it
 
@@ -52,6 +52,22 @@ Nothing to do means no notification. A league still unreadable 35 minutes before
 alert and its limit of two a kickoff. A guillotine team that is out gets nothing; one still
 in is told only of players it can certainly add. Sleeper only.
 
+## ESPN leagues
+
+The server can't read ESPN itself, so it uses what the extension sent the last time the
+league was open on ESPN, worked out as the Lineup tab does it (Sleeper's injury news since
+then, and the averaged weekly numbers). Every alert ends
+with that age, "As of your ESPN visit Sat 8:10 PM.", in your phone's time zone (Eastern,
+marked ET, if unknown). A change made on ESPN after that visit isn't seen: open the league
+again after changing your lineup.
+
+It never stays silent about a league it could not check:
+
+* no read of this week's lineup: once a week, before the first kickoff your last known
+  players play in, "Couldn't check your ESPN lineup, open the league on ESPN.";
+* Sleeper's news can't be had and the read is more than 15 minutes old: the same
+  "wasn't checked" message as for Sleeper, 20 minutes before kickoff.
+
 ## How it works
 
 | Piece | Where |
@@ -62,6 +78,7 @@ in is told only of players it can certainly add. Sleeper only.
 | Whether to alert, and the words | `backend/src/ontheclock/alerts_push/decide.py` |
 | The Sunday waiver alert's time and words | `backend/src/ontheclock/alerts_push/sunday.py` |
 | The five-minute loop and the Sleeper read | `backend/src/ontheclock/alerts_push/loop.py` |
+| The ESPN read | `backend/src/ontheclock/alerts_push/espn.py` |
 | Routes (`/api/v1/alerts`) | `backend/src/ontheclock/api/alerts.py` |
 | Encryption (RFC 8291), signature (RFC 8292), sending | `backend/src/ontheclock/alerts_push/webpush.py` |
 | Phones and the server's signing key | `backend/src/ontheclock/alerts_push/store.py` |

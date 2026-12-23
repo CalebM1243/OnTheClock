@@ -32,6 +32,7 @@ from ontheclock.backtest.scoring import league_scoring
 from ontheclock.domain.enums import Position, RosterSlot
 from ontheclock.domain.models import ScoringSettings
 from ontheclock.inseason.seasons import finite_numbers
+from ontheclock.sessions.tasks import looked_at
 from ontheclock.waivers.addable import Add, add_now_first, sleeper_addable
 from ontheclock.waivers.elimination_sleeper import (
     SleeperElimination,
@@ -39,6 +40,7 @@ from ontheclock.waivers.elimination_sleeper import (
     guillotine_view,
     is_guillotine,
 )
+from ontheclock.waivers.ir_slots import ir_allowed
 from ontheclock.waivers.knowledge import Estimate, Knowledge, News
 from ontheclock.waivers.live import (
     MAX_SEATS,
@@ -93,8 +95,12 @@ WEEKLY_RETRY_SECONDS = 60.0
 STATS_KEPT = 4
 """Built season stats kept, one per week and scoring table (building one takes most of a
 second late in a season, on a thread that shares the interpreter with live drafts)."""
+BUILDS_AT_ONCE = 2
+"""Builds of season stats running at a time; the rest wait without holding a thread."""
 NFL_STATE_SECONDS = 5 * 60.0
 MAX_WEEK = 18
+TRANSACTIONS_TTL_SECONDS = 60.0
+TRANSACTIONS_KEPT = 32
 USERS_TTL_SECONDS = 24 * 3600.0
 """Team names (for the guillotine card) don't change within a week, so a day is fine."""
 USERS_KEPT = 200
@@ -155,10 +161,13 @@ class WaiverService:
         self._trending_lock = asyncio.Lock()
         self._trending_failed: float | None = None
         self._users: OrderedDict[str, tuple[object, float]] = OrderedDict()
+        self._moves_kept: OrderedDict[tuple[str, int], tuple[list[object], float]] = OrderedDict()
         self._weekly = WeeklyStatsStore(client, monotonic=monotonic) if in_season_form else None
         self._weekly_failed: float | None = None
         self._nfl: tuple[tuple[str, int] | None, float] | None = None
         self._stats: OrderedDict[tuple[object, ...], SeasonStats] = OrderedDict()
+        self._building: dict[tuple[object, ...], asyncio.Task[SeasonStats]] = {}
+        self._builds = asyncio.Semaphore(BUILDS_AT_ONCE)
 
     @property
     def client(self) -> SleeperClient:
@@ -298,6 +307,7 @@ class WaiverService:
         byes = await _byes(lines, season)
         players = with_byes(await self._players_of(numbers, season, week, table), byes)
         rostered = frozenset(p for r in rosters if isinstance(r, dict) for p in _players(r))
+        listed = rostered  # on any roster, a chopped team's too
         # Who must leave IR or may go there goes by this week's list alone.
         returning, stash, open_ir = _injured_reserve(team, settings, players)
         # Filled in before the outlook is built, which reads ``players`` too.
@@ -322,7 +332,7 @@ class WaiverService:
             mine = next((t for t in chop.alive if t.roster_id == team.get("roster_id")), None)
             budget_left = None if mine is None else mine.budget_left
         addable, sunday = await self._addable(
-            lines, league_id, int(season), week, players, rostered, settings
+            lines, league_id, int(season), week, players, rostered, listed, settings
         )
         # Off the event loop: the lineup search takes a fair part of a second in big leagues.
         advice = await asyncio.to_thread(
@@ -581,9 +591,28 @@ class WaiverService:
             return stats
         for old in [k for k in self._stats if k[-2:] != source]:
             del self._stats[old]
-        held = weekly.held(week)  # taken on the loop: the store may change under a thread
-        # Unpacked in the thread too: live drafts wait on the loop.
-        stats = await asyncio.to_thread(form_stats_of, week, held, season_rows.rows, scoring)
+        task = self._building.get(key)
+        if task is None:
+            held = weekly.held(week)  # taken on the loop: the store may change under a thread
+            task = asyncio.create_task(
+                self._build_stats(key, week, held, season_rows.rows, scoring), name="season-stats"
+            )
+            self._building[key] = task
+            task.add_done_callback(lambda _: self._building.pop(key, None))
+            task.add_done_callback(looked_at)
+        return await asyncio.shield(task)  # one build for everyone who asks meanwhile
+
+    async def _build_stats(
+        self,
+        key: tuple[object, ...],
+        week: int,
+        held: tuple[tuple[Any, ...], ...],
+        rows: list[SleeperStatRow],
+        scoring: ScoringSettings,
+    ) -> SeasonStats:
+        async with self._builds:
+            # Unpacked in the thread too: live drafts wait on the loop.
+            stats = await asyncio.to_thread(form_stats_of, week, held, rows, scoring)
         self._stats[key] = stats
         while len(self._stats) > STATS_KEPT:
             self._stats.popitem(last=False)
@@ -626,6 +655,7 @@ class WaiverService:
         week: int,
         players: Mapping[str, LivePlayer],
         rostered: frozenset[str],
+        listed: frozenset[str],
         settings: Mapping[str, float],
     ) -> tuple[dict[str, Add], bool]:
         """Who of the free players can be added now, and whether those come first (a
@@ -637,9 +667,8 @@ class WaiverService:
         weeks: list[WeekLines] | None = None
         if this is not None and (last is not None or week == 1):
             weeks = [w for w in (last, this) if w is not None]
-        moves = await asyncio.gather(
-            *(self._transactions(league_id, n) for n in (week - 1, week) if n >= 1)
-        )
+        # One at a time: a page waits in the shared line for Sleeper once, not twice.
+        moves = [await self._transactions(league_id, n) for n in (week - 1, week) if n >= 1]
         transactions: list[object] | None = None
         if all(m is not None for m in moves):
             transactions = [move for found in moves if found is not None for move in found]
@@ -647,14 +676,26 @@ class WaiverService:
         free = [p for p in players if p not in rostered]
         teams = {p: players[p].team for p in free}
         states = sleeper_addable(free, teams, settings, transactions, weeks, now)
+        # A chopped team's players still listed on it can't be added by anyone.
+        states.update({p: Add.UNKNOWN for p in states.keys() & listed})
         return states, add_now_first(now, this)
 
     async def _transactions(self, league_id: str, week: int) -> list[object] | None:
+        key = (league_id, week)
+        kept = self._moves_kept.get(key)
+        if kept is not None and self._monotonic() - kept[1] < TRANSACTIONS_TTL_SECONDS:
+            return kept[0]
         try:
             found = await self._client.get_raw(f"/league/{league_id}/transactions/{week}")
         except AdapterError:
             return None
-        return found if isinstance(found, list) else None
+        if not isinstance(found, list):
+            return None
+        self._moves_kept[key] = (found, self._monotonic())
+        self._moves_kept.move_to_end(key)
+        while len(self._moves_kept) > TRANSACTIONS_KEPT:
+            self._moves_kept.popitem(last=False)
+        return found
 
     async def _rows(
         self,
@@ -729,33 +770,6 @@ def _active(roster: Mapping[str, Any]) -> list[str]:
     (never free) but are neither in the lineup nor offered as a drop."""
     away = set(_players(roster, "reserve")) | set(_players(roster, "taxi"))
     return [p for p in _players(roster) if p not in away]
-
-
-IR_ALWAYS = frozenset({"ir", "pup"})
-"""Sleeper statuses (lower case) every league lets sit in an IR slot."""
-IR_BY_SETTING: Mapping[str, str] = {
-    "out": "reserve_allow_out",
-    "doubtful": "reserve_allow_doubtful",
-    "sus": "reserve_allow_sus",
-    "na": "reserve_allow_na",
-    "cov": "reserve_allow_cov",
-    "dnr": "reserve_allow_dnr",
-}
-"""The other statuses, each allowed by the league setting named."""
-NEVER_IR = frozenset({"", "questionable"})
-
-
-def ir_allowed(status: str | None, settings: Mapping[str, float]) -> bool | None:
-    """Whether a player with this Sleeper injury status may sit in the league's IR
-    slots; ``None`` for a status we don't know, or one whose setting the league doesn't
-    send (nothing is said about him)."""
-    key = (status or "").strip().lower()
-    if key in IR_ALWAYS:
-        return True
-    if key in IR_BY_SETTING:
-        allow = settings.get(IR_BY_SETTING[key])
-        return None if allow is None else allow == 1
-    return False if key in NEVER_IR else None
 
 
 def _injured_reserve(

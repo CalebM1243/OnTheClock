@@ -422,6 +422,13 @@ export function howToAdd(addable: WaiverMove["addable"] | undefined): string {
   return addable ? ` · ${HOW_TO_ADD[addable]}` : "";
 }
 
+/** Why a move's points all come later: a claim runs later, or his game has started. */
+function fromNextWeek(addable: WaiverMove["addable"] | undefined): string {
+  return addable === "claim" || addable === "no"
+    ? " · from next week"
+    : " · from next week (his game has started)";
+}
+
 /** "Look again Sunday from 11 AM", in the reader's time zone. */
 export function lookAgainText(at: string): string {
   const when = new Date(at);
@@ -674,7 +681,7 @@ function MoveItem(props: { readonly move: WaiverMove; readonly now: number }): J
             : "Into an open spot"}
         {move.bid !== null && ` · bid $${move.bid}`}
         {howToAdd(move.addable)}
-        {move.fromNextWeek && " · from next week (his game has started)"}
+        {move.fromNextWeek && fromNextWeek(move.addable)}
       </span>
       <LimitNote limit={move.overLimit} player={move.add} />
       <NewsAge player={move.add} now={props.now} />

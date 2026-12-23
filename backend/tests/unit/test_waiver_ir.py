@@ -12,6 +12,7 @@ import pytest
 from ontheclock.domain.enums import Position
 from ontheclock.waivers.espn import EspnWaiverSnapshot, espn_advice
 from ontheclock.waivers.helper import Helper
+from ontheclock.waivers.ir_slots import ir_allowed
 from ontheclock.waivers.live import (
     LiveAdvice,
     LiveKnowledge,
@@ -21,7 +22,7 @@ from ontheclock.waivers.live import (
     advise,
 )
 from ontheclock.waivers.replay import SeatView, lineup_seats
-from ontheclock.waivers.service import _injured_reserve, ir_allowed
+from ontheclock.waivers.service import _injured_reserve
 from tests.conftest import FakeSleeperAPI
 from tests.unit.test_api_waivers import LEAGUE, ROUTE, _api, league  # noqa: F401
 

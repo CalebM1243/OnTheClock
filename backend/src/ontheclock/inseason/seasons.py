@@ -38,7 +38,7 @@ from ontheclock.sealed import is_shut
 
 log = logging.getLogger(__name__)
 
-SEASON_VERSION = 1
+SEASON_VERSION = 2
 """Written into every season. Reading one of a newer version fails loudly (as the draft
 corpus does): a file written by newer code needs newer code to read it."""
 
@@ -139,6 +139,11 @@ class DraftRecord(_Model):
     """``snake``, ``linear`` or ``auction``."""
     rounds: int = Field(ge=1)
     picks: tuple[DraftPickRecord, ...] = ()
+    start_min: int | None = None
+    """The minute the draft started (epoch minutes): Sleeper's ``start_time``, else its
+    ``created``. ``None`` when neither was readable, and in files written before
+    version 2. Lets a test leave out drafts held before the ranks were published or
+    after the season began."""
 
 
 class TeamRecord(_Model):

@@ -23,7 +23,7 @@ from ontheclock.adapters.errors import (
 )
 from ontheclock.api.espn import _body, _parse
 from ontheclock.api.security import limit_client, require_token
-from ontheclock.api.waivers import _caller_account, _caller_key
+from ontheclock.api.waivers import _caller_account, _caller_key, league_place
 from ontheclock.domain.models import DomainModel
 from ontheclock.league_copies import Apply, Copy, Kind, keep_copy, restored
 from ontheclock.rivalry.compute import Game, Pair
@@ -113,7 +113,11 @@ def get_service(request: Request) -> RivalryService:
     return service
 
 
-@router.get("/sleeper/leagues/{league_id}/rivalries", response_model=RivalriesOut)
+@router.get(
+    "/sleeper/leagues/{league_id}/rivalries",
+    response_model=RivalriesOut,
+    dependencies=[Depends(league_place)],
+)
 async def sleeper_rivalries(
     league_id: Annotated[str, Path(pattern=r"^\d{1,25}$")],
     service: Annotated[RivalryService, Depends(get_service)],

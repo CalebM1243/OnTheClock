@@ -51,7 +51,8 @@ the same folder resumes (one rosters call per stored league, to keep walking).
 (the same corpus salt, so a manager can be linked across both), teams are roster
 numbers, and nothing else that names a person or league is read (league and team
 names, transaction notes, who proposed or accepted a trade). Players are NFL players'
-public ids. Times are kept to the minute. Logs and summaries have ids redacted.
+public ids. Times are kept to the minute, including the minute each draft started
+(`start_min`, from Sleeper's `start_time`, else `created`). Logs and summaries have ids redacted.
 Forgotten accounts and leagues are never kept, and `sleeper forget ... --corpus
 data\sleeper-seasons --out data\sleeper-seasons-v2` writes a copy without them (it
 recognises season shards by name). Format: `ontheclock.inseason.seasons`.
@@ -146,6 +147,21 @@ the hindsight bench sub above favours the rivals, and a rival who loses a contes
 player to the seat does not fall back to another claim (it keeps only the claims it
 really filed), which favours the seat. Which week's games a run comes before is read from the data
 (`waiver runs:` line), since Sleeper's filing week (`leg`) is not documented.
+
+**IR slots** (issue 689). In `reports` news the seat has its league's IR slots
+(`reserve_slots`), by the rules of the live page (`ontheclock.waivers.ir_slots`). A
+player may go there if the official status allows it: reserve (which covers PUP)
+always, Out and Doubtful where the league's setting does, Questionable never. Claims on
+Wednesday read last week's status (a team on its bye files no report, so the week
+before it stands), the second look and the lineup this week's. He is moved only to make
+room for an add, and a player not on reserve only if he is less than even to play. When
+his status no longer allows it he takes a roster spot again, from the cheapest drop if
+the roster is full and nobody else may go. Other news modes know no official status and
+use no IR slot, and leagues without IR slots replay exactly as before. The `simple` rule always offers a drop, so it never
+uses an IR slot: "helper minus simple" now holds what the slots are worth as well. Two limits:
+nflverse does not mark suspensions, `NA`, `COV` or `DNR` apart, so those count as
+reserve or not at all; and runs made before this gave the seat no IR slot while the real
+managers used theirs, so their results against real managers lean against the app.
 
 **No future knowledge.** A strategy decides week `w` from the preseason projections
 (a payload taken before week 1), the games of weeks before `w`, and the schedule
@@ -462,6 +478,52 @@ news, 4.8 in `inactives`), but real managers are far ahead of it: **the helper i
 ready to advise**, and the League page keeps its "not proven" label. Files and scripts:
 `/mnt/project-files/waivers/full-crawl-1216/` (`tune*.json`, `sweep-form.*`,
 `test-verdict.*`, `filtered.py`, `active_fit.py`).
+
+### Which week a claim's run came before (issue #675)
+
+Sleeper files a claim under a week (`leg`) that turns over between Wednesday's and
+Thursday's runs, so one offset can't place every claim: Tuesday's and Wednesday's runs
+are filed a week behind the games they come before, Thursday's to Monday's under their
+own week. The replay used to add one offset to every claim, so a Thursday to Sunday
+claim ran a week late (about a quarter to a third of won claims). Now a claim with a
+processed time is placed by it (`waivers/claim_week.py`: the week turns over on Tuesday
+morning Eastern, week 1's Thursday is the one after Labor Day, daylight saving handled;
+no download). A claim with no time, or a time that doesn't fit its filed week (the filed
+week or the one after), takes the old offset. The replay keeps two groups per week:
+runs up to Wednesday (the seat's own run competes with these) and later ones (the second
+look treats those players as gone). `leg_offset_check` prints how many claims were placed
+by time and the share that are on the roster the week they are placed in.
+
+**Measured on the 2025 tune part** (first 120 leagues of 4 files of 30; 11,945 won
+claims): 99% placed by time, 92% of them on the roster in the week they are placed in
+(the rest mostly dropped again at once), against 27% in the week they are filed under.
+This is a correctness fix, so it did not have to gain. Points a week, reports news,
+helper strategy, real managers as the reference, 95% intervals resample leagues (not
+players: the replay's own printed intervals are wider):
+
+| Managers | Helper less real, before | Helper less real, after | Helper after less before | Second look less none, before | Second look less none, after |
+|---|---|---|---|---|---|
+| Competitive (472 seats, 106 leagues) | -6.42 | -6.42 | -0.00 [-0.06, +0.04] | +1.29 | +1.27 |
+| Active, 10+ adds (1,065 seats) | -4.74 | -4.76 | -0.01 [-0.05, +0.02] | +1.22 | +1.23 |
+| All (1,307 seats, 117 leagues) | -3.24 | -3.26 | -0.01 [-0.04, +0.01] | +1.18 | +1.20 |
+
+Ranges are given only for "after less before", where players cancel out; the other
+columns are means with no range, because resampling leagues alone (all this file's
+script did) would make them far too narrow. The level also differs from the -1.85 and
++0.06 above: those are `--news reports --second-look` with Sleeper's weekly number
+(`--week-projections`), these are our own estimate and no second look in the "less real"
+columns, on 120 tune leagues.
+
+"Competitive" is the cut written down before any result
+(`backtest/whole_attention.py`). The fix changes no published number by more than 0.03
+points a week, whatever the helper's level against real managers is (this run puts it
+behind competitive managers, but with no range and without Sleeper's number). Nothing here is an edge. **Do not quote the -6.4 as the
+app's gap:** this command ran `--news reports` without `--week-projections`, so lineups
+and claims use our own estimate, not Sleeper's weekly number saved at kickoff that the
+live pages read (the section above shows the helper level with real managers once it
+does). The size of the gap depends on that setting; only the before/after change, which
+is the same in both, is what this section measures. No 2026, held-out or sealed part
+was read.
 
 **Fairness rules** (as the draft backtest): leagues split by a hash of the league into
 tune and test parts, the sealed share never read; settings tried on tune, reported
@@ -889,10 +951,12 @@ be added (`waivers/addable.py`). Each move, defense swap and trending player say
 be told, **check that he isn't on waivers**.
 
 * **Sleeper.** A player whose game has kicked off since the league's last weekly run
-  (`waiver_day_of_week` at `daily_waivers_hour`, Pacific; 0 is the 3 AM Eastern run seen on
-  real leagues) is a claim. So is one dropped less than `waiver_clear_days` days ago,
+  (`waiver_day_of_week` at 3 AM Eastern; with daily waivers, `daily_waivers_hour`,
+  Pacific) is a claim; a player with no game that week (a bye) counts from the week's last
+  kickoff. `disable_adds` allows no adds. So is one dropped less than `waiver_clear_days` days ago,
   from this week's and last week's `/transactions`, unless he was added as a free agent
-  under 24 hours before the drop. With `daily_waivers`, today's digit of
+  under 24 hours before the drop. A chopped guillotine team's players still listed on it
+  are unknown. With `daily_waivers`, today's (Pacific) digit of
   `daily_waivers_days` (seven base-4 digits, Monday first; undocumented, worked out from
   516 leagues): 0 free agents, 1 claims all day, 2 locked, 3 claims until the run, then
   free agents. Missing settings, unreadable transactions or no schedule: unknown.
@@ -903,7 +967,8 @@ be told, **check that he isn't on waivers**.
 
 **Sunday.** On a Sunday (Eastern) with a game still to kick off, the helper first picks
 moves from those who can be added now, or can't be told, and lists them first; claims
-follow, valued on the roster those leave. Other days the order is unchanged. Wednesday to
+follow, valued on the roster those leave and from next week, and the defense swap leaves
+claims out. Other days the order is unchanged. Wednesday to
 Saturday the page says to look again on Sunday from noon Eastern (11 AM Central), shown
 in the reader's time zone.
 

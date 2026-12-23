@@ -73,6 +73,10 @@ class League:
     """The NFL week of that read."""
     waivers: bool = False
     """Also alert on Sunday about waiver moves."""
+    zone: str = ""
+    """The person's time zone, for saying when an ESPN league was read."""
+    warned: int = 0
+    """The week (season * 100 + week) they were last told it couldn't be checked."""
 
 
 @dataclass(frozen=True)
@@ -247,6 +251,8 @@ class PushStore:
                 "teams": list(league.teams),
                 "week": league.week,
                 "waivers": league.waivers,
+                "zone": league.zone,
+                "warned": league.warned,
             }
         ).encode()
         return self._key.seal_bytes(data, self._league_context(account, tag))
@@ -296,7 +302,9 @@ class PushStore:
                 told["username"],
                 tuple(told["teams"]),
                 told["week"],
-                bool(told.get("waivers", False)),
+                waivers=bool(told.get("waivers", False)),
+                zone=told.get("zone", ""),
+                warned=told.get("warned", 0),
             )
         except (SealError, ValueError, KeyError, TypeError):
             log.warning("phone alerts: a saved league can't be opened")

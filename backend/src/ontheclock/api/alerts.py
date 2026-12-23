@@ -63,9 +63,11 @@ class AlertsOut(DomainModel):
 
 
 class LeagueIn(DomainModel):
-    platform: Literal["sleeper"]
+    platform: Literal["sleeper", "espn"]
     league_id: Annotated[str, Field(pattern=r"^\d{1,25}$")]
     username: Annotated[str, Field(pattern=r"^[A-Za-z0-9_]{0,40}$")] = ""
+    time_zone: Annotated[str, Field(pattern=r"^[A-Za-z0-9_+/-]{0,64}$")] = ""
+    """The browser's, to say when an ESPN league was last read."""
     on: bool
     """Alerts for this league; off turns the waiver ones off too."""
     waivers: bool = False
@@ -73,7 +75,7 @@ class LeagueIn(DomainModel):
 
     @model_validator(mode="after")
     def _whose_team(self) -> LeagueIn:
-        if self.on and not self.username:
+        if self.on and self.platform == "sleeper" and not self.username:
             raise ValueError("a Sleeper league needs the username whose team it is")
         return self
 
@@ -151,7 +153,13 @@ async def alerts_status(request: Request) -> AlertsOut:
 async def watch_league(request: Request, league: LeagueIn) -> LeaguesOut:
     alerts, account = _ready(request)
     if league.on:
-        kept = League(league.platform, league.league_id, league.username, waivers=league.waivers)
+        kept = League(
+            league.platform,
+            league.league_id,
+            league.username,
+            zone=league.time_zone,
+            waivers=league.waivers,
+        )
         if not await asyncio.to_thread(alerts.store.watch, account.id, kept):
             raise HTTPException(
                 status_code=409, detail=f"Alerts are on for {MAX_LEAGUES} leagues already."

@@ -28,7 +28,7 @@ from ontheclock.adapters.espn.schemas import OwnerKey
 from ontheclock.api.espn import _body, _parse
 from ontheclock.api.imports import keep_history
 from ontheclock.api.security import limit_client, require_token
-from ontheclock.api.waivers import _caller_account, _caller_key
+from ontheclock.api.waivers import _caller_account, _caller_key, league_place
 from ontheclock.domain.models import ExtensionModel
 from ontheclock.league_copies import Apply, Copy, Kind, keep_copy, restored
 from ontheclock.scouting.report import Leaguemate, ScoutingReport
@@ -50,7 +50,11 @@ def get_scouting(request: Request) -> ScoutingService:
     return service
 
 
-@router.get("/sleeper/leagues/{league_id}/scouting", response_model=ScoutingReport)
+@router.get(
+    "/sleeper/leagues/{league_id}/scouting",
+    response_model=ScoutingReport,
+    dependencies=[Depends(league_place)],
+)
 async def sleeper_scouting(
     league_id: Annotated[str, Path(pattern=r"^\d{1,25}$")],
     service: Annotated[ScoutingService, Depends(get_scouting)],
