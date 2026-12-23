@@ -119,11 +119,15 @@ def _would_start(view: SeatView, healthy: LiveOutlook, pid: str) -> bool:
 
 def _cleared(players: Mapping[str, LivePlayer], pid: str, per_game: float) -> dict[str, LivePlayer]:
     """The players with ``pid`` as if he were healthy: his projection undone for the
-    chance of playing (Sleeper's weekly number already weighs a doubt); ruled out, he
-    is worth ``per_game``."""
+    chance of playing (Sleeper's weekly number already weighs a doubt; an ``unmarked``
+    number is left as it is). One who can't play (chance 0: ruled out, or Doubtful) is
+    worth the larger of this week's number and ``per_game``."""
     p = players[pid]
-    this_week = p.this_week / p.chance if p.chance > 0 else max(p.this_week, per_game)
-    return {**players, pid: replace(p, injury=None, this_week=this_week)}
+    if p.chance == 0.0:
+        this_week = max(p.this_week, per_game)
+    else:
+        this_week = p.this_week if p.unmarked else p.this_week / p.chance
+    return {**players, pid: replace(p, injury=None, this_week=this_week, share=1.0, plays=1.0)}
 
 
 def _injury(

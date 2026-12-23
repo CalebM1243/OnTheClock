@@ -844,3 +844,28 @@ def test_season_stats_can_be_queued(data: Path) -> None:
     assert p.timeout_s == 0.5 * 3600
     with pytest.raises(JobRejectedError, match="allowed form"):
         planned(data, command="sleeper stats", args={"season": ["15"], "out": "stats"})
+
+
+def test_weekly_saves_can_be_queued(data: Path) -> None:
+    args: dict[str, object] = {
+        "kind": "projections",
+        "season": ["2025", "2026"],
+        "week": [15, 16],
+        "out": "weekly",
+    }
+    p = planned(data, command="sleeper weekly", args=args)
+    assert p.argv[:2] == ("sleeper", "weekly")
+    assert {"--kind=projections", "--season=2025", "--week=16"} <= set(p.argv)
+    with pytest.raises(JobRejectedError, match="week must be"):
+        planned(data, command="sleeper weekly", args={**args, "week": [19]})
+    with pytest.raises(JobRejectedError, match="kind must be"):
+        planned(data, command="sleeper weekly", args={**args, "kind": "all"})
+
+
+def test_a_list_of_weeks_can_be_queued_for_the_leak_check(data: Path) -> None:
+    (data / "captures").mkdir()
+    args = {"captures": "captures", "season": "2026", "week": [15, 16]}
+    p = planned(data, command="sleeper leak-check", args=args)
+    assert {"--week=15", "--week=16"} <= set(p.argv)
+    with pytest.raises(JobRejectedError):
+        planned(data, command="sleeper leak-check", args={**args, "week": [True]})
