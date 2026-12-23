@@ -23,6 +23,7 @@ from ontheclock.playoffodds.bracket import (
     Parsed,
     field_from_seeds,
     field_from_sleeper,
+    settle_round,
     title_odds,
     win_this_round,
 )
@@ -147,7 +148,20 @@ def parse_bracket(
             parsed = field_from_sleeper(raw, seed=seed, reseed=reseed, week_counts=counts)
         except ValueError:
             parsed = None  # not a bracket we understand: rebuild it
-        if parsed is not None and not _round_is_over(parsed, fmt.regular_weeks, counts, done):
+        if parsed is not None:
+            # A round that is over but that Sleeper has not decided yet: settle it from
+            # the points, keeping Sleeper's own pairings.
+            while (live := parsed.field) is not None and _round_is_over(
+                live, fmt.regular_weeks, counts, done
+            ):
+                cols = round_columns(live, fmt.regular_weeks, live.round_index)
+                parsed = settle_round(
+                    parsed,
+                    {
+                        t: float(np.nansum(games.points[i, cols.start : cols.stop]))
+                        for i, t in enumerate(ids)
+                    },
+                )
             return parsed, False
     results: list[Mapping[int, float]] = []
     col = fmt.regular_weeks
@@ -171,11 +185,10 @@ def parse_bracket(
     return parsed, True
 
 
-def _round_is_over(parsed: Parsed, regular: int, counts: Sequence[int], done: int) -> bool:
+def _round_is_over(field: Field, regular: int, counts: Sequence[int], done: int) -> bool:
     """The round Sleeper still shows as undecided has been played: its points are final
     but the bracket has not caught up, so the games are settled from the points instead."""
-    field = parsed.field
-    if field is None or field.round_index >= len(counts):
+    if field.round_index >= len(counts):
         return False
     return regular + sum(counts[: field.round_index + 1]) <= done
 
@@ -199,7 +212,7 @@ def bracket_report(
     note: str | None = None,
     extra_caveats: tuple[str, ...] = (),
     holes: Mapping[int, tuple[str, ...]] | None = None,
-    filled_of: Callable[[Field, int], Forecast] | None = None,
+    filled_of: Callable[[Field], Forecast] | None = None,
 ) -> BracketReport:
     """The report for a league whose regular season is over (``done``: weeks played, from
     ``start``, the weeks of the playoffs so far included)."""
@@ -231,13 +244,14 @@ def bracket_report(
     played = [c for c in cols if c < done]
     week = start + (played[-1] + 1 if played else cols[0])
     teams = []
+    # With any gap in a lineup still in, every team's chance if every gap were filled.
+    in_gap = any(t in odds for t in (holes or {}))
+    if_filled = title_odds(field_now, filled_of(field_now)) if in_gap and filled_of else None
     for t in ids:
         if t in odds:
             opponent, win = this.get(t, (None, None))
             gaps = (holes or {}).get(t, ())
-            title_if = None
-            if gaps and filled_of is not None:
-                title_if = title_odds(field_now, filled_of(field_now, t)).get(t)
+            title_if = None if if_filled is None else if_filled.get(t)
             teams.append(
                 BracketTeam(
                     t, odds[t], STATE_IN, None, opponent, win, round(forecast(t, r)[0], 1),

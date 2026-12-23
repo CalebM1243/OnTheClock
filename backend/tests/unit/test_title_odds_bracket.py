@@ -337,3 +337,32 @@ def test_round_names() -> None:
     assert [round_name(mk(i, 3)) for i in range(3)] == ["quarterfinals", "semifinals", "final"]
     assert round_name(mk(0, 4)) == "round 1"
     assert round_name(None) == "done"
+
+
+def test_settling_a_round_keeps_the_pairings_and_sends_the_winners_on() -> None:
+    from ontheclock.playoffodds.bracket import Field, Game, Parsed, settle_round
+
+    seed = {t: i for i, t in enumerate([4, 3, 2, 1])}
+    field = Field((Game(4, 2), Game(3, 1)), 0, 2, seed)
+    got = settle_round(Parsed(field, None, {}), {4: 80.0, 2: 100.0, 3: 120.0, 1: 130.0})
+    assert got.out == {4: 0, 3: 0}
+    assert got.field is not None
+    assert got.field.round_index == 1
+    assert got.field.games == (Game(2, 1),)
+    # a tie goes to the higher seed, and the final decides the champion
+    final = settle_round(got, {2: 100.0, 1: 100.0})
+    assert final.field is None
+    assert final.champion == 2  # seed 2 is better than seed 3 (team 1)
+    assert final.out[1] == 1
+
+
+def test_settling_keeps_a_game_the_platform_decided_and_a_bye() -> None:
+    from ontheclock.playoffodds.bracket import Field, Game, Parsed, settle_round
+
+    seed = {t: i for i, t in enumerate([1, 2, 3, 4])}
+    field = Field((Game(1, None), Game(3, 4, winner=4)), 0, 2, seed)
+    got = settle_round(Parsed(field, None, {}), {})
+    assert got.out == {3: 0}
+    assert got.field is not None
+    assert got.field.games == (Game(1, 4),)
+    assert settle_round(Parsed(None, 7, {}), {}).champion == 7

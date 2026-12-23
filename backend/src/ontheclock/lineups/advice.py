@@ -846,6 +846,9 @@ class SetPoints:
     """The same with every hole filled from the bench."""
     holes: tuple[str, ...]
     """Each empty or scoreless spot, in words (``no K set``, ``Name (Out)``)."""
+    left: float = 1.0
+    """The share of the week's uncertainty still to play: 1 before the first kickoff,
+    0 once every game of the lineup is over."""
 
 
 def set_lineup_points(week: LineupWeek) -> SetPoints:
@@ -866,10 +869,13 @@ def set_lineup_points(week: LineupWeek) -> SetPoints:
         if best is not None and full.points(best) > 0.0:
             fills.append(best)
             taken.add(best)
+    now = full.spread(lineup)
+    whole = _Roster(replace(week, live=None)).spread(lineup).variance
     return SetPoints(
-        mean=full.spread(lineup).mean,
+        mean=now.mean,
         filled=full.spread([*lineup, *fills]).mean,
         holes=tuple(holes),
+        left=1.0 if whole <= 0.0 else min(1.0, max(0.0, now.variance / whole)),
     )
 
 

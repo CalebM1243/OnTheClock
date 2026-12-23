@@ -22,10 +22,10 @@ from ontheclock.playoffodds.bracket import Field, Game
 from ontheclock.playoffodds.lineup_basis import (
     HURT_SHARES,
     TeamLine,
+    fill_all,
     hurt_share,
     lineup_forecast,
     team_line,
-    with_filled,
 )
 from ontheclock.playoffodds.service import OddsService
 from ontheclock.playoffodds.weekly import SeasonGames
@@ -154,11 +154,11 @@ def test_a_team_without_a_line_is_on_its_points_so_far() -> None:
     )
 
 
-def test_filling_a_gap_raises_only_that_team() -> None:
+def test_filling_the_gaps_raises_every_teams_week() -> None:
     lines = {**LINES, 1: TeamLine(70.0, 90.0, (90.0, 90.0), ("no K set",))}
-    filled = with_filled(lines, 1)
+    filled = fill_all(lines)
     assert filled[1].this_week == 90.0
-    assert filled[2] is lines[2]
+    assert filled[2].this_week == lines[2].this_week
 
 
 # ----------------------------------------------------------- through the service
@@ -176,15 +176,19 @@ async def test_a_playoff_walkthrough_on_the_lineup_basis(
 ) -> None:
     _league(fake_sleeper, week=4, bracket=_bracket((None, None)))
 
-    async def read(league_id: str) -> tuple[int, Mapping[int, TeamLine]]:
+    async def read(league_id: str) -> tuple[int, Mapping[int, TeamLine], str | None]:
         assert league_id == LEAGUE
         gap = TeamLine(100.0, 130.0, (130.0, 130.0), ("no K set",))
-        return 4, {
-            1: TeamLine(90.0, 90.0, (90.0, 90.0)),
-            2: TeamLine(100.0, 100.0, (100.0, 100.0)),
-            3: TeamLine(110.0, 110.0, (110.0, 110.0)),
-            4: gap,
-        }
+        return (
+            4,
+            {
+                1: TeamLine(90.0, 90.0, (90.0, 90.0)),
+                2: TeamLine(100.0, 100.0, (100.0, 100.0)),
+                3: TeamLine(110.0, 110.0, (110.0, 110.0)),
+                4: gap,
+            },
+            None,
+        )
 
     got = await _service(fake_sleeper, sleeper_client, read)
     bracket = got["report"]
@@ -196,7 +200,9 @@ async def test_a_playoff_walkthrough_on_the_lineup_basis(
     assert four.title_if_filled is not None
     assert four.title_if_filled > four.title  # filling the gap helps
     assert got[3].holes == ()
-    assert got[3].title_if_filled is None
+    # with a gap anywhere, every team's chance if every gap is filled is given
+    assert got[3].title_if_filled is not None
+    assert got[3].title_if_filled < got[3].title
     assert four.projected == 100.0  # the set lineup this week
 
 
@@ -205,7 +211,7 @@ async def test_a_failed_lineup_read_falls_back_to_points_so_far(
 ) -> None:
     _league(fake_sleeper, week=4, bracket=_bracket((None, None)))
 
-    async def read(league_id: str) -> tuple[int, Mapping[int, TeamLine]]:
+    async def read(league_id: str) -> tuple[int, Mapping[int, TeamLine], str | None]:
         raise RuntimeError("boom")
 
     got = await _service(fake_sleeper, sleeper_client, read)
@@ -221,11 +227,12 @@ async def test_lineups_read_for_another_week_are_not_used(
 ) -> None:
     _league(fake_sleeper, week=4, bracket=_bracket((None, None)))
 
-    async def read(league_id: str) -> tuple[int, Mapping[int, TeamLine]]:
-        return 9, {1: TeamLine(1.0, 1.0, (1.0,))}
+    async def read(league_id: str) -> tuple[int, Mapping[int, TeamLine], str | None]:
+        return 9, {1: TeamLine(1.0, 1.0, (1.0,))}, None
 
     got = await _service(fake_sleeper, sleeper_client, read)
     assert got["report"].basis == "points"
+    assert "another week" in got["report"].note
 
 
 def test_every_teams_projected_points_equal_the_lineup_tabs(league: FakeSleeperAPI) -> None:
@@ -247,3 +254,194 @@ def test_every_teams_projected_points_equal_the_lineup_tabs(league: FakeSleeperA
     assert sorted(weeks) == [1, 2]
     assert team_line(weeks[1]).this_week == pytest.approx(tab["me_user"])
     assert team_line(weeks[2]).this_week == pytest.approx(tab["them"])
+
+
+def test_a_healthy_man_the_site_expects_to_score_nothing_is_not_counted_at_his_season_rate() -> (
+    None
+):
+    players = [pl("q", QB, 20.0, 20.0), pl("rb", RB, 0.0, 15.0), pl("rb2", RB, 4.0, 4.0)]
+    line = team_line(week(players, ["q", "rb2"]))
+    assert line.later[0] == pytest.approx(24.0)  # not 35: his number this week is 0
+
+
+def test_a_man_ruled_out_still_counts_by_his_season_rate_and_a_share() -> None:
+    players = [pl("q", QB, 20.0, 20.0), pl("star", RB, 0.0, 15.0, "Out")]
+    assert team_line(week(players, ["q", "star"])).later[0] == pytest.approx(20.0 + 15.0 * 0.33)
+
+
+def test_a_man_on_reserve_is_looked_at_for_a_later_week() -> None:
+    players = [pl("q", QB, 20.0, 20.0), pl("ir", RB, 0.0, 30.0, "IR")]
+    w = week(players, ["q"])
+    w = LineupWeek(**{**w.__dict__, "mine": LineupTeam("1", "Me", ("q",), ("q",), True, ("ir",))})
+    assert team_line(w, 6).later[5] == pytest.approx(20.0 + 30.0 * hurt_share(players[1], 6))
+
+
+def test_one_bench_man_fills_one_gap_and_a_filler_of_nothing_fills_none() -> None:
+    two_back = LineupWeek(
+        week=4,
+        seats=(RosterSlot.RB, RosterSlot.RB),
+        players={
+            p.player_id: p
+            for p in [
+                pl("a", RB, 0.0, 9.0, "Out"),
+                pl("b", RB, 0.0, 9.0, "Out"),
+                pl("c", RB, 7.0, 7.0),
+                pl("z", RB, 0.0, 0.0),
+            ]
+        },
+        mine=LineupTeam("1", "Me", ("a", "b", "c", "z"), ("a", "b"), in_slot_order=True),
+        opponent=None,
+    )
+    points = set_lineup_points(two_back)
+    assert len(points.holes) == 2
+    assert points.mean == 0.0
+    assert points.filled == pytest.approx(7.0)  # c fills one seat; z (0 points) fills none
+
+
+# ------------------------------------------------------------ games in progress
+
+
+def _live_week(scored: dict[str, float], started: set[str], share: dict[str, float]) -> LineupWeek:
+    from ontheclock.lineups.league import Live
+
+    players = [pl("q", QB, 20.0, 20.0), pl("rb", RB, 15.0, 15.0)]
+    base = week(players, ["q", "rb"])
+    return LineupWeek(
+        **{
+            **base.__dict__,
+            "scored": scored,
+            "live": Live(started=frozenset(started), share=share, points=scored, scores=True),
+        }
+    )
+
+
+def test_a_week_not_started_has_all_its_variance_to_play() -> None:
+    assert set_lineup_points(week(STAR, ["q", "sub"])).left == 1.0
+
+
+def test_a_week_half_played_counts_its_points_and_half_the_variance() -> None:
+    now = set_lineup_points(_live_week({"q": 10.0, "rb": 7.0}, {"q", "rb"}, {"q": 0.5, "rb": 0.5}))
+    assert 0.3 < now.left < 0.7
+    assert now.mean == pytest.approx(10.0 + 7.0 + 0.5 * 20.0 + 0.5 * 15.0, abs=1.0)
+
+
+def test_a_week_all_played_is_its_points_and_no_variance() -> None:
+    done = set_lineup_points(
+        _live_week({"q": 31.0, "rb": 24.0}, {"q", "rb"}, {"q": 0.0, "rb": 0.0})
+    )
+    assert done.left == 0.0
+    assert done.mean == pytest.approx(55.0)
+
+
+def test_a_starter_who_scored_and_then_left_hurt_is_no_gap() -> None:
+    from ontheclock.lineups.league import Live
+
+    players = [pl("q", QB, 20.0, 20.0), pl("star", RB, 0.0, 15.0, "Out"), pl("sub", RB, 5.0, 5.0)]
+    base = week(players, ["q", "star"])
+    scored = {"q": 31.0, "star": 24.0}
+    live = LineupWeek(
+        **{
+            **base.__dict__,
+            "scored": scored,
+            "live": Live(
+                started=frozenset({"q", "star"}),
+                share={"q": 0.0, "star": 0.0},
+                points=scored,
+                scores=True,
+            ),
+        }
+    )
+    got = set_lineup_points(live)
+    assert got.holes == ()
+    assert got.mean == pytest.approx(55.0)
+    assert got.left == 0.0
+
+
+def test_the_forecast_shrinks_this_weeks_variance_with_what_is_played() -> None:
+    g = _games()
+    field = Field((Game(4, 1), Game(3, 2)), 0, 2, {4: 0, 3: 1, 2: 2, 1: 3}, week_counts=(1, 2))
+    lines = {**LINES, 4: TeamLine(150.0, 150.0, (140.0, 130.0), (), 0.25)}
+    forecast = lineup_forecast(g, [1, 2, 3, 4], field, 3, lines)
+    assert forecast(4, 0)[1] == pytest.approx(0.25 * (0.22 * 105.0) ** 2)
+    assert forecast(4, 1)[1] == pytest.approx(2 * (0.22 * 105.0) ** 2)
+
+
+async def test_scores_that_could_not_be_read_say_the_chances_are_from_before_kickoff(
+    fake_sleeper: FakeSleeperAPI, sleeper_client: Any
+) -> None:
+    _league(fake_sleeper, week=4, bracket=_bracket((None, None)))
+
+    async def read(league_id: str) -> tuple[int, Mapping[int, TeamLine], str | None]:
+        return (
+            4,
+            LINES,
+            "Some games' scores could not be read: the chances are from before kickoff.",
+        )
+
+    got = await _service(fake_sleeper, sleeper_client, read)
+    assert "before kickoff" in got["report"].note
+    assert got["report"].basis == "lineup"
+
+
+async def test_the_lineups_are_read_again_after_two_minutes_in_the_playoffs(
+    fake_sleeper: FakeSleeperAPI, sleeper_client: Any
+) -> None:
+    _league(fake_sleeper, week=4, bracket=_bracket((None, None)))
+    calls: list[int] = []
+    clock = [0.0]
+
+    async def read(league_id: str) -> tuple[int, Mapping[int, TeamLine], str | None]:
+        calls.append(1)
+        return 4, LINES, None
+
+    service = OddsService(sleeper_client, lines=read, monotonic=lambda: clock[0])
+    await service.report(LEAGUE, None)
+    clock[0] = 100.0
+    await service.report(LEAGUE, None)
+    assert len(calls) == 1
+    clock[0] = 130.0
+    await service.report(LEAGUE, None)
+    assert len(calls) == 2
+
+
+async def test_a_slow_lineup_read_is_given_up_on(
+    fake_sleeper: FakeSleeperAPI, sleeper_client: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import asyncio
+
+    from ontheclock.playoffodds import service as odds_service
+
+    monkeypatch.setattr(odds_service, "LINEUP_SECONDS", 0.05)
+    _league(fake_sleeper, week=4, bracket=_bracket((None, None)))
+
+    async def read(league_id: str) -> tuple[int, Mapping[int, TeamLine], str | None]:
+        await asyncio.sleep(5)
+        return 4, LINES, None
+
+    got = await _service(fake_sleeper, sleeper_client, read)
+    assert got["report"].basis == "points"
+    assert "points so far" in got["report"].note
+
+
+def test_a_team_with_only_a_co_owner_is_read_and_the_average_is_asked_for(
+    league: FakeSleeperAPI, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    rosters = league.responses[f"/league/{LEAGUE_9}/rosters"]
+    rosters[1] = {**rosters[1], "owner_id": None, "co_owners": ["2"]}
+    league.responses[f"/league/{LEAGUE_9}/matchups/9"] = []
+    with TestClient(
+        create_app(Settings(environment="test", api_requests_per_minute=100_000))
+    ) as api:
+        service = get_lineups(cast("Request", SimpleNamespace(app=api.app)))
+        asked: list[Any] = []
+        real = service._waivers.league_players
+
+        async def spy(*args: Any, **kwargs: Any) -> Any:
+            asked.append(kwargs)
+            return await real(*args, **kwargs)
+
+        monkeypatch.setattr(service._waivers, "league_players", spy)
+        assert api.portal is not None
+        weeks = api.portal.call(service.team_weeks, LEAGUE_9)
+    assert sorted(weeks) == [1, 2]  # roster 2 has an owner, roster 1 only a co-owner
+    assert asked[0]["average"] is True

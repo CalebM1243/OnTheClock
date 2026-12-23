@@ -572,30 +572,33 @@ describe("your chance once the playoffs have started", () => {
     expect(ownChance(lineup, "title", null)?.big).toBe("31%");
   });
 
-  it("says what is missing from a lineup and what filling it is worth", () => {
-    const gap = (team: number, titleIfFilled: number | null) =>
+  it("says what is missing from a lineup, the opponent's too, and what filling it all is worth", () => {
+    const gap = (team: number, holes: string[], titleIfFilled: number | null) =>
       bt(team, {
         title: 0.31,
-        opponent: 3,
+        opponent: team === 2 ? 3 : 2,
         winThis: 0.57,
-        projected: 128,
-        holes: ["no K set", "Smith (Out)"],
+        projected: team === 2 ? 128 : 121,
+        holes,
         titleIfFilled,
       });
-    const mine = {
+    const rest = BRACKET.teams.filter((t) => t.team !== 2 && t.team !== 3);
+    const bracket = (mineHoles: string[], theirHoles: string[]) => ({
       ...PLAYOFFS,
       bracket: {
         ...BRACKET,
         basis: "lineup" as const,
-        teams: [gap(2, 0.29), ...BRACKET.teams.filter((t) => t.team !== 2)],
+        teams: [gap(2, mineHoles, 0.29), gap(3, theirHoles, 0.2), ...rest],
       },
-    };
-    expect(ownChance(mine, "title", null)?.detail).toBe(
+    });
+    expect(ownChance(bracket(["no K set", "Smith (Out)"], []), "title", null)?.detail).toBe(
       "You're projected 128 to 121 this week, a 57% chance. Your lineup has gaps: no K set; Smith (Out). If every gap is filled: 29%.",
     );
-    const theirs = { ...mine, mine: null, teamNames: { "2": "Rams" } };
-    expect(ownChance(theirs, "title", 2)?.detail).toBe(
-      "Rams is projected 128 to 121 this week, a 57% chance. Rams's lineup has gaps: no K set; Smith (Out). If every gap is filled: 29%.",
+    expect(ownChance(bracket([], ["no K set"]), "title", null)?.detail).toBe(
+      "You're projected 128 to 121 this week, a 57% chance. Team 3's lineup has gaps: no K set. If every gap is filled: 29%.",
+    );
+    expect(ownChance(bracket([], []), "title", null)?.detail).toBe(
+      "You're projected 128 to 121 this week, a 57% chance.",
     );
   });
 

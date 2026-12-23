@@ -230,3 +230,26 @@ def test_a_week_that_is_over_but_not_decided_in_the_bracket_is_settled_from_the_
     assert teams[2]["state"] == "out"
     assert teams[1]["state"] == "in"
     assert teams[3]["state"] == "in"
+
+
+def test_a_round_sleeper_has_not_decided_keeps_its_own_pairings(fake_sleeper: Any) -> None:
+    """A hand-changed bracket (4 plays 2 and 3 plays 1): the round is settled from the
+    points on those pairings, not on the ones the seeds would give."""
+    own = [
+        {"r": 1, "m": 1, "t1": 4, "t2": 2, "w": None, "l": None},
+        {"r": 1, "m": 2, "t1": 3, "t2": 1, "w": None, "l": None},
+        {"r": 2, "m": 3, "t1": None, "t2": None, "t1_from": {"w": 1}, "t2_from": {"w": 2},
+         "w": None, "l": None, "p": 1},
+    ]  # fmt: skip
+    _league(
+        fake_sleeper,
+        week=5,
+        semi_points={4: 80.0, 1: 130.0, 3: 120.0, 2: 100.0},
+        bracket=own,
+    )
+    bracket = _get(fake_sleeper)["bracket"]
+    teams = _by_team(bracket)
+    assert bracket["round"] == "final"
+    assert "rebuilt from the seeds" not in bracket["caveats"]
+    assert [teams[t]["state"] for t in (1, 2, 3, 4)] == ["in", "in", "out", "out"]
+    assert teams[2]["opponent"] == 1

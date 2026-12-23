@@ -26,10 +26,10 @@ __all__ = [
     "HORIZON",
     "HURT_SHARES",
     "TeamLine",
+    "fill_all",
     "hurt_share",
     "lineup_forecast",
     "team_line",
-    "with_filled",
 ]
 
 HURT_SHARES: tuple[float, ...] = (0.33, 0.20, 0.12)
@@ -53,6 +53,8 @@ class TeamLine:
     """The best lineup's expected points 1, 2, ... weeks later."""
     holes: tuple[str, ...] = ()
     """Each empty or ruled-out spot of the set lineup, in words."""
+    left: float = 1.0
+    """The share of this week's variance still to play (games already played are fixed)."""
 
 
 def hurt_share(player: LivePlayer, ahead: int) -> float:
@@ -67,12 +69,18 @@ def hurt_share(player: LivePlayer, ahead: int) -> float:
 
 
 def _worth(week: LineupWeek, ahead: int) -> dict[str, float]:
+    """What each player is worth ``ahead`` weeks later, on the site's own numbers: this
+    week's number for anyone who can play this week (also when it is 0: a healthy man the
+    site expects to score nothing is not counted at his season rate), the season rate only
+    for a man ruled out or on reserve, whose number this week is 0 for that reason."""
     out: dict[str, float] = {}
     for pid, player in week.players.items():
         if player.no_game(week.week + ahead, week.week):
             out[pid] = 0.0
-        else:
-            out[pid] = max(player.this_week, player.per_game, 0.0) * hurt_share(player, ahead)
+            continue
+        share = hurt_share(player, ahead)
+        base = player.per_game if STATUS_CHANCE.get(player.status, 1.0) == 0.0 else player.this_week
+        out[pid] = max(base, 0.0) * share
     return out
 
 
@@ -80,7 +88,7 @@ def team_line(week: LineupWeek, horizon: int = HORIZON) -> TeamLine:
     """One team's :class:`TeamLine` from its Lineup week."""
     now = set_lineup_points(week)
     later = tuple(lineup_worth(week, _worth(week, k)) for k in range(1, horizon + 1))
-    return TeamLine(now.mean, now.filled, later, now.holes)
+    return TeamLine(now.mean, now.filled, later, now.holes, now.left)
 
 
 def lineup_forecast(
@@ -107,21 +115,25 @@ def lineup_forecast(
             return line.this_week
         return line.later[min(col - done, len(line.later)) - 1] if line.later else line.this_week
 
+    def left_of(team: int, col: int) -> float:
+        line = lines.get(team)
+        return line.left if line is not None and col == done else 1.0
+
     def forecast(team: int, r: int) -> tuple[float, float]:
         cols = round_columns(field, regular, r)
         total = 0.0
-        rest = 0
+        variance = 0.0
         for col in cols:
             if col < done:
                 total += float(np.nansum(games.points[index[team], col : col + 1]))
             else:
                 total += week_mean(team, col)
-                rest += 1
-        return total, rest * sigma2
+                variance += left_of(team, col) * sigma2
+        return total, variance
 
     return forecast
 
 
-def with_filled(lines: Mapping[int, TeamLine], team: int) -> Mapping[int, TeamLine]:
-    """``lines`` with ``team``'s holes filled this week."""
-    return {**lines, team: replace(lines[team], this_week=lines[team].filled)}
+def fill_all(lines: Mapping[int, TeamLine]) -> Mapping[int, TeamLine]:
+    """``lines`` with every team's holes filled this week."""
+    return {t: replace(line, this_week=line.filled) for t, line in lines.items()}

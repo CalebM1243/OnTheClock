@@ -183,14 +183,24 @@ function projectedLine(
   );
 }
 
-/** The gaps in a team's set lineup and what filling them is worth, when it has any. */
-function gapsLine(own: BracketTeamOut, owner: string): string {
-  if (own.holes.length === 0) return "";
-  const filled =
-    own.titleIfFilled === null
-      ? ""
-      : ` If every gap is filled: ${chanceWords(own.titleIfFilled, false)}.`;
-  return `${owner} lineup has gaps: ${own.holes.join("; ")}.${filled}`;
+/** The gaps in the set lineups that move this chance: the team's own and this round's
+ * opponent's, and what every gap filled would make of it. */
+function gapsLine(
+  bracket: BracketOut,
+  own: BracketTeamOut,
+  ownName: string,
+  nameOf: (team: number) => string,
+): string {
+  const other = bracket.teams.find((t) => t.team === own.opponent);
+  const parts: string[] = [];
+  if (own.holes.length > 0) parts.push(`${ownName} lineup has gaps: ${own.holes.join("; ")}.`);
+  if (other !== undefined && other.holes.length > 0) {
+    parts.push(`${nameOf(other.team)}'s lineup has gaps: ${other.holes.join("; ")}.`);
+  }
+  if (parts.length > 0 && own.titleIfFilled !== null) {
+    parts.push(`If every gap is filled: ${chanceWords(own.titleIfFilled, false)}.`);
+  }
+  return parts.join(" ");
 }
 
 /** Once the playoffs have started: the chance to win the title from where the bracket stands. */
@@ -232,8 +242,10 @@ function bracketChance(
   const big = chanceWords(row.title, false);
   const about = `${name}to win the title, from ${roundText(bracket.round)}`;
   const basis = bracket.basis === "points" ? "From points so far. " : "";
-  const owner = isMine ? "Your" : `${teamLabelFor(odds.teamNames, team, odds.mine)}'s`;
-  const detail = `${basis}${projectedLine(bracket, row, odds, isMine)} ${gapsLine(row, owner)}`
+  const nameOf = (t: number): string => teamLabelFor(odds.teamNames, t, odds.mine);
+  const owner = isMine ? "Your" : `${nameOf(team)}'s`;
+  const gaps = gapsLine(bracket, row, owner, nameOf);
+  const detail = `${basis}${projectedLine(bracket, row, odds, isMine)} ${gaps}`
     .replace(/\s+/g, " ")
     .trim();
   return { team, isMine, big, about, detail, spoken: `${subject} ${about}: ${big}. ${detail}` };

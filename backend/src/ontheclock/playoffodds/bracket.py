@@ -346,6 +346,41 @@ def field_from_seeds(
     return Parsed(Field(games, len(results), rounds, seed, reseed, counts), None, out)
 
 
+def settle_round(parsed: Parsed, scored: Mapping[int, float]) -> Parsed:
+    """The round being played, decided from its points: for a round that is over while the
+    platform's bracket has not caught up. Its own pairings are kept; a game the platform
+    decided stays as it is, a tie goes to the higher seed. ``scored``: each team's points
+    over the round's weeks."""
+    field = parsed.field
+    if field is None:
+        return parsed
+    out = dict(parsed.out)
+    winners: list[int | None] = []
+    for game in field.games:
+        a, b = game.a, game.b
+        if game.winner is not None or a is None or b is None:
+            won = game.winner if game.winner is not None else (b if a is None else a)
+            if won is not None and a is not None and b is not None:
+                out[b if won == a else a] = field.round_index
+            winners.append(won)
+            continue
+        high, low = sorted((a, b), key=lambda t: field.seed.get(t, 99))
+        won = high if scored.get(high, 0.0) >= scored.get(low, 0.0) else low
+        out[low if won == high else high] = field.round_index
+        winners.append(won)
+    alive = [w for w in winners if w is not None]
+    if len(alive) <= 1:
+        return Parsed(None, alive[0] if alive else None, out)
+    games = tuple(_reseeded(field, alive) if field.reseed else _pairs_in_order(winners))
+    return Parsed(
+        Field(
+            games, field.round_index + 1, field.rounds, field.seed, field.reseed, field.week_counts
+        ),
+        None,
+        out,
+    )
+
+
 def _team_id(value: Any) -> int | None:
     return value if isinstance(value, int) and not isinstance(value, bool) else None
 

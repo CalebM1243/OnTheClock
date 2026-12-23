@@ -22,7 +22,7 @@ from ontheclock.adapters.sleeper.seasons import obj, to_league_season
 from ontheclock.adapters.sleeper.team_names import read_team_names
 from ontheclock.adapters.sleeper.weeks import read_week
 from ontheclock.playoffodds.convert import NotASeasonError, games_of
-from ontheclock.playoffodds.lineup_basis import TeamLine, lineup_forecast, with_filled
+from ontheclock.playoffodds.lineup_basis import TeamLine, fill_all, lineup_forecast
 from ontheclock.playoffodds.title import BASIS_LINEUP, BracketReport, bracket_report
 from ontheclock.playoffodds.weekly import SeasonGames, TeamOdds, odds_after, swing_weeks
 
@@ -36,8 +36,9 @@ after this long."""
 MAX_KEPT = 50
 MAX_USERS = 1000
 log = logging.getLogger(__name__)
-LineRead = Callable[[str], Awaitable[tuple[int, Mapping[int, TeamLine]]]]
-"""League id -> the NFL week and each team's roster read for it (the Lineup tab's way)."""
+LineRead = Callable[[str], Awaitable[tuple[int, Mapping[int, TeamLine], str | None]]]
+"""League id -> the NFL week, each team's roster read for it (the Lineup tab's way, games
+already played included) and a note when the scores or the schedule could not be read."""
 _SEASON = re.compile(r"\d{4}")
 
 
@@ -297,9 +298,7 @@ class OddsService:
             if lines:
                 extra = {
                     "forecast_of": lambda f: lineup_forecast(games, ids, f, done, lines),
-                    "filled_of": lambda f, t: lineup_forecast(
-                        games, ids, f, done, with_filled(lines, t)
-                    ),
+                    "filled_of": lambda f: lineup_forecast(games, ids, f, done, fill_all(lines)),
                     "holes": {t: line.holes for t, line in lines.items() if line.holes},
                     "basis": BASIS_LINEUP,
                 }
@@ -329,13 +328,15 @@ class OddsService:
         if self._lines is None:
             return {}, None
         try:
-            read_week_number, lines = await asyncio.wait_for(self._lines(league_id), LINEUP_SECONDS)
+            read_week_number, lines, read_note = await asyncio.wait_for(
+                self._lines(league_id), LINEUP_SECONDS
+            )
         except Exception as exc:
             log.info("no lineups for the title odds of league %s: %s", league_id, exc)
             return {}, "The lineups could not be read: the chances use points so far."
         if read_week_number != week:
-            return {}, None
-        return lines, None
+            return {}, "The lineups were read for another week: the chances use points so far."
+        return lines, read_note
 
 
 def _playoff_weeks(settings: Mapping[str, Any]) -> int:

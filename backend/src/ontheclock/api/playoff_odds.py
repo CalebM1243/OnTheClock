@@ -28,10 +28,12 @@ from ontheclock.adapters.errors import (
 from ontheclock.api.league_names import own_team
 from ontheclock.api.lineup import get_lineups
 from ontheclock.api.security import limit_client, require_token
-from ontheclock.api.waivers import _caller_key, league_place
+from ontheclock.api.waivers import _caller_key, get_game_lines, league_place
 from ontheclock.domain.models import DomainModel
 from ontheclock.keep_seconds import WEEK_SECONDS
 from ontheclock.league_copies import Kind, restored
+from ontheclock.lineups.live import live_week
+from ontheclock.lineups.sleeper import LineupService
 from ontheclock.playoffodds.convert import NotASeasonError
 from ontheclock.playoffodds.espn import EspnGame, EspnPairing, espn_games
 from ontheclock.playoffodds.lineup_basis import TeamLine, team_line
@@ -46,6 +48,7 @@ from ontheclock.playoffodds.store import OddsStore
 from ontheclock.playoffodds.title import BracketReport, bracket_report
 from ontheclock.playoffodds.weekly import SeasonGames
 from ontheclock.transactions.espn import team_names
+from ontheclock.waivers.matchup import GameLines
 
 log = logging.getLogger(__name__)
 ESPN_SIMULATIONS = 300
@@ -173,15 +176,35 @@ class PlayoffOdds(DomainModel):
         )
 
 
-def _lines_of(request: Request) -> LineRead:
-    """How the odds read every team's roster: the Lineup tab's own reading."""
-    lineups = get_lineups(request)
+def _lines_of(lineups: LineupService, lines: GameLines) -> LineRead:
+    """How the odds read every team's roster: the Lineup tab's own reading, games already
+    played included. Holds the services only (they live as long as the app, a request
+    must not)."""
 
-    async def read(league_id: str) -> tuple[int, Mapping[int, TeamLine]]:
+    async def read(league_id: str) -> tuple[int, Mapping[int, TeamLine], str | None]:
         weeks = await lineups.team_weeks(league_id)
-        made = await asyncio.to_thread(lambda: {t: team_line(w) for t, w in weeks.items()})
-        week = next((w.week for w in weeks.values()), 0)
-        return week, made
+        first = next(iter(weeks.values()), None)
+        if first is None:
+            return 0, {}, None
+        try:
+            games = await lines.week(first.season, first.week)
+        except Exception:
+            games = None  # no schedule: the lineups count as before kickoff
+        now = lines.now()
+
+        def work() -> tuple[dict[int, TeamLine], str | None]:
+            made, note = {}, None
+            for team, week in weeks.items():
+                live = live_week(week, games, now)
+                made[team] = team_line(live)
+                if live.live is not None and live.live.note is not None:
+                    note = (
+                        "Some games' scores could not be read: the chances are from before kickoff."
+                    )
+            return made, note
+
+        made, note = await asyncio.to_thread(work)
+        return first.week, made, note
 
     return read
 
@@ -189,7 +212,10 @@ def _lines_of(request: Request) -> LineRead:
 def get_service(request: Request) -> OddsService:
     service: OddsService | None = getattr(request.app.state, "playoff_odds", None)
     if service is None:
-        service = OddsService(request.app.state.sleeper_client, lines=_lines_of(request))
+        service = OddsService(
+            request.app.state.sleeper_client,
+            lines=_lines_of(get_lineups(request), get_game_lines(request)),
+        )
         request.app.state.playoff_odds = service
     return service
 
