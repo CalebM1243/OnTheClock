@@ -684,7 +684,7 @@ function AdviceTab(props: {
   const plan = advice.plan;
   return (
     <div class="otc-fade">
-      <Dynasty banner={plan === null ? advice.dynasty : null} />
+      <Dynasty banner={advice.dynasty} />
       {plan === null ? (
         <BestCard advice={advice} mine={mine} />
       ) : (
@@ -748,25 +748,37 @@ function Elsewhere({ odds, rows }: { readonly odds: OddsView; readonly rows: rea
 
 /** Players already taken, and who took them. */
 function GoneList({ hits }: { readonly hits: readonly GoneHit[] }) {
+  const [shown, more] = useShown(hits.length);
   if (hits.length === 0) return null;
   return (
-    <ul class="otc-gonelist" aria-label="Already drafted">
-      {hits.map((hit) => (
-        <li key={`${hit.playerId}-${hit.by}`}>
-          <Player name={hit.name} position={hit.position} />
-          <span class="otc-gone-by">Gone: {hit.by}</span>
-        </li>
-      ))}
-    </ul>
+    <>
+      <ul class="otc-gonelist" aria-label="Already drafted">
+        {hits.slice(0, shown).map((hit) => (
+          <li key={`${hit.playerId}-${hit.by}`}>
+            <Player name={hit.name} position={hit.position} />
+            <span class="otc-gone-by">Gone: {hit.by}</span>
+          </li>
+        ))}
+      </ul>
+      {more}
+    </>
   );
+}
+
+/** What to say when nothing matched, and no more than is known: the lists are only the
+ * options, the who-lasts table and the picks made, not every player there is. */
+function noMatchText(state: FinderState): string {
+  const typed = state.query.trim() !== "";
+  if (!typed) return `No ${state.position ?? "player"} among the options`;
+  if (state.position !== null) return `No ${state.position} by that name`;
+  return "Nobody by that name in our lists";
 }
 
 function NoMatch({ found, state }: { readonly found: boolean; readonly state: FinderState }) {
   if (!found) return null;
-  const typed = state.query.trim() !== "";
   return (
     <p class="otc-found-note" role="status">
-      {typed ? "No player by that name" : `No ${state.position ?? "player"} among the options`}
+      {noMatchText(state)}
     </p>
   );
 }
@@ -1085,7 +1097,10 @@ function useFinder(board: FinderBoard, initial: FinderState | undefined): Finder
   const [state, set] = useState<FinderState>(initial ?? NO_FINDER);
   const seen = useRef(board.mineKey);
   useEffect(() => {
-    if (board.mineKey !== null && board.mineKey !== seen.current) set(NO_FINDER);
+    // Only a real key counts: a break in the turn (a pause, a lost feed) is a null and
+    // must not make the same turn look new when it comes back.
+    if (board.mineKey === null) return;
+    if (board.mineKey !== seen.current) set(NO_FINDER);
     seen.current = board.mineKey;
   }, [board.mineKey]);
   return { state, set, board };

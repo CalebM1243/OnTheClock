@@ -94,8 +94,13 @@ describe("the name box", () => {
   it("says so when nobody is found anywhere", () => {
     render(draw(onClock()));
     type("zzzz");
-    expect(screen.getByText("No player by that name")).toBeTruthy();
+    expect(screen.getByText("Nobody by that name in our lists")).toBeTruthy();
     expect(screen.queryByRole("table", { name: /Matches/ })).toBeNull();
+    // With a position pressed it says no more than that position was looked at.
+    press("RB");
+    expect(screen.getByText("No RB by that name")).toBeTruthy();
+    type("metcalf"); // a WR, who is among the options: not "no player"
+    expect(screen.getByText("No RB by that name")).toBeTruthy();
   });
 
   it("says who took a player already drafted, and when", () => {
@@ -237,7 +242,7 @@ describe("the who-lasts tab", () => {
       "Gone: Hail Marys, 1.01",
     );
     press("TE");
-    expect(screen.getByText(/No TE|No player by that name/)).toBeTruthy();
+    expect(screen.getByText(/No TE (by that name|among the options)/)).toBeTruthy();
   });
 });
 
@@ -270,7 +275,85 @@ describe("the auction's 'Worth to you' list", () => {
     const { auctionState } = await import("./helpers");
     render(draw(buildView(auctionState(), 7, NOW)));
     type("zzzz");
-    expect(screen.getByText("No player by that name")).toBeTruthy();
+    expect(screen.getByText("Nobody by that name in our lists")).toBeTruthy();
     expect(screen.queryByRole("table", { name: "Worth to you" })).toBeNull();
+  });
+});
+
+describe("when the turn is new", () => {
+  const withKey = (view: PanelView, mineKey: string | null): PanelView => ({
+    ...view,
+    finder: { ...view.finder, mineKey },
+  });
+
+  it("keeps the filter through a break in the turn, and clears it for the next pick", () => {
+    const view = render(draw(withKey(onClock(), "d:30")));
+    type("metcalf");
+    // A pause, or a lost feed: the turn goes null and comes back, with no new pick.
+    view.rerender(draw(withKey(onClock(), null)));
+    expect(input().value).toBe("metcalf");
+    view.rerender(draw(withKey(onClock(), "d:30")));
+    expect(input().value).toBe("metcalf");
+    // A later turn is new.
+    view.rerender(draw(withKey(onClock(), null)));
+    view.rerender(draw(withKey(onClock(), "d:50")));
+    expect(input().value).toBe("");
+  });
+
+  it("clears for a second turn straight after the first (two picks in a row)", () => {
+    const view = render(draw(withKey(onClock(), "d:30")));
+    type("metcalf");
+    view.rerender(draw(withKey(onClock(), "d:31")));
+    expect(input().value).toBe("");
+  });
+
+  it("builds the key from the pick count, so each pick is a new one", () => {
+    const first = buildView(demoState({ picksMade: 30 }), 7, NOW).finder.mineKey;
+    const second = buildView(demoState({ picksMade: 31 }), 7, NOW).finder.mineKey;
+    expect(first).not.toBeNull();
+    expect(second).toBeNull(); // pick 32 is someone else's: no key
+    expect(first).toMatch(/:30$/);
+  });
+});
+
+describe("what the finder says about the draft", () => {
+  it("words a keeper as a keeper, not as a pick number", () => {
+    const state = structuredClone(demoState({ picksMade: 30 }));
+    (state.live!.snapshot.picks[0] as { isKeeper: boolean }).isKeeper = true;
+    const taken = buildView(state, 7, NOW).finder.taken;
+    expect(taken[0]!.by).toMatch(/, keeper$/);
+    expect(taken[1]!.by).not.toMatch(/keeper/);
+    expect(taken[1]!.by).toMatch(/, \d+\.\d\d$/);
+  });
+
+  it("limits a long list of taken players, with Show more", () => {
+    render(draw(onClock()));
+    type("e"); // a letter every other name has
+    const items = () =>
+      screen.queryAllByRole("listitem").filter((li) => li.textContent?.includes("Gone:"));
+    expect(items().length).toBeGreaterThan(0);
+    expect(items()).toHaveLength(12);
+    fireEvent.click(screen.getByRole("list", { name: "Already drafted" }).nextElementSibling!);
+    expect(items().length).toBeGreaterThan(12);
+  });
+
+  it("shows the dynasty banner once with the finder, and the plan's heading between turns", async () => {
+    const { demoDynasty } = await import("../src/demo/scenario");
+    const { reduce } = await import("../src/core/state");
+    const { demoMessages } = await import("../src/demo/scenario");
+    const { demo } = await import("./helpers");
+    const message = demoMessages(demo({ picksMade: 30 })).find((m) => m.type === "advice")!;
+    const dynasty = reduce(demoState({ picksMade: 30 }), {
+      kind: "message",
+      message: demoDynasty(message, "startup"),
+    });
+    render(draw(buildView(dynasty, 7, NOW)));
+    expect(screen.getAllByLabelText("Dynasty draft")).toHaveLength(1);
+    cleanup();
+    render(draw(between()));
+    const plan = between().advice.plan!;
+    expect(screen.getByRole("table", { name: plan.afterLabel })).toBeTruthy();
+    type("metcalf");
+    expect(screen.queryByRole("table", { name: plan.afterLabel })).toBeNull();
   });
 });

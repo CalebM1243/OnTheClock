@@ -86,7 +86,7 @@ export interface Found<T extends Findable, E extends Findable> {
   readonly elsewhere: E[];
   /** Already drafted. */
   readonly gone: GoneHit[];
-  /** Nothing anywhere: "No player by that name". */
+  /** Nothing anywhere: "Nobody by that name in our lists". */
   readonly none: boolean;
 }
 
