@@ -46,6 +46,9 @@ class AlertAction(StrEnum):
     """Ruled out, and a free agent would raise the lineup: claim him."""
     WATCH = "watch"
     """Might play: check the inactives before kickoff."""
+    PLAYED = "played"
+    """His game this week has started: only the weeks after it count, and there is
+    nothing to bench or check."""
     CLAIM = "claim"
     """A free player rising fast who clears the helper's floor for a claim."""
 
@@ -69,6 +72,11 @@ class LiveAlert:
     """Adds across Sleeper in the last day (rising only)."""
     over_limit: int | None = None
     """Rising: the league's limit at his position, when claiming him would go over it."""
+    in_set_lineup: bool | None = None
+    """Injury: whether he is in the lineup the person has set (ESPN's slots, Sleeper's
+    starters); ``None`` when that isn't known."""
+    started: bool = False
+    """Injury: his game this week has started."""
 
 
 def injury_alerts(
@@ -78,9 +86,13 @@ def injury_alerts(
     moves: Sequence[LiveMove],
     helper: Helper,
     last_week: int = DEFAULT_LAST_REGULAR_WEEK,
+    started: frozenset[str] = frozenset(),
+    set_lineup: frozenset[str] | None = None,
 ) -> list[LiveAlert]:
     """One alert for each rostered player whose status keeps him from a full week.
-    ``last_week``: the league's last regular-season week."""
+    ``last_week``: the league's last regular-season week. ``started``: whose game this
+    week has started (no alert when only this week counts, else only for the weeks
+    after); ``set_lineup``: who the person has in the lineup (``None``: not known)."""
     season, wide, weeks = _season(view, helper, last_week)
     base = season.roster_value(wide, view.roster)
     out: list[LiveAlert] = []
@@ -88,12 +100,21 @@ def injury_alerts(
         player = players.get(pid)
         if player is None or player.chance >= 1.0:
             continue
+        played = pid in started
+        if played and weeks == 1:
+            continue
         outlook = cast(LiveOutlook, view.knowledge)
-        cleared = _cleared(players, pid, outlook.per_game(pid, view.week))
+        cleared = _cleared(players, pid, outlook.per_game(pid, view.week), view.week)
         healthy = outlook.healthy(cleared, pid)
         healthy_view = replace(wide, knowledge=healthy)
         stake = max(0.0, season.roster_value(healthy_view, view.roster) - base)
-        out.append(_injury(player, _would_start(view, healthy, pid), stake, moves, weeks))
+        if played and stake < 0.05:
+            continue
+        in_set = None if set_lineup is None else pid in set_lineup
+        alert = _injury(player, _would_start(view, healthy, pid), stake, moves, weeks)
+        if played:
+            alert = replace(alert, action=AlertAction.PLAYED, replacement=None, started=True)
+        out.append(replace(alert, in_set_lineup=in_set))
     return out
 
 
@@ -117,13 +138,19 @@ def _would_start(view: SeatView, healthy: LiveOutlook, pid: str) -> bool:
     return pid in best_lineup(view.open_seats(), able, view.positions, worth)
 
 
-def _cleared(players: Mapping[str, LivePlayer], pid: str, per_game: float) -> dict[str, LivePlayer]:
+def _cleared(
+    players: Mapping[str, LivePlayer], pid: str, per_game: float, week: int | None = None
+) -> dict[str, LivePlayer]:
     """The players with ``pid`` as if he were healthy. A Questionable player's number
     from either platform is a healthy one (``unmarked``) and stays; one that isn't (the
     stand-in's) is undone for the chance of playing. One who can't play (chance 0: ruled
-    out, or Doubtful) is worth the larger of this week's number and ``per_game``."""
+    out, or Doubtful) is worth the larger of this week's number and ``per_game``, and so
+    is one a platform has at 0 (ESPN does for some Questionable players, issue #810)."""
     p = players[pid]
-    if p.chance == 0.0:
+    if week is not None and p.bye_week == week:
+        # No game this week: healthy, he still scores nothing.
+        return {**players, pid: replace(p, injury=None, this_week=0.0, share=1.0, plays=1.0)}
+    if p.chance == 0.0 or not p.this_week:
         this_week = max(p.this_week, per_game)
     else:
         this_week = p.this_week if p.unmarked else p.this_week / p.chance

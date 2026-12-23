@@ -23,6 +23,7 @@ const QB: WaiverPlayer = {
 const NOTE = "Your league allows 2 at QB. Check that this fits.";
 
 const ADVICE: WaiverAdvice = {
+  played: [],
   week: 4,
   budgetLeft: null,
   projectionsAt: null,
@@ -86,6 +87,8 @@ describe("position limits and defensive players", () => {
   it("notes it in the news alerts", () => {
     const alert: WaiverAlert = {
       kind: "rising",
+      inSetLineup: null,
+      started: false,
       player: QB,
       inLineup: false,
       pointsAtStake: 12,

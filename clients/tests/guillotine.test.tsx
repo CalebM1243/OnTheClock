@@ -59,6 +59,7 @@ describe("GuillotineSection", () => {
 describe("a knocked-out team", () => {
   const advice: WaiverAdvice = {
     week: 16,
+    played: [],
     lookAgain: null,
     starters: [],
     roster: [],

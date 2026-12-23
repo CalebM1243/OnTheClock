@@ -1906,6 +1906,7 @@ export interface WaiverAdvice {
   readonly lookAgain: string | null;
   readonly moves: readonly WaiverMove[];
   readonly newsWindow: string | null;
+  readonly played: readonly string[];
   readonly projectionsAt: string | null;
   readonly refreshSeconds: number | null;
   readonly resting: readonly string[];
@@ -1924,14 +1925,16 @@ export interface WaiverAdvice {
  * News that changes a player's value (docs/WAIVERS.md).
  */
 export interface WaiverAlert {
-  readonly action: "sit" | "replace" | "watch" | "claim";
+  readonly action: "sit" | "replace" | "watch" | "claim" | "played";
   readonly adds: number | null;
   readonly inLineup: boolean;
+  readonly inSetLineup: boolean | null;
   readonly kind: "injury" | "rising";
   readonly overLimit: number | null;
   readonly player: WaiverPlayer;
   readonly pointsAtStake: number;
   readonly replacement: WaiverMove | null;
+  readonly started: boolean;
   readonly weeks: number;
 }
 

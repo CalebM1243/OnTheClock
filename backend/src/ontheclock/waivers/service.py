@@ -470,6 +470,8 @@ class WaiverService:
             addable=addable,
             add_now_first=sunday,
             leave_out=leave_out,
+            set_lineup=frozenset(str(p) for p in _list(team.get("starters")) if str(p) != "0")
+            or None,
         )
         if chop is not None:
             advice = await self._chopped(advice, chop, league_id, league, rosters, team)
