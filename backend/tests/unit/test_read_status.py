@@ -247,3 +247,18 @@ def test_the_reader_on_app_state_is_the_one_the_sleeper_average_uses() -> None:
         waivers.get_waivers_of(app)  # type: ignore[arg-type]
         average = app.state.waivers._average  # type: ignore[attr-defined]
         assert app.state.espn_projections is average._espn  # type: ignore[attr-defined]
+
+
+def test_healthz_shows_the_schedule_file_read() -> None:
+    body = health(Settings())
+    assert body["schedule"] == NOT_TRIED
+    assert body["scheduleLastOk"] == ""
+
+    def setup(app: Any) -> None:
+        lines = waivers.game_lines_of(app)
+        lines.status.good()
+        lines.status.bad()
+
+    body = health(Settings(), setup)
+    assert body["schedule"] == "failed"
+    assert body["scheduleLastOk"].endswith("Z")

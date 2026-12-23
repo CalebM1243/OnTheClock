@@ -129,6 +129,7 @@ function moveText(now: number, before: number | undefined): string {
   const b = Math.round(before * 100);
   const was = chanceWords(before, false);
   if (a === b) return `Same as last week (${was}).`;
+  if (was === chanceWords(now, false)) return `Same as last week (${was}).`;
   return `${a > b ? "Up" : "Down"} from ${was} last week.`;
 }
 

@@ -86,7 +86,7 @@ def test_sleeper_being_down_is_a_failed_read_that_names_nobody(
 def test_the_schedule_gives_the_week_to_come(monkeypatch: pytest.MonkeyPatch) -> None:
     lines = GameLines(clock=lambda: at("2027-10-01", "09:00"))
 
-    async def none() -> None:
+    async def none(_limit: float = 0.0) -> None:
         return None
 
     monkeypatch.setattr(lines, "_fresh", none)

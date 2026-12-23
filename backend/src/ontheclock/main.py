@@ -158,6 +158,7 @@ from ontheclock.waivers.espn_news import News
 from ontheclock.waivers.espn_numbers import FOLDER as ESPN_NUMBERS_FOLDER
 from ontheclock.waivers.espn_numbers import EspnNumbers
 from ontheclock.waivers.espn_store import EspnWaiverStore, Kept
+from ontheclock.waivers.matchup import GameLines
 from ontheclock.waivers.stand_in import StandIn
 from ontheclock.waivers.wednesday import WednesdayStore
 
@@ -1106,12 +1107,18 @@ def _accounts_status(app: FastAPI) -> str:
 
 
 def _outside_reads(app: FastAPI, settings: Settings) -> dict[str, str]:
-    """``rain`` (NOAA's forecast, docs/LINEUP.md "Rain") and ``espnProjections`` (ESPN's
-    numbers for Sleeper lineups) with ``...LastOk``.
-    Shown with the other details of ``/healthz``; it names no one."""
+    """``schedule`` (the NFL schedule file), ``rain`` (NOAA's forecast, docs/LINEUP.md
+    "Rain") and ``espnProjections`` (ESPN's numbers for Sleeper lineups), each with
+    ``...LastOk``. Shown with the other details of ``/healthz``; it names no one."""
     forecast: Hrrr | None = getattr(app.state, "hrrr", None)
     espn: EspnProjections | None = getattr(app.state, "espn_projections", None)
     out: dict[str, str] = {}
+    schedule: GameLines | None = getattr(app.state, "game_lines", None)
+    if schedule is not None:  # the NFL schedule file every alert starts from
+        out["schedule"] = schedule.status.state
+        out["scheduleLastOk"] = schedule.status.last_ok
+    else:
+        out["schedule"], out["scheduleLastOk"] = NOT_TRIED, ""
     for name, on, status in (
         ("rain", settings.rain, None if forecast is None else forecast.status),
         (
