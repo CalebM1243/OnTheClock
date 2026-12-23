@@ -391,3 +391,42 @@ def test_the_roster_without_the_trade_is_cut_to_the_real_size() -> None:
     # bad1, bad2, one of the 3s) -> 9 + 8 = 17. Gain +12 for the one week counted.
     assert grade.gain == 12.0
     assert lineup_points(d, 2, frozenset({"bad1", "bad2", "bad3", "mid", "other"}), size=3) == 17.0
+
+
+def test_the_cut_roster_loses_a_player_who_would_have_started_on_a_good_week() -> None:
+    """Team 1 turns three bench players into a star. Their old starter ("other") is on
+    bye in week 2. Without the cut the three would fill the seats; cut to the real two
+    players, the lowest averages go and a replacement starts instead."""
+    base = {"star": 20.0, "other": 8.0, "bad1": 6.0, "bad2": 5.0, "bad3": 5.0}
+    pts = {1: dict(base), 2: {**base, "other": 0.0}}
+    rosters = {
+        1: {1: {"other", "bad1", "bad2", "bad3"}},
+        2: {1: {"star", "other"}},
+    }
+    d = data(rosters, pts, repl=4.0)
+    move = Move(
+        MoveKind.TRADE,
+        2,
+        (
+            Side(1, frozenset({"star"}), frozenset({"bad1", "bad2", "bad3"})),
+            Side(2, frozenset({"bad1", "bad2", "bad3"}), frozenset({"star"})),
+        ),
+    )
+    # real week 2: star 20 + a replacement 4. Without the trade, cut to 2 players
+    # (other 8, bad1 6): other is on bye, so bad1 6 + replacement 4 = 10. Gain 14.
+    assert grade_move(d, move).sides[0].gain == 14.0
+
+
+def test_a_replacement_player_competes_at_his_season_level_and_is_paid_that_weeks() -> None:
+    d = data(
+        {1: {1: {"star"}}, 2: {1: {"star"}}},
+        {1: {"star": 13.0}, 2: {"star": 1.0}},
+        repl=2.0,
+    )
+    d = SeasonData(
+        d.seats, d.positions, d.rosters, d.points, {1: {Position.RB: 2.0}, 2: {Position.RB: 10.0}}
+    )
+    # star averages 7, the position's level over the two weeks is (2 + 10) / 2 = 6: he
+    # starts beside one replacement player, who is paid week 2's level, 10.
+    assert lineup_points(d, 2, frozenset({"star"})) == 1.0 + 10.0
+    assert lineup_points(d, 1, frozenset({"star"})) == 13.0 + 2.0

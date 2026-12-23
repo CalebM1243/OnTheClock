@@ -277,3 +277,30 @@ def test_a_trade_lists_at_most_twelve_names_a_side() -> None:
     one, two = result.trades[0].sides
     assert one.gets == tuple(f"Player {p}" for p in many[:12])
     assert two.gives == one.gets
+
+
+def test_a_trade_for_picks_is_judged_like_the_trade_grade_does() -> None:
+    """Team 1 gives its third back for a pick (no player comes back). The what-if
+    doesn't cut the roster, so its effect is the same as the grade's."""
+    from ontheclock.transactions.grade import grade_move
+
+    base = {"star": 20.0, "mid": 9.0, "back": 9.0, "other": 8.0}
+    pts = {1: dict(base), 2: dict(base), 3: {**base, "mid": 0.0}}
+    rosters = {
+        1: {1: {"star", "mid", "back"}, 2: {"star", "mid"}, 3: {"star", "mid"}},
+        2: {1: {"other"}, 2: {"other", "back"}, 3: {"other", "back"}},
+    }
+    d = data(rosters, pts)
+    move = Move(
+        MoveKind.TRADE,
+        2,
+        (
+            Side(1, frozenset(), frozenset({"back"})),
+            Side(2, frozenset({"back"}), frozenset()),
+        ),
+    )
+    grade = grade_move(d, move).sides[0]
+    result = whatif_of(d, [move], schedule(Game(2, 1, 2, 1.0, 2.0), Game(3, 1, 2, 1.0, 2.0)), {})
+    assert result is not None
+    undone = sum(c.effects[1] for c in result.cells if c.team == 1)  # the effect of undoing it
+    assert -undone == grade.gain

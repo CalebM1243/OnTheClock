@@ -354,3 +354,20 @@ def test_a_two_for_one_whose_extra_player_never_starts_costs_the_giver_nothing_f
     assert two.points_given > one.points_given  # he has points of his own...
     assert two.value == pytest.approx(one.value)  # ...that the number doesn't charge
     assert two.finder_value < one.finder_value  # the finder's old blend still did
+
+
+def test_the_backtest_card_figure_is_the_hindsight_one(monkeypatch: pytest.MonkeyPatch) -> None:
+    from types import SimpleNamespace
+
+    from ontheclock.trades import backtest as bt
+
+    seen: list[bool] = []
+
+    def fake(_data: object, _move: object, hindsight: bool = False) -> SimpleNamespace:
+        seen.append(hindsight)
+        return SimpleNamespace(sides=[SimpleNamespace(first_week=None)])
+
+    monkeypatch.setattr(bt, "grade_move", fake)
+    out = bt._check_trade(None, None, 14, 10, None, None, None)  # type: ignore[arg-type]
+    assert out == "trade not seen in both rosters"
+    assert seen == [True]
