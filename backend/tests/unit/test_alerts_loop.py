@@ -671,3 +671,15 @@ def test_an_unreadable_league_is_told_only_for_a_kickoff_its_teams_play_in(
     assert len(world.sent) == sent
     if sent:
         assert world.bodies == ["Couldn't check your Sleeper lineup. Look before kickoff."]
+
+
+def test_teams_saved_from_another_week_say_nothing_about_this_weeks_kickoffs(
+    store: PushStore,
+) -> None:
+    """Last week's teams play at no kickoff now due, yet the league is still told."""
+    world = World(store, both_sunday(), SUNDAY - timedelta(minutes=30))
+    store.add(1, device("p"))
+    world.reads["1"] = Read(failed=True)
+    store.watch(1, League("sleeper", "1", "someone", teams=("NYJ",), week=3))
+    world.run_to(SUNDAY)
+    assert world.bodies == ["Couldn't check your Sleeper lineup. Look before kickoff."]
