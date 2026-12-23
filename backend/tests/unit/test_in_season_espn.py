@@ -802,3 +802,54 @@ def test_a_move_that_adds_a_player_he_already_holds_changes_nothing(season: lg.S
     moved = espn_seat(season, 3, with_moves(1, again)).manager()
     assert moved == plain
     assert held[1] in set().union(*plain.values())  # he does start the player not dropped
+
+
+def test_the_table_puts_the_loser_first_in_line(season: lg.Season) -> None:
+    league = made.league()
+    weeks = []
+    for week in league.weeks:
+        teams = tuple(
+            t.model_copy(
+                update={
+                    "matchup_id": (t.roster_id + 1) // 2,
+                    "points": 100.0 if t.roster_id % 2 else 50.0,
+                }
+            )
+            for t in week.teams
+        )
+        weeks.append(Week(week=week.week, teams=teams, transactions=week.transactions))
+    world = er.EspnWorld(league.model_copy(update={"weeks": tuple(weeks)}), season.table)
+    places = world.ranks(range(1, 9), 3)
+    assert places[2][2] < places[2][1]  # the team that lost week 1 stands below (worse)
+    assert places[2][4] < places[2][3]
+    assert places[3][2] < places[3][1]
+
+
+@dataclass(frozen=True)
+class Spy(Helper):
+    """A helper that records what it is asked and claims the first free players."""
+
+    seen: Any = None
+
+    def claims(self, view: SeatView) -> list[Claim]:
+        self.seen.append((self.max_moves, sorted(view.free)))
+        return [Claim(add=p) for p in sorted(view.free)[: self.max_moves]]
+
+
+def test_a_backup_round_asks_for_the_moves_left_and_leaves_out_the_lost(
+    season: lg.Season,
+) -> None:
+    found = lg.Scorings(season)(er.as_espn(made.league()))
+    seat = espn_seat(season, 3)
+    roster = {p for p in seat.league.initial[3] if p in seat.positions}
+    pool = sorted(set(seat.free(1, "wed")[0]) - roster)[:5]
+    lost = pool[0]
+    seat.free = lambda week, look: (frozenset(pool), {lost: 2})  # type: ignore[method-assign]
+    seen: list[Any] = []
+    version = er.Package("p", Spy(max_moves=2, seen=seen), found.wed, found.sun, backup=True)
+    seat._look(
+        version, True, 1, "wed", season.table.moments[1].wed, roster, set(), set(), set(), None
+    )
+    assert seen[0] == (2, pool)
+    assert seen[1][0] == 2 - 1  # one move was made, so one is left
+    assert seen[1][1] == [p for p in pool if p != lost]
