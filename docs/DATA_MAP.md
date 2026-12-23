@@ -61,7 +61,7 @@ Per account (account-data holders):
 | `espn-transactions` | graded trades, pickups and draft picks, team names | extension (league history upload) | 7 days (180 days once the league's last week has been played), 10 leagues | "If you draft…" |
 | `espn-power-rankings` | each team's points per week | same upload | 7 days (180 days once the league's last week has been played), 10 leagues | "If you draft…" (added here) |
 | `espn-playoff-odds` | each team's playoff and title odds after each week | same upload | 7 days (180 days once the league's last week has been played), 10 leagues | "If you draft…" (added here) |
-| `espn-trades` | the league as the trade analyzer reads it: rosters, records, team names | same upload as `espn-waivers` | 7 days, 10 leagues | "If you draft…" |
+| `espn-trades` | the league as the trade analyzer reads it: rosters, records, team names, and how many trades and moves each team number made (from the league-history upload; no names) | same upload as `espn-waivers` | 7 days, 10 leagues | "If you draft…" |
 | `espn-rivalries` | each pair of teams' head-to-head record, team names | extension on an ESPN league page | 7 days, 10 leagues | "If you draft…" |
 | `espn-scouting` | the scouting report: each team's drafting habits, team names (never the drafts) | extension on an ESPN league page | 7 days, 10 leagues | "If you draft…" |
 | `espn-live-drafts` | an ESPN draft room: league settings, team names, owner keys (hashed in the browser), ESPN's player list, the picks | extension in the draft room | while followed: 12 h at most, 30 min after the tab goes quiet. The league's number and ESPN's player list are remembered after that, for a reload, until a restart or the account is deleted | "If you draft…" (added here) |

@@ -81,6 +81,9 @@ class TradeLeague:
     outlook: Outlook | None = None
     """What each player is expected to score (``None``: ``LiveKnowledge`` of
     ``players``)."""
+    tendency: Mapping[str, str] = field(default_factory=dict)
+    """Team number -> who tends to trade ("Trades more than most", "Rarely trades"),
+    for the likeliest and least likely third (:mod:`ontheclock.trades.tendency`)."""
     redraft: bool = True
     """``False`` for keeper, dynasty and best-ball leagues (Sleeper says which)."""
     adp: Mapping[str, float] = field(default_factory=dict)

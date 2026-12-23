@@ -581,6 +581,49 @@ analysis with and without the detail and finds the same number, for both code pa
 clock on a busy machine is not stable). A roster that had to be cut to the roster limit (a drop) costs one extra
 pass, for the cut roster's weekly numbers.
 
+## Who trades, and when (#779, 23 Dec 2026)
+
+A trade needs a yes, and refusals are in no data we have. What completed trades do show
+are patterns in who trades and when (2022 to 2025 tune leagues, about 133,000 team-weeks,
+95% ranges over leagues):
+
+| Pattern | Trades, against otherwise |
+|---|---|
+| Likeliest third of managers by trades and moves so far (2022-24, not used in the fit) | 1.40x the average team [1.30, 1.50] |
+| Least likely third | 0.66x [0.58, 0.75] |
+| Week of the trade deadline, against the week before | 1.83x [1.49, 2.27], up in 4 of 4 seasons |
+| Team two or more games under .500, weeks 4-10 | 1.13x [1.06, 1.20] |
+| Accepted trades: time from offer to done | 39% within an hour, 72% within a day, 95% within 3 days |
+
+**None of this is a chance of yes, and none of it gets a better price.** Ranking our ideas
+by it gave no gain, so it only says who and when to ask, and it changes neither which ideas
+are shown nor their order (a test finds the same ideas, in the same order, with and without
+labels).
+
+**The label** (`trades/tendency.py`). Per team, the trades completed and the moves made or
+tried (waiver claims, adds and drops, done or not) in the weeks before this one:
+score = 0.716 x ln(1 + trades) + 0.452 x ln(1 + moves), fitted on 2025. The likeliest third
+of the league by score gets "Trades more than most", the least likely third "Rarely trades",
+the middle third nothing; a team tied across a third's edge goes to the middle, and nobody
+is labelled before week 4 or in a league of fewer than three teams.
+
+- **Sleeper:** the league's `transactions/{week}` for weeks 1 to this week less one, read
+  with the server's other week reads (the report card's kept copies, at most ten minutes
+  old). A week that can't be read means no labels and nothing else changes.
+- **ESPN:** the trades and moves of the league history the extension sent for the League
+  page (the kept copy, a week at most); without one, no label.
+- `trade-league` answers `tendency` per team and each idea answers the other team's.
+
+**No manager or account name** is read, sent or stored: only counts by team number, held
+with the kept league and dropped with the account.
+
+**On the page.** The label beside the team picked in each list and under the idea cards,
+with a note that it says who to ask, not who will say yes. In the deadline week the notice
+adds "Managers make almost twice as many trades this week as the week before." (Sleeper:
+the league's week is the deadline week; ESPN: the deadline is within seven days). Under the
+ideas: "Most accepted offers are accepted fast: about 7 in 10 within a day and 19 in 20
+within three. After three days, try another offer."
+
 ## Remembering offers (#780, 23 Dec 2026)
 
 The page used to show the same idea again after the person offered it or decided against

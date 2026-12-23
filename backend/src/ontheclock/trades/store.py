@@ -6,11 +6,13 @@ from __future__ import annotations
 
 import time
 from collections import OrderedDict
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
+from dataclasses import replace
 
 from fastapi import FastAPI
 
 from ontheclock.trades.league import TradeLeague
+from ontheclock.trades.tendency import Event, tendencies
 
 KEEP_SECONDS = 7 * 24 * 3600.0
 MAX_LEAGUES_PER_CALLER = 10
@@ -57,10 +59,38 @@ class CallerLeagues[L]:
 
 
 class TradeLeagueStore(CallerLeagues[TradeLeague]):
-    """The ESPN leagues kept for the trade analyzer."""
+    """The ESPN leagues kept for the trade analyzer, and (when the person's league
+    history was read) who tends to trade in each: counts of trades and moves per team
+    number, nothing else of the history (:mod:`ontheclock.trades.tendency`)."""
+
+    def __init__(self, monotonic: Callable[[], float] = time.monotonic) -> None:
+        super().__init__(monotonic)
+        self._events: OrderedDict[tuple[str, str], tuple[tuple[Event, ...], float]] = OrderedDict()
+
+    def keep_events(
+        self, caller: str, league_id: str, events: Sequence[Event], age: float = 0.0
+    ) -> None:
+        self._events[(caller, league_id)] = (tuple(events), self._monotonic() - age)
+        self._events.move_to_end((caller, league_id))
+        while len(self._events) > MAX_CALLERS:
+            self._events.popitem(last=False)
+
+    def get(self, caller: str, league_id: str) -> TradeLeague | None:
+        league = super().get(caller, league_id)
+        return None if league is None else self.labelled(caller, league_id, league)
+
+    def labelled(self, caller: str, league_id: str, league: TradeLeague) -> TradeLeague:
+        """``league`` with who tends to trade, when the league's history was read."""
+        kept = self._events.get((caller, league_id))
+        if kept is None or self._monotonic() - kept[1] >= KEEP_SECONDS:
+            return league
+        teams = [t.team_id for t in league.teams]
+        return replace(league, tendency=tendencies(teams, kept[0], league.week))
 
     def forget(self, caller: str) -> int:
         """Drop everything kept for ``caller`` (their account was deleted)."""
+        for key in [k for k in self._events if k[0] == caller]:
+            del self._events[key]
         return super().forget(caller)
 
 

@@ -113,6 +113,9 @@ class TradeTeamOut(DomainModel):
     """Best expected points first; injured-reserve players last."""
     reserve: list[str]
     """Ids of the players in an injured-reserve or taxi slot."""
+    tendency: str | None = None
+    """"Trades more than most" or "Rarely trades" (the likeliest and least likely third
+    of the league by trades and moves so far), else ``None``. Not a chance of yes."""
 
 
 class TradeLeagueOut(DomainModel):
@@ -232,6 +235,7 @@ def league_out(league: TradeLeague) -> TradeLeagueOut:
                 record=team.record,
                 players=[_player(points, p) for p in ordered],
                 reserve=sorted(away),
+                tendency=league.tendency.get(team.team_id),
             )
         )
     return TradeLeagueOut(
@@ -454,6 +458,8 @@ class TradeIdeaOut(DomainModel):
     your_weekly: float
     """Planned change for the person's team, points a week, by the analyzer's value."""
     their_weekly: float
+    tendency: str | None = None
+    """The other team's label, as on :class:`TradeTeamOut`."""
 
 
 class OfferOut(DomainModel):
@@ -560,6 +566,7 @@ def ideas_out(
                 drops=[_player(points, p) for p in i.sides[0].dropped],
                 your_weekly=round(shown(i.mine_per_week), 1),
                 their_weekly=round(shown(i.theirs_per_week), 1),
+                tendency=league.tendency.get(i.team_id),
             )
             for i in ideas
         ],
@@ -867,7 +874,7 @@ async def _kept(request: Request, league_id: str) -> TradeLeague:
 @router.get(
     "/espn/leagues/{league_id}/trade-league",
     response_model=TradeLeagueOut,
-    dependencies=[restored(Kind.WAIVERS)],
+    dependencies=[restored(Kind.WAIVERS, Kind.HISTORY)],
 )
 async def espn_trade_league(request: Request, league_id: EspnId) -> TradeLeagueOut:
     return await asyncio.to_thread(league_out, await _kept(request, league_id))
@@ -891,7 +898,7 @@ NO_PLAYER_LIST = "Sleeper's player list couldn't be read. Try later."
 @router.post(
     "/espn/leagues/{league_id}/trade-ideas",
     response_model=TradeIdeasOut,
-    dependencies=[restored(Kind.WAIVERS)],
+    dependencies=[restored(Kind.WAIVERS, Kind.HISTORY)],
 )
 async def espn_trade_ideas(
     request: Request,
@@ -907,7 +914,9 @@ async def espn_trade_ideas(
         raise HTTPException(status_code=404, detail=NO_ESPN_READ)
     snapshot = read.snapshot
     byes = await get_game_lines(request).byes(snapshot.season)
-    league = as_trade_league(snapshot, read.read_at, read.statuses, byes)
+    league = get_trade_store_of(app).labelled(
+        caller, league_id, as_trade_league(snapshot, read.read_at, read.statuses, byes)
+    )
     if league.team(body.team) is None:
         raise HTTPException(status_code=422, detail="that team is not in the league")
     _check_named(league, body)

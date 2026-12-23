@@ -37,6 +37,7 @@ export const ANALYZER_CSS = `
 .otl-bar-up { background: var(--ot-good); }
 .otl-bar-down { background: var(--ot-bad); }
 .otl-wk-n { text-align: right; }
+.otl-tend { font-weight: 600; }
 .otl-up { color: var(--ot-good); }
 .otl-down { color: var(--ot-bad); }
 .ots-card .otl-trade-confidence { margin: 0 0 14px; padding: 10px 12px; border-radius: 10px; background: var(--ot-raised); color: var(--ot-text); font-size: 15px; }

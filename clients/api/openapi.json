@@ -9666,6 +9666,17 @@
       "title": "Teamid",
       "type": "string"
      },
+     "tendency": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Tendency"
+     },
      "theirWeekly": {
       "title": "Theirweekly",
       "type": "number"
@@ -10088,6 +10099,17 @@
      "teamId": {
       "title": "Teamid",
       "type": "string"
+     },
+     "tendency": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Tendency"
      }
     },
     "required": [
