@@ -48,7 +48,7 @@ def test_the_opening_thursday_is_the_one_after_labor_day(season: int, thursday: 
     ],
 )  # fmt: skip
 def test_a_run_belongs_to_the_week_of_the_next_thursday(when: int, week: int, late: bool) -> None:
-    assert week_of(2025, when) == (week, late) or week < 1
+    assert week_of(2025, when) == (week, late)
 
 
 def test_the_clock_change_moves_the_day_with_it() -> None:
@@ -74,7 +74,7 @@ def test_a_wednesday_claim_and_a_friday_claim_land_in_the_same_week() -> None:
 
 
 def test_a_claim_without_a_time_takes_the_fallback_offset() -> None:
-    assert place(2025, _move(2, None), 1) == place(2025, _move(2, None), 1)
+    assert place(2025, _move(2, None), 1).late is False
     assert (place(2025, _move(2, None), 1).week, place(2025, _move(2, None), 0).week) == (3, 2)
     assert not place(2025, _move(2, None), 1).by_time
 
@@ -153,3 +153,35 @@ def test_the_second_look_treats_thursday_claims_and_wednesday_claims_as_gone() -
     assert not {"w9", "w10"} & left
     # In a week with no claims on them both are open (nobody holds them in the draft).
     assert {"w9", "w10"} <= _left_over(league, _Reports(), 2, frozenset())  # type: ignore[arg-type]
+
+
+def test_a_claim_is_believed_only_in_its_filed_week_or_the_one_after() -> None:
+    # Week 3's Wednesday (17 Sep) filed under 2 or 3 is believed; under 1 or 4 it is not.
+    wednesday = minutes(2025, 9, 17, 8)
+    assert place(2025, _move(2, wednesday), 0).by_time
+    assert place(2025, _move(3, wednesday), 0).by_time
+    assert not place(2025, _move(1, wednesday), 0).by_time
+    assert not place(2025, _move(4, wednesday), 0).by_time
+    # Week 1's own Wednesday filed under week 0 is the first week that counts.
+    assert place(2025, _move(0, minutes(2025, 9, 3, 8)), 1).week == 1
+    # A run before week 1 (week 0 or less by time) is never taken by time.
+    assert not place(2025, _move(0, minutes(2025, 8, 27, 8)), 1).by_time
+
+
+def test_the_fallback_offset_reaches_the_replay_and_counts_as_a_main_run() -> None:
+    stats = make_stats()
+    # No time, filed under week 2: offset 1 puts it in week 3's main run, offset 0 in week 2's.
+    season = make_season(stats, claims=[_move(2, None, "w9")])
+    assert set(ReplayLeague.build(season, stats, leg_offset=1).claims_by_run) == {3}
+    plain = ReplayLeague.build(season, stats)
+    assert set(plain.claims_by_run) == {2}
+    assert not plain.late_claims_by_run
+
+
+def test_the_check_counts_every_player_of_a_move_placed_by_time() -> None:
+    stats = make_stats()
+    two = _move(2, minutes(2025, 9, 17, 8)).model_copy(
+        update={"adds": {"w9": 2, "w10": 2}, "roster_ids": (2,)}
+    )
+    check = leg_offset_check([make_season(stats, claims=[two])])
+    assert (check.claims, check.by_time) == (2, 2)
