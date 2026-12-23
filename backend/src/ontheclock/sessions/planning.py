@@ -63,13 +63,18 @@ NICENESS = 5
 
 def not_planned(context: DraftContext) -> str | None:
     """Why this kind of draft gets no plan, or ``None``: only snake redrafts were
-    tested."""
+    tested. A mock draft (no league behind it) is one unless it is dynasty or has
+    keepers."""
     if context.settings.draft_type is DraftType.AUCTION:
         return "an auction"
     if context.settings.draft_type is not DraftType.SNAKE:
         return f"a {context.settings.draft_type.value} draft"
-    if context.dynasty_kind is not None or context.league_kind is not LeagueKind.REDRAFT:
+    if context.dynasty_kind is not None:
+        return "a dynasty draft"
+    if context.league_kind not in (LeagueKind.REDRAFT, LeagueKind.MOCK):
         return f"a {context.league_kind.value} draft"
+    if context.keepers:
+        return "a keeper draft"
     if context.best_ball:
         return "a best ball draft"
     return None

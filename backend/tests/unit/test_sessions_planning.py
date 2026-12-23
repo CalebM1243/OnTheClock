@@ -330,6 +330,7 @@ def test_only_snake_redrafts_are_planned() -> None:
     assert not_planned(make_context()) is None
     assert not_planned(make_context(draft_type=DraftType.AUCTION)) == "an auction"
     assert not_planned(make_context(reversal_round=3)) is None
+    assert not_planned(make_context(league_kind=LeagueKind.MOCK, league_id=None)) is None
     assert not_planned(make_context(lineup=[RosterSlot.QB], rounds=1)) is None
     assert not_planned(make_context(best_ball=True)) == "a best ball draft"
 

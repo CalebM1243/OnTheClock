@@ -48,7 +48,9 @@ ENV PATH="/app/.venv/bin:$PATH" \
     FORWARDED_ALLOW_IPS="*" \
     ONTHECLOCK_CLIENT_IP_HEADER=X-Real-IP \
     NUMBA_CACHE_DIR=/app/numba-cache \
-    NUMBA_CPU_NAME=generic
+    NUMBA_CPU_NAME=generic \
+    MALLOC_ARENA_MAX=2
+# MALLOC_ARENA_MAX: fewer of glibc's per-thread memory pools, for the small plan.
 # The whole-draft planner is compiled here, so that no draft waits for the compiler
 # (about 5 s). "generic": code for any x86-64 or arm64 processor, since the machine that
 # builds need not be the one that runs. The server's user owns the folder because numba
