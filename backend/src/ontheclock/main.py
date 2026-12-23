@@ -81,6 +81,15 @@ from ontheclock.board.adp_history import ADP_FILE, AdpHistory
 from ontheclock.board.notes import NOTES_FILE, NoteStore
 from ontheclock.board.snapshots import AdpSnapshotLoop
 from ontheclock.config import Settings, get_settings
+from ontheclock.damaged import (
+    DataHealth,
+    highest_account_number,
+    is_damage,
+    move_aside,
+    opened_or_replaced,
+    recent_damage,
+    remove_damaged,
+)
 from ontheclock.domain.enums import Platform
 from ontheclock.domain.models import DraftContext
 from ontheclock.imports import IMPORTS_FILE, ImportStore
@@ -244,16 +253,8 @@ def create_app(
         with (
             # Errors logged anywhere count toward the server's health alert.
             counting_errors(_started_monitor(app)),
-            (
-                AccountStore(
-                    settings.accounts_db,
-                    always_allowed=settings.admin_email_set,
-                    key=_data_key(settings),
-                )
-                if settings.accounts_db is not None
-                else contextlib.nullcontext()
-            ) as accounts,
-            _import_store(settings) as imported,
+            _account_store(settings, app.state.data_health) as accounts,
+            _import_store(settings, app.state.data_health) as imported,
             _board_stores(app, settings),
             _league_copies(app, settings),
             # Auction sheets' roster plans, off this process's interpreter lock.
@@ -429,9 +430,16 @@ def _board_stores(app: FastAPI, settings: Settings) -> Iterator[None]:
     """The prep board's per-account notes and the public ADP history: files beside the
     accounts file when there is one (else memory only), open while the server runs."""
     beside = settings.accounts_db
-    notes = NoteStore(
-        None if beside is None else beside.with_name(NOTES_FILE), key=_data_key(settings)
-    )
+    key = _data_key(settings)
+    notes_path = None if beside is None else beside.with_name(NOTES_FILE)
+    if notes_path is None:
+        notes = NoteStore(None, key=key)
+    else:
+        # A damaged file is moved aside; a locked one or a full disk keeps notes in
+        # memory for now (#860).
+        notes = opened_or_replaced(
+            lambda: NoteStore(notes_path, key=key), notes_path, "notes", app.state.data_health
+        ) or NoteStore(None, key=key)
     app.state.notes = notes
     app.state.adp_history = AdpHistory(None if beside is None else beside.with_name(ADP_FILE))
     try:
@@ -776,7 +784,13 @@ def _register_board_notes(app: FastAPI, holders: AccountDataHolders) -> None:
         return board.get_notes_of(app).count(caller_key(account_id))
 
     def notes_forget(account_id: int) -> int:
-        return board.get_notes_of(app).delete_account(caller_key(account_id))
+        gone = board.get_notes_of(app).delete_account(caller_key(account_id))
+        # A file moved aside as damaged (damaged.py) may still hold this account's data
+        # and can't be searched for it: they all go, here, with the account.
+        settings: Settings = app.state.settings
+        if settings.accounts_db is not None:
+            remove_damaged(settings.accounts_db.parent)
+        return gone
 
     holders.register(
         "board-notes",
@@ -977,7 +991,25 @@ def _add_healthz(app: FastAPI, settings: Settings) -> None:
             # The weekly files (#859): off, ok, or late when the last full refresh is
             # over 36 hours old. A fact about the server only; names no one.
             "weeklyFiles": _weekly_files(request.app),
+            # Whether a side file was damaged lately or a store is off because its file
+            # can't be opened, and whether any account exists (#860). No names or counts.
+            "data": _data_status(request.app, settings),
+            "accounts": _accounts_status(request.app),
         }
+
+
+def _data_status(app: FastAPI, settings: Settings) -> str:
+    health: DataHealth | None = getattr(app.state, "data_health", None)
+    if health is not None and health.off:
+        return "damaged"
+    folder = None if settings.accounts_db is None else settings.accounts_db.parent
+    return "damaged" if folder is not None and recent_damage(folder) else "ok"
+
+
+def _accounts_status(app: FastAPI) -> str:
+    """``none``: an accounts file with no account in it, so every key is refused."""
+    accounts: AccountStore | None = getattr(app.state, "accounts", None)
+    return "none" if accounts is not None and len(accounts) == 0 else "present"
 
 
 def _weekly_files(app: FastAPI) -> str:
@@ -1009,7 +1041,9 @@ def _may_see_health_details(request: Request, settings: Settings) -> bool:
 
 
 def _started_monitor(app: FastAPI) -> Monitor:
-    """A fresh watch on this server (ontheclock.monitor), kept on the app."""
+    """A fresh watch on this server (ontheclock.monitor), kept on the app, with the record
+    of which stores are off (ontheclock.damaged)."""
+    app.state.data_health = DataHealth()
     app.state.monitor = Monitor()
     return app.state.monitor  # type: ignore[no-any-return]
 
@@ -1070,7 +1104,48 @@ async def _predictions(
     )
 
 
-def _import_store(settings: Settings) -> contextlib.AbstractContextManager[ImportStore | None]:
+def _account_store(
+    settings: Settings, health: DataHealth
+) -> contextlib.AbstractContextManager[AccountStore | None]:
+    """The accounts file. A file that is not a database is moved aside (docs/DEPLOY.md,
+    "If something goes wrong") and the server starts with a new empty one: nobody can
+    sign in until the operator makes an account or signs in with an admin email, so
+    nothing opens up. A newer schema or a full disk still stops the start. A new file
+    numbers its accounts above any number the files beside it still hold (#860)."""
+    path = settings.accounts_db
+    if path is None:
+        return contextlib.nullcontext()
+    new = not path.exists() or path.stat().st_size == 0
+
+    def make() -> AccountStore:
+        nonlocal new
+        floor = highest_account_number(path.parent) if new else 0
+        new = True  # the second try is on a new file
+        return AccountStore(
+            path,
+            always_allowed=settings.admin_email_set,
+            key=_data_key(settings),
+            first_number=floor,
+        )
+
+    try:
+        return make()
+    except sqlite3.DatabaseError as exc:
+        if not is_damage(exc):
+            raise
+        aside = move_aside(path)
+        log.error(
+            "accounts: the file was damaged (%s) and was moved aside as %s; starting with a "
+            "new empty one, so every key is refused until an account is made",
+            type(exc).__name__,
+            aside.name,
+        )
+        return make()
+
+
+def _import_store(
+    settings: Settings, health: DataHealth
+) -> contextlib.AbstractContextManager[ImportStore | None]:
     """Imported league drafts are kept beside the accounts, for accounts only.
 
     In production only sealed, with the data key and the hashing salt from the host's
@@ -1098,10 +1173,16 @@ def _import_store(settings: Settings) -> contextlib.AbstractContextManager[Impor
         log.warning("imported league drafts are not kept: %s not set", " and ".join(missing))
         return _imports_for_deletion(path, salt)
     try:
-        return ImportStore(path, salt=salt, key=_data_key(settings))
+        found = opened_or_replaced(
+            lambda: ImportStore(path, salt=salt, key=_data_key(settings)),
+            path,
+            "imports",
+            health,
+        )
     except SealError as exc:
         log.error("imported league drafts are not kept: %s", exc)
         return _imports_for_deletion(path, salt)
+    return contextlib.nullcontext() if found is None else found
 
 
 def _imports_for_deletion(

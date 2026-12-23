@@ -115,6 +115,14 @@ class WhatIsWrong(unittest.TestCase):
         self.assertEqual(sa.problems_in({**HEALTHY, "weeklyFiles": "off"}), [])
         self.assertEqual(sa.problems_in(HEALTHY), [])
 
+    def test_damaged_data_and_no_accounts_each_raise_an_alert(self) -> None:
+        (damaged,) = sa.problems_in({**HEALTHY, "data": "damaged", "accounts": "present"})
+        self.assertTrue(damaged.startswith("Data damaged:"))
+        (none,) = sa.problems_in({**HEALTHY, "data": "ok", "accounts": "none"})
+        self.assertTrue(none.startswith("No accounts:"))
+        self.assertEqual(sa.problems_in({**HEALTHY, "data": "ok", "accounts": "present"}), [])
+        self.assertEqual(sa.problems_in(HEALTHY), [])  # a server without the fields
+
     def test_an_older_server_without_alerts_is_fine(self) -> None:
         self.assertEqual(sa.problems_in({"status": "ok", "commit": "abc"}), [])
 
