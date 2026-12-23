@@ -58,7 +58,7 @@ type State =
       readonly allWaivers: boolean;
       /** Found, but not watched: ten leagues is the most. */
       readonly leftOut: readonly string[];
-
+      /** Some league other than the one shown is watched (on any platform). */
       readonly otherLeagues: boolean;
       /** Saved on the server, but the step that chooses a league isn't done (or unread). */
       readonly almost: boolean;

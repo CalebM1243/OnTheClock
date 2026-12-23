@@ -99,7 +99,7 @@ describe("the guard script", () => {
       void listeners.set(type, [...(listeners.get(type) ?? []), f]);
     const storage = new Map<string, string>();
     if (over.kept !== undefined && over.kept !== null) storage.set("otc-boot-reloads", over.kept);
-    const state = { offline: over.offline === true };
+    const state = { offline: over.offline === true, started: false };
     const reload = vi.fn();
     const win = {
       addEventListener: on,
@@ -120,7 +120,7 @@ describe("the guard script", () => {
     const doc = {
       readyState: over.ready ?? "loading",
       addEventListener: on,
-      querySelector: () => (over.waiting === false ? null : {}),
+      querySelector: () => (over.waiting === false || state.started ? null : {}),
     };
     // eslint-disable-next-line @typescript-eslint/no-implied-eval
     new Function(
@@ -244,6 +244,24 @@ describe("the guard script", () => {
     fine.fire("load", {});
     vi.advanceTimersByTime(10_000);
     expect(fine.reload).not.toHaveBeenCalled();
+  });
+
+  it("doesn't reload an app that started while it waited", () => {
+    vi.useFakeTimers();
+    const { fire, reload, state } = page();
+    fire("error", script);
+    state.started = true;
+    vi.advanceTimersByTime(3000);
+    fire("online", {});
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it("treats a script that arrived cut off (an error on the window itself) as lost", () => {
+    vi.useFakeTimers();
+    const { fire, reload, win } = page();
+    fire("error", { target: win });
+    vi.advanceTimersByTime(3000);
+    expect(reload).toHaveBeenCalledTimes(1);
   });
 
   it("reloads from the Reload link, keeping the address", () => {

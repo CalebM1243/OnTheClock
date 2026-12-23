@@ -14,6 +14,7 @@ import {
 } from "../src/league/phone-alerts";
 import {
   ALMOST,
+  ALMOST_UNREAD,
   BLOCKED,
   CHECK_FAILED,
   ESPN_NOTE,
@@ -845,5 +846,85 @@ describe("alerts card: review findings", () => {
     await screen.findByText(UNSURE_PHONE);
     await screen.findByText("Alerts are paused.");
     expect(screen.queryByText("Turn on alerts")).toBeNull();
+  });
+});
+
+describe("alerts card: what each guard is for", () => {
+  it("turning on again with this league already chosen leaves 'all my leagues' alone", async () => {
+    const s = weak();
+    s.held.leagues = [{ platform: "sleeper", leagueId: "123456", waivers: false }];
+    card(s.fetch, phone());
+    fireEvent.click(await screen.findByText("Turn on alerts"));
+    await screen.findByText("Alerts are on for this phone.");
+    expect(s.held.all).toBeNull();
+  });
+
+  it("turning on again after 'all my leagues' was switched off by hand leaves it off", async () => {
+    const s = weak();
+    s.held.all = false;
+    card(s.fetch, phone());
+    fireEvent.click(await screen.findByText("Turn on alerts"));
+    await screen.findByText(NO_LEAGUE);
+    expect(s.held.all).toBe(false);
+  });
+
+  it("an unread status while turning on says which leagues couldn't be read", async () => {
+    const s = weak();
+    let reads = 0;
+    const inner = s.fetch;
+    const fetch: LeagueFetch = (url, init) => {
+      if (init.method !== "POST" && ++reads === 2) s.lose.set("GET", { how: "request", times: 1 });
+      return inner(url, init);
+    };
+    card(fetch, phone());
+    fireEvent.click(await screen.findByText("Turn on alerts"));
+    await screen.findByText(ALMOST_UNREAD);
+    expect(screen.queryByText(UNSURE_SAVED)).toBeNull();
+  });
+
+  it("a change that goes through takes the old Try again away", async () => {
+    const s = weak();
+    s.held.all = false;
+    card(s.fetch, phone(DEVICE));
+    const box = await screen.findByRole<HTMLInputElement>("checkbox", { name: /before kickoff/ });
+    s.lose.set("/leagues", { how: "answer", times: 1 });
+    s.lose.set("GET", { how: "request", times: 1 });
+    fireEvent.click(box);
+    await screen.findByText("Try again");
+    const all = screen.getByRole<HTMLInputElement>("checkbox", { name: /all my leagues/ });
+    await waitFor(() => expect(all.disabled).toBe(false));
+    fireEvent.click(all);
+    await waitFor(() => expect(screen.queryByText("Try again")).toBeNull());
+    expect(screen.queryByText(UNSURE_SAVED)).toBeNull();
+  });
+
+  it("says Saving… next to each box that is waiting", async () => {
+    for (const [label, start] of [
+      [/all my leagues/, { all: false }],
+      [/in all leagues/, { all: true }],
+      [
+        /Sunday and Monday night$/,
+        {
+          all: false,
+          leagues: [{ platform: "sleeper", leagueId: "123456", waivers: false }],
+        },
+      ],
+    ] as const) {
+      const s = weak();
+      Object.assign(s.held, start);
+      let release: () => void = () => undefined;
+      const gate = new Promise<void>((done) => (release = done));
+      const slow: LeagueFetch = async (url, init) => {
+        if (init.method === "POST" && /\/(all|leagues)$/.test(url)) await gate;
+        return s.fetch(url, init);
+      };
+      card(slow, phone(DEVICE));
+      fireEvent.click(await screen.findByRole("checkbox", { name: label }));
+      await screen.findByText("Saving…");
+      expect(screen.getAllByText("Saving…")).toHaveLength(1);
+      release();
+      await waitFor(() => expect(screen.queryByText("Saving…")).toBeNull());
+      cleanup();
+    }
   });
 });

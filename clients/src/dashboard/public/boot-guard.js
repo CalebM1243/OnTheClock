@@ -37,7 +37,8 @@
     failed = true;
     var gone = false;
     var reload = function () {
-      if (gone) return;
+      // The app may have started meanwhile (a script asked for again): never reload that.
+      if (gone || !waiting()) return;
       gone = true;
       // Counted when it happens: a reload that waited for the signal is not one made.
       if (allowed()) location.reload();
