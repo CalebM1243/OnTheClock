@@ -361,3 +361,35 @@ def test_a_player_dropped_by_an_earlier_move_leaves_the_roster_before_the_next_i
     # dropped X, Y fills it. The first move has nothing to do with it.
     claims = [Claim("T", "B2"), Claim("G", "X"), Claim("Y", "B")]
     assert HELPER.depends_on(view, claims) == [(), (), (1,)]
+
+
+def test_a_dependent_move_that_drops_a_bench_player_is_not_marked_as_starting() -> None:
+    def injured(pid: str, pos: Position, per_game: float) -> LivePlayer:
+        return LivePlayer(pid, pid, pos, "KC", "Out", 0.0, per_game)
+
+    players = [
+        pl("p0", "p0", Position.QB, 10),
+        injured("p1", Position.RB, 16),  # out this week, so on the bench, but worth holding
+        pl("p2", "p2", Position.QB, 1),
+        injured("p3", Position.QB, 21),
+        pl("p4", "p4", Position.K, 8),
+        pl("p20", "p20", Position.RB, 21),
+        pl("p11", "p11", Position.QB, 15),
+    ]
+    roster = ["p0", "p1", "p2", "p3", "p4"]
+    advice = advise(
+        week=8,
+        roster_positions=["QB", "RB", "BN", "BN", "BN"],
+        roster=roster,
+        rostered=frozenset(roster),
+        players={p.player_id: p for p in players},
+        budget_left=None,
+        projections_at=None,
+        helper=replace(HELPER, max_moves=3, min_gain=2.0),
+    )
+    second = advice.moves[1]
+    assert (second.add.player_id, second.drop.player_id if second.drop else None) == ("p11", "p1")
+    assert [p.player_id for p in second.after] == ["p20"]
+    assert "p1" not in advice.starters
+    assert second.drop_starts is False
+    assert only_after(WaiverAdvice.of(advice).moves[1]) == "Only after you get p20."
