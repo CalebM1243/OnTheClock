@@ -7,6 +7,8 @@ export function Counted(props: {
     readonly counted?: number | null;
     readonly injury: string | null;
   };
+  /** False when the tag is already printed beside the name, so it isn't said twice. */
+  readonly tag?: boolean;
 }): JSX.Element | null {
   const { projected, counted, injury } = props.player;
   if (counted === undefined || counted === null) return null;
@@ -14,7 +16,7 @@ export function Counted(props: {
     <span class="otl-hurt">
       {" "}
       ({projected.toFixed(1)}, counted as {counted.toFixed(1)}
-      {injury === null ? "" : `: ${injury}`})
+      {injury === null || props.tag === false ? "" : `: ${injury}`})
     </span>
   );
 }

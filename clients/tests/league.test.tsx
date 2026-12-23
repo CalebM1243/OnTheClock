@@ -395,7 +395,45 @@ describe("injured reserve", () => {
 
   it("says what a doubtful player counts for, beside ESPN's number", () => {
     const hurt = player("7", "Quin Doubt", { injury: "Questionable", projected: 14, counted: 8.8 });
-    expect(view({ ...ADVICE, roster: [hurt] })).toContain("(14.0, counted as 8.8: Questionable)");
+    const text = view({ ...ADVICE, roster: [hurt] });
+    // The tag is printed once, beside the name, not again inside the counted note.
+    expect(text).toContain("(Questionable) (14.0, counted as 8.8)");
+    expect(text?.match(/Questionable/g)).toHaveLength(1);
+  });
+
+  it("says how to add a trending player only when he is worth a claim", () => {
+    const row = (id: string, name: string, gain: number, worthClaim: boolean) => ({
+      player: player(id, name),
+      adds: 100,
+      gain,
+      worthClaim,
+      addable: "now" as const,
+      overLimit: null,
+      drop: null,
+      toIr: null,
+    });
+    const text = view({
+      ...ADVICE,
+      trending: [
+        row("1", "Zed Zero", 0, false),
+        row("2", "Sam Small", 0.4, false),
+        row("3", "Walt Worth", 3, true),
+      ],
+    });
+    expect(text).toContain("Wouldn't improve your lineup");
+    expect(text).toContain("+0.4 pts for you: not worth a claim yet");
+    expect(text).not.toContain("add Zed Zero now");
+    expect(text).not.toContain("add Sam Small now");
+    expect(text).toContain("+3.0 pts for you · add Walt Worth now");
+  });
+
+  it("shows a doubtful trending player's tag once", () => {
+    const hurt = player("7", "Quin Doubt", { injury: "Questionable", projected: 14, counted: 8.8 });
+    const text = view({
+      ...ADVICE,
+      trending: [{ ...ADVICE.trending[0]!, player: hurt }],
+    });
+    expect(text?.match(/Questionable/g)).toHaveLength(1);
   });
 
   it("still shows the moves of an answer with no irReturns", () => {
