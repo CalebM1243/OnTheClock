@@ -35,6 +35,7 @@ from ontheclock.adapters.errors import (
     UnexpectedPayloadError,
 )
 from ontheclock.api.security import is_owner, limit_client, require_token
+from ontheclock.api.turns import places_of
 from ontheclock.api.waivers import (
     _caller_key,
     current_league,
@@ -431,7 +432,6 @@ def _ideas_key(league_id: str, team: str, league: TradeLeague) -> Hashable:
 @router.post(
     "/sleeper/leagues/{league_id}/trade-ideas",
     response_model=TradeIdeasOut,
-    dependencies=[Depends(league_place)],
 )
 async def sleeper_trade_ideas(
     request: Request,
@@ -440,7 +440,9 @@ async def sleeper_trade_ideas(
     service: Annotated[TradeService, Depends(get_trades)],
 ) -> TradeIdeasOut:
     app = request.app
-    league = await _sleeper_league(service, league_id, None, owner=is_owner(request))
+    # Only while the league is read: the search below has turns of its own.
+    async with places_of(app).place(_caller_key(request)):
+        league = await _sleeper_league(service, league_id, None, owner=is_owner(request))
     if league.team(body.team) is None:
         raise HTTPException(status_code=422, detail="that team is not in the league")
     if (why := unavailable(league)) is not None:

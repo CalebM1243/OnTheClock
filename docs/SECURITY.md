@@ -277,8 +277,8 @@ local server, with the push services stood in for.
   file shows no push address or key, no log line names one, and deleting the account
   removes its rows.
 * **Player-line captures** hold no person or league; size, rows and fields are checked.
-* **Taking turns** now covers the season stats behind ESPN advice and the Sleeper waiver,
-  lineup and trade pages, so one account's many leagues wait for each other, not for
+* **Taking turns** now covers the season stats behind ESPN advice and every Sleeper page
+  of the League tab, so one account's many leagues wait for each other, not for
   everyone (`api/turns.py`, `waivers/espn_form.py`).
 * **Forgotten with the account.** Trade ideas kept in memory for an ESPN league.
 * **Dependencies and secrets.** `pip-audit` and `npm audit` find nothing; the one new

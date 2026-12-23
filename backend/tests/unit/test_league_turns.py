@@ -7,18 +7,30 @@ import threading
 from collections.abc import Callable
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from types import SimpleNamespace
-from typing import Any
+from typing import Annotated, Any
 
+import httpx
 import pytest
-from fastapi import HTTPException
+from fastapi import Header, HTTPException, Request
 from fastapi.testclient import TestClient
 
+from ontheclock.api import trades as trades_api
 from ontheclock.api import waivers as waivers_api
-from ontheclock.api.turns import MAX_PAGES, PAGES_AT_ONCE, Places, TooManyWaiting, Turns, turns_of
+from ontheclock.api.security import Caller, require_token
+from ontheclock.api.turns import (
+    MAX_PAGES,
+    PAGES_AT_ONCE,
+    Places,
+    TooManyWaiting,
+    Turns,
+    places_of,
+    turns_of,
+)
 from ontheclock.config import Settings
 from ontheclock.main import create_app
 from ontheclock.waivers.elimination import league_advice
 from ontheclock.waivers.espn import EspnWaiverSnapshot
+from ontheclock.waivers.service import LeagueNotReadyError
 from tests.unit.test_espn_injury_news import KICKER, SNAPSHOT, League, league  # noqa: F401
 from tests.unit.test_espn_numbers import BEFORE, snapshot
 
@@ -200,6 +212,12 @@ async def test_an_accounts_sleeper_pages_wait_for_each_other_only() -> None:
         ("GET", "waivers?user=me", None),
         ("GET", "lineup?user=me", None),
         ("GET", "trade-league", None),
+        ("GET", "transactions", None),
+        ("GET", "draft-report", None),
+        ("GET", "playoff-odds", None),
+        ("GET", "power", None),
+        ("GET", "rivalries", None),
+        ("GET", "scouting", None),
         ("POST", "trade-ideas", {"team": "1"}),
         ("POST", "trade-analysis", {"teamA": "1", "teamB": "2", "aGives": ["1"], "bGives": ["2"]}),
     ],
@@ -210,3 +228,65 @@ def test_the_sleeper_league_pages_ask_for_a_place(method: str, page: str, body: 
     with TestClient(app) as client:
         answer = client.request(method, f"/api/v1/sleeper/leagues/123/{page}", json=body)
     assert (answer.status_code, answer.headers.get("Retry-After")) == (429, "30")
+
+
+async def test_the_servers_own_places_hold_each_account_apart() -> None:
+    """Over the real routes: the app keeps one count, and one per account."""
+    app = create_app(Settings(environment="test"))
+    go, reading = asyncio.Event(), []
+
+    class Held:
+        async def advice(self, *_: Any, **__: Any) -> Any:
+            reading.append(1)
+            await go.wait()
+            raise LeagueNotReadyError("held")
+
+    def signed_in(request: Request, x_who: Annotated[str, Header()]) -> None:
+        request.state.caller = Caller(key=x_who)
+
+    app.dependency_overrides[waivers_api.get_waivers] = Held
+    app.dependency_overrides[require_token] = signed_in
+    lines = SimpleNamespace(now=lambda: BEFORE)
+    app.dependency_overrides[waivers_api.get_game_lines] = lambda: lines
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+
+        def ask(who: str, league: int) -> asyncio.Task[httpx.Response]:
+            url = f"/api/v1/sleeper/leagues/{league}/waivers?user=me"
+            return asyncio.create_task(client.get(url, headers={"X-Who": who}))
+
+        mine = [ask("a", n) for n in range(PAGES_AT_ONCE + 2)]
+        await until(lambda: len(reading) == PAGES_AT_ONCE)
+        await asyncio.sleep(0.05)
+        assert len(reading) == PAGES_AT_ONCE
+        other = ask("b", 99)
+        await until(lambda: len(reading) == PAGES_AT_ONCE + 1)
+        go.set()
+        answers = await asyncio.gather(*mine, other)
+    assert {a.status_code for a in answers} == {409}
+
+
+async def test_trade_ideas_keep_their_place_only_while_the_league_is_read(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    app = create_app(Settings(environment="test"))
+    held: list[int] = []
+
+    def places_held() -> int:
+        return sum(places_of(app)._held.values())
+
+    async def read(*_: Any, **__: Any) -> Any:
+        held.append(places_held())
+        return SimpleNamespace(team=lambda _: object())
+
+    async def search(*_: Any, **__: Any) -> list[Any]:
+        held.append(places_held())
+        raise HTTPException(status_code=503, detail="searched")
+
+    monkeypatch.setattr(trades_api, "_sleeper_league", read)
+    monkeypatch.setattr(trades_api, "unavailable", lambda _: None)
+    monkeypatch.setattr(trades_api, "_ideas_key", lambda *_: "key")
+    monkeypatch.setattr(trades_api, "_worked_out", search)
+    with TestClient(app) as client:
+        answer = client.post("/api/v1/sleeper/leagues/123/trade-ideas", json={"team": "1"})
+    assert (answer.status_code, held) == (503, [1, 0])

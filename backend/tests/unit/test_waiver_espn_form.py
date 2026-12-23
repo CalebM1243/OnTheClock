@@ -40,7 +40,13 @@ from ontheclock.waivers.helper import Helper
 from ontheclock.waivers.knowledge import Knowledge
 from ontheclock.waivers.live_form import form_stats_of
 from ontheclock.waivers.matchup import Game, WeekLines
-from ontheclock.waivers.service import BUILDS_AT_ONCE, NFL_STATE_SECONDS, WaiverService
+from ontheclock.waivers.service import (
+    BUILDS_AT_ONCE,
+    NFL_STATE_SECONDS,
+    STATS_KEPT,
+    WEEKLY_RETRY_SECONDS,
+    WaiverService,
+)
 from ontheclock.waivers.stats import SeasonStats
 from tests.unit.test_waiver_live_later_weeks import SCORING, _Client
 
@@ -302,6 +308,41 @@ async def test_season_stats_are_built_once_for_all_and_two_at_a_time(
     assert running[1] == BUILDS_AT_ONCE
     assert sorted(built) == [r.points_per_reception for r in rules]
     assert made[0] is made[1] is made[2]
+
+
+async def test_a_build_outlives_one_who_left_and_a_failed_one_is_tried_again(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    go, tries, now = threading.Event(), [], 0.0
+
+    def build(week: int, held: Any, rows: Any, scoring: ScoringSettings) -> SeasonStats:
+        tries.append(1)
+        assert go.wait(10)
+        if len(tries) == 1:
+            raise RuntimeError("no")
+        return form_stats_of(week, held, rows, scoring)
+
+    monkeypatch.setattr(service_module, "form_stats_of", build)
+    service = WaiverService(_Client(), monotonic=lambda: now)  # type: ignore[arg-type]
+    go.set()
+    assert await service.season_stats("2026", 4, SCORING) is None  # the season's average
+    now += WEEKLY_RETRY_SECONDS
+    go.clear()
+    gone, stays = (asyncio.create_task(service.season_stats("2026", 4, SCORING)) for _ in "ab")
+    await asyncio.sleep(0.1)
+    gone.cancel()
+    await asyncio.sleep(0)
+    go.set()
+    assert await stays is not None
+    assert len(tries) == 2
+
+
+async def test_only_a_few_built_stats_are_kept() -> None:
+    service = WaiverService(_Client())  # type: ignore[arg-type]
+    for n in range(STATS_KEPT + 2):
+        rules = SCORING.model_copy(update={"points_per_reception": n / 100})
+        assert await service.season_stats("2026", 4, rules) is not None
+    assert len(service._stats) == STATS_KEPT
 
 
 async def test_weeks_already_held_are_not_read_again() -> None:
