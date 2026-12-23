@@ -20,7 +20,11 @@ from ontheclock.domain.enums import Position
 from ontheclock.domain.nfl import NFL_TEAMS
 from ontheclock.league_copies import Copy, Kind
 from ontheclock.main import create_app
-from ontheclock.waivers.espn import EspnWaiverSnapshot, espn_advice
+from ontheclock.waivers.espn import (
+    ESPN_QUESTIONABLE_SHARE,
+    EspnWaiverSnapshot,
+    espn_advice,
+)
 from ontheclock.waivers.espn_form import (
     LOOK_SECONDS,
     EspnForm,
@@ -495,3 +499,14 @@ def test_a_full_queue_leaves_the_kept_answer_for_the_next_look(
         assert looked.status_code == 200
         assert looked.json()["moves"] == []
         assert _adds(client.get(ROUTE).json()) == [str(FREE_WR)]
+
+
+def test_a_questionable_kicker_is_marked_down_once_and_corrected_once() -> None:
+    """This week is ESPN's number at the Questionable share; later weeks are the
+    corrected value, not marked down again."""
+    mine = [_player(OWN_WR, 3, 5.0), _player(KICKER, 5, 8.0, injuryStatus="QUESTIONABLE")]
+    advice = espn_advice(_snapshot(mine, []), AT, corrected={str(KICKER): 6.5})
+    kicker = next(p for p in advice.roster if p.player_id == str(KICKER))
+    assert kicker.this_week == 8.0
+    assert kicker.counted == pytest.approx(8.0 * ESPN_QUESTIONABLE_SHARE)
+    assert kicker.per_game == 6.5

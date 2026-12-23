@@ -37,6 +37,7 @@ function player(id: string, name: string, extra: Partial<WaiverAdvice["roster"][
     perGame: 10,
     updatedAt: null,
     statusChanged: false,
+    counted: null,
     projected: 11.5,
     ...extra,
   };
@@ -379,6 +380,11 @@ describe("injured reserve", () => {
   };
   const back = player("5", "Ira Back");
   const benched = player("2", "Ben Bench", { team: null });
+
+  it("says what a doubtful player counts for, beside ESPN's number", () => {
+    const hurt = player("7", "Quin Doubt", { injury: "Questionable", projected: 14, counted: 8.8 });
+    expect(view({ ...ADVICE, roster: [hurt] })).toContain("(14.0, counted as 8.8: Questionable)");
+  });
 
   it("still shows the moves of an answer with no irReturns", () => {
     const old = { ...ADVICE, irReturns: undefined } as unknown as typeof ADVICE;

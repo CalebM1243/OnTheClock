@@ -156,7 +156,7 @@ def league_advice(
     )
     if snapshot.team_id not in state.out:
         started, _ = kickoffs(snapshot, games, now or read_at)
-        moves = late_bids(snapshot, state, started, statuses, byes)
+        moves = late_bids(snapshot, state, started, statuses, byes, games=games, read_at=read_at)
         return advice if moves is None else replace(advice, moves=moves)
     return replace(advice, moves=(), alerts=(), ir_returns=(), budget_left=None, stream_pool=None)
 

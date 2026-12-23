@@ -20,6 +20,7 @@ from ontheclock.waivers.espn import (
     roster_positions,
     season_shape,
 )
+from ontheclock.waivers.matchup import WeekLines
 from ontheclock.waivers.replay import NOT_ROSTER, lineup_seats
 
 
@@ -28,9 +29,10 @@ def espn_trade_league(
     read_at: datetime,
     news: Mapping[int, SleeperStatus] | None = None,
     byes: Mapping[str, int] | None = None,
+    games: WeekLines | None = None,
 ) -> TradeLeague:
     positions = roster_positions(snapshot.lineup_slot_counts)
-    players = espn_players(snapshot, news, byes)
+    players = espn_players(snapshot, news, byes, games, read_at)
     teams = tuple(
         TradeTeam(
             team_id=str(t.id),

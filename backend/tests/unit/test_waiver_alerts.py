@@ -118,7 +118,7 @@ def test_cleared_undoes_the_doubt_in_the_weekly_projection() -> None:
     assert _cleared(players, "q", 12.0)["q"].this_week == pytest.approx(10.0)
     assert _cleared(players, "q", 12.0)["q"].injury is None
     assert _cleared(players, "o", 12.0)["o"].this_week == 12.0
-    assert _cleared(players, "d", 9.0)["d"].this_week == pytest.approx(10.0)
+    assert _cleared(players, "d", 9.0)["d"].this_week == 9.0  # doubtful: as if ruled out
     assert _cleared(players, "q", 12.0)["o"] is players["o"]
 
 

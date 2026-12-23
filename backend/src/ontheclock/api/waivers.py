@@ -53,7 +53,7 @@ from ontheclock.waivers.espn_news import EspnNews, News, newer_statuses
 from ontheclock.waivers.espn_numbers import EspnNumbers
 from ontheclock.waivers.espn_store import EspnWaiverStore, Kept, LeagueShape
 from ontheclock.waivers.live import LiveAdvice, LiveMove, LivePlayer
-from ontheclock.waivers.matchup import Candidate, GameLines, picks
+from ontheclock.waivers.matchup import Candidate, GameLines, WeekLines, picks
 from ontheclock.waivers.news import news_window, refresh_seconds
 from ontheclock.waivers.resting import LAST_WEEK, settled_notes
 from ontheclock.waivers.service import LeagueNotReadyError, WaiverService
@@ -79,6 +79,9 @@ class WaiverPlayer(DomainModel):
     behind a suggestion about him); ``None`` when not given (ESPN)."""
     status_changed: bool = False
     """ESPN: ``injury`` is newer news from Sleeper than the ESPN read."""
+    counted: float | None = None
+    """What the advice counts him for this week where that isn't ``projected`` (a
+    Questionable ESPN player); ``None`` when the same."""
 
 
 class WaiverMove(DomainModel):
@@ -373,6 +376,13 @@ def _move(m: LiveMove) -> WaiverMove:
     )
 
 
+def counted_if_less(p: LivePlayer) -> float | None:
+    """:attr:`WaiverPlayer.counted`."""
+    if p.chance == 0.0 or round(p.counted, 1) == round(p.this_week, 1):
+        return None
+    return round(p.counted, 1)
+
+
 def _player(p: LivePlayer) -> WaiverPlayer:
     return WaiverPlayer(
         player_id=p.player_id,
@@ -385,6 +395,7 @@ def _player(p: LivePlayer) -> WaiverPlayer:
         per_game=round(p.per_game, 1),
         updated_at=p.updated_at,
         status_changed=p.status_changed,
+        counted=counted_if_less(p),
     )
 
 
@@ -576,6 +587,7 @@ async def espn_waivers_from_snapshot(
         checked=news_at is not None,
         corrected=corrected,
         byes=byes,
+        games=games,
     )
     await keep_copy(request, league_id, Kind.WAIVERS, raw, read_at)
     await _keep_numbers(request, league_id, snapshot, read_at, lines)
@@ -615,6 +627,7 @@ def _keep_waivers(
     checked: bool = False,
     corrected: Mapping[str, float] | None = None,
     byes: Mapping[str, int] | None = None,
+    games: WeekLines | None = None,
 ) -> None:
     shape = LeagueShape(
         teams=len(snapshot.teams),
@@ -639,16 +652,24 @@ def _keep_waivers(
         statuses=statuses,
         corrected=corrected,
     )
-    _keep_for_trades(app, caller, league_id, snapshot, read_at, age, statuses, byes)
-    keep_espn_week(app, caller, league_id, snapshot, read_at, age, statuses)
+    _keep_for_trades(app, caller, league_id, snapshot, read_at, age, statuses, byes, games)
+    keep_espn_week(app, caller, league_id, snapshot, read_at, age, statuses, byes, games)
 
 
 async def restore_waivers(app: FastAPI, caller: str, copy: Copy, age: float) -> Apply:
     snapshot = EspnWaiverSnapshot.model_validate_json(copy.payload)
     corrected = await _corrected(app, snapshot)
     byes = await _game_lines(app).byes(snapshot.season)
+    games = await _game_lines(app).week(snapshot.season, snapshot.period)
     advice = await turns_of(app).run(
-        caller, league_advice, snapshot, copy.read_at, byes=byes, corrected=corrected
+        caller,
+        league_advice,
+        snapshot,
+        copy.read_at,
+        games,
+        copy.read_at,
+        byes=byes,
+        corrected=corrected,
     )
     return lambda: _keep_waivers(
         app,
@@ -661,6 +682,7 @@ async def restore_waivers(app: FastAPI, caller: str, copy: Copy, age: float) -> 
         upload=copy.payload,
         corrected=corrected,
         byes=byes,
+        games=games,
     )
 
 
@@ -673,11 +695,12 @@ def _keep_for_trades(
     age: float = 0.0,
     statuses: Mapping[int, SleeperStatus] | None = None,
     byes: Mapping[str, int] | None = None,
+    games: WeekLines | None = None,
 ) -> None:
     """Keep the league for the trade analyzer too (in memory, like the advice); a
     snapshot it can't seat a lineup from is left out rather than failing the waivers."""
     try:
-        league = espn_trade_league(snapshot, read_at, statuses, byes)
+        league = espn_trade_league(snapshot, read_at, statuses, byes, games=games)
     except ValueError:
         return
     get_trade_store_of(app).put(caller, league_id, league, age=age)
@@ -840,8 +863,8 @@ async def _refreshed(
     if new is None:
         return store.get(caller, league_id)
     age = store.age(new)
-    _keep_for_trades(app, caller, league_id, snapshot, new.read_at, age, statuses, byes)
-    keep_espn_week(app, caller, league_id, snapshot, new.read_at, age, statuses)
+    _keep_for_trades(app, caller, league_id, snapshot, new.read_at, age, statuses, byes, games)
+    keep_espn_week(app, caller, league_id, snapshot, new.read_at, age, statuses, byes, games)
     return new
 
 
