@@ -325,7 +325,7 @@ def listed_players(rows: Iterable[SleeperStatRow], field: str) -> list[ListedPla
             ListedPlayer(
                 player_id=row.player_id,
                 place=value,
-                name=_name(row),
+                name=player_name(row),
                 position=position_of(row),
                 nfl_team=team_code(team),
             )
@@ -455,7 +455,7 @@ def scorable_stats(row: SleeperStatRow) -> Mapping[str, float]:
     return stats
 
 
-def _standard_points(row: SleeperStatRow) -> float | None:
+def standard_points(row: SleeperStatRow) -> float | None:
     """The row's ``pts_std``, less what it pays a projected offensive player or kicker
     for stats as a defender. Results, defenses and rows with no lineup position keep
     Sleeper's number."""
@@ -470,7 +470,7 @@ def _standard_points(row: SleeperStatRow) -> float | None:
 def league_points(row: SleeperStatRow, table: Mapping[str, float]) -> float | None:
     """The row's season points in the league's scoring; ``None`` for a player Sleeper
     has no projection for (no ``pts_std``)."""
-    standard = _standard_points(row)
+    standard = standard_points(row)
     if standard is None:
         return None
     return _points(standard, scorable_stats(row), _differences(table), _long_kick_rate(table))
@@ -516,7 +516,7 @@ def _injury_of(row: SleeperStatRow) -> str | None:
     return status or None
 
 
-def _name(row: SleeperStatRow) -> str:
+def player_name(row: SleeperStatRow) -> str:
     player = row.player
     if player is None:
         return row.player_id
@@ -568,7 +568,7 @@ def season_baselines(rows: Sequence[SleeperStatRow], scoring: ScoringSettings) -
     for row in rows:
         stats = scorable_stats(row)
         seen_stats.update(stats)
-        standard = _standard_points(row)
+        standard = standard_points(row)
         if standard is None:
             without += 1
             continue
@@ -582,7 +582,7 @@ def season_baselines(rows: Sequence[SleeperStatRow], scoring: ScoringSettings) -
             continue
         baselines[key] = Baseline(
             player_id=key,
-            name=_name(row),
+            name=player_name(row),
             position=position_of(row),
             points=points,
             nfl_team=team_code(row.player.team) if row.player is not None else None,
