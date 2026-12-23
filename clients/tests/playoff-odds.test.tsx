@@ -1,3 +1,4 @@
+import { openTab } from "./more-tabs";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -297,12 +298,11 @@ describe("the league page's playoff odds tab", () => {
   it("needs a Sleeper league, then shows the chart", async () => {
     const store = new Store();
     app(store, () => Promise.resolve(answer(200, ODDS)));
-    fireEvent.click(screen.getByRole("button", { name: "Playoff odds" }));
     expect(screen.getByLabelText("Your Sleeper username")).toBeTruthy(); // the chooser, in place
     cleanup();
     saveChoice(store, { leagueId: LEAGUE, username: "alice", name: "Alice's league" });
     app(store, () => Promise.resolve(answer(200, ODDS)));
-    fireEvent.click(screen.getByRole("button", { name: "Playoff odds" }));
+    openTab("Playoff odds");
     await waitFor(() => expect(screen.getByText("Playoff chances, week by week")).toBeTruthy());
   });
 
@@ -320,7 +320,7 @@ describe("the league page's playoff odds tab", () => {
       return Promise.resolve(answer(200, { ...ODDS, mine: null }));
     };
     app(store, fetchFn);
-    fireEvent.click(screen.getByRole("button", { name: "Playoff odds" }));
+    openTab("Playoff odds");
     await screen.findByText("Playoff chances, week by week");
     expect(seen).toContain("https://x.test/api/v1/espn/leagues/555111/playoff-odds");
   });
@@ -329,7 +329,7 @@ describe("the league page's playoff odds tab", () => {
     const store = new Store();
     savePlatform(store, "espn");
     app(store, () => Promise.resolve(answer(200, [])));
-    fireEvent.click(screen.getByRole("button", { name: "Playoff odds" }));
+    openTab("Playoff odds");
     await screen.findByText("No ESPN league yet: open your league on ESPN with the extension.");
   });
 

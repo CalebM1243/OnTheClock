@@ -192,7 +192,7 @@ function Setup(props: {
   const signedIn = props.account?.signedIn === true;
   return (
     <div class="ots-frame">
-      <PageHeader page="panel" title="draft panel" />
+      <PageHeader page="panel" title="draft" />
       <form
         class="otd-setup"
         noValidate

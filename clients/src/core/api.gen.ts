@@ -858,6 +858,7 @@ export interface LineupOut {
   readonly pointsBest: number;
   readonly pointsSet: number;
   readonly projectionsAt: string | null;
+  readonly rainPending: boolean;
   readonly startersKnown: boolean;
   readonly survive: LineupSurviveOut | null;
   readonly team: string;
@@ -877,6 +878,7 @@ export interface LineupPlayerOut {
   readonly playerId: string;
   readonly position: string | null;
   readonly projected: number;
+  readonly rain: boolean;
   readonly scored: number | null;
   readonly team: string | null;
 }
@@ -1055,6 +1057,38 @@ export interface OddsTeamOut {
   readonly playoffs: readonly number[];
   readonly team: number;
   readonly title: readonly number[];
+}
+
+export interface OfferIn {
+  readonly gets: readonly string[];
+  readonly gives: readonly string[];
+  readonly label: string;
+  readonly status: Status;
+  readonly teamId: string;
+  readonly theirWeekly: number;
+  readonly week: number;
+  readonly yourWeekly: number;
+}
+
+/**
+ * An idea the person marked (:mod:`ontheclock.trades.offers`).
+ */
+export interface OfferOut {
+  readonly at: string;
+  readonly gets: readonly TradePlayerOut[];
+  readonly gives: readonly TradePlayerOut[];
+  readonly id: string;
+  readonly label: string;
+  readonly status: Status;
+  readonly teamId: string;
+  readonly theirWeekly: number;
+  readonly week: number;
+  readonly yourWeekly: number;
+}
+
+export interface OffersOut {
+  readonly available: boolean;
+  readonly offers: readonly OfferOut[];
 }
 
 export interface OpponentOutlook {
@@ -1722,6 +1756,9 @@ export interface SpeedRow {
   readonly turns: number;
 }
 
+export const Status_VALUES = ["offered", "accepted", "refused", "not_interested"] as const;
+export type Status = (typeof Status_VALUES)[number];
+
 /**
  * What `GET /api/v1/strategies` answers.
  */
@@ -1805,6 +1842,7 @@ export interface TradeIdeaOut {
 export interface TradeIdeasOut {
   readonly hidden: boolean;
   readonly ideas: readonly TradeIdeaOut[];
+  readonly offers: OffersOut;
   readonly projectionsAt: string | null;
   readonly unavailable: string | null;
   readonly week: number;

@@ -19,7 +19,7 @@ export type LeagueFetch = (
     headers: Record<string, string>;
     signal?: AbortSignal;
     credentials?: "same-origin";
-    method?: "GET" | "POST";
+    method?: "GET" | "POST" | "PUT" | "DELETE";
     body?: string;
   },
 ) => Promise<{ status: number; json(): Promise<unknown> }>;
