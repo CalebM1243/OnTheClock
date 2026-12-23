@@ -267,7 +267,10 @@ def test_the_dry_run_reads_the_tune_part_and_reports_all_five(
     league = next(h for h in _hashes(OPEN, tune=True) if decisions(h, TEAMS_OF_A_WEEK))
     crawl = world["2025"].seasons
     shutil.rmtree(crawl)
-    write_seasons(crawl, [_league(h, "2025")[0] for h in [league, *_hashes(SHUT, tune=False)]])
+    found = [_league(h, "2025")[0] for h in [league, *_hashes(SHUT, tune=False)]]
+    short = {"settings": {"playoff_week_start": 13.0}}  # fewer weeks to replay
+    write_seasons(crawl, [s.model_copy(update=short | {"weeks": s.weeks[:10]}) for s in found])
+    monkeypatch.setattr(jobs, "SEATS_PER_LEAGUE", 1)  # CI traces every line: slow
     seen = _read_by_jobs(monkeypatch)
     text = run.run(_options(world, tmp_path / "out", "2025"))
     assert seen
