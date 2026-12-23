@@ -20,6 +20,7 @@ from datetime import UTC, datetime, timedelta
 from urllib.parse import quote
 
 from ontheclock.adapters.errors import NotFoundError
+from ontheclock.adapters.hrrr import Hrrr
 from ontheclock.alerts_push.all_leagues import Finder, refresh
 from ontheclock.alerts_push.decide import (
     FIRST_MINUTES,
@@ -51,6 +52,7 @@ from ontheclock.domain.enums import Position
 from ontheclock.lineups.advice import advise
 from ontheclock.lineups.league import LineupWeek
 from ontheclock.lineups.live import live_week
+from ontheclock.lineups.rain import rained
 from ontheclock.lineups.sleeper import LineupService
 from ontheclock.waivers.matchup import Game, GameLines, Slate, WeekLines
 from ontheclock.waivers.service import LeagueNotReadyError, WaiverService
@@ -64,6 +66,8 @@ READ_RUN_SECONDS = 170.0
 """Of those, how long the lineup reads may take; the rest is for sending."""
 READ_SECONDS = 30.0
 AT_ONCE = 4
+RAIN_WAIT_SECONDS = 15.0
+"""The longest an alert waits for the rain forecast (the Lineup tab waits 2)."""
 MAX_AGE_SECONDS = 300.0
 """How old this week's projections and injury news may be."""
 STALE = timedelta(minutes=10)
@@ -257,7 +261,9 @@ def _nfl_teams(week: LineupWeek) -> tuple[str, ...]:
 
 def _games(slate: Slate, now: datetime) -> WeekLines:
     """The slate as :func:`~ontheclock.lineups.live.live_week` reads it (no lines)."""
-    return WeekLines({t: Game(None, None, True, k) for t, k in slate.kickoffs.items()}, now)
+    return WeekLines(
+        {t: Game(None, None, True, k, slate.venues.get(t)) for t, k in slate.kickoffs.items()}, now
+    )
 
 
 def due_kickoffs(slate: Slate, now: datetime) -> list[datetime]:
@@ -281,13 +287,15 @@ class AlertLoop:
         waiver_readers: dict[str, WaiverReader] | None = None,
         late_readers: dict[str, WaiverReader] | None = None,
         reminders: bool = True,
+        rain: Hrrr | None = None,
         finder: Finder | None = None,
     ) -> None:
         """``active``: whether the account may still use the server. ``late_readers``: the
         reads for the late Sunday and Monday looks (Sleeper only). ``reminders``: the one
-        reminder for a change not made (Sleeper only, docs/ALERTS.md). ``finder``: looks up
-        the leagues of accounts with "Alert me for all my leagues" each day (``None``: no
-        one's are looked up)."""
+        reminder for a change not made (Sleeper only, docs/ALERTS.md). ``rain``: the shared
+        forecast read for the rain rule (``None`` leaves it off). ``finder``: looks up the
+        leagues of accounts with "Alert me for all my leagues" each day (``None``: no one's
+        are looked up)."""
         self.store = store
         self.sender = sender
         self.lines = lines
@@ -297,6 +305,7 @@ class AlertLoop:
         self.active = active
         self.clock = clock
         self.reminders = reminders
+        self.rain = rain
         self.finder = finder
 
     async def tick(self) -> None:
@@ -601,7 +610,10 @@ class AlertLoop:
         if (teams, slate.week, title or league.title) != (league.teams, league.week, league.title):
             league = replace(league, teams=teams, week=slate.week, title=title or league.title)
             await asyncio.to_thread(self.store.remember, account, league)
-        week = live_week(read.week, _games(slate, now), now)
+        games = _games(slate, now)
+        week = await rained(
+            live_week(read.week, games, now), games, self.rain, now, RAIN_WAIT_SECONDS
+        )
         advice = await asyncio.to_thread(advise, week)
         out: list[_Due] = []
         due = due_kickoffs(slate, now)

@@ -4602,6 +4602,11 @@
       ],
       "title": "Projectionsat"
      },
+     "rainPending": {
+      "default": false,
+      "title": "Rainpending",
+      "type": "boolean"
+     },
      "startersKnown": {
       "title": "Startersknown",
       "type": "boolean"
@@ -4736,6 +4741,11 @@
      "projected": {
       "title": "Projected",
       "type": "number"
+     },
+     "rain": {
+      "default": false,
+      "title": "Rain",
+      "type": "boolean"
      },
      "scored": {
       "anyOf": [
