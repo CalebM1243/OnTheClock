@@ -27,17 +27,49 @@ function label(move: WaiverMove): string {
   return where === "" ? move.add.name : `${move.add.name} (${where})`;
 }
 
+/** Whether the pickup counts above 0 this week: the Waivers gain covers four weeks, so a
+ * listed player can be out or on a bye now. */
+function scoresThisWeek(move: WaiverMove): boolean {
+  return (move.add.counted ?? move.add.projected) > 0;
+}
+
 /**
- * What to say after "No one on your bench to start there" (issue #943): the first pickup
- * the Waivers tab lists whose position fits the slot, "Free now: …" when he can be added
- * now and "Put in a claim for …" when only claimed. "" when none fits, he can't be added
- * today or his game has started. Never a player the Waivers tab doesn't list.
+ * What to say after "No one on your bench to start there" for each hole (issue #943), in
+ * order: for a spot with no fix, the next pickup the Waivers tab lists whose position fits
+ * the slot, who counts above 0 this week, whose game hasn't started and who no earlier spot
+ * was given: "Free now: …" when he can be added now and "Put in a claim for …" when only
+ * claimed. "" when none is left or the first isn't addable today. (The phone message skips
+ * a claim and looks further: it names only who can be added now. docs/LINEUP.md.) Never a
+ * player the Waivers tab doesn't list.
  */
+export function coverTexts(
+  holes: readonly { readonly slot: string; readonly fix: unknown }[],
+  advice: WaiverAdvice | null,
+): string[] {
+  const taken = new Set<string>();
+  return holes.map((hole) => {
+    if (hole.fix !== null || advice === null) return "";
+    const move = advice.moves.find(
+      (m) =>
+        slotTakes(hole.slot, m.add.position) &&
+        scoresThisWeek(m) &&
+        !m.fromNextWeek &&
+        !taken.has(m.add.playerId),
+    );
+    if (move === undefined) return "";
+    if (move.addable === "now") {
+      taken.add(move.add.playerId);
+      return `Free now: ${label(move)}.`;
+    }
+    if (move.addable === "claim") {
+      taken.add(move.add.playerId);
+      return `Put in a claim for ${label(move)}.`;
+    }
+    return "";
+  });
+}
+
+/** One hole's text; see {@link coverTexts}. */
 export function coverText(slot: string, advice: WaiverAdvice | null): string {
-  if (advice === null) return "";
-  const move = advice.moves.find((m) => slotTakes(slot, m.add.position));
-  if (move === undefined || move.fromNextWeek) return "";
-  if (move.addable === "now") return `Free now: ${label(move)}.`;
-  if (move.addable === "claim") return `Put in a claim for ${label(move)}.`;
-  return "";
+  return coverTexts([{ slot, fix: null }], advice)[0] ?? "";
 }

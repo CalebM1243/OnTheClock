@@ -20,7 +20,7 @@ import type {
 } from "../core/api.gen";
 import { Counted, RainNote, shownPoints } from "./counted";
 import { LINEUP_CSS } from "./lineup.styles";
-import { coverText } from "./cover";
+import { coverTexts } from "./cover";
 import { loadLineup, type LoadedLineup } from "./lineup-load";
 import {
   ageText,
@@ -274,10 +274,14 @@ export function shownPlayers(lineup: LineupOut): (LineupPlayerOut | null)[] {
   ];
 }
 
-function HoleItem(props: { readonly hole: LineupHoleOut; readonly goal: Goal }): JSX.Element {
-  const { hole } = props;
+function HoleItem(props: {
+  readonly hole: LineupHoleOut;
+  readonly goal: Goal;
+  /** What the Waivers tab lists for this spot, "" for none (see `coverTexts`). */
+  readonly cover: string;
+}): JSX.Element {
+  const { hole, cover } = props;
   const pickups = useContext(PickupContext);
-  const cover = hole.fix === null ? coverText(hole.slot, pickups.advice) : "";
   const what =
     hole.player === null
       ? `${hole.slot} is empty`
@@ -533,6 +537,7 @@ function AtRisk(props: { readonly survive: LineupSurviveOut }): JSX.Element {
 function ToDo(props: { readonly lineup: LineupOut }): JSX.Element {
   const { holes, changes, startersKnown } = props.lineup;
   const goal = goalOf(props.lineup);
+  const covers = coverTexts(holes, useContext(PickupContext).advice);
   return (
     <>
       {holes.length > 0 && (
@@ -546,7 +551,7 @@ function ToDo(props: { readonly lineup: LineupOut }): JSX.Element {
           )}
           <ul class="otl-swaps">
             {holes.map((hole, i) => (
-              <HoleItem key={`${hole.slot}-${i}`} hole={hole} goal={goal} />
+              <HoleItem key={`${hole.slot}-${i}`} hole={hole} goal={goal} cover={covers[i] ?? ""} />
             ))}
           </ul>
         </section>

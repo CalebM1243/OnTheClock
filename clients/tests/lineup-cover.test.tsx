@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/pr
 import { afterEach, describe, expect, it } from "vitest";
 
 import type { LineupOut, WaiverAdvice, WaiverMove, WaiverPlayer } from "../src/core/api.gen";
-import { coverText, slotTakes } from "../src/league/cover";
+import { coverText, coverTexts, slotTakes } from "../src/league/cover";
 import { Lineup } from "../src/league/Lineup";
 import type { LeagueFetch } from "../src/league/load";
 
@@ -258,5 +258,53 @@ describe("which positions fit which slot", () => {
     expect(coverText("QB", list)).toBe("Free now: Cam Ward (QB · TEN).");
     expect(coverText("FLEX", list)).toBe("Free now: Some Back (RB · TEN).");
     expect(coverText("QB", null)).toBe("");
+  });
+});
+
+describe("who is named for which spot", () => {
+  const withPoints = (name: string, projected: number, counted: number | null = null) =>
+    move({ ...player(name, "QB"), projected, counted });
+
+  it("passes over a pickup who scores nothing this week and keeps looking", () => {
+    const list = advice(withPoints("Out", 0), withPoints("Bye", 9, 0), withPoints("Plays", 8));
+    expect(coverText("QB", list)).toBe("Free now: Plays (QB · TEN).");
+  });
+
+  it("names nobody when everyone listed scores nothing", () => {
+    expect(coverText("QB", advice(withPoints("Out", 0), withPoints("Bye", 9, 0)))).toBe("");
+  });
+
+  it("counts what the advice counts him for, not only the projection", () => {
+    expect(coverText("QB", advice(withPoints("Doubt", 9, 0), withPoints("Fine", 5)))).toBe(
+      "Free now: Fine (QB · TEN).",
+    );
+  });
+
+  it("gives each open spot the next listed player, never the same man twice", () => {
+    const list = advice(withPoints("One", 8), withPoints("Two", 7));
+    const holes = [
+      { slot: "QB", fix: null },
+      { slot: "SUPER_FLEX", fix: null },
+      { slot: "QB", fix: null },
+    ];
+    expect(coverTexts(holes, list)).toEqual([
+      "Free now: One (QB · TEN).",
+      "Free now: Two (QB · TEN).",
+      "",
+    ]);
+  });
+
+  it("leaves a spot that has a fix alone, and takes nobody for it", () => {
+    const list = advice(withPoints("One", 8));
+    const holes = [
+      { slot: "QB", fix: {} },
+      { slot: "QB", fix: null },
+    ];
+    expect(coverTexts(holes, list)).toEqual(["", "Free now: One (QB · TEN)."]);
+  });
+
+  it("says to put in a claim for the next one when it can only be claimed", () => {
+    const list = advice(move(WARD, { addable: "claim" }), withPoints("Later", 5));
+    expect(coverText("QB", list)).toBe("Put in a claim for Cam Ward (QB · TEN).");
   });
 });

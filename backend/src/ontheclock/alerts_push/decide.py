@@ -23,7 +23,7 @@ from datetime import datetime, timedelta
 
 from ontheclock.alerts_push.cover import cover_for
 from ontheclock.alerts_push.store import Told
-from ontheclock.api.waivers import WaiverAdvice
+from ontheclock.api.waivers import WaiverAdvice, WaiverMove
 from ontheclock.lineups.advice import Advice, Hole, Swap
 from ontheclock.lineups.league import LineupWeek
 
@@ -93,14 +93,18 @@ class _Week:
         tab lists for it, when he can be added now and his own game is still ahead
         (issue #943). Each player is named for one spot only. Also whether one is named."""
         line = "No one on your bench can fill in"
-        move = cover_for(hole.slot, self.pickups)
-        if move is None or move.add.player_id in self._named:
-            return f"{line}.", False
-        kickoff = self.kickoffs.get(move.add.team or "")
-        if self.now is not None and (kickoff is None or kickoff <= self.now):
+        move = cover_for(hole.slot, self.pickups, self._named, self._plays_after)
+        if move is None:
             return f"{line}.", False
         self._named.add(move.add.player_id)
         return f"{line}: {move.add.name} is free.", True
+
+    def _plays_after(self, move: WaiverMove) -> bool:
+        """His own game is still ahead of ``now`` (not asked when no clock is given)."""
+        if self.now is None:
+            return True
+        kickoff = self.kickoffs.get(move.add.team or "")
+        return kickoff is not None and kickoff > self.now
 
     def name(self, player_id: str) -> str:
         known = self.week.players.get(player_id)
@@ -281,15 +285,17 @@ def saturday_lines(
     kickoffs: Mapping[str, datetime],
     said: Collection[str] = (),
     pickups: WaiverAdvice | None = None,
+    now: datetime | None = None,
 ) -> list[str]:
     """Every open change on the Lineup tab, whatever its kickoff (players whose game has
     started are already locked in ``advice``). ``said``: lines a kickoff alert just told
     for this league, left out before deciding anything. Empty when there is nothing
     left to do: a hole nobody on the bench can fill is named only beside something that
-    can be done, which includes a free player named for it (``pickups``, issue #943)."""
+    can be done, which includes a free player named for it (``pickups``, issue #943;
+    ``now``: his game must still be ahead)."""
     if week.out:
         return []
-    look = _Week(week, kickoffs, pickups)
+    look = _Week(week, kickoffs, pickups, now)
     done: list[str] = []
     stuck: list[str] = []
     for hole in advice.holes:

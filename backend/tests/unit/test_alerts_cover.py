@@ -13,6 +13,7 @@ import pytest
 from ontheclock.alerts_push.cover import cover_for, fits
 from ontheclock.alerts_push.loop import Read, WaiverRead
 from ontheclock.alerts_push.store import League, PushStore
+from ontheclock.api.waivers import WaiverMove
 from ontheclock.sealing import DataKey
 from ontheclock.waivers.addable import Add
 from tests.unit.test_alerts_loop import a_out, at, player, slate, week
@@ -159,3 +160,132 @@ def test_saturday_stays_silent_for_a_lonely_spot_with_nobody_to_name(store: Push
     world.waivers["1"] = WaiverRead(tab(Add.CLAIM))
     world.run_to(SATURDAY + timedelta(hours=3))
     assert world.sent == []
+
+
+# ---------------------------------------------------- who is named (review of PR 959)
+
+
+def _answer(moves: list[WaiverMove]) -> WaiverRead:
+    return WaiverRead(tab(Add.NOW).model_copy(update={"moves": moves}))
+
+
+def _mv(
+    name: str,
+    team: str = "BUF",
+    projected: float = 12.0,
+    counted: float | None = None,
+    addable: str = "now",
+) -> WaiverMove:
+    base = tab(Add.NOW).moves[0]
+    add = base.add.model_copy(
+        update={
+            "player_id": name,
+            "name": name,
+            "team": team,
+            "projected": projected,
+            "counted": counted,
+        }
+    )
+    return base.model_copy(update={"add": add, "addable": addable})
+
+
+def test_a_pickup_who_scores_nothing_this_week_is_passed_over(store: PushStore) -> None:
+    out = _mv("Hurt", projected=0.0)
+    world = lonely(store, _answer([out, _mv("Healthy")]))
+    world.run_to(EARLY)
+    assert world.bodies == [f"{STUCK}: Healthy is free."]
+
+
+def test_only_zero_pickups_means_nobody_is_named(store: PushStore) -> None:
+    world = lonely(store, _answer([_mv("Hurt", projected=0.0), _mv("Bye", counted=0.0)]))
+    world.run_to(EARLY)
+    assert world.bodies == [f"{STUCK}."]
+
+
+def test_what_counts_this_week_beats_the_projection(store: PushStore) -> None:
+    # A Questionable man counted for 0 while his projection is 9: passed over.
+    world = lonely(store, _answer([_mv("Doubt", projected=9.0, counted=0.0), _mv("Fine")]))
+    world.run_to(EARLY)
+    assert world.bodies == [f"{STUCK}: Fine is free."]
+
+
+def test_saturday_passes_over_a_bye_and_an_out_player(store: PushStore) -> None:
+    world = Sunday(store, slate(BUF=EARLY, MIA=LATE), SATURDAY - timedelta(minutes=30))
+    world.watch("1", Read(week(LONELY, ["A"])))
+    moves = [_mv("Bye", team="NYJ"), _mv("Hurt", projected=0.0), _mv("Plays")]
+    world.waivers["1"] = _answer(moves)
+    world.run_to(SATURDAY + timedelta(hours=3))
+    assert f"{STUCK}: Plays is free." in world.bodies[0]
+
+
+def test_saturday_names_nobody_whose_team_has_no_game(store: PushStore) -> None:
+    world = Sunday(store, slate(BUF=EARLY, MIA=LATE), SATURDAY - timedelta(minutes=30))
+    world.watch("1", Read(week(LONELY, ["A"])))
+    world.waivers["1"] = _answer([_mv("Bye", team="NYJ")])
+    world.run_to(SATURDAY + timedelta(hours=3))
+    assert world.sent == []
+
+
+def _two_spots(store: PushStore, moves: list[WaiverMove]) -> Sunday:
+    squad = [player("A", "BUF", 12.0, "IR"), player("B", "BUF", 12.0, "IR")]
+    world = Sunday(store, slate(BUF=EARLY, MIA=LATE), EARLY - timedelta(minutes=60))
+    world.watch("1", Read(week(squad, ["A", "B"])))
+    world.waivers["1"] = _answer(moves)
+    return world
+
+
+def test_each_open_spot_gets_the_next_listed_player(store: PushStore) -> None:
+    world = _two_spots(store, [_mv("One"), _mv("Two")])
+    world.run_to(EARLY)
+    [body] = world.bodies
+    assert "Player A is on IR. No one on your bench can fill in: One is free." in body
+    assert "Player B is on IR. No one on your bench can fill in: Two is free." in body
+
+
+def test_with_one_listed_the_second_spot_is_not_filled_twice(store: PushStore) -> None:
+    world = _two_spots(store, [_mv("One")])
+    world.run_to(EARLY)
+    [body] = world.bodies
+    assert body.count("One is free") == 1
+    assert body.endswith("Player B is on IR. No one on your bench can fill in.")
+
+
+def test_the_message_skips_a_claim_and_looks_further(store: PushStore) -> None:
+    world = lonely(store, _answer([_mv("Claim", addable="claim"), _mv("Now")]))
+    world.run_to(EARLY)
+    assert world.bodies == [f"{STUCK}: Now is free."]
+
+
+class _Held:
+    """Two leagues whose Waivers reads are slow: an account's reads share one limit."""
+
+    def __init__(self) -> None:
+        self.asked = 0
+
+    async def read(self, *_: object) -> WaiverRead:
+        import asyncio
+
+        self.asked += 1
+        await asyncio.sleep(5)
+        return _answer([_mv("Never")])
+
+
+def test_slow_reads_share_one_limit_and_the_messages_still_go(
+    store: PushStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from ontheclock.alerts_push import loop as alert_loop
+
+    monkeypatch.setattr(alert_loop, "PICKUP_SECONDS", 0.2)
+    world = Sunday(store, slate(BUF=EARLY, MIA=LATE), EARLY - timedelta(minutes=60))
+    for league in ("1", "2", "3"):
+        world.watch(league, Read(week(LONELY, ["A"])))
+    held = _Held()
+    world.loop.waiver_readers = {"sleeper": held.read}
+    import time
+
+    began = time.monotonic()
+    world.run_to(EARLY)
+    assert time.monotonic() - began < 3  # three leagues, 0.2 s in all, not 5 s each
+    assert held.asked == 1  # the first used the limit; the rest were not read
+    assert len(world.bodies) == 1  # one notification for the account...
+    assert world.bodies[0].count("No one on your bench can fill in.") >= 1  # ...today's lines

@@ -44,9 +44,13 @@ own Start/Bench column; it points here.
 "No one on your bench to start there" now continues with the free player the Waivers tab
 lists for that spot: "Free now: Cam Ward (QB · TEN)." (he can be added now) or "Put in a
 claim for Cam Ward (QB · TEN)." (only claimed), with a button "See the pickup on Waivers".
-Only the first move the Waivers answer lists whose position fits the slot is considered (a
-flex takes a running back, receiver or tight end; a superflex also a quarterback); nobody is
-named when it is not addable today, can't be told, or his game has started. The Waivers
+Each open spot gets the next move the Waivers answer lists whose position fits the slot
+(a flex takes a running back, receiver or tight end; a superflex also a quarterback), who
+counts above 0 this week (the gain covers four weeks, so a listed player can be out or on a
+bye now: `counted` when set, else `projected`), whose game hasn't started and who no earlier
+spot was given. If that one can only be claimed the page says "Put in a claim for" him; the
+phone message skips him and looks further, since it names only players who can be added now.
+Nobody is named when the first is not addable today or can't be told, or none is left. The Waivers
 answer is read only when such a spot exists, so every other visit makes no extra request;
 while it loads or if it fails the page shows today's sentence and the button. The same
 rule, `cover_for` in `alerts_push/cover.py`, names him in the phone messages
