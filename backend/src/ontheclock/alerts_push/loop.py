@@ -24,8 +24,10 @@ from ontheclock.alerts_push.all_leagues import Finder, refresh
 from ontheclock.alerts_push.decide import (
     FIRST_MINUTES,
     LAST_MINUTES,
+    SATURDAY_TITLE,
     UNCHECKED_MINUTES,
     alert_for,
+    saturday_lines,
     told_keys,
 )
 from ontheclock.alerts_push.names import JOINER as JOINER
@@ -36,6 +38,7 @@ from ontheclock.alerts_push.sunday import (
     UNCHECKED,
     LateLook,
     late_look,
+    saturday_look,
     sunday_kickoff,
     waiver_lines,
 )
@@ -79,6 +82,9 @@ WAIVER_MARK = 0.5
 LATE_MARK = 0.25
 """Added to the end of a late look's window to keep what was sent apart from the
 noon alert's and from the other late looks'."""
+SATURDAY_MARK = 0.75
+"""Added to the first Sunday kickoff to keep what the Saturday evening message sent apart
+from every kickoff's alert, the waiver alert (:data:`WAIVER_MARK`) and the late looks."""
 LEFT_OUT = frozenset({Position.K, Position.DEF})
 """The late looks add no kicker or defense (issue #747)."""
 
@@ -304,7 +310,9 @@ class AlertLoop:
 
     async def _alerts(self, now: datetime) -> None:
         slate = await self.lines.upcoming()
-        if slate is None or not (due_kickoffs(slate, now) or late_look(slate, now)):
+        if slate is None or not (
+            due_kickoffs(slate, now) or late_look(slate, now) or saturday_look(slate, now)
+        ):
             return
         slot = asyncio.Semaphore(AT_ONCE)
         loop = asyncio.get_running_loop()
@@ -323,11 +331,13 @@ class AlertLoop:
             accounts.append(account)
             leagues[account] = [x for x in found if x.platform in self.readers]
         due: dict[int, list[_Due]] = {account: [] for account in accounts}
+        got: dict[int, dict[tuple[str, str], Read]] = {account: {} for account in accounts}
 
         async def read(account: int, league: League) -> None:
             async with slot:
                 try:
                     read = await self.readers[league.platform](account, league, slate)
+                    got[account][_key(league)] = read  # the Saturday message uses it too
                     due[account] += await self._league(account, league, read, slate)
                 except Exception:
                     log.exception("phone alerts: a league's check failed")
@@ -348,6 +358,7 @@ class AlertLoop:
                 try:
                     if due[account]:
                         await self._send(account, due[account])
+                    await self._saturday(account, slate, due[account], got[account])
                     await self._waivers(account, slate)
                     await self._late_waivers(account, slate)
                 except Exception:
@@ -415,6 +426,70 @@ class AlertLoop:
             taken.add(numbered)
             names[_key(league)] = numbered
         return names
+
+    async def _saturday(
+        self,
+        account: int,
+        slate: Slate,
+        sent: list[_Due],
+        reads: dict[tuple[str, str], Read],
+    ) -> None:
+        """The Saturday evening message: once a week, every open change on each league's
+        Lineup tab, all leagues in one notification. It uses what this check already read
+        of each league (none is read twice; one that wasn't read is tried again at the
+        next check, until the window ends). What a kickoff alert just said for the same
+        league isn't repeated. It never marks anything told for a Sunday kickoff: a change
+        still open then is alerted as usual."""
+        look = saturday_look(slate, self.clock())
+        if look is None:
+            return
+        mark = look.kickoff.timestamp() + SATURDAY_MARK
+        said: dict[tuple[str, str], set[str]] = {}
+        for item in sent:
+            said.setdefault(_key(item.league), set()).update(item.lines)
+        due: list[_Due] = []
+        for league in await asyncio.to_thread(self.store.leagues, account):
+            read = reads.get(_key(league))
+            if read is None:
+                continue
+            told = await asyncio.to_thread(self.store.told, account, league, mark)
+            if told.count:
+                continue
+            if read.week is None:  # ESPN with no read of this week: its own message
+                continue
+            try:
+                now = self.clock()
+                week = live_week(read.week, _games(slate, now), now)
+                advice = await asyncio.to_thread(advise, week)
+                lines = saturday_lines(week, advice, slate.kickoffs, said.get(_key(league), ()))
+            except Exception:
+                log.exception("phone alerts: a league's Saturday check failed")
+                continue
+            done = Told(1, checked=True)
+            if lines:
+                lines = [*lines, read.note] if read.note else lines
+                due.append(_Due(league, look.kickoff, tuple(lines), done, told))
+            else:
+                await asyncio.to_thread(self.store.tell, account, league, mark, done)
+        if due:
+            await self._send_saturday(account, due)
+
+    async def _send_saturday(self, account: int, due: list[_Due]) -> None:
+        kickoff = due[0].kickoff
+        lines = _compose(due, await self._names(account), "More in your lineup.")
+        await self._remember(account, due, SATURDAY_MARK)
+        await self._deliver(
+            account,
+            due,
+            {
+                "title": SATURDAY_TITLE,
+                "body": "\n".join(lines),
+                "url": _link(due[0].league, "lineup"),
+                "tag": f"saturday-{int(kickoff.timestamp())}",
+            },
+            kickoff,
+            SATURDAY_MARK,
+        )
 
     async def _waivers(self, account: int, slate: Slate) -> None:
         """The Sunday waiver alert: each league is looked at once, and all with
