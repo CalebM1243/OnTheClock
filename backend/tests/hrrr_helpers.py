@@ -27,14 +27,17 @@ def _sign_magnitude(value: int, size: int) -> bytes:
 
 @functools.cache
 def grib(
-    values: tuple[tuple[int, float], ...], decimal: int = 3, grid: tuple[int, int] = GRID
+    values: tuple[tuple[int, float], ...],
+    decimal: int = 3,
+    grid: tuple[int, int] = GRID,
+    reference: float = 0.0,
 ) -> bytes:
     """One GRIB2 message, 16-bit simple packing, holding ``values`` (grid point, value)
     and 0 elsewhere."""
     total = grid[0] * grid[1]
-    data = np.zeros(total, dtype=">u2")
+    data = np.full(total, round(-reference), dtype=">u2")
     for point, value in values:
-        data[point] = round(value * 10**decimal)
+        data[point] = round(value * 10**decimal - reference)
     body = data.tobytes()
     s3 = bytearray(72)
     s3[:4] = (72).to_bytes(4)
@@ -45,7 +48,7 @@ def grib(
     s5[4] = 5
     s5[5:9] = total.to_bytes(4)
     s5[9:11] = (0).to_bytes(2)
-    s5[11:15] = struct.pack(">f", 0.0)
+    s5[11:15] = struct.pack(">f", reference)
     s5[15:17] = _sign_magnitude(0, 2)
     s5[17:19] = _sign_magnitude(decimal, 2)
     s5[19] = 16

@@ -297,7 +297,8 @@ async def test_a_slow_forecast_costs_no_more_than_the_wait() -> None:
     slow.delay = 5.0
     base = week(squad(), ["W"])
     started = asyncio.get_running_loop().time()
-    assert await rained(base, lines(CHI=game()), forecast(slow), NOW, wait=0.05) is base
+    slowed = await rained(base, lines(CHI=game()), forecast(slow), NOW, wait=0.05)
+    assert replace(slowed, rain_pending=False) == base  # nothing counted; only "still reading"
     assert asyncio.get_running_loop().time() - started < 1.0
 
 
@@ -359,3 +360,49 @@ def test_the_lineup_tab_marks_rain_players_and_the_switch_turns_it_off() -> None
     assert calls == 0
     assert not any("rain" in p for p in unmarked)
     assert [p["projected"] for p in marked] == [p["projected"] for p in unmarked]
+
+
+# ------------------------------------------------------ pending, and the review's gaps
+
+
+async def test_a_forecast_still_being_read_says_so_and_a_failed_one_does_not() -> None:
+    base = week(squad(), ["W"])
+    slow = wet()
+    slow.delay = 0.1
+    noaa = forecast(slow)
+    first = await rained(base, lines(CHI=game()), noaa, NOW, wait=0.01)
+    assert first.rain_pending is True
+    assert first.players == base.players
+    await asyncio.sleep(1.5)
+    second = await rained(base, lines(CHI=game()), noaa, NOW, wait=0.01)
+    assert second.rain_pending is False
+    assert second.players["W"].rain
+    failing = wet()
+    failing.fail = True
+    broken = await rained(base, lines(CHI=game()), forecast(failing), NOW, wait=5)
+    assert broken is base
+    assert base.rain_pending is False
+
+
+def test_an_unknown_stadium_is_logged_once(caplog: pytest.LogCaptureFixture) -> None:
+    import logging
+
+    from ontheclock.lineups import rain
+
+    rain._unknown.discard("ZZZ99")
+    odd = game(Venue("ZZZ99", "New Stadium", "outdoors", "Home"))
+    with caplog.at_level(logging.INFO, logger=rain.__name__):
+        for _ in range(5):
+            assert stadium_of(odd) is None
+    assert [r.getMessage() for r in caplog.records].count(
+        "The rain rule doesn't know stadium ZZZ99"
+    ) == 1
+
+
+def test_the_lineup_answer_leaves_rain_pending_out_unless_it_is() -> None:
+    from ontheclock.api.lineup import lineup_out
+
+    base = week(squad(), ["W"])
+    assert lineup_out(base).model_dump_json(by_alias=True).count("rainPending") == 0
+    waiting = replace(base, rain_pending=True)
+    assert '"rainPending":true' in lineup_out(waiting).model_dump_json(by_alias=True)

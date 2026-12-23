@@ -834,6 +834,7 @@ export interface LineupOut {
   readonly pointsBest: number;
   readonly pointsSet: number;
   readonly projectionsAt: string | null;
+  readonly rainPending: boolean;
   readonly startersKnown: boolean;
   readonly survive: LineupSurviveOut | null;
   readonly team: string;

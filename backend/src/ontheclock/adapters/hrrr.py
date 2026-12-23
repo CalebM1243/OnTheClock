@@ -143,20 +143,26 @@ def field_range(
 
 
 def http_get(*, transport: httpx.AsyncBaseTransport | None = None) -> Get:
-    """The real read: one GET (a byte range if asked), stopped at the size limit."""
+    """The real read: one GET (a byte range if asked), stopped at the size limit. One
+    client for every request, so a read of several files shares its connections."""
+    clients: list[httpx.AsyncClient] = []
+
+    def client() -> httpx.AsyncClient:
+        if not clients:
+            clients.append(
+                httpx.AsyncClient(
+                    transport=transport,
+                    timeout=httpx.Timeout(READ_SECONDS, connect=5.0),
+                    follow_redirects=False,
+                )
+            )
+        return clients[0]
 
     async def get(url: str, span: tuple[int, int] | None) -> bytes | None:
         headers = {"User-Agent": f"ontheclock/{__version__}"}
         if span is not None:
             headers["Range"] = f"bytes={span[0]}-{span[1]}"
-        async with (
-            httpx.AsyncClient(
-                transport=transport,
-                timeout=httpx.Timeout(READ_SECONDS, connect=5.0),
-                follow_redirects=False,
-            ) as client,
-            client.stream("GET", url, headers=headers) as response,
-        ):
+        async with client().stream("GET", url, headers=headers) as response:
             if response.status_code == 404:
                 return None
             response.raise_for_status()
@@ -218,6 +224,8 @@ class Hrrr:
         self._kept: dict[datetime, _Kept] = {}
         self._reading: dict[datetime, asyncio.Task[Weather | None]] = {}
         self._failed: float | None = None
+        self._decoding = asyncio.Semaphore(1)
+        """One set of fields is decoded at a time: each needs about 21 MB while it is."""
         self.reads = 0
         """How many reads were started (for tests and logs)."""
 
@@ -227,6 +235,12 @@ class Hrrr:
         if kept is None or self._clock() - kept.run > timedelta(hours=USABLE_HOURS):
             return None
         return kept.weather
+
+    def pending(self, kickoff: datetime) -> bool:
+        """Whether a read for ``kickoff``'s hour is still going (so a later ask will have
+        an answer). A failed read is not pending."""
+        task = self._reading.get(kickoff_hour(kickoff))
+        return task is not None and not task.done()
 
     async def weather(self, kickoff: datetime, wait: float | None = None) -> Weather | None:
         """The rain forecast for ``kickoff``'s hour, or ``None`` (not read, slow, failed,
@@ -278,16 +292,18 @@ class Hrrr:
             text = await self._get(file_url(run, last) + ".idx", None)
             if text is None:
                 continue  # that run isn't complete yet
-            wet = await self._weather(run, first, last)
-            return run, MappingProxyType(wet)
+            return run, MappingProxyType(await self._weather(run, first, last, text))
         raise HrrrError("no complete run")
 
     async def _weather(
-        self, run: datetime, first: int, last: int
+        self, run: datetime, first: int, last: int, last_idx: bytes
     ) -> dict[str, tuple[float, float]]:
+        """The four rain fields and the temperature, fetched together; ``last_idx`` is
+        the ``.idx`` of the last hour, already read."""
+
         async def field(hour: int, name: str, level: str, step: str) -> bytes:
             url = file_url(run, hour)
-            idx = await self._get(url + ".idx", None)
+            idx = last_idx if hour == last else await self._get(url + ".idx", None)
             if idx is None:
                 raise HrrrError("a file is missing")
             span = field_range(parse_idx(idx.decode("ascii"), run), name, level, step)
@@ -296,14 +312,15 @@ class Hrrr:
                 raise HrrrError("a field is cut off")
             return body
 
-        rain = await asyncio.gather(
+        *rain, temp = await asyncio.gather(
             *(
                 field(h, "APCP", "surface", f"{h - 1}-{h} hour acc fcst")
                 for h in range(first, last + 1)
-            )
+            ),
+            field(first + 1, "TMP", "2 m above ground", f"{first + 1} hour fcst"),
         )
-        temp = await field(first + 1, "TMP", "2 m above ground", f"{first + 1} hour fcst")
         try:
-            return await asyncio.to_thread(_decode, rain, temp, self._places)
+            async with self._decoding:
+                return await asyncio.to_thread(_decode, rain, temp, self._places)
         except GribError as exc:
             raise HrrrError(str(exc)) from exc

@@ -85,6 +85,7 @@ const LINEUP: LineupOut = {
   projectionsAt: "2026-12-15T12:00:00Z",
   survive: null,
   live: null,
+  rainPending: false,
 };
 
 const QUIET: LineupOut = { ...LINEUP, holes: [], changes: [], upside: null, closeCalls: [] };
@@ -501,6 +502,64 @@ describe("the Lineup tab's data", () => {
     await waitFor(() => screen.getByRole("heading", { name: "Week 9 lineup" }));
     fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
     await waitFor(() => expect(calls).toBe(3));
+  });
+});
+
+describe("the rain forecast still being read", () => {
+  it("says so, asks once more by itself, and shows the rain the second time", async () => {
+    const wet = { ...p("Wet", 18), counted: 16.2, rain: true };
+    const first = { ...LINEUP, rainPending: true };
+    const second = { ...LINEUP, best: [{ slot: "WR", player: wet }] };
+    let calls = 0;
+    const fetch: LeagueFetch = () => {
+      calls += 1;
+      return Promise.resolve(answer(200, calls === 1 ? first : second));
+    };
+    render(
+      <Lineup
+        serverUrl={SERVER}
+        fetch={fetch}
+        token={TOKEN}
+        platform="sleeper"
+        leagueId={LEAGUE}
+        username="me"
+        now={() => NOW}
+        rainRetryMs={20}
+      />,
+    );
+    await waitFor(() =>
+      screen.getByText("Still reading the rain forecast. This page will update."),
+    );
+    await waitFor(() => expect(screen.getByText(/Rain is forecast at some games/)).toBeTruthy());
+    expect(calls).toBe(2);
+    expect(screen.queryByText(/Still reading the rain forecast/)).toBeNull();
+  });
+
+  it("asks only once more, even when it is still pending", async () => {
+    let calls = 0;
+    const fetch: LeagueFetch = () => {
+      calls += 1;
+      return Promise.resolve(answer(200, { ...LINEUP, rainPending: true }));
+    };
+    render(
+      <Lineup
+        serverUrl={SERVER}
+        fetch={fetch}
+        token={TOKEN}
+        platform="sleeper"
+        leagueId={LEAGUE}
+        username="me"
+        now={() => NOW}
+        rainRetryMs={10}
+      />,
+    );
+    await waitFor(() => expect(calls).toBe(2));
+    await new Promise((r) => setTimeout(r, 100));
+    expect(calls).toBe(2);
+  });
+
+  it("shows nothing about it when the forecast is not pending", () => {
+    expect(view(LINEUP)).not.toContain("Still reading the rain forecast");
   });
 });
 

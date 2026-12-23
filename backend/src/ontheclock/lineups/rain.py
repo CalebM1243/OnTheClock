@@ -29,12 +29,13 @@ from ontheclock.lineups.league import LineupWeek
 from ontheclock.waivers.matchup import Game, WeekLines
 
 _log = logging.getLogger(__name__)
+_unknown: set[str] = set()
+"""Stadium ids already logged as unknown: one line each."""
 
 RAIN_MM = 1.0
-"""Forecast rain over :data:`HOURS` that counts (mm)."""
+"""Forecast rain over the four hours that counts (mm)."""
 COLD_F = 34.0
 """At or below this mean temperature (°F) the precipitation is snow: no change."""
-HOURS = 4
 LOOK_AHEAD = timedelta(hours=24)
 SHARE: Mapping[Position, float] = {
     Position.QB: 0.9,
@@ -42,10 +43,6 @@ SHARE: Mapping[Position, float] = {
     Position.TE: 0.9,
     Position.RB: 0.95,
 }
-NOTE = (
-    "Rain is forecast at some games. Quarterbacks, receivers and tight ends count for 10% "
-    "less there and running backs 5% less. Forecast: NOAA."
-)
 
 
 @dataclass(frozen=True)
@@ -96,7 +93,8 @@ def stadium_of(game: Game) -> str | None:
         return None
     known = STADIUMS.get(venue.stadium_id)
     if known is None:
-        if venue.stadium_id:
+        if venue.stadium_id and venue.stadium_id not in _unknown:
+            _unknown.add(venue.stadium_id)
             _log.info("The rain rule doesn't know stadium %s", venue.stadium_id)
         return None
     if venue.location.lower() == "neutral" and venue.stadium != known.name:
@@ -173,7 +171,11 @@ async def rained(
         return week
     hours = sorted({kickoff_hour(k) for _, k in near.values()})
     found = await asyncio.gather(*(forecast.weather(h, wait) for h in hours))
-    return with_rain(week, rain_teams(near, dict(zip(hours, found, strict=True))))
+    counted = with_rain(week, rain_teams(near, dict(zip(hours, found, strict=True))))
+    # Still being read, with nothing held: the page says so and asks again.
+    if any(f is None and forecast.pending(h) for h, f in zip(hours, found, strict=True)):
+        return replace(counted, rain_pending=True)
+    return counted
 
 
 def _has_player(week: LineupWeek, team: str) -> bool:

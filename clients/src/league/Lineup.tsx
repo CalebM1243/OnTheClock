@@ -28,6 +28,9 @@ import { Stale } from "./Stale";
 import { HowSure } from "./HowSure";
 import { NeedsKey } from "./NeedsKey";
 
+/** How long to wait before asking again when the rain forecast was still being read. */
+export const RAIN_RETRY_MS = 4000;
+
 export interface LineupProps {
   readonly serverUrl: string;
   readonly fetch: LeagueFetch;
@@ -36,6 +39,8 @@ export interface LineupProps {
   readonly leagueId: string;
   readonly username: string | null;
   readonly now: () => number;
+  /** Tests only: how long to wait before asking again for the rain forecast. */
+  readonly rainRetryMs?: number;
 }
 
 export function Lineup(props: LineupProps): JSX.Element {
@@ -53,6 +58,17 @@ export function Lineup(props: LineupProps): JSX.Element {
     };
   }, [fetch, serverUrl, token, platform, leagueId, username, attempt]);
   const again = (): void => setAttempt((n) => n + 1);
+  // The rain forecast was still being read: ask once more, by itself, in a few seconds.
+  const [asked, setAsked] = useState(false);
+  const pending = loaded?.kind === "ok" && loaded.lineup.rainPending;
+  useEffect(() => {
+    if (!pending || asked) return undefined;
+    const timer = setTimeout(() => {
+      setAsked(true);
+      setAttempt((n) => n + 1);
+    }, props.rainRetryMs ?? RAIN_RETRY_MS);
+    return () => clearTimeout(timer);
+  }, [pending, asked, props.rainRetryMs]);
   if (loaded === null) return <Loading>Working out your lineup…</Loading>;
   if (loaded.kind === "needs-key") return <NeedsKey wrongKey={loaded.wrongKey} />;
   if (loaded.kind === "stale") return <Stale message={loaded.message} onAgain={again} />;
@@ -352,6 +368,9 @@ function Summary(props: {
         </p>
       ))}
       <RainNote players={shownPlayers(lineup)} />
+      {lineup.rainPending && (
+        <p class="otl-note">Still reading the rain forecast. This page will update.</p>
+      )}
       {sourceLine !== "" && <p class="otl-window">{sourceLine}</p>}
       <p class="otl-age">
         {age !== "" && <span>Projections {age}</span>}

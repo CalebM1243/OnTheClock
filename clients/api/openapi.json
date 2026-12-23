@@ -4485,6 +4485,11 @@
       ],
       "title": "Projectionsat"
      },
+     "rainPending": {
+      "default": false,
+      "title": "Rainpending",
+      "type": "boolean"
+     },
      "startersKnown": {
       "title": "Startersknown",
       "type": "boolean"

@@ -6,21 +6,27 @@ from __future__ import annotations
 import asyncio
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import Any
 from zoneinfo import ZoneInfo
 
+import httpx
 import pytest
 
 from ontheclock.adapters.hrrr import (
+    MAX_FIELD_BYTES,
     Hrrr,
     HrrrError,
+    _decode,
     candidate_runs,
     field_range,
     file_url,
+    http_get,
     kickoff_hour,
     parse_idx,
+    reach,
 )
 from ontheclock.lineups.rain import PLACES
-from tests.hrrr_helpers import Archive
+from tests.hrrr_helpers import POINT, Archive, grib
 
 EASTERN = ZoneInfo("America/New_York")
 RUN = datetime(2026, 12, 27, 16, tzinfo=UTC)
@@ -261,3 +267,164 @@ async def test_a_copy_from_a_run_that_has_become_too_old_is_not_served() -> None
     a.fail = True
     clock.tick = 25 * 60
     assert await read.weather(KICK, wait=5) is None
+
+
+# ----------------------------------------------------------- the review's gaps (PR 889)
+
+
+def mock(handler: Any) -> Any:
+    return http_get(transport=httpx.MockTransport(handler))
+
+
+async def test_http_get_a_404_is_not_there_and_a_range_is_asked_for() -> None:
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        if request.url.path.endswith("missing.idx"):
+            return httpx.Response(404)
+        return httpx.Response(206, content=b"abc", headers={"Content-Range": "bytes 5-7/9"})
+
+    get = mock(handler)
+    assert await get("https://noaa.example/x/missing.idx", None) is None
+    assert await get("https://noaa.example/x/f.grib2", (5, 7)) == b"abc"
+    assert seen[1].headers["range"] == "bytes=5-7"
+    assert "authorization" not in seen[1].headers
+    assert "cookie" not in seen[1].headers
+
+
+async def test_http_get_refuses_a_whole_file_answer_to_a_range_and_a_big_field() -> None:
+    whole = mock(lambda r: httpx.Response(200, content=b"x" * 10))
+    with pytest.raises(HrrrError, match="range"):
+        await whole("https://noaa.example/f.grib2", (0, 9))
+    big = mock(lambda r: httpx.Response(206, content=b"x" * (MAX_FIELD_BYTES + 1)))
+    with pytest.raises(HrrrError, match="too large"):
+        await big("https://noaa.example/f.grib2", (0, MAX_FIELD_BYTES))
+    down = mock(lambda r: httpx.Response(503))
+    with pytest.raises(httpx.HTTPStatusError):
+        await down("https://noaa.example/f.idx", None)
+
+
+async def test_http_get_reuses_one_client_for_every_request(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    made: list[int] = []
+    real = httpx.AsyncClient
+
+    def counting(*args: Any, **kwargs: Any) -> httpx.AsyncClient:
+        made.append(1)
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(httpx, "AsyncClient", counting)
+    get = mock(lambda r: httpx.Response(200, content=b"ok"))
+    for _ in range(3):
+        await get("https://noaa.example/a.idx", None)
+    assert len(made) == 1
+
+
+def test_only_the_runs_of_00_06_12_and_18_reach_48_hours_and_the_last_hour_counts() -> None:
+    assert [reach(datetime(2026, 12, 27, h, tzinfo=UTC)) for h in (0, 5, 6, 12, 13, 18, 23)] == [
+        48, 18, 48, 48, 18, 48, 18,
+    ]  # fmt: skip
+    # The 07 UTC run reaches 18 hours: a game 20 hours on needs hours it hasn't got.
+    now = datetime(2026, 12, 27, 7, 30, tzinfo=UTC)
+    far = datetime(2026, 12, 28, 3, 30, tzinfo=UTC)  # K = 03 next day, 20 hours on
+    runs = candidate_runs(now, far)
+    assert datetime(2026, 12, 27, 7, tzinfo=UTC) not in [r for r, _ in runs]
+    assert datetime(2026, 12, 27, 6, tzinfo=UTC) in [r for r, _ in runs]
+    # a kickoff whose last hour is exactly f18 is fine from a short run
+    edge = datetime(2026, 12, 27, 7, tzinfo=UTC) + timedelta(hours=14, minutes=30)
+    assert datetime(2026, 12, 27, 7, tzinfo=UTC) in [r for r, _ in candidate_runs(now, edge)]
+
+
+def test_a_negative_rain_value_leaves_the_stadium_out() -> None:
+    chicago = POINT["CHI98"]
+    wet = grib(((chicago, -0.5),), reference=-1000.0)
+    dry = grib(((chicago, 0.0),), reference=-1000.0)
+    warm = grib(((chicago, 280.0),), decimal=2)
+    got = _decode([wet, dry, dry, dry], warm, [("CHI98", chicago)])
+    assert got == {}
+    ok = _decode([dry, dry, dry, dry], warm, [("CHI98", chicago)])
+    assert ok["CHI98"][0] == 0.0
+
+
+async def test_a_young_copy_is_still_used_when_a_newer_read_fails() -> None:
+    a = archive()
+    read, clock = make(a)
+    first = await read.weather(KICK, wait=5)
+    assert first is not None
+    a.fail = True
+    clock.tick = 21 * 60
+    assert await read.weather(KICK, wait=5) == first
+
+
+async def test_a_whole_read_has_a_time_limit_and_is_then_a_failure() -> None:
+    a = archive()
+    a.delay = 1.0
+    read, clock = make(a, read_seconds=0.05)
+    assert await read.weather(KICK, wait=2) is None
+    assert not read.pending(KICK)
+    asked = len(a.calls)
+    clock.tick = 5
+    assert await read.weather(KICK, wait=2) is None
+    assert len(a.calls) == asked, "not tried again within the minute"
+
+
+async def test_decoding_is_off_the_event_loop_and_one_set_at_a_time(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import threading
+    import time as clock_module
+
+    from ontheclock.adapters import hrrr as module
+
+    inside: dict[str, Any] = {"now": 0, "most": 0, "threads": set()}
+    lock = threading.Lock()
+    real = module._decode
+
+    def watched(*args: Any) -> Any:
+        with lock:
+            inside["now"] += 1
+            inside["most"] = max(inside["most"], inside["now"])
+            inside["threads"].add(threading.get_ident())
+        clock_module.sleep(0.05)
+        try:
+            return real(*args)
+        finally:
+            with lock:
+                inside["now"] -= 1
+
+    monkeypatch.setattr(module, "_decode", watched)
+    a = archive()
+    a.has(RUN + timedelta(hours=1), 48)
+    read, _ = make(a, Clock(datetime(2026, 12, 27, 18, 5, tzinfo=UTC)))
+    other = KICK + timedelta(hours=3)
+    got = await asyncio.gather(read.weather(KICK, wait=5), read.weather(other, wait=5))
+    assert all(g is not None for g in got)
+    assert inside["most"] == 1
+    assert threading.get_ident() not in inside["threads"]
+
+
+async def test_a_read_that_runs_on_is_pending_and_a_failed_one_is_not() -> None:
+    a = archive()
+    a.delay = 0.1
+    read, _ = make(a)
+    assert not read.pending(KICK)
+    assert await read.weather(KICK, wait=0.01) is None
+    assert read.pending(KICK)
+    await asyncio.sleep(1.5)
+    assert not read.pending(KICK)
+    assert await read.weather(KICK, wait=0.01) is not None
+    bad = archive()
+    bad.fail = True
+    broken, _ = make(bad)
+    assert await broken.weather(KICK, wait=5) is None
+    assert not broken.pending(KICK)
+
+
+async def test_the_last_hours_idx_is_fetched_once() -> None:
+    a = archive()
+    read, _ = make(a)
+    await read.weather(KICK, wait=5)
+    last = [u for u, span in a.calls if span is None and "wrfsfcf06" in u]
+    assert len(last) == 1

@@ -186,6 +186,9 @@ class LineupOut(DomainModel):
     """Guillotine leagues with my team still in; left out of every other answer."""
     live: LineupLiveOut | None = Field(default=None, exclude_if=lambda v: v is None)
     """Once games have started and their scores are counted."""
+    rain_pending: bool = Field(default=False, exclude_if=lambda v: not v)
+    """The rain forecast was still being read, so this answer has no rain in it; ask again
+    in a few seconds."""
 
 
 def lineup_out(week: LineupWeek, kickoffs: Mapping[str, datetime] | None = None) -> LineupOut:
@@ -311,6 +314,7 @@ def lineup_out(week: LineupWeek, kickoffs: Mapping[str, datetime] | None = None)
         fine=advice.fine,
         projections_at=week.projections_at,
         weekly_source=week.weekly_source,
+        rain_pending=week.rain_pending,
     )
 
 
