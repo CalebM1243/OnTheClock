@@ -171,7 +171,18 @@ async function main() {
                 .map((e) => e.textContent),
         );
         if (cut.length > 0) problems.push(`practice: choices cut off: ${cut.join(", ")}`);
-        check((await modes.count()) === 3, "practice has its three choices");
+        check(
+            (await page.getByRole("radiogroup", { name: "League" }).getByRole("radio").count()) ===
+                3,
+            "practice has its three choices",
+        );
+        check(
+            (await page
+                .getByRole("radiogroup", { name: "Who makes the picks" })
+                .getByRole("radio")
+                .count()) === 2,
+            "practice asks who makes the picks",
+        );
         await page.close();
         if (problems.length > 0) {
             for (const line of problems) console.error(line);

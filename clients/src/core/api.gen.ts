@@ -1263,10 +1263,13 @@ export interface PracticePlayers {
 
 export interface PracticeState {
   readonly auction: AuctionOut | null;
+  readonly byHand: boolean;
+  readonly canUndo: boolean;
   readonly clock: ClockOut | null;
   readonly clockTeam: string | null;
   readonly complete: boolean;
   readonly draftId: string;
+  readonly entered: readonly string[];
   readonly leaguemates: readonly LeaguemateOut[];
   readonly managerId: string;
   readonly mine: readonly RecentPickOut[];
