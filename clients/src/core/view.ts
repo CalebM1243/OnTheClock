@@ -420,6 +420,8 @@ export interface MyTeamView {
   readonly needs: readonly string[];
   /** The draft is over: an open slot is then one to fill from waivers. */
   readonly finished: boolean;
+  /** A best ball league: no lineup to set, no waivers. */
+  readonly bestBall: boolean;
   /** The team laid out in the league's slots, for the "My team" sheet. */
   readonly sheet: TeamSheet;
 }
@@ -719,6 +721,7 @@ function myTeam(snapshot: DraftSnapshot, slot: number, managerId: string): MyTea
     })),
     needs,
     finished: snapshot.status === "complete",
+    bestBall: snapshot.context.bestBall,
     sheet: teamSheet(snapshot, team),
   };
 }
@@ -1905,9 +1908,6 @@ interface CardMoment {
   readonly open: OpenSpots | null;
 }
 
-/** The toss-up badge and the reasons of the best-pick card. On the person's turn with
- * advice for an earlier board only the reason about the slot is given, since "x% to be
- * there" would be about another pick. */
 /** The open starting spots the best pick leaves open, from the board's own count of the
  * team's spots and picks (see `openSpots`); null when the team is not there to count. */
 function openSpotsFor(
@@ -1925,6 +1925,9 @@ function openSpotsFor(
   return openSpots(best, options, team.openSlots, size - team.entries.length);
 }
 
+/** The toss-up badge and the reasons of the best-pick card. On the person's turn with
+ * advice for an earlier board only the reason about the slot is given, since "x% to be
+ * there" would be about another pick. */
 function cardWords(
   served: ServedAdvice,
   options: readonly Option[],
@@ -1985,7 +1988,10 @@ function snakeAdvice(
     hasOdds,
     following,
     mine,
-    open: checking || !fresh ? null : openSpotsFor(snapshot, draft.managerId, first, options),
+    open:
+      checking || !fresh || !onTheClock
+        ? null
+        : openSpotsFor(snapshot, draft.managerId, first, options),
   });
   // Between turns with odds in an ordinary draft: the short list stands in for the card
   // (on your turn with old advice there are no odds, so no list).

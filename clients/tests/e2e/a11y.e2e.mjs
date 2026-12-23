@@ -897,6 +897,35 @@ async function main() {
                     await page.close();
                 }
             }
+        // A small phone, before your turn and on it: the plan or the best pick, and the
+        // first row of the options after it, are on screen without scrolling (the
+        // finder is a Find button until asked for, so it takes no room).
+        for (const [state, extra] of [
+            ["firstlook", "&chances=30,40,90"],
+            ["mine", ""],
+        ]) {
+            const page = await browser.newPage({ viewport: { width: 390, height: 700 } });
+            try {
+                await page.goto(
+                    `http://127.0.0.1:${demo.address().port}/index.html?state=${state}&tab=advice${extra}&frozen=1`,
+                );
+                await page.locator(".otc-find-open").waitFor();
+                const seen = await page.evaluate(() => {
+                    const body = document.querySelector(".otc-body").getBoundingClientRect();
+                    const row = document.querySelector(
+                        ".otc-table .otc-row, .otc-table [role=row]:nth-child(2)",
+                    );
+                    const top = row?.getBoundingClientRect().top ?? null;
+                    return { bodyBottom: body.bottom, top };
+                });
+                check(
+                    seen.top !== null && seen.top + 30 < seen.bodyBottom,
+                    `${state}${extra}: the first option after the card shows at 390x700 (${JSON.stringify(seen)})`,
+                );
+            } finally {
+                await page.close();
+            }
+        }
         {
             const page = await browser.newPage({ viewport: { width: 1366, height: 768 } });
             try {

@@ -59,7 +59,12 @@ function feedTossUp(advice: ReturnType<typeof demoMessages>[2]): void {
 /** Between turns, none of the first three likely to last and a later one who is: the
  * list shows him apart ("If those three are gone…"). */
 function feedFirstLook(advice: ReturnType<typeof demoMessages>[2]): void {
-  const chances = [0.3, 0.4, 0.5, 0.6, 0.45, 0.85];
+  // `?chances=30,40,90`: the chances (percent) to be there at the person's pick.
+  const given = (params.get("chances") ?? "")
+    .split(",")
+    .map((text) => Number.parseInt(text, 10) / 100)
+    .filter((chance) => Number.isFinite(chance));
+  const chances = given.length > 0 ? given : [0.3, 0.4, 0.5, 0.6, 0.45, 0.85];
   const options = advice.advice.advice.options.map((option, index) => ({
     ...option,
     pHere: chances[index] ?? 0.2,

@@ -19,10 +19,26 @@ function draw(view: PanelView, extra: { initialFinder?: FinderState; initialTab?
 }
 
 /** An element as markup, to see that nothing in it changed. */
-const markup = (element: Element): string => new XMLSerializer().serializeToString(element);
-const input = () => screen.getByRole<HTMLInputElement>("searchbox");
+const markup = (element: Element): string => {
+  const copy = element.cloneNode(true) as Element;
+  copy.querySelector(".otc-find-open")?.remove(); // the Find button shows its own state
+  return new XMLSerializer().serializeToString(copy);
+};
+/** The box is behind the card's Find button until it is asked for. */
+function open(): void {
+  if (screen.queryByRole("searchbox") === null) {
+    fireEvent.click(screen.getByRole("button", { name: "Find a player" }));
+  }
+}
+const input = (): HTMLInputElement => {
+  open();
+  return screen.getByRole<HTMLInputElement>("searchbox");
+};
 const type = (text: string) => fireEvent.input(input(), { target: { value: text } });
-const press = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+const press = (name: string) => {
+  open();
+  fireEvent.click(screen.getByRole("button", { name }));
+};
 
 /** The ranks and names in the table with this name. */
 function tableRows(name: RegExp | string): string[] {
@@ -36,6 +52,7 @@ function tableRows(name: RegExp | string): string[] {
 describe("the position buttons", () => {
   it("are All and only the positions the list has, in the usual order", () => {
     render(draw(onClock()));
+    open();
     const group = screen.getByRole("group", { name: "Position" });
     const labels = within(group)
       .getAllByRole("button")
@@ -355,5 +372,69 @@ describe("what the finder says about the draft", () => {
     expect(screen.getByRole("table", { name: plan.afterLabel })).toBeTruthy();
     type("metcalf");
     expect(screen.queryByRole("table", { name: plan.afterLabel })).toBeNull();
+  });
+});
+
+describe("the Find button", () => {
+  const findButton = () => screen.getByRole("button", { name: "Find a player" });
+
+  it("keeps the box and the positions out of the way until asked for, on both cards", () => {
+    render(draw(onClock()));
+    expect(screen.queryByRole("searchbox")).toBeNull();
+    expect(screen.queryByRole("group", { name: "Position" })).toBeNull();
+    expect(findButton().getAttribute("aria-expanded")).toBe("false");
+    cleanup();
+    render(draw(between()));
+    expect(screen.queryByRole("searchbox")).toBeNull();
+    expect(findButton().getAttribute("aria-expanded")).toBe("false");
+  });
+
+  it("opens with one tap and puts the cursor in the box, once", () => {
+    render(draw(onClock()));
+    fireEvent.click(findButton());
+    const box = screen.getByRole<HTMLInputElement>("searchbox");
+    expect(document.activeElement).toBe(box);
+    expect(findButton().getAttribute("aria-expanded")).toBe("true");
+    expect(findButton().getAttribute("aria-controls")).toBe(
+      screen.getByLabelText(/Find a player in the options/).id,
+    );
+  });
+
+  it("does not take the cursor again when the panel is drawn again", () => {
+    const view = render(draw(onClock()));
+    fireEvent.click(findButton());
+    (document.activeElement as HTMLElement).blur();
+    view.rerender(draw(onClock()));
+    expect(document.activeElement).not.toBe(screen.getByRole("searchbox"));
+  });
+
+  it("closes with a second tap, clearing what was typed", () => {
+    render(draw(onClock()));
+    type("metcalf");
+    fireEvent.click(findButton());
+    expect(screen.queryByRole("searchbox")).toBeNull();
+    fireEvent.click(findButton());
+    expect(input().value).toBe("");
+  });
+
+  it("stays open, though empty, after Clear when it was opened with the button", () => {
+    render(draw(onClock()));
+    type("metcalf");
+    press("Clear");
+    expect(screen.getByRole("searchbox")).toBeTruthy();
+  });
+
+  it("is open at the start when something is already being found", () => {
+    render(draw(onClock(), { initialFinder: { query: "metcalf", position: null } }));
+    expect(screen.getByRole("searchbox")).toBeTruthy();
+    expect(document.activeElement).not.toBe(screen.getByRole("searchbox"));
+  });
+
+  it("closes when a new pick puts the person on the clock", () => {
+    const view = render(draw(between()));
+    fireEvent.click(findButton());
+    expect(screen.getByRole("searchbox")).toBeTruthy();
+    view.rerender(draw(onClock()));
+    expect(screen.queryByRole("searchbox")).toBeNull();
   });
 });

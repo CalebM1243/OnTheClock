@@ -58,6 +58,7 @@ export function useTeamSheet(id: string, myTurn: boolean, hasTeam: boolean): Tea
 export function footerNeeds(me: MyTeamView): string {
   if (me.needs.length === 0) return "Lineup filled";
   if (!me.finished) return `Need ${me.needs.join(", ")}`;
+  if (me.bestBall) return `${me.needs.join(", ")} open`; // no waivers to fill it from
   const them = me.needs.length === 1 && !/^\d/.test(me.needs[0] ?? "") ? "it" : "them";
   return `${me.needs.join(", ")} open: fill ${them} from waivers`;
 }

@@ -82,7 +82,8 @@ export const PANEL_CSS = `
 
 .otc-label { font-size: 11px; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: var(--faint); }
 .otc-card { border-radius: 14px; background: var(--raised); border: 1px solid #2f3945; padding: 14px; display: flex; flex-direction: column; gap: 11px; }
-.otc-card-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.otc-card-top { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 4px 8px; }
+.otc-card-end { display: inline-flex; align-items: center; gap: 8px; }
 .otc-card-top .otc-label { color: var(--muted); font-weight: 700; letter-spacing: 0.08em; }
 .otc-tossup { margin: 0; align-self: flex-start; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--bg); color: var(--soft); font-size: 12.5px; font-weight: 600; overflow-wrap: anywhere; }
 .otc-was { margin: 0; font-size: 12.5px; color: var(--muted); }
@@ -182,6 +183,9 @@ export const PANEL_CSS = `
 .otc-more { align-self: center; }
 .otc-finder { display: flex; flex-direction: column; gap: 6px; }
 .otc-finder-top { display: flex; gap: 6px; align-items: center; }
+.otc-find-open { display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 9px; border-radius: 8px; border: 1px solid var(--line); background: var(--raised); color: var(--soft); font-size: 12px; font-weight: 600; }
+.otc-find-open[aria-expanded="true"] { background: var(--text); color: var(--bg); border-color: var(--text); }
+.otc-find-open:focus-visible { outline: 2px solid var(--accent-line, #8ab8ff); outline-offset: 1px; }
 .otc-find-input { flex: 1 1 auto; min-width: 0; height: 34px; padding: 0 10px; border-radius: 9px; border: 1px solid var(--line); background: var(--raised); color: var(--text); font-size: 16px; }
 .otc-find-input::placeholder { color: var(--muted); }
 .otc-find-input::-webkit-search-cancel-button { -webkit-appearance: none; appearance: none; }
@@ -328,6 +332,7 @@ button.otc-foot:focus-visible { outline: 2px solid var(--link); outline-offset: 
   .otc-btn, .otc-select { height: 44px; }
   .otc-find-input { height: 44px; }
   .otc-find-btn { height: 40px; }
+  .otc-find-open { height: 40px; }
   .otc-icon-btn { width: 44px; height: 44px; }
   .otc-picker button { height: 48px; }
   .otc-row { padding-top: 12px; padding-bottom: 12px; }

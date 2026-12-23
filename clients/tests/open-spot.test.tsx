@@ -167,6 +167,20 @@ describe("on the card", () => {
     expect(reasons(view).some((line) => line.includes("still open"))).toBe(false);
   });
 
+  it("is said on your own turn only, also when the card has no 'best option' chance", () => {
+    // Between turns, with the chance to be the best option left out: the three-reason
+    // limit would no longer hide the line, so the turn has to.
+    const waiting = structuredClone(demoState({ picksMade: 26 }));
+    const mine = waiting.advice!.advice.managerId;
+    const team = waiting.live!.snapshot.teams.find((candidate) => candidate.managerId === mine)!;
+    (team as { openSlots: unknown }).openSlots = { WR: 1, BN: 3 };
+    (team as { entries: unknown }).entries = Array.from({ length: 14 }, () => team.entries[0]);
+    const options = waiting.advice!.advice.advice.options as unknown as Option[];
+    options[0] = { ...options[0]!, role: "bench", pTop: null };
+    const view = buildView(waiting, 7, NOW);
+    expect(view.advice.best?.reasons.some((line) => line.includes("still open"))).toBe(false);
+  });
+
   it("leaves the options and their order as they were", () => {
     const state = late({ open: { WR: 1, BN: 3 }, have: 14 });
     const names = buildView(state, 7, NOW).advice.listed.map((row) => row.name);
@@ -204,6 +218,21 @@ describe("the bar once the draft is over", () => {
     cleanup();
     bar(late({ open: { WR: 2, TE: 1, BN: 3 }, have: 12 }), true);
     expect(screen.getAllByText(/open: fill them from waivers/).length).toBeGreaterThan(0);
+  });
+
+  it("says only 'open' after a best ball draft, which has no waivers", () => {
+    const state = late({ open: { WR: 1, BN: 3 }, have: 14 });
+    const view = buildView(state, 7, NOW);
+    render(
+      <TeamFooter
+        me={{ ...view.me!, finished: true, bestBall: true }}
+        sheet={sheetControl as never}
+      />,
+    );
+    expect(screen.getAllByText("WR open").length).toBeGreaterThan(0);
+    expect(screen.queryByText(/waivers/)).toBeNull();
+    (state.live!.snapshot.context as { bestBall: boolean }).bestBall = true;
+    expect(buildView(state, 7, NOW).me?.bestBall).toBe(true);
   });
 
   it("says the lineup is filled when nothing is open, over or not", () => {

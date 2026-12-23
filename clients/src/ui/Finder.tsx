@@ -5,6 +5,7 @@
  * page's own shortcuts (keydown, keypress and keyup stop at the box), and the box never
  * takes focus by itself. */
 import type { JSX } from "preact";
+import { useEffect, useRef } from "preact/hooks";
 
 import type { Position } from "../core/api.gen";
 import { NO_FINDER, isFinding, type FinderState } from "../core/finder";
@@ -16,19 +17,62 @@ export interface FinderProps {
   readonly positions: readonly Position[];
   /** Names the list it filters: "other options", "who lasts". */
   readonly what: string;
+  /** Put the cursor in the box as it appears: only when the person has just asked for
+   * it (tapped Find). Never otherwise: the panel does not take focus by itself. */
+  readonly focusOnOpen?: boolean;
+  /** For the toggle's `aria-controls`. */
+  readonly id?: string;
+}
+
+/** The small "Find" button in a card's top row: the finder takes no room until it is
+ * asked for, and a tap on it opens the box and moves the cursor there. */
+export function FindToggle(props: {
+  readonly expanded: boolean;
+  readonly onToggle: () => void;
+  readonly controls: string;
+}): JSX.Element {
+  return (
+    <button
+      type="button"
+      class="otc-find-open"
+      aria-expanded={props.expanded ? "true" : "false"}
+      aria-controls={props.controls}
+      aria-label="Find a player"
+      onClick={props.onToggle}
+    >
+      <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true" focusable="false">
+        <circle cx="6.5" cy="6.5" r="4.5" fill="none" stroke="currentColor" stroke-width="1.8" />
+        <path d="M10 10l4.5 4.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+      </svg>
+      Find
+    </button>
+  );
 }
 
 const stop = (event: Event): void => event.stopPropagation();
 
-export function Finder({ state, onChange, positions, what }: FinderProps): JSX.Element {
+export function Finder({
+  state,
+  onChange,
+  positions,
+  what,
+  focusOnOpen = false,
+  id,
+}: FinderProps): JSX.Element {
+  const box = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (focusOnOpen) box.current?.focus();
+    // Only as the box appears: a later render must not pull the cursor back.
+  }, []);
   const onKeyDown = (event: KeyboardEvent): void => {
     event.stopPropagation();
     if (event.key === "Escape" && isFinding(state)) onChange(NO_FINDER);
   };
   return (
-    <section class="otc-finder" aria-label={`Find a player in ${what}`}>
+    <section class="otc-finder" id={id} aria-label={`Find a player in ${what}`}>
       <div class="otc-finder-top">
         <input
+          ref={box}
           class="otc-find-input"
           type="search"
           inputMode="search"
