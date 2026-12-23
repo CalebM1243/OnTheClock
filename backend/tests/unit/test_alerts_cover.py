@@ -289,3 +289,60 @@ def test_slow_reads_share_one_limit_and_the_messages_still_go(
     assert held.asked == 1  # the first used the limit; the rest were not read
     assert len(world.bodies) == 1  # one notification for the account...
     assert world.bodies[0].count("No one on your bench can fill in.") >= 1  # ...today's lines
+
+
+# ------------------------------------------------ the reads happen only when they should
+
+
+def test_a_later_check_reads_again_after_a_slow_one_used_the_limit(
+    store: PushStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The limit is per check: a slow first check must not silence the account for good."""
+    import asyncio
+
+    from ontheclock.alerts_push import loop as alert_loop
+
+    monkeypatch.setattr(alert_loop, "PICKUP_SECONDS", 0.2)
+    world = Sunday(store, slate(BUF=EARLY, MIA=LATE), EARLY - timedelta(minutes=60))
+    world.watch("1", Read(week(LONELY, ["A"])))  # locks at EARLY
+    world.watch("2", Read(week([player("A", "MIA", 12.0, "IR")], ["A"])))  # locks at LATE
+    calls: list[str] = []
+
+    async def read(_account: int, league: League, _slate: object) -> WaiverRead:
+        calls.append(league.league_id)
+        if len(calls) == 1:
+            await asyncio.sleep(5)  # the first check uses up the limit
+        return _answer([_mv("Now", team="MIA")])
+
+    world.loop.waiver_readers = {"sleeper": read}
+    world.run_to(LATE)
+    assert calls == ["1", "2"]
+    assert any(
+        "Player A is on IR. No one on your bench can fill in: Now is free." in b
+        for b in world.bodies
+    )
+
+
+def test_waivers_are_not_read_for_a_spot_that_locks_at_a_later_kickoff(store: PushStore) -> None:
+    world = Sunday(store, slate(BUF=EARLY, MIA=LATE), EARLY - timedelta(minutes=60))
+    world.watch("1", Read(week([player("A", "MIA", 12.0, "IR")], ["A"])))
+    world.waivers["1"] = _answer([_mv("Now")])
+    world.run_to(EARLY)  # only Buffalo's kickoff is due; his spot locks at 4:25
+    assert world.waivers_asked == []
+
+
+def test_stuck_alert_due_only_when_an_alert_can_still_be_sent() -> None:
+    from ontheclock.alerts_push.decide import MAX_ALERTS, stuck_alert_due
+    from ontheclock.alerts_push.store import Told
+    from ontheclock.lineups.advice import advise
+
+    kickoffs = slate(BUF=EARLY, MIA=LATE).kickoffs
+    mine = week(LONELY, ["A"])
+    advice = advise(mine)
+    assert stuck_alert_due(mine, advice, kickoffs, EARLY, Told()) is True
+    assert stuck_alert_due(mine, advice, kickoffs, EARLY, Told(MAX_ALERTS)) is False
+    assert stuck_alert_due(mine, advice, kickoffs, LATE, Told()) is False  # another kickoff
+    named = Told(1, frozenset({"A"}))
+    assert stuck_alert_due(mine, advice, kickoffs, EARLY, named) is False  # already told
+    gone = week(LONELY, ["A"], out=True)  # knocked out: nothing to alert
+    assert stuck_alert_due(gone, advise(gone), kickoffs, EARLY, Told()) is False

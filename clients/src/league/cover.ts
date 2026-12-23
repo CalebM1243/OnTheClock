@@ -38,9 +38,9 @@ function scoresThisWeek(move: WaiverMove): boolean {
  * order: for a spot with no fix, the next pickup the Waivers tab lists whose position fits
  * the slot, who counts above 0 this week, whose game hasn't started and who no earlier spot
  * was given: "Free now: …" when he can be added now and "Put in a claim for …" when only
- * claimed. "" when none is left or the first isn't addable today. (The phone message skips
- * a claim and looks further: it names only who can be added now. docs/LINEUP.md.) Never a
- * player the Waivers tab doesn't list.
+ * claimed. A player who can't be added today, or can't be told, is passed over like one who
+ * scores nothing. "" when none is left. (The phone message also skips a claim: it names only
+ * who can be added now. docs/LINEUP.md.) Never a player the Waivers tab doesn't list.
  */
 export function coverTexts(
   holes: readonly { readonly slot: string; readonly fix: unknown }[],
@@ -54,6 +54,7 @@ export function coverTexts(
         slotTakes(hole.slot, m.add.position) &&
         scoresThisWeek(m) &&
         !m.fromNextWeek &&
+        (m.addable === "now" || m.addable === "claim") &&
         !taken.has(m.add.playerId),
     );
     if (move === undefined) return "";

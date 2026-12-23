@@ -308,3 +308,37 @@ describe("who is named for which spot", () => {
     expect(coverText("QB", list)).toBe("Put in a claim for Cam Ward (QB · TEN).");
   });
 });
+
+describe("a pickup who can't be added today", () => {
+  it("is passed over for the next one, as the phone message does", () => {
+    const list = advice(move(WARD, { addable: "no" }), move(player("Backup", "QB"), {}));
+    expect(coverText("QB", list)).toBe("Free now: Backup (QB · TEN).");
+    const unknown = advice(move(WARD, { addable: "unknown" }), move(player("Later", "QB")));
+    expect(coverText("QB", unknown)).toBe("Free now: Later (QB · TEN).");
+  });
+});
+
+describe("switching leagues", () => {
+  it("never shows the old league's player once the new league's answer can't be read", async () => {
+    const fetch: LeagueFetch = (url) => {
+      if (url.includes("/lineup")) return Promise.resolve(answer(200, lineup("QB")));
+      return Promise.resolve(
+        url.includes("/leagues/111/waivers") ? answer(200, advice(move(WARD))) : answer(503),
+      );
+    };
+    const props = {
+      serverUrl: SERVER,
+      fetch,
+      token: TOKEN,
+      platform: "sleeper" as const,
+      username: "me",
+      now: () => NOW,
+    };
+    const { rerender } = render(<Lineup {...props} leagueId="111" />);
+    await waitFor(() => expect(said()).toContain("Free now: Cam Ward"));
+    rerender(<Lineup {...props} leagueId="222" />);
+    await waitFor(() => screen.getByText(/No one on your bench to start there/));
+    await new Promise((r) => setTimeout(r, 30));
+    expect(said()).toBe("No one on your bench to start there.");
+  });
+});

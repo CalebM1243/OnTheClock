@@ -50,7 +50,8 @@ counts above 0 this week (the gain covers four weeks, so a listed player can be 
 bye now: `counted` when set, else `projected`), whose game hasn't started and who no earlier
 spot was given. If that one can only be claimed the page says "Put in a claim for" him; the
 phone message skips him and looks further, since it names only players who can be added now.
-Nobody is named when the first is not addable today or can't be told, or none is left. The Waivers
+A player who can't be added today or can't be told is passed over like one who scores
+nothing; nobody is named when none is left. The Waivers
 answer is read only when such a spot exists, so every other visit makes no extra request;
 while it loads or if it fails the page shows today's sentence and the button. The same
 rule, `cover_for` in `alerts_push/cover.py`, names him in the phone messages
