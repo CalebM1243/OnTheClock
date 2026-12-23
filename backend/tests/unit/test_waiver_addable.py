@@ -8,9 +8,14 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 
+from ontheclock.adapters.sleeper.client import (
+    DEFAULT_PROJECTIONS_URL,
+    DEFAULT_WEEKLY_PROJECTIONS_URL,
+)
 from ontheclock.domain.enums import Position, RosterSlot
 from ontheclock.waivers.addable import (
     Add,
@@ -24,7 +29,8 @@ from ontheclock.waivers.addable import (
 from ontheclock.waivers.live import LiveAdvice, LivePlayer, advise
 from ontheclock.waivers.matchup import Game, WeekLines
 from tests.conftest import FakeSleeperAPI
-from tests.unit.test_api_waivers import LEAGUE, ROUTE, _api, league  # noqa: F401
+from tests.unit.test_api_waiver_stream import _with_defenses
+from tests.unit.test_api_waivers import LEAGUE, PROJECTED, ROUTE, _api, _row, league  # noqa: F401
 
 EASTERN = ZoneInfo("America/New_York")
 
@@ -573,3 +579,75 @@ def test_a_week_of_transactions_is_kept_a_minute_and_only_so_many() -> None:
     read("one-more")
     assert read("a") == []  # the oldest made room
     assert len(asked) == before + 2
+
+
+def _page(
+    fake: FakeSleeperAPI, now: datetime, weeks: dict[int, WeekLines | None]
+) -> dict[str, Any]:
+    class Lines:
+        def now(self) -> datetime:
+            return now
+
+        async def byes(self, season: int) -> None:
+            return None
+
+        async def week(self, season: int, week: int) -> WeekLines | None:
+            return weeks.get(week)
+
+    fake.responses[f"/league/{LEAGUE}"]["settings"] |= {
+        "waiver_day_of_week": 2,
+        "waiver_clear_days": 2,
+    }
+    with _api() as api:
+        api.app.state.game_lines = Lines()  # type: ignore[attr-defined]
+        response = api.get(ROUTE, params={"user": "me_user"})
+    assert response.status_code == 200, response.text
+    body: dict[str, Any] = response.json()
+    return body
+
+
+def test_on_sunday_the_sleeper_page_puts_the_free_one_first(
+    league: FakeSleeperAPI,  # noqa: F811
+) -> None:
+    rows = [*PROJECTED, _row("free", "RB", 13)]
+    for base in (DEFAULT_WEEKLY_PROJECTIONS_URL, DEFAULT_PROJECTIONS_URL):
+        league.router.get(url__startswith=f"{base}/projections/").mock(
+            side_effect=lambda request: httpx.Response(200, json=rows)
+        )
+    sunday = at("2026-12-20", "11:00")
+    # Dropped an hour ago, filed under last week: better than "free", but on waivers.
+    league.responses[f"/league/{LEAGUE}/transactions/14"] = [
+        move(sunday - timedelta(hours=1), drops={"fa": 2})
+    ]
+    league.responses[f"/league/{LEAGUE}/transactions/15"] = []
+    weeks: dict[int, WeekLines | None] = {
+        14: lines(KC=at("2026-12-13", "13:00")),
+        15: lines(KC=at("2026-12-20", "13:00")),
+    }
+    body = _page(league, sunday, weeks)
+    first = body["moves"][0]
+    assert (first["add"]["playerId"], first["addable"]) == ("free", "now")
+    # Without last week's schedule nobody can be told.
+    body = _page(league, sunday, weeks | {14: None})
+    assert {m["addable"] for m in body["moves"]} == {"unknown"}
+
+
+def test_before_sunday_a_defense_on_waivers_is_still_offered(
+    league: FakeSleeperAPI,  # noqa: F811
+) -> None:
+    _with_defenses(league, ["KC"])
+    saturday = at("2026-12-19", "11:00")
+    league.responses[f"/league/{LEAGUE}/transactions/14"] = []
+    league.responses[f"/league/{LEAGUE}/transactions/15"] = [
+        move(saturday - timedelta(hours=1), drops={"BUF": 2})
+    ]
+    this = WeekLines(
+        {
+            "KC": Game(-10, 44, True, at("2026-12-20", "13:00")),
+            "BUF": Game(10, 44, True, at("2026-12-20", "13:00")),
+        },
+        saturday,
+    )
+    weeks: dict[int, WeekLines | None] = {14: lines(KC=at("2026-12-13", "13:00")), 15: this}
+    [swap] = _page(league, saturday, weeks)["streams"]
+    assert (swap["add"]["playerId"], swap["addable"]) == ("BUF", "claim")
