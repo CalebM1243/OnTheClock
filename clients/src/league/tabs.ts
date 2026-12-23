@@ -51,6 +51,9 @@ export const TABS: readonly LeagueTab[] = [
   ...MORE_GROUPS.flatMap((group) => group.items.map((item) => item.tab)),
 ];
 
+/** The page a fresh visit opens on. ("This week" takes this place in the next change.) */
+export const FIRST_TAB: LeagueTab = lineupTab;
+
 /** True for a page that is opened from the More list. */
 export function isMoreTab(id: string): boolean {
   return !MAIN_TABS.some((tab) => tab.id === id);

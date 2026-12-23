@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { TextStore } from "../src/dashboard/remembered";
 import { LeagueApp } from "../src/league/LeagueApp";
 import { saveChoice, type LeagueFetch } from "../src/league/load";
-import { MAIN_TABS, MORE_GROUPS, TABS, isMoreTab } from "../src/league/tabs";
+import { FIRST_TAB, MAIN_TABS, MORE_GROUPS, TABS, isMoreTab } from "../src/league/tabs";
 import { openTab, startOn } from "./more-tabs";
 
 afterEach(cleanup);
@@ -145,6 +145,21 @@ describe("the League page's buttons and the More list", () => {
     app({ tabHistory: startOn("rivalries") });
     expect(pressed("More")).toBe(true);
     expect(screen.getByRole("button", { name: "‹ More" })).toBeTruthy();
+  });
+
+  it("opens on Lineup on a fresh visit, with no saved tab or an unreadable one", () => {
+    const none = {
+      current: () => null,
+      push: () => undefined,
+      replace: () => undefined,
+      listen: () => () => undefined,
+    };
+    app();
+    expect(pressed("Lineup")).toBe(true);
+    cleanup();
+    app({ tabHistory: none });
+    expect(pressed("Lineup")).toBe(true);
+    expect(FIRST_TAB.id).toBe("lineup");
   });
 
   it("keeps the league chooser in place of the list until a league is chosen", () => {
