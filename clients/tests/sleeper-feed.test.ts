@@ -236,7 +236,7 @@ describe("reading at once when the page hears a new player on the block", () => 
     r.feeder.stop();
   });
 
-  it("reads at most once a second, however many new players are heard", async () => {
+  it("reads at most twice a second, however many new players are heard", async () => {
     const r = await auctionRig();
     r.timers.advance(1_000);
     const before = draftReads(r.calls);
@@ -246,8 +246,31 @@ describe("reading at once when the page hears a new player on the block", () => 
       r.timers.advance(40);
       await settle();
     }
-    // 20 calls in 800 ms: one early read (plus its follow-ups), not twenty.
-    expect(draftReads(r.calls) - before).toBeLessThanOrEqual(3);
+    // 20 calls in 800 ms: one early read now and one when the half second is over (each
+    // with its follow-ups at most), not twenty.
+    r.timers.advance(5_000);
+    await settle();
+    expect(draftReads(r.calls) - before).toBeLessThanOrEqual(8);
+    expect(draftReads(r.calls) - before).toBeGreaterThanOrEqual(2);
+    r.feeder.stop();
+  });
+
+  it("reads for a player heard right after a sale once the second is over, not never", async () => {
+    const r = await auctionRig();
+    r.timers.advance(1_000);
+    r.feeder.blockSeen(); // the sale's empty block
+    r.timers.advance(0);
+    await settle();
+    r.state.nominated = "777"; // the next player, 250 ms later
+    r.timers.advance(250);
+    const before = posts(r.calls).length;
+    r.feeder.blockSeen();
+    r.timers.advance(800); // the second is over: the deferred read goes
+    await settle();
+    const bodies = posts(r.calls)
+      .slice(before)
+      .map((c) => c.body ?? "");
+    expect(bodies.some((b) => b.includes('"nominated_player_id":"777"'))).toBe(true);
     r.feeder.stop();
   });
 

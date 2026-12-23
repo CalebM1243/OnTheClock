@@ -25,8 +25,8 @@ export const DRAFT_EVERY_MS = 30_000;
 export const AUCTION_EVERY_MS = 2_500;
 /** After a pick the draft page heard, read again after these waits if it isn't there. */
 export const FOLLOW_UP_MS = [600, 1_200] as const;
-/** At most one early read for a new player on the block in this time. */
-export const BLOCK_MIN_GAP_MS = 1_000;
+/** At most one early read for a new player on the block in this time (a sale's empty block and the next player come within a second, and both are worth one). */
+export const BLOCK_MIN_GAP_MS = 500;
 /** The longest a read or a post may take. */
 export const FEED_TIMEOUT_MS = 8_000;
 /** The most of one Sleeper answer that is passed on (the server takes 1 MB). */
@@ -79,6 +79,7 @@ export class SleeperFeeder {
    * on every try until it names someone else, or the follow-ups run out. */
   private blockWatch: { readonly was: unknown } | null = null;
   private lastBlockReadAt = -Infinity;
+  private blockDeferred = false;
   private problem = "no try yet";
   private sleeperProblem = "Sleeper's picks were not a list";
   private serverProblem = "the server did not take the picks";
@@ -139,7 +140,19 @@ export class SleeperFeeder {
   blockSeen(): void {
     if (this.stopped || this.failures > 0) return;
     const now = this.deps.now();
-    if (now - this.lastBlockReadAt < BLOCK_MIN_GAP_MS) return;
+    const wait = BLOCK_MIN_GAP_MS - (now - this.lastBlockReadAt);
+    if (wait > 0) {
+      // Too soon after the last early read (a sale's empty block, then the next player
+      // a moment later): read once when the gap is over, whoever is up by then.
+      if (!this.blockDeferred) {
+        this.blockDeferred = true;
+        this.deps.setTimeout(() => {
+          this.blockDeferred = false;
+          this.blockSeen();
+        }, wait);
+      }
+      return;
+    }
     this.lastBlockReadAt = now;
     this.blockWatch = { was: this.nominated };
     this.followUps = [...FOLLOW_UP_MS];
