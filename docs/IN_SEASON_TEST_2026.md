@@ -138,8 +138,10 @@ luck, so about 1 in 6 (seven questions) that at least one does.
   the points come true in full.
 - **Pass:** the range is below 1, above 0 and includes the code's `SHOWN_SCALE` (0.71; 0.65
   was the first figure, #601 and the 23 December change below).
-- **Fail:** if it includes 1, the scale is taken out. If it is below 1 but misses `SHOWN_SCALE` (0.71), the
-  scale becomes the average of the two seasons' slopes.
+- **Fail:** if the range includes 1 but not `SHOWN_SCALE` (0.71), the scale is taken out. If it is
+  below 1 and above 0 but misses `SHOWN_SCALE`, the scale becomes the average of the two
+  seasons' slopes. Anything else that isn't a pass (it holds both 1 and `SHOWN_SCALE`, or
+  reaches 0): "not shown in 2026", and the scale stays as it is.
 - **Dummy:** forecasts shuffled between trades. Slope near 0, so the range misses `SHOWN_SCALE` (0.71).
 
 ### 4. Is the trade confidence honest?
@@ -373,7 +375,9 @@ held-out rows of the trade study included) and before any 2026 league was crawle
   points in uneven trades").
 * Question 3 takes its "real" from `payoff` (`SideCheck.real`). Pass: the range is below 1,
   **above 0** (a slope of nothing must not pass) and includes the code's `SHOWN_SCALE` (0.71),
-  not the 0.65 written above. On 2022 to 2025 rows the slope is 0.69 [0.30, 0.99] (2025
+  not the 0.65 written above. The fail lines changed because the new yardstick's range is
+  wider (it can hold both 1 and 0.71); decided on 2022 to 2025 rows, before any 2026 league was
+  read. On 2022 to 2025 rows the slope is 0.69 [0.30, 0.99] (2025
   tune) and 0.54 [0.06, 0.84] (held-out).
 * Question 4 takes its forecast from the lineup change. Shuffled gap sizes now score 0.60 to
   0.66, not 0.49, so "above 0.5" no longer rules out knowing nothing. Pass: the range of the

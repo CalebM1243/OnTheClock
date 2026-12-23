@@ -1302,3 +1302,24 @@ def test_odd_scoring_is_a_team_averaging_over_300_before_the_playoffs() -> None:
         update={"weeks": tuple(high(w, 900.0) if w.week >= 15 else w for w in league.weeks)}
     )
     assert not jobs.odd_scoring(late)
+
+
+def test_question_3_says_what_each_range_calls_for() -> None:
+    verdict = report._scale_verdict
+    assert "scaled by" in verdict(rg.Estimate(0.7, 0.4, 0.9, 0.1))
+    # includes 1 but not the scale: out
+    assert verdict(rg.Estimate(1.0, 0.8, 1.2, 0.1)) == "the scale is taken out"
+    # below 1, above 0, misses the scale: the average of the two seasons
+    assert "average" in verdict(rg.Estimate(0.4, 0.2, 0.5, 0.1))
+    assert "average" in verdict(rg.Estimate(0.9, 0.8, 0.95, 0.1))
+    # holds both 1 and the scale: the data says nothing against it
+    assert (
+        verdict(rg.Estimate(0.85, 0.3, 1.3, 0.3))
+        == "not shown in 2026, and the scale stays as it is"
+    )
+    # reaches 0: nothing was shown
+    assert (
+        verdict(rg.Estimate(0.2, -0.1, 0.5, 0.2))
+        == "not shown in 2026, and the scale stays as it is"
+    )
+    assert verdict(rg.NOTHING) == "nothing changes"

@@ -339,19 +339,27 @@ def _honest(e: rg.Estimate, over_shuffled: rg.Estimate) -> bool:
     return e.low <= 1 <= e.high and over_shuffled.low > 0
 
 
+def _scale_verdict(e: rg.Estimate) -> str:
+    """What question 3 calls for. A range under ``payoff`` is wide, so one holding both 1
+    and the scale says nothing against it, and one reaching 0 says nothing at all."""
+    if _scale_passes(e):
+        return f"shown points are scaled by {SHOWN_SCALE}"
+    if math.isnan(e.value):
+        return "nothing changes"
+    holds_scale = e.low <= SHOWN_SCALE <= e.high
+    if e.high >= 1 and not holds_scale and e.low > 0:
+        return "the scale is taken out"
+    if e.high < 1 and e.low > 0 and not holds_scale:
+        return "the scale becomes the average of the two seasons' slopes"
+    return "not shown in 2026, and the scale stays as it is"
+
+
 def question_3(rows: Sequence[Mapping[str, Any]]) -> Question:
     trades, page = trades_of(rows, VERDICT), trades_of(rows, PAGE)
     result, shown = _slope(trades), _slope(page)
     dummy = _slope(trades, shuffled=True)
     passed = _scale_passes(result)
-    if passed:
-        then = f"shown points are scaled by {SHOWN_SCALE}"
-    elif math.isnan(result.value):
-        then = "nothing changes"
-    elif result.high >= 1:
-        then = "the scale is taken out"
-    else:
-        then = "the scale becomes the average of the two seasons' slopes"
+    then = _scale_verdict(result)
     below = 1 - result.value
     chance = rg.Estimate(below, below, below, result.spread).chance_above(0.0) * TWO_CONDITIONS
     return Question(
