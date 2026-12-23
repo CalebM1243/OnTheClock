@@ -318,9 +318,7 @@ function projectionOf(stats: unknown, season: string): Json | null {
 
 const NUMBER_KEYS = ["adp", "auctionAverage", "auctionValues", "seasonProjection"] as const;
 
-/** Each player's ESPN draft rank by rank type, from the rankings answer
- * (`{players: [{player: {id, draftRanksByRankType: {PPR: {rank}}}}]}`), with what the
- * player list carries about him (he may be missing from it). */
+/** Whole ranks of known-looking kinds from a player's `draftRanksByRankType`. */
 function ranksOf(byType: unknown): Record<string, number> {
   const ranks: Record<string, number> = {};
   for (const [kind, value] of Object.entries(isObject(byType) ? byType : {}).slice(0, 16)) {
@@ -332,6 +330,10 @@ function ranksOf(byType: unknown): Record<string, number> {
   return ranks;
 }
 
+/** Each player's ESPN draft rank by rank type, from the rankings answer
+ * (`{players: [{player: {id, draftRanksByRankType: {PPR: {rank}}}}]}`), with what the
+ * player list carries about him (he may be missing from it).
+ * `season` (null: no season projection is read). */
 export function rankingsFrom(answer: unknown, season: string | null = null): Map<number, Json> {
   const out = new Map<number, Json>();
   const entries = isObject(answer) && Array.isArray(answer.players) ? answer.players : [];

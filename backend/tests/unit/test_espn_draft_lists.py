@@ -212,8 +212,11 @@ def test_listed_served_counted_and_forgotten_with_the_account(tmp_path: Path) ->
 
 
 class Schedule:
+    asked: list[tuple[int, int]]
+
     def __init__(self, kickoff: datetime | None) -> None:
         self.kickoff = kickoff
+        self.asked = []
 
     def now(self) -> datetime:
         return datetime.now(UTC)
@@ -222,9 +225,17 @@ class Schedule:
         return None
 
     async def week(self, season: int, week: int) -> WeekLines | None:
+        self.asked.append((season, week))
         if self.kickoff is None:
             return None
-        return WeekLines({"A": Game(None, None, True, self.kickoff)}, self.kickoff)
+        later = self.kickoff + timedelta(days=3)
+        return WeekLines(
+            {
+                "LATE": Game(None, None, True, later),
+                "FIRST": Game(None, None, False, self.kickoff),
+            },
+            self.kickoff,
+        )
 
 
 def settings(tmp_path: Path, **changes: Any) -> Settings:
@@ -361,3 +372,140 @@ def test_an_unknown_schedule_still_keeps_the_list(
         key = new_account(tmp_path / "accounts.db")
         assert api.post(FEEDS, json=start_body(rows()), headers=bearer(key)).status_code == 201
         assert api.get(ADMIN, headers=bearer("a" * 44)).json()["total"] == 1
+
+
+# ------------------------------------------------------- findings of the review of PR 793
+
+
+def test_a_poorer_read_the_same_day_never_replaces_a_fuller_one(tmp_path: Path) -> None:
+    store = EspnNumbers(tmp_path)
+    ranks_only = [
+        EspnPlayer.model_validate({"id": i, "draftRanks": {"PPR": i}}) for i in range(1, 301)
+    ]
+    assert store.keep_draft_list(1, 2027, players(adp=11.0), DAY, KICKOFF)
+    assert not store.keep_draft_list(1, 2027, ranks_only, DAY + timedelta(hours=3), KICKOFF)
+    assert read(one_file(tmp_path))["players"][0]["averageDraftPosition"] == 11.0
+    # Lacking only one kind (the projection) is also poorer.
+    no_projection = players(adp=12.0, seasonProjection=None)
+    assert not store.keep_draft_list(1, 2027, no_projection, DAY + timedelta(hours=4), KICKOFF)
+    assert read(one_file(tmp_path))["players"][0]["seasonProjection"] is not None
+    # A read at least as full replaces it; so does one with more kinds.
+    assert store.keep_draft_list(1, 2027, players(adp=13.0), DAY + timedelta(hours=5), KICKOFF)
+    assert read(one_file(tmp_path))["players"][0]["averageDraftPosition"] == 13.0
+
+
+def test_a_fuller_read_replaces_a_poorer_one(tmp_path: Path) -> None:
+    store = EspnNumbers(tmp_path)
+    ranks_only = [
+        EspnPlayer.model_validate({"id": i, "draftRanks": {"PPR": i}}) for i in range(1, 301)
+    ]
+    assert store.keep_draft_list(1, 2027, ranks_only, DAY, KICKOFF)
+    assert store.keep_draft_list(1, 2027, players(adp=21.0), DAY + timedelta(hours=1), KICKOFF)
+    assert read(one_file(tmp_path))["players"][0]["averageDraftPosition"] == 21.0
+
+
+def test_an_unreadable_file_is_replaced(tmp_path: Path) -> None:
+    store = EspnNumbers(tmp_path)
+    assert store.keep_draft_list(1, 2027, players(), DAY, KICKOFF)
+    one_file(tmp_path).write_bytes(b"not gzip")
+    assert store.keep_draft_list(1, 2027, players(), DAY, KICKOFF)
+    assert read(one_file(tmp_path))["season"] == 2027
+
+
+def test_with_more_than_the_most_the_best_ranked_are_kept_not_the_lowest_ids(
+    tmp_path: Path,
+) -> None:
+    rows = [
+        EspnPlayer.model_validate({"id": 5000 - i, "draftRanks": {"PPR": i + 1}})
+        for i in range(900)
+    ]
+    assert EspnNumbers(tmp_path).keep_draft_list(1, 2027, rows, DAY, KICKOFF)
+    kept = read(one_file(tmp_path))["players"]
+    assert [p["id"] for p in kept[:2]] == [5000, 4999]
+    assert min(p["id"] for p in kept) == 5000 - (espn_numbers.MAX_LIST_PLAYERS - 1)
+
+
+def test_next_year_is_accepted_and_the_one_after_is_not(tmp_path: Path) -> None:
+    store = EspnNumbers(tmp_path)
+    assert store.keep_draft_list(1, 2028, players(), DAY, None)  # read in 2027
+    assert not store.keep_draft_list(1, 2029, players(), DAY, None)
+
+
+def test_the_file_is_named_by_the_utc_day(tmp_path: Path) -> None:
+    from datetime import timezone
+
+    late_evening = datetime(2027, 8, 26, 22, 30, tzinfo=timezone(timedelta(hours=-5)))
+    assert EspnNumbers(tmp_path).keep_draft_list(1, 2027, players(), late_evening, KICKOFF)
+    assert one_file(tmp_path).name == "2027-08-27.json.gz"
+
+
+def test_the_limit_of_forty_counts_every_season(tmp_path: Path) -> None:
+    store = EspnNumbers(tmp_path)
+    for day in range(20):
+        assert store.keep_draft_list(1, 2026, players(), DAY - timedelta(days=day + 1), None)
+    for day in range(20):
+        assert store.keep_draft_list(1, 2027, players(), DAY - timedelta(days=day + 1), None)
+    assert not store.keep_draft_list(1, 2027, players(), DAY, None)
+    assert not store.keep_draft_list(1, 2026, players(), DAY, None)
+
+
+def test_odd_numbers_and_stat_ids_are_dropped() -> None:
+    odd = EspnPlayer.model_validate(
+        {
+            "id": 1,
+            "adp": True,
+            "auctionAverage": float("inf"),
+            "auctionValues": {"PPR": float("nan"), "STANDARD": True},
+            "seasonProjection": {"total": True, "stats": {"12abc": 1, "53": float("nan"), "42": 7}},
+        }
+    )
+    assert odd.adp is None
+    assert odd.auction_average is None
+    assert odd.auction_values == {}
+    assert odd.season_projection == {"total": None, "stats": {"42": 7.0}}
+
+
+def test_a_projection_with_only_a_total_or_only_a_line_is_kept_and_a_long_line_whole() -> None:
+    total = EspnPlayer.model_validate({"id": 1, "seasonProjection": {"total": 200}})
+    assert total.season_projection == {"total": 200.0, "stats": {}}
+    line = {str(i): float(i) for i in range(1, 31)}
+    only_line = EspnPlayer.model_validate({"id": 2, "seasonProjection": {"stats": line}})
+    assert only_line.season_projection == {"total": None, "stats": line}
+
+
+def test_the_first_kickoff_is_the_earliest_game_of_week_one(
+    tmp_path: Path, fake_sleeper: FakeSleeperAPI
+) -> None:
+    fake_sleeper.responses["/players/nfl"] = sleeper_players_payload()
+    soon = datetime.now(UTC) + timedelta(days=30)
+    server = api_with(tmp_path, soon)
+    with TestClient(server) as api:
+        key = new_account(tmp_path / "accounts.db")
+        assert api.post(FEEDS, json=start_body(rows()), headers=bearer(key)).status_code == 201
+        admin = bearer("a" * 44)
+        file = api.get(ADMIN, headers=admin).json()["files"][0]["file"]
+        got = api.get(f"{ADMIN}/file", params={"path": file}, headers=admin)
+        kept = json.loads(gzip.decompress(got.content))
+        assert datetime.fromisoformat(kept["firstKickoff"]) == soon
+    assert (datetime.now(UTC).year, 1) in server.state.game_lines.asked
+
+
+def test_a_list_saved_while_the_account_is_deleted_does_not_stay(
+    tmp_path: Path, fake_sleeper: FakeSleeperAPI, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fake_sleeper.responses["/players/nfl"] = sleeper_players_payload()
+    soon = datetime.now(UTC) + timedelta(days=30)
+    server = api_with(tmp_path, soon)
+    real = EspnNumbers.keep_draft_list
+
+    def delete_then_keep(self: EspnNumbers, *args: Any) -> bool:
+        account = server.state.accounts.accounts()[0]
+        server.state.accounts.delete(account.name)
+        server.state.account_data.forget(account.id)  # the delete's last drop
+        return real(self, *args)
+
+    monkeypatch.setattr(EspnNumbers, "keep_draft_list", delete_then_keep)
+    with TestClient(server) as api:
+        key = new_account(tmp_path / "accounts.db")
+        assert api.post(FEEDS, json=start_body(rows()), headers=bearer(key)).status_code == 201
+        assert api.get(ADMIN, headers=bearer("a" * 44)).json()["total"] == 0

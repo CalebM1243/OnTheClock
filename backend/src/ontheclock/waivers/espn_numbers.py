@@ -46,8 +46,10 @@ deleted); the list gives each file's SHA-256 instead.
 
 from __future__ import annotations
 
+import gzip
 import hashlib
 import hmac
+import json
 import logging
 import re
 import secrets
@@ -171,6 +173,24 @@ def draft_list_of(
     }
 
 
+NUMBER_FIELDS = ("auctionValues", "averageDraftPosition", "averageAuctionPrice", "seasonProjection")
+
+
+def _kinds(payload: dict[str, Any]) -> set[str]:
+    """Which kinds of number any player of a draft list has."""
+    return {f for f in NUMBER_FIELDS if any(p.get(f) is not None for p in payload["players"])}
+
+
+def _lacks_numbers(old_file: Path, new: dict[str, Any]) -> bool:
+    """Whether the new list lacks a kind of number the file already has. An unreadable
+    file counts as having none, so it is replaced."""
+    try:
+        old = json.loads(gzip.decompress(old_file.read_bytes()))
+        return bool(_kinds(old) - _kinds(new))
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
+
+
 def _position(position_id: int | None) -> str | None:
     position = None if position_id is None else POSITIONS.get(position_id)
     return None if position is None else position.value
@@ -289,6 +309,8 @@ class EspnNumbers:
             folder = self.root / str(account) / str(season) / DRAFT_LISTS
             target = folder / f"{read_at.astimezone(UTC).date().isoformat()}.json.gz"
             old = target.stat().st_size if target.exists() else None
+            if old is not None and _lacks_numbers(target, payload):
+                return False  # draft day can't be read again: a poorer read never replaces
             if old is None and self._lists_of(account) >= MAX_LISTS_PER_ACCOUNT:
                 log.warning("espn draft list: not saved (the account has the most it may keep)")
                 return False
