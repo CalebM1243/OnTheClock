@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
 import { afterEach, describe, expect, it } from "vitest";
 
 import type { LineupOut, WaiverAdvice, WaiverMove, WaiverPlayer } from "../src/core/api.gen";
@@ -374,5 +374,128 @@ describe("switching leagues", () => {
     await waitFor(() => screen.getByText(/No one on your bench to start there/));
     await new Promise((r) => setTimeout(r, 30));
     expect(said()).toBe("No one on your bench to start there. Couldn't check for free players.");
+  });
+});
+
+/** A lineup page whose lineup, waivers answers and clock the test steers; `wake` is a
+ * phone coming back after 3 minutes, which reads the lineup again. */
+function steered(initial: LineupOut) {
+  const state = {
+    lineup: initial,
+    clock: NOW,
+    waivers: (_url: string): Promise<ReturnType<typeof answer>> => Promise.reject(new Error("x")),
+    waiverUrls: [] as string[],
+  };
+  const fetch: LeagueFetch = (url) => {
+    if (url.includes("/lineup")) return Promise.resolve(answer(200, state.lineup));
+    state.waiverUrls.push(url);
+    return state.waivers(url);
+  };
+  const props = {
+    serverUrl: SERVER,
+    fetch,
+    token: TOKEN,
+    platform: "sleeper" as const,
+    username: "me",
+    now: () => state.clock,
+  };
+  const wake = async (): Promise<void> => {
+    state.clock += 3 * 60_000;
+    await act(async () => {
+      window.dispatchEvent(new Event("pageshow"));
+    });
+  };
+  return { state, props, wake };
+}
+
+describe("a pickup already on screen when the page checks again (#1007 review)", () => {
+  it("stays quiet while the check is out, then says he may be gone when it is lost", async () => {
+    const run = steered(lineup("QB"));
+    run.state.waivers = () => Promise.resolve(answer(200, advice(move(WARD))));
+    render(<Lineup {...run.props} leagueId={LEAGUE} />);
+    await waitFor(() => expect(said()).toContain("Free now: Cam Ward"));
+    let lose: () => void = () => {};
+    run.state.waivers = () => new Promise((_, reject) => (lose = () => reject(new Error("x"))));
+    await run.wake();
+    await waitFor(() => expect(run.state.waiverUrls).toHaveLength(2));
+    expect(said()).toBe("No one on your bench to start there. Free now: Cam Ward (QB · TEN).");
+    lose();
+    await waitFor(() => expect(said()).toContain("Couldn't check again, so he may be gone."));
+    expect(said()).toContain("Free now: Cam Ward (QB · TEN).");
+    expect(said()).not.toContain("Looking for");
+    expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
+  });
+});
+
+describe("which failed checks offer Try again (#1007 review)", () => {
+  it.each([
+    ["a lost request", () => Promise.reject(new Error("x")), true],
+    ["a server error", () => Promise.resolve(answer(500)), true],
+    ["too many tries", () => Promise.resolve(answer(429)), true],
+    ["a refused key", () => Promise.resolve(answer(401)), false],
+    ["a league not found", () => Promise.resolve(answer(404)), false],
+    ["a league out of season", () => Promise.resolve(answer(409)), false],
+  ])("%s", async (_name, waivers, offers) => {
+    show(lineup("QB"), waivers as never);
+    await waitFor(() => expect(said()).toContain("Couldn't check for free players."));
+    expect(screen.queryByRole("button", { name: "Try again" }) !== null).toBe(offers);
+    expect(screen.getByRole("button", { name: "See the pickup on Waivers" })).toBeTruthy();
+  });
+
+  it("an old ESPN read is a check that did not happen, with no button", async () => {
+    show(lineup("QB"), () => Promise.resolve(answer(409, { detail: "stale" })), "espn");
+    await waitFor(() => expect(said()).toContain("Couldn't check for free players."));
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+  });
+});
+
+describe("two checks open at once (#1007 review)", () => {
+  it("the old league's late answer never shows once the league has changed", async () => {
+    const releases: Record<string, () => void> = {};
+    const fetch: LeagueFetch = (url) => {
+      if (url.includes("/lineup")) return Promise.resolve(answer(200, lineup("QB")));
+      const id = url.includes("/leagues/111/") ? "111" : "222";
+      return new Promise((resolve) => {
+        releases[id] = () =>
+          resolve(
+            answer(200, id === "111" ? advice(move(WARD)) : advice(move(player("Other", "RB")))),
+          );
+      });
+    };
+    const props = {
+      serverUrl: SERVER,
+      fetch,
+      token: TOKEN,
+      platform: "sleeper" as const,
+      username: "me",
+      now: () => NOW,
+    };
+    const { rerender } = render(<Lineup {...props} leagueId="111" />);
+    await waitFor(() => expect(releases["111"]).toBeDefined());
+    rerender(<Lineup {...props} leagueId="222" />);
+    await waitFor(() => expect(releases["222"]).toBeDefined());
+    await act(async () => releases["111"]?.());
+    await new Promise((r) => setTimeout(r, 20));
+    expect(said()).not.toContain("Cam Ward");
+    expect(said()).toContain("Looking for a free player…");
+    await act(async () => releases["222"]?.());
+    await new Promise((r) => setTimeout(r, 20));
+    expect(said()).toBe("No one on your bench to start there.");
+  });
+});
+
+describe("a spot that gets filled while a check is lost (#1007 review)", () => {
+  it("a later empty spot starts a new look, not the old failure", async () => {
+    const run = steered(lineup("QB"));
+    render(<Lineup {...run.props} leagueId={LEAGUE} />);
+    await waitFor(() => expect(said()).toContain("Couldn't check for free players."));
+    run.state.lineup = lineup("QB", true);
+    await run.wake();
+    await waitFor(() => expect(screen.queryByText(/No one on your bench/)).toBeNull());
+    run.state.lineup = lineup("QB");
+    run.state.waivers = () => new Promise(() => undefined);
+    await run.wake();
+    await waitFor(() => expect(said()).toContain("Looking for a free player…"));
+    expect(said()).not.toContain("Couldn't check");
   });
 });

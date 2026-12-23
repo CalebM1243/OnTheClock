@@ -34,6 +34,8 @@ export type Loaded =
   | { readonly kind: "stale"; readonly message: string; readonly over?: true };
 
 export const LOAD_TIMEOUT_MS = 30_000;
+export const LOST_REQUEST = "Couldn't reach the server. Try again in a moment.";
+const TOO_MANY = "Too many tries from here. Wait a minute.";
 const LEAGUE_ID = /^\d{6,25}$/;
 const LEAGUE_IN_LINK = /\/leagues\/(\d{6,25})(?:[/?#]|$)/;
 const USERNAME = /^[A-Za-z0-9_]{1,40}$/;
@@ -77,7 +79,7 @@ export async function request<R>(
     const loaded = await read(answer, secure ? token : "");
     return isNeedsKey(loaded) && !secure ? { kind: "problem", message: NEEDS_HTTPS } : loaded;
   } catch {
-    return { kind: "problem", message: "Couldn't reach the server. Try again in a moment." };
+    return { kind: "problem", message: LOST_REQUEST };
   } finally {
     clearTimeout(timer);
   }
@@ -321,10 +323,21 @@ export function failure(status: number, token: string, notFound: string): Failur
     case 409:
       return { kind: "problem", message: "Waiver advice is for leagues in the regular season." };
     case 429:
-      return { kind: "problem", message: "Too many tries from here. Wait a minute." };
+      return { kind: "problem", message: TOO_MANY };
     default:
       return { kind: "problem", message: `The server answered ${status}. Try again soon.` };
   }
+}
+
+/** Whether asking again can fix a failed read: a lost request, 429 or a server error.
+ * A refused key, a missing league or a league out of season answers the same each time. */
+export function canTryAgain(failed: Failure): boolean {
+  if (failed.kind !== "problem") return false;
+  return (
+    failed.message === LOST_REQUEST ||
+    failed.message === TOO_MANY ||
+    failed.message.startsWith("The server answered ")
+  );
 }
 
 export function looksLikeAdvice(body: unknown): body is WaiverAdvice {

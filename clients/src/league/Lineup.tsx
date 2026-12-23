@@ -25,6 +25,7 @@ import { LINEUP_409, loadLineup, type LoadedLineup } from "./lineup-load";
 import { Freshness, useLiveRead } from "./keep-current";
 import {
   ageText,
+  canTryAgain,
   loadAdvice,
   loadChoice,
   loadEspnAdvice,
@@ -61,53 +62,72 @@ export interface LineupProps {
 interface Pickups {
   /** The Waivers tab's own answer, once read; `null` while it loads or if it can't be read. */
   readonly advice: WaiverAdvice | null;
-  /** "looking": the request is out; "failed": it was lost (not the same as "nobody free");
-   * "idle": nothing was asked, or it was answered. */
+  /** "looking": the first request is out; "failed": the latest check was lost (not the same
+   * as "nobody free"); "idle": nothing was asked, or it was answered. A later check while
+   * an answer is held is quiet: it stays "idle" until it fails. */
   readonly status?: "idle" | "looking" | "failed";
-  /** Asks again after a lost check. */
+  /** Asks again after a lost check; absent when a second try would only get the same answer. */
   readonly again?: (() => void) | undefined;
   readonly open?: (() => void) | undefined;
 }
 const PickupContext = createContext<Pickups>({ advice: null });
 
-/** The league's Waivers answer, asked for only when a spot has nobody on the bench to fill
- * it, so every other visit costs nothing. */
-function usePickups(
-  props: LineupProps,
-  loaded: LoadedLineup | null,
-): {
+interface PickupState {
+  /** What the answer is for: a new league starts from empty. */
+  readonly key: string;
   readonly advice: WaiverAdvice | null;
   readonly status: "idle" | "looking" | "failed";
-  readonly again: () => void;
-} {
+  readonly retry: boolean;
+}
+
+/** The league's Waivers answer, asked for only when a spot has nobody on the bench to fill
+ * it, so every other visit costs nothing. */
+function usePickups(props: LineupProps, loaded: LoadedLineup | null): Pickups {
   const { serverUrl, fetch, token, platform, leagueId, username } = props;
-  const [advice, setAdvice] = useState<WaiverAdvice | null>(null);
-  const [status, setStatus] = useState<"idle" | "looking" | "failed">("idle");
+  const key = [serverUrl, token, platform, leagueId, username ?? ""].join("\u0000");
+  const [state, setState] = useState<PickupState | null>(null);
   const [attempt, setAttempt] = useState(0);
   const stuck = loaded?.kind === "ok" && loaded.lineup.holes.some((hole) => hole.fix === null);
   useEffect(() => {
     if (!stuck || (platform === "sleeper" && username === null)) {
-      setAdvice(null);
-      setStatus("idle");
+      setState(null);
       return undefined;
     }
     let live = true;
-    setStatus("looking");
+    // A held answer stays on screen while a later check is out: only a first look says so.
+    setState((was) =>
+      was?.key === key && was.advice !== null
+        ? { ...was, status: "idle" }
+        : { key, advice: null, status: "looking", retry: false },
+    );
     const read =
       platform === "espn"
         ? loadEspnAdvice(fetch, serverUrl, token, leagueId)
         : loadAdvice(fetch, serverUrl, token, leagueId, username ?? "");
     void read.then((r) => {
       if (!live) return;
-      if (r.kind === "ok") setAdvice(r.advice);
-      // A lost check is not "nobody is free": say so, and offer to ask again.
-      setStatus(r.kind === "problem" ? "failed" : "idle");
+      // Any answer but a good one is a check that did not happen, not "nobody is free".
+      setState((was) =>
+        r.kind === "ok"
+          ? { key, advice: r.advice, status: "idle", retry: false }
+          : {
+              key,
+              advice: was?.key === key ? was.advice : null,
+              status: "failed",
+              retry: canTryAgain(r),
+            },
+      );
     });
     return () => {
       live = false;
     };
-  }, [stuck, loaded, attempt, fetch, serverUrl, token, platform, leagueId, username]);
-  return { advice, status, again: () => setAttempt((n) => n + 1) };
+  }, [stuck, loaded, attempt, key, fetch, serverUrl, token, platform, leagueId, username]);
+  const mine = state?.key === key ? state : null;
+  return {
+    advice: mine?.advice ?? null,
+    status: mine?.status ?? (stuck ? "looking" : "idle"),
+    again: mine?.status === "failed" && mine.retry ? () => setAttempt((n) => n + 1) : undefined,
+  };
 }
 
 export function Lineup(props: LineupProps): JSX.Element {
@@ -312,9 +332,12 @@ function HoleItem(props: {
           <p class="otl-effect">
             No one on your bench to start there.{cover !== "" && ` ${cover}`}
             {pickups.status === "looking" && " Looking for a free player…"}
-            {pickups.status === "failed" && " Couldn't check for free players."}
+            {pickups.status === "failed" &&
+              (cover !== ""
+                ? " Couldn't check again, so he may be gone."
+                : " Couldn't check for free players.")}
           </p>
-          {pickups.status === "failed" && pickups.again !== undefined && (
+          {pickups.again !== undefined && (
             <button type="button" class="ot-btn" onClick={pickups.again}>
               Try again
             </button>
