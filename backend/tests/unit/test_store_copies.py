@@ -212,6 +212,24 @@ def test_a_file_that_started_again_does_not_push_out_the_full_history(
     assert list((out / "wednesday").glob(f"{LINES}.kept-*"))
 
 
+def test_a_ranks_file_that_started_again_with_far_fewer_dates_is_kept(
+    tmp_path: Path, stand: tuple[Stand, Server]
+) -> None:
+    """Same kinds, far fewer dates: only the half-size rule sees it."""
+    captures, server = stand
+    out = tmp_path / "pc"
+    days = {f"2027-09-{d:02d}": {"id1": ["QB", 1.0]} for d in range(1, 31)}
+    full = json.dumps({"pre": days, "wk": days}).encode()
+    server.wednesday[RANKS] = full
+    run(captures, out)
+    server.wednesday[RANKS] = json.dumps(
+        {"pre": {"2027-09-30": {"id1": ["QB", 1.0]}}, "wk": {"2027-09-30": {"id1": ["QB", 1.0]}}}
+    ).encode()
+    run(captures, out)
+    kept = list((out / "wednesday").glob(f"{RANKS}.kept-*"))
+    assert [p.read_bytes() for p in kept] == [full]
+
+
 def test_a_file_that_only_grew_keeps_no_extra_copy(
     tmp_path: Path, stand: tuple[Stand, Server]
 ) -> None:
