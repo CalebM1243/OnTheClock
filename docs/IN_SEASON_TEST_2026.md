@@ -302,6 +302,21 @@ under_odds, commence_time and snapshot_time. They are private and never committe
 are not ready for the one run, leave these out and add `--only-props` with them later, to the
 same `--out`.
 
+The quote file for 2026 is made from the collected prices with
+
+```
+ontheclock backtest props-quotes --season 2026 --events <folder> --tables <folder> \
+  --nflverse <nflverse fetch folder> --games <nflverse folder>/schedules/games.csv \
+  --out <private folder>/2026.csv
+```
+
+`--events` holds the API's own JSON, one game a file, named `<YYYYmmddTHHMMSSZ>_<event
+id>.json` for when it was asked for. `--tables` holds CSV with one side of a price a row
+(`event_id, commence_time, book, market, player_raw, side, line, price_american, fetched_at`,
+and `team` if it has it). A price is given to the one player of that name on a team playing
+that day (with two, the `team`, else the one at a skill position); the command prints every
+name it couldn't place and the games priced each week.
+
 ## Files
 
 `/mnt/project-files/waivers/plan-2026/`: scripts, output and per-team rows behind every 2025
