@@ -11,6 +11,12 @@ rival's disfavour never more than the real league would have:
   league the seat wins only with a higher bid (it loses ties); in a waiver-order league
   the seat never wins a player a rival claimed in the same run.
 
+In ``reports`` news the seat also has the league's IR slots, under the rules the live
+page follows (:mod:`ontheclock.waivers.reserve`): only a player whose official status
+allows it goes there (Wednesday reads last week's status, the second look and the lineup
+this week's), only to make room for an add, and once his status no longer allows it he
+takes a roster spot again. Other news modes know no official status and use no IR slot.
+
 A player is free at a week's waiver run when no rival held him at the end of the week
 before (for week 1, after the draft) and the seat does not hold him. The seat starts
 from its real draft (so the test is about the season, not the draft) and never trades.
@@ -40,8 +46,14 @@ from ontheclock.inseason.seasons import (
     TransactionStatus,
     TransactionType,
 )
-from ontheclock.waivers.knowledge import Knowledge, Outlook
+from ontheclock.waivers.knowledge import Knowledge, News, Outlook
 from ontheclock.waivers.reports import SeasonReports
+from ontheclock.waivers.reserve import (
+    activate,
+    may_reserve,
+    official_status,
+    reserve_spots,
+)
 from ontheclock.waivers.stats import SeasonStats
 
 NOT_ROSTER = frozenset({"IR", "TAXI"})
@@ -85,7 +97,7 @@ class SeatView:
     """The league's full FAAB budget, not what is left (sets the size of bids)."""
     stash: tuple[str, ...] = ()
     """Players of ``roster`` who may move to an open IR slot now, one for each open
-    slot at most, in the order to move them (the backtest knows of none)."""
+    slot at most, in the order to move them."""
     locked: Mapping[str, RosterSlot] = field(default_factory=dict)
     """Starters whose game this week has started, by the slot each holds: they can't be
     moved or dropped, and the slot is taken for this week (the backtest decides before
@@ -293,6 +305,14 @@ class _Seat:
     budget: int | None
     spent: int = 0
     adds: int = 0
+    reserve: set[str] = field(default_factory=set)
+    """Players in an IR slot: the team's, but not on ``roster``."""
+
+
+SITS_BELOW = 0.5
+"""A player not on reserve may go to IR only if less likely than this to play this week:
+the backtest's stand-in for the live page's rule that only a player
+projected nothing is moved there."""
 
 
 def replay(
@@ -310,7 +330,36 @@ def replay(
     reports = knowledge.reports
     if second_look and reports is None:
         raise ReplayError("a second look needs the reports news mode")
+    from ontheclock.waivers.helper import Helper  # (helper imports this module)
+
     late_look = knowledge.before_sunday()
+    spots = reserve_spots(league.season) if knowledge.news is News.REPORTS else 0
+    settings = league.season.settings
+
+    def reserve_moves(view: SeatView, now: Knowledge, read: int) -> SeatView:
+        """Bring back who may no longer sit in IR, and say who may go there, by the
+        official status of week ``read``."""
+        if not spots or reports is None:
+            return view
+        returning = [p for p in state.reserve if not may_reserve(reports, p, read, settings)]
+        stash = [p for p in view.roster if may_reserve(reports, p, read, settings)]
+        view, done = activate(
+            view,
+            returning,
+            stash,
+            spots - len(state.reserve),
+            lambda p: (
+                official_status(reports, p, read) == "ir" or now.plays(p, view.week) < SITS_BELOW
+            ),
+            Helper().cheapest_drop,
+        )
+        for move in done:
+            state.reserve.discard(move.player)
+            if move.to_ir is not None:
+                state.reserve.add(move.to_ir)
+        state.roster = set(view.roster)
+        return view
+
     state = _Seat(set(league.initial[seat]), league.season.faab_budget)
     pool = frozenset(league.stats.positions)
     held: dict[int, frozenset[str]] = {}
@@ -321,16 +370,17 @@ def replay(
         # this run: no rival ever claimed those (the real manager had them), so leaving
         # them free would let the replay wait for proof and add them later for nothing.
         taken = frozenset().union(*(league.held_before(t, week) for t in league.teams))
-        free = pool - taken - state.roster
+        free = pool - taken - state.roster - state.reserve
         view = SeatView(
             week, tuple(w for w in league.weeks if w >= week), frozenset(state.roster), free,
             None if state.budget is None else state.budget - state.spent, league.roster_cap,
             league.seats, league.stats.positions, knowledge, league.season.faab_budget,
         )  # fmt: skip
+        view = reserve_moves(view, knowledge, week - 1)
         for claim in strategy.claims(view):
             _settle(league, seat, week, claim, state, free)
         if second_look and reports is not None:
-            left = _left_over(league, reports, week, taken | state.roster)
+            left = _left_over(league, reports, week, taken | state.roster | state.reserve)
             again = replace(
                 view,
                 roster=frozenset(state.roster),
@@ -338,12 +388,17 @@ def replay(
                 budget=None if state.budget is None else state.budget - state.spent,
                 knowledge=late_look,
             )
+            again = reserve_moves(again, late_look, week)
             for claim in strategy.claims(again):
                 _settle(league, seat, week, replace(claim, bid=0), state, left)
+        # Before the lineup: who this week's status no longer lets sit in IR comes out.
+        reserve_moves(
+            replace(view, roster=frozenset(state.roster), knowledge=late_look), late_look, week
+        )
         lineup = expected_lineup(league.seats, sorted(state.roster), late_look, week)
         scored = league.stats.week_points(week)
         points.append(_score(lineup, scored, started))
-        held[week] = frozenset(state.roster)
+        held[week] = frozenset(state.roster | state.reserve)
     return _season(league, seat, strategy.name, points, held, state.spent, state.adds, started)
 
 
@@ -380,7 +435,9 @@ def _settle(
         return False
     if claim.drop is not None and claim.drop not in state.roster:
         return False
-    if claim.drop is None and len(state.roster) >= league.roster_cap:
+    if claim.to_ir is not None and (claim.drop is not None or claim.to_ir not in state.roster):
+        return False
+    if claim.drop is None and claim.to_ir is None and len(state.roster) >= league.roster_cap:
         return False
     rivals = [c for c in league.claims_by_run.get(week, {}).get(claim.add, ()) if c[0] != seat]
     if state.budget is not None:
@@ -394,6 +451,9 @@ def _settle(
     state.roster.add(claim.add)
     if claim.drop is not None:
         state.roster.discard(claim.drop)
+    if claim.to_ir is not None:
+        state.roster.discard(claim.to_ir)
+        state.reserve.add(claim.to_ir)
     state.adds += 1
     return True
 

@@ -99,6 +99,20 @@ player to the seat does not fall back to another claim (it keeps only the claims
 really filed), which favours the seat. Which week's games a run comes before is read from the data
 (`waiver runs:` line), since Sleeper's filing week (`leg`) is not documented.
 
+**IR slots** (issue 689). In `reports` news the seat has its league's IR slots
+(`reserve_slots`), by the rules of the live page (`ontheclock.waivers.reserve`). A
+player may go there if the official status allows it: reserve (which covers PUP)
+always, Out and Doubtful where the league's setting does, Questionable never. Claims on
+Wednesday read last week's status (a team on its bye files no report, so the week
+before it stands), the second look and the lineup this week's. He is moved only to make
+room for an add, and a player not on reserve only if he is less than even to play. When
+his status no longer allows it he takes a roster spot again, from the cheapest drop if
+the roster is full and nobody else may go. Other news modes know no official status and
+use no IR slot, and leagues without IR slots replay exactly as before. Two limits:
+nflverse does not mark suspensions, `NA`, `COV` or `DNR` apart, so those count as
+reserve or not at all; and runs made before this gave the seat no IR slot while the real
+managers used theirs, so their results against real managers lean against the app.
+
 **No future knowledge.** A strategy decides week `w` from the preseason projections
 (a payload taken before week 1), the games of weeks before `w`, and the schedule
 (which teams play), plus in `reports` news the reports named below. Its expected points for a player are his points per game times

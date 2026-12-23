@@ -21,7 +21,8 @@ from ontheclock.waivers.live import (
     advise,
 )
 from ontheclock.waivers.replay import SeatView, lineup_seats
-from ontheclock.waivers.service import _injured_reserve, ir_allowed
+from ontheclock.waivers.reserve import ir_allowed
+from ontheclock.waivers.service import _injured_reserve
 from tests.conftest import FakeSleeperAPI
 from tests.unit.test_api_waivers import LEAGUE, ROUTE, _api, league  # noqa: F401
 
