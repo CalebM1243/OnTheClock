@@ -1127,7 +1127,7 @@ his number counts for 0.63, the share set on ESPN leagues (issue #590). The page
 shows what he is counted as, and beside it his number if he plays ("10.5 (Questionable,
 16.7 if he plays)"; on a move or trending card, "(8.8 this week, 14.0 if he plays)"). From 90 minutes before his team's
 kickoff he counts in full, if the projections were read by then (a copy kept from before the
-inactives still has the doubt). Unknown kickoff: marked down. A number of 0 stays 0, and his
+inactives still has the doubt). Unknown kickoff: marked down. A number of 0 stays 0 (but see issue #809: once Sleeper settles a Questionable player with ESPN at 0, Sleeper's number counts), and his
 win odds use a 0.72 chance to play. The League page, Lineup tab, trade analyzer, Sunday look
 and phone alerts all use this. Not the stand-in forecast (it already uses the injury report),
 and not the owner's Wednesday forecast, which replaces Sleeper's number for moves.
@@ -1339,7 +1339,15 @@ what the server made of it.
   before his tag moves (4 of 12 scratched players in weeks 14 and 15 of 2026, up to about
   1.6 hours). Whether Sleeper has a number does not depend on the league's scoring or on
   `ONTHECLOCK_ESPN_PROJECTION_AVERAGE`. No sure match, no row, an unknown kickoff, Sleeper
-  down, a Sleeper read before the inactives or after kickoff: as before. The read time and
+  down, a Sleeper read before the inactives or after kickoff: as before.
+
+  **ESPN at 0** (issue #809). ESPN sometimes projects 0 for a Questionable player who
+  plays (4 of 34 among the 400 most owned, Sleeper above 10). When the read above settles
+  him and ESPN's number is 0, Sleeper's number in the league's scoring is his number
+  (a fresh ESPN visit after the inactives with Sleeper read after them too gives the same).
+  Before the inactives he stays 0, and the Lineup tab and the alert name both numbers
+  ("Questionable: ESPN projects 0, Sleeper 16.7"). Without scoring rules, Sleeper at 0 or
+  no row, Out, Doubtful, IR: unchanged. The read time and
   the answer ride in the kept news statuses (`SleeperStatus.word_at`, `number`), so every
   page (Lineup tab, kickoff alert, waivers, trades) and a league restored after a restart
   count the same number. Without it, real 2023-24 leagues lost 0.15 points a week
