@@ -974,7 +974,15 @@ def _add_healthz(app: FastAPI, settings: Settings) -> None:
             "liveNews": _live_news(request.app),
             **_captures_health(request.app),
             **_monitor_health(request.app),
+            # The weekly files (#859): off, ok, or late when the last full refresh is
+            # over 36 hours old. A fact about the server only; names no one.
+            "weeklyFiles": _weekly_files(request.app),
         }
+
+
+def _weekly_files(app: FastAPI) -> str:
+    stand_in: StandIn | None = getattr(app.state, "stand_in", None)
+    return "off" if stand_in is None else stand_in.health()
 
 
 def _live_news(app: FastAPI) -> str:

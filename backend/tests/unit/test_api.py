@@ -2006,3 +2006,8 @@ def test_a_server_without_advice_has_no_reports(fake_sleeper: FakeSleeperAPI) ->
         answer = api.get(REPORT)
         assert answer.status_code == 503
         assert answer.json()["detail"] == "pick advice is not set up on this server"
+
+
+def test_healthz_says_the_weekly_files_are_off_without_a_stand_in() -> None:
+    with TestClient(create_app(Settings())) as client:
+        assert client.get("/healthz").json()["weeklyFiles"] == "off"

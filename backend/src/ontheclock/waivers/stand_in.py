@@ -16,13 +16,14 @@ only ask for a stand-in on the owner's behalf.
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import shutil
 import threading
 import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Literal
 
@@ -63,8 +64,20 @@ PLAYERS_TTL_SECONDS = 3600.0
 PLAYERS_READ_SECONDS = 10.0
 LOAD_WAIT_SECONDS = 10.0
 """The longest a page waits for the held files to be read (a few seconds, once)."""
-MIN_FREE_BYTES = 500_000_000
-"""Nothing is downloaded with less disk than this free."""
+MIN_FREE_BYTES = 100_000_000
+"""Nothing is downloaded with less disk than this free. The biggest file is 39 MB and is
+written beside the old one before it is swapped in; the captures keep their own 100 MB
+floor, which this leaves alone."""
+NEEDED_BYTES = 260_000_000
+"""What a refresh needs: the free disk plus what this folder already holds (a refresh
+replaces files, it does not add them) must reach this. The server's whole volume is
+500 MB, so asking for 500 MB free (as before #859) never passed after the first run."""
+LATE_AFTER = timedelta(hours=36)
+"""``late`` when the last fully successful refresh is older than this."""
+FIRST_START_GRACE = timedelta(hours=2)
+STATUS_FILE = "weekly-status.json"
+"""In the folder, so a restart does not reset the clock: the first start and the last
+fully successful refresh."""
 _SKILL = (Position.QB, Position.RB, Position.WR, Position.TE)
 _POSITIONS = {p.value: p for p in (*_SKILL, Position.K, Position.DEF)}
 
@@ -72,6 +85,18 @@ _POSITIONS = {p.value: p for p in (*_SKILL, Position.K, Position.DEF)}
 def projected(rows: Sequence[SleeperStatRow]) -> int:
     """Quarterbacks, backs, receivers and tight ends with points in ``rows``."""
     return sum(1 for r in rows if r.stats.get("pts_std") is not None and position_of(r) in _SKILL)
+
+
+def _folder_bytes(root: Path) -> int:
+    """What the folder holds now (files only; one that vanishes meanwhile counts zero)."""
+    total = 0
+    for path in root.rglob("*"):
+        try:
+            if path.is_file():
+                total += path.stat().st_size
+        except OSError:
+            continue
+    return total
 
 
 def nfl_season(today: date) -> int | None:
@@ -230,6 +255,7 @@ class StandIn:
         """Keep the files fresh from a background thread until :meth:`stop`."""
         if (self.mode == "sleeper" and self._also is None) or self._thread is not None:
             return
+        self._write_status(first=self._now())
         self._thread = threading.Thread(target=self._run, name="stand-in", daemon=True)
         self._thread.start()
 
@@ -248,8 +274,18 @@ class StandIn:
             return True
         try:
             self._root.mkdir(parents=True, exist_ok=True)
-            if shutil.disk_usage(self._root).free < MIN_FREE_BYTES:
-                log.warning("weekly stand-in: not enough free disk, nothing fetched")
+            free = shutil.disk_usage(self._root).free
+            held = _folder_bytes(self._root)
+            if free < MIN_FREE_BYTES or free + held < NEEDED_BYTES:
+                log.warning(
+                    "weekly stand-in: not enough disk, nothing fetched "
+                    "(%d MB free, %d MB held by this folder; needs %d MB free and "
+                    "%d MB free plus held)",
+                    free // 1_000_000,
+                    held // 1_000_000,
+                    MIN_FREE_BYTES // 1_000_000,
+                    NEEDED_BYTES // 1_000_000,
+                )
                 return False
             failed = self._store.refresh(season)
             also_ok = self._also is None or self._also(season)
@@ -258,7 +294,58 @@ class StandIn:
             return False
         finally:
             self._loading = None
-        return also_ok and not failed
+        done = also_ok and not failed
+        if done:
+            self._write_status(ok=self._now())
+        return done
+
+    # -------------------------------------------------------------- health
+
+    def _now(self) -> datetime:
+        return datetime.now(UTC)
+
+    def _read_status(self) -> dict[str, str]:
+        try:
+            held = json.loads((self._root / STATUS_FILE).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {}
+        if not isinstance(held, dict):
+            return {}
+        return {k: v for k, v in held.items() if isinstance(v, str)}
+
+    def _write_status(self, *, ok: datetime | None = None, first: datetime | None = None) -> None:
+        """Keep the first start and the last full success (never lets the thread die)."""
+        try:
+            held = self._read_status()
+            if ok is not None:
+                held["ok"] = ok.isoformat()
+            if first is not None and "first" not in held:
+                held["first"] = first.isoformat()
+            self._root.mkdir(parents=True, exist_ok=True)
+            tmp = self._root / (STATUS_FILE + ".tmp")
+            tmp.write_text(json.dumps(held), encoding="utf-8")
+            tmp.replace(self._root / STATUS_FILE)
+        except OSError:
+            log.warning("weekly stand-in: status not saved", exc_info=True)
+
+    def health(self, now: datetime | None = None) -> Literal["off", "ok", "late"]:
+        """``off`` outside August to February; ``late`` when the last fully successful
+        refresh is over 36 hours old (2 hours after a first start; 36 hours after the
+        season's files start). Shown on /healthz as ``weeklyFiles`` (#859)."""
+        now = now or self._now()
+        season = nfl_season(now.date())
+        if season is None:
+            return "off"
+        held = self._read_status()
+        deadline = datetime(season, 8, 1, tzinfo=UTC) + LATE_AFTER
+        try:
+            if "ok" in held:
+                deadline = max(deadline, datetime.fromisoformat(held["ok"]) + LATE_AFTER)
+            if "first" in held:
+                deadline = max(deadline, datetime.fromisoformat(held["first"]) + FIRST_START_GRACE)
+        except ValueError:
+            pass
+        return "late" if now > deadline else "ok"
 
     # ------------------------------------------------------------- reading
 

@@ -404,3 +404,144 @@ def test_only_the_operator_is_the_owner(caller: Caller | None, owner: bool) -> N
     )
     request = SimpleNamespace(state=SimpleNamespace(caller=caller), app=app)
     assert is_owner(request) is owner  # type: ignore[arg-type]
+
+
+# ---------------------------------------------------------------- disk floor (#859)
+
+MB = 1_000_000
+VOLUME = 500 * MB
+
+
+def _volume(monkeypatch: pytest.MonkeyPatch, folder: Path, *, other: int) -> None:
+    """A 500 MB volume: ``other`` bytes used by other things, plus what ``folder``
+    holds right now."""
+
+    def usage(path: object) -> SimpleNamespace:
+        used = other + stand_in_module._folder_bytes(folder)
+        return SimpleNamespace(total=VOLUME, used=used, free=VOLUME - used)
+
+    monkeypatch.setattr(stand_in_module.shutil, "disk_usage", usage)
+
+
+class _Writes(_Store):
+    """A store that writes 109 MB (sparse) as a refresh does."""
+
+    def __init__(self, folder: Path) -> None:
+        super().__init__()
+        self.folder, self.refreshes = folder, 0
+
+    def refresh(self, season: int) -> list[str]:
+        self.refreshes += 1
+        with (self.folder / "big.bin").open("wb") as handle:
+            handle.truncate(109 * MB)
+        return []
+
+
+@pytest.mark.parametrize(
+    ("other", "held", "fetches"),
+    [
+        (0, 0, True),  # a new, empty volume
+        (0, 110, True),  # 110 MB used, all by this folder
+        (250 * MB, 0, False),  # others use 250 MB: 250 MB free < 260 MB
+        (440 * MB, 0, False),  # 60 MB free
+    ],
+)
+def test_the_disk_floor_counts_what_the_folder_holds(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, other: int, held: int, fetches: bool
+) -> None:
+    if held:
+        with (tmp_path / "old.bin").open("wb") as handle:
+            handle.truncate(held * MB)
+    _volume(monkeypatch, tmp_path, other=other)
+    store = _Writes(tmp_path)
+    assert _stand_in(tmp_path, _Client(), store=store).refresh() is fetches
+    assert store.refreshes == int(fetches)
+
+
+def test_two_refreshes_in_a_row_both_download(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """On today's code (500 MB free asked of a 500 MB volume) the second one is refused."""
+    _volume(monkeypatch, tmp_path, other=60 * MB)
+    store = _Writes(tmp_path)
+    stand_in = _stand_in(tmp_path, _Client(), store=store)
+    assert stand_in.refresh()
+    assert stand_in.refresh()
+    assert store.refreshes == 2
+
+
+def test_a_refusal_logs_both_numbers(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    _volume(monkeypatch, tmp_path, other=440 * MB)
+    with caplog.at_level("WARNING"):
+        assert not _stand_in(tmp_path, _Client(), store=_Writes(tmp_path)).refresh()
+    assert "60 MB free, 0 MB held" in caplog.text
+
+
+# ------------------------------------------------------------- weeklyFiles health
+
+
+def _health_stand_in(tmp_path: Path, now: list[datetime], store: _Store | None = None) -> StandIn:
+    stand_in = StandIn(
+        tmp_path,
+        _Client(),  # type: ignore[arg-type]
+        store=store or _Store(),  # type: ignore[arg-type]
+        today=lambda: now[0].date(),
+    )
+    stand_in._now = lambda: now[0]  # type: ignore[method-assign]
+    return stand_in
+
+
+def test_weekly_files_are_late_after_36_hours_also_across_a_restart(tmp_path: Path) -> None:
+    now = [datetime(2026, 10, 14, 12, tzinfo=UTC)]
+    first = _health_stand_in(tmp_path, now)
+    first.start()
+    first.stop()
+    assert first.refresh()
+    assert first.health() == "ok"
+    now[0] = datetime(2026, 10, 16, 0, 30, tzinfo=UTC)  # 36.5 hours on
+    assert first.health() == "late"
+    restarted = _health_stand_in(tmp_path, now)  # a restart resets nothing
+    restarted.start()
+    restarted.stop()
+    assert restarted.health() == "late"
+    now[0] = datetime(2026, 10, 15, 23, tzinfo=UTC)
+    assert restarted.health() == "ok"
+
+
+def test_a_failed_refresh_does_not_count_as_a_success(tmp_path: Path) -> None:
+    now = [datetime(2026, 10, 14, 12, tzinfo=UTC)]
+    store = _Store()
+    store.failed = ["schedules"]
+    stand_in = _health_stand_in(tmp_path, now, store)
+    assert not stand_in.refresh()
+    now[0] = datetime(2026, 10, 16, tzinfo=UTC)
+    assert stand_in.health() == "late"
+
+
+def test_a_first_start_gets_two_hours(tmp_path: Path) -> None:
+    now = [datetime(2026, 10, 14, 12, tzinfo=UTC)]
+    stand_in = _health_stand_in(tmp_path, now)
+    stand_in._write_status(first=now[0])
+    now[0] = datetime(2026, 10, 14, 13, 59, tzinfo=UTC)
+    # Inside the season's first 36 hours it never starts late; use a mid-season date.
+    assert stand_in.health() == "ok"
+    now[0] = datetime(2026, 10, 14, 14, 1, tzinfo=UTC)
+    assert stand_in.health() == "late"
+
+
+def test_the_start_of_the_season_gets_36_hours(tmp_path: Path) -> None:
+    now = [datetime(2026, 8, 1, 20, tzinfo=UTC)]
+    stand_in = _health_stand_in(tmp_path, now)
+    stand_in._write_status(
+        ok=datetime(2026, 1, 20, tzinfo=UTC), first=datetime(2026, 1, 1, tzinfo=UTC)
+    )
+    assert stand_in.health() == "ok"
+    now[0] = datetime(2026, 8, 2, 13, tzinfo=UTC)
+    assert stand_in.health() == "late"
+
+
+def test_weekly_files_are_off_in_april(tmp_path: Path) -> None:
+    now = [datetime(2026, 4, 14, 12, tzinfo=UTC)]
+    assert _health_stand_in(tmp_path, now).health() == "off"
