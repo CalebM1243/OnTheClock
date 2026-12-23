@@ -372,7 +372,7 @@ class AlertLoop:
                 "title": "Waivers before kickoff" if look is None else look.title,
                 "body": "\n".join(lines),
                 "url": _link(due[0].league, "waivers"),
-                "tag": f"waivers-{int(kickoff.timestamp())}",
+                "tag": f"waivers-{int(kickoff.timestamp())}-{int(self.clock().timestamp())}",
             },
             kickoff,
             mark,

@@ -244,6 +244,8 @@ def test_the_moves_follow_once_the_league_has_been_opened(store: PushStore) -> N
     assert len(world.bodies) == 2
     assert world.bodies[1].startswith("Add Player N")
     assert world.bodies[1].endswith(note)
+    # Same kickoff, so a shared tag would swap the second in over the first, silently.
+    assert world.sent[0]["tag"] != world.sent[1]["tag"]
     world.run_to(EARLY)  # and never a third
     assert len(world.bodies) == 2
 
@@ -270,3 +272,21 @@ def test_open_espn_then_nothing_to_do_ends_quietly(store: PushStore) -> None:
     assert world.bodies == [OPEN_ESPN]
     world.run_to(EARLY)
     assert len(world.waivers_asked) == asked + 1  # looked once more, then marked done
+
+
+def test_a_second_message_does_not_take_the_place_of_another_leagues_moves(
+    store: PushStore,
+) -> None:
+    """A Sleeper league's moves and an unopened ESPN league go out together; the ESPN
+    league's moves later are a message of their own, not a replacement of the first."""
+    world = Sunday(store, both(), ALERT)
+    world.want("1", one_move())
+    world.want("2", WaiverRead(say=OPEN_ESPN))
+    world.run_to(ALERT + timedelta(minutes=10))
+    assert len(world.sent) == 1
+    assert OPEN_ESPN in world.bodies[0]
+    assert world.bodies[0].startswith("Add Player N")
+    world.waivers["2"] = one_move()
+    world.run_to(ALERT + timedelta(minutes=30))
+    assert len(world.sent) == 2
+    assert world.sent[0]["tag"] != world.sent[1]["tag"]
