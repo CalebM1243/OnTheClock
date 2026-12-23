@@ -283,10 +283,22 @@ describe("what a 409 says", () => {
     ["waivers", "waiver advice is for the regular season"],
     ["trade", "trades are analyzed in the regular season"],
     ["trade", "this league is not playing this season"],
+    ["trade", "trade ideas are for the current regular season"],
   ])("says week 1 calmly on %s only for the server's before-season words", async (tab, detail) => {
     open(tab, sleeperStore(), detailed(detail));
     await screen.findByText(BEFORE);
     expect(screen.queryByRole("button", { name: /Look again|Try again/ })).toBeNull();
+  });
+
+  it("ignores a detail over 300 characters", async () => {
+    const long = "x".repeat(301);
+    open("waivers", sleeperStore(), detailed(long));
+    await screen.findByText(/isn't ready yet/);
+    expect(screen.queryByText(long)).toBeNull();
+    cleanup();
+    const fits = "y".repeat(300);
+    open("waivers", sleeperStore(), detailed(fits));
+    await screen.findByText(fits);
   });
 
   it("does not say week 1 when the server gave no reason", async () => {
@@ -315,6 +327,39 @@ describe("a slow league-state read", () => {
       await screen.findByRole("alert");
       expect(urls.some((u) => u.endsWith("/lineup") || u.includes("/lineup?"))).toBe(true);
       expect(STATE_TIMEOUT_MS).toBeLessThanOrEqual(3_000);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe("a slow ESPN league list", () => {
+  it("costs the tab no more than a few seconds, then it loads as before", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const store = new Store();
+      savePlatform(store, "espn");
+      store.setItem(ESPN_CHOICE_KEY, "4455");
+      store.setItem("ontheclock.dashboard.v1", JSON.stringify({ token: TOKEN }));
+      const urls: string[] = [];
+      const fetch: LeagueFetch = (url, init) => {
+        urls.push(url);
+        if (url.includes("/lineup")) return reply(503);
+        // Only the gate's own read is slow; the tab's later reads answer.
+        if (urls.filter((u) => u.endsWith("/api/v1/espn/leagues")).length > 1)
+          return reply(200, []);
+        return new Promise((_, reject) =>
+          init.signal?.addEventListener("abort", () => reject(new Error("aborted"))),
+        );
+      };
+      open("lineup", store, fetch);
+      expect(await screen.findByText("Reading the league…")).toBeTruthy();
+      await vi.advanceTimersByTimeAsync(STATE_TIMEOUT_MS + 100);
+      await vi.advanceTimersByTimeAsync(100);
+      // The gate gave up: the tab itself is on screen, asking the list again.
+      expect(screen.queryByText("Reading the league…")).toBeNull();
+      expect(screen.getByText(/No ESPN league yet/)).toBeTruthy();
+      expect(urls.length).toBeGreaterThan(1);
     } finally {
       vi.useRealTimers();
     }
