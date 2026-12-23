@@ -1,0 +1,296 @@
+/**
+ * Your league, told once and used on every draft prep page.
+ *
+ * One checked record in this browser (`ontheclock.setup.v1`): where it came from, the size,
+ * scoring, lineup slot by slot, bench, draft type and the person's draft spot. Whatever
+ * local storage holds is checked field by field on the way in (a bad field falls back, the
+ * rest is kept). When nothing is saved yet it starts from what the cheat sheet, the keepers
+ * page or the prep board saved last (in that order), so nobody sets it up again; those old
+ * keys are read, never deleted.
+ */
+import type { RosterSlot, SheetSettings } from "../core/api.gen";
+import type { TextStore } from "../dashboard/remembered";
+import {
+  cleanSettings,
+  cleanSlots,
+  ESPN_DEFAULTS,
+  ESPN_SLOTS,
+  SETTINGS_KEY as CHEAT_SHEET_KEY,
+  type Slots,
+} from "../cheatsheet/settings";
+
+export const SETUP_KEY = "ontheclock.setup.v1";
+const KEEPERS_KEY = "ontheclock.keepers.format.v1";
+const BOARD_KEY = "ontheclock.board.format.v1";
+
+/** The sizes every prep page can use (the board and practice start at 4, the sheet stops at
+ * 16). */
+export const MIN_TEAMS = 4;
+export const MAX_TEAMS = 16;
+
+/** The nearest size the pages take (4 to 16 teams). */
+export function fitTeams(teams: number): number {
+  return Math.min(MAX_TEAMS, Math.max(MIN_TEAMS, Math.round(teams)));
+}
+
+/** A line for a league whose size the pages can't take, or "" when it fits. */
+export function sizeNote(teams: number): string {
+  return teams >= MIN_TEAMS && teams <= MAX_TEAMS
+    ? ""
+    : `Your league has ${teams} teams; these pages take ${MIN_TEAMS} to ${MAX_TEAMS}, so ${fitTeams(teams)} is used. `;
+}
+
+export type Source =
+  | { readonly kind: "typed" }
+  | { readonly kind: "sleeper"; readonly id: string }
+  | { readonly kind: "espn"; readonly id: string };
+
+export type Lineup = "1qb" | "sf" | "2qb";
+export type Scoring = "ppr" | "half" | "std";
+
+export interface LeagueSetup {
+  readonly source: Source;
+  /** Whose scoring the cheat sheet uses (its numbers differ a little). */
+  readonly platform: "espn" | "sleeper";
+  readonly teams: number;
+  readonly scoring: Scoring;
+  /** False after a league was filled in whose scoring we can't read (ESPN's): the bar
+   * says "check this" until the person confirms it. */
+  readonly scoringChecked: boolean;
+  readonly tePremium: number;
+  readonly passTd: 4 | 6;
+  readonly auction: boolean;
+  readonly budget: number;
+  /** The person's first-round spot (1 to teams). */
+  readonly slot: number;
+  /** The whole lineup and bench, slot by slot: the one truth for the lineup, bench and
+   * flex spots below. */
+  readonly slots: Slots;
+}
+
+export const DEFAULT_SETUP: LeagueSetup = {
+  source: { kind: "typed" },
+  platform: ESPN_DEFAULTS.platform,
+  teams: ESPN_DEFAULTS.teams,
+  scoring: ESPN_DEFAULTS.scoring,
+  scoringChecked: true,
+  tePremium: 0,
+  passTd: 4,
+  auction: false,
+  budget: 200,
+  slot: 1,
+  slots: cleanSlots(undefined),
+};
+
+// ------------------------------------------------------------ what the slots say
+
+export function lineupOf(slots: Slots): Lineup {
+  if ((slots.SUPER_FLEX ?? 0) > 0) return "sf";
+  return (slots.QB ?? 0) >= 2 ? "2qb" : "1qb";
+}
+
+export const flexOf = (slots: Slots): number => slots.FLEX ?? 0;
+export const benchOf = (slots: Slots): number => slots.BN ?? 0;
+export const hasKicker = (slots: Slots): boolean => (slots.K ?? 0) > 0;
+
+/** `slots` with the quarterback lineup, flex spots or bench changed (a count of 0 takes
+ * the slot out). */
+export function withSlots(
+  slots: Slots,
+  change: {
+    readonly lineup?: Lineup;
+    readonly flex?: number;
+    readonly bench?: number;
+  },
+): Slots {
+  const next: Partial<Record<RosterSlot, number>> = { ...slots };
+  const put = (slot: RosterSlot, n: number): void => {
+    next[slot] = n; // a count of 0 is dropped when the lineup is checked
+  };
+  if (change.lineup !== undefined) {
+    put("QB", change.lineup === "2qb" ? 2 : 1);
+    put("SUPER_FLEX", change.lineup === "sf" ? 1 : 0);
+  }
+  if (change.flex !== undefined) put("FLEX", change.flex);
+  if (change.bench !== undefined) put("BN", change.bench);
+  return next;
+}
+
+// ------------------------------------------------------------------ checking
+
+const whole = (v: unknown, low: number, high: number, fallback: number): number =>
+  typeof v === "number" && Number.isInteger(v) && v >= low && v <= high ? v : fallback;
+
+function sourceOf(raw: unknown): Source {
+  if (typeof raw === "object" && raw !== null) {
+    const v = raw as { kind?: unknown; id?: unknown };
+    if ((v.kind === "sleeper" || v.kind === "espn") && typeof v.id === "string") {
+      if (/^\d{1,25}$/.test(v.id)) return { kind: v.kind, id: v.id };
+    }
+  }
+  return DEFAULT_SETUP.source;
+}
+
+/** The yes/no and small-choice fields of `v` that are good, and only those. */
+function flagFields(v: Record<string, unknown>): Partial<LeagueSetup> {
+  const out: { -readonly [K in keyof LeagueSetup]?: LeagueSetup[K] } = {};
+  if (typeof v.scoringChecked === "boolean") out.scoringChecked = v.scoringChecked;
+  const tep = v.tePremium;
+  if (typeof tep === "number" && tep >= 0 && tep <= 2) out.tePremium = tep;
+  if (v.passTd === 4 || v.passTd === 6) out.passTd = v.passTd;
+  if (typeof v.auction === "boolean") out.auction = v.auction;
+  return out;
+}
+
+/** The whole-number fields of `v` that are in range, and only those. */
+function wholeFields(v: Record<string, unknown>): Partial<LeagueSetup> {
+  const out: { -readonly [K in keyof LeagueSetup]?: LeagueSetup[K] } = {};
+  const teams = whole(v.teams, MIN_TEAMS, MAX_TEAMS, 0);
+  if (teams > 0) out.teams = teams;
+  const budget = whole(v.budget, 1, 1000, 0);
+  if (budget > 0) out.budget = budget;
+  const slot = whole(v.slot, 1, MAX_TEAMS, 0);
+  if (slot > 0) out.slot = slot;
+  return out;
+}
+
+/** The fields of `raw` that are good, and only those. */
+function validPart(raw: unknown): Partial<LeagueSetup> {
+  const v = (typeof raw === "object" && raw !== null ? raw : {}) as Record<string, unknown>;
+  const out: { -readonly [K in keyof LeagueSetup]?: LeagueSetup[K] } = {};
+  if (v.platform === "espn" || v.platform === "sleeper") out.platform = v.platform;
+  if (v.scoring === "ppr" || v.scoring === "half" || v.scoring === "std") out.scoring = v.scoring;
+  Object.assign(out, flagFields(v), wholeFields(v));
+  if ("source" in v) out.source = sourceOf(v.source);
+  // `cleanSlots` answers ESPN's lineup itself for one that is no lineup: not a saved one.
+  const slots = cleanSlots(v.slots);
+  if ("slots" in v && slots !== ESPN_SLOTS) out.slots = slots;
+  return out;
+}
+
+/** The setup with `raw`'s good fields over `base`; the draft spot stays among the teams. */
+export function cleanSetup(raw: unknown, base: LeagueSetup = DEFAULT_SETUP): LeagueSetup {
+  const merged = { ...base, ...validPart(raw) };
+  return { ...merged, slot: Math.min(merged.slot, merged.teams) };
+}
+
+// ------------------------------------------------------------ the old keys
+
+function json(store: TextStore, key: string): Record<string, unknown> | null {
+  try {
+    const raw: unknown = JSON.parse(store.getItem(key) ?? "null");
+    return typeof raw === "object" && raw !== null ? (raw as Record<string, unknown>) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The good fields an older page saved, as setup fields. The cheat sheet's save has the
+ * same names; the keepers page's lineup, flex, bench and kicker are the lineup's slots. */
+function fromKeepers(v: Record<string, unknown>): Partial<LeagueSetup> {
+  const part = validPart({ ...v, auction: v.draftType === "auction" });
+  const lineup = v.lineup === "sf" || v.lineup === "2qb" || v.lineup === "1qb" ? v.lineup : null;
+  if (lineup === null && !("flex" in v || "bench" in v || "kicker" in v)) return part;
+  let slots = withSlots(cleanSlots(undefined), {
+    lineup: lineup ?? "1qb",
+    flex: whole(v.flex, 0, 3, 1),
+    bench: whole(v.bench, 0, 30, 6),
+  });
+  if (v.kicker === false) slots = { ...slots, K: 0 };
+  return { ...part, slots };
+}
+
+function fromBoard(v: Record<string, unknown>): Partial<LeagueSetup> {
+  const part = validPart(v);
+  if (typeof v.superflex !== "boolean") return part;
+  return {
+    ...part,
+    slots: withSlots(cleanSlots(undefined), { lineup: v.superflex ? "sf" : "1qb" }),
+  };
+}
+
+/** The setup to use: the saved one, else what the older pages saved, field by field (the
+ * cheat sheet's first, then the keepers page's, then the board's: a field one of them
+ * lacks or has damaged comes from the next), else ESPN's usual league. */
+export function loadSetup(store: TextStore): LeagueSetup {
+  const read = (key: string): Record<string, unknown> | null => {
+    try {
+      return json(store, key);
+    } catch {
+      return null;
+    }
+  };
+  const saved = read(SETUP_KEY);
+  if (saved !== null) return cleanSetup(saved);
+  const sheet = read(CHEAT_SHEET_KEY);
+  const keepers = read(KEEPERS_KEY);
+  const board = read(BOARD_KEY);
+  return cleanSetup({
+    ...(board === null ? {} : fromBoard(board)),
+    ...(keepers === null ? {} : fromKeepers(keepers)),
+    ...(sheet === null ? {} : validPart(sheet)),
+  });
+}
+
+export function saveSetup(store: TextStore, setup: LeagueSetup): void {
+  try {
+    store.setItem(SETUP_KEY, JSON.stringify(cleanSetup(setup)));
+  } catch {
+    // Private browsing or a full store: this visit keeps it, the next starts again.
+  }
+}
+
+// ------------------------------------------------------ what each page reads
+
+/** The cheat sheet's settings (the platform and every field it sends). */
+export function sheetSettings(setup: LeagueSetup): SheetSettings {
+  const slots = setup.slots;
+  return cleanSettings({
+    platform: setup.platform,
+    teams: setup.teams,
+    lineup: lineupOf(slots),
+    scoring: setup.scoring,
+    bench: benchOf(slots),
+    flex: flexOf(slots),
+    kicker: hasKicker(slots),
+    tePremium: setup.tePremium,
+    auction: setup.auction,
+    slot: setup.slot,
+    slots,
+  });
+}
+
+/** The prep board's format. */
+export function boardFormat(setup: LeagueSetup): {
+  readonly scoring: Scoring;
+  readonly superflex: boolean;
+  readonly teams: number;
+  readonly passTd: 4 | 6;
+} {
+  return {
+    scoring: setup.scoring,
+    superflex: lineupOf(setup.slots) !== "1qb",
+    teams: setup.teams,
+    passTd: setup.passTd,
+  };
+}
+
+const SCORING_WORDS: Record<Scoring, string> = {
+  ppr: "PPR",
+  half: "half PPR",
+  std: "standard",
+};
+const LINEUP_WORDS: Record<Lineup, string> = { "1qb": "1 QB", sf: "superflex", "2qb": "2 QB" };
+
+export const scoringWords = (scoring: Scoring): string => SCORING_WORDS[scoring];
+
+/** "10 teams · PPR · 1 QB · snake": the bar's one line. */
+export function describeSetup(setup: LeagueSetup): string {
+  const scoring = setup.scoringChecked ? SCORING_WORDS[setup.scoring] : "scoring: check this";
+  return [
+    `${setup.teams} teams`,
+    scoring,
+    LINEUP_WORDS[lineupOf(setup.slots)],
+    setup.auction ? "auction" : "snake",
+  ].join(" · ");
+}

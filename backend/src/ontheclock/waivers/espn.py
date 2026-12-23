@@ -372,7 +372,14 @@ def live_player(
         else:
             now = _with_status(now, SleeperStatus("Out", projected=False))
     if now.status == "questionable" and not now.this_week and sleeper and sleeper > 0:
-        now = replace(now, sleeper_number=sleeper)
+        # Before the inactives are out ESPN's 0 isn't a verdict on a man Sleeper projects
+        # (issue #932): he counts at the Questionable share of Sleeper's number, as every
+        # Questionable player does, instead of 0. ``sleeper_number`` keeps both numbers
+        # in view (the Lineup tab says "ESPN projects 0, Sleeper 17.9").
+        now = replace(now, this_week=sleeper, averaged=False, sleeper_number=sleeper)
+        # The number is Sleeper's, so its doubt is judged by when Sleeper was read, not
+        # ESPN (an older Sleeper number stays marked down, whenever ESPN was read).
+        read_at = word_at
     return with_doubt(now, kickoff, read_at)
 
 
