@@ -62,6 +62,16 @@ class PowerStore:
             return None
         return kept
 
+    def finished(self, caller: str) -> list[tuple[str, KeptWeeks]]:
+        """The caller's leagues whose whole season is in the history kept (issue #813),
+        most recently read first."""
+        found = [
+            (league_id, kept)
+            for league_id in list(self._by_caller.get(caller, {}))
+            if (kept := self.get(caller, league_id)) is not None and kept.keep > KEEP_SECONDS
+        ]
+        return sorted(found, key=lambda pair: pair[1].read_at, reverse=True)
+
     def count(self, caller: str) -> int:
         return len(self._by_caller.get(caller, {}))
 

@@ -118,11 +118,14 @@ const EXPIRED_VISIT_TITLE = "Your last ESPN visit is more than a week old";
 function NoEspnLeague(props: {
   readonly onRetry: () => void;
   readonly storage: { getItem(key: string): string | null };
+  readonly token: string;
 }): JSX.Element {
   return (
     <section class="ots-card" aria-labelledby="otl-espn-title">
       <h2 id="otl-espn-title">
-        {espnLeagueWasKnown(props.storage) ? EXPIRED_VISIT_TITLE : "No ESPN league yet"}
+        {espnLeagueWasKnown(props.storage, props.token)
+          ? EXPIRED_VISIT_TITLE
+          : "No ESPN league yet"}
       </h2>
       <p>
         ESPN leagues come from the OnTheClock extension: open your league on ESPN (your team, the
@@ -157,7 +160,7 @@ export function EspnPanel(props: PanelProps): JSX.Element {
     setLeagues(null);
     void loadEspnLeagues(fetch, serverUrl, token).then((result) => {
       if (!live) return;
-      rememberEspnLeagues(storage, result);
+      rememberEspnLeagues(storage, result, token);
       setLeagues(result);
     });
     return () => {
@@ -185,7 +188,7 @@ export function EspnPanel(props: PanelProps): JSX.Element {
   if (leagues.kind !== "ok") {
     return <Body loaded={leagues} now={now()} onKey={props.onKey} onRetry={retry} />;
   }
-  if (league === null) return <NoEspnLeague onRetry={retry} storage={storage} />;
+  if (league === null) return <NoEspnLeague onRetry={retry} storage={storage} token={token} />;
   return (
     <>
       <p class="otl-note">

@@ -47,3 +47,18 @@ def test_a_league_whose_last_week_is_this_one_is_advised(league: FakeSleeperAPI)
     league.responses["/state/nfl"] = {"season": "2026", "season_type": "regular", "week": 15}
     with _api() as api:
         assert api.get(ROUTE, params={"user": "me_user"}).status_code == 200
+
+
+@pytest.mark.parametrize("change", [{"type": 3}, {"playoff_week_start": 0}])
+def test_guillotine_and_playoff_less_leagues_are_never_called_over(
+    league: FakeSleeperAPI,
+    change: dict[str, int],
+) -> None:
+    """A guillotine league has no schedule of playoffs, and Sleeper's start 0 means none:
+    both play on in week 18."""
+    body = league.responses[f"/league/{LEAGUE}"]
+    body["settings"] = {**body["settings"], **TWO, **change}
+    league.responses["/state/nfl"] = {"season": "2026", "season_type": "regular", "week": 18}
+    with _api() as api:
+        answer = api.get(ROUTE, params={"user": "me_user"})
+    assert "season ended" not in answer.text

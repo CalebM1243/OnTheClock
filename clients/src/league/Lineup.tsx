@@ -596,7 +596,14 @@ function Advised(props: { readonly lineup: LineupOut }): JSX.Element {
 function LineupPanel(props: TabProps): JSX.Element {
   const leagueId = useChosenLeague(props);
   if (leagueId === undefined || leagueId === null) {
-    return <NoLeague leagueId={leagueId} platform={props.platform} storage={props.storage} />;
+    return (
+      <NoLeague
+        leagueId={leagueId}
+        platform={props.platform}
+        storage={props.storage}
+        token={props.token}
+      />
+    );
   }
   const { serverUrl, fetch, token, platform, storage, now, push } = props;
   const username = platform === "sleeper" ? (loadChoice(storage)?.username ?? null) : null;

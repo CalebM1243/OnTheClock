@@ -5,7 +5,12 @@ import type { PlayoffOdds as Odds } from "../src/core/api.gen";
 import type { TextStore } from "../src/dashboard/remembered";
 import { LeagueApp } from "../src/league/LeagueApp";
 import { loadPicked, PlayoffOdds, savePicked } from "../src/league/PlayoffOdds";
-import { saveChoice, savePlatform, type LeagueFetch } from "../src/league/load";
+import {
+  rememberEspnLeagues,
+  saveChoice,
+  savePlatform,
+  type LeagueFetch,
+} from "../src/league/load";
 import {
   CHART,
   chartSummary,
@@ -21,6 +26,13 @@ import { loadPlayoffOdds, looksLikeOdds } from "../src/league/oddsLoad";
 afterEach(cleanup);
 
 const TOKEN = "league-token-0123456789";
+
+function markSeen(
+  store: { getItem(k: string): string | null; setItem(k: string, v: string): void },
+  token: string,
+): void {
+  rememberEspnLeagues(store, { kind: "ok", leagues: [{ id: "1" } as never] }, token);
+}
 const LEAGUE = "1180208371531350016";
 
 const ODDS: Odds = {
@@ -324,7 +336,8 @@ describe("the league page's playoff odds tab", () => {
   it("says the visit is old when a league was known before", async () => {
     const store = new Store();
     savePlatform(store, "espn");
-    store.setItem("ontheclock.league.espn.seen.v1", "1");
+    store.setItem("ontheclock.dashboard.v1", JSON.stringify({ token: TOKEN }));
+    markSeen(store, TOKEN);
     app(store, () => Promise.resolve(answer(200, [])));
     fireEvent.click(screen.getByRole("button", { name: "Playoff odds" }));
     await screen.findByText(/Your last ESPN visit is more than a week old/);

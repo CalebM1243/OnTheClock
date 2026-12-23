@@ -1,0 +1,94 @@
+"""Day 8 of a finished ESPN season (issue #813): the waivers read has expired, the history
+is kept for 180 days. The league is still listed, the look-back tabs open, and the advice
+tabs say plainly that the season is over, also after a restart."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+from fastapi.testclient import TestClient
+
+from ontheclock.waivers.season_end import season_over_text
+from tests.unit.test_league_copies import (  # noqa: F401
+    LEAGUE,
+    ROUTES,
+    _snapshot,
+    accounts,
+    server,
+)
+
+ADVICE = ("waivers", "lineup", "trade-league")
+
+
+def _history(*, over: bool) -> dict[str, Any]:
+    raw: dict[str, Any] = _snapshot("history")
+    if over:
+        raw |= {"regularWeeks": 11, "playoffTeams": 4}  # every week of the data is played
+    else:
+        raw |= {"regularWeeks": 14, "playoffTeams": 6}  # weeks left
+        raw["weeks"] = raw["weeks"][:5]
+    return raw
+
+
+def _send(api: TestClient, who: dict[str, str], *, over: bool) -> None:
+    said = api.post(ROUTES + "transactions", json=_history(over=over), headers=who)
+    assert said.status_code == 200, said.text
+
+
+def _check(api: TestClient, who: dict[str, str]) -> None:
+    listed = api.get("/api/v1/espn/leagues", headers=who).json()
+    assert [(k["leagueId"], k["seasonOver"]) for k in listed] == [(LEAGUE, True)]
+    for tab in ADVICE:
+        said = api.get(ROUTES + tab, headers=who)
+        assert said.status_code == 409, tab
+        assert "season ended after week 14" in said.json()["detail"], tab
+    assert season_over_text(14) in api.get(ROUTES + "waivers", headers=who).text
+    for tab in ("power", "playoff-odds", "rivalries"):
+        # The look-back tabs: power and odds come from the history alone.
+        if tab != "rivalries":
+            assert api.get(ROUTES + tab, headers=who).status_code == 200, tab
+
+
+def test_a_finished_league_is_listed_and_answers_plainly_without_a_waivers_read(
+    tmp_path: Path,
+    accounts: dict[str, dict[str, str]],  # noqa: F811
+) -> None:
+    jake = accounts["jake"]
+    with server(tmp_path) as api:
+        _send(api, jake, over=True)
+        _check(api, jake)
+
+
+def test_the_same_after_a_restart(
+    tmp_path: Path,
+    accounts: dict[str, dict[str, str]],  # noqa: F811
+) -> None:
+    jake = accounts["jake"]
+    with server(tmp_path) as api:
+        _send(api, jake, over=True)
+    with server(tmp_path) as api:
+        _check(api, jake)
+
+
+def test_a_league_still_playing_is_not_listed_without_a_waivers_read(
+    tmp_path: Path,
+    accounts: dict[str, dict[str, str]],  # noqa: F811
+) -> None:
+    jake = accounts["jake"]
+    with server(tmp_path) as api:
+        _send(api, jake, over=False)
+        assert api.get("/api/v1/espn/leagues", headers=jake).json() == []
+        for tab in ADVICE:
+            assert api.get(ROUTES + tab, headers=jake).status_code == 404, tab
+
+
+def test_another_accounts_finished_league_is_never_listed(
+    tmp_path: Path,
+    accounts: dict[str, dict[str, str]],  # noqa: F811
+) -> None:
+    jake, sam = accounts["jake"], accounts["sam"]
+    with server(tmp_path) as api:
+        _send(api, sam, over=True)
+        assert api.get("/api/v1/espn/leagues", headers=jake).json() == []
+        assert api.get(ROUTES + "waivers", headers=jake).status_code == 404

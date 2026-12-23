@@ -132,7 +132,7 @@ def test_a_sleeper_league_values_no_week_after_its_final(
     record = league.responses[f"/league/{LEAGUE}"]
     record["settings"] = record["settings"] | settings
 
-    def moves(week: int) -> list[float]:
+    def moves(week: int) -> list[float] | None:
         league.responses["/state/nfl"] = {"season": "2026", "season_type": "regular", "week": week}
         with _api() as api:
             answer = api.get(ROUTE, params={"user": "me_user"})

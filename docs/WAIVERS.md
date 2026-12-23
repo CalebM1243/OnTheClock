@@ -1526,7 +1526,10 @@ a 409) instead of advising on week 18, and the phone alerts stay silent. ESPN le
 are judged from the schedule (the last week in it) or, when the extension hasn't sent
 one, from ESPN's own week passing the end; Sleeper leagues from `playoff_week_start`
 and `playoff_teams` (a league that says neither is never judged over; guillotine
-leagues keep their own rules). The look-back tabs (moves, power rankings, playoff odds)
+leagues keep their own rules; `playoff_week_start` 0 means no playoffs, so never over).
+`GET /espn/leagues` also lists a finished league whose waivers read has expired but whose
+history is still kept, and its Waivers, Lineup and Trade tabs answer with the plain
+"season ended" 409. The "visit is old" mark is kept per account key. The look-back tabs (moves, power rankings, playoff odds)
 keep their copy 180 days once the season is over (7 before), so they still open after
 the season; a visit older than that shows "Your last ESPN visit is more than a week old".
 

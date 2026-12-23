@@ -169,29 +169,39 @@ function isNeedsKey(value: unknown): boolean {
 
 const ESPN_SEEN_KEY = "ontheclock.league.espn.seen.v1";
 
-/** Note that ESPN leagues have been listed here, and say whether this answer is the
- * empty one after such a time: a league was known and its read has expired (issue #813),
- * which isn't "no ESPN league yet". */
+/** A short mark of an access key (not the key): the "seen" note belongs to one account,
+ * so another account in the same browser never reads it. */
+function seenMark(token: string): string {
+  let hash = 5381;
+  for (let i = 0; i < token.length; i += 1) {
+    hash = ((hash * 33) ^ token.charCodeAt(i)) >>> 0;
+  }
+  return hash.toString(36);
+}
+
+/** Note that ESPN leagues have been listed here for this account (issue #813): an empty
+ * list after that means a read expired, which isn't "no ESPN league yet". */
 export function rememberEspnLeagues(
   store: { getItem(key: string): string | null; setItem(key: string, value: string): void },
   result: LoadedLeagues,
-): boolean {
-  if (result.kind !== "ok") return false;
+  token: string,
+): void {
+  if (result.kind !== "ok" || result.leagues.length === 0) return;
   try {
-    if (result.leagues.length > 0) {
-      store.setItem(ESPN_SEEN_KEY, "1");
-      return false;
-    }
-    return store.getItem(ESPN_SEEN_KEY) === "1";
+    store.setItem(ESPN_SEEN_KEY, seenMark(token));
   } catch {
-    return false;
+    // A full or blocked store only loses the wording.
   }
 }
 
-/** Whether a league was listed here before (so an empty list means its read expired). */
-export function espnLeagueWasKnown(store: { getItem(key: string): string | null }): boolean {
+/** Whether a league was listed for this account before (so an empty list means its read
+ * expired). */
+export function espnLeagueWasKnown(
+  store: { getItem(key: string): string | null },
+  token: string,
+): boolean {
   try {
-    return store.getItem(ESPN_SEEN_KEY) === "1";
+    return store.getItem(ESPN_SEEN_KEY) === seenMark(token);
   } catch {
     return false;
   }

@@ -9,7 +9,14 @@ import type { LeagueTab, TabProps } from "./types";
 function RivalriesPanel(props: TabProps): JSX.Element {
   const leagueId = useChosenLeague(props);
   if (leagueId === undefined || leagueId === null) {
-    return <NoLeague leagueId={leagueId} platform={props.platform} storage={props.storage} />;
+    return (
+      <NoLeague
+        leagueId={leagueId}
+        platform={props.platform}
+        storage={props.storage}
+        token={props.token}
+      />
+    );
   }
   return (
     <Rivalries

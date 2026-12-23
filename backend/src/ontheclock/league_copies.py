@@ -447,6 +447,15 @@ async def keep_copy(
     await asyncio.to_thread(restorer.store.save, account, league_id, kind, payload, read_at)
 
 
+async def restore_kinds(request: Request, league_id: str | None, *kinds: Kind) -> None:
+    """Restore these kinds now, from a route that found it needs them (see
+    :func:`restored` for one that always does)."""
+    restorer: Restorer | None = getattr(request.app.state, "league_restorer", None)
+    account = _account_id(request)
+    if restorer is not None and account is not None:
+        await restorer.restore(request.app, account, league_id, kinds)
+
+
 def restored(*kinds: Kind) -> Any:
     """A route dependency for a route that reads these kinds from the memory stores."""
 

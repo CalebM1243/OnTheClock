@@ -35,9 +35,10 @@ from ontheclock.api.security import Caller, is_owner, limit_client, require_toke
 from ontheclock.api.turns import TooManyWaiting, places_of, turns_of
 from ontheclock.domain.enums import RosterSlot
 from ontheclock.domain.models import DomainModel
-from ontheclock.league_copies import Apply, Copy, Kind, keep_copy, restored
+from ontheclock.league_copies import Apply, Copy, Kind, keep_copy, restore_kinds, restored
 from ontheclock.lineups.espn import espn_week, keep_espn_week
 from ontheclock.lineups.league import LineupWeek
+from ontheclock.powerrank.store import KEEP_SECONDS, PowerStore
 from ontheclock.sessions.advice import AdviceService
 from ontheclock.sessions.espn_players import SleeperPlayerList
 from ontheclock.sessions.sheet import SHEET_SLOTS
@@ -660,6 +661,9 @@ class EspnLeagueKept(DomainModel):
     settings; slots we don't draft for (IR, defensive players) are left out."""
     guillotine: bool = False
     """A Knockout (guillotine) league: no head-to-head games."""
+    season_over: bool = False
+    """Only the look-back history is kept: the league's whole season has been played
+    (issue #813), and its waivers read has expired."""
 
     @classmethod
     def of(cls, kept: Kept) -> EspnLeagueKept:
@@ -997,12 +1001,27 @@ async def current_league(
     it was read in, 409 if ``this_week_only`` (last week's moves and lineup are never
     shown), else the league as it was read. Also 409 once the
     league's last scoring period has passed (issue #813)."""
-    return await _current_of(
-        request.app,
-        _caller_key(request),
-        league_id,
-        this_week_only=this_week_only,
-    )
+    caller = _caller_key(request)
+    kept = await _current_of(request.app, caller, league_id, this_week_only=this_week_only)
+    if kept is None:
+        await _plain_if_finished(request, caller, league_id)
+    return kept
+
+
+async def _plain_if_finished(request: Request, caller: str, league_id: str) -> None:
+    """No waivers read any more, but the history of a league whose season is over is
+    still kept: the plain answer, not "open it on ESPN" (issue #813)."""
+    await restore_kinds(request, league_id, Kind.HISTORY)
+    kept = _power_store(request.app).get(caller, league_id)
+    if kept is not None and kept.keep > KEEP_SECONDS:
+        final = max(kept.league.weekly, default=0)
+        raise HTTPException(status_code=409, detail=season_over_text(final))
+
+
+def _power_store(app: FastAPI) -> PowerStore:
+    from ontheclock.api.powerrank import get_store_of
+
+    return get_store_of(app)
 
 
 async def _current_of(
@@ -1137,11 +1156,25 @@ async def _refreshed(
 @router.get(
     "/espn/leagues", response_model=list[EspnLeagueKept], dependencies=[restored(Kind.WAIVERS)]
 )
-def espn_leagues_kept(
+async def espn_leagues_kept(
     request: Request, store: Annotated[EspnWaiverStore, Depends(get_espn_store)]
 ) -> list[EspnLeagueKept]:
-    """The ESPN leagues the extension sent for this person, most recent first."""
-    return [EspnLeagueKept.of(k) for k in store.leagues(_caller_key(request))]
+    """The ESPN leagues the extension sent for this person, most recent first, then those
+    whose season is over and only the look-back history is kept (issue #813)."""
+    caller = _caller_key(request)
+    found = [EspnLeagueKept.of(k) for k in store.leagues(caller)]
+    if not found:  # a restart or a week without a visit: the history copies may remain
+        await restore_kinds(request, None, Kind.HISTORY)
+    listed = {k.league_id for k in found}
+    store_of_weeks = _power_store(request.app)
+    found += [
+        EspnLeagueKept(
+            league_id=league_id, season=kept.season, read_at=kept.read_at, season_over=True
+        )
+        for league_id, kept in store_of_weeks.finished(caller)
+        if league_id not in listed
+    ]
+    return found
 
 
 @router.get(

@@ -351,3 +351,24 @@ def test_the_lineup_route_says_so_after_the_last_week(league: FakeSleeperAPI) ->
         answer = api.get(f"{ROUTE}/lineup", params={"user": "me_user"})
     assert answer.status_code == 409
     assert season_over_text(15) in answer.text
+
+
+@pytest.mark.parametrize("tab", ["lineup", "trade-league"])
+@pytest.mark.parametrize(
+    ("change", "over"),
+    [
+        ({"playoff_week_start": 15, "playoff_teams": 2}, True),
+        ({"playoff_week_start": 15, "playoff_teams": 2, "type": 3}, False),  # guillotine
+        ({"playoff_week_start": 0, "playoff_teams": 2}, False),  # Sleeper's "no playoffs"
+    ],
+)
+def test_the_lineup_and_trade_tabs_call_a_finished_sleeper_league_over(
+    league: FakeSleeperAPI, tab: str, change: dict[str, int], over: bool
+) -> None:
+    """Week 16 of a one-round playoff from week 15 (two rosters) is past the last week."""
+    body = league.responses[f"/league/{LEAGUE}"]
+    body["settings"] = {**body["settings"], **change}
+    league.responses["/state/nfl"] = {"season": "2026", "season_type": "regular", "week": 16}
+    with _api() as api:
+        answer = api.get(f"{ROUTE}/{tab}", params={"user": "me_user"})
+    assert ("season ended after week 15" in answer.text) is over
