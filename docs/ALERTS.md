@@ -84,6 +84,38 @@ managers' real lineups: +0.07 with no reminder, +0.49 [+0.23, +0.78] with it (+0
 [+0.36, +0.48] added). Not known: how often people miss an alert, or whether someone away
 all day misses the reminder too.
 
+### The Saturday evening message
+
+Kickoff alerts come 80 to 10 minutes before a game, when many people are busy. By Saturday
+evening the final injury reports for Sunday are out, and one message then settles most of
+the lineup in a quiet moment. Once a week, at the first check from 8:00 to 8:30 PM Eastern
+on Saturday, if the NFL week has a game on Sunday that hasn't started: "Lineup for
+Sunday", with every open change on the Lineup tab whatever its kickoff (a starter who is
+out with a cover, and the swaps worth 1 point or more together), in the Lineup tab's own
+words. Players whose game has started are locked, as on the tab. A Questionable starter
+counts at 0.63 until the inactive lists are out, as the tab does. Nothing to change means no
+message, and a starter nobody on the bench can replace is named only beside something that
+can be done.
+
+Sunday stays as it is: the changes are **not** recorded as told for any kickoff, so one
+still open at its kickoff gets today's alert, and the message's own mark is saved before
+it is sent (a restart sends nothing twice). If a Saturday game's alert and this message are
+due at one check, a change the alert names isn't repeated. Every league with "Alert me
+before kickoff" ticked gets it, Sleeper and ESPN; all share one notification. ESPN messages
+end with the age of the last visit; with no ESPN read of this week nothing is sent here
+("Couldn't check your ESPN lineup" keeps its own rule and time). A guillotine team that is
+out gets nothing. A league that can't be read is tried again at each check until 8:30 PM,
+then skipped in silence.
+
+Measured with the live alert code on real Sleeper redraft leagues, the lineup set once
+before Thursday and then only alerts followed (points a week over today's alerts, leagues
+and players resampled): 2022-2025 +0.07 [+0.04, +0.10], up in 4 of 4 seasons, 0.57 alerts a
+week (today 0.52); 2019-2021, one check of the frozen rule, +0.05 [+0.02, +0.09], up in 3
+of 3, 0.64 (today 0.58). If a quarter of all messages are missed by chance, +0.29 [+0.24,
++0.34], which is an assumption about people, not a measurement. The message adds to the
+Sunday alerts and can't replace them: with only "starter is out" alerts after it the loss
+is -0.43 a week.
+
 ## The Sunday waiver alert
 
 A second checkbox, **Also tell me about waiver moves on Sunday and Monday night**, off at first. Looking

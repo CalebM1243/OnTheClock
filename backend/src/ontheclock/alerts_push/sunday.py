@@ -84,6 +84,40 @@ def late_look(slate: Slate, now: datetime) -> LateLook | None:
     return None
 
 
+SATURDAY = 5
+SATURDAY_FROM = time(20, 0)
+SATURDAY_UNTIL = time(20, 30)
+"""Eastern: the Saturday evening lineup message goes at the first check from 8:00 to
+8:30 PM, when the final Sunday injury reports are out (issue #789)."""
+
+
+@dataclass(frozen=True)
+class SaturdayLook:
+    """The Saturday message due now: when its window ends, and the first Sunday kickoff
+    still ahead, which names it in the sent records."""
+
+    end: datetime
+    kickoff: datetime
+
+
+def saturday_look(slate: Slate, now: datetime) -> SaturdayLook | None:
+    """The Saturday evening message due now, or ``None``: inside 8:00 to 8:30 PM Eastern
+    on a Saturday, and only if a game of the week on the next day (Eastern) hasn't
+    started."""
+    today = now.astimezone(EASTERN)
+    if today.weekday() != SATURDAY:
+        return None
+    start = datetime.combine(today.date(), SATURDAY_FROM, tzinfo=EASTERN)
+    end = datetime.combine(today.date(), SATURDAY_UNTIL, tzinfo=EASTERN)
+    if not start <= now <= end:
+        return None
+    sunday = today.date() + timedelta(days=1)
+    ahead = [
+        k for k in slate.kickoffs.values() if k > now and k.astimezone(EASTERN).date() == sunday
+    ]
+    return SaturdayLook(end, min(ahead)) if ahead else None
+
+
 def _move(move: WaiverMove) -> str:
     text = f"add {move.add.name}"
     if move.drop is not None:

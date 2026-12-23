@@ -12,7 +12,13 @@ import {
   type Device,
   type PushBrowser,
 } from "../src/league/phone-alerts";
-import { BLOCKED, ESPN_NOTE, PhoneAlerts, TEST_SENT } from "../src/league/PhoneAlerts";
+import {
+  BLOCKED,
+  ESPN_NOTE,
+  PhoneAlerts,
+  SATURDAY_NOTE,
+  TEST_SENT,
+} from "../src/league/PhoneAlerts";
 
 afterEach(cleanup);
 
@@ -240,6 +246,17 @@ describe("alerts before kickoff for the league shown", () => {
     await screen.findByText("Too many.");
     const kickoffs = screen.getByRole<HTMLInputElement>("checkbox", { name: /before kickoff/ });
     expect(kickoffs.checked).toBe(true);
+  });
+
+  it("says a Saturday evening message comes too, only for a league that is on", async () => {
+    const on = { ...ON, leagues: [{ platform: "sleeper", leagueId: "123456" }] };
+    card(server(on).fetch, held);
+    await screen.findByRole("checkbox", { name: /before kickoff/ });
+    expect(screen.getByText(SATURDAY_NOTE)).toBeTruthy();
+    cleanup();
+    card(server(ON).fetch, held);
+    expect((await box()).checked).toBe(false);
+    expect(screen.queryByText(SATURDAY_NOTE)).toBeNull();
   });
 
   it("says what ESPN alerts are checked against", async () => {

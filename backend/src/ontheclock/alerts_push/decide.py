@@ -211,3 +211,26 @@ def _remind_due(told: Told, kickoff: datetime, minutes: float) -> bool:
         return False
     age = (kickoff.timestamp() - minutes * 60.0 - told.last) / 60.0
     return age >= REMIND_AFTER_MINUTES - 1e-9
+
+
+SATURDAY_TITLE = "Lineup for Sunday"
+
+
+def saturday_lines(week: LineupWeek, advice: Advice, kickoffs: Mapping[str, datetime]) -> list[str]:
+    """Every open change on the Lineup tab, whatever its kickoff (players whose game has
+    started are already locked in ``advice``). Empty when there is nothing to do: a hole
+    nobody on the bench can fill is named only beside something that can be done."""
+    if week.out:
+        return []
+    look = _Week(week, kickoffs)
+    done: list[str] = []
+    stuck: list[str] = []
+    for hole in advice.holes:
+        line = look.trouble(hole)
+        start = None if hole.fix is None else hole.fix.start
+        if hole.fix is None or start is None:
+            stuck.append(f"{line} No one on your bench can fill in.")
+        else:
+            done.append(f"{line} Start {look.name(start)} (+{hole.fix.points:.1f}).")
+    done += [look.swap(s) for s in advice.changes]
+    return [*done, *stuck] if done else []

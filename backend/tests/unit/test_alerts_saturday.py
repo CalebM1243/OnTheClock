@@ -1,0 +1,258 @@
+"""The Saturday evening lineup message (issue #789): when it goes, what it names, and that
+Sunday's alerts are untouched. Clock-driven: nothing really waits."""
+
+from __future__ import annotations
+
+from datetime import datetime, timedelta
+
+import pytest
+
+from ontheclock.alerts_push.decide import saturday_lines
+from ontheclock.alerts_push.loop import Read
+from ontheclock.alerts_push.store import League, PushStore
+from ontheclock.alerts_push.sunday import saturday_look
+from ontheclock.lineups.advice import advise
+from ontheclock.waivers.live import LivePlayer, with_doubt
+from tests.unit.test_alerts_loop import (
+    SUNDAY,
+    World,
+    a_out,
+    at,
+    both_sunday,
+    device,
+    fine,
+    player,
+    slate,
+    store,  # noqa: F401 - the fixture
+    week,
+)
+
+SATURDAY = at("2027-10-02", "20:00")
+TITLE = "Lineup for Sunday"
+
+
+def swap_squad(gain: float) -> list[LivePlayer]:
+    return [player("A", "BUF", 10.0), player("B", "MIA", 10.0 + gain)]
+
+
+def world_at(store: PushStore, found: Read, *, start=SATURDAY, kickoffs=None) -> World:  # type: ignore[no-untyped-def]  # noqa: F811
+    world = World(store, kickoffs or both_sunday(), start - timedelta(minutes=30))
+    world.watch("1", found)
+    return world
+
+
+@pytest.mark.parametrize(("gain", "sent"), [(0.99, 0), (1.0, 1)])
+def test_a_point_is_sent_on_saturday_at_8_pm_and_less_is_not(
+    store: PushStore,  # noqa: F811
+    gain: float,
+    sent: int,
+) -> None:
+    world = world_at(store, Read(week(swap_squad(gain), ["A"])))
+    world.run_to(SATURDAY - timedelta(minutes=5))
+    assert world.sent == []
+    world.run_to(SATURDAY + timedelta(hours=2))
+    assert len(world.sent) == sent
+    if sent:
+        assert world.sent[0]["title"] == TITLE
+        assert world.bodies == ["Start Player B over Player A (+1.0)."]
+
+
+def test_one_message_a_week_with_holes_and_swaps(store: PushStore) -> None:  # noqa: F811
+    squad = [*a_out(), player("C", "BUF", 2.0), player("D", "MIA", 6.0)]
+    world = world_at(store, Read(week(squad, ["A", "C"])))
+    world.run_to(SATURDAY + timedelta(hours=3))
+    assert len(world.sent) == 1
+    assert world.bodies[0].splitlines()[0] == "Player A is out. Start Player B (+8.4)."
+    assert "Start Player D over Player C" in world.bodies[0]
+
+
+def test_nothing_to_change_means_no_message(store: PushStore) -> None:  # noqa: F811
+    world = world_at(store, Read(week(fine(), ["A"])))
+    world.run_to(SATURDAY + timedelta(hours=3))
+    assert world.sent == []
+
+
+def test_a_hole_nobody_can_fill_is_named_only_beside_something_to_do(
+    store: PushStore,  # noqa: F811
+) -> None:
+    lonely = [player("A", "BUF", 12.0, "Out")]
+    world = world_at(store, Read(week(lonely, ["A"])))
+    world.run_to(SATURDAY + timedelta(hours=3))
+    assert world.sent == []
+    squad = [
+        player("A", "BUF", 12.0, "Out"),
+        player("E", "MIA", 9.0, "Out"),
+        player("B", "MIA", 7.0),
+    ]
+    both = World(store, both_sunday(), SATURDAY - timedelta(minutes=30))
+    both.watch("2", Read(week(squad, ["A", "E"])))
+    both.run_to(SATURDAY + timedelta(hours=3))
+    assert len(both.sent) == 1
+    assert "No one on your bench can fill in" in both.bodies[0]
+    assert "Start Player B" in both.bodies[0]
+
+
+def test_the_change_made_afterwards_gets_no_alert_on_sunday(store: PushStore) -> None:  # noqa: F811
+    world = world_at(store, Read(week(swap_squad(3.0), ["A"])))
+    world.run_to(SATURDAY + timedelta(hours=2))
+    assert len(world.sent) == 1
+    world.reads["1"] = Read(week(swap_squad(3.0), ["B"]))  # he made the change
+    world.now = SUNDAY - timedelta(minutes=90)
+    world.run_to(SUNDAY)
+    assert len(world.sent) == 1
+
+
+def test_the_change_not_made_still_gets_todays_alert_at_its_kickoff(
+    store: PushStore,  # noqa: F811
+) -> None:
+    world = world_at(store, Read(week(swap_squad(3.0), ["A"])))
+    world.run_to(SATURDAY + timedelta(hours=2))
+    assert [s["title"] for s in world.sent] == [TITLE]
+    world.now = SUNDAY - timedelta(minutes=90)
+    world.run_to(SUNDAY)
+    assert [s["title"] for s in world.sent] == [TITLE, "Kickoff in 45 min"]
+    assert world.bodies[0] == world.bodies[1]
+
+
+def test_a_questionable_starter_counts_at_63_percent_until_the_inactives_are_out() -> None:
+    kickoffs = slate(BUF=SUNDAY, MIA=SUNDAY).kickoffs
+
+    def lines(read_at: datetime) -> list[str]:
+        squad = [player("A", "BUF", 12.0, "Questionable"), player("B", "MIA", 10.0)]
+        marked = [with_doubt(p, SUNDAY, read_at) for p in squad]
+        found = week(marked, ["A"])
+        return saturday_lines(found, advise(found), kickoffs)
+
+    assert lines(SATURDAY) == ["Start Player B over Player A (+2.4)."]
+    assert lines(SUNDAY - timedelta(minutes=30)) == []  # inactives out: Sleeper's number
+
+
+def test_a_restart_in_the_window_sends_one_message(store: PushStore) -> None:  # noqa: F811
+    world = world_at(store, Read(week(swap_squad(3.0), ["A"])))
+    world.run_to(SATURDAY + timedelta(minutes=10))
+    world.restart()
+    world.run_to(SATURDAY + timedelta(minutes=30))
+    assert len(world.sent) == 1
+
+
+def test_sleeper_down_for_a_check_is_sent_at_the_next(store: PushStore) -> None:  # noqa: F811
+    world = world_at(store, Read(failed=True))
+    world.run_to(SATURDAY + timedelta(minutes=5))
+    assert world.sent == []
+    world.reads["1"] = Read(week(swap_squad(3.0), ["A"]))
+    world.run_to(SATURDAY + timedelta(hours=2))
+    assert len(world.sent) == 1
+
+
+def test_sleeper_down_until_8_30_sends_nothing_and_says_nothing(store: PushStore) -> None:  # noqa: F811
+    world = world_at(store, Read(failed=True))
+    world.run_to(SATURDAY + timedelta(hours=1))
+    world.reads["1"] = Read(week(swap_squad(3.0), ["A"]))
+    world.run_to(SATURDAY + timedelta(hours=3))
+    assert world.sent == []
+
+
+def test_a_saturday_game_and_the_message_in_the_same_check_name_a_change_once(
+    store: PushStore,  # noqa: F811
+) -> None:
+    night = at("2027-10-02", "20:15")
+    squad = [player("A", "BUF", 12.0, "Out"), player("B", "MIA", 8.4)]
+    world = World(store, slate(BUF=night, MIA=SUNDAY), SATURDAY)
+    world.watch("1", Read(week(squad, ["A"])))
+    world.run_to(SATURDAY + timedelta(hours=3))
+    assert world.bodies == ["Player A is out. Start Player B (+8.4)."]
+    assert [s["title"] for s in world.sent] == ["Kickoff in 15 min"]
+
+
+def test_a_saturday_game_alert_sent_before_the_window_does_not_stop_the_message(
+    store: PushStore,  # noqa: F811
+) -> None:
+    night = at("2027-10-02", "20:15")
+    squad = [player("A", "BUF", 12.0, "Out"), player("B", "MIA", 8.4)]
+    world = World(store, slate(BUF=night, MIA=SUNDAY), SATURDAY - timedelta(minutes=30))
+    world.watch("1", Read(week(squad, ["A"])))
+    world.run_to(SATURDAY + timedelta(hours=3))
+    assert [s["title"] for s in world.sent] == ["Kickoff in 45 min", TITLE]
+
+
+def test_a_week_with_nothing_on_sunday_has_no_message(store: PushStore) -> None:  # noqa: F811
+    world = world_at(
+        store,
+        Read(week(swap_squad(3.0), ["A"])),
+        kickoffs=slate(BUF=at("2027-10-04", "20:15"), MIA=at("2027-10-04", "20:15")),
+    )
+    world.run_to(SATURDAY + timedelta(hours=2))
+    assert world.sent == []
+
+
+def test_the_weekend_the_clocks_change_is_still_8_pm_on_the_wall(store: PushStore) -> None:  # noqa: F811
+    saturday = at("2027-11-06", "20:00")
+    sunday = at("2027-11-07", "13:00")
+    world = World(store, slate(BUF=sunday, MIA=sunday), saturday - timedelta(minutes=30))
+    world.watch("1", Read(week(swap_squad(3.0), ["A"])))
+    world.run_to(saturday - timedelta(minutes=5))
+    assert world.sent == []
+    world.run_to(saturday + timedelta(hours=3))
+    assert len(world.sent) == 1
+
+
+def test_espn_fresh_old_and_no_read(store: PushStore) -> None:  # noqa: F811
+    world = World(store, both_sunday(), SATURDAY - timedelta(minutes=30))
+    store.add(1, device("p"))
+    note = "As of your ESPN visit Sat 6:10 PM."
+    world.reads["f"] = Read(week(swap_squad(3.0), ["A"]), note=note)
+    world.reads["o"] = Read(week(swap_squad(3.0), ["A"]))
+    world.reads["n"] = Read(missing=True)
+    for name in "fon":
+        store.watch(1, League("espn", name, "someone"))
+    world.run_to(SATURDAY + timedelta(hours=3))
+    assert len(world.sent) == 1
+    assert world.bodies[0].endswith(note)
+    assert world.bodies[0].count("Start Player B over Player A") == 1
+
+
+def test_a_league_not_ticked_gets_nothing_and_waiver_alerts_are_unchanged(
+    store: PushStore,  # noqa: F811
+) -> None:
+    world = World(store, both_sunday(), SATURDAY - timedelta(minutes=30))
+    world.reads["1"] = Read(week(swap_squad(3.0), ["A"]))
+    store.add(1, device("p"))
+    world.run_to(SATURDAY + timedelta(hours=3))
+    assert world.sent == []
+
+
+def test_a_guillotine_team_that_is_out_gets_nothing(store: PushStore) -> None:  # noqa: F811
+    world = world_at(store, Read(week(swap_squad(3.0), ["A"], out=True)))
+    world.run_to(SATURDAY + timedelta(hours=3))
+    assert world.sent == []
+
+
+def test_two_leagues_share_one_notification(store: PushStore) -> None:  # noqa: F811
+    world = world_at(store, Read(week(swap_squad(3.0), ["A"])))
+    world.watch("2", Read(week(a_out(), ["A"])))
+    world.run_to(SATURDAY + timedelta(hours=3))
+    assert len(world.sent) == 1
+    assert "Player A is out" in world.bodies[0]
+    assert "Start Player B over Player A" in world.bodies[0]
+
+
+def test_a_push_that_reached_no_phone_is_tried_again(store: PushStore) -> None:  # noqa: F811
+    from ontheclock.alerts_push.webpush import Delivery
+
+    world = world_at(store, Read(week(swap_squad(3.0), ["A"])))
+    world.outcome = Delivery.FAILED
+    world.run_to(SATURDAY + timedelta(minutes=10))
+    assert world.sent == []
+    world.outcome = Delivery.SENT
+    world.run_to(SATURDAY + timedelta(hours=3))
+    assert len(world.sent) == 1
+
+
+def test_the_window_is_saturday_8_to_8_30_pm_eastern_with_a_sunday_game_ahead() -> None:
+    sun = slate(BUF=SUNDAY, MIA=SUNDAY)
+    assert saturday_look(sun, at("2027-10-02", "19:59")) is None
+    assert saturday_look(sun, at("2027-10-02", "20:00")) is not None
+    assert saturday_look(sun, at("2027-10-02", "20:30")) is not None
+    assert saturday_look(sun, at("2027-10-02", "20:31")) is None
+    assert saturday_look(sun, at("2027-10-01", "20:00")) is None  # a Friday
+    assert saturday_look(sun, SUNDAY - timedelta(hours=3)) is None

@@ -42,6 +42,7 @@ const FAILED = "This browser couldn't turn alerts on. Try again in a moment.";
 export const ESPN_NOTE =
   "ESPN alerts use your lineup from the last time the league was open on ESPN, and say when " +
   "that was. Open it after you change your lineup.";
+export const SATURDAY_NOTE = "Also Saturday evening, if your Sunday lineup needs a change.";
 export const TEST_SENT = "Sent. It should arrive in a few seconds.";
 
 async function find(props: PhoneAlertsProps): Promise<State> {
@@ -184,6 +185,7 @@ function League(props: {
         />
         <span>Alert me before kickoff for this league</span>
       </label>
+      {props.watching && <p class="otl-note">{SATURDAY_NOTE}</p>}
       {props.watching && (
         <label class="otl-watch">
           <input
