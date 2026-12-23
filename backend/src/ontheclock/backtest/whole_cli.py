@@ -369,7 +369,8 @@ def open_work(args: argparse.Namespace) -> Path:
     return results
 
 
-def run(args: argparse.Namespace) -> int:
+def check_args(args: argparse.Namespace) -> None:
+    """Refuse what can't be run, before anything is read or written."""
     # Before anything is read: docs/IN_SEASON_TEST_2026.md allows one look.
     if args.season in ONE_LOOK_SEASONS:
         raise SystemExit(f"{args.season} is kept for its one look: nothing is compared on it yet")
@@ -383,6 +384,32 @@ def run(args: argparse.Namespace) -> int:
         if not args.open_held_out:
             raise SystemExit("--part test reads held-out leagues: add --open-held-out")
         print(HELD_OUT_WARNING, file=sys.stderr)
+
+
+def print_report(
+    args: argparse.Namespace, rows: list[dict[str, Any]], wanted: int, left: Counter[str]
+) -> None:
+    """Print the numbers of the leagues played (and write them to ``--out``); ``wanted``:
+    how many were chosen."""
+    for row in rows:
+        if "left_out" in row:
+            left[row["left_out"]] += 1
+    leagues = [row for row in rows if "left_out" not in row]
+    unplayed = wanted - len(rows)
+    print(f"Left out: {dict(sorted(left.items()))}")
+    if unplayed:
+        print(f"STOPPED EARLY: {unplayed} leagues not played yet (run again to go on).")
+    if not leagues:
+        raise SystemExit("no league could be played")
+    found = whole_report.report(leagues)
+    if args.out is not None:
+        args.out.parent.mkdir(parents=True, exist_ok=True)
+        args.out.write_text(json.dumps({**found, "not_played": unplayed}, indent=1))
+    print(whole_report.format_report(found))
+
+
+def run(args: argparse.Namespace) -> int:
+    check_args(args)
     results = open_work(args)
     start = time.monotonic()
     data = season_data(args)
@@ -433,22 +460,7 @@ def run(args: argparse.Namespace) -> int:
             stuck=lambda: RuntimeError(f"a league took over {LEAGUE_TIMEOUT_S:.0f} s"),
             out_of_time=out_of_time,
         )
-    rows = [done[h] for h, _ in jobs if h in done]
-    for row in rows:
-        if "left_out" in row:
-            left[row["left_out"]] += 1
-    leagues = [row for row in rows if "left_out" not in row]
-    unplayed = len(jobs) - len(rows)
-    print(f"Left out: {dict(sorted(left.items()))}")
-    if unplayed:
-        print(f"STOPPED EARLY: {unplayed} leagues not played yet (run again to go on).")
-    if not leagues:
-        raise SystemExit("no league could be played")
-    found = whole_report.report(leagues)
-    if args.out is not None:
-        args.out.parent.mkdir(parents=True, exist_ok=True)
-        args.out.write_text(json.dumps({**found, "not_played": unplayed}, indent=1))
-    print(whole_report.format_report(found))
+    print_report(args, [done[h] for h, _ in jobs if h in done], len(jobs), left)
     seconds = time.monotonic() - start
     print(f"\n{played} leagues played in {seconds:.0f} s, reading the files included")
     if played:
