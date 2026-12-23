@@ -475,6 +475,23 @@ def test_the_lines_that_decide(
     assert not_said not in text
 
 
+def test_the_printed_chance_to_pass_is_the_chance_above_the_new_line(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    first = rg.Estimate(1.0, 0.5, 1.5, 0.3)
+    at_line = f"{first.chance_above(report.FIRST_STEP_ABOVE):.0%}"
+    at_zero = f"{first.chance_above(0.0):.0%}"
+    assert at_line != at_zero
+
+    def given(_: Any, a: str, b: str) -> rg.Estimate:
+        return first if (a, b) == (lg.VERSION, lg.WED) else _estimate(-2.0, -1.0)
+
+    monkeypatch.setattr(report, "difference", given)
+    text = report.text(_made_rows({}, 2), own_numbers=False, sealed=False)
+    assert f"chance to pass on a season like this: {at_line}" in text
+    assert f"chance to pass on a season like this: {at_zero}" not in text
+
+
 # --------------------------------------------------------------------- inputs
 
 
