@@ -260,6 +260,17 @@ describe("teamSheet", () => {
     expect(sheet.summary).toBe("My team: 5 of 15");
   });
 
+  it("falls back when the client leaves a slot open that the server does not report, and the reverse", () => {
+    const slots = { QB: 1, BN: 1 };
+    const drafted = [entry("Q1", "QB", { pickNo: 1 })];
+    // Nobody is in the QB slot here, but the server reports only the bench open.
+    expect(teamSheet(snapshot(slots), team([], { BN: 1 })).byPosition).toBe(true);
+    // The QB slot is filled here, but the server still reports it open.
+    expect(teamSheet(snapshot(slots), team(drafted, { QB: 1, BN: 1 })).byPosition).toBe(true);
+    // And they agree: no fall back.
+    expect(teamSheet(snapshot(slots), team(drafted, { BN: 1 })).byPosition).toBe(false);
+  });
+
   it("copes with a team the board does not list and a slot it does not know", () => {
     const none = teamSheet(snapshot(standard), undefined);
     expect(none.byPosition).toBe(false);
