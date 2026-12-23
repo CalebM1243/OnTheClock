@@ -281,70 +281,87 @@ def test_the_numpy_steps_and_the_compiled_loop_choose_alike() -> None:
         )
 
 
-def test_a_real_tie_goes_to_the_first_player_and_the_parts_add_in_the_models_order() -> None:
-    """Two players with exactly equal utility: both versions take the first. And values
-    chosen so that float32 sums differ by the order they are added in (big + small
-    - big): the compiled loop adds in the same order as numpy."""
-    big, small = np.float32(2.0**24), np.float32(1.0)
-    runs, size = 3, 4
-    values = np.array([[big, big, 0.0, 0.0]], np.float32)
-    kwargs: dict[str, Any] = dict(
-        values=values,
+def _kernel_args(size: int, runs: int = 3, groups: int = 1) -> dict[str, Any]:
+    return dict(
+        values=np.zeros((1, size), np.float32),
         cross=pickkernel.EMPTY,
-        position=np.zeros((runs, 1), np.float32),
+        position=np.zeros((runs, groups), np.float32),
         groups=np.zeros(size, np.int64),
         allowed=np.ones((runs, size), np.bool_),
         auto=np.zeros(runs, np.bool_),
         order=np.arange(size),
-        table=np.array([[small] * (size + 1)], np.float32),
+        table=np.zeros((1, size + 1), np.float32),
         arch=np.zeros(runs, np.int64),
         stack=pickkernel.EMPTY,
         learned=np.ones(runs, np.bool_),
         noise=np.zeros((runs, size), np.float32),
     )
-    kwargs["noise"][:, 1] = small  # (big + small) - small differs from big + (small - small)
-    for compiled in (False, True):
-        if compiled and not _compiled_available():  # pragma: no cover
-            continue
-        got = pickkernel.choose(**kwargs, compiled=compiled)
-        # big + 1 rounds to big in float32, minus 1 gives big - 1 for player 1 only.
-        assert got.tolist() == [0, 0, 0]
-        tied = {**kwargs, "noise": np.zeros((runs, size), np.float32)}
-        tied["allowed"] = np.array([[False, True, True, False]] * runs)
-        tied["values"] = np.array([[0.0, 1.0, 1.0, 0.0]], np.float32)
-        assert pickkernel.choose(**tied, compiled=compiled).tolist() == [1, 1, 1]  # real tie
+
+
+def _ways() -> list[bool]:
+    return [False] + ([True] if _compiled_available() else [])
+
+
+def test_two_players_equal_in_every_part_go_to_the_first() -> None:
+    """Equal in value, position, rank part and noise: the first wins, as in numpy's
+    argmax (a ``>=`` in the loop would take the last)."""
+    kwargs = _kernel_args(4)
+    kwargs["values"] = np.array([[0.0, 1.5, 1.5, 0.0]], np.float32)
+    kwargs["allowed"] = np.array([[False, True, True, False]] * 3)
+    kwargs["noise"] = np.full((3, 4), 0.25, np.float32)
+    for compiled in _ways():
+        assert pickkernel.choose(**kwargs, compiled=compiled).tolist() == [1, 1, 1]
+
+
+def test_the_parts_are_added_in_the_models_order() -> None:
+    """value 1, cross 1e8, position -1e8: (1 + 1e8) - 1e8 is 0 in float32, but adding
+    the last two first gives 1. Player 1's 0.5 sits between."""
+    kwargs = _kernel_args(2, groups=2)
+    kwargs["groups"] = np.array([0, 1], np.int64)
+    kwargs["values"] = np.array([[1.0, 0.5]], np.float32)
+    kwargs["cross"] = np.array([[1e8, 0.0]] * 3, np.float32)
+    kwargs["position"] = np.array([[-1e8, 0.0]] * 3, np.float32)
+    for compiled in _ways():
+        assert pickkernel.choose(**kwargs, compiled=compiled).tolist() == [1, 1, 1]
 
 
 def test_the_position_part_equals_the_table_when_the_caps_bind() -> None:
-    """A team with far more players than starting slots (the saturation cap at 3) and a
-    streak of five or more of one position (the streak cap)."""
-    universe = _universe(40)
+    """A team with ten of one position (counts / (starters + 1) is past the cap of 3)
+    and a streak of ten of it (past the streak cap of 5)."""
+    universe = _universe(120)
     spec = make_spec(teams=2, rounds=18)
     state = BatchState(spec, universe.size)
-    rb = [j for j in range(universe.size) if universe.group[j] == universe.group[1]]
-    for j in rb[:7]:
+    rbs = [j for j in range(universe.size) if universe.group[j] == universe.group[1]]
+    others = [j for j in range(universe.size) if universe.group[j] == universe.group[2]]
+    for j, k in zip(rbs[:10], others[:10], strict=True):
         state.apply(0, j, int(universe.group[j]))
-        state.apply(1, j + 1 if j + 1 not in rb[:7] else rb[-1], int(universe.group[j + 1]))
+        state.apply(1, k, int(universe.group[k]))
     state = state.copy(runs=30)
+    assert int(state.run_length[0, 0]) == 10
+    group = int(universe.group[1])
+    assert state.counts[0, 0, group] / (spec.dedicated[group] + 1.0) > 3.0
     comps = [_weights(1), _weights(2)]
     wgm = np.stack([c.group for c in comps])
     arch = np.random.default_rng(0).integers(0, 2, size=30)
-    assert int(state.run_length[0, 0]) >= 5
-    table = group_features(state, 0, 16, universe.group)
+    table = group_features(state, 0, 21, universe.group)
     want = np.einsum("rgf,rf->rg", table, wgm[arch])
-    got, cross = group_effects(state, 0, 16, universe.group, GroupWeights(wgm), arch)
+    got, cross = group_effects(state, 0, 21, universe.group, GroupWeights(wgm), arch)
     assert got == pytest.approx(want, abs=1e-12)
     assert np.array_equal(cross, cross_state(table))
 
 
-def test_warming_the_planner_loads_the_compiled_odds_and_says_whether_all_came_from_cache(
+def test_warming_the_planner_loads_the_compiled_odds_and_needs_both_from_the_cache(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """The image's smoke test trusts this answer: it is True only when the planner's
+    loop and the odds' loop both came from the cache."""
     from ontheclock.recommend import planner
 
     pickkernel.disable()
-    answer = planner.warm()
+    planner.warm()
     assert pickkernel.enabled()
-    assert isinstance(answer, bool)
-    # A second warm-up in the same process finds both in the cache.
-    assert planner.warm() is True
+    for planner_cached in (True, False):
+        for odds_cached in (True, False):
+            monkeypatch.setattr(planner, "_planner_from_cache", lambda c=planner_cached: c)
+            monkeypatch.setattr(pickkernel, "enable", lambda c=odds_cached: c)
+            assert planner.warm() is (planner_cached and odds_cached)

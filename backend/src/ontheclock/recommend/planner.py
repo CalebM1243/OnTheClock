@@ -807,5 +807,10 @@ def warm() -> bool:
     taken = np.full((2, len(board_pos)), NEVER, np.int64)
     taken[:, ::2] = 6
     rank(inputs, taken, np.random.default_rng(0))
-    planner_cached = sum(_play_out.stats.cache_hits.values()) > 0
-    return pickkernel.enable() and planner_cached
+    odds_cached = pickkernel.enable()
+    return _planner_from_cache() and odds_cached
+
+
+def _planner_from_cache() -> bool:
+    """Whether the planner's own compiled loop was read from the cache."""
+    return sum(_play_out.stats.cache_hits.values()) > 0
