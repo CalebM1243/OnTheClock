@@ -8,6 +8,7 @@ import math
 import shutil
 import subprocess
 from dataclasses import fields, replace
+from datetime import UTC, datetime
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -388,6 +389,9 @@ def test_a_run_killed_after_question_2_goes_on_to_the_same_report(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
+    # the waiver replay is the slow stage, and is not what dies here
+    canned = {k: v for k, v in _waivers(1.0, 1.0)[0].items() if k != "league"}
+    monkeypatch.setattr(jobs, "waiver_rows", lambda *a, **k: canned)
     whole = run.run(_options(world, tmp_path / "whole", "2025"))
     real = jobs.trade_rows
 
@@ -811,6 +815,31 @@ def test_the_data_checks_pass_lines(
     text = checks.data_checks(world["2026"], nothing)
     assert f"scoring check (at least 97%): {scoring}" in text
     assert f"at least 1900): {trades}" in text
+
+
+def test_the_data_checks_add_up_claims_placed_by_time(
+    world: dict[str, Paths], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    league = _league("0" * 16, "2026")[0]
+    player = league.weeks[0].teams[0].players[0]
+    claim = Transaction(
+        type=TransactionType.WAIVER,
+        status=TransactionStatus.COMPLETE,
+        week=1,
+        roster_ids=(1,),
+        adds={player: 1},
+        processed_min=int(datetime(2026, 9, 16, 10, tzinfo=UTC).timestamp() // 60),
+    )
+    first = league.weeks[0].model_copy(update={"transactions": (claim,)})
+    league = league.model_copy(update={"weeks": (first, *league.weeks[1:])})
+    monkeypatch.setattr(checks, "leagues", lambda *a, **k: iter([league, league]))
+    monkeypatch.setattr(checks, "_StatsCache", lambda w, p: lambda s: None)
+    monkeypatch.setattr(checks, "ReplayLeague", _Unbuildable)
+    monkeypatch.setattr(checks, "scoring_check", lambda *a: ScoringCheck(1, 1))
+    nothing = inputs.Season("2026", [], [], None, {})  # type: ignore[arg-type]
+    one = leg_offset_check([league])
+    assert one.by_time == 1
+    assert (one + one).summary() in checks.data_checks(world["2026"], nothing)
 
 
 # ------------------------------------------------------- what each replay is given

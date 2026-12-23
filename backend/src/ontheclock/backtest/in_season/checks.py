@@ -32,7 +32,7 @@ def data_checks(paths: Paths, season: Season) -> str:
     unusable: Counter[str] = Counter()
     played: Counter[int] = Counter()
     scoring = ScoringCheck(0, 0)
-    claims = same = later = 0
+    claimed = LegCheck(0, 0, 0)
     managers = active = trading = total = 0
     for league in leagues(paths, season.year, sealed=False):
         total += 1
@@ -40,8 +40,7 @@ def data_checks(paths: Paths, season: Season) -> str:
         sizes[league.teams] += 1
         played[len(league.weeks)] += 1
         trading += league.kind == "redraft" and _has_trade(league)
-        legs = leg_offset_check([league])
-        claims, same, later = claims + legs.claims, same + legs.same_week, later + legs.next_week
+        claimed += leg_offset_check([league])
         try:
             stats = stats_for(league)
             scoring += scoring_check(league, stats)
@@ -74,7 +73,7 @@ def data_checks(paths: Paths, season: Season) -> str:
                 f"not usable: {sum(unusable.values())} ({counts(unusable)})",
                 f"weeks present (weeks: leagues): {counts(played)}",
                 f"active managers: {active} of {managers} seats",
-                LegCheck(claims, same, later).summary(),
+                claimed.summary(),
                 scoring.summary(),
                 f"scoring check (at least {SCORING_NEEDED:.0%}): "
                 + ("PASS" if share >= SCORING_NEEDED else "FAIL"),
