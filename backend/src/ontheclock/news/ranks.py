@@ -98,8 +98,8 @@ def _read(where: str, fetcher: Fetcher, max_bytes: int) -> tuple[bytes, str]:
     return path.read_bytes(), path.name
 
 
-def parquet_rows(body: bytes) -> list[dict[str, Any]]:
-    """The redraft rows of ``db_fpecr.parquet``."""
+def parquet_rows(body: bytes, ecr_type: str = consensus.RANK_TYPE) -> list[dict[str, Any]]:
+    """The rows of one ``ecr_type`` of ``db_fpecr.parquet`` (the redraft ones by default)."""
     try:
         import pyarrow as pa
         import pyarrow.parquet as pq
@@ -109,7 +109,7 @@ def parquet_rows(body: bytes) -> list[dict[str, Any]]:
         table = pq.read_table(
             pa.BufferReader(body),
             columns=_COLUMNS,
-            filters=[("ecr_type", "=", consensus.RANK_TYPE)],
+            filters=[("ecr_type", "=", ecr_type)],
         )
     except (pa.ArrowException, OSError, ValueError, TypeError, KeyError) as exc:
         raise RanksError(f"not DynastyProcess' ranks file: {exc}") from None

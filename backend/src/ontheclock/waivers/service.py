@@ -79,6 +79,7 @@ WEEKLY_RETRY_SECONDS = 60.0
 STATS_KEPT = 4
 """Built season stats kept, one per week and scoring table (building one takes most of a
 second late in a season, on a thread that shares the interpreter with live drafts)."""
+NFL_STATE_SECONDS = 5 * 60.0
 MAX_WEEK = 18
 USERS_TTL_SECONDS = 24 * 3600.0
 """Team names (for the guillotine card) don't change within a week, so a day is fine."""
@@ -122,11 +123,26 @@ class WaiverService:
         self._users: OrderedDict[str, tuple[object, float]] = OrderedDict()
         self._weekly = WeeklyStatsStore(client, monotonic=monotonic) if in_season_form else None
         self._weekly_failed: float | None = None
+        self._nfl: tuple[tuple[str, int] | None, float] | None = None
         self._stats: OrderedDict[tuple[object, ...], SeasonStats] = OrderedDict()
 
     @property
     def client(self) -> SleeperClient:
         return self._client
+
+    async def nfl_week(self) -> tuple[str, int] | None:
+        """The NFL's season and week in the regular season, else ``None``; kept a few
+        minutes."""
+        kept = self._nfl
+        if kept is not None and self._monotonic() - kept[1] < NFL_STATE_SECONDS:
+            return kept[0]
+        state = obj(await self._client.get_raw_nfl_state())
+        week = state.get("week")
+        found = None
+        if state.get("season_type") == "regular" and isinstance(week, int):
+            found = (str(state.get("season")), week)
+        self._nfl = (found, self._monotonic())
+        return found
 
     async def week_rows(
         self, season: str, week: int, *, max_age: float
@@ -347,22 +363,39 @@ class WaiverService:
         """This week from Sleeper's projection, later weeks from this season's games
         (:mod:`ontheclock.waivers.live_form`). Switched off, or when the weekly stats
         can't be read in time, :class:`~ontheclock.waivers.live.LiveKnowledge`."""
-        plain = LiveKnowledge(week, players)
+        stats = await self._played(season, week, season_rows, scoring)
+        if stats is None:
+            return LiveKnowledge(week, players)
+        return form_outlook(week, stats, players, this_week.rows, sleeper_weight=1.0)
+
+    async def season_stats(
+        self, season: str, week: int, scoring: ScoringSettings
+    ) -> SeasonStats | None:
+        """The season before ``week`` in ``scoring``, for a league read elsewhere (ESPN);
+        ``None`` where the Sleeper pages would fall back to season projections. The
+        caller checks that ``week`` of ``season`` is not ahead of the NFL's."""
         if self._weekly is None:
-            return plain
+            return None
+        season_rows = await self._rows(season, 0)
+        return await self._played(season, week, season_rows, scoring)
+
+    async def _played(
+        self, season: str, week: int, season_rows: _Kept, scoring: ScoringSettings
+    ) -> SeasonStats | None:
+        if self._weekly is None:
+            return None
         failed = self._weekly_failed
         if failed is not None and self._monotonic() - failed < WEEKLY_RETRY_SECONDS:
-            return plain
+            return None
         try:
             await asyncio.wait_for(self._weekly.read(season, week), WEEKLY_READ_SECONDS)
             stats = await self._season_stats(self._weekly, season, week, season_rows, scoring)
-            form = form_outlook(week, stats, players, this_week.rows, sleeper_weight=1.0)
         except Exception:  # an extra input: it must never fail the page
             _log.warning("weekly stats unavailable, using season projections", exc_info=True)
             self._weekly_failed = self._monotonic()
-            return plain
+            return None
         self._weekly_failed = None
-        return form
+        return stats
 
     async def _season_stats(
         self,

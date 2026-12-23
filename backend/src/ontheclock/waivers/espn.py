@@ -14,7 +14,7 @@ leagues (15 Dec 2026, /mnt/project-files/waivers/espn-league-shapes-1215.md).
 from __future__ import annotations
 
 import math
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from typing import Annotated
@@ -25,7 +25,7 @@ from ontheclock.adapters.espn.mapping import LINEUP_SLOTS, POSITIONS, defense_te
 from ontheclock.domain.enums import Position
 from ontheclock.domain.enums import RosterSlot as Slot
 from ontheclock.domain.models import ExtensionModel
-from ontheclock.waivers.live import MAX_SEATS, LiveAdvice, LivePlayer, advise
+from ontheclock.waivers.live import HELPER, MAX_SEATS, LiveAdvice, LivePlayer, advise
 from ontheclock.waivers.matchup import WeekLines, started_players
 from ontheclock.waivers.season_end import (
     DEFAULT_PLAYOFF_TEAMS,
@@ -403,20 +403,40 @@ def kickoffs(
     return started, locked
 
 
+KICKING = (Position.K, Position.DEF)
+"""The positions an ESPN league takes the corrected estimate for."""
+
+
+def _strict(
+    players: Mapping[str, LivePlayer], mine: Iterable[str], corrected: Mapping[str, float]
+) -> frozenset[str]:
+    """Kickers and defenses a move for whom can't be held to the lower floor: he, or
+    one of the team's own at his position, has no corrected value."""
+    unsure = {p.position for pid in mine if (p := players.get(pid)) and pid not in corrected}
+    return frozenset(
+        pid
+        for pid, p in players.items()
+        if p.position in KICKING and (p.position in unsure or pid not in corrected)
+    )
+
+
 def espn_advice(
     snapshot: EspnWaiverSnapshot,
     read_at: datetime,
     games: WeekLines | None = None,
     now: datetime | None = None,
     news: Mapping[int, SleeperStatus] | None = None,
+    corrected: Mapping[str, float] | None = None,
     byes: Mapping[str, int] | None = None,
     sleeper: Mapping[int, float] | None = None,
 ) -> LiveAdvice:
     """This period's lineup and moves for the person's team. ``read_at``: when the
     extension read ESPN (the age of everything shown). ``news``: statuses newer than
     that read, by ESPN id (:mod:`ontheclock.waivers.espn_news`). ``games``, ``byes``:
-    from the schedule, when it could be read. ``sleeper``: its numbers this week, by
-    ESPN id."""
+    from the schedule, when it could be read. ``corrected``: points per game in later
+    weeks for kickers and defenses, by ESPN id (:mod:`ontheclock.waivers.espn_form`);
+    with it the lower floor applies, without it (``None``) the answer is ESPN's numbers
+    at the old floor. ``sleeper``: its numbers this week, by ESPN id."""
     players = espn_players(snapshot, news, byes, games, read_at, sleeper)
     mine = next(t for t in snapshot.teams if t.id == snapshot.team_id)
     rostered = frozenset(str(p) for t in snapshot.teams for p in t.players)
@@ -428,7 +448,20 @@ def espn_advice(
     active = [str(p) for p in mine.players if str(p) not in reserve]
     regular, _, playoffs = season_shape(snapshot)
     started, locked = kickoffs(snapshot, games, now or read_at)
+    helper = None
+    if corrected is not None:
+        corrected = {
+            pid: value
+            for pid, value in corrected.items()
+            # ESPN's 0 says he has no job left, which past games can't see.
+            if (p := players.get(pid)) is not None and p.position in KICKING and p.per_game > 0
+        }
+        players = players | {
+            pid: replace(players[pid], per_game=value) for pid, value in corrected.items()
+        }
+        helper = replace(HELPER, strict=_strict(players, [str(p) for p in mine.players], corrected))
     return advise(
+        helper=helper,
         started=started,
         locked=locked,
         week=snapshot.period,

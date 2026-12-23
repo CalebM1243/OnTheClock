@@ -277,7 +277,7 @@ This is the one list for the summer. It replaces the lists in #427, #441, #238 a
 | 7 September | `seal --verify` over all cutoffs; result in #427 | a thread, or you | |
 | September to January | Weekly Sleeper numbers and player status | by itself (server) | The captures check emails you |
 | By 13 September | Crawl 2027 drafts for the replay | a PC job | Can be done later |
-| From 13 January 2028 | Score both tests once; results in #428 | a thread, PC job | Waiting costs nothing |
+| From 13 January 2028 | Score both tests once (`news score-2027 weekly` and `preseason`); results in #428 | a thread, PC job | Waiting costs nothing |
 
 **Optional, not part of the test:**
 
@@ -397,3 +397,44 @@ versions, the measures or the pass rules changes.
   - One season judges the ranks alone poorly. In 4,000 made-up seasons a case, the first rule turns
     them off 34% of the time if they help half as much as on ESPN, 4% if as much, and 69% if they
     are worth nothing. A wrong "off" costs little, so the rule stays.
+
+**2. 22 December 2026: what the scoring command had to settle (#653).** No 2027 data existed and no
+result was opened. `news score-2027` ([PROJECTIONS.md](PROJECTIONS.md)) fixes these points:
+
+- **A week's scrape** is the newest one that ranks all four positions, is dated after the last
+  game day of the week before, and is no later than the week's main game day (the Sunday).
+- **The top 36, 90, 110 and 40** are counted by the scrape first. A ranked player without Sleeper
+  points, or whose team has kicked off, isn't replaced by the next one. A game with no listed time
+  counts from the start of its day.
+- **The weekly rank numbers** are made among the players who played, after the others are dropped.
+- **"The range still allows a gain of 0.3"** means both ranges, by players and by weeks, reach
+  -0.3 or lower.
+- **A fallback main version** (`sleeper-ranks` or `sleeper-news` alone) reads the same table. If it
+  isn't shown and its error is higher than Sleeper's, it is not sealed again, and the half that
+  wasn't in it is not judged.
+- **Players of the preseason test** are grouped into teams by the team in the sealed `sleeper`
+  file. A player with no team there is a group of his own.
+- **A player in a sealed file without PPR points** counts as projected for 0. `news arms` leaves
+  such players out of its files, so this is a guard only.
+- **A failed earlier seal** (July or mid-August) is left out and named in the report. A broken log,
+  or anything wrong with the late-August seal, stops the run.
+- **The 2028 look**, pooled or 2028 alone, is the last one. A result that isn't shown is closed:
+  weekly, Sleeper's number stays; preseason, the paragraph under "Decisions for 2028" applies.
+- **Weekly side results** are each position, and players with and without an injury status in the
+  Sleeper copy used. The command doesn't compute the own forecast (#620), rest-of-season values
+  (#472) or in-season news (#428).
+
+**3. 23 December 2026: paid drafters' prices, as an optional side result (#695).** No 2027 data
+existed. The four versions, the measures and the pass rules don't change.
+
+- **What:** `sleeper-news-paid` is `sleeper-news-ranks` with the expert rank replaced by the order
+  of paid drafters' average picks (Underdog) in the 7 days up to the late-August cutoff. It is
+  sealed with the others, and only if those picks can be read legitimately and for free then.
+- **Why:** in 2020 to 2024, players those drafters ranked above the experts scored 6 points per 17
+  games more for each step of spread in the gap [2.7, 9.6]. Using their prices in draft replays
+  gained 11 points a season [-10, +31], which is not proven.
+- **Why no verdict:** against `sleeper-news-ranks` one season finds a difference of the size seen
+  about 3 times in 100. A second main version with its own verdict would have to split the 2.5%
+  error rate, which lowers the main version's chance by 4 to 11 points (worked out from the power
+  table above, not simulated). It can't be the main version and it rescues nothing.
+

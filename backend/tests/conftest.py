@@ -281,6 +281,13 @@ def no_live_injury_news(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture(autouse=True)
+def no_live_weekly_stats(monkeypatch: pytest.MonkeyPatch) -> None:
+    """ESPN leagues would read the real Sleeper's weekly stats for their kickers and
+    defenses. Tests of those values switch them on and give the app their own."""
+    monkeypatch.setenv("ONTHECLOCK_ESPN_WAIVER_FORM", "false")
+
+
+@pytest.fixture(autouse=True)
 def private_files_stay_in_the_test(
     tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch
 ) -> None:

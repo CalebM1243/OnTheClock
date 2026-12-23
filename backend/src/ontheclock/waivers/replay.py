@@ -419,7 +419,19 @@ def is_active_manager(league: ReplayLeague, seat: int) -> bool:
     """Whether the seat's real manager kept playing: at least :data:`ACTIVE_ADDS` adds
     (claims and free agents) and at most :data:`ACTIVE_EMPTY` empty starting slots over
     the weeks replayed."""
-    adds = sum(
+    empty = sum(
+        player == EMPTY_SLOT
+        for week in league.weeks
+        if (team := league.team_week(seat, week)) is not None
+        for player in team.starters
+    )
+    return adds_made(league, seat) >= ACTIVE_ADDS and empty <= ACTIVE_EMPTY
+
+
+def adds_made(league: ReplayLeague, seat: int) -> int:
+    """Players the seat's real manager added (claims and free agents) over the weeks
+    replayed."""
+    return sum(
         1
         for week in league.season.weeks
         if week.week in league.weeks
@@ -428,13 +440,6 @@ def is_active_manager(league: ReplayLeague, seat: int) -> bool:
         and move.type is not TransactionType.TRADE
         and seat in move.adds.values()
     )
-    empty = sum(
-        player == EMPTY_SLOT
-        for week in league.weeks
-        if (team := league.team_week(seat, week)) is not None
-        for player in team.starters
-    )
-    return adds >= ACTIVE_ADDS and empty <= ACTIVE_EMPTY
 
 
 # ------------------------------------------------------------------ standings

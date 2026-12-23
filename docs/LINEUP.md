@@ -117,9 +117,40 @@ left, taken as 195 minutes from kickoff, and the page calls the odds rough.
 
 ## How good it is (measured)
 
-Replayed once on 1.18 million real team-weeks of 2025, with the spread fitted on
-2020-2024. The projection there was weekly expert ranks, not Sleeper's or ESPN's own
+### Picking by Sleeper's number against real managers
+
+```powershell
+ontheclock backtest lineups --seasons data\sleeper-seasons --season 2025 `
+    --week-projections sleeper-weekly\projections --part tune --max-leagues 367
+```
+
+Every team of real redraft leagues, every regular-season week: the best lineup by
+Sleeper's number for the week less the manager's own, in platform points. 2025, tune
+part, 367 leagues, points a week (95%, leagues and players resampled):
+
+| Managers | Gain | Team-weeks |
+|---|---|---|
+| All | +1.70 [+0.77, +2.50] | 51,424 |
+| Active (10+ adds, at most 3 starters not projected to play) | **+0.92 [+0.50, +1.33]** | 35,720 |
+| Active by the waiver replay's rule (at most 3 empty slots) | +0.73 [-0.04, +1.39] | 38,492 |
+
+Adds are counted over the regular-season weeks. The saved rosters don't say who sits on
+injured reserve, so the best lineup may pick such a player; leagues with those slots gave
++1.03 [+0.58, +1.46] for active managers and those without +1.34 [-0.25, +2.97] (review
+of PR 688), so no sign that this flatters the app.
+
+The numbers know the inactives ([WAIVERS.md](WAIVERS.md), "Sleeper's own weekly
+numbers"), so this is for a lineup set just before kickoff. Which "active" rule is used
+decides whether the range clears 0. This is the tune part; the held-out part has not been
+read. Its pass rule (issue #337) is the second row's range above 0.
+
+### Win odds
+
+The projection in this replay was weekly expert ranks, not Sleeper's or ESPN's own
 number, so it is not a test of those.
+
+Replayed once on 1.18 million real team-weeks of 2025, with the spread fitted on
+2020-2024.
 
 * The odds are honest: said 26/45/65/84%, won 27/45/62/81%. Favorites run about 3 points
   high.
