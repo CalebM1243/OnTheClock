@@ -1,5 +1,5 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/preact";
-import { afterEach, describe, expect, it } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { SITE_PAGES, SiteNav } from "../src/ui/SiteNav";
 
@@ -51,6 +51,40 @@ describe("SiteNav", () => {
     fireEvent.keyDown(document, { key: "Escape" });
     expect(button.getAttribute("aria-expanded")).toBe("false");
     expect(document.activeElement).toBe(button);
+  });
+
+  it("once closed, Escape does nothing: focus is not pulled to the button", () => {
+    render(
+      <div>
+        <SiteNav current="league" />
+        <input aria-label="elsewhere" />
+      </div>,
+    );
+    const button = screen.getByRole("button", { name: "Menu" });
+    fireEvent.click(button);
+    fireEvent.click(button);
+    const field = screen.getByLabelText("elsewhere");
+    field.focus();
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(document.activeElement).toBe(field);
+    expect(button.getAttribute("aria-expanded")).toBe("false");
+  });
+
+  it("stops listening for Escape when it is removed from the page", async () => {
+    const { unmount } = render(<SiteNav current="league" />);
+    fireEvent.click(screen.getByRole("button", { name: "Menu" }));
+    const before = vi.spyOn(document, "removeEventListener");
+    unmount();
+    await waitFor(() => expect(before).toHaveBeenCalledWith("keydown", expect.any(Function)));
+    before.mockRestore();
+  });
+
+  it("other keys, Enter included, leave an open list open", () => {
+    render(<SiteNav current="league" />);
+    const button = screen.getByRole("button", { name: "Menu" });
+    fireEvent.click(button);
+    for (const key of ["Enter", "Tab", " "]) fireEvent.keyDown(document, { key });
+    expect(button.getAttribute("aria-expanded")).toBe("true");
   });
 
   it("is a plain button, so it never submits the form it sits in", () => {
