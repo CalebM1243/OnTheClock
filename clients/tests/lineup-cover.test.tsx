@@ -401,7 +401,7 @@ function steered(initial: LineupOut) {
   };
   const wake = async (): Promise<void> => {
     state.clock += 3 * 60_000;
-    await act(async () => {
+    await act(() => {
       window.dispatchEvent(new Event("pageshow"));
     });
   };
@@ -436,7 +436,7 @@ describe("which failed checks offer Try again (#1007 review)", () => {
     ["a league not found", () => Promise.resolve(answer(404)), false],
     ["a league out of season", () => Promise.resolve(answer(409)), false],
   ])("%s", async (_name, waivers, offers) => {
-    show(lineup("QB"), waivers as never);
+    show(lineup("QB"), waivers);
     await waitFor(() => expect(said()).toContain("Couldn't check for free players."));
     expect(screen.queryByRole("button", { name: "Try again" }) !== null).toBe(offers);
     expect(screen.getByRole("button", { name: "See the pickup on Waivers" })).toBeTruthy();
@@ -474,11 +474,11 @@ describe("two checks open at once (#1007 review)", () => {
     await waitFor(() => expect(releases["111"]).toBeDefined());
     rerender(<Lineup {...props} leagueId="222" />);
     await waitFor(() => expect(releases["222"]).toBeDefined());
-    await act(async () => releases["111"]?.());
+    await act(() => releases["111"]?.());
     await new Promise((r) => setTimeout(r, 20));
     expect(said()).not.toContain("Cam Ward");
     expect(said()).toContain("Looking for a free player…");
-    await act(async () => releases["222"]?.());
+    await act(() => releases["222"]?.());
     await new Promise((r) => setTimeout(r, 20));
     expect(said()).toBe("No one on your bench to start there.");
   });
