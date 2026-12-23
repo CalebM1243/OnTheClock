@@ -41,7 +41,6 @@ from ontheclock.lineups.live import live_week
 from ontheclock.lineups.odds import Spread, player_spread, spread_range
 from ontheclock.lineups.rain import PLACES, rained
 from ontheclock.lineups.sleeper import LineupService
-from ontheclock.waivers.live import QUESTIONABLE_SHARE
 from ontheclock.waivers.matchup import GameLines
 from ontheclock.waivers.resting import LAST_WEEK, settled_notes
 from ontheclock.waivers.service import LeagueNotReadyError
@@ -163,7 +162,7 @@ def _doubt_notes(week: LineupWeek) -> list[str]:
     inactive list is out, so the two numbers are in view."""
     return [
         f"{p.name}: Questionable, ESPN projects 0, Sleeper {p.sleeper_number:.1f}. "
-        f"Counted at {QUESTIONABLE_SHARE:.0%} of Sleeper's number until the inactives are out."
+        f"Counted at {p.share:.0%} of Sleeper's number until the inactives are out."
         for pid in week.mine.active
         if (p := week.players.get(pid)) is not None
         and p.status == "questionable"

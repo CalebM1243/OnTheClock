@@ -377,6 +377,9 @@ def live_player(
         # Questionable player does, instead of 0. ``sleeper_number`` keeps both numbers
         # in view (the Lineup tab says "ESPN projects 0, Sleeper 17.9").
         now = replace(now, this_week=sleeper, averaged=False, sleeper_number=sleeper)
+        # The number is Sleeper's, so its doubt is judged by when Sleeper was read, not
+        # ESPN (an older Sleeper number stays marked down, whenever ESPN was read).
+        read_at = word_at
     return with_doubt(now, kickoff, read_at)
 
 

@@ -95,8 +95,6 @@ class _Week:
         if self.kickoff(hole.player) is None:
             return f"{name} has no game this week."
         known = self.week.players.get(hole.player)
-        if known is not None and known.sleeper_number and known.status == "questionable":
-            return f"{name} is questionable: ESPN projects 0, Sleeper {known.sleeper_number:.1f}."
         if known is not None and known.chance == 0.0 and known.injury:
             return f"{name} can't play ({known.injury})."
         return f"{name} isn't projected to score."
