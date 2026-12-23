@@ -570,5 +570,10 @@ its own switch (#670), plus the status cut, which didn't show a draft gain (#408
 released file, whose picks carry their own times. So it isn't sealed with the others, and #695 needs no reader of
 Underdog's site.
 
-**Still open until 30 June 2027,** all in #871: the scoring script and its SHA-256, and the preseason test's
-2.0% level in `news score-2027`, which still uses 2.5%.
+**Built (#871).** `ontheclock news score-2027 combined` scores this number and
+`ontheclock news combined-prices` makes its price files ([PROJECTIONS.md](PROJECTIONS.md)). The preseason
+test's level in `news score-2027` is now 2.0%; the weekly test keeps 2.5%. The script runs only
+with the packaged coefficients file whose SHA-256 is named above.
+
+**Still open until 30 June 2027:** the SHA-256 of `news/combined2027.py`, written here after review
+and nowhere before: `not yet filled in`.

@@ -1020,9 +1020,52 @@ stops unless it passes, and reads the forecasts only from the sealed copies. `--
 `--pool-protocol CUTOFF=DEADLINE` adds the 2028 seal; `--alone` scores 2028 by itself. For the
 weekly second look, give `--season 2027 --season 2028`.
 
-Each report starts with the version and SHA-256 of `news/score2027.py` and the SHA-256 of every
+Each report starts with the version and SHA-256 of `news/score2027.py` (`news/combined2027.py` for the combined number) and the SHA-256 of every
 input. The same inputs give the same report. After the merge, and before 7 September 2027, the
 script's hash goes into #428.
+
+### The preseason test's level
+
+The preseason verdict is made at 2.0% (a 96% range, and better than 98% of the dealt versions),
+the weekly one at 2.5% (95%, 97.5%): amendment 5 of [PRESEASON_TEST_2027.md](PRESEASON_TEST_2027.md)
+gave the combined number 0.5% of the preseason test's 2.5%. Each report says which level its
+lines were made at.
+
+## The combined number (`ontheclock news score-2027 combined`)
+
+One draft number from the experts' ranks, paid drafters' prices and injury status, fixed by
+amendment 5 of [PRESEASON_TEST_2027.md](PRESEASON_TEST_2027.md) (#871). Nothing is fitted here: every
+coefficient comes from `news/combined2027.json`, and the run stops unless that file has the SHA-256
+the amendment names. Its verdict comes only with both seasons (`--seasons 2027 2028`), once, in
+January 2029; one season is reported without a verdict.
+
+```
+ontheclock news combined-prices --picks data/combined/bbm-round1.csv --seasons 2027 2028 --out data/combined
+ontheclock news score-2027 combined --seasons 2027 2028 --ranks data/score/db_fpecr.parquet --ids data/score/db_playerids.csv --captures data/server-captures --prices 2027=data/combined/prices-2027.csv --prices 2028=data/combined/prices-2028.csv --catches data/score/nflverse --results data/score/weekly [--main-shown] [--check]
+```
+
+- **Prices.** `combined-prices` streams the released Best Ball Mania round-one picks (a local file or
+  an https address, several GB). Drafts that started 21 to 27 August, `tournament_round_number` 1.
+  `adp` is the mean overall pick, a room that left the player out counts as pick 217, `share` is the
+  share of rooms that took him and `rooms` how many did; under 2% is dropped. Only the pick columns
+  (draft, time, round, overall pick, player, position) are read: no result column and no user name is
+  read, kept, written or printed. It prints the file's SHA-256 (put it in #762 in September). Output
+  goes to the git-ignored `data/`.
+- **Inputs.** `--ranks`/`--ids` are DynastyProcess' two files (pages `qb-cheat`, `ppr-rb-cheat`,
+  `ppr-wr-cheat`, `ppr-te-cheat` of `ecr_type` `rp`: the newest scrape holding all four, on or before
+  the cutoff's day and at most 14 days old; a player missing from one list gets that list's last rank
+  plus 5). `--captures` is the server's copies: the last `players` copy before the cutoff gives status
+  and team (a player without a team is a group of his own). `--catches` is a folder holding nflverse's
+  `stats_player_week_<last season>.csv`. `--results` holds `sleeper weekly` files, weeks 1 to 17. The
+  cutoff is 27 August 23:59 UTC of each season unless `--cutoff SEASON=ISO` says otherwise.
+- **Level.** 0.5%, or 2.5% with `--main-shown` (the preseason test's main version was shown).
+- **Report.** Hashes of the script, the coefficients and every input; each season's player counts,
+  players without a price, Questionable and reserve; the agreement with its range and its dealt
+  limit; side results without a verdict (gap alone, status alone, squared error, each position,
+  points per game x 17). `--check` runs all that needs no results and opens no results file.
+- **Giving the study back.** `score-2027 combined-fit --table FILE.csv` (columns
+  `y,pos,erank,urank,tag,rpg,v`; 2020 to 2024 only) leaves each season out of its own fit and prints
+  the error cut of the gap alone, the status alone and both: 28.4, 8.8 and 37.9 on the study's table.
 
 ## Sealing the forecasts (`ontheclock news seal`)
 

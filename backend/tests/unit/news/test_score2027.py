@@ -151,7 +151,7 @@ def test_the_preseason_verdict_by_hand() -> None:
     assert [(round(a, 4), round(b, 4)) for a, b in found.ranges] == [(-333.7917, -333.7917)]
     assert round(found.against_reshaped, 4) == -315.375
     assert found.shown
-    # every way the three changes of each position can be dealt: the 2.5% point
+    # every way the three changes of each position can be dealt: the 2.0% point
     shift, sleeper3, y3 = mix[:3] - sleeper[:3], sleeper[:3], y[:3]
     one = [
         ((sleeper3 + shift[list(order)] - y3) ** 2 - (sleeper3 - y3) ** 2).sum()
@@ -159,8 +159,9 @@ def test_the_preseason_verdict_by_hand() -> None:
     ]
     every = [sum(four) / 12 for four in itertools.product(one, repeat=4)]
     assert round(found.dealt_limit, 4) == round(
-        float(np.percentile(every, 2.5, method="inverted_cdf")), 4
+        float(np.percentile(every, 2.0, method="inverted_cdf")), 4
     )
+    assert found.level == s27.PRESEASON_LEVEL == 2.0
     # two players of each three have 4 games: 22.5 and 0.25 points out under Sleeper
     change, _, _, count = s27.per_game(data, "sleeper-news-ranks", 100)
     assert (round(change, 4), count) == (round(-(22.5**2 + 0.25**2) / 2, 4), 8)
@@ -262,7 +263,10 @@ def test_the_two_tests_use_the_plans_seeds() -> None:
         cell=cluster % 4,
         seeds=(4263, 4264),
         draws=200,
+        level=2.0,
     )
+    assert s27.judge_preseason(data, "x", 200).level == 2.0
+    assert found.level == 2.5  # the weekly test keeps its own
 
 
 def week_of(ids: tuple[str, ...], positions: tuple[str, ...]) -> s27.WeekPlayers:
@@ -1289,3 +1293,32 @@ def test_a_pool_needs_its_protocol_and_a_late_seal(
     assert "give the 2028 seal's cutoff and deadline" in capsys.readouterr().err
     assert sealer.run(*pool_args(sealer)) == 1
     assert "failed:" in capsys.readouterr().err
+
+
+def test_the_level_moves_the_range_and_the_dealt_limit_only() -> None:
+    sleeper, version, actual, cluster = uneven()
+
+    def at(level: float) -> s27.Verdict:
+        return s27.judge(
+            sleeper,
+            version,
+            actual,
+            clusters=(cluster,),
+            group=cluster % 4,
+            cell=cluster % 4,
+            seeds=(1, 2),
+            draws=400,
+            level=level,
+        )
+
+    plain, strict = at(2.5), at(2.0)
+    assert (plain.level, strict.level) == (2.5, 2.0)
+    assert plain.change == strict.change
+    assert plain.against_reshaped == strict.against_reshaped
+    (low, high), (low2, high2) = plain.ranges[0], strict.ranges[0]
+    assert low2 <= low + 1e-9
+    assert high2 >= high - 1e-9
+    assert "95% range" in plain.lines(("teams",))[1]
+    assert "96% range" in strict.lines(("teams",))[1]
+    assert "97.5% of dealt" in plain.lines(("teams",))[3]
+    assert "98% of dealt" in strict.lines(("teams",))[3]

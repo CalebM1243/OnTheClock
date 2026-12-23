@@ -42,6 +42,12 @@ DRAWS = 10_000
 WEEKLY_SEEDS = (4261, 4262)
 SEASON_SEEDS = (4263, 4264)
 NEIGHBOURS = 6
+LEVEL = 2.5
+"""The weekly test's error rate, in percent: a 95% range, and better than 97.5% of the dealt
+versions."""
+PRESEASON_LEVEL = 2.0
+"""The preseason test's, after amendment 5 gave the combined number 0.5%: a 96% range, and
+better than 98% of the dealt versions."""
 RANGE_GAIN = 0.3
 """A weekly gain this size still inside the range means a second look in 2028."""
 
@@ -128,8 +134,10 @@ def resampled_range(
     cluster: Ints,
     rng: np.random.Generator,
     draws: int = DRAWS,
+    level: float = LEVEL,
 ) -> tuple[float, float]:
-    """The 95% range of the weighted mean change when whole clusters are resampled."""
+    """The ``100 - 2 * level`` % range (95% by default) of the weighted mean change when whole
+    clusters are resampled."""
     _, index = np.unique(cluster, return_inverse=True)
     totals = np.c_[
         np.bincount(index, change * weight),
@@ -137,7 +145,7 @@ def resampled_range(
     ]
     count = len(totals)
     drawn = rng.multinomial(count, np.full(count, 1 / count), draws) @ totals
-    low, high = np.percentile(drawn[:, 0] / drawn[:, 1], [2.5, 97.5])
+    low, high = np.percentile(drawn[:, 0] / drawn[:, 1], [level, 100 - level])
     return float(low), float(high)
 
 
@@ -173,7 +181,9 @@ class Verdict:
     ranges: tuple[tuple[float, float], ...]
     against_reshaped: float
     dealt_limit: float
-    """The 2.5% point of the dealt versions."""
+    """The ``level`` point of the dealt versions."""
+    level: float = LEVEL
+    """The error rate in percent that the range and the dealt limit were made at."""
 
     @property
     def range_below_zero(self) -> bool:
@@ -194,9 +204,11 @@ class Verdict:
         )
         return [
             f"Sleeper's squared error {self.sleeper:.2f}, change {self.change:+.2f}",
-            f"1. 95% range {ranges}: {'below 0' if self.range_below_zero else 'not below 0'}",
+            f"1. {100 - 2 * self.level:g}% range {ranges}: "
+            f"{'below 0' if self.range_below_zero else 'not below 0'}",
             f"2. against the reshaped control {self.against_reshaped:+.2f}",
-            f"3. better than 97.5% of dealt versions needs below {self.dealt_limit:+.2f}",
+            f"3. better than {100 - self.level:g}% of dealt versions needs below "
+            f"{self.dealt_limit:+.2f}",
             f"verdict: {'SHOWN' if self.shown else 'not shown'}",
         ]
 
@@ -211,12 +223,14 @@ def judge(
     cell: Ints,
     seeds: tuple[int, int],
     draws: int = DRAWS,
+    level: float = LEVEL,
 ) -> Verdict:
-    """The plan's three conditions for version ``A`` against Sleeper's ``S``."""
+    """The plan's three conditions for version ``A`` against Sleeper's ``S``, at an error
+    rate of ``level`` percent."""
     change = error_change(base, version, y)
     rng = np.random.default_rng(seeds[0])
     one = np.ones_like(change)
-    ranges = tuple(resampled_range(change, one, c, rng, draws) for c in clusters)
+    ranges = tuple(resampled_range(change, one, c, rng, draws, level) for c in clusters)
     control = reshaped(base, version, group)
     dealt = dealt_changes(base, version, y, cell, np.random.default_rng(seeds[1]), draws)
     return Verdict(
@@ -224,7 +238,8 @@ def judge(
         float(((base - y) ** 2).mean()),
         ranges,
         float(((version - y) ** 2 - (control - y) ** 2).mean()),
-        float(np.percentile(dealt, 2.5)),
+        float(np.percentile(dealt, level)),
+        level,
     )
 
 
@@ -780,6 +795,7 @@ def judge_preseason(data: Preseason, arm: str, draws: int = DRAWS) -> Verdict:
         cell=data.cell,
         seeds=SEASON_SEEDS,
         draws=draws,
+        level=PRESEASON_LEVEL,
     )
 
 
