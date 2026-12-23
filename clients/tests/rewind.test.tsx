@@ -297,7 +297,7 @@ describe("the page", () => {
     render(<RewindApp serverUrl={SERVER} storage={store} fetch={fetch} />);
     await screen.findByText(/open to invited users/);
     fireEvent.input(screen.getByLabelText("Access key"), { target: { value: "k-123" } });
-    fireEvent.click(screen.getByRole("button", { name: "Show my drafts" }));
+    fireEvent.click(screen.getByRole("button", { name: "Use this key" }));
     await waitFor(() => expect(store.getItem("ontheclock.dashboard.v1")).toContain("k-123"));
   });
 

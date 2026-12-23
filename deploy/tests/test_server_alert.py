@@ -94,6 +94,7 @@ class WhatIsWrong(unittest.TestCase):
     def test_no_answer(self) -> None:
         (problem,) = sa.problems_in(None)
         self.assertTrue(problem.startswith("Down:"))
+        self.assertIn("docs/DRAFT_DAY.md", problem)
 
     def test_each_thing_wrong_is_one_line(self) -> None:
         body = {

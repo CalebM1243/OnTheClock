@@ -10,13 +10,17 @@ page) shares one look, defined in `clients/src/site/`:
 - `base.ts`: `SITE_CSS`, the shared pieces built only from those tokens. `DASHBOARD_CSS`
   starts with it, so a page that includes the dashboard's styles gets it for free.
 - `PageHeader.tsx`: the header (logo, "OnTheClock / page name", the site menu). The menu
-  itself is `SITE_PAGES` in `clients/src/ui/SiteNav.tsx`: a new page is added there too.
-  On a phone (720 px and below) the 11 links sit behind one "Menu" button on the title's
+  itself is `SITE_PAGES` in `clients/src/ui/SiteNav.tsx`: five links (League, Draft, Prep, Results, Guide),
+  with Prep and Results each a group of pages. A new page goes into a group there (or into
+  `SITE_FOOTER`). A page of a group passes only `page="..."` to `PageHeader`: the header is
+  named by the group and a row of links to the group's pages sits under it (`.ots-pages`).
+  Pages keep their own addresses and code.
+  On a phone (720 px and below) the 5 links sit behind one "Menu" button on the title's
   row (`aria-expanded`/`aria-controls`, Escape closes it and returns focus to the button).
   The list opens in the page flow, one link per row, each 44 px high. Wider, nothing changes.
   The title and the button always share one line (60 px or less): keep a page's title short
   ("scouting", "dynasty"); one that still doesn't fit is cut with an ellipsis, not wrapped.
-- `SiteFooter` (in `SiteNav.tsx`, list `SITE_FOOTER`): Draft rewind, Account, Privacy, Terms,
+- `SiteFooter` (in `SiteNav.tsx`, list `SITE_FOOTER`): Dynasty trades, Account, Privacy, Terms,
   last in every page's frame; hidden when printing. The guide, privacy and terms pages have no
   script (their security policy allows none), so they carry the same menu (a row on desktop,
   a `<details>` named "Menu" on a phone) and footer as plain HTML.
@@ -26,10 +30,20 @@ page) shares one look, defined in `clients/src/site/`:
 The draft panel (`clients/src/ui/styles.ts`) keeps its own variables on `.otc` because the
 extension puts it in a shadow root; the values match the tokens.
 
+## League page buttons
+
+`clients/src/league/tabs.ts` says where each League tab lives: `MAIN_TABS` are the buttons
+(Lineup, Waivers, Trades), and everything else is in a `MORE_GROUPS` group with a one-line
+description of the question it answers. "More" is a list in the page (`MoreList.tsx`), not a
+pop-up; a page opened from it keeps "More" marked and shows "‹ More" to go back. Tab ids never
+change (alert links use them). A new tab goes in one of the groups with its description;
+`tests/league-more.test.tsx` fails if a tab is not reachable in two taps.
+
 ## Rules for a new page or tab
 
 - Start with `<div class="ots-frame"><PageHeader page="..." title="..." />`, then cards, and end the
   frame with `<SiteFooter />`.
+- A page that needs an access key shows `site/KeyForm.tsx`: one form, one wording.
 - No hex colours in a page's styles: use `var(--ot-...)`. `tests/site-tokens.test.ts`
   fails on a `--ot-` name that isn't defined.
 - Pieces to reuse before writing new CSS:

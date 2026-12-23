@@ -4602,6 +4602,11 @@
       ],
       "title": "Projectionsat"
      },
+     "rainPending": {
+      "default": false,
+      "title": "Rainpending",
+      "type": "boolean"
+     },
      "startersKnown": {
       "title": "Startersknown",
       "type": "boolean"
@@ -4736,6 +4741,11 @@
      "projected": {
       "title": "Projected",
       "type": "number"
+     },
+     "rain": {
+      "default": false,
+      "title": "Rain",
+      "type": "boolean"
      },
      "scored": {
       "anyOf": [
@@ -5664,6 +5674,157 @@
      "title"
     ],
     "title": "OddsTeamOut",
+    "type": "object"
+   },
+   "OfferIn": {
+    "additionalProperties": false,
+    "properties": {
+     "gets": {
+      "items": {
+       "maxLength": 40,
+       "type": "string"
+      },
+      "maxItems": 10,
+      "title": "Gets",
+      "type": "array"
+     },
+     "gives": {
+      "items": {
+       "maxLength": 40,
+       "type": "string"
+      },
+      "maxItems": 10,
+      "title": "Gives",
+      "type": "array"
+     },
+     "label": {
+      "maxLength": 60,
+      "title": "Label",
+      "type": "string"
+     },
+     "status": {
+      "$ref": "#/components/schemas/Status"
+     },
+     "teamId": {
+      "pattern": "^\\d{1,4}$",
+      "title": "Teamid",
+      "type": "string"
+     },
+     "theirWeekly": {
+      "maximum": 1000.0,
+      "minimum": -1000.0,
+      "title": "Theirweekly",
+      "type": "number"
+     },
+     "week": {
+      "maximum": 30.0,
+      "minimum": 1.0,
+      "title": "Week",
+      "type": "integer"
+     },
+     "yourWeekly": {
+      "maximum": 1000.0,
+      "minimum": -1000.0,
+      "title": "Yourweekly",
+      "type": "number"
+     }
+    },
+    "required": [
+     "teamId",
+     "label",
+     "gives",
+     "gets",
+     "week",
+     "yourWeekly",
+     "theirWeekly",
+     "status"
+    ],
+    "title": "OfferIn",
+    "type": "object"
+   },
+   "OfferOut": {
+    "additionalProperties": false,
+    "description": "An idea the person marked (:mod:`ontheclock.trades.offers`).",
+    "properties": {
+     "at": {
+      "format": "date-time",
+      "title": "At",
+      "type": "string"
+     },
+     "gets": {
+      "items": {
+       "$ref": "#/components/schemas/TradePlayerOut"
+      },
+      "title": "Gets",
+      "type": "array"
+     },
+     "gives": {
+      "items": {
+       "$ref": "#/components/schemas/TradePlayerOut"
+      },
+      "title": "Gives",
+      "type": "array"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "label": {
+      "title": "Label",
+      "type": "string"
+     },
+     "status": {
+      "$ref": "#/components/schemas/Status"
+     },
+     "teamId": {
+      "title": "Teamid",
+      "type": "string"
+     },
+     "theirWeekly": {
+      "title": "Theirweekly",
+      "type": "number"
+     },
+     "week": {
+      "title": "Week",
+      "type": "integer"
+     },
+     "yourWeekly": {
+      "title": "Yourweekly",
+      "type": "number"
+     }
+    },
+    "required": [
+     "id",
+     "teamId",
+     "label",
+     "gives",
+     "gets",
+     "week",
+     "yourWeekly",
+     "theirWeekly",
+     "status",
+     "at"
+    ],
+    "title": "OfferOut",
+    "type": "object"
+   },
+   "OffersOut": {
+    "additionalProperties": false,
+    "properties": {
+     "available": {
+      "default": false,
+      "title": "Available",
+      "type": "boolean"
+     },
+     "offers": {
+      "items": {
+       "$ref": "#/components/schemas/OfferOut"
+      },
+      "title": "Offers",
+      "type": "array"
+     }
+    },
+    "title": "OffersOut",
     "type": "object"
    },
    "OpponentOutlook": {
@@ -9017,6 +9178,16 @@
     "title": "SpeedRow",
     "type": "object"
    },
+   "Status": {
+    "enum": [
+     "offered",
+     "accepted",
+     "refused",
+     "not_interested"
+    ],
+    "title": "Status",
+    "type": "string"
+   },
    "Strategies": {
     "additionalProperties": false,
     "description": "What ``GET /api/v1/strategies`` answers.",
@@ -9479,6 +9650,9 @@
       },
       "title": "Ideas",
       "type": "array"
+     },
+     "offers": {
+      "$ref": "#/components/schemas/OffersOut"
      },
      "projectionsAt": {
       "anyOf": [
@@ -15019,6 +15193,198 @@
     "summary": "Strategies",
     "tags": [
      "stats"
+    ]
+   }
+  },
+  "/api/v1/{platform}/leagues/{league_id}/trade-offers": {
+   "get": {
+    "description": "What the person marked in this league, newest first.",
+    "operationId": "trade_offers_api_v1__platform__leagues__league_id__trade_offers_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "platform",
+      "required": true,
+      "schema": {
+       "enum": [
+        "sleeper",
+        "espn"
+       ],
+       "title": "Platform",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,25}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "team",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,4}$",
+       "title": "Team",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/OffersOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Trade Offers",
+    "tags": [
+     "trades"
+    ]
+   },
+   "put": {
+    "description": "Say what happened to an idea (``offered``, ``accepted``, ``refused`` or\n``not_interested``). The same players on both sides replace the earlier mark.",
+    "operationId": "mark_trade_offer_api_v1__platform__leagues__league_id__trade_offers_put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "platform",
+      "required": true,
+      "schema": {
+       "enum": [
+        "sleeper",
+        "espn"
+       ],
+       "title": "Platform",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,25}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/OfferIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/OfferIn"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Mark Trade Offer",
+    "tags": [
+     "trades"
+    ]
+   }
+  },
+  "/api/v1/{platform}/leagues/{league_id}/trade-offers/{idea}": {
+   "delete": {
+    "description": "Take a mark back: the idea can be shown again.",
+    "operationId": "undo_trade_offer_api_v1__platform__leagues__league_id__trade_offers__idea__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "platform",
+      "required": true,
+      "schema": {
+       "enum": [
+        "sleeper",
+        "espn"
+       ],
+       "title": "Platform",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,25}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "idea",
+      "required": true,
+      "schema": {
+       "pattern": "^[0-9a-f]{64}$",
+       "title": "Idea",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Undo Trade Offer",
+    "tags": [
+     "trades"
     ]
    }
   },

@@ -119,6 +119,7 @@ SAMPLES = (
     "sleeper",
     "sleeper:4046",
     "2025",
+    "0" * 64,
 )
 
 
