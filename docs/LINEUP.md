@@ -30,6 +30,11 @@ him as coming back).
 
 Once games start, see "During the games" below.
 
+A Questionable player is shown at what the advice counts him for, with his number if he plays
+beside it: "10.5 (Questionable, 16.7 if he plays)", or "(16.7 if he plays)" when the tag is
+already printed beside his name. The Waivers tab prints the same numbers and no longer has its
+own Start/Bench column; it points here.
+
 ## Changes too small to act on
 
 * When all the changes together promise **under 1 point** and no starter is empty, out or on
