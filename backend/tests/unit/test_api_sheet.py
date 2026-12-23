@@ -7,12 +7,15 @@ import json
 import os
 from datetime import date
 from pathlib import Path
+from typing import Any
 
 import pytest
 from pydantic import ValidationError
 
 from ontheclock.api.sheet import draft_season
 from ontheclock.domain.enums import RosterSlot
+from ontheclock.prediction.dataset import AdpBook
+from ontheclock.prediction.models import save_model
 from ontheclock.sessions import advice as advice_module
 from ontheclock.sessions import findings as findings_module
 from ontheclock.sessions.sheet import (
@@ -23,7 +26,9 @@ from ontheclock.sessions.sheet import (
     sheet_context,
 )
 from tests.conftest import FakeSleeperAPI
+from tests.prediction_helpers import make_table
 from tests.unit.test_api import LIVE_ID, live_api, models_dir, projection_rows, serve_projections
+from tests.unit.test_presence import two_ways
 
 __all__ = ["models_dir"]  # the fixture, used by name
 
@@ -171,8 +176,19 @@ def test_a_sheet_from_settings_has_advice_and_odds(
         assert len(api.app.state.draft_hub) == 0  # type: ignore[attr-defined]
 
 
+def _autopick_models(folder: Path) -> Path:
+    """Models whose mixture has an autopick seat (only those can use a room's list),
+    with the made-up ADP table of 260 players (``p000..p259``)."""
+    folder.mkdir()
+    save_model(two_ways(), folder / "archetypes.json")
+    book = AdpBook({"2027": make_table(260, key="2027")})
+    (folder / "adp.json").write_text(json.dumps(book.to_dict(history=False)))
+    (folder / "report.json").write_text(json.dumps({"info": {"max_rounds": 22}}))
+    return folder
+
+
 def test_an_espn_sheet_in_august_is_predicted_from_this_years_list(
-    fake_sleeper: FakeSleeperAPI, models_dir: Path
+    fake_sleeper: FakeSleeperAPI, tmp_path: Path
 ) -> None:
     rows = projection_rows() + [
         {"player_id": f"p{n:03d}", "stats": {}, "season": "2027"} for n in range(120, 260)
@@ -181,24 +197,36 @@ def test_an_espn_sheet_in_august_is_predicted_from_this_years_list(
         if row["player_id"].startswith("p"):  # a list in the reverse of the models' order
             for field in ("adp_std", "adp_ppr", "adp_half_ppr", "adp_2qb"):
                 row["stats"][field] = 261.0 - int(row["player_id"][1:])
-    serve_projections(fake_sleeper, rows)
+    rookie = {  # on this year's list, in last season's table never
+        "player_id": "r001",
+        "player": {"position": "RB", "first_name": "Rookie", "last_name": "Back"},
+        "stats": {f: 2.5 for f in ("adp_std", "adp_ppr", "adp_half_ppr", "adp_2qb")},
+        "season": "2027",
+    }
+    serve_projections(fake_sleeper, [*rows, rookie])
+    models = _autopick_models(tmp_path / "models")
     espn = {"teams": 12, "scoring": "ppr", "slot": 5}
 
-    def places(room_list: bool) -> dict[str, float]:
+    def report(room_list: bool) -> dict[str, Any]:
         with live_api(
             advice_projections="sleeper",
-            models_dir=models_dir,
+            models_dir=models,
             prediction_runs=100,
             prediction_room_list=room_list,
         ) as api:
-            odds = api.post(SHEET, json=espn).json()["availability"]["players"]
-        return {p["playerId"]: p["adp"] for p in odds}
+            answer: dict[str, Any] = api.post(SHEET, json=espn).json()["availability"]
+        return answer
 
-    old = places(False)  # last season's table, as before
-    new = places(True)
-    assert old != new
+    old, new = report(False), report(True)  # old: last season's table, as before
+    assert old["roomListUsed"] is False
+    assert new["roomListUsed"] is True
+    before = {p["playerId"]: p["adp"] for p in old["players"]}
+    after = {p["playerId"]: p["adp"] for p in new["players"]}
     # The list puts p259 first: its place follows the list, not last year's table.
-    assert new["p259"] < old["p259"]
+    assert after["p259"] < before["p259"]
+    # A player only on the list (next year's rookie) has odds with it, none without.
+    assert "r001" in after
+    assert "r001" not in before
 
 
 def test_the_odds_name_players_by_the_bare_id_the_boards_key_ends_in(
