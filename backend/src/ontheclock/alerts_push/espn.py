@@ -154,14 +154,19 @@ class EspnWaiverReader:
         if found is None:
             return say
         advice, kept = found
+        snapshot = kept.snapshot
+        if snapshot is None and kept.upload:
+            snapshot = EspnWaiverSnapshot.model_validate_json(kept.sent())
+        if snapshot is not None and season_ended(snapshot, slate.week):
+            return EveningLook()  # a league that has ended has nothing to alert about
         recent = (kept.season, kept.period) in {
             (slate.season, slate.week),
             (slate.season, slate.week - 1),
         }
-        if not recent or now - kept.read_at > TOO_OLD_FOR_WAIVERS or kept.snapshot is None:
+        if not recent or now - kept.read_at > TOO_OLD_FOR_WAIVERS or snapshot is None:
             return say
-        rostered = {p for team in kept.snapshot.teams for p in team.players}
-        free = [p for p in kept.snapshot.players if p.id not in rostered]
+        rostered = {p for team in snapshot.teams for p in team.players}
+        free = [p for p in snapshot.players if p.id not in rostered]
         run = espn_run(
             (p.waiver_process_date for p in free if p.status == "WAIVERS"), now, len(free)
         )

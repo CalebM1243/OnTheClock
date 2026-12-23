@@ -186,7 +186,7 @@ Tuesday evening.
   is shared by at least a quarter of all free players in the extension's last read, so the
   main run counts and the next day's date of a few recently dropped players does not
   (checked on the real league in `tests/fixtures/espn/league/snapshots/waivers.json`: 93 of
-  100 free players share Wednesday 3 AM, 7 share Thursday). None means no alert.
+  100 free players share Wednesday 3 AM, 7 share Thursday). None means no alert, and a league whose last scoring period has passed gets nothing.
 * **What:** the Waivers tab's own answer: up to 2 moves and 1 defense swap, players to
   claim named ("Claim", with the bid when the tab gives one; "Add" for one who can be added
   now). One that can't be told is worded as a claim. A guillotine team is only told of

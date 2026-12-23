@@ -898,3 +898,30 @@ def test_a_failed_espn_read_is_tried_again_not_settled_for_the_night() -> None:
     found = asyncio.run(espn.evening(7, League("espn", "11"), Slate(2027, 4, {}), at(TUE, "20:10")))
     assert found.failed
     assert found.read is None
+
+
+def test_a_league_that_has_ended_has_nothing_to_alert_about() -> None:
+    from ontheclock.alerts_push.espn import EspnWaiverReader
+    from ontheclock.waivers.espn_store import Kept
+
+    snapshot = _real_snapshot()
+    assert snapshot.final_scoring_period is not None
+    now = datetime.fromisoformat("2026-12-15T20:10").replace(tzinfo=EASTERN)
+    kept = Kept(
+        "1",
+        snapshot.season,
+        None,  # type: ignore[arg-type]
+        now - timedelta(minutes=5),
+        0.0,
+        period=snapshot.period,
+        snapshot=snapshot,
+    )
+
+    async def tab_of(account: int, league_id: str) -> Any:
+        return CLAIM.model_copy(update={"injuries_at": now}), kept
+
+    espn = EspnWaiverReader(tab_of, clock=lambda: now)
+    over = Slate(snapshot.season, snapshot.final_scoring_period + 1, {})
+    assert asyncio.run(espn.evening(7, League("espn", "1"), over, now)) == EveningLook()
+    still = Slate(snapshot.season, snapshot.period, {})
+    assert asyncio.run(espn.evening(7, League("espn", "1"), still, now)).run is not None
