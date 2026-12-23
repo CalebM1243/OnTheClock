@@ -142,6 +142,7 @@ from ontheclock.sessions.history import (
 )
 from ontheclock.sessions.kept import KeptCopies
 from ontheclock.sessions.news import checks_from_settings
+from ontheclock.sessions.planning import Planning
 from ontheclock.sessions.predictions import (
     ModelStore,
     PredictionLimits,
@@ -158,6 +159,7 @@ from ontheclock.waivers.espn_news import News
 from ontheclock.waivers.espn_numbers import FOLDER as ESPN_NUMBERS_FOLDER
 from ontheclock.waivers.espn_numbers import EspnNumbers
 from ontheclock.waivers.espn_store import EspnWaiverStore, Kept
+from ontheclock.waivers.matchup import GameLines
 from ontheclock.waivers.stand_in import StandIn
 from ontheclock.waivers.wednesday import WednesdayStore
 
@@ -1085,6 +1087,9 @@ def _add_healthz(app: FastAPI, settings: Settings) -> None:
             # can't be opened, and whether any account exists (#860). No names or counts.
             "data": _data_status(request.app, settings),
             "accounts": _accounts_status(request.app),
+            # Whether the whole-draft planner finishes its plans in time (#931): counts
+            # and seconds since the server started, nothing about a draft or a person.
+            **_planner_health(request.app),
             # Whether the server's own outside reads last worked (off, ok, failed, or
             # not tried yet) and when they last did. They fail without a sign otherwise.
             **_outside_reads(request.app, settings),
@@ -1099,6 +1104,11 @@ def _data_status(app: FastAPI, settings: Settings) -> str:
     return "damaged" if folder is not None and recent_damage(folder) else "ok"
 
 
+def _planner_health(app: FastAPI) -> dict[str, str | int]:
+    advice: AdviceService | None = getattr(app.state, "advice", None)
+    return Planning(0).health() if advice is None else advice.planning.health()
+
+
 def _accounts_status(app: FastAPI) -> str:
     """``none``: an accounts file with no account in it, so every key is refused."""
     accounts: AccountStore | None = getattr(app.state, "accounts", None)
@@ -1106,12 +1116,18 @@ def _accounts_status(app: FastAPI) -> str:
 
 
 def _outside_reads(app: FastAPI, settings: Settings) -> dict[str, str]:
-    """``rain`` (NOAA's forecast, docs/LINEUP.md "Rain") and ``espnProjections`` (ESPN's
-    numbers for Sleeper lineups) with ``...LastOk``.
-    Shown with the other details of ``/healthz``; it names no one."""
+    """``schedule`` (the NFL schedule file), ``rain`` (NOAA's forecast, docs/LINEUP.md
+    "Rain") and ``espnProjections`` (ESPN's numbers for Sleeper lineups), each with
+    ``...LastOk``. Shown with the other details of ``/healthz``; it names no one."""
     forecast: Hrrr | None = getattr(app.state, "hrrr", None)
     espn: EspnProjections | None = getattr(app.state, "espn_projections", None)
     out: dict[str, str] = {}
+    schedule: GameLines | None = getattr(app.state, "game_lines", None)
+    if schedule is not None:  # the NFL schedule file every alert starts from
+        out["schedule"] = schedule.status.state
+        out["scheduleLastOk"] = schedule.status.last_ok
+    else:
+        out["schedule"], out["scheduleLastOk"] = NOT_TRIED, ""
     for name, on, status in (
         ("rain", settings.rain, None if forecast is None else forecast.status),
         (

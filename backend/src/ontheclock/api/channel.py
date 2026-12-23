@@ -615,6 +615,8 @@ class _Connection:
         self.advice_top = hello.advice_top
         self.wants_report = hello.report
         self.sent_advice: ServedAdvice | None = None
+        self.sent_row_for: str | None = None
+        """Whose auction row (the player up for bids) the advice last sent carried."""
         self.reasked_for: AvailabilityReport | None = None
         """The report advice was last asked again for (see :meth:`_advised`)."""
         self.replaced = 0
@@ -837,6 +839,34 @@ class _Connection:
         message = BlockMessage(**dict(AuctionBlockNow.of(news)))
         await self.send(message.model_dump_json())
         self.sent_block = (session, news)
+        await self._resend_for_block(session)
+
+    @staticmethod
+    def _block_key(session: DraftSession) -> str | None:
+        news = session.block
+        return None if news is None or news.block is None else news.block.player_key
+
+    async def _send_advice(self, served: ServedAdvice) -> None:
+        """Send ``served`` with the row of the player up for bids (an auction's)."""
+        key = self._block_key(self.session)
+        self.sent_row_for = key
+        fields = dict(served.with_block(key).top(self.advice_top))
+        await self.send(AdviceMessage(**fields).model_dump_json())
+
+    async def _resend_for_block(self, session: DraftSession) -> None:
+        """Someone else is up for bids and the advice sent has not got his row: send it
+        again with it (the advice itself has not changed). Not while the board has moved
+        past it: new advice is coming, and it will carry the row."""
+        served = self.sent_advice
+        if (
+            served is None
+            or served.advice.auction is None
+            or session is not self.session
+            or served.advice.engine_version != session.engine.version
+            or self._block_key(session) == self.sent_row_for
+        ):
+            return
+        await self._send_advice(served)
 
     def _news_key(self, session: DraftSession) -> str:
         return f"{session.engine.context.platform.value}:{self.draft_id}"
@@ -1024,8 +1054,7 @@ class _Connection:
             elif served is not self.sent_advice:
                 self.sent_advice = served
                 self.sent_no_advice = None
-                fields = dict(served.top(self.advice_top))
-                await self.send(AdviceMessage(**fields).model_dump_json())
+                await self._send_advice(served)
                 # Checks for the next turn start in the background (never awaited).
                 if self.channels.advice is not None and self.channels.advice.news is not None:
                     self.channels.advice.news.observe(

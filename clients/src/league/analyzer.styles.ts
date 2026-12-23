@@ -13,9 +13,9 @@ export const ANALYZER_CSS = `
 .otl-trade-meta { color: var(--ot-muted); font-size: 13px; font-weight: 400; }
 .otl-trade-pts { font-variant-numeric: tabular-nums; color: var(--ot-text-2); }
 .otl-analyze { margin-top: 14px; min-height: 44px; padding: 0 20px; border-radius: 10px; border: 0; background: var(--ot-accent); color: var(--ot-accent-ink); font: inherit; font-weight: 700; cursor: pointer; }
-.otl-find { display: inline-flex; align-items: center; box-sizing: border-box; line-height: 1.2; margin: 0 0 6px 36px; min-height: 44px; padding: 0 14px; border-radius: 10px; border: 1px solid var(--ot-accent); background: transparent; color: var(--ot-link); font: inherit; font-weight: 600; cursor: pointer; }
-.otl-find[aria-pressed="true"] { background: var(--ot-raised); }
-.otl-find:focus-visible { outline: 2px solid var(--ot-link); outline-offset: 2px; }
+.otl-find-offers { display: inline-flex; align-items: center; box-sizing: border-box; line-height: 1.2; margin: 0 0 6px 36px; min-height: 44px; padding: 0 14px; border-radius: 10px; border: 1px solid var(--ot-accent); background: transparent; color: var(--ot-link); font: inherit; font-weight: 600; cursor: pointer; }
+.otl-find-offers[aria-pressed="true"] { background: var(--ot-raised); }
+.otl-find-offers:focus-visible { outline: 2px solid var(--ot-link); outline-offset: 2px; }
 .otl-analyze:disabled { background: var(--ot-raised); color: var(--ot-muted); cursor: not-allowed; }
 .otl-analyze:focus-visible { outline: 2px solid var(--ot-link); outline-offset: 2px; }
 .otl-mark { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
@@ -32,11 +32,12 @@ export const ANALYZER_CSS = `
 .otl-weeks { list-style: none; margin: 0; padding: 0; }
 .otl-weeks li { border-bottom: 1px solid var(--ot-raised); padding: 3px 0; display: grid; grid-template-columns: 64px 1fr 52px; gap: 8px; align-items: center; min-height: 24px; font-variant-numeric: tabular-nums; }
 .otl-weeks .otl-wk-bye { grid-column: 2 / 4; color: var(--ot-muted); font-size: 13px; }
-.otl-bar { display: block; height: 10px; border-radius: 5px; background: var(--ot-raised); overflow: hidden; }
-.otl-bar-up, .otl-bar-down { display: block; height: 100%; }
-.otl-bar-up { background: var(--ot-good); }
-.otl-bar-down { background: var(--ot-bad); }
+.otl-week-bar { display: block; height: 10px; border-radius: 5px; background: var(--ot-raised); overflow: hidden; }
+.otl-week-up, .otl-week-down { display: block; height: 100%; }
+.otl-week-up { background: var(--ot-good); }
+.otl-week-down { background: var(--ot-bad); }
 .otl-wk-n { text-align: right; }
+.otl-tend { font-weight: 600; }
 .otl-up { color: var(--ot-good); }
 .otl-down { color: var(--ot-bad); }
 .ots-card .otl-trade-confidence { margin: 0 0 14px; padding: 10px 12px; border-radius: 10px; background: var(--ot-raised); color: var(--ot-text); font-size: 15px; }

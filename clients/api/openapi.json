@@ -376,6 +376,16 @@
       "title": "Nominate",
       "type": "array"
      },
+     "onBlock": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/AuctionOption"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
      "options": {
       "default": [],
       "items": {
@@ -9666,6 +9676,17 @@
       "title": "Teamid",
       "type": "string"
      },
+     "tendency": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Tendency"
+     },
      "theirWeekly": {
       "title": "Theirweekly",
       "type": "number"
@@ -10088,6 +10109,17 @@
      "teamId": {
       "title": "Teamid",
       "type": "string"
+     },
+     "tendency": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Tendency"
      }
     },
     "required": [
@@ -10732,6 +10764,13 @@
       ],
       "title": "Addable"
      },
+     "after": {
+      "items": {
+       "$ref": "#/components/schemas/WaiverPlayer"
+      },
+      "title": "After",
+      "type": "array"
+     },
      "bid": {
       "anyOf": [
        {
@@ -10752,6 +10791,11 @@
         "type": "null"
        }
       ]
+     },
+     "dropStarts": {
+      "default": false,
+      "title": "Dropstarts",
+      "type": "boolean"
      },
      "fromNextWeek": {
       "title": "Fromnextweek",

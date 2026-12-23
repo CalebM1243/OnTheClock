@@ -4,8 +4,8 @@
  * is thick with round markers, a team you pick is thick with square markers, every
  * team is labelled at the end of its line, and a table gives the same numbers.
  */
-import type { JSX } from "preact";
-import { useEffect, useState } from "preact/hooks";
+import type { ComponentChildren, JSX } from "preact";
+import { useEffect, useRef, useState } from "preact/hooks";
 
 import type { PlayoffOdds as Odds, OddsSwingOut } from "../core/api.gen";
 import type { TextStore } from "../dashboard/remembered";
@@ -17,6 +17,7 @@ import {
   chartSummary,
   curveOf,
   labelRows,
+  ownChance,
   pathOf,
   percent,
   swingText,
@@ -114,11 +115,7 @@ function OddsView(props: {
   return (
     <section class="ots-card" aria-labelledby="otl-odds-title">
       <h2 id="otl-odds-title">{label}, week by week</h2>
-      <p class="otl-note">
-        Each point is what the odds were after that week, using only the games played by then and
-        the schedule ahead. {odds.playoffTeams} of {odds.teams.length} teams make the playoffs
-        {odds.inSeason ? "; the season is still going" : ""}.
-      </p>
+      <OwnChance odds={odds} metric={metric} picked={picked} />
       <div class="otl-platforms" role="group" aria-label="Chances to show">
         {(["playoffs", "title"] as const).map((name) => (
           <button
@@ -131,13 +128,70 @@ function OddsView(props: {
           </button>
         ))}
       </div>
-      <div class="otl-scroll" tabindex={0} role="region" aria-label="Chart, scrolls sideways">
+      <Scroller>
         <Chart odds={odds} metric={metric} picked={picked} />
-      </div>
+      </Scroller>
+      <p class="otl-note">
+        Each point is what the odds were after that week, using only the games played by then and
+        the schedule ahead. {odds.playoffTeams} of {odds.teams.length} teams make the playoffs
+        {odds.inSeason ? "; the season is still going" : ""}.
+      </p>
       <Legend odds={odds} picked={picked} onPick={setPicked} />
       <Swings odds={odds} />
       <OddsTable odds={odds} metric={metric} />
     </section>
+  );
+}
+
+/** The chance this page is about, first: yours (or the picked team's), in words. */
+function OwnChance(props: {
+  readonly odds: Odds;
+  readonly metric: Metric;
+  readonly picked: number | null;
+}): JSX.Element {
+  const own = ownChance(props.odds, props.metric, props.picked);
+  if (own === null) {
+    return <p class="otl-now-none">Pick your team below to see its chance.</p>;
+  }
+  return (
+    <div class="otl-now" role="group" aria-label={own.spoken}>
+      <div class="otl-now-num" aria-hidden="true">
+        {own.big}
+      </div>
+      <div class="otl-now-text" aria-hidden="true">
+        <div class="otl-now-about">{own.about}</div>
+        <div class="otl-now-detail">{own.detail}</div>
+      </div>
+    </div>
+  );
+}
+
+/** A box that scrolls sideways and opens on the newest week (the right-hand end), where a
+ * narrow screen would otherwise show the oldest weeks and cut the rest off. */
+function Scroller(props: { readonly children: ComponentChildren }): JSX.Element {
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = box.current;
+    if (el === null) return;
+    const toEnd = (): void => {
+      el.scrollLeft = el.scrollWidth;
+    };
+    toEnd();
+    // The table sits in a closed <details>, which has no width until it opens.
+    const details = el.closest("details");
+    details?.addEventListener("toggle", toEnd);
+    return () => details?.removeEventListener("toggle", toEnd);
+  }, []);
+  return (
+    <div
+      ref={box}
+      class="otl-scroll"
+      tabindex={0}
+      role="region"
+      aria-label="Chart, scrolls sideways"
+    >
+      {props.children}
+    </div>
   );
 }
 
@@ -273,7 +327,7 @@ function OddsTable(props: { readonly odds: Odds; readonly metric: Metric }): JSX
   return (
     <details class="otl-details">
       <summary>Show as a table</summary>
-      <div class="otl-scroll" tabindex={0} role="region" aria-label="Chart, scrolls sideways">
+      <Scroller>
         <table class="otl-table otl-odds-table">
           <caption class="otl-sr">
             {metric === "title" ? "Title" : "Playoff"} chances after each week
@@ -292,16 +346,16 @@ function OddsTable(props: { readonly odds: Odds; readonly metric: Metric }): JSX
             {odds.teams.map((team) => (
               <tr key={team.team}>
                 <th scope="row">{teamLabelFor(odds.teamNames, team.team, odds.mine)}</th>
-                {curveOf(team, metric).map((v, i) => (
+                {curveOf(team, metric).map((v, i, all) => (
                   <td key={i} class="num">
-                    {percent(v)}
+                    {percent(v, !odds.inSeason && metric === "playoffs" && i === all.length - 1)}
                   </td>
                 ))}
               </tr>
             ))}
           </tbody>
         </table>
-      </div>
+      </Scroller>
     </details>
   );
 }

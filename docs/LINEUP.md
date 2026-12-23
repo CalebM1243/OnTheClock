@@ -7,7 +7,7 @@ player when that really raises the chance. Read-only: it never changes a lineup.
 ## What it shows
 
 1. The chance your set lineup wins, and the chance with the changes below.
-2. **Fix first**: empty slots, players ruled out and players projecting nothing (byes). A Questionable player ESPN projects at 0 while Sleeper has a number says so ("Questionable: ESPN projects 0, Sleeper 16.7"); once the inactives are out and Sleeper was read after them, Sleeper's number counts and there is no hole (#809).
+2. **Fix first**: empty slots, players ruled out and players projecting nothing (byes). A Questionable player ESPN projects at 0 while Sleeper has a number says so in a note ("Questionable, ESPN projects 0, Sleeper 16.7"); he counts 63% of Sleeper's number until the inactives are out (#932; not measured for these few players, consistency rather than a gain) and all of it once they are out and Sleeper was read after them (#809). He is an ordinary starter, not a hole.
 3. **Changes to make**: from your set lineup to the one with the most projected points,
    as start/sit pairs that can each be seated, keeping positions together. When a starter
    has to move to another slot to make room, the step says so. A change worth under 0.05
@@ -25,7 +25,7 @@ player when that really raises the chance. Read-only: it never changes a lineup.
 
 Each empty-or-injured fix and each change says "Do this before Sun 12:00 PM": the first
 kickoff, in your time zone, that locks a player in it (nothing when the week's schedule isn't
-known). An ESPN league with a set lineup also says when the extension last read it, since a change made on ESPN
+known; a saved copy or Sleeper's kickoffs stand in while the file can't be read, docs/ALERTS.md). An ESPN league with a set lineup also says when the extension last read it, since a change made on ESPN
 after that isn't seen.
 
 A player in an IR slot who is projected to play (and whose game hasn't started) is named
@@ -38,6 +38,24 @@ A Questionable player is shown at what the advice counts him for, with his numbe
 beside it: "10.5 (Questionable, 16.7 if he plays)", or "(16.7 if he plays)" when the tag is
 already printed beside his name. The Waivers tab prints the same numbers and no longer has its
 own Start/Bench column; it points here.
+
+## A spot nobody on the bench can fill (issue #943)
+
+"No one on your bench to start there" now continues with the free player the Waivers tab
+lists for that spot: "Free now: Cam Ward (QB · TEN)." (he can be added now) or "Put in a
+claim for Cam Ward (QB · TEN)." (only claimed), with a button "See the pickup on Waivers".
+Each open spot gets the next move the Waivers answer lists whose position fits the slot
+(a flex takes a running back, receiver or tight end; a superflex also a quarterback), who
+counts above 0 this week (the gain covers four weeks, so a listed player can be out or on a
+bye now: `counted` when set, else `projected`), whose game hasn't started and who no earlier
+spot was given. If that one can only be claimed the page says "Put in a claim for" him; the
+phone message skips him and looks further, since it names only players who can be added now.
+A player who can't be added today or can't be told is passed over like one who scores
+nothing; nobody is named when none is left. The Waivers
+answer is read only when such a spot exists, so every other visit makes no extra request;
+while it loads or if it fails the page shows today's sentence and the button. The same
+rule, `cover_for` in `alerts_push/cover.py`, names him in the phone messages
+(docs/ALERTS.md); `clients/src/league/cover.ts` is the page's twin.
 
 ## Changes too small to act on
 

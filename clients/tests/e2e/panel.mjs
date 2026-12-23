@@ -74,6 +74,13 @@ export function panelOf(page, cdp) {
                     return this.querySelector(s)?.textContent ?? null;
                 }, selector)
             ).value ?? null,
+        /** What is typed into the first input matching `selector`, or null if none. */
+        value: async (selector) =>
+            (
+                await call(function (s) {
+                    return this.querySelector(s)?.value ?? null;
+                }, selector)
+            ).value ?? null,
         async see(text) {
             await until(`the panel to show "${text}"`, async () =>
                 (await this.text()).includes(text),

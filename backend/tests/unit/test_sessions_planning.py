@@ -10,6 +10,7 @@ import sys
 import threading
 import time
 from collections.abc import AsyncIterator, Callable
+from concurrent.futures import Future
 from pathlib import Path
 from typing import Any
 
@@ -503,3 +504,262 @@ async def test_an_option_beyond_those_shown_is_listed_when_asked_for(room: Room)
     plain = advise_draft(engine, "m1", baselines, settings=few).advice.options
     more = advise_draft(engine, "m1", baselines, settings=few, also={"sleeper:30"}).advice.options
     assert [o.player_id for o in more] == [*(o.player_id for o in plain), "sleeper:30"]
+
+
+# --- What /healthz shows (#931) ---------------------------------------------------------
+
+
+def counted(planning: planning_module.Planning) -> dict[str, Any]:
+    """The health fields, after checking that every started plan has ended in exactly one
+    way (or is still running)."""
+    health = planning.health()
+    ended = sum(
+        int(health[name])
+        for name in ("plannerFinished", "plannerLate", "plannerFailed", "plannerDropped")
+    )
+    assert isinstance(health["plannerStarted"], int)
+    assert health["plannerStarted"] == ended + len(planning._waiting)
+    return health
+
+
+async def test_a_plan_in_time_is_counted_with_its_times(room: Room) -> None:
+    planning = room.service.planning
+    assert counted(planning)["plannerStarted"] == 0
+    assert counted(planning)["plannerLastSeconds"] == ""
+    await room.advice()
+    assert counted(planning)["plannerStarted"] == 1  # running
+    await room.planned()
+    health = counted(planning)
+    assert health["planner"] == "ok"
+    assert (health["plannerStarted"], health["plannerFinished"]) == (1, 1)
+    assert (health["plannerLate"], health["plannerFailed"], health["plannerDropped"]) == (0, 0, 0)
+    assert (health["plannerSkippedBusy"], health["plannerSkippedMemory"]) == (0, 0)
+    last = health["plannerLastSeconds"]
+    assert float(last) >= 0
+    assert health["plannerSlowestSeconds"] == last  # the only one so far
+    assert len(last.split(".")[1]) == 2
+
+
+async def test_asking_again_for_the_same_board_counts_once(room: Room) -> None:
+    await room.advice()
+    await room.advice()
+    await room.planned()
+    await room.advice()
+    await room.advice()
+    health = counted(room.service.planning)
+    assert (health["plannerStarted"], health["plannerFinished"]) == (1, 1)
+
+
+async def test_the_slowest_and_the_last_time_are_kept(
+    room: Room, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    times = iter([0.0, 3.0, 3.0, 4.0, 4.0, 4.5])  # asked/ended of three plans, in turn
+    planning = room.service.planning
+    monkeypatch.setattr(planning, "_clock", lambda: next(times))
+    for _ in range(3):
+        state = planning_module._State(room.followed.session, (), 0)
+        done: asyncio.Future[Plan] = asyncio.get_running_loop().create_future()
+        done.set_result(Plan((), {}))
+        planning._waiting.add(done)
+        planning.plans += 1
+        planning._finished(state, done, planning._clock())
+    health = counted(planning)
+    assert (health["plannerLastSeconds"], health["plannerSlowestSeconds"]) == ("0.50", "3.00")
+
+
+async def test_a_late_plan_is_counted_late(monkeypatch: pytest.MonkeyPatch) -> None:
+    def slow(request: PlanRequest, stop: Callable[[], bool]) -> Plan:
+        ends = time.monotonic() + 20
+        while not stop():
+            assert time.monotonic() < ends
+            time.sleep(0.005)
+        return Plan(order=(("sleeper:5", 0.0),), extras={})
+
+    stand_in(monkeypatch, slow)
+    room = Room(seconds=0.1)
+    try:
+        await room.advice()
+        await room.planned()
+        health = counted(room.service.planning)
+        assert (health["plannerStarted"], health["plannerLate"]) == (1, 1)
+        assert health["plannerFinished"] == 0
+        assert health["plannerLastSeconds"] == ""  # only plans in time are timed
+    finally:
+        await room.service.close()
+
+
+async def test_a_plan_that_waited_behind_another_past_its_limit_is_late() -> None:
+    room = Room(seconds=0.2)
+    try:
+        planning = room.service.planning
+        assert planning.ready is not None
+        assert planning._pool is not None
+        await asyncio.wrap_future(planning.ready)
+        gate = threading.Event()
+        planning._pool.submit(gate.wait, 10)
+        await room.advice()
+        await asyncio.sleep(0.5)
+        gate.set()
+        await room.planned()
+        health = counted(planning)
+        assert (health["plannerStarted"], health["plannerLate"]) == (1, 1)
+    finally:
+        await room.service.close()
+
+
+async def test_a_plan_that_fails_is_counted_failed(
+    room: Room, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def broken(request: PlanRequest, stop: Callable[[], bool]) -> Plan:
+        raise RuntimeError("boom at /secret/path")
+
+    stand_in(monkeypatch, broken)
+    await room.advice()
+    await room.planned()
+    health = counted(room.service.planning)
+    assert (health["plannerStarted"], health["plannerFailed"]) == (1, 1)
+    assert "boom" not in str(health)
+
+
+async def test_a_plan_for_a_board_that_moved_on_is_counted_dropped(
+    room: Room, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def waits(request: PlanRequest, stop: Callable[[], bool]) -> Plan:
+        ends = time.monotonic() + 20
+        while not stop():
+            assert time.monotonic() < ends
+            time.sleep(0.005)
+        return Plan(order=(("sleeper:5", 0.0),), extras={})
+
+    stand_in(monkeypatch, waits)
+    await room.advice()
+    room.followed.pick()
+    await room.planned()
+    health = counted(room.service.planning)
+    assert (health["plannerStarted"], health["plannerDropped"]) == (1, 1)
+    assert health["plannerLate"] == 0
+
+
+async def test_a_plan_cancelled_at_shutdown_is_counted_dropped() -> None:
+    room = Room(seconds=30)
+    planning = room.service.planning
+    assert planning.ready is not None
+    assert planning._pool is not None
+    await asyncio.wrap_future(planning.ready)
+    gate = threading.Event()
+    planning._pool.submit(gate.wait, 10)  # keeps this board's plan from starting
+    await room.advice()
+    assert counted(planning)["plannerStarted"] == 1
+    await room.service.close()
+    gate.set()
+    for _ in range(5):
+        await asyncio.sleep(0.01)
+    health = counted(planning)
+    assert (health["plannerStarted"], health["plannerDropped"]) == (1, 1)
+
+
+async def test_a_busy_planner_and_high_memory_are_skips_not_plans(
+    room: Room, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    stand_in(monkeypatch, lambda request, stop: Plan((), {}))
+    planning = room.service.planning
+    served = await room.advice()
+    await room.planned()
+    planning._states.clear()
+    planning._waiting.update(asyncio.get_running_loop().create_future() for _ in range(MAX_WAITING))
+    report = room.odds.report
+    assert report is not None
+
+    def ask(stamp: int) -> None:
+        planning.apply(
+            room.followed.session,
+            "m1",
+            served,
+            stamp=stamp,
+            basis=lambda: room.odds.planning_basis(None),
+            request=lambda basis, odds: pytest.fail("asked for"),
+            report=report,
+        )
+
+    ask(1)
+    ask(1)  # the same board again: not a second skip
+    health = planning.health()
+    assert (health["plannerSkippedBusy"], health["plannerSkippedMemory"]) == (1, 0)
+    planning._waiting.clear()
+    monkeypatch.setattr(planning_module, "memory_share", lambda: 0.9)
+    ask(2)
+    health = counted(planning)
+    assert (health["plannerSkippedBusy"], health["plannerSkippedMemory"]) == (1, 1)
+    assert health["plannerStarted"] == 1  # a skip is not a start
+
+
+@pytest.mark.parametrize(
+    "context",
+    [{"draft_type": DraftType.LINEAR}, {"league_kind": LeagueKind.KEEPER}, {"best_ball": True}],
+)
+async def test_a_draft_never_planned_by_design_counts_nothing(context: dict[str, Any]) -> None:
+    room = Room(**context)
+    try:
+        await room.advice()
+        health = counted(room.service.planning)
+        assert health["plannerStarted"] == 0
+        assert (health["plannerSkippedBusy"], health["plannerSkippedMemory"]) == (0, 0)
+    finally:
+        await room.service.close()
+
+
+async def test_a_draft_with_no_odds_counts_nothing() -> None:
+    room = Room()
+    room.odds.report = None
+    try:
+        await room.advice()
+        health = counted(room.service.planning)
+        assert health["plannerStarted"] == 0
+        assert (health["plannerSkippedBusy"], health["plannerSkippedMemory"]) == (0, 0)
+    finally:
+        await room.service.close()
+
+
+async def test_the_planner_states() -> None:
+    off = planning_module.Planning(0)
+    assert off.health()["planner"] == "off"
+    on = planning_module.Planning(5)
+    try:
+        on.ready = Future()  # the warm-up is not over
+        assert on.health()["planner"] == "loading"
+        on.ready.set_result(None)
+        assert on.health()["planner"] == "ok"
+        on._broken = "the planner can't run here (ImportError: /home/someone/numba)"
+        health = on.health()
+        assert health["planner"] == "broken"
+        assert "someone" not in str(health)
+        assert "numba" not in str(health)
+        assert not any(isinstance(value, str) and "/" in value for value in health.values())
+    finally:
+        await on.close()
+
+
+async def test_a_plan_whose_request_cannot_be_built_is_started_and_failed(room: Room) -> None:
+    planning = room.service.planning
+    served = await room.advice()
+    await room.planned()
+    planning._states.clear()
+    report = room.odds.report
+    assert report is not None
+
+    def cannot(basis: PlanningBasis, odds: Any) -> PlanRequest:
+        raise RuntimeError("no request")
+
+    before = planning.health()
+    planning.apply(
+        room.followed.session,
+        "m1",
+        served,
+        stamp=7,
+        basis=lambda: room.odds.planning_basis(None),
+        request=cannot,
+        report=report,
+    )
+    health = counted(planning)
+    assert health["plannerStarted"] == int(before["plannerStarted"]) + 1
+    assert health["plannerFailed"] == int(before["plannerFailed"]) + 1

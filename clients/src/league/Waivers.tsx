@@ -35,6 +35,7 @@ import { limitText } from "./news-alerts";
 import { KeyForm } from "../site/KeyForm";
 import type { LeagueAppProps, LeagueTab } from "./types";
 import { Loading } from "./Loading";
+import { orderText } from "./order";
 import { Stale } from "./Stale";
 import { HowSure } from "./HowSure";
 import { More } from "./More";
@@ -686,10 +687,17 @@ function MoveItem(props: {
         {howToAdd(move.addable, move.add.name)}
         {move.fromNextWeek && fromNextWeek(move.addable, move.add.name)}
       </span>
+      <OrderNote move={move} />
       <LimitNote limit={move.overLimit} player={move.add} />
       <NewsAge player={move.add} now={props.now} />
     </li>
   );
+}
+
+/** A move worked out as if the ones above it were done says so (issue #941). */
+function OrderNote(props: { readonly move: WaiverMove }) {
+  const text = orderText(props.move);
+  return text === "" ? null : <span class="otl-hurt otl-order">{text}</span>;
 }
 
 function LimitNote(props: {
