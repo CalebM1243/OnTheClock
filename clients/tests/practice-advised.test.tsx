@@ -98,6 +98,13 @@ describe("the advised player", () => {
     expect(advisedPlayer(view, practice(), 30)).toBeNull();
   });
 
+  it("waits while the whole-draft check may still change the first choice", () => {
+    const view = snakeView();
+    const checking = { ...view, advice: { ...view.advice, checking: true } };
+    expect(advisedPlayer(checking, practice(), 30)).toBeNull();
+    expect(advisedPlayer(view, practice(), 30)).not.toBeNull();
+  });
+
   it("never offers more than the person may bid", () => {
     const view = buildView(auctionState({ maxBid: 20 }), 7, NOW);
     const draft = auctionPractice();

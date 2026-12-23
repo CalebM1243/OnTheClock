@@ -28,7 +28,10 @@ export function advisedPlayer(
   const advice = view.advice;
   // The page hears of a pick before the panel does: until the panel's board and advice
   // are for the board the page shows, its first choice may be a player just taken.
-  if (advice.status !== "ready" || !advice.fresh || boardPicks !== draft.picksMade) return null;
+  // Nor while the server's whole-draft check may still replace the first choice: the
+  // name must not change under the finger.
+  if (advice.status !== "ready" || !advice.fresh || advice.checking) return null;
+  if (boardPicks !== draft.picksMade) return null;
   const auction = draft.auction;
   if (auction === null) {
     const best = advice.best;
