@@ -1072,8 +1072,53 @@ the best drop, from the same helper. A fast-rising add count is often the first 
 news, so the page shows it even when the move isn't worth a claim; if the trending read
 fails, the list is left empty and the advice still answers. The page credits Sleeper
 for the trending data, as Sleeper's API terms ask.
-Expected points: projection x chance of playing from the injury status (Out, IR, PUP, NA,
-Suspended 0; Doubtful 0.25; Questionable 0.75).
+Expected points this week: Sleeper's projection; 0 for Out, IR, PUP, NA, Suspended and
+Doubtful; 0.63 of the projection for Questionable until the inactive list is out ("Questionable
+players on Sleeper leagues", below). The chance to play (Questionable 0.75) sets later weeks.
+
+**Questionable players on Sleeper leagues** (issue #739). Sleeper doesn't mark one down, so
+his number counts for 0.63, the share set on ESPN leagues (issue #590). The page still shows
+Sleeper's number, and beside it what he is counted as. From 90 minutes before his team's
+kickoff he counts in full, if the projections were read by then (a copy kept from before the
+inactives still has the doubt). Unknown kickoff: marked down. A number of 0 stays 0, and his
+win odds use a 0.72 chance to play. The League page, Lineup tab, trade analyzer, Sunday look
+and phone alerts all use this. Not the stand-in forecast (it already uses the injury report),
+and not the owner's Wednesday forecast, which replaces Sleeper's number for moves.
+
+Dated copies of Sleeper's weekly projections, 2026 weeks 11 to 15, number against number:
+
+| Players (5+ points on Tuesday) | n | Last copy 95+ minutes before kickoff, share of Tuesday's number |
+|---|---|---|
+| Not on the injury report | (comparison) | 101% |
+| Questionable, number above 0 | 62 | 99%, or 97.5% [95.4, 99.4] of the players not on the report |
+| Questionable against his own healthy weeks | 27 | 94% [89, 99] |
+
+A Questionable player whom news rules out goes straight to 0, usually from 3 hours to 1 hour
+before kickoff: in weeks 14 and 15, 7 of 30 by 95 minutes before (3 of them already tagged
+Out or IR) and 5 more by kickoff. Three full Saturday copies from weeks 1 and 2 say the same
+(16 readings, none at 0, together 99 to 103% of their number for another week; Out and
+Doubtful always 0).
+
+Real 2022-2025 Sleeper leagues (tune parts), rosters of the most active, competitive
+managers, lineup checked before every kickoff, changed only for 1+ expected point. Points a
+week, leagues and players resampled:
+
+| | Gain over counting him in full | 2022 / 23 / 24 / 25 |
+|---|---|---|
+| 0.63, checked before every kickoff (main test) | +0.26 [+0.12, +0.39] | +0.30 +0.21 +0.33 +0.19 |
+| 0.63, Sunday noon and 3 PM Central | +0.27 [+0.12, +0.43] | +0.40 +0.13 +0.36 +0.20 |
+| 0.63, Sunday noon only | +0.39 [+0.19, +0.62] | +0.45 +0.28 +0.47 +0.38 |
+| Same markdown dealt to healthy players, 10 times | -0.16 on average, best -0.07 | |
+
+Against the manager's own lineup the app gains +0.51 [+0.25, +0.78] without the markdown and
++0.77 [+0.51, +1.03] with it. The size hardly matters (0.55, 0.72 and 0.80 give +0.24, +0.23,
++0.20; chances by practice status +0.25). If 3 of 8 scratched players are already at 0 at the
+last look: +0.24 [+0.10, +0.37]. Limits: these leagues were explored before, so this is not a
+fresh confirmation; only lineups were replayed, not waiver moves or trades; and the plain
+lineup rule alone did not clear zero on held-out leagues (+0.39 [-0.74, +1.04]).
+
+ESPN leagues average ESPN's number with Sleeper's before applying 0.63. Neither is marked
+down, so that stays as it is.
 
 **Byes** (Sleeper and ESPN, issue #505). The season's schedule (nflverse, the file
 read for the betting lines) gives every team its bye, and a player is worth 0 in that
@@ -1259,8 +1304,8 @@ what the server made of it.
   Played by last practice, 2021-2025: full 90%, limited 73%, none 53% (we have no
   practice reports live, so the factor goes by status alone). Doubtful, all players:
   1 of 265. In a replay of real 2025 lineups the factor gained +0.70 points a week
-  [+0.2, +1.3] for a lineup set once, +0.33 [+0.1, +0.7] with late swaps. Sleeper's
-  numbers for Questionable players are not measured yet.
+  [+0.2, +1.3] for a lineup set once, +0.33 [+0.1, +0.7] with late swaps. Sleeper
+  leagues do the same: "Questionable players on Sleeper leagues" above.
 * **Injury news** (`waivers/espn_news.py`): the rosters are ESPN's, from
   the last read; the injury statuses are Sleeper's where Sleeper has news about the player
   since that read (a read newer than the news wins; only Sleeper's news time counts, not a
