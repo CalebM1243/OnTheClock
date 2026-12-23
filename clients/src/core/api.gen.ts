@@ -24,6 +24,7 @@ export interface Advice {
   readonly lookedAhead: boolean;
   readonly openSlots: readonly RosterSlot[];
   readonly options: readonly Option[];
+  readonly orderedBy: "advice" | "planner";
   readonly ruledOut: Readonly<Partial<Record<Position, number>>>;
   readonly unfilledSlots: readonly RosterSlot[];
   readonly whyNotAhead: string | null;
@@ -277,6 +278,7 @@ export interface DraftAdvice {
  * Everything about a draft that isn't a pick.
  */
 export interface DraftContext {
+  readonly bestBall: boolean;
   readonly draftId: string;
   readonly keepers: readonly Keeper[];
   readonly leagueId: string | null;

@@ -563,6 +563,24 @@ describe("reasonsFor", () => {
     pTop: null,
   };
 
+  it("says a planned order is in season points of the finished team", () => {
+    const why = (behindBest: number | null) =>
+      reasonsFor(
+        { ...option, stays: null },
+        { ...option, name: "Next Guy", behindBest },
+        true,
+        null,
+        null,
+        [],
+        true,
+      ).at(-1);
+    expect(why(3)).toBe(
+      "3 points a season ahead of Next Guy with the rest of the draft played out.",
+    );
+    expect(why(0)).toBe("Put first by playing out the rest of the draft.");
+    expect(why(null)).toBe("Put first by playing out the rest of the draft.");
+  });
+
   it("words the chance to last by how likely it is", () => {
     expect(reasonsFor({ ...option, stays: 0.8 }, undefined, true, "5.02", null)[0]).toBe(
       "80% to still be there at your next pick (5.02), but still the best value now.",

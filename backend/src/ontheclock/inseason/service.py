@@ -56,6 +56,7 @@ class CaptureLoop:
         self._deferred_since: datetime | None = None
         self._health: tuple[float, Health] | None = None
         self._head = ""
+        self._lines_at = ""
 
     async def tick(self) -> list[Outcome] | None:
         """One run, or ``None`` if it waits for a draft to end."""
@@ -100,13 +101,16 @@ class CaptureLoop:
         try:
             found = health(self.store, self.clock())
             head = self.store.head()
+            saved = max((c.taken_at for c in self.store.entries("player-lines")), default=None)
+            lines_at = "" if saved is None else saved.isoformat(timespec="minutes")
         except (SnapshotError, OSError, ValueError) as exc:
             # The note is public (/healthz): no exception text, which can hold a path.
             # The detail goes to the log; the admin route reports it too.
             log.warning("cannot read the captures: %s", exc)
             found, head = Health("late", "cannot read the captures; see the admin route"), ""
+            lines_at = ""
         self._health = (time.monotonic(), found)
-        self._head = head
+        self._head, self._lines_at = head, lines_at
         return found
 
     @property
@@ -114,6 +118,14 @@ class CaptureLoop:
         """The chain head as of the last :meth:`health` (see ``CaptureStore.head``)."""
         self.health()
         return self._head
+
+    @property
+    def lines_at(self) -> str:
+        """When player lines were last read and kept, unchanged ones too ("" if never),
+        as of the last :meth:`health`. A failed read of them doesn't make the health
+        ``late``, so this is how one is noticed."""
+        self.health()
+        return self._lines_at
 
 
 @contextlib.asynccontextmanager
