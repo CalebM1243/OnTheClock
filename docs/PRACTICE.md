@@ -23,6 +23,32 @@
   3.195 and 0.167 on held-out real drafts); with 0.25 it is about as surprised (3.19,
   0.18). 10 teams with 0.25: 3.36, 0.16. Knob: `PracticeLimits.room_shift`.
 
+## Entering the picks by hand
+
+`practice/drafts.py` (`HandDraft`). The backup for a draft room the page can't read, or a draft
+held in person (see [DRAFT_DAY.md](DRAFT_DAY.md)). `POST /api/v1/practice` with `mode: "byHand"`
+(snake only; the person's own `slot` is required unless a league gives the order). There are no
+computer seats: `POST .../pick` puts the player on whichever team is on the clock, and the panel
+on the page is the live one, fed by the same `PracticeSource`.
+
+- **Undo**: `POST .../undo` takes back the last pick (by-hand drafts only; refused at pick 1 and
+  once the draft is full). It sends `PicksInvalidated` through the source, so the hub rebuilds the
+  pick model from the board; the source's `fetch_picks` follows it for a reader that joins later.
+- **Start again**: the state's `entered` lists the player ids in order. The page keeps them in
+  local storage with its setup; if the server no longer has the draft, "Start again from your N
+  picks" posts the setup with `picks` (at most 400, all checked like single picks, all or nothing,
+  before any other draft of the account is touched).
+- **Registry**: a practice draft never ends a by-hand draft of the same account (it is refused
+  with a message if only by-hand drafts are left to make room); a new by-hand draft ends the oldest
+  practice draft first, then the oldest by-hand one.
+- **Same advice**: with the same board, a by-hand draft's advice is equal to a practice draft's,
+  and after pick, undo, other pick equal to a draft that never had the first pick
+  (`tests/unit/test_practice_by_hand.py`; the odds' seed is pinned there, since it includes the
+  draft's id and the board's version). The page is checked in a browser at 1280 px (typing and
+  Enter only, 60 picks) and 390 px (touch) in `clients/tests/e2e/practice-hand.e2e.mjs`.
+- Not covered: auctions, keepers, changing a pick in the middle (undo back to it), switching a
+  live draft over by itself.
+
 ## ESPN leagues
 
 `practice/espn.py`. A private ESPN league can only be read with its member's own login,

@@ -155,6 +155,9 @@ class PracticeState(DomainModel):
     """Auction only: the money and who is up."""
     by_hand: bool = False
     """The person enters every team's pick (no computer seats)."""
+    entered: list[str] = Field(default=[])
+    """By hand only: every player on the board, in pick order (the page keeps a copy, to
+    start again from if the server loses the draft)."""
     can_undo: bool = False
     """By hand only: there is a pick to take back."""
 
@@ -266,6 +269,7 @@ def _state(view: PracticeView) -> PracticeState:
         notes=list(view.notes),
         auction=_auction(view.auction),
         by_hand=view.by_hand,
+        entered=list(view.entered),
         can_undo=view.can_undo,
     )
 

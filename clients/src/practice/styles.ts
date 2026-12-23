@@ -60,4 +60,16 @@ export const PRACTICE_CSS = `
 .otp-actions button[type="submit"] { height: 44px; padding: 0 20px; border-radius: 12px; border: 0; background: var(--ot-accent); color: var(--ot-accent-ink); font: inherit; font-weight: 700; cursor: pointer; }
 .otp-actions button:disabled { opacity: .55; cursor: default; }
 .otp-most input:focus-visible, .otp-actions button:focus-visible { outline: 2px solid var(--ot-link); outline-offset: 2px; }
+.otp-who { display: flex; flex-direction: column; gap: 8px; }
+.otp-restart { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; margin-bottom: 12px; border-radius: 12px; background: var(--ot-accent-bg); border: 1px solid var(--ot-accent); color: var(--ot-accent-text); }
+.otp-restart p { margin: 0; }
+.otp-restart button { min-height: 48px; border-radius: 12px; border: 0; background: var(--ot-accent); color: var(--ot-accent-ink); font: inherit; font-weight: 700; cursor: pointer; padding: 0 14px; }
+.otp-enter { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; }
+.otp-enter input { height: 52px; border-radius: 12px; border: 1px solid var(--ot-line-strong); background: var(--ot-surface); color: var(--ot-text); padding: 0 14px; font: inherit; font-size: 18px; min-width: 0; }
+.otp-enter button { height: 52px; padding: 0 18px; border-radius: 12px; border: 0; background: var(--ot-accent); color: var(--ot-accent-ink); font: inherit; font-weight: 700; cursor: pointer; }
+.otp-enter button:disabled { background: var(--ot-line); color: var(--ot-faint); cursor: default; }
+.otp-enter input:focus-visible, .otp-enter button:focus-visible, .otp-restart button:focus-visible, .otp-undo button:focus-visible { outline: 2px solid var(--ot-link); outline-offset: 2px; }
+.otp-takes { grid-column: 1 / -1; margin: 0; min-height: 22px; color: var(--ot-text-2); }
+.otp-undo .otp-secondary { width: 100%; }
+.otp-undo .otp-secondary:disabled { opacity: .55; cursor: default; }
 `;

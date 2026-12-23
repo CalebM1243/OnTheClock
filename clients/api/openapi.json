@@ -6640,6 +6640,14 @@
       "title": "Draftid",
       "type": "string"
      },
+     "entered": {
+      "default": [],
+      "items": {
+       "type": "string"
+      },
+      "title": "Entered",
+      "type": "array"
+     },
      "leaguemates": {
       "items": {
        "$ref": "#/components/schemas/LeaguemateOut"

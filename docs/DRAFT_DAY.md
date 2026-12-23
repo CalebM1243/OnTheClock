@@ -38,6 +38,26 @@ at 6.2 s from the saved copy of its projections.
 The PC server listens on this PC only (`127.0.0.1`): nothing outside it can reach it. It
 runs without accounts, keys or any secret.
 
+## If the panel can't read the room
+
+The server can be fine while the draft room can't be read (ESPN changed how its room sends
+picks, or the draft is held in person). The advice then stops, and nothing on the PC fixes it.
+Enter the picks yourself:
+
+1. Open `/app/practice/` (on the PC server: `http://127.0.0.1:8000/app/practice/`).
+2. Choose **I enter every pick**, then your league (Settings, a Sleeper league, or an ESPN league
+   the extension sent) and your draft spot. Start. It is for snake drafts only.
+3. For every pick, in the real draft's order: type part of the name and press **Enter**. The line
+   under the box says who Enter will take before you press it; the line above says whose pick it
+   is ("4.07, Team 6"). To catch up from the start, it is the same box, over and over. On a phone,
+   tap the player instead.
+4. A wrong pick: **Undo** takes back the last one (repeat to go further back).
+5. The panel beside the box is the live one (advice, who lasts, opponents), on the board you
+   make. The advice equals what the live draft gives for the same picks.
+
+The browser keeps your picks. If the server restarts or forgets the draft, reload the page and press
+**Start again from your N picks**. Starting a practice draft never ends a draft you are entering by hand.
+
 ## What the PC server can't do
 
 - The phone page: it needs a server both devices can reach.

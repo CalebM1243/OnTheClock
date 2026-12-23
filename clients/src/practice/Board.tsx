@@ -18,7 +18,7 @@ import {
 const POSITIONS = ["QB", "RB", "WR", "TE", "K", "DEF"] as const;
 const SEARCH_WAIT_MS = 250;
 
-function Status({ draft }: { readonly draft: PracticeState }): JSX.Element {
+export function Status({ draft }: { readonly draft: PracticeState }): JSX.Element {
   if (draft.complete) {
     return (
       <div class="otp-status otp-done" role="status">
@@ -77,7 +77,7 @@ function usePlayers(
   return [players, problem];
 }
 
-function PlayerList(props: {
+export function PlayerList(props: {
   readonly players: readonly PracticePlayer[];
   readonly canPick: boolean;
   readonly action: string;
@@ -111,7 +111,7 @@ function PlayerList(props: {
   );
 }
 
-function Picks(props: {
+export function Picks(props: {
   readonly title: string;
   readonly picks: readonly PracticePick[];
   readonly teams: number;

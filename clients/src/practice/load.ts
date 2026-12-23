@@ -45,6 +45,10 @@ export interface PracticeSettings {
   readonly draftType: "snake" | "auction";
   /** In an auction: every team's money. */
   readonly budget: number;
+  /** "byHand": no computer teams; the person enters every team's pick. */
+  readonly mode?: "practice" | "byHand";
+  /** With "byHand": players already picked, in order (to start again from). */
+  readonly picks?: readonly string[];
 }
 
 export const DEFAULT_SETTINGS: PracticeSettings = {
@@ -180,6 +184,11 @@ export function makePick(
   playerId: string,
 ): Promise<Answer<PracticeState>> {
   return call<PracticeState>(client, `/${encodeURIComponent(draftId)}/pick`, "POST", { playerId });
+}
+
+/** By hand: take the last pick back. */
+export function undoPick(client: Client, draftId: string): Promise<Answer<PracticeState>> {
+  return call<PracticeState>(client, `/${encodeURIComponent(draftId)}/undo`, "POST", {});
 }
 
 /** In an auction, on the person's turn: put `playerId` up, paying at most `maxBid`. */

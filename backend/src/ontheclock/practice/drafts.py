@@ -245,6 +245,7 @@ class HeldDraft:
             notes=self.notes,
             auction=self._auction_view(),
             by_hand=self.by_hand,
+            entered=self._entered(),
             can_undo=self.by_hand and bool(self.engine.picks) and not self.engine.is_complete(),
         )
 
@@ -253,6 +254,10 @@ class HeldDraft:
 
     def _auction_view(self) -> AuctionView | None:
         return None
+
+    def _entered(self) -> tuple[str, ...]:
+        """By hand: the players on the board, in pick order (the page keeps a copy)."""
+        return ()
 
     async def available(
         self, *, query: str = "", position: str | None = None, limit: int = 60
@@ -480,6 +485,9 @@ class HandDraft(HeldDraft):
             ),
         )
         self._by_id = {p.platform_id: p for p, _ in self._pool}
+
+    def _entered(self) -> tuple[str, ...]:
+        return tuple(p.player.platform_id for p in self.engine.picks)
 
     async def start(self) -> PracticeView:
         async with self._lock:
@@ -756,6 +764,7 @@ class PracticeView:
     notes: tuple[str, ...]
     auction: AuctionView | None = None
     by_hand: bool = False
+    entered: tuple[str, ...] = ()
     can_undo: bool = False
 
 
