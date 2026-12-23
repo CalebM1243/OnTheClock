@@ -299,8 +299,8 @@ ontheclock backtest trades --seasons <sleeper seasons dir> --season 2025 \
 
 ## Trade ideas ("Trades worth offering")
 
-On Sleeper redraft leagues the tab also lists up to three trades worth offering for your
-own team. Each opens in the analyzer with both sides filled in. Nothing is ever sent.
+On Sleeper and ESPN redraft leagues the tab also lists up to three trades worth offering
+for your own team (ESPN: [below](#trade-ideas-on-espn-leagues)). Each opens in the analyzer with both sides filled in. Nothing is ever sent.
 
 **Method** (`trades/finder.py`). Of every 1-for-1, 2-for-1 and 1-for-2 of quarterbacks,
 running backs, receivers and tight ends between your team and each other team:
@@ -371,8 +371,8 @@ range is above 0, a rule written before the run):
   planned numbers scaled by 0.71, so about two thirds of what it shows).
 * The second and third ideas were measured on the tune part only (below), which the method
   was chosen on: they have no held-out result.
-* ESPN leagues were not measured, and their live player values are not the measured ones,
-  so there are no ideas for ESPN.
+* The numbers above are Sleeper's. ESPN leagues use other values and were only tested on
+  made-up leagues ([below](#trade-ideas-on-espn-leagues)).
 * Weeks 4 to 10 were measured; ideas are shown from week 4 until two regular-season weeks
   are left. Leagues of 8 to 14 teams were measured.
 * Hidden for keeper, dynasty and best-ball leagues and after the trade deadline. Without
@@ -408,6 +408,61 @@ on `main` at 22 December 2026; "as it was then" is the same command with
 It reads the first 2,400 usable leagues and replays the tune part (`--part test` reads
 the 2025 held-out leagues, which are used up as a fresh test). The next fair check is
 2022-2024 leagues, run once, unchanged, before the 2027 season.
+
+## Trade ideas on ESPN leagues
+
+The same finder (`trades/espn_finder.py`), with its values changed: for each quarterback,
+running back, receiver and tight end, points a game are **half ESPN's** (the number the ESPN
+page shows) **and half the form estimate**, in the league's own scoring. The look-alike
+model reads only the form estimate, Sleeper's stats, preseason projections and ADP, never
+ESPN's number: that is what it was fitted on.
+
+**Measured** on 200 made-up 12-team PPR leagues, 2026, deciding before weeks 4, 6, 8 and 10
+(800 team-weeks), with ESPN's rest-of-season numbers as they stood each week. Real points a
+week to week 14. Ranges resample players and leagues. The pass rule was written before any
+result.
+
+| Player values | You gain | Other team | You, over a random trade that looks as real |
+|---|---|---|---|
+| ESPN's numbers alone | +2.30 [+1.0, +3.6] | +0.14 [-1.0, +1.2] | +2.23 [+0.6, +3.8] |
+| **Half ESPN, half form estimate** | **+2.71 [+1.5, +4.0]** | -0.15 [-1.3, +0.9] | +2.64 [+1.1, +4.2] |
+| Form estimate alone | +2.85 [+1.6, +4.2] | -0.66 [-1.9, +0.5] | +2.78 [+1.2, +4.4] |
+
+* **ESPN's numbers alone failed the rule.** They did no better than the same numbers
+  shuffled among players of about the same level. Half and half was the second of two tries,
+  and passed: +0.20 [-1.1, +1.5] over its numbers shuffled among 6 neighbours and +1.01
+  [-0.5, +2.5] among 18. Both ranges include 0: most of the gain comes from knowing a
+  player's rough level, not the fine order. The three rows can't be told apart.
+* **Expect about +1.5 on real leagues, not +2.7.** Made-up leagues flatter the finder: the
+  form estimate gets +2.85 on them, +1.7 on 2026 rosters from real drafts and +1.55 on real
+  2025 leagues. It was one season with one set of players, and no real ESPN league.
+* It does not help both teams. On real Sleeper leagues the other team lost about a point a
+  week; on the made-up leagues both sides gained in only 24% of ideas. About 1 idea in 5
+  cost its user more than 2 points a week. Nobody knows how often an offer is accepted.
+* Only the first idea was measured here, not the second and third.
+* The page's numbers are not exactly the measured ones: its form estimate also mixes this
+  week's Sleeper projection into later weeks, as on Sleeper leagues.
+* **Chance to play** is as the ESPN page has it (status, and the return table for players
+  who are out); without a status, the form estimate's. Kickers and defenses keep ESPN's
+  number and are never traded.
+* A player with **no sure match** on Sleeper counts in lineups at ESPN's number and is never
+  in an idea. On the real league used in the tests that was 1 of 187 rostered players.
+* The snapshot can't tell a keeper or dynasty league from a redraft one, so the page says
+  ideas are for redraft leagues.
+* No idea is worked out without the league's scoring rules (an older extension), without
+  this season's weekly stats (never on ESPN's numbers alone), or after the trade deadline.
+* The analyzer uses ESPN's numbers alone, so opening an idea can show another gain. In the
+  test it agreed that you gain in all 800 ideas.
+
+Check of the build: given the research script's inputs, the finder picked the same trade in
+160 of 160 team-weeks (the first 40 made-up leagues), both run on today's code. The trades
+saved from the research's original run match only 109 of 160: rerunning its script now gives
+other inputs (the counts of candidate trades differ), and why was not tracked down. The next
+fair check is the 2027 season,
+from the weekly copies of ESPN's numbers (issue #602).
+
+**Route.** `POST /api/v1/espn/leagues/{id}/trade-ideas`, body `{team}`: the same answer,
+limits and time limit as the Sleeper route, for the league the extension last sent.
 
 ## Playoff and title odds (kept off the page)
 

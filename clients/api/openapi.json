@@ -11578,6 +11578,59 @@
     ]
    }
   },
+  "/api/v1/espn/leagues/{league_id}/trade-ideas": {
+   "post": {
+    "operationId": "espn_trade_ideas_api_v1_espn_leagues__league_id__trade_ideas_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,12}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/TradeIdeasRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TradeIdeasOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Espn Trade Ideas",
+    "tags": [
+     "trades"
+    ]
+   }
+  },
   "/api/v1/espn/leagues/{league_id}/trade-league": {
    "get": {
     "operationId": "espn_trade_league_api_v1_espn_leagues__league_id__trade_league_get",
