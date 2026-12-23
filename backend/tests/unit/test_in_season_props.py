@@ -75,6 +75,30 @@ def test_only_quotes_half_an_hour_old_count_and_the_last_snapshot_of_each_game()
     assert props.shown([after], KICK + 5 * HOUR) == {}
 
 
+def test_the_edges_of_what_can_be_read() -> None:
+    # a chance of exactly 0.2 or 0.8 is already too one-sided
+    assert props.price("player_rush_yds", 60.0, 400, -400) is None
+    assert props.price("player_rush_yds", 60.0, -400, 400) is None
+    assert props.price("player_rush_yds", 60.0, 390, -390) is not None
+    assert props.price("player_rush_yds", 60.0, -390, 390) is not None
+    # passing touchdowns: the Poisson rate with that chance of going over, 0.1 to 4
+    even = props.price("player_pass_tds", 1.5, -110, -110)
+    assert even is not None
+    assert even[0] == pytest.approx(1.678, abs=0.005)
+    low = props.price("player_pass_tds", 1.5, 100_000, -100_000)
+    high = props.price("player_pass_tds", 1.5, -100_000, 100_000)
+    assert low == pytest.approx((0.1, True))
+    assert high == pytest.approx((4.0, True))
+
+
+def test_the_half_hour_and_the_kickoff_are_exact() -> None:
+    at_the_edge = _quote(snapshot=KICK - props.EARLY_S)
+    assert "g1" in props.shown([at_the_edge], KICK)
+    assert props.shown([_quote(snapshot=KICK - props.EARLY_S + 1)], KICK) == {}
+    # taken as its own game kicked off: never read, however late the decision
+    assert props.shown([_quote(snapshot=KICK)], KICK + 5 * HOUR) == {}
+
+
 def test_touchdown_cuts_are_only_for_one_sided_prices() -> None:
     raw = props.Shown({"player_anytime_td": 0.5})
     fair = props.Shown({}, fair_td=0.5)
@@ -224,6 +248,43 @@ def test_a_game_without_a_price_keeps_sleepers_number() -> None:
     assert numbers.priced(1, KICK - 9 * HOUR) == {"a": 20.0, "b": 10.0, "c": 10.0}
 
 
+def test_the_frozen_rule_to_the_decimal() -> None:
+    # level 1, 0.5 per ten Sleeper points, gap counted twice, 3 for having a price
+    weights = dict.fromkeys(props.PRICED, (1.0, 0.5, 2.0, 3.0))
+    frozen = props.Frozen(dict.fromkeys(props.PRICED, 0.8), weights)
+    #        player: (the league's number, the PPR number)
+    given = {
+        "a": (12.0, 8.0),  # priced
+        "b": (12.0, 8.0),
+        "high": (30.0, 10.0),  # the league's scoring counts for at most double
+        "low": (2.0, 10.0),  # and at least half
+        "tiny": (1.8, 0.9),  # under a PPR point it isn't scaled
+        "one": (2.0, 1.0),
+        "zero": (0.0, 8.0),
+        "no_ppr": (5.0, 0.0),
+        "kicker": (8.0, 8.0),
+    }
+    reports = _Reports(dict.fromkeys(given, "AAA"))
+    data = _data(
+        [_quote(value=60.0)], reports, frozen=frozen, ppr={1: {p: v[1] for p, v in given.items()}}
+    )
+    numbers = _numbers(data, {p: v[0] for p, v in given.items()})
+    numbers.positions = dict(numbers.positions, kicker=Position.K, zero=Position.QB)
+    assert numbers.priced(1, KICK) == pytest.approx(
+        {
+            "a": 12.0 + (1.0 + 0.4 + 2.0 * 2.0 + 3.0) * 1.5,  # gap: 20 yards, 2 points
+            "b": 12.0 + 1.4 * 1.5,
+            "high": 30.0 + 1.5 * 2.0,
+            "low": 2.0 + 1.5 * 0.5,
+            "tiny": 1.8 + 1.045,
+            "one": 2.0 + 1.05 * 2.0,
+            "zero": 0.0,
+            "no_ppr": 5.0,
+            "kicker": 8.0,
+        }
+    )
+
+
 def test_the_dummy_gives_each_correction_to_someone_near() -> None:
     reports = _Reports({p: "AAA" for p in "abcdefgh"})
     names = dict.fromkeys("abcdefgh", 10.0)
@@ -263,6 +324,15 @@ def test_a_zeroed_player_nobody_knew_to_be_out_keeps_last_weeks_number() -> None
     )
     at = props._valued(lambda time: {}, 1.0, week)
     assert at(2.0) == [8.0, 0.0, 0.0]  # c has kicked off, b is known out
+
+
+def test_a_game_kicking_off_now_and_a_zero_get_nothing_added() -> None:
+    week = props._Week(
+        ["own", "other"], [5.0, 5.0], [False, False], {"own": 7.0, "other": 7.0}, {"own"}
+    )
+    # at its own kickoff a 0 is what is known, and the margin is only for a number
+    assert props._valued(lambda time: {}, 1.0, week)(5.0) == [0.0, 0.0]
+    assert props._valued(lambda time: {"own": 3.0, "other": 3.0}, 1.0, week)(5.0) == [4.0, 3.0]
 
 
 # ------------------------------------------------------------------ a whole seat

@@ -187,11 +187,12 @@ Added 23 December 2026, before any 2026 price file was opened (#715).
   number.
 - **It can't hold up questions 1 to 5.** It runs after their report is written, into its own
   file, and can be added later with the same command if its inputs aren't ready.
-- **2025** (tune part, 9,604 seats). With all the quotes, weeks 1 to 17: +0.63 a week
-  [+0.15, +1.14]. Cut down to what 2026 has (two books, one Sunday-morning snapshot, no
-  touchdown market, so no Thursday or Saturday game priced), weeks 3 to 15: +0.42
-  [+0.02, +0.85], spread 0.21, a 50% chance to pass on a season like it. That is above the
-  1 in 4 under which it would only have been reported.
+- **2025** (tune part, 9,604 seats; in-sample, because the weights were fitted on 2023 to
+  2025, so 2026 is the first season they haven't seen). With all the quotes, weeks 1 to 17:
+  +0.63 a week [+0.15, +1.14]. Cut down to what 2026 has (two books, one Sunday-morning
+  snapshot, no touchdown market, so no Thursday or Saturday game priced), weeks 3 to 15:
+  +0.42 [+0.02, +0.85], spread 0.21, a 50% chance to pass on a season like it (in-sample).
+  That is above the 1 in 4 under which it would only have been reported.
 
 ## Reported only
 
