@@ -304,9 +304,11 @@ class WaiverService:
         refresh: bool = False,
         lines: GameLines | None = None,
         owner: bool = False,
+        leave_out: frozenset[Position] = frozenset(),
     ) -> LiveAdvice:
         """``owner``: as for :meth:`league_players`. ``refresh``: the person asked for the
-        newest news (Refresh), so this week's projections are read again if a minute old."""
+        newest news (Refresh), so this week's projections are read again if a minute old.
+        ``leave_out``: positions nobody is added from (:func:`~ontheclock.waivers.live.advise`)."""
         league = obj(await self._client.get_raw(f"/league/{league_id}"))
         rosters = await self._client.get_raw(f"/league/{league_id}/rosters")
         state = obj(await self._client.get_raw_nfl_state())
@@ -406,6 +408,7 @@ class WaiverService:
             locked=locked,
             addable=addable,
             add_now_first=sunday,
+            leave_out=leave_out,
         )
         if chop is not None:
             advice = await self._chopped(advice, chop, league_id, league, rosters, team)

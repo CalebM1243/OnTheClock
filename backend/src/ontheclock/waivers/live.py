@@ -502,6 +502,7 @@ def advise(
     add_now_first: bool = False,
     lineup: LiveOutlook | None = None,
     frozen: frozenset[str] = frozenset(),
+    leave_out: frozenset[Position] = frozenset(),
 ) -> LiveAdvice:
     """This week's lineup and best moves for a team. ``rostered``: every player on any
     team in the league (never offered). ``last_week``: the league's last regular-season
@@ -523,7 +524,10 @@ def advise(
     ``add_now_first`` (Sunday before the games) the moves that can be made now are
     picked from those alone and listed first. ``lineup``: what this week's starters are
     picked from, when not ``knowledge`` (the Wednesday forecast values moves; it doesn't
-    set the lineup). ``frozen``: players who may not be dropped or moved now."""
+    set the lineup). ``frozen``: players who may not be dropped or moved now.
+    ``leave_out``: positions nobody is added from, left out of the free players before
+    any move is picked (the late Sunday and Monday looks leave out kickers and
+    defenses); a player already on the team is unaffected."""
     addable = dict(addable or {})
     seats = lineup_seats(roster_positions)
     unlisted = unlisted or {}
@@ -548,7 +552,7 @@ def advise(
         # player is worth to hold (a star who is hurt or on a bye) counts them all.
         remaining=tuple(range(week, season_end + 1)),
         roster=frozenset(roster),
-        free=frozenset(players) - rostered,
+        free=frozenset(p for p, pl in players.items() if pl.position not in leave_out) - rostered,
         budget=budget_left,
         roster_cap=cap,
         seats=seats,

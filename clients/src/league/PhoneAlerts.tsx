@@ -32,7 +32,7 @@ type State =
       readonly kind: "on";
       readonly device: Device;
       readonly watching: boolean;
-      /** Also the Sunday waiver alert. */
+      /** Also the Sunday waiver alert and the three late looks. */
       readonly waivers: boolean;
     };
 
@@ -192,7 +192,7 @@ function League(props: {
             disabled={busy}
             onChange={(event) => watch(true, event.currentTarget.checked)}
           />
-          <span>Also tell me about waiver moves on Sunday</span>
+          <span>Also tell me about waiver moves on Sunday and Monday night</span>
         </label>
       )}
       {props.platform === "espn" && <p class="otl-note">{ESPN_NOTE}</p>}

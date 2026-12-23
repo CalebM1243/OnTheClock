@@ -1033,10 +1033,12 @@ be told, **check that the player isn't on waivers**
   game has started since the read, and any read from an older extension, is unknown.
   ESPN's rule is not rebuilt.
 
-**Sunday.** On a Sunday (Eastern) with a game still to kick off, the helper first picks
+**Sunday and Monday.** On a Sunday or Monday (Eastern) with a game still to kick off, the helper first picks
 moves from those who can be added now, or can't be told, and lists them first; claims
 follow, valued on the roster those leave and from next week, and the defense swap leaves
-claims out. Other days the order is unchanged. Wednesday to
+claims out. Other days the order is unchanged (a Monday was added for the late looks, issue #747: a
+claim for a player who has already played can no longer sit first and hide a move that can
+be made now). Wednesday to
 Saturday the page says to look again on Sunday from noon Eastern (11 AM Central), shown
 in the reader's time zone.
 
@@ -1054,6 +1056,30 @@ managers. It is the same four seasons as the tuning leagues: other leagues, not 
 years. Under ESPN's rules, on the tuning leagues only (not a confirming run): +1.90
 [+1.45, +2.36] over Wednesday only, or +1.13 [+0.77, +1.50] if no claim is ever lost to a
 rival.
+
+**The late looks (issue #747).** Three more looks on Sleeper leagues: Sunday 3:45 PM and
+7:30 PM and Monday 7 PM Eastern (docs/ALERTS.md, "The late looks"). Replay of 2,108 teams of
+competitive managers in real 2022-2025 Sleeper redraft leagues, on top of the live version
+(Wednesday forecast, floor of 2, up to 4 moves, Sunday noon look); rule written first; points
+a week, leagues and players resampled:
+
+| | Points a week | 2022, 2023, 2024, 2025 |
+|---|---|---|
+| With the three late looks, less without | +0.32 [+0.09, +0.53] | +0.19 +0.49 +0.47 +0.12 |
+| The same, no kicker or defense added in the late looks (**built**) | +0.33 [+0.15, +0.51] | +0.21 +0.50 +0.45 +0.17 |
+| No weekly projection from Sleeper on either side | +0.28 [+0.09, +0.48] | +0.33 +0.21 +0.47 +0.11 |
+| Only players no other team had or claimed that week | +0.28 [+0.06, +0.50] | +0.21 +0.43 +0.35 +0.14 |
+| Players who have played can't be dropped (ESPN's rule) | +0.15 [-0.01, +0.30] | -0.01 +0.33 +0.29 -0.03 |
+
+About half the gain is dropping a **benched player whose game is over** for someone who
+hasn't played; Sleeper allows it (managers did it 2,686 times in these leagues, never with
+a starter), so **Sleeper only**. It is rare: about 1.6 moves a season for a team, in 10% of
+weeks. Expect +0.1 to +0.4. **Not an edge:** against the competitive managers themselves the
+late looks are level (+0.08 [-0.99, +1.22]). What the table does not show: the first row
+used largely the same leagues as an earlier run on an older version (+0.31), so it is not a
+second confirmation; 2025, the largest season, gains least, and about zero there without
+its 5 best players. The page keeps saying these moves are not proven to beat competitive
+managers.
 
 **News freshness.** Acting on news a week late cost the helper about 1.3 points a
 week in the backtest, so the server reads this week's projections (which carry Sleeper's

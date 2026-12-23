@@ -416,6 +416,7 @@ def _alert_loop(app: FastAPI) -> contextlib.AbstractAsyncContextManager[None]:
         account = None if accounts is None else accounts.account_by_id(account_id)
         return account is not None and not account.disabled
 
+    sleeper_waivers = alert_loop.SleeperWaiverReader(service, lines, owner)
     return alert_loop.running(
         alert_loop.AlertLoop(
             ready.store,
@@ -427,9 +428,10 @@ def _alert_loop(app: FastAPI) -> contextlib.AbstractAsyncContextManager[None]:
             },
             active=active,
             waiver_readers={
-                "sleeper": alert_loop.SleeperWaiverReader(service, lines, owner),
+                "sleeper": sleeper_waivers,
                 "espn": _espn_waiver_reader(app),
             },
+            late_readers={"sleeper": sleeper_waivers.late},
         )
     )
 

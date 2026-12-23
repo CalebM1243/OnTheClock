@@ -34,7 +34,7 @@ you are told it wasn't checked. A guillotine team that is out gets nothing.
 
 ## The Sunday waiver alert
 
-A second checkbox, **Also tell me about waiver moves on Sunday**, off at first. Looking
+A second checkbox, **Also tell me about waiver moves on Sunday and Monday night**, off at first. Looking
 again on Sunday was worth +2.01 [+1.65, +2.38] points a week over moving only on Wednesday
 (docs/WAIVERS.md, "What the Sunday look is worth"); it is not proven to beat competitive
 managers.
@@ -51,6 +51,29 @@ Nothing to do means no notification. A league still unreadable 35 minutes before
 "Couldn't check your waivers". All leagues share one notification, apart from the lineup
 alert and its limit of two a kickoff. A guillotine team that is out gets nothing; one still
 in is told only of players it can certainly add.
+
+### The late looks (Sleeper leagues only)
+
+The same checkbox also gives three more looks (issue #747): **Sunday 3:30 to 3:45 PM and
+7:15 to 7:30 PM Eastern, and Monday 6:45 to 7:00 PM**, each only if a game of the week still
+kicks off later that day. They use the same Waivers tab answer, with up to 2 moves named and
+the same words, titled "Waivers before the late games", "Waivers before tonight's game" and
+"Waivers before Monday's game". They differ from the noon alert in four ways:
+
+* **No kicker or defense is ever added and no defense swap is named.** They are left out
+  before the helper picks, so a left-out kicker never blocks the next move.
+* **Nothing to do is silence**, and a league that can't be read is tried again at the next
+  check inside the window; these looks never say "Couldn't check your waivers".
+* **Only where the tab uses the lower floor** (the owner's Sleeper leagues, the answer's
+  `small_moves`). Other accounts, guillotine leagues and ESPN leagues get the noon alert only.
+* Each look is remembered apart (the noon alert's mark plus a look's own), so one never
+  silences another and a restart inside a window sends nothing twice.
+
+On Monday, as on Sunday, moves that can be made now come first, so a claim that waits for
+the run can't hide the second move from the alert.
+
+What they are worth (docs/WAIVERS.md, "The late looks"): about +0.3 points a week on top of
+the Wednesday and Sunday-noon version, and **level with competitive managers, not an edge**.
 
 On ESPN the moves are the Waivers tab's answer from the extension's last read with
 Sleeper's newer injury news, ending with that read's age. A read more than 24 hours old, or
