@@ -487,9 +487,17 @@ def _board_stores(app: FastAPI, settings: Settings) -> Iterator[None]:
             lambda: NoteStore(notes_path, key=key), notes_path, "notes", app.state.data_health
         ) or NoteStore(None, key=key)
     app.state.notes = notes
-    offers = OfferStore(
-        None if beside is None else beside.with_name(OFFERS_FILE), key=_data_key(settings)
-    )
+    offers_path = None if beside is None else beside.with_name(OFFERS_FILE)
+    if offers_path is None:
+        offers = OfferStore(None, key=key)
+    else:
+        # Without its file nothing is kept (no key), so the page shows no offer buttons.
+        offers = opened_or_replaced(
+            lambda: OfferStore(offers_path, key=key),
+            offers_path,
+            "trade offers",
+            app.state.data_health,
+        ) or OfferStore(None)
     app.state.trade_offers = offers
     app.state.adp_history = AdpHistory(None if beside is None else beside.with_name(ADP_FILE))
     try:

@@ -9,7 +9,8 @@ two can't disagree. An alert is for what locks at the kickoff:
 * from :data:`SWAPS_FROM_MINUTES` before, when the inactive lists are out: open changes
   with the man to start or to sit playing now, worth :data:`MIN_POINTS` or more together,
   once (also after an alert for a starter who is out);
-* one reminder (Sleeper leagues, :func:`alert_for` with ``remind``), from
+* one reminder (a lineup read as of now, Sleeper or a fresh ESPN read: :func:`alert_for`
+  with ``remind``), from
   :data:`REMIND_FROM_MINUTES` to :data:`LAST_MINUTES` before, for what an earlier alert
   named and a lineup read now still shows open.
 """
@@ -100,6 +101,21 @@ class _Week:
             return f"{name} can't play ({known.injury})."
         return f"{name} isn't projected to score."
 
+    def doubt_worth(self, hole: Hole) -> float | None:
+        """What a Questionable starter is worth when ESPN has him at 0 and Sleeper has a
+        number: the share the Lineup tab counts for a Questionable player (and the rain
+        share), times Sleeper's number. ``None``: not that kind of hole."""
+        known = None if hole.player is None else self.week.players.get(hole.player)
+        if (
+            known is None
+            or known.status != "questionable"
+            or not known.sleeper_number
+            or known.sleeper_number <= 0
+            or self.kickoff(hole.player) is None
+        ):
+            return None
+        return known.share * known.sleeper_number
+
     def swap(self, swap: Swap) -> str:
         start = self.name(swap.start or "")
         over = "" if swap.sit is None else f" over {self.name(swap.sit)}"
@@ -130,7 +146,8 @@ def alert_for(
     """The alert due now for ``kickoff``, ``minutes`` away, or ``None``. ``week`` is the
     one ``advice`` came from; ``kickoffs`` this week's, by team. ``sent``: swaps already
     sent for any other kickoff (:func:`told_keys`), which are not sent again. ``remind``:
-    the reminder may be due (a lineup read as of now, so Sleeper only)."""
+    the reminder may be due (a lineup read as of now: Sleeper, or an ESPN read newer than
+    the last message)."""
     if week.out:
         return None
     can_alert = told.count < MAX_ALERTS
@@ -246,6 +263,16 @@ def saturday_lines(
     for hole in advice.holes:
         line = look.trouble(hole)
         start = None if hole.fix is None else hole.fix.start
+        worth = look.doubt_worth(hole)
+        if worth is not None:
+            # ESPN's 0 isn't a verdict on a man Sleeper still projects (issue #924): a cover
+            # is worth only what it adds to what he is worth, and Sunday's alert reads him
+            # again once the inactives are out. Nothing better to do: say nothing.
+            if hole.fix is not None and start is not None:
+                gain = hole.fix.points - worth
+                if gain >= MIN_POINTS - 1e-9:
+                    done.append(f"{line} Start {look.name(start)} (+{gain:.1f}).")
+            continue
         if hole.fix is None or start is None:
             stuck.append(f"{line} No one on your bench can fill in.")
         else:

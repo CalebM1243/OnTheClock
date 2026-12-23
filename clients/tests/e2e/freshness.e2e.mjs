@@ -185,6 +185,52 @@ async function main() {
         await sign("fresh-e2e-token-0123456789");
         await shown(false);
         check(true, "saving a good key takes both away within seconds");
+
+        // 5. The "keep reading when Chrome is closed" switch: hidden until a league is kept
+        //    up to date; ticking it asks for Chrome's `background` permission (optional,
+        //    never at install), unticking gives it back.
+        const hasBackground = () =>
+            worker.evaluate(() =>
+                globalThis.chrome.permissions.contains({ permissions: ["background"] }),
+            );
+        const switchPage = await context.newPage();
+        await switchPage.goto(`chrome-extension://${extensionId}/options.html`);
+        await until("the page to be ready", () => switchPage.locator("#espn-empty").isVisible());
+        check(await switchPage.locator("#espn-closed-box").isHidden(), "no league: no switch");
+        check(!(await hasBackground()), "the permission is not granted at install");
+        const year = new Date().getFullYear();
+        await worker.evaluate(
+            (season) =>
+                globalThis.chrome.storage.local.set({
+                    espnBackgroundLeagues: [
+                        {
+                            leagueId: "4242",
+                            season,
+                            teamId: 3,
+                            lastSentAt: Date.now(),
+                            lastHistoryAt: null,
+                            problem: null,
+                        },
+                    ],
+                }),
+            new Date().getMonth() < 2 ? year - 1 : year,
+        );
+        await switchPage.locator("#espn-closed-box").waitFor({ state: "visible" });
+        const box = switchPage.locator("#espn-closed");
+        check(!(await box.isChecked()), "a league is kept: the switch shows, off at first");
+        await box.click();
+        await until("the permission", hasBackground);
+        check(await box.isChecked(), "ticking it asks for the permission and gets it");
+        await box.click();
+        await until("the permission to go", async () => !(await hasBackground()));
+        check(!(await box.isChecked()), "unticking it gives the permission back");
+        // Switching the ESPN reading off takes the switch away and gives the permission back.
+        await box.click();
+        await until("the permission", hasBackground);
+        await switchPage.locator("#espn-on").uncheck();
+        await switchPage.locator("#espn-closed-box").waitFor({ state: "hidden" });
+        await until("the permission to go", async () => !(await hasBackground()));
+        check(true, "switching the ESPN reading off removes the switch and the permission");
     } finally {
         await context.close();
         server.close();

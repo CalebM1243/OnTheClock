@@ -22,7 +22,7 @@ from __future__ import annotations
 import asyncio
 import time
 from collections import OrderedDict
-from collections.abc import Callable, Hashable, Iterator
+from collections.abc import Callable, Collection, Hashable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime
@@ -136,6 +136,24 @@ class TradeRequest(DomainModel):
     b_gives: Annotated[list[Annotated[str, Field(max_length=40)]], Field(max_length=20)]
 
 
+class StartOut(DomainModel):
+    """A player whose starts change with the trade."""
+
+    player: TradePlayerOut
+    before: float
+    """Share of the weeks counted (0 to 1) he is in the team's best lineup before the trade."""
+    after: float
+
+
+class WeekOut(DomainModel):
+    week: int
+    change: float
+    """The week's change in best-lineup points, scaled like ``lineupDelta`` (the weeks
+    add up to it, within rounding)."""
+    bye: list[str]
+    """Names of players in the trade whose team is on a bye that week."""
+
+
 class TradeSideOut(DomainModel):
     team_id: str
     label: str
@@ -158,6 +176,11 @@ class TradeSideOut(DomainModel):
     value: float
     """The side's number: the change in its best lineup's projected points, scaled
     (equal to ``lineupDelta``)."""
+    starts: list[StartOut]
+    """Who starts more or less: players whose share of the weeks counted in the best
+    lineup changes by 0.1 or more, biggest change first."""
+    weekly: list[WeekOut]
+    """The lineup change in each week counted."""
 
 
 class ConfidenceOut(DomainModel):
@@ -178,6 +201,9 @@ class TradeAnalysisOut(DomainModel):
     sides: list[TradeSideOut]
     projections_at: datetime | None
     confidence: ConfidenceOut
+    byes_known: bool
+    """Whether the schedule's byes are in the numbers (false: only next week's bye is
+    known, or none)."""
 
 
 def _player(points: PlayerPoints, player_id: str) -> TradePlayerOut:
@@ -236,6 +262,18 @@ def analysis_out(league: TradeLeague, result: TradeResult) -> TradeAnalysisOut:
             lineup_after=round(s.lineup_after, 1),
             lineup_delta=round(shown(s.lineup_delta), 1),
             value=round(shown(s.value), 1),
+            starts=[
+                StartOut(player=_player(points, t.player_id), before=t.before, after=t.after)
+                for t in sorted(s.starts, key=lambda t: (-abs(t.after - t.before), t.player_id))
+            ],
+            weekly=[
+                WeekOut(
+                    week=week,
+                    change=round(shown(change), 2),
+                    bye=_on_bye(league, week, (*s.gives, *s.gets)),
+                )
+                for week, change in zip(points.weeks, s.weekly, strict=False)
+            ],
         )
 
     return TradeAnalysisOut(
@@ -248,7 +286,21 @@ def analysis_out(league: TradeLeague, result: TradeResult) -> TradeAnalysisOut:
             rate=result.confidence,
         ),
         projections_at=league.projections_at,
+        byes_known=byes_known(league),
     )
+
+
+def byes_known(league: TradeLeague) -> bool:
+    """Whether the season's schedule was read, so every bye is in the numbers."""
+    return any(p.bye_week is not None for p in league.players.values())
+
+
+def _on_bye(league: TradeLeague, week: int, players: Collection[str]) -> list[str]:
+    return [
+        known.name
+        for p in players
+        if (known := league.players.get(p)) is not None and known.bye_week == week
+    ]
 
 
 def _slot(app: FastAPI) -> asyncio.Semaphore:

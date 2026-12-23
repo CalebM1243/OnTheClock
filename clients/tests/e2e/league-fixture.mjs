@@ -712,12 +712,21 @@ export function tradeAnalysis(extremes = false) {
         lineupAfter: tenth(1400 + delta),
         lineupDelta: delta,
         value: delta,
+        starts: gets
+            .map((p) => ({ player: p, before: 0, after: 0.86 }))
+            .concat(gives.map((p) => ({ player: p, before: 0.93, after: 0 }))),
+        weekly: Array.from({ length: 7 }, (_, k) => ({
+            week: 10 + k,
+            change: tenth((delta / 7) * (1 + (k % 3 === 1 ? -1.6 : 0.3 * (k % 3)))),
+            bye: k === 3 ? [gets[0].name] : [],
+        })),
     });
     const big = extremes ? 1234.5 : 30;
     return {
         week: 10,
         weeksCounted: 7,
         projectionsAt: "2026-12-15T12:00:00Z",
+        byesKnown: true,
         confidence: { favoured: "2", gap: big * 2.5, rate: 0.65 },
         sides: [
             side(a, [a.players[0]], [b.players[0], b.players[1]], -big),

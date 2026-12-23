@@ -77,6 +77,8 @@ function side(over: Partial<TradeSideOut>): TradeSideOut {
     lineupAfter: 570,
     lineupDelta: -30,
     value: -30,
+    starts: [],
+    weekly: [],
     ...over,
   };
 }
@@ -85,6 +87,7 @@ const ANALYSIS: TradeAnalysisOut = {
   week: 9,
   weeksCounted: 6,
   projectionsAt: null,
+  byesKnown: true,
   confidence: { favoured: "2", gap: 75, rate: 0.79 },
   sides: [
     side({}),
@@ -519,6 +522,91 @@ describe("trades worth offering", () => {
       "1",
     );
     expect(odd).toMatchObject({ kind: "problem" });
+  });
+});
+
+describe("who starts more or less", () => {
+  const WITH_DETAIL: TradeAnalysisOut = {
+    ...ANALYSIS,
+    sides: [
+      side({
+        starts: [
+          { player: p("r2", "Other Back", "RB", 90), before: 0, after: 5 / 6 },
+          { player: p("r1", "Star Back", "RB", 120), before: 1, after: 0 },
+          { player: p("w1", "Wide One", "WR", 80), before: 2 / 6, after: 3 / 6 },
+        ],
+        weekly: [
+          { week: 9, change: -10, bye: [] },
+          { week: 10, change: 4.5, bye: ["Other Back"] },
+          { week: 11, change: 0, bye: [] },
+        ],
+      }),
+      ANALYSIS.sides[1]!,
+    ],
+  };
+
+  async function shown(analysis: TradeAnalysisOut) {
+    const fetchFn: LeagueFetch = (url) =>
+      Promise.resolve(answer(200, url.endsWith("/trade-analysis") ? analysis : TRADE_LEAGUE));
+    render(
+      <TradeAnalyzer
+        serverUrl={SERVER}
+        fetch={fetchFn}
+        token={TOKEN}
+        platform="sleeper"
+        leagueId={LEAGUE}
+        username="me_user"
+      />,
+    );
+    await screen.findByText("Trade analyzer");
+    fireEvent.click(screen.getByLabelText(/Star Back/));
+    fireEvent.click(screen.getByLabelText(/Other Back/));
+    fireEvent.click(screen.getByRole("button", { name: "Analyze trade" }));
+    await screen.findByText("What this trade changes");
+  }
+
+  it("lists who starts more and who starts less, out of the weeks counted", async () => {
+    await shown(WITH_DETAIL);
+    expect(screen.getByRole("heading", { name: "Starts more" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Starts less" })).toBeTruthy();
+    expect(screen.getByText(/5 of 6 weeks, was 0/).closest("li")?.textContent).toMatch(
+      /^Other Back: 5 of 6 weeks, was 0/,
+    );
+    expect(screen.getByText(/3 of 6 weeks, was 2/).closest("li")?.textContent).toMatch(/Wide One/);
+    const less = screen.getByText(/0 of 6 weeks, was 6/).closest("li");
+    expect(less?.textContent).toMatch(/^Star Back/);
+    // the second side has none to list
+    expect(screen.getAllByRole("heading", { name: "Starts more" })).toHaveLength(1);
+  });
+
+  it("shows the change each week with its number, and marks a bye", async () => {
+    await shown(WITH_DETAIL);
+    const rows = screen
+      .getAllByRole("listitem")
+      .filter((li) => /^Week \d+/.test(li.textContent ?? ""));
+    expect(rows.map((li) => li.textContent)).toEqual([
+      "Week 9-10.0",
+      "Week 10+4.5 bye: Other Back",
+      "Week 110.0",
+    ]);
+  });
+
+  it("adds nothing when no one's starts change and no weeks are given", async () => {
+    await shown(ANALYSIS);
+    expect(screen.queryByRole("heading", { name: /Starts (more|less)/ })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Change each week" })).toBeNull();
+  });
+
+  it("says byes are in the numbers, or that they are missing", async () => {
+    await shown(ANALYSIS);
+    expect(screen.getByText(/Byes are in the numbers \(from the season's schedule\)/)).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/Byes after next week/);
+    cleanup();
+    await shown({ ...ANALYSIS, byesKnown: false });
+    expect(
+      screen.getByText(/Byes are missing from the numbers: the season's schedule couldn't be read/),
+    ).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/Byes are in the numbers/);
   });
 });
 
