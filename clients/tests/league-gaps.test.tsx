@@ -340,6 +340,7 @@ const ADVICE: WaiverAdvice = {
   smallMoves: false,
   wednesdayForecast: false,
   lockHold: "",
+  played: [],
 };
 
 function moveText(addable: WaiverMove["addable"]): string {
