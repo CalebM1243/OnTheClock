@@ -33,6 +33,7 @@ from ontheclock.adapters.sleeper.seasons import GUILLOTINE_TYPE, obj
 from ontheclock.api.espn import _body, _parse
 from ontheclock.api.security import Caller, is_owner, limit_client, require_token
 from ontheclock.api.turns import TooManyWaiting, places_of, turns_of
+from ontheclock.config import Settings
 from ontheclock.domain.enums import RosterSlot
 from ontheclock.domain.models import DomainModel
 from ontheclock.league_copies import Apply, Copy, Kind, keep_copy, restore_kinds, restored
@@ -41,6 +42,7 @@ from ontheclock.lineups.league import LineupWeek
 from ontheclock.powerrank.store import KEEP_SECONDS, PowerStore
 from ontheclock.sessions.advice import AdviceService
 from ontheclock.sessions.espn_players import SleeperPlayerList
+from ontheclock.sessions.kept import KeptCopies
 from ontheclock.sessions.sheet import SHEET_SLOTS
 from ontheclock.trades.espn import espn_trade_league
 from ontheclock.trades.store import get_trade_store_of
@@ -121,6 +123,12 @@ class WaiverMove(DomainModel):
     addable: AddState | None = None
     """Whether he can be added ``now``, only claimed (``claim``), not today (``no``) or
     it can't be told (``unknown``); ``None``: not worked out."""
+    after: list[WaiverPlayer] = Field(default_factory=list)
+    """The players added by the moves above this one that it only makes sense after
+    (alone on today's roster it would gain less than the floor); empty when it stands
+    on its own."""
+    drop_starts: bool = False
+    """With ``after``: the player dropped starts in this week's best lineup."""
 
 
 class WaiverIrReturn(DomainModel):
@@ -460,6 +468,8 @@ def _move(m: LiveMove, states: Mapping[str, Add]) -> WaiverMove:
         over_limit=m.over_limit,
         to_ir=None if m.to_ir is None else _player(m.to_ir),
         from_next_week=m.from_next_week,
+        after=[_player(p) for p in m.after],
+        drop_starts=m.drop_starts,
     )
 
 
@@ -495,7 +505,17 @@ def game_lines_of(app: FastAPI) -> GameLines:
         async def times(season: int, week: int) -> Mapping[Matchup, datetime]:
             return await sleeper_kickoffs(app.state.sleeper_client)(season, week)
 
-        lines = GameLines(times=times)
+        async def current() -> tuple[int, int] | None:
+            state = obj(await app.state.sleeper_client.get_raw_nfl_state())
+            season, week = state.get("season"), state.get("week")
+            if state.get("season_type") != "regular" or not isinstance(week, int):
+                return None
+            return (int(str(season)), week) if str(season).isdecimal() else None
+
+        settings: Settings | None = getattr(app.state, "settings", None)
+        keep = KeptCopies(None if settings is None else settings.kept_dir)
+        fallback = settings is not None and settings.schedule_fallback
+        lines = GameLines(times=times, keep=keep, current=current, fallback=fallback)
         app.state.game_lines = lines
     return lines
 

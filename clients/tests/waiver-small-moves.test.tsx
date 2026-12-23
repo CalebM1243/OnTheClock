@@ -30,6 +30,8 @@ function move(id: string, name: string, gain: number): WaiverMove {
     toIr: null,
     weeksLeft: null,
     fromNextWeek: false,
+    after: [],
+    dropStarts: false,
     addable: null,
   };
 }

@@ -63,6 +63,7 @@ export function AlertsSection(props: {
               fresh={isNew(alert, before)}
               label={label}
               benched={!advice.starters.includes(alert.player.playerId)}
+              hasMoves={advice.moves.length > 0}
             />
           ))}
           {back.map((p) => (
@@ -93,8 +94,9 @@ function AlertItem(props: {
   readonly fresh: boolean;
   readonly label: (player: WaiverPlayer) => string;
   readonly benched: boolean;
+  readonly hasMoves: boolean;
 }) {
-  const { alert, fresh, label, benched } = props;
+  const { alert, fresh, label, benched, hasMoves } = props;
   const status = alert.kind === "rising" ? "Rising" : (alert.player.injury ?? "");
   return (
     <li class={`otl-move otl-alert otl-alert-${alert.kind}`}>
@@ -103,7 +105,7 @@ function AlertItem(props: {
         {fresh && <span class="otl-tag otl-tag-new">New</span>}
       </strong>
       <span class="otl-gain">{stakeText(alert)}</span>
-      <span class="otl-why">{actionText(alert, label, benched)}</span>
+      <span class="otl-why">{actionText(alert, label, benched, hasMoves)}</span>
     </li>
   );
 }

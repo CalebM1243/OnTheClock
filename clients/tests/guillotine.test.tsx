@@ -108,6 +108,8 @@ describe("a knocked-out team", () => {
       overLimit: null,
       toIr: null,
       fromNextWeek: false,
+      after: [],
+      dropStarts: false,
       addable: null,
     };
     const show = (weeksLeft: number | null): void =>

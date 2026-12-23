@@ -308,6 +308,10 @@ class Settings(BaseSettings):
     """In the Lineup tab and its phone alerts, count players at an open-air game with rain
     forecast for less (docs/LINEUP.md, "Rain"; forecast from NOAA). Off: no
     forecast is read and nothing changes. The forecast is NOAA's HRRR."""
+    schedule_fallback: bool = True
+    """With the NFL schedule file unreadable and no saved copy, use Sleeper's kickoff times
+    for the week (docs/ALERTS.md, "When the NFL schedule file can't be read"). Off: no
+    schedule then, as before."""
     espn_player_list: bool = True
     """Read Sleeper's player list (once a day) to match ESPN players by Sleeper's record
     of their ESPN ids, and for players' birth dates in dynasty drafts. Off: ESPN players

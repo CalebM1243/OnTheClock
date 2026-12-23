@@ -114,11 +114,10 @@ forecast within 24 hours counts less ("Rain" above), as the tab does. Nothing to
 message, and a starter nobody on the bench can replace is named only beside something that
 can be done.
 
-An ESPN Questionable starter at 0 whom Sleeper still projects (issue #924) is worth 0.63
-(and the rain share) of Sleeper's number, not 0: a cover is named only when it adds a
-point or more over that ("... Start Player B (+1.6)."), otherwise the line is left out and
-never counted as "nobody can fill in"; Sunday's kickoff alert reads him again once the
-inactives are out.
+An ESPN Questionable starter at 0 whom Sleeper projects (issues #924, #932) counts 0.63
+(and the rain share) of Sleeper's number, like the Lineup tab: he is an ordinary starter,
+and a cover is named by the usual swap rule ("Start Player B over Player A (+1.6).").
+Sunday's kickoff alert reads him again once the inactives are out.
 
 Sunday stays as it is: the changes are **not** recorded as told for any kickoff, so one
 still open at its kickoff gets today's alert, and the message's own mark is saved before
@@ -141,6 +140,20 @@ of 3, 0.64 (today 0.58). If a quarter of all messages are missed by chance, +0.2
 +0.34], which is an assumption about people, not a measurement. The message adds to the
 Sunday alerts and can't replace them: with only "starter is out" alerts after it the loss
 is -0.43 a week.
+
+## A spot nobody on the bench can fill (issue #943)
+
+The kickoff alert's line for such a spot ends "No one on your bench can fill in: Cam Ward is
+free." when the Waivers tab lists a free player for it: the next move, in its order, whose
+position fits the slot, who counts above 0 this week (`counted` when set, else `projected`:
+not a player who is out or on a bye), who can be added now (a claim, a player who can't be
+added today or can't be told is skipped and the search goes on), whose own game is still ahead
+of now, and who no other spot was given in the same message. The Saturday message is sent for
+such a spot too, since it now has something to do. The Waivers answer is read once a check,
+only when a spot with nobody to fill it locks at the kickoff and wasn't told yet
+(`stuck_alert_due`), whether or not waiver messages are on. All of an account's leagues share
+20 seconds for these reads in a check (`PICKUP_SECONDS`), so slow reads can't use up the time to
+send; after that, and when a read fails, the line is today's.
 
 ## The Sunday waiver alert
 
@@ -271,6 +284,18 @@ It never stays silent about a league it could not check:
   a week, but saying to update the extension, then open the league;
 * Sleeper's news can't be had and the read is more than 15 minutes old: the same
   "wasn't checked" message as for Sleeper, 20 minutes before kickoff.
+
+### When the NFL schedule file can't be read
+
+Every alert starts from the week's kickoffs in nflverse's schedule file (on GitHub). The last
+good file is also kept on the server's volume (`schedule.json.gz` in the kept-copies folder),
+so a restart while GitHub is down still has it: for kickoffs, venues and byes it is used up
+to 7 days old, with Sleeper's kickoff times laid over it as always. Betting lines still go
+after 12 hours, so an old copy never suggests a defense. With no file and no copy the week's
+kickoffs come from Sleeper's scores feed (a list under 13 games isn't used; an answer is kept 3 hours, a failure only 1 minute, so the week returns within a minute of the feed coming back): alerts and the
+Lineup tab's locks work, with no venues, so no rain rule. With none of the three the loop has
+nothing to go by: one warning a day in the log, and `/healthz` shows `schedule: failed` with
+`scheduleLastOk`, the time of the last good read of the file.
 
 ## How it works
 
