@@ -51,6 +51,10 @@ export interface OverlayDeps {
   /** The draft to show, where the address alone doesn't say (ESPN: the feed the
    * extension started). Without it, the Sleeper draft in the page's address. */
   readonly draftId?: () => string | null;
+  /** The server says another page of the same account took the draft over (ESPN: two
+   * tabs, the newest leads): follow its feed from now on, without waiting for the
+   * worker's own word, so the panel never shows a stopped draft in between. */
+  readonly moved?: (feedId: string, slot: number | null) => void;
   /** Something to tell the person about where the board comes from (ESPN: a list
    * still being read). Looked at with the address, once a second. */
   readonly notice?: () => string | null;
@@ -434,6 +438,14 @@ export class Overlay {
       this.portFailures = 0;
       if (message.kind === "status") this.status(message.status);
       else if (message.kind === "message") {
+        const heard = message.message;
+        if (heard.type === "moved" && this.deps.moved !== undefined) {
+          // The channel closes right after: leave it for the new feed before the close
+          // is shown as "Not found".
+          this.deps.moved(heard.draftId, heard.slot);
+          this.sync();
+          return;
+        }
         this.store.dispatch({
           kind: "message",
           message: message.message,
