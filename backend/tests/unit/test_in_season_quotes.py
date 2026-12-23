@@ -16,6 +16,8 @@ from ontheclock.cli import main
 GAMES = """season,game_type,week,gameday,gametime,home_team,away_team
 2026,REG,4,2026-10-04,13:00,AAA,LA
 2026,REG,4,2026-10-05,20:15,CCC,DDD
+2026,REG,5,2026-10-11,13:00,AAA,LA
+2026,POST,19,2027-01-10,13:00,AAA,LA
 2026,PRE,4,2026-08-20,13:00,AAA,LA
 2025,REG,9,2026-10-11,13:00,AAA,LA
 """
@@ -24,6 +26,8 @@ ROSTER = """season,week,game_type,team,position,status,full_name,football_name,l
 2026,4,REG,LA,RB,ACT,Kenneth Walker III,Ken,Walker,g2
 2026,4,REG,CCC,WR,ACT,DJ Moore,DJ,Moore,g3
 2026,4,REG,AAA,QB,ACT,Josh Allen,Josh,Allen,g4
+2026,4,PRE,AAA,WR,ACT,Preseason Only,Preseason,Only,g8
+2026,4,REG,AAA,WR,ACT,No Id,No,Id,
 2026,4,REG,LA,LB,ACT,Josh Allen,Josh,Allen,g5
 2026,4,REG,AAA,WR,ACT,Mike Twin,Mike,Twin,g6
 2026,4,REG,LA,WR,ACT,Mike Twin,Mike,Twin,g7
@@ -76,6 +80,86 @@ def test_a_name_is_the_one_player_of_it_on_a_team_playing_that_day(
     assert schedule.player(4, day, "Nobody Here", None) is None
 
 
+def test_only_the_seasons_regular_games_and_players_are_known(
+    given: tuple[Path, Path],
+) -> None:
+    schedule = _schedule(given)
+    assert schedule.weeks == {"2026-10-04": 4, "2026-10-05": 4, "2026-10-11": 5}
+    assert schedule.player(4, "2026-10-04", "Preseason Only", None) is None
+    assert schedule.player(4, "2026-10-04", "No Id", None) is None
+    # a team nobody of that name plays for doesn't lose the only one
+    assert schedule.player(4, "2026-10-04", "Ken Walker", "DAL") == "g2"
+
+
+def test_a_night_game_is_the_day_it_is_in_the_east(given: tuple[Path, Path]) -> None:
+    night = _side(commence="2026-10-05T00:20:00Z")  # Sunday evening, Monday in UTC
+    made = quotes.make(iter([night]), _schedule(given), "2026")
+    assert [r["player_id"] for r in made.rows] == ["g2"]
+
+
+def test_lines_and_sides_are_kept_apart(given: tuple[Path, Path]) -> None:
+    td = {"market": "player_anytime_td"}
+    sides = [
+        _side(line="60.5", odds="-110"),
+        _side(line="70.5", side="Under", odds="+150"),  # not the other side of 60.5
+        _side(side="Yes", line="", odds="+120", **td),
+        _side(side="No", line="", odds="-150", **td),
+        _side(side="Over", line="1.5", odds="+900", **td),  # two touchdowns
+        _side(odds="", taken="2026-10-04T13:00:00+00:00"),
+    ]
+    made = quotes.make(iter(sides), _schedule(given), "2026")
+    got = [(r["market"], r["line"], r["over_odds"], r["under_odds"]) for r in made.rows]
+    assert got == [
+        ("player_anytime_td", "", "+120", "-150"),
+        ("player_rush_yds", "60.5", "-110", ""),
+    ]
+    assert made.under_only == 1
+    text = made.summary()
+    assert "week 4 player_anytime_td: 1 over and under, 0 over only" in text
+    assert "week 4 player_rush_yds: 0 over and under, 1 over only" in text
+    assert "1 to 1 times a game" in text
+
+
+def test_a_game_priced_in_the_json_files_is_not_read_from_the_tables(
+    given: tuple[Path, Path],
+) -> None:
+    later = "2026-10-04T15:00:00+00:00"
+    sides = [
+        _side(from_events=True),
+        _side(taken=later, odds="-200"),  # the same game, a table
+        _side(event="e2", taken=later),  # no JSON file: the table is read
+        _side(event="e3", from_events=True, taken="2026-10-05T12:00:00+00:00"),  # too late
+        _side(event="e3", taken=later),
+    ]
+    made = quotes.make(iter(sides), _schedule(given), "2026")
+    got = {(r["event_id"], r["snapshot_time"][11:13]) for r in made.rows}
+    assert got == {("e1", "12"), ("e2", "15"), ("e3", "12"), ("e3", "15")}
+    assert made.replaced == {"e1"}
+    assert "not the tables: 1" in made.summary()
+
+
+@pytest.mark.parametrize(
+    ("more", "match"),
+    [
+        ({"odds": "1.91"}, "not an American price"),
+        ({"odds": "-99"}, "not an American price"),
+        ({"commence": "2026-10-04T13:00:00"}, "no time zone"),
+        ({"taken": "2026-10-04T13:00:00"}, "no time zone"),
+        ({"taken": "noon"}, "is not a time"),
+    ],
+)
+def test_a_price_or_time_we_cant_trust_stops_it(
+    given: tuple[Path, Path], more: dict[str, str], match: str
+) -> None:
+    with pytest.raises(SystemExit, match=rf"a\.csv: .*{match}"):
+        quotes.make(iter([_side(source="a.csv", **more)]), _schedule(given), "2026")
+
+
+def test_a_table_without_the_books_own_name_uses_the_other(tmp_path: Path) -> None:
+    _table(tmp_path / "t", player_raw="")
+    assert {s.player for s in quotes.table_sides(tmp_path / "t")} == {"K.Walker"}
+
+
 def test_over_and_under_make_one_row_and_the_rest_is_counted(given: tuple[Path, Path]) -> None:
     sides = [
         _side(),
@@ -98,6 +182,7 @@ def test_over_and_under_make_one_row_and_the_rest_is_counted(given: tuple[Path, 
         ("player_rush_yds", "-115", "-105"),
         ("player_rush_yds", "-115", ""),
     ]
+    assert made.under_only == 1
     assert {r["week"] for r in made.rows} == {"4"}
     assert (made.untimed, made.unscheduled) == (1, 2)
     assert dict(made.unmatched) == {"Nobody Here": 2}

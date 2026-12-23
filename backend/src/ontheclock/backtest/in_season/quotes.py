@@ -6,7 +6,10 @@ fetched_at``).
 
 Over and under are paired, a player's name becomes the gsis id of who carries it on a team
 playing that day, and the week is the schedule's. A price with no time it was taken is left
-out. What comes out is private price data: never commit it."""
+out. A game the JSON files priced before its kickoff is read from them alone, so that a
+thinner table taken later doesn't stand in for them.
+
+What comes out is private price data: never commit it."""
 
 from __future__ import annotations
 
@@ -15,11 +18,11 @@ import json
 import re
 from collections import Counter, defaultdict
 from collections.abc import Iterator, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from pathlib import Path
 
-from ontheclock.backtest.in_season.props import BOOKS, EASTERN, MARKETS
+from ontheclock.backtest.in_season.props import ANY_TD, BOOKS, EASTERN, MARKETS
 from ontheclock.domain.nfl import name_key, normalize_team
 
 COLUMNS = (
@@ -54,6 +57,9 @@ class Side:
     line: str
     odds: str
     taken: str
+    source: str = ""
+    """The file, to name it when it can't be read."""
+    from_events: bool = False
 
 
 def _line(value: object) -> str:
@@ -84,6 +90,8 @@ def event_sides(folder: Path) -> Iterator[Side]:
                         _line(outcome.get("point")),
                         str(outcome.get("price") or ""),
                         taken,
+                        str(path),
+                        from_events=True,
                     )
 
 
@@ -109,6 +117,7 @@ def table_sides(folder: Path) -> Iterator[Side]:
                     _line(row["line"]),
                     row["price_american"],
                     row.get("fetched_at") or "",
+                    str(path),
                 )
 
 
@@ -173,29 +182,74 @@ class Made:
     """Names no one player could be found for, by how many prices."""
     untimed: int = 0
     unscheduled: int = 0
+    under_only: int = 0
+    replaced: set[str] = field(default_factory=set)
+    """Games whose table rows were left out for the JSON files'."""
 
     def summary(self) -> str:
-        games: dict[int, set[str]] = defaultdict(set)
-        prices: Counter[int] = Counter()
+        games: dict[int, dict[str, set[str]]] = defaultdict(lambda: defaultdict(set))
+        sides: dict[tuple[int, str], list[int]] = defaultdict(lambda: [0, 0])
         for row in self.rows:
-            games[int(row["week"])].add(row["event_id"])
-            prices[int(row["week"])] += 1
-        lines = [f"week {w}: {prices[w]} prices of {len(games[w])} games" for w in sorted(games)]
+            games[int(row["week"])][row["event_id"]].add(row["snapshot_time"])
+            sides[int(row["week"]), row["market"]][0 if row["under_odds"] else 1] += 1
+        lines = []
+        for week, found in sorted(games.items()):
+            prices = sum(sum(n) for (w, _), n in sides.items() if w == week)
+            times = sorted(len(t) for t in found.values())
+            lines.append(
+                f"week {week}: {prices} prices of {len(found)} games, "
+                f"{times[0]} to {times[-1]} times a game"
+            )
+        for (week, market), (both, over) in sorted(sides.items()):
+            lines.append(f"  week {week} {market}: {both} over and under, {over} over only")
+        lines.append(f"prices with an under only, left out: {self.under_only}")
         lines.append(f"sides with no time it was taken, left out: {self.untimed}")
         lines.append(f"sides of no regular season game day, left out: {self.unscheduled}")
+        lines.append(f"games read from the JSON files, not the tables: {len(self.replaced)}")
         names = ", ".join(f"{n} ({c})" for n, c in sorted(self.unmatched.items()))
         lines.append(f"names not matched to a player: {len(self.unmatched)}: {names}")
         return "\n".join(lines)
+
+
+def _when(text: str, source: str) -> datetime:
+    try:
+        found = datetime.fromisoformat(text.replace("Z", "+00:00"))
+    except ValueError:
+        raise SystemExit(f"{source}: {text!r} is not a time") from None
+    if found.tzinfo is None:
+        raise SystemExit(f"{source}: no time zone in {text!r}")
+    return found
+
+
+def _wanted(sides: Iterator[Side]) -> Iterator[tuple[Side, str]]:
+    """The sides of the frozen books and markets, each with "over" or "under"."""
+    for s in sides:
+        side = SIDES.get(s.side.strip().lower())
+        if s.book not in BOOKS or s.market not in MARKETS or side is None or not s.odds:
+            continue
+        if s.market == ANY_TD:
+            if s.line not in ("", "0.5"):
+                continue  # two or more touchdowns is another price
+            s = replace(s, line="")
+        if -100 < float(s.odds) < 100:
+            raise SystemExit(f"{s.source}: {s.odds} is not an American price")
+        yield s, side
 
 
 def make(sides: Iterator[Side], schedule: Schedule, year: str) -> Made:
     """The quote file's rows: the frozen books and markets, over and under of one book, line
     and moment in one row."""
     made = Made([], Counter())
+    found = list(_wanted(sides))
+    early = {
+        s.event
+        for s, _ in found
+        if s.from_events and s.commence and _when(s.taken, s.source) < _when(s.commence, s.source)
+    }
     paired: dict[tuple[str, ...], dict[str, str]] = {}
-    for s in sides:
-        side = SIDES.get(s.side.strip().lower())
-        if s.book not in BOOKS or s.market not in MARKETS or side is None or not s.odds:
+    for s, side in found:
+        if s.event in early and not s.from_events:
+            made.replaced.add(s.event)
             continue
         if not s.taken:
             made.untimed += 1
@@ -203,8 +257,8 @@ def make(sides: Iterator[Side], schedule: Schedule, year: str) -> Made:
         if not s.commence:
             made.unscheduled += 1
             continue
-        kickoff = datetime.fromisoformat(s.commence.replace("Z", "+00:00"))
-        day = kickoff.astimezone(EASTERN).date().isoformat()
+        _when(s.taken, s.source)
+        day = _when(s.commence, s.source).astimezone(EASTERN).date().isoformat()
         week = schedule.weeks.get(day)
         if week is None:
             made.unscheduled += 1
@@ -229,6 +283,7 @@ def make(sides: Iterator[Side], schedule: Schedule, year: str) -> Made:
             }
         row[f"{side}_odds"] = s.odds
     made.rows = [row for _, row in sorted(paired.items()) if row["over_odds"]]
+    made.under_only = len(paired) - len(made.rows)
     return made
 
 

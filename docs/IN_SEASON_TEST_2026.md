@@ -315,7 +315,8 @@ id>.json` for when it was asked for. `--tables` holds CSV with one side of a pri
 (`event_id, commence_time, book, market, player_raw, side, line, price_american, fetched_at`,
 and `team` if it has it). A price is given to the one player of that name on a team playing
 that day (with two, the `team`, else the one at a skill position); the command prints every
-name it couldn't place and the games priced each week.
+name it couldn't place, and per week and market how many prices have both sides. A price
+that isn't American odds, or a time without a zone, stops it.
 
 ## Files
 
@@ -359,3 +360,8 @@ of the price files and the collectors' code had been read. With six questions th
 pass by luck about 1 time in 40, the chance that at least one does is about 1 in 7. The loader
 that turns the collections into the command's CSV is written before the freeze and changes
 none of the rules above.
+
+**23 December 2026, a game in both collections (no price file had been opened).** When the
+API's own JSON has a game's prices from before its kickoff, the game is read from the JSON
+alone and its table rows are left out. Otherwise a later, thinner table would stand in for the
+fuller copy, since a decision reads only a game's last moment.
