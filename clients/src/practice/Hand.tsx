@@ -6,6 +6,7 @@
  * (the page says who that is before it is pressed), and a wrong pick is one press of
  * "Undo" away. The list of matches is there for a finger.
  */
+import { NEEDS_HTTPS } from "../stats/load";
 import type { ComponentChildren, JSX, RefObject } from "preact";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 
@@ -35,17 +36,25 @@ function describe(player: PracticePlayer): string {
   return `${player.name} (${[player.position, player.nflTeam].filter(Boolean).join(", ")})`;
 }
 
-/** The players matching `query`, and which query they are for (so Enter never takes a
- * match of what was typed a moment ago). */
-const RETRY_MS = 2000;
+const RETRY_FIRST_MS = 2000;
+const RETRY_LAST_MS = 30_000;
+
+/** Only a server that doesn't answer, or answers 5xx, is worth asking again (a refused key
+ * or "too many requests" only gets worse from it); the wait doubles each time. */
+function retryAfter(answer: { status: number; message: string }, failures: number): number | null {
+  const silent = answer.status === 0 && answer.message !== NEEDS_HTTPS;
+  if (!silent && answer.status < 500) return null;
+  return Math.min(RETRY_LAST_MS, RETRY_FIRST_MS * 2 ** failures);
+}
 
 /** Looks up the players left for a name; returns what stops it. A draft the server no
  * longer has leads to the offer to start again from the picks; any other failure is tried
- * again in a moment, so a short outage doesn't stick. */
+ * again, ever less often, so a short outage doesn't stick. */
 function lookUp(
   api: Client,
   draftId: string,
   query: string,
+  failures: { current: number },
   on: {
     found: (players: readonly PracticePlayer[]) => void;
     failed: (message: string) => void;
@@ -58,12 +67,16 @@ function lookUp(
   void playersLeft(api, draftId, query, null).then((answer) => {
     if (!live) return;
     if (answer.ok) {
+      failures.current = 0;
       on.found(answer.value);
       return;
     }
     on.failed(answer.message);
     if (answer.status === 404) on.gone(404);
-    else timer = setTimeout(on.again, RETRY_MS);
+    const wait = retryAfter(answer, failures.current);
+    if (wait === null) return;
+    failures.current += 1;
+    timer = setTimeout(on.again, wait);
   });
   return () => {
     live = false;
@@ -71,6 +84,8 @@ function lookUp(
   };
 }
 
+/** The players matching `query`, and which query they are for (so Enter never takes a
+ * match of what was typed a moment ago). */
 function useMatches(
   api: Client,
   draft: PracticeState,
@@ -87,9 +102,10 @@ function useMatches(
   } | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [again, setAgain] = useState(0);
+  const failures = useRef(0);
   useEffect(
     () =>
-      lookUp(api, draft.draftId, query, {
+      lookUp(api, draft.draftId, query, failures, {
         found: (players) => {
           setFound({ players, forQuery: query });
           setProblem(null);

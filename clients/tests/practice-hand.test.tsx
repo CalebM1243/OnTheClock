@@ -291,6 +291,24 @@ describe("entering picks by hand", () => {
     await screen.findByText("Ja'Marr Chase (WR, CIN)", {}, { timeout: 4000 });
   });
 
+  it("does not send a refused lookup again by itself", async () => {
+    const base = room({ started: AFTER_ONE });
+    let asked = 0;
+    const fetch: PracticeFetch = (url, init) => {
+      if (url.includes("/players") && url.includes("q=ch")) {
+        asked += 1;
+        return Promise.resolve({ status: 401, json: () => Promise.resolve({ detail: "no key" }) });
+      }
+      return base.fetch(url, init);
+    };
+    open(memory({ "ontheclock.practice.v1": DRAFT }), fetch);
+    const box = await screen.findByLabelText<HTMLInputElement>("Player picked");
+    fireEvent.input(box, { target: { value: "ch" } });
+    await waitFor(() => expect(asked).toBe(1));
+    await new Promise((r) => setTimeout(r, 2600));
+    expect(asked).toBe(1);
+  });
+
   it("says why starting again failed and keeps the offer", async () => {
     const settings = { teams: 12, slot: 7, mode: "byHand" as const };
     const storage = memory({
