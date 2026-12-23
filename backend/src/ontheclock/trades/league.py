@@ -34,6 +34,8 @@ class TradeTeam:
     """Wins so far, a tie counting half."""
     losses: float = 0.0
     points_for: float = 0.0
+    ties: float = 0.0
+    """Tied games, already counted half in ``wins`` and ``losses``."""
     mine: bool = False
 
     @property
@@ -43,7 +45,10 @@ class TradeTeam:
 
     @property
     def record(self) -> str:
-        return f"{_num(self.wins)}-{_num(self.losses)}"
+        """Wins-losses, then ties when there are any, as the platforms write it."""
+        half = 0.5 * self.ties
+        shown = f"{_num(self.wins - half)}-{_num(self.losses - half)}"
+        return f"{shown}-{_num(self.ties)}" if self.ties else shown
 
 
 def _num(value: float) -> str:

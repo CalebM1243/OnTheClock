@@ -29,7 +29,10 @@ async def test_the_load_test_runs_one_draft_of_each_kind() -> None:
         out=None,
     )
     result = await run(args)
-    assert result["health"] == "ok"
+    # The alert names say why (errors or slowAdvice), and the times show how far over a
+    # slow one was, so a flake on a busy runner is readable.
+    waited = {kind: seen["advice"] for kind, seen in result["kinds"].items()}
+    assert result["health"] == "ok", (result["alerts"], waited)
     for kind in ("snake", "auction", "espn"):
         seen = result["kinds"][kind]
         assert seen["picks"] == 3, kind

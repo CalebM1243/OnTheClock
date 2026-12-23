@@ -39,6 +39,14 @@ dev = [
     "ruff>=0.17.7",
     "scipy-stubs>=1.18.1.1",
 ]
+# `news ranks` reads DynastyProcess' parquet history (#652). Installed by every
+# `uv sync` (the PC's too), left out of the server image (`--no-default-groups`).
+ranks = [
+    "pyarrow>=21",
+]
+
+[tool.uv]
+default-groups = ["dev", "ranks"]
 
 # ---------------------------------------------------------------- tooling
 
@@ -73,7 +81,7 @@ plugins = ["pydantic.mypy"]
 files = ["src", "tests"]
 
 [[tool.mypy.overrides]]
-module = ["threadpoolctl"]
+module = ["threadpoolctl", "pyarrow", "pyarrow.*"]
 ignore_missing_imports = true
 
 [tool.pydantic-mypy]

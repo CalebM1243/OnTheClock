@@ -520,6 +520,16 @@ export interface EspnPracticeLeague {
   readonly yourTeam: string | null;
 }
 
+/**
+ * Whether expert ranks are mixed into the projections behind an advice.
+ */
+export interface ExpertRanksUsed {
+  readonly reason: string | null;
+  readonly scraped: string | null;
+  readonly used: boolean;
+  readonly weight: number;
+}
+
 export interface FeedStarted {
   readonly context: DraftContext;
   readonly feedId: string;
@@ -811,6 +821,7 @@ export interface LineupOut {
 }
 
 export interface LineupPlayerOut {
+  readonly counted: number | null;
   readonly high: number;
   readonly injury: string | null;
   readonly locked: boolean;
@@ -1200,6 +1211,7 @@ export type Presence = (typeof Presence_VALUES)[number];
 export interface ProjectionsUsed {
   readonly asOf: string | null;
   readonly daysOld: number | null;
+  readonly expertRanks?: ExpertRanksUsed | null;
   readonly players: number;
   readonly readAt: string | null;
   readonly rulesNotApplied: Readonly<Partial<Record<string, number>>>;
@@ -1908,6 +1920,7 @@ export interface WaiverMove {
 }
 
 export interface WaiverPlayer {
+  readonly counted: number | null;
   readonly injury: string | null;
   readonly name: string;
   readonly perGame: number;

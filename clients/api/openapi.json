@@ -2828,6 +2828,49 @@
     "title": "EspnPracticeLeague",
     "type": "object"
    },
+   "ExpertRanksUsed": {
+    "additionalProperties": false,
+    "description": "Whether expert ranks are mixed into the projections behind an advice.",
+    "properties": {
+     "reason": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Reason"
+     },
+     "scraped": {
+      "anyOf": [
+       {
+        "format": "date",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Scraped"
+     },
+     "used": {
+      "title": "Used",
+      "type": "boolean"
+     },
+     "weight": {
+      "title": "Weight",
+      "type": "number"
+     }
+    },
+    "required": [
+     "used",
+     "weight"
+    ],
+    "title": "ExpertRanksUsed",
+    "type": "object"
+   },
    "FeedStarted": {
     "additionalProperties": false,
     "properties": {
@@ -4385,6 +4428,17 @@
    "LineupPlayerOut": {
     "additionalProperties": false,
     "properties": {
+     "counted": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Counted"
+     },
      "high": {
       "title": "High",
       "type": "number"
@@ -6392,6 +6446,17 @@
        }
       ],
       "title": "Daysold"
+     },
+     "expertRanks": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/ExpertRanksUsed"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "x-omitted": true
      },
      "players": {
       "title": "Players",
@@ -10089,6 +10154,17 @@
    "WaiverPlayer": {
     "additionalProperties": false,
     "properties": {
+     "counted": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Counted"
+     },
      "injury": {
       "anyOf": [
        {

@@ -17,7 +17,7 @@ from scipy.optimize import linear_sum_assignment
 from ontheclock.domain.enums import Position
 from ontheclock.lineups.league import EMPTY, MAX_PLAYERS_SHOWN, LineupTeam, LineupWeek
 from ontheclock.lineups.live import FEW_LEFT, Remaining
-from ontheclock.lineups.odds import Spread, player_spread, total, win_chance
+from ontheclock.lineups.odds import Spread, doubtful_spread, player_spread, total, win_chance
 from ontheclock.lineups.survive import Survival, capped, out_chances
 from ontheclock.waivers.live import LivePlayer
 from ontheclock.waivers.replay import best_lineup
@@ -130,17 +130,24 @@ class _Roster:
         player = self.week.players.get(player_id)
         if player is None or player.chance == 0.0:
             return 0.0
-        return max(player.this_week, 0.0)
+        return max(player.counted, 0.0)
 
     def started(self) -> frozenset[str]:
         return frozenset() if self.week.live is None else self.week.live.started
 
     def left(self, player_id: str) -> Spread:
         """What ``player_id`` has still to score this week."""
-        spread = player_spread(self.positions.get(player_id), self.points(player_id))
+        known = self.week.players.get(player_id)
+        position = self.positions.get(player_id)
         live = self.week.live
         if live is not None and (share := live.share.get(player_id)) is not None:
+            # His game is on or over: the doubt about playing is settled.
+            out = known is None or known.chance == 0.0
+            spread = player_spread(position, 0.0 if known is None or out else known.this_week)
             spread = Spread(spread.mean * share, spread.variance * share)
+        else:
+            plays = 1.0 if known is None else known.plays
+            spread = doubtful_spread(position, self.points(player_id), plays)
         return capped(spread) if self.week.knockout is not None else spread
 
     def banked(self, player_id: str) -> float:
@@ -591,6 +598,13 @@ def advise(week: LineupWeek) -> Advice:
     if week.live is not None and week.live.note is not None:
         notes.append(week.live.note)
     mine = _mine(full, notes)
+    # The Waivers tab counts him as coming back; here he can't start until he has.
+    notes.extend(
+        f"{week.players[p].name} is in an IR slot but is projected to play. He is left out "
+        "of these lineups until you move him off IR."
+        for p in week.mine.ir[:MAX_PLAYERS_SHOWN]
+        if full.points(p) > 0 and p not in full.started()
+    )
     against = _against(full, mine, notes)
     roster, current, locked = mine.roster, mine.current, mine.locked
     planner = _Planner(roster, current, against.chance)

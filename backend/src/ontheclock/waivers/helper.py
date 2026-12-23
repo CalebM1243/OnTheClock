@@ -64,6 +64,10 @@ class Helper:
     dollars_per_point: float = 1.0
     """Per $100 of the league's full FAAB budget."""
     max_share: float = 0.5
+    strict: frozenset[str] = frozenset()
+    """Players whose numbers can't carry the lower floor: a move for one of them needs
+    :data:`UNCORRECTED_MIN_GAIN` (an ESPN league's kickers and defenses without a
+    corrected value, :mod:`ontheclock.waivers.espn_form`)."""
 
     def __post_init__(self) -> None:
         if self.horizon < 1 or self.max_moves < 0 or self.candidates_per_position < 1:
@@ -84,11 +88,12 @@ class Helper:
         betting-line pick's question (:mod:`ontheclock.waivers.matchup`), which answers it
         better and is hidden when a move here shares a player with it. With no week left
         the floor stays ``min_gain`` too, so a move that gains nothing is never claimed."""
+        least = max(self.min_gain, UNCORRECTED_MIN_GAIN) if add in self.strict else self.min_gain
         left = len(view.remaining)
         if not 0 < left < self.horizon or view.positions.get(add) is Position.DEF:
-            return self.min_gain
+            return least
         counted = sum(self.discount**i for i in range(left))
-        return self.min_gain * counted / sum(self.discount**i for i in range(self.horizon))
+        return least * counted / sum(self.discount**i for i in range(self.horizon))
 
     def claims(self, view: SeatView) -> Sequence[Claim]:
         weeks = view.remaining[: self.horizon]

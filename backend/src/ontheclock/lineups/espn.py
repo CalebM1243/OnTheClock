@@ -21,6 +21,7 @@ from ontheclock.waivers.espn import (
     espn_players,
     roster_positions,
 )
+from ontheclock.waivers.matchup import WeekLines
 from ontheclock.waivers.replay import lineup_seats
 
 NO_OPPONENT = "No opponent found for this week."
@@ -58,11 +59,13 @@ def keep_espn_week(
     read_at: datetime,
     age: float = 0.0,
     statuses: Mapping[int, SleeperStatus] | None = None,
+    byes: Mapping[str, int] | None = None,
+    games: WeekLines | None = None,
 ) -> None:
     """Keep the league for the Lineup tab; a snapshot no lineup can be read from is left
     out rather than failing the waivers."""
     try:
-        week = espn_week(snapshot, read_at, statuses)
+        week = espn_week(snapshot, read_at, statuses, byes, games)
     except ValueError:
         return
     get_lineup_store_of(app).put(caller, league_id, week, age=age)
@@ -72,9 +75,11 @@ def espn_week(
     snapshot: EspnWaiverSnapshot,
     read_at: datetime,
     statuses: Mapping[int, SleeperStatus] | None = None,
+    byes: Mapping[str, int] | None = None,
+    games: WeekLines | None = None,
 ) -> LineupWeek:
     seats = lineup_seats(roster_positions(snapshot.lineup_slot_counts))
-    players = espn_players(snapshot, statuses)
+    players = espn_players(snapshot, statuses, byes, games, read_at)
 
     def team(t: EspnSnapshotTeam) -> LineupTeam:
         away = set(t.reserve)
@@ -93,6 +98,7 @@ def espn_week(
             (t.name or "").strip() or f"Team {t.id}",
             tuple(str(p) for p in t.players if p not in away),
             starters,
+            ir=tuple(str(p) for p in t.reserve),
         )
 
     mine = next(t for t in snapshot.teams if t.id == snapshot.team_id)
