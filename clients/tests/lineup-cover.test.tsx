@@ -30,8 +30,6 @@ function player(name: string, position: string, team = "TEN"): WaiverPlayer {
 }
 
 function move(add: WaiverPlayer, extra: Partial<WaiverMove> = {}): WaiverMove {
-  // The newest server also sends `after` and `dropStarts` (unused here), so the cast stays.
-  // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-assertion
   return {
     add,
     drop: null,
@@ -42,8 +40,10 @@ function move(add: WaiverPlayer, extra: Partial<WaiverMove> = {}): WaiverMove {
     weeksLeft: null,
     fromNextWeek: false,
     addable: "now",
+    after: [],
+    dropStarts: false,
     ...extra,
-  } as WaiverMove;
+  };
 }
 
 function advice(...moves: WaiverMove[]): WaiverAdvice {
