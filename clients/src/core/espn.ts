@@ -124,16 +124,30 @@ export function rankingsUrl(room: DraftRoom): string {
   return `${READS}/${room.season}/segments/0/leaguedefaults/3?view=kona_player_info`;
 }
 
-/** The best {@link RANKINGS_LIMIT} players by ESPN's PPR rank, without their stats
- * (no stats come from source 99), which cuts the answer from about 25 MB to 4 MB. */
+/** The best {@link RANKINGS_LIMIT} players by ESPN's PPR rank. */
 export const RANKINGS_LIMIT = 500;
-export const RANKINGS_FILTER = JSON.stringify({
-  players: {
-    limit: RANKINGS_LIMIT,
-    sortDraftRanks: { sortPriority: 100, sortAsc: true, value: "PPR" },
-    filterStatsForSourceIds: { value: [99] },
-  },
-});
+
+/** The ESPN stat id of a player's projection for the whole season (`10<season>`). */
+export function seasonProjectionId(season: string): string {
+  return `10${season}`;
+}
+
+/** The rankings request. Each player carries only ESPN's whole-season projection
+ * (stat id `10<season>`) instead of every source's stats, which keeps the answer
+ * near 10 MB instead of 25 MB. The projection is only kept as a dated copy for
+ * later measurement (docs/CAPTURES.md); nothing in a draft uses it. */
+export function rankingsFilter(season: string): string {
+  return JSON.stringify({
+    players: {
+      limit: RANKINGS_LIMIT,
+      sortDraftRanks: { sortPriority: 100, sortAsc: true, value: "PPR" },
+      filterStatsForTopScoringPeriodIds: {
+        value: 1,
+        additionalValue: [seasonProjectionId(season)],
+      },
+    },
+  });
+}
 
 /** Where ESPN's list of players is read from (id, name, position, team). */
 export function playersUrl(room: DraftRoom): string {
@@ -244,26 +258,93 @@ export function leagueForServer(
 }
 
 const MAX_PLAYERS = 6000;
+const MAX_STAT_LINE = 120;
+
+function finite(value: unknown, low: number, high: number): number | null {
+  return typeof value === "number" && Number.isFinite(value) && value >= low && value <= high
+    ? Math.round(value * 1000) / 1000
+    : null;
+}
+
+/** ESPN's average draft position, average auction price, auction value by rank kind and
+ * whole-season projection of one player, for the dated copy of ESPN's numbers. Anything
+ * missing or odd is left out. An average draft position of exactly 170 for a player is
+ * ESPN's "no data" and is left out too (docs/CAPTURES.md). */
+function numbersOf(player: Json, season: string | null): Json {
+  const out: Json = {};
+  const ownership = isObject(player.ownership) ? player.ownership : {};
+  const adp = finite(ownership.averageDraftPosition, 0.01, 5000);
+  if (adp !== null && adp !== 170) out.adp = adp;
+  const price = finite(ownership.auctionValueAverage, 0.01, 1000);
+  if (price !== null) out.auctionAverage = price;
+  const values = auctionValuesOf(player.draftRanksByRankType);
+  if (Object.keys(values).length > 0) out.auctionValues = values;
+  const projection = season === null ? null : projectionOf(player.stats, season);
+  if (projection !== null) out.seasonProjection = projection;
+  return out;
+}
+
+function auctionValuesOf(byType: unknown): Record<string, number> {
+  const values: Record<string, number> = {};
+  for (const [kind, value] of Object.entries(isObject(byType) ? byType : {}).slice(0, 16)) {
+    const worth = isObject(value) ? finite(value.auctionValue, 0, 1000) : null;
+    if (/^[A-Z_]{1,24}$/.test(kind) && worth !== null) values[kind] = worth;
+  }
+  return values;
+}
+
+/** The whole-season projection (stat id `10<season>`) of a player's `stats`: the
+ * total points and the stat line by ESPN stat id; `null` when there is none. */
+function projectionOf(stats: unknown, season: string): Json | null {
+  const id = seasonProjectionId(season);
+  const entry = (Array.isArray(stats) ? (stats as unknown[]) : [])
+    .slice(0, 40)
+    .find((stat) => isObject(stat) && String(stat.id) === id);
+  if (!isObject(entry)) return null;
+  const projection: Json = {};
+  const total = finite(entry.appliedTotal, -1000, 10000);
+  if (total !== null) projection.total = total;
+  const line: Record<string, number> = {};
+  for (const [key, value] of Object.entries(isObject(entry.stats) ? entry.stats : {}).slice(
+    0,
+    MAX_STAT_LINE,
+  )) {
+    const number = finite(value, -10000, 100000);
+    if (/^\d{1,4}$/.test(key) && number !== null) line[key] = number;
+  }
+  if (Object.keys(line).length > 0) projection.stats = line;
+  return Object.keys(projection).length > 0 ? projection : null;
+}
+
+const NUMBER_KEYS = ["adp", "auctionAverage", "auctionValues", "seasonProjection"] as const;
 
 /** Each player's ESPN draft rank by rank type, from the rankings answer
  * (`{players: [{player: {id, draftRanksByRankType: {PPR: {rank}}}}]}`), with what the
  * player list carries about him (he may be missing from it). */
-export function rankingsFrom(answer: unknown): Map<number, Json> {
+function ranksOf(byType: unknown): Record<string, number> {
+  const ranks: Record<string, number> = {};
+  for (const [kind, value] of Object.entries(isObject(byType) ? byType : {}).slice(0, 16)) {
+    const rank = isObject(value) ? value.rank : undefined;
+    if (/^[A-Z_]{1,24}$/.test(kind) && Number.isInteger(rank) && (rank as number) >= 1) {
+      ranks[kind] = rank as number;
+    }
+  }
+  return ranks;
+}
+
+export function rankingsFrom(answer: unknown, season: string | null = null): Map<number, Json> {
   const out = new Map<number, Json>();
   const entries = isObject(answer) && Array.isArray(answer.players) ? answer.players : [];
   for (const entry of (entries as unknown[]).slice(0, 2 * RANKINGS_LIMIT)) {
     const player = isObject(entry) && isObject(entry.player) ? entry.player : null;
     if (player === null || !Number.isInteger(player.id)) continue;
-    const byType = isObject(player.draftRanksByRankType) ? player.draftRanksByRankType : {};
-    const ranks: Record<string, number> = {};
-    for (const [kind, value] of Object.entries(byType).slice(0, 16)) {
-      const rank = isObject(value) ? value.rank : undefined;
-      if (/^[A-Z_]{1,24}$/.test(kind) && Number.isInteger(rank) && (rank as number) >= 1) {
-        ranks[kind] = rank as number;
-      }
-    }
+    const ranks = ranksOf(player.draftRanksByRankType);
     if (Object.keys(ranks).length === 0) continue;
-    out.set(player.id as number, { ...pick(player, PLAYER_KEYS), draftRanks: ranks });
+    out.set(player.id as number, {
+      ...pick(player, PLAYER_KEYS),
+      draftRanks: ranks,
+      ...numbersOf(player, season),
+    });
   }
   return out;
 }
@@ -286,7 +367,11 @@ export function playersForServer(
     seen.add(id);
     const ranked = rankings.get(id);
     const kept = pick(player, PLAYER_KEYS);
-    out.push(ranked === undefined ? kept : { ...kept, draftRanks: ranked.draftRanks });
+    out.push(
+      ranked === undefined
+        ? kept
+        : { ...kept, draftRanks: ranked.draftRanks, ...pick(ranked, NUMBER_KEYS) },
+    );
   }
   for (const [id, ranked] of rankings) {
     if (out.length >= MAX_PLAYERS) break;

@@ -22,14 +22,28 @@ none), and every route needs the API token and counts against the client's limit
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import math
+from datetime import UTC, datetime
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, Response, WebSocket
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    Depends,
+    FastAPI,
+    HTTPException,
+    Path,
+    Query,
+    Request,
+    Response,
+    WebSocket,
+)
 from pydantic import Field, ValidationError
 
 from ontheclock.account_data import forget_if_deleted
+from ontheclock.accounts import Account
 from ontheclock.adapters.errors import AdapterError, NotFoundError, UnexpectedPayloadError
 from ontheclock.adapters.espn.history import MAX_PAST_SEASONS, EspnPastSeason
 from ontheclock.adapters.espn.schemas import EspnLeague, EspnPlayer
@@ -216,7 +230,9 @@ def _unavailable(exc: AdapterError) -> HTTPException:
         503: {"description": "The server is following as many drafts as it allows."},
     },
 )
-async def start_feed(request: Request, feeds: Feeds, hub: Hub) -> FeedStarted:
+async def start_feed(
+    request: Request, feeds: Feeds, hub: Hub, background: BackgroundTasks
+) -> FeedStarted:
     """Start following an ESPN draft for the extension in its draft room."""
     start = _parse(StartFeed, await _body(request, MAX_START_BYTES))
     player_list: SleeperPlayerList = request.app.state.sleeper_players
@@ -264,12 +280,37 @@ async def start_feed(request: Request, feeds: Feeds, hub: Hub) -> FeedStarted:
     if await forget_if_deleted(request.app, caller.account if caller is not None else None):
         # Deleted while this started: the feed and the drafts it kept are gone again.
         raise HTTPException(status_code=401, detail="This account no longer exists.")
+    if caller is not None and caller.account is not None and start.players:
+        # After the response: saving ESPN's numbers never delays or fails a draft.
+        background.add_task(_keep_draft_list, request.app, caller.account, start)
     return FeedStarted(
         feed_id=feed.feed_id,
         write_key=feed.write_key,
         context=feed.source.context,
         scoring_not_read=list(feed.unmapped_scoring),
     )
+
+
+async def _keep_draft_list(app: FastAPI, account: Account, start: StartFeed) -> None:
+    """Keep a dated copy of ESPN's list, average picks and projections as of today
+    (:mod:`ontheclock.waivers.espn_numbers`, issue #761). Runs after the response and
+    never raises."""
+    try:
+        from ontheclock.api.waivers import game_lines_of  # waivers imports this module
+
+        store = getattr(app.state, "espn_numbers", None)
+        if store is None or not store.keeping:
+            return
+        season = int(start.season)
+        # The season's first kickoff: week 1's earliest game. Unknown if it can't be read.
+        week = await asyncio.wait_for(game_lines_of(app).week(season, 1), timeout=20)
+        first = min((game.kickoff for game in week.games.values()), default=None) if week else None
+        await asyncio.to_thread(
+            store.keep_draft_list, account.id, season, start.players, datetime.now(UTC), first
+        )
+        await forget_if_deleted(app, account)
+    except Exception as exc:  # a boundary: a copy is never worth a failed draft
+        log.warning("espn draft list: not saved (%s)", type(exc).__name__)
 
 
 def _started_by(owner: object | None, caller: Caller | None) -> bool:

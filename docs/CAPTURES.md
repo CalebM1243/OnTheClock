@@ -89,11 +89,36 @@ changes.
 * The last read before the week's first kickoff wins (nflverse's schedule). If the
   schedule can't be read, the first copy is kept, with `firstKickoff` null: check
   `takenAt` against the schedule before using it.
-* At most 3 MB an account and 20 MB in all, and nothing is written below the captures' free-disk floor. A
+* At most 5 MB an account and 20 MB in all, and nothing is written below the captures' free-disk floor. A
   failed write never fails the League page. Deleted with the account.
 * `GET /api/v1/admin/espn-numbers` lists the files with their SHA-256, and
   `.../file?path=<file>` downloads one (admin or models token). There is no hash chain:
   files are replaced within a week and deleted with accounts.
+
+## ESPN's draft day numbers
+
+ESPN overwrites its draft list, average draft positions, average auction prices and
+whole-season projections after draft day, and for past seasons keeps them in some years
+only (issue #761). So when an ESPN draft room opens, the server keeps a dated copy of
+what the extension read, to settle two 2027 questions: how far pick odds in an ESPN
+room should follow ESPN's own order, and whether averaging Sleeper's and ESPN's
+projections drafts better. Nothing is asked of ESPN beyond the rankings read the
+extension already makes (its filter now also asks for the season projection); the
+numbers are never shown and no advice, odds or page changes.
+
+* `/data/espn-numbers/<account number>/<season>/draft-lists/2027-08-27.json.gz`, in the
+  weekly copies' store (same limits, listing, download and deletion with the account),
+  for signed-in accounts only. One file per account, season and UTC day: the last read
+  of the day wins. Saved after the draft's response, so a failed or slow save never
+  touches the draft.
+* Written only before the season's first kickoff (nflverse's week 1; if the schedule
+  can't be read the file is kept with `firstKickoff` null: check `takenAt`), and only
+  when at least 200 players have a rank. At most 40 files an account.
+* Per player (best 700 by rank): ESPN id, position, ranks by kind, auction values by
+  kind, average draft position, average auction price and the season projection (total
+  and stat line). **No league, team, owner or player name.** An average draft position of
+  170.0 for everyone is ESPN's "no data" and is stored as null; an extension built
+  before sends ranks only and the rest is null.
 
 ## Proof of when
 

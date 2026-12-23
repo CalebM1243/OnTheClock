@@ -26,6 +26,20 @@ could confirm a guessed league id with it.
   files ``max_bytes``, and nothing with less than ``min_free_bytes`` left on the disk.
 * ``keeping=False`` (captures switched off) writes nothing; listing and deleting work.
 
+**Draft day lists** (issue #761) share this store, its limits, its listing and its
+deletion with the account::
+
+    <root>/<account>/<season>/draft-lists/2027-08-27.json.gz
+
+ESPN's draft list, average picks, auction values and whole-season projections as of the
+day an ESPN draft room opens, which ESPN overwrites afterwards. One file per account,
+season and UTC day (the last read of the day), written only before the season's first
+kickoff and only when at least ``MIN_RANKED`` players have a rank. A file holds the season,
+when it was read, the first kickoff and per player: ESPN id, position, ranks by kind,
+auction values, average draft position, average auction price and season projection.
+**No league, team, owner or player name.** An average draft position of 170.0 is ESPN's
+"no data" and is stored as null; an older extension sends ranks only, and the rest is null.
+
 The hash chain the Sleeper captures use doesn't fit here (files are replaced and
 deleted); the list gives each file's SHA-256 instead.
 """
@@ -39,12 +53,14 @@ import re
 import secrets
 import shutil
 import threading
+from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 from ontheclock.adapters.espn.mapping import POSITIONS
+from ontheclock.adapters.espn.schemas import EspnPlayer
 from ontheclock.adapters.sleeper.snapshots import write_gzip_atomic
 from ontheclock.waivers.espn import NFL_WEEKS, EspnWaiverSnapshot
 from ontheclock.waivers.matchup import WeekLines
@@ -54,14 +70,24 @@ log = logging.getLogger(__name__)
 FOLDER = "espn-numbers"
 """Beside the accounts file, so the copies can be deleted with their account whether or
 not new ones are being written."""
-MAX_ACCOUNT_BYTES = 3_000_000
+MAX_ACCOUNT_BYTES = 5_000_000
 """One account's share (several seasons of several leagues), so made-up leagues or
 seasons can't fill the store for everyone."""
 SALT = ".salt"
 TAG_LENGTH = 16
 MAX_BYTES = 20_000_000
 """A copy is about 10 KB, so a season of one league is under 0.2 MB."""
-_FILE = re.compile(r"\d{1,19}/\d{4}/[0-9a-f]{16}/w\d{2}\.json\.gz")
+_FILE = re.compile(
+    r"\d{1,19}/\d{4}/(?:[0-9a-f]{16}/w\d{2}|draft-lists/\d{4}-\d{2}-\d{2})\.json\.gz"
+)
+DRAFT_LISTS = "draft-lists"
+MIN_RANKED = 200
+"""Players with a rank a draft day list needs. A short answer is a failed read."""
+MAX_LIST_PLAYERS = 700
+MAX_LISTS_PER_ACCOUNT = 40
+"""Files of one account (a made-up room opened every day for 40 days is plenty)."""
+NO_DATA_ADP = 170.0
+"""ESPN's average draft position for every player when it has none."""
 
 
 @dataclass(frozen=True)
@@ -112,8 +138,41 @@ def copy_of(
     }
 
 
-def _position(position_id: int) -> str | None:
-    position = POSITIONS.get(position_id)
+def draft_list_of(
+    players: Sequence[EspnPlayer],
+    season: int,
+    read_at: datetime,
+    first_kickoff: datetime | None,
+) -> dict[str, Any] | None:
+    """What is kept of ESPN's rankings read, or ``None`` when fewer than ``MIN_RANKED``
+    players have a rank. Built field by field: no name, team or league is kept."""
+    ranked = sorted(
+        (p for p in players if p.draft_ranks),
+        key=lambda p: (min(p.draft_ranks.values()), p.id),
+    )[:MAX_LIST_PLAYERS]
+    if len(ranked) < MIN_RANKED:
+        return None
+    return {
+        "season": season,
+        "takenAt": read_at.isoformat(),
+        "firstKickoff": None if first_kickoff is None else first_kickoff.isoformat(),
+        "players": [
+            {
+                "id": p.id,
+                "position": _position(p.default_position_id),
+                "ranks": dict(sorted(p.draft_ranks.items())),
+                "auctionValues": dict(sorted(p.auction_values.items())) or None,
+                "averageDraftPosition": None if p.adp == NO_DATA_ADP else p.adp,
+                "averageAuctionPrice": p.auction_average,
+                "seasonProjection": p.season_projection,
+            }
+            for p in ranked
+        ],
+    }
+
+
+def _position(position_id: int | None) -> str | None:
+    position = None if position_id is None else POSITIONS.get(position_id)
     return None if position is None else position.value
 
 
@@ -192,6 +251,62 @@ class EspnNumbers:
                 return False
             write_gzip_atomic(target, payload)
         return True
+
+    def keep_draft_list(
+        self,
+        account: int,
+        season: int,
+        players: Sequence[EspnPlayer],
+        read_at: datetime,
+        first_kickoff: datetime | None,
+    ) -> bool:
+        """Keep the day's draft list if it should be; whether it was written. The last
+        read of a UTC day replaces the first. Never raises: it is never worth failing
+        or slowing a draft for."""
+        try:
+            return self._keep_draft_list(account, season, players, read_at, first_kickoff)
+        except Exception as exc:  # a boundary: full disk, unwritable volume, anything
+            log.warning("espn draft list: not saved (%s)", type(exc).__name__)
+            return False
+
+    def _keep_draft_list(
+        self,
+        account: int,
+        season: int,
+        players: Sequence[EspnPlayer],
+        read_at: datetime,
+        first_kickoff: datetime | None,
+    ) -> bool:
+        if not self.keeping or not 2020 <= season <= read_at.year + 1:
+            return False
+        if first_kickoff is not None and read_at >= first_kickoff:
+            return False
+        payload = draft_list_of(players, season, read_at, first_kickoff)
+        if payload is None:
+            return False
+        with self._lock:
+            self.root.mkdir(parents=True, exist_ok=True)
+            folder = self.root / str(account) / str(season) / DRAFT_LISTS
+            target = folder / f"{read_at.astimezone(UTC).date().isoformat()}.json.gz"
+            old = target.stat().st_size if target.exists() else None
+            if old is None and self._lists_of(account) >= MAX_LISTS_PER_ACCOUNT:
+                log.warning("espn draft list: not saved (the account has the most it may keep)")
+                return False
+            freed = old or 0
+            if (
+                _bytes_under(self.root) - freed >= self.max_bytes
+                or _bytes_under(self.root / str(account)) - freed >= self.max_account_bytes
+            ):
+                log.warning("espn draft list: not saved (the store or the account is full)")
+                return False
+            if shutil.disk_usage(self.root).free < self.min_free_bytes:
+                log.warning("espn draft list: not saved (the disk is nearly full)")
+                return False
+            write_gzip_atomic(target, payload)
+        return True
+
+    def _lists_of(self, account: int) -> int:
+        return sum(1 for _ in (self.root / str(account)).glob(f"*/{DRAFT_LISTS}/*.gz"))
 
     def _tag(self, league_id: str) -> str:
         """Names a league's folder without its id. Called under the lock."""
