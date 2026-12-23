@@ -4,7 +4,7 @@
  * stand in for it.
  */
 import type { AlertsOut } from "../core/api.gen";
-import { LOAD_TIMEOUT_MS, request, UNEXPECTED, type LeagueFetch } from "./load";
+import { failure, LOAD_TIMEOUT_MS, request, UNEXPECTED, type LeagueFetch } from "./load";
 
 /** A browser's push subscription as the server takes it. */
 export interface Device {
@@ -139,7 +139,9 @@ export function loadAlerts(
     baseUrl,
     token,
     "/api/v1/alerts",
-    async (answer) => {
+    async (answer, sentToken) => {
+      // Signed out is "needs-key" (the card stays away); any other failure says so.
+      if (answer.status === 401) return failure(401, sentToken, UNEXPECTED);
       const body = answer.status === 200 ? await answer.json() : null;
       if (typeof body !== "object" || body === null || !("available" in body)) {
         return { kind: "problem", message: UNEXPECTED };
@@ -149,6 +151,9 @@ export function loadAlerts(
     timeoutMs,
   );
 }
+
+/** What `sendAlerts` says when no answer came: the change may or may not have been saved. */
+export const LOST = "Couldn't reach the server. Try again in a moment.";
 
 /** A change on the server. `null`: done; else why not, in words. Never throws. */
 export async function sendAlerts(
@@ -180,6 +185,6 @@ export async function sendAlerts(
       timeoutMs,
     );
   } catch {
-    return "Couldn't reach the server. Try again in a moment.";
+    return LOST;
   }
 }
