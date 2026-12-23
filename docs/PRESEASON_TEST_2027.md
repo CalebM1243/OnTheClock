@@ -291,7 +291,9 @@ This is the one list for the summer. It replaces the lists in #427, #441, #238 a
 
 ### Step A: once, by 15 June
 
-In PowerShell, in the repository folder on an up-to-date main:
+In PowerShell, in the repository folder on an up-to-date main. (Once the job runner is set
+up, the news and snapshot tasks register and update themselves; this step only starts them
+the first time and checks the news copy. The plan's dates and the test don't change.)
 
 ```
 .\deploy\setup-pc.ps1 -Action Register

@@ -53,6 +53,7 @@ param(
 )
 $ErrorActionPreference = "Stop"
 Set-StrictMode -Version Latest
+. (Join-Path $PSScriptRoot "pc-tasks-lib.ps1")
 
 $data = Join-Path $RepoRoot "data"
 $inbox = Join-Path $data "promote"
@@ -207,6 +208,7 @@ function Register-PromoteTask {
     $principal = New-ScheduledTaskPrincipal -UserId ([Security.Principal.WindowsIdentity]::GetCurrent().Name) -LogonType Interactive -RunLevel Limited
     Register-ScheduledTask -TaskName $TaskName -Action $taskAction -Trigger @($every, $logon) `
         -Settings $settings -Principal $principal -Force | Out-Null
+    Clear-TaskRemoved $RepoRoot $TaskName
     Write-Output "Registered '$TaskName': every 15 minutes and at sign-in. Requests go in $inbox; results in $inbox\done and $log."
 }
 
@@ -231,6 +233,7 @@ switch ($Action) {
     "Register" { Register-PromoteTask }
     "Unregister" {
         Assert-Windows
+        Set-TaskRemoved $RepoRoot $TaskName  # the job runner's tick leaves it removed
         if (Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue) {
             Unregister-ScheduledTask -TaskName $TaskName -Confirm:$false
             Write-Output "Removed '$TaskName'. The token is still kept at $TokenFile (-Action ForgetToken removes it)."
