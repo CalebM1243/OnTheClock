@@ -206,33 +206,7 @@ def alert_for(
         return None
     can_alert = told.count < MAX_ALERTS
     look = _Week(week, kickoffs, pickups, kickoff - timedelta(minutes=minutes))
-    out: dict[str, str] = {}
-    hole_of: dict[str, str | None] = {}
-    fixable: dict[str, Swap] = {}
-    later: list[Swap] = []
-    for hole in advice.holes:
-        start = None if hole.fix is None else hole.fix.start
-        fix_now = look.kickoff(start) == kickoff
-        own = look.kickoff(hole.player)
-        empty = _empty_here(hole, kickoffs, kickoff)
-        if own == kickoff or (own is None and fix_now) or empty:
-            line = look.trouble(hole)
-            if hole.fix is None or start is None:
-                text, has_cover = look.stuck(hole)
-                if empty and not has_cover:
-                    continue  # nobody legal can fill it: nothing to say
-                line += f" {text}"
-            else:
-                line += f" Start {look.name(start)} (+{hole.fix.points:.1f})."
-            key = hole.player or f"empty:{hole.slot}"
-            # Two empty spots of one kind share a key: keep both lines.
-            out[key] = f"{out[key]} {line}" if key in out else line
-            hole_of[hole.player or f"empty:{hole.slot}"] = hole.player
-            if hole.fix is not None and start is not None:
-                fixable[hole.player or f"empty:{hole.slot}"] = hole.fix
-        elif fix_now and hole.fix is not None:
-            # The starter plays later, but the man to take his place locks now.
-            later.append(hole.fix)
+    out, hole_of, fixable, later = _hole_lines(look, advice, kickoffs, kickoff)
     locks = [
         s
         for s in (*later, *advice.changes)
@@ -281,6 +255,41 @@ def alert_for(
     last = kickoff.timestamp() - minutes * 60.0
     record = Told(count, told.out | set(out) | named, True, last, told.reminded or bool(again))
     return Alert(tuple(lines), record, reminder_only=bool(again) and count == told.count)
+
+
+def _hole_lines(
+    look: _Week, advice: Advice, kickoffs: Mapping[str, datetime], kickoff: datetime
+) -> tuple[dict[str, str], dict[str, str | None], dict[str, Swap], list[Swap]]:
+    """The line for each hole due at ``kickoff`` (by key), who it is for, the change that
+    fixes it, and the fixes for later holes whose replacement locks now."""
+    out: dict[str, str] = {}
+    hole_of: dict[str, str | None] = {}
+    fixable: dict[str, Swap] = {}
+    later: list[Swap] = []
+    for hole in advice.holes:
+        start = None if hole.fix is None else hole.fix.start
+        fix_now = look.kickoff(start) == kickoff
+        own = look.kickoff(hole.player)
+        empty = _empty_here(hole, kickoffs, kickoff)
+        if own == kickoff or (own is None and fix_now) or empty:
+            line = look.trouble(hole)
+            if hole.fix is None or start is None:
+                text, has_cover = look.stuck(hole)
+                if empty and not has_cover:
+                    continue  # nobody legal can fill it: nothing to say
+                line += f" {text}"
+            else:
+                line += f" Start {look.name(start)} (+{hole.fix.points:.1f})."
+            key = hole.player or f"empty:{hole.slot}"
+            # Two empty spots of one kind share a key: keep both lines.
+            out[key] = f"{out[key]} {line}" if key in out else line
+            hole_of[key] = hole.player
+            if hole.fix is not None and start is not None:
+                fixable[key] = hole.fix
+        elif fix_now and hole.fix is not None:
+            # The starter plays later, but the man to take his place locks now.
+            later.append(hole.fix)
+    return out, hole_of, fixable, later
 
 
 def _locks_at(look: _Week, own: str | None, swap: Swap) -> datetime | None:
