@@ -387,7 +387,7 @@ function FindButton(props: {
   return (
     <button
       type="button"
-      class="otl-find"
+      class="otl-find-offers"
       aria-pressed={props.active}
       aria-label={`${text}: ${player.name}`}
       onClick={() => props.onFind({ kind, playerId: player.playerId, name: player.name })}
@@ -565,9 +565,9 @@ function Weekly(props: { readonly side: TradeSideOut }): JSX.Element | null {
         {weekly.map((w) => (
           <li key={w.week}>
             <span class="otl-wk">Week {w.week}</span>
-            <span class="otl-bar" aria-hidden="true">
+            <span class="otl-week-bar" aria-hidden="true">
               <span
-                class={w.change >= 0 ? "otl-bar-up" : "otl-bar-down"}
+                class={w.change >= 0 ? "otl-week-up" : "otl-week-down"}
                 style={{ width: `${Math.round((Math.abs(w.change) / biggest) * 100)}%` }}
               />
             </span>
