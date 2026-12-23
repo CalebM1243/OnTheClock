@@ -1057,6 +1057,21 @@ function adviceNotes(served: ServedAdvice): string[] {
 
 /** What any advice, pick or auction, notes about where its numbers come from. */
 function sourceNotes(served: ServedAdvice): string[] {
+  const notes = projectionNotes(served);
+  const unapplied = unappliedNote(served.projections.rulesNotApplied);
+  if (unapplied !== null) notes.push(unapplied);
+  const research = researchNote(served);
+  if (research !== null) notes.push(research);
+  const unknown = served.advice.rosterWithoutProjection.length;
+  if (unknown > 0) {
+    notes.push(`No projection for ${unknown} of your players; they count as replacement level.`);
+  }
+  return notes;
+}
+
+/** The part of the source notes about the projections themselves: the stand-in season,
+ * the expert ranks mixed in, and how old the numbers are. The printed cheat sheet uses it too. */
+export function projectionNotes(served: ServedAdvice): string[] {
   const notes: string[] = [];
   const standsInFor = served.projections.standsInFor;
   if (standsInFor !== null && standsInFor !== undefined) {
@@ -1076,14 +1091,6 @@ function sourceNotes(served: ServedAdvice): string[] {
   const days = served.projections.daysOld;
   if (days !== null && days !== undefined) {
     notes.push(`These projections were read ${days} ${days === 1 ? "day" : "days"} ago.`);
-  }
-  const unapplied = unappliedNote(served.projections.rulesNotApplied);
-  if (unapplied !== null) notes.push(unapplied);
-  const research = researchNote(served);
-  if (research !== null) notes.push(research);
-  const unknown = served.advice.rosterWithoutProjection.length;
-  if (unknown > 0) {
-    notes.push(`No projection for ${unknown} of your players; they count as replacement level.`);
   }
   return notes;
 }
