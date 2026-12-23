@@ -710,6 +710,16 @@ def test_a_filling_store_keeps_later_weeks_once_a_week(tmp_path: Path) -> None:
     assert week_calls(reader, 14) == [16, 17, 18]
 
 
+def test_a_filling_store_does_not_read_again_on_wednesday(tmp_path: Path) -> None:
+    store, reader, clock = CaptureStore(tmp_path), Reader(state=state(week=13)), Clock()
+    run(reader, store, clock)  # Thursday: weeks 15 to 18
+    store.max_bytes = int(store.stored_bytes() / LATER_WEEKS_THIN_SHARE)
+    clock.now = datetime(2027, 9, 29, 1, 0, tzinfo=UTC)  # the next Wednesday
+    reader.calls.clear()
+    run(reader, store, clock)
+    assert week_calls(reader, 13) == []
+
+
 def test_as_of_on_a_later_week_never_gives_a_later_capture(tmp_path: Path) -> None:
     store, clock = CaptureStore(tmp_path), Clock()
     reader = Reader(state=state(week=13), week17=week_rows(17))
