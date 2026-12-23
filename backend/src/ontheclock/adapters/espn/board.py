@@ -138,6 +138,9 @@ class PickTracker:
         """Auction: the team that put the player up (or is choosing whom to)."""
         self.block: AuctionBlock | None = None
         """Auction: who is up for bids, as the room last said."""
+        self.choosing: int | None = None
+        """Auction, with nobody up: the column of the team the room last said is choosing
+        whom to put up; ``None`` once a sale (or a bid) moves it on, until the next line."""
         self.stats = FrameStats()
         self._missing_reported: tuple[int, ...] = ()
 
@@ -303,7 +306,8 @@ class PickTracker:
                 return self._sold(frame, observed_at)
             case Nomination():
                 self.nominator = frame.team_id
-                return self.drafting() + self._set_block(None, observed_at)
+                choosing = self._manager(frame.team_id).draft_slot
+                return self.drafting() + self._set_block(None, observed_at, choosing)
             case Bid():
                 self.stats.bids += 1
                 if self._sold_already(frame.player_id):
@@ -362,13 +366,16 @@ class PickTracker:
         bid = Bid(frame.team_id, frame.player_id, frame.amount, frame.millis)
         return self._set_block(self._block_of(bid, observed_at), observed_at)
 
-    def _set_block(self, block: AuctionBlock | None, observed_at: datetime) -> list[DraftEvent]:
-        if self.context.settings.draft_type is not DraftType.AUCTION or _same_block(
-            block, self.block
+    def _set_block(
+        self, block: AuctionBlock | None, observed_at: datetime, choosing: int | None = None
+    ) -> list[DraftEvent]:
+        choosing = None if block is not None else choosing
+        if self.context.settings.draft_type is not DraftType.AUCTION or (
+            _same_block(block, self.block) and choosing == self.choosing
         ):
             return []
-        self.block = block
-        return [AuctionBlockChanged(block=block, at=observed_at)]
+        self.block, self.choosing = block, choosing
+        return [AuctionBlockChanged(block=block, at=observed_at, nominating_slot=choosing)]
 
     # ------------------------------------------------------------------ picks
 

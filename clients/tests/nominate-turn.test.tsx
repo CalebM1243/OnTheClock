@@ -1,0 +1,107 @@
+/** In an auction with nobody up: whose turn it is to put a player up, from the draft's
+ * word on it. Suggested players, bids and prices are the same either way. */
+import { cleanup, render, screen } from "@testing-library/preact";
+import { afterEach, describe, expect, it } from "vitest";
+
+import type { DraftState } from "../src/core/state";
+import { buildView } from "../src/core/view";
+import { Panel, Pill } from "../src/ui/Panel";
+import { NOW, auctionState } from "./helpers";
+
+afterEach(cleanup);
+
+const ME = 7;
+
+/** The auction with the draft's word on the block set. */
+function said(news: object | null, change: (live: any) => void = () => undefined): DraftState {
+  const base = auctionState();
+  const live = structuredClone(base.live!) as any;
+  change(live);
+  return { ...base, live, block: news === null ? null : ({ at: 1, ...news } as never) };
+}
+
+const clock = (state: DraftState) => buildView(state, ME, NOW).clock!;
+const nobody = (slot: number | null) => ({ block: null, nominatingSlot: slot });
+
+describe("the header in an auction with nobody up", () => {
+  it("says it is your turn to nominate, in the tone of being on the clock", () => {
+    const view = clock(said(nobody(ME)));
+    expect(view.headline).toBe("Your turn to nominate");
+    expect(view.mode).toBe("mine");
+    expect(view.sub).toMatch(/players? bought/);
+  });
+
+  it("names the team that is choosing, when it is not you", () => {
+    const view = clock(said(nobody(4)));
+    expect(view.headline).toMatch(/^.+ is nominating$/);
+    expect(view.mode).toBe("noOrder");
+  });
+
+  it("is as today when nobody knows: no word, an unknown slot, or a slot with no team", () => {
+    for (const news of [null, nobody(null), { block: null }, nobody(99)]) {
+      expect(clock(said(news)).headline).toBe("Draft in progress");
+    }
+  });
+
+  it("shows none of it once a player is up", () => {
+    const up = {
+      block: { playerId: "4034", bid: 1, bidderSlot: 2, nominatorSlot: 2, endsAt: NOW + 20_000 },
+      nominatingSlot: ME,
+    };
+    expect(clock(said(up)).headline).toBe("Draft in progress");
+  });
+
+  it("shows none of it when paused or over, or when the roster is full", () => {
+    const paused = said(nobody(ME), (live) => (live.snapshot.status = "paused"));
+    expect(clock(paused).headline).toBe("Draft paused");
+    const over = said(nobody(ME), (live) => (live.snapshot.status = "complete"));
+    expect(clock(over).headline).toBe("Draft complete");
+    // Two players already, and a lineup of two spots.
+    const full = said(nobody(ME), (live) => {
+      live.snapshot.context.roster.slots = { QB: 1, BN: 1 };
+    });
+    expect(clock(full).headline).toBe("Draft in progress");
+  });
+
+  it("never claims it for a snake draft", () => {
+    const base = said(nobody(ME), (live) => (live.snapshot.context.settings.draftType = "snake"));
+    expect(clock(base).headline).not.toBe("Your turn to nominate");
+  });
+});
+
+describe("the sheet and the folded panel on your turn", () => {
+  const sections = () =>
+    [...document.querySelectorAll(".otc-fade > section, .otc-fade > .otc-table")].map(
+      (el) => el.getAttribute("aria-label") ?? el.className,
+    );
+
+  const draw = (state: DraftState) => {
+    cleanup();
+    render(<Panel view={buildView(state, ME, NOW)} onChooseSlot={() => {}} onRetry={() => {}} />);
+  };
+
+  it("moves the players to nominate above the list, and only on your turn", () => {
+    draw(said(nobody(ME)));
+    const mine = sections();
+    draw(said(nobody(4)));
+    const theirs = sections();
+    const place = (list: string[]) => list.indexOf("Players to nominate");
+    expect(place(theirs)).toBeGreaterThan(-1);
+    expect(place(mine)).toBeLessThan(place(theirs));
+    expect(mine.filter((name) => name !== "Players to nominate")).toEqual(
+      theirs.filter((name) => name !== "Players to nominate"),
+    );
+  });
+
+  it("says it in the folded pill too", () => {
+    cleanup();
+    render(<Pill view={buildView(said(nobody(ME)), ME, NOW)} onExpand={() => undefined} />);
+    expect(screen.getByRole("button").textContent).toBe("Your turn to nominate");
+  });
+
+  it("changes no suggested player, bid or price", () => {
+    const mine = buildView(said(nobody(ME)), ME, NOW).advice.auction!;
+    const theirs = buildView(said(nobody(4)), ME, NOW).advice.auction!;
+    expect({ ...mine, nominateFirst: false }).toEqual(theirs);
+  });
+});

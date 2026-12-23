@@ -237,6 +237,9 @@ export interface AuctionView {
   readonly putUp: readonly AuctionRow[];
   /** The player up for bids right now, when the draft page has told it. */
   readonly onBlock: OnBlockView | null;
+  /** It is the person's turn to put a player up: the suggestions to nominate go above
+   * the list of players, where they can be seen. */
+  readonly nominateFirst: boolean;
 }
 
 /** What to do about the player up for bids: raise up to `bidUpTo`, hold (the person
@@ -725,6 +728,7 @@ function clockView(
   snapshot: DraftSnapshot,
   managerId: string | null,
   nowMs: number,
+  choosing: number | null = null,
 ): ClockView | null {
   if (snapshot.status === "complete") {
     return { mode: "complete", headline: "Draft complete", sub: "", secondsLeft: null };
@@ -732,7 +736,7 @@ function clockView(
   if (snapshot.status === "pre_draft") return preDraftClock(snapshot, managerId);
   const up = snapshot.onTheClock;
   if (snapshot.context.settings.draftType === "auction" || up === null) {
-    return noOrderClock(snapshot);
+    return noOrderClock(snapshot, managerId, choosing);
   }
   return pickClock(snapshot, up, managerId, nowMs);
 }
@@ -742,15 +746,50 @@ function countOf(n: number, one: string, many: string): string {
   return `${n} ${n === 1 ? one : many}`;
 }
 
+/** In an auction with nobody up: whose turn it is to put a player up, from the draft's
+ * word on it (`choosing`, a board column), said in the clock's words. Nothing for a
+ * paused or finished draft, an unknown turn or a team with no spot left to fill. */
+function nominatingWords(
+  snapshot: DraftSnapshot,
+  managerId: string | null,
+  choosing: number | null,
+): { readonly mine: boolean; readonly headline: string } | null {
+  if (choosing === null || snapshot.status !== "drafting") return null;
+  const chooser = snapshot.context.slotToManagerId[String(choosing)];
+  if (chooser === undefined) return null;
+  if (chooser === managerId) {
+    const team = snapshot.teams.find((candidate) => candidate.managerId === managerId);
+    const spots = Object.values(snapshot.context.roster.slots).reduce((sum, n) => sum + n, 0);
+    if (team !== undefined && team.entries.length >= spots) return null;
+    return { mine: true, headline: "Your turn to nominate" };
+  }
+  const name = managerName(managers(snapshot).get(chooser), choosing);
+  return { mine: false, headline: `${name} is nominating` };
+}
+
 /** The clock when no one is on it in order: an auction, or a board without an order. */
-function noOrderClock(snapshot: DraftSnapshot): ClockView {
+function noOrderClock(
+  snapshot: DraftSnapshot,
+  managerId: string | null = null,
+  choosing: number | null = null,
+): ClockView {
   const auction = snapshot.context.settings.draftType === "auction";
+  const sub = auction
+    ? countOf(snapshot.picksMade, "player bought", "players bought")
+    : countOf(snapshot.picksMade, "pick made", "picks made");
+  const nominating = auction ? nominatingWords(snapshot, managerId, choosing) : null;
+  if (nominating !== null) {
+    return {
+      mode: nominating.mine ? "mine" : "noOrder",
+      headline: nominating.headline,
+      sub,
+      secondsLeft: null,
+    };
+  }
   return {
     mode: "noOrder",
     headline: snapshot.status === "paused" ? "Draft paused" : "Draft in progress",
-    sub: auction
-      ? countOf(snapshot.picksMade, "player bought", "players bought")
-      : countOf(snapshot.picksMade, "pick made", "picks made"),
+    sub,
     secondsLeft: null,
   };
 }
@@ -1385,7 +1424,11 @@ function auctionView(
   sheet: AuctionAdvice,
   snapshot: DraftSnapshot,
   nflTeams: ReadonlyMap<string, string>,
-  moment: { readonly block: BlockNews | null; readonly sleeperNow: number },
+  moment: {
+    readonly block: BlockNews | null;
+    readonly sleeperNow: number;
+    readonly myTurn: boolean;
+  },
 ): AdviceView {
   const notes = [
     "Worth to you comes from the projections; likely prices from where players are drafted.",
@@ -1422,6 +1465,7 @@ function auctionView(
       heat: heatLine(sheet.roomHeat),
       rows: rows.map(row),
       ...nominations(withoutTaken(sheet.nominate, fresh, taken).map(row), rows, row),
+      nominateFirst: moment.myTurn,
       onBlock: onBlockView(
         moment.block,
         sheet,
@@ -1676,6 +1720,7 @@ function adviceView(
     return auctionView(served, sheet, snapshot, nflTeams, {
       block: state.block,
       sleeperNow: moment.nowMs - aheadOfSleeper(state),
+      myTurn: moment.myTurn,
     });
   return snakeAdvice(state, snapshot, served, nflTeams, moment);
 }
@@ -2189,6 +2234,12 @@ function followingStopped(state: DraftState): boolean {
   );
 }
 
+/** Who is choosing whom to put up, when the draft's last word on the block says so. */
+function choosingSlot(state: DraftState): number | null {
+  const news = state.block;
+  return news !== null && news.block === null ? (news.nominatingSlot ?? null) : null;
+}
+
 /** The clock, unless the board on screen is an old one nothing is updating. */
 function shownClock(
   state: DraftState,
@@ -2196,7 +2247,9 @@ function shownClock(
   managerId: string | null,
   nowMs: number,
 ): ClockView | null {
-  return followingStopped(state) ? null : clockView(snapshot, managerId, nowMs);
+  return followingStopped(state)
+    ? null
+    : clockView(snapshot, managerId, nowMs, choosingSlot(state));
 }
 
 /** Words for a chosen team that is not in the draft; null when it is, or none chosen. */

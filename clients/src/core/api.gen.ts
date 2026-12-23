@@ -94,6 +94,7 @@ export interface AuctionBlock {
 export interface AuctionBlockNow {
   readonly at: string | null;
   readonly block: AuctionBlock | null;
+  readonly nominatingSlot: number | null;
   readonly sentAt: string;
 }
 

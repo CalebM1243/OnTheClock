@@ -210,7 +210,8 @@ def test_sold_in_a_snake_room_is_a_pick_without_a_price() -> None:
 def test_the_block_follows_nominations_bids_and_sales() -> None:
     board = tracker()
     events = feed(board, "STATE 1", "NOMINATION 4 25000")
-    assert [b.block for b in blocks(events)] == []  # nobody was up already
+    # Nobody was up already; the room only says whose turn it is to put someone up.
+    assert [(b.block, b.nominating_slot) for b in blocks(events)] == [(None, 4)]
     events = feed(board, "BID 4 4429795 1 25000 25000")
     (news,) = blocks(events)
     assert news.block is not None
@@ -231,6 +232,28 @@ def test_the_block_follows_nominations_bids_and_sales() -> None:
     events = feed(board, "SOLD 8 4429795 2 7")
     assert [b.block for b in blocks(events)] == [None]
     assert board.block is None
+
+
+def test_the_team_choosing_is_named_until_a_bid_or_a_sale_moves_it_on() -> None:
+    board = tracker()
+    (news,) = blocks(feed(board, "STATE 1", "NOMINATION 4 25000"))
+    # Nobody is up, and the room says whose turn it is to put someone up.
+    assert (news.block, news.nominating_slot) == (None, 4)
+    assert feed(board, "NOMINATION 4 25000") == []  # the same word again is nothing new
+    (news,) = blocks(feed(board, "BID 4 4429795 1 25000 25000"))
+    assert news.block is not None
+    assert news.nominating_slot is None  # somebody is up: the block says who put him up
+    (news,) = blocks(feed(board, "SOLD 8 4429795 2 7"))
+    assert (news.block, news.nominating_slot) == (None, None)  # not known until the next line
+    (news,) = blocks(feed(board, "NOMINATION 5 25000"))
+    assert news.nominating_slot == 5
+    assert board.choosing == 5
+
+
+def test_a_board_that_has_heard_no_nomination_line_names_nobody() -> None:
+    board = tracker()
+    feed(board, "STATE 1")
+    assert board.choosing is None  # after a restart: unknown, never a guess
 
 
 def test_a_matched_player_on_the_block_is_named_by_his_sleeper_id() -> None:

@@ -52,10 +52,10 @@ describe("blockFromFrame, on a recorded Sleeper auction", () => {
     expect(told).toEqual([
       ["heartbeat reply", null],
       ["draft started: no one up yet", { block: null, at: 0 }],
-      ["team 1 (the person) to nominate", { block: null, at: 1797120571168 }],
+      ["team 1 (the person) to nominate", { block: null, at: 1797120571168, nominatingSlot: 1 }],
       [
         "team 1 hovers a player before nominating: still no one up",
-        { block: null, at: 1797120583719 },
+        { block: null, at: 1797120583719, nominatingSlot: 1 },
       ],
       [
         GIBBS_UP,
@@ -71,7 +71,10 @@ describe("blockFromFrame, on a recorded Sleeper auction", () => {
         },
       ],
       ["9221 sold to team 1 for $1", null],
-      ["after the sale: team 2 to nominate, no one up", { block: null, at: 1797120677282 }],
+      [
+        "after the sale: team 2 to nominate, no one up",
+        { block: null, at: 1797120677282, nominatingSlot: 2 },
+      ],
       [
         CMC_UP,
         {

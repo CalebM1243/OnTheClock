@@ -58,6 +58,11 @@ describe("parseMessage", () => {
     const message = { type: "block", block, at: null, sentAt: "2026-12-13T00:12:20.1Z" };
     expect(parseMessage(JSON.stringify(message))).toEqual({ ok: true, message });
     expect(parseMessage(JSON.stringify({ ...message, block: null })).ok).toBe(true);
+    // The word on whose turn it is to nominate: there or not (an older server), a slot.
+    const choosing = { ...message, block: null, nominatingSlot: 4 };
+    expect(parseMessage(JSON.stringify(choosing))).toEqual({ ok: true, message: choosing });
+    expect(parseMessage(JSON.stringify({ ...choosing, nominatingSlot: null })).ok).toBe(true);
+    expect(parseMessage(JSON.stringify({ ...choosing, nominatingSlot: "4" })).ok).toBe(false);
     for (const wrong of [
       { block: { ...block, bid: -1 } },
       { block: { ...block, bid: "3" } },
