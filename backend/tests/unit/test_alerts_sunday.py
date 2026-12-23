@@ -586,3 +586,41 @@ def test_the_server_gives_the_loop_a_reader_that_knows_the_owner(
         assert set(given) == {"sleeper", "espn"}
         owner = given["sleeper"]._owner
         assert (owner(boss.id), owner(other.id), owner(999)) == (True, False, False)
+
+
+def test_the_server_gives_the_loop_its_active_check_and_the_late_readers(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    given: dict[str, Any] = {}
+
+    class Spy(alert_loop.AlertLoop):
+        def __init__(self, *args: Any, **kwargs: Any) -> None:
+            super().__init__(*args, **kwargs)
+            given.update(active=self.active, late=self.late_readers)
+
+    monkeypatch.setattr(alert_loop, "AlertLoop", Spy)
+    path = tmp_path / "accounts.sqlite3"
+    with AccountStore(path, key=DataKey("d" * 44)) as held:
+        one = held.account_for_google("1", "one@example.com")
+        two = held.account_for_google("2", "two@example.com")
+        three = held.account_for_google("3", "three@example.com")
+    settings = Settings(
+        environment="production",
+        accounts_db=path,
+        data_key="d" * 44,  # type: ignore[arg-type]
+    )
+    app = create_app(settings)
+    with TestClient(app):
+        active = given["active"]
+        assert "sleeper" in given["late"]
+        assert (active(one.id), active(two.id), active(three.id), active(999)) == (
+            True,
+            True,
+            True,
+            False,
+        )
+        accounts = app.state.accounts
+        accounts.set_disabled(two.name, True)
+        assert (active(one.id), active(two.id)) == (True, False)
+        accounts.delete(three.name)
+        assert active(three.id) is False

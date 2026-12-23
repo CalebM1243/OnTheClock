@@ -282,7 +282,12 @@ keys. Deleting the folder is safe.
 
 The server also keeps about 150 MB of public nflverse, ffopportunity and DynastyProcess
 files in `/data/own_week` (`ONTHECLOCK_OWN_WEEK_DIR`; the image sets it), fetched from
-August to February and only with at least 500 MB free. `ONTHECLOCK_WEEKLY_SOURCE=sleeper`
+August to February. A refresh replaces files rather than adding them, so it runs when the
+free disk plus what this folder already holds is at least 260 MB and at least 100 MB is free
+(the volume is 500 MB; asking for 500 MB free never passed after the first run, #859). A
+refusal is logged with both numbers. `/healthz` shows `weeklyFiles`: `off` (March to July, or
+no folder), `ok`, or `late` when the last fully successful refresh is over 36 hours old
+(`late` opens a server alert, [MONITORING.md](MONITORING.md)). `ONTHECLOCK_WEEKLY_SOURCE=sleeper`
 turns it off. See [WAIVERS.md](WAIVERS.md), "This week's numbers without Sleeper".
 
 ## Automatic deploys

@@ -10,6 +10,7 @@ import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/rem
 import { loadStats, type Loaded, type StatsFetch } from "./load";
 import { StatsPage } from "./StatsPage";
 import { PageHeader } from "../site/PageHeader";
+import { SiteFooter } from "../ui/SiteNav";
 
 export interface StatsAppProps {
   readonly serverUrl: string;
@@ -42,8 +43,9 @@ export function StatsApp(props: StatsAppProps): JSX.Element {
 
   return (
     <div class="ots-frame">
-      <PageHeader page="stats" title="by the numbers" />
+      <PageHeader page="stats" title="stats" />
       <Body loaded={loaded} onKey={useKey} onRetry={() => setAttempt((n) => n + 1)} />
+      <SiteFooter />
     </div>
   );
 }

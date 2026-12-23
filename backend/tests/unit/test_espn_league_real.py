@@ -499,6 +499,23 @@ def test_the_real_league_gets_playoff_odds_by_week(api: TestClient) -> None:
     assert 1 <= len(odds["swings"]) <= 3
 
 
+def test_the_real_league_managers_and_lineup_regret_agree(api: TestClient) -> None:
+    """Issue #814: the Managers tab's bench points and lineup accuracy are the Lineup
+    regret tab's, team for team, over the same weeks."""
+    _, card = _post_both(api)
+    regret = {t["team"]: t for t in card["regret"]["teams"]}
+    assert len(card["profiles"]) == TEAMS
+    for profile in card["profiles"]:
+        team = regret[profile["team"]]
+        assert profile["benchPoints"] == pytest.approx(round(team["regret"], 1), abs=0.051)
+        assert profile["weeks"] == len(team["weeks"])
+        assert profile["lineupEfficiency"] == pytest.approx(team["actual"] / team["best"], abs=5e-4)
+        # What each tab prints: the same whole percent.
+        assert round(profile["lineupEfficiency"] * 100) == round(
+            team["actual"] / team["best"] * 100
+        )
+
+
 def test_the_real_league_lineup_regret_matches_espn(api: TestClient) -> None:
     """The Lineup regret tab (PR 301) on the real league: each team's started points over
     the regular season are ESPN's own points-for, the best lineup never scores less, and

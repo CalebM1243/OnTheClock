@@ -6,9 +6,11 @@ ESPN leagues; an ESPN league is only as fresh as your last visit to it (below).
 
 ## Using it
 
-On the League page's **Lineup** tab, "Phone alerts": **Turn on alerts**, then **Send a
-test alert**, and tick **Alert me before kickoff for this league** on each league you want
-(up to 10). Signed-in accounts only (Google sign-in or your own access key); the shared
+On the League page's **Lineup** tab, "Phone alerts": **Turn on alerts** (one tap is
+enough: it also switches on **Alert me for all my leagues**), then **Send a test alert**.
+Untick a league's **Alert me before kickoff for this league** to leave it out; leagues you
+had ticked by hand before the switch existed stay as they were until you use the switch.
+Signed-in accounts only (Google sign-in or your own access key); the shared
 token has no account to keep a phone for.
 
 **iPhone and iPad** (iOS 16.4 or newer): Safari only allows alerts for a page on the Home
@@ -174,7 +176,8 @@ It never stays silent about a league it could not check:
 | The ESPN read | `backend/src/ontheclock/alerts_push/espn.py` |
 | Routes (`/api/v1/alerts`) | `backend/src/ontheclock/api/alerts.py` |
 | Encryption (RFC 8291), signature (RFC 8292), sending | `backend/src/ontheclock/alerts_push/webpush.py` |
-| Phones and the server's signing key | `backend/src/ontheclock/alerts_push/store.py` |
+| Phones, the all-leagues setting and the server's signing key | `backend/src/ontheclock/alerts_push/store.py` |
+| The look-up of leagues for the switch | `backend/src/ontheclock/alerts_push/all_leagues.py` |
 
 The signing key is made on the first start and kept in `phone_alerts.sqlite3` beside the
 accounts file, sealed with `ONTHECLOCK_DATA_KEY`. There is nothing to set up. Without the
@@ -184,6 +187,36 @@ key makes a new signing key, and each phone has to turn alerts on again.
 The encryption is written on `cryptography` and `httpx`, which the server already had,
 and checked byte for byte against the RFC 8291 example; `pywebpush` would have added
 `aiohttp`, `requests` and more to the image.
+
+## All my leagues
+
+**Alert me for all my leagues** looks the leagues up for you, so a league you join later,
+or next season's, is alerted without a visit. The server keeps one setting per account
+(sealed, in `phone_alerts.sqlite3`): on or off, whether the waiver alerts come too (off at
+first), your Sleeper username (taken from the page you turned it on from) and your time
+zone.
+
+* **The look-up** runs when you switch it on, when the card is opened and the last look is
+  over 10 minutes old, and once a day from the five-minute loop. Sleeper: your leagues for
+  this season, skipping ones still in pre-draft, drafting or complete. ESPN: this
+  season's leagues the extension has sent; an ESPN league is alerted as soon as it has a
+  lineup to read (see below).
+* **Failure**: if Sleeper or the ESPN store can't be read, or a look takes too long (12 s
+  when the page asked), the list from last time stays and the look tries again in an
+  hour. A league you ticked by hand is never dropped or replaced by a look.
+* **An ESPN league stays** when a look finds none of it (ESPN's read of a league expires
+  after 7 days without a visit): it stays, and says "couldn't check" as a ticked one does,
+  until ESPN leagues of a newer season are found or you leave it out.
+* **The look comes after the alerts** in each five-minute round, so a slow Sleeper never
+  holds back an alert that is due.
+* **Ten leagues is the most.** Ticked leagues come first, then leagues with a lineup
+  ready, then the lowest league number. The rest are named on the card ("Left out").
+* **Leaving one out**: unticking a found league remembers that league (hashed) so a look
+  doesn't bring it back; ticking it again undoes that. Switching off drops the found
+  leagues and keeps the ones you ticked.
+* **Fairness**: the loop reads one league per account per round, under one time limit, so
+  an account with ten slow leagues can't starve the others; reads that finished are
+  still sent.
 
 ## Limits that keep it safe
 

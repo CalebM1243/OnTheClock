@@ -362,8 +362,14 @@ def live_player(
     ):
         if news is not None and news.number:
             read_at = word_at if read_at is None else max(read_at, word_at)
+            if not now.this_week and sleeper and sleeper > 0:
+                # ESPN's 0 isn't a verdict on a man Sleeper still projects, and the
+                # inactive list is out: 0 of a number or 1.0 of it is the same 0.
+                now = replace(now, this_week=sleeper, averaged=False)
         else:
             now = _with_status(now, SleeperStatus("Out", projected=False))
+    if now.status == "questionable" and not now.this_week and sleeper and sleeper > 0:
+        now = replace(now, sleeper_number=sleeper)
     return with_doubt(now, kickoff, read_at)
 
 
