@@ -1037,6 +1037,22 @@ def _unfinished(options: Options) -> bool:
     return any(want and not (options.out / name).exists() for name, want in wanted.items())
 
 
+def _check_open_seal(options: Options, shut: bool) -> str:
+    """The rules for opening the seal; the frozen commit."""
+    if not shut:
+        raise SystemExit(f"--open-seal is only for the one look at {sorted(ONE_LOOK_SEASONS)}")
+    if options.freeze is None:
+        raise SystemExit("--open-seal needs --freeze <commit>")
+    unfinished = _unfinished(options)
+    reports = (REPORT, PROPS_REPORT, VERSION_REPORT, SUNDAY_REPORT, ESPN_REPORT)
+    written = [(options.out / n).exists() for n in reports]
+    if any(written) and not unfinished:
+        raise SystemExit(f"{options.out} already holds a report: the seal is opened once")
+    if options.limit is not None:
+        raise SystemExit("--open-seal reads every sealed league it needs: no limit")
+    return check_frozen(options.freeze)
+
+
 def run(options: Options) -> str:
     """The text to print. The reports are also written into ``--out``."""
     shut = options.year in ONE_LOOK_SEASONS
@@ -1054,18 +1070,7 @@ def run(options: Options) -> str:
     row_wanted = options.props is not None and options.version is not None
     espn_wanted = options.version is not None and not options.only_props
     if options.open_seal:
-        if not shut:
-            raise SystemExit(f"--open-seal is only for the one look at {sorted(ONE_LOOK_SEASONS)}")
-        if options.freeze is None:
-            raise SystemExit("--open-seal needs --freeze <commit>")
-        unfinished = _unfinished(options)
-        reports = (REPORT, PROPS_REPORT, VERSION_REPORT, SUNDAY_REPORT, ESPN_REPORT)
-        written = [(options.out / n).exists() for n in reports]
-        if any(written) and not unfinished:
-            raise SystemExit(f"{options.out} already holds a report: the seal is opened once")
-        if options.limit is not None:
-            raise SystemExit("--open-seal reads every sealed league it needs: no limit")
-        commit = check_frozen(options.freeze)
+        commit = _check_open_seal(options, shut)
     season = load(options.paths, options.year)
     if options.smoke:
         return smoke(options, season)
