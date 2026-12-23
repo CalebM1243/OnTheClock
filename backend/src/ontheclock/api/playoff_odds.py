@@ -10,8 +10,9 @@ The odds after each played week use only what was known after that week.
 
 from __future__ import annotations
 
+import asyncio
 import logging
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from datetime import datetime
 from typing import Annotated, Any, Literal
@@ -25,6 +26,7 @@ from ontheclock.adapters.errors import (
     UnexpectedPayloadError,
 )
 from ontheclock.api.league_names import own_team
+from ontheclock.api.lineup import get_lineups
 from ontheclock.api.security import limit_client, require_token
 from ontheclock.api.waivers import _caller_key, league_place
 from ontheclock.domain.models import DomainModel
@@ -32,7 +34,9 @@ from ontheclock.keep_seconds import WEEK_SECONDS
 from ontheclock.league_copies import Kind, restored
 from ontheclock.playoffodds.convert import NotASeasonError
 from ontheclock.playoffodds.espn import EspnGame, EspnPairing, espn_games
+from ontheclock.playoffodds.lineup_basis import TeamLine, team_line
 from ontheclock.playoffodds.service import (
+    LineRead,
     OddsNotReadyError,
     OddsReport,
     OddsService,
@@ -169,10 +173,23 @@ class PlayoffOdds(DomainModel):
         )
 
 
+def _lines_of(request: Request) -> LineRead:
+    """How the odds read every team's roster: the Lineup tab's own reading."""
+    lineups = get_lineups(request)
+
+    async def read(league_id: str) -> tuple[int, Mapping[int, TeamLine]]:
+        weeks = await lineups.team_weeks(league_id)
+        made = await asyncio.to_thread(lambda: {t: team_line(w) for t, w in weeks.items()})
+        week = next((w.week for w in weeks.values()), 0)
+        return week, made
+
+    return read
+
+
 def get_service(request: Request) -> OddsService:
     service: OddsService | None = getattr(request.app.state, "playoff_odds", None)
     if service is None:
-        service = OddsService(request.app.state.sleeper_client)
+        service = OddsService(request.app.state.sleeper_client, lines=_lines_of(request))
         request.app.state.playoff_odds = service
     return service
 

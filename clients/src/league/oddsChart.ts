@@ -183,6 +183,16 @@ function projectedLine(
   );
 }
 
+/** The gaps in a team's set lineup and what filling them is worth, when it has any. */
+function gapsLine(own: BracketTeamOut, owner: string): string {
+  if (own.holes.length === 0) return "";
+  const filled =
+    own.titleIfFilled === null
+      ? ""
+      : ` If every gap is filled: ${chanceWords(own.titleIfFilled, false)}.`;
+  return `${owner} lineup has gaps: ${own.holes.join("; ")}.${filled}`;
+}
+
 /** Once the playoffs have started: the chance to win the title from where the bracket stands. */
 function bracketChance(
   odds: PlayoffOdds,
@@ -222,7 +232,10 @@ function bracketChance(
   const big = chanceWords(row.title, false);
   const about = `${name}to win the title, from ${roundText(bracket.round)}`;
   const basis = bracket.basis === "points" ? "From points so far. " : "";
-  const detail = `${basis}${projectedLine(bracket, row, odds, isMine)}`.trim();
+  const owner = isMine ? "Your" : `${teamLabelFor(odds.teamNames, team, odds.mine)}'s`;
+  const detail = `${basis}${projectedLine(bracket, row, odds, isMine)} ${gapsLine(row, owner)}`
+    .replace(/\s+/g, " ")
+    .trim();
   return { team, isMine, big, about, detail, spoken: `${subject} ${about}: ${big}. ${detail}` };
 }
 

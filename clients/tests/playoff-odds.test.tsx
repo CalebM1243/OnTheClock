@@ -572,6 +572,33 @@ describe("your chance once the playoffs have started", () => {
     expect(ownChance(lineup, "title", null)?.big).toBe("31%");
   });
 
+  it("says what is missing from a lineup and what filling it is worth", () => {
+    const gap = (team: number, titleIfFilled: number | null) =>
+      bt(team, {
+        title: 0.31,
+        opponent: 3,
+        winThis: 0.57,
+        projected: 128,
+        holes: ["no K set", "Smith (Out)"],
+        titleIfFilled,
+      });
+    const mine = {
+      ...PLAYOFFS,
+      bracket: {
+        ...BRACKET,
+        basis: "lineup" as const,
+        teams: [gap(2, 0.29), ...BRACKET.teams.filter((t) => t.team !== 2)],
+      },
+    };
+    expect(ownChance(mine, "title", null)?.detail).toBe(
+      "You're projected 128 to 121 this week, a 57% chance. Your lineup has gaps: no K set; Smith (Out). If every gap is filled: 29%.",
+    );
+    const theirs = { ...mine, mine: null, teamNames: { "2": "Rams" } };
+    expect(ownChance(theirs, "title", 2)?.detail).toBe(
+      "Rams is projected 128 to 121 this week, a 57% chance. Rams's lineup has gaps: no K set; Smith (Out). If every gap is filled: 29%.",
+    );
+  });
+
   it("says a two-week round, a bye, and a picked team", () => {
     const two = { ...PLAYOFFS, bracket: { ...BRACKET, twoWeek: true } };
     expect(ownChance(two, "title", null)?.detail).toContain("over the two weeks");

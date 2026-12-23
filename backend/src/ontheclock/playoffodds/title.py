@@ -198,6 +198,8 @@ def bracket_report(
     basis: str = BASIS_POINTS,
     note: str | None = None,
     extra_caveats: tuple[str, ...] = (),
+    holes: Mapping[int, tuple[str, ...]] | None = None,
+    filled_of: Callable[[Field, int], Forecast] | None = None,
 ) -> BracketReport:
     """The report for a league whose regular season is over (``done``: weeks played, from
     ``start``, the weeks of the playoffs so far included)."""
@@ -232,9 +234,16 @@ def bracket_report(
     for t in ids:
         if t in odds:
             opponent, win = this.get(t, (None, None))
+            gaps = (holes or {}).get(t, ())
+            title_if = None
+            if gaps and filled_of is not None:
+                title_if = title_odds(field_now, filled_of(field_now, t)).get(t)
             teams.append(
-                BracketTeam(t, odds[t], STATE_IN, None, opponent, win, round(forecast(t, r)[0], 1))
-            )
+                BracketTeam(
+                    t, odds[t], STATE_IN, None, opponent, win, round(forecast(t, r)[0], 1),
+                    gaps, title_if,
+                )
+            )  # fmt: skip
         else:
             out = parsed.out.get(t)
             teams.append(

@@ -7,7 +7,7 @@ import logging
 import math
 import re
 import time
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from typing import Any
@@ -22,15 +22,22 @@ from ontheclock.adapters.sleeper.seasons import obj, to_league_season
 from ontheclock.adapters.sleeper.team_names import read_team_names
 from ontheclock.adapters.sleeper.weeks import read_week
 from ontheclock.playoffodds.convert import NotASeasonError, games_of
-from ontheclock.playoffodds.title import BracketReport, bracket_report
+from ontheclock.playoffodds.lineup_basis import TeamLine, lineup_forecast, with_filled
+from ontheclock.playoffodds.title import BASIS_LINEUP, BracketReport, bracket_report
 from ontheclock.playoffodds.weekly import SeasonGames, TeamOdds, odds_after, swing_weeks
 
 MAX_WEEK = 18
 BRACKET_SECONDS = 15.0
+LINEUP_SECONDS = 25.0
 KEEP_SECONDS = 600.0
+PLAYOFF_KEEP_SECONDS = 120.0
+"""While the playoffs run, injuries and lineups move the title chance: read them again
+after this long."""
 MAX_KEPT = 50
 MAX_USERS = 1000
 log = logging.getLogger(__name__)
+LineRead = Callable[[str], Awaitable[tuple[int, Mapping[int, TeamLine]]]]
+"""League id -> the NFL week and each team's roster read for it (the Lineup tab's way)."""
 _SEASON = re.compile(r"\d{4}")
 
 
@@ -132,8 +139,10 @@ class OddsService:
         *,
         monotonic: Callable[[], float] = time.monotonic,
         sims: int = 300,
+        lines: LineRead | None = None,
     ) -> None:
         self._client = client
+        self._lines = lines
         self._monotonic = monotonic
         self._sims = sims
         self._kept: dict[str, _Kept] = {}
@@ -166,7 +175,8 @@ class OddsService:
 
     async def _league(self, league_id: str) -> _Kept:
         kept = self._kept.get(league_id)
-        if kept is not None and self._monotonic() - kept.at < KEEP_SECONDS:
+        keep = KEEP_SECONDS if kept is None or kept.report.bracket is None else PLAYOFF_KEEP_SECONDS
+        if kept is not None and self._monotonic() - kept.at < keep:
             return kept
         running = self._reading.get(league_id)
         if running is not None:
@@ -282,20 +292,50 @@ class OddsService:
             games, done, ids = games_of(league_season, divisions)
             if through is not None:
                 done = min(done, through - start + 1)
+            lines, lines_note = await self._read_lines(league_id, start + done)
+            extra: dict[str, Any] = {}
+            if lines:
+                extra = {
+                    "forecast_of": lambda f: lineup_forecast(games, ids, f, done, lines),
+                    "filled_of": lambda f, t: lineup_forecast(
+                        games, ids, f, done, with_filled(lines, t)
+                    ),
+                    "holes": {t: line.holes for t, line in lines.items() if line.holes},
+                    "basis": BASIS_LINEUP,
+                }
+            notes = [n for n in (note, lines_note) if n]
             return await asyncio.to_thread(
-                bracket_report,
-                games,
-                ids,
-                done,
-                start=start,
-                now=datetime.now(UTC),
-                raw=raw,
-                reseed=_week(settings.get("playoff_seed_type")) == 1,
-                note=note,
+                lambda: bracket_report(
+                    games,
+                    ids,
+                    done,
+                    start=start,
+                    now=datetime.now(UTC),
+                    raw=raw,
+                    reseed=_week(settings.get("playoff_seed_type")) == 1,
+                    note=" ".join(notes) or None,
+                    **extra,
+                )
             )
         except (NotASeasonError, ValueError, KeyError, IndexError) as exc:
             log.info("no title odds for league %s: %s", league_id, exc)
             return None
+
+    async def _read_lines(
+        self, league_id: str, week: int
+    ) -> tuple[Mapping[int, TeamLine], str | None]:
+        """Each team's roster as the Lineup tab reads it for ``week`` (the first week not
+        yet played), and why not when it can't be had: the odds are then on points so far."""
+        if self._lines is None:
+            return {}, None
+        try:
+            read_week_number, lines = await asyncio.wait_for(self._lines(league_id), LINEUP_SECONDS)
+        except Exception as exc:
+            log.info("no lineups for the title odds of league %s: %s", league_id, exc)
+            return {}, "The lineups could not be read: the chances use points so far."
+        if read_week_number != week:
+            return {}, None
+        return lines, None
 
 
 def _playoff_weeks(settings: Mapping[str, Any]) -> int:
