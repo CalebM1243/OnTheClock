@@ -3920,8 +3920,17 @@
       "type": "boolean"
      },
      "platform": {
-      "const": "sleeper",
+      "enum": [
+       "sleeper",
+       "espn"
+      ],
       "title": "Platform",
+      "type": "string"
+     },
+     "timeZone": {
+      "default": "",
+      "pattern": "^[A-Za-z0-9_+/-]{0,64}$",
+      "title": "Timezone",
       "type": "string"
      },
      "username": {
@@ -4330,6 +4339,10 @@
       "title": "Closecalls",
       "type": "array"
      },
+     "fine": {
+      "title": "Fine",
+      "type": "boolean"
+     },
      "holes": {
       "items": {
        "$ref": "#/components/schemas/LineupHoleOut"
@@ -4496,6 +4509,7 @@
      "upside",
      "closeCalls",
      "best",
+     "fine",
      "projectionsAt"
     ],
     "title": "LineupOut",

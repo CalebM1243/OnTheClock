@@ -737,7 +737,8 @@ export interface LeagueFormat {
 export interface LeagueIn {
   readonly leagueId: string;
   readonly on: boolean;
-  readonly platform: "sleeper";
+  readonly platform: "sleeper" | "espn";
+  readonly timeZone: string;
   readonly username: string;
 }
 
@@ -815,6 +816,7 @@ export interface LineupOut {
   readonly best: readonly LineupSeatOut[];
   readonly changes: readonly LineupSwapOut[];
   readonly closeCalls: readonly LineupSwapOut[];
+  readonly fine: boolean;
   readonly holes: readonly LineupHoleOut[];
   readonly live: LineupLiveOut | null;
   readonly noOdds: string | null;
