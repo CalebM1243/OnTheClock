@@ -421,7 +421,14 @@ class Planning:
                 return served
             assert known is not None  # noqa: S101 - why is None
             assert report is not None  # noqa: S101
-            self._start(state, request(known, report))
+            try:
+                work = request(known, report)
+            except Exception:
+                # Asked for but never made: started and failed, so it shows in /healthz.
+                self.plans += 1
+                self.failed += 1
+                raise
+            self._start(state, work)
             return self._marked(state, served)
         self._states.move_to_end(key)
         if state.plan is None:

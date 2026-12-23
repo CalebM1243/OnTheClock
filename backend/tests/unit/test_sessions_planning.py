@@ -737,3 +737,29 @@ async def test_the_planner_states() -> None:
         assert not any(isinstance(value, str) and "/" in value for value in health.values())
     finally:
         await on.close()
+
+
+async def test_a_plan_whose_request_cannot_be_built_is_started_and_failed(room: Room) -> None:
+    planning = room.service.planning
+    served = await room.advice()
+    await room.planned()
+    planning._states.clear()
+    report = room.odds.report
+    assert report is not None
+
+    def cannot(basis: PlanningBasis, odds: Any) -> PlanRequest:
+        raise RuntimeError("no request")
+
+    before = planning.health()
+    planning.apply(
+        room.followed.session,
+        "m1",
+        served,
+        stamp=7,
+        basis=lambda: room.odds.planning_basis(None),
+        request=cannot,
+        report=report,
+    )
+    health = counted(planning)
+    assert health["plannerStarted"] == int(before["plannerStarted"]) + 1
+    assert health["plannerFailed"] == int(before["plannerFailed"]) + 1

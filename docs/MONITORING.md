@@ -27,7 +27,8 @@ The in-season captures have their own daily check (`captures-health.yml`,
 
 `/healthz` is public, so it shows the server's own alerts only as short names:
 `"health": "ok"` or `"degraded"`, and `"alerts": ["errors", "slowAdvice"]`. It never
-shows counts, messages or draft ids. The details are in the server's logs.
+shows messages or draft ids (the planner's counts below are the only counts, and only
+for readers with the status token). The details are in the server's logs.
 
 ## The whole-draft planner (#682, #931)
 
