@@ -16,6 +16,14 @@ import { useEffect, useId, useRef, useState } from "preact/hooks";
 
 import type { Presence } from "../core/api.gen";
 import { clockText, percent, points, signedPoints } from "../core/format";
+import {
+  NO_FINDER,
+  find,
+  isFinding,
+  positionsIn,
+  type FinderState,
+  type GoneHit,
+} from "../core/finder";
 import type { InjuryView } from "../core/injury";
 import { DIAGNOSTICS_AFTER_SECONDS } from "../core/view";
 import type {
@@ -24,10 +32,12 @@ import type {
   AuctionRow,
   AuctionView,
   ClockView,
+  FinderBoard,
   ConnectionView,
   FindingView,
   NewsView,
   LikelyView,
+  OddsRow,
   OddsView,
   OnBlockView,
   OpponentRow,
@@ -38,6 +48,7 @@ import type {
   UpcomingView,
 } from "../core/view";
 import { Empty, Logo, Notes } from "./common";
+import { Finder } from "./Finder";
 import { MySheet, TeamFooter, useTeamSheet } from "./MyTeam";
 import { ReportTab } from "./ReportTab";
 
@@ -59,6 +70,8 @@ export interface PanelProps {
   readonly onCollapse?: () => void;
   readonly onOpenSettings?: () => void;
   readonly initialTab?: TabId;
+  /** A filter already on (stills and tests); left out, the finder starts clear. */
+  readonly initialFinder?: FinderState;
   /** The keeper page's address (the dashboard's own); left out, the keeper hint names
    * the page without a link. */
   readonly keepersPage?: string;
@@ -67,6 +80,13 @@ export interface PanelProps {
 /** How many rows a list shows before "Show more". */
 const FIRST_ROWS = 12;
 const MORE_ROWS = 25;
+
+/** The finder's state and what it needs of the board, handed to the tabs that have one. */
+interface FinderCtx {
+  readonly state: FinderState;
+  readonly set: (state: FinderState) => void;
+  readonly board: FinderBoard;
+}
 
 function Pos({ position, big }: { readonly position: string | null; readonly big?: boolean }) {
   return (
@@ -303,7 +323,7 @@ function PlanCard({ advice, plan }: { readonly advice: AdviceView; readonly plan
 function OptionRows(props: {
   readonly rows: readonly OptionRow[];
   readonly label: string | null;
-  readonly title?: string;
+  readonly title?: string | undefined;
 }) {
   const [shown, more] = useShown(props.rows.length);
   if (props.rows.length === 0) return null;
@@ -379,8 +399,23 @@ function auctionSub(row: AuctionRow): string {
   return [row.nflTeam, verdict, capped, range].filter(Boolean).join(" · ");
 }
 
+/** The "Worth to you" list, or what the finder kept of it. */
+function AuctionFound(props: { readonly sheet: AuctionView; readonly finder: FinderCtx }) {
+  const { sheet, finder } = props;
+  if (!isFinding(finder.state)) return <AuctionRows rows={sheet.rows} />;
+  const found = find(finder.state, sheet.rows, [], finder.board.taken, (row) => row.playerId);
+  return (
+    <>
+      <AuctionRows rows={found.rows} />
+      <GoneList hits={found.gone} />
+      <NoMatch found={found.none} state={finder.state} />
+    </>
+  );
+}
+
 function AuctionRows(props: { readonly rows: readonly AuctionRow[] }) {
   const [shown, more] = useShown(props.rows.length);
+  if (props.rows.length === 0) return null;
   return (
     <>
       <div class="otc-table" data-cols="auction" role="table" aria-label="Worth to you">
@@ -499,8 +534,12 @@ function OnBlock({ block }: { readonly block: OnBlockView }) {
   );
 }
 
-function AuctionSheet(props: { readonly sheet: AuctionView; readonly notes: readonly string[] }) {
-  const { sheet } = props;
+function AuctionSheet(props: {
+  readonly sheet: AuctionView;
+  readonly notes: readonly string[];
+  readonly finder: FinderCtx;
+}) {
+  const { sheet, finder } = props;
   return (
     <div class="otc-fade">
       {sheet.onBlock === null ? null : <OnBlock block={sheet.onBlock} />}
@@ -522,7 +561,13 @@ function AuctionSheet(props: { readonly sheet: AuctionView; readonly notes: read
         {sheet.heat === null ? null : <p class="otc-heat">{sheet.heat}</p>}
       </section>
       {sheet.nominateFirst ? <Nominate rows={sheet.nominate} putUp={sheet.putUp} /> : null}
-      <AuctionRows rows={sheet.rows} />
+      <Finder
+        state={finder.state}
+        onChange={finder.set}
+        positions={positionsIn(sheet.rows)}
+        what="the auction list"
+      />
+      <AuctionFound sheet={sheet} finder={finder} />
       {sheet.nominateFirst ? null : <Nominate rows={sheet.nominate} putUp={sheet.putUp} />}
       <Notes notes={props.notes} />
     </div>
@@ -544,13 +589,63 @@ function Dynasty({ banner }: { readonly banner: DynastyBanner | null }) {
   );
 }
 
-function PlanTab({ advice, plan }: { readonly advice: AdviceView; readonly plan: PlanView }) {
+/** The best-pick card (never moved or changed by the finder). */
+function BestCard({ advice, mine }: { readonly advice: AdviceView; readonly mine: boolean }) {
+  const best = advice.best;
+  if (best === null) return null;
   return (
-    <div class="otc-fade">
-      <PlanCard advice={advice} plan={plan} />
-      <OptionRows rows={advice.others} label={advice.oddsLabel} title={plan.afterLabel} />
-      <Notes notes={advice.notes} />
-    </div>
+    <section
+      class="otc-card"
+      data-mine={mine && !advice.connectionLost && !advice.checking ? "true" : "false"}
+      aria-label={advice.title}
+    >
+      <div class="otc-card-top">
+        <span class="otc-label">{advice.title}</span>
+        <span class="otc-card-role">{best.role}</span>
+      </div>
+      <div class="otc-best">
+        <Pos position={best.position} big />
+        <div class="otc-best-main">
+          <span class="otc-name-line">
+            <span class="otc-best-name display">
+              {best.name} <TagBadge playerId={best.playerId} />
+            </span>
+            {advice.checking ? <span class="otc-sofar">so far</span> : null}
+            <InjuryTag key={best.playerId} injury={best.injury} />
+          </span>
+          <span class="otc-best-meta num">
+            {[best.nflTeam, `${points(best.projectedPoints)} projected points`]
+              .filter(Boolean)
+              .join(" · ")}
+          </span>
+          {best.dynastyLine === null ? null : (
+            <span class="otc-dynasty-line num">{best.dynastyLine}</span>
+          )}
+          <NewsBadge news={best.news} />
+        </div>
+        <div class="otc-best-value">
+          <b class="display num">{signedPoints(best.teamValue, MINUS)}</b>
+          <span>team value</span>
+        </div>
+      </div>
+      {best.tossUp === null ? null : <p class="otc-tossup">{best.tossUp}</p>}
+      <ul class="otc-reasons">
+        {best.reasons.map((reason) => (
+          <li key={reason}>
+            <span>{reason}</span>
+          </li>
+        ))}
+      </ul>
+      <span class="otc-sr" role="status">
+        {spokenBest(advice, mine)}
+      </span>
+      {best.changedFrom === null ? null : (
+        <p class="otc-was" role="status">
+          Was {best.changedFrom} a moment ago.
+        </p>
+      )}
+      <RowFindings findings={best.findings} named />
+    </section>
   );
 }
 
@@ -561,12 +656,18 @@ function spokenBest(advice: AdviceView, mine: boolean): string {
   return ready && advice.best !== null ? `Best pick: ${advice.best.name}` : "";
 }
 
-function AdviceTab({ advice, mine }: { readonly advice: AdviceView; readonly mine: boolean }) {
+function AdviceTab(props: {
+  readonly advice: AdviceView;
+  readonly mine: boolean;
+  readonly odds: OddsView;
+  readonly finder: FinderCtx;
+}) {
+  const { advice, mine, finder } = props;
   if (advice.status === "ready" && advice.auction !== null) {
     return (
       <>
         <Dynasty banner={advice.dynasty} />
-        <AuctionSheet sheet={advice.auction} notes={advice.notes} />
+        <AuctionSheet sheet={advice.auction} notes={advice.notes} finder={finder} />
       </>
     );
   }
@@ -578,84 +679,139 @@ function AdviceTab({ advice, mine }: { readonly advice: AdviceView; readonly min
       </>
     );
   }
-  const best = advice.best;
-  if (advice.plan !== null) return <PlanTab advice={advice} plan={advice.plan} />;
+  // One shape whatever the card is (best pick or the plan), so that the finder keeps its
+  // place, its text and its focus when the advice changes under it.
+  const plan = advice.plan;
   return (
     <div class="otc-fade">
-      <Dynasty banner={advice.dynasty} />
-      <section
-        class="otc-card"
-        data-mine={mine && !advice.connectionLost && !advice.checking ? "true" : "false"}
-        aria-label={advice.title}
-      >
-        <div class="otc-card-top">
-          <span class="otc-label">{advice.title}</span>
-          <span class="otc-card-role">{best.role}</span>
-        </div>
-        <div class="otc-best">
-          <Pos position={best.position} big />
-          <div class="otc-best-main">
-            <span class="otc-name-line">
-              <span class="otc-best-name display">
-                {best.name} <TagBadge playerId={best.playerId} />
-              </span>
-              {advice.checking ? <span class="otc-sofar">so far</span> : null}
-              <InjuryTag key={best.playerId} injury={best.injury} />
-            </span>
-            <span class="otc-best-meta num">
-              {[best.nflTeam, `${points(best.projectedPoints)} projected points`]
-                .filter(Boolean)
-                .join(" · ")}
-            </span>
-            {best.dynastyLine === null ? null : (
-              <span class="otc-dynasty-line num">{best.dynastyLine}</span>
-            )}
-            <NewsBadge news={best.news} />
-          </div>
-          <div class="otc-best-value">
-            <b class="display num">{signedPoints(best.teamValue, MINUS)}</b>
-            <span>team value</span>
-          </div>
-        </div>
-        {best.tossUp === null ? null : <p class="otc-tossup">{best.tossUp}</p>}
-        <ul class="otc-reasons">
-          {best.reasons.map((reason) => (
-            <li key={reason}>
-              <span>{reason}</span>
-            </li>
-          ))}
-        </ul>
-        <span class="otc-sr" role="status">
-          {spokenBest(advice, mine)}
-        </span>
-        {best.changedFrom === null ? null : (
-          <p class="otc-was" role="status">
-            Was {best.changedFrom} a moment ago.
-          </p>
-        )}
-        <RowFindings findings={best.findings} named />
-      </section>
-      <OptionRows rows={advice.others} label={advice.oddsLabel} />
+      <Dynasty banner={plan === null ? advice.dynasty : null} />
+      {plan === null ? (
+        <BestCard advice={advice} mine={mine} />
+      ) : (
+        <PlanCard advice={advice} plan={plan} />
+      )}
+      <Finder
+        state={finder.state}
+        onChange={finder.set}
+        positions={positionsIn(advice.listed)}
+        what="the options"
+      />
+      {isFinding(finder.state) ? (
+        <AdviceFound advice={advice} odds={props.odds} finder={finder} />
+      ) : (
+        <OptionRows
+          rows={advice.others}
+          label={advice.oddsLabel}
+          title={plan === null ? undefined : plan.afterLabel}
+        />
+      )}
       <Notes notes={advice.notes} />
     </div>
   );
 }
 
-function OddsTab({ odds }: { readonly odds: OddsView }) {
-  const [shown, more] = useShown(odds.rows.length);
+/** What the finder found among the options (true ranks kept), in the who-lasts table
+ * and on the board. */
+function AdviceFound(props: {
+  readonly advice: AdviceView;
+  readonly odds: OddsView;
+  readonly finder: FinderCtx;
+}) {
+  const { advice, finder } = props;
+  const table = props.odds.status === "ready" ? props.odds.rows : [];
+  const found = find(finder.state, advice.listed, table, finder.board.taken, (row) => row.playerId);
+  return (
+    <>
+      <OptionRows
+        rows={found.rows}
+        label={advice.oddsLabel}
+        title={`Matches (${found.rows.length})`}
+      />
+      <Elsewhere odds={props.odds} rows={found.elsewhere} />
+      <GoneList hits={found.gone} />
+      <NoMatch found={found.none} state={finder.state} />
+    </>
+  );
+}
+
+/** Players not among the options but in the who-lasts table: his chance to last, and
+ * nothing that would pass for a rank or a "vs best". */
+function Elsewhere({ odds, rows }: { readonly odds: OddsView; readonly rows: readonly OddsRow[] }) {
+  if (rows.length === 0) return null;
+  return (
+    <>
+      <p class="otc-found-note">Not among our top options</p>
+      <OddsTable odds={odds} rows={rows} name="Not among our top options" />
+    </>
+  );
+}
+
+/** Players already taken, and who took them. */
+function GoneList({ hits }: { readonly hits: readonly GoneHit[] }) {
+  if (hits.length === 0) return null;
+  return (
+    <ul class="otc-gonelist" aria-label="Already drafted">
+      {hits.map((hit) => (
+        <li key={`${hit.playerId}-${hit.by}`}>
+          <Player name={hit.name} position={hit.position} />
+          <span class="otc-gone-by">Gone: {hit.by}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function NoMatch({ found, state }: { readonly found: boolean; readonly state: FinderState }) {
+  if (!found) return null;
+  const typed = state.query.trim() !== "";
+  return (
+    <p class="otc-found-note" role="status">
+      {typed ? "No player by that name" : `No ${state.position ?? "player"} among the options`}
+    </p>
+  );
+}
+
+function OddsTab({ odds, finder }: { readonly odds: OddsView; readonly finder: FinderCtx }) {
   if (odds.status !== "ready") {
     return <Empty busy={odds.status === "pending"}>{odds.reason}</Empty>;
   }
   if (odds.rows.length === 0) return <Empty>No players left on the board.</Empty>;
+  const finding = isFinding(finder.state);
+  const found = find(finder.state, odds.rows, [], finder.board.taken, (row) => row.playerId);
+  return (
+    <div class="otc-fade">
+      <Finder
+        state={finder.state}
+        onChange={finder.set}
+        positions={positionsIn(odds.rows)}
+        what="who lasts"
+      />
+      <OddsTable odds={odds} rows={finding ? found.rows : odds.rows} />
+      {finding ? <GoneList hits={found.gone} /> : null}
+      {finding ? <NoMatch found={found.none} state={finder.state} /> : null}
+      <Notes notes={odds.notes} />
+    </div>
+  );
+}
+
+/** The who-lasts table for ``rows`` (all of them, or the ones a filter kept). */
+function OddsTable(props: {
+  readonly odds: OddsView;
+  readonly rows: readonly OddsRow[];
+  readonly name?: string;
+}) {
+  const { odds } = props;
+  const [shown, more] = useShown(props.rows.length);
+  if (props.rows.length === 0) return null;
   const next = odds.nextLabel === null ? "Next pick" : `At ${odds.nextLabel}`;
   const following = odds.followingLabel === null ? "Pick after" : `At ${odds.followingLabel}`;
   return (
-    <div class="otc-fade">
+    <>
       <div
         class="otc-table"
         data-cols={odds.showNext ? "odds" : "odds-one"}
         role="table"
-        aria-label="Chance each player is still available"
+        aria-label={props.name ?? "Chance each player is still available"}
       >
         <div class="otc-row-head otc-label" role="row">
           <span role="columnheader">Player</span>
@@ -665,7 +821,7 @@ function OddsTab({ odds }: { readonly odds: OddsView }) {
           {odds.showNext ? <span role="columnheader">{next}</span> : null}
           <span role="columnheader">{following}</span>
         </div>
-        {odds.rows.slice(0, shown).map((row) => (
+        {props.rows.slice(0, shown).map((row) => (
           <div class="otc-row" role="row" key={row.playerId}>
             <span role="cell">
               <Player
@@ -691,8 +847,7 @@ function OddsTab({ odds }: { readonly odds: OddsView }) {
         ))}
       </div>
       {more}
-      <Notes notes={odds.notes} />
-    </div>
+    </>
   );
 }
 
@@ -923,6 +1078,19 @@ function useTab(view: PanelView, initial: TabId | undefined): [TabId, (tab: TabI
   return [chosen, setTab];
 }
 
+/** The finder's state, kept here (not in a tab) so it survives the advice changing under
+ * it and a change of tab, and cleared when a new pick puts the person on the clock: an
+ * old filter must not hide the advice. It stays while other teams pick. */
+function useFinder(board: FinderBoard, initial: FinderState | undefined): FinderCtx {
+  const [state, set] = useState<FinderState>(initial ?? NO_FINDER);
+  const seen = useRef(board.mineKey);
+  useEffect(() => {
+    if (board.mineKey !== null && board.mineKey !== seen.current) set(NO_FINDER);
+    seen.current = board.mineKey;
+  }, [board.mineKey]);
+  return { state, set, board };
+}
+
 /** What the panel shows, from the view and the tab the person chose. */
 function panelParts(view: PanelView, chosen: TabId) {
   const tabs = tabsFor(view);
@@ -940,6 +1108,7 @@ export function Panel(props: PanelProps): JSX.Element {
   const ids = `otc${useId()}`;
   const { tabs, tab, needsTeam, hasTabs, stale } = panelParts(view, chosen);
   const sheet = useTeamSheet(`${ids}-sheet`, view.clock?.mode === "mine", view.me !== null);
+  const finder = useFinder(view.finder, props.initialFinder);
 
   return (
     <section
@@ -979,7 +1148,7 @@ export function Panel(props: PanelProps): JSX.Element {
           </div>
         ) : null}
         {view.hasBoard ? (
-          bodyFor(view, tab, needsTeam, props.onChooseSlot, props.onSayPresence)
+          bodyFor(view, tab, needsTeam, props.onChooseSlot, props.onSayPresence, finder)
         ) : (
           <Start
             connection={view.connection}
@@ -1025,13 +1194,21 @@ function bodyFor(
   needsTeam: boolean,
   onChooseSlot: (slot: number) => void,
   onSayPresence: SayPresence | undefined,
+  finder: FinderCtx,
 ): JSX.Element {
   if (tab === "report" && view.report !== null) return <ReportTab report={view.report} />;
   if (needsTeam) return <TeamPicker view={view} onChooseSlot={onChooseSlot} />;
   if (tab === "advice") {
-    return <AdviceTab advice={view.advice} mine={view.clock?.mode === "mine"} />;
+    return (
+      <AdviceTab
+        advice={view.advice}
+        mine={view.clock?.mode === "mine"}
+        odds={view.odds}
+        finder={finder}
+      />
+    );
   }
-  if (tab === "odds") return <OddsTab odds={view.odds} />;
+  if (tab === "odds") return <OddsTab odds={view.odds} finder={finder} />;
   return (
     <OpponentsTab
       opponents={view.opponents}
