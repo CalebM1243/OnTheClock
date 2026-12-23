@@ -61,7 +61,7 @@ from ontheclock.waivers.espn_news import (
 from ontheclock.waivers.espn_numbers import EspnNumbers
 from ontheclock.waivers.espn_store import EspnWaiverStore, Kept, LeagueShape
 from ontheclock.waivers.kickoff_times import Matchup, sleeper_kickoffs
-from ontheclock.waivers.live import LiveAdvice, LiveMove, LivePlayer
+from ontheclock.waivers.live import LiveAdvice, LiveMove, LivePlayer, LockHold
 from ontheclock.waivers.matchup import Candidate, GameLines, WeekLines, picks
 from ontheclock.waivers.news import news_window, refresh_seconds
 from ontheclock.waivers.resting import LAST_WEEK, settled_notes
@@ -288,6 +288,8 @@ class WaiverAdvice(DomainModel):
     """Moves may be worth as little as 2 points, up to 4 of them (the owner's Sleeper
     leagues, where that was tested)."""
     wednesday_forecast: bool = False
+    lock_hold: LockHold = ""
+    """ESPN: why there is no move, when locked roster spots are the reason."""
     """The moves are valued with our Wednesday forecast (QB, RB, WR, TE)."""
     guillotine: Guillotine | None = None
     """Set for a guillotine league only."""
@@ -342,6 +344,7 @@ class WaiverAdvice(DomainModel):
             weekly_source=advice.weekly_source,
             small_moves=advice.small_moves,
             wednesday_forecast=advice.wednesday_forecast,
+            lock_hold=advice.lock_hold,
             ir_returns=[
                 WaiverIrReturn(
                     player=_player(r.player),
@@ -379,6 +382,7 @@ async def streamed(
         [Candidate(p.player_id, p.team) for p in pool.mine],
         [Candidate(p.player_id, p.team) for p in free],
         lines.now(),
+        pool.frozen,
     )
     # A swap that shares a player with one of the helper's moves can't be made as well.
     moving = {m.add.player_id for m in advice.moves}
@@ -395,7 +399,7 @@ async def streamed(
             addable=_addable(advice.addable, s.add),
         )
         for s in found
-        if s.add not in moving and s.drop not in moving and s.drop not in pool.frozen
+        if s.add not in moving and s.drop not in moving
     ]
     return out.model_copy(update={"streams": streams, "lines_at": week.read_at})
 

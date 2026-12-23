@@ -9,8 +9,9 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
+from ontheclock.domain.enums import Position
 from ontheclock.waivers.espn import EspnWaiverSnapshot, espn_advice
-from ontheclock.waivers.live import LiveAdvice
+from ontheclock.waivers.live import LiveAdvice, LivePlayer, advise
 from ontheclock.waivers.matchup import Game, WeekLines
 
 EASTERN = ZoneInfo("America/New_York")
@@ -80,3 +81,82 @@ def test_a_started_starter_still_keeps_their_slot() -> None:
     found = advice([player(2, 4)], thursday)
     assert "1" in found.starters
     assert "1" not in drops(found)
+
+
+def bench(
+    mine: list[dict[str, Any]],
+    now: datetime,
+    *,
+    reserve: tuple[int, ...] = (),
+    spots: int = 2,
+    free: str = "FREEAGENT",
+) -> LiveAdvice:
+    """A starter (1), ``mine`` beside them on a bench of ``spots - 1``, an IR slot."""
+    snapshot = EspnWaiverSnapshot.model_validate(
+        {
+            "season": 2027,
+            "period": 4,
+            "teamId": 1,
+            "lineupSlotCounts": {"2": 1, "20": spots - 1, "21": 1},
+            "teams": [{"id": 1, "players": [p["id"] for p in mine], "reserve": list(reserve)}],
+            "players": [*mine, player(9, 40, status=free)],
+            "lineup": [{"playerId": 1, "slotId": 2}],
+        }
+    )
+    return espn_advice(snapshot, now, GAMES, now)
+
+
+@pytest.mark.parametrize(("team", "moved"), [(12, True), (2, False)])
+def test_a_locked_player_is_not_moved_to_injured_reserve(team: int, moved: bool) -> None:
+    out = player(2, 8, team=team, injuryStatus="OUT")
+    found = bench([player(1, 20), out], SUNDAY)
+    assert any(m.to_ir is not None for m in found.moves) is moved
+
+
+def test_a_locked_player_in_injured_reserve_stops_every_add() -> None:
+    hurt = player(2, 8, team=2, injuryStatus="ACTIVE")
+    found = bench([player(1, 20), hurt], SUNDAY, reserve=(2,), spots=3)
+    assert (found.moves, found.ir_returns, found.lock_hold) == ((), (), "ir")
+    assert found.stream_pool is None
+    later = bench([player(1, 20), hurt], WEDNESDAY, reserve=(2,), spots=3)
+    assert [r.player.player_id for r in later.ir_returns] == ["2"]
+    assert later.moves != ()
+
+
+def test_nobody_left_to_drop_is_said_to_be_the_locks() -> None:
+    mine = [player(1, 20, team=2), player(2, 1, team=2)]
+    night = at("2027-10-03", "21:00")
+    found = bench(mine, night, free="WAIVERS")
+    assert (found.moves, found.lock_hold) == ((), "drops")
+    assert bench(mine, WEDNESDAY).lock_hold == ""
+
+
+def test_a_quiet_week_with_locks_blames_nothing() -> None:
+    assert advice([player(2, 90, team=2)], SUNDAY).lock_hold == ""
+
+
+@pytest.mark.parametrize(("frozen", "dropped"), [(set[str](), ["rb2"]), ({"rb2"}, ["wr"])])
+def test_a_drop_forced_to_one_position_is_not_a_locked_player(
+    frozen: set[str], dropped: list[str]
+) -> None:
+    def man(pid: str, pos: Position, points: float) -> LivePlayer:
+        return LivePlayer(pid, pid, pos, "KC", None, points, points)
+
+    players = [
+        man("rb1", Position.RB, 20),
+        man("rb2", Position.RB, 4),
+        man("wr", Position.WR, 1),
+        man("new", Position.RB, 15),
+    ]
+    found = advise(
+        week=4,
+        roster_positions=["RB", "RB", "BN"],
+        roster=["rb1", "rb2", "wr"],
+        rostered=frozenset({"rb1", "rb2", "wr"}),
+        players={p.player_id: p for p in players},
+        budget_left=None,
+        projections_at=None,
+        position_limits={Position.RB: 2},
+        frozen=frozenset(frozen),
+    )
+    assert drops(found) == dropped

@@ -1338,7 +1338,9 @@ ESPN locks a player's roster spot, not only their lineup spot, once their game s
 an ESPN league a player whose game has started, or whom ESPN marks `rosterLocked`, is never
 offered as a drop, on the bench or not: not in a move, a defense swap, a trending player's
 drop or the cut for a player leaving IR. The next best move that needs no locked player is
-shown instead, or none. An older extension sends no flag, and the schedule decides. The
+shown instead, or none. A locked player isn't moved to IR either, and while a locked player
+in IR has to come out, no add is offered. When the locks are why there is no move, the tab
+says so instead of saying no add is worth it. An older extension sends no flag, and the schedule decides. The
 flag is still to be checked on a real page (a Sunday in September 2027). Sleeper leagues
 don't change.
 

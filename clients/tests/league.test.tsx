@@ -73,6 +73,7 @@ const ADVICE: WaiverAdvice = {
   weeklySource: "sleeper",
   smallMoves: false,
   wednesdayForecast: false,
+  lockHold: "",
   trendingAt: "2026-10-14T17:30:00Z",
   newsWindow: null,
   refreshSeconds: null,

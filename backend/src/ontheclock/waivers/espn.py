@@ -495,7 +495,7 @@ def espn_advice(
         helper=helper,
         started=started,
         locked=locked,
-        frozen=frozen & frozenset(str(p) for p in mine.players),
+        frozen=frozen,
         week=snapshot.period,
         roster_positions=roster_positions(snapshot.lineup_slot_counts),
         roster=active,

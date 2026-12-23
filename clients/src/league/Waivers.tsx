@@ -395,8 +395,11 @@ function MovesSection(props: {
         </p>
       )}
       <IrNotices returns={advice.irReturns} />
+      <LockNote hold={advice.lockHold} />
       {advice.moves.length === 0 ? (
-        <p>No add beats your roster by enough to be worth a claim this week.</p>
+        advice.lockHold === "" && (
+          <p>No add beats your roster by enough to be worth a claim this week.</p>
+        )
       ) : (
         <ol class="otl-moves">
           {advice.moves.map((move) => (
@@ -637,6 +640,28 @@ function TrendItem(props: { readonly trend: WaiverTrend; readonly now: number })
       <NewsAge player={trend.player} now={props.now} />
     </li>
   );
+}
+
+/** ESPN locks a roster spot once that player's game starts: say so when it is why
+ * there is no move. */
+function LockNote(props: { hold: WaiverAdvice["lockHold"] }) {
+  if (props.hold === "ir") {
+    return (
+      <p>
+        A player in injured reserve has to come out before you can add anyone, and ESPN has them
+        locked because their game has started. Look again on Tuesday.
+      </p>
+    );
+  }
+  if (props.hold === "drops") {
+    return (
+      <p>
+        The players you would drop have games that have started, so ESPN keeps them locked. Look
+        again on Tuesday.
+      </p>
+    );
+  }
+  return null;
 }
 
 /** The players to take out of IR, before any move. */

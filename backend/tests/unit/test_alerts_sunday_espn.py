@@ -16,6 +16,7 @@ from fastapi.testclient import TestClient
 
 from ontheclock import main
 from ontheclock.account_data import caller_key
+from ontheclock.adapters.espn.players import SleeperIndex
 from ontheclock.alerts_push.espn import OPEN_ESPN, EspnWaiverReader
 from ontheclock.alerts_push.loop import WaiverRead
 from ontheclock.alerts_push.store import League, PushStore
@@ -24,6 +25,7 @@ from ontheclock.api.waivers import WaiverAdvice, espn_tab
 from ontheclock.config import Settings
 from ontheclock.main import create_app
 from ontheclock.sealing import DataKey
+from ontheclock.waivers.espn_news import News
 from ontheclock.waivers.espn_store import Kept
 from ontheclock.waivers.matchup import Game, Slate, WeekLines
 from tests.unit.test_alerts_loop import at, slate
@@ -111,7 +113,7 @@ def test_the_age_ends_the_message_and_open_espn_is_sent_once(store: PushStore) -
     world.want("1", WaiverRead(one_move().advice, note=note))
     world.want("2", WaiverRead(say=OPEN_ESPN))
     world.want("3", WaiverRead(say=OPEN_ESPN))
-    world.want("4", WaiverRead(tab().model_copy(update={"moves": []}), note=note))
+    world.want("4", WaiverRead(tab().model_copy(update={"moves": []}), note="Old news."))
     world.run_to(EARLY)
     [body] = world.bodies
     move, age, told = body.split("\n")
@@ -182,7 +184,13 @@ def test_the_server_reads_espn_leagues_for_the_sunday_alert(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     app = create_app(Settings())
-    app.state.league_restorer = None
+    restored: list[tuple[int, str]] = []
+
+    class Restorer:
+        async def restore(self, app_: object, account: int, league_id: str, kinds: object) -> None:
+            restored.append((account, league_id))
+
+    app.state.league_restorer = Restorer()
     reader = main._espn_waiver_reader(app)
     asked: list[tuple[str, str]] = []
 
@@ -194,3 +202,28 @@ def test_the_server_reads_espn_leagues_for_the_sunday_alert(
     assert read == WaiverRead(say=OPEN_ESPN)
     assert [league_id for _, league_id in asked] == ["11"]
     assert asked[0][0] == caller_key(7)
+    assert restored == [(7, "11")]
+
+
+@pytest.mark.parametrize("moved_on", [False, True])
+def test_the_read_is_given_the_newer_news_even_from_a_week_that_has_passed(moved_on: bool) -> None:
+    app = create_app(Settings(espn_injury_news=True, espn_projection_average=False))
+    app.state.game_lines = _Lines(ALERT, WeekLines({"BUF": Game(3, 44, True, EARLY)}, ALERT))
+    route = "/api/v1/espn/leagues/11/waivers"
+
+    class Stub:
+        news: News | None = None
+
+        async def read(self, *args: Any) -> News | None:
+            return self.news
+
+    stub = Stub()
+    app.state.espn_news = stub
+    with TestClient(app) as api:
+        assert api.post(route, json=_snapshot()).status_code == 200
+        stub.news = News(moved_on, {}, ALERT, SleeperIndex([]))
+        [caller] = app.state.espn_waivers._by_caller  # this test's own
+        found = asyncio.run(espn_tab(app, caller, "11"))
+    assert found is not None
+    advice, _ = found
+    assert (advice.injuries_at is None) is moved_on
