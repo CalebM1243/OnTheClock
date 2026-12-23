@@ -51,7 +51,8 @@ the same folder resumes (one rosters call per stored league, to keep walking).
 (the same corpus salt, so a manager can be linked across both), teams are roster
 numbers, and nothing else that names a person or league is read (league and team
 names, transaction notes, who proposed or accepted a trade). Players are NFL players'
-public ids. Times are kept to the minute. Logs and summaries have ids redacted.
+public ids. Times are kept to the minute, including the minute each draft started
+(`start_min`, from Sleeper's `start_time`, else `created`). Logs and summaries have ids redacted.
 Forgotten accounts and leagues are never kept, and `sleeper forget ... --corpus
 data\sleeper-seasons --out data\sleeper-seasons-v2` writes a copy without them (it
 recognises season shards by name). Format: `ontheclock.inseason.seasons`.

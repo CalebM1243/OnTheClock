@@ -94,8 +94,8 @@ function Found(props: {
       {props.platform === "espn" && (
         <p class="otl-note">
           The test numbers above come from Sleeper leagues. On ESPN leagues this was only tested on
-          made-up leagues. Ideas are for redraft leagues. The analyzer uses ESPN's numbers alone, so
-          it may show a different gain.
+          made-up leagues. Ideas are for redraft leagues. The analyzer values players its own way,
+          so it may show a different gain.
         </p>
       )}
     </>
