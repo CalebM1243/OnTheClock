@@ -4,8 +4,9 @@ the tab from the same Sleeper league."""
 
 from __future__ import annotations
 
+import asyncio
+import json
 import logging
-import time
 from collections.abc import Iterator
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -15,6 +16,8 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
+from ontheclock.accounts import AccountStore
+from ontheclock.alerts_push import loop as alert_loop
 from ontheclock.alerts_push.loop import (
     AlertLoop,
     Read,
@@ -23,15 +26,18 @@ from ontheclock.alerts_push.loop import (
 )
 from ontheclock.alerts_push.store import League, PushStore
 from ontheclock.alerts_push.sunday import CHECK, UNCHECKED, sunday_kickoff, waiver_lines
-from ontheclock.api.waivers import Guillotine, WaiverAdvice, WaiverStream
+from ontheclock.api.waivers import Guillotine, WaiverAdvice, WaiverIrReturn, WaiverStream
+from ontheclock.config import Settings
 from ontheclock.domain.enums import Position, RosterSlot
+from ontheclock.main import create_app
 from ontheclock.sealing import DataKey
 from ontheclock.waivers.addable import Add
-from ontheclock.waivers.live import LivePlayer, advise
+from ontheclock.waivers.live import LiveAdvice, LivePlayer, advise
 from ontheclock.waivers.matchup import Game, Slate, WeekLines
 from ontheclock.waivers.service import WaiverService
 from tests.conftest import FakeSleeperAPI
 from tests.unit.test_alerts_loop import World, a_out, at, slate, week
+from tests.unit.test_api_waiver_stream import _with_defenses
 from tests.unit.test_api_waivers import LEAGUE, ROUTE, _api, league  # noqa: F401
 
 EARLY = at("2027-10-03", "13:00")
@@ -321,9 +327,15 @@ def _read(api: TestClient, now: datetime) -> WaiverRead:
     # The service's own clock stamps the read: make it the test's Sunday.
     service._clock = lambda: now
     service._kept.clear()
+    _unlimited(service)
     reader = SleeperWaiverReader(service, Lines(now))  # type: ignore[arg-type]
     assert api.portal is not None
     return api.portal.call(reader, 1, League("sleeper", LEAGUE, "me_user"), _slate(15))
+
+
+def _unlimited(service: WaiverService) -> None:
+    """No waiting on the server's shared budget for Sleeper: these tests don't test it."""
+    service.client._limiter = None
 
 
 def _slate(number: int) -> Slate:
@@ -336,6 +348,7 @@ def test_a_read_of_another_week_or_no_such_team(league: FakeSleeperAPI) -> None:
         api.app.state.game_lines = Lines(sunday)  # type: ignore[attr-defined]
         api.get(ROUTE, params={"user": "me_user"})
         service: WaiverService = api.app.state.waivers  # type: ignore[attr-defined]
+        _unlimited(service)
         reader = SleeperWaiverReader(service, Lines(sunday))  # type: ignore[arg-type]
         assert api.portal is not None
         mine = League("sleeper", LEAGUE, "me_user")
@@ -346,8 +359,8 @@ def test_a_read_of_another_week_or_no_such_team(league: FakeSleeperAPI) -> None:
         assert api.portal.call(reader, 1, mine, _slate(15)).failed
 
 
-def test_ten_leagues_in_one_check(league: FakeSleeperAPI) -> None:  # noqa: F811
-    """The time is noted in the PR; the limit here only catches a hang."""
+def test_what_a_league_asks_of_sleeper(league: FakeSleeperAPI) -> None:  # noqa: F811
+    """Ten leagues fit a check many times over: each asks Sleeper only a few things."""
     stats = league.router.get(url__regex=r".*/stats/nfl/.*")
     stats.mock(return_value=httpx.Response(200, json=[]))
     sunday = at("2026-12-20", "12:00")
@@ -356,13 +369,213 @@ def test_ten_leagues_in_one_check(league: FakeSleeperAPI) -> None:  # noqa: F811
         api.get(ROUTE, params={"user": "me_user"})
         service: WaiverService = api.app.state.waivers  # type: ignore[attr-defined]
         service._clock = lambda: sunday
-        service._kept.clear()
+        _unlimited(service)
         reader = SleeperWaiverReader(service, Lines(sunday))  # type: ignore[arg-type]
         mine = League("sleeper", LEAGUE, "me_user")
         assert api.portal is not None
-        started = time.monotonic()
-        for _ in range(10):
-            assert api.portal.call(reader, 1, mine, _slate(15)).advice is not None
-        took = time.monotonic() - started
-    print(f"ten leagues: {took:.2f} s")
-    assert took < 60
+        assert api.portal.call(reader, 1, mine, _slate(15)).advice is not None
+        before = len(league.router.calls)
+        assert api.portal.call(reader, 1, mine, _slate(15)).advice is not None
+    assert len(league.router.calls) - before <= 6  # the league, its teams and two weeks
+
+
+def _moves(*states: Add) -> WaiverAdvice:
+    """The tab's answer with a move for each of ``states``, players 0, 1, 2."""
+    advice = tab()
+    [one] = advice.moves
+    moves = [
+        one.model_copy(
+            update={
+                "add": one.add.model_copy(update={"name": f"Add{n}"}),
+                "addable": state.value,
+            }
+        )
+        for n, state in enumerate(states)
+    ]
+    return advice.model_copy(update={"moves": moves})
+
+
+def test_two_moves_at_most_and_none_after_one_that_cant_be_made() -> None:
+    now = Add.NOW
+    three = waiver_lines(_moves(now, now, now))
+    assert [line.split(",")[0] for line in three] == ["Add Add0", "Add Add1"]
+    assert waiver_lines(_moves(Add.CLAIM, now, now)) == []
+    assert len(waiver_lines(_moves(now, Add.CLAIM, now))) == 1
+
+
+def _swap(state: Add, name: str = "Bears") -> WaiverStream:
+    mine = tab().roster[0]
+    return WaiverStream(
+        add=mine.model_copy(update={"name": name}),
+        add_points=9.0,
+        current=None,
+        current_points=0.0,
+        drop=None,
+        needs_drop=False,
+        bid=None,
+        addable=state.value,
+    )
+
+
+@pytest.mark.parametrize("state", [Add.CLAIM, Add.NO])
+def test_a_swap_that_cant_be_made_now_is_left_for_one_that_can(state: Add) -> None:
+    advice = tab(Add.NO).model_copy(update={"streams": [_swap(state), _swap(Add.NOW, "Jets")]})
+    assert waiver_lines(advice) == ["Defense this week: add Jets."]
+
+
+def test_a_swap_that_cant_be_told_carries_the_caution() -> None:
+    advice = tab(Add.NO).model_copy(update={"streams": [_swap(Add.UNKNOWN)]})
+    assert waiver_lines(advice) == ["Defense this week: add Bears." + CHECK.format(name="Bears")]
+
+
+def test_the_words_for_injured_reserve_and_a_finished_guillotine() -> None:
+    advice = tab()
+    [move] = advice.moves
+    mine = advice.roster[0]
+    stash = advice.model_copy(
+        update={"moves": [move.model_copy(update={"drop": None, "to_ir": mine})]}
+    )
+    assert f", move {mine.name} to IR (+" in waiver_lines(stash)[0]
+    returning = WaiverIrReturn(player=mine, drop=None, to_ir=None, no_room=False)
+    back = advice.model_copy(update={"ir_returns": [returning]})
+    assert waiver_lines(back)[0] == f"First move {mine.name} out of IR."
+    over = Guillotine(
+        weeks_left=0, final_week=17, teams=[], teams_out=1, you_are_out=False,
+        out_week=None, uses_faab=True, over=True,
+    )  # fmt: skip
+    assert waiver_lines(advice.model_copy(update={"guillotine": over})) == []
+
+
+def test_unchecked_is_said_only_near_the_end(store: PushStore) -> None:
+    world = Sunday(store, both(), ALERT)
+    world.want("1", WaiverRead(failed=True))
+    world.run_to(EARLY - timedelta(minutes=40))
+    assert world.sent == []
+    world.run_to(EARLY)
+    assert world.bodies == [UNCHECKED]
+
+
+def test_a_lineup_alert_for_the_same_kickoff_stops_no_waiver_alert(store: PushStore) -> None:
+    world = Sunday(store, both(), EARLY - timedelta(minutes=80))
+    world.want("1", one_move())
+    world.reads["1"] = Read(week(a_out(), ["A"]))
+    world.run_to(EARLY)
+    assert "Waivers before kickoff" in [s["title"] for s in world.sent]
+    assert world.sent[0]["title"].startswith("Kickoff in")
+
+
+def test_more_than_fits_points_to_the_tab(store: PushStore) -> None:
+    world = Sunday(store, both(), ALERT)
+    for number in range(8):
+        advice = _moves(Add.NOW, Add.NOW)
+        moves = [
+            m.model_copy(update={"add": m.add.model_copy(update={"name": f"{number}-{n}"})})
+            for n, m in enumerate(advice.moves)
+        ]
+        world.want(str(number), WaiverRead(advice.model_copy(update={"moves": moves})))
+    world.run_to(EARLY)
+    [body] = world.bodies
+    lines = body.split("\n")
+    assert len(lines) == 12
+    assert lines[-1] == "More on your Waivers tab."
+
+
+def test_a_league_saved_before_the_waiver_box_still_opens(store: PushStore) -> None:
+    store.watch(1, League("sleeper", "1", "someone", waivers=True))
+    tag = store._league_key("sleeper", "1")
+    old = {"platform": "sleeper", "leagueId": "1", "username": "someone", "teams": [], "week": 0}
+    sealed = store._key.seal_bytes(json.dumps(old).encode(), store._league_context(1, tag))
+    with store._writing() as db:
+        db.execute("UPDATE leagues SET data = ? WHERE account = 1", (sealed,))
+    [kept] = store.leagues(1)
+    assert (kept.username, kept.waivers) == ("someone", False)
+
+
+class _Advice:
+    """A waiver service that only records how it was asked."""
+
+    def __init__(self, projections_age: timedelta, now: datetime) -> None:
+        self.owners: list[bool] = []
+        self._read_at = now - projections_age
+
+    async def advice(self, league_id: str, username: str, **asked: Any) -> LiveAdvice:
+        self.owners.append(asked["owner"])
+        return advise(
+            week=4,
+            roster_positions=["RB"],
+            roster=[],
+            rostered=frozenset(),
+            players={},
+            budget_left=None,
+            projections_at=self._read_at,
+        )
+
+
+@pytest.mark.parametrize(("minutes", "stale"), [(9, False), (11, True)])
+def test_the_reader_asks_as_the_owner_and_refuses_old_numbers(minutes: int, stale: bool) -> None:
+    service = _Advice(timedelta(minutes=minutes), ALERT)
+    reader = SleeperWaiverReader(service, Lines(ALERT), lambda account: account == 7)  # type: ignore[arg-type]
+    mine = League("sleeper", "1", "someone")
+    week4 = Slate(2027, 4, {"A": EARLY})
+    assert asyncio.run(reader(7, mine, week4)).failed is stale
+    asyncio.run(reader(8, mine, week4))
+    assert service.owners == [True, False]
+
+
+def test_a_real_defense_swap_reaches_the_alert(league: FakeSleeperAPI) -> None:  # noqa: F811
+    _with_defenses(league, ["KC"])
+    info = league.responses[f"/league/{LEAGUE}"]
+    info["settings"] |= {"waiver_day_of_week": 2, "waiver_clear_days": 2}
+    for number in (14, 15):
+        league.responses[f"/league/{LEAGUE}/transactions/{number}"] = []
+    sunday = at("2026-12-20", "12:00")
+    games = WeekLines(
+        {
+            "KC": Game(-10, 44, True, at("2026-12-20", "13:00")),
+            "BUF": Game(10, 44, True, at("2026-12-20", "13:00")),
+        },
+        sunday,
+    )
+
+    class Defenses(Lines):
+        async def week(self, season: int, week: int) -> WeekLines:
+            return games if week == 15 else await super().week(season, week)
+
+    with _api() as api:
+        api.app.state.game_lines = Defenses(sunday)  # type: ignore[attr-defined]
+        api.get(ROUTE, params={"user": "me_user"})
+        service: WaiverService = api.app.state.waivers  # type: ignore[attr-defined]
+        service._clock = lambda: sunday
+        _unlimited(service)
+        reader = SleeperWaiverReader(service, Defenses(sunday))  # type: ignore[arg-type]
+        assert api.portal is not None
+        mine = League("sleeper", LEAGUE, "me_user")
+        read = api.portal.call(reader, 1, mine, _slate(15))
+    assert read.advice is not None
+    assert any(line.startswith("Defense this week: add") for line in waiver_lines(read.advice))
+
+
+def test_the_server_gives_the_loop_a_reader_that_knows_the_owner(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    given: dict[str, Any] = {}
+
+    class Spy(alert_loop.AlertLoop):
+        def __init__(self, *args: Any, **kwargs: Any) -> None:
+            super().__init__(*args, **kwargs)
+            given.update(self.waiver_readers)
+
+    monkeypatch.setattr(alert_loop, "AlertLoop", Spy)
+    path = tmp_path / "accounts.sqlite3"
+    with AccountStore(path, key=DataKey("d" * 44)) as held:
+        boss = held.account_for_google("1", "boss@example.com")
+        other = held.account_for_google("2", "other@example.com")
+    settings = Settings(
+        environment="production",
+        accounts_db=path,
+        data_key="d" * 44,  # type: ignore[arg-type]
+        admin_emails="boss@example.com",
+    )
+    with TestClient(create_app(settings)):
+        owner = given["sleeper"]._owner
+        assert (owner(boss.id), owner(other.id), owner(999)) == (True, False, False)
