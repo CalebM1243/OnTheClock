@@ -250,7 +250,12 @@ and the routes need the admin or models token.
 
 * Only files whose SHA-256 differs are fetched. A changed file replaces the copy and the
   previous one stays once, as `<name>.prev`. A damaged download (size or hash differs from
-  the list) is refused and the pull stops with exit 1.
+  the list) is refused and the pull stops with exit 1. If a new file has lost entries (it
+  lacks a week or a kind the held one has, or is under half its size: the server's file
+  started again after damage), the fuller held file is also kept as `<name>.kept-<hash>`,
+  which no later run replaces, and the pull says so.
+* A store that answers 503 (not kept) while copies of it are held here is a failure, not a
+  finished copy: the pull exits 1 and does not tell the server, so the alarm still counts.
 * A file gone on the server stays on the PC. The exception is an account that was deleted:
   the list names the accounts that exist, and a folder under `espn-numbers/` of an account
   not in it is removed. Nothing is removed when the server names none of the accounts held
