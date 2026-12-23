@@ -374,6 +374,9 @@ def test_what_a_league_asks_of_sleeper(league: FakeSleeperAPI) -> None:  # noqa:
         mine = League("sleeper", LEAGUE, "me_user")
         assert api.portal is not None
         assert api.portal.call(reader, 1, mine, _slate(15)).advice is not None
+        # The weekly stats the first check read (and failed on) have other weeks still in
+        # flight; let them end, or a slow machine counts them against the second check.
+        api.portal.call(asyncio.sleep, 1.0)
         before = len(league.router.calls)
         assert api.portal.call(reader, 1, mine, _slate(15)).advice is not None
     assert len(league.router.calls) - before <= 6  # the league, its teams and two weeks
