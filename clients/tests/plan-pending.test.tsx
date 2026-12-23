@@ -212,4 +212,15 @@ describe("what a screen reader hears", () => {
     expect(heard).toEqual(["", `Best pick: ${name}`, `Best pick: ${name}`]);
     expect(name).not.toBe(advice(checking).best!.name);
   });
+
+  it("is nothing while the board is ahead of the advice, so the old first choice is not read", () => {
+    const old = demoState({ picksMade: 29 });
+    const live = demoMessages(demo({ picksMade: 30 })).find((m) => m.type === "live")!;
+    const ahead = reduce(old, { kind: "message", message: live });
+    const view = buildView(ahead, 7, NOW);
+    expect(view.clock?.mode).toBe("mine");
+    expect(view.advice.fresh).toBe(false);
+    render(draw(ahead));
+    expect(spoken()).toBe("");
+  });
 });

@@ -618,7 +618,7 @@ function AdviceTab({ advice, mine }: { readonly advice: AdviceView; readonly min
           ))}
         </ul>
         <span class="otc-sr" role="status">
-          {mine && !advice.checking ? `Best pick: ${best.name}` : ""}
+          {mine && advice.fresh && !advice.checking ? `Best pick: ${best.name}` : ""}
         </span>
         {best.changedFrom === null ? null : (
           <p class="otc-was" role="status">
