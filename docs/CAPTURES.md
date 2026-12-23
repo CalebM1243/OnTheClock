@@ -32,6 +32,16 @@ whatever is due:
 | Season projections | `api.sleeper.com/projections/nfl/<season>` (unpublished) | daily | rows with projected points |
 | Player status | `/v1/players/nfl` (published; Sleeper asks for at most once a day) | daily | fantasy players on a team: roster, injury, practice and depth-chart fields |
 | Trending adds and drops | `/v1/players/nfl/trending/add` and `/drop`, last 24 h, top 100 (published) | every 8 h | as sent |
+| Player lines | `api.sleeper.com/lines/available` (unpublished) | regular season: every 4 h; hourly 9 AM to 9 PM Eastern on days with a kickoff | NFL lines: player id, game id, what is bet on, line type, game and line status, `updated_at`, each side's value and payout |
+
+Player lines are the over/under prices Sleeper shows on single players (yards, catches,
+touchdowns). Prices like these from sportsbooks improved lineups over Sleeper's number
+alone; Sleeper's own are saved to check they do as well, since nobody can fetch old ones.
+Nothing shows or uses them yet. The days come from nflverse's schedule (Thursday, Sunday
+and Monday if it can't be read). From 75% of the store's limit they are read every 4 hours
+only, and from 90% not at all, so they can't turn the health check `full` by themselves.
+A failed or changed answer is logged (see the admin route) and never affects the other
+captures or the health check.
 
 Sleeper projects every week left in the season, not just the next two, and rewrites
 those numbers until kickoff (byes, opponents, expected returns, one-week fill-ins). Each
@@ -111,7 +121,9 @@ names the earlier file, so the record still shows Sleeper had not moved.
 About 60-80 KB gzipped per weekly projections file, 90 KB per season projections file
 and per player list, a few KB for the rest (measured on 2026). A whole season, if every
 read differed from the one before (the worst case; a test simulates it): about 145 MB
-from 1 August to 15 February, of which later weeks are about 65 MB. Older seasons stay
+from 1 August to 15 February, of which later weeks are about 65 MB. Player lines add
+about 18 KB a copy (1,000 lines, December 2026) and about 20 MB a season, about
+170 MB in all. Older seasons stay
 until removed, so before a second full season, copy them off or raise the limit. The store refuses to save past
 `ONTHECLOCK_CAPTURES_MAX_MB` (200) or when the disk has less than
 `ONTHECLOCK_CAPTURES_MIN_FREE_MB` (100) left, so it can never fill the volume the

@@ -412,7 +412,7 @@ def _player(p: LivePlayer) -> WaiverPlayer:
     )
 
 
-def _game_lines(app: FastAPI) -> GameLines:
+def game_lines_of(app: FastAPI) -> GameLines:
     lines: GameLines | None = getattr(app.state, "game_lines", None)
     if lines is None:
         lines = GameLines()
@@ -421,7 +421,7 @@ def _game_lines(app: FastAPI) -> GameLines:
 
 
 def get_game_lines(request: Request) -> GameLines:
-    return _game_lines(request.app)
+    return game_lines_of(request.app)
 
 
 Lines = Annotated[GameLines, Depends(get_game_lines)]
@@ -681,8 +681,8 @@ def _keep_waivers(
 async def restore_waivers(app: FastAPI, caller: str, copy: Copy, age: float) -> Apply:
     snapshot = EspnWaiverSnapshot.model_validate_json(copy.payload)
     corrected = await _corrected(app, snapshot)
-    byes = await _game_lines(app).byes(snapshot.season)
-    games = await _game_lines(app).week(snapshot.season, snapshot.period)
+    byes = await game_lines_of(app).byes(snapshot.season)
+    games = await game_lines_of(app).week(snapshot.season, snapshot.period)
     advice = await turns_of(app).run(
         caller,
         league_advice,
