@@ -12,7 +12,10 @@ at 6.2 s from the saved copy of its projections.
    (no options). In under 90 seconds it says **Ready** or the one thing to fix. It
    starts the server on a spare port, reads Sleeper's projections once so a copy is
    saved in `data\draft-backup\kept`, and stops it. Run it again after any new models
-   arrive.
+   arrive, and again the day before the draft: an old saved copy is not counted as
+   fresh. Before spring or summer Sleeper may not have published projections for the
+   coming season yet; then it says so (or says Ready with an OLD copy, naming its date),
+   and trying it that early is only a rehearsal.
 2. Print the cheat sheet (`/app/cheatsheet/` on the server). It works on paper whatever
    happens to any server.
 3. **No merges on draft day.** A merge to main deploys automatically (the server is
@@ -41,6 +44,8 @@ runs without accounts, keys or any secret.
 - Anything tied to your account: prep-board notes, your leaguemates' past drafts.
 - Advice if Sleeper is down **and** `Check` never saved a copy of its projections (pick
   odds and the board still work). That is why `Check` is the day before.
+- It uses the newest models folder the server can read, the same one `Check` reported;
+  a folder that can't be read is passed over and named.
 
 ## Rolling the server back instead
 

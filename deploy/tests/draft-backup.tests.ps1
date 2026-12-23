@@ -121,7 +121,8 @@ try {
     Check (Test-Path (Join-Path $kept "projections-2027.json.gz")) "a copy of the projections was kept in data/draft-backup/kept"
     $settings = Get-Stub "env.json"
     $names = @($settings.PSObject.Properties.Name | Sort-Object)
-    Check (($names -join ",") -eq "ONTHECLOCK_ADVICE_PROJECTIONS,ONTHECLOCK_KEPT_DIR,ONTHECLOCK_MODELS_DIR") "the server gets exactly three ONTHECLOCK settings (no accounts file, no token)"
+    Check (($names -join ",") -eq "ONTHECLOCK_ADVICE_PROJECTIONS,ONTHECLOCK_DEPLOYED_COMMIT,ONTHECLOCK_KEPT_DIR,ONTHECLOCK_MODELS_DIR") "the server gets exactly four ONTHECLOCK settings (no accounts file, no token)"
+    Check ($settings.ONTHECLOCK_DEPLOYED_COMMIT -match '^[0-9a-f]{7,64}$') "a commit id is set, so the server loads its models at the start and broken ones show"
     Check ($settings.ONTHECLOCK_ADVICE_PROJECTIONS -eq "sleeper") "projections come from Sleeper"
     Check ($settings.ONTHECLOCK_MODELS_DIR -eq $newest) "the newest models folder is used"
     Check ($settings.ONTHECLOCK_KEPT_DIR -eq $kept) "saved copies go to data/draft-backup/kept"
@@ -129,13 +130,34 @@ try {
     Check ($argv[$argv.IndexOf("--host") + 1] -eq "127.0.0.1") "the server listens on 127.0.0.1 only"
     Check (Test-Gone) "no server left after the check"
 
-    # --- a Sleeper read that never produces a copy
+    # --- a Sleeper read that never produces a copy, and old copies (draft season 2027)
+    $day = @("-Today", "2026-12-23")
     Remove-Item -Recurse -Force $kept
     $env:OTC_STUB_NOKEPT = "1"
-    $r = Invoke-Backup @("-RepoRoot", $repo, "-TimeoutSeconds", "8")
+    $r = Invoke-Backup (@("-RepoRoot", $repo, "-TimeoutSeconds", "30") + $day)
+    Check ($r.Code -eq 1 -and $r.Text -match "no saved copy of Sleeper's projections for the 2027 draft" -and $r.Text -match "has not published projections for the coming season yet") "no copy at all: not ready, gives both reasons"
+    # Only last season's copy, written long ago: still not ready.
+    New-Item -ItemType Directory -Force -Path $kept | Out-Null
+    $last = Join-Path $kept "projections-2026.json.gz"
+    Set-Content $last "x"; (Get-Item $last).LastWriteTime = [datetime]"2026-07-01"
+    $r = Invoke-Backup (@("-RepoRoot", $repo, "-TimeoutSeconds", "30") + $day)
+    Check ($r.Code -eq 1 -and $r.Text -match "NOT READY" -and $r.Text -match "projections-2026.json.gz" -and $r.Text -match "not for the 2027 draft") "only last season's old copy: not ready, names it"
+    # An old copy of the season being drafted and no new one: not plainly Ready, says its date.
+    $old = Join-Path $kept "projections-2027.json.gz"
+    Set-Content $old "x"; (Get-Item $old).LastWriteTime = [datetime]"2026-07-01"
+    $r = Invoke-Backup (@("-RepoRoot", $repo, "-TimeoutSeconds", "30") + $day)
+    Check ($r.Code -eq 0 -and $r.Text -match "OLD copy" -and $r.Text -match "1 Jul 2026" -and $r.Text -notmatch "(?m)^Ready\.") "an old copy and no new one: says it is old, with its date"
     Remove-Item Env:OTC_STUB_NOKEPT
-    Check ($r.Code -eq 1 -and $r.Text -match "could not read Sleeper") "no saved copy of the projections: not ready, says why"
-    Check (Test-Gone) "no server left when the projections were never read"
+    # An old copy and a slow new one: waited for, and replaced.
+    $env:OTC_STUB_DELAY = "3"
+    $r = Invoke-Backup (@("-RepoRoot", $repo, "-TimeoutSeconds", "40") + $day)
+    Remove-Item Env:OTC_STUB_DELAY
+    Check ($r.Code -eq 0 -and $r.Text -match "(?m)^Ready\.") "an old copy and a slow new one: waits for the new one and says Ready"
+    Check ((Get-Item $old).LastWriteTime -gt [datetime]"2026-12-01") "the old copy was replaced by the new one"
+    Check (Test-Gone) "no server left after the copy checks"
+
+    # --- something else answering on the port gives no models field: no PowerShell error
+    # (covered by Get-ModelsState; Start and Check both use it)
 
     # --- the port is taken
     $holder = New-Object System.Net.Sockets.TcpListener ([System.Net.IPAddress]::Loopback), 0
@@ -164,7 +186,8 @@ try {
     Check ($shown.arguments -contains "127.0.0.1" -and $shown.arguments -contains "8123" -and $shown.arguments -contains "ontheclock.main:app") "Settings shows the command line"
     Check ($shown.env.ONTHECLOCK_SLEEPER_BASE_URL -eq "http://127.0.0.1:9/v1") "Settings shows a stand-in Sleeper address when given one"
 
-    # --- Start: the three steps, the server up, and gone when the window is
+    # --- Start uses the folder Check would: a broken newest one is passed over
+    $badNewest = New-Models $repo "models-z" ([datetime]"2026-09-01") -Broken
     $startOut = Join-Path $root "start.out"
     $startErr = Join-Path $root "start.err"
     $free = New-Object System.Net.Sockets.TcpListener ([System.Net.IPAddress]::Loopback), 0
@@ -184,6 +207,9 @@ try {
         Check ($text -match "RUNNING at http://127.0.0.1:$port") "Start says where the server runs"
         Check ($text -match "Server address = http://127.0.0.1:$port" -and $text -match "Reload the draft tab" -and $text -match "After the draft") "Start prints the three steps"
         Check ($text -match "keep this window open") "Start says the window must stay open"
+        Check ($text -match "did not accept" -and $text.Contains($badNewest)) "Start says it passed over the broken newest models"
+        Check ((Get-Stub "env.json").ONTHECLOCK_MODELS_DIR -eq $newest) "Start runs the newest models the server accepts, not the broken one"
+        Check ($text -notmatch "WARNING") "no warning when a good folder was found"
         $health = Invoke-RestMethod -Uri "http://127.0.0.1:$port/healthz" -TimeoutSec 5
         Check ($health.models -eq "present") "the server answers on that port with its models"
         Check (-not $window.HasExited) "Start stays open while the server runs"

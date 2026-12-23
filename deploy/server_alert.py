@@ -93,7 +93,7 @@ def problems_in(body: dict[str, Any] | None) -> list[str]:
     if body is None:
         return [
             "Down: the server did not answer /healthz (three tries over two minutes). "
-            "On draft night this PC can take over: docs/DRAFT_DAY.md."
+            "On draft night your PC can take over: docs/DRAFT_DAY.md."
         ]
     found: list[str] = []
     if set(body) == {"status"}:

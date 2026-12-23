@@ -2,7 +2,7 @@
 
 What deploy/draft-backup.ps1 asks of the server, and nothing else: it answers /healthz
 with the models' state, writes a kept copy of the projections when /api/v1/dynasty/
-trade-values is asked for, and records how it was started. Mode (OTC_STUB): "" normal,
+trade-values is asked for (after OTC_STUB_DELAY seconds; not at all with OTC_STUB_NOKEPT), and records how it was started. Mode (OTC_STUB): "" normal,
 "silent" never answers. It stops by itself when the script that started it is gone, as a
 server sharing a closed window does, and after two minutes whatever happens.
 """
@@ -31,6 +31,11 @@ def watch() -> None:
     os._exit(0)
 
 
+def write_copy(kept: Path) -> None:
+    kept.mkdir(parents=True, exist_ok=True)
+    (kept / "projections-2027.json.gz").write_bytes(b"x")
+
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, *_args: object) -> None:
         pass
@@ -51,8 +56,8 @@ class Handler(BaseHTTPRequestHandler):
         elif self.path.startswith("/api/v1/dynasty/trade-values"):
             kept = Path(os.environ.get("ONTHECLOCK_KEPT_DIR", ""))
             if not os.environ.get("OTC_STUB_NOKEPT"):
-                kept.mkdir(parents=True, exist_ok=True)
-                (kept / "projections-2027.json.gz").write_bytes(b"x")
+                delay = float(os.environ.get("OTC_STUB_DELAY", "0"))
+                threading.Timer(delay, write_copy, args=(kept,)).start()
             self._send(503, {"detail": "stand-in"})
         else:
             self._send(404, {})

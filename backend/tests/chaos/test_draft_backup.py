@@ -179,6 +179,7 @@ def test_the_backup_serves_a_draft_joined_late_even_with_sleeper_down(
     env = shown["env"]
     assert set(k for k in env if "SLEEPER" not in k) == {
         "ONTHECLOCK_ADVICE_PROJECTIONS",
+        "ONTHECLOCK_DEPLOYED_COMMIT",
         "ONTHECLOCK_MODELS_DIR",
         "ONTHECLOCK_KEPT_DIR",
     }
@@ -211,3 +212,51 @@ def test_the_backup_serves_a_draft_joined_late_even_with_sleeper_down(
     port = free_port()
     shown = _settings(repo, models, port, f"http://127.0.0.1:{sleeper.port}")
     run("sleeper down, saved copy")
+
+
+def _run_script(
+    repo: Path, *arguments: str, timeout: float = 150
+) -> subprocess.CompletedProcess[str]:
+    pwsh = shutil.which("pwsh")
+    if pwsh is None:
+        pytest.skip("PowerShell is needed to run the script")
+    return subprocess.run(  # noqa: S603 (our own script)
+        [pwsh, "-NoProfile", "-File", str(SCRIPT), "-RepoRoot", str(repo), *arguments],
+        capture_output=True,
+        text=True,
+        timeout=timeout,
+        check=False,
+    )
+
+
+@pytest.mark.chaos
+@pytest.mark.timeout(240)
+def test_check_passes_over_models_the_real_server_cannot_read(
+    tmp_path: Path, repo: Path, sleeper: FakeSleeper
+) -> None:
+    """Outside production a server says its models are present when the files merely exist;
+    the script makes it load them, so a newest folder that can't be read is passed over
+    for the older good one, and the real server (the repository's own virtual
+    environment, a fake Sleeper) is what says so."""
+    backend = Path(__file__).resolve().parents[2]
+    python = repo / "backend" / ".venv"
+    venv = backend / ".venv"
+    if not venv.is_dir():
+        pytest.skip("the backend's virtual environment is needed")
+    shutil.rmtree(python)  # the fixture's stand-in; this test uses the real one
+    python.symlink_to(venv, target_is_directory=True)
+    rows = load("projections_2026.json")
+    good = write_models(repo / "data" / "models-good", rows, adp_key="adp_ppr", season="2026")
+    bad = repo / "data" / "models-bad"
+    bad.mkdir()
+    (bad / "archetypes.json").write_text("{}")
+    (bad / "adp.json").write_text('{"cut": ')
+    os.utime(good, (1_700_000_000, 1_700_000_000))  # older than the broken folder
+    done = _run_script(repo, "-Action", "Check", "-SleeperUrl", f"http://127.0.0.1:{sleeper.port}")
+    out = done.stdout + done.stderr
+    assert done.returncode == 0, out
+    assert "did not accept" in out, out
+    assert str(bad) in out, out
+    assert f"Models: {good}" in out, out
+    kept = list((repo / "data" / "draft-backup" / "kept").glob("projections-*.json.gz"))
+    assert kept, out
