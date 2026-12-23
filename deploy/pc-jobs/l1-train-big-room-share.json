@@ -1,19 +1,19 @@
 {
- "id": "l1-train-big-room-share",
- "command": "predict train",
- "args": {
-  "corpus": "sleeper-big",
-  "out": "models-big-room-share",
-  "archetypes": "24",
-  "em-rounds": 60,
-  "max-train-drafts": 3000,
-  "calibration-drafts": 600,
-  "max-eval-drafts": 1000,
-  "workers": 4,
-  "max-train-examples": 100000,
-  "fit-latest-season": true,
-  "adp-week-decay": 0.5
- },
- "timeout_hours": 6.0,
- "note": "Issue 530: k1 settings plus room sharing (on by default). Needs a runner with the issue-530 PR merged. Compare with k1 on the same held-out picks; read the 'room sharing' line (it says so if switching was adopted, which leaves sharing unused), calibration, late bands and league sizes. Do not promote before those confirm the gain."
+  "id": "l1-train-big-room-share",
+  "command": "predict train",
+  "args": {
+    "corpus": "sleeper-big",
+    "out": "models-big-room-share",
+    "archetypes": "24",
+    "em-rounds": 60,
+    "max-train-drafts": 3000,
+    "calibration-drafts": 600,
+    "max-eval-drafts": 1000,
+    "workers": 4,
+    "max-train-examples": 100000,
+    "fit-latest-season": true,
+    "adp-week-decay": 0.5
+  },
+  "timeout_hours": 6.0,
+  "note": "Issue 530: k1 settings plus room sharing (on by default). Needs a runner with the issue-530 PR merged. Compare with k1 on the same held-out picks; read the 'room sharing' line (it says so if switching was adopted, which leaves sharing unused), calibration, late bands and league sizes. Do not promote before those confirm the gain."
 }

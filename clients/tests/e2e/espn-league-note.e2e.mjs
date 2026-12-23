@@ -29,9 +29,9 @@ const LEAGUE_ID = "1249989";
 const SHOTS = process.env.OTC_SHOTS ?? null;
 
 const watchdog = setTimeout(() => {
-    console.error("e2e: still running after 120 seconds, giving up");
+    console.error("e2e: still running after 170 seconds, giving up");
     process.exit(2);
-}, 120_000);
+}, 170_000);
 
 function check(ok, what) {
     if (!ok) throw new Error(`e2e: ${what}`);
@@ -216,7 +216,30 @@ async function main() {
             "twenty more sign-ins read ESPN no more, the league being read",
         );
 
-        // 4. No login anywhere in what we keep, and no new permission.
+        // 4. The worker is stopped when the person signs in (it sleeps after ~30 s idle): a
+        // second league opened signed out must still be sent once they sign in.
+        await worker.evaluate(() => globalThis.chrome.storage.local.clear());
+        const second = await context.newPage();
+        await second.goto("https://fantasy.espn.com/football/team?leagueId=2222222&seasonId=2026");
+        await until("the second league read", () => espnRequests.length > readsAfterSignIn + 2);
+        await new Promise((resolve) => setTimeout(resolve, 1500));
+        const secondPosts = () => posts.filter((p) => p.url.includes("/2222222/waivers"));
+        check(secondPosts().length === 0, "signed out again: the second league is not sent");
+        const cdp = await context.newCDPSession(second);
+        await cdp.send("ServiceWorker.enable");
+        await cdp.send("ServiceWorker.stopAllWorkers");
+        const extensionId = new URL(worker.url()).host;
+        const options = await context.newPage();
+        await options.goto(`chrome-extension://${extensionId}/options.html`);
+        await options.evaluate(
+            ([url, token]) => globalThis.chrome.storage.local.set({ serverUrl: url, token }),
+            [serverUrl, "league-note-e2e-token-after-gap-0123456789"],
+        );
+        await until("the league after the worker's gap", () => secondPosts().length >= 1, 40_000);
+        check(true, "a sign-in made while the worker was stopped still sends the open league");
+        await options.close();
+
+        // 5. No login anywhere in what we keep, and no new permission.
         const dump = JSON.stringify(
             await worker.evaluate(() => globalThis.chrome.storage.local.get(null)),
         );

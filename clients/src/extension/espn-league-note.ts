@@ -16,16 +16,21 @@ import { SIGN_IN_FIRST, type KeyValueStore } from "./settings";
 
 export type NoteKind = "sent" | "signin" | "espn" | "not-yours" | "unreachable";
 
-/** What the worker's answer to the waivers send means for the person: null when it is
- * not one of the worker's own answers (every one of those starts with "waivers: "). */
+/** What the worker's answer to the waivers send means for the person: null when there is
+ * nothing to say (not one of the worker's own answers, a finished season's 409, a 413, 422
+ * or 500). Only a server that can't be reached (or a gateway error, 502 to 504) is
+ * "unreachable"; the history is still read after any other answer. */
 export function classifySend(result: string): NoteKind | null {
   if (!result.startsWith("waivers: ")) return null;
   if (result.startsWith("waivers: sent ")) return "sent";
   if (result.includes(SIGN_IN_FIRST) || /server answered 40[13]$/.test(result)) return "signin";
-  return "unreachable";
+  if (result.endsWith("couldn't reach the server") || /server answered 50[234]$/.test(result)) {
+    return "unreachable";
+  }
+  return null;
 }
 
-/** The note cannot be fixed by reading again until the person acts; these two can. */
+/** Only these two can be mended by reading again (the others wait for the person). */
 export function retryable(kind: NoteKind | null): boolean {
   return kind === "signin" || kind === "unreachable";
 }
@@ -78,6 +83,10 @@ export const NOTE_MESSAGE = "ontheclock-espn-note";
 export const LEAGUE_PORT_NAME = "ontheclock-espn-league-page";
 /** What the worker sends down that port. */
 export const SIGNED_IN = "signed-in";
+/** In `chrome.storage.session`: how many sign-ins the worker has seen. A page that holds a
+ * port only while a read is failing compares it with the count it last saw, so a sign-in
+ * made while the worker was stopped is not lost. */
+export const SIGN_IN_COUNT_KEY = "espnSignInCount";
 
 export type NoteRequest = {
   readonly kind: typeof NOTE_MESSAGE;
@@ -128,6 +137,14 @@ export function firstTime(
   return next;
 }
 
+/** Forget which leagues showed "sent" (when the person signs out). */
+export function forgetSeen(store: KeyValueStore): Promise<void> {
+  const run = () => store.set({ [SEEN_KEY]: [] });
+  const next = queue.then(run, run);
+  queue = next.catch(() => undefined);
+  return next;
+}
+
 /** A change in `chrome.storage` that is a sign-in: a token (or a first one) where there
  * was another or none. The same key saved again, a sign-out and other settings are not. */
 export function signedInChange(
@@ -143,6 +160,63 @@ export function signedInChange(
 }
 
 // ---- the page side ----
+
+export interface WatchPort {
+  onMessage(callback: (message: unknown) => void): void;
+  onDisconnect(callback: () => void): void;
+  disconnect(): void;
+}
+
+/** What the worker sends down the port: the sign-in count. */
+export function signInCountOf(message: unknown): number | null {
+  if (typeof message !== "object" || message === null) return null;
+  const v = message as { kind?: unknown; count?: unknown };
+  return v.kind === SIGNED_IN && Number.isInteger(v.count) ? (v.count as number) : null;
+}
+
+/**
+ * Hears about sign-ins for a league page. The port to the worker is open only while a read
+ * is failing for lack of a sign-in or a server (otherwise an idle page would wake the worker
+ * again and again). The worker says its sign-in count on every connection; the page reads
+ * again when the count is not the one it last saw, so a sign-in made while the worker was
+ * stopped, or before the port was open, is not lost, and one bad key can't loop.
+ */
+export class SignInWatch {
+  private seen: number | null = null;
+  private port: WatchPort | null = null;
+
+  constructor(
+    private readonly deps: {
+      readonly connect: () => WatchPort | null;
+      readonly onSignedIn: () => void;
+    },
+  ) {}
+
+  /** Connect now if no port is open. The first connection only learns the count. */
+  open(): void {
+    if (this.port !== null) return;
+    const port = this.deps.connect();
+    if (port === null) return;
+    this.port = port;
+    port.onMessage((message) => {
+      const count = signInCountOf(message);
+      if (count === null) return;
+      const changed = this.seen !== null && count !== this.seen;
+      this.seen = count;
+      if (changed) this.deps.onSignedIn();
+    });
+    port.onDisconnect(() => {
+      if (this.port === port) this.port = null;
+    });
+  }
+
+  /** Let go of the port (the read is fine, nothing to wait for). */
+  close(): void {
+    const port = this.port;
+    this.port = null;
+    port?.disconnect();
+  }
+}
 
 export interface NotePanel {
   /** Show a note (null: none). `onClose` is called when the person closes it. */
@@ -165,15 +239,22 @@ export class LeagueNotes {
 
   constructor(private readonly deps: LeagueNotesDeps) {}
 
-  /** A read of the league ended as `kind` (null: nothing to say). */
+  /** The kind of note on the page now (null: none, or "sent" already left alone). */
+  private shown: NoteKind | null = null;
+
+  /** A read of the league ended as `kind` (null: nothing to say, which also takes away a
+   * problem note an earlier read left). */
   async reported(leagueId: string, season: number, kind: NoteKind | null): Promise<void> {
-    if (kind === null) return;
     const mine = (this.latest += 1);
+    if (kind === null) {
+      if (this.shown !== null && this.shown !== "sent") this.show(null, undefined);
+      return;
+    }
     const handlers = {
       run: (action: NoteAction) => void this.run(action, leagueId, season),
       close: () => {
         if (kind !== "sent") this.closed.add(leagueId);
-        this.deps.panel.setNote(null, handlers);
+        this.show(null, handlers);
       },
     };
     if (kind === "sent") {
@@ -182,11 +263,19 @@ export class LeagueNotes {
         .then((answer) => answer?.first === true)
         .catch(() => false);
       if (mine !== this.latest) return;
-      this.deps.panel.setNote(first ? noteView("sent") : null, handlers);
+      this.show(first ? noteView("sent") : null, handlers);
       return;
     }
     if (this.closed.has(leagueId)) return;
-    this.deps.panel.setNote(noteView(kind), handlers);
+    this.show(noteView(kind), handlers);
+  }
+
+  private show(
+    view: NoteView | null,
+    handlers: { run: (a: NoteAction) => void; close: () => void } | undefined,
+  ): void {
+    this.shown = view?.kind ?? null;
+    this.deps.panel.setNote(view, handlers ?? { run: () => undefined, close: () => undefined });
   }
 
   private request(action: NoteRequest["action"], leagueId: string, season: number): NoteRequest {

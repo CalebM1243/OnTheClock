@@ -33,7 +33,9 @@ import {
   firstTime,
   LEAGUE_PORT_NAME,
   noteMessage,
+  SIGN_IN_COUNT_KEY,
   SIGNED_IN,
+  forgetSeen,
   signedInChange,
 } from "./espn-league-note";
 import { LEAGUES_KEY, readLeagues } from "./espn-background-state";
@@ -217,6 +219,30 @@ function track(port: chrome.runtime.Port): void {
   });
 }
 
+/** How many sign-ins this browser session has seen (in `chrome.storage.session`). */
+async function signInCount(): Promise<number> {
+  try {
+    const kept = await chrome.storage.session.get(SIGN_IN_COUNT_KEY);
+    const count = kept[SIGN_IN_COUNT_KEY];
+    return typeof count === "number" ? count : 0;
+  } catch {
+    return 0;
+  }
+}
+
+/** Count a sign-in and tell the league pages that hold a port (each reads at most once). */
+async function announceSignIn(): Promise<void> {
+  const count = (await signInCount()) + 1;
+  await chrome.storage.session.set({ [SIGN_IN_COUNT_KEY]: count }).catch(() => undefined);
+  for (const port of leaguePages) {
+    try {
+      port.postMessage({ kind: SIGNED_IN, count });
+    } catch {
+      leaguePages.delete(port);
+    }
+  }
+}
+
 /** The ESPN league pages open now, to tell them when the person signs in. */
 const leaguePages = new Set<chrome.runtime.Port>();
 
@@ -233,6 +259,14 @@ chrome.runtime.onConnect.addListener((port) => {
     }
     leaguePages.add(port);
     port.onDisconnect.addListener(() => leaguePages.delete(port));
+    // The count on every connection: a page that was away when someone signed in sees it.
+    void signInCount().then((count) => {
+      try {
+        port.postMessage({ kind: SIGNED_IN, count });
+      } catch {
+        leaguePages.delete(port);
+      }
+    });
     return;
   }
   if (port.name === ESPN_PORT_NAME) {
@@ -288,18 +322,9 @@ chrome.runtime.onMessage.addListener((message: unknown, sender, reply) => {
 
 chrome.storage.onChanged.addListener((changes, area) => {
   // Signing out stops the background reads and forgets the leagues.
-  onStorageChange(changes, area, background);
+  if (onStorageChange(changes, area, background)) void forgetSeen(chrome.storage.local);
   onFreshnessStorage(changes, area, freshness);
-  if (signedInChange(changes, area)) {
-    // League pages opened before the sign-in read again (each at most once).
-    for (const port of leaguePages) {
-      try {
-        port.postMessage(SIGNED_IN);
-      } catch {
-        leaguePages.delete(port);
-      }
-    }
-  }
+  if (signedInChange(changes, area)) void announceSignIn();
   if (area === "local" && SERVER_KEYS.some((key) => key in changes)) {
     relay.settingsChanged();
     espn.settingsChanged();

@@ -175,6 +175,7 @@ export class LeagueReader {
    * while it was running. */
   private note: NoteKind | null = null;
   private signedInMeanwhile = false;
+  private noteSent = false;
   /** How the last read ended, and the status of the last ESPN request that failed
    * (0: no answer at all). */
   private kind: ReadKind = "failed";
@@ -212,7 +213,7 @@ export class LeagueReader {
       this.busy = false;
     }
     if (!this.loggedEarly) this.deps.log?.(this.outcome);
-    this.deps.onNote?.(this.note, page);
+    this.emitNote(page);
     // The person signed in while the read was failing for lack of it: once more.
     const again = this.signedInMeanwhile && retryable(this.note);
     this.signedInMeanwhile = false;
@@ -220,6 +221,13 @@ export class LeagueReader {
       this.last = null;
       await this.check();
     }
+  }
+
+  /** Tell the page how this read ended, once per read. */
+  private emitNote(page: LeaguePage): void {
+    if (this.noteSent) return;
+    this.noteSent = true;
+    this.deps.onNote?.(this.note, page);
   }
 
   /** The person signed in to OnTheClock (the worker says so). A read that failed for lack
@@ -278,7 +286,11 @@ export class LeagueReader {
         ? ownTeam(league, accountId(this.deps.cookies()))
         : hasTeam(league, known);
     if (team === null) {
-      if (known === undefined) this.note = "not-yours";
+      // Without an ESPN login the league may still be readable (a public one): say to log in,
+      // not that the league isn't theirs.
+      if (known === undefined) {
+        this.note = accountId(this.deps.cookies()) === null ? "espn" : "not-yours";
+      }
       return this.end(
         known === undefined ? "failed" : "team-gone",
         "waivers: none of this league's teams is yours",
@@ -297,6 +309,7 @@ export class LeagueReader {
   private async read(page: LeaguePage): Promise<string> {
     this.kind = "failed";
     this.note = null;
+    this.noteSent = false;
     this.failedStatus = 0;
     this.historyOutcome = "";
     // Counted as read even if it fails, so a failing league is tried again only
@@ -332,6 +345,8 @@ export class LeagueReader {
     }
     if (result === WAIVERS_SENT) this.kind = "sent";
     this.note = classifySend(result);
+    // Say so now, before the slower reads (about a minute late in the season).
+    this.emitNote(page);
     // Nobody signed in, or no server: the slower reads would only be refused too.
     if (this.deps.history === true && !retryable(this.note)) {
       await this.readSeason(page, { league, period: period as number, schedule, team, result });

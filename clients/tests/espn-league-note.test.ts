@@ -13,7 +13,11 @@ import {
   noteView,
   NOTE_MESSAGE,
   retryable,
+  forgetSeen,
+  SignInWatch,
+  SIGNED_IN,
   signedInChange,
+  type WatchPort,
   SEEN_KEY,
   type NoteKind,
   type NoteRequest,
@@ -34,6 +38,13 @@ const LEAGUE = {
 };
 
 describe("what a read says", () => {
+  it.each(["409", "413", "422", "500", "404"])(
+    "says nothing for the server's %s (so the history is still read)",
+    (status) => {
+      expect(classifySend(`waivers: the server answered ${status}`)).toBeNull();
+    },
+  );
+
   it("leaves an answer that isn't the worker's alone", () => {
     expect(classifySend("sent")).toBeNull();
     expect(classifySend("")).toBeNull();
@@ -45,8 +56,9 @@ describe("what a read says", () => {
     ["waivers: the server answered 401", "signin"],
     ["waivers: the server answered 403", "signin"],
     ["waivers: couldn't reach the server", "unreachable"],
-    ["waivers: the server answered 500", "unreachable"],
-    ["waivers: No server has been set up yet.", "unreachable"],
+    ["waivers: the server answered 502", "unreachable"],
+    ["waivers: the server answered 503", "unreachable"],
+    ["waivers: the server answered 504", "unreachable"],
   ])("%s is %s", (result, kind) => {
     expect(classifySend(result)).toBe(kind);
   });
@@ -412,5 +424,176 @@ describe("the toolbar button on a league page", () => {
     expect(hintText("espn-league", "never").lines.join(" ")).toMatch(/hasn't been read yet/);
     expect(JSON.stringify(hintText("other"))).toMatch(/ESPN league pages/);
     expect(JSON.stringify(hintText("espn-league", 1))).not.toMatch(/isn't the draft room/);
+  });
+});
+
+describe("after the server's answer", () => {
+  it("still reads the history when a finished season's 409 says nothing", async () => {
+    const calls: string[] = [];
+    const sent: (string | undefined)[] = [];
+    const notes: (NoteKind | null)[] = [];
+    const r = new LeagueReader({
+      href: () => TEAM_PAGE,
+      cookies: () => `SWID=${ME}`,
+      fetch: (url) => {
+        calls.push(url);
+        return ok(url.includes("kona_player_info") ? { players: [] } : LEAGUE);
+      },
+      send: (m) => {
+        sent.push(m.route);
+        return Promise.resolve(
+          m.route === undefined ? "waivers: the server answered 409" : "history: ok",
+        );
+      },
+      setTimeout: () => 0,
+      clearTimeout: () => undefined,
+      setInterval: () => 0,
+      now: () => 0,
+      today: () => new Date("2026-12-15T00:00:00Z"),
+      history: true,
+      onNote: (n) => notes.push(n),
+    });
+    await r.check();
+    expect(notes).toEqual([null]);
+    // The slower reads still ran (after the 409 as before this change).
+    expect(sent.slice(2).length).toBeGreaterThan(0);
+  });
+
+  it("tells the page 'sent' before the slow history read", async () => {
+    const order: string[] = [];
+    const r = new LeagueReader({
+      href: () => TEAM_PAGE,
+      cookies: () => `SWID=${ME}`,
+      fetch: (url) => ok(url.includes("kona_player_info") ? { players: [] } : LEAGUE),
+      send: (m) => {
+        if (m.route !== undefined) order.push(m.route);
+        return Promise.resolve(m.route === undefined ? WAIVERS_SENT : "ok");
+      },
+      setTimeout: () => 0,
+      clearTimeout: () => undefined,
+      setInterval: () => 0,
+      now: () => 0,
+      today: () => new Date("2026-12-15T00:00:00Z"),
+      history: true,
+      onNote: (n) => order.push(`note:${n}`),
+    });
+    await r.check();
+    const note = order.indexOf("note:sent");
+    expect(note).toBeGreaterThanOrEqual(0);
+    const slow = order.filter((o) => !o.startsWith("note:") && o !== "practice");
+    expect(slow.length).toBeGreaterThan(0);
+    expect(order.indexOf(slow[0] ?? "")).toBeGreaterThan(note);
+    expect(order.filter((o) => o.startsWith("note:"))).toEqual(["note:sent"]);
+  });
+
+  it("says to log in to ESPN, not 'not yours', when there is no ESPN login and the league is readable", async () => {
+    const seen: (NoteKind | null)[] = [];
+    const r = new LeagueReader({
+      href: () => TEAM_PAGE,
+      cookies: () => "",
+      fetch: () => ok(LEAGUE),
+      send: () => Promise.resolve(WAIVERS_SENT),
+      setTimeout: () => 0,
+      clearTimeout: () => undefined,
+      setInterval: () => 0,
+      now: () => 0,
+      today: () => new Date("2026-12-15T00:00:00Z"),
+      onNote: (n) => seen.push(n),
+    });
+    await r.check();
+    expect(seen).toEqual(["espn"]);
+  });
+});
+
+describe("an old problem note", () => {
+  it("is taken away when a later read has nothing to say, but 'sent' is left", async () => {
+    const panel = pagePanel();
+    const n = new LeagueNotes({
+      panel: { setNote: (v, h) => panel.setNote(v, h) },
+      ask: () => Promise.resolve({ first: true }),
+    });
+    await n.reported("1249989", 2026, "signin");
+    expect(shown(panel)).toContain("Sign in to OnTheClock");
+    await n.reported("1249989", 2026, null);
+    expect(shown(panel)).toBe("");
+    await n.reported("1249989", 2026, "sent");
+    await n.reported("1249989", 2026, null);
+    expect(shown(panel)).toContain("OnTheClock has this league");
+  });
+});
+
+describe("hearing about a sign-in without holding the worker awake", () => {
+  function fake() {
+    const ports: {
+      say: (m: unknown) => void;
+      drop: () => void;
+      closed: boolean;
+    }[] = [];
+    let signedIn = 0;
+    const watch = new SignInWatch({
+      connect: () => {
+        let onMessage: (m: unknown) => void = () => undefined;
+        let onDisconnect: () => void = () => undefined;
+        const entry = {
+          say: (m: unknown) => onMessage(m),
+          drop: () => onDisconnect(),
+          closed: false,
+        };
+        ports.push(entry);
+        const port: WatchPort = {
+          onMessage: (cb) => (onMessage = cb),
+          onDisconnect: (cb) => (onDisconnect = cb),
+          disconnect: () => (entry.closed = true),
+        };
+        return port;
+      },
+      onSignedIn: () => (signedIn += 1),
+    });
+    return { watch, ports, count: () => signedIn };
+  }
+
+  it("the first count is only learnt; a different count on a later connection means a sign-in", () => {
+    const t = fake();
+    t.watch.open();
+    t.ports[0]?.say({ kind: SIGNED_IN, count: 4 });
+    expect(t.count()).toBe(0);
+    t.watch.close();
+    expect(t.ports[0]?.closed).toBe(true);
+    t.watch.open(); // the worker was stopped meanwhile and someone signed in
+    t.ports[1]?.say({ kind: SIGNED_IN, count: 5 });
+    expect(t.count()).toBe(1);
+    t.ports[1]?.say({ kind: SIGNED_IN, count: 5 }); // the same count again: nothing
+    expect(t.count()).toBe(1);
+  });
+
+  it("opens one port at a time, again after the worker drops it, and ignores other messages", () => {
+    const t = fake();
+    t.watch.open();
+    t.watch.open();
+    expect(t.ports).toHaveLength(1);
+    t.ports[0]?.say("signed-in");
+    t.ports[0]?.say({ kind: SIGNED_IN, count: "x" });
+    t.ports[0]?.say(null);
+    expect(t.count()).toBe(0);
+    t.ports[0]?.drop();
+    t.watch.open();
+    expect(t.ports).toHaveLength(2);
+  });
+});
+
+describe("signing out", () => {
+  it("forgets which leagues showed 'sent'", async () => {
+    const data: Record<string, unknown> = {};
+    const store = {
+      get: (keys: string[]) => Promise.resolve(Object.fromEntries(keys.map((k) => [k, data[k]]))),
+      set: (items: Record<string, unknown>) => {
+        Object.assign(data, items);
+        return Promise.resolve();
+      },
+    };
+    expect(await firstTime(store, "9", 2026)).toBe(true);
+    expect(await firstTime(store, "9", 2026)).toBe(false);
+    await forgetSeen(store);
+    expect(await firstTime(store, "9", 2026)).toBe(true);
   });
 });

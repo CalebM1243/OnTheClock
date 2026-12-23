@@ -1,9 +1,25 @@
 {
   "runner": "OnTheClock job runner",
   "tasks": [
-    { "name": "OnTheClock model promote", "script": "model-promote-task.ps1", "needsToken": true },
-    { "name": "OnTheClock captures copy", "script": "captures-task.ps1", "needsToken": true },
-    { "name": "OnTheClock Sleeper snapshot", "script": "snapshot-task.ps1", "needsToken": false },
-    { "name": "OnTheClock news evidence", "script": "news-task.ps1", "needsToken": false }
+    {
+      "name": "OnTheClock model promote",
+      "script": "model-promote-task.ps1",
+      "needsToken": true
+    },
+    {
+      "name": "OnTheClock captures copy",
+      "script": "captures-task.ps1",
+      "needsToken": true
+    },
+    {
+      "name": "OnTheClock Sleeper snapshot",
+      "script": "snapshot-task.ps1",
+      "needsToken": false
+    },
+    {
+      "name": "OnTheClock news evidence",
+      "script": "news-task.ps1",
+      "needsToken": false
+    }
   ]
 }

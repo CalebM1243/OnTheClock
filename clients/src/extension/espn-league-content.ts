@@ -6,32 +6,31 @@ import type { ShareAnswer, ShareRequest } from "./espn-share";
 import {
   LEAGUE_PORT_NAME,
   LeagueNotes,
-  SIGNED_IN,
+  retryable,
+  SignInWatch,
   type NoteAnswer,
   type NoteRequest,
+  type WatchPort,
 } from "./espn-league-note";
 import { SharePanel } from "./espn-share-panel";
 
-/** A link to the worker that stays open while the page does, so the worker can say the
- * person signed in. Opened again (at most once a check) if the worker went away. */
-function keepPort(onSignedIn: () => void): () => void {
-  let port: chrome.runtime.Port | null = null;
-  return () => {
-    if (port !== null) return;
-    try {
-      const opened = chrome.runtime.connect({ name: LEAGUE_PORT_NAME });
-      opened.onMessage.addListener((message: unknown) => {
-        if (message === SIGNED_IN) onSignedIn();
-      });
-      opened.onDisconnect.addListener(() => {
-        void chrome.runtime.lastError;
-        port = null;
-      });
-      port = opened;
-    } catch {
-      port = null; // the extension was reloaded under this page
-    }
-  };
+/** The port to the worker, as `SignInWatch` uses it; null if the extension was reloaded
+ * under this page. */
+function connectWorker(): WatchPort | null {
+  try {
+    const port = chrome.runtime.connect({ name: LEAGUE_PORT_NAME });
+    return {
+      onMessage: (callback) => port.onMessage.addListener(callback),
+      onDisconnect: (callback) =>
+        port.onDisconnect.addListener(() => {
+          void chrome.runtime.lastError;
+          callback();
+        }),
+      disconnect: () => port.disconnect(),
+    };
+  } catch {
+    return null;
+  }
 }
 
 /** One ESPN read with the page's login; null when it fails or takes too long. */
@@ -73,11 +72,20 @@ if (window.top === window) {
     now: () => Date.now(),
     history: true,
     log: (text) => console.info(`OnTheClock ${text}`),
-    onNote: (note, page) => void notes.reported(page.leagueId, page.season, note),
+    onNote: (note, page) => {
+      void notes.reported(page.leagueId, page.season, note);
+      // Hold the port only while a sign-in or the server is what stops the read.
+      waiting = retryable(note);
+      if (waiting) watch.open();
+      else watch.close();
+    },
   });
-  const connect = keepPort(() => reader.signedIn());
-  connect();
-  setInterval(connect, 5_000);
+  let waiting = false;
+  const watch = new SignInWatch({ connect: connectWorker, onSignedIn: () => reader.signedIn() });
+  watch.open(); // learns the worker's sign-in count, then lets go once the first read is fine
+  setInterval(() => {
+    if (waiting) watch.open(); // the worker may have stopped: ask for the count again
+  }, 20_000);
   // The panel first, so a note has somewhere to go when the first read ends.
   panel.start();
   reader.start();
