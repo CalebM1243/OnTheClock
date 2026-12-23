@@ -426,3 +426,17 @@ behind (409) is plain text with a quiet "Look again" button, not an error.
 ## Alerts before kickoff
 
 The same advice is pushed to a phone when something needs doing: [ALERTS.md](ALERTS.md).
+
+## A page left open stays current (#1001)
+
+The Lineup tab and both panels of the Waivers tab share `clients/src/league/keep-current.tsx`.
+On waking (`visibilitychange` to visible, `pageshow`, `online`) the answer shown is read again
+when it arrived 2 minutes ago or more, one request at a time. While the page is visible it is
+read again every 5 minutes (Waivers keeps the server's own `refreshSeconds`), never while hidden.
+What is on screen stays while asking; only a real answer replaces it. A lost read says
+"Couldn't get a newer lineup. This one is from 9:50 AM." with a Try again button, and tries
+again after 5 and 15 seconds, then at the 5-minute pace.
+
+An ESPN league list that fails to load (#1002) is a failure, never "your last ESPN visit is more
+than a week old": with a league this browser chose, the tab goes on with it; without one, it
+shows the message and a Try again button (`clients/src/league/espn-choice.ts`).

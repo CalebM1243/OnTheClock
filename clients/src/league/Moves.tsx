@@ -1,87 +1,70 @@
 /** The Trades and pickups, Season recap and Managers tabs: all read the graded moves of
  * the league chosen on the Waivers tab (Sleeper) or the ESPN league the extension sent. */
 import type { JSX } from "preact";
-import { useEffect, useState } from "preact/hooks";
 
 import { DraftVsReality } from "./DraftVsReality";
-import {
-  EXPIRED_VISIT,
-  espnLeagueWasKnown,
-  loadChoice,
-  loadEspnLeagues,
-  rememberEspnLeagues,
-  type LoadedLeagues,
-  type Platform,
-} from "./load";
-import { NeedsKey } from "./NeedsKey";
+import { EXPIRED_VISIT, espnLeagueWasKnown, loadChoice, type Failure, type Platform } from "./load";
 import { PROFILES_CSS } from "./profiles.styles";
 import { RECAP_CSS } from "./recap.styles";
 import { Transactions } from "./Transactions";
 import { TRADES_CSS } from "./trades.styles";
 import type { LeagueTab, TabProps } from "./types";
-import { ESPN_CHOICE_KEY, type PanelProps } from "./Waivers";
+import type { PanelProps } from "./Waivers";
 import { Loading } from "./Loading";
+import { NeedsKey } from "./NeedsKey";
+import { useEspnChoice } from "./espn-choice";
 
-/** What reading the ESPN leagues came to when it didn't give a list: the server wants a
- * sign-in (`needs-key`), or it couldn't say (`problem`, `stale`). Never "no league yet". */
-export type LeaguesFailed = Exclude<LoadedLeagues, { kind: "ok" }>;
-
-/** A league id; `null`: none; `undefined`: still looking; or why the leagues can't be read. */
-export type ChosenLeague = string | null | undefined | LeaguesFailed;
-
-/** The ESPN league to show from what the server answered: the one picked last, else the
- * first sent; `null` only when the server really has none. */
-export function chosenEspnLeague(
-  storage: { getItem(key: string): string | null },
-  result: LoadedLeagues,
-): string | null | LeaguesFailed {
-  if (result.kind !== "ok") return result;
-  const kept = storage.getItem(ESPN_CHOICE_KEY);
-  return (result.leagues.find((k) => k.leagueId === kept) ?? result.leagues[0])?.leagueId ?? null;
+/** What a tab is told about its league: an id; `undefined` while ESPN leagues load; `null`
+ * for none; or the failed read of the ESPN league list, with the way to try it again. */
+export interface LeagueTrouble {
+  readonly failure: Failure;
+  readonly retry: () => void;
 }
+export type ChosenLeague = string | null | undefined | LeagueTrouble;
 
 /** The league the tabs read: the one chosen on the Waivers tab (Sleeper) or the ESPN
- * league the extension last sent. `undefined` while ESPN leagues load; `null`: none. */
+ * league the extension last sent (or this browser chose, when the list can't be read). */
 export function useChosenLeague(props: TabProps): ChosenLeague {
-  const { serverUrl, storage, fetch, token, platform } = props;
-  const [espnId, setEspnId] = useState<ChosenLeague>(undefined);
-  useEffect(() => {
-    if (platform !== "espn") return undefined;
-    let live = true;
-    void loadEspnLeagues(fetch, serverUrl, token).then((result) => {
-      if (!live) return;
-      rememberEspnLeagues(storage, result, token);
-      setEspnId(chosenEspnLeague(storage, result));
-    });
-    return () => {
-      live = false;
-    };
-  }, [fetch, serverUrl, token, platform, storage]);
-  return platform === "sleeper" ? (loadChoice(storage)?.leagueId ?? null) : espnId;
-}
-
-/** The sign-in form when the server wants one, else why the leagues couldn't be read. */
-export function LeaguesNotRead(props: { readonly failed: LeaguesFailed }): JSX.Element {
-  const { failed } = props;
-  if (failed.kind === "needs-key") return <NeedsKey wrongKey={failed.wrongKey} />;
-  return (
-    <p class="otd-problem" role="alert">
-      {failed.message}
-    </p>
-  );
+  const espn = useEspnChoice(props);
+  if (props.platform === "sleeper") return loadChoice(props.storage)?.leagueId ?? null;
+  switch (espn.kind) {
+    case "looking":
+      return undefined;
+    case "none":
+      return null;
+    case "league":
+      return espn.leagueId;
+    default:
+      return { failure: espn.failure, retry: espn.retry };
+  }
 }
 
 /** What a tab shows while there is no league to read yet. */
 export function NoLeague(props: {
-  readonly leagueId: null | undefined | LeaguesFailed;
+  readonly leagueId: Exclude<ChosenLeague, string>;
   readonly platform: Platform;
   readonly storage?: { getItem(key: string): string | null };
   readonly token?: string;
 }): JSX.Element {
-  if (props.leagueId === undefined) {
+  const { leagueId } = props;
+  if (leagueId === undefined) {
     return <Loading>Looking for your ESPN leagues…</Loading>;
   }
-  if (props.leagueId !== null) return <LeaguesNotRead failed={props.leagueId} />;
+  if (leagueId !== null) {
+    if (leagueId.failure.kind === "needs-key") {
+      return <NeedsKey wrongKey={leagueId.failure.wrongKey} />;
+    }
+    return (
+      <div class="ots-status">
+        <p class="otd-problem" role="alert">
+          {leagueId.failure.message}
+        </p>
+        <button type="button" class="ot-btn" onClick={leagueId.retry}>
+          Try again
+        </button>
+      </div>
+    );
+  }
   return (
     <p class="ots-status">
       {props.platform === "sleeper"

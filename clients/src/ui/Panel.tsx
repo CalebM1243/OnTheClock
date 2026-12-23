@@ -25,7 +25,7 @@ import {
   type GoneHit,
 } from "../core/finder";
 import type { InjuryView } from "../core/injury";
-import { DIAGNOSTICS_AFTER_SECONDS } from "../core/view";
+import { DIAGNOSTICS_AFTER_SECONDS, IF_GONE } from "../core/view";
 import type {
   AdviceView,
   DynastyBanner,
@@ -48,7 +48,7 @@ import type {
   UpcomingView,
 } from "../core/view";
 import { Empty, Logo, Notes } from "./common";
-import { Finder } from "./Finder";
+import { FindToggle, Finder } from "./Finder";
 import { MySheet, TeamFooter, useTeamSheet } from "./MyTeam";
 import { ReportTab } from "./ReportTab";
 
@@ -86,7 +86,17 @@ interface FinderCtx {
   readonly state: FinderState;
   readonly set: (state: FinderState) => void;
   readonly board: FinderBoard;
+  /** The box is showing: asked for with Find, or something is being found. */
+  readonly expanded: boolean;
+  /** It was opened with a tap just now: the cursor goes into the box (once). */
+  readonly focusNow: boolean;
+  readonly toggle: () => void;
+  /** The box tells whether it has the cursor. */
+  readonly hasCursor: (has: boolean) => void;
 }
+
+/** The id the advice tab's finder has, for its Find button to point at. */
+const ADVICE_FINDER_ID = "otc-advice-finder";
 
 function Pos({ position, big }: { readonly position: string | null; readonly big?: boolean }) {
   return (
@@ -271,13 +281,25 @@ function RowFindings({
 }
 
 /** Between turns: the short list to work down, one row each, the likely one marked. */
-function PlanCard({ advice, plan }: { readonly advice: AdviceView; readonly plan: PlanView }) {
+function PlanCard(props: {
+  readonly advice: AdviceView;
+  readonly plan: PlanView;
+  readonly finder: FinderCtx;
+}) {
+  const { advice, plan, finder } = props;
   const label = advice.oddsLabel ?? "There at your pick";
   return (
     <section class="otc-card otc-plan" data-mine="false" aria-label={advice.title}>
       <div class="otc-card-top">
         <span class="otc-label">{advice.title}</span>
-        <span class="otc-card-role">{plan.heading}</span>
+        <span class="otc-card-end">
+          <span class="otc-card-role">{plan.heading}</span>
+          <FindToggle
+            expanded={finder.expanded}
+            onToggle={finder.toggle}
+            controls={ADVICE_FINDER_ID}
+          />
+        </span>
       </div>
       {advice.gone === null ? null : (
         <p class="otc-gone" role="status">
@@ -290,7 +312,9 @@ function PlanCard({ advice, plan }: { readonly advice: AdviceView; readonly plan
             class="otc-plan-row"
             key={row.playerId}
             data-likely={plan.likely === index ? "true" : "false"}
+            data-apart={plan.apart === index ? "true" : "false"}
           >
+            {plan.apart === index ? <span class="otc-plan-apart">{IF_GONE}</span> : null}
             <span class="otc-rank num">
               <span class="otc-sr">Rank </span>
               {row.rank}
@@ -316,6 +340,7 @@ function PlanCard({ advice, plan }: { readonly advice: AdviceView; readonly plan
           </li>
         ))}
       </ol>
+      {plan.note === null ? null : <p class="otc-plan-note">{plan.note}</p>}
     </section>
   );
 }
@@ -590,18 +615,32 @@ function Dynasty({ banner }: { readonly banner: DynastyBanner | null }) {
 }
 
 /** The best-pick card (never moved or changed by the finder). */
-function BestCard({ advice, mine }: { readonly advice: AdviceView; readonly mine: boolean }) {
+function BestCard(props: {
+  readonly advice: AdviceView;
+  readonly mine: boolean;
+  readonly finder: FinderCtx;
+}) {
+  const { advice, mine, finder } = props;
   const best = advice.best;
   if (best === null) return null;
   return (
     <section
       class="otc-card"
-      data-mine={mine && !advice.connectionLost && !advice.checking ? "true" : "false"}
+      data-mine={
+        mine && !advice.connectionLost && !advice.checking && advice.fresh ? "true" : "false"
+      }
       aria-label={advice.title}
     >
       <div class="otc-card-top">
         <span class="otc-label">{advice.title}</span>
-        <span class="otc-card-role">{best.role}</span>
+        <span class="otc-card-end">
+          <span class="otc-card-role">{best.role}</span>
+          <FindToggle
+            expanded={finder.expanded}
+            onToggle={finder.toggle}
+            controls={ADVICE_FINDER_ID}
+          />
+        </span>
       </div>
       <div class="otc-best">
         <Pos position={best.position} big />
@@ -686,16 +725,21 @@ function AdviceTab(props: {
     <div class="otc-fade">
       <Dynasty banner={advice.dynasty} />
       {plan === null ? (
-        <BestCard advice={advice} mine={mine} />
+        <BestCard advice={advice} mine={mine} finder={finder} />
       ) : (
-        <PlanCard advice={advice} plan={plan} />
+        <PlanCard advice={advice} plan={plan} finder={finder} />
       )}
-      <Finder
-        state={finder.state}
-        onChange={finder.set}
-        positions={positionsIn(advice.listed)}
-        what="the options"
-      />
+      {finder.expanded ? (
+        <Finder
+          id={ADVICE_FINDER_ID}
+          state={finder.state}
+          onChange={finder.set}
+          positions={positionsIn(advice.listed)}
+          what="the options"
+          focusOnOpen={finder.focusNow}
+          onFocusChange={finder.hasCursor}
+        />
+      ) : null}
       {isFinding(finder.state) ? (
         <AdviceFound advice={advice} odds={props.odds} finder={finder} />
       ) : (
@@ -1095,15 +1139,36 @@ function useTab(view: PanelView, initial: TabId | undefined): [TabId, (tab: TabI
  * old filter must not hide the advice. It stays while other teams pick. */
 function useFinder(board: FinderBoard, initial: FinderState | undefined): FinderCtx {
   const [state, set] = useState<FinderState>(initial ?? NO_FINDER);
+  const [asked, setAsked] = useState(false);
+  const [focusNow, setFocusNow] = useState(false);
+  const cursor = useRef(false);
   const seen = useRef(board.mineKey);
   useEffect(() => {
     // Only a real key counts: a break in the turn (a pause, a lost feed) is a null and
     // must not make the same turn look new when it comes back.
     if (board.mineKey === null) return;
-    if (board.mineKey !== seen.current) set(NO_FINDER);
+    if (board.mineKey !== seen.current) {
+      // The old filter goes. The box stays, emptied, if the person is typing in it right
+      // now: it must not vanish under the cursor and send the rest of the word to the page.
+      set(NO_FINDER);
+      if (!cursor.current) setAsked(false);
+    }
     seen.current = board.mineKey;
   }, [board.mineKey]);
-  return { state, set, board };
+  // The box has taken the cursor as it appeared; later renders must not ask again.
+  useEffect(() => {
+    if (focusNow) setFocusNow(false);
+  }, [focusNow]);
+  const expanded = asked || isFinding(state);
+  const toggle = () => {
+    if (expanded) set(NO_FINDER);
+    setAsked(!expanded);
+    setFocusNow(!expanded);
+  };
+  const hasCursor = (has: boolean) => {
+    cursor.current = has;
+  };
+  return { state, set, board, expanded, focusNow, toggle, hasCursor };
 }
 
 /** What the panel shows, from the view and the tab the person chose. */
