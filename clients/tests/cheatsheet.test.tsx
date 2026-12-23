@@ -949,3 +949,47 @@ describe("windows on the server's own spelling of ids", () => {
     for (const w of windows) expect(w.targets.length + w.ifFalls.length).toBeGreaterThan(0);
   });
 });
+
+describe("windows at the turn of a snake draft", () => {
+  // 200 players with ordinary ADPs: QB/RB/WR/TE through the first 120, kickers and
+  // defenses only after that, value falling with ADP.
+  const board = Array.from({ length: 200 }, (_, i): Row => {
+    const adp = i + 1;
+    const position: Row["position"] =
+      adp > 120
+        ? i % 2 === 0
+          ? "K"
+          : "DEF"
+        : (["RB", "WR", "WR", "RB", "QB", "TE"] as const)[i % 6]!;
+    return row(`sleeper:${adp}`, position, 300 - adp, adp);
+  });
+  const picksOf = (slot: number, teams = 12, rounds = 16) =>
+    Array.from({ length: rounds }, (_, r) => {
+      const roundPick = r % 2 === 0 ? slot : teams + 1 - slot;
+      return { pickNo: r * teams + roundPick, round: r + 1, roundPick };
+    });
+  for (const slot of [1, 2, 12]) {
+    it(`names at least three players at every pick to round 8 from slot ${slot}`, () => {
+      const windows = windowsOf(picksOf(slot), board, null, 12);
+      for (const w of windows.slice(0, 8)) {
+        expect(w.targets.length, `pick ${w.pickNo}`).toBeGreaterThanOrEqual(3);
+        expect(w.targets.some((r) => r.position === "K" || r.position === "DEF")).toBe(false);
+      }
+    });
+  }
+  it("judges both picks of a turn against the next turn", () => {
+    const [first, second] = windowsOf(picksOf(12), board, null, 12);
+    expect(first?.pickNo).toBe(12);
+    expect(second?.pickNo).toBe(13);
+    // One in the middle of the round is there at 12 and gone by 37, whatever the pick in between.
+    expect(first?.targets.map((r) => r.id)).toContain("sleeper:12");
+  });
+  it("leaves a middle slot as it was (the next pick is already half a round away)", () => {
+    const picks = picksOf(6);
+    expect(windowsOf(picks, board, null, 12)).toEqual(windowsOf(picks, board, null));
+  });
+  it("keeps the next-pick rule at the last pick and without a team count", () => {
+    const last = windowsOf(picksOf(1).slice(-1), board, null, 12)[0];
+    expect(last?.targets.length).toBeGreaterThan(0); // now or never
+  });
+});

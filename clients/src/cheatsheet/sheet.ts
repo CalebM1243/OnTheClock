@@ -60,8 +60,9 @@ export interface Window {
   readonly roundPick: number;
   /** `model`: the server's pick predictions. `adp`: a rougher estimate from ADP. */
   readonly basis: "model" | "adp";
-  /** Likely still there (at least half) and likely gone by the team's next pick:
-   * take one of them here or lose him. Best value first. */
+  /** Likely still there (at least half) and likely gone by the team's next pick that
+   * is at least half a round away (at a turn, the next pick comes right after this
+   * one, so it is the next turn): take one of them here or lose him. Best value first. */
   readonly targets: readonly Row[];
   /** Less likely to last, but worth the reach if he does. */
   readonly ifFalls: readonly Row[];
@@ -272,6 +273,7 @@ export function windowsOf(
   picks: readonly { pickNo: number; round: number; roundPick: number }[],
   rows: readonly Row[],
   report: AvailabilityReport | null,
+  teams = 0,
 ): readonly Window[] {
   // Odds that name none of the board's players (ids spelled some third way) are as good
   // as none: use the board's ADP rather than a table of blanks.
@@ -291,7 +293,12 @@ export function windowsOf(
   });
   return picks.map((pick, i) => {
     const here = chances[i];
-    const later = chances[i + 1]?.map ?? null;
+    // "Gone by my next pick": the first later pick at least half a round away, so at a
+    // turn of a snake (two picks in a row) both picks are judged against the next turn.
+    // With none that far (the end of the draft) the next pick, or none after the last.
+    const half = Math.floor(teams / 2);
+    const farther = picks.findIndex((q, j) => j > i && q.pickNo - pick.pickNo >= half);
+    const later = chances[farther >= 0 ? farther : i + 1]?.map ?? null;
     return windowFor(pick, here?.map ?? new Map(), later, rows, here?.basis ?? "adp");
   });
 }
