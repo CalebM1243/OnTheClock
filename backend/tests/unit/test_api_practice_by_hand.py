@@ -12,7 +12,7 @@ from fastapi.testclient import TestClient
 
 from ontheclock.accounts import AccountStore
 from tests.conftest import FakeSleeperAPI
-from tests.unit.test_api_practice import PRACTICE, practice_api, until
+from tests.unit.test_api_practice import LEAGUE, PRACTICE, espn_snapshot, practice_api, until
 
 BODY = {"teams": 8, "slot": 3, "mode": "byHand"}
 
@@ -103,7 +103,7 @@ def test_a_by_hand_draft_is_refused_for_what_it_cant_do(
         no_place = api.post(PRACTICE, json={"teams": 8, "mode": "byHand"})
         assert no_place.status_code == 422
         assert "which place" in no_place.json()["detail"]
-        huge = api.post(PRACTICE, json={**BODY, "picks": ["p001"] * 401})
+        huge = api.post(PRACTICE, json={**BODY, "picks": ["p001"] * 601})
         assert huge.status_code == 422
         first = players(api, hand(api)["draftId"], 1)[0]
         bad = api.post(PRACTICE, json={**BODY, "picks": [first, first]})
@@ -184,3 +184,90 @@ def test_the_openapi_lists_undo(fake_sleeper: FakeSleeperAPI, tmp_path: Path, pa
     with practice_api(tmp_path) as api:
         paths = api.get("/openapi.json").json()["paths"]
         assert f"{PRACTICE}/{{draft_id}}{path}" in paths
+
+
+def test_a_pick_or_undo_for_a_board_that_moved_on_changes_nothing(
+    fake_sleeper: FakeSleeperAPI, tmp_path: Path
+) -> None:
+    with practice_api(tmp_path) as api:
+        state = hand(api)
+        url = f"{PRACTICE}/{state['draftId']}"
+        ids = players(api, state["draftId"], 5)
+        assert api.post(f"{url}/pick", json={"playerId": ids[0], "pickNo": 1}).status_code == 200
+        # An answer was lost: the page still believes pick 1 is next.
+        stale = api.post(f"{url}/pick", json={"playerId": ids[1], "pickNo": 1})
+        assert stale.status_code == 409
+        assert "moved on" in stale.json()["detail"]
+        assert api.get(url).json()["picksMade"] == 1
+        # The page believes 2 picks are on the board; there is 1.
+        late = api.post(f"{url}/undo", json={"lastPickNo": 2})
+        assert late.status_code == 409
+        assert "moved on" in late.json()["detail"]
+        assert api.get(url).json()["picksMade"] == 1
+        assert api.post(f"{url}/undo", json={"lastPickNo": 1}).json()["picksMade"] == 0
+
+
+def test_someone_not_on_the_list_can_be_entered_and_the_copy_keeps_it(
+    fake_sleeper: FakeSleeperAPI, tmp_path: Path
+) -> None:
+    with practice_api(tmp_path) as api:
+        state = hand(api)
+        url = f"{PRACTICE}/{state['draftId']}"
+        ids = players(api, state["draftId"], 5)
+        api.post(f"{url}/pick", json={"playerId": ids[0]})
+        entered = api.post(f"{url}/pick", json={"playerId": "unlisted"})
+        assert entered.status_code == 200, entered.text
+        after = entered.json()
+        assert after["entered"] == [ids[0], "unlisted"]
+        assert after["recent"][-1]["name"] == "Someone not on the list"
+        again = hand(api, picks=after["entered"])
+        assert again["entered"] == after["entered"]
+        assert again["picksMade"] == 2
+        # The draft goes on from there, and the advice is still served.
+        assert api.post(f"{PRACTICE}/{again['draftId']}/pick", json={"playerId": ids[2]}).is_success
+        assert api.post(f"{PRACTICE}/{again['draftId']}/undo").json()["entered"] == after["entered"]
+
+
+def test_a_league_without_a_draft_order_is_refused_by_hand_and_not_shuffled(
+    fake_sleeper: FakeSleeperAPI, tmp_path: Path
+) -> None:
+    with practice_api(tmp_path) as api:
+        sent = api.post("/api/v1/espn/leagues/424242/practice", json=espn_snapshot(pick_order=[]))
+        assert sent.status_code == 200, sent.text
+        refused = api.post(PRACTICE, json={"espnLeague": "424242", "mode": "byHand"})
+        assert refused.status_code == 422
+        assert "draft order isn't set yet" in refused.json()["detail"]
+        # A practice draft in the same league is still drawn at random.
+        assert api.post(PRACTICE, json={"espnLeague": "424242"}).status_code == 201
+        # With an order, by hand keeps it, start after start.
+        api.post("/api/v1/espn/leagues/424242/practice", json=espn_snapshot())
+        slots = {
+            api.post(PRACTICE, json={"espnLeague": "424242", "mode": "byHand"}).json()["slot"]
+            for _ in range(3)
+        }
+        assert slots == {6}
+
+
+def test_a_sleeper_league_without_a_draft_order_is_refused_by_hand(
+    fake_sleeper: FakeSleeperAPI, tmp_path: Path
+) -> None:
+    fake_sleeper.load_scenario("league_snake_3rr")
+    fake_sleeper.responses[f"/league/{LEAGUE}/drafts"][0]["slot_to_roster_id"] = {}
+    with practice_api(tmp_path) as api:
+        team = api.get(f"{PRACTICE}/leagues/{LEAGUE}").json()["teams"][4]["teamId"]
+        refused = api.post(PRACTICE, json={"sleeperLeague": LEAGUE, "team": team, "mode": "byHand"})
+        assert refused.status_code == 422
+        assert "draft order isn't set yet" in refused.json()["detail"]
+        assert api.post(PRACTICE, json={"sleeperLeague": LEAGUE, "team": team}).status_code == 201
+
+
+def test_a_finished_by_hand_draft_makes_room_for_a_practice_draft(
+    fake_sleeper: FakeSleeperAPI, tmp_path: Path
+) -> None:
+    with practice_api(tmp_path, practice_per_client=1) as api:
+        first = hand(api)
+        ids = players(api, first["draftId"], 300)
+        full = hand(api, picks=ids[: first["totalPicks"]])
+        assert full["complete"]
+        assert api.post(PRACTICE, json={"teams": 8, "slot": 3}).status_code == 201
+        assert api.get(f"{PRACTICE}/{full['draftId']}").status_code == 404

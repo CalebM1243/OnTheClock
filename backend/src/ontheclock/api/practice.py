@@ -52,6 +52,7 @@ from ontheclock.practice.drafts import (
     PracticeDrafts,
     PracticeError,
     PracticeView,
+    StaleBoardError,
     TooManyPracticeDraftsError,
 )
 from ontheclock.practice.espn import EspnPracticeSnapshot
@@ -61,8 +62,8 @@ from ontheclock.prediction.live import PredictionUnavailableError
 log = logging.getLogger(__name__)
 
 MAX_BODY_BYTES = 4_096
-MAX_START_BYTES = 24_000
-"""A by-hand draft started again from the page's own copy of up to 400 picks."""
+MAX_START_BYTES = 40_000
+"""A by-hand draft started again from the page's own copy of up to 600 picks."""
 PracticeId = Annotated[str, Path(pattern=PRACTICE_ID_PATTERN)]
 SleeperLeagueId = Annotated[str, Path(pattern=r"^\d{1,25}$")]
 EspnLeagueId = Annotated[str, Path(pattern=r"^\d{1,12}$")]
@@ -176,6 +177,15 @@ class PracticePlayers(DomainModel):
 
 class PracticePick(DomainModel):
     player_id: str = Field(min_length=1, max_length=40)
+    """By hand: ``unlisted`` is someone the list doesn't have."""
+    pick_no: int | None = Field(default=None, ge=1)
+    """By hand: the pick the page believes is next; if the board has moved on (another tab,
+    a lost answer) nothing changes and the answer is 409."""
+
+
+class PracticeUndo(DomainModel):
+    last_pick_no: int | None = Field(default=None, ge=1)
+    """The pick the page believes is the last; if it isn't, nothing changes (409)."""
 
 
 class PracticeNominate(DomainModel):
@@ -327,7 +337,8 @@ def _refused(exc: Exception) -> HTTPException:
         | PlayerUnavailableError
         | AuctionTurnError
         | DraftFullError
-        | NothingToUndoError,
+        | NothingToUndoError
+        | StaleBoardError,
     ):
         return HTTPException(status_code=409, detail=str(exc))
     if isinstance(exc, PredictionUnavailableError):
@@ -425,7 +436,7 @@ async def practice_pick(request: Request, draft_id: PracticeId, drafts: Drafts) 
     body = await _parse(request, PracticePick)
     draft = _mine(request, drafts, draft_id)
     try:
-        return _state(await draft.pick(body.player_id))
+        return _state(await draft.pick(body.player_id, expected=body.pick_no))
     except PracticeError as exc:
         raise _refused(exc) from exc
 
@@ -433,9 +444,10 @@ async def practice_pick(request: Request, draft_id: PracticeId, drafts: Drafts) 
 @router.post("/{draft_id}/undo", response_model=PracticeState)
 async def practice_undo(request: Request, draft_id: PracticeId, drafts: Drafts) -> PracticeState:
     """A draft entered by hand: take the last pick back. Other drafts refuse."""
+    body = _validate((await _body(request)) or b"{}", PracticeUndo)
     draft = _mine(request, drafts, draft_id)
     try:
-        return _state(await draft.undo())
+        return _state(await draft.undo(expected=body.last_pick_no))
     except PracticeError as exc:
         raise _refused(exc) from exc
 

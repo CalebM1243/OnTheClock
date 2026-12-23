@@ -36,10 +36,15 @@ on the page is the live one, fed by the same `PracticeSource`.
   pick model from the board; the source's `fetch_picks` follows it for a reader that joins later.
 - **Start again**: the state's `entered` lists the player ids in order. The page keeps them in
   local storage with its setup; if the server no longer has the draft, "Start again from your N
-  picks" posts the setup with `picks` (at most 400, all checked like single picks, all or nothing,
+  picks" posts the setup with `picks` (at most 600, all checked like single picks, all or nothing,
   before any other draft of the account is touched).
+- **Safety**: every pick carries the pick number the page believes is next (undo: the last), and a
+  mismatch changes nothing (409), so a lost answer or a second tab can't skip or double a pick;
+  `unlisted` fills a pick with someone the list lacks (kept in `entered` as `unlisted`); a league
+  whose draft order isn't set is refused by hand instead of shuffled; traded picks and keepers
+  aren't read (said in the draft's notes).
 - **Registry**: a practice draft never ends a by-hand draft of the same account (it is refused
-  with a message if only by-hand drafts are left to make room); a new by-hand draft ends the oldest
+  with a message if only by-hand drafts are left to make room); a finished by-hand draft makes room like a practice draft; a new by-hand draft ends the oldest
   practice draft first, then the oldest by-hand one.
 - **Same advice**: with the same board, a by-hand draft's advice is equal to a practice draft's,
   and after pick, undo, other pick equal to a draft that never had the first pick

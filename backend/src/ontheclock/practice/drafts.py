@@ -96,6 +96,14 @@ class NothingToUndoError(PracticeError):
     """There is no pick to take back."""
 
 
+class StaleBoardError(PracticeError):
+    """The page's idea of the board is not the server's (another tab, a lost answer)."""
+
+
+UNLISTED = "unlisted"
+"""A by-hand pick of someone the player list doesn't have."""
+
+
 @dataclass(frozen=True)
 class PracticeLimits:
     max_drafts: int = 60
@@ -291,11 +299,12 @@ class HeldDraft:
     async def start(self) -> PracticeView:  # pragma: no cover - every kind has its own
         raise NotImplementedError
 
-    async def pick(self, player_id: str) -> PracticeView:
-        del player_id
+    async def pick(self, player_id: str, *, expected: int | None = None) -> PracticeView:
+        del player_id, expected
         raise PracticeError("in an auction, put a player up or bid on the one up")
 
-    async def undo(self) -> PracticeView:
+    async def undo(self, *, expected: int | None = None) -> PracticeView:
+        del expected
         raise PracticeError("only a draft whose picks you enter by hand can take a pick back")
 
     async def nominate(self, player_id: str, most: int) -> PracticeView:
@@ -351,9 +360,10 @@ class PracticeDraft(HeldDraft):
             await self._run_cpu()
             return self._view()
 
-    async def pick(self, player_id: str) -> PracticeView:
+    async def pick(self, player_id: str, *, expected: int | None = None) -> PracticeView:
         """The person takes ``player_id``; then the computer seats run to their next
-        turn (or the end)."""
+        turn (or the end). ``expected`` is for drafts entered by hand."""
+        del expected
         async with self._lock:
             self.last_used = self._monotonic()
             clock = self.engine.on_the_clock()
@@ -487,21 +497,33 @@ class HandDraft(HeldDraft):
         self._by_id = {p.platform_id: p for p, _ in self._pool}
 
     def _entered(self) -> tuple[str, ...]:
-        return tuple(p.player.platform_id for p in self.engine.picks)
+        return tuple(
+            UNLISTED if p.player.player_key.startswith("unlisted:") else p.player.platform_id
+            for p in self.engine.picks
+        )
 
     async def start(self) -> PracticeView:
         async with self._lock:
             return self._view()
 
-    async def pick(self, player_id: str) -> PracticeView:
-        """``player_id`` goes to the team on the clock, whoever it is."""
-        return await self.enter([player_id])
+    async def pick(self, player_id: str, *, expected: int | None = None) -> PracticeView:
+        """``player_id`` goes to the team on the clock, whoever it is. ``expected``: the
+        pick number the page believes is next; if the board has moved on, nothing changes."""
+        return await self.enter([player_id], expected=expected)
 
-    async def enter(self, player_ids: Sequence[str]) -> PracticeView:
+    async def enter(
+        self, player_ids: Sequence[str], *, expected: int | None = None
+    ) -> PracticeView:
         """These players, in order, to the teams on the clock: all of them, or (if one
-        can't be taken) none, and the message says which."""
+        can't be taken) none, and the message says which. ``unlisted`` fills a pick with
+        someone the list doesn't have."""
         async with self._lock:
             self.last_used = self._monotonic()
+            if expected is not None and expected != len(self.engine.picks) + 1:
+                raise StaleBoardError(
+                    f"the board has moved on: pick {len(self.engine.picks) + 1} is next, "
+                    f"not {expected}"
+                )
             left = self.context.settings.total_picks - len(self.engine.picks)
             if left <= 0:
                 raise DraftFullError("every pick is already on the board")
@@ -510,7 +532,7 @@ class HandDraft(HeldDraft):
             taken = self.engine.taken_player_keys()
             chosen: list[PlayerRef] = []
             for n, player_id in enumerate(player_ids, start=len(self.engine.picks) + 1):
-                player = self._by_id.get(player_id)
+                player = _unlisted(n) if player_id == UNLISTED else self._by_id.get(player_id)
                 if player is None:
                     raise PlayerUnavailableError(f"pick {n}: that player is not on the list")
                 if player.player_key in taken:
@@ -525,16 +547,21 @@ class HandDraft(HeldDraft):
                 self.source.add(pick, last=self.engine.is_complete() and index == len(chosen) - 1)
             return self._view()
 
-    async def undo(self) -> PracticeView:
-        """Take the last pick back (and, one press after another, the one before)."""
+    async def undo(self, *, expected: int | None = None) -> PracticeView:
+        """Take the last pick back (and, one press after another, the one before).
+        ``expected``: the pick number the page believes is the last."""
         async with self._lock:
             self.last_used = self._monotonic()
             picks = self.engine.picks
+            if expected is not None and expected != len(picks):
+                raise StaleBoardError(
+                    f"the board has moved on: {len(picks)} picks are on it, not {expected}"
+                )
             if not picks:
                 raise NothingToUndoError("there is no pick to take back")
             if self.engine.is_complete():
                 raise NothingToUndoError(
-                    "the draft is over; start again from your picks to change one"
+                    "every pick is in and the draft is over; start a new draft to change one"
                 )
             from_pick = picks[-1].pick_no
             self.engine.apply(PicksInvalidated(from_pick_no=from_pick))
@@ -629,6 +656,22 @@ class PracticeAuction(HeldDraft):
                 self.source.add(event.pick, last=last)
             else:
                 self.source.block(event)
+
+
+def _order(by_hand: bool) -> dict[str, bool]:
+    """A draft entered by hand needs the league's real order (the keyword is left off
+    otherwise)."""
+    return {"need_order": True} if by_hand else {}
+
+
+def _unlisted(pick_no: int) -> PlayerRef:
+    return PlayerRef(
+        platform_id=f"{UNLISTED}-{pick_no}",
+        player_key=f"{UNLISTED}:{pick_no}",
+        name="Someone not on the list",
+        position=None,
+        nfl_team=None,
+    )
 
 
 def _created(draft: HeldDraft) -> float:
@@ -873,9 +916,13 @@ class PracticeDrafts:
         draft_id = PRACTICE_PREFIX + secrets.token_hex(16)
         season = self._season()
         if settings.sleeper_league is not None:
-            context, me = await self._league_context(settings, draft_id, season, rng)
+            context, me = await self._league_context(
+                settings, draft_id, season, rng, **_order(by_hand)
+            )
         elif settings.espn_league is not None:
-            context, me = self._espn_context(settings.espn_league, client, draft_id, season, rng)
+            context, me = self._espn_context(
+                settings.espn_league, client, draft_id, season, rng, **_order(by_hand)
+            )
         else:
             slot = settings.slot or rng.randint(1, settings.teams)
             context = context_for(settings, draft_id=draft_id, season=season, slot=slot)
@@ -886,7 +933,11 @@ class PracticeDrafts:
         if by_hand:
             if context.settings.draft_type is DraftType.AUCTION:
                 raise PracticeError("only snake drafts can be entered by hand")
-            hand = await self._by_hand(context, me, owner, client)
+            hand = await self._by_hand(
+                context, me, owner, client,
+                from_league=settings.sleeper_league is not None
+                or settings.espn_league is not None,
+            )  # fmt: skip
             draft = hand
             if settings.picks:
                 # All or nothing, and before anything else of this client's is ended.
@@ -1004,8 +1055,9 @@ class PracticeDrafts:
         if excess <= 0:
             return []
         order = [d for d in mine if not d.by_hand]
+        order += [d for d in mine if d.by_hand and d.complete]  # finished: nothing to lose
         if by_hand:
-            order += [d for d in mine if d.by_hand]
+            order += [d for d in mine if d.by_hand and not d.complete]
         if len(order) < excess:
             raise PracticeError(
                 "a draft you are entering by hand is still open: finish it or end it "
@@ -1018,7 +1070,13 @@ class PracticeDrafts:
             self.end(victim.draft_id)
 
     async def _by_hand(
-        self, context: DraftContext, me: Manager, owner: object | None, client: str
+        self,
+        context: DraftContext,
+        me: Manager,
+        owner: object | None,
+        client: str,
+        *,
+        from_league: bool,
     ) -> HandDraft:
         predictor = self._predictions.predictor(context)
         return HandDraft(
@@ -1029,14 +1087,30 @@ class PracticeDrafts:
             client=client,
             predictor=predictor,
             room_list=await self._predictions.room_places(context),
-            notes=("You enter every team's pick; the panel follows the board you make.",),
+            notes=(
+                "You enter every team's pick; the panel follows the board you make.",
+                *(
+                    (
+                        "Traded picks and keepers are not read: if your league has any, "
+                        "the pick on the clock may belong to another team than shown.",
+                    )
+                    if from_league
+                    else ()
+                ),
+            ),
             limits=self.limits,
             monotonic=self._monotonic,
             extra=await self._extras(context.season),
         )
 
     async def _league_context(
-        self, settings: PracticeSettings, draft_id: str, season: str, rng: random.Random
+        self,
+        settings: PracticeSettings,
+        draft_id: str,
+        season: str,
+        rng: random.Random,
+        *,
+        need_order: bool = False,
     ) -> tuple[DraftContext, Manager]:
         if self._sleeper is None or settings.sleeper_league is None:
             raise PracticeError("Sleeper leagues can't be read on this server")
@@ -1050,6 +1124,7 @@ class PracticeDrafts:
                     draft_id=draft_id,
                     season=season,
                     rng=rng,
+                    need_order=need_order,
                 )
             except LeagueNotUsableError as exc:
                 raise PracticeError(str(exc)) from exc
@@ -1068,13 +1143,22 @@ class PracticeDrafts:
         return context, context.manager(me.platform_id)
 
     def _espn_context(
-        self, league_id: str, client: str, draft_id: str, season: str, rng: random.Random
+        self,
+        league_id: str,
+        client: str,
+        draft_id: str,
+        season: str,
+        rng: random.Random,
+        *,
+        need_order: bool = False,
     ) -> tuple[DraftContext, Manager]:
         kept = self.espn_leagues.get(client, league_id)
         if kept is None:
             raise PracticeError("open this league on ESPN with the extension on, then try again")
         try:
-            context = espn_practice_context(kept, draft_id=draft_id, season=season, rng=rng)
+            context = espn_practice_context(
+                kept, draft_id=draft_id, season=season, rng=rng, need_order=need_order
+            )
         except LeagueNotUsableError as exc:
             raise PracticeError(str(exc)) from exc
         return context, context.manager(str(kept.team_id))

@@ -9,15 +9,19 @@
 import type { ComponentChildren, JSX, RefObject } from "preact";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 
-import { PlayerList, Picks, type Sender } from "./Board";
+import { PlayerList, Picks, type Failure, type Sender } from "./Board";
 import {
+  endPractice,
   makePick,
   playersLeft,
+  practiceState,
   undoPick,
   type Client,
   type PracticePlayer,
   type PracticeState,
 } from "./load";
+
+const UNLISTED = "unlisted";
 
 /** "4.07, Team 6": whose pick it is. */
 export function pickLine(draft: PracticeState): string {
@@ -63,6 +67,22 @@ function useMatches(
   return { players: found?.players ?? [], forQuery: found?.forQuery ?? null, problem };
 }
 
+/** The box is ready on arrival, and empty again after a pick or an undo (before the new
+ * board is painted, so a key pressed right after it lands in the box). */
+function useReadyBox(
+  draft: PracticeState,
+  input: RefObject<HTMLInputElement | null>,
+  clear: () => void,
+): void {
+  const board = useRef("");
+  useLayoutEffect(() => {
+    const now = `${draft.draftId}:${draft.picksMade}`;
+    if (board.current !== "" && board.current !== now) clear();
+    board.current = now;
+    input.current?.focus();
+  }, [draft.picksMade, draft.draftId]);
+}
+
 /** What is typed, who it matches, and what pressing Enter does about it. */
 function useEntry(
   api: Client,
@@ -77,31 +97,46 @@ function useEntry(
   readonly looking: boolean;
   readonly problem: string | null;
   readonly take: (player: PracticePlayer) => void;
+  readonly takeUnlisted: () => void;
   readonly enter: () => void;
+  readonly typed: () => void;
+  readonly undo: () => void;
 } {
   const [query, setQuery] = useState("");
   const input = useRef<HTMLInputElement>(null);
   const wanted = useRef(false);
-  const board = useRef("");
   const typed = query.trim();
   const { players, forQuery, problem } = useMatches(api, draft, typed);
   const ready = forQuery === typed;
   const first = ready && typed !== "" ? (players[0] ?? null) : null;
-  const take = (player: PracticePlayer): void => {
-    if (!sender.busy) sender.send(() => makePick(api, draft.draftId, player.playerId));
+  // After a failed send the page shows the board as the server has it now (another tab, or
+  // an answer that was lost, may have changed it), so nothing is entered twice or skipped.
+  const fresh = async (failed: Failure): Promise<PracticeState | null> =>
+    failed.status === 401 || failed.status === 403 || failed.status === 404
+      ? null
+      : (() => practiceState(api, draft.draftId).then((a) => (a.ok ? a.value : null)))();
+  // The letters go with the pick, so what is typed next is for the next pick; a refused
+  // pick gives them back (unless something else was typed meanwhile).
+  const send = (playerId: string, typedText: string): void => {
+    if (sender.busy) return;
+    wanted.current = false;
+    setQuery("");
+    sender.send(
+      () => makePick(api, draft.draftId, playerId, draft.picksMade + 1),
+      async (failed) => {
+        setQuery((now) => (now === "" ? typedText : now));
+        return fresh(failed);
+      },
+    );
   };
+  const take = (player: PracticePlayer): void => send(player.playerId, query);
+  const takeUnlisted = (): void => send(UNLISTED, query);
+  const undo = (): void => sender.send(() => undoPick(api, draft.draftId, draft.picksMade), fresh);
   const nobody = "Nobody left matches that. Try part of the last name.";
-  // The box is ready on arrival, and empty again after a pick or an undo (before the new
-  // board is painted, so a key pressed right after it lands in the box).
-  useLayoutEffect(() => {
-    const now = `${draft.draftId}:${draft.picksMade}`;
-    if (board.current !== "" && board.current !== now) {
-      setQuery("");
-      wanted.current = false;
-    }
-    board.current = now;
-    input.current?.focus();
-  }, [draft.picksMade, draft.draftId]);
+  useReadyBox(draft, input, () => {
+    setQuery("");
+    wanted.current = false;
+  });
   // Enter pressed before the matches for the typed name arrived: take them when they do.
   useEffect(() => {
     if (!wanted.current || !ready) return;
@@ -125,7 +160,12 @@ function useEntry(
     looking: typed !== "" && !ready,
     problem,
     take,
+    takeUnlisted,
     enter,
+    typed: () => {
+      wanted.current = false; // typing on cancels an Enter that was waiting for matches
+    },
+    undo,
   };
 }
 
@@ -155,7 +195,10 @@ function EnterBox(props: {
         autocomplete="off"
         autocapitalize="off"
         spellcheck={false}
-        onInput={(e) => setQuery(e.currentTarget.value)}
+        onInput={(e) => {
+          props.entry.typed();
+          setQuery(e.currentTarget.value);
+        }}
       />
       <button type="submit" disabled={props.busy || (typed && !looking && first === null)}>
         Enter pick
@@ -174,6 +217,44 @@ function EnterBox(props: {
         )}
       </p>
     </form>
+  );
+}
+
+/** Ends the draft and drops the browser's copy of its picks, after asking when picks would
+ * be lost. */
+function EndDraft(props: {
+  readonly api: Client;
+  readonly draft: PracticeState;
+  readonly onEnded: () => void;
+}): JSX.Element {
+  const [asking, setAsking] = useState(false);
+  const n = props.draft.picksMade;
+  const end = (): void => {
+    void endPractice(props.api, props.draft.draftId).then(() => props.onEnded());
+  };
+  if (!asking) {
+    return (
+      <button
+        type="button"
+        class="otp-secondary"
+        onClick={() => (n === 0 || props.draft.complete ? end() : setAsking(true))}
+      >
+        New draft
+      </button>
+    );
+  }
+  return (
+    <div class="otp-confirm" role="group" aria-label="End this draft">
+      <span>
+        End this draft and drop its {n} {n === 1 ? "pick" : "picks"}?
+      </span>
+      <button type="button" class="otp-secondary" onClick={end}>
+        Yes, drop them
+      </button>
+      <button type="button" class="otp-secondary" onClick={() => setAsking(false)}>
+        Keep the draft
+      </button>
+    </div>
   );
 }
 
@@ -214,9 +295,7 @@ export function HandBoard(props: {
     <section class="otp-board otp-hand" aria-label="Enter the picks">
       <header class="otp-head">
         <h1>Enter the picks</h1>
-        <button type="button" class="otp-secondary" onClick={props.onNew}>
-          New draft
-        </button>
+        <EndDraft api={api} draft={draft} onEnded={props.onNew} />
       </header>
       <PickStatus draft={draft} />
       {problem === null ? null : (
@@ -233,9 +312,17 @@ export function HandBoard(props: {
               type="button"
               class="otp-secondary"
               disabled={!draft.canUndo || sender.busy}
-              onClick={() => sender.send(() => undoPick(api, draft.draftId))}
+              onClick={entry.undo}
             >
               {last === undefined ? "Undo last pick" : `Undo ${last.name}`}
+            </button>
+            <button
+              type="button"
+              class="otp-secondary"
+              disabled={sender.busy}
+              onClick={entry.takeUnlisted}
+            >
+              Someone not on this list
             </button>
           </div>
           <PlayerList

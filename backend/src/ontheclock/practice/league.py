@@ -37,7 +37,7 @@ MAX_TEAMS = 16
 MAX_BENCH = 20
 MIN_BUDGET = 50
 MAX_BUDGET = 1000
-MAX_HAND_PICKS = 400
+MAX_HAND_PICKS = 600
 PPR: dict[str, float] = {"ppr": 1.0, "half": 0.5, "std": 0.0}
 LABEL: dict[str, str] = {"ppr": "ppr", "half": "half_ppr", "std": "std"}
 YOU = "You"
@@ -157,8 +157,17 @@ class LeagueNotUsableError(Exception):
     """The Sleeper league can't be practiced with; the message says why."""
 
 
+ORDER_NOT_SET = "this league's draft order isn't set yet: use Settings and your draft spot"
+
+
 async def read_sleeper_league(
-    client: SleeperClient, league_id: str, *, draft_id: str, season: str, rng: random.Random
+    client: SleeperClient,
+    league_id: str,
+    *,
+    draft_id: str,
+    season: str,
+    rng: random.Random,
+    need_order: bool = False,
 ) -> DraftContext:
     """A Sleeper league's draft settings and leaguemates, as a draft still to be held.
 
@@ -167,7 +176,8 @@ async def read_sleeper_league(
     whose order isn't set yet gets a random one (in an auction: the order teams put
     players up in). Raises :class:`LeagueNotUsableError` for a league that is not a
     redraft snake or auction, and the client's own errors when
-    Sleeper can't be read."""
+    Sleeper can't be read. ``need_order``: a league whose order isn't set is refused, not
+    given a random one (a draft entered by hand needs the real order)."""
     league = await client.get_league(league_id)
     drafts = await client.get_league_drafts(league_id)
     if not drafts:
@@ -190,6 +200,8 @@ async def read_sleeper_league(
     if sorted(slot_map) != list(range(1, len(managers) + 1)) or len(set(slot_map.values())) != len(
         managers
     ):
+        if need_order:
+            raise LeagueNotUsableError(ORDER_NOT_SET)
         order = [m.platform_id for m in managers]
         rng.shuffle(order)
         slot_map = {slot: pid for slot, pid in enumerate(order, start=1)}

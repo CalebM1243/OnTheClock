@@ -51,12 +51,18 @@ Enter the picks yourself:
    under the box says who Enter will take before you press it; the line above says whose pick it
    is ("4.07, Team 6"). To catch up from the start, it is the same box, over and over. On a phone,
    tap the player instead.
-4. A wrong pick: **Undo** takes back the last one (repeat to go further back).
+4. A wrong pick: **Undo** takes back the last one (repeat to go further back). Someone the list
+   doesn't have: **Someone not on this list** fills the pick. If the page and the server disagree
+   about the board (a second tab, a lost answer), the pick is refused and the board is shown as
+   the server has it.
 5. The panel beside the box is the live one (advice, who lasts, opponents), on the board you
    make. The advice equals what the live draft gives for the same picks.
 
-The browser keeps your picks. If the server restarts or forgets the draft, reload the page and press
-**Start again from your N picks**. Starting a practice draft never ends a draft you are entering by hand.
+A league whose draft order isn't set yet is refused (use Settings and your draft spot), and traded
+picks and keepers are not read: the pick on the clock may then belong to another team than shown.
+
+The browser keeps your picks until you drop them (it asks first). If the server restarts or
+forgets the draft, the page offers **Start again from your N picks** at once, or after a reload. Starting a practice draft never ends a draft you are entering by hand.
 
 ## What the PC server can't do
 

@@ -178,17 +178,34 @@ export async function playersLeft(
   return answer.ok ? { ok: true, value: answer.value.players } : answer;
 }
 
+/** `pickNo`: by hand, the pick the page believes is next (the server changes nothing if the
+ * board has moved on). `playerId` "unlisted": someone the list doesn't have. */
 export function makePick(
   client: Client,
   draftId: string,
   playerId: string,
+  pickNo?: number,
 ): Promise<Answer<PracticeState>> {
-  return call<PracticeState>(client, `/${encodeURIComponent(draftId)}/pick`, "POST", { playerId });
+  return call<PracticeState>(client, `/${encodeURIComponent(draftId)}/pick`, "POST", {
+    playerId,
+    ...(pickNo === undefined ? {} : { pickNo }),
+  });
+}
+
+/** Ends a draft and frees its place. */
+export async function endPractice(client: Client, draftId: string): Promise<Answer<null>> {
+  return call<null>(client, `/${encodeURIComponent(draftId)}`, "DELETE");
 }
 
 /** By hand: take the last pick back. */
-export function undoPick(client: Client, draftId: string): Promise<Answer<PracticeState>> {
-  return call<PracticeState>(client, `/${encodeURIComponent(draftId)}/undo`, "POST", {});
+export function undoPick(
+  client: Client,
+  draftId: string,
+  lastPickNo?: number,
+): Promise<Answer<PracticeState>> {
+  return call<PracticeState>(client, `/${encodeURIComponent(draftId)}/undo`, "POST", {
+    ...(lastPickNo === undefined ? {} : { lastPickNo }),
+  });
 }
 
 /** In an auction, on the person's turn: put `playerId` up, paying at most `maxBid`. */

@@ -18,6 +18,7 @@ from ontheclock.practice.drafts import (
     PracticeDrafts,
     PracticeError,
     PracticeLimits,
+    StaleBoardError,
 )
 from ontheclock.practice.league import PracticeSettings
 from ontheclock.prediction.live import LivePredictor
@@ -409,6 +410,40 @@ async def test_sixty_picks_sent_at_once_have_advice_in_under_ten_seconds() -> No
         assert served.advice.advice.options
         assert (await draft.view()).picks_made == 60
         assert time.monotonic() - started < 10
+    finally:
+        await advice.close()
+        await odds.close()
+
+
+async def test_advice_still_works_after_someone_not_on_the_list_is_entered() -> None:
+    table = make_table(300, key="2027/ppr")
+    odds = PredictionService(
+        lambda _c: LivePredictor(follower(6.0), table, runs=50, max_rounds=None, team_range=None),
+        PredictionLimits(runs=50, workers=1),
+    )
+
+    async def fetch(_season: str) -> list:  # type: ignore[type-arg]
+        return projections()
+
+    advice = AdviceService(
+        ProjectionStore(fetch, QUICK), odds, QUICK, today=lambda: date(2027, 9, 5)
+    )
+    held = PracticeDrafts(
+        odds, None, season=lambda: "2027", seed=2, extra_players=advice.projected_players
+    )
+    try:
+        draft = await hand(held)
+        ids = [p.player_id for p in await draft.available(limit=3)]
+        await draft.enter([ids[0], "unlisted", ids[1]])
+        view = await draft.view()
+        assert view.entered == (ids[0], "unlisted", ids[1])
+        served = await advice.advice(cast(DraftSession, draft), draft.me.platform_id)
+        assert served.advice.advice.options
+        with pytest.raises(StaleBoardError):
+            await draft.pick(ids[2], expected=2)
+        with pytest.raises(StaleBoardError):
+            await draft.undo(expected=2)
+        assert (await draft.undo(expected=3)).picks_made == 2
     finally:
         await advice.close()
         await odds.close()

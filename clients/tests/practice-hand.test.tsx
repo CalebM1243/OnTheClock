@@ -155,7 +155,7 @@ describe("entering picks by hand", () => {
     fireEvent.submit(box.closest("form")!);
     await waitFor(() => expect(seen.some((s) => s.url.endsWith("/pick"))).toBe(true));
     const sent = seen.find((s) => s.url.endsWith("/pick"));
-    expect(JSON.parse(sent?.body ?? "{}")).toEqual({ playerId: "9509" });
+    expect(JSON.parse(sent?.body ?? "{}")).toEqual({ playerId: "9509", pickNo: 1 });
     // The box is empty and focused for the next pick, and the line moved on.
     await waitFor(() =>
       expect(screen.getByTestId("pick-line").textContent).toContain("1.02, Team 2"),
@@ -190,7 +190,7 @@ describe("entering picks by hand", () => {
     pending.forEach((release) => release());
     await waitFor(() => expect(base.seen.some((s) => s.url.endsWith("/pick"))).toBe(true));
     const sent = base.seen.find((s) => s.url.endsWith("/pick"));
-    expect(JSON.parse(sent?.body ?? "{}")).toEqual({ playerId: "4866" });
+    expect(JSON.parse(sent?.body ?? "{}")).toEqual({ playerId: "4866", pickNo: 1 });
   });
 
   it("asks for a name first and says when nobody matches, sending nothing", async () => {
@@ -216,7 +216,7 @@ describe("entering picks by hand", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Take Saquon Barkley" }));
     await waitFor(() => expect(seen.some((s) => s.url.endsWith("/pick"))).toBe(true));
     const sent = seen.find((s) => s.url.endsWith("/pick"));
-    expect(JSON.parse(sent?.body ?? "{}")).toEqual({ playerId: "4866" });
+    expect(JSON.parse(sent?.body ?? "{}")).toEqual({ playerId: "4866", pickNo: 1 });
   });
 
   it("undoes the last pick with one press and names it", async () => {
@@ -288,14 +288,159 @@ describe("entering picks by hand", () => {
     }
   });
 
-  it("drops the copy when a practice draft replaces it", async () => {
-    const storage = memory({
-      [HAND_KEY]: JSON.stringify({ draftId: DRAFT, settings: { teams: 12 }, entered: ["1"] }),
-    });
+  it("keeps the copy when a practice draft is started, and offers it again", async () => {
+    const copy = JSON.stringify({ draftId: DRAFT, settings: { teams: 12 }, entered: ["1"] });
+    const storage = memory({ [HAND_KEY]: copy });
     const { fetch } = room({ started: state({ byHand: false }) });
     open(storage, fetch);
-    fireEvent.click(await screen.findByRole("button", { name: "Start the practice draft" }));
+    await screen.findByRole("button", { name: "Start again from your 1 pick" });
+    fireEvent.click(screen.getByRole("button", { name: "Start the practice draft" }));
     await screen.findByRole("region", { name: "Practice draft" });
+    expect(storage.data[HAND_KEY]).toBe(copy);
+  });
+
+  it("asks before dropping leftover picks, naming how many", async () => {
+    const storage = memory({
+      [HAND_KEY]: JSON.stringify({ draftId: DRAFT, settings: {}, entered: ["1", "2", "3"] }),
+    });
+    open(storage, room().fetch);
+    fireEvent.click(await screen.findByRole("button", { name: "Drop these picks" }));
+    await screen.findByText("Drop your 3 picks for good?");
+    fireEvent.click(screen.getByRole("button", { name: "Keep them" }));
+    expect(storage.data[HAND_KEY]).not.toBe("");
+    fireEvent.click(screen.getByRole("button", { name: "Drop these picks" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Yes, drop them" }));
+    await waitFor(() => expect(storage.data[HAND_KEY]).toBe(""));
+    expect(screen.queryByRole("button", { name: /Start again/ })).toBeNull();
+  });
+
+  it("offers the picks again when a pick finds the draft gone (a server restart)", async () => {
+    const storage = memory({
+      "ontheclock.practice.v1": DRAFT,
+      [HAND_KEY]: JSON.stringify({ draftId: DRAFT, settings: { teams: 12 }, entered: [] }),
+    });
+    const base = room({ started: AFTER_ONE });
+    let gone = false;
+    const fetch: PracticeFetch = (url, init) =>
+      gone && url.endsWith("/pick")
+        ? Promise.resolve({ status: 404, json: () => Promise.resolve({ detail: "gone" }) })
+        : base.fetch(url, init);
+    open(storage, fetch);
+    const box = await screen.findByLabelText<HTMLInputElement>("Player picked");
+    await waitFor(() => expect(loadHandCopy(storage)?.entered).toEqual(["9509"]));
+    gone = true;
+    fireEvent.input(box, { target: { value: "sa" } });
+    await screen.findByText("Saquon Barkley (RB, PHI)");
+    fireEvent.submit(box.closest("form")!);
+    await screen.findByRole("button", { name: "Start again from your 1 pick" });
+    expect(loadHandCopy(storage)?.entered).toEqual(["9509"]); // kept
+  });
+
+  it("asks before New draft drops picks, and ends the draft on the server", async () => {
+    const storage = memory({ "ontheclock.practice.v1": DRAFT });
+    const { fetch, seen } = room({ started: AFTER_ONE });
+    open(storage, fetch);
+    fireEvent.click(await screen.findByRole("button", { name: "New draft" }));
+    await screen.findByText("End this draft and drop its 1 pick?");
+    fireEvent.click(screen.getByRole("button", { name: "Keep the draft" }));
+    expect(seen.some((x) => x.method === "DELETE")).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "New draft" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Yes, drop them" }));
+    await screen.findByRole("button", { name: "Start the practice draft" });
+    expect(seen.some((x) => x.method === "DELETE")).toBe(true);
     expect(storage.data[HAND_KEY]).toBe("");
+  });
+
+  it("says it is the server, not a lost draft, for a 503, and offers a retry", async () => {
+    const copy = JSON.stringify({ draftId: DRAFT, settings: {}, entered: ["9509"] });
+    const storage = memory({ "ontheclock.practice.v1": DRAFT, [HAND_KEY]: copy });
+    let up = false;
+    const fetch: PracticeFetch = (url, init) =>
+      up
+        ? room({ started: AFTER_ONE }).fetch(url, init)
+        : Promise.resolve({ status: 503, json: () => Promise.resolve({ detail: "busy now" }) });
+    open(storage, fetch);
+    await screen.findByText("busy now");
+    // Not the "start again" offer for a draft the server may still have.
+    expect(screen.getByRole("button", { name: "Start again from your 1 pick" })).toBeTruthy();
+    up = true;
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await screen.findByRole("region", { name: "Enter the picks" });
+  });
+
+  it("sends the pick number it believes is next and shows the board as it is after a refusal", async () => {
+    const base = room({ started: AFTER_ONE });
+    let pickBody = "";
+    const fetch: PracticeFetch = (url, init) => {
+      if (url.endsWith("/pick")) {
+        pickBody = init.body ?? "";
+        return Promise.resolve({
+          status: 409,
+          json: () => Promise.resolve({ detail: "the board has moved on" }),
+        });
+      }
+      return base.fetch(url, init);
+    };
+    open(memory({ "ontheclock.practice.v1": DRAFT }), fetch);
+    const box = await screen.findByLabelText<HTMLInputElement>("Player picked");
+    fireEvent.input(box, { target: { value: "sa" } });
+    await screen.findByText("Saquon Barkley (RB, PHI)");
+    fireEvent.submit(box.closest("form")!);
+    await screen.findByText("the board has moved on");
+    expect(JSON.parse(pickBody)).toEqual({ playerId: "4866", pickNo: 2 });
+    // What was typed is back for another try, and the board was loaded again.
+    expect(box.value).toBe("sa");
+    expect(base.seen.filter((x) => x.method === "GET" && !x.url.includes("/players")).length).toBe(
+      2,
+    );
+  });
+
+  it("empties the box when a pick is sent so the next name starts clean", async () => {
+    const { fetch } = room();
+    open(memory(), fetch);
+    fireEvent.click(await screen.findByRole("radio", { name: "I enter every pick" }));
+    fireEvent.click(screen.getByRole("button", { name: "Start the practice draft" }));
+    const box = await screen.findByLabelText<HTMLInputElement>("Player picked");
+    fireEvent.input(box, { target: { value: "ch" } });
+    await screen.findByText("Ja'Marr Chase (WR, CIN)");
+    fireEvent.submit(box.closest("form")!);
+    expect(box.value).toBe(""); // at once, not when the answer comes
+    fireEvent.input(box, { target: { value: "bij" } });
+    await waitFor(() => expect(box.value).toBe("bij"));
+  });
+
+  it("does not take the first match of longer text when Enter was pressed on shorter", async () => {
+    const pending: (() => void)[] = [];
+    const base = room();
+    const slow: PracticeFetch = (url, init) => {
+      if (url.includes("/players") && url.includes("q=ch")) {
+        return new Promise((resolve) => {
+          pending.push(() => void base.fetch(url, init).then(resolve));
+        });
+      }
+      return base.fetch(url, init);
+    };
+    open(memory(), slow);
+    fireEvent.click(await screen.findByRole("radio", { name: "I enter every pick" }));
+    fireEvent.click(screen.getByRole("button", { name: "Start the practice draft" }));
+    const box = await screen.findByLabelText<HTMLInputElement>("Player picked");
+    fireEvent.input(box, { target: { value: "ch" } });
+    fireEvent.submit(box.closest("form")!);
+    fireEvent.input(box, { target: { value: "cha" } }); // typing on cancels the Enter
+    pending.forEach((release) => release());
+    await screen.findByText("Ja'Marr Chase (WR, CIN)");
+    await new Promise((r) => setTimeout(r, 50));
+    expect(base.seen.some((x) => x.url.endsWith("/pick"))).toBe(false);
+  });
+
+  it("enters someone who isn't on the list", async () => {
+    const { fetch, seen } = room();
+    open(memory(), fetch);
+    fireEvent.click(await screen.findByRole("radio", { name: "I enter every pick" }));
+    fireEvent.click(screen.getByRole("button", { name: "Start the practice draft" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Someone not on this list" }));
+    await waitFor(() => expect(seen.some((x) => x.url.endsWith("/pick"))).toBe(true));
+    const sent = seen.find((x) => x.url.endsWith("/pick"));
+    expect(JSON.parse(sent?.body ?? "{}")).toEqual({ playerId: "unlisted", pickNo: 1 });
   });
 });
