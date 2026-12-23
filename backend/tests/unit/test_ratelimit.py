@@ -10,9 +10,12 @@ import respx
 from ontheclock.adapters.errors import PlatformUnavailableError, RequestBudgetExceededError
 from ontheclock.adapters.ratelimit import (
     MAX_ALLOWED_PER_MINUTE,
+    SHARED_BURST,
+    Headroom,
     Limiter,
     LimiterChain,
     RateLimiter,
+    WhileQuiet,
 )
 
 
@@ -302,3 +305,113 @@ async def test_a_refusal_at_the_tighter_limit_does_not_use_the_shared_budget() -
 def test_an_empty_chain_is_refused() -> None:
     with pytest.raises(ValueError, match="at least one"):
         LimiterChain()
+
+
+# ------------------------------------------- pages use the whole budget while no draft runs
+
+
+class Waits:
+    """A clock that stands still: every sleep is only written down, so many callers can
+    be seen starting at the same moment (as they do when pages load side by side)."""
+
+    def __init__(self) -> None:
+        self.now = 0.0
+        self.waits: list[float] = []
+
+    def monotonic(self) -> float:
+        return self.now
+
+    async def sleep(self, seconds: float) -> None:
+        self.waits.append(seconds)
+
+
+def _server(t: Waits, polled: list[int]) -> tuple[RateLimiter, RateLimiter, WhileQuiet]:
+    shared = RateLimiter(
+        600, burst=SHARED_BURST, max_wait_seconds=5, monotonic=t.monotonic, sleep=t.sleep
+    )
+    background = RateLimiter(
+        180, burst=20, max_wait_seconds=5, monotonic=t.monotonic, sleep=t.sleep
+    )
+    pages = WhileQuiet(
+        Headroom(shared, 1.0), LimiterChain(background, shared), lambda: polled[0] > 0
+    )
+    return shared, background, pages
+
+
+async def test_with_no_draft_forty_page_calls_start_at_once() -> None:
+    t = Waits()
+    _, background, pages = _server(t, [0])
+    for _ in range(40):
+        await pages.acquire()
+    assert t.waits == []  # inside the shared burst of 60
+    assert background.requests == 0
+
+
+async def test_with_a_draft_page_calls_are_spaced_as_before() -> None:
+    t = Waits()
+    shared, background, pages = _server(t, [1])
+    for _ in range(30):
+        await pages.acquire()
+    assert background.requests == 30
+    assert shared.requests == 30
+    # The background burst of 20 goes at once, then its own even spacing (1/3 s) sets in.
+    assert len(t.waits) == 10
+    assert t.waits[-1] == pytest.approx(10 / 3, rel=0.1)
+
+
+async def test_a_draft_starting_or_ending_midway_switches_the_next_call() -> None:
+    t = Waits()
+    polled = [0]
+    shared, background, pages = _server(t, polled)
+    for _ in range(5):
+        await pages.acquire()
+    assert background.requests == 0
+    polled[0] = 1
+    for _ in range(5):
+        await pages.acquire()
+    assert background.requests == 5
+    polled[0] = 0
+    for _ in range(5):
+        await pages.acquire()
+    assert background.requests == 5
+    assert shared.requests == 15
+
+
+async def test_in_any_minute_all_clients_together_stay_within_660() -> None:
+    t = FakeTime()
+    shared = RateLimiter(600, burst=SHARED_BURST, monotonic=t.monotonic, sleep=t.sleep)
+    assert 600 + SHARED_BURST <= MAX_ALLOWED_PER_MINUTE
+    starts: list[float] = []
+    for _ in range(2000):
+        await shared.acquire()
+        starts.append(t.now)
+    for i, first in enumerate(starts):
+        in_window = sum(1 for s in starts[i:] if s < first + 60)
+        assert in_window <= 600 + SHARED_BURST
+        if i > 200:
+            break
+
+
+async def test_a_draft_starting_after_a_full_page_burst_still_gets_its_first_poll() -> None:
+    """Pages may queue only up to a second short of the shared limit, so the first live
+    poll (which has no share of its own, only the shared limit) waits at most 4.1 s."""
+    t = Waits()
+    shared, _, pages = _server(t, [0])
+    refused = 0
+    for _ in range(200):
+        try:
+            await pages.acquire()
+        except RequestBudgetExceededError:
+            refused += 1
+    assert refused > 0
+    assert shared.queue_wait() <= 4.1 + 1e-9
+    await shared.acquire()  # the draft's first poll: not refused
+    assert t.waits[-1] <= 4.1 + 1e-9
+
+
+async def test_headroom_without_a_wait_limit_never_refuses() -> None:
+    t = Waits()
+    limiter = RateLimiter(600, monotonic=t.monotonic, sleep=t.sleep)
+    for _ in range(30):
+        await Headroom(limiter, 1.0).acquire()
+    assert limiter.refused == 0

@@ -54,7 +54,22 @@ export interface ConnectionView {
   readonly canRetry: boolean;
   /** True when the settings (server address, token) need the person's attention. */
   readonly needsSettings: boolean;
+  /** Whole seconds since the trouble began, when the clock was given (else absent). */
+  readonly lostFor?: number;
+  /** With a board on the panel and the clock known: the part of `detail` that stays
+   * the same while the connection is down (said to a screen reader as an alert), and
+   * the counting part ("Lost 9 s ago. Trying again in 3 s."), which changes every
+   * second and must not be read out each time. */
+  readonly alert?: string;
+  readonly counting?: string;
+  /** The retry button's words when it is not "Try again": a wait that is running is
+   * cut short with "Try now". */
+  readonly retryLabel?: string;
 }
+
+/** From this long into the trouble a board's notice offers "Copy diagnostics": a
+ * blip that mends itself needs no bug report, and the button took half the line. */
+export const DIAGNOSTICS_AFTER_SECONDS = 30;
 
 export interface TeamChoice {
   readonly slot: number;
@@ -130,6 +145,12 @@ export interface BestPick {
   readonly findings: readonly FindingView[];
   readonly news: NewsView | null;
   readonly dynastyLine: string | null;
+  /** On the clock with fresh advice, when the second option is within `TOSS_UP_POINTS`:
+   * "Toss-up with Saquon Barkley (0.9 points a season)"; else null. */
+  readonly tossUp: string | null;
+  /** "Was Saquon Barkley a moment ago.": the first choice shown for this pick changed
+   * and he is still on the board; else null. */
+  readonly changedFrom: string | null;
 }
 
 /** What kind of dynasty draft this is, and how far to trust its multi-season numbers. */
@@ -219,6 +240,9 @@ export interface AdviceView {
   /** False while the advice is for an earlier board than the one shown. */
   readonly fresh: boolean;
   readonly title: string;
+  /** True while the connection is in trouble: the title says how old the advice is
+   * and the card is drawn without the on-the-clock emphasis. */
+  readonly connectionLost: boolean;
   readonly best: BestPick | null;
   readonly others: readonly OptionRow[];
   /** Heading of the odds column, e.g. "There at 4.06"; null when there are no odds. */
@@ -364,27 +388,124 @@ const WAITING_FOR_BOARD = "Waiting for the board…";
 
 // ------------------------------------------------------------------ connection
 
-export function connectionView(status: ChannelStatus, hasBoard: boolean): ConnectionView {
+/** When the connection last changed and when the trouble began, with the time now
+ * (all the same clock, ms): what the words about a lost connection count from. */
+export interface ConnectionTiming {
+  readonly now: number;
+  readonly statusAt: number | null;
+  readonly troubleSince: number | null;
+}
+
+/** "9 s", "2 min": a span of whole seconds, for "lost 9 s ago". */
+export function spanWords(seconds: number): string {
+  const whole = Math.max(0, Math.floor(seconds));
+  return whole < 60 ? `${whole} s` : `${Math.floor(whole / 60)} min`;
+}
+
+/** How long ago, for "lost 9 s ago": a moment under a second. */
+export function agoWords(seconds: number): string {
+  return Math.floor(seconds) < 1 ? "a moment ago" : `${spanWords(seconds)} ago`;
+}
+
+/** Whole seconds from `since` to `now`, never below 0; null when `since` is unknown. */
+export function secondsSince(since: number | null, now: number): number | null {
+  return since === null ? null : Math.max(0, Math.floor((now - since) / 1000));
+}
+
+/** With a board on the panel, the words for a connection that is in trouble: how long
+ * ago it was lost, when it tries next (counted down; "now" at 0 and while connecting),
+ * and that the draft room is the place to check. */
+function lostWords(wait: number | null, lostFor: number | null): string {
+  const when = wait === null || wait <= 0 ? "now" : `in ${wait} s`;
+  const ago = lostFor === null ? "Lost the connection" : `Connection lost ${agoWords(lostFor)}`;
+  return `${ago}. Trying again ${when}. Check the draft room before you pick.`;
+}
+
+/** The same words in the two parts `ConnectionView.alert` and `counting` name. */
+function lostParts(
+  wait: number,
+  lostFor: number | null,
+): Pick<ConnectionView, "alert" | "counting"> {
+  const again = `Trying again ${wait <= 0 ? "now" : `in ${wait} s`}.`;
+  const lost = lostFor === null ? "" : `Lost ${agoWords(lostFor)}. `;
+  return {
+    alert: "Connection lost. Check the draft room before you pick.",
+    counting: `${lost}${again}`,
+  };
+}
+
+export function connectionView(
+  status: ChannelStatus,
+  hasBoard: boolean,
+  timing?: ConnectionTiming,
+): ConnectionView {
+  const view = connectionBase(status, hasBoard, timing);
+  const lostFor = timing === undefined ? null : secondsSince(timing.troubleSince, timing.now);
+  return lostFor === null ? view : { ...view, lostFor };
+}
+
+/** Seconds left of a wait, counted from when the status came (never below 0); the
+ * whole wait, at least 1, when no time came with it. */
+function waitLeft(status: WaitingStatus, timing: ConnectionTiming | undefined): number {
+  if (timing === undefined || timing.statusAt === null) {
+    return Math.max(1, Math.round(status.retryInMs / 1000));
+  }
+  return Math.max(0, Math.ceil((timing.statusAt + status.retryInMs - timing.now) / 1000));
+}
+
+type WaitingStatus = Extract<ChannelStatus, { phase: "waiting" }>;
+
+function waitingView(
+  status: WaitingStatus,
+  hasBoard: boolean,
+  timing: ConnectionTiming | undefined,
+  lostFor: number | null,
+): ConnectionView {
+  const left = waitLeft(status, timing);
+  const counted = timing !== undefined && timing.statusAt !== null;
+  const again = left <= 0 ? "Trying again now." : `Trying again in ${left} s.`;
+  let detail = `${waitingReason(status.code)} ${again}`;
+  if (hasBoard) {
+    detail = counted
+      ? lostWords(left, lostFor)
+      : `Lost the connection. Trying again in ${left} s; the board below may be behind.`;
+  }
+  const split = hasBoard && counted ? lostParts(left, lostFor) : {};
+  return {
+    tone: "problem",
+    label: "Reconnecting",
+    detail,
+    canRetry: true,
+    needsSettings: false,
+    retryLabel: "Try now",
+    ...split,
+  };
+}
+
+function connectionBase(
+  status: ChannelStatus,
+  hasBoard: boolean,
+  timing?: ConnectionTiming,
+): ConnectionView {
   const plain = { detail: null, canRetry: false, needsSettings: false };
+  const lostFor = timing === undefined ? null : secondsSince(timing.troubleSince, timing.now);
   switch (status.phase) {
     case "idle":
       return { ...plain, tone: "busy", label: "Not connected" };
-    case "connecting":
-      return { ...plain, tone: "busy", label: status.attempt > 1 ? "Reconnecting" : "Connecting" };
+    case "connecting": {
+      // A try after a drop, whatever number the channel counts it as.
+      const again = status.attempt > 1 || lostFor !== null;
+      // After a drop, with the old board still showing: say so while the try is on.
+      const lost = again && hasBoard && lostFor !== null;
+      const detail = lost ? lostWords(0, lostFor) : null;
+      const label = again ? "Reconnecting" : "Connecting";
+      const retry = lost ? { retryLabel: "Try now", ...lostParts(0, lostFor) } : {};
+      return { ...plain, ...retry, detail, canRetry: detail !== null, tone: "busy", label };
+    }
     case "open":
       return { ...plain, tone: "live", label: "Live" };
-    case "waiting": {
-      const seconds = Math.max(1, Math.round(status.retryInMs / 1000));
-      return {
-        tone: "problem",
-        label: "Reconnecting",
-        detail: hasBoard
-          ? `Lost the connection. Trying again in ${seconds} s; the board below may be behind.`
-          : `${waitingReason(status.code)} Trying again in ${seconds} s.`,
-        canRetry: true,
-        needsSettings: false,
-      };
-    }
+    case "waiting":
+      return waitingView(status, hasBoard, timing, lostFor);
     case "stopped":
       return stoppedView(status.reason, status.detail);
   }
@@ -692,6 +813,26 @@ function roleReason(option: Option, openSlots: readonly string[]): string {
  * be in no hurry. */
 const SURE_TO_LAST = 90;
 
+/** From this chance to last (whole percent, as shown) an option is "likely to last". */
+const LIKELY_TO_LAST = 65;
+
+/** What `reasonsFor` also needs to know. */
+export interface ReasonExtras {
+  /** The options after the best one, in order (the first four are looked at). */
+  readonly rest?: readonly Option[];
+  /** The badge above says the first two are a toss-up. */
+  readonly tossUp?: boolean;
+}
+
+/** The "nothing better is at risk" sentence may only be said when each of the next four
+ * options is itself likely to last: else one of them could be gone by the next pick. */
+function nothingBetterAtRisk(runnerUp: Option | undefined, rest: readonly Option[] | undefined) {
+  const next = (rest ?? (runnerUp === undefined ? [] : [runnerUp])).slice(0, 4);
+  return next.every(
+    (option) => option.stays !== null && Math.round(option.stays * 100) >= LIKELY_TO_LAST,
+  );
+}
+
 /** Plain-word reasons for the best option, from the numbers behind its score. At
  * most three, the most decision-changing first. */
 export function reasonsFor(
@@ -702,6 +843,7 @@ export function reasonsFor(
   pickLabelText: string | null,
   openSlots: readonly string[] = [],
   planned = false,
+  extra: ReasonExtras = {},
 ): string[] {
   const reasons: string[] = [];
   const next = followingLabel === null ? "your next pick" : `your next pick (${followingLabel})`;
@@ -711,13 +853,13 @@ export function reasonsFor(
       const shown = Math.round(best.stays * 100);
       if (shown <= 35) {
         reasons.push(`Only ${percent(best.stays)} to still be there at ${next}.`);
-      } else if (shown >= SURE_TO_LAST) {
+      } else if (shown >= SURE_TO_LAST && nothingBetterAtRisk(runnerUp, extra.rest)) {
         // The pick most worth making now is hardly at risk, so nothing else is more
         // at risk either: which of the two picks gets whom barely matters.
         reasons.push(
           `${percent(best.stays)} to still be there at ${next}. Nothing better is at risk before then, so the order barely matters.`,
         );
-      } else if (shown >= 65) {
+      } else if (shown >= LIKELY_TO_LAST) {
         reasons.push(
           `${percent(best.stays)} to still be there at ${next}, but still the best value now.`,
         );
@@ -733,7 +875,8 @@ export function reasonsFor(
     }
   }
   reasons.push(roleReason(best, openSlots));
-  const margin = marginReason(best, runnerUp, onTheClock, planned);
+  // A toss-up is said once, in its own badge; "x points ahead" would say the opposite.
+  const margin = extra.tossUp === true ? null : marginReason(best, runnerUp, onTheClock, planned);
   if (margin !== null) reasons.push(margin);
   return reasons.slice(0, 3);
 }
@@ -843,6 +986,7 @@ function noAdvice(
     reason,
     fresh: true,
     title: "Advice",
+    connectionLost: false,
     best: null,
     others: [],
     oddsLabel: null,
@@ -1260,7 +1404,12 @@ function bestPick(
   injury: InjuryLookup,
   news: NewsFlag | undefined,
   nflTeams: ReadonlyMap<string, string>,
-  said: { readonly openSlots: readonly string[]; readonly reasons: readonly string[] },
+  said: {
+    readonly openSlots: readonly string[];
+    readonly reasons: readonly string[];
+    readonly tossUp: string | null;
+    readonly changedFrom: string | null;
+  },
 ): BestPick {
   return {
     playerId: first.playerId,
@@ -1275,6 +1424,8 @@ function bestPick(
     findings: findingViews(first),
     news: newsView(news),
     dynastyLine: dynastyLineFor(served.dynasty, first.playerId),
+    tossUp: said.tossUp,
+    changedFrom: said.changedFrom,
   };
 }
 
@@ -1304,12 +1455,73 @@ function otherRows(
   }));
 }
 
+/** The advice card's title; while the connection is down it says how old the advice
+ * is (counted from when the trouble began), since picks may have been made since. */
+export function adviceTitle(
+  onTheClock: boolean,
+  mine: string | null,
+  lostFor: number | null,
+  yourTurn = false,
+): string {
+  const asOf = lostFor === null ? "" : `, as of ${agoWords(lostFor)}`;
+  if (onTheClock && !yourTurn) {
+    return lostFor === null ? "Best pick now" : `Best pick as of ${agoWords(lostFor)}`;
+  }
+  const base = yourTurn
+    ? "Your pick"
+    : mine === null
+      ? "Plan for your next pick"
+      : `Plan for ${mine}`;
+  return `${base}${asOf}`;
+}
+
+/** The most the second option may trail the first (points a season, or of team value)
+ * for the two to be called a toss-up. The same line the advice itself draws: see
+ * `TOO_CLOSE` in backend/src/ontheclock/recommend/picks.py. */
+export const TOSS_UP_POINTS = 1.0;
+
+/** "Toss-up with NAME (0.9 points a season)", or null when the first two are not that
+ * close (or, with only one option, when there is no second). */
+export function tossUpWith(options: readonly Option[], planned: boolean): string | null {
+  const second = options[1];
+  if (second === undefined || second.behindBest === null) return null;
+  if (second.behindBest > TOSS_UP_POINTS) return null;
+  const gap = points(second.behindBest);
+  if (gap === "0") return `Toss-up with ${second.name}`;
+  const unit = `${gap === "1" ? "point" : "points"}${planned ? " a season" : ""}`;
+  return `Toss-up with ${second.name} (${gap} ${unit})`;
+}
+
+/** The first choice shown for this pick, when a later answer put another first and the
+ * one first shown is still on the board: his name; else null. */
+function changedFrom(
+  state: DraftState,
+  draft: ServedAdvice["advice"],
+  first: Option,
+  snapshot: DraftSnapshot,
+): string | null {
+  const shown = state.firstShown;
+  if (shown === null || !draft.onTheClock) return null;
+  // Once the pick is made these answers are for a pick that is over.
+  if (snapshot.onTheClock?.pickNo !== draft.pickNo) return null;
+  if (shown.managerId !== draft.managerId || shown.pickNo !== draft.pickNo) return null;
+  if (shown.playerId === first.playerId) return null;
+  return takenPlayers(snapshot).has(shown.playerId) ? null : shown.name;
+}
+
+/** Where the advice is being read: the page's clock, and whether it is the person's
+ * turn on the board now (the advice itself may be for an earlier board). */
+interface AdviceMoment {
+  readonly nowMs: number;
+  readonly myTurn: boolean;
+}
+
 function adviceView(
   state: DraftState,
   snapshot: DraftSnapshot,
   managerId: string | null,
   nflTeams: ReadonlyMap<string, string>,
-  nowMs: number,
+  moment: AdviceMoment,
 ): AdviceView {
   if (managerId === null) return noAdvice("noTeam", CHOOSE_FOR_ADVICE);
   const served = state.advice;
@@ -1321,8 +1533,18 @@ function adviceView(
   if (sheet !== null)
     return auctionView(served, sheet, snapshot, nflTeams, {
       block: state.block,
-      sleeperNow: nowMs - aheadOfSleeper(state),
+      sleeperNow: moment.nowMs - aheadOfSleeper(state),
     });
+  return snakeAdvice(state, snapshot, served, nflTeams, moment);
+}
+
+function snakeAdvice(
+  state: DraftState,
+  snapshot: DraftSnapshot,
+  served: ServedAdvice,
+  nflTeams: ReadonlyMap<string, string>,
+  moment: AdviceMoment,
+): AdviceView {
   const teams = snapshot.context.settings.teams;
   const draft = served.advice;
   const fresh = draft.engineVersion === snapshot.version;
@@ -1340,30 +1562,45 @@ function adviceView(
       draft.pickNo === null ? "You have no picks left." : "No players left to choose from.";
     return noAdvice("none", reason, notes);
   }
-  const chance = (option: Option): number | null =>
-    onTheClock ? (hasOdds ? option.stays : null) : option.pHere;
+  // Odds worked out for an earlier board say nothing about the pick that is now.
+  const yourTurn = moment.myTurn && !fresh;
+  const chance = (option: Option): number | null => {
+    if (yourTurn) return null;
+    return onTheClock ? (hasOdds ? option.stays : null) : option.pHere;
+  };
   const injury = injuryLookup(served);
-  return {
-    status: "ready",
-    reason: null,
-    fresh,
-    title: onTheClock
-      ? "Best pick now"
-      : mine === null
-        ? "Plan for your next pick"
-        : `Plan for ${mine}`,
-    best: bestPick(first, served, injury, state.news[first.playerId], nflTeams, {
-      openSlots: draft.advice.openSlots,
-      reasons: reasonsFor(
+  const lostFor = secondsSince(state.troubleSince, moment.nowMs);
+  // It is the person's turn, but these options were worked out for an earlier board:
+  // "x% to be there at your pick" would be about the pick that is now.
+  const planned = draft.advice.orderedBy === "planner";
+  const tossUp =
+    onTheClock && fresh && (served.dynasty ?? null) === null ? tossUpWith(options, planned) : null;
+  const slotOnly = [roleReason(first, draft.advice.openSlots)];
+  const reasons = yourTurn
+    ? slotOnly
+    : reasonsFor(
         first,
         options[1],
         onTheClock,
         hasOdds ? following : null,
         mine,
         draft.advice.openSlots,
-        draft.advice.orderedBy === "planner",
-      ),
-    }),
+        planned,
+        { rest: options.slice(1, 5), tossUp: tossUp !== null },
+      );
+  const best = bestPick(first, served, injury, state.news[first.playerId], nflTeams, {
+    openSlots: draft.advice.openSlots,
+    reasons,
+    tossUp,
+    changedFrom: changedFrom(state, draft, first, snapshot),
+  });
+  return {
+    status: "ready",
+    reason: null,
+    fresh,
+    title: adviceTitle(onTheClock, mine, lostFor, yourTurn),
+    connectionLost: lostFor !== null,
+    best,
     others: otherRows(
       options.slice(1),
       chance,
@@ -1373,7 +1610,7 @@ function adviceView(
       state.news,
       injury,
     ),
-    oddsLabel: oddsLabelFor(onTheClock, hasOdds, mine, following),
+    oddsLabel: yourTurn ? null : oddsLabelFor(onTheClock, hasOdds, mine, following),
     notes,
     auction: null,
     dynasty: dynastyBanner(served.dynasty),
@@ -1704,7 +1941,7 @@ function answers(
   managerId: string | null,
   hasTeams: boolean,
   nflTeams: ReadonlyMap<string, string>,
-  nowMs: number,
+  moment: AdviceMoment,
 ): Pick<PanelView, "advice" | "odds"> {
   // The last answers were for a pick before the draft ended; no newer ones are coming.
   if (snapshot.status === "complete") {
@@ -1716,18 +1953,23 @@ function answers(
     return { advice: noAdvice("noTeam", why), odds: noOdds("noTeam", why) };
   }
   return {
-    advice: adviceView(state, snapshot, managerId, nflTeams, nowMs),
+    advice: adviceView(state, snapshot, managerId, nflTeams, moment),
     odds: oddsView(state, snapshot, managerId, nflTeams),
   };
 }
 
 export function buildView(state: DraftState, slot: number | null, nowMs: number): PanelView {
   const snapshot = state.live?.snapshot ?? null;
-  const connection = connectionView(state.connection, snapshot !== null);
+  const connection = connectionView(state.connection, snapshot !== null, {
+    now: nowMs,
+    statusAt: state.statusAt,
+    troubleSince: state.troubleSince,
+  });
   if (snapshot === null || state.live === null) return boardless(connection, slot);
   const managerId = slot === null ? null : (snapshot.context.slotToManagerId[String(slot)] ?? null);
   const nflTeams = knownNflTeams(snapshot, state.advice);
   const teams = teamChoices(snapshot);
+  const clock = clockView(snapshot, managerId, nowMs);
   return {
     connection,
     hasBoard: true,
@@ -1739,8 +1981,11 @@ export function buildView(state: DraftState, slot: number | null, nowMs: number)
       slot !== null && managerId === null && teams.length > 0
         ? `There is no team ${slot} in this draft.`
         : null,
-    clock: clockView(snapshot, managerId, nowMs),
-    ...answers(state, snapshot, managerId, teams.length > 0, nflTeams, nowMs),
+    clock,
+    ...answers(state, snapshot, managerId, teams.length > 0, nflTeams, {
+      nowMs,
+      myTurn: clock?.mode === "mine",
+    }),
     hasOdds: snapshot.context.settings.draftType !== "auction",
     opponents: opponentsView(
       snapshot,

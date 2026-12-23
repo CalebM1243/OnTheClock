@@ -12,6 +12,7 @@ import { NoLeague, useChosenLeague } from "./Moves";
 import { loadPower, type LoadedPower } from "./power-load";
 import type { LeagueTab, TabProps } from "./types";
 import { Loading } from "./Loading";
+import { NeedsKey } from "./NeedsKey";
 
 export interface PowerRankingsProps {
   readonly serverUrl: string;
@@ -37,11 +38,7 @@ export function PowerRankings(props: PowerRankingsProps): JSX.Element {
   }, [fetch, serverUrl, token, platform, leagueId, attempt]);
   if (loaded === null) return <Loading>Ranking your league…</Loading>;
   if (loaded.kind === "needs-key") {
-    return (
-      <p class="otd-problem" role="alert">
-        Enter your access key on the Waivers tab first.
-      </p>
-    );
+    return <NeedsKey wrongKey={loaded.wrongKey} />;
   }
   if (loaded.kind !== "ok") {
     return (

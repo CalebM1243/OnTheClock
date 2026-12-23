@@ -4,6 +4,7 @@ import type { JSX } from "preact";
 import type { TransactionCard } from "../core/api.gen";
 import { ChartBox, LineLegend, niceTicks, tickText } from "./chartkit";
 import { DivergingBars } from "./DivergingBars";
+import { teamLabel } from "./names";
 import { lastWeek, teamSeries } from "./insights";
 
 const GAIN = "var(--ot-gain)";
@@ -17,9 +18,7 @@ const LINES = [
   "var(--ot-loss)",
 ];
 
-function label(names: Readonly<Partial<Record<string, string>>> | undefined, team: number): string {
-  return names?.[String(team)] ?? `Team ${team}`;
-}
+const label = teamLabel;
 
 export function signed(value: number): string {
   const text = Math.abs(value).toFixed(1);

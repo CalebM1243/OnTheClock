@@ -41,7 +41,7 @@ function show(read: ReadFeeds, store = new Store()) {
   const createClient = (options: ChannelOptions): ClientLike => {
     clients.push(options);
     const nothing = (): void => undefined;
-    return { start: nothing, retry: nothing, stop: nothing, online: nothing };
+    return { start: nothing, retry: nothing, stop: nothing, online: nothing, offline: nothing };
   };
   render(
     <App

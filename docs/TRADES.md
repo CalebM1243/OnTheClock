@@ -4,12 +4,12 @@ The League page's **Trade analyzer** tab (`/app/league/`) tests a proposed trade
 anyone sends it: pick the players each of two teams would give, and see for both teams
 one number over the rest of the regular season (the playoffs, once it is over), the trade's **value** to that team:
 
-**value = change in best starting-lineup points + 0.25 x players' points added up**
-(gets minus gives),
+**value = change in best starting-lineup points**
 
-with both parts shown under it, and any players a side would have to drop to fit its
-roster. The blend is shown because it is the forecast measured best on real trades
-(below). Playoff and title odds were built too but never measured, so they stay off
+and nothing else, with any players a side would have to drop to fit its roster. Until
+23 Dec 2026 the number also added 0.25 x the players' points (gets minus gives); that
+part was dropped because it charged a side giving more players for the points any free
+agent would replace (below, "Honest points in uneven trades"). Playoff and title odds were built too but never measured, so they stay off
 the page (end of this file). The page says the number is an estimate and not advice on
 whether to accept.
 
@@ -50,7 +50,7 @@ numbers don't change. An older extension sends no deadline: the page says nothin
 At most 10 players a side; analyses are worked out two at a time, off the event loop,
 and give up after 30 seconds (503). An analysis answers, per side, the players given and
 got (each with expected points), `dropped`, `pointsGiven`, `pointsGot`, `pointsDelta`,
-`lineupBefore`, `lineupAfter`, `lineupDelta` and `value` (with `sumWeight`, 0.25).
+`lineupBefore`, `lineupAfter`, `lineupDelta` and `value` (equal to `lineupDelta`; `pointsDelta` stays in the answer, the page doesn't show it). Sleeper and ESPN use the same code; ESPN has no accuracy measurement of its own.
 
 ## How the numbers are made
 
@@ -98,7 +98,45 @@ lineup misses least. In leagues that start defensive players, those we can't val
 nobody else is left, the side stays over the limit. Position limits are not applied to
 trades.
 
-**Value** (`trades/analysis.py`): lineup change + `SUM_WEIGHT` (0.25) x points added up.
+**Value** (`trades/analysis.py`): the lineup change, `SideResult.value`. The trade finder (below) still chooses by the old blend, `SideResult.finder_value` = lineup change + `SUM_WEIGHT` (0.25) x points added up.
+
+## Honest points in uneven trades (#758, 23 Dec 2026)
+
+**Old yardstick, new yardstick.** Every table in the next section ("How far to trust it")
+and the 0.71 section judge by the report card (`transactions/grade.py`): lineups set in
+hindsight, rosters of different sizes compared. Those tables are kept as the old
+yardstick. On uneven trades the report card is about 2.2 points a week too hard on the
+side giving more players, and managers' really started lineups captured about none of the
+hindsight points (-2% and 5%, 4,051 uneven trades). So trades are now judged by `payoff`
+(`trades/payoff.py`): each week both rosters start the lineup the estimate known before
+that week would set, real points, open seats filled from the wire. `ontheclock backtest
+trades` reports it as `real` and keeps the report card's figure as `card`.
+
+**The change.** The number is the lineup change alone. The 0.25 x players' points part
+charged every extra player given his whole points, including what any free agent would
+replace (the freed roster spot and forced drops were checked: neither is the cause).
+Held out (2025 test part and 2022-2024 test leagues, opened once, trades up to 3 a side,
+no picks, kickers or defenses):
+
+| | Before | Lineup change only |
+|---|---|---|
+| Points a week too low for the side giving more | 1.95 [1.15, 2.71] | 0.62 [-0.14, 1.35] |
+| Winner named, all 8,689 trades | 58.0% | 59.1%, +1.2 [-0.8, +3.2] |
+| Clear winner named (5+ points, 8,116 trades) | 58.8% | 60.0% |
+| Confidence log loss, formula unchanged | 0.6714 | 0.6587 |
+| Squared error, even trades | | 2.9% lower |
+
+This makes the shown points honest. It is not an edge, and the gain in winners is not
+proven. `CONFIDENCE_SLOPE` and `SHOWN_SCALE` stay (both were checked with the new number).
+By the report card the new number looks worse (winners -2.0 points [-4.0, -0.1]); that is
+the old yardstick's flaw above. Rows and rules: `swarm-1222/trade-honest/`.
+
+**The finder keeps choosing as before.** Choosing by the lineup change gains you 1.3 a
+week more but costs the other team 1.2 more, so ranking, the quick value and both cost
+limits still use the old blend (`SideResult.finder_value`, `Idea.finder_mine_per_week`).
+The points the page shows (`Idea.mine_per_week`, `theirs_per_week`) use the new number,
+and an idea whose shown number for you is 0 or less is skipped for the next one that
+passes (36 of 928 first ideas in the test; they really lost 1.9 a week).
 
 ## How far to trust it: the real-trade check
 
@@ -211,7 +249,7 @@ number was not used: the real gap's spread around the forecast is about +/-115 p
 (10th to 90th percentile), too wide to help.
 
 **Verdict: the blend names the real winner more often than either part alone, so it is
-the page's number** (63% on held-out trades). All three are weak forecasts: real results
+the page's number** (63% on held-out trades, by the report card; the page's number is now the lineup change alone, see "Honest points in uneven trades"). All three are weak forecasts: real results
 depend on injuries and on the managers' later moves.
 
 ## Shown points are scaled (issue #601)
@@ -235,9 +273,10 @@ with the current estimate (ranges resample leagues):
 | weeks 5-8 | 2,852 | 0.70 [0.61, 0.79] | 0.99 | 0.72 |
 | week 9 on | 2,049 | 0.74 [0.64, 0.86] | 1.05 | 0.86 |
 
-**The total still runs high.** It adds a quarter of the players' points, which stand for no
-real points, so only about three quarters of the shown total came true (last column). Both
-parts are scaled alike, as the issue asked, and the page's note says this.
+**The total ran high** (until 23 Dec 2026, when the page's number became the lineup change
+alone). It added a quarter of the players' points, which stand for no real points, so only
+about three quarters of the shown total came true (last column). Both parts were scaled
+alike, as the issue asked, and the page's note said this.
 
 With the estimate as it was before its byes refit the same trades gave 0.65 [0.51, 0.77] (ranges over players), the
 figure in issue #601; with it the late-season share would have been 1.14. The constant is

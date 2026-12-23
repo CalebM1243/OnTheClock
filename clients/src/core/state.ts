@@ -17,6 +17,12 @@ import type { ChannelMessage, LiveMessage, NewsFlag } from "./messages";
 
 export interface DraftState {
   readonly connection: ChannelStatus;
+  /** When (the page's clock, ms) `connection` last changed; null when the event
+   * carried no time. The countdown to the next try is counted from here. */
+  readonly statusAt: number | null;
+  /** When the current trouble began (the first status that was not "all well"), null
+   * while all is well or when no time came with the events. */
+  readonly troubleSince: number | null;
   readonly live: LiveMessage | null;
   readonly report: AvailabilityReport | null;
   /** Why there are no predictions, when the server said so. */
@@ -53,6 +59,17 @@ export interface DraftState {
   /** What the server's live news checks found, by player id (empty on a server
    * without them). About the players, not the team: it stays when the team changes. */
   readonly news: Readonly<Record<string, NewsFlag>>;
+  /** The first choice first shown on the clock for one pick (kept until another pick
+   * is on the clock for the person), so a later answer that puts another player first
+   * can say so. Null until on-the-clock advice has come. */
+  readonly firstShown: FirstShown | null;
+}
+
+export interface FirstShown {
+  readonly managerId: string;
+  readonly pickNo: number;
+  readonly playerId: string;
+  readonly name: string;
 }
 
 /** Socket news kept for the clock: enough that one late or stale frame doesn't
@@ -61,6 +78,8 @@ export const SLEEPER_LAG_SAMPLES = 5;
 
 export const EMPTY_STATE: DraftState = {
   connection: { phase: "idle" },
+  statusAt: null,
+  troubleSince: null,
   live: null,
   report: null,
   noReport: null,
@@ -75,10 +94,13 @@ export const EMPTY_STATE: DraftState = {
   block: null,
   sleeperLag: [],
   news: {},
+  firstShown: null,
 };
 
 export type StateEvent =
-  | { readonly kind: "status"; readonly status: ChannelStatus }
+  /** `at`: this clock as the status arrived; without it the panel cannot count down
+   * or say how long ago the connection was lost. */
+  | { readonly kind: "status"; readonly status: ChannelStatus; readonly at?: number }
   /** `heardAt`: this clock as it arrived (for how far apart this clock and the
    * server's are, see `sleeperLag`). */
   | { readonly kind: "message"; readonly message: ChannelMessage; readonly heardAt?: number }
@@ -110,7 +132,7 @@ export function reduce(state: DraftState, event: StateEvent): DraftState {
         news: state.news,
       };
     case "status":
-      return { ...state, connection: event.status };
+      return statusHeard(state, event.status, event.at ?? null);
     case "message":
       return applyMessage(state, event.message, event.heardAt);
     case "saying":
@@ -132,6 +154,57 @@ export function reduce(state: DraftState, event: StateEvent): DraftState {
     case "block":
       return blockHeard(state, event.news, event.heardAt);
   }
+}
+
+/** Whether a status is the connection being in trouble (as opposed to all well, a
+ * first connect, or an end that is no trouble). */
+export function inTrouble(status: ChannelStatus): boolean {
+  switch (status.phase) {
+    case "waiting":
+      return true;
+    case "connecting":
+      return status.attempt > 1;
+    case "stopped":
+      return status.reason !== "finished" && status.reason !== "stopped";
+    default:
+      return false;
+  }
+}
+
+/** When the trouble began after `status`: trouble ends only with the channel open
+ * again or an end that is no trouble (the draft over, stopped on purpose). A try that
+ * is running (even "attempt 1", which a channel that had held for a while counts from
+ * zero, or after "Try now") is part of the trouble that is on. */
+function troubleAfter(
+  before: number | null,
+  status: ChannelStatus,
+  at: number | null,
+): number | null {
+  if (status.phase === "open" || status.phase === "idle") return null;
+  if (status.phase === "stopped" && !inTrouble(status)) return null;
+  if (before !== null) return before;
+  return inTrouble(status) ? at : null;
+}
+
+function statusHeard(state: DraftState, status: ChannelStatus, at: number | null): DraftState {
+  const troubleSince = troubleAfter(state.troubleSince, status, at);
+  return { ...state, connection: status, statusAt: at, troubleSince };
+}
+
+/** What was first shown on the clock for this pick: kept while answers for the same
+ * pick come, replaced when another pick is on the clock; advice that is not for the
+ * clock (a plan, an auction's sheet) changes nothing. */
+function shownFirst(before: FirstShown | null, served: ServedAdvice): FirstShown | null {
+  const draft = served.advice;
+  const first = draft.advice.options[0];
+  if (!draft.onTheClock || draft.pickNo === null || first === undefined) return before;
+  if (before?.managerId === draft.managerId && before.pickNo === draft.pickNo) return before;
+  return {
+    managerId: draft.managerId,
+    pickNo: draft.pickNo,
+    playerId: first.playerId,
+    name: first.name,
+  };
 }
 
 /** Take a word on the block. `heardAt` (this clock) and `sentAt` (Sleeper's, or the
@@ -183,7 +256,16 @@ function liveHeard(state: DraftState, message: LiveMessage): DraftState {
   if (restarted) {
     const otherDraft = before?.context.draftId !== after.context.draftId;
     const news = otherDraft ? {} : state.news;
-    return { ...state, live: message, report: null, advice: null, news, said: null, saidAt: null };
+    return {
+      ...state,
+      live: message,
+      report: null,
+      advice: null,
+      news,
+      said: null,
+      saidAt: null,
+      firstShown: null,
+    };
   }
   return { ...state, live: message };
 }
@@ -205,7 +287,7 @@ function applyMessage(
       return { ...state, report: null, noReport: message.detail };
     case "advice": {
       const { type: _type, ...advice } = message;
-      return { ...state, advice, noAdvice: null };
+      return { ...state, advice, noAdvice: null, firstShown: shownFirst(state.firstShown, advice) };
     }
     case "adviceUnavailable":
       return { ...state, advice: null, noAdvice: message.detail };

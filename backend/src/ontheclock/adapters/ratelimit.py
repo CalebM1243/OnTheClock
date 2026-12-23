@@ -23,6 +23,10 @@ from ontheclock.adapters.errors import RequestBudgetExceededError
 SLEEPER_HARD_LIMIT_PER_MINUTE = 1000
 MAX_ALLOWED_PER_MINUTE = 900
 """Upper bound we allow ourselves, leaving margin under Sleeper's 1,000/min."""
+SHARED_BURST = 60
+"""Turns the process-wide limiter saves up for a quiet spell. A 60-second window then
+holds at most ``per_minute + SHARED_BURST`` calls, and that sum may not pass
+:data:`MAX_ALLOWED_PER_MINUTE`."""
 
 
 class RateLimiter:
@@ -63,6 +67,12 @@ class RateLimiter:
         self._next_at: float | None = None
         self.requests = 0
         self.refused = 0
+
+    def queue_wait(self) -> float:
+        """How long a request made now would wait for its turn, in seconds."""
+        now = self._monotonic()
+        due = now if self._next_at is None else self._next_at
+        return max(now, due - self._tolerance) - now
 
     async def acquire(self) -> None:
         """Wait until the next request may start."""
@@ -119,3 +129,41 @@ class LimiterChain:
     async def acquire(self) -> None:
         for limiter in self.limiters:
             await limiter.acquire()
+
+
+class Headroom:
+    """Refuses a request while ``limiter``'s queue is within ``seconds`` of its own time
+    limit, so that whoever comes through the limiter alone later (a live draft's polls)
+    still finds a turn inside the limit instead of being refused behind this traffic."""
+
+    def __init__(self, limiter: RateLimiter, seconds: float) -> None:
+        self.limiter = limiter
+        self.seconds = seconds
+
+    async def acquire(self) -> None:
+        cap = self.limiter.max_wait_seconds
+        if cap is not None:
+            wait = self.limiter.queue_wait()
+            if wait > max(0.0, cap - self.seconds):
+                self.limiter.refused += 1
+                raise RequestBudgetExceededError(
+                    f"too many requests queued for the platform (next free slot in {wait:.1f}s)"
+                )
+        await self.limiter.acquire()
+
+
+class WhileQuiet:
+    """``quiet`` while ``busy()`` is false, ``busy_limiter`` while it is true, decided at
+    each request (a draft that starts or ends switches the next call).
+
+    The server follows live Sleeper drafts for 70% of its budget. With no draft followed
+    that share would sit unused while pages queue behind their own smaller one, so the
+    pages take the whole budget until a draft is followed."""
+
+    def __init__(self, quiet: Limiter, busy_limiter: Limiter, busy: Callable[[], bool]) -> None:
+        self.quiet = quiet
+        self.busy_limiter = busy_limiter
+        self.busy = busy
+
+    async def acquire(self) -> None:
+        await (self.busy_limiter if self.busy() else self.quiet).acquire()

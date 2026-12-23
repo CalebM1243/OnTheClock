@@ -546,6 +546,9 @@ export function playoffOdds(extremes = false) {
         regularWeeks: WEEKS,
         inSeason: true,
         mine: 4,
+        teamNames: Object.fromEntries(
+            (extremes ? LONG_NAMES : NAMES).map((n, i) => [String(i + 1), n]),
+        ),
         readAt: "2026-12-16T01:00:00Z",
         teams,
         swings: [
@@ -553,6 +556,51 @@ export function playoffOdds(extremes = false) {
             { team: 2, week: 9, change: 0.27 },
             { team: 7, week: 3, change: -0.18 },
         ],
+    };
+}
+
+/** Head-to-head records of every pair of teams, with the names managers gave the teams
+ * (very long ones in the extremes league, and an emoji one). */
+export function rivalries(extremes = false) {
+    const teams = Array.from({ length: TEAMS }, (_, i) => i + 1);
+    const names = extremes ? [...LONG_NAMES.slice(0, TEAMS - 1), "🏈🏈🏈 Gridiron 🏈🏈🏈"] : NAMES;
+    const pairs = [];
+    for (const a of teams)
+        for (const b of teams)
+            if (a < b) {
+                const winsA = (a * 3 + b) % 5;
+                const winsB = (a + b * 2) % 4;
+                pairs.push({
+                    teamA: a,
+                    teamB: b,
+                    winsA,
+                    winsB,
+                    ties: 0,
+                    pointsA: winsA * 110.5,
+                    pointsB: winsB * 104.5,
+                    streak: winsA > winsB ? 2 : -1,
+                });
+            }
+    const game = (season, week, teamA, teamB, pointsA, pointsB) => ({
+        season,
+        week,
+        teamA,
+        teamB,
+        pointsA,
+        pointsB,
+        margin: Math.abs(pointsA - pointsB),
+    });
+    return {
+        teams,
+        pairs,
+        closest: [game(2026, 4, 1, 2, 99, 99.5), game(2025, 7, 3, 12, 110, 110.9)],
+        blowouts: [game(2026, 2, 12, 1, 150, 60), game(2025, 9, 2, 11, 140.2, 70)],
+        games: 120,
+        seasons: 2,
+        leftOut: 0,
+        myTeam: null,
+        teamNames: Object.fromEntries(names.map((n, i) => [String(i + 1), n])),
+        readAt: null,
     };
 }
 
@@ -619,14 +667,13 @@ export function tradeAnalysis(extremes = false) {
         lineupBefore: 1400,
         lineupAfter: tenth(1400 + delta),
         lineupDelta: delta,
-        value: tenth(delta * 1.25),
+        value: delta,
     });
     const big = extremes ? 1234.5 : 30;
     return {
         week: 10,
         weeksCounted: 7,
         projectionsAt: "2026-12-15T12:00:00Z",
-        sumWeight: 0.25,
         confidence: { favoured: "2", gap: big * 2.5, rate: 0.65 },
         sides: [
             side(a, [a.players[0]], [b.players[0], b.players[1]], -big),

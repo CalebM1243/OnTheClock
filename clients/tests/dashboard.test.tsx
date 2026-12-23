@@ -56,6 +56,10 @@ class Client implements ClientLike {
   retry(): void {
     this.retried += 1;
   }
+  offlines = 0;
+  offline(): void {
+    this.offlines += 1;
+  }
   online(): void {
     this.onlines += 1;
   }
@@ -308,6 +312,18 @@ describe("the dashboard", () => {
     window.dispatchEvent(new Event("online"));
     document.dispatchEvent(new Event("visibilitychange"));
     expect(client.onlines).toBe(0); // no longer listening
+  });
+
+  it("drops the connection at once when the phone says its network is gone", async () => {
+    const { last, unmount } = show();
+    await follow("123");
+    const client = last();
+    window.dispatchEvent(new Event("offline"));
+    expect(client.offlines).toBe(1);
+    unmount();
+    await waitFor(() => expect(client.stopped).toBe(1));
+    window.dispatchEvent(new Event("offline"));
+    expect(client.offlines).toBe(1); // no longer listening
   });
 
   it("tries at once when the page is looked at again", async () => {

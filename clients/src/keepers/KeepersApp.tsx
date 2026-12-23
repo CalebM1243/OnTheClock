@@ -18,6 +18,7 @@ import {
   loadFormat,
   loadPlan,
   MAX_CANDIDATES,
+  costProblem,
   parseCost,
   readLeague,
   requestBody,
@@ -100,6 +101,7 @@ export function KeepersApp(props: KeepersAppProps): JSX.Element {
 
 function NumberField(props: {
   readonly label: string;
+  readonly hint?: string;
   readonly value: number;
   readonly min: number;
   readonly max: number;
@@ -108,6 +110,7 @@ function NumberField(props: {
   return (
     <label>
       {props.label}
+      {props.hint !== undefined && <small class="otk-hint">{props.hint}</small>}
       <input
         type="number"
         inputMode="numeric"
@@ -166,7 +169,8 @@ function CostField(props: {
   return (
     <>
       <NumberField
-        label="Your draft spot (blank: not known)"
+        label="Your draft spot"
+        hint="blank if not known"
         value={format.slot}
         min={1}
         max={format.teams}
@@ -174,7 +178,8 @@ function CostField(props: {
       />
       {format.draftType === "snake" && (
         <NumberField
-          label="Reversal round (blank: none)"
+          label="Reversal round"
+          hint="blank if none"
           value={format.reversalRound}
           min={1}
           max={40}
@@ -288,7 +293,7 @@ function Candidates(
                   inputMode="numeric"
                   maxLength={4}
                   value={c.cost}
-                  aria-invalid={c.cost !== "" && parseCost(c.cost, format.draftType) === null}
+                  aria-invalid={parseCost(c.cost, format.draftType) === null}
                   onInput={(event) => setCost(c.playerId, (event.target as HTMLInputElement).value)}
                 />
               </label>
@@ -441,8 +446,11 @@ function Compare(
       </button>
       {body === null && (
         <p class="otl-note">
-          Add at least one player and give each a{" "}
-          {format.draftType === "auction" ? "price in dollars" : "round (1 to 40)"}.
+          {candidates.length === 0
+            ? `Add at least one player and give each a ${
+                format.draftType === "auction" ? "price in dollars" : "round (1 to 40)"
+              }.`
+            : costProblem(format, candidates)}
         </p>
       )}
       {result.state === "problem" && (

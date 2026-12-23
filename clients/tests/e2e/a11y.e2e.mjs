@@ -32,6 +32,8 @@ const STATES = [
     "offline",
     "noadvice",
     "stale",
+    "lost",
+    "tossup",
     "auction",
     "auctionbuy",
     "noorder",
@@ -152,9 +154,9 @@ const leagueShown = {
             ),
         );
         await page.reload();
-        await page.getByLabel("Sleeper league link or ID").fill("1180208371531350016");
+        await page.getByLabel("Or paste a league link").fill("1180208371531350016");
         await page.getByLabel("Your Sleeper username").fill("someone");
-        await page.getByRole("button", { name: "Show waiver moves" }).click();
+        await page.getByRole("button", { name: "Use this league" }).click();
         await page.getByRole("heading", { name: "Week 6 waiver moves" }).waitFor();
     },
 };
@@ -356,6 +358,20 @@ const dynastyShown = {
         await page.getByRole("button", { name: /Ja'Marr Chase/ }).click();
         await page.getByRole("button", { name: "Check the trade" }).click();
         await page.getByText(/About even/).waitFor();
+        // On a phone no table may be wider than its card, so every value is in view.
+        const wide = await page.evaluate(() =>
+            globalThis.innerWidth > 520
+                ? []
+                : [...document.querySelectorAll("table")]
+                      .filter((t) => t.scrollWidth > t.clientWidth + 1)
+                      .map(
+                          (t) =>
+                              `${t.getAttribute("aria-label")}: ${t.scrollWidth} > ${t.clientWidth}`,
+                      ),
+        );
+        if (wide.length > 0)
+            throw new Error(`dynasty tables too wide on a phone: ${wide.join("; ")}`);
+        await page.getByText("Player values").first().waitFor();
     },
 };
 
@@ -688,6 +704,7 @@ async function main() {
         for (const [name, device] of [
             ["desktop", DESKTOP],
             ["phone", PHONE],
+            ["360px", SMALL_PHONE],
         ]) {
             const url = `http://127.0.0.1:${dashboard.address().port}/dynasty/`;
             const { prepare, act } = dynastyShown;

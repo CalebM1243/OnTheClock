@@ -207,8 +207,9 @@ CLI) report data that doesn't fit as `UnexpectedPayloadError` (API: 502).
 
 **One budget for Sleeper.** Sleeper blocks an IP above 1,000 calls a minute, and every
 user's live draft would go down with it. So every Sleeper call the server makes goes
-through one process-wide `RateLimiter` (600 a minute by default, never more than 900),
-retries included. It spaces calls evenly and has a bounded queue: a call that would wait
+through one process-wide `RateLimiter` (600 a minute by default, plus a saved-up burst of
+60 after a quiet spell, so a minute holds at most 660; the rate plus the burst may never
+pass 900, and the server refuses a setting that does), retries included. It spaces calls evenly and has a bounded queue: a call that would wait
 more than 5 s is refused (`RequestBudgetExceededError`, a kind of "platform
 unavailable") so a flood fails fast: live feeds back off and retry, the API answers 503.
 The crawler has its own limiter because it runs as a separate process on another
@@ -222,7 +223,14 @@ and every running draft's board would fall behind. The server has two Sleeper cl
 The live feeds use one that goes through the process-wide limiter alone. Everything else
 (one-off lookups, reading past drafts) uses one whose calls first take a turn at a
 slower limiter, 30% of the budget by default (`ONTHECLOCK_SLEEPER_BACKGROUND_SHARE`),
-and then at the process-wide one (`LimiterChain`). That slower limiter lets 20 calls go
+and then at the process-wide one (`LimiterChain`). That share applies only while the
+server follows a Sleeper draft itself (`DraftHub.polled > 0`, decided at each call):
+with none followed, which is nearly always during the season, pages and lookups skip it
+and wait only at the process-wide limiter (`WhileQuiet`), so a League tab's dozen calls
+don't queue behind 180 a minute while the other 420 sit unused. In that mode they also
+leave 1 s of the 5 s queue limit free (`Headroom`), so a draft that starts meanwhile has
+its first poll wait at most about 4.1 s and never be refused. The past-draft reader keeps
+both slower limiters. That slower limiter lets 20 calls go
 together after a quiet spell, since one lookup is a handful of calls; over a minute the
 share still holds, and the process-wide limiter spaces every call whatever its source.
 

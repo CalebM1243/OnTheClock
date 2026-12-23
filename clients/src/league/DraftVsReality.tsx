@@ -13,10 +13,12 @@ import type {
   SeasonDraftTeam,
 } from "../core/api.gen";
 import { DivergingBars } from "./DivergingBars";
+import { teamLabel, type TeamNames } from "./names";
 import { loadDraftReport, type LoadedDraft } from "./draft-load";
 import type { DraftPickResult } from "./recap";
 import type { LeagueFetch, Platform } from "./load";
 import { Loading } from "./Loading";
+import { NeedsKey } from "./NeedsKey";
 
 export interface DraftVsRealityProps {
   readonly serverUrl: string;
@@ -27,11 +29,9 @@ export interface DraftVsRealityProps {
   readonly onKey: (key: string) => void;
 }
 
-type Names = Readonly<Partial<Record<string, string>>> | undefined;
+type Names = TeamNames;
 
-export function teamName(names: Names, team: number): string {
-  return names?.[String(team)] ?? `Team ${team}`;
-}
+export const teamName = teamLabel;
 
 export function signed(value: number): string {
   const text = value.toFixed(1);
@@ -97,11 +97,7 @@ export function DraftVsReality(props: DraftVsRealityProps): JSX.Element {
   }, [fetch, serverUrl, token, platform, leagueId, attempt]);
   if (loaded === null) return <Loading>Grading your league's draft…</Loading>;
   if (loaded.kind === "needs-key") {
-    return (
-      <p class="otd-problem" role="alert">
-        Enter your access key on the Waivers tab first.
-      </p>
-    );
+    return <NeedsKey wrongKey={loaded.wrongKey} />;
   }
   if (loaded.kind !== "ok") {
     return (

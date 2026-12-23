@@ -14,13 +14,13 @@ from typing import Any
 from ontheclock.adapters.errors import UnexpectedPayloadError
 from ontheclock.adapters.sleeper import SleeperClient
 from ontheclock.adapters.sleeper.seasons import last_week, obj
+from ontheclock.adapters.sleeper.team_names import team_names_of
 from ontheclock.adapters.sleeper.weeks import read_week
 from ontheclock.powerrank.rank import WeeklyPoints
 
 MAX_WEEK = 18
 KEEP_SECONDS = 600.0
 MAX_KEPT = 50
-MAX_NAME = 60
 _SEASON = re.compile(r"\d{4}")
 
 
@@ -48,22 +48,7 @@ def weeks_from_sleeper(matchups: Mapping[int, Any], users: Any, rosters: Any) ->
             if isinstance(roster, int) and isinstance(points, int | float):
                 scores[roster] = float(points)
         weekly[week] = scores
-    # Only the name a manager gave the team, never the manager's own display name
-    # (that is their Sleeper username: the privacy notice promises no manager names).
-    owners: dict[str, str] = {}
-    for user in users if isinstance(users, list) else []:
-        if not isinstance(user, dict) or not isinstance(user.get("user_id"), str):
-            continue
-        meta = user.get("metadata")
-        team = meta.get("team_name") if isinstance(meta, dict) else None
-        if isinstance(team, str) and team.strip():
-            owners[user["user_id"]] = team.strip()[:MAX_NAME]
-    names: dict[int, str] = {}
-    for roster in rosters if isinstance(rosters, list) else []:
-        if isinstance(roster, dict) and isinstance(roster.get("roster_id"), int):
-            owner = owners.get(str(roster.get("owner_id")))
-            if owner:
-                names[roster["roster_id"]] = owner
+    names = team_names_of(users, rosters)
     return LeagueWeeks(weekly, names)
 
 

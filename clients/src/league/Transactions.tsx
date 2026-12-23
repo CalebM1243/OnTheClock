@@ -11,6 +11,7 @@ import type { CardMoveOut, TransactionCard } from "../core/api.gen";
 import { Avatar, Avatars } from "./Avatars";
 import { Charts } from "./Charts";
 import { leaderboard, type Highlight } from "./insights";
+import { teamLabel } from "./names";
 import { Profiles } from "./Profiles";
 import { LuckPanel } from "./Luck";
 import { useRecapDraft } from "./DraftVsReality";
@@ -19,6 +20,7 @@ import { RegretPanel } from "./Regret";
 import { WhatIf } from "./WhatIf";
 import { loadTransactions, type LeagueFetch, type LoadedCard, type Platform } from "./load";
 import { Loading } from "./Loading";
+import { NeedsKey } from "./NeedsKey";
 
 export interface TransactionsProps {
   readonly serverUrl: string;
@@ -56,11 +58,7 @@ export function Transactions(props: TransactionsProps): JSX.Element {
   }, [fetch, serverUrl, token, platform, leagueId, attempt]);
   if (loaded === null) return <Loading>Grading your league's moves…</Loading>;
   if (loaded.kind === "needs-key") {
-    return (
-      <p class="otd-problem" role="alert">
-        Enter your access key on the Waivers tab first.
-      </p>
-    );
+    return <NeedsKey wrongKey={loaded.wrongKey} />;
   }
   if (loaded.kind !== "ok") {
     return (
@@ -113,14 +111,6 @@ export function Transactions(props: TransactionsProps): JSX.Element {
 
 export function pickedUp(move: CardMoveOut): string {
   return move.sides.map((side) => side.gets.join(", ")).join(" / ");
-}
-
-/** The team's own name where the platform gave one, else "Team 3". */
-export function teamLabel(
-  names: Readonly<Partial<Record<string, string>>> | undefined,
-  team: number,
-): string {
-  return names?.[String(team)] ?? `Team ${team}`;
 }
 
 /** One side of a move in words: "Little Lambs got A, B for C" ("Team 3 got ..." if unnamed). */

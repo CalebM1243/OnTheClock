@@ -15,15 +15,14 @@ on:
       - "deploy/**"
       - ".railway/**"
       - ".dockerignore"
-      - ".github/workflows/deploy-scripts.yml"
-      - ".github/workflows/deploy.yml"
+      - ".github/workflows/**"
   pull_request:
     paths:
       # What these tests run: the scripts themselves and the Railway settings,
       - "deploy/**"
       - ".railway/**"
-      - ".github/workflows/deploy-scripts.yml"
-      - ".github/workflows/deploy.yml"
+      # every workflow (health_chain.py's table must match their schedules),
+      - ".github/workflows/**"
       # and what the Windows job runner test installs and runs: the backend's
       # dependencies, the jobs command, and the extension build it makes.
       - "backend/pyproject.toml"

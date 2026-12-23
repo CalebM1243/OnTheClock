@@ -29,6 +29,7 @@ const ODDS: Odds = {
   regularWeeks: 14,
   inSeason: true,
   mine: 2,
+  teamNames: {},
   readAt: "2026-12-16T03:00:00Z",
   teams: [
     { team: 1, playoffs: [0.5, 0.7, 0.9], title: [0.25, 0.3, 0.45] },
@@ -73,11 +74,22 @@ describe("playoff odds chart helpers", () => {
 
   it("describes a swing week", () => {
     expect(swingText(ODDS, { team: 2, week: 2, change: -0.3 })).toBe(
-      "Team 2: playoff odds down 30 points in week 2 (50% to 20%)",
+      "Team 2 (you): playoff odds down 30 points in week 2 (50% to 20%)",
     );
     expect(swingText(ODDS, { team: 9, week: 2, change: 0.1 })).toBe(
       "Team 9: playoff odds up 10 points in week 2",
     );
+  });
+
+  it("names the teams in a swing and the summary, and marks yours", () => {
+    const named = { ...ODDS, teamNames: { "1": "Little Lambs", "2": "Gridiron Gurus" } };
+    expect(swingText(named, { team: 2, week: 2, change: -0.3 })).toBe(
+      "Gridiron Gurus (you): playoff odds down 30 points in week 2 (50% to 20%)",
+    );
+    expect(swingText(named, { team: 3, week: 2, change: 0.1 })).toBe(
+      "Team 3: playoff odds up 10 points in week 2 (50% to 60%)",
+    );
+    expect(chartSummary(named, "playoffs")).toContain("Highest now: Little Lambs at 90%");
   });
 
   it("keeps end labels apart", () => {
@@ -161,9 +173,35 @@ describe("the playoff odds view", () => {
     expect(container.querySelectorAll(".otl-swing")).toHaveLength(1);
     expect(screen.getByRole("img").getAttribute("aria-label")).toContain("Team 1 at 90%");
     expect(
-      screen.getByText("Team 2: playoff odds down 30 points in week 2 (50% to 20%)"),
+      screen.getByText("Team 2 (you): playoff odds down 30 points in week 2 (50% to 20%)"),
     ).toBeTruthy();
     expect(screen.getByRole("button", { name: "Team 2 (you)" })).toBeTruthy();
+  });
+
+  it("uses the names managers gave their teams, as text, and marks yours", async () => {
+    const named = {
+      ...ODDS,
+      teamNames: { "1": "Little Lambs", "2": "<b>Gurus</b> 🏈", "4": "x".repeat(40) },
+    };
+    const { container } = view(() => Promise.resolve(answer(200, named)));
+    await screen.findByText("Playoff chances, week by week");
+    expect(screen.getByRole("button", { name: "Little Lambs" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "<b>Gurus</b> 🏈 (you)" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Team 3" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "x".repeat(40) })).toBeTruthy();
+    expect(screen.getByRole("rowheader", { name: "Little Lambs" })).toBeTruthy();
+    expect(
+      screen.getByText("<b>Gurus</b> 🏈 (you): playoff odds down 30 points in week 2 (50% to 20%)"),
+    ).toBeTruthy();
+    expect(container.querySelector("b")).toBeNull(); // text, never markup
+    expect(container.querySelector("title")?.textContent).toBe("Little Lambs");
+  });
+
+  it("opens an answer with no names, as an older server sends it", async () => {
+    const old = JSON.parse(JSON.stringify(ODDS)) as Record<string, unknown>;
+    delete old.teamNames;
+    view(() => Promise.resolve(answer(200, old)));
+    expect(await screen.findByRole("button", { name: "Team 2 (you)" })).toBeTruthy();
   });
 
   it("switches to title odds and highlights a picked team", async () => {
@@ -222,7 +260,7 @@ describe("the playoff odds view", () => {
     await screen.findByText("Playoff chances, week by week");
     cleanup();
     view(() => Promise.resolve(answer(401)));
-    await screen.findByText("Enter your access key on the Waivers tab first.");
+    await screen.findByLabelText("Access key");
   });
 
   it("draws one played week in the middle and leaves out swings when none", async () => {
@@ -248,9 +286,9 @@ describe("the league page's playoff odds tab", () => {
     const store = new Store();
     app(store, () => Promise.resolve(answer(200, ODDS)));
     fireEvent.click(screen.getByRole("button", { name: "Playoff odds" }));
-    expect(screen.getByText("Pick your Sleeper league on the Waivers tab first.")).toBeTruthy();
+    expect(screen.getByLabelText("Your Sleeper username")).toBeTruthy(); // the chooser, in place
     cleanup();
-    saveChoice(store, { leagueId: LEAGUE, username: "alice" });
+    saveChoice(store, { leagueId: LEAGUE, username: "alice", name: "Alice's league" });
     app(store, () => Promise.resolve(answer(200, ODDS)));
     fireEvent.click(screen.getByRole("button", { name: "Playoff odds" }));
     await waitFor(() => expect(screen.getByText("Playoff chances, week by week")).toBeTruthy());

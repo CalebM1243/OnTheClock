@@ -1120,6 +1120,7 @@ export interface PlayoffOdds {
   readonly readAt: string;
   readonly regularWeeks: number;
   readonly swings: readonly OddsSwingOut[];
+  readonly teamNames: Readonly<Partial<Record<string, string>>>;
   readonly teams: readonly OddsTeamOut[];
   readonly weeks: readonly number[];
 }
@@ -1374,6 +1375,7 @@ export interface RivalriesOut {
   readonly pairs: readonly PairOut[];
   readonly readAt: string | null;
   readonly seasons: number;
+  readonly teamNames: Readonly<Partial<Record<string, string>>>;
   readonly teams: readonly number[];
 }
 
@@ -1660,6 +1662,13 @@ export interface SleeperLeagueFormat {
   readonly guillotine: boolean;
 }
 
+export interface SleeperUserLeague {
+  readonly guillotine: boolean;
+  readonly leagueId: string;
+  readonly name: string;
+  readonly teams: number | null;
+}
+
 export interface SlotStrength {
   readonly label: string;
   readonly leagueRank: number;
@@ -1747,7 +1756,6 @@ export interface TradeAnalysisOut {
   readonly confidence: ConfidenceOut;
   readonly projectionsAt: string | null;
   readonly sides: readonly TradeSideOut[];
-  readonly sumWeight: number;
   readonly week: number;
   readonly weeksCounted: number;
 }

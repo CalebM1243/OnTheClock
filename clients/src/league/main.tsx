@@ -7,6 +7,7 @@ import { SITE_NAV_CSS } from "../ui/SiteNav";
 import { LeagueApp } from "./LeagueApp";
 import { pageLinks } from "./deep-link";
 import { pushBrowser } from "./phone-alerts";
+import { browserTabHistory } from "./tab-history";
 import { LEAGUE_CSS } from "./styles";
 import { tabsCss } from "./tabs";
 
@@ -25,6 +26,7 @@ if (host !== null) {
       now={() => Date.now()}
       links={links}
       push={push}
+      tabHistory={browserTabHistory(window)}
     />,
     host,
   );

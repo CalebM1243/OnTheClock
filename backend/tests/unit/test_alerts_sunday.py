@@ -374,9 +374,14 @@ def test_what_a_league_asks_of_sleeper(league: FakeSleeperAPI) -> None:  # noqa:
         mine = League("sleeper", LEAGUE, "me_user")
         assert api.portal is not None
         assert api.portal.call(reader, 1, mine, _slate(15)).advice is not None
+        # The first check's weekly stats reads (the mock returns nothing, so they fail)
+        # may still be in flight; they are not what the second check asks.
+        api.portal.call(asyncio.sleep, 1.0)
         before = len(league.router.calls)
         assert api.portal.call(reader, 1, mine, _slate(15)).advice is not None
-    assert len(league.router.calls) - before <= 6  # the league, its teams and two weeks
+    asked = [c.request.url.path for c in league.router.calls][before:]
+    asked = [path for path in asked if "/stats/" not in path]
+    assert len(asked) <= 6, asked  # the league, its teams and two weeks
 
 
 def _moves(*states: Add) -> WaiverAdvice:

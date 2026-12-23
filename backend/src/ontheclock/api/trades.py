@@ -49,7 +49,6 @@ from ontheclock.domain.models import DomainModel
 from ontheclock.league_copies import Kind, restored
 from ontheclock.trades.analysis import (
     MAX_TRADE_PLAYERS,
-    SUM_WEIGHT,
     SideResult,
     TradeError,
     TradeResult,
@@ -144,7 +143,8 @@ class TradeSideOut(DomainModel):
     lineup_delta: float
     """Change in best-lineup points over the weeks counted, scaled."""
     value: float
-    """The side's number: ``lineupDelta`` + ``sumWeight`` x ``pointsDelta``."""
+    """The side's number: the change in its best lineup's projected points, scaled
+    (equal to ``lineupDelta``)."""
 
 
 class ConfidenceOut(DomainModel):
@@ -165,7 +165,6 @@ class TradeAnalysisOut(DomainModel):
     sides: list[TradeSideOut]
     projections_at: datetime | None
     confidence: ConfidenceOut
-    sum_weight: float = SUM_WEIGHT
 
 
 def _player(points: PlayerPoints, player_id: str) -> TradePlayerOut:
