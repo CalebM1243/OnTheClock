@@ -157,7 +157,10 @@ limit. From April to July it is `late` when the coming season's projections have
 been saved for 9 days (counted from 1 April), and `ok` otherwise. From 1 August
 until the calendar says `regular` for this year it is `late` when this year's season
 projections are more than 50 hours old (on 1 to 3 August the weekly spring copy, 9
-days, still counts), and, once the calendar says `pre`, when player status is.
+days, still counts), when the calendar has not been read in 36 hours (after 3 August),
+and, once the calendar has said `pre` or `regular` for this year, when player status is
+more than 50 hours old. It is also `full` when the disk has less than 1.2 times the
+free-space floor left (120 MB), since the floor can stop saving before the size limit does.
 
 **August.** From 1 August to 7 September, while Sleeper's calendar has not yet
 turned to this year's `pre` or `regular` (or can't be read), this calendar year's season
