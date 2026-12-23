@@ -462,6 +462,22 @@ describe("DraftRelay", () => {
     expect(clients.map((client) => client.options.draftId)).toEqual(["456"]);
   });
 
+  it("opens the Practice page for the draft asked about, and for nothing the page makes up", () => {
+    const openPractice = vi.fn();
+    const relay = new DraftRelay({
+      loadSettings: () => Promise.resolve({ serverUrl: "https://example.test", token: "t" }),
+      openSettings: () => undefined,
+      openPractice,
+    });
+    const page = new Page();
+    relay.connected(page);
+    relay.received(page, { kind: "openPractice", draftId: "1180000000000000990", slot: 3 });
+    expect(openPractice).toHaveBeenCalledWith("1180000000000000990", 3);
+    relay.received(page, { kind: "openPractice", draftId: "https://evil.example/", slot: 3 });
+    relay.received(page, { kind: "openPractice", draftId: "123", slot: 99 });
+    expect(openPractice).toHaveBeenCalledOnce();
+  });
+
   it("retries, opens the settings and ignores pings and nonsense", async () => {
     const { relay, clients, openSettings, state } = rig({ serverUrl: "", token: "" });
     const page = new Page();

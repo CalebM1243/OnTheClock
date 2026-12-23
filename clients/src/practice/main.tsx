@@ -16,6 +16,8 @@ if (host !== null) {
       serverUrl={location.origin}
       storage={localStorage}
       fetch={(url, init) => fetch(url, init)}
+      search={location.search}
+      onCarried={() => history.replaceState(null, "", location.pathname)}
     />,
     host,
   );

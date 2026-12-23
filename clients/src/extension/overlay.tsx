@@ -283,6 +283,7 @@ export class Overlay {
           onCopyDiagnostics={() => this.copyDiagnostics()}
           onCollapse={(collapsed) => this.setCollapsed(collapsed)}
           onOpenSettings={() => this.say({ kind: "openSettings" })}
+          onGoByHand={(offer) => this.say({ kind: "openPractice", ...offer })}
           tags={this.tags}
           {...(this.deps.now ? { now: this.deps.now } : {})}
         />

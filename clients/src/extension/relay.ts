@@ -34,6 +34,8 @@ export interface ClientLike {
 export interface RelayDeps {
   readonly loadSettings: () => Promise<ServerSettings>;
   readonly openSettings: () => void;
+  /** Opens the Practice page in a new tab, going on by hand from a followed draft. */
+  readonly openPractice?: (draftId: string, slot: number) => void;
   readonly createClient?: (options: ChannelOptions) => ClientLike;
   readonly log?: (text: string) => void;
   /** For the person's word on a team (`presence`); without it the word is refused. */
@@ -117,6 +119,9 @@ export class DraftRelay {
         return;
       case "openSettings":
         this.deps.openSettings();
+        return;
+      case "openPractice":
+        this.deps.openPractice?.(message.draftId, message.slot);
         return;
       case "retry":
         if (served.client !== null) served.client.retry();

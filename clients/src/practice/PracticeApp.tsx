@@ -17,8 +17,10 @@ import { LivePanel } from "../ui/LivePanel";
 import { PageHeader } from "../site/PageHeader";
 import { SiteFooter } from "../ui/SiteNav";
 import {
+  carryOverAsk,
   endPractice,
   practiceState,
+  startFromDraft,
   startPractice,
   type Client,
   type PracticeFetch,
@@ -43,6 +45,11 @@ export interface PracticeAppProps {
   readonly serverUrl: string;
   readonly storage: TextStore;
   readonly fetch: PracticeFetch;
+  /** The page's query string (`?from=…&slot=…` asks to go on by hand from a followed
+   * draft); left out, none. */
+  readonly search?: string;
+  /** Takes the ask's words out of the address once it has been used. */
+  readonly onCarried?: () => void;
   /** The live channel; a real one by default. Tests pass their own. */
   readonly createClient?: (options: ChannelOptions) => {
     start(): void;
@@ -123,7 +130,7 @@ function useResume(
   readonly lost: HandCopy | null;
   readonly setLost: (copy: HandCopy | null) => void;
   readonly setup: PracticeSettings | null;
-  readonly setSetup: (settings: PracticeSettings) => void;
+  readonly setSetup: (settings: PracticeSettings | null) => void;
   readonly trouble: string | null;
   readonly retry: () => void;
 } {
@@ -227,6 +234,38 @@ function useRestart(
   return { restartProblem, startAgain, dropHand };
 }
 
+/** A link from the live panel (`?from=<draft>&slot=<n>`) goes on by hand from the board the
+ * server has: one request, no pick typed again. Runs once the earlier draft has been looked
+ * for, and again for a new key; the ask stays in the address until it worked. */
+function useCarryOver(
+  api: Client,
+  props: PracticeAppProps,
+  waiting: boolean,
+  onStarted: (draft: PracticeState) => void,
+): {
+  readonly carrying: boolean;
+  readonly problem: string | null;
+  readonly retry: () => void;
+} {
+  const ask = useMemo(() => carryOverAsk(props.search ?? ""), [props.search]);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [carrying, setCarrying] = useState(ask !== null);
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    if (ask === null || waiting) return;
+    setProblem(null);
+    setCarrying(true);
+    void startFromDraft(api, ask.from, ask.slot).then((answer) => {
+      setCarrying(false);
+      if (answer.ok) {
+        onStarted(answer.value);
+        props.onCarried?.();
+      } else if (answer.status !== 401 && answer.status !== 403) setProblem(answer.message);
+    });
+  }, [api.token, attempt, waiting]);
+  return { carrying, problem, retry: () => setAttempt((n) => n + 1) };
+}
+
 // The server turned away a by-hand draft's pick or lookup as gone: offer it again from the
 // picks the browser kept.
 function useGone(
@@ -270,7 +309,18 @@ export function PracticeApp(props: PracticeAppProps): JSX.Element {
   const { restartProblem, startAgain, dropHand } = useRestart(api, props.storage, show, () =>
     setDropped((n) => n + 1),
   );
-  if (resuming) return <p class="otp-wait">Finding your practice draft…</p>;
+  // A carried-over board has no settings of its own to start again from: no copy is kept.
+  const carry = useCarryOver(api, props, resuming, (next) => {
+    setSetup(null);
+    show(next);
+  });
+  if (resuming || carry.carrying) {
+    return (
+      <p class="otp-wait">
+        {resuming ? "Finding your practice draft…" : "Carrying over the board…"}
+      </p>
+    );
+  }
   const keyForm = refused && <KeyForm wrongKey={token !== ""} onKey={useKey} />;
   if (draft === null) {
     const kept = lost ?? leftOver(props.storage);
@@ -281,6 +331,9 @@ export function PracticeApp(props: PracticeAppProps): JSX.Element {
         onStarted={show}
         keptPicks={kept?.entered.length ?? 0}
       >
+        {carry.problem === null ? null : (
+          <ResumeTrouble message={carry.problem} onRetry={carry.retry} />
+        )}
         {trouble === null ? null : <ResumeTrouble message={trouble} onRetry={retry} />}
         {kept === null || trouble !== null ? null : (
           <RestartOffer
@@ -294,28 +347,58 @@ export function PracticeApp(props: PracticeAppProps): JSX.Element {
     );
   }
   return (
+    <ActiveDraft
+      props={props}
+      token={token}
+      draft={draft}
+      api={api}
+      sender={sender}
+      onChange={setDraft}
+      onNew={() => show(null)}
+      onDrop={dropHand}
+      onGone={gone}
+      keyForm={keyForm}
+    />
+  );
+}
+
+/** The draft being played: the board to pick on (or enter picks on) and the advice. */
+function ActiveDraft(a: {
+  readonly props: PracticeAppProps;
+  readonly token: string;
+  readonly draft: PracticeState;
+  readonly api: Client;
+  readonly sender: Sender;
+  readonly onChange: (draft: PracticeState) => void;
+  readonly onNew: () => void;
+  readonly onDrop: () => void;
+  readonly onGone: (status: number) => void;
+  readonly keyForm: ComponentChildren;
+}): JSX.Element {
+  const { draft, api, sender } = a;
+  return (
     <div class="otp-draft">
       {draft.byHand ? (
         <HandBoard
           api={api}
           draft={draft}
-          onNew={dropHand}
+          onNew={a.onDrop}
           sender={sender}
-          onGone={gone}
-          keyForm={keyForm}
+          onGone={a.onGone}
+          keyForm={a.keyForm}
         />
       ) : (
         <Board
           api={api}
           draft={draft}
-          onChange={setDraft}
-          onNew={() => show(null)}
+          onChange={a.onChange}
+          onNew={a.onNew}
           sender={sender}
-          keyForm={keyForm}
+          keyForm={a.keyForm}
         />
       )}
       <div class="otp-advice">
-        <Advice props={props} token={token} draft={draft} api={api} sender={sender} />
+        <Advice props={a.props} token={a.token} draft={draft} api={api} sender={sender} />
       </div>
     </div>
   );

@@ -22,6 +22,9 @@ export type ToWorker =
   | { readonly kind: "watch"; readonly draftId: string; readonly slot: number | null }
   | { readonly kind: "retry" }
   | { readonly kind: "openSettings" }
+  /** Opens the Practice page in a new tab, going on by hand from the draft being
+   * followed (its Sleeper draft id or ESPN feed id) for the team in `slot`. */
+  | { readonly kind: "openPractice"; readonly draftId: string; readonly slot: number }
   /** Keeps the worker awake while a draft page is open; needs no answer. */
   | { readonly kind: "ping" }
   /** The page has just heard a pick: the server may read the picks now. */
@@ -56,6 +59,8 @@ export function readToWorker(value: unknown): ToWorker | null {
       return { kind: "retry" };
     case "openSettings":
       return { kind: "openSettings" };
+    case "openPractice":
+      return readOpenPractice(message);
     case "ping":
       return { kind: "ping" };
     case "pickSeen":
@@ -73,6 +78,14 @@ export function readToWorker(value: unknown): ToWorker | null {
 
 function isSlot(value: unknown): value is number {
   return Number.isInteger(value) && (value as number) >= 1 && (value as number) <= 64;
+}
+
+const PRACTICE_FROM = /^(\d{1,25}|espn-[0-9a-f]{32})$/;
+
+function readOpenPractice(message: Record<string, unknown>): ToWorker | null {
+  const { draftId, slot } = message;
+  if (typeof draftId !== "string" || !PRACTICE_FROM.test(draftId) || !isSlot(slot)) return null;
+  return { kind: "openPractice", draftId, slot };
 }
 
 function readWatch(message: Record<string, unknown>): ToWorker | null {

@@ -565,6 +565,11 @@ export function App(props: AppProps): JSX.Element {
       slot={slot}
       tags={tags}
       keepersPage="keepers/"
+      onGoByHand={(offer) => {
+        // A new tab: this draft keeps running behind it.
+        const ask = new URLSearchParams({ from: offer.draftId, slot: String(offer.slot) });
+        window.open(`practice/?${ask.toString()}`, "_blank", "noopener");
+      }}
       onChooseSlot={(chosen) => {
         if (chosen === slot) return;
         // What is held is another team's (or no team's): drop it now, not a frame later.

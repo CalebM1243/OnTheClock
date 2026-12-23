@@ -1,11 +1,11 @@
 /** The panel wired to a store: it follows the store's state and ticks once a second
  * while it is shown, so the clock estimate moves. */
 import type { ComponentChildren, JSX } from "preact";
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 
 import type { FinderState } from "../core/finder";
 import type { DraftState, DraftStore } from "../core/state";
-import { buildView, type PanelView, type Refind } from "../core/view";
+import { buildView, type ByHandOffer, type PanelView, type Refind } from "../core/view";
 import type { PlayerTag } from "../core/tags";
 import { Panel, Pill, type SayPresence, type TabId } from "./Panel";
 import { TagsContext } from "./tags";
@@ -26,6 +26,8 @@ export interface LivePanelProps {
   readonly onCopyDiagnostics?: () => Promise<boolean>;
   readonly onCollapse?: (collapsed: boolean) => void;
   readonly onOpenSettings?: () => void;
+  /** Where "Go on by hand" leads (the Practice page, from this draft). Left out: no button. */
+  readonly onGoByHand?: (offer: ByHandOffer) => void;
   readonly initialTab?: TabId;
   readonly initialFinder?: FinderState;
   /** The person's prep-board tags, shown as badges next to players. */
@@ -37,6 +39,29 @@ export interface LivePanelProps {
   readonly below?: (view: PanelView, state: DraftState) => ComponentChildren;
   /** For tests and still pictures: the time to show instead of the real one. */
   readonly now?: () => number;
+}
+
+/** How long the board has to stay behind before "Go on by hand" is offered: a short gap
+ * mends itself, and the offer must not come and go. */
+export const BEHIND_BEFORE_OFFER_MS = 20_000;
+
+/** True once the board has been behind for the whole wait (counted in the panel's clock). */
+function useBehindFor(behind: boolean, time: number): boolean {
+  const since = useRef<number | null>(null);
+  if (!behind) since.current = null;
+  else since.current ??= time;
+  return since.current !== null && time - since.current >= BEHIND_BEFORE_OFFER_MS;
+}
+
+/** The view as shown: with the page's own notice, and the offer to go on by hand only once
+ * the board has been behind long enough. */
+function shownView(
+  built: PanelView,
+  waited: boolean,
+  notice: string | null | undefined,
+): PanelView {
+  const shown = waited ? built : { ...built, byHand: null };
+  return notice ? { ...shown, notices: [notice, ...shown.notices] } : shown;
 }
 
 export function LivePanel(props: LivePanelProps): JSX.Element {
@@ -59,7 +84,7 @@ export function LivePanel(props: LivePanelProps): JSX.Element {
     return () => clearInterval(timer);
   }, [now]);
   const built = buildView(state, props.slot, time, props.refind ?? null);
-  const view = props.notice ? { ...built, notices: [props.notice, ...built.notices] } : built;
+  const view = shownView(built, useBehindFor(built.boardBehind, time), props.notice);
   const onCollapse = props.onCollapse;
   if (props.collapsed && onCollapse) {
     return <Pill view={view} onExpand={() => onCollapse(false)} />;
@@ -74,6 +99,7 @@ export function LivePanel(props: LivePanelProps): JSX.Element {
         {...(props.onSayPresence ? { onSayPresence: props.onSayPresence } : {})}
         {...(onCollapse ? { onCollapse: () => onCollapse(true) } : {})}
         {...(props.onOpenSettings ? { onOpenSettings: props.onOpenSettings } : {})}
+        {...(props.onGoByHand ? { onGoByHand: props.onGoByHand } : {})}
         {...(props.initialTab ? { initialTab: props.initialTab } : {})}
         {...(props.initialFinder ? { initialFinder: props.initialFinder } : {})}
         {...(props.keepersPage ? { keepersPage: props.keepersPage } : {})}

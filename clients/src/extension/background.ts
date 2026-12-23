@@ -65,6 +65,14 @@ chrome.runtime.onInstalled.addListener((details) => {
 const relay = new DraftRelay({
   loadSettings: () => loadServerSettings(chrome.storage.local),
   openSettings: () => void chrome.runtime.openOptionsPage(),
+  openPractice: (draftId, slot) =>
+    void serverNow().then((server) => {
+      if (!server.ok) void chrome.runtime.openOptionsPage();
+      else {
+        const ask = new URLSearchParams({ from: draftId, slot: String(slot) });
+        void chrome.tabs.create({ url: `${server.url}/app/practice/?${ask.toString()}` });
+      }
+    }),
   log: (text) => console.warn(`OnTheClock: ${text}`),
   fetch: (url, init) => fetch(url, { ...init, credentials: "omit", cache: "no-store" }),
   fetchTags: (url, init) => fetch(url, { ...init, credentials: "omit", cache: "no-store" }),

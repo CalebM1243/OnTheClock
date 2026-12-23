@@ -426,6 +426,13 @@ export interface MyTeamView {
   readonly sheet: TeamSheet;
 }
 
+/** What the Practice page needs to go on by hand from a followed draft. */
+export interface ByHandOffer {
+  /** The followed draft: a Sleeper draft id or an ESPN feed id. */
+  readonly draftId: string;
+  readonly slot: number;
+}
+
 export interface PanelView {
   readonly connection: ConnectionView;
   /** False until the first board has arrived. */
@@ -450,6 +457,9 @@ export interface PanelView {
   /** Before a keeper league's draft: the keeper page's query string for this draft's
    * format (`?teams=12&lineup=1qb...`), so the panel can link to it; else null. */
   readonly keepers: string | null;
+  /** While the board is behind in a draft that can be entered by hand (a snake with no
+   * keepers, a team chosen): which draft and team to go on from. Else null. */
+  readonly byHand: ByHandOffer | null;
   /** What the finder needs of the board (see `finder.ts`). */
   readonly finder: FinderBoard;
 }
@@ -2331,6 +2341,7 @@ function boardless(connection: ConnectionView, slot: number | null): PanelView {
     notices: [],
     report: null,
     keepers: null,
+    byHand: null,
     finder: { taken: [], mineKey: null },
   };
 }
@@ -2471,10 +2482,11 @@ export function buildView(
   const nflTeams = knownNflTeams(snapshot, state.advice);
   const teams = teamChoices(snapshot);
   const clock = shownClock(state, snapshot, managerId, nowMs);
+  const behind = state.live.feed === "stopped" || snapshot.stale;
   return {
     connection,
     hasBoard: true,
-    boardBehind: state.live.feed === "stopped" || snapshot.stale,
+    boardBehind: behind,
     league: snapshot.context.leagueName ?? null,
     teams,
     me: managerId === null || slot === null ? null : myTeam(snapshot, slot, managerId),
@@ -2496,8 +2508,25 @@ export function buildView(
     notices: boardNotices(state.live),
     report: reportView(state, slot),
     keepers: keeperQuery(snapshot, slot),
+    byHand: byHandOffer(snapshot, slot, managerId, behind),
     finder: finderBoard(snapshot, clock),
   };
+}
+
+/** Going on by hand is offered for a board that is behind, in a snake draft with no keepers
+ * that is not over, for a team that is in it. An auction or a keeper draft has no way to
+ * be entered by hand. */
+export function byHandOffer(
+  snapshot: DraftSnapshot,
+  slot: number | null,
+  managerId: string | null,
+  behind: boolean,
+): ByHandOffer | null {
+  const { context } = snapshot;
+  if (!behind || slot === null || managerId === null) return null;
+  if (context.settings.draftType !== "snake" || context.keepers.length > 0) return null;
+  if (snapshot.status === "complete" || snapshot.picks.some((pick) => pick.isKeeper)) return null;
+  return { draftId: context.draftId, slot };
 }
 
 /** Who has been taken, for "Gone: Team 7, 6.04", and when the person's turn is new. */
