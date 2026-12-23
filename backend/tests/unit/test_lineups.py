@@ -689,9 +689,11 @@ def test_a_close_call_never_brings_back_a_player_a_listed_change_benched() -> No
 
 
 def test_the_riskier_pick_never_brings_back_a_player_a_listed_change_benched() -> None:
-    advice = advise(week((RosterSlot.WR,), wrs(10.0, 11.5), ["w0"], wrs(10.0)[:1]))
-    assert pairs(advice.changes) == [("w1", "w0")]
-    assert advice.upside is None or advice.upside.swap.start != "w0"
+    mine = [pl("w0", WR, 6.3), pl("qb", QB, 5.9), pl("w1", WR, 8.6)]
+    theirs = [pl("o1", WR, 8.5), pl("o2", WR, 17.8)]
+    advice = advise(week(SEATS, mine, ["w0", "qb"], theirs))
+    assert pairs(advice.changes) == [("w1", "qb")]
+    assert advice.upside is None  # without the rule: start qb for w0
 
 
 def test_a_close_call_that_costs_over_three_points_is_not_shown() -> None:
