@@ -126,7 +126,7 @@ from 1 August to 15 February, of which later weeks are about 65 MB. Player lines
 about 18 KB a copy (1,000 lines, December 2026) and about 20 MB a season, about
 170 MB in all. Older seasons stay
 until removed, so before a second full season, copy them off or raise the limit. The store refuses to save past
-`ONTHECLOCK_CAPTURES_MAX_MB` (200) or when the disk has less than
+`ONTHECLOCK_CAPTURES_MAX_MB` (300) or when the disk has less than
 `ONTHECLOCK_CAPTURES_MIN_FREE_MB` (100) left, so it can never fill the volume the
 accounts and models live on. The files are Sleeper's (from its stats supplier): they
 stay on the volume or in the git-ignored `data/` folder and are never committed.
@@ -154,11 +154,22 @@ calendar hasn't been read for 36 hours, this week's projections are more than 30
 old, player status more than 50 hours old, or any regular-season week since captures
 began has no projections at all ("missed week 5"). It is `full` at 95% of the size
 limit. From April to July it is `late` when the coming season's projections have not
-been saved for 9 days (counted from 1 April), and `ok` otherwise.
+been saved for 9 days (counted from 1 April), and `ok` otherwise. From 1 August
+until the calendar says `regular` for this year it is `late` when this year's season
+projections are more than 50 hours old (on 1 to 3 August the weekly spring copy, 9
+days, still counts), when the calendar has not been read in 36 hours (after 3 August),
+and, once the calendar has said `pre` or `regular` for this year, when player status is
+more than 50 hours old. It is also `full` when the disk has less than 1.2 times the
+free-space floor left (120 MB), since the floor can stop saving before the size limit does.
 
-`.github/workflows/captures-health.yml` checks it every morning from April to July and
-from September to
-January and fails on `late`, `full`, or no answer. A failed scheduled run emails the
+**August.** From 1 August to 7 September, while Sleeper's calendar has not yet
+turned to this year's `pre` or `regular` (or can't be read), this calendar year's season
+projections are saved daily, whatever the calendar says, as in spring. The 2027 tests
+stand on these copies. The default limit is 300 MB (the volume is 500 MB): a second
+season's files count too, and at 200 MB the store would thin its player lines from
+mid-November 2027.
+
+`.github/workflows/captures-health.yml` checks it every morning from April to January and fails on `late`, `full`, or no answer. A failed scheduled run emails the
 repository's owner.
 
 ### When the alert fires

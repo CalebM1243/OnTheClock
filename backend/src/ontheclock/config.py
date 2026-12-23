@@ -227,7 +227,7 @@ class Settings(BaseSettings):
     """This week's numbers on the Sleeper League pages: ``auto`` is Sleeper's, and the
     stand-in (the owner only) when they can't be read; ``sleeper`` never uses the
     stand-in; ``own`` always does."""
-    captures_max_mb: int = Field(default=200, ge=10, le=5000)
+    captures_max_mb: int = Field(default=300, ge=10, le=5000)
     """The most the captures may take on disk; past it they stop saving (and the
     health check says so before then)."""
     captures_min_free_mb: int = Field(default=100, ge=0, le=100_000)
