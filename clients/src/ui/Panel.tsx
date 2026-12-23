@@ -291,7 +291,7 @@ function PlanCard({ advice, plan }: { readonly advice: AdviceView; readonly plan
             </span>
             <span class="otc-plan-odds">
               <Chance chance={row.chance} label={label} />
-              {plan.likely === index ? <span class="otc-plan-flag">Likely yours</span> : null}
+              {plan.likely === index ? <span class="otc-plan-flag">Likely still there</span> : null}
             </span>
           </li>
         ))}

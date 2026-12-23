@@ -261,7 +261,7 @@ export interface AdviceView {
 }
 
 export interface PlanView {
-  /** "Take the first one still there", or "Likely yours" when the first row is the
+  /** "Take the first one still there", or "Likely still there" when the first row is the
    * marked one. */
   readonly heading: string;
   /** In the advice's own order, with their true ranks. */
@@ -1496,7 +1496,7 @@ function planView(rows: readonly OptionRow[]): { plan: PlanView; rest: OptionRow
   const marked = likely === null ? null : indexes.indexOf(likely);
   return {
     plan: {
-      heading: marked === 0 ? "Likely yours" : "Take the first one still there",
+      heading: marked === 0 ? "Likely still there" : "Take the first one still there",
       rows: indexes.map((index) => rows[index] as OptionRow),
       likely: marked,
       afterLabel: indexes.length === 1 ? "After him" : "After them",
@@ -1651,6 +1651,27 @@ function listParts(
   return { others: found.rest, plan: found.plan, gone };
 }
 
+/** Which chance the list shows: none for odds worked out for an earlier board; on the
+ * clock the chance to last to the following pick, else to be there at the person's. */
+function chanceFor(
+  yourTurn: boolean,
+  onTheClock: boolean,
+  hasOdds: boolean,
+): (option: Option) => number | null {
+  if (yourTurn) return () => null;
+  if (onTheClock) return (option) => (hasOdds ? option.stays : null);
+  return (option) => option.pHere;
+}
+
+/** No option to show: emptied only by the picks since (new advice is on its way), or
+ * there never was one. */
+function noOptionsLeft(draft: ServedAdvice["advice"], notes: readonly string[]): AdviceView {
+  if (draft.advice.options.length > 0) return noAdvice("pending", CATCHING_UP, notes);
+  const reason =
+    draft.pickNo === null ? "You have no picks left." : "No players left to choose from.";
+  return noAdvice("none", reason, notes);
+}
+
 function snakeAdvice(
   state: DraftState,
   snapshot: DraftSnapshot,
@@ -1668,19 +1689,10 @@ function snakeAdvice(
   const hasOdds = served.noOddsBecause === null && options.some((option) => option.stays !== null);
   const notes = adviceNotes(served);
   const first = options[0];
-  if (first === undefined) {
-    // Emptied only by the picks since: the new advice is on its way.
-    if (draft.advice.options.length > 0) return noAdvice("pending", CATCHING_UP, notes);
-    const reason =
-      draft.pickNo === null ? "You have no picks left." : "No players left to choose from.";
-    return noAdvice("none", reason, notes);
-  }
+  if (first === undefined) return noOptionsLeft(draft, notes);
   // Odds worked out for an earlier board say nothing about the pick that is now.
   const yourTurn = moment.myTurn && !fresh;
-  const chance = (option: Option): number | null => {
-    if (yourTurn) return null;
-    return onTheClock ? (hasOdds ? option.stays : null) : option.pHere;
-  };
+  const chance = chanceFor(yourTurn, onTheClock, hasOdds);
   const injury = injuryLookup(served);
   const lostFor = secondsSince(state.troubleSince, moment.nowMs);
   // It is the person's turn, but these options were worked out for an earlier board:

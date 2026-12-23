@@ -70,9 +70,9 @@ describe("the short list in the advice", () => {
     expect(advice.others.map((row) => row.rank)).toEqual([4, 5]);
   });
 
-  it("is 'Likely yours' when the first row is the likely one, and 'After him'", () => {
+  it("is 'Likely still there' when the first row is the likely one, and 'After him'", () => {
     const advice = view(between([95, 40, 30]));
-    expect(advice.plan?.heading).toBe("Likely yours");
+    expect(advice.plan?.heading).toBe("Likely still there");
     expect(advice.plan?.likely).toBe(0);
     expect(advice.plan?.afterLabel).toBe("After him");
     expect(advice.others.map((row) => row.rank)).toEqual([2, 3]);
@@ -139,7 +139,7 @@ describe("the Panel", () => {
     );
     const rows = [...document.querySelectorAll(".otc-plan-row")];
     expect(rows).toHaveLength(3);
-    expect(within(rows[2] as HTMLElement).getByText("Likely yours")).toBeTruthy();
+    expect(within(rows[2] as HTMLElement).getByText("Likely still there")).toBeTruthy();
     expect(screen.getByText("Take the first one still there")).toBeTruthy();
     expect(screen.getByRole("table", { name: "After them" })).toBeTruthy();
   });
