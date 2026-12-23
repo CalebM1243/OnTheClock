@@ -1,0 +1,20 @@
+"""A league's name as it may appear in a notification."""
+
+from __future__ import annotations
+
+import unicodedata
+
+JOINER = "\u200d"
+"""Joins the parts of one emoji (a family, a flag); kept, though it is a control-like mark."""
+TITLE_CHARS = 40
+"""A league's name is other people's text: this many characters at most."""
+
+
+def clean_title(raw: str) -> str:
+    """A league name safe to put in a notification: no line breaks or control characters,
+    spaces collapsed, cut at :data:`TITLE_CHARS`."""
+    kept = "".join(
+        " " if (unicodedata.category(c).startswith("C") and c != JOINER) or c.isspace() else c
+        for c in raw
+    )
+    return " ".join(kept.split())[:TITLE_CHARS].strip()

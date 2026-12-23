@@ -155,7 +155,7 @@ export async function sendAlerts(
   fetchFn: LeagueFetch,
   baseUrl: string,
   token: string,
-  path: "devices" | "devices/remove" | "test" | "leagues",
+  path: "devices" | "devices/remove" | "test" | "leagues" | "all",
   body: object,
   timeoutMs = LOAD_TIMEOUT_MS,
 ): Promise<string | null> {

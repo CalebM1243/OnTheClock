@@ -258,3 +258,79 @@ def test_the_window_is_saturday_8_to_8_30_pm_eastern_with_a_sunday_game_ahead() 
     assert saturday_look(sun, at("2027-10-02", "20:31")) is None
     assert saturday_look(sun, at("2027-10-01", "20:00")) is None  # a Friday
     assert saturday_look(sun, SUNDAY - timedelta(hours=3)) is None
+
+
+def test_the_check_reads_each_league_once_and_the_message_uses_that_read(
+    store: PushStore,  # noqa: F811
+) -> None:
+    world = World(store, both_sunday(), SATURDAY)
+    world.watch("1", Read(week(swap_squad(3.0), ["A"])))
+    world.watch("2", Read(week(swap_squad(3.0), ["A"])))
+    world.run_to(SATURDAY)
+    assert world.asked == 2
+    assert len(world.sent) == 1
+
+
+def test_a_hole_nobody_can_fill_does_not_go_out_alone_once_the_kickoff_alert_took_its_line(
+    store: PushStore,  # noqa: F811
+) -> None:
+    night = at("2027-10-02", "20:15")
+    squad = [
+        player("A", "BUF", 12.0, "Out"),
+        player("E", "BUF", 9.0, "Out"),
+        player("B", "MIA", 8.4),
+    ]
+    world = World(store, slate(BUF=night, MIA=SUNDAY), SATURDAY)
+    world.watch("1", Read(week(squad, ["A", "E"])))
+    world.run_to(SATURDAY + timedelta(hours=3))
+    assert [s["title"] for s in world.sent] == ["Kickoff in 15 min"]
+
+
+def test_a_line_said_for_one_league_does_not_silence_another(
+    store: PushStore,  # noqa: F811
+) -> None:
+    night = at("2027-10-02", "20:15")
+    world = World(store, slate(BUF=night, MIA=SUNDAY), SATURDAY)
+    world.watch("1", Read(week([player("A", "MIA", 12.0, "Out"), player("B", "MIA", 8.4)], ["A"])))
+    world.watch("2", Read(week([player("A", "BUF", 12.0, "Out"), player("B", "MIA", 8.4)], ["A"])))
+    world.run_to(SATURDAY + timedelta(hours=3))
+    assert [s["title"] for s in world.sent] == ["Kickoff in 15 min", TITLE]
+    line = "Player A is out. Start Player B (+8.4)."
+    assert world.bodies[1] == f"Sleeper league 1:\n{line}"
+
+
+def test_the_message_marks_only_its_own_record(store: PushStore) -> None:  # noqa: F811
+    world = world_at(store, Read(week(swap_squad(3.0), ["A"])))
+    world.run_to(SATURDAY + timedelta(hours=2))
+    assert len(world.sent) == 1
+    league = League("sleeper", "1", "someone")
+    first = SUNDAY.timestamp()
+    assert store.told(1, league, first + 0.75).count == 1
+    for other in (0.0, 0.25, 0.5):  # a Sunday kickoff's own, the late look's, the waiver alert's
+        assert store.told(1, league, first + other).count == 0
+
+
+def test_a_player_whose_saturday_game_has_started_is_not_named(
+    store: PushStore,  # noqa: F811
+) -> None:
+    started = at("2027-10-02", "13:00")
+    world = World(store, slate(BUF=started, MIA=SUNDAY), SATURDAY - timedelta(minutes=30))
+    world.watch("1", Read(week(swap_squad(3.0), ["A"])))
+    world.run_to(SATURDAY + timedelta(hours=3))
+    assert world.sent == []
+
+
+def test_every_swap_is_named_and_the_message_opens_the_lineup_tab(
+    store: PushStore,  # noqa: F811
+) -> None:
+    squad = [
+        player("A", "BUF", 10.0),
+        player("C", "BUF", 10.0),
+        player("B", "MIA", 13.0),
+        player("D", "MIA", 14.0),
+    ]
+    world = world_at(store, Read(week(squad, ["A", "C"])))
+    world.run_to(SATURDAY + timedelta(hours=2))
+    assert len(world.sent) == 1
+    assert world.bodies[0].count("Start Player") == 2
+    assert world.sent[0]["url"] == "/app/league/#lineup/sleeper/1/someone"

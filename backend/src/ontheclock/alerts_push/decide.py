@@ -16,7 +16,7 @@ two can't disagree. An alert is for what locks at the kickoff:
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass
 from datetime import datetime
 
@@ -216,10 +216,17 @@ def _remind_due(told: Told, kickoff: datetime, minutes: float) -> bool:
 SATURDAY_TITLE = "Lineup for Sunday"
 
 
-def saturday_lines(week: LineupWeek, advice: Advice, kickoffs: Mapping[str, datetime]) -> list[str]:
+def saturday_lines(
+    week: LineupWeek,
+    advice: Advice,
+    kickoffs: Mapping[str, datetime],
+    said: Collection[str] = (),
+) -> list[str]:
     """Every open change on the Lineup tab, whatever its kickoff (players whose game has
-    started are already locked in ``advice``). Empty when there is nothing to do: a hole
-    nobody on the bench can fill is named only beside something that can be done."""
+    started are already locked in ``advice``). ``said``: lines a kickoff alert just told
+    for this league, left out before deciding anything. Empty when there is nothing
+    left to do: a hole nobody on the bench can fill is named only beside something that
+    can be done."""
     if week.out:
         return []
     look = _Week(week, kickoffs)
@@ -233,4 +240,6 @@ def saturday_lines(week: LineupWeek, advice: Advice, kickoffs: Mapping[str, date
         else:
             done.append(f"{line} Start {look.name(start)} (+{hole.fix.points:.1f}).")
     done += [look.swap(s) for s in advice.changes]
+    done = [x for x in done if x not in said]
+    stuck = [x for x in stuck if x not in said]
     return [*done, *stuck] if done else []
