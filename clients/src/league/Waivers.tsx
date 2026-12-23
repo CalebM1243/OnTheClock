@@ -529,7 +529,7 @@ export function AdviceView(props: {
             {advice.roster.map((player) => (
               <tr key={player.playerId}>
                 <td>
-                  <PlayerName player={player} />
+                  <PlayerName player={player} inTable />
                 </td>
                 <td>{player.position ?? "?"}</td>
                 <td class="num">{shownPoints(player).toFixed(1)}</td>
@@ -775,13 +775,17 @@ function NewsAge(props: { readonly player: WaiverPlayer; readonly now: number })
   return <span class="otl-news">Sleeper's projection for him: {age}</span>;
 }
 
-function PlayerName(props: { readonly player: WaiverPlayer }): JSX.Element {
+/** `inTable`: the roster table prints the counted number in its own column. */
+function PlayerName(props: {
+  readonly player: WaiverPlayer;
+  readonly inTable?: boolean;
+}): JSX.Element {
   const { player } = props;
   return (
     <>
       {playerLabel(player)}
       {player.injury !== null && <span class="otl-hurt"> ({player.injury})</span>}
-      <Counted player={player} tag={player.injury === null} />
+      <Counted player={player} tag={player.injury === null} main={props.inTable !== true} />
       {player.statusChanged && (
         <span class="otl-hurt">
           {player.injury === null ? " (cleared since your ESPN read)" : " new since your ESPN read"}

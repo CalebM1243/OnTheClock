@@ -467,6 +467,17 @@ describe("injured reserve", () => {
     expect(text).not.toContain("add Cal Pickup now");
   });
 
+  it("shows both numbers once, and the tag once, on a doubtful move and trending card", () => {
+    const hurt = player("7", "Quin Doubt", { injury: "Questionable", projected: 14, counted: 8.8 });
+    const text = view({
+      ...ADVICE,
+      moves: [{ ...ADVICE.moves[0]!, add: hurt }],
+      trending: [{ ...ADVICE.trending[0]!, player: { ...hurt, playerId: "8" } }],
+    });
+    expect(text?.match(/\(Questionable\) \(8\.8 this week, 14\.0 if he plays\)/g)).toHaveLength(2);
+    expect(text?.match(/Questionable/g)).toHaveLength(2);
+  });
+
   it("shows a doubtful trending player's tag once", () => {
     const hurt = player("7", "Quin Doubt", { injury: "Questionable", projected: 14, counted: 8.8 });
     const text = view({

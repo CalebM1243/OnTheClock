@@ -17,10 +17,13 @@ export function Counted(props: {
   readonly player: Doubtful;
   /** False when the tag is already printed beside the name, so it isn't said twice. */
   readonly tag?: boolean;
+  /** True where no main number stands beside it (a card): say what he counts for too. */
+  readonly main?: boolean;
 }): JSX.Element | null {
   const { projected, counted, injury } = props.player;
   if (counted === undefined || counted === null) return null;
-  const text = `${projected.toFixed(1)} if he plays`;
+  const plays = `${projected.toFixed(1)} if he plays`;
+  const text = props.main === true ? `${counted.toFixed(1)} this week, ${plays}` : plays;
   return (
     <span class="otl-hurt">
       {" "}
