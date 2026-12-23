@@ -166,6 +166,240 @@ def test_the_preseason_verdict_by_hand() -> None:
     assert (round(change, 4), count) == (round(-(22.5**2 + 0.25**2) / 2, 4), 8)
 
 
+# ------------------------------------------------------------------- the fixed rules
+
+
+def test_the_plans_constants() -> None:
+    """Spelled out again: the file is frozen by its hash, so a slip can't be repaired."""
+    assert (s27.SCRIPT_VERSION, s27.RANK_SHARE, s27.DRAWS) == ("score2027_v1", 0.25, 10_000)
+    assert (s27.WEEKLY_SEEDS, s27.SEASON_SEEDS) == ((4261, 4262), (4263, 4264))
+    assert (s27.NEIGHBOURS, s27.RANGE_GAIN, s27.FIRST_SEASON) == (6, 0.3, 2027)
+    assert (tuple(range(2, 18)), 12) == (s27.WEEKS, s27.MIN_WEEKS)
+    assert s27.TOP == {"QB": 36, "RB": 90, "WR": 110, "TE": 40}
+    assert (tuple(range(1, 19)), 200.0, (60, 120)) == (s27.SEASON_WEEKS, s27.MAX_ADP, s27.BANDS)
+    assert (s27.MIN_GAMES, s27.GAMES, s27.MIN_PLAYED) == (4, 17, 200)
+    assert s27.MAIN_ORDER == ("sleeper-news-ranks", "sleeper-ranks", "sleeper-news")
+    days = {(c.month, c.day): (d.month, d.day) for c, d in s27.PLAN.items()}
+    assert days == {(7, 16): (7, 23), (8, 13): (8, 20), (8, 27): (9, 7)}
+
+
+def uneven() -> tuple[s27.Floats, s27.Floats, s27.Floats, s27.Ints]:
+    rng = np.random.default_rng(11)
+    sleeper = rng.uniform(20, 300, 60)
+    version = sleeper + rng.normal(0, 20, 60)
+    actual = sleeper + rng.normal(0, 40, 60)
+    return sleeper, version, actual, rng.integers(0, 7, 60)
+
+
+def test_each_draw_takes_its_own_seed_and_the_range_is_95_percent() -> None:
+    sleeper, version, actual, cluster = uneven()
+    found = s27.judge(
+        sleeper,
+        version,
+        actual,
+        clusters=(cluster,),
+        group=cluster,
+        cell=cluster,
+        seeds=(5, 6),
+        draws=400,
+    )
+    change = (version - actual) ** 2 - (sleeper - actual) ** 2
+    sizes = np.bincount(cluster)
+    drawn = np.random.default_rng(5).multinomial(7, np.full(7, 1 / 7), 400)
+    means = drawn @ np.bincount(cluster, change) / (drawn @ sizes)
+    assert len(found.ranges) == 1
+    assert list(found.ranges[0]) == pytest.approx(np.percentile(means, [2.5, 97.5]).tolist())
+    dealt = s27.dealt_changes(sleeper, version, actual, cluster, np.random.default_rng(6), 400)
+    assert found.dealt_limit == pytest.approx(float(np.percentile(dealt, 2.5)))
+
+
+def test_the_weights_are_resampled_with_their_clusters() -> None:
+    change = np.array([-4.0, 1.0, 2.0, 6.0])
+    weight = np.array([10.0, 1.0, 2.0, 1.0])
+    cluster = np.arange(4)
+    found = s27.resampled_range(change, weight, cluster, np.random.default_rng(8), 300)
+    drawn = np.random.default_rng(8).multinomial(4, np.full(4, 0.25), 300)
+    means = drawn @ (change * weight) / (drawn @ weight)
+    assert found == pytest.approx(tuple(np.percentile(means, [2.5, 97.5])))
+
+
+def test_the_two_tests_use_the_plans_seeds() -> None:
+    sleeper, version, actual, cluster = uneven()
+    weekly = s27.Scored(sleeper, version, actual, cluster, cluster, cluster % 4, cluster * 0)
+    season = s27.Preseason(
+        (), actual, actual, cluster, cluster % 4, cluster % 4
+    )  # arms come from the pools
+    for found, seeds, clusters, group, cell in (
+        (s27.judge_weekly(weekly, 200), (4261, 4262), (weekly.player, weekly.week),
+         weekly.group, weekly.cell),
+    ):  # fmt: skip
+        same = s27.judge(
+            sleeper,
+            version,
+            actual,
+            clusters=clusters,
+            group=group,
+            cell=cell,
+            seeds=seeds,
+            draws=200,
+        )
+        assert found == same
+    pool = s27.Pool(
+        2027,
+        tuple(str(i) for i in range(60)),
+        ("RB",) * 60,
+        ("KC",) * 60,
+        (0,) * 60,
+        {"sleeper": sleeper, "x": version},
+    )
+    data = s27.Preseason((pool,), season.y, season.games, season.team, season.position, season.cell)
+    assert s27.judge_preseason(data, "x", 200) == s27.judge(
+        sleeper,
+        version,
+        actual,
+        clusters=(cluster,),
+        group=cluster % 4,
+        cell=cluster % 4,
+        seeds=(4263, 4264),
+        draws=200,
+    )
+
+
+def week_of(ids: tuple[str, ...], positions: tuple[str, ...]) -> s27.WeekPlayers:
+    count = len(ids)
+    return s27.WeekPlayers(
+        2,
+        date(2027, 9, 17),
+        friday(2),
+        ids,
+        positions,
+        tuple(float(100 - i) for i in range(count)),
+        tuple(float(count - i) for i in range(count)),
+        (False,) * count,
+    )
+
+
+def test_only_players_who_played_are_scored_and_mixed() -> None:
+    players = week_of(("1", "2", "3"), ("RB", "RB", "RB"))
+    result = s27.Week({"1": 9.0, "2": 50.0, "3": 7.0}, frozenset({"1", "3"}))
+    scored = s27.score_weeks([(2027, players, result)])
+    assert scored.y.tolist() == [9.0, 7.0]
+    # between the two who played, the experts have them the other way round
+    assert scored.version.tolist() == [0.75 * 100 + 0.25 * 98, 0.75 * 98 + 0.25 * 100]
+
+
+def test_neighbours_are_six_and_never_cross_a_week_or_position() -> None:
+    ids = tuple(str(i) for i in range(14))
+    players = week_of(ids, ("RB",) * 7 + ("WR",) * 7)
+    result = s27.Week(dict.fromkeys(ids, 1.0), frozenset(ids))
+    scored = s27.score_weeks([(2027, players, result), (2027, players, result)])
+    cells = scored.cell.tolist()
+    assert [cells.count(c) for c in dict.fromkeys(cells)] == [6, 1] * 4
+
+
+def test_a_game_of_zero_is_not_played_and_other_seasons_are_refused(tmp_path: Path) -> None:
+    results_week(tmp_path, 3, {"1": 5.0})
+    path = tmp_path / "2027-w03.json"
+    rows = json.loads(path.read_text())
+    rows[0]["stats"] = {"gp": 0.0, "pts_ppr": 0.0}
+    path.write_text(json.dumps(rows))
+    found = s27.load_week(tmp_path, 2027, 3)
+    assert "1" in found.points
+    assert "1" not in found.played
+    for wrong in ({"season": "2026"}, {"week": 4}):
+        path.write_text(json.dumps([rows[0] | wrong, *rows[1:]]))
+        with pytest.raises(s27.ScoreError, match="is not week 3 of 2027"):
+            s27.load_week(tmp_path, 2027, 3)
+
+
+def test_only_the_seasons_regular_games_are_in_the_schedule(tmp_path: Path) -> None:
+    path = schedule(tmp_path / "games.csv")
+    with path.open("a", encoding="utf-8", newline="") as handle:
+        csv.writer(handle).writerow([2027, "PRE", 2, "2027-09-18", "13:00", "KC", "BUF"])
+    games = s27.load_schedule(path, 2027)
+    assert len(games) == 54
+    assert {g.week for g in games} == set(range(1, 19))
+
+
+def test_no_more_than_the_top_are_taken_by_rank_alone(tmp_path: Path) -> None:
+    week_test = Weekly(tmp_path)
+    store = CaptureStore(week_test.captures, min_free_bytes=0)
+    ids = [str(100 + i) for i in range(37)]
+    rows = projection_rows(2, {p: 10.0 for p in ids})
+    for row in rows:
+        row["team"], row["player"] = "KC", {"position": "QB"}
+    store.record("week-projections", "2027/w02", rows, friday(2), rows=len(rows))
+    # the first in line has no projection: nobody moves up into the top
+    ranked = [(float(i + 1), p) for i, p in enumerate(["0", *ids])]
+    scrapes = {friday(2).date(): {p: ranked if p == "QB" else [] for p in s27.POSITIONS}}
+    games = s27.load_schedule(week_test.schedule, 2027)
+    found = s27.week_players(2027, 2, games, scrapes, store)
+    assert isinstance(found, s27.WeekPlayers)
+    assert found.ids == tuple(ids[:35])
+
+
+def test_the_draft_positions_that_count_and_their_bands() -> None:
+    adps = {"1": 0.0, "2": 1.0, "3": 60.0, "4": 60.5, "5": 120.0, "6": 120.5, "7": 200.0}
+    adps |= {"8": 200.5}
+    rows = [
+        {"player_id": p, "player": {"position": "RB"}, "stats": {"pts_ppr": 10.0, "adp_ppr": a}}
+        for p, a in adps.items()
+    ]
+    seal = s27.Seal(CUTOFFS[-1], {"sleeper": json.dumps(rows).encode()}, ("sleeper",), {})
+    pool = s27.seal_pool(seal)
+    assert pool.ids == ("2", "3", "4", "5", "6", "7")
+    assert pool.bands == (0, 0, 1, 1, 2, 2)
+
+
+def test_a_drafted_player_without_a_projection_counts_as_zero() -> None:
+    hurt = {"player_id": "1", "player": {"position": "RB"}, "stats": {"adp_ppr": 70.0}}
+    body = json.dumps([hurt]).encode()
+    pool = s27.seal_pool(s27.Seal(CUTOFFS[-1], dict.fromkeys(FULL, body), FULL, {}))
+    assert [pool.points[arm].tolist() for arm in FULL] == [[0.0]] * 4
+    report = {"events": [{"id": "x", "class": "injury", "playerId": "1", "status": "applied"}]}
+    files = {"sleeper": body, "sleeper-news": body}
+    files |= {"report": json.dumps(report).encode(), "events": b"[]"}
+    seal = s27.Seal(CUTOFFS[-1], files, FULL, {})
+    lines = s27._news_lines(seal, s27.SeasonResults({"1": 8.0}, {"1": 1}))
+    assert "actual minus Sleeper +8.0, actual minus sleeper-news +8.0" in lines[0]
+    assert s27._taken_in([seal, seal]) == []
+
+
+def two_seasons() -> list[s27.Pool]:
+    return [
+        s27.Pool(
+            season,
+            ("1", "2"),
+            ("RB", "RB"),
+            ("KC", "KC"),
+            (0, 1),
+            {"sleeper": np.array([10.0, 20.0]), "x": np.array([11.0, 21.0])},
+        )
+        for season in (2027, 2028)
+    ]
+
+
+def test_seasons_bands_and_missing_players_stay_apart() -> None:
+    results = [s27.SeasonResults({"1": 30.0}, {"1": 4}), s27.SeasonResults({"2": 9.0}, {"2": 3})]
+    data = s27.assemble(two_seasons(), results)
+    assert data.y.tolist() == [30.0, 0.0, 0.0, 9.0]
+    assert data.team.tolist() == [0, 0, 1, 1]
+    assert data.position.tolist() == [0, 0, 1, 1]
+    assert len(set(data.cell.tolist())) == 4  # season, position and band
+
+
+def test_points_per_game_needs_four_games_and_weighs_by_games() -> None:
+    results = [
+        s27.SeasonResults({"1": 8.0, "2": 16.0}, {"1": 4, "2": 8}),
+        s27.SeasonResults({"1": 6.0, "2": 9.0}, {"1": 3, "2": 3}),
+    ]
+    data = s27.assemble(two_seasons(), results)
+    change, _, _, count = s27.per_game(data, "x", 50)
+    assert count == 2
+    # both score 2 a game, 34 over 17: (11-34)^2 - (10-34)^2 and (21-34)^2 - (20-34)^2
+    assert change == pytest.approx((4 * (529 - 576) + 8 * (169 - 196)) / 12)
+
+
 # ------------------------------------------------------------------- dummies and luck
 
 
@@ -284,10 +518,34 @@ def test_each_condition_is_needed(found: s27.Verdict) -> None:
         (verdict(ranges=((-0.3, 0.2),)), "once more in 2028"),
         (verdict(ranges=((-0.29, 0.2),)), "number stays. Closed"),
         (verdict(ranges=((-0.5, 0.2), (-0.2, 0.2))), "number stays. Closed"),
+        (verdict(ranges=((0.1, 2.0), (-0.5, 0.2))), "number stays. Closed"),
     ],
 )
 def test_every_weekly_row(found: s27.Verdict, text: str) -> None:
-    assert text in s27.weekly_reading(found)
+    assert text in s27.weekly_reading(found, False)
+
+
+@pytest.mark.parametrize(
+    ("found", "text"),
+    [
+        (verdict(), "Weekly shown"),
+        (verdict(ranges=((0.1, 2.0),)), "closed for good"),
+        (verdict(ranges=((-0.5, 0.2),)), "not shown in the 2028 look"),
+        (verdict(ranges=((-0.1, 0.2),)), "not shown in the 2028 look"),
+    ],
+)
+def test_the_weekly_second_look_has_no_third(found: s27.Verdict, text: str) -> None:
+    said = s27.weekly_reading(found, True)
+    assert text in said
+    assert "once more" not in said
+
+
+@pytest.mark.parametrize("change", [-1.0, 1.0])
+def test_the_preseason_second_look_has_no_third(change: float) -> None:
+    lost = verdict(change=change, ranges=((-2.0, 3.0),))
+    said = s27.preseason_reading(lost, "sleeper-news-ranks", {"sleeper-news": -1.0}, True)
+    assert "2028 look not shown: no third season" in said
+    assert "sealed again" not in said
 
 
 BOTH = "sleeper-news-ranks"
@@ -494,6 +752,21 @@ def test_the_weekly_test_end_to_end(week_test: Weekly, capsys: pytest.CaptureFix
     assert "  without one: -4.50 (128 player-weeks)" in out
     assert week_test.run() == 0
     assert capsys.readouterr().out == out
+
+
+@pytest.mark.parametrize(("first", "second"), [(2027, False), (2026, True)])
+def test_a_season_after_the_first_is_the_second_look(
+    week_test: Weekly,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    first: int,
+    second: bool,
+) -> None:
+    week_test.make()
+    monkeypatch.setattr(s27, "FIRST_SEASON", first)
+    monkeypatch.setattr(s27, "weekly_reading", lambda found, look: f"second look: {look}")
+    assert week_test.run() == 0
+    assert f"second look: {second}" in capsys.readouterr().out
 
 
 def test_check_opens_no_results_file(
@@ -787,7 +1060,7 @@ def test_the_preseason_test_end_to_end(sealer: Sealer, capsys: pytest.CaptureFix
     errors = [(swapped(NEWS)[p] - BASE[p]) ** 2 for p in POOL]
     assert f"Sleeper's squared error {np.mean(errors):.2f}, change {-np.mean(errors):+.2f}" in out
     assert "verdict: SHOWN" in out
-    assert "Preseason shown" in out
+    assert "Preseason shown: if the draft replay" in out
     for side in (
         "sleeper-news-ranks, points per game x 17:",
         "sleeper-ranks, season points:",
@@ -856,6 +1129,48 @@ def test_without_a_late_seal_there_is_no_preseason_verdict(
     assert "no valid late-August seal: no preseason verdict" in out
     assert "2027-07-16 sleeper-news-ranks:" in out
     assert "verdict: " not in out
+
+
+@pytest.mark.parametrize("fault", ["unproven", "changed"])
+def test_a_failed_earlier_seal_is_left_out(
+    sealer: Sealer,
+    stamps: Stamps,  # noqa: F811
+    capsys: pytest.CaptureFixture[str],
+    fault: str,
+) -> None:
+    stamps.down = fault == "unproven"
+    sealer.seal(CUTOFFS[0])
+    stamps.down = False
+    assert sealer.seal(CUTOFFS[-1]) == 0
+    if fault == "changed":
+        july_rows = arm_rows(NEWS | {"200": 100.0})
+        # July's news arm, not August's
+        july = next(
+            p
+            for p in sealer.evidence.rglob("sleeper-news")
+            if json.loads(p.read_bytes()) == july_rows
+        )
+        july.write_bytes(july.read_bytes() + b" ")
+    sealer.season()
+    capsys.readouterr()
+    assert sealer.run() == 0
+    out = capsys.readouterr().out
+    assert "the seal of 2027-07-16 is left out: seal at seq" in out
+    assert "main version: sleeper-news-ranks" in out
+    assert "input seal 2027-07-16" not in out
+    assert "2027-07-16 sleeper-news-ranks:" not in out
+
+
+def test_a_broken_log_stops_the_run(sealer: Sealer, capsys: pytest.CaptureFixture[str]) -> None:
+    assert sealer.seal(CUTOFFS[0]) == 0
+    assert sealer.seal(CUTOFFS[-1]) == 0
+    log = sealer.evidence / "evidence.jsonl"
+    lines = log.read_text().splitlines()
+    log.write_text("\n".join(lines[1:]) + "\n")
+    sealer.season()
+    capsys.readouterr()
+    assert sealer.run() == 1
+    assert "failed:" in capsys.readouterr().err
 
 
 def test_an_unproven_seal_stops_the_run(
@@ -932,7 +1247,9 @@ def test_pooling_needs_the_same_main_version(
     arms: tuple[str, ...],
     more: tuple[str, ...],
     said: str,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    monkeypatch.setattr(s27, "preseason_reading", lambda *args: f"second look: {args[-1]}")
     assert sealer.seal(CUTOFFS[-1]) == 0
     seal_2028(sealer, arms)
     sealer.season(2027)
@@ -941,6 +1258,7 @@ def test_pooling_needs_the_same_main_version(
     assert sealer.run(*pool_args(sealer), *more, now=datetime(2029, 1, 20, tzinfo=UTC)) == 0
     out = capsys.readouterr().out
     assert said in out
+    assert "second look: True" in out  # pooled or 2028 alone, it is the last one
     assert "input pool evidence.jsonl sha256:" in out
     assert "input 2028-w01.json sha256:" in out
     assert ("input 2027-w01.json" in out) == (said == "both seasons pooled")

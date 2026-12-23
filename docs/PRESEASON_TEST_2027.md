@@ -414,6 +414,12 @@ result was opened. `news score-2027` ([PROJECTIONS.md](PROJECTIONS.md)) fixes th
   wasn't in it is not judged.
 - **Players of the preseason test** are grouped into teams by the team in the sealed `sleeper`
   file. A player with no team there is a group of his own.
+- **A player in a sealed file without PPR points** counts as projected for 0. `news arms` leaves
+  such players out of its files, so this is a guard only.
+- **A failed earlier seal** (July or mid-August) is left out and named in the report. A broken log,
+  or anything wrong with the late-August seal, stops the run.
+- **The 2028 look**, pooled or 2028 alone, is the last one. A result that isn't shown is closed:
+  weekly, Sleeper's number stays; preseason, the paragraph under "Decisions for 2028" applies.
 - **Weekly side results** are each position, and players with and without an injury status in the
   Sleeper copy used. The command doesn't compute the own forecast (#620), rest-of-season values
   (#472) or in-season news (#428).

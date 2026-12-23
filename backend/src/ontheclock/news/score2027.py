@@ -45,6 +45,7 @@ NEIGHBOURS = 6
 RANGE_GAIN = 0.3
 """A weekly gain this size still inside the range means a second look in 2028."""
 
+FIRST_SEASON = 2027
 WEEKS = tuple(range(2, 18))
 MIN_WEEKS = 12
 TOP: Mapping[str, int] = {"QB": 36, "RB": 90, "WR": 110, "TE": 40}
@@ -227,12 +228,15 @@ def judge(
     )
 
 
-def weekly_reading(verdict: Verdict) -> str:
-    """The row of "Decisions for 2028" that a weekly verdict lands in."""
+def weekly_reading(verdict: Verdict, second: bool) -> str:
+    """The row of "Decisions for 2028" that a weekly verdict lands in. ``second``: this is
+    the look of 2028, after which there is no other."""
     if verdict.shown:
         return "Weekly shown: the mix becomes the weekly number (personal setup only)."
     if all(low > 0 for low, _ in verdict.ranges):
         return "Weekly range all above 0: closed for good."
+    if second:
+        return "Weekly not shown in the 2028 look: Sleeper's number stays. Closed."
     # both ranges have to leave room for the gain
     if all(low <= -RANGE_GAIN for low, _ in verdict.ranges):
         return (
@@ -243,10 +247,11 @@ def weekly_reading(verdict: Verdict) -> str:
 
 
 def preseason_reading(
-    verdict: Verdict, main: str, halves: Mapping[str, float], pooled: bool
+    verdict: Verdict, main: str, halves: Mapping[str, float], second: bool
 ) -> str:
     """The row of "Decisions for 2028" for the verdict of the ``main`` version. ``halves``
-    maps each other sealed arm to its change in error."""
+    maps each other sealed arm to its change in error. ``second``: this is the look of 2028,
+    pooled or 2028 alone."""
     halves = halves if main == MAIN_ORDER[0] else {}
     lowered = sorted(name for name, change in halves.items() if change < 0)
     raised = sorted(name for name, change in halves.items() if change > 0)
@@ -254,11 +259,12 @@ def preseason_reading(
         left = f" Left out, it made the error bigger: {', '.join(raised)}." if raised else ""
         return (
             "Preseason shown: if the draft replay's range is not all below 0, the main version "
-            "feeds the 2028 draft advice; if it is, it stays off until that is explained." + left
+            "feeds the next season's draft advice; if it is, it stays off until that is explained."
+            + left
         )
-    if pooled:
+    if second:
         return (
-            "Pooled look not shown: no third season. The news is kept only as text to read, "
+            "2028 look not shown: no third season. The news is kept only as text to read, "
             "and the ranks mix is dropped from the draft."
         )
     if verdict.change < 0:
@@ -588,7 +594,7 @@ def weekly(request: WeeklyRequest, say: Callable[[str], None], draws: int = DRAW
     verdict = judge_weekly(scored, draws)
     for line in verdict.lines(("players", "weeks")):
         say(line)
-    say(weekly_reading(verdict))
+    say(weekly_reading(verdict, max(request.seasons) > FIRST_SEASON))
     say("side results (no verdict), change in squared error:")
     change = error_change(scored.base, scored.version, scored.y)
     for number, position in enumerate(POSITIONS):
@@ -621,20 +627,35 @@ def read_seals(
     protocol: Mapping[datetime, datetime],
     authorities: Sequence[Authority],
     now: datetime,
+    say: Callable[[str], None],
 ) -> dict[datetime, Seal]:
-    """Every seal of the folder, only once ``seal --verify`` passes: no problem and
-    nothing unproven. A cutoff of the protocol with no seal is left out, not refused."""
+    """The seals of the folder that pass ``seal --verify``: no problem and nothing unproven.
+
+    A broken log, or anything wrong with the late-August seal (the protocol's last cutoff),
+    stops the run. An earlier cutoff whose own seal fails is a side result: it is left out
+    and said. A cutoff of the protocol with no seal is left out too."""
     store = EvidenceStore(folder)
-    manifests = [Manifest.parse(store.load(r)) for r in store.records() if r.source == SOURCE]
-    present = {c: d for c, d in protocol.items() if c in {m.cutoff for m in manifests}}
+    sealed = [(r, Manifest.parse(store.load(r))) for r in store.records() if r.source == SOURCE]
+    cutoffs = {m.cutoff for _, m in sealed}
+    present = {c: d for c, d in protocol.items() if c in cutoffs}
     report = verify_seals(
         store, required=("sleeper",), protocol=present, authorities=authorities, now=now
     )
-    if report.problems or report.unproven:
-        first = [*report.problems, *report.unproven][0]
-        raise ScoreError(f"seal --verify does not pass: {first}")
+    late = max(protocol)
+    # verify names a seal's own faults by its place in the log
+    own = {f"seal at seq {r.seq}: ": m.cutoff for r, m in sealed if m.cutoff != late}
+    left_out: dict[datetime, str] = {}
+    for fault in [*report.problems, *report.unproven]:
+        cutoff = next((c for name, c in own.items() if fault.startswith(name)), None)
+        if cutoff is None:
+            raise ScoreError(f"seal --verify does not pass: {fault}")
+        left_out.setdefault(cutoff, fault)
+    for cutoff, fault in sorted(left_out.items()):
+        say(f"the seal of {cutoff.date()} is left out: {fault}")
     out = {}
-    for manifest in manifests:
+    for _, manifest in sealed:
+        if manifest.cutoff in left_out:
+            continue
         files = {
             f.name: (store.root / manifest.folder() / f.name).read_bytes() for f in manifest.files
         }
@@ -664,6 +685,11 @@ def _arm_rows(body: bytes) -> dict[str, dict[str, Any]]:
     return {row["player_id"]: row for row in json.loads(body)}
 
 
+def _projected(row: Mapping[str, Any]) -> float:
+    """A row's projected PPR points. Sleeper leaves them out when it projects nothing."""
+    return float(row["stats"].get("pts_ppr") or 0.0)
+
+
 def seal_pool(seal: Seal) -> Pool:
     """QB, RB, WR and TE with a draft position up to 200 in the sealed ``sleeper`` file."""
     base = _arm_rows(seal.files["sleeper"])
@@ -688,7 +714,7 @@ def seal_pool(seal: Seal) -> Pool:
         missing = [p for p in ids if p not in rows]
         if missing:
             raise ScoreError(f"arm {arm} lacks player {missing[0]}")
-        points[arm] = np.array([float(rows[p]["stats"]["pts_ppr"]) for p in ids])
+        points[arm] = np.array([_projected(rows[p]) for p in ids])
     return Pool(seal.cutoff.year, tuple(ids), tuple(positions), tuple(teams), tuple(bands), points)
 
 
@@ -801,11 +827,11 @@ def _news_lines(seal: Seal, result: SeasonResults) -> list[str]:
     for status, kind in ordered:
         players = sorted(set(found[status, kind]))
         actual = np.array([result.points.get(p, 0.0) for p in players])
-        before = np.array([sleeper[p]["stats"]["pts_ppr"] for p in players])
+        before = np.array([_projected(sleeper[p]) for p in players])
         line = f"  {status} {kind}: {len(players)} players, actual minus Sleeper "
         line += f"{(actual - before).mean():+.1f}"
         if status == "applied" and news:
-            after = np.array([news[p]["stats"]["pts_ppr"] for p in players])
+            after = np.array([_projected(news[p]) for p in players])
             line += f", actual minus sleeper-news {(actual - after).mean():+.1f}"
         lines.append(line)
     statuses: dict[str, int] = {}
@@ -824,10 +850,10 @@ def _taken_in(seals: Sequence[Seal]) -> list[str]:
         base, cut = _arm_rows(now.files["sleeper"]), _arm_rows(now.files["sleeper-news"])
         after = _arm_rows(later.files["sleeper"])
         for player in sorted(set(base) & set(cut) & set(after)):
-            s0 = base[player]["stats"]["pts_ppr"]
-            s1 = cut[player]["stats"]["pts_ppr"]
+            s0 = _projected(base[player])
+            s1 = _projected(cut[player])
             if s0 - s1 > 0.05:
-                share = (s0 - after[player]["stats"]["pts_ppr"]) / (s0 - s1)
+                share = (s0 - _projected(after[player])) / (s0 - s1)
                 lines.append(
                     f"  {now.cutoff.date()} player {player}: Sleeper had taken in {share:.0%} "
                     f"by {later.cutoff.date()}"
@@ -858,8 +884,8 @@ def preseason(
     now: datetime,
     draws: int = DRAWS,
 ) -> None:
-    seals = read_seals(request.evidence, request.protocol, authorities, now)
     _header(say)
+    seals = read_seals(request.evidence, request.protocol, authorities, now, say)
     say(f"input evidence.jsonl sha256:{sha256_of(request.evidence / 'evidence.jsonl')}")
     for cutoff, seal in sorted(seals.items()):
         for name, digest in sorted(seal.digests.items()):
@@ -869,17 +895,16 @@ def preseason(
         say("no valid late-August seal: no preseason verdict; the others are side results")
     seasons = [late] if late else []
     main = main_arm(late) if late else None
-    pooled = False
     if request.pool is not None:
         if not request.pool_protocol:
             raise ScoreError("give the 2028 seal's cutoff and deadline")
-        second_seals = read_seals(request.pool, request.pool_protocol, authorities, now)
+        second_seals = read_seals(request.pool, request.pool_protocol, authorities, now, say)
         second = _late(second_seals, request.pool_protocol)
         if second is None:
             raise ScoreError("no late-August seal in the pool folder")
         say(f"input pool evidence.jsonl sha256:{sha256_of(request.pool / 'evidence.jsonl')}")
         if late is not None and main_arm(second) == main and not request.alone:
-            seasons, pooled = [late, second], True
+            seasons = [late, second]
             say("both seasons pooled")
         else:
             say("not pooled: 2028 is scored alone")
@@ -897,7 +922,7 @@ def preseason(
         return
     results = [load_season(request.results, pool.season, say) for pool in pools]
     if main is not None:
-        _score_main(say, assemble(pools, results), main, pooled, draws)
+        _score_main(say, assemble(pools, results), main, request.pool is not None, draws)
         say("news by kind:")
         for seal, result in zip(seasons, results, strict=True):
             for line in _news_lines(seal, result):
@@ -908,7 +933,7 @@ def preseason(
 
 
 def _score_main(
-    say: Callable[[str], None], data: Preseason, main: str, pooled: bool, draws: int
+    say: Callable[[str], None], data: Preseason, main: str, second: bool, draws: int
 ) -> None:
     say(f"main comparison: {main} minus sleeper, season points")
     verdict = judge_preseason(data, main, draws)
@@ -933,7 +958,7 @@ def _score_main(
         inside = np.concatenate([[q == position for q in p.positions] for p in data.pools])
         if inside.any():
             say(f"  {main}, {position}: {moved[inside].mean():+.2f} ({int(inside.sum())})")
-    say(preseason_reading(verdict, main, halves, pooled))
+    say(preseason_reading(verdict, main, halves, second))
 
 
 def _score_others(
