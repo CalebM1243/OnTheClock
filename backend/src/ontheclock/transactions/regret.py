@@ -128,6 +128,9 @@ def lineup_regret(
                 best[team] = _best(data, week, roster | started[team])
         for team, (best_points, best_set) in best.items():
             real = actual[team]
+            # A week's best is never less than what was started (a starter whose position
+            # isn't known can't be in the best lineup but did score).
+            best_points = max(best_points, real)
             regret = max(0.0, best_points - real)
             if regret < NOT_REGRET:
                 regret = 0.0

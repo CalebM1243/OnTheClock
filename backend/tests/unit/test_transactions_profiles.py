@@ -259,8 +259,21 @@ def test_lineup_numbers_are_the_lineup_regret_tabs_own() -> None:
     crowded = _data_with({1: {1: {"a", "b"}}}, points, {1: {1: {"a", "b"}}})
     over = profiles_of(crowded, (), {})[0]
     [crowd_tab] = lineup_regret(crowded, {}).teams
-    assert over.lineup_efficiency == crowd_tab.actual / crowd_tab.best  # same, even if odd
+    assert over.lineup_efficiency == crowd_tab.actual / crowd_tab.best == 1.0  # never above
     assert over.bench_points == 0.0
+
+
+def test_a_starter_of_unknown_position_cannot_win_sharp_lineups() -> None:
+    """The best lineup is never worth less than what was started: team 1's unknown starter
+    scored 30 but sits outside every seat, which used to read as 300% and a badge."""
+    points = {1: {"a1": 10.0, "u": 30.0, "a2": 10.0, "a3": 10.0, "a4": 10.0}}
+    rosters = {1: {1: {"a1", "u"}, 2: {"a2"}, 3: {"a3"}, 4: {"a4"}}}
+    starters = {1: {1: {"u"}, 2: {"a2"}, 3: {"a3"}, 4: {"a4"}}}
+    data = _data_with(rosters, points, starters, frozenset({"u"}))
+    rows = {p.team: p for p in profiles_of(data, (), {})}
+    assert {r.lineup_efficiency for r in rows.values()} == {1.0}
+    assert all(BADGE_SHARP not in r.badges for r in rows.values())
+    assert lineup_regret(data, {}).teams[0].best >= lineup_regret(data, {}).teams[0].actual
 
 
 def test_the_same_weeks_as_lineup_regret_when_it_is_given() -> None:
