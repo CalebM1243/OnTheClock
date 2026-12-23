@@ -8645,6 +8645,11 @@
       ],
       "title": "Nooddsbecause"
      },
+     "planPending": {
+      "default": false,
+      "title": "Planpending",
+      "type": "boolean"
+     },
      "projections": {
       "$ref": "#/components/schemas/ProjectionsUsed"
      },

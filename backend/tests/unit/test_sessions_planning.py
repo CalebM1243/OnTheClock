@@ -7,6 +7,7 @@ import asyncio
 import builtins
 import logging
 import sys
+import threading
 import time
 from collections.abc import AsyncIterator, Callable
 from pathlib import Path
@@ -104,6 +105,7 @@ def options(served: ServedAdvice) -> list[str]:
 def without_order(served: ServedAdvice) -> dict[str, Any]:
     """Everything the planner may not change."""
     data = served.model_dump(by_alias=False, exclude={"projections": {"read_at"}})
+    del data["plan_pending"]  # only says whether the planner's order is still on its way
     advice = data["advice"]["advice"]
     del advice["ordered_by"]
     for option in advice["options"]:
@@ -186,8 +188,10 @@ def stand_in(
 
 
 async def today_again(room: Room, first: ServedAdvice) -> None:
+    """Today's advice stands, no longer marked as waiting for a plan."""
     again = await room.advice()
-    assert again is first
+    assert again == first.model_copy(update={"plan_pending": False})
+    assert not again.plan_pending
     assert again.advice.advice.ordered_by == "advice"
 
 
@@ -205,11 +209,34 @@ async def test_a_planner_that_is_too_slow_ends_itself_and_todays_advice_stands(
     room = Room(seconds=0.1)
     try:
         first = await room.advice()
+        assert first.plan_pending
         await room.planned()
         await today_again(room, first)
-        assert room.followed.woken == 0
+        assert room.followed.woken == 1  # told that the checking is over
         assert room.service.planning.plans == 1  # not tried again for this board
         assert "over the time limit" in caplog.text
+    finally:
+        await room.service.close()
+
+
+async def test_the_flag_ends_at_the_limit_for_a_plan_still_waiting_for_the_thread() -> None:
+    room = Room(seconds=0.2)
+    try:
+        planning = room.service.planning
+        assert planning.ready is not None
+        assert planning._pool is not None
+        await asyncio.wrap_future(planning.ready)
+        gate = threading.Event()
+        planning._pool.submit(gate.wait, 10)  # another draft's plan is ahead
+        first = await room.advice()
+        assert first.plan_pending
+        await asyncio.sleep(0.6)
+        assert room.followed.woken == 1  # told once, at the limit
+        assert not (await room.advice()).plan_pending
+        gate.set()
+        await room.planned()
+        assert room.followed.woken == 1  # not told again when the late plan ends
+        assert not (await room.advice()).plan_pending
     finally:
         await room.service.close()
 
@@ -222,9 +249,46 @@ async def test_a_planner_that_raises_leaves_todays_advice(
 
     stand_in(monkeypatch, broken)
     first = await room.advice()
+    assert first.plan_pending
     await room.planned()
+    assert room.followed.woken == 1
     await today_again(room, first)
     assert "it failed (RuntimeError)" in caplog.text
+
+
+async def test_the_advice_says_so_while_a_plan_is_being_worked_out(room: Room) -> None:
+    first = await room.advice()
+    assert first.plan_pending
+    assert first.advice.advice.ordered_by == "advice"
+    assert await room.advice() is first  # asked again meanwhile: the same, nothing new to send
+    await room.planned()
+    second = await room.advice()
+    assert not second.plan_pending
+    assert second.advice.advice.ordered_by == "planner"
+    # A client that missed the clearing message and asks again gets the plain state.
+    assert (await room.advice()) is second
+    assert room.followed.woken == 1
+
+
+async def test_nothing_is_pending_when_no_plan_is_started(
+    room: Room, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Not this team's pick.
+    room.on_the_clock("m2")
+    assert not (await room.advice("m2")).plan_pending
+    # Memory is high: no plan is started, so none is "under way".
+    monkeypatch.setattr(planning_module, "memory_share", lambda: 0.9)
+    room.on_the_clock("m1")
+    assert not (await room.advice()).plan_pending
+    assert room.service.planning.plans == 0
+
+
+async def test_nothing_is_pending_with_no_planner() -> None:
+    off = Room(seconds=0)
+    try:
+        assert not (await off.advice()).plan_pending
+    finally:
+        await off.service.close()
 
 
 async def test_a_plan_for_a_board_that_has_moved_on_is_dropped(
@@ -324,6 +388,8 @@ async def same_as_without_a_planner(room: Room) -> None:
                 exclude={"projections"}
             )
         assert room.service.planning.plans == 0
+        assert not first.plan_pending
+        assert not again.plan_pending
     finally:
         await plain.service.close()
 

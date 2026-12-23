@@ -1652,6 +1652,7 @@ export interface ServedAdvice {
   readonly dynasty: DynastyView | null;
   readonly injuries: Readonly<Partial<Record<string, string>>>;
   readonly noOddsBecause: string | null;
+  readonly planPending: boolean;
   readonly projections: ProjectionsUsed;
   readonly research: ResearchUsed | null;
 }
