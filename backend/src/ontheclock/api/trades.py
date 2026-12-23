@@ -27,11 +27,11 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime
 from functools import partial
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 from weakref import WeakValueDictionary
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Path, Query, Request
-from pydantic import Field
+from pydantic import Field, model_validator
 
 from ontheclock.account_data import forget_if_deleted
 from ontheclock.adapters.errors import (
@@ -348,6 +348,48 @@ IDEAS_KEPT = 64
 
 class TradeIdeasRequest(DomainModel):
     team: Annotated[str, Field(pattern=r"^\d{1,4}$")]
+    get: Annotated[str, Field(min_length=1, max_length=40)] | None = None
+    """Only offers that get this player (he is on another team)."""
+    give: Annotated[str, Field(min_length=1, max_length=40)] | None = None
+    """Only offers that give this player (he is on the person's team)."""
+
+    @model_validator(mode="after")
+    def _one_player(self) -> TradeIdeasRequest:
+        if self.get is not None and self.give is not None:
+            raise ValueError("name a player to get or to give, not both")
+        return self
+
+
+NO_MATCH = (
+    "That player couldn't be matched to Sleeper's player list, so no offers can be worked "
+    "out for him."
+)
+
+
+def _named_finder(find: Any, get: str | None, give: str | None) -> Any:
+    """``find`` asked for one named player; unnamed, ``find`` itself (so nothing changes)."""
+    if get is not None:
+        return partial(find, get=get)
+    if give is not None:
+        return partial(find, give=give)
+    return find
+
+
+def _check_named(league: TradeLeague, body: TradeIdeasRequest) -> None:
+    """422 unless the named player is where he has to be: on another team to get him, on
+    the person's own to give him."""
+    if body.get is None and body.give is None:
+        return
+    me = league.team(body.team)
+    if me is None:
+        raise HTTPException(status_code=422, detail="that team is not in the league")
+    mine = {*me.players, *me.reserve}
+    if body.give is not None and body.give not in mine:
+        raise HTTPException(status_code=422, detail="that player is not on your team")
+    if body.get is not None:
+        theirs = {p for t in league.teams if t is not me for p in (*t.players, *t.reserve)}
+        if body.get not in theirs:
+            raise HTTPException(status_code=422, detail="that player is not on another team")
 
 
 class TradeIdeaOut(DomainModel):
@@ -533,12 +575,14 @@ async def sleeper_trade_ideas(
         league = await _sleeper_league(service, league_id, None, owner=is_owner(request))
     if league.team(body.team) is None:
         raise HTTPException(status_code=422, detail="that team is not in the league")
+    _check_named(league, body)
     marks = await _marks(request, "sleeper", league_id, league, body.team)
     if (why := unavailable(league)) is not None:
         return ideas_out(league, [], why, marks.view)
-    key = (_ideas_key(league_id, body.team, league), marks.blocked)
+    key = (_ideas_key(league_id, body.team, league), marks.blocked, body.get, body.give)
+    named = _named_finder(find_trades, body.get, body.give) if body.get or body.give else None
     async with _account_lock(app, _caller_key(request)):
-        ideas = await _worked_out(app, key, league, body.team, find=_worked_with(marks, None))
+        ideas = await _worked_out(app, key, league, body.team, find=_worked_with(marks, named))
     return await asyncio.to_thread(ideas_out, league, ideas, None, marks.view)
 
 
@@ -814,12 +858,20 @@ async def espn_trade_ideas(
     league = as_trade_league(snapshot, read.read_at, read.statuses, byes)
     if league.team(body.team) is None:
         raise HTTPException(status_code=422, detail="that team is not in the league")
+    _check_named(league, body)
     scoring = scoring_of(snapshot)
     marks = await _marks(request, "espn", league_id, league, body.team)
     if (why := blocked(league)) is not None or scoring is None:
         return ideas_out(league, [], why or NO_SCORING, marks.view)
     # Kept per account: two people's reads of one ESPN league are not shared.
-    key = (caller, read.read_at, _ideas_key(league_id, body.team, league), marks.blocked)
+    key = (
+        caller,
+        read.read_at,
+        _ideas_key(league_id, body.team, league),
+        marks.blocked,
+        body.get,
+        body.give,
+    )
     async with _account_lock(app, caller):
         if (ideas := _kept_ideas(app).get(key)) is None:
             advice = getattr(app.state, "advice", None)
@@ -836,6 +888,8 @@ async def espn_trade_ideas(
                     matches.sleeper,
                     superflex=superflex,
                 )
+            if any(p is not None and p not in matches.ids for p in (body.get, body.give)):
+                return ideas_out(league, [], NO_MATCH, marks.view)
             made = espn_finder_league(league, matches, board, adp)
             if (why := unavailable(made.league, made.board)) is not None:
                 return ideas_out(league, [], why, marks.view)
@@ -855,7 +909,11 @@ async def espn_trade_ideas(
                 partial(espn_ideas, matches=matches),
                 _worked_with(
                     _Marks(marks.view, skip),
-                    partial(find_trades, board=made.board, untradeable=made.untradeable),
+                    _named_finder(
+                        partial(find_trades, board=made.board, untradeable=made.untradeable),
+                        None if body.get is None else matches.ids[body.get],
+                        None if body.give is None else matches.ids[body.give],
+                    ),
                 ),
             )
     return await asyncio.to_thread(ideas_out, league, ideas, None, marks.view)

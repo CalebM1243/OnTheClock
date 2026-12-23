@@ -33,15 +33,21 @@ Store = Annotated[EspnNumbers, Depends(_store)]
 
 
 @router.get("")
-def espn_numbers(store: Store) -> dict[str, Any]:
-    """Every kept copy, with its size and SHA-256."""
+def espn_numbers(request: Request, store: Store) -> dict[str, Any]:
+    """Every kept copy, with its size and SHA-256, and the numbers of the accounts that
+    exist (so the PC drops the copies of an account that was deleted)."""
     try:
         files = store.files()
     except OSError as exc:
         raise HTTPException(
             status_code=500, detail=f"cannot read the copies ({type(exc).__name__})"
         ) from None
-    return {"total": len(files), "files": [asdict(kept) for kept in files]}
+    accounts = getattr(request.app.state, "accounts", None)
+    return {
+        "total": len(files),
+        "files": [asdict(kept) for kept in files],
+        "accounts": None if accounts is None else sorted(a.id for a in accounts.accounts()),
+    }
 
 
 @router.get("/file")

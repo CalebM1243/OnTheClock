@@ -22,7 +22,9 @@ import {
   loadAdvice,
   loadChoice,
   loadEspnAdvice,
+  espnLeagueWasKnown,
   loadEspnLeagues,
+  rememberEspnLeagues,
   newsWindowText,
   type Loaded,
   type LoadedLeagues,
@@ -111,10 +113,20 @@ export function autoRefreshMs(advice: WaiverAdvice): number | null {
 
 export { ESPN_CHOICE_KEY } from "./load";
 
-function NoEspnLeague(props: { readonly onRetry: () => void }): JSX.Element {
+const EXPIRED_VISIT_TITLE = "Your last ESPN visit is more than a week old";
+
+function NoEspnLeague(props: {
+  readonly onRetry: () => void;
+  readonly storage: { getItem(key: string): string | null };
+  readonly token: string;
+}): JSX.Element {
   return (
     <section class="ots-card" aria-labelledby="otl-espn-title">
-      <h2 id="otl-espn-title">No ESPN league yet</h2>
+      <h2 id="otl-espn-title">
+        {espnLeagueWasKnown(props.storage, props.token)
+          ? EXPIRED_VISIT_TITLE
+          : "No ESPN league yet"}
+      </h2>
       <p>
         ESPN leagues come from the OnTheClock extension: open your league on ESPN (your team, the
         league home or the free agents page) in a browser where the extension is signed in. It reads
@@ -149,7 +161,9 @@ export function EspnPanel(props: PanelProps): JSX.Element {
     let live = true;
     setLeagues(null);
     void loadEspnLeagues(fetch, serverUrl, token).then((result) => {
-      if (live) setLeagues(result);
+      if (!live) return;
+      rememberEspnLeagues(storage, result, token);
+      setLeagues(result);
     });
     return () => {
       live = false;
@@ -176,7 +190,7 @@ export function EspnPanel(props: PanelProps): JSX.Element {
   if (leagues.kind !== "ok") {
     return <Body loaded={leagues} now={now()} onKey={props.onKey} onRetry={retry} />;
   }
-  if (league === null) return <NoEspnLeague onRetry={retry} />;
+  if (league === null) return <NoEspnLeague onRetry={retry} storage={storage} token={token} />;
   return (
     <>
       <p class="otl-note">

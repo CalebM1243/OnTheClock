@@ -335,6 +335,15 @@ adds up to 1.0 mm or more and the mean temperature is above 34 °F (snow showed 
 Only a forecast about 2 hours ahead was tested, so a Saturday look is rougher and can
 change by Sunday.
 
+**Is it working live?** The host's logs aren't readable, so `/healthz` (the details
+that need the status token) shows `rain`: `off` (`ONTHECLOCK_RAIN=false`), `not tried yet`,
+`ok` or `failed` (the last try), and `rainLastOk`, the time of the last good read (UTC).
+About 20 seconds after a start the server reads one small NOAA field by itself, so the
+answer is there without anyone opening a lineup; it never delays the start and decodes
+under the same one-at-a-time rule. `espnProjections` and `espnProjectionsLastOk` say the
+same for the server's own read of ESPN's projections (the Sleeper and ESPN average), which
+that start-up check also tries once it knows the upcoming week.
+
 **Which stadiums.** From the game's own row in the schedule file (`stadium_id`, `stadium`,
 `roof`, `location`), never from the home team alone. Rain counts only if `roof` is
 `outdoors`, the `stadium_id` is in the table below, and, for a neutral-site game, the

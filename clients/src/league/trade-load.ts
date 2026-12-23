@@ -138,7 +138,14 @@ export async function analyzeTrade(
     : { kind: "problem", message: UNEXPECTED };
 }
 
-/** The trades worth offering for `teamId`. */
+/** A player the person asked offers for: one to get (on another team) or to give (theirs). */
+export interface NamedPlayer {
+  readonly kind: "get" | "give";
+  readonly playerId: string;
+  readonly name: string;
+}
+
+/** The trades worth offering for `teamId`, or only those that get / give `named`. */
 export async function loadTradeIdeas(
   fetchFn: LeagueFetch,
   baseUrl: string,
@@ -147,9 +154,12 @@ export async function loadTradeIdeas(
   leagueId: string,
   teamId: string,
   timeoutMs = IDEAS_TIMEOUT_MS,
+  named: NamedPlayer | null = null,
 ): Promise<LoadedTradeIdeas> {
   const path = `${base(platform, leagueId)}/trade-ideas`;
-  const body = JSON.stringify({ team: teamId });
+  const body = JSON.stringify(
+    named === null ? { team: teamId } : { team: teamId, [named.kind]: named.playerId },
+  );
   const got = await call(fetchFn, baseUrl, token, path, body, timeoutMs);
   if ("kind" in got) return got;
   if (got.status === 503) {

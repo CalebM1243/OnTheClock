@@ -1556,6 +1556,21 @@ competitive managers. ESPN's own projections couldn't be used (none exist from b
 stay off in ESPN leagues: they passed on Sleeper leagues, but under ESPN's rules the gain is
 not shown.
 
+## After the league's last week (issue #813)
+
+Once the league's last week is behind us the waiver and lineup tabs say so in one
+plain sentence ("This league's season ended after week N. The look-back tabs still work.",
+a 409) instead of advising on week 18, and the phone alerts stay silent. ESPN leagues
+are judged from the schedule (the last week in it) or, when the extension hasn't sent
+one, from ESPN's own week passing the end; Sleeper leagues from `playoff_week_start`
+and `playoff_teams` (a league that says neither is never judged over; guillotine
+leagues keep their own rules; `playoff_week_start` 0 means no playoffs, so never over).
+`GET /espn/leagues` also lists a finished league whose waivers read has expired but whose
+history is still kept, and its Waivers, Lineup and Trade tabs answer with the plain
+"season ended" 409. The "visit is old" mark is kept per account key. The look-back tabs (moves, power rankings, playoff odds)
+keep their copy 180 days once the season is over (7 before), so they still open after
+the season; a visit older than that shows "Your last ESPN visit is more than a week old".
+
 ## Guillotine leagues: late-season bids
 
 In an ESPN Knockout league with **six or fewer teams still in** and FAAB money, the Waivers

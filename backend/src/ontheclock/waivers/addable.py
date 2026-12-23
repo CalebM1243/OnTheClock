@@ -101,6 +101,18 @@ def last_run(now: datetime, day: int, hour: int) -> datetime:
     return run
 
 
+def run_schedule(settings: Mapping[str, float]) -> tuple[int, int] | None:
+    """The league's weekly waiver run as ``(weekday, hour in Pacific)``, Monday = 0:
+    ``None`` when a setting needed is missing or odd, never a guess."""
+    rules = _rules(settings)
+    return None if rules is None else (rules.run_day, rules.run_hour)
+
+
+def next_run(now: datetime, day: int, hour: int) -> datetime:
+    """The league's next weekly waiver run after ``now``."""
+    return last_run(now, day, hour) + timedelta(days=7)
+
+
 def _stamp(value: object) -> datetime | None:
     """Epoch milliseconds as a time."""
     if type(value) is not int or not 0 < value < 32_503_680_000_000:

@@ -103,10 +103,13 @@ from ontheclock.adapters.sleeper.projections import (
     ProjectionBoard,
     SleeperStatRow,
     listed_places,
+    player_name,
+    position_of,
     season_baselines,
+    standard_points,
 )
-from ontheclock.domain.enums import DraftType, DynastyDraftKind, Platform, PlayerPool
-from ontheclock.domain.models import DomainModel, DraftContext, ScoringSettings
+from ontheclock.domain.enums import DraftType, DynastyDraftKind, Platform, PlayerPool, Position
+from ontheclock.domain.models import DomainModel, DraftContext, PlayerRef, ScoringSettings
 from ontheclock.dynasty import live as dynasty_live
 from ontheclock.dynasty.live import (
     DynastyView,
@@ -830,6 +833,11 @@ def _check_identified(engine: DraftEngine) -> None:
         raise AdviceUnavailableError(UNIDENTIFIED)
 
 
+_DRAFTED_POSITIONS = frozenset(
+    {Position.QB, Position.RB, Position.WR, Position.TE, Position.K, Position.DEF}
+)
+
+
 class AdviceService:
     """Advice for followed drafts (see the module docstring)."""
 
@@ -1105,6 +1113,39 @@ class AdviceService:
         return inputs._replace(
             payload=replace(payload, rows=mixed.rows, stamp=mixed.stamp, expert_ranks=mixed.ranks)
         )
+
+    async def projected_players(self, season: str) -> list[PlayerRef]:
+        """Every player the projections for a draft of ``season`` give a number (best
+        first by projected points): the players advice can name. Empty when the
+        projections can't be read; used by practice drafts, which hold a list of their own
+        and add whoever this has that theirs lacks."""
+        if self._projections is None:
+            return []
+        try:
+            payload = await self._payload_for(self._projections, season, self._today())
+        except ProjectionsUnavailableError:
+            return []
+        ranked: list[tuple[float, PlayerRef]] = []
+        for row in payload.rows:
+            points = standard_points(row)
+            position = position_of(row)
+            player = row.player
+            if points is None or player is None or position not in _DRAFTED_POSITIONS:
+                continue
+            ranked.append(
+                (
+                    points,
+                    PlayerRef(
+                        platform_id=row.player_id,
+                        player_key=f"sleeper:{row.player_id}",
+                        name=player_name(row),
+                        position=position,
+                        nfl_team=player.team or row.team,
+                    ),
+                )
+            )
+        ranked.sort(key=lambda entry: (-entry[0], entry[1].platform_id))
+        return [player for _, player in ranked]
 
     async def _inputs_of(self, season: str, *, live: bool = False) -> Inputs:
         store = self._projections

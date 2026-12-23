@@ -9,7 +9,11 @@ Once a day at -At (local time), and late if the PC was off then, the task runs
     ontheclock admin captures pull --out <repo>\data\server-captures --server <server>
 
 which fetches only what is new, checks it against the server's hash chain before keeping
-it, and never changes what is already held. What it printed goes to
+it, and never changes what is already held. It also copies the files that exist nowhere
+else (ESPN's weekly numbers and draft lists into espn-numbers\, the Wednesday forecast's
+dated files into wednesday\), and at the end tells the server the copy is done. If that
+stops for over 14 days (August to January) the captures-health check fails and emails the
+owner: turn the PC on for an hour, or run -Action RunNow. What it printed goes to
 data\server-captures\task.log, a few lines a run (under 100 KB a year); delete it any
 time.
 

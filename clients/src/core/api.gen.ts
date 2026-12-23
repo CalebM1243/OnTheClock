@@ -524,6 +524,7 @@ export interface EspnLeagueKept {
   readonly leagueId: string;
   readonly readAt: string;
   readonly season: number;
+  readonly seasonOver: boolean;
   readonly slots: Readonly<Partial<Record<RosterSlot, number>>>;
   readonly teams: number | null;
 }
@@ -1850,6 +1851,8 @@ export interface TradeIdeasOut {
 }
 
 export interface TradeIdeasRequest {
+  readonly get: string | null;
+  readonly give: string | null;
   readonly team: string;
 }
 
