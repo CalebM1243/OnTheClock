@@ -1136,6 +1136,7 @@ export const Position_VALUES = ["QB", "RB", "WR", "TE", "K", "DEF", "DL", "LB", 
 export type Position = (typeof Position_VALUES)[number];
 
 export interface PowerRankings {
+  readonly includesPlayoffs: boolean;
   readonly leagueAveragePoints: number;
   readonly leagueRecentPoints: number;
   readonly readAt: string | null;

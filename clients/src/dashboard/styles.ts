@@ -11,6 +11,7 @@ html, body { height: 100%; }
 #app > .otc { max-width: 520px; }
 @media (min-width: 560px) { #app { padding: 16px; box-sizing: border-box; } #app > .otc { border: 1px solid var(--ot-line); border-radius: 16px; } }
 .otd-setup { width: 100%; max-width: 440px; margin: auto; padding: 32px 22px; box-sizing: border-box; display: flex; flex-direction: column; gap: 18px; }
+.ots-frame > .otd-setup { margin: 0 auto; padding: var(--ot-space-2) 0 0; }
 .otd-setup h1 { margin: 0; font-size: var(--ot-text-xl); display: flex; gap: 10px; align-items: center; }
 .otd-setup h1 svg { color: var(--ot-accent); }
 .otd-setup p { margin: 0 0 6px; color: var(--ot-muted); }

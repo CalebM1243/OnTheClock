@@ -4,13 +4,18 @@ is out (issue #788). Clock-driven: nothing really waits."""
 from __future__ import annotations
 
 import json
+import logging
+from collections.abc import Mapping
 from dataclasses import replace
-from datetime import timedelta
+from datetime import datetime, timedelta
+
+import pytest
 
 from ontheclock.alerts_push.decide import SWAP, alert_for, fix_key
 from ontheclock.alerts_push.loop import Read
 from ontheclock.alerts_push.store import League, PushStore, Told
-from ontheclock.lineups.advice import advise
+from ontheclock.lineups.advice import Swap, advise
+from ontheclock.lineups.league import LineupWeek
 from ontheclock.waivers.live import LivePlayer
 from tests.unit.test_alerts_loop import (
     SUNDAY,
@@ -382,3 +387,100 @@ def test_two_leagues_one_reminded_and_one_new_read_as_a_kickoff(store: PushStore
         "Kickoff in 25 min",
         "Reminder, kickoff in 10 min",
     ]
+
+
+def test_a_hole_nobody_can_fill_gets_no_reminder_and_no_error(
+    store: PushStore,  # noqa: F811
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    world = world_with(store, [player("A", "BUF", 12.0, "Out")], ["A"])
+    with caplog.at_level(logging.WARNING):
+        world.run_to(SUNDAY)
+    assert titles(world) == ["Kickoff in 80 min"]
+    assert caplog.records == []
+
+
+@pytest.mark.parametrize(("gain", "reminded"), [(0.99, False), (1.0, True)])
+def test_a_swap_told_earlier_is_reminded_only_while_it_is_worth_a_point(
+    store: PushStore,  # noqa: F811
+    gain: float,
+    reminded: bool,
+) -> None:
+    world = world_with(store, swap_squad(3.0), ["A"])
+    world.run_to(minutes(40))
+    assert titles(world) == ["Kickoff in 45 min"]
+    world.reads["1"] = Read(week(swap_squad(gain), ["A"]))
+    world.run_to(SUNDAY)
+    assert (len(world.sent) == 2) is reminded
+    if reminded:
+        assert world.sent[1]["title"] == "Reminder, kickoff in 25 min"
+        assert world.bodies[1] == "Start Player B over Player A (+1.0)."
+
+
+def swap_squad(gain: float) -> list[LivePlayer]:
+    return [player("A", "BUF", 10.0), player("B", "MIA", 10.0 + gain)]
+
+
+def test_a_swap_between_two_kickoffs_is_reminded_once_before_the_earlier_one(
+    store: PushStore,  # noqa: F811
+) -> None:
+    first, second = at("2027-10-03", "16:05"), at("2027-10-03", "16:25")
+    world = World(store, slate(BUF=first, MIA=second), first - timedelta(minutes=90))
+    world.reminders = None
+    world.restart()
+    world.watch("1", Read(week([player("A", "BUF", 4.0), player("B", "MIA", 9.0)], ["A"])))
+    world.run_to(first - timedelta(minutes=26))
+    assert titles(world) == ["Kickoff in 45 min"]
+    world.run_to(first - timedelta(minutes=25))
+    assert titles(world) == ["Kickoff in 45 min", "Reminder, kickoff in 25 min"]
+    world.run_to(second)
+    assert len(world.sent) == 2
+
+
+def test_a_swap_that_is_a_holes_own_cover_is_not_listed_twice_in_a_reminder() -> None:
+    found = week(a_out(), ["A"])
+    advice = advise(found)
+    cover = advice.holes[0].fix
+    assert cover is not None
+    both = replace(advice, changes=(cover,))
+    last = (SUNDAY - timedelta(minutes=80)).timestamp()
+    told = Told(1, frozenset({"A", f"{SWAP}{cover.start}>{cover.sit}"}), True, last)
+    alert = alert_for(
+        found, both, both_sunday().kickoffs, SUNDAY, 20.0, told, frozenset(), remind=True
+    )
+    assert alert is not None
+    assert alert.lines == ("Player A is out. Start Player B (+8.4).",)
+
+
+def _two_kickoffs() -> tuple[LineupWeek, Mapping[str, datetime], datetime]:
+    late = at("2027-10-03", "16:25")
+    squad = [
+        player("A", "BUF", 4.0),
+        player("B", "BUF", 4.5),
+        player("C", "MIA", 3.0),
+        player("D", "MIA", 6.0),
+    ]
+    return week(squad, ["A", "C"]), slate(BUF=SUNDAY, MIA=late).kickoffs, late
+
+
+@pytest.mark.parametrize(("points", "reminded"), [(0.3, False), (1.0, True)])
+def test_a_reminder_for_swaps_alone_needs_a_point_at_that_kickoff(
+    points: float, reminded: bool
+) -> None:
+    found, kickoffs, _ = _two_kickoffs()
+    # Another kickoff's 3-point swap keeps the tab's list non-empty; it doesn't count here.
+    changes = (Swap("B", "A", points, None, ()), Swap("D", "C", 3.0, None, ()))
+    advice = replace(advise(found), holes=(), changes=changes)
+    last = (SUNDAY - timedelta(minutes=80)).timestamp()
+    told = Told(1, frozenset({f"{SWAP}B>A"}), True, last)
+    alert = alert_for(found, advice, kickoffs, SUNDAY, 20.0, told, remind=True)
+    assert (alert is not None) is reminded
+
+
+def test_a_swap_that_locks_at_an_earlier_kickoff_is_not_reminded_at_the_later_one() -> None:
+    found, kickoffs, late = _two_kickoffs()
+    changes = (Swap("D", "A", 3.0, None, ()),)  # A plays at the first kickoff, D at the later
+    advice = replace(advise(found), holes=(), changes=changes)
+    last = (late - timedelta(minutes=80)).timestamp()
+    told = Told(1, frozenset({f"{SWAP}D>A"}), True, last)
+    assert alert_for(found, advice, kickoffs, late, 20.0, told, remind=True) is None

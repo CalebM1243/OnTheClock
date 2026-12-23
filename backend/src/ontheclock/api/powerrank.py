@@ -58,9 +58,18 @@ class PowerRankings(DomainModel):
     league_recent_points: float
     teams: list[PowerTeamOut]
     read_at: datetime | None = None
+    includes_playoffs: bool = False
+    """The ranking counts playoff weeks (the league's regular season is shorter than
+    ``week``); the Luck tab stops at the regular season."""
 
     @classmethod
-    def of(cls, ranking: Ranking, names: dict[int, str], read_at: datetime | None) -> PowerRankings:
+    def of(
+        cls,
+        ranking: Ranking,
+        names: dict[int, str],
+        read_at: datetime | None,
+        regular_weeks: int | None = None,
+    ) -> PowerRankings:
         return cls(
             week=ranking.week,
             league_average_points=round(ranking.league_average_points, 1),
@@ -84,6 +93,7 @@ class PowerRankings(DomainModel):
                 for t in ranking.teams
             ],
             read_at=read_at,
+            includes_playoffs=regular_weeks is not None and ranking.week > regular_weeks,
         )
 
 
@@ -91,7 +101,7 @@ def ranked(league: LeagueWeeks, read_at: datetime) -> PowerRankings:
     ranking = rank_through(league.weekly, max(league.weekly, default=0))
     if ranking is None:
         raise HTTPException(status_code=409, detail="no week has been played yet")
-    return PowerRankings.of(ranking, dict(league.names), read_at)
+    return PowerRankings.of(ranking, dict(league.names), read_at, league.regular_weeks)
 
 
 def get_service(request: Request) -> PowerService:

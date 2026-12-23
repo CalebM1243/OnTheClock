@@ -23,6 +23,7 @@ import {
 } from "../league/load";
 import { loadScouting, shareText, type Scouted } from "./load";
 import { PageHeader } from "../site/PageHeader";
+import { SiteFooter } from "../ui/SiteNav";
 
 export interface ScoutingAppProps {
   readonly serverUrl: string;
@@ -55,7 +56,7 @@ export function ScoutingApp(props: ScoutingAppProps): JSX.Element {
   };
   return (
     <div class="ots-frame">
-      <PageHeader page={"scouting"} title="scouting report" />
+      <PageHeader page={"scouting"} title="scouting" />
       <div class="otl-platforms" role="group" aria-label="Platform">
         {(["sleeper", "espn"] as const).map((name) => (
           <button
@@ -73,6 +74,7 @@ export function ScoutingApp(props: ScoutingAppProps): JSX.Element {
       ) : (
         <EspnScouting {...props} token={token} onKey={useKey} />
       )}
+      <SiteFooter />
     </div>
   );
 }

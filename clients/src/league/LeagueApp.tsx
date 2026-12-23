@@ -26,6 +26,7 @@ import { TABS } from "./tabs";
 import type { TabHistory } from "./tab-history";
 import type { LeagueAppProps } from "./types";
 import { PageHeader } from "../site/PageHeader";
+import { SiteFooter } from "../ui/SiteNav";
 
 export type { LeagueAppProps } from "./types";
 export { AdviceView, autoRefreshMs, playerLabel, trendWorth } from "./Waivers";
@@ -156,6 +157,7 @@ export function LeagueApp(props: LeagueAppProps): JSX.Element {
             tab={TABS.find((tab) => tab.id === view) ?? TABS[0]}
           />
         )}
+        <SiteFooter />
       </div>
     </KeyContext.Provider>
   );

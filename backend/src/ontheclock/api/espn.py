@@ -8,7 +8,9 @@ ESPN draft through the extension in the user's draft room (see
    user's login stays in their browser). The answer holds the feed's id, a write key
    and the draft's context.
 2. ``POST /api/v1/espn/feeds/{feedId}/frames`` with the write key and the draft room's
-   lines as they arrive (at least every 30 seconds; an empty batch is a heartbeat).
+   lines as they arrive (at least every 10 seconds; an empty batch is a heartbeat).
+   When the draft tab goes away the extension says so once with
+   ``POST .../goodbye``, and the board is marked stale within seconds.
 3. ``GET .../live`` and ``WS .../channel`` work like Sleeper's: the board, and with a
    team's slot its predictions and advice, from one shared session per feed.
 
@@ -137,6 +139,10 @@ class MyFeeds(DomainModel):
 class FrameBatch(ExtensionModel):
     write_key: str = Field(max_length=128)
     lines: list[str] = Field(default_factory=list, max_length=500)
+
+
+class Goodbye(ExtensionModel):
+    write_key: str = Field(max_length=128)
 
 
 class FramesApplied(DomainModel):
@@ -348,6 +354,29 @@ async def my_feeds(request: Request, response: Response, feeds: Feeds) -> MyFeed
             )
         )
     return MyFeeds(feeds=found)
+
+
+@router.post(
+    "/feeds/{feed_id}/goodbye",
+    status_code=204,
+    responses={
+        403: {"description": "Wrong write key."},
+        404: {"description": "No such feed, or it has ended."},
+        413: {"description": "The body is too large."},
+    },
+)
+async def say_goodbye(request: Request, feed_id: FeedIdPath, feeds: Feeds) -> Response:
+    """The extension's word that the draft tab's connection to it closed. The board is
+    marked stale if no batch follows within a few seconds; the feed does not end (a
+    reload's new feed, or the next batch, clears it). Repeats are harmless."""
+    batch = _parse(Goodbye, await _body(request, 1024))
+    feed = feeds.get(feed_id)
+    if feed is None:
+        raise HTTPException(status_code=404, detail="no such ESPN draft feed (it may have ended)")
+    if not feed.allows(batch.write_key):
+        raise HTTPException(status_code=403, detail="wrong write key for this feed")
+    feed.source.goodbye()
+    return Response(status_code=204)
 
 
 @router.post(
