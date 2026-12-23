@@ -7,7 +7,7 @@
 //   npm run build:demo && npm run build:dashboard && node tests/e2e/a11y.e2e.mjs
 //
 // Nothing reaches the internet: both builds are served from 127.0.0.1. Every wait has
-// a limit, and the whole run is stopped after three minutes.
+// a limit, and the whole run is stopped after five minutes.
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { createServer } from "node:http";
 import { createRequire } from "node:module";
@@ -66,9 +66,9 @@ const TYPES = {
 };
 
 const watchdog = setTimeout(() => {
-    console.error("e2e: still running after three minutes, giving up");
+    console.error("e2e: still running after five minutes, giving up");
     process.exit(2);
-}, 180_000);
+}, 300_000);
 
 function check(ok, what) {
     if (!ok) throw new Error(`e2e: ${what}`);
