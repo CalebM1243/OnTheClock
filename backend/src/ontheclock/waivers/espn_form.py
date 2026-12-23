@@ -14,6 +14,8 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from collections import Counter
+from weakref import WeakValueDictionary
 
 from ontheclock.adapters.espn.mapping import defense_team, map_scoring
 from ontheclock.adapters.espn.players import SleeperIndex
@@ -33,6 +35,9 @@ _log = logging.getLogger(__name__)
 LOOK_SECONDS = 0.3
 """How long a look at a kept league waits for values it lacks. It may have waited for
 injury news already, and the read carries on for the next look."""
+MAX_READS = 6
+"""Reads of one account running or waiting (one runs at a time). Past it the answer is
+ESPN's numbers, and a later look asks again."""
 
 
 def league_scoring_of(snapshot: EspnWaiverSnapshot) -> ScoringSettings | None:
@@ -81,13 +86,19 @@ class EspnForm:
         self._players = players
         self._read_seconds = read_seconds
         self._tasks: set[asyncio.Task[dict[str, float] | None]] = set()
+        self._held: Counter[str] = Counter()
+        self._locks: WeakValueDictionary[str, asyncio.Lock] = WeakValueDictionary()
 
     async def read(
-        self, snapshot: EspnWaiverSnapshot, seconds: float | None = None
+        self, caller: str, snapshot: EspnWaiverSnapshot, seconds: float | None = None
     ) -> dict[str, float] | None:
         """:func:`corrected_values` for ``snapshot``; ``None``: ESPN's numbers it is.
-        Never raises; a slower read carries on and serves the next ask."""
-        task = asyncio.create_task(self._read(snapshot), name="espn-form")
+        Never raises; a slower read carries on and serves the next ask. ``caller``: whose
+        league it is (:data:`MAX_READS`)."""
+        if self._held[caller] >= MAX_READS:
+            return None
+        self._held[caller] += 1
+        task = asyncio.create_task(self._in_turn(caller, snapshot), name="espn-form")
         self._tasks.add(task)
         task.add_done_callback(self._tasks.discard)
         task.add_done_callback(looked_at)
@@ -97,6 +108,18 @@ class EspnForm:
         except TimeoutError:
             _log.warning("Sleeper's weekly stats are taking long; ESPN's numbers are kept")
             return None
+
+    async def _in_turn(self, caller: str, snapshot: EspnWaiverSnapshot) -> dict[str, float] | None:
+        try:
+            lock = self._locks.get(caller)
+            if lock is None:
+                lock = self._locks[caller] = asyncio.Lock()
+            async with lock:
+                return await self._read(snapshot)
+        finally:
+            self._held[caller] -= 1
+            if not self._held[caller]:
+                del self._held[caller]
 
     async def _read(self, snapshot: EspnWaiverSnapshot) -> dict[str, float] | None:
         scoring = league_scoring_of(snapshot)

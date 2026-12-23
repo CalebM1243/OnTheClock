@@ -547,6 +547,7 @@ def _add_trade_data(app: FastAPI, holders: AccountDataHolders) -> None:
         return get_trade_store_of(app).count(caller_key(account_id))
 
     def trades_forget(account_id: int) -> int:
+        trades.forget_ideas(app, caller_key(account_id))
         return get_trade_store_of(app).forget(caller_key(account_id))
 
     holders.register(

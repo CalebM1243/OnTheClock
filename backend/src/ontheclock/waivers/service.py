@@ -32,6 +32,7 @@ from ontheclock.backtest.scoring import league_scoring
 from ontheclock.domain.enums import Position, RosterSlot
 from ontheclock.domain.models import ScoringSettings
 from ontheclock.inseason.seasons import finite_numbers
+from ontheclock.sessions.tasks import looked_at
 from ontheclock.waivers.elimination_sleeper import (
     SleeperElimination,
     elimination_state,
@@ -93,6 +94,8 @@ WEEKLY_RETRY_SECONDS = 60.0
 STATS_KEPT = 4
 """Built season stats kept, one per week and scoring table (building one takes most of a
 second late in a season, on a thread that shares the interpreter with live drafts)."""
+BUILDS_AT_ONCE = 2
+"""Builds of season stats running at a time; the rest wait without holding a thread."""
 NFL_STATE_SECONDS = 5 * 60.0
 MAX_WEEK = 18
 USERS_TTL_SECONDS = 24 * 3600.0
@@ -159,6 +162,8 @@ class WaiverService:
         self._weekly_failed: float | None = None
         self._nfl: tuple[tuple[str, int] | None, float] | None = None
         self._stats: OrderedDict[tuple[object, ...], SeasonStats] = OrderedDict()
+        self._building: dict[tuple[object, ...], asyncio.Task[SeasonStats]] = {}
+        self._builds = asyncio.Semaphore(BUILDS_AT_ONCE)
 
     @property
     def client(self) -> SleeperClient:
@@ -576,9 +581,28 @@ class WaiverService:
             return stats
         for old in [k for k in self._stats if k[-2:] != source]:
             del self._stats[old]
-        held = weekly.held(week)  # taken on the loop: the store may change under a thread
-        # Unpacked in the thread too: live drafts wait on the loop.
-        stats = await asyncio.to_thread(form_stats_of, week, held, season_rows.rows, scoring)
+        task = self._building.get(key)
+        if task is None:
+            held = weekly.held(week)  # taken on the loop: the store may change under a thread
+            task = asyncio.create_task(
+                self._build_stats(key, week, held, season_rows.rows, scoring), name="season-stats"
+            )
+            self._building[key] = task
+            task.add_done_callback(lambda _: self._building.pop(key, None))
+            task.add_done_callback(looked_at)
+        return await asyncio.shield(task)  # one build for everyone who asks meanwhile
+
+    async def _build_stats(
+        self,
+        key: tuple[object, ...],
+        week: int,
+        held: tuple[tuple[Any, ...], ...],
+        rows: list[SleeperStatRow],
+        scoring: ScoringSettings,
+    ) -> SeasonStats:
+        async with self._builds:
+            # Unpacked in the thread too: live drafts wait on the loop.
+            stats = await asyncio.to_thread(form_stats_of, week, held, rows, scoring)
         self._stats[key] = stats
         while len(self._stats) > STATS_KEPT:
             self._stats.popitem(last=False)
