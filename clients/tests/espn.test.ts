@@ -15,7 +15,7 @@ import {
   leagueUrl,
   playersForServer,
   playersUrl,
-  RANKINGS_FILTER,
+  rankingsFilter,
   RANKINGS_LIMIT,
   rankingsFrom,
   rankingsUrl,
@@ -316,7 +316,7 @@ describe("rankingsFrom", () => {
       ],
     });
     expect([...ranked.entries()]).toEqual([
-      [1, { id: 1, fullName: "A B", draftRanks: { PPR: 3 } }],
+      [1, { id: 1, fullName: "A B", draftRanks: { PPR: 3 }, auctionValues: { PPR: 40 } }],
     ]);
     expect(rankingsFrom(null).size).toBe(0);
     expect(rankingsFrom({ players: "x" }).size).toBe(0);
@@ -329,16 +329,91 @@ describe("rankingsFrom", () => {
     expect(rankingsFrom({ players }).size).toBe(2 * RANKINGS_LIMIT);
   });
 
-  it("is asked of ESPN's public league defaults, without stats", () => {
+  it("is asked of ESPN's public league defaults, with the season projection only", () => {
     const room = { leagueId: "1", season: "2027", teamId: null };
     expect(rankingsUrl(room)).toBe(
       "https://lm-api-reads.fantasy.espn.com/apis/v3/games/ffl/seasons/2027/segments/0/leaguedefaults/3?view=kona_player_info",
     );
-    const filter = JSON.parse(RANKINGS_FILTER) as {
-      players: { limit: number; filterStatsForSourceIds: { value: number[] } };
+    const filter = JSON.parse(rankingsFilter("2027")) as {
+      players: {
+        limit: number;
+        filterStatsForSourceIds?: unknown;
+        filterStatsForTopScoringPeriodIds: { value: number; additionalValue: string[] };
+      };
     };
     expect(filter.players.limit).toBe(RANKINGS_LIMIT);
-    expect(filter.players.filterStatsForSourceIds.value).toEqual([99]);
+    expect(filter.players.filterStatsForSourceIds).toBeUndefined();
+    expect(filter.players.filterStatsForTopScoringPeriodIds).toEqual({
+      value: 1,
+      additionalValue: ["102027"],
+    });
+  });
+
+  const full = {
+    id: 1,
+    fullName: "A B",
+    ownership: { averageDraftPosition: 12.3456, auctionValueAverage: 41.5, percentOwned: 99 },
+    draftRanksByRankType: { PPR: { rank: 3, auctionValue: 40 }, STANDARD: { rank: 4 } },
+    stats: [
+      { id: "002026", appliedTotal: 5 },
+      {
+        id: "102027",
+        appliedTotal: 301.2,
+        stats: { "53": 90.5, "42": 1200, bad: 3, "24": "x", "25": null },
+      },
+    ],
+  };
+
+  it("keeps ESPN's average picks, auction numbers and season projection of each player", () => {
+    const ranked = rankingsFrom({ players: [{ player: full }] }, "2027");
+    expect(ranked.get(1)).toEqual({
+      id: 1,
+      fullName: "A B",
+      draftRanks: { PPR: 3, STANDARD: 4 },
+      adp: 12.346,
+      auctionAverage: 41.5,
+      auctionValues: { PPR: 40 },
+      seasonProjection: { total: 301.2, stats: { "53": 90.5, "42": 1200 } },
+    });
+  });
+
+  it("forwards the numbers with the player list, and nothing about ownership", () => {
+    const ranked = rankingsFrom({ players: [{ player: full }] }, "2027");
+    const [sent] = playersForServer([{ id: 1, fullName: "A B" }], ranked);
+    expect(sent).toMatchObject({ adp: 12.346, auctionAverage: 41.5 });
+    expect(JSON.stringify(sent)).not.toContain("percentOwned");
+  });
+
+  it("leaves out missing or odd numbers, and ESPN's 170.0 for no data", () => {
+    const odd = {
+      id: 2,
+      ownership: { averageDraftPosition: 170, auctionValueAverage: 0 },
+      draftRanksByRankType: { PPR: { rank: 5, auctionValue: -4 } },
+      stats: [{ id: "102027", appliedTotal: "x", stats: {} }],
+    };
+    expect(rankingsFrom({ players: [{ player: odd }] }, "2027").get(2)).toEqual({
+      id: 2,
+      draftRanks: { PPR: 5 },
+    });
+    const bare = { id: 3, draftRanksByRankType: { PPR: { rank: 6 } } };
+    expect(rankingsFrom({ players: [{ player: bare }] }, "2027").get(3)).toEqual({
+      id: 3,
+      draftRanks: { PPR: 6 },
+    });
+  });
+
+  it("gives the ranks alone for an answer without stats, or without a season", () => {
+    const noStats = { ...full, stats: undefined };
+    expect(rankingsFrom({ players: [{ player: noStats }] }, "2027").get(1)).not.toHaveProperty(
+      "seasonProjection",
+    );
+    expect(rankingsFrom({ players: [{ player: full }] }).get(1)).not.toHaveProperty(
+      "seasonProjection",
+    );
+    expect(rankingsFrom({ players: [{ player: full }] }).get(1)).toHaveProperty("draftRanks", {
+      PPR: 3,
+      STANDARD: 4,
+    });
   });
 });
 
