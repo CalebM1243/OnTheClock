@@ -16,7 +16,11 @@ player when that really raises the chance. Read-only: it never changes a lineup.
    raises it by at least 0.5 points of percent and the player coming in projects no more
    than the one going out. Usually there is none.
 5. **Close calls**: up to four swaps that would cost the least, with each player's range.
-   The changes too small to act on come first there.
+   The changes too small to act on come first there. The others never bring back a player
+   a listed change (or a hole fix) just benched, and never cost more than 3.0 projected
+   points (`CLOSE_CALL_COST`: a judgment about what "close" means, not a fitted number).
+   The riskier or safer pick also never brings back a benched player. With nothing left
+   the heading is not shown.
 6. The best lineup.
 
 Each empty-or-injured fix and each change says "Do this before Sun 12:00 PM": the first
