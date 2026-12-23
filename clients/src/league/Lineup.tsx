@@ -65,10 +65,12 @@ export function Lineup(props: LineupProps): JSX.Element {
     if (!pending || asked) return undefined;
     let live = true;
     const timer = setTimeout(() => {
-      setAsked(true);
       // Quietly: the lineup stays on the screen, and only a good answer replaces it.
+      // "Asked" is set once the answer is in, so a slow answer isn't thrown away.
       void loadLineup(fetch, serverUrl, token, platform, leagueId, username).then((r) => {
-        if (live && r.kind === "ok") setLoaded(r);
+        if (!live) return;
+        if (r.kind === "ok") setLoaded(r);
+        setAsked(true);
       });
     }, props.rainRetryMs ?? RAIN_RETRY_MS);
     return () => {

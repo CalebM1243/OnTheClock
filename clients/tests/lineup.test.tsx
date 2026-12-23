@@ -513,7 +513,11 @@ describe("the rain forecast still being read", () => {
     let calls = 0;
     const fetch: LeagueFetch = () => {
       calls += 1;
-      return Promise.resolve(answer(200, calls === 1 ? first : second));
+      const body = calls === 1 ? first : second;
+      // The second answer takes a while, as a real one does.
+      return new Promise((resolve) =>
+        setTimeout(() => resolve(answer(200, body)), calls === 1 ? 0 : 200),
+      );
     };
     render(
       <Lineup
