@@ -31,6 +31,7 @@ import {
     practiceState,
     tradeAnalysis,
     tradeIdeas,
+    tradeIdeasWithOffers,
     tradeLeague,
     transactionsCard,
     waiverAdvice,
@@ -236,6 +237,20 @@ function screens() {
                 await page.getByLabel("Your Sleeper username").fill("someone");
                 await page.getByRole("button", { name: "Find my leagues" }).click();
                 await page.getByRole("list", { name: "Your Sleeper leagues" }).waitFor();
+            },
+        });
+    for (const extremes of [false, true])
+        list.push({
+            name: `league-trade-offers${extremes ? "-extremes" : ""}`,
+            path: "/league/",
+            extremes,
+            act: async (page) => {
+                await page.route("**/trade-ideas", (route) =>
+                    json(route, tradeIdeasWithOffers(extremes)),
+                );
+                await page.getByRole("button", { name: "Trade analyzer", exact: true }).click();
+                await page.getByRole("heading", { name: "Your offers" }).waitFor();
+                await page.getByRole("button", { name: "They accepted" }).waitFor();
             },
         });
     for (const [state, status, body, text] of [

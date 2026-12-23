@@ -12,6 +12,9 @@
 * ``POST /api/v1/{sleeper|espn}/leagues/{league_id}/trade-ideas``: the trades worth
   offering for one team (:mod:`ontheclock.trades.finder`; on ESPN leagues,
   :mod:`ontheclock.trades.espn_finder`). Nothing is sent.
+* ``GET|PUT /api/v1/{sleeper|espn}/leagues/{league_id}/trade-offers`` and ``DELETE
+  .../trade-offers/{id}``: what the person says they offered or turned down
+  (:mod:`ontheclock.trades.offers`), for signed-in accounts on a server with a data key.
 """
 
 from __future__ import annotations
@@ -21,14 +24,16 @@ import time
 from collections import OrderedDict
 from collections.abc import Callable, Hashable, Iterator
 from contextlib import contextmanager
+from dataclasses import dataclass
 from datetime import datetime
 from functools import partial
-from typing import Annotated
+from typing import Annotated, Literal
 from weakref import WeakValueDictionary
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Path, Query, Request
 from pydantic import Field
 
+from ontheclock.account_data import forget_if_deleted
 from ontheclock.adapters.errors import (
     NotFoundError,
     PlatformUnavailableError,
@@ -37,6 +42,7 @@ from ontheclock.adapters.errors import (
 from ontheclock.api.security import is_owner, limit_client, require_token
 from ontheclock.api.turns import places_of
 from ontheclock.api.waivers import (
+    _caller_account,
     _caller_key,
     current_league,
     get_espn_store_of,
@@ -57,6 +63,7 @@ from ontheclock.trades.analysis import (
 )
 from ontheclock.trades.espn import espn_trade_league as as_trade_league
 from ontheclock.trades.espn_finder import (
+    UNMATCHED,
     espn_finder_league,
     espn_ideas,
     match_players,
@@ -64,6 +71,12 @@ from ontheclock.trades.espn_finder import (
 )
 from ontheclock.trades.finder import Idea, blocked, find_trades, hidden, unavailable
 from ontheclock.trades.league import TradeLeague
+from ontheclock.trades.offers import (
+    Marked,
+    Offer,
+    OfferStore,
+    Status,
+)
 from ontheclock.trades.points import PlayerPoints
 from ontheclock.trades.sleeper import TradeService
 from ontheclock.trades.store import get_trade_store_of
@@ -349,6 +362,39 @@ class TradeIdeaOut(DomainModel):
     their_weekly: float
 
 
+class OfferOut(DomainModel):
+    """An idea the person marked (:mod:`ontheclock.trades.offers`)."""
+
+    id: str
+    team_id: str
+    label: str
+    gives: list[TradePlayerOut]
+    gets: list[TradePlayerOut]
+    week: int
+    your_weekly: float
+    their_weekly: float
+    status: Status
+    at: datetime
+
+
+class OffersOut(DomainModel):
+    available: bool = False
+    """The page may show the offer buttons: a signed-in account on a server that keeps
+    them (it has a data key)."""
+    offers: list[OfferOut] = Field(default_factory=list)
+
+
+class OfferIn(DomainModel):
+    team_id: Annotated[str, Field(pattern=r"^\d{1,4}$")]
+    label: Annotated[str, Field(max_length=60)]
+    gives: Annotated[list[Annotated[str, Field(max_length=40)]], Field(max_length=10)]
+    gets: Annotated[list[Annotated[str, Field(max_length=40)]], Field(max_length=10)]
+    week: Annotated[int, Field(ge=1, le=30)]
+    your_weekly: Annotated[float, Field(ge=-1000, le=1000)]
+    their_weekly: Annotated[float, Field(ge=-1000, le=1000)]
+    status: Status
+
+
 class TradeIdeasOut(DomainModel):
     week: int
     weeks_counted: int
@@ -359,9 +405,35 @@ class TradeIdeasOut(DomainModel):
     """Why there are no ideas, when the league can't have them now."""
     ideas: list[TradeIdeaOut]
     projections_at: datetime | None
+    offers: OffersOut = Field(default_factory=OffersOut)
+    """What the person marked in this league."""
 
 
-def ideas_out(league: TradeLeague, ideas: list[Idea], why: str | None) -> TradeIdeasOut:
+def offers_out(league: TradeLeague, found: list[Offer]) -> list[OfferOut]:
+    points = PlayerPoints(league)
+    return [
+        OfferOut(
+            id=o.idea,
+            team_id=o.team_id,
+            label=o.label,
+            gives=[_player(points, p) for p in o.gives],
+            gets=[_player(points, p) for p in o.gets],
+            week=o.week,
+            your_weekly=o.yours,
+            their_weekly=o.theirs,
+            status=o.status,
+            at=o.at,
+        )
+        for o in found
+    ]
+
+
+def ideas_out(
+    league: TradeLeague,
+    ideas: list[Idea],
+    why: str | None,
+    offers: OffersOut | None = None,
+) -> TradeIdeasOut:
     """``why``: why there can be no ideas, or ``None``."""
     points = PlayerPoints(league)
     return TradeIdeasOut(
@@ -382,6 +454,7 @@ def ideas_out(league: TradeLeague, ideas: list[Idea], why: str | None) -> TradeI
             for i in ideas
         ],
         projections_at=league.projections_at,
+        offers=offers or OffersOut(),
     )
 
 
@@ -444,12 +517,13 @@ async def sleeper_trade_ideas(
         league = await _sleeper_league(service, league_id, None, owner=is_owner(request))
     if league.team(body.team) is None:
         raise HTTPException(status_code=422, detail="that team is not in the league")
+    marks = await _marks(request, "sleeper", league_id, league, body.team)
     if (why := unavailable(league)) is not None:
-        return ideas_out(league, [], why)
-    key = _ideas_key(league_id, body.team, league)
+        return ideas_out(league, [], why, marks.view)
+    key = (_ideas_key(league_id, body.team, league), marks.blocked)
     async with _account_lock(app, _caller_key(request)):
-        ideas = await _worked_out(app, key, league, body.team)
-    return await asyncio.to_thread(ideas_out, league, ideas, None)
+        ideas = await _worked_out(app, key, league, body.team, find=_worked_with(marks, None))
+    return await asyncio.to_thread(ideas_out, league, ideas, None, marks.view)
 
 
 async def _worked_out(
@@ -484,6 +558,140 @@ async def _worked_out(
     else:
         kept.move_to_end(key)
     return ideas
+
+
+# ------------------------------------------------------------------ offers (issue #780)
+
+Platform = Literal["sleeper", "espn"]
+
+
+def get_offers_of(app: FastAPI) -> OfferStore:
+    store: OfferStore | None = getattr(app.state, "trade_offers", None)
+    if store is None:
+        store = app.state.trade_offers = OfferStore(None)
+    return store
+
+
+@dataclass(frozen=True)
+class _Marks:
+    """What the person marked in one league, for this request."""
+
+    view: OffersOut
+    blocked: frozenset[Marked]
+    """Ideas the finder must skip."""
+
+
+NO_MARKS = _Marks(OffersOut(), frozenset())
+
+
+def _offer_target(
+    request: Request, platform: str, league_id: str
+) -> tuple[OfferStore, str, str] | None:
+    """The store, account and league tag when this caller may keep offers: a signed-in
+    account on a server with a data key. ``None`` otherwise."""
+    store = get_offers_of(request.app)
+    account = _caller_account(request)
+    if account is None or not store.enabled:
+        return None
+    return store, _caller_key(request), store.league_tag(platform, league_id)
+
+
+async def _marks(
+    request: Request, platform: Platform, league_id: str, league: TradeLeague, team: str
+) -> _Marks:
+    """The person's marked ideas in this league. An ``offered`` idea the rosters now show
+    as done becomes ``accepted`` first."""
+    target = _offer_target(request, platform, league_id)
+    me = league.team(team)
+    if target is None or me is None:
+        return NO_MARKS
+    store, account, tag = target
+
+    def work() -> _Marks:
+        others = {t.team_id: (*t.players, *t.reserve) for t in league.teams if t is not me}
+        store.settle(account, tag, (*me.players, *me.reserve), others)
+        found = store.offers(account, tag)
+        view = OffersOut(available=True, offers=offers_out(league, found))
+        return _Marks(view, store.blocked(account, tag))
+
+    return await asyncio.to_thread(work)
+
+
+def _worked_with(
+    marks: _Marks, find: Callable[..., list[Idea]] | None
+) -> Callable[..., list[Idea]] | None:
+    """The finder to run: as it is, or told to skip what the person marked."""
+    if not marks.blocked:
+        return find
+    return partial(find or find_trades, exclude=marks.blocked)
+
+
+@router.get("/{platform}/leagues/{league_id}/trade-offers", response_model=OffersOut)
+async def trade_offers(
+    request: Request,
+    platform: Platform,
+    league_id: Annotated[str, Path(pattern=r"^\d{1,25}$")],
+    team: Annotated[str, Query(pattern=r"^\d{1,4}$")],
+    service: Annotated[TradeService, Depends(get_trades)],
+) -> OffersOut:
+    """What the person marked in this league, newest first."""
+    if platform == "sleeper":
+        league = await _sleeper_league(service, league_id, None, owner=is_owner(request))
+    else:
+        league = await _kept(request, league_id)
+    return (await _marks(request, platform, league_id, league, team)).view
+
+
+@router.put("/{platform}/leagues/{league_id}/trade-offers", response_model=OfferIn)
+async def mark_trade_offer(
+    request: Request,
+    platform: Platform,
+    league_id: Annotated[str, Path(pattern=r"^\d{1,25}$")],
+    body: OfferIn,
+) -> OfferIn:
+    """Say what happened to an idea (``offered``, ``accepted``, ``refused`` or
+    ``not_interested``). The same players on both sides replace the earlier mark."""
+    target = _offer_target(request, platform, league_id)
+    if target is None:
+        raise HTTPException(status_code=403, detail=NO_OFFERS)
+    if not body.gives and not body.gets:
+        raise HTTPException(status_code=422, detail="name at least one player")
+    store, account, tag = target
+    await asyncio.to_thread(
+        lambda: store.mark(
+            account,
+            tag,
+            team_id=body.team_id,
+            label=body.label,
+            gives=body.gives,
+            gets=body.gets,
+            week=body.week,
+            yours=body.your_weekly,
+            theirs=body.their_weekly,
+            status=body.status,
+        )
+    )
+    # A request let in just before the account was deleted must not leave a mark.
+    await forget_if_deleted(request.app, _caller_account(request))
+    return body
+
+
+@router.delete("/{platform}/leagues/{league_id}/trade-offers/{idea}", status_code=204)
+async def undo_trade_offer(
+    request: Request,
+    platform: Platform,
+    league_id: Annotated[str, Path(pattern=r"^\d{1,25}$")],
+    idea: Annotated[str, Path(pattern=r"^[0-9a-f]{64}$")],
+) -> None:
+    """Take a mark back: the idea can be shown again."""
+    target = _offer_target(request, platform, league_id)
+    if target is None:
+        raise HTTPException(status_code=403, detail=NO_OFFERS)
+    store, account, tag = target
+    await asyncio.to_thread(store.undo, account, tag, idea)
+
+
+NO_OFFERS = "Offers are kept for signed-in accounts only."
 
 
 # ----------------------------------------------------------------------------- ESPN
@@ -549,16 +757,17 @@ async def espn_trade_ideas(
     if league.team(body.team) is None:
         raise HTTPException(status_code=422, detail="that team is not in the league")
     scoring = scoring_of(snapshot)
+    marks = await _marks(request, "espn", league_id, league, body.team)
     if (why := blocked(league)) is not None or scoring is None:
-        return ideas_out(league, [], why or NO_SCORING)
+        return ideas_out(league, [], why or NO_SCORING, marks.view)
     # Kept per account: two people's reads of one ESPN league are not shared.
-    key = (caller, read.read_at, _ideas_key(league_id, body.team, league))
+    key = (caller, read.read_at, _ideas_key(league_id, body.team, league), marks.blocked)
     async with _account_lock(app, caller):
         if (ideas := _kept_ideas(app).get(key)) is None:
             advice = getattr(app.state, "advice", None)
             index = None if advice is None else await advice.players.index()
             if index is None:
-                return ideas_out(league, [], NO_PLAYER_LIST)
+                return ideas_out(league, [], NO_PLAYER_LIST, marks.view)
             matches = await asyncio.to_thread(match_players, snapshot, index)
             superflex = sum(s in (RosterSlot.QB, RosterSlot.SUPER_FLEX) for s in league.seats) > 1
             with _sleeper_reads():
@@ -571,13 +780,24 @@ async def espn_trade_ideas(
                 )
             made = espn_finder_league(league, matches, board, adp)
             if (why := unavailable(made.league, made.board)) is not None:
-                return ideas_out(league, [], why)
+                return ideas_out(league, [], why, marks.view)
+            # The marks hold ESPN's ids; the finder works on its own.
+            skip = frozenset(
+                (
+                    frozenset(matches.ids.get(p, UNMATCHED + p) for p in gives),
+                    frozenset(matches.ids.get(p, UNMATCHED + p) for p in gets),
+                )
+                for gives, gets in marks.blocked
+            )
             ideas = await _worked_out(
                 app,
                 key,
                 made.league,
                 body.team,
                 partial(espn_ideas, matches=matches),
-                partial(find_trades, board=made.board, untradeable=made.untradeable),
+                _worked_with(
+                    _Marks(marks.view, skip),
+                    partial(find_trades, board=made.board, untradeable=made.untradeable),
+                ),
             )
-    return await asyncio.to_thread(ideas_out, league, ideas, None)
+    return await asyncio.to_thread(ideas_out, league, ideas, None, marks.view)

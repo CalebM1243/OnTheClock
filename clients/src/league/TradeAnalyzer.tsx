@@ -20,6 +20,7 @@ import { ANALYZER_CSS } from "./analyzer.styles";
 import { loadChoice, weeklySourceText, type LeagueFetch, type Platform } from "./load";
 import { NoLeague, useChosenLeague } from "./Moves";
 import { TradeIdeas } from "./TradeIdeas";
+import { MarkButtons, useOffers, type OffersState } from "./TradeOffers";
 import {
   analyzeTrade,
   loadTradeLeague,
@@ -133,6 +134,7 @@ function useTradePicks(league: TradeLeagueOut, onChange: () => void) {
 function TradeBuilder(props: TradeAnalyzerProps & { readonly league: TradeLeagueOut }) {
   const { league } = props;
   const [result, setResult] = useState<LoadedTrade | "busy" | null>(null);
+  const offers = useOffers(props);
   const picks = useTradePicks(league, () => setResult(null));
   const a = league.teams.find((t) => t.teamId === picks.teamA);
   const b = league.teams.find((t) => t.teamId === picks.teamB);
@@ -159,7 +161,7 @@ function TradeBuilder(props: TradeAnalyzerProps & { readonly league: TradeLeague
           {deadline}
         </p>
       )}
-      <Suggestions {...props} onFill={picks.fill} />
+      <Suggestions {...props} onFill={picks.fill} offers={offers} />
       <section class="ots-card" aria-labelledby="otl-trade-title">
         <h2 id="otl-trade-title">Trade analyzer</h2>
         <p>
@@ -198,7 +200,9 @@ function TradeBuilder(props: TradeAnalyzerProps & { readonly league: TradeLeague
           {result === "busy" ? "Analyzing…" : "Analyze trade"}
         </button>
       </section>
-      {result !== null && result !== "busy" && <Result result={result} />}
+      {result !== null && result !== "busy" && (
+        <Result result={result} offers={offers} mine={a?.mine === true ? a.teamId : null} />
+      )}
     </>
   );
 }
@@ -209,6 +213,7 @@ function Suggestions(
   props: TradeAnalyzerProps & {
     readonly league: TradeLeagueOut;
     readonly onFill: (idea: TradeIdeaOut) => void;
+    readonly offers: OffersState;
   },
 ): JSX.Element | null {
   const mine = props.league.teams.find((t) => t.mine);
@@ -227,6 +232,7 @@ function Suggestions(
       leagueId={leagueId}
       teamId={mine.teamId}
       onOpen={open}
+      offers={props.offers}
     />
   );
 }
@@ -318,7 +324,12 @@ export function teamName(team: TradeTeamOut): string {
   return `${team.label}${team.mine ? " (you)" : ""} · ${team.record}`;
 }
 
-function Result(props: { readonly result: LoadedTrade }): JSX.Element {
+function Result(props: {
+  readonly result: LoadedTrade;
+  readonly offers: OffersState;
+  /** The person's own team when it is the first side of this trade. */
+  readonly mine: string | null;
+}): JSX.Element {
   const { result } = props;
   // The answer is below two long lists of players: bring it into view.
   const shown = useRef<HTMLElement>(null);
@@ -352,12 +363,40 @@ function Result(props: { readonly result: LoadedTrade }): JSX.Element {
         would not start for a team adds nothing to it. Playoff odds are not shown. The points shown
         are scaled to what the lineup gap really brought on past trades.
       </p>
+      <AnalyzedMarks analysis={analysis} offers={props.offers} mine={props.mine} />
       <p class="otl-note">
         How far to trust it: on 8,116 real Sleeper trades from 2022 to 2025 with a clear winner,
         that weren't used to choose it, this number named the side that gained more 60% of the time.
         It's far from a sure call: injuries and the managers' later moves change a lot.
       </p>
     </section>
+  );
+}
+
+/** "I offered this" for a trade analyzed here, when it is the person's team giving. */
+function AnalyzedMarks(props: {
+  readonly analysis: TradeAnalysisOut;
+  readonly offers: OffersState;
+  readonly mine: string | null;
+}): JSX.Element | null {
+  const { analysis, mine } = props;
+  const [you, them] = analysis.sides;
+  if (you === undefined || them === undefined || you.teamId !== mine) return null;
+  const weeks = Math.max(analysis.weeksCounted, 1);
+  return (
+    <MarkButtons
+      state={props.offers}
+      what={`${names(you.gives)} for ${names(you.gets)}`}
+      entry={{
+        teamId: them.teamId,
+        label: them.label,
+        gives: you.gives.map((p) => p.playerId),
+        gets: you.gets.map((p) => p.playerId),
+        week: analysis.week,
+        yourWeekly: Math.round((you.value / weeks) * 10) / 10,
+        theirWeekly: Math.round((them.value / weeks) * 10) / 10,
+      }}
+    />
   );
 }
 

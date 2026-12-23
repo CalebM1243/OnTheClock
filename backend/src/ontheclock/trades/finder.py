@@ -15,7 +15,7 @@ week), or how likely an offer is to be accepted.
 from __future__ import annotations
 
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 
@@ -351,13 +351,16 @@ def find_trades(
     model: Model | None = None,
     board: Outlook | None = None,
     untradeable: frozenset[str] = frozenset(),
+    exclude: Collection[tuple[frozenset[str], frozenset[str]]] = (),
 ) -> list[Idea]:
     """The trades worth offering for ``team_id``, best first: at most
     :data:`IDEAS_SHOWN`, each with a different team. Empty when none passes or when
     :func:`unavailable`. ``until``: a :func:`time.monotonic` time to give up at
     (:class:`TimeoutError`). ``board``: what the look-alike model reads, where that
     differs from the league's ``outlook`` (ESPN). ``untradeable``: players no idea may
-    name."""
+    name. ``exclude``: ideas the person marked (players given, players got): never
+    shown, the next one that passes takes the place (:mod:`ontheclock.trades.offers`);
+    empty, the result is as it was before."""
     me = league.team(team_id)
     if me is None:
         raise TradeError("that team is not in the league")
@@ -370,6 +373,9 @@ def find_trades(
         return []
     weeks = points.window()
     found = _shortlist(league, table, me, model or load_model(), until, untradeable)
+    if exclude:
+        marked = set(exclude)
+        found = [c for c in found if (frozenset(c.gives), frozenset(c.gets)) not in marked]
     cleared = {_key(c): c for c in found}
     tried: set[_Key] = set()
     passed: list[Idea] = []

@@ -2,6 +2,8 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/pr
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type {
+  OfferOut,
+  OffersOut,
   TradeAnalysisOut,
   TradeIdeasOut,
   TradeLeagueOut,
@@ -386,6 +388,7 @@ const IDEAS: TradeIdeasOut = {
   hidden: false,
   unavailable: null,
   projectionsAt: null,
+  offers: { available: false, offers: [] },
   ideas: [
     {
       teamId: "2",
@@ -516,5 +519,154 @@ describe("trades worth offering", () => {
       "1",
     );
     expect(odd).toMatchObject({ kind: "problem" });
+  });
+});
+
+describe("remembering offers", () => {
+  const BASE = `${SERVER}/api/v1/sleeper/leagues/${LEAGUE}`;
+  const idea = IDEAS.ideas[0]!;
+
+  function marked(status: OfferOut["status"], id = "a".repeat(64)): OfferOut {
+    return {
+      id,
+      teamId: "2",
+      label: "Rams",
+      gives: [p("w1", "Wide One", "WR", 80)],
+      gets: [p("r2", "Other Back", "RB", 90)],
+      week: 9,
+      yourWeekly: 2.5,
+      theirWeekly: -1.2,
+      status,
+      at: "2026-12-20T12:00:00Z",
+    };
+  }
+
+  /** A server that keeps marks: the ideas it returns leave out a marked idea. */
+  function keeping(available: boolean, putStatus = 200) {
+    const calls: string[] = [];
+    let offers: OfferOut[] = [];
+    const fetch: LeagueFetch = (url, init) => {
+      calls.push(`${init.method ?? "GET"} ${url.replace(BASE, "")} ${init.body ?? ""}`.trim());
+      if (init.method === "PUT") {
+        const body = JSON.parse(init.body ?? "{}") as { status: OfferOut["status"] };
+        if (putStatus === 200) offers = [marked(body.status)];
+        return Promise.resolve(answer(putStatus, body));
+      }
+      if (init.method === "DELETE") {
+        offers = [];
+        return Promise.resolve(answer(204));
+      }
+      if (url.endsWith("/trade-ideas")) {
+        const out: OffersOut = { available, offers };
+        const ideas = offers.length === 0 ? IDEAS.ideas : [];
+        return Promise.resolve(answer(200, { ...IDEAS, ideas, offers: out }));
+      }
+      if (url.endsWith("/trade-analysis")) return Promise.resolve(answer(200, ANALYSIS));
+      return Promise.resolve(answer(200, TRADE_LEAGUE));
+    };
+    return { fetch, calls };
+  }
+
+  function show(fetch: LeagueFetch) {
+    render(
+      <TradeAnalyzer
+        serverUrl={SERVER}
+        fetch={fetch}
+        token={TOKEN}
+        platform="sleeper"
+        leagueId={LEAGUE}
+        username="me_user"
+      />,
+    );
+  }
+
+  it("shows no buttons without an account that keeps offers", async () => {
+    show(keeping(false).fetch);
+    await screen.findByText(/can't tell whether yours will be accepted/);
+    expect(screen.queryByRole("button", { name: /I offered this/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Not interested/ })).toBeNull();
+    expect(screen.queryByText("Your offers")).toBeNull();
+  });
+
+  it("marks an idea offered, looks again without it, and lists it", async () => {
+    const { fetch, calls } = keeping(true);
+    show(fetch);
+    fireEvent.click(
+      await screen.findByRole("button", { name: "I offered this: Wide One for Other Back" }),
+    );
+    await screen.findByText("Your offers");
+    expect(calls).toContain(
+      "PUT /trade-offers " +
+        JSON.stringify({
+          teamId: "2",
+          label: "Rams",
+          gives: ["w1"],
+          gets: ["r2"],
+          week: 9,
+          yourWeekly: 2.5,
+          theirWeekly: -1.2,
+          status: "offered",
+        }),
+    );
+    await screen.findByText(/You offered this\. No answer yet\./);
+    expect(screen.getByText("No trade looks worth offering this week.")).toBeTruthy();
+    expect(calls.filter((c) => c.includes("/trade-ideas"))).toHaveLength(2);
+  });
+
+  it("records the answer and takes a mark back", async () => {
+    const { fetch, calls } = keeping(true);
+    show(fetch);
+    fireEvent.click(await screen.findByRole("button", { name: /Not interested: Wide One/ }));
+    await screen.findByText(/You weren't interested\./);
+    expect(calls.some((c) => c.includes('"status":"not_interested"'))).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    await screen.findByRole("button", { name: /I offered this: Wide One/ });
+    expect(calls).toContain(`DELETE /trade-offers/${"a".repeat(64)}`);
+    expect(screen.queryByText("Your offers")).toBeNull();
+    // offered, then the answer
+    fireEvent.click(screen.getByRole("button", { name: /I offered this: Wide One/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "They accepted" }));
+    await waitFor(() => expect(calls.some((c) => c.includes('"status":"accepted"'))).toBe(true));
+  });
+
+  it("offers the same two buttons for a trade analyzed here", async () => {
+    const { fetch, calls } = keeping(true);
+    show(fetch);
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Open in the analyzer: Wide One for Other Back" }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Analyze trade" }));
+    await screen.findByText("What this trade changes");
+    const buttons = screen.getAllByRole("button", {
+      name: /I offered this: Star Back for Other Back/,
+    });
+    expect(buttons).toHaveLength(1);
+    fireEvent.click(buttons[0]!);
+    await waitFor(() =>
+      expect(calls.some((c) => c.startsWith("PUT") && c.includes('"yourWeekly":-5'))).toBe(true),
+    );
+    const put = calls.find((c) => c.startsWith("PUT"))!;
+    expect(put).toContain('"gives":["r1"]');
+    expect(put).toContain('"theirWeekly":5');
+  });
+
+  it("says so when the offer can't be saved", async () => {
+    show(keeping(true, 403).fetch);
+    fireEvent.click(await screen.findByRole("button", { name: /I offered this: Wide One/ }));
+    await waitFor(() =>
+      expect(document.body.textContent).toContain("Offers are kept for signed-in accounts only."),
+    );
+  });
+
+  it("never says the app sends an offer", async () => {
+    const { fetch } = keeping(true);
+    show(fetch);
+    fireEvent.click(await screen.findByRole("button", { name: /I offered this: Wide One/ }));
+    await screen.findByText("Your offers");
+    expect(document.body.textContent).not.toMatch(
+      /(we|the app|it|this page) (will |can )?(send|sends|submit|submits|make|makes) (the |your |an? )?(offer|trade)/i,
+    );
+    expect(document.body.textContent).toContain("nothing is sent to your league");
+    expect(idea.label).toBe("Rams");
   });
 });
