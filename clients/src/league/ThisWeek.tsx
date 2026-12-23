@@ -12,6 +12,7 @@ import { HowSure } from "./HowSure";
 import { chance, RAIN_RETRY_MS, ReadAt } from "./Lineup";
 import { LINEUP_409, loadLineup, type LoadedLineup } from "./lineup-load";
 import { Loading } from "./Loading";
+import { Freshness, useLiveRead, type LiveRead } from "./keep-current";
 import { loadAdvice, loadChoice, loadEspnAdvice, type Failure, type Loaded } from "./load";
 import { NoLeague, useChosenLeague } from "./Moves";
 import { NeedsKey } from "./NeedsKey";
@@ -27,66 +28,59 @@ import {
   type Pickups,
 } from "./this-week";
 import type { LeagueTab, TabProps } from "./types";
-import { lookAgainText, LockNote } from "./Waivers";
+import { autoRefreshMs, lookAgainText, LockNote } from "./Waivers";
 
 export const END_OF_SEASON = "The regular season is over, so there are no more moves to make.";
 
+/** Both answers, each as it arrives (null while it is on the way), each kept current the
+ * way the Lineup and Waivers tabs are: read again when the phone wakes and every few minutes. */
+function useAnswers(props: TabProps, leagueId: string) {
+  const { serverUrl, fetch, token, platform, storage, now } = props;
+  const username = platform === "sleeper" ? (loadChoice(storage)?.username ?? null) : null;
+  const key = [serverUrl, token, platform, leagueId, username ?? ""].join("\u0000");
+  const lineup = useLiveRead<LoadedLineup>({
+    key,
+    read: () => loadLineup(fetch, serverUrl, token, platform, leagueId, username),
+    now,
+    replaces: (answer) => answer.kind !== "problem" || answer.message === LINEUP_409,
+  });
+  const advice = useLiveRead<Loaded>({
+    key,
+    read: (refresh) =>
+      platform === "espn" || username === null
+        ? loadEspnAdvice(fetch, serverUrl, token, leagueId)
+        : loadAdvice(fetch, serverUrl, token, leagueId, username, undefined, refresh),
+    now,
+    pace: (shown) => (shown.kind === "ok" ? autoRefreshMs(shown.advice) : null),
+  });
+  useRainRetry(lineup);
+  const again = (): void => {
+    lineup.refresh();
+    advice.refresh();
+  };
+  return { lineup, advice, again };
+}
+
 /** The rain forecast was still being read: ask once more, by itself, in a few seconds,
  * as the Lineup tab does, so a row here does not differ from its tab. */
-function useRainRetry(
-  props: TabProps,
-  leagueId: string,
-  lineup: LoadedLineup | null,
-  replace: (next: LoadedLineup) => void,
-): void {
-  const { serverUrl, fetch, token, platform, storage } = props;
-  const username = platform === "sleeper" ? (loadChoice(storage)?.username ?? null) : null;
-  const pending = lineup?.kind === "ok" && lineup.lineup.rainPending;
+function useRainRetry(read: LiveRead<LoadedLineup>): void {
+  const { loaded, ask } = read;
+  const pending = loaded?.kind === "ok" && loaded.lineup.rainPending;
   const [asked, setAsked] = useState(false);
   useEffect(() => {
     if (!pending || asked) return undefined;
     let live = true;
     const timer = setTimeout(() => {
-      void loadLineup(fetch, serverUrl, token, platform, leagueId, username).then((r) => {
-        if (!live) return;
-        if (r.kind === "ok") replace(r);
-        setAsked(true);
+      // "skipped": another read was under way; its answer carries the rain too.
+      void ask().then((result) => {
+        if (live && result !== "skipped") setAsked(true);
       });
     }, RAIN_RETRY_MS);
     return () => {
       live = false;
       clearTimeout(timer);
     };
-  }, [pending, asked, fetch, serverUrl, token, platform, leagueId, username]);
-}
-
-/** Both answers, each as it arrives (null while it is on the way). */
-function useAnswers(props: TabProps, leagueId: string) {
-  const { serverUrl, fetch, token, platform, storage } = props;
-  const username = platform === "sleeper" ? (loadChoice(storage)?.username ?? null) : null;
-  const [lineup, setLineup] = useState<LoadedLineup | null>(null);
-  const [advice, setAdvice] = useState<Loaded | null>(null);
-  const [attempt, setAttempt] = useState(0);
-  useEffect(() => {
-    let live = true;
-    setLineup(null);
-    setAdvice(null);
-    void loadLineup(fetch, serverUrl, token, platform, leagueId, username).then((r) => {
-      if (live) setLineup(r);
-    });
-    const waivers =
-      platform === "espn" || username === null
-        ? loadEspnAdvice(fetch, serverUrl, token, leagueId)
-        : loadAdvice(fetch, serverUrl, token, leagueId, username);
-    void waivers.then((r) => {
-      if (live) setAdvice(r);
-    });
-    return () => {
-      live = false;
-    };
-  }, [fetch, serverUrl, token, platform, leagueId, username, attempt]);
-  useRainRetry(props, leagueId, lineup, setLineup);
-  return { lineup, advice, again: () => setAttempt((n) => n + 1) };
+  }, [pending, asked, ask, loaded]);
 }
 
 function JobRow(props: { readonly job: Job; readonly onOpen: (id: string) => void }): JSX.Element {
@@ -310,6 +304,8 @@ export function ThisWeekView(props: {
   readonly lineup: LoadedLineup | null;
   readonly advice: Loaded | null;
   readonly platform: TabProps["platform"];
+  /** What to say when an answer on screen may be older than it looks (`Freshness`). */
+  readonly notice?: JSX.Element;
   readonly onOpen: (id: string) => void;
   readonly onAgain: () => void;
 }): JSX.Element {
@@ -320,6 +316,7 @@ export function ThisWeekView(props: {
   return (
     <section class="ots-card otl-week" aria-labelledby="otl-week-title">
       <Head week={w.week} mine={w.mine} todo={w.todo} platform={props.platform} />
+      {props.notice}
       <Rows all={w.all} picked={w.picked} onOpen={props.onOpen} />
       {w.waiting && <Loading>Checking pickups against your lineup…</Loading>}
       <Missing name="lineup" loaded={lineup} onAgain={props.onAgain} />
@@ -334,8 +331,15 @@ export function ThisWeekView(props: {
 
 function ThisWeekPanel(props: TabProps): JSX.Element {
   const leagueId = useChosenLeague(props);
-  if (leagueId === undefined || leagueId === null) {
-    return <NoLeague leagueId={leagueId} platform={props.platform} />;
+  if (typeof leagueId !== "string") {
+    return (
+      <NoLeague
+        leagueId={leagueId}
+        platform={props.platform}
+        storage={props.storage}
+        token={props.token}
+      />
+    );
   }
   return <WeekLoaded {...props} leagueId={leagueId} />;
 }
@@ -344,8 +348,14 @@ function WeekLoaded(props: TabProps & { readonly leagueId: string }): JSX.Elemen
   const { lineup, advice, again } = useAnswers(props, props.leagueId);
   return (
     <ThisWeekView
-      lineup={lineup}
-      advice={advice}
+      lineup={lineup.loaded}
+      advice={advice.loaded}
+      notice={
+        <>
+          <Freshness read={lineup} what="a newer lineup" />
+          <Freshness read={advice} what="newer moves" />
+        </>
+      }
       platform={props.platform}
       onOpen={props.onOpenTab ?? (() => undefined)}
       onAgain={again}

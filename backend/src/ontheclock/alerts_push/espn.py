@@ -84,13 +84,16 @@ class EspnReader:
 
     async def _read(self, account: int, league: League, slate: Slate) -> Read:
         kept = await self._kept(account, league.league_id)
-        if kept is None or (kept.season, kept.period) != (slate.season, slate.week):
+        if kept is None or not kept.upload:
             return Read(missing=True)
-        if not kept.upload:
+        if kept.season == slate.season and self._over(kept, slate.week):
+            # The league's last period is behind this NFL week, whichever week it was read
+            # in (the background reader stops by itself once the league is over): there
+            # is nothing to alert about, and no "couldn't check".
+            return Read()
+        if (kept.season, kept.period) != (slate.season, slate.week):
             return Read(missing=True)
         snapshot = EspnWaiverSnapshot.model_validate_json(kept.sent())
-        if season_ended(snapshot, slate.week):
-            return Read()  # the league is over: nothing to alert about
         news = await self._news(snapshot.season, snapshot.period, MAX_AGE_SECONDS)
         if news is not None and news.moved_on:
             return Read(missing=True)
@@ -104,6 +107,15 @@ class EspnReader:
             # Without the set lineup there is nothing to compare: not "all fine".
             return Read(missing=True, outdated=True)
         return Read(week, note=read_note(kept.read_at, league.zone), read_at=kept.read_at)
+
+    @staticmethod
+    def _over(kept: Kept, week: int) -> bool:
+        """Whether the kept read says the league's season ended before ``week``; a read
+        that can't be parsed says nothing."""
+        try:
+            return season_ended(EspnWaiverSnapshot.model_validate_json(kept.sent()), week)
+        except Exception:
+            return False
 
 
 class EspnWaiverReader:

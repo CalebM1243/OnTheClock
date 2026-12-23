@@ -185,7 +185,11 @@ function fake(replies: { lineup: Reply; waivers: Reply }): LeagueFetch {
   };
 }
 
-function app(fetch: LeagueFetch, platform: "sleeper" | "espn" = "sleeper") {
+function app(
+  fetch: LeagueFetch,
+  platform: "sleeper" | "espn" = "sleeper",
+  now: () => number = () => NOW,
+) {
   const store = new Store();
   store.setItem("ontheclock.dashboard.v1", JSON.stringify({ token: TOKEN }));
   if (platform === "sleeper") saveChoice(store, { leagueId: LEAGUE, username: "me", name: "L" });
@@ -193,9 +197,7 @@ function app(fetch: LeagueFetch, platform: "sleeper" | "espn" = "sleeper") {
     store.setItem("ontheclock.league.platform.v1", "espn");
     store.setItem(ESPN_CHOICE_KEY, ESPN_LEAGUE);
   }
-  return render(
-    <LeagueApp serverUrl="https://x.test" storage={store} fetch={fetch} now={() => NOW} />,
-  );
+  return render(<LeagueApp serverUrl="https://x.test" storage={store} fetch={fetch} now={now} />);
 }
 
 const ok = (lineup: LineupOut = LINEUP, advice: WaiverAdvice = ADVICE) =>
@@ -615,5 +617,70 @@ describe("This week and a pickup that only makes sense after another", () => {
     const picked = pickupJobs({ ...ADVICE, moves: [oldQb, newQb], streams: [] }, quiet);
     expect(picked.pickups.map((p) => p.key)).toEqual(["add-New QB"]);
     expect(picked.leftOut).toBe(1);
+  });
+});
+
+describe("This week when the phone wakes", () => {
+  const visibility = (state: "visible" | "hidden"): void => {
+    Object.defineProperty(document, "visibilityState", { configurable: true, get: () => state });
+    document.dispatchEvent(new Event("visibilitychange"));
+  };
+  afterEach(() => visibility("visible"));
+
+  it("reads both answers again after a long sleep, and shows what changed", async () => {
+    let clock = NOW;
+    let lineup: LineupOut = LINEUP;
+    const calls = { lineup: 0, waivers: 0 };
+    const base = ok();
+    const fetch: LeagueFetch = (url, init) => {
+      if (url.includes("/lineup")) calls.lineup += 1;
+      else if (!url.endsWith("/api/v1/espn/leagues")) calls.waivers += 1;
+      return url.includes("/lineup")
+        ? Promise.resolve({ status: 200, json: () => Promise.resolve(lineup) })
+        : base(url, init);
+    };
+    app(fetch, "sleeper", () => clock);
+    await waitFor(() => expect(rows().some((r) => r.includes("Fresh Back"))).toBe(true));
+    expect(calls).toEqual({ lineup: 1, waivers: 1 });
+    visibility("hidden");
+    clock += 10 * 60_000;
+    lineup = { ...LINEUP, holes: [], changes: [] };
+    visibility("visible");
+    await waitFor(() => expect(rows().some((r) => r.includes("Fresh Back"))).toBe(false));
+    expect(calls.lineup).toBe(2);
+    expect(calls.waivers).toBe(2);
+  });
+
+  it("does not read again for a wake soon after the last read", async () => {
+    const calls = { n: 0 };
+    const base = ok();
+    const fetch: LeagueFetch = (url, init) => {
+      calls.n += 1;
+      return base(url, init);
+    };
+    app(fetch, "sleeper");
+    await waitFor(() => expect(rows().length).toBeGreaterThan(0));
+    const before = calls.n;
+    visibility("hidden");
+    visibility("visible");
+    await Promise.resolve();
+    expect(calls.n).toBe(before);
+  });
+
+  it("says so when a newer read fails, and keeps what was shown", async () => {
+    let clock = NOW;
+    let fail = false;
+    const base = ok();
+    const fetch: LeagueFetch = (url, init) =>
+      fail && url.includes("/lineup") ? Promise.reject(new Error("offline")) : base(url, init);
+    app(fetch, "sleeper", () => clock);
+    await waitFor(() => expect(rows().length).toBeGreaterThan(2));
+    const shown = rows();
+    fail = true;
+    clock += 10 * 60_000;
+    visibility("hidden");
+    visibility("visible");
+    await screen.findByText(/Couldn't get a newer lineup/);
+    expect(rows()).toEqual(shown);
   });
 });

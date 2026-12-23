@@ -290,7 +290,10 @@ async function main() {
                 }
             }
         });
-        await panel.click(".otc-find-input");
+        await panel.click(".otc-find-open");
+        await panel.has(".otc-find-input");
+        // Tapping Find puts the cursor in the box, so typing can start at once.
+        await panel.hasFocus(".otc-find-input");
         await page.keyboard.type("play", { delay: 20 });
         await panel.see("Matches");
         const typed = await panel.value(".otc-find-input");

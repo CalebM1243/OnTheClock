@@ -21,7 +21,8 @@ import type {
 import { Counted, RainNote, shownPoints } from "./counted";
 import { LINEUP_CSS } from "./lineup.styles";
 import { coverTexts } from "./cover";
-import { loadLineup, type LoadedLineup } from "./lineup-load";
+import { LINEUP_409, loadLineup, type LoadedLineup } from "./lineup-load";
+import { Freshness, useLiveRead } from "./keep-current";
 import {
   ageText,
   loadAdvice,
@@ -91,21 +92,16 @@ function usePickups(props: LineupProps, loaded: LoadedLineup | null): WaiverAdvi
 }
 
 export function Lineup(props: LineupProps): JSX.Element {
-  const { serverUrl, fetch, token, platform, leagueId, username } = props;
-  const [loaded, setLoaded] = useState<LoadedLineup | null>(null);
-  const [attempt, setAttempt] = useState(0);
-  useEffect(() => {
-    let live = true;
-    setLoaded(null);
-    void loadLineup(fetch, serverUrl, token, platform, leagueId, username).then((r) => {
-      if (live) setLoaded(r);
-    });
-    return () => {
-      live = false;
-    };
-  }, [fetch, serverUrl, token, platform, leagueId, username, attempt]);
+  const { serverUrl, fetch, token, platform, leagueId, username, now } = props;
+  const read = useLiveRead<LoadedLineup>({
+    key: [serverUrl, token, platform, leagueId, username ?? ""].join("\u0000"),
+    read: () => loadLineup(fetch, serverUrl, token, platform, leagueId, username),
+    now,
+    // The Sleeper-only "regular season" answer is a state, not a lost read.
+    replaces: (answer) => answer.kind !== "problem" || answer.message === LINEUP_409,
+  });
+  const { loaded, ask, refresh: again } = read;
   const pickups = usePickups(props, loaded);
-  const again = (): void => setAttempt((n) => n + 1);
   // The rain forecast was still being read: ask once more, by itself, in a few seconds.
   const [asked, setAsked] = useState(false);
   const pending = loaded?.kind === "ok" && loaded.lineup.rainPending;
@@ -115,20 +111,20 @@ export function Lineup(props: LineupProps): JSX.Element {
     const timer = setTimeout(() => {
       // Quietly: the lineup stays on the screen, and only a good answer replaces it.
       // "Asked" is set once the answer is in, so a slow answer isn't thrown away.
-      void loadLineup(fetch, serverUrl, token, platform, leagueId, username).then((r) => {
-        if (!live) return;
-        if (r.kind === "ok") setLoaded(r);
-        setAsked(true);
+      void ask().then((result) => {
+        // "skipped": another read was already under way; its answer carries the rain too.
+        if (live && result !== "skipped") setAsked(true);
       });
     }, props.rainRetryMs ?? RAIN_RETRY_MS);
     return () => {
       live = false;
       clearTimeout(timer);
     };
-  }, [pending, asked, props.rainRetryMs, fetch, serverUrl, token, platform, leagueId, username]);
+  }, [pending, asked, props.rainRetryMs, ask, loaded]);
   if (loaded === null) return <Loading>Working out your lineup…</Loading>;
   if (loaded.kind === "needs-key") return <NeedsKey wrongKey={loaded.wrongKey} />;
-  if (loaded.kind === "stale") return <Stale message={loaded.message} onAgain={again} />;
+  if (loaded.kind === "stale")
+    return <Stale message={loaded.message} onAgain={loaded.over === true ? undefined : again} />;
   if (loaded.kind !== "ok") {
     return (
       <div class="ots-status">
@@ -148,9 +144,10 @@ export function Lineup(props: LineupProps): JSX.Element {
       <LineupView
         lineup={loaded.lineup}
         platform={platform}
-        now={props.now()}
+        now={now()}
         onRefresh={again}
         rainAsked={asked}
+        notice={<Freshness read={read} what="a newer lineup" />}
       />
     </PickupContext.Provider>
   );
@@ -388,12 +385,25 @@ export function ReadAt(props: {
   );
 }
 
+function AgeLine(props: { readonly age: string; readonly onRefresh: () => void }): JSX.Element {
+  return (
+    <p class="otl-age">
+      {props.age !== "" && <span>Projections {props.age}</span>}
+      <button type="button" class="otl-refresh" onClick={props.onRefresh}>
+        Refresh
+      </button>
+    </p>
+  );
+}
+
 function Summary(props: {
   readonly lineup: LineupOut;
   readonly platform?: Platform;
   readonly now: number;
   readonly onRefresh: () => void;
   readonly rainAsked?: boolean;
+  /** What to say when the lineup shown may be older than it looks (`Freshness`). */
+  readonly notice?: JSX.Element | null;
 }): JSX.Element {
   const { lineup } = props;
   const todo = lineup.holes.length + lineup.changes.length > 0;
@@ -403,6 +413,7 @@ function Summary(props: {
   return (
     <section class="ots-card" aria-labelledby="otl-lineup-title">
       <h2 id="otl-lineup-title">Week {lineup.week} lineup</h2>
+      {props.notice}
       <HowSure
         what={{
           tab: "lineup",
@@ -459,12 +470,7 @@ function Summary(props: {
         </p>
       )}
       {sourceLine !== "" && <p class="otl-window">{sourceLine}</p>}
-      <p class="otl-age">
-        {age !== "" && <span>Projections {age}</span>}
-        <button type="button" class="otl-refresh" onClick={props.onRefresh}>
-          Refresh
-        </button>
-      </p>
+      <AgeLine age={age} onRefresh={props.onRefresh} />
     </section>
   );
 }
@@ -635,6 +641,7 @@ export function LineupView(props: {
   readonly onRefresh: () => void;
   /** The page has already asked once more for the rain forecast. */
   readonly rainAsked?: boolean;
+  readonly notice?: JSX.Element | null;
 }): JSX.Element {
   const { lineup } = props;
   return (
@@ -720,7 +727,7 @@ function Advised(props: { readonly lineup: LineupOut }): JSX.Element {
 
 function LineupPanel(props: TabProps): JSX.Element {
   const leagueId = useChosenLeague(props);
-  if (leagueId === undefined || leagueId === null) {
+  if (typeof leagueId !== "string") {
     return (
       <NoLeague
         leagueId={leagueId}

@@ -25,6 +25,7 @@ import {
     keeperPlan,
     lineupAdvice,
     playoffOdds,
+    playoffOddsInPlayoffs,
     powerRankings,
     rivalries,
     practicePlayers,
@@ -289,6 +290,30 @@ async function oddsProblems(page, device, extremes) {
     return out;
 }
 
+/** The Playoff odds page once the playoffs have started: the chance at the title and its
+ * sentence are on a phone's first screen, with the teams still in under them. */
+async function playoffsProblems(page, device, extremes) {
+    const out = [];
+    const now = page.locator(".otl-now");
+    if ((await now.count()) !== 1)
+        return ["odds playoffs: your own chance is not stated at the top"];
+    const box = await now.boundingBox();
+    // An extreme league name fills many lines above the card: only an ordinary one must
+    // show the chance on the first screen.
+    if (!extremes && device.viewport.width <= 420 && (box === null || box.y + box.height > 664))
+        out.push("odds playoffs: the chance is not on screen without scrolling at 390 x 664");
+    const numBox = await now.locator(".otl-now-num").boundingBox();
+    if (numBox === null || numBox.height > 60)
+        out.push("odds playoffs: the big number breaks across lines");
+    if (!(await now.textContent())?.includes("to win the title, from the semifinals"))
+        out.push("odds playoffs: the big number does not say it is the title chance");
+    if ((await page.locator(".otl-bk-row").count()) !== 4)
+        out.push("odds playoffs: the teams still in are not listed");
+    if (!(await page.locator(".otl-bk-out").textContent())?.includes("out in the quarterfinals"))
+        out.push("odds playoffs: the teams out are not listed");
+    return out;
+}
+
 /** The screens: a page, what to do on it, and what shows it has its data. */
 function screens() {
     const list = [];
@@ -331,6 +356,20 @@ function screens() {
                     }
                 },
             });
+    for (const extremes of [false, true])
+        list.push({
+            name: `league-odds-playoffs${extremes ? "-extremes" : ""}`,
+            path: "/league/",
+            extremes,
+            verify: (page, device) => playoffsProblems(page, device, extremes),
+            act: async (page) => {
+                await page.route("**/playoff-odds**", (route) =>
+                    json(route, playoffOddsInPlayoffs(extremes)),
+                );
+                await openTab(page, "Playoff odds");
+                await page.locator(".otl-bk").waitFor();
+            },
+        });
     for (const extremes of [false, true])
         list.push({
             name: `league-switch${extremes ? "-extremes" : ""}`,
@@ -491,6 +530,54 @@ function screens() {
     return list;
 }
 
+/** A Lineup page left open on a phone that sleeps for an hour (#1001): back on the page it
+ * reads again by itself, and a starter ruled out meanwhile is under "Fix first" with no tap. */
+async function wakeReadsAgain(browser, base) {
+    const page = await browser.newPage(PHONE);
+    page.setDefaultTimeout(WAIT);
+    try {
+        await page.clock.install({ time: new Date("2026-12-27T15:50:00Z") });
+        await answerAll(page, false);
+        let reads = 0;
+        let ruledOut = false;
+        await page.route("**/sleeper/leagues/*/lineup*", (route) => {
+            reads += 1;
+            // The lineup as it was at 9:50 AM, then the one with the starter ruled out.
+            return json(route, lineupAdvice(false, false, !ruledOut));
+        });
+        await page.goto(`${base}/league/`);
+        await remember(page);
+        await openTab(page, "Lineup");
+        await page.getByRole("heading", { name: "Best lineup" }).waitFor();
+        check(
+            (await page.getByRole("heading", { name: "Fix first" }).count()) === 0,
+            "at 9:50 nobody needs fixing",
+        );
+        const setVisibility = (state) =>
+            page.evaluate((value) => {
+                Object.defineProperty(document, "visibilityState", {
+                    configurable: true,
+                    get: () => value,
+                });
+                document.dispatchEvent(new Event("visibilitychange"));
+            }, state);
+        // The page opened on This week, which read the lineup too; count from here.
+        const before = reads;
+        await setVisibility("hidden");
+        ruledOut = true;
+        await page.clock.fastForward("01:05:00");
+        check(reads === before, "a hidden Lineup page sends no request");
+        await setVisibility("visible");
+        await page.getByRole("heading", { name: "Fix first" }).waitFor();
+        check(
+            reads === before + 1,
+            "waking after 65 minutes asks once, and the starter is under Fix first",
+        );
+    } finally {
+        await page.close();
+    }
+}
+
 async function main() {
     check(existsSync(join(root, "dist/dashboard/index.html")), "the dashboard has been built");
     if (SHOTS !== null) mkdirSync(SHOTS, { recursive: true });
@@ -536,6 +623,7 @@ async function main() {
             await practiceSideways(browser, base),
             "on a phone held sideways the practice panel's advice still scrolls",
         );
+        await wakeReadsAgain(browser, base);
         const notInView = await firstJobInView(browser, base);
         check(
             notInView.length === 0,
