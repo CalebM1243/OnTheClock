@@ -27,8 +27,11 @@ export function pathOf(values: readonly number[]): string {
     .join(" ");
 }
 
-export function percent(chance: number): string {
+export function percent(chance: number, settled = false): string {
   const value = chance * 100;
+  // The odds are simulated: 0 or 1 is not proof, unless every game is played.
+  if (!settled && value < 1) return "<1%";
+  if (!settled && value > 99) return ">99%";
   if (value > 0 && value < 1) return "<1%";
   if (value > 99 && value < 100) return ">99%";
   return `${Math.round(value)}%`;
@@ -85,4 +88,99 @@ export function chartSummary(odds: PlayoffOdds, metric: Metric): string {
     `Line chart of each team's ${what} chances after each of ${odds.weeks.length} weeks.` +
     (lead ? ` Highest now: ${teamLabel(odds.teamNames, lead.team)} at ${percent(lead.value)}.` : "")
   );
+}
+
+/** What the page says about one team's chance right now. */
+export interface OwnChance {
+  /** Whose chance: yours, or the team picked with the buttons. */
+  readonly team: number;
+  readonly isMine: boolean;
+  /** The big text: "29%", "under 1%", "over 99%", "Made it" or "Missed". */
+  readonly big: string;
+  /** What the big text is about, with the week it is after. */
+  readonly about: string;
+  /** The small line under it: the move since last week, the cut-off, the other chance. */
+  readonly detail: string;
+  /** The same sentence for a screen reader, whole. */
+  readonly spoken: string;
+}
+
+/**
+ * A chance in words. The odds are simulated, so 0 or 1 after rounding is not proof the
+ * thing is settled: those read "under 1%" and "over 99%". Only a finished regular
+ * season (every game played, so the answer is exactly 0 or 1) says "missed" or "made it".
+ */
+export function chanceWords(chance: number, settled: boolean): string {
+  if (settled && chance <= 0) return "Missed";
+  if (settled && chance >= 1) return "Made it";
+  const text = percent(chance);
+  return text === "<1%" ? "under 1%" : text === ">99%" ? "over 99%" : text;
+}
+
+function moveText(now: number, before: number | undefined): string {
+  if (before === undefined) return "";
+  const a = Math.round(now * 100);
+  const b = Math.round(before * 100);
+  const was = chanceWords(before, false);
+  if (a === b) return `Same as last week (${was}).`;
+  return `${a > b ? "Up" : "Down"} from ${was} last week.`;
+}
+
+/** Whose chance the page is about: yours when the answer knows it, else the picked team. */
+function subjectOf(odds: PlayoffOdds, picked: number | null): number | null {
+  const known = (n: number | null): n is number =>
+    n !== null && odds.teams.some((t) => t.team === n);
+  if (known(odds.mine)) return odds.mine;
+  return known(picked) ? picked : null;
+}
+
+/** The small line: the move since last week, the cut-off, and the other chance. */
+function detailOf(odds: PlayoffOdds, row: OddsTeamOut, metric: Metric, settled: boolean): string {
+  const curve = curveOf(row, metric);
+  const now = curve.at(-1) ?? 0;
+  const parts: string[] = [];
+  if (!settled) parts.push(moveText(now, curve.at(-2)));
+  if (metric === "playoffs") {
+    parts.push(`${odds.playoffTeams} of ${odds.teams.length} make it.`);
+    const title = row.title.at(-1);
+    if (title !== undefined && !(settled && now <= 0)) {
+      parts.push(`Title: ${chanceWords(title, false)}.`);
+    }
+  } else {
+    const made = row.playoffs.at(-1);
+    if (made !== undefined) parts.push(`Playoffs: ${chanceWords(made, false)}.`);
+  }
+  return parts.filter((p) => p !== "").join(" ");
+}
+
+/**
+ * Your own chance now (or the picked team's, when yours isn't known), for the chart
+ * showing `metric`. `null` when no team is known: the page then asks to pick one.
+ */
+export function ownChance(
+  odds: PlayoffOdds,
+  metric: Metric,
+  picked: number | null,
+): OwnChance | null {
+  const team = subjectOf(odds, picked);
+  const row = odds.teams.find((t) => t.team === team);
+  const now = row ? curveOf(row, metric).at(-1) : undefined;
+  const week = odds.weeks.at(-1);
+  if (team === null || row === undefined || now === undefined || week === undefined) return null;
+  const isMine = team === odds.mine;
+  const big = chanceWords(now, !odds.inSeason && metric === "playoffs");
+  const settled = big === "Made it" || big === "Missed";
+  const name = isMine ? "" : `${teamLabelFor(odds.teamNames, team, odds.mine)}: `;
+  const what = settled
+    ? "the playoffs"
+    : metric === "title"
+      ? "to win the title"
+      : "to make the playoffs";
+  const about = `${name}${what}, after week ${week}`;
+  const detail = detailOf(odds, row, metric, settled);
+  const subject = isMine ? "Your chance" : "Chance";
+  const spoken = settled
+    ? `${subject}: ${big === "Made it" ? "made the playoffs" : "missed the playoffs"}. ${detail}`
+    : `${subject} ${about}: ${big}. ${detail}`;
+  return { team, isMine, big, about, detail, spoken };
 }

@@ -201,6 +201,38 @@ async function switchTo(page, platform) {
     await page.getByRole("button", { name: platform, exact: true }).click();
 }
 
+/** The Playoff odds page on a phone: the chance is on screen at once and the chart and
+ * table open on the newest week, not the oldest. */
+async function oddsProblems(page, device) {
+    const out = [];
+    const width = device.viewport.width;
+    const now = page.locator(".otl-now");
+    if ((await now.count()) !== 1) return ["odds: your own chance is not stated at the top"];
+    const box = await now.boundingBox();
+    if (width <= 420 && (box === null || box.y + box.height > 664))
+        out.push(
+            "odds: the chance and its sentence are not on screen without scrolling at 390 x 664",
+        );
+    const atEnd = (locator) =>
+        locator.evaluate((el) => el.scrollWidth - el.clientWidth - el.scrollLeft <= 1);
+    const chart = page.locator(".otl-scroll").first();
+    if (!(await atEnd(chart))) out.push("odds: the chart does not open on the newest week");
+    await page.getByText("Show as a table").click();
+    await page.waitForTimeout(100);
+    if (!(await atEnd(page.locator(".otl-scroll").nth(1))))
+        out.push("odds: the table does not open on the newest week");
+    const shown = (await now.locator(".otl-now-num").textContent())
+        ?.trim()
+        .replace("over 99%", ">99%")
+        .replace("under 1%", "<1%");
+    const last = await page
+        .locator(".otl-odds-table tbody tr")
+        .evaluateAll((rows) => rows.map((r) => [r.textContent, r.lastElementChild?.textContent]));
+    if (!last.some(([, cell]) => cell?.trim() === shown))
+        out.push(`odds: the number ${shown} is not the last value in the table`);
+    return out;
+}
+
 /** The screens: a page, what to do on it, and what shows it has its data. */
 function screens() {
     const list = [];
@@ -210,6 +242,7 @@ function screens() {
                 name: `league-${id}${extremes ? "-extremes" : ""}`,
                 path: "/league/",
                 extremes,
+                verify: id === "odds" ? oddsProblems : null,
                 act: async (page) => {
                     await openTab(page, label);
                     if (id === "trade") {
@@ -232,6 +265,8 @@ function screens() {
                         await page.getByRole("heading", { name: /waiver moves/ }).waitFor();
                     } else {
                         await page.locator(".ots-frame h2").first().waitFor();
+                        if (id === "odds")
+                            await page.locator(".otl-now, .otl-now-none").first().waitFor();
                         if (shown !== null)
                             await page.getByRole("heading", { name: shown }).waitFor();
                     }
@@ -421,6 +456,7 @@ async function main() {
                         ...errors,
                         ...(await pageProblems(page, null, settings)),
                         ...(await brokenHeadings(page)),
+                        ...(screen.verify ? await screen.verify(page, settings) : []),
                     ];
                     for (const line of found) problems.push(`${screen.name} ${device}: ${line}`);
                     if (SHOTS !== null)
