@@ -18,6 +18,7 @@ import { Recap } from "./Recap";
 import { RegretPanel } from "./Regret";
 import { WhatIf } from "./WhatIf";
 import { loadTransactions, type LeagueFetch, type LoadedCard, type Platform } from "./load";
+import { Loading } from "./Loading";
 
 export interface TransactionsProps {
   readonly serverUrl: string;
@@ -53,7 +54,7 @@ export function Transactions(props: TransactionsProps): JSX.Element {
       live = false;
     };
   }, [fetch, serverUrl, token, platform, leagueId, attempt]);
-  if (loaded === null) return <p class="ots-status">Grading your league's moves…</p>;
+  if (loaded === null) return <Loading>Grading your league's moves…</Loading>;
   if (loaded.kind === "needs-key") {
     return (
       <p class="otd-problem" role="alert">
@@ -61,7 +62,7 @@ export function Transactions(props: TransactionsProps): JSX.Element {
       </p>
     );
   }
-  if (loaded.kind === "problem") {
+  if (loaded.kind !== "ok") {
     return (
       <div class="ots-status">
         <p class="otd-problem" role="alert">

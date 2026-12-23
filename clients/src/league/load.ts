@@ -21,7 +21,10 @@ export type LeagueFetch = (
 export type Loaded =
   | { readonly kind: "ok"; readonly advice: WaiverAdvice }
   | { readonly kind: "needs-key"; readonly wrongKey: boolean }
-  | { readonly kind: "problem"; readonly message: string };
+  | { readonly kind: "problem"; readonly message: string }
+  /** Not a failure: the answer is a week behind and only the person can bring it up to
+   * date (an ESPN league has to be opened on ESPN again). Shown calmly, not in red. */
+  | { readonly kind: "stale"; readonly message: string };
 
 export const LOAD_TIMEOUT_MS = 30_000;
 const LEAGUE_ID = /^\d{6,25}$/;
@@ -101,7 +104,7 @@ export function loadEspnAdvice(
   const path = `/api/v1/espn/leagues/${encodeURIComponent(leagueId)}/waivers`;
   const read = async (answer: Answer, sent: string): Promise<Loaded> =>
     answer.status === 409
-      ? { kind: "problem", message: ESPN_REOPEN }
+      ? { kind: "stale", message: ESPN_REOPEN }
       : readAnswer(answer, sent, ESPN_404);
   return request(fetchFn, baseUrl, token, path, read, timeoutMs);
 }
@@ -173,9 +176,9 @@ function looksLikeKept(value: unknown): value is EspnLeagueKept {
 export const SLEEPER_404 =
   "That league, or your team in it, wasn't found. Check the league link and your Sleeper username.";
 export const ESPN_REOPEN =
-  "The NFL week has moved on since this league was read. Open it on ESPN again, in a " +
-  "browser with the OnTheClock extension, to see this week. Once the NFL regular season " +
-  "is over there are no more moves to show.";
+  "This is last week's read of your league. To see this week, open the league on ESPN on " +
+  "your computer (with the OnTheClock extension). Once the NFL regular season is over there " +
+  "are no more moves to show.";
 export const ESPN_404 =
   "No ESPN read of this league yet. Open the league on ESPN in a browser with the " +
   "OnTheClock extension.";

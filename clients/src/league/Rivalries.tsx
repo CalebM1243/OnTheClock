@@ -9,6 +9,7 @@ import type { GameOut, RivalriesOut } from "../core/api.gen";
 import type { TextStore } from "../dashboard/remembered";
 import { loadRivalries, type LeagueFetch, type LoadedRivalries, type Platform } from "./load";
 import { extremes, recordText, streakText, versus, type VersusRow } from "./rivalry";
+import { Loading } from "./Loading";
 
 export interface RivalriesProps {
   readonly serverUrl: string;
@@ -35,7 +36,7 @@ export function Rivalries(props: RivalriesProps): JSX.Element {
       live = false;
     };
   }, [fetch, serverUrl, token, platform, leagueId, attempt]);
-  if (loaded === null) return <p class="ots-status">Reading your league's games…</p>;
+  if (loaded === null) return <Loading>Reading your league's games…</Loading>;
   if (loaded.kind === "needs-key") {
     return (
       <p class="otd-problem" role="alert">
@@ -43,7 +44,7 @@ export function Rivalries(props: RivalriesProps): JSX.Element {
       </p>
     );
   }
-  if (loaded.kind === "problem") {
+  if (loaded.kind !== "ok") {
     return (
       <div class="ots-status">
         <p class="otd-problem" role="alert">

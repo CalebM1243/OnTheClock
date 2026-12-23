@@ -740,3 +740,72 @@ describe("whether this week's numbers are averaged", () => {
     expect(isAveraged({ ...ADVICE, roster: [plain], moves: [move] })).toBe(true);
   });
 });
+
+describe("how sure the waiver advice is", () => {
+  const shown = async (advice: WaiverAdvice) => {
+    const store = new Store();
+    saveChoice(store, { leagueId: LEAGUE, username: "me" });
+    store.setItem("ontheclock.dashboard.v1", JSON.stringify({ token: TOKEN }));
+    const fetch: LeagueFetch = () => Promise.resolve(answer(200, advice));
+    const { container } = render(
+      <LeagueApp serverUrl="https://x.test" storage={store} fetch={fetch} now={() => NOW} />,
+    );
+    await waitFor(() => screen.getByText(/Week 6 waiver moves/));
+    return container;
+  };
+
+  it("is one short line, with the explanation folded and the no-claim line kept in view", async () => {
+    const page = await shown(ADVICE);
+    expect(page.querySelector(".otl-sure")?.textContent).toBe(
+      "How sure: not proven to beat competitive managers.",
+    );
+    const fold = [...page.querySelectorAll("details.otl-more")].find((d) =>
+      d.textContent?.includes("Moves come from projected points"),
+    );
+    expect(fold?.querySelector("summary")?.textContent).toBe("How these are worked out");
+    expect(fold?.hasAttribute("open")).toBe(false);
+    const never = [...page.querySelectorAll("p")].find((p) =>
+      p.textContent?.includes("This page never makes a claim for you."),
+    );
+    expect(never).toBeTruthy();
+    expect(never?.closest("details")).toBeNull();
+  });
+
+  it("keeps 'tested on made-up leagues' for the late guillotine bid rule", async () => {
+    const late = { ...ADVICE, moves: ADVICE.moves.map((m) => ({ ...m, weeksLeft: 4 })) };
+    const page = await shown(late);
+    expect(page.querySelector(".otl-sure")?.textContent).toContain("tested on made-up leagues");
+  });
+});
+
+describe("an ESPN waiver read a week behind", () => {
+  function espn(status: number) {
+    const store = new Store();
+    store.setItem("ontheclock.dashboard.v1", JSON.stringify({ token: TOKEN }));
+    store.setItem("ontheclock.league.platform.v1", "espn");
+    const fetch: LeagueFetch = (url) =>
+      Promise.resolve(
+        url.endsWith("/api/v1/espn/leagues")
+          ? answer(200, [{ leagueId: "1249989", season: 2026, readAt: "2026-10-14T17:50:00Z" }])
+          : answer(status, { detail: "x" }),
+      );
+    return render(
+      <LeagueApp serverUrl="https://x.test" storage={store} fetch={fetch} now={() => NOW} />,
+    );
+  }
+
+  it("is plain text with a quiet Look again button, not an alert", async () => {
+    const { container } = espn(409);
+    await waitFor(() => screen.getByText(/This is last week's read of your league\./));
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(container.querySelector(".otd-problem")).toBeNull();
+    expect(container.textContent).toContain("no more moves to show");
+    expect(screen.getByRole("button", { name: "Look again" })).toBeTruthy();
+  });
+
+  it("a server error is still an alert", async () => {
+    espn(500);
+    await waitFor(() => screen.getByRole("alert"));
+    expect(screen.queryByText(/last week's read/)).toBeNull();
+  });
+});

@@ -23,6 +23,7 @@ import {
   yAt,
   type Metric,
 } from "./oddsChart";
+import { Loading } from "./Loading";
 
 export interface PlayoffOddsProps {
   readonly serverUrl: string;
@@ -76,7 +77,7 @@ export function PlayoffOdds(props: PlayoffOddsProps): JSX.Element {
       live = false;
     };
   }, [fetch, serverUrl, token, platform, leagueId, username, attempt]);
-  if (loaded === null) return <p class="ots-status">Playing out your league's season…</p>;
+  if (loaded === null) return <Loading>Playing out your league's season…</Loading>;
   if (loaded.kind === "needs-key") {
     return (
       <p class="otd-problem" role="alert">
@@ -84,7 +85,7 @@ export function PlayoffOdds(props: PlayoffOddsProps): JSX.Element {
       </p>
     );
   }
-  if (loaded.kind === "problem") {
+  if (loaded.kind !== "ok") {
     return (
       <div class="ots-status">
         <p class="otd-problem" role="alert">

@@ -298,6 +298,15 @@ use this.
   above, or search the logs for "ESPN's projections could not be read". If ESPN refuses
   the server, the page stays as it was and the note never shows.
 
+## How sure the page says it is
+
+A "How sure" line leads the Lineup tab (`clients/src/league/HowSure.tsx`). Sleeper league:
+"tested. About +0.9 points a week against competitive managers, if you check before every
+kickoff" (lineups-proven numbers). ESPN league: the same method gained about 0.9 on Sleeper
+leagues, not tested on ESPN. A guillotine league, or a week whose numbers are the stand-in
+(`weeklySource` `own` or `form`): "estimates only", no tested claim. An ESPN lineup a week
+behind (409) is plain text with a quiet "Look again" button, not an error.
+
 ## Alerts before kickoff
 
 The same advice is pushed to a phone when something needs doing: [ALERTS.md](ALERTS.md).

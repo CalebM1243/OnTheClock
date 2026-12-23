@@ -23,6 +23,9 @@ import { ageText, loadChoice, weeklySourceText, type LeagueFetch, type Platform 
 import { NoLeague, useChosenLeague } from "./Moves";
 import { PhoneAlerts } from "./PhoneAlerts";
 import type { LeagueTab, TabProps } from "./types";
+import { Loading } from "./Loading";
+import { Stale } from "./Stale";
+import { HowSure } from "./HowSure";
 
 export interface LineupProps {
   readonly serverUrl: string;
@@ -49,7 +52,8 @@ export function Lineup(props: LineupProps): JSX.Element {
     };
   }, [fetch, serverUrl, token, platform, leagueId, username, attempt]);
   const again = (): void => setAttempt((n) => n + 1);
-  if (loaded === null) return <p class="ots-status">Working out your lineup…</p>;
+  if (loaded === null) return <Loading>Working out your lineup…</Loading>;
+  if (loaded.kind === "stale") return <Stale message={loaded.message} onAgain={again} />;
   if (loaded.kind !== "ok") {
     return (
       <div class="ots-status">
@@ -259,6 +263,14 @@ function Summary(props: {
   return (
     <section class="ots-card" aria-labelledby="otl-lineup-title">
       <h2 id="otl-lineup-title">Week {lineup.week} lineup</h2>
+      <HowSure
+        what={{
+          tab: "lineup",
+          platform: props.platform,
+          guillotine: lineup.survive !== null,
+          weeklySource: lineup.weeklySource,
+        }}
+      />
       <ReadAt lineup={lineup} platform={props.platform} />
       {lineup.live && <Scoreboard live={lineup.live} />}
       {lineup.survive ? (

@@ -16,6 +16,7 @@ import { DivergingBars } from "./DivergingBars";
 import { loadDraftReport, type LoadedDraft } from "./draft-load";
 import type { DraftPickResult } from "./recap";
 import type { LeagueFetch, Platform } from "./load";
+import { Loading } from "./Loading";
 
 export interface DraftVsRealityProps {
   readonly serverUrl: string;
@@ -94,7 +95,7 @@ export function DraftVsReality(props: DraftVsRealityProps): JSX.Element {
       live = false;
     };
   }, [fetch, serverUrl, token, platform, leagueId, attempt]);
-  if (loaded === null) return <p class="ots-status">Grading your league's draft…</p>;
+  if (loaded === null) return <Loading>Grading your league's draft…</Loading>;
   if (loaded.kind === "needs-key") {
     return (
       <p class="otd-problem" role="alert">
@@ -102,7 +103,7 @@ export function DraftVsReality(props: DraftVsRealityProps): JSX.Element {
       </p>
     );
   }
-  if (loaded.kind === "problem") {
+  if (loaded.kind !== "ok") {
     return (
       <div class="ots-status">
         <p class="otd-problem" role="alert">

@@ -46,8 +46,15 @@ export const LEAGUE_CSS = `
 .otl-league { display: flex; align-items: center; justify-content: space-between; gap: var(--ot-space-3); margin: 0; color: var(--ot-muted); font-size: var(--ot-text-sm); }
 .otl-league span { min-width: 0; overflow-wrap: anywhere; }
 .otl-league strong { color: var(--ot-text); }
-.ots-frame .otl-more summary { min-height: var(--ot-control); line-height: var(--ot-control); color: var(--ot-muted); }
+.ots-frame .otl-more summary { display: flex; padding: 0; align-items: center; min-height: var(--ot-control); line-height: 1.4; color: var(--ot-muted); }
+/* A closed fold at the end of a card: its 44 px tap row is mostly air, so the card's own
+   bottom padding is all that is left under the words. */
+.ots-card > .otl-more:last-child:not([open]) { margin-bottom: calc((var(--ot-control) - 1.4em) / -2); }
 .ots-card .otl-more .otl-note { margin-top: 0; }
+.otl-sure { margin: 0 0 var(--ot-space-3); font-size: var(--ot-text-sm); color: var(--ot-text-2); font-weight: 600; }
+.otl-slow { color: var(--ot-muted); }
+.otl-stale p { color: var(--ot-text-2); }
+.ots-status.otl-stale button { border: 1px solid var(--ot-line-strong); background: var(--ot-raised); color: var(--ot-text); font-size: var(--ot-text-sm); font-weight: 600; }
 .otl-hurt { color: var(--ot-bad); font-weight: 600; }
 .ots-card .otl-note { color: var(--ot-muted); font-size: var(--ot-text-sm); margin: var(--ot-space-3) 0 0; }
 `;

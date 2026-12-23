@@ -923,8 +923,10 @@ dashboard's access key. It shows this week's best moves from the helper above (a
 drop, FAAB bid in FAAB leagues, points gained over the next four weeks, see below), the roster
 with this week's projected points and expected lineup, players' injury status, and
 how old the projections are (with a Refresh button). It is read-only: it never makes
-a claim. The moves are not yet shown to beat real managers; the page says so until
-the backtest does.
+a claim. The moves are not yet shown to beat real managers: a one-line "How sure" under the
+moves says "not proven to beat competitive managers" (the late guillotine bid rule says it was
+tested on made-up leagues), with the longer explanation folded under "How these are worked
+out". A week-old ESPN read (409) is plain text with a quiet "Look again" button, not an error.
 
 **Which weeks count.** A move is worth what it adds over this week and the next three,
 but never a week after the league's **final** fantasy week, playoffs included

@@ -504,3 +504,104 @@ describe("by when", () => {
     expect(deadlineShown({ ...QUIET, changes: [change] })).toBe(clock);
   });
 });
+
+describe("how sure the lineup advice is", () => {
+  const sure = (lineup: LineupOut, platform: "sleeper" | "espn"): string =>
+    render(
+      <LineupView lineup={lineup} platform={platform} now={NOW} onRefresh={() => {}} />,
+    ).container.querySelector(".otl-sure")?.textContent ?? "";
+
+  it("says tested, with the number, for a Sleeper league", () => {
+    expect(sure(LINEUP, "sleeper")).toBe(
+      "How sure: tested. About +0.9 points a week against competitive managers, if you check before every kickoff.",
+    );
+  });
+
+  it("says only that the method gained on Sleeper for an ESPN league", () => {
+    expect(sure(LINEUP, "espn")).toBe(
+      "How sure: the same method gained about 0.9 points a week on Sleeper leagues. Not tested on ESPN leagues.",
+    );
+  });
+
+  it.each([["own"], ["form"]])("makes no tested claim for stand-in numbers (%s)", (source) => {
+    const text = sure({ ...LINEUP, weeklySource: source }, "sleeper");
+    expect(text).toBe("How sure: estimates only.");
+    cleanup();
+    expect(sure({ ...LINEUP, weeklySource: source }, "espn")).toBe("How sure: estimates only.");
+  });
+
+  it("makes no tested claim for a guillotine league", () => {
+    expect(sure(SURVIVING, "sleeper")).toBe("How sure: estimates only.");
+  });
+
+  it("is shown once, on the tab", async () => {
+    const fetch: LeagueFetch = () => Promise.resolve(answer(200, LINEUP));
+    const { container } = render(
+      <Lineup
+        serverUrl={SERVER}
+        fetch={fetch}
+        token={TOKEN}
+        platform="sleeper"
+        leagueId={LEAGUE}
+        username="me"
+        now={() => NOW}
+      />,
+    );
+    await waitFor(() => screen.getByRole("heading", { name: "Week 9 lineup" }));
+    expect(container.querySelectorAll(".otl-sure")).toHaveLength(1);
+  });
+});
+
+describe("an ESPN lineup a week behind", () => {
+  const espn = (status: number) => {
+    const fetch: LeagueFetch = () => Promise.resolve(answer(status, { detail: "x" }));
+    return render(
+      <Lineup
+        serverUrl={SERVER}
+        fetch={fetch}
+        token={TOKEN}
+        platform="espn"
+        leagueId="11111111"
+        username={null}
+        now={() => NOW}
+      />,
+    );
+  };
+
+  it("is plain text with a quiet Look again button, not an alert", async () => {
+    const { container } = espn(409);
+    await waitFor(() => screen.getByRole("button", { name: "Look again" }));
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(container.textContent).toContain("This is last week's read of your league.");
+    expect(container.textContent).toContain("open the league on ESPN on your computer");
+    expect(container.textContent).toContain("no more moves to show");
+    expect(container.querySelector(".otd-problem")).toBeNull();
+  });
+
+  it("still shows a real failure in red", async () => {
+    espn(500);
+    await waitFor(() => screen.getByRole("alert"));
+    expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
+  });
+
+  it("Look again asks the server again", async () => {
+    let calls = 0;
+    const fetch: LeagueFetch = () => {
+      calls += 1;
+      return Promise.resolve(calls === 1 ? answer(409) : answer(200, QUIET));
+    };
+    render(
+      <Lineup
+        serverUrl={SERVER}
+        fetch={fetch}
+        token={TOKEN}
+        platform="espn"
+        leagueId="11111111"
+        username={null}
+        now={() => NOW}
+      />,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Look again" }));
+    await waitFor(() => screen.getByRole("heading", { name: "Week 9 lineup" }));
+  });
+});
