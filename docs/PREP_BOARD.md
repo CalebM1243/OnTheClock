@@ -37,8 +37,12 @@ route `api/board.py`). It answers "who do I want, and when?" before the draft st
 
 ## Format, not league
 
-The page asks for the format as plain settings: scoring (PPR, half, standard), one QB
-or superflex, teams (4 to 20), 4 or 6 points per passing touchdown. The lineup is the
-usual QB, 2 RB, 2 WR, TE, FLEX, K, DEF (+ SUPER_FLEX) and 6 bench. No league link, id or
-name is sent or stored. Seasons follow the advice: the season being played or the next,
+The page reads the format from "Your league", the one record every draft prep page
+shares (`ontheclock.setup.v1`, `clients/src/site/league-setup.ts`, edited in the bar
+`LeagueBar.tsx`): scoring (PPR, half, standard), one QB or superflex (a 2-QB league uses
+the superflex list, and the bar says so), teams, 4 or 6 points per passing touchdown. The
+request carries only those four values. No league link, id or name is sent to the board;
+a league filled in from Sleeper or ESPN only sets the record. A person who has used the
+cheat sheet, keepers or board before starts from what they last saved there (those old
+keys are read, never deleted). Seasons follow the advice: the season being played or the next,
 and next season stands in with this season's projections until its own are out.

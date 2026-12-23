@@ -58,7 +58,7 @@ def data_checks(paths: Paths, season: Season) -> str:
     if not total:
         raise SystemExit(f"no open {season.year} leagues in {paths.seasons}")
     expected = round(trading * (1 - TUNE_SHARE) / TUNE_SHARE)
-    share = scoring.matched / scoring.compared if scoring.compared else 0.0
+    share = scoring.core_share()
 
     def counts(found: Counter[str] | Counter[int]) -> str:
         return ", ".join(f"{k}: {v}" for k, v in sorted(found.items())) or "none"
@@ -74,7 +74,7 @@ def data_checks(paths: Paths, season: Season) -> str:
                 f"weeks present (weeks: leagues): {counts(played)}",
                 f"active managers: {active} of {managers} seats",
                 claimed.summary(),
-                scoring.summary(),
+                *scoring.verdict_lines(),
                 f"scoring check (at least {SCORING_NEEDED:.0%}): "
                 + ("PASS" if share >= SCORING_NEEDED else "FAIL"),
                 f"redraft leagues with a trade: {trading} open, about {expected} sealed (at least "
