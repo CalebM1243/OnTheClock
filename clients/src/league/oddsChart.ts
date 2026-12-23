@@ -174,7 +174,8 @@ function projectedLine(
   const who = isMine ? "You're" : `${teamLabelFor(odds.teamNames, own.team, odds.mine)} is`;
   if (own.opponent === null && own.winThis !== null) return `${who} on a bye ${when}.`;
   const other = bracket.teams.find((t) => t.team === own.opponent);
-  if (own.projected === null || other?.projected == null || own.winThis === null) return "";
+  if (own.projected === null || other === undefined || other.projected === null) return "";
+  if (own.winThis === null) return "";
   return (
     `${who} projected ${Math.round(own.projected)} to ${Math.round(other.projected)} ${when}, ` +
     `a ${chanceWords(own.winThis, false).replace("under 1%", "<1%").replace("over 99%", ">99%")} chance.`
