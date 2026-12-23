@@ -30,6 +30,10 @@ MAX_DEVICES = 5
 """Per account; a sixth phone takes the place of the one added longest ago."""
 MAX_LEAGUES = 10
 """Per account."""
+LOOK_EVERY_SECONDS = 24 * 3600.0
+"""How often the leagues of an account with "Alert me for all my leagues" are looked up."""
+RETRY_SECONDS = 3600.0
+"""When a look-up failed, the next one is due this long after."""
 SENT_KEEP_SECONDS = 14 * 24 * 3600.0
 BUSY_TIMEOUT_MS = 2000
 
@@ -46,6 +50,10 @@ CREATE TABLE IF NOT EXISTS leagues (
     league TEXT NOT NULL,
     data BLOB NOT NULL,
     PRIMARY KEY (account, league)
+);
+CREATE TABLE IF NOT EXISTS account_alerts (
+    account INTEGER PRIMARY KEY,
+    data BLOB NOT NULL
 );
 CREATE TABLE IF NOT EXISTS sent (
     account INTEGER NOT NULL,
@@ -80,6 +88,42 @@ class League:
     title: str = field(default="", repr=False)
     """What the league was called when last read (Sleeper: its name; ESPN: the person's own
     team), to say which league a line is about when two or more are on."""
+    auto: bool = False
+    """Found by "Alert me for all my leagues" rather than ticked by the person: the daily
+    look adds and drops these, and never touches a ticked one."""
+
+
+@dataclass(frozen=True)
+class Setting:
+    """An account's "Alert me for all my leagues" switch (``chosen`` False: never touched,
+    so only the leagues ticked by hand are watched, as before the switch existed)."""
+
+    chosen: bool = False
+    on: bool = False
+    waivers: bool = False
+    """Also the Sunday and Monday waiver alerts, for the leagues the switch finds."""
+    username: str = field(default="", repr=False)
+    """The Sleeper username whose leagues are looked up (kept once per account)."""
+    zone: str = ""
+    looked: float = 0.0
+    """When the leagues were last looked up (epoch seconds; the next look is due a day
+    later)."""
+    excluded: frozenset[str] = frozenset()
+    """Leagues turned off by hand while the switch is on (hashed league tags)."""
+    left_out: tuple[tuple[str, str, str], ...] = ()
+    """Found but not watched because the account is at :data:`MAX_LEAGUES`:
+    ``(platform, league id, name)``."""
+
+
+@dataclass(frozen=True)
+class Found:
+    """A league the switch found for an account."""
+
+    platform: str
+    league_id: str = field(repr=False)
+    title: str = field(default="", repr=False)
+    ready: bool = True
+    """It has a set lineup to read (ESPN: a read of it with the lineup); listed first."""
 
 
 @dataclass(frozen=True)
@@ -95,6 +139,10 @@ class Told:
     """When the last message for this kickoff went out (epoch seconds; 0 if unknown)."""
     reminded: bool = False
     """Whether the one reminder for this kickoff was sent."""
+
+
+def _number(league_id: str) -> int:
+    return int(league_id) if league_id.isdecimal() else 0
 
 
 class PushStore:
@@ -162,7 +210,7 @@ class PushStore:
                     return VapidKey.from_bytes(self._key.open_bytes(row[0], _KEY_CONTEXT))
                 except (SealError, ValueError):
                     log.warning("phone alerts: the signing key can't be opened; making a new one")
-                    for table in ("devices", "leagues", "sent"):
+                    for table in ("devices", "leagues", "sent", "account_alerts"):
                         db.execute(f"DELETE FROM {table}")  # noqa: S608
             made = VapidKey.new()
             db.execute(
@@ -253,7 +301,22 @@ class PushStore:
                 "SELECT COUNT(*) FROM leagues WHERE account = ? AND league != ?", (account, tag)
             ).fetchone()[0]
             if others >= MAX_LEAGUES:
-                return False
+                # A league ticked by hand takes the place of one the switch found.
+                found = [
+                    t
+                    for t, data in db.execute(
+                        "SELECT league, data FROM leagues WHERE account = ? AND league != ? "
+                        "ORDER BY rowid DESC",
+                        (account, tag),
+                    ).fetchall()
+                    if (x := self._opened_league(account, t, data)) is not None and x.auto
+                ]
+                if not found:
+                    return False
+                db.execute(
+                    "DELETE FROM leagues WHERE account = ? AND league = ?", (account, found[0])
+                )
+                db.execute("DELETE FROM sent WHERE account = ? AND league = ?", (account, found[0]))
             db.execute("INSERT OR REPLACE INTO leagues VALUES (?, ?, ?)", (account, tag, sealed))
         return True
 
@@ -269,6 +332,7 @@ class PushStore:
                 "zone": league.zone,
                 "warned": league.warned,
                 "title": league.title,
+                "auto": league.auto,
             }
         ).encode()
         return self._key.seal_bytes(data, self._league_context(account, tag))
@@ -286,7 +350,7 @@ class PushStore:
                 return
             kept = self._opened_league(account, tag, row[0])
             if kept is not None:
-                league = replace(league, waivers=kept.waivers)
+                league = replace(league, waivers=kept.waivers, auto=kept.auto)
             sealed = self._sealed_league(account, tag, league)
             db.execute(
                 "UPDATE leagues SET data = ? WHERE account = ? AND league = ?",
@@ -322,6 +386,7 @@ class PushStore:
                 zone=told.get("zone", ""),
                 warned=told.get("warned", 0),
                 title=str(told.get("title", "")),
+                auto=bool(told.get("auto", False)),
             )
         except (SealError, ValueError, KeyError, TypeError):
             log.warning("phone alerts: a saved league can't be opened")
@@ -392,6 +457,196 @@ class PushStore:
                 ),
             )
 
+    # ------------------------------------------------ "Alert me for all my leagues"
+
+    @staticmethod
+    def _setting_context(account: int) -> str:
+        return f"phone-alerts-setting\n{account}"
+
+    def tag_of(self, platform: str, league_id: str) -> str:
+        """What names a league in :attr:`Setting.excluded` (a keyed hash, not its number)."""
+        return self._league_key(platform, league_id)
+
+    def setting(self, account: int) -> Setting:
+        with self._lock:
+            row = self._db.execute(
+                "SELECT data FROM account_alerts WHERE account = ?", (account,)
+            ).fetchone()
+        if row is None:
+            return Setting()
+        return self._opened_setting(account, row[0])
+
+    def _opened_setting(self, account: int, data: bytes) -> Setting:
+        try:
+            told = json.loads(self._key.open_bytes(data, self._setting_context(account)))
+            return Setting(
+                chosen=True,
+                on=bool(told["on"]),
+                waivers=bool(told.get("waivers", False)),
+                username=str(told.get("username", "")),
+                zone=str(told.get("zone", "")),
+                looked=float(told.get("looked", 0.0)),
+                excluded=frozenset(str(x) for x in told.get("excluded", [])),
+                left_out=tuple((str(a), str(b), str(c)) for a, b, c in told.get("leftOut", [])),
+            )
+        except (SealError, ValueError, KeyError, TypeError):
+            log.warning("phone alerts: a saved setting can't be opened")
+            return Setting()
+
+    def _sealed_setting(self, account: int, setting: Setting) -> bytes:
+        data = json.dumps(
+            {
+                "on": setting.on,
+                "waivers": setting.waivers,
+                "username": setting.username,
+                "zone": setting.zone,
+                "looked": setting.looked,
+                "excluded": sorted(setting.excluded),
+                "leftOut": [list(x) for x in setting.left_out],
+            }
+        ).encode()
+        return self._key.seal_bytes(data, self._setting_context(account))
+
+    def save_setting(self, account: int, setting: Setting) -> None:
+        with self._writing() as db:
+            db.execute(
+                "INSERT OR REPLACE INTO account_alerts VALUES (?, ?)",
+                (account, self._sealed_setting(account, setting)),
+            )
+
+    def update_setting(self, account: int, change: Callable[[Setting], Setting]) -> Setting:
+        """Read, change and save an account's setting in one step."""
+        with self._writing() as db:
+            row = db.execute(
+                "SELECT data FROM account_alerts WHERE account = ?", (account,)
+            ).fetchone()
+            now = self._opened_setting(account, row[0]) if row is not None else Setting()
+            new = change(now)
+            db.execute(
+                "INSERT OR REPLACE INTO account_alerts VALUES (?, ?)",
+                (account, self._sealed_setting(account, new)),
+            )
+        return new
+
+    def due_for_look(self, now: float, every: float) -> list[int]:
+        """Accounts with the switch on and a phone whose leagues were last looked up
+        more than ``every`` seconds ago."""
+        with self._lock:
+            rows = self._db.execute(
+                "SELECT account, data FROM account_alerts WHERE account IN "
+                "(SELECT account FROM devices) ORDER BY account"
+            ).fetchall()
+        due = []
+        for account, data in rows:
+            setting = self._opened_setting(int(account), data)
+            if setting.on and now - setting.looked >= every:
+                due.append(int(account))
+        return due
+
+    def sync_found(
+        self,
+        account: int,
+        *,
+        sleeper: list[Found] | None,
+        espn: list[Found] | None,
+        failed: bool = False,
+        now: float | None = None,
+    ) -> list[League]:
+        """Make the account's found leagues match what was just looked up, and return the
+        leagues now watched. ``None`` for a platform: it could not be looked up, so what
+        was found there last time is kept. A league ticked by hand is never replaced or
+        dropped; one the person turned off stays out. At most :data:`MAX_LEAGUES` in all:
+        the ones ticked by hand, then those with a set lineup, then the lowest league
+        number. What did not fit is saved in :attr:`Setting.left_out`."""
+        stamp = self._clock() if now is None else now
+        with self._writing() as db:
+            row = db.execute(
+                "SELECT data FROM account_alerts WHERE account = ?", (account,)
+            ).fetchone()
+            setting = self._opened_setting(account, row[0]) if row is not None else Setting()
+            if row is None or not setting.on:
+                return []
+            held: dict[str, League] = {}
+            for tag, data in db.execute(
+                "SELECT league, data FROM leagues WHERE account = ? ORDER BY rowid", (account,)
+            ).fetchall():
+                opened = self._opened_league(account, tag, data)
+                if opened is not None:
+                    held[tag] = opened
+            manual = {t: x for t, x in held.items() if not x.auto}
+            candidates: list[tuple[str, Found]] = []
+            for platform, found in (("sleeper", sleeper), ("espn", espn)):
+                if found is None:
+                    # Not looked up now: last time's leagues of that platform stay as they are.
+                    candidates += [
+                        (t, Found(x.platform, x.league_id, x.title, True))
+                        for t, x in held.items()
+                        if x.auto and x.platform == platform
+                    ]
+                    continue
+                for item in found:
+                    tag = self._league_key(item.platform, item.league_id)
+                    if tag in setting.excluded or tag in manual:
+                        continue
+                    candidates.append((tag, item))
+            seen: set[str] = set()
+            unique: list[tuple[str, Found]] = []
+            for tag, item in candidates:
+                if tag not in seen:
+                    seen.add(tag)
+                    unique.append((tag, item))
+            unique.sort(key=lambda pair: (not pair[1].ready, _number(pair[1].league_id)))
+            room = max(0, MAX_LEAGUES - len(manual))
+            chosen, left = unique[:room], unique[room:]
+            keep = {tag for tag, _ in chosen}
+            for tag, old in held.items():
+                if old.auto and tag not in keep:
+                    db.execute(
+                        "DELETE FROM leagues WHERE account = ? AND league = ?", (account, tag)
+                    )
+                    db.execute("DELETE FROM sent WHERE account = ? AND league = ?", (account, tag))
+            for tag, item in chosen:
+                prev = held.get(tag)
+                league = League(
+                    item.platform,
+                    item.league_id,
+                    setting.username if item.platform == "sleeper" else "",
+                    teams=prev.teams if prev else (),
+                    week=prev.week if prev else 0,
+                    waivers=setting.waivers,
+                    zone=setting.zone,
+                    warned=prev.warned if prev else 0,
+                    title=(prev.title if prev and prev.title else item.title),
+                    auto=True,
+                )
+                db.execute(
+                    "INSERT OR REPLACE INTO leagues VALUES (?, ?, ?)",
+                    (account, tag, self._sealed_league(account, tag, league)),
+                )
+            left_out = tuple((item.platform, item.league_id, item.title) for _, item in left)
+            looked = stamp - LOOK_EVERY_SECONDS + RETRY_SECONDS if failed else stamp
+            new = replace(setting, looked=looked, left_out=left_out)
+            db.execute(
+                "INSERT OR REPLACE INTO account_alerts VALUES (?, ?)",
+                (account, self._sealed_setting(account, new)),
+            )
+        self._erase()
+        return self.leagues(account)
+
+    def drop_found(self, account: int) -> None:
+        """Forget the leagues the switch found (the switch was turned off)."""
+        with self._writing() as db:
+            for tag, data in db.execute(
+                "SELECT league, data FROM leagues WHERE account = ?", (account,)
+            ).fetchall():
+                opened = self._opened_league(account, tag, data)
+                if opened is not None and opened.auto:
+                    db.execute(
+                        "DELETE FROM leagues WHERE account = ? AND league = ?", (account, tag)
+                    )
+                    db.execute("DELETE FROM sent WHERE account = ? AND league = ?", (account, tag))
+        self._erase()
+
     def kept(self, account: int) -> int:
         """Phones and leagues kept for the account."""
         return self.count(account) + len(self.leagues(account))
@@ -407,6 +662,7 @@ class PushStore:
         with self._writing() as db:
             gone = db.execute("DELETE FROM devices WHERE account = ?", (account,)).rowcount
             gone += db.execute("DELETE FROM leagues WHERE account = ?", (account,)).rowcount
+            gone += db.execute("DELETE FROM account_alerts WHERE account = ?", (account,)).rowcount
             db.execute("DELETE FROM sent WHERE account = ?", (account,))
         self._erase()
         return gone

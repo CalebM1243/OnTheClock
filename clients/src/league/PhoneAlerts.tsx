@@ -9,6 +9,12 @@ import { useEffect, useState } from "preact/hooks";
 import type { LeagueFetch, Platform } from "./load";
 import { loadAlerts, sendAlerts, type Device, type PushBrowser } from "./phone-alerts";
 
+const ALL_LABEL = "Alert me for all my leagues";
+const ALL_WAIVERS_LABEL = "Also waiver moves on Sunday and Monday night, in all leagues";
+export const SLEEPER_NOTE =
+  "To include your Sleeper leagues, turn this on once from a Sleeper league here.";
+export const LEFT_OUT = "Ten leagues is the most. Left out: ";
+
 export interface PhoneAlertsProps {
   readonly serverUrl: string;
   readonly fetch: LeagueFetch;
@@ -34,6 +40,12 @@ type State =
       readonly watching: boolean;
       /** Also the Sunday waiver alert and the three late looks. */
       readonly waivers: boolean;
+      /** "Alert me for all my leagues": on, off, or `null` when never chosen. */
+      readonly all: boolean | null;
+      /** With it, the waiver alerts for all of them. */
+      readonly allWaivers: boolean;
+      /** Found, but not watched: ten leagues is the most. */
+      readonly leftOut: readonly string[];
     };
 
 export const BLOCKED =
@@ -49,6 +61,7 @@ async function find(props: PhoneAlertsProps): Promise<State> {
   const answer = await loadAlerts(fetch, serverUrl, token);
   if (answer.kind !== "ok") return { kind: "hidden" };
   const { available, reason, publicKey, leagues } = answer.status;
+  const { allLeagues, allWaivers, leftOut } = answer.status;
   if (!available || publicKey === null) {
     return { kind: "unavailable", reason: reason ?? "Phone alerts are not set up." };
   }
@@ -67,6 +80,19 @@ async function find(props: PhoneAlertsProps): Promise<State> {
     device,
     watching: watched !== undefined,
     waivers: watched?.waivers === true,
+    all: allLeagues ?? null,
+    allWaivers: allWaivers,
+    leftOut: (leftOut ?? []).map((l) => l.name),
+  };
+}
+
+/** What `/alerts/all` is sent: the switch, with the Sleeper name and the time zone. */
+function allBody(props: PhoneAlertsProps, on: boolean, waivers: boolean): object {
+  return {
+    on,
+    waivers: on && waivers,
+    username: props.username ?? "",
+    timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
   };
 }
 
@@ -87,6 +113,34 @@ function InstallSteps(): JSX.Element {
       <p class="otl-note">Needs iOS 16.4 or newer.</p>
     </>
   );
+}
+
+/** What `/alerts/leagues` is sent for the league shown. */
+function leagueBody(props: PhoneAlertsProps, on: boolean, waivers: boolean): object {
+  return {
+    platform: props.platform,
+    leagueId: props.leagueId,
+    username: props.username ?? "",
+    timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    on,
+    waivers: on && waivers,
+  };
+}
+
+/**
+ * One tap is enough: someone who has chosen nothing yet gets alerts in every league.
+ * Someone with leagues ticked by hand keeps exactly those until they use the switch.
+ * True when the switch was sent on.
+ */
+async function chooseAll(
+  props: PhoneAlertsProps,
+  found: { readonly all: boolean | null; readonly watching: boolean },
+  send: (path: "all", body: object) => Promise<string | null>,
+): Promise<boolean> {
+  if (found.all !== null || found.watching) return false;
+  const status = await loadAlerts(fetch, props.serverUrl, props.token);
+  if (status.kind === "ok" && (status.status.leagues ?? []).length > 0) return false;
+  return (await send("all", allBody(props, true, false))) === null;
 }
 
 /** What the card shows and what its buttons do. */
@@ -124,8 +178,15 @@ function usePhoneAlerts(props: PhoneAlertsProps) {
         return;
       }
       const problem = await send("devices", device);
-      if (problem === null) setState(await find(props));
-      else setNote(problem);
+      if (problem !== null) {
+        setNote(problem);
+        return;
+      }
+      const found = await find(props);
+      setState(
+        found.kind === "on" && (await chooseAll(props, found, send)) ? await find(props) : found,
+      );
+      return;
     });
   const turnOff = (device: Device): void =>
     act(async () => {
@@ -141,6 +202,13 @@ function usePhoneAlerts(props: PhoneAlertsProps) {
     act(async () => {
       setNote((await send("test", { endpoint: device.endpoint })) ?? TEST_SENT);
     });
+  const setAll = (on: boolean, waivers: boolean): void =>
+    act(async () => {
+      if (state.kind !== "on") return;
+      const problem = await send("all", allBody(props, on, waivers));
+      if (problem === null) setState(await find(props));
+      else setNote(problem);
+    });
   const show = (watching: boolean, waivers: boolean): void =>
     setState((now) => (now.kind === "on" ? { ...now, watching, waivers } : now));
   const watch = (on: boolean, waivers: boolean): void =>
@@ -148,23 +216,57 @@ function usePhoneAlerts(props: PhoneAlertsProps) {
       if (state.kind !== "on") return;
       // Shown at once, and put back if the server says no.
       show(on, on && waivers);
-      const problem = await send("leagues", {
-        platform,
-        leagueId,
-        username: username ?? "",
-        timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-        on,
-        waivers: on && waivers,
-      });
+      const problem = await send("leagues", leagueBody(props, on, waivers));
       if (problem !== null) {
         setNote(problem);
         show(state.watching, state.waivers);
       }
     });
-  return { state, note, busy, turnOn, turnOff, test, watch };
+  return { state, note, busy, turnOn, turnOff, test, watch, setAll };
 }
 
 type Controls = ReturnType<typeof usePhoneAlerts>;
+
+function AllLeagues(props: {
+  readonly alerts: Controls;
+  readonly platform: Platform;
+  readonly username: string | null;
+  readonly all: boolean;
+  readonly waivers: boolean;
+  readonly leftOut: readonly string[];
+}): JSX.Element {
+  const { busy, setAll } = props.alerts;
+  return (
+    <>
+      <label class="otl-watch">
+        <input
+          type="checkbox"
+          checked={props.all}
+          disabled={busy}
+          onChange={(event) => setAll(event.currentTarget.checked, props.waivers)}
+        />
+        <span>{ALL_LABEL}</span>
+      </label>
+      {props.all && (
+        <label class="otl-watch">
+          <input
+            type="checkbox"
+            checked={props.waivers}
+            disabled={busy}
+            onChange={(event) => setAll(true, event.currentTarget.checked)}
+          />
+          <span>{ALL_WAIVERS_LABEL}</span>
+        </label>
+      )}
+      {props.all && props.leftOut.length > 0 && (
+        <p class="otl-note">{LEFT_OUT + props.leftOut.join(", ")}.</p>
+      )}
+      {props.all && props.platform === "espn" && props.username === null && (
+        <p class="otl-note">{SLEEPER_NOTE}</p>
+      )}
+    </>
+  );
+}
 
 function League(props: {
   readonly alerts: Controls;
@@ -203,6 +305,7 @@ function League(props: {
 function Switch(props: {
   readonly alerts: Controls;
   readonly platform: Platform;
+  readonly username: string | null;
 }): JSX.Element | null {
   const { state, busy, turnOn, turnOff, test } = props.alerts;
   if (state.kind === "off") {
@@ -227,6 +330,14 @@ function Switch(props: {
   return (
     <>
       <p>Alerts are on for this phone.</p>
+      <AllLeagues
+        alerts={props.alerts}
+        platform={props.platform}
+        username={props.username}
+        all={state.all === true}
+        waivers={state.allWaivers}
+        leftOut={state.leftOut}
+      />
       <League
         alerts={props.alerts}
         platform={props.platform}
@@ -262,7 +373,7 @@ export function PhoneAlerts(props: PhoneAlertsProps): JSX.Element | null {
       {state.kind === "unsupported" && (
         <p class="otl-note">This browser can't receive alerts. Try Chrome or Safari on a phone.</p>
       )}
-      <Switch alerts={alerts} platform={props.platform} />
+      <Switch alerts={alerts} platform={props.platform} username={props.username} />
       {note !== null && (
         <p class="otl-note" role="status">
           {note}
