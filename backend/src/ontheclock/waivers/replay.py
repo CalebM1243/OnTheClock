@@ -336,7 +336,7 @@ def replay(
                 roster=frozenset(state.roster),
                 free=left,
                 budget=None if state.budget is None else state.budget - state.spent,
-                knowledge=late_look,
+                knowledge=late_look.for_claims(),
             )
             for claim in strategy.claims(again):
                 _settle(league, seat, week, replace(claim, bid=0), state, left)

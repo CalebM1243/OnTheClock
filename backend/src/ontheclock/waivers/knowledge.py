@@ -159,6 +159,13 @@ class Knowledge:
             raise ValueError("no injury reports")
         return self.reports
 
+    def for_claims(self) -> Knowledge:
+        """What a claim may read: without Sleeper's kickoff number, unless the run lets
+        claims read it."""
+        if self.this_week is None or self.this_week.claims_read:
+            return self
+        return replace(self, this_week=None)
+
     def before_sunday(self) -> Knowledge:
         """What is known after this week's injury report, before most games: the same
         knowledge except in ``reports`` news and with weekly projections."""
@@ -363,7 +370,7 @@ class Knowledge:
 
     def expected(self, player_id: str, week: int) -> float:
         """Expected points in ``week``, the week being played."""
-        if self.this_week is None:
+        if self.this_week is None or not (self.kickoff or self.this_week.claims_read):
             return self._own_expected(player_id, week)
         number = self.this_week.number(player_id, week)
         if number != 0.0 or self.kickoff or self.this_week.is_out(player_id, week):

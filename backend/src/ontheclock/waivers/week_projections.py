@@ -2,11 +2,12 @@
 played (``--week-projections``).
 
 Sleeper's saved weekly projections hold no results: copies taken before kickoff match
-what it serves later. They do know the inactives, so they are what was known at kickoff,
-not on Wednesday. Lineups and the look before Sunday read them as they are. A claim
-takes our own estimate instead for a player who reads 0 although his team plays and the
-week's injury report did not rule him out, so it is not told Sunday's news early. Late
-role news can still be in the number.
+what it serves later. But each is the number as it stood at kickoff: it knows the
+inactives and the injury news of the days before. So lineups read it as it is, and claims
+(Wednesday and the second look) do not read it at all: they take our own estimate. The
+live page shows a midweek number, which we have no copy of and which knows more than our
+estimate, so the truth lies between that and ``--claims-read-kickoff``, which lets claims
+read the kickoff number (too kind: a backup's number already shows Friday's news).
 """
 
 from __future__ import annotations
@@ -35,6 +36,8 @@ class ThisWeek:
     """Week ``w`` is ``points[w - 1]``: player id -> projected points."""
     ruled_out: tuple[frozenset[str], ...]
     """Week ``w`` is ``ruled_out[w - 1]``: players that week's injury report ruled out."""
+    claims_read: bool = False
+    """Claims read the kickoff number too (the upper bound, see the module's note)."""
     replaced: set[tuple[str, int]] = field(default_factory=set, compare=False)
     """``(player, week)`` where a claim took our own estimate instead of a 0. Shared by
     every scoring table of a run, to say how often it happened."""
@@ -55,6 +58,8 @@ class ThisWeek:
         scoring: ScoringSettings,
         reports: SeasonReports,
         replaced: set[tuple[str, int]] | None = None,
+        *,
+        claims_read: bool = False,
     ) -> ThisWeek:
         """``weekly``: week 1's projection rows first."""
         return cls(
@@ -63,15 +68,22 @@ class ThisWeek:
                 frozenset(p for p, report in week.items() if report.status == RULED_OUT)
                 for week in reports.reports
             ),
+            claims_read,
             set() if replaced is None else replaced,
         )
 
 
-def describe(replaced: set[tuple[str, int]]) -> str:
+def describe(replaced: set[tuple[str, int]], *, claims_read: bool) -> str:
     """What a run says about the numbers it read."""
+    if not claims_read:
+        return (
+            "week projections: lineups read Sleeper's kickoff number; claims took our own "
+            "estimate. The live page's midweek number knows more, so this is the low side."
+        )
     players = len({player for player, _ in replaced})
     return (
-        "week projections: claims took our own estimate for "
+        "week projections: claims read Sleeper's KICKOFF number, which knows later news "
+        "(too kind to us). They took our own estimate for "
         f"{len(replaced)} player-weeks ({players} players) reading 0 whose team played and "
-        "who were not ruled out. Late role news can still be in Sleeper's number."
+        "who were not ruled out."
     )
