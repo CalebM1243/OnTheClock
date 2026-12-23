@@ -80,7 +80,8 @@ export function Lineup(props: LineupProps): JSX.Element {
   }, [pending, asked, props.rainRetryMs, fetch, serverUrl, token, platform, leagueId, username]);
   if (loaded === null) return <Loading>Working out your lineup…</Loading>;
   if (loaded.kind === "needs-key") return <NeedsKey wrongKey={loaded.wrongKey} />;
-  if (loaded.kind === "stale") return <Stale message={loaded.message} onAgain={again} />;
+  if (loaded.kind === "stale")
+    return <Stale message={loaded.message} onAgain={loaded.over === true ? undefined : again} />;
   if (loaded.kind !== "ok") {
     return (
       <div class="ots-status">

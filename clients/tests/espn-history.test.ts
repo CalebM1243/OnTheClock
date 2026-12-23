@@ -799,6 +799,8 @@ describe("the history in the reader and the worker", () => {
       log?: (text: string) => void;
       feed?: unknown; // the activity feed's reply; null when it fails
       draft?: unknown;
+      league?: unknown; // the league read instead of LEAGUE
+      knownTeam?: number; // the background reader's remembered team
     } = {},
   ) {
     const urls: string[] = [];
@@ -838,7 +840,7 @@ describe("the history in the reader and the worker", () => {
                 },
               ].filter((t) => t.scoringPeriodId === 2),
             }
-          : LEAGUE;
+          : (opts.league ?? LEAGUE);
       return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(body) });
     };
     const reader = new LeagueReader({
@@ -863,6 +865,7 @@ describe("the history in the reader and the worker", () => {
       now: () => now,
       today: () => new Date("2026-12-15T00:00:00Z"),
       history,
+      ...(opts.knownTeam === undefined ? {} : { knownTeam: opts.knownTeam }),
       ...(opts.log === undefined ? {} : { log: opts.log }),
     });
     const reads = () => urls.filter((u) => u.includes("mRoster&scoringPeriodId")).length;
@@ -969,6 +972,63 @@ describe("the history in the reader and the worker", () => {
       "scouting",
     ]);
     expect(reader.historyOutcome).toBe(HISTORY_SENT);
+  });
+
+  describe("a finished league read by the background reader", () => {
+    const PAGE = { leagueId: "1111", season: 2026 };
+    const over = (final: number) => ({
+      ...LEAGUE,
+      scoringPeriodId: final + 1,
+      status: { finalScoringPeriod: final },
+    });
+    const weeksSent = (sent: SnapshotMessage[]) =>
+      (sent.find((m) => m.route === "transactions")?.snapshot as HistorySnapshot).weeks.map(
+        (w) => w.week,
+      );
+
+    it.each([17, 18, 16])(
+      "sends the history with every week up to the last period (%i) and nothing else",
+      async (final) => {
+        const { reader, sent, reads } = run(false, { league: over(final), knownTeam: 1 });
+        const report = await reader.readNow(PAGE);
+        expect(report).toMatchObject({ kind: "season-over", historySent: true });
+        expect(weeksSent(sent)).toEqual(Array.from({ length: final }, (_, i) => i + 1));
+        expect(reads()).toBe(final);
+        // no waiver, practice, rivalries or scouting send
+        expect(sent.map((m) => m.route)).toEqual(["transactions"]);
+      },
+    );
+
+    it("says the history was not sent when a week can't be read, or the server refuses", async () => {
+      const failing = run(false, { league: over(17), knownTeam: 1, failWeeks: () => true });
+      expect(await failing.reader.readNow(PAGE)).toMatchObject({
+        kind: "season-over",
+        historySent: false,
+      });
+      expect(failing.sent).toEqual([]);
+      const refused = run(false, {
+        league: over(17),
+        knownTeam: 1,
+        reply: () => "history: the server answered 500",
+      });
+      expect(await refused.reader.readNow(PAGE)).toMatchObject({
+        kind: "season-over",
+        historySent: false,
+      });
+    });
+
+    it("still reads a league in its last period as before (waivers and history)", async () => {
+      const last = { ...LEAGUE, scoringPeriodId: 17, status: { finalScoringPeriod: 17 } };
+      const { reader, sent } = run(true, { league: last, knownTeam: 1 });
+      expect((await reader.readNow(PAGE)).kind).not.toBe("season-over");
+      expect(sent.map((m) => m.route)).toContain("rivalries");
+    });
+
+    it("a page the person opened is not cut short by a past last period", async () => {
+      const { reader, sent } = run(true, { league: over(17) });
+      await reader.check();
+      expect(sent.map((m) => m.route)).toContain("rivalries");
+    });
   });
 
   it("sends the league's games for the Rivalries tab with the person's own team", async () => {

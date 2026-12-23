@@ -44,7 +44,8 @@ from ontheclock.transactions.espn import (
     espn_input,
     espn_photo,
     espn_schedule,
-    season_is_over,
+    kept_for_the_winter,
+    last_week_in,
     team_names,
 )
 from ontheclock.transactions.grade import grade_season
@@ -495,6 +496,9 @@ async def espn_transactions_from_history(
         graded = await _grade(snapshot, read_at)
     finally:
         slot.release()
+    if _shorter_than_kept(request.app, _caller_key(request), league_id, graded):
+        # A read with fewer weeks never replaces a fuller one of the same season (#960).
+        return TransactionCard.of(graded.card, read_at)
     _keep_history_reads(request.app, _caller_key(request), league_id, graded, read_at)
     kind = Kind.HISTORY_OVER if graded.over else Kind.HISTORY
     await keep_copy(request, league_id, kind, raw, read_at)
@@ -510,7 +514,9 @@ class _Graded:
     weeks: LeagueWeeks
     odds: OddsReport | None
     over: bool = False
-    """The league's whole season is in the history: it is kept for months."""
+    """Every week but the league's last is in the history: it is kept for months."""
+    last_week: int = 0
+    """The newest week in the history."""
 
 
 async def _grade(snapshot: EspnHistorySnapshot, read_at: datetime) -> _Graded:
@@ -551,8 +557,14 @@ async def _grade(snapshot: EspnHistorySnapshot, read_at: datetime) -> _Graded:
         drafted,
         weeks_from_espn(snapshot),
         odds,
-        season_is_over(snapshot, read_at),
+        kept_for_the_winter(snapshot, read_at),
+        last_week_in(snapshot),
     )
+
+
+def _shorter_than_kept(app: FastAPI, caller: str, league_id: str, graded: _Graded) -> bool:
+    kept = get_card_store_of(app).get(caller, league_id)
+    return kept is not None and kept.season == graded.season and kept.last_week > graded.last_week
 
 
 def _keep_history_reads(
@@ -565,7 +577,15 @@ def _keep_history_reads(
 ) -> None:
     keep = SEASON_OVER_SECONDS if graded.over else WEEK_SECONDS
     get_card_store_of(app).put(
-        caller, league_id, graded.season, graded.card, read_at, graded.drafted, age=age, keep=keep
+        caller,
+        league_id,
+        graded.season,
+        graded.card,
+        read_at,
+        graded.drafted,
+        age=age,
+        keep=keep,
+        last_week=graded.last_week,
     )
     # The power rankings tab reads the same upload (only team points per week are kept).
     get_power_store_of(app).put(

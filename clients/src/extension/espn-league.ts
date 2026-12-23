@@ -63,7 +63,7 @@ export type ReadKind =
   | "auth" // ESPN answered 401 or 403: signed out, or not this account's league
   | "gone" // ESPN has no such league (404 or 410)
   | "team-gone" // the remembered team is not in the league any more
-  | "season-over" // the league's last scoring period is past
+  | "season-over" // the league's last scoring period is past (its history was read once)
   | "failed"; // anything else: try again later
 export const REFRESH_MS = 30 * 60_000;
 export const CHECK_MS = 60_000;
@@ -252,14 +252,28 @@ export class LeagueReader {
         "waivers: none of this league's teams is yours",
       );
     }
-    if (known !== undefined) {
-      const now = currentPeriod(league);
-      const last = finalPeriod(league as Json);
-      if (now !== null && last !== null && now > last) {
-        return this.end("season-over", "waivers: this league's season is over");
-      }
-    }
     return team;
+  }
+
+  /** The league's last scoring period when the background reader finds it already past
+   * (the season is over), else null. Only for a remembered team: a page a person opened
+   * reads on as before. */
+  private finalPeriodIfOver(league: unknown): number | null {
+    if (this.deps.knownTeam === undefined) return null;
+    const now = currentPeriod(league);
+    const last = finalPeriod(league as Json);
+    return now !== null && last !== null && now > last ? last : null;
+  }
+
+  /** The last read of a finished league: its history with every week up to and
+   * including the last one (the final is only in ESPN once the period has moved on, so
+   * this is the one read that can send it). No waiver, lineup or other read follows. */
+  private async readFinal(page: LeaguePage, league: unknown, last: number): Promise<string> {
+    this.deps.log?.("history: this league's season is over, reading the final");
+    const schedule = await this.json(scheduleUrl(page), {});
+    this.historyOutcome = await this.readHistory(page, league, last + 1, schedule);
+    this.kind = "season-over";
+    return `waivers: this league's season is over; ${this.historyOutcome}`;
   }
 
   private async read(page: LeaguePage): Promise<string> {
@@ -275,6 +289,8 @@ export class LeagueReader {
     const checked = this.ownTeamOf(league);
     if (typeof checked === "string") return checked;
     const team = checked;
+    const over = this.finalPeriodIfOver(league);
+    if (over !== null) return this.readFinal(page, league, over);
     // Before the waivers' own checks: a league can be practiced before its season.
     this.practiceOutcome = await this.sendPractice(page, league, team);
     this.deps.log?.(this.practiceOutcome);

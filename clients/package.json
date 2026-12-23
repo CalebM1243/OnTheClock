@@ -1,6 +1,6 @@
 {
   "name": "ontheclock-clients",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "OnTheClock browser extension (in-page overlay) and web dashboard",
   "type": "module",

@@ -438,12 +438,63 @@ describe("when not to read", () => {
     const t = setup();
     await t.visit();
     t.advance(31 * MIN);
-    t.answer(() => report("season-over"));
+    t.answer(() => report("season-over", true));
     await t.bg.wake();
     expect(t.stored()[0]?.problem).toBe("Season over.");
     t.advance(31 * MIN);
     await t.bg.wake();
     expect(t.reads).toHaveLength(1);
+  });
+
+  it("tries the final's history again when its send failed, then stops", async () => {
+    const t = setup();
+    await t.visit();
+    t.advance(31 * MIN);
+    let sent = false;
+    t.answer(() => {
+      const ok = sent;
+      sent = true;
+      return report("season-over", ok);
+    });
+    await t.bg.wake();
+    expect(t.stored()[0]?.problem).toBeNull(); // not marked: the final is not on the server
+    t.advance(31 * MIN);
+    await t.bg.wake();
+    expect(t.reads).toHaveLength(2);
+    expect(t.stored()[0]?.problem).toBe("Season over.");
+    t.advance(HOUR_MS * 3);
+    await t.bg.wake();
+    expect(t.reads).toHaveLength(2);
+  });
+
+  it("gives up on the final's history a week after the last send", async () => {
+    const t = setup();
+    await t.visit();
+    t.answer(() => report("season-over", false));
+    let rounds = 0;
+    for (let i = 0; i < 60 && t.stored()[0]?.problem === null; i++) {
+      t.advance(4 * HOUR_MS + MIN);
+      await t.bg.wake();
+      rounds++;
+    }
+    expect(t.stored()[0]?.problem).toBe("Season over.");
+    expect(rounds).toBeLessThanOrEqual(7 * 6 + 2);
+    const reads = t.reads.length;
+    t.advance(24 * HOUR_MS);
+    await t.bg.wake();
+    expect(t.reads).toHaveLength(reads);
+  });
+
+  it("does not break a league marked season over by the old version", async () => {
+    const t = setup();
+    await t.visit();
+    await t.local.set({
+      [LEAGUES_KEY]: [{ ...t.stored()[0], problem: "Season over." }],
+    });
+    t.advance(31 * MIN);
+    await t.bg.wake();
+    expect(t.reads).toEqual([]);
+    expect(t.stored()[0]?.problem).toBe("Season over.");
   });
 });
 
