@@ -19,7 +19,13 @@ interface Call {
 function rig(options: { auction?: boolean; refuse?: number; sleeperDown?: boolean } = {}) {
   const timers = new FakeTimers();
   const calls: Call[] = [];
-  const state = { picks: [{ pick_no: 1 }], refuse: options.refuse ?? 0, down: options.sleeperDown };
+  const state = {
+    picks: [{ pick_no: 1 }],
+    refuse: options.refuse ?? 0,
+    down: options.sleeperDown,
+    /** Who Sleeper's draft says is up for bids. */
+    nominated: "100",
+  };
   const fetch: FeedFetch = (url, init) => {
     calls.push({ method: init.method, url, body: init.body });
     const reply = (ok: boolean, status: number, body: unknown) =>
@@ -30,7 +36,11 @@ function rig(options: { auction?: boolean; refuse?: number; sleeperDown?: boolea
       return reply(
         true,
         200,
-        url.includes("/picks") ? state.picks : { type: options.auction ? "auction" : "snake" },
+        url.includes("/picks")
+          ? state.picks
+          : options.auction
+            ? { type: "auction", metadata: { nominated_player_id: state.nominated } }
+            : { type: "snake" },
       );
     }
     if (state.refuse > 0) return reply(false, state.refuse, {});
@@ -159,6 +169,118 @@ describe("handing a Sleeper draft's picks to the server", () => {
     expect(timers.waiting).toBe(0);
     const deps = rig().feeder as unknown as { deps: FeedDeps };
     expect(() => new SleeperFeeder(deps.deps, "abc")).toThrow(RangeError);
+  });
+});
+
+describe("reading at once when the page hears a new player on the block", () => {
+  const draftReads = (calls: Call[]) =>
+    sleeperReads(calls).filter((c) => !c.url.includes("/picks")).length;
+
+  async function auctionRig() {
+    const r = rig({ auction: true });
+    await r.feeder.prime();
+    r.feeder.start();
+    await settle();
+    return r;
+  }
+
+  it("reads the picks and the draft now, and posts them together", async () => {
+    const r = await auctionRig();
+    const before = posts(r.calls).length;
+    r.state.nominated = "200";
+    r.timers.advance(1_000); // clear of the last early read, well inside the 2.5 s pace
+    r.feeder.blockSeen();
+    r.timers.advance(0);
+    await settle();
+    const after = posts(r.calls).slice(before);
+    expect(after.length).toBe(1);
+    const body = JSON.parse(after[0]?.body ?? "{}") as {
+      draft?: { metadata?: { nominated_player_id?: string } };
+    };
+    expect(body.draft?.metadata?.nominated_player_id).toBe("200");
+    r.feeder.stop();
+  });
+
+  it("reads again after the follow-ups while the draft still names the old player, then stops", async () => {
+    const r = await auctionRig();
+    r.timers.advance(1_000);
+    const before = posts(r.calls).length;
+    r.feeder.blockSeen(); // the draft still says "100"
+    r.timers.advance(0);
+    await settle();
+    r.timers.advance(600);
+    await settle();
+    r.timers.advance(1_200);
+    await settle();
+    expect(posts(r.calls).length - before).toBe(3); // now, +600 ms, +1.2 s
+    // Then back to the normal pace: nothing more for the next two seconds.
+    r.timers.advance(2_000);
+    await settle();
+    expect(posts(r.calls).length - before).toBe(3);
+    r.feeder.stop();
+  });
+
+  it("stops following up once the draft names the new player", async () => {
+    const r = await auctionRig();
+    r.timers.advance(1_000);
+    const before = posts(r.calls).length;
+    r.feeder.blockSeen();
+    r.timers.advance(0);
+    await settle(); // still "100"
+    r.state.nominated = "200";
+    r.timers.advance(600);
+    await settle(); // now "200": the last follow-up is cancelled
+    r.timers.advance(1_200);
+    await settle();
+    expect(posts(r.calls).length - before).toBe(2);
+    r.feeder.stop();
+  });
+
+  it("reads at most once a second, however many new players are heard", async () => {
+    const r = await auctionRig();
+    r.timers.advance(1_000);
+    const before = draftReads(r.calls);
+    for (let i = 0; i < 20; i += 1) {
+      r.state.nominated = String(300 + i);
+      r.feeder.blockSeen();
+      r.timers.advance(40);
+      await settle();
+    }
+    // 20 calls in 800 ms: one early read (plus its follow-ups), not twenty.
+    expect(draftReads(r.calls) - before).toBeLessThanOrEqual(3);
+    r.feeder.stop();
+  });
+
+  it("does not read early while backing off or after stop", async () => {
+    const r = rig({ auction: true, refuse: 503 });
+    await r.feeder.prime(); // the server refused: backing off
+    const before = sleeperReads(r.calls).length;
+    r.timers.advance(5_000);
+    r.feeder.blockSeen();
+    await settle();
+    expect(sleeperReads(r.calls).length).toBe(before);
+    r.feeder.stop();
+    r.feeder.blockSeen();
+    await settle();
+    expect(sleeperReads(r.calls).length).toBe(before);
+  });
+
+  it("makes few Sleeper calls over ten minutes with a sale every 20 seconds", async () => {
+    const r = await auctionRig();
+    const start = sleeperReads(r.calls).length;
+    for (let sale = 1; sale <= 30; sale += 1) {
+      r.state.nominated = String(1000 + sale);
+      r.state.picks = [...r.state.picks, { pick_no: sale + 1 }];
+      r.feeder.blockSeen();
+      for (let t = 0; t < 20_000; t += 500) {
+        r.timers.advance(500);
+        await settle();
+      }
+    }
+    const perMinute = (sleeperReads(r.calls).length - start) / 10;
+    // Sleeper allows 1,000 calls a minute for one address.
+    expect(perMinute).toBeLessThan(100);
+    r.feeder.stop();
   });
 });
 

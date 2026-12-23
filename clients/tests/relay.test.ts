@@ -136,10 +136,17 @@ describe("DraftRelay handing a Sleeper draft to the server", () => {
     timers.advance(1);
     await settle();
     expect(posted()).toBe(3);
+    timers.advance(1_500); // clear of the second's follow-ups' end
+    await settle();
+    const beforeBlock = posted();
+    relay.received(page, { kind: "blockSeen" }); // the feeder reads at once
+    timers.advance(1);
+    await settle();
+    expect(posted()).toBe(beforeBlock + 1);
     relay.disconnected(page);
     timers.advance(60_000);
     await settle();
-    expect(posted()).toBe(3);
+    expect(posted()).toBe(beforeBlock + 1);
   });
 
   it("tells the page the server's origin and the feed's state, and again when the feed's state changes", async () => {
@@ -481,6 +488,8 @@ describe("DraftRelay", () => {
     relay.received(page, { kind: "ping" });
     relay.received(page, { kind: "pickSeen" });
     expect(clients[0]!.hints).toBe(1); // passed on to the channel, which paces it
+    relay.received(page, { kind: "blockSeen" });
+    expect(clients[0]!.hints).toBe(1); // not to the channel: the server takes no hints in an auction
     relay.received(page, { kind: "online" });
     expect(clients[0]!.onlines).toBe(1); // the network is back: the channel tries now
     relay.received(page, { kind: "offline" });

@@ -25,6 +25,8 @@ export const DRAFT_EVERY_MS = 30_000;
 export const AUCTION_EVERY_MS = 2_500;
 /** After a pick the draft page heard, read again after these waits if it isn't there. */
 export const FOLLOW_UP_MS = [600, 1_200] as const;
+/** At most one early read for a new player on the block in this time. */
+export const BLOCK_MIN_GAP_MS = 1_000;
 /** The longest a read or a post may take. */
 export const FEED_TIMEOUT_MS = 8_000;
 /** The most of one Sleeper answer that is passed on (the server takes 1 MB). */
@@ -71,6 +73,12 @@ export class SleeperFeeder {
   private auction = false;
   private followUps: number[] = [];
   private lastCount = -1;
+  /** Who Sleeper's draft said was up for bids at its last read. */
+  private nominated: unknown = undefined;
+  /** After the page heard a new player: who the draft named before; the draft is read
+   * on every try until it names someone else, or the follow-ups run out. */
+  private blockWatch: { readonly was: unknown } | null = null;
+  private lastBlockReadAt = -Infinity;
   private problem = "no try yet";
   private sleeperProblem = "Sleeper's picks were not a list";
   private serverProblem = "the server did not take the picks";
@@ -125,6 +133,19 @@ export class SleeperFeeder {
     this.kick();
   }
 
+  /** The page's socket heard a different player come up for bids (or the block
+   * empty): read the picks and the draft now, and again shortly if the draft still
+   * names the old player. At most one such read a second, none while backing off. */
+  blockSeen(): void {
+    if (this.stopped || this.failures > 0) return;
+    const now = this.deps.now();
+    if (now - this.lastBlockReadAt < BLOCK_MIN_GAP_MS) return;
+    this.lastBlockReadAt = now;
+    this.blockWatch = { was: this.nominated };
+    this.followUps = [...FOLLOW_UP_MS];
+    this.kick();
+  }
+
   private kick(): void {
     if (this.busy) {
       this.again = true;
@@ -175,14 +196,16 @@ export class SleeperFeeder {
       // An auction's sale: the server looks for it when the draft says one happened,
       // so the draft goes with these picks, not at its own next turn.
       const sold = this.auction && this.lastCount >= 0 && picks.length > this.lastCount;
-      if (sold || now - this.lastDraftAt >= every - 100) {
+      if (sold || this.blockWatch !== null || now - this.lastDraftAt >= every - 100) {
         const read = await this.readSleeper(`/draft/${this.draftId}`);
         if (isRecord(read)) {
           draft = read;
           this.lastDraftAt = now;
           this.auction = read.type === "auction";
+          this.noteBlock(read);
         }
       }
+      if (this.blockWatch !== null && this.followUps.length === 0) this.blockWatch = null;
       if (picks.length > this.lastCount) this.followUps = []; // the pick is in
       this.lastCount = picks.length;
       this.sleeperFailed = false; // the picks were read; what fails now is the server
@@ -200,6 +223,22 @@ export class SleeperFeeder {
       return this.fail(describeFailure(error, "could not read Sleeper or reach the server"));
     } finally {
       this.busy = false;
+    }
+  }
+
+  /** Remember who the draft names, and end the watch for a new player once it names
+   * someone else or the follow-ups are used up. */
+  private noteBlock(draft: Json): void {
+    const meta = draft.metadata;
+    const now = isRecord(meta) ? meta.nominated_player_id : undefined;
+    const watch = this.blockWatch;
+    this.nominated = now;
+    if (watch === null) return;
+    if (now !== watch.was) {
+      this.followUps = []; // it has come
+      this.blockWatch = null;
+    } else if (this.followUps.length === 0) {
+      this.blockWatch = null;
     }
   }
 
