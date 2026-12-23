@@ -133,6 +133,9 @@ def test_a_kickoff_works_the_kept_bids_out_again_with_the_rested_teams() -> None
         assert kept is not None
         assert "900" in [m.add.player_id for m in kept.advice.moves]
         answer = asyncio.run(waiver_api._kept_answer(app, CALLER, kept, lines))
+        again = store.get(CALLER, SEEDED)
+        assert again is not None
+        assert again.settled == lines.known  # kept, so the next look needn't work it out again
     assert "900" not in [m.add.player_id for m in answer.moves]
 
 
