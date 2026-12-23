@@ -1,3 +1,4 @@
+import { openTab } from "./more-tabs";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -321,7 +322,7 @@ describe("transactions", () => {
     render(
       <LeagueApp serverUrl="https://example.test" storage={store} fetch={fetch} now={() => 0} />,
     );
-    fireEvent.click(screen.getByRole("button", { name: "Trades and pickups" }));
+    openTab("Trades and pickups");
     await waitFor(() => expect(screen.getByText(/Team 3 won the trade/)).toBeTruthy());
     expect(urls.some((u) => u.endsWith(`/sleeper/leagues/${LEAGUE}/transactions`))).toBe(true);
   });
@@ -336,7 +337,6 @@ describe("transactions", () => {
         now={() => 0}
       />,
     );
-    fireEvent.click(screen.getByRole("button", { name: "Trades and pickups" }));
     expect(screen.getByLabelText("Your Sleeper username")).toBeTruthy(); // the chooser, in place
   });
 });

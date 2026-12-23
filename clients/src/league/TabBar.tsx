@@ -1,8 +1,11 @@
-/** The League page's section buttons: one row that scrolls sideways on a phone. An edge
- * fades while there are more buttons past it, and the chosen one is kept in view. */
+/** The League page's section buttons: the main pages and a "More" button that opens the
+ * list of the rest. They fit a 360 px phone; if a narrower screen needs it, the row scrolls
+ * sideways with an edge fade, and the chosen one is kept in view. */
 import type { JSX } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 
+import { MORE_ID } from "./MoreList";
+import { isMoreTab } from "./tabs";
 import type { LeagueTab } from "./types";
 
 export function TabBar(props: {
@@ -10,6 +13,8 @@ export function TabBar(props: {
   readonly view: string;
   readonly onPick: (id: string) => void;
 }): JSX.Element {
+  // "More" is marked while its list, or a page opened from it, is showing.
+  const moreOn = props.view === MORE_ID || isMoreTab(props.view);
   const bar = useRef<HTMLDivElement>(null);
   const [more, setMore] = useState("");
   const measure = (): void => {
@@ -45,12 +50,15 @@ export function TabBar(props: {
         <button
           key={tab.id}
           type="button"
-          aria-pressed={props.view === tab.id}
+          aria-pressed={!moreOn && props.view === tab.id}
           onClick={() => props.onPick(tab.id)}
         >
-          {tab.label}
+          {tab.short ?? tab.label}
         </button>
       ))}
+      <button type="button" aria-pressed={moreOn} onClick={() => props.onPick(MORE_ID)}>
+        More
+      </button>
     </div>
   );
 }
