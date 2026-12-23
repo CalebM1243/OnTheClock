@@ -29,6 +29,7 @@ Code: `backend/src/ontheclock/trades/`, routes in `api/trades.py`, page in
 | `POST /api/v1/sleeper/leagues/{id}/trade-analysis` | Body `{teamA, teamB, aGives, bGives}`: the analysis of that trade. |
 | `GET /api/v1/espn/leagues/{id}/trade-league` | The same for the ESPN league the extension last sent (404 until it has). |
 | `POST /api/v1/espn/leagues/{id}/trade-analysis` | The same, from that kept league. |
+| `GET`/`PUT /api/v1/{sleeper\|espn}/leagues/{id}/trade-offers`, `DELETE .../trade-offers/{id}` | What the person marked as offered or turned down (see "Remembering offers"). |
 
 ESPN needs the person's own login, so the server never reads ESPN: it keeps (in memory
 only, up to a week, deleted with the account) the league the extension's waiver
@@ -507,6 +508,52 @@ season, from the weekly copies of ESPN's numbers (issue #602).
 
 **Route.** `POST /api/v1/espn/leagues/{id}/trade-ideas`, body `{team}`: the same answer,
 limits and time limit as the Sleeper route, for the league the extension last sent.
+
+## Remembering offers (#780, 23 Dec 2026)
+
+The page used to show the same idea again after the person offered it or decided against
+it, and nobody knows how often offers are accepted: of about 15,000 Sleeper trades read,
+5 are marked failed and none refused. So the page remembers what the person **says** they
+did. The app never sends or withdraws an offer; the buttons only record.
+
+* **Statuses**: `offered`, `accepted`, `refused`, `not_interested`. Each idea has the
+  buttons "I offered this" and "Not interested" (on a suggested trade and on a trade
+  analyzed on the page, when the person's own team is the first side), and a short "Your
+  offers" list with "They accepted", "They said no" and "Undo".
+* **Routes** (both platforms): `GET /api/v1/{sleeper|espn}/leagues/{id}/trade-offers?team=`
+  lists this league's marks; `PUT` the same path saves or changes one (same players on both
+  sides replace the earlier mark); `DELETE .../trade-offers/{id}` undoes it. The ideas answer
+  also carries `offers` (`available`, `offers`). Signed-in accounts only, on a server with a
+  data key (`ONTHECLOCK_DATA_KEY`): otherwise `available` is false, the page shows no
+  buttons, and `PUT`/`DELETE` answer 403.
+* **Store**: `trades/offers.py`, `trade_offers.sqlite3` beside the accounts file. The idea
+  (players both sides, the other team's name, week, the numbers shown) is one sealed value
+  bound to its row; league and idea are keyed hashes, so the file shows no player, team or
+  league. At most 200 a league and 2,000 an account, the oldest out first.
+  Deleted with the account (holder `trade-offers`; the account page lists how many are
+  kept); the privacy notice and `docs/DATA_MAP.md` name it.
+* **Finder**: a marked idea is never shown again, and the next idea that passes takes its
+  place. The same players on both sides are the same idea. A `refused` or `not_interested`
+  idea may come back 28 days after it was marked; `offered` and `accepted` stay out. With
+  nothing marked the finder gets no `exclude` and returns what it did before: the default
+  first idea (read by the sealed 2026 test, #247) is unchanged. The ideas that were found
+  are kept per set of marks, so marking one looks again at once.
+* **Accepted by itself**: each time the page asks for ideas (or the marks), an `offered`
+  idea whose players are now where the trade would put them (every player the person was
+  to get is on their roster, every player they were to give is on the other team's) turns
+  `accepted`. This reads the rosters the page already has, on Sleeper and on ESPN, not the
+  league's list of moves. It can't tell an offer from a counter-offer: A for B offered, A for
+  B and C agreed, reads as accepted, so the acceptance rate can look better than it is (the
+  command says so).
+* **When the ideas are hidden** (after the deadline, the last weeks, dynasty or keeper), "Your
+  offers" still shows with its buttons: an offer still open then can be answered. The mark
+  keeps each player's name and position (from the league the server holds, not from the
+  request) for the day the league's data no longer lists him.
+* **Command**: `ontheclock admin trade-offers NAME --db accounts.sqlite3` (on the server's
+  computer, with `ONTHECLOCK_DATA_KEY` set) prints, by how much the plan cost the other
+  team (gains, under 0.5 a week, 0.5 to 1, 1 to 2, over 2), the offers made, accepted,
+  refused and unanswered, and the ideas passed over; accepted includes counter-offers. One person makes 10 to 30 offers a
+  season, so this won't prove a rate soon; it can tell 5% from 50% within a season.
 
 ## Playoff and title odds (kept off the page)
 

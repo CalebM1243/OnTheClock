@@ -1,0 +1,172 @@
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/preact";
+import { afterEach, describe, expect, it } from "vitest";
+
+import type { TextStore } from "../src/dashboard/remembered";
+import { LeagueApp } from "../src/league/LeagueApp";
+import { saveChoice, type LeagueFetch } from "../src/league/load";
+import { FIRST_TAB, MAIN_TABS, MORE_GROUPS, TABS, isMoreTab } from "../src/league/tabs";
+import { openTab, startOn } from "./more-tabs";
+
+afterEach(cleanup);
+
+class Store implements TextStore {
+  readonly data = new Map<string, string>();
+  getItem(key: string): string | null {
+    return this.data.get(key) ?? null;
+  }
+  setItem(key: string, value: string): void {
+    this.data.set(key, value);
+  }
+}
+
+/** Every page answers "not found": these tests look at the buttons, not the pages. */
+const fetch: LeagueFetch = () => Promise.resolve({ status: 404, json: () => Promise.resolve({}) });
+
+function app(extra: Record<string, unknown> = {}, withLeague = true) {
+  const store = new Store();
+  store.setItem("ontheclock.dashboard.v1", JSON.stringify({ token: "league-token-0123456789" }));
+  if (withLeague) saveChoice(store, { leagueId: "1180208371531350016", username: "me", name: "L" });
+  return render(
+    <LeagueApp serverUrl="https://x.test" storage={store} fetch={fetch} now={() => 0} {...extra} />,
+  );
+}
+
+const buttons = (): string[] =>
+  [...screen.getByRole("group", { name: "Section" }).querySelectorAll("button")].map(
+    (b) => b.textContent ?? "",
+  );
+const pressed = (name: string): boolean =>
+  screen.getByRole("button", { name }).getAttribute("aria-pressed") === "true";
+
+describe("the League page's buttons and the More list", () => {
+  it("lists every page it had before, so none is lost, with ids that did not change", () => {
+    expect(TABS.map((t) => t.id).sort()).toEqual(
+      [
+        "draft",
+        "lineup",
+        "luck",
+        "managers",
+        "moves",
+        "odds",
+        "power",
+        "recap",
+        "regret",
+        "rivalries",
+        "trade",
+        "waivers",
+        "whatif",
+      ].sort(),
+    );
+    expect(new Set(TABS.map((t) => t.id)).size).toBe(TABS.length);
+  });
+
+  it("puts Lineup first and every other page one list away", () => {
+    expect(MAIN_TABS.map((t) => t.id)).toEqual(["lineup", "waivers", "trade"]);
+    const underMore = MORE_GROUPS.flatMap((g) => g.items.map((i) => i.tab.id));
+    expect([...MAIN_TABS.map((t) => t.id), ...underMore].sort()).toEqual(
+      TABS.map((t) => t.id).sort(),
+    );
+    for (const id of underMore) expect(isMoreTab(id)).toBe(true);
+    for (const tab of MAIN_TABS) expect(isMoreTab(tab.id)).toBe(false);
+  });
+
+  it("gives every page under More a one-line description, in two named groups", () => {
+    expect(MORE_GROUPS.map((g) => g.title)).toEqual(["The race", "Looking back"]);
+    for (const { items } of MORE_GROUPS) {
+      for (const { about } of items) {
+        expect(about.length).toBeGreaterThan(15);
+        expect(about.length).toBeLessThan(80);
+      }
+    }
+  });
+
+  it("shows four buttons, Lineup open, with Trades short for the trade analyzer", () => {
+    app();
+    expect(buttons()).toEqual(["Lineup", "Waivers", "Trades", "More"]);
+    expect(pressed("Lineup")).toBe(true);
+    expect(pressed("More")).toBe(false);
+  });
+
+  it("opens the More list in the page, with each page's question", () => {
+    app();
+    fireEvent.click(screen.getByRole("button", { name: "More" }));
+    expect(pressed("More")).toBe(true);
+    expect(pressed("Lineup")).toBe(false);
+    const heading = screen.getByRole("heading", { name: "More" });
+    const list = heading.closest("section") as HTMLElement;
+    expect(within(list).getByRole("heading", { name: "The race" })).toBeTruthy();
+    expect(within(list).getByRole("heading", { name: "Looking back" })).toBeTruthy();
+    expect(within(list).getAllByRole("button")).toHaveLength(10);
+    const luck = within(list).getByRole("button", { name: "Luck" });
+    expect(luck.textContent).toContain("wins their scores didn't earn");
+    expect(luck.getAttribute("aria-describedby")).toBe("otl-about-luck");
+    expect(document.getElementById("otl-about-luck")?.textContent).toContain("wins");
+  });
+
+  it("opens a page from the list with More still marked, and a way back", () => {
+    app();
+    openTab("Luck");
+    expect(pressed("More")).toBe(true);
+    expect(screen.getByRole("button", { name: "‹ More" })).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "The race" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "‹ More" }));
+    expect(screen.getByRole("heading", { name: "The race" })).toBeTruthy();
+  });
+
+  it("shows no way back on a page that has a button of its own", () => {
+    app();
+    fireEvent.click(screen.getByRole("button", { name: "Waivers" }));
+    expect(pressed("Waivers")).toBe(true);
+    expect(screen.queryByRole("button", { name: "‹ More" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Trades" }));
+    expect(pressed("Trades")).toBe(true);
+    expect(pressed("More")).toBe(false);
+  });
+
+  it("reaches every page under More in two taps", () => {
+    for (const { items } of MORE_GROUPS) {
+      for (const { tab } of items) {
+        cleanup();
+        app();
+        openTab(tab.label);
+        expect(pressed("More"), tab.id).toBe(true);
+        expect(screen.getByRole("button", { name: "‹ More" }), tab.id).toBeTruthy();
+      }
+    }
+  });
+
+  it("opens the More list from the browser history, and an unknown page opens Lineup", () => {
+    app({ tabHistory: startOn("more") });
+    expect(screen.getByRole("heading", { name: "More" })).toBeTruthy();
+    cleanup();
+    app({ tabHistory: startOn("nonsense") });
+    expect(pressed("Lineup")).toBe(true);
+    cleanup();
+    app({ tabHistory: startOn("rivalries") });
+    expect(pressed("More")).toBe(true);
+    expect(screen.getByRole("button", { name: "‹ More" })).toBeTruthy();
+  });
+
+  it("opens on Lineup on a fresh visit, with no saved tab or an unreadable one", () => {
+    const none = {
+      current: () => null,
+      push: () => undefined,
+      replace: () => undefined,
+      listen: () => () => undefined,
+    };
+    app();
+    expect(pressed("Lineup")).toBe(true);
+    cleanup();
+    app({ tabHistory: none });
+    expect(pressed("Lineup")).toBe(true);
+    expect(FIRST_TAB.id).toBe("lineup");
+  });
+
+  it("keeps the league chooser in place of the list until a league is chosen", () => {
+    app({}, false);
+    expect(screen.getByLabelText("Your Sleeper username")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "More" }));
+    expect(screen.getByLabelText("Your Sleeper username")).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "The race" })).toBeNull();
+  });
+});
