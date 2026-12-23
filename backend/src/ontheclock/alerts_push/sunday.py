@@ -7,10 +7,11 @@ added now and whose game hasn't started.
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from datetime import datetime, time, timedelta
 
 from ontheclock.api.waivers import WaiverAdvice, WaiverMove, WaiverStream
-from ontheclock.waivers.addable import SUNDAY
+from ontheclock.waivers.addable import MONDAY, SUNDAY
 from ontheclock.waivers.matchup import EASTERN, Slate
 
 FIRST_MINUTES = 65
@@ -45,6 +46,42 @@ def sunday_kickoff(slate: Slate, now: datetime) -> datetime | None:
     first = min(afternoon)
     early, late = timedelta(minutes=LAST_MINUTES), timedelta(minutes=FIRST_MINUTES)
     return first if early <= first - now <= late else None
+
+
+LATE_WINDOW = timedelta(minutes=15)
+"""A late look is sent in the 15 minutes up to its time."""
+
+
+@dataclass(frozen=True)
+class LateLook:
+    """One of the three extra looks (issue #747): what it is called and when it ends."""
+
+    end: datetime
+    title: str
+
+
+LATE_LOOKS = (
+    (SUNDAY, time(15, 45), "Waivers before the late games"),
+    (SUNDAY, time(19, 30), "Waivers before tonight's game"),
+    (MONDAY, time(19, 0), "Waivers before Monday's game"),
+)
+"""Weekday and Eastern time of each look, with its notification title."""
+
+
+def late_look(slate: Slate, now: datetime) -> LateLook | None:
+    """The late look that is due now, or ``None``: only inside its window, and only if
+    a game of the week still kicks off later the same day (Eastern)."""
+    today = now.astimezone(EASTERN)
+    for weekday, clock, title in LATE_LOOKS:
+        end = datetime.combine(today.date(), clock, tzinfo=EASTERN)
+        if today.weekday() != weekday or not end - LATE_WINDOW <= now <= end:
+            continue
+        later = any(
+            k > now and k.astimezone(EASTERN).date() == today.date()
+            for k in slate.kickoffs.values()
+        )
+        return LateLook(end, title) if later else None
+    return None
 
 
 def _move(move: WaiverMove) -> str:

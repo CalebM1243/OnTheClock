@@ -29,6 +29,7 @@ JUST_ADDED = timedelta(hours=24)
 """A player dropped this soon after being added as a free agent goes straight back to
 free agency."""
 SUNDAY = 6
+MONDAY = 0
 SUNDAY_LOOK = time(12, 0)
 """When the page says to look again on Sunday, Eastern (11 AM Central)."""
 
@@ -237,12 +238,13 @@ def espn_addable(
 
 
 def add_now_first(now: datetime, games: WeekLines | None) -> bool:
-    """Whether it is Sunday (Eastern) with a game still to kick off today: then those
-    who can be added now come first."""
+    """Whether it is Sunday or Monday (Eastern) with a game still to kick off today: then
+    those who can be added now come first (a claim runs after the games, so it is worth
+    nothing this week)."""
     if games is None:
         return False
     today = now.astimezone(EASTERN)
-    return today.weekday() == SUNDAY and any(
+    return today.weekday() in (SUNDAY, MONDAY) and any(
         g.kickoff > now and g.kickoff.astimezone(EASTERN).date() == today.date()
         for g in games.games.values()
     )

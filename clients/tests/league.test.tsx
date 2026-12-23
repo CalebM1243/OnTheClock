@@ -73,6 +73,7 @@ const ADVICE: WaiverAdvice = {
   weeklySource: "sleeper",
   smallMoves: false,
   wednesdayForecast: false,
+  lockHold: "",
   trendingAt: "2026-10-14T17:30:00Z",
   newsWindow: null,
   refreshSeconds: null,
@@ -341,8 +342,10 @@ describe("LeagueApp", () => {
     expect(screen.getByText("+8.3 pts")).toBeTruthy();
     expect(screen.getByText(/Drop Ben Bench \(RB\) · bid \$12/)).toBeTruthy();
     expect(screen.getByText("(Out)")).toBeTruthy();
-    expect(screen.getAllByText("Start")).toHaveLength(1);
-    expect(screen.getAllByText("Bench")).toHaveLength(1);
+    expect(screen.queryByText("Start")).toBeNull();
+    expect(screen.queryByText("Bench")).toBeNull();
+    expect(screen.queryByRole("columnheader", { name: "Lineup" })).toBeNull();
+    expect(screen.getByText("Who to start: see the Lineup tab.")).toBeTruthy();
     expect(screen.getByText("Trending on Sleeper, free in your league")).toBeTruthy();
     expect(screen.getByText("12,345 adds")).toBeTruthy();
     expect(screen.getByText(/Trending data from Sleeper, 30 min old\./)).toBeTruthy();
@@ -402,7 +405,94 @@ describe("injured reserve", () => {
 
   it("says what a doubtful player counts for, beside ESPN's number", () => {
     const hurt = player("7", "Quin Doubt", { injury: "Questionable", projected: 14, counted: 8.8 });
-    expect(view({ ...ADVICE, roster: [hurt] })).toContain("(14.0, counted as 8.8: Questionable)");
+    const text = view({ ...ADVICE, roster: [hurt] });
+    // The tag is printed once, beside the name, not again inside the counted note.
+    expect(text).toContain("(Questionable) (14.0 if he plays)");
+    expect(text).toContain("8.8");
+    expect(text?.match(/Questionable/g)).toHaveLength(1);
+    expect(text?.match(/14\.0/g)).toHaveLength(1);
+    expect(text?.match(/8\.8/g)).toHaveLength(1);
+  });
+
+  it("says how to add a trending player only when he is worth a claim", () => {
+    const row = (id: string, name: string, gain: number, worthClaim: boolean) => ({
+      player: player(id, name),
+      adds: 100,
+      gain,
+      worthClaim,
+      addable: "now" as const,
+      overLimit: null,
+      drop: null,
+      toIr: null,
+    });
+    const text = view({
+      ...ADVICE,
+      trending: [
+        row("1", "Zed Zero", 0, false),
+        row("2", "Sam Small", 0.4, false),
+        row("3", "Walt Worth", 3, true),
+      ],
+    });
+    expect(text).toContain("Wouldn't improve your lineup");
+    expect(text).toContain("+0.4 pts for you: not worth a claim yet");
+    expect(text).not.toContain("add Zed Zero now");
+    expect(text).not.toContain("add Sam Small now");
+    expect(text).toContain("+3.0 pts for you · add Walt Worth now");
+  });
+
+  it("says a trending player is suggested above when a move or stream has him", () => {
+    const row = (p: ReturnType<typeof player>) => ({
+      player: p,
+      adds: 100,
+      gain: 3,
+      worthClaim: true,
+      addable: "now" as const,
+      overLimit: null,
+      drop: null,
+      toIr: null,
+    });
+    const inMove = ADVICE.moves[0]!.add;
+    const stream = player("D", "Dee Fense", { position: "DEF" });
+    const text = view({
+      ...ADVICE,
+      linesAt: "2026-10-14T16:00:00Z",
+      streams: [
+        {
+          add: stream,
+          addPoints: 9,
+          current: null,
+          currentPoints: 0,
+          drop: null,
+          needsDrop: false,
+          bid: null,
+          addable: null,
+        },
+      ],
+      trending: [row(inMove), row(stream), row(player("L", "Lee Loose"))],
+    });
+    expect(text?.match(/Suggested above/g)).toHaveLength(2);
+    expect(text).toContain("+3.0 pts for you · add Lee Loose");
+    expect(text).not.toContain("add Cal Pickup now");
+  });
+
+  it("shows both numbers once, and the tag once, on a doubtful move and trending card", () => {
+    const hurt = player("7", "Quin Doubt", { injury: "Questionable", projected: 14, counted: 8.8 });
+    const text = view({
+      ...ADVICE,
+      moves: [{ ...ADVICE.moves[0]!, add: hurt }],
+      trending: [{ ...ADVICE.trending[0]!, player: { ...hurt, playerId: "8" } }],
+    });
+    expect(text?.match(/\(Questionable\) \(8\.8 this week, 14\.0 if he plays\)/g)).toHaveLength(2);
+    expect(text?.match(/Questionable/g)).toHaveLength(2);
+  });
+
+  it("shows a doubtful trending player's tag once", () => {
+    const hurt = player("7", "Quin Doubt", { injury: "Questionable", projected: 14, counted: 8.8 });
+    const text = view({
+      ...ADVICE,
+      trending: [{ ...ADVICE.trending[0]!, player: hurt }],
+    });
+    expect(text?.match(/Questionable/g)).toHaveLength(1);
   });
 
   it("still shows the moves of an answer with no irReturns", () => {

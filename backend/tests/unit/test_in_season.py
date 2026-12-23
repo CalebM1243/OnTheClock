@@ -20,6 +20,7 @@ from ontheclock.backtest.in_season import checks, inputs, jobs, report, rows, ru
 from ontheclock.backtest.in_season import ranges as rg
 from ontheclock.backtest.in_season.inputs import PAGE, VERDICT, Paths
 from ontheclock.cli import main
+from ontheclock.domain.enums import Position
 from ontheclock.inseason.seasons import (
     LeagueSeason,
     Transaction,
@@ -41,13 +42,20 @@ from ontheclock.trades.points import PlayerPoints
 from ontheclock.transactions import season as transaction_season
 from ontheclock.waivers import helper as helper_module
 from ontheclock.waivers import reports as rp
+from ontheclock.waivers.backtest import (
+    WaiverBacktestConfig,
+    WaiverReport,
+    run_waiver_backtest,
+)
 from ontheclock.waivers.checks import LegCheck, ScoringCheck, leg_offset_check
 from ontheclock.waivers.helper import Helper
 from ontheclock.waivers.knowledge import Knowledge, News
 from ontheclock.waivers.replay import SeatView
 from ontheclock.waivers.stats import SeasonStats
+from ontheclock.waivers.strategies import DoNothing
 from ontheclock.waivers.swapped import SwappedKnowledge, swaps
 from tests.unit.test_trade_finder import made_season, season_league
+from tests.waiver_helpers import make_season, make_stats
 
 TEAMS_OF_A_WEEK = 14
 
@@ -472,6 +480,9 @@ def _waivers(verdict_gain: float, page_gain: float) -> list[dict[str, Any]]:
             "active": True,
             "competitive": league % 2 == 0,
             "arms": arms,
+            "weeks": 14,
+            "starts": {name: dict.fromkeys(started, 14) for name, started in arms.items()},
+            "positions": dict.fromkeys(better, "WR"),
             "late": {"real": 1.0, "nothing": 2.0, "helper": 4.0},
         }
 
@@ -479,6 +490,13 @@ def _waivers(verdict_gain: float, page_gain: float) -> list[dict[str, Any]]:
         {"league": f"{n:03d}", VERDICT: [seat(verdict_gain, n)], PAGE: [seat(page_gain, n)]}
         for n in range(40)
     ]
+
+
+def _copy_arm(rows: list[dict[str, Any]], source: str, name: str) -> None:
+    for row in rows:
+        for seat in row[VERDICT]:
+            for saved in ("arms", "starts"):
+                seat[saved] = {**seat[saved], name: seat[saved][source]}
 
 
 def test_only_the_2025_weights_decide_a_verdict() -> None:
@@ -871,9 +889,15 @@ def test_the_waiver_replay_is_given_each_weight_set_with_and_without_a_second_lo
     def replay(leagues: Any, stats: Any, strategies: Any, config: Any, reports: Any) -> Any:
         names = [s.name for s in strategies]
         asked.append((names, config))
-        started = SimpleNamespace(points=[1.0] * 11 + [4.0, 6.0, 8.0], started={"p": 42.0})
+        started = SimpleNamespace(
+            points=[1.0] * 11 + [4.0, 6.0, 8.0], started={"p": 42.0}, starts={"p": 9, "zero": 2}
+        )
+        positions = {names[0]: Position.QB, "p": Position.RB}
         result = SimpleNamespace(
-            seat=1, active=True, seasons=dict.fromkeys(["real", *names], started)
+            seat=1,
+            active=True,
+            seasons=dict.fromkeys(["real", *names], started),
+            positions=positions,
         )
         return SimpleNamespace(results=[result], skipped={})
 
@@ -906,6 +930,10 @@ def test_the_waiver_replay_is_given_each_weight_set_with_and_without_a_second_lo
     assert asked[2][0] == ["helper", "nothing", "simple"]
     assert found[VERDICT][0]["arms"]["helper"] == {"p": 3.0}  # points a week
     assert found[VERDICT][0]["late"]["helper"] == 6.0
+    assert found[VERDICT][0]["weeks"] == 14
+    assert found[VERDICT][0]["starts"]["nolook"] == {"p": 9, "zero": 2}
+    # everybody who started with or without the second look
+    assert found[VERDICT][0]["positions"] == {"helper": "QB", "nolook": "QB", "p": "RB"}
     jobs.waiver_rows(league, nothing, stats, 0, sealed=True)  # type: ignore[arg-type]
     assert asked[-1][1].part == "test"
     olddrop = next(s for s in jobs._strategies(VERDICT, nothing) if s.name == "olddrop")
@@ -988,11 +1016,37 @@ def test_the_competitive_managers_are_reported_apart() -> None:
     assert any(x.endswith("their own moves +3.00, no moves +2.00") for x in lines)
 
 
+def test_a_saved_seat_gives_the_waiver_backtests_own_range() -> None:
+    """Points a week and starts, through JSON and back: the same mean and range as the
+    seats they were saved from."""
+    stats = make_stats()  # a star nobody drafted, whom the helper adds
+    leagues = [
+        run_waiver_backtest(
+            [make_season(stats, league_hash=f"{i:016x}")],
+            lambda _: stats,
+            [Helper(), Helper(name="nolook"), DoNothing()],
+            WaiverBacktestConfig(),
+        ).results
+        for i in range(6)
+    ]
+    whole = WaiverReport(WaiverBacktestConfig(), (), [s for league in leagues for s in league])
+    rows = [
+        {
+            "league": league[0].league,
+            VERDICT: [jobs._seat(replace(s, active=True), s, True, 0) for s in league],
+        }
+        for league in leagues
+        if league  # not of the tune part
+    ]
+    saved = report.waiver_report(json.loads(json.dumps(rows)), VERDICT)
+    expected = whole.points_difference("helper", "nothing", seed=3)
+    assert expected[1] < expected[0] < expected[2]
+    assert saved.points_difference("helper", "nothing", seed=3) == pytest.approx(expected)
+
+
 def test_question_5_is_the_second_look_against_none() -> None:
     found = _waivers(5.0, 5.0)
-    for row in found:
-        for seat in row[VERDICT]:
-            seat["arms"] = {**seat["arms"], "nolook": seat["arms"]["helper"]}
+    _copy_arm(found, "helper", "nolook")
     verdict = report.waiver_report(found, VERDICT)
     assert report.question_5(verdict, verdict).result.value == 0
     assert report.question_1(verdict, verdict).result.value > 0
@@ -1000,9 +1054,7 @@ def test_question_5_is_the_second_look_against_none() -> None:
 
 def test_the_floor_line_is_the_lower_minus_the_higher() -> None:
     found = _waivers(5.0, 5.0)
-    for row in found:
-        for seat in row[VERDICT]:
-            seat["arms"] = {**seat["arms"], "floor": seat["arms"]["nothing"]}
+    _copy_arm(found, "nothing", "floor")
     lines = report.reported(report.waiver_report(found, VERDICT), found, [])
     other = jobs.floor_arm()[0]
     sign = "+" if Helper().min_gain < other else "-"
@@ -1014,9 +1066,7 @@ def test_the_floor_line_turns_round_for_a_lower_other_floor(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     found = _waivers(5.0, 5.0)
-    for row in found:
-        for seat in row[VERDICT]:
-            seat["arms"] = {**seat["arms"], "floor": seat["arms"]["nothing"]}
+    _copy_arm(found, "nothing", "floor")
     low = Helper().min_gain - 1
     monkeypatch.setattr(report, "floor_arm", lambda: (low, Helper(name="floor", min_gain=low)))
     lines = report.reported(report.waiver_report(found, VERDICT), found, [])

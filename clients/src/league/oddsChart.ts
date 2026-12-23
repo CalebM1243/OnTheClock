@@ -3,6 +3,7 @@
  * be tested without a browser.
  */
 import type { OddsSwingOut, OddsTeamOut, PlayoffOdds } from "../core/api.gen";
+import { teamLabel, teamLabelFor } from "./names";
 
 export const CHART = { width: 720, height: 360, left: 44, right: 64, top: 16, bottom: 36 } as const;
 
@@ -37,7 +38,7 @@ export function curveOf(team: OddsTeamOut, metric: Metric): readonly number[] {
   return metric === "title" ? team.title : team.playoffs;
 }
 
-/** "Team 3: playoff odds up 38 points in week 7 (24% to 62%)". */
+/** "Little Lambs: playoff odds up 38 points in week 7 (24% to 62%)". */
 export function swingText(odds: PlayoffOdds, swing: OddsSwingOut): string {
   const team = odds.teams.find((t) => t.team === swing.team);
   const at = odds.weeks.indexOf(swing.week);
@@ -46,7 +47,7 @@ export function swingText(odds: PlayoffOdds, swing: OddsSwingOut): string {
   const points = Math.round(Math.abs(swing.change) * 100);
   const range =
     before === undefined || after === undefined ? "" : ` (${percent(before)} to ${percent(after)})`;
-  return `Team ${swing.team}: playoff odds ${swing.change >= 0 ? "up" : "down"} ${points} points in week ${swing.week}${range}`;
+  return `${teamLabelFor(odds.teamNames, swing.team, odds.mine)}: playoff odds ${swing.change >= 0 ? "up" : "down"} ${points} points in week ${swing.week}${range}`;
 }
 
 /** A line's label at its right end; teams whose labels would touch are nudged apart. */
@@ -82,6 +83,6 @@ export function chartSummary(odds: PlayoffOdds, metric: Metric): string {
   const what = metric === "title" ? "title" : "playoff";
   return (
     `Line chart of each team's ${what} chances after each of ${odds.weeks.length} weeks.` +
-    (lead ? ` Highest now: Team ${lead.team} at ${percent(lead.value)}.` : "")
+    (lead ? ` Highest now: ${teamLabel(odds.teamNames, lead.team)} at ${percent(lead.value)}.` : "")
   );
 }

@@ -99,6 +99,7 @@ function advice(extra: Partial<WaiverAdvice> = {}): WaiverAdvice {
     weeklySource: "sleeper",
     smallMoves: false,
     wednesdayForecast: false,
+    lockHold: "",
     trendingAt: null,
     newsWindow: null,
     refreshSeconds: null,

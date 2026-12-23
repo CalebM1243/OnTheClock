@@ -151,6 +151,7 @@ def _seat(looked: SeatResult, once: SeatResult, competitive: bool, late: int) ->
     if looked.seat != once.seat:  # both runs draw with the same seed
         raise RuntimeError("the two waiver runs chose different seats")
     seasons = {**looked.seasons, "nolook": once.seasons["nolook"]}
+    positions = {**looked.positions, **once.positions}
     return {
         "seat": looked.seat,
         "active": looked.active,
@@ -165,6 +166,10 @@ def _seat(looked: SeatResult, once: SeatResult, competitive: bool, late: int) ->
             name: {p: x / len(s.points) for p, x in sorted(s.started.items())}
             for name, s in seasons.items()
         },
+        # what the ranges need: how often each player started, and where he plays
+        "weeks": len(looked.seasons[REAL].points),
+        "starts": {name: dict(sorted(s.starts.items())) for name, s in seasons.items()},
+        "positions": {p: position.value for p, position in sorted(positions.items())},
     }
 
 

@@ -15,6 +15,7 @@ from typing import Any
 from ontheclock.adapters.errors import UnexpectedPayloadError
 from ontheclock.adapters.sleeper.projections import SleeperStatRow
 from ontheclock.adapters.sleeper.seasons import obj
+from ontheclock.adapters.sleeper.team_names import owner_team_names
 from ontheclock.domain.enums import Position, RosterSlot
 from ontheclock.inseason.seasons import finite_numbers
 from ontheclock.trades.league import TradeLeague, TradeTeam
@@ -26,7 +27,6 @@ from ontheclock.waivers.season_end import LAST_NFL_WEEK, sleeper_season
 from ontheclock.waivers.service import MAX_WEEK, LeagueNotReadyError, WaiverService
 
 MAX_TEAMS = 32
-LABEL_LENGTH = 40
 
 
 class TradeService:
@@ -131,7 +131,7 @@ def sleeper_league(
     except ReplayError as exc:
         raise UnexpectedPayloadError(f"league lineup: {exc}") from None
     settings = finite_numbers(league.get("settings"))
-    names = _team_names(users)
+    names = owner_team_names(users)
     teams = tuple(_team(r, names, user_id) for r in rosters if isinstance(r, dict))
     regular, playoff_teams, playoffs = sleeper_season(settings, len(teams))
     rostered = frozenset(p for t in teams for p in t.players)
@@ -161,20 +161,6 @@ def _list(value: object) -> list[Any]:
 
 def _ids(roster: Mapping[str, Any], key: str) -> tuple[str, ...]:
     return tuple(str(p) for p in _list(roster.get(key)) if isinstance(p, str | int))
-
-
-def _team_names(users: object) -> dict[str, str]:
-    """Each manager's user id -> the team name he gave, else his display name."""
-    names: dict[str, str] = {}
-    for user in _list(users):
-        if not isinstance(user, dict) or not isinstance(user.get("user_id"), str):
-            continue
-        meta = user.get("metadata")
-        team_name = meta.get("team_name") if isinstance(meta, dict) else None
-        name = team_name or user.get("display_name")
-        if isinstance(name, str) and name.strip():
-            names[user["user_id"]] = name.strip()[:LABEL_LENGTH]
-    return names
 
 
 def _team(roster: Mapping[str, Any], names: Mapping[str, str], user_id: str | None) -> TradeTeam:

@@ -275,7 +275,7 @@ This is the one list for the summer. It replaces the lists in #427, #441, #238 a
 | Fri 27 August, by 10:30 AM | PC on | **you** | As above. This one costs the most |
 | **Sat 28 August to Mon 6 September** | **Seal late August (step B)** | **you**, or a thread on your PC | See "If the last seal is in danger" |
 | 7 September | `seal --verify` over all cutoffs; result in #427 | a thread, or you | |
-| September to January | Weekly Sleeper numbers and player status | by itself (server) | The captures check emails you |
+| August to January | Season projections daily (August), then weekly numbers and player status | by itself (server) | The captures check emails you (April to January) |
 | By 13 September | Crawl 2027 drafts for the replay | a PC job | Can be done later |
 | From 13 January 2028 | Score both tests once (`news score-2027 weekly` and `preseason`); results in #428 | a thread, PC job | Waiting costs nothing |
 

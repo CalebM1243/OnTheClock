@@ -34,6 +34,7 @@ points in the league's scoring.
 
 from __future__ import annotations
 
+from collections import Counter
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Protocol
@@ -107,6 +108,10 @@ class SeatView:
     played: tuple[str, ...] = ()
     """Free agents whose game has started, still worth a look for the weeks after."""
 
+    frozen: frozenset[str] = frozenset()
+    """Players whose roster spot is locked for now (ESPN, once their game starts): never
+    offered as a drop."""
+
     def open_seats(self) -> tuple[RosterSlot, ...]:
         """This week's starting slots no locked player holds."""
         seats = list(self.seats)
@@ -142,6 +147,8 @@ class SeatSeason:
     adds: int = 0
     started: Mapping[str, float] = field(default_factory=dict)
     """Points each starter scored for the seat over the season (sums to the total)."""
+    starts: Mapping[str, int] = field(default_factory=dict)
+    """How many weeks each player started for the seat, weeks he scored 0 included."""
 
     @property
     def total(self) -> float:
@@ -384,6 +391,7 @@ def replay(
     held: dict[int, frozenset[str]] = {}
     points: list[float] = []
     started: dict[str, float] = {}
+    starts: Counter[str] = Counter()
     for week in league.weeks:
         # Rivals' real rosters, and also whom the seat's real manager held going into
         # this run: no rival ever claimed those (the real manager had them), so leaving
@@ -416,13 +424,21 @@ def replay(
         )
         lineup = expected_lineup(league.seats, sorted(state.roster), late_look, week)
         scored = league.stats.week_points(week)
-        points.append(_score(lineup, scored, started))
+        points.append(_score(lineup, scored, started, starts))
         held[week] = frozenset(state.roster | state.reserve)
-    return _season(league, seat, strategy.name, points, held, state.spent, state.adds, started)
+    return _season(
+        league, seat, strategy.name, points, held, state.spent, state.adds, started, starts
+    )
 
 
-def _score(lineup: Sequence[str], scored: Mapping[str, float], started: dict[str, float]) -> float:
-    """The lineup's points, added to each starter's in ``started``."""
+def _score(
+    lineup: Sequence[str],
+    scored: Mapping[str, float],
+    started: dict[str, float],
+    starts: Counter[str],
+) -> float:
+    """The lineup's points, added to each starter's in ``started``; ``starts`` counts him."""
+    starts.update(lineup)
     for player in lineup:
         if points := scored.get(player, 0.0):
             started[player] = started.get(player, 0.0) + points
@@ -482,12 +498,13 @@ def real_season(league: ReplayLeague, seat: int) -> SeatSeason:
     points in the league's scoring from the same stats)."""
     points = []
     started: dict[str, float] = {}
+    starts: Counter[str] = Counter()
     for week in league.weeks:
         team = league.team_week(seat, week)
         starters = team.starters if team is not None else ()
         filled = [p for p in starters if p != EMPTY_SLOT]
-        points.append(_score(filled, league.stats.week_points(week), started))
-    return _season(league, seat, "real", points, {}, 0, 0, started)
+        points.append(_score(filled, league.stats.week_points(week), started, starts))
+    return _season(league, seat, "real", points, {}, 0, 0, started, starts)
 
 
 ACTIVE_ADDS = 10
@@ -555,6 +572,7 @@ def _season(
     spent: int,
     adds: int,
     started: Mapping[str, float],
+    starts: Mapping[str, int],
 ) -> SeatSeason:
     weekly: dict[int, list[float]] = {}
     for i, week in enumerate(league.weeks):
@@ -581,6 +599,7 @@ def _season(
         spent=spent,
         adds=adds,
         started=started,
+        starts=starts,
     )
 
 

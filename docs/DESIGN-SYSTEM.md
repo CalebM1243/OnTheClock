@@ -11,6 +11,9 @@ page) shares one look, defined in `clients/src/site/`:
   starts with it, so a page that includes the dashboard's styles gets it for free.
 - `PageHeader.tsx`: the header (logo, "OnTheClock / page name", the site menu). The menu
   itself is `SITE_PAGES` in `clients/src/ui/SiteNav.tsx`: a new page is added there too.
+  On a phone (720 px and below) the 11 links sit behind one "Menu" button on the title's
+  row (`aria-expanded`/`aria-controls`, Escape closes it and returns focus to the button).
+  The list opens in the page flow, one link per row, each 44 px high. Wider, nothing changes.
 
 The draft panel (`clients/src/ui/styles.ts`) keeps its own variables on `.otc` because the
 extension puts it in a shadow root; the values match the tokens.
@@ -22,19 +25,19 @@ extension puts it in a shadow root; the values match the tokens.
   fails on a `--ot-` name that isn't defined.
 - Pieces to reuse before writing new CSS:
 
-| Need | Use |
-| --- | --- |
-| A box of content | `<section class="ots-card">` with an `h2` |
-| Short explainer under a heading | `<p class="ots-meaning">` |
-| Small uppercase label | `.ots-kicker` |
-| The one main action | `<button class="ot-btn" data-kind="primary">` |
-| Any other action | `<button class="ot-btn">` (bare buttons in a card look the same) |
-| 2-4 short choices (Sleeper / ESPN) | `<div class="ot-seg" role="group">` with `aria-pressed` buttons |
-| Sections of a page | `<div class="ot-tabbar" role="group">` with `aria-pressed` buttons |
-| A tag on a team or player | `<span class="ot-badge" data-tone="accent|good|bad">` |
-| A signed number | `.ot-up` / `.ot-down` / `.ot-flat` |
-| Inputs, selects, tables, details | plain elements: they are styled already |
-| A position or tier colour | `var(--ot-pos-qb)` ... `var(--ot-pos-def)`, with `var(--ot-bg)` ink on top |
+| Need                               | Use                                                                        |
+| ---------------------------------- | -------------------------------------------------------------------------- |
+| A box of content                   | `<section class="ots-card">` with an `h2`                                  |
+| Short explainer under a heading    | `<p class="ots-meaning">`                                                  |
+| Small uppercase label              | `.ots-kicker`                                                              |
+| The one main action                | `<button class="ot-btn" data-kind="primary">`                              |
+| Any other action                   | `<button class="ot-btn">` (bare buttons in a card look the same)           |
+| 2-4 short choices (Sleeper / ESPN) | `<div class="ot-seg" role="group">` with `aria-pressed` buttons            |
+| Sections of a page                 | `<div class="ot-tabbar" role="group">` with `aria-pressed` buttons         |
+| A tag on a team or player          | `<span class="ot-badge" data-tone="accent                                  | good | bad">` |
+| A signed number                    | `.ot-up` / `.ot-down` / `.ot-flat`                                         |
+| Inputs, selects, tables, details   | plain elements: they are styled already                                    |
+| A position or tier colour          | `var(--ot-pos-qb)` ... `var(--ot-pos-def)`, with `var(--ot-bg)` ink on top |
 
 - Bars either side of zero are `DivergingBars` and line charts use `chartkit`, both in
   `clients/src/league/`; they take their colours from the tokens (see below).

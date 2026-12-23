@@ -21,6 +21,7 @@ from ontheclock.adapters.sleeper.client import (
 from ontheclock.adapters.sleeper.mapping import map_league_kind
 from ontheclock.adapters.sleeper.schemas import SleeperLeague
 from ontheclock.adapters.sleeper.season_crawl import SeasonCrawlFilter, SleeperSeasonCrawler
+from ontheclock.adapters.sleeper.team_names import owner_team_names
 from ontheclock.config import Settings
 from ontheclock.domain.enums import LeagueKind
 from ontheclock.domain.nfl import NFL_TEAMS
@@ -34,7 +35,6 @@ from ontheclock.waivers.elimination_sleeper import (
     elimination_state,
     guillotine_view,
     roster_players,
-    team_names,
 )
 from ontheclock.waivers.matchup import Game, WeekLines
 from tests.conftest import FakeSleeperAPI
@@ -170,12 +170,28 @@ def test_reserve_and_taxi_players_belong_to_the_team() -> None:
     assert roster_players(roster) == ("a", "b", "c")
 
 
-def test_team_names_fall_back_to_the_shown_name() -> None:
+def test_a_team_without_a_name_is_never_given_the_managers_shown_name() -> None:
     users = [
         {"user_id": "1", "display_name": "Ann", "metadata": {}},
         {"user_id": "2", "display_name": "Bo", "metadata": {"team_name": "Bees"}},
     ]
-    assert team_names(users) == {"1": "Ann", "2": "Bees"}
+    assert owner_team_names(users) == {"2": "Bees"}
+
+
+def test_the_guillotine_card_names_a_team_by_its_co_owner_too() -> None:
+    rosters = _rosters(3, 1)
+    rosters[0]["owner_id"] = "u-plain"
+    rosters[0]["co_owners"] = ["u-co"]
+    users = [
+        {"user_id": "u-plain", "display_name": "SecretName"},
+        {"user_id": "u-co", "display_name": "Other", "metadata": {"team_name": "Lambs"}},
+    ]
+    league = _league()
+    state = elimination_state(league, rosters, week=3)
+    assert state is not None
+    view = guillotine_view(state, league, rosters, users, 1)
+    assert view.names[rosters[0]["roster_id"]] == "Lambs"
+    assert "SecretName" not in repr(view.names)
 
 
 def test_a_season_past_week_18_is_over() -> None:

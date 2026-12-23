@@ -227,7 +227,7 @@ class Settings(BaseSettings):
     """This week's numbers on the Sleeper League pages: ``auto`` is Sleeper's, and the
     stand-in (the owner only) when they can't be read; ``sleeper`` never uses the
     stand-in; ``own`` always does."""
-    captures_max_mb: int = Field(default=200, ge=10, le=5000)
+    captures_max_mb: int = Field(default=300, ge=10, le=5000)
     """The most the captures may take on disk; past it they stop saving (and the
     health check says so before then)."""
     captures_min_free_mb: int = Field(default=100, ge=0, le=100_000)
@@ -293,6 +293,10 @@ class Settings(BaseSettings):
     espn_projection_average: bool = True
     """On ESPN leagues, average ESPN's projection for this week with Sleeper's
     (docs/WAIVERS.md, "This week's number"). Off: ESPN's alone."""
+    sleeper_projection_average: bool = True
+    """In Sleeper leagues, the Lineup tab and the kickoff alert use the average of
+    Sleeper's and ESPN's projection for this week (docs/LINEUP.md). Off, or ESPN
+    unreachable: Sleeper's alone."""
     espn_player_list: bool = True
     """Read Sleeper's player list (once a day) to match ESPN players by Sleeper's record
     of their ESPN ids, and for players' birth dates in dynasty drafts. Off: ESPN players

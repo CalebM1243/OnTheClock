@@ -22,7 +22,7 @@ def may_drop(seats: Collection[RosterSlot], position: Position | None) -> bool:
 
 
 def droppable(view: SeatView, player: str) -> bool:
-    return may_drop(view.seats, view.positions.get(player))
+    return player not in view.frozen and may_drop(view.seats, view.positions.get(player))
 
 
 def over_limit(view: SeatView, roster: Collection[str], add: str, drop: str | None) -> int | None:

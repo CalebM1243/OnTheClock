@@ -29,12 +29,16 @@ answer. For what locks at that kickoff:
 "Kickoff in 50 min: Player A is out. Start Player B (+8.4)." A tap opens that league's
 Lineup tab. All leagues due at the same moment share one notification. The same alert is
 not sent twice, even across a restart; a second one for a kickoff only when another
-starter is out, never a third. If a league could not be read at all by 20 minutes before,
-you are told it wasn't checked. A guillotine team that is out gets nothing.
+starter is out, never a third. A swap that spans two nearby kickoffs (a 4:05 and a
+4:25 PM game) is named once, not again for the second kickoff. A starter who is out is
+still told about twice: the first alert (80 minutes before) names his cover, and the
+swap's own alert (45 minutes before) gives the real deadline. If a league could not be
+read at all by 20 minutes before, you are told it wasn't checked. A guillotine team that
+is out gets nothing.
 
 ## The Sunday waiver alert
 
-A second checkbox, **Also tell me about waiver moves on Sunday**, off at first. Looking
+A second checkbox, **Also tell me about waiver moves on Sunday and Monday night**, off at first. Looking
 again on Sunday was worth +2.01 [+1.65, +2.38] points a week over moving only on Wednesday
 (docs/WAIVERS.md, "What the Sunday look is worth"); it is not proven to beat competitive
 managers.
@@ -47,10 +51,43 @@ done: up to 2 moves and 1 defense swap for players who can be added now (docs/WA
 "Check that Player A isn't on waivers". "Waivers before kickoff: Add Player A, drop Player B
 (+7.4 over the next weeks)." A tap opens that league's Waivers tab.
 
-Nothing to do means no notification. A league still unreadable 35 minutes before gets
+"Open your league on ESPN" doesn't use up the alert: once the league has been opened
+(a fresh read) before the kickoff's window ends, the moves are sent once, and the
+open-it line is never sent twice. Each waiver message has its own tag (the kickoff and
+the time of the check), so one never replaces another still on the phone, and the moves
+arrive with a sound. Nothing to do means no notification. A league still unreadable 35 minutes before gets
 "Couldn't check your waivers". All leagues share one notification, apart from the lineup
 alert and its limit of two a kickoff. A guillotine team that is out gets nothing; one still
-in is told only of players it can certainly add. Sleeper only.
+in is told only of players it can certainly add.
+
+### The late looks (Sleeper leagues only)
+
+The same checkbox also gives three more looks (issue #747): **Sunday 3:30 to 3:45 PM and
+7:15 to 7:30 PM Eastern, and Monday 6:45 to 7:00 PM**, each only if a game of the week still
+kicks off later that day. They use the same Waivers tab answer, with up to 2 moves named and
+the same words, titled "Waivers before the late games", "Waivers before tonight's game" and
+"Waivers before Monday's game". They differ from the noon alert in four ways:
+
+* **No kicker or defense is ever added and no defense swap is named.** They are left out
+  before the helper picks, so a left-out kicker never blocks the next move.
+* **Nothing to do is silence**, and a league that can't be read is tried again at the next
+  check inside the window; these looks never say "Couldn't check your waivers".
+* **Only where the tab uses the lower floor** (the owner's Sleeper leagues, the answer's
+  `small_moves`). Other accounts, guillotine leagues and ESPN leagues get the noon alert only.
+* Each look is remembered apart (the noon alert's mark plus a look's own), so one never
+  silences another and a restart inside a window sends nothing twice.
+
+On Monday, as on Sunday, moves that can be made now come first, so a claim that waits for
+the run can't hide the second move from the alert.
+
+What they are worth (docs/WAIVERS.md, "The late looks"): about +0.3 points a week on top of
+the Wednesday and Sunday-noon version, and **level with competitive managers, not an edge**.
+
+On ESPN the moves are the Waivers tab's answer from the extension's last read with
+Sleeper's newer injury news, ending with that read's age. A read more than 24 hours old, or
+from an earlier week, or none, names nobody: "Open your league on ESPN to see Sunday's
+waiver moves.", once a week. A news outage with a read more than 15 minutes old is the
+"Couldn't check your waivers" message.
 
 ## ESPN leagues
 

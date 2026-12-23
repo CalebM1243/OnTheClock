@@ -95,7 +95,8 @@ they are what was known at kickoff:
 
 **What they change (23 December 2026).** 2025, tune part, the first 200 leagues (2,207
 seats), `results` news. Helper less real managers, points a week, 95% with leagues and
-players resampled:
+players resampled (these ranges and the older ones in this file are too wide, see "Ranges"
+below):
 
 | | Our estimate | Sleeper's number | Claims read the kickoff number (too kind) |
 |---|---|---|---|
@@ -223,8 +224,23 @@ over all managers includes the ones who stopped playing, so it flatters the help
 
 **Ranges.** The 95% intervals on points per week resample leagues and, separately,
 players: the same few hundred players decide every league, so resampling leagues alone
-gives ranges several times too narrow. Playoff and all-play intervals resample leagues
-only.
+gives ranges several times too narrow. Each start counts as what it scored above an average
+start at that position in that league, and only that part is resampled with the player: had
+he not been there, somebody else would have started. Playoff and all-play intervals resample
+leagues only.
+
+**Ranges up to 23 December 2026 are about three times too wide.** They counted a
+player drawn out of a resample as 0 points. This is every range in this file on points a
+week with players resampled, from this command or from a script that worked the same way.
+The averages are right, and so are the ranges of "The Wednesday forecast" and of `backtest
+lineups`, which were worked out another way. Checked on 46 comparisons over 5 to 12 seasons
+of made-up leagues: the gains moved from season to season about a third as much as the old
+ranges said, and as much as the new ones say. So "not proven" in the older sections can mean
+only that the range was too wide. The old tables were not rerun.
+
+The new ranges can still be up to twice too wide where good players change hands: what a star
+always scores above an average starter is counted as if it were luck. In neither check (these
+46, and made-up seasons with each player's luck drawn again) were they too narrow.
 
 **What the reports are worth (22 December 2026).** 2025, tune part, 289 leagues and 575
 seats not used to choose any setting, helper with `--usage`, points a week:
@@ -1022,10 +1038,12 @@ be told, **check that the player isn't on waivers**
   game has started since the read, and any read from an older extension, is unknown.
   ESPN's rule is not rebuilt.
 
-**Sunday.** On a Sunday (Eastern) with a game still to kick off, the helper first picks
+**Sunday and Monday.** On a Sunday or Monday (Eastern) with a game still to kick off, the helper first picks
 moves from those who can be added now, or can't be told, and lists them first; claims
 follow, valued on the roster those leave and from next week, and the defense swap leaves
-claims out. Other days the order is unchanged. Wednesday to
+claims out. Other days the order is unchanged (a Monday was added for the late looks, issue #747: a
+claim for a player who has already played can no longer sit first and hide a move that can
+be made now). Wednesday to
 Saturday the page says to look again on Sunday from noon Eastern (11 AM Central), shown
 in the reader's time zone.
 
@@ -1043,6 +1061,30 @@ managers. It is the same four seasons as the tuning leagues: other leagues, not 
 years. Under ESPN's rules, on the tuning leagues only (not a confirming run): +1.90
 [+1.45, +2.36] over Wednesday only, or +1.13 [+0.77, +1.50] if no claim is ever lost to a
 rival.
+
+**The late looks (issue #747).** Three more looks on Sleeper leagues: Sunday 3:45 PM and
+7:30 PM and Monday 7 PM Eastern (docs/ALERTS.md, "The late looks"). Replay of 2,108 teams of
+competitive managers in real 2022-2025 Sleeper redraft leagues, on top of the live version
+(Wednesday forecast, floor of 2, up to 4 moves, Sunday noon look); rule written first; points
+a week, leagues and players resampled:
+
+| | Points a week | 2022, 2023, 2024, 2025 |
+|---|---|---|
+| With the three late looks, less without | +0.32 [+0.09, +0.53] | +0.19 +0.49 +0.47 +0.12 |
+| The same, no kicker or defense added in the late looks (**built**) | +0.33 [+0.15, +0.51] | +0.21 +0.50 +0.45 +0.17 |
+| No weekly projection from Sleeper on either side | +0.28 [+0.09, +0.48] | +0.33 +0.21 +0.47 +0.11 |
+| Only players no other team had or claimed that week | +0.28 [+0.06, +0.50] | +0.21 +0.43 +0.35 +0.14 |
+| Players who have played can't be dropped (ESPN's rule) | +0.15 [-0.01, +0.30] | -0.01 +0.33 +0.29 -0.03 |
+
+About half the gain is dropping a **benched player whose game is over** for someone who
+hasn't played; Sleeper allows it (managers did it 2,686 times in these leagues, never with
+a starter), so **Sleeper only**. It is rare: about 1.6 moves a season for a team, in 10% of
+weeks. Expect +0.1 to +0.4. **Not an edge:** against the competitive managers themselves the
+late looks are level (+0.08 [-0.99, +1.22]). What the table does not show: the first row
+used largely the same leagues as an earlier run on an older version (+0.31), so it is not a
+second confirmation; 2025, the largest season, gains least, and about zero there without
+its 5 best players. The page keeps saying these moves are not proven to beat competitive
+managers.
 
 **News freshness.** Acting on news a week late cost the helper about 1.3 points a
 week in the backtest, so the server reads this week's projections (which carry Sleeper's
@@ -1077,13 +1119,18 @@ the best drop, from the same helper. A fast-rising add count is often the first 
 news, so the page shows it even when the move isn't worth a claim; if the trending read
 fails, the list is left empty and the advice still answers. The page credits Sleeper
 for the trending data, as Sleeper's API terms ask.
+The roster table has no Start/Bench column: who to start comes only from the Lineup tab, so the
+two tabs can't disagree. When no move is worth a claim but a defense swap is listed, the moves
+card says so ("No other pickup is worth a claim. The defense below is worth a look."), and a
+trending player already suggested in a move or a defense card reads "Suggested above".
 Expected points this week: Sleeper's projection; 0 for Out, IR, PUP, NA, Suspended and
 Doubtful; 0.63 of the projection for Questionable until the inactive list is out ("Questionable
 players on Sleeper leagues", below). The chance to play (Questionable 0.75) sets later weeks.
 
 **Questionable players on Sleeper leagues** (issue #739). Sleeper doesn't mark one down, so
-his number counts for 0.63, the share set on ESPN leagues (issue #590). The page still shows
-Sleeper's number, and beside it what he is counted as. From 90 minutes before his team's
+his number counts for 0.63, the share set on ESPN leagues (issue #590). The page
+shows what he is counted as, and beside it his number if he plays ("10.5 (Questionable,
+16.7 if he plays)"; on a move or trending card, "(8.8 this week, 14.0 if he plays)"). From 90 minutes before his team's
 kickoff he counts in full, if the projections were read by then (a copy kept from before the
 inactives still has the doubt). Unknown kickoff: marked down. A number of 0 stays 0, and his
 win odds use a 0.72 chance to play. The League page, Lineup tab, trade analyzer, Sunday look
@@ -1277,8 +1324,8 @@ what the server made of it.
   longer sit in IR (see **IR slots** above). The answer's
   data age is when the extension read ESPN.
 * **Questionable players** (issue #590). ESPN doesn't mark one down, so his number
-  counts for 0.63 (the page still shows ESPN's number, and beside it what he is counted
-  as), wherever the status came from.
+  counts for 0.63 (the page shows what he is counted as, and beside it ESPN's number if he
+  plays), wherever the status came from.
   From 90 minutes before his kickoff (the inactive list is out; by the time of the ESPN
   read) it counts in full. A number of 0 stays 0. His win odds use a 0.72 chance to
   play. For an ESPN-listed Questionable or Doubtful player with a number this week, the
@@ -1286,6 +1333,22 @@ what the server made of it.
   as ESPN's own average divides by one too few. Doubtful counts as not playing, on both
   platforms, and the pages show 0.0, as for one ruled out. Injured reserve stays 0 until
   the status changes.
+
+  **After an old ESPN visit** (issue #759). "Out" is decided by when ESPN was read, and the
+  visit is often from the day before. So for a player matched to Sleeper whose status,
+  with the newer news in, is Questionable, a Sleeper read from 90 minutes before his
+  kickoff until his kickoff (`news.read_at`) settles the doubt: Sleeper has a number above
+  0 for him: he counts in full (no mark-down); Sleeper has a row for him this week with a
+  number of 0 or none: he is not playing, counted 0 and shown Out, as one ruled out since
+  the read (a hole in the Lineup tab, the alert says so). Sleeper's number can reach 0
+  before his tag moves (4 of 12 scratched players in weeks 14 and 15 of 2026, up to about
+  1.6 hours). Whether Sleeper has a number does not depend on the league's scoring or on
+  `ONTHECLOCK_ESPN_PROJECTION_AVERAGE`. No sure match, no row, an unknown kickoff, Sleeper
+  down, a Sleeper read before the inactives or after kickoff: as before. The read time and
+  the answer ride in the kept news statuses (`SleeperStatus.word_at`, `number`), so every
+  page (Lineup tab, kickoff alert, waivers, trades) and a league restored after a restart
+  count the same number. Without it, real 2023-24 leagues lost 0.15 points a week
+  [-0.41, +0.12] (0.39 if scratched players are never noticed).
 
   ESPN's number next to the player's own healthy number (his other weeks), 2026:
 
@@ -1381,6 +1444,34 @@ week's numbers were Sleeper's in every version. On the one real ESPN league look
 floor of 6 on ESPN's own defense numbers added defense moves promising 6 to 8
 points, which is why the corrected values come with it. Issue
 [#646](https://github.com/CalebM1243/OnTheClock/issues/646) checks the floor on 2027.
+
+### Locked roster spots, and the Sunday look on ESPN (issue #725)
+
+ESPN locks a player's roster spot, not only their lineup spot, once their game starts. So in
+an ESPN league a player whose game has started, or whom ESPN marks `rosterLocked`, is never
+offered as a drop, on the bench or not: not in a move, a defense swap, a trending player's
+drop or the cut for a player leaving IR. The next best move that needs no locked player is
+shown instead, or none. A locked player isn't moved to IR either, and while a locked player
+in IR has to come out, no add is offered. When the locks are why there is no move, the tab
+says so instead of saying no add is worth it. An older extension sends no flag, and the schedule decides. The
+flag is still to be checked on a real page (a Sunday in September 2027). Sleeper leagues
+don't change.
+
+Measured on 1,353 teams of competitive managers in real 2022 to 2025 Sleeper leagues (the
+part we tune on), replayed with ESPN's standard scoring, lineup, bench, IR and waiver rules.
+Points a week:
+
+| | | by season 2022 to 2025 |
+|---|---|---|
+| Wednesday and again Sunday at noon Eastern, less Wednesday only | **+1.90 [+1.45, +2.36]** | +2.07 +1.66 +1.86 +2.00 |
+| The same if we never lost a claim to a rival | +1.13 [+0.77, +1.50] | +1.33 +0.85 +0.98 +1.35 |
+| A floor of 2 and the new Wednesday forecast (#723, #724) on top of that | +0.46 [-0.32, +1.25] | -0.13 -0.33 +0.44 +1.83 |
+
+So looking again on Sunday is worth about 1 to 2 points a week. It is not an edge over
+competitive managers. ESPN's own projections couldn't be used (none exist from before
+2026), and these are not leagues held back to confirm it. The lower floor and the forecast
+stay off in ESPN leagues: they passed on Sleeper leagues, but under ESPN's rules the gain is
+not shown.
 
 ## Guillotine leagues: late-season bids
 

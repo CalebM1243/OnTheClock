@@ -9,6 +9,7 @@ from typing import Any
 import pytest
 
 from ontheclock.adapters.errors import UnexpectedPayloadError
+from ontheclock.adapters.sleeper.team_names import MAX_NAME
 from ontheclock.powerrank import service as service_module
 from ontheclock.powerrank.service import KEEP_SECONDS, PowerService, weeks_from_sleeper
 
@@ -56,7 +57,7 @@ def test_reads_each_week_up_to_the_current_one_and_cuts_long_names() -> None:
     league = asyncio.run(_service(client).league("1"))
     assert _weeks(client) == ["/league/1/matchups/1", "/league/1/matchups/2"]
     assert league.weekly == {1: {1: 10.0, 2: 5.0}, 2: {1: 10.0, 2: 5.0}}
-    assert league.names == {1: "X" * service_module.MAX_NAME}
+    assert league.names == {1: "X" * MAX_NAME}
 
 
 @pytest.mark.parametrize(

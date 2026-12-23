@@ -1002,6 +1002,7 @@ file works too). See `src/ontheclock/config.py`.
 | `ONTHECLOCK_ESPN_PLAYER_LIST` | `true` | Read Sleeper's player list (about 5 MB, at most once a day) to match ESPN players to Sleeper's and for dynasty players' ages (off: no ages in dynasty advice) |
 | `ONTHECLOCK_ESPN_INJURY_NEWS` | `true` | On ESPN leagues, use Sleeper's injury news where it is newer than the last ESPN read (docs/WAIVERS.md) |
 | `ONTHECLOCK_ESPN_PROJECTION_AVERAGE` | `true` | On ESPN leagues, average ESPN's projection for this week with Sleeper's, in the league's scoring (docs/WAIVERS.md) |
+| `ONTHECLOCK_SLEEPER_PROJECTION_AVERAGE` | `true` | In Sleeper leagues, the Lineup tab and the kickoff alert use the average of Sleeper's and ESPN's projection for this week; the server reads ESPN's public page itself (docs/LINEUP.md). Off, or ESPN unreachable: Sleeper's alone |
 | `ONTHECLOCK_ESPN_WAIVER_FORM` | `true` | On ESPN league pages, value kickers and defenses in later weeks from this season's games and use the lower move floor. Needs `ONTHECLOCK_IN_SEASON_FORM` (docs/WAIVERS.md) |
 | `ONTHECLOCK_LIVE_NEWS` | `false` | Live news checks between picks. **Costs money when on**: a cheap model searches the web for news on the players likely to be advised at a user's next pick, on the account of the `ANTHROPIC_API_KEY` variable. Stays off without `ONTHECLOCK_LIVE_NEWS_DIR` or a key. See `docs/ARCHITECTURE.md` ("Live news checks") and `docs/SECURITY.md` |
 | `ONTHECLOCK_LIVE_NEWS_DIR` | none | Where the checks keep their spend (`spend.json`, so a restart doesn't reset the caps) and findings (`findings.jsonl`) |
@@ -1017,7 +1018,7 @@ file works too). See `src/ontheclock/config.py`.
 | `ONTHECLOCK_KEPT_DIR` | none (`/data/kept` in the image) | Where copies of Sleeper's season projections and player list are kept, used after a restart. Not set: nothing is kept. See `docs/DEPLOY.md` |
 | `ONTHECLOCK_OWN_WEEK_DIR` | none (`/data/own_week` in the image) | Where the files behind the stand-in for Sleeper's weekly numbers are kept (about 150 MB). Not set: no stand-in. See `docs/WAIVERS.md` |
 | `ONTHECLOCK_WEEKLY_SOURCE` | `auto` | This week's numbers on the Sleeper League pages: `auto` (Sleeper's; the stand-in, for the owner, when they can't be read), `sleeper` or `own` |
-| `ONTHECLOCK_CAPTURES_MAX_MB` | `200` | The most the captures may take on disk |
+| `ONTHECLOCK_CAPTURES_MAX_MB` | `300` | The most the captures may take on disk |
 | `ONTHECLOCK_CAPTURES_MIN_FREE_MB` | `100` | Captures stop saving when the disk has less than this left |
 | `ONTHECLOCK_STATS_PUBLIC` | `false` | Opens `GET /api/v1/stats` and `GET /api/v1/strategies` (the stats and strategies pages' data) to callers without a key. Nothing else is opened |
 | `ONTHECLOCK_PUBLIC_URL` | none (`https://` + `RAILWAY_PUBLIC_DOMAIN` if set) | This server's own address: where Google sends people back after sign-in, and the only origin that may use a sign-in cookie |

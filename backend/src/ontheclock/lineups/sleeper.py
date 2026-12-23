@@ -41,13 +41,17 @@ class LineupService:
         user_id = (await client.get_user(username)).user_id
         matchups = await client.get_raw(f"/league/{league_id}/matchups/{week}")
         players, read_at, _, _, source = await self._waivers.league_players(
-            league, season, week, rosters, owner=owner
+            league, season, week, rosters, owner=owner, average=True
         )
         made = sleeper_week(
             league=league, rosters=rosters, users=users, matchups=matchups, week=week,
             players=players, projections_at=read_at, user_id=user_id,
         )  # fmt: skip
-        return replace(made, weekly_source=source)
+        return replace(
+            made,
+            weekly_source=source,
+            averaged=any(p.averaged for p in players.values()),
+        )
 
 
 def sleeper_week(

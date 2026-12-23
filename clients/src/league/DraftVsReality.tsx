@@ -13,6 +13,7 @@ import type {
   SeasonDraftTeam,
 } from "../core/api.gen";
 import { DivergingBars } from "./DivergingBars";
+import { teamLabel, type TeamNames } from "./names";
 import { loadDraftReport, type LoadedDraft } from "./draft-load";
 import type { DraftPickResult } from "./recap";
 import type { LeagueFetch, Platform } from "./load";
@@ -27,11 +28,9 @@ export interface DraftVsRealityProps {
   readonly onKey: (key: string) => void;
 }
 
-type Names = Readonly<Partial<Record<string, string>>> | undefined;
+type Names = TeamNames;
 
-export function teamName(names: Names, team: number): string {
-  return names?.[String(team)] ?? `Team ${team}`;
-}
+export const teamName = teamLabel;
 
 export function signed(value: number): string {
   const text = value.toFixed(1);

@@ -78,3 +78,5 @@ class LineupWeek:
     """Players the platform itself says can't be moved."""
     live: Live | None = None
     """Filled in once the schedule has been looked at."""
+    averaged: bool = False
+    """Sleeper leagues: some player's number is the average of Sleeper's and ESPN's."""

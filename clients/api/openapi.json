@@ -6018,6 +6018,13 @@
       "title": "Swings",
       "type": "array"
      },
+     "teamNames": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "title": "Teamnames",
+      "type": "object"
+     },
      "teams": {
       "items": {
        "$ref": "#/components/schemas/OddsTeamOut"
@@ -7420,6 +7427,13 @@
      "seasons": {
       "title": "Seasons",
       "type": "integer"
+     },
+     "teamNames": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "title": "Teamnames",
+      "type": "object"
      },
      "teams": {
       "items": {
@@ -9988,6 +10002,16 @@
        }
       ],
       "title": "Linesat"
+     },
+     "lockHold": {
+      "default": "",
+      "enum": [
+       "",
+       "ir",
+       "drops"
+      ],
+      "title": "Lockhold",
+      "type": "string"
      },
      "lookAgain": {
       "anyOf": [

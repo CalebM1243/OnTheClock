@@ -5,7 +5,9 @@ the real manager really played it. Differences are taken seat by seat (same leag
 same rivals, same draft), and their 95% intervals come from resampling whole leagues,
 since seats of one league share a season. The intervals on points per week resample
 players too: the same few hundred players decide every league, so resampling leagues
-alone gives ranges far too narrow (:meth:`WaiverReport.points_difference`).
+alone gives ranges far too narrow (:meth:`WaiverReport.points_difference`). Only what a
+start scored above an average start at the position is resampled with the player: had he
+not been there, somebody else would have started.
 
 Leagues are split like the draft backtest (:mod:`ontheclock.sealed`), by a hash of the
 league: settings are tried on the ``tune`` part and reported on the ``test`` part, and
@@ -96,6 +98,8 @@ class SeatResult:
     seasons: Mapping[str, SeatSeason]
     active: bool = False
     """The real manager kept playing (:func:`~ontheclock.waivers.replay.is_active_manager`)."""
+    positions: Mapping[str, Position] = field(default_factory=dict)
+    """Of everyone who started for the seat in any of ``seasons``."""
 
 
 @dataclass
@@ -154,12 +158,18 @@ class WaiverReport:
         self, first: str, second: str, *, seed: int = 0
     ) -> tuple[float, NDArray[np.float64] | None]:
         """Mean of ``first - second`` in points per week and its bootstrap draws (``None``:
-        no seats, or nobody started). The difference is written as a sum over players of
-        the points they started for one side less the other, per league; each draw weighs
-        every league and, independently, every player."""
+        no seats, or nobody started). The difference is written, per league, as each
+        player's points above an average start at his position (:meth:`_average_starts`)
+        for one side less the other, plus the average starts themselves. Each draw weighs
+        every league and, independently, every player; the average starts follow the
+        league only. So a player drawn out counts as an average starter, not as nobody:
+        counting him as 0 points makes the range about three times too wide. Players are
+        taken by name, so saved seats read back give the same draws."""
+        averages = self._average_starts()
         leagues: dict[str, int] = {}
         players: dict[str, int] = {}
         cells: dict[tuple[int, int], float] = {}
+        level: dict[int, float] = {}
         seats: list[int] = []
         for r in self.results:
             league = leagues.setdefault(r.league, len(leagues))
@@ -168,9 +178,13 @@ class WaiverReport:
             seats[league] += 1
             for name, sign in ((first, 1.0), (second, -1.0)):
                 season = r.seasons[name]
-                for player, points in season.started.items():
+                for player, starts in sorted(season.starts.items()):
+                    average = starts * averages[r.league, r.positions.get(player)]
+                    above = season.started.get(player, 0.0) - average
+                    share = sign / len(season.points)
                     cell = (league, players.setdefault(player, len(players)))
-                    cells[cell] = cells.get(cell, 0.0) + sign * points / len(season.points)
+                    cells[cell] = cells.get(cell, 0.0) + share * above
+                    level[league] = level.get(league, 0.0) + share * average
         if not leagues:
             return float("nan"), None
         counts = np.array(seats, dtype=float)
@@ -179,13 +193,31 @@ class WaiverReport:
         table = np.zeros((len(leagues), len(players)))
         for cell, value in cells.items():
             table[cell] = value
+        fixed = np.array([level.get(i, 0.0) for i in range(len(leagues))])
         rng = np.random.default_rng(seed)
         boot = []
         for _ in range(BOOTSTRAP_DRAWS // DRAWS_AT_ONCE):
             by_league = _weights(rng, len(leagues))
             by_player = _weights(rng, len(players))
-            boot.append(((by_league @ table) * by_player).sum(axis=1) / (by_league @ counts))
-        return float(table.sum() / counts.sum()), np.concatenate(boot)
+            drawn = ((by_league @ table) * by_player).sum(axis=1) + by_league @ fixed
+            boot.append(drawn / (by_league @ counts))
+        mean = (table.sum() + fixed.sum()) / counts.sum()
+        return float(mean), np.concatenate(boot)
+
+    def _average_starts(self) -> dict[tuple[str, Position | None], float]:
+        """What a start brought on average, by league and position, over the seats and
+        every strategy and real manager in this report."""
+        points: dict[tuple[str, Position | None], float] = {}
+        starts: Counter[tuple[str, Position | None]] = Counter()
+        for r in self.results:
+            for season in r.seasons.values():
+                if unknown := season.started.keys() - season.starts.keys():
+                    raise ValueError(f"{len(unknown)} starters without a number of starts")
+                for player, count in season.starts.items():
+                    key = (r.league, r.positions.get(player))
+                    points[key] = points.get(key, 0.0) + season.started.get(player, 0.0)
+                    starts[key] += count
+        return {key: points[key] / count for key, count in starts.items()}
 
     def summary(self) -> str:
         second = ", second look" if self.config.second_look else ""
@@ -223,8 +255,8 @@ class WaiverReport:
         if "nothing" in self.strategies:
             lines.append(self._difference_line(REAL, "nothing"))
         lines.append(
-            "95% intervals: per_week resamples leagues and players; playoffs and all_play "
-            "leagues only."
+            "95% intervals: per_week resamples leagues and players (against an average start "
+            "at the position); playoffs and all_play leagues only."
         )
         return lines
 
@@ -321,9 +353,14 @@ def run_waiver_backtest(
                 played[strategy.name] = replay(
                     league, seat, strategy, knowledge, second_look=config.second_look
                 )
-            report.results.append(
-                SeatResult(season.league_hash, seat, played, is_active_manager(league, seat))
-            )
+            positions = {
+                player: stats.positions[player]
+                for one in played.values()
+                for player in one.starts
+                if player in stats.positions
+            }
+            active = is_active_manager(league, seat)
+            report.results.append(SeatResult(season.league_hash, seat, played, active, positions))
     return report
 
 

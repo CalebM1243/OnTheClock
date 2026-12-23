@@ -577,5 +577,6 @@ def test_the_server_gives_the_loop_a_reader_that_knows_the_owner(
         admin_emails="boss@example.com",
     )
     with TestClient(create_app(settings)):
+        assert set(given) == {"sleeper", "espn"}
         owner = given["sleeper"]._owner
         assert (owner(boss.id), owner(other.id), owner(999)) == (True, False, False)

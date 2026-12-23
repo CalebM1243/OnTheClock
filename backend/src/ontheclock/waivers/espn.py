@@ -28,6 +28,7 @@ from ontheclock.domain.models import ExtensionModel
 from ontheclock.waivers.addable import add_now_first, espn_addable
 from ontheclock.waivers.live import (
     HELPER,
+    INACTIVES_OUT,
     MAX_SEATS,
     LiveAdvice,
     LivePlayer,
@@ -83,6 +84,12 @@ class SleeperStatus:
     """What a player on reserve hurt."""
     missed: int | None = None
     """Team games in a row a player on reserve had missed before this week."""
+    word_at: datetime | None = None
+    """Questionable players only: when Sleeper was read for ``number`` below (its
+    answer on the doubt once the inactive list is out)."""
+    number: bool = False
+    """With ``word_at``: whether Sleeper has a number above 0 for him this week (it does
+    not depend on the league's scoring). A row without one means he is not playing."""
 
 
 AVERAGED = frozenset({Position.QB, Position.RB, Position.WR, Position.TE})
@@ -166,6 +173,9 @@ class EspnSnapshotPlayer(ExtensionModel):
     one, and from older extensions."""
     waiver_process_date: Annotated[int | None, Field(ge=0, le=4_102_444_800_000)] = None
     """When his waivers run (epoch ms)."""
+    roster_locked: bool = False
+    """ESPN's ``rosterLocked``, for the person's own players: his game has started, so he
+    can't be dropped. ``False`` from older extensions, where the schedule says it."""
 
 
 class EspnWaiverSnapshot(ExtensionModel):
@@ -330,7 +340,21 @@ def live_player(
         if news.newer:
             now = _with_status(read, news)
         now = replace(now, body_part=news.body_part, missed=news.missed)
-    return with_doubt(now, None if game is None else game.kickoff, read_at)
+    kickoff = None if game is None else game.kickoff
+    word_at = None if news is None else news.word_at
+    # Sleeper read once the inactive list was out, before his game, settles the doubt
+    # that an old ESPN visit leaves (docs/WAIVERS.md, "Questionable players").
+    if (
+        now.status == "questionable"
+        and kickoff is not None
+        and word_at is not None
+        and kickoff - INACTIVES_OUT <= word_at < kickoff
+    ):
+        if news is not None and news.number:
+            read_at = word_at if read_at is None else max(read_at, word_at)
+        else:
+            now = _with_status(now, SleeperStatus("Out", projected=False))
+    return with_doubt(now, kickoff, read_at)
 
 
 def _with_status(read: LivePlayer, news: SleeperStatus) -> LivePlayer:
@@ -446,6 +470,10 @@ def espn_advice(
     active = [str(p) for p in mine.players if str(p) not in reserve]
     regular, _, playoffs = season_shape(snapshot)
     started, locked = kickoffs(snapshot, games, now or read_at)
+    # ESPN locks a roster spot, bench included, once the player's game starts.
+    teams = {str(p.id): defense_team(p.id) or nfl_team(p.pro_team_id) for p in snapshot.players}
+    frozen = started_players(games, teams, now or read_at)
+    frozen |= {str(p.id) for p in snapshot.players if p.roster_locked}
     helper = None
     if corrected is not None:
         corrected = {
@@ -469,6 +497,7 @@ def espn_advice(
         helper=helper,
         started=started,
         locked=locked,
+        frozen=frozen,
         week=snapshot.period,
         roster_positions=roster_positions(snapshot.lineup_slot_counts),
         roster=active,
