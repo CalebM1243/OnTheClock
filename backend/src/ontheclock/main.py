@@ -151,18 +151,70 @@ PAGE_HEADROOM_SECONDS = 1.0
 free, so a draft that starts meanwhile finds its first poll a turn inside the limit."""
 
 
-async def _nothing() -> None:
-    return None
+@asynccontextmanager
+async def _warming(app: FastAPI, settings: Settings) -> AsyncIterator[None]:
+    """Once after a start, in the regular season: read in the background what the first
+    League page would (:meth:`WaiverService.warm`), when ``league_warm_up`` is on. Never
+    raises, never holds the start up, and ends with the server."""
 
+    async def warm() -> None:
+        try:
+            await waivers.get_waivers_of(app).warm()
+        except Exception as exc:  # an extra: a page reads for itself
+            log.info("warm-up stopped (%s)", type(exc).__name__)
 
-async def _warm_up(app: FastAPI) -> None:
-    """Once after a start, in the regular season: read what the first League page would
-    (see :meth:`WaiverService.warm`). In the background, never raises, and ends with the
-    server."""
+    task = asyncio.create_task(warm(), name="league-warm-up") if settings.league_warm_up else None
     try:
-        await waivers.get_waivers_of(app).warm()
-    except Exception as exc:  # an extra: a page reads for itself
-        log.info("warm-up stopped (%s)", type(exc).__name__)
+        yield
+    finally:
+        if task is not None:
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+
+
+def _page_limits(limiter: RateLimiter, background: RateLimiter, drafts: list[DraftHub]) -> Limiter:
+    """The limiter for League pages and lookups. They take the lookups' share
+    (``background``) only while the server follows a Sleeper draft itself
+    (``drafts[0].polled > 0``, decided at each call); with none followed they use the
+    whole budget, leaving :data:`PAGE_HEADROOM_SECONDS` of the queue's limit free."""
+
+    def following_a_draft() -> bool:
+        return bool(drafts) and drafts[0].polled > 0
+
+    return WhileQuiet(
+        Headroom(limiter, PAGE_HEADROOM_SECONDS),
+        LimiterChain(background, limiter),
+        following_a_draft,
+    )
+
+
+def _sleeper_limits(
+    settings: Settings,
+) -> tuple[RateLimiter, RateLimiter, Limiter, list[DraftHub]]:
+    """The process-wide limiter, the lookups' share of it, the pages' limiter, and the
+    list the draft hub is put in once it exists. The rate plus the burst may not pass the
+    ceiling."""
+    if settings.sleeper_calls_per_minute + SHARED_BURST > MAX_ALLOWED_PER_MINUTE:
+        raise ValueError(
+            f"sleeper_calls_per_minute + {SHARED_BURST} (the burst) may not pass "
+            f"{MAX_ALLOWED_PER_MINUTE}"
+        )
+    limiter = RateLimiter(
+        settings.sleeper_calls_per_minute,
+        burst=SHARED_BURST,
+        max_wait_seconds=settings.sleeper_max_wait_seconds,
+    )
+    # Following live drafts is what must not fall behind, so everything else takes a
+    # turn at a slower limiter first and can only ever use its share of the budget.
+    # A lookup is a handful of calls: they go together (the shared limiter still
+    # spaces them), and the share is what holds over a minute.
+    background = RateLimiter(
+        settings.sleeper_background_calls_per_minute,
+        burst=BACKGROUND_BURST,
+        max_wait_seconds=settings.sleeper_max_wait_seconds,
+    )
+    drafts: list[DraftHub] = []
+    return limiter, background, _page_limits(limiter, background, drafts), drafts
 
 
 def create_app(
@@ -210,7 +262,12 @@ def create_app(
             app.state.accounts = app.state.gate.accounts = accounts
             app.state.imports = imported
             try:
-                async with _phone_alerts(app, settings), serving(app), _alert_loop(app):
+                async with (
+                    _phone_alerts(app, settings),
+                    serving(app),
+                    _warming(app, settings),
+                    _alert_loop(app),
+                ):
                     yield
             finally:
                 app.state.accounts = app.state.gate.accounts = None
@@ -219,25 +276,7 @@ def create_app(
     @asynccontextmanager
     async def serving(app: FastAPI) -> AsyncIterator[None]:
         # One budget for every Sleeper call this process makes, whoever asked for it.
-        if settings.sleeper_calls_per_minute + SHARED_BURST > MAX_ALLOWED_PER_MINUTE:
-            raise ValueError(
-                f"sleeper_calls_per_minute + {SHARED_BURST} (the burst) may not pass "
-                f"{MAX_ALLOWED_PER_MINUTE}"
-            )
-        limiter = RateLimiter(
-            settings.sleeper_calls_per_minute,
-            burst=SHARED_BURST,
-            max_wait_seconds=settings.sleeper_max_wait_seconds,
-        )
-        # Following live drafts is what must not fall behind, so everything else takes a
-        # turn at a slower limiter first and can only ever use its share of the budget.
-        # A lookup is a handful of calls: they go together (the shared limiter still
-        # spaces them), and the share is what holds over a minute.
-        background = RateLimiter(
-            settings.sleeper_background_calls_per_minute,
-            burst=BACKGROUND_BURST,
-            max_wait_seconds=settings.sleeper_max_wait_seconds,
-        )
+        limiter, background, pages, drafts = _sleeper_limits(settings)
 
         # Reading a draft's past drafts is up to about 130 calls in no hurry. It waits
         # its turn at a limiter of its own, at half the background share and with no
@@ -245,19 +284,6 @@ def create_app(
         # lookups. (A league's own history is a dozen calls: those go together.)
         patient = RateLimiter(
             settings.sleeper_background_calls_per_minute / 2, burst=BACKGROUND_BURST
-        )
-
-        # Pages (``client``) take their share only while the server follows a live draft
-        # itself; with none followed they use the whole budget. Decided at each call.
-        drafts: list[DraftHub] = []
-
-        def following_a_draft() -> bool:
-            return bool(drafts) and drafts[0].polled > 0
-
-        pages = WhileQuiet(
-            Headroom(limiter, PAGE_HEADROOM_SECONDS),
-            LimiterChain(background, limiter),
-            following_a_draft,
         )
 
         async with (
@@ -307,14 +333,9 @@ def create_app(
                 app, settings, predictions, advice, reports
             )
             practice = _start_practice(app, settings, predictions, advice, client, reports)
-            warming = asyncio.create_task(
-                _warm_up(app) if settings.league_warm_up else _nothing(), name="league-warm-up"
-            )
             try:
                 yield
             finally:
-                warming.cancel()
-                await asyncio.gather(warming, return_exceptions=True)
                 # First the people watching: they are told, then nothing asks any more.
                 await channels.close()
                 await espn_channels.close()
