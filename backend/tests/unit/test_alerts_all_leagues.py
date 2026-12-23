@@ -895,6 +895,7 @@ def test_the_real_server_wires_the_finder_and_restores_before_reading_espn(
         app = client.app
         assert isinstance(app.state.alerts.finder, AppFinder)  # type: ignore[attr-defined]
         assert made[0].finder is app.state.alerts.finder  # type: ignore[attr-defined]
+        assert set(made[0].evening_readers) == {"sleeper", "espn"}
         asked: list[tuple[Any, ...]] = []
 
         class Restorer:

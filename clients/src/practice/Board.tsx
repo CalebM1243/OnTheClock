@@ -142,38 +142,52 @@ function Picks(props: {
   );
 }
 
+/** Sends a pick or a nomination and says what came of it. One of these serves the board
+ * and the button under the panel, so the two never send at once. */
+export interface Sender {
+  readonly busy: boolean;
+  readonly problem: string | null;
+  readonly setProblem: (problem: string | null) => void;
+  /** Sends the call; a successful answer's draft goes to the page. */
+  readonly send: (call: () => Promise<Answer<PracticeState>>) => void;
+}
+
+export function useSender(api: Client, onChange: (draft: PracticeState) => void): Sender {
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  // A message from before a new key no longer holds.
+  useEffect(() => setProblem(null), [api]);
+  const send = (call: () => Promise<Answer<PracticeState>>): void => {
+    setBusy(true);
+    setProblem(null);
+    void call().then((answer) => {
+      setBusy(false);
+      if (answer.ok) onChange(answer.value);
+      else setProblem(answer.message);
+    });
+  };
+  return { busy, problem, setProblem, send };
+}
+
 /** Drafting a player in a snake draft, or putting him up in an auction (at the most
  * the person typed). */
 function usePick(
   api: Client,
   draft: PracticeState,
-  onChange: (draft: PracticeState) => void,
+  sender: Sender,
 ): {
-  readonly busy: boolean;
-  readonly problem: string | null;
   readonly most: string;
   readonly setMost: (most: string) => void;
   readonly pick: (player: PracticePlayer) => void;
 } {
-  const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<string | null>(null);
   const [most, setMost] = useState("");
-  // A message from before a new key no longer holds.
-  useEffect(() => setProblem(null), [api]);
-  const send = async (call: () => Promise<Answer<PracticeState>>): Promise<void> => {
-    setBusy(true);
-    setProblem(null);
-    const answer = await call();
-    setBusy(false);
-    if (answer.ok) {
-      setMost("");
-      onChange(answer.value);
-    } else setProblem(answer.message);
-  };
+  const { setProblem, send } = sender;
+  // A pick that went through starts the next one with an empty amount.
+  useEffect(() => setMost(""), [draft.picksMade]);
   const pick = (player: PracticePlayer): void => {
     const auction = draft.auction;
     if (auction === null) {
-      void send(() => makePick(api, draft.draftId, player.playerId));
+      send(() => makePick(api, draft.draftId, player.playerId));
       return;
     }
     const amount = dollars(most, auction.maxBid);
@@ -181,9 +195,9 @@ function usePick(
       setProblem(`First say the most you'll pay: $1 to $${auction.maxBid}.`);
       return;
     }
-    void send(() => nominate(api, draft.draftId, player.playerId, amount));
+    send(() => nominate(api, draft.draftId, player.playerId, amount));
   };
-  return { busy, problem, most, setMost, pick };
+  return { most, setMost, pick };
 }
 
 export function Board(props: {
@@ -191,6 +205,7 @@ export function Board(props: {
   readonly draft: PracticeState;
   readonly onChange: (draft: PracticeState) => void;
   readonly onNew: () => void;
+  readonly sender: Sender;
   /** Shown under the messages once the server has refused a request. */
   readonly keyForm?: ComponentChildren;
 }): JSX.Element {
@@ -198,7 +213,8 @@ export function Board(props: {
   const [query, setQuery] = useState("");
   const [position, setPosition] = useState<string | null>(null);
   const [players, listProblem] = usePlayers(api, draft, query, position);
-  const { busy, problem, most, setMost, pick } = usePick(api, draft, props.onChange);
+  const { busy, problem } = props.sender;
+  const { most, setMost, pick } = usePick(api, draft, props.sender);
   const auction = draft.auction;
   const canPick = (auction === null ? draft.yourTurn : auction.phase === "nominate") && !busy;
   return (

@@ -9710,6 +9710,32 @@
    "TradeIdeasRequest": {
     "additionalProperties": false,
     "properties": {
+     "get": {
+      "anyOf": [
+       {
+        "maxLength": 40,
+        "minLength": 1,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Get"
+     },
+     "give": {
+      "anyOf": [
+       {
+        "maxLength": 40,
+        "minLength": 1,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Give"
+     },
      "team": {
       "pattern": "^\\d{1,4}$",
       "title": "Team",

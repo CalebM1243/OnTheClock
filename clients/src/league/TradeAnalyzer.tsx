@@ -26,6 +26,7 @@ import {
   loadTradeLeague,
   signed,
   type LoadedTrade,
+  type NamedPlayer,
   type LoadedTradeLeague,
 } from "./trade-load";
 import type { LeagueTab, TabProps } from "./types";
@@ -135,6 +136,8 @@ function TradeBuilder(props: TradeAnalyzerProps & { readonly league: TradeLeague
   const { league } = props;
   const [result, setResult] = useState<LoadedTrade | "busy" | null>(null);
   const offers = useOffers(props);
+  const [named, setNamed] = useState<NamedPlayer | null>(null);
+  const [canFind, setCanFind] = useState(false);
   const picks = useTradePicks(league, () => setResult(null));
   const a = league.teams.find((t) => t.teamId === picks.teamA);
   const b = league.teams.find((t) => t.teamId === picks.teamB);
@@ -161,7 +164,14 @@ function TradeBuilder(props: TradeAnalyzerProps & { readonly league: TradeLeague
           {deadline}
         </p>
       )}
-      <Suggestions {...props} onFill={picks.fill} offers={offers} />
+      <Suggestions
+        {...props}
+        onFill={picks.fill}
+        offers={offers}
+        named={named}
+        onUnname={() => setNamed(null)}
+        onAvailable={setCanFind}
+      />
       <section class="ots-card" aria-labelledby="otl-trade-title">
         <h2 id="otl-trade-title">Trade analyzer</h2>
         <p>
@@ -170,26 +180,14 @@ function TradeBuilder(props: TradeAnalyzerProps & { readonly league: TradeLeague
           is over). It's an estimate from this week's projections, and nothing is sent to your
           league.
         </p>
-        <div class="otl-trade-cols">
-          <TeamPicker
-            title="Team giving"
-            league={league}
-            team={a}
-            exclude={null}
-            gives={picks.givesA}
-            onTeam={picks.pickA}
-            onGives={picks.giveA}
-          />
-          <TeamPicker
-            title="Trading with"
-            league={league}
-            team={b}
-            exclude={picks.teamA}
-            gives={picks.givesB}
-            onTeam={picks.pickB}
-            onGives={picks.giveB}
-          />
-        </div>
+        <Pickers
+          league={league}
+          picks={picks}
+          a={a}
+          b={b}
+          onFind={canFind ? setNamed : null}
+          named={named}
+        />
         <button
           type="button"
           class="otl-analyze"
@@ -214,6 +212,9 @@ function Suggestions(
     readonly league: TradeLeagueOut;
     readonly onFill: (idea: TradeIdeaOut) => void;
     readonly offers: OffersState;
+    readonly named: NamedPlayer | null;
+    readonly onUnname: () => void;
+    readonly onAvailable: (available: boolean) => void;
   },
 ): JSX.Element | null {
   const mine = props.league.teams.find((t) => t.mine);
@@ -233,6 +234,9 @@ function Suggestions(
       teamId={mine.teamId}
       onOpen={open}
       offers={props.offers}
+      named={props.named}
+      onUnname={props.onUnname}
+      onAvailable={props.onAvailable}
     />
   );
 }
@@ -269,6 +273,9 @@ function TeamPicker(props: {
   readonly gives: ReadonlySet<string>;
   readonly onTeam: (id: string) => void;
   readonly onGives: (next: ReadonlySet<string>) => void;
+  /** Ask for offers for one player; null while ideas aren't shown. */
+  readonly onFind: ((player: NamedPlayer) => void) | null;
+  readonly named: NamedPlayer | null;
 }): JSX.Element {
   const { team, gives, league } = props;
   const toggle = (id: string): void => {
@@ -312,11 +319,80 @@ function TeamPicker(props: {
               </span>
               <span class="otl-trade-pts">{p.rosPoints.toFixed(0)}</span>
             </label>
+            {props.onFind !== null && FINDABLE.has(p.position ?? "") && team !== undefined && (
+              <FindButton
+                player={p}
+                kind={team.mine ? "give" : "get"}
+                active={props.named?.playerId === p.playerId}
+                onFind={props.onFind}
+              />
+            )}
           </li>
         ))}
       </ul>
       <p class="otl-note">Numbers: expected points over the {league.weeksCounted} weeks counted.</p>
     </fieldset>
+  );
+}
+
+/** The two teams' player lists side by side. */
+function Pickers(props: {
+  readonly league: TradeLeagueOut;
+  readonly picks: ReturnType<typeof useTradePicks>;
+  readonly a: TradeTeamOut | undefined;
+  readonly b: TradeTeamOut | undefined;
+  readonly onFind: ((player: NamedPlayer) => void) | null;
+  readonly named: NamedPlayer | null;
+}): JSX.Element {
+  const { league, picks, onFind, named } = props;
+  return (
+    <div class="otl-trade-cols">
+      <TeamPicker
+        title="Team giving"
+        league={league}
+        team={props.a}
+        exclude={null}
+        gives={picks.givesA}
+        onTeam={picks.pickA}
+        onGives={picks.giveA}
+        onFind={onFind}
+        named={named}
+      />
+      <TeamPicker
+        title="Trading with"
+        league={league}
+        team={props.b}
+        exclude={picks.teamA}
+        gives={picks.givesB}
+        onTeam={picks.pickB}
+        onGives={picks.giveB}
+        onFind={onFind}
+        named={named}
+      />
+    </div>
+  );
+}
+
+const FINDABLE = new Set(["QB", "RB", "WR", "TE"]);
+
+function FindButton(props: {
+  readonly player: TradePlayerOut;
+  readonly kind: "get" | "give";
+  readonly active: boolean;
+  readonly onFind: (player: NamedPlayer) => void;
+}): JSX.Element {
+  const { player, kind } = props;
+  const text = kind === "get" ? "Find offers for him" : "Find a trade for him";
+  return (
+    <button
+      type="button"
+      class="otl-find"
+      aria-pressed={props.active}
+      aria-label={`${text}: ${player.name}`}
+      onClick={() => props.onFind({ kind, playerId: player.playerId, name: player.name })}
+    >
+      {text}
+    </button>
   );
 }
 
