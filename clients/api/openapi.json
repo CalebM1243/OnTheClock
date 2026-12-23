@@ -4284,6 +4284,11 @@
      "week": {
       "title": "Week",
       "type": "integer"
+     },
+     "weeklySource": {
+      "default": "sleeper",
+      "title": "Weeklysource",
+      "type": "string"
      }
     },
     "required": [
@@ -9161,6 +9166,11 @@
       "title": "Week",
       "type": "integer"
      },
+     "weeklySource": {
+      "default": "sleeper",
+      "title": "Weeklysource",
+      "type": "string"
+     },
      "weeksCounted": {
       "title": "Weekscounted",
       "type": "integer"
@@ -9802,6 +9812,11 @@
      "week": {
       "title": "Week",
       "type": "integer"
+     },
+     "weeklySource": {
+      "default": "sleeper",
+      "title": "Weeklysource",
+      "type": "string"
      }
     },
     "required": [

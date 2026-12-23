@@ -215,6 +215,15 @@ class Settings(BaseSettings):
     """Where the server keeps a copy of Sleeper's season projections and player list, on
     the volume, so a restart while Sleeper is down still has them. The image's
     entrypoint sets it to ``/data/kept``. Not set: nothing is kept."""
+    own_week_dir: Path | None = None
+    """Where the server keeps the public files behind the stand-in for Sleeper's weekly
+    numbers, and the preseason ranks, which are for the owner's personal use (about
+    150 MB; docs/WAIVERS.md, "This week's numbers without Sleeper"). The image's
+    entrypoint sets it to ``/data/own_week``. Not set: no stand-in."""
+    weekly_source: Literal["auto", "sleeper", "own"] = "auto"
+    """This week's numbers on the Sleeper League pages: ``auto`` is Sleeper's, and the
+    stand-in (the owner only) when they can't be read; ``sleeper`` never uses the
+    stand-in; ``own`` always does."""
     captures_max_mb: int = Field(default=200, ge=10, le=5000)
     """The most the captures may take on disk; past it they stop saving (and the
     health check says so before then)."""
@@ -354,6 +363,7 @@ class Settings(BaseSettings):
         "dashboard_dir",
         "rewind_dir",
         "kept_dir",
+        "own_week_dir",
         mode="before",
     )
     @classmethod

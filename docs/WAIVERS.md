@@ -1217,11 +1217,31 @@ roster settings, no values and no ids.
   games show a note (`GET /api/v1/sleeper/leagues/{id}/format`). A commissioner-run
   guillotine league set up as redraft is not detected.
 
-## This week's numbers without Sleeper (built, not yet on the pages)
+## This week's numbers without Sleeper
 
 `waivers/own_week/` is our own forecast of this week's PPR points for QB, RB, WR and TE, a
-fixed linear formula per position over free data. It is meant to stand in only when
-Sleeper's weekly numbers can't be read (issue #619). The League pages do not use it yet.
+fixed linear formula per position over free data. It stands in only when Sleeper's weekly
+numbers can't be read (issue #619).
+
+**When the pages use it.** On the Sleeper League pages (waivers, lineup, trades), and only for
+the server's owner (the shared token, or an account with an admin email). Set by
+`ONTHECLOCK_WEEKLY_SOURCE`:
+
+- `auto` (default): Sleeper's numbers whenever they can be read or a kept copy is under an
+  hour old. The stand-in only when that read fails, or Sleeper answers with fewer than 100
+  quarterbacks, backs, receivers and tight ends with points.
+- `own`: always the stand-in.
+- `sleeper`: never.
+
+It also needs `ONTHECLOCK_OWN_WEEK_DIR` (the image sets `/data/own_week`, about 150 MB).
+
+One source for the whole page: every skill player gets the forecast (in the league's scoring,
+times the chance to play), and the page says so. Kickers and defenses get `FORM`. If the
+forecast can't be made (files missing or behind, or no preseason ranks), everyone gets
+`FORM`, and the page says that instead. Later weeks come from `FORM` without the mix with
+this week's number, which was only tested with Sleeper's. Sleeper's league, roster and
+player endpoints are still needed. A background thread fetches the files from August to
+February; no page waits for a download.
 
 Squared error of this week's points, for players who played (lower is better). The
 constants were fitted on seasons through 2024 and the test was run once.
@@ -1248,5 +1268,8 @@ ranks, there is no forecast. A missing injury report, roster or line has a stand
 counts as calm.
 
 **The preseason ranks** are only online until week 1, so `OwnWeekStore.refresh` has to run
-from mid-August to keep a copy. They are for personal use only: never committed, never
-sent in a response.
+from August to keep a copy. They are for personal use only: never committed, never
+sent in a response, and the stand-in is off for every other account.
+
+**Not yet measured:** when Friday's injury report reaches nflverse. It needs a Saturday run
+during the 2027 season (issue #619).

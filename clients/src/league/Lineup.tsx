@@ -19,7 +19,7 @@ import type {
 import { Counted } from "./counted";
 import { LINEUP_CSS } from "./lineup.styles";
 import { loadLineup, type LoadedLineup } from "./lineup-load";
-import { ageText, loadChoice, type LeagueFetch, type Platform } from "./load";
+import { ageText, loadChoice, weeklySourceText, type LeagueFetch, type Platform } from "./load";
 import { NoLeague, useChosenLeague } from "./Moves";
 import type { LeagueTab, TabProps } from "./types";
 
@@ -201,6 +201,7 @@ function Summary(props: {
   const { lineup } = props;
   const todo = lineup.holes.length + lineup.changes.length > 0;
   const age = ageText(lineup.projectionsAt, props.now);
+  const sourceLine = weeklySourceText(lineup.weeklySource);
   return (
     <section class="ots-card" aria-labelledby="otl-lineup-title">
       <h2 id="otl-lineup-title">Week {lineup.week} lineup</h2>
@@ -241,6 +242,7 @@ function Summary(props: {
           {note}
         </p>
       ))}
+      {sourceLine !== "" && <p class="otl-window">{sourceLine}</p>}
       <p class="otl-age">
         {age !== "" && <span>Projections {age}</span>}
         <button type="button" class="otl-refresh" onClick={props.onRefresh}>

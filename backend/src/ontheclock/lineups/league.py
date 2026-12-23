@@ -63,6 +63,8 @@ class LineupWeek:
     no_odds: str | None = None
     """Why there are no win odds (no opponent, a two-week matchup), else ``None``."""
     projections_at: datetime | None = None
+    weekly_source: str = "sleeper"
+    """Where this week's numbers came from (:mod:`ontheclock.waivers.stand_in`)."""
     out: bool = False
     """The person's team has been knocked out, so there is no lineup to set."""
     knockout: Knockout | None = None
