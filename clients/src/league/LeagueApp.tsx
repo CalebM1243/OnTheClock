@@ -99,7 +99,11 @@ function OpenPage(
   return (
     <>
       {isMoreTab(view) && <BackToMore onBack={() => onOpen(MORE_ID)} />}
-      <OpponentsGate {...shared} tab={TABS.find((tab) => tab.id === view) ?? FIRST_TAB} />
+      <OpponentsGate
+        {...shared}
+        onOpen={onOpen}
+        tab={TABS.find((tab) => tab.id === view) ?? FIRST_TAB}
+      />
     </>
   );
 }

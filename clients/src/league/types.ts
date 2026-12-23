@@ -26,6 +26,8 @@ export interface TabProps extends LeagueAppProps {
   readonly token: string;
   readonly onKey: (key: string) => void;
   readonly platform: Platform;
+  /** Opens another tab by its id (a row on "This week" opens the tab it came from). */
+  readonly onOpen?: (id: string) => void;
 }
 
 /** One tab of /app/league/: its button and its panel. Add a tab by writing it in its own

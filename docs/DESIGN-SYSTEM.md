@@ -33,11 +33,16 @@ extension puts it in a shadow root; the values match the tokens.
 ## League page buttons
 
 `clients/src/league/tabs.ts` says where each League tab lives: `MAIN_TABS` are the buttons
-(Lineup, Waivers, Trades), and everything else is in a `MORE_GROUPS` group with a one-line
+(This week, Lineup, Waivers, Trades), and everything else is in a `MORE_GROUPS` group with a one-line
 description of the question it answers. "More" is a list in the page (`MoreList.tsx`), not a
 pop-up; a page opened from it keeps "More" marked and shows "‹ More" to go back. Tab ids never
 change (alert links use them). A new tab goes in one of the groups with its description;
 `tests/league-more.test.tsx` fails if a tab is not reachable in two taps.
+
+"This week" (`ThisWeek.tsx`, wording in `this-week.ts`) opens first. It adds no advice: it orders
+and words what the Lineup and Waivers answers already say (holes, changes, at most 3 pickups,
+the defense to stream), leaves out a pickup that would drop a player a lineup change starts,
+and each row opens the tab it came from.
 
 ## Rules for a new page or tab
 

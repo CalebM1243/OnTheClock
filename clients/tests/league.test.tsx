@@ -318,7 +318,7 @@ describe("LeagueApp", () => {
     app(new Store(), fetch);
     const bar = screen.getByRole("group", { name: "Section" });
     const names = [...bar.querySelectorAll("button")].map((b) => b.textContent);
-    expect(names).toEqual(["Lineup", "Waivers", "Trades", "More"]);
+    expect(names).toEqual(["This week", "Lineup", "Waivers", "Trades", "More"]);
     Object.defineProperty(bar, "clientWidth", { value: 360, configurable: true });
     Object.defineProperty(bar, "scrollWidth", { value: 1300, configurable: true });
     for (const [left, more] of [

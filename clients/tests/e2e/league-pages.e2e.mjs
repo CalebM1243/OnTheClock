@@ -11,7 +11,7 @@
 // OTC_SHOTS=<folder> also saves a full-page screenshot of every screen there. Nothing
 // reaches the internet: the build is served from 127.0.0.1 and every API call and photo
 // is answered by the test. Every wait has a limit, and the whole run is stopped after
-// four minutes.
+// six minutes.
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -48,6 +48,7 @@ const DEVICES = [
     ["360px", SMALL_PHONE],
 ];
 const TABS = [
+    ["week", "This week", null],
     ["waivers", "Waivers", "Switch league"],
     ["lineup", "Lineup", "Best lineup"],
     ["moves", "Trades and pickups", "League leaderboard"],
@@ -65,9 +66,9 @@ const TABS = [
 const LEAGUE = "1180208371531350016";
 
 const watchdog = setTimeout(() => {
-    console.error("e2e: still running after four minutes, giving up");
+    console.error("e2e: still running after six minutes, giving up");
     process.exit(2);
-}, 240_000);
+}, 360_000);
 
 const json = (route, body, status = 200) =>
     route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
@@ -184,6 +185,40 @@ async function practiceSideways(browser, base) {
     }
 }
 
+/** On a 390 x 844 phone and a 360 x 780 one, the first job on "This week" is in view
+ * without scrolling, and the five buttons fit the width (nothing scrolls sideways). */
+async function firstJobInView(browser, base) {
+    const found = [];
+    for (const [device, settings] of [
+        ["390 x 844", PHONE],
+        ["360 x 780", SMALL_PHONE],
+    ]) {
+        const page = await browser.newPage(settings);
+        page.setDefaultTimeout(WAIT);
+        try {
+            await answerAll(page, false);
+            await page.goto(`${base}/league/`);
+            await remember(page);
+            await page.reload();
+            const job = page.locator(".otl-job").first();
+            await job.waitFor();
+            const box = await job.boundingBox();
+            const bar = await page.getByRole("group", { name: "Section" }).evaluate((el) => ({
+                wide: el.scrollWidth > el.clientWidth + 1,
+                buttons: el.querySelectorAll("button").length,
+            }));
+            const height = settings.viewport.height;
+            if (box === null || box.y + box.height > height)
+                found.push(`${device}: first job below the fold`);
+            if (bar.wide || bar.buttons !== 5)
+                found.push(`${device}: the buttons do not fit (${bar.buttons})`);
+        } finally {
+            await page.close();
+        }
+    }
+    return found;
+}
+
 /** Opens a League page by its name: straight from the buttons, or through "More". */
 async function openTab(page, label) {
     const name = label === "Trade analyzer" ? "Trades" : label;
@@ -258,7 +293,7 @@ function screens() {
                 await page.route("**/trade-ideas", (route) =>
                     json(route, tradeIdeasWithOffers(extremes)),
                 );
-                await page.getByRole("button", { name: "Trade analyzer", exact: true }).click();
+                await openTab(page, "Trade analyzer");
                 await page.getByRole("heading", { name: "Your offers" }).waitFor();
                 await page.getByRole("button", { name: "They accepted" }).waitFor();
             },
@@ -271,7 +306,7 @@ function screens() {
             await page.route("**/trade-ideas", (route) =>
                 json(route, { ...tradeIdeasWithOffers(), hidden: true, ideas: [] }),
             );
-            await page.getByRole("button", { name: "Trade analyzer", exact: true }).click();
+            await openTab(page, "Trade analyzer");
             await page.getByRole("heading", { name: "Your offers" }).waitFor();
             await page.getByRole("button", { name: "They accepted" }).waitFor();
         },
@@ -417,6 +452,11 @@ async function main() {
         check(
             await practiceSideways(browser, base),
             "on a phone held sideways the practice panel's advice still scrolls",
+        );
+        const notInView = await firstJobInView(browser, base);
+        check(
+            notInView.length === 0,
+            `the first job on This week is in view and the five buttons fit${notInView.length ? `: ${notInView.join("; ")}` : ""}`,
         );
         check(
             problems.length === 0,

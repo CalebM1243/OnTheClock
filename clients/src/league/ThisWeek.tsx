@@ -1,0 +1,311 @@
+/**
+ * The "This week" tab: everything to do now on one screen, built from the two answers the
+ * Lineup and Waivers tabs already read (this-week.ts). Each part shows as soon as it
+ * arrives; if one fails the other still shows and the page says which is missing. Nothing
+ * here is new advice, and each row opens the tab it came from.
+ */
+import type { JSX } from "preact";
+import { useEffect, useState } from "preact/hooks";
+
+import type { LineupOut, WaiverAdvice } from "../core/api.gen";
+import { HowSure } from "./HowSure";
+import { chance } from "./Lineup";
+import { LINEUP_409, loadLineup, type LoadedLineup } from "./lineup-load";
+import { Loading } from "./Loading";
+import { loadAdvice, loadChoice, loadEspnAdvice, type Failure, type Loaded } from "./load";
+import { NoLeague, useChosenLeague } from "./Moves";
+import { NeedsKey } from "./NeedsKey";
+import { Stale } from "./Stale";
+import { lineupJobs, pickupJobs, type Job, type Pickups } from "./this-week";
+import type { LeagueTab, TabProps } from "./types";
+import { lookAgainText } from "./Waivers";
+
+export const END_OF_SEASON = "The regular season is over, so there are no more moves to make.";
+
+/** Both answers, each as it arrives (null while it is on the way). */
+function useAnswers(props: TabProps, leagueId: string) {
+  const { serverUrl, fetch, token, platform, storage } = props;
+  const username = platform === "sleeper" ? (loadChoice(storage)?.username ?? null) : null;
+  const [lineup, setLineup] = useState<LoadedLineup | null>(null);
+  const [advice, setAdvice] = useState<Loaded | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    let live = true;
+    setLineup(null);
+    setAdvice(null);
+    void loadLineup(fetch, serverUrl, token, platform, leagueId, username).then((r) => {
+      if (live) setLineup(r);
+    });
+    const waivers =
+      platform === "espn" || username === null
+        ? loadEspnAdvice(fetch, serverUrl, token, leagueId)
+        : loadAdvice(fetch, serverUrl, token, leagueId, username);
+    void waivers.then((r) => {
+      if (live) setAdvice(r);
+    });
+    return () => {
+      live = false;
+    };
+  }, [fetch, serverUrl, token, platform, leagueId, username, attempt]);
+  return { lineup, advice, again: () => setAttempt((n) => n + 1) };
+}
+
+function JobRow(props: { readonly job: Job; readonly onOpen: (id: string) => void }): JSX.Element {
+  const { job } = props;
+  return (
+    <li>
+      <button type="button" class="otl-job" onClick={() => props.onOpen(job.from)}>
+        <span class="otl-job-text">{job.text}</span>
+        {job.points !== null && <span class="otl-job-pts">{job.points}</span>}
+        {job.by !== null && <span class="otl-job-by">{job.by}</span>}
+      </button>
+    </li>
+  );
+}
+
+/** The chance to win (or survive) this week, and what the lineup changes make it. */
+function Odds(props: { readonly lineup: LineupOut; readonly todo: boolean }): JSX.Element | null {
+  const { lineup, todo } = props;
+  const { survive } = lineup;
+  if (survive) {
+    if (survive.teamsLeft < 2) return null;
+    return (
+      <p class="otl-odds-line">
+        <strong>{chance(survive.chanceSet)}</strong> to survive this week.
+        {todo && ` ${chance(survive.chanceBest)} once you make the lineup change.`}
+      </p>
+    );
+  }
+  if (lineup.oddsSet === null || lineup.oddsBest === null) return null;
+  return (
+    <p class="otl-odds-line">
+      <strong>{chance(lineup.oddsSet)}</strong> to win this week.
+      {todo && ` ${chance(lineup.oddsBest)} once you make the lineup change.`}
+    </p>
+  );
+}
+
+/** A part still on the way, or one that could not be read: the other part still shows. */
+function Missing(props: {
+  readonly name: string;
+  readonly loaded: Loaded | LoadedLineup | null;
+  readonly onAgain: () => void;
+}): JSX.Element | null {
+  const { loaded } = props;
+  if (loaded === null) return <Loading>{`Reading your ${props.name}…`}</Loading>;
+  if (loaded.kind === "ok") return null;
+  const why = loaded.kind === "problem" ? loaded.message : "";
+  return (
+    <div class="ots-status otl-missing">
+      <p role="alert">{`The ${props.name} part is missing. ${why}`.trim()}</p>
+      <button type="button" class="ot-btn" onClick={props.onAgain}>
+        Try again
+      </button>
+    </div>
+  );
+}
+
+function Sure(props: {
+  readonly lineup: LineupOut | null;
+  readonly advice: WaiverAdvice | null;
+  readonly platform: TabProps["platform"];
+}): JSX.Element {
+  const { lineup, advice } = props;
+  return (
+    <>
+      {lineup !== null && lineup.best.length > 0 && (
+        <HowSure
+          what={{
+            tab: "lineup",
+            platform: props.platform,
+            guillotine: Boolean(lineup.survive),
+            weeklySource: lineup.weeklySource,
+          }}
+        />
+      )}
+      {advice !== null && (
+        <HowSure
+          what={{
+            tab: "waivers",
+            lateBid: advice.moves.some((m) => typeof m.weeksLeft === "number"),
+          }}
+        />
+      )}
+    </>
+  );
+}
+
+/** A knocked-out team has no seats: its own line says why, not an empty list. */
+function outLine(lineup: LineupOut): string {
+  return lineup.noOdds ?? lineup.notes[0] ?? "Your team has no lineup to set this week.";
+}
+
+/** What replaces the whole tab: a key to enter, an old ESPN read, or a finished season. */
+function blocked(
+  lineup: LoadedLineup | null,
+  advice: Loaded | null,
+  onAgain: () => void,
+): JSX.Element | null {
+  const failed = [lineup, advice].filter((r) => r !== null && r.kind !== "ok") as Failure[];
+  const key = failed.find((f) => f.kind === "needs-key");
+  if (key?.kind === "needs-key") return <NeedsKey wrongKey={key.wrongKey} />;
+  const stale = failed.find((f) => f.kind === "stale");
+  if (stale?.kind === "stale") return <Stale message={stale.message} onAgain={onAgain} />;
+  if (lineup?.kind === "problem" && lineup.message === LINEUP_409) {
+    return <p class="ots-status">{END_OF_SEASON}</p>;
+  }
+  return null;
+}
+
+/** What goes with the pickup rows: the refresh reminder, the ones left out, the rest. */
+function PickupNotes(props: {
+  readonly picked: Pickups;
+  readonly onOpen: (id: string) => void;
+}): JSX.Element {
+  const { picked } = props;
+  return (
+    <>
+      {picked.pickups.length > 0 && (
+        <p class="otl-note">Refresh after you make a pickup: your lineup may change.</p>
+      )}
+      {picked.leftOut > 0 && (
+        <p class="otl-note">
+          See Waivers for{" "}
+          {picked.leftOut === 1 ? "one more pickup" : `${picked.leftOut} more pickups`}.
+        </p>
+      )}
+      {picked.more > 0 && (
+        <button type="button" class="ot-btn" onClick={() => props.onOpen("waivers")}>
+          All pickups
+        </button>
+      )}
+    </>
+  );
+}
+
+/** The week, the chance, and the reason a knocked-out team has nothing to do. */
+function Head(props: {
+  readonly week: number | undefined;
+  readonly mine: LineupOut | null;
+  readonly todo: boolean;
+}): JSX.Element {
+  const { mine } = props;
+  return (
+    <>
+      <h2 id="otl-week-title">
+        {props.week === undefined ? "This week" : `Do now, week ${props.week}`}
+      </h2>
+      {mine !== null && <Odds lineup={mine} todo={props.todo} />}
+      {mine !== null && mine.best.length === 0 && <p class="otl-note">{outLine(mine)}</p>}
+    </>
+  );
+}
+
+/** The rows: lineup jobs, then pickups, with what goes with the pickups. */
+function Rows(props: {
+  readonly all: readonly Job[];
+  readonly picked: Pickups | null;
+  readonly onOpen: (id: string) => void;
+}): JSX.Element {
+  return (
+    <>
+      {props.all.length > 0 && (
+        <ul class="otl-jobs">
+          {props.all.map((job) => (
+            <JobRow key={job.key} job={job} onOpen={props.onOpen} />
+          ))}
+        </ul>
+      )}
+      {props.picked !== null && <PickupNotes picked={props.picked} onOpen={props.onOpen} />}
+    </>
+  );
+}
+
+/** The next time to look, and how sure each part is. */
+function Foot(props: {
+  readonly mine: LineupOut | null;
+  readonly theirs: WaiverAdvice | null;
+  readonly platform: TabProps["platform"];
+}): JSX.Element {
+  const { theirs } = props;
+  const again = theirs?.lookAgain ?? null;
+  return (
+    <>
+      {again !== null && <p class="otl-window">{lookAgainText(again)}</p>}
+      <Sure lineup={props.mine} advice={theirs} platform={props.platform} />
+    </>
+  );
+}
+
+const weekOf = (mine: LineupOut | null, theirs: WaiverAdvice | null): number | undefined =>
+  (mine ?? theirs)?.week;
+
+/** What the two answers come to, so far. */
+function workOut(lineup: LoadedLineup | null, advice: Loaded | null) {
+  const mine = lineup?.kind === "ok" ? lineup.lineup : null;
+  const theirs = advice?.kind === "ok" ? advice.advice : null;
+  const jobs = mine === null ? [] : lineupJobs(mine);
+  // A pickup is checked against the lineup changes, so it waits for the lineup's answer.
+  const picked = theirs !== null && lineup !== null ? pickupJobs(theirs, mine) : null;
+  return {
+    mine,
+    theirs,
+    picked,
+    todo: jobs.length > 0,
+    all: [...jobs, ...(picked?.pickups ?? [])],
+    week: weekOf(mine, theirs),
+    waiting: theirs !== null && lineup === null,
+    bothIn: mine !== null && mine.best.length > 0 && theirs !== null,
+  };
+}
+
+export function ThisWeekView(props: {
+  readonly lineup: LoadedLineup | null;
+  readonly advice: Loaded | null;
+  readonly platform: TabProps["platform"];
+  readonly onOpen: (id: string) => void;
+  readonly onAgain: () => void;
+}): JSX.Element {
+  const { lineup, advice } = props;
+  const instead = blocked(lineup, advice, props.onAgain);
+  if (instead !== null) return instead;
+  const w = workOut(lineup, advice);
+  return (
+    <section class="ots-card otl-week" aria-labelledby="otl-week-title">
+      <Head week={w.week} mine={w.mine} todo={w.todo} />
+      <Rows all={w.all} picked={w.picked} onOpen={props.onOpen} />
+      {w.waiting && <Loading>Checking pickups against your lineup…</Loading>}
+      <Missing name="lineup" loaded={lineup} onAgain={props.onAgain} />
+      <Missing name="waiver moves" loaded={advice} onAgain={props.onAgain} />
+      {w.bothIn && w.all.length === 0 && <p class="otl-nothing">Nothing to do right now.</p>}
+      <Foot mine={w.mine} theirs={w.theirs} platform={props.platform} />
+    </section>
+  );
+}
+
+function ThisWeekPanel(props: TabProps): JSX.Element {
+  const leagueId = useChosenLeague(props);
+  if (leagueId === undefined || leagueId === null) {
+    return <NoLeague leagueId={leagueId} platform={props.platform} />;
+  }
+  return <WeekLoaded {...props} leagueId={leagueId} />;
+}
+
+function WeekLoaded(props: TabProps & { readonly leagueId: string }): JSX.Element {
+  const { lineup, advice, again } = useAnswers(props, props.leagueId);
+  return (
+    <ThisWeekView
+      lineup={lineup}
+      advice={advice}
+      platform={props.platform}
+      onOpen={props.onOpen ?? (() => undefined)}
+      onAgain={again}
+    />
+  );
+}
+
+export const thisWeekTab: LeagueTab = {
+  id: "week",
+  label: "This week",
+  panel: (props) => <ThisWeekPanel {...props} />,
+};

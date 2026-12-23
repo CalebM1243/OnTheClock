@@ -79,4 +79,15 @@ export const LEAGUE_CSS = `
 .ots-frame .otl-menu button { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; min-height: var(--ot-control); padding: var(--ot-space-2) 0; box-sizing: border-box; border: 0; border-bottom: 1px solid var(--ot-line); border-radius: 0; white-space: normal; background: transparent; color: var(--ot-text); font: inherit; text-align: left; cursor: pointer; }
 .otl-menu button span { overflow-wrap: anywhere; color: var(--ot-muted); font-size: var(--ot-text-sm); }
 .otl-back { align-self: flex-start; }
+.otl-week { display: flex; flex-direction: column; gap: var(--ot-space-3); }
+.otl-week h2, .otl-week p { margin: 0; }
+.otl-jobs { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--ot-space-2); }
+.ots-frame .otl-job { display: grid; grid-template-columns: 1fr auto; gap: 2px var(--ot-space-3); align-items: baseline; width: 100%; min-height: 48px; padding: var(--ot-space-2) var(--ot-space-4); box-sizing: border-box; border-radius: var(--ot-radius-md); border: 1px solid var(--ot-line-strong); background: var(--ot-inset); color: var(--ot-text); font: inherit; text-align: left; white-space: normal; cursor: pointer; }
+.otl-job-text { font-weight: 600; overflow-wrap: anywhere; }
+.otl-job-pts { color: var(--ot-accent); font-weight: 600; white-space: nowrap; }
+.otl-job-by { grid-column: 1 / -1; color: var(--ot-muted); font-size: var(--ot-text-sm); }
+.otl-odds-line { color: var(--ot-muted); }
+.otl-odds-line strong { color: var(--ot-text); font-size: var(--ot-text-base); }
+.otl-nothing { font-weight: 600; }
+.otl-missing { display: flex; flex-direction: column; gap: var(--ot-space-2); align-items: flex-start; }
 `;
