@@ -258,7 +258,7 @@ function screens() {
                 await page.route("**/trade-ideas", (route) =>
                     json(route, tradeIdeasWithOffers(extremes)),
                 );
-                await page.getByRole("button", { name: "Trade analyzer", exact: true }).click();
+                await openTab(page, "Trade analyzer");
                 await page.getByRole("heading", { name: "Your offers" }).waitFor();
                 await page.getByRole("button", { name: "They accepted" }).waitFor();
             },
@@ -271,7 +271,7 @@ function screens() {
             await page.route("**/trade-ideas", (route) =>
                 json(route, { ...tradeIdeasWithOffers(), hidden: true, ideas: [] }),
             );
-            await page.getByRole("button", { name: "Trade analyzer", exact: true }).click();
+            await openTab(page, "Trade analyzer");
             await page.getByRole("heading", { name: "Your offers" }).waitFor();
             await page.getByRole("button", { name: "They accepted" }).waitFor();
         },
