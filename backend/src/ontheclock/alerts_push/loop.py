@@ -309,10 +309,18 @@ class AlertLoop:
         slot = asyncio.Semaphore(AT_ONCE)
         loop = asyncio.get_running_loop()
         started = loop.time()
-        accounts = [a for a in await asyncio.to_thread(self.store.listening) if self.active(a)]
+        accounts: list[int] = []
         leagues: dict[int, list[League]] = {}
-        for account in accounts:
-            found = await asyncio.to_thread(self.store.leagues, account)
+        for account in await asyncio.to_thread(self.store.listening):
+            # One account that can't be read is skipped, never the whole round.
+            try:
+                if not self.active(account):
+                    continue
+                found = await asyncio.to_thread(self.store.leagues, account)
+            except Exception:
+                log.exception("phone alerts: an account couldn't be read")
+                continue
+            accounts.append(account)
             leagues[account] = [x for x in found if x.platform in self.readers]
         due: dict[int, list[_Due]] = {account: [] for account in accounts}
 
@@ -365,13 +373,14 @@ class AlertLoop:
         async def one(account: int) -> None:
             async with slot:
                 try:
-                    await refresh(self.store, finder, account, stamp)
+                    if self.active(account):
+                        await refresh(self.store, finder, account, stamp)
                 except Exception:
                     log.exception("phone alerts: an account's leagues weren't looked up")
 
         try:
             async with asyncio.timeout(RUN_SECONDS):
-                await asyncio.gather(*(one(a) for a in accounts if self.active(a)))
+                await asyncio.gather(*(one(a) for a in accounts))
         except TimeoutError:
             log.warning("phone alerts: the league look-up ran out of time")
 
