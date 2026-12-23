@@ -430,10 +430,33 @@ describe("the Find button", () => {
     expect(document.activeElement).not.toBe(screen.getByRole("searchbox"));
   });
 
+  it("stays open, emptied, when the turn starts while the person types in it", () => {
+    const view = render(draw(between()));
+    type("metc");
+    const box = input();
+    box.focus();
+    expect(document.activeElement).toBe(box);
+    view.rerender(draw(onClock()));
+    expect(screen.getByRole("searchbox")).toBe(box); // the same box, not a new one
+    expect(box.value).toBe("");
+    expect(document.activeElement).toBe(box);
+    // And it is the old filter that went: the full list is back.
+    expect(screen.queryByRole("table", { name: /Matches/ })).toBeNull();
+  });
+
+  it("closes when the turn starts and the box does not have the cursor", () => {
+    const view = render(draw(between()));
+    type("metc");
+    input().blur();
+    view.rerender(draw(onClock()));
+    expect(screen.queryByRole("searchbox")).toBeNull();
+  });
+
   it("closes when a new pick puts the person on the clock", () => {
     const view = render(draw(between()));
     fireEvent.click(findButton());
     expect(screen.getByRole("searchbox")).toBeTruthy();
+    screen.getByRole<HTMLInputElement>("searchbox").blur(); // the cursor is elsewhere
     view.rerender(draw(onClock()));
     expect(screen.queryByRole("searchbox")).toBeNull();
   });

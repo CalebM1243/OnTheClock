@@ -91,6 +91,8 @@ interface FinderCtx {
   /** It was opened with a tap just now: the cursor goes into the box (once). */
   readonly focusNow: boolean;
   readonly toggle: () => void;
+  /** The box tells whether it has the cursor. */
+  readonly hasCursor: (has: boolean) => void;
 }
 
 /** The id the advice tab's finder has, for its Find button to point at. */
@@ -735,6 +737,7 @@ function AdviceTab(props: {
           positions={positionsIn(advice.listed)}
           what="the options"
           focusOnOpen={finder.focusNow}
+          onFocusChange={finder.hasCursor}
         />
       ) : null}
       {isFinding(finder.state) ? (
@@ -1138,14 +1141,17 @@ function useFinder(board: FinderBoard, initial: FinderState | undefined): Finder
   const [state, set] = useState<FinderState>(initial ?? NO_FINDER);
   const [asked, setAsked] = useState(false);
   const [focusNow, setFocusNow] = useState(false);
+  const cursor = useRef(false);
   const seen = useRef(board.mineKey);
   useEffect(() => {
     // Only a real key counts: a break in the turn (a pause, a lost feed) is a null and
     // must not make the same turn look new when it comes back.
     if (board.mineKey === null) return;
     if (board.mineKey !== seen.current) {
+      // The old filter goes. The box stays, emptied, if the person is typing in it right
+      // now: it must not vanish under the cursor and send the rest of the word to the page.
       set(NO_FINDER);
-      setAsked(false);
+      if (!cursor.current) setAsked(false);
     }
     seen.current = board.mineKey;
   }, [board.mineKey]);
@@ -1159,7 +1165,10 @@ function useFinder(board: FinderBoard, initial: FinderState | undefined): Finder
     setAsked(!expanded);
     setFocusNow(!expanded);
   };
-  return { state, set, board, expanded, focusNow, toggle };
+  const hasCursor = (has: boolean) => {
+    cursor.current = has;
+  };
+  return { state, set, board, expanded, focusNow, toggle, hasCursor };
 }
 
 /** What the panel shows, from the view and the tab the person chose. */

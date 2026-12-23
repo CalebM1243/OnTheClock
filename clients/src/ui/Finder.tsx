@@ -22,6 +22,9 @@ export interface FinderProps {
   readonly focusOnOpen?: boolean;
   /** For the toggle's `aria-controls`. */
   readonly id?: string;
+  /** Told when the box gains or loses the cursor, so that it is not taken away from
+   * under the person (see `useFinder`). */
+  readonly onFocusChange?: (has: boolean) => void;
 }
 
 /** The small "Find" button in a card's top row: the finder takes no room until it is
@@ -58,10 +61,13 @@ export function Finder({
   what,
   focusOnOpen = false,
   id,
+  onFocusChange,
 }: FinderProps): JSX.Element {
   const box = useRef<HTMLInputElement>(null);
   useEffect(() => {
     if (focusOnOpen) box.current?.focus();
+    // Gone from the page: it has no cursor any more.
+    return () => onFocusChange?.(false);
     // Only as the box appears: a later render must not pull the cursor back.
   }, []);
   const onKeyDown = (event: KeyboardEvent): void => {
@@ -88,6 +94,8 @@ export function Finder({
             event.stopPropagation(); // the page hears no typing, not even that something changed
             onChange({ ...state, query: event.currentTarget.value });
           }}
+          onFocus={() => onFocusChange?.(true)}
+          onBlur={() => onFocusChange?.(false)}
           onKeyDown={onKeyDown}
           onKeyPress={stop}
           onKeyUp={stop}
