@@ -339,7 +339,7 @@ describe("the league page's playoff odds tab", () => {
     store.setItem("ontheclock.dashboard.v1", JSON.stringify({ token: TOKEN }));
     markSeen(store, TOKEN);
     app(store, () => Promise.resolve(answer(200, [])));
-    fireEvent.click(await screen.findByRole("button", { name: "Playoff odds" }));
+    openTab("Playoff odds");
     await screen.findByText(/Your last ESPN visit is more than a week old/);
   });
 });
