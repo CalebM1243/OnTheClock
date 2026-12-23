@@ -3,6 +3,7 @@ alerts (issue #908): the two messages can't tell a person opposite things."""
 
 from __future__ import annotations
 
+import re
 from datetime import UTC, timedelta
 
 from ontheclock.adapters.hrrr import Hrrr
@@ -116,3 +117,15 @@ def test_several_leagues_in_one_check_make_one_forecast_read(store: PushStore) -
     fields = {u for u, span in found.calls if span is not None and "wrfsfcf" in u}
     assert world.rain.reads == 1
     assert fields
+
+
+def test_the_saturday_message_and_the_kickoff_alert_give_the_same_number(
+    store: PushStore,  # noqa: F811
+) -> None:
+    world = play(store, receivers(20.0, "CHI", 19.9, "MIA"))
+    saturday = [s for s in world.sent if s["title"] == "Lineup for Sunday"]
+    kickoff = [s for s in world.sent if s["title"] != "Lineup for Sunday"]
+    assert saturday
+    assert kickoff
+    number = re.compile(r"\(\+\d+\.\d\)")
+    assert number.findall(saturday[0]["body"]) == number.findall(kickoff[0]["body"]) == ["(+1.9)"]
