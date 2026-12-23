@@ -103,7 +103,18 @@ class _Week:
     def swap(self, swap: Swap) -> str:
         start = self.name(swap.start or "")
         over = "" if swap.sit is None else f" over {self.name(swap.sit)}"
-        return f"Start {start}{over} (+{swap.points:.1f})."
+        return f"Start {start}{over} (+{swap.points:.1f}).{self.rain(swap)}"
+
+    def rain(self, swap: Swap) -> str:
+        """`` Rain forecast in Chicago.`` when the change moves a man counted for less
+        for the rain, else nothing."""
+        cities: list[str] = []
+        for player_id in (swap.start, swap.sit):
+            known = None if player_id is None else self.week.players.get(player_id)
+            city = self.week.rain_in.get(known.team or "") if known is not None else None
+            if known is not None and known.rain and city is not None and city not in cities:
+                cities.append(city)
+        return f" Rain forecast in {' and '.join(cities)}." if cities else ""
 
 
 def alert_for(

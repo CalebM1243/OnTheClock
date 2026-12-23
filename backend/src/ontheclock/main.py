@@ -70,6 +70,7 @@ from ontheclock.api import (
     web,
 )
 from ontheclock.api.channel import ChannelLimits, LiveChannels, channels_for
+from ontheclock.api.lineup import hrrr_of
 from ontheclock.api.restore import restore_read
 from ontheclock.api.security import (
     Caller,
@@ -521,6 +522,7 @@ def _alert_loop(app: FastAPI) -> contextlib.AbstractAsyncContextManager[None]:
                 "espn": _espn_waiver_reader(app),
             },
             late_readers={"sleeper": sleeper_waivers.late},
+            rain=hrrr_of(app),
             finder=finder,
         )
     )

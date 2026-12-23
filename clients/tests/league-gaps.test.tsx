@@ -185,6 +185,7 @@ function p(name: string, extra: Partial<LineupPlayerOut> = {}): LineupPlayerOut 
     low: 3,
     high: 18,
     locked: false,
+    rain: false,
     scored: null,
     counted: null,
     kickoff: null,
@@ -223,6 +224,7 @@ const BASE: LineupOut = {
   projectionsAt: "2026-12-15T12:00:00Z",
   survive: null,
   live: null,
+  rainPending: false,
 };
 
 function words(lineup: Partial<LineupOut>): string {
