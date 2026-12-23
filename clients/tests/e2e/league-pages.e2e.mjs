@@ -275,7 +275,7 @@ function screens() {
                         ? json(route, tradeIdeasNamed(extremes))
                         : json(route, tradeIdeas(extremes)),
                 );
-                await page.getByRole("button", { name: "Trade analyzer", exact: true }).click();
+                await openTab(page, "Trade analyzer");
                 await page
                     .getByRole("button", { name: /^Find offers for him/ })
                     .first()
