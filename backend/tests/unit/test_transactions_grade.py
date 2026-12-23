@@ -357,7 +357,7 @@ def test_a_bench_players_one_huge_week_is_credited_in_hindsight_only() -> None:
 
 def test_a_star_on_bye_is_not_started_and_his_zero_is_not_in_his_average() -> None:
     d = _season(
-        {1: {1: frozenset({"star", "mid"})}, 2: {1: frozenset({"star", "mid"})}},
+        {1: {1: {"star", "mid"}}, 2: {1: {"star", "mid"}}},
         {1: {"star": 20.0, "mid": 10.0}, 2: {"star": 0.0, "mid": 10.0}},
         repl=1.0,
     )
