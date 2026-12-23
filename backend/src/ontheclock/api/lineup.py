@@ -156,6 +156,20 @@ class LineupLiveOut(DomainModel):
 AVERAGED_NOTE = "This week: average of Sleeper's and ESPN's projections."
 
 
+def _doubt_notes(week: LineupWeek) -> list[str]:
+    """A line for each of my Questionable players ESPN has at 0 whom Sleeper projects
+    (issue #932): counted at the Questionable share of Sleeper's number until the
+    inactive list is out, so the two numbers are in view."""
+    return [
+        f"{p.name}: Questionable, ESPN projects 0, Sleeper {p.sleeper_number:.1f}. "
+        f"Counted at {p.share:.0%} of Sleeper's number until the inactives are out."
+        for pid in week.mine.active
+        if (p := week.players.get(pid)) is not None
+        and p.status == "questionable"
+        and p.sleeper_number
+    ]
+
+
 class LineupOut(DomainModel):
     week: int
     team: str
@@ -288,7 +302,11 @@ def lineup_out(week: LineupWeek, kickoffs: Mapping[str, datetime] | None = None)
         team=week.mine.label,
         opponent=None if week.opponent is None else week.opponent.label,
         no_odds=week.no_odds,
-        notes=[*advice.notes, *([AVERAGED_NOTE] if week.averaged else [])],
+        notes=[
+            *advice.notes,
+            *([AVERAGED_NOTE] if week.averaged else []),
+            *_doubt_notes(week),
+        ],
         starters_known=advice.starters_known,
         odds_set=odds(advice.odds_set),
         odds_best=odds(advice.odds_best),

@@ -1140,7 +1140,7 @@ his number counts for 0.63, the share set on ESPN leagues (issue #590). The page
 shows what he is counted as, and beside it his number if he plays ("10.5 (Questionable,
 16.7 if he plays)"; on a move or trending card, "(8.8 this week, 14.0 if he plays)"). From 90 minutes before his team's
 kickoff he counts in full, if the projections were read by then (a copy kept from before the
-inactives still has the doubt). Unknown kickoff: marked down. A number of 0 stays 0 (but see issue #809: once Sleeper settles a Questionable player with ESPN at 0, Sleeper's number counts), and his
+inactives still has the doubt). Unknown kickoff: marked down. A number of 0 stays 0 (but see issues #809 and #932: a Questionable player with ESPN at 0 and a Sleeper number counts Sleeper's number, at 0.63 of it until the inactives are out), and his
 win odds use a 0.72 chance to play. The League page, Lineup tab, trade analyzer, Sunday look
 and phone alerts all use this. Not the stand-in forecast (it already uses the injury report),
 and not the owner's Wednesday forecast, which replaces Sleeper's number for moves.
@@ -1438,8 +1438,13 @@ what the server made of it.
   plays (4 of 34 among the 400 most owned, Sleeper above 10). When the read above settles
   him and ESPN's number is 0, Sleeper's number in the league's scoring is his number
   (a fresh ESPN visit after the inactives with Sleeper read after them too gives the same).
-  Before the inactives he stays 0, and the Lineup tab and the alert name both numbers
-  ("Questionable: ESPN projects 0, Sleeper 16.7"). Without scoring rules, Sleeper at 0 or
+  Before the inactives (issue #932) he counts the Questionable share, 0.63, of Sleeper's
+  number (and the rain share), as every Questionable player does, instead of 0: one number
+  for the Lineup tab, Waivers, trades and the alerts, and he is an ordinary starter, not a
+  hole. The Lineup tab keeps both numbers in view ("Questionable: ESPN projects 0, Sleeper
+  16.7. Counted at 63% of Sleeper's number until the inactives are out."). The 0.63 is not
+  measured for the few players ESPN has at 0: this is consistency with every other
+  Questionable player, not a gain. Without scoring rules, Sleeper at 0 or
   no row, Out, Doubtful, IR: unchanged. The read time and
   the answer ride in the kept news statuses (`SleeperStatus.word_at`, `number`), so every
   page (Lineup tab, kickoff alert, waivers, trades) and a league restored after a restart

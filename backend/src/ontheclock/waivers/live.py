@@ -139,9 +139,9 @@ class LivePlayer:
     """Questionable, his number was read once the inactive list was out (so it is not
     marked down) and is above 0: the news alert no longer says to check the inactives."""
     sleeper_number: float | None = None
-    """ESPN leagues, Questionable and ESPN at 0: Sleeper's number this week when above 0
-    (shown in the reason for a hole; ``this_week`` is Sleeper's when it settled the
-    doubt, and ESPN's 0 otherwise)."""
+    """ESPN leagues, Questionable and ESPN at 0: Sleeper's number this week when above 0.
+    ``this_week`` is that number too (marked down like any Questionable player's until
+    the inactives are out); this keeps both numbers in view for the Lineup tab's note."""
     body_part: str | None = None
     """What he hurt, in Sleeper's words (``Knee - ACL``, ``Hamstring``); ``None`` if
     not known."""
