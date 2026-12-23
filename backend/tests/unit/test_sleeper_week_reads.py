@@ -78,7 +78,7 @@ def sleeper(fake_sleeper: FakeSleeperAPI) -> FakeSleeperAPI:
 def _tabs(sleeper: FakeSleeperAPI, order: tuple[str, ...]) -> tuple[dict[str, Any], list[str]]:
     sleeper.calls.clear()
     app = create_app(
-        Settings(environment="test", api_requests_per_minute=100_000, sleeper_calls_per_minute=900)
+        Settings(environment="test", api_requests_per_minute=100_000, sleeper_calls_per_minute=840)
     )
     answers: dict[str, Any] = {}
     with TestClient(app) as api:

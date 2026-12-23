@@ -19,7 +19,15 @@ from ontheclock import __version__
 from ontheclock.account_data import AccountDataHolders, caller_key
 from ontheclock.accounts import AccountStore
 from ontheclock.adapters.espn.source import EspnFeed, EspnFeeds, FeedLimits
-from ontheclock.adapters.ratelimit import Limiter, LimiterChain, RateLimiter
+from ontheclock.adapters.ratelimit import (
+    MAX_ALLOWED_PER_MINUTE,
+    SHARED_BURST,
+    Headroom,
+    Limiter,
+    LimiterChain,
+    RateLimiter,
+    WhileQuiet,
+)
 from ontheclock.adapters.sleeper import SleeperClient, SleeperDraftSource
 from ontheclock.adapters.sleeper.client import redacting_logs
 from ontheclock.adapters.sleeper.source import PollingConfig
@@ -138,6 +146,9 @@ log = logging.getLogger(__name__)
 
 BACKGROUND_BURST = 20
 """Calls outside live polling that may go without waiting on each other."""
+PAGE_HEADROOM_SECONDS = 1.0
+"""While no draft is followed, pages leave this much of the shared queue's time limit
+free, so a draft that starts meanwhile finds its first poll a turn inside the limit."""
 
 
 def create_app(
@@ -194,8 +205,14 @@ def create_app(
     @asynccontextmanager
     async def serving(app: FastAPI) -> AsyncIterator[None]:
         # One budget for every Sleeper call this process makes, whoever asked for it.
+        if settings.sleeper_calls_per_minute + SHARED_BURST > MAX_ALLOWED_PER_MINUTE:
+            raise ValueError(
+                f"sleeper_calls_per_minute + {SHARED_BURST} (the burst) may not pass "
+                f"{MAX_ALLOWED_PER_MINUTE}"
+            )
         limiter = RateLimiter(
             settings.sleeper_calls_per_minute,
+            burst=SHARED_BURST,
             max_wait_seconds=settings.sleeper_max_wait_seconds,
         )
         # Following live drafts is what must not fall behind, so everything else takes a
@@ -216,9 +233,22 @@ def create_app(
             settings.sleeper_background_calls_per_minute / 2, burst=BACKGROUND_BURST
         )
 
+        # Pages (``client``) take their share only while the server follows a live draft
+        # itself; with none followed they use the whole budget. Decided at each call.
+        drafts: list[DraftHub] = []
+
+        def following_a_draft() -> bool:
+            return bool(drafts) and drafts[0].polled > 0
+
+        pages = WhileQuiet(
+            Headroom(limiter, PAGE_HEADROOM_SECONDS),
+            LimiterChain(background, limiter),
+            following_a_draft,
+        )
+
         async with (
             _sleeper_client(settings, limiter) as live,
-            _sleeper_client(settings, LimiterChain(background, limiter)) as client,
+            _sleeper_client(settings, pages) as client,
             _sleeper_client(settings, LimiterChain(patient, background, limiter)) as reader,
             # In-season captures of Sleeper for waiver backtests (docs/CAPTURES.md),
             # at the back of the queue like the history reads.
@@ -236,6 +266,7 @@ def create_app(
                 # A feed's error text is sent to clients (`feedError`) and logged.
                 feed_scope=redacting_logs,
             )
+            drafts.append(hub)
             projections = _projection_store(settings, client)
             predictions = await _predictions(app, settings, reader, projections)
             advice, reports = _advice_parts(
