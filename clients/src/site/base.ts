@@ -36,7 +36,7 @@ html, body { margin: 0; min-height: 100%; background: var(--ot-bg); color: var(-
 .ots-pages a { display: inline-flex; align-items: center; min-height: var(--ot-control); padding: 0 var(--ot-space-3); border-bottom: 2px solid transparent; color: var(--ot-muted); font-size: var(--ot-text-sm); font-weight: 600; text-decoration: none; white-space: nowrap; }
 .ots-pages a:hover { color: var(--ot-text); }
 .ots-pages a[aria-current="page"] { color: var(--ot-text); border-bottom-color: var(--ot-accent); }
-@media (max-width: 480px) { .ots-pages a { padding: 0 7px; font-size: 13px; } }
+@media (max-width: 480px) { .ots-pages { gap: 0; } .ots-pages a { padding: 0 6px; font-size: 13px; } }
 .ots-header > a { font-size: var(--ot-text-sm); display: inline-flex; align-items: center; min-height: var(--ot-control); }
 .ots-page { display: flex; flex-direction: column; gap: var(--ot-space-4); }
 

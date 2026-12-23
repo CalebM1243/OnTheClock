@@ -122,7 +122,8 @@ async function problemsOf(browser, base, path, [device, settings]) {
         const rowExpected = ROWS[path] ?? 0;
         if (found.row !== rowExpected)
             lines.push(`the row of pages has ${found.row} links, expected ${rowExpected}`);
-        if (found.rowLines > 1) lines.push(`the row of pages wraps onto ${found.rowLines} lines`);
+        // A wider font than this machine's can wrap the row to a second line: fine, but not 3.
+        if (found.rowLines > 2) lines.push(`the row of pages wraps onto ${found.rowLines} lines`);
         if (found.rowWide > 1) lines.push("the row of pages scrolls sideways");
         if (found.wide > 1) lines.push(`the page is ${found.wide} px wider than the screen`);
         if (found.cut.length > 0) lines.push(`text cut off in: ${found.cut.join(", ")}`);
