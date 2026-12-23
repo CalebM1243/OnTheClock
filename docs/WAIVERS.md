@@ -1137,6 +1137,9 @@ the check needs week 17's results, so earlier claims are not changed by it. Repl
 4,000 made-up leagues of 2021-2025 that ran to week 18, the seat that reached the final won
 it 71.4% of the time with this against 60.9% without (+10.5 [9.0, 12.0], 95%); the gain
 came from 2023 and 2024, when stars' clubs had settled, and 2025 changed almost nothing.
+By season (finals won more per 100, week-18 points): 2021 +3.2, +1.8; 2022 +4.1, +2.5;
+2023 +21.4, +14.3; 2024 +31.0, +21.3; 2025 0.0, 0.0. The range resamples leagues within
+these five seasons, so it says nothing about how much another season could differ.
 The 72% was measured on years that include these, so this is not an independent check, and
 ESPN's own projections may already mark some of these players down. Earlier in the season, and on
 Sleeper, the moves are the usual ones: nothing else is tested.
