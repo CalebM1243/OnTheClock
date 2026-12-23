@@ -802,6 +802,7 @@ export interface LineupHoleOut {
  */
 export interface LineupLiveOut {
   readonly asOf: string | null;
+  readonly ended: boolean;
   readonly known: boolean;
   readonly left: number;
   readonly opponentLeft: number | null;

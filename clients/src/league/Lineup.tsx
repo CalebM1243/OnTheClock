@@ -200,7 +200,7 @@ export function standingText(live: LineupLiveOut): string | null {
   if (live.opponentPoints === null) return null;
   const margin = live.points - live.opponentPoints;
   const left = `${live.left} of your players left`;
-  if (live.unscored) return null; // the scores of some games aren't in, so no margin
+  if (live.unscored || live.ended) return null; // the scores of some games aren't in, so no margin
   if (Math.abs(margin) < 0.05) return `You're level with ${left}.`;
   return `You ${margin < 0 ? "trail" : "lead"} by ${Math.abs(margin).toFixed(1)} with ${left}.`;
 }
@@ -210,6 +210,12 @@ function Scoreboard(props: { readonly live: LineupLiveOut }): JSX.Element {
   const read = live.asOf === null ? "" : dayAndTime(live.asOf);
   return (
     <>
+      {live.ended && !live.unscored && (
+        <p class="otl-note">
+          Games have ended since your ESPN visit{read === "" ? "" : ` (${read})`}, so their final
+          scores aren't counted. Open the league on ESPN on your computer to see them.
+        </p>
+      )}
       {live.unscored && (
         <p class="otl-note">
           Games have started since your ESPN visit{read === "" ? "" : ` (${read})`}, so their scores
@@ -218,7 +224,9 @@ function Scoreboard(props: { readonly live: LineupLiveOut }): JSX.Element {
       )}
       {live.known && (
         <p class="otl-score">
-          {live.unscored ? `So far, as of ${read === "" ? "your visit" : read} ` : "So far "}
+          {live.unscored || live.ended
+            ? `So far, as of ${read === "" ? "your visit" : read} `
+            : "So far "}
           <strong>{live.points.toFixed(1)}</strong>
           {live.opponentPoints !== null && (
             <>
@@ -280,6 +288,9 @@ function Summary(props: {
             <span class="otl-odds-number">{chance(lineup.oddsSet)}</span> to win against{" "}
             {lineup.opponent}
             {lineup.live?.unscored === true && ", leaving out games that began after your visit"}
+            {lineup.live?.unscored === false &&
+              lineup.live.ended &&
+              ", as of your visit (some games have ended since)"}
           </p>
           {todo && (
             <p class="otl-odds-after">

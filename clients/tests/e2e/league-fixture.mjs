@@ -756,6 +756,7 @@ export function lineupAdvice(extremes = false, guillotine = false, fine = false)
             opponentLeft: 2,
             rough: true,
             unscored: false,
+            ended: false,
             known: true,
             asOf: null,
         };

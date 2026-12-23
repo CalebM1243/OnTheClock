@@ -223,6 +223,7 @@ describe("the Lineup tab's words", () => {
       opponentLeft: 2,
       rough: true,
       unscored: false,
+      ended: false,
       known: true,
       asOf: null,
     };
@@ -244,6 +245,7 @@ describe("the Lineup tab's words", () => {
       opponentLeft: 5,
       rough: false,
       unscored: true,
+      ended: false,
       known: false,
       asOf: "2026-12-23T13:10:00Z",
     };
@@ -256,6 +258,26 @@ describe("the Lineup tab's words", () => {
     expect(standingText(stale)).toBeNull();
   });
 
+  it("says games ended since the visit, with no margin beside the old scores", () => {
+    const ended = {
+      points: 31,
+      opponentPoints: 32,
+      left: 0,
+      opponentLeft: 0,
+      rough: false,
+      unscored: false,
+      ended: true,
+      known: true,
+      asOf: "2026-12-23T13:10:00Z",
+    };
+    const text = view({ ...LINEUP, live: ended });
+    expect(text).toContain("Games have ended since your ESPN visit (");
+    expect(text).toContain("final scores aren't counted");
+    expect(text).toMatch(/So far, as of \w{3} [\d:]+ [AP]M 31\.0 to 32\.0/);
+    expect(text).toContain("as of your visit (some games have ended since)");
+    expect(standingText(ended)).toBeNull();
+  });
+
   it("shows the scores known from an earlier visit, as of its time", () => {
     const some = {
       points: 14.2,
@@ -264,6 +286,7 @@ describe("the Lineup tab's words", () => {
       opponentLeft: 4,
       rough: false,
       unscored: true,
+      ended: false,
       known: true,
       asOf: "2026-12-23T13:10:00Z",
     };
@@ -280,6 +303,7 @@ describe("the Lineup tab's words", () => {
       opponentLeft: 1,
       rough: false,
       unscored: false,
+      ended: false,
       known: true,
       asOf: null,
     };

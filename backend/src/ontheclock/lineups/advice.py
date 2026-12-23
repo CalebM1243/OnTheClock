@@ -106,6 +106,8 @@ class Scoreboard:
     """A game is in progress, so what is left of it is an estimate."""
     unscored: bool = False
     """A starter's game began after the scores were read: those aren't counted."""
+    ended: bool = False
+    """A starter's game was on when the scores were read and is over now."""
     known: bool = True
     """Some counted score is real (a game began before the read)."""
     as_of: datetime | None = None
@@ -741,6 +743,7 @@ def _scoreboard(
         opponent_left=None if theirs is None else left(theirs),
         rough=any(0.0 < live.share.get(p, 1.0) < 1.0 for p in both),
         unscored=bool(live.unscored),
+        ended=bool(live.ended),
         known=any(p in live.share for p in both),
         as_of=live.as_of,
     )

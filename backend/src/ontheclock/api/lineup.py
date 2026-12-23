@@ -141,6 +141,8 @@ class LineupLiveOut(DomainModel):
     """A game is in progress, so the odds are rough."""
     unscored: bool = False
     """A starter's game began after the ESPN visit: its scores aren't counted."""
+    ended: bool = False
+    """A starter's game was on at the ESPN visit and is over now: its score stops mid-game."""
     known: bool = True
     """Some score in ``points`` is real."""
     as_of: datetime | None = None
@@ -267,6 +269,7 @@ def lineup_out(week: LineupWeek, kickoffs: Mapping[str, datetime] | None = None)
             opponent_left=at.opponent_left,
             rough=at.rough,
             unscored=at.unscored,
+            ended=at.ended,
             known=at.known,
             as_of=at.as_of,
         )

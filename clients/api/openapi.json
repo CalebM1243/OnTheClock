@@ -4269,6 +4269,11 @@
       ],
       "title": "Asof"
      },
+     "ended": {
+      "default": false,
+      "title": "Ended",
+      "type": "boolean"
+     },
      "known": {
       "default": true,
       "title": "Known",
