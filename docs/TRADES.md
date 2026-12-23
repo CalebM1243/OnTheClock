@@ -425,7 +425,7 @@ range is above 0, a rule written before the run):
   used the form estimate for every week.
 * Later waiver moves are not in the payoff: rosters stay as at the trade.
 
-**Route.** `POST /api/v1/sleeper/leagues/{id}/trade-ideas`, body `{team}`: `ideas` (each
+**Route.** `POST /api/v1/sleeper/leagues/{id}/trade-ideas`, body `{team, get?, give?}` (see [offers for one player](#offers-for-one-player-778-23-dec-2026)): `ideas` (each
 `teamId`, `label`, `gives`, `gets`, `drops` (who you'd have to drop), `yourWeekly`, `theirWeekly`), `hidden`, and
 `unavailable` (why there can be none). Worked out off the event loop, one at a time per
 account, given up after 30 seconds (503), and kept until the week, a roster or a rostered
@@ -508,6 +508,39 @@ season, from the weekly copies of ESPN's numbers (issue #602).
 
 **Route.** `POST /api/v1/espn/leagues/{id}/trade-ideas`, body `{team}`: the same answer,
 limits and time limit as the Sleeper route, for the league the extension last sent.
+
+## Offers for one player (#778, 23 Dec 2026)
+
+Next to each skill-position player in the analyzer's two lists is a button: "Find offers
+for him" on another team's player, "Find a trade for him" on the person's own. It asks the
+same server route, `POST .../trade-ideas`, with one more field, `get` (a player on another
+team) or `give` (a player on the person's own team), never both: 422 for both, for a
+player who isn't where he has to be, or for an unknown player. On ESPN leagues the player
+is named by ESPN's own id and mapped to Sleeper's the way the usual ideas are; a player
+that cannot be matched gets a plain message instead of offers.
+
+**What it does.** Same shortlist, same checks and the same limits as the usual ideas (1-1,
+2-1 and 1-2 trades that look like trades managers make, never worse for the person, at most
+2 points a week against the other team, no player dropped that the trade receives), but only
+trades that contain the named player. Up to three different offers are shown, best first for
+the person, and they may all be with one team (the usual ideas show one per team). A
+simpler trade that stands in for one that drops a player must still contain him. Naming
+nobody changes nothing: the default first idea is the same one as before. Marks and the
+list of offers already made (#780) apply here too. Asking costs no more time than the usual
+ideas: only trades with him are valued.
+
+**What was measured** (2,841 named players, past seasons, same method as the usual ideas;
+the number of offers that pass is not the number of offers anyone would accept):
+
+- A passing offer exists for 74% of named players.
+- Planned: +1.9 points a week for the person, -1.5 for the other team.
+- Real: +0.57 [-0.15, +1.31] for the person, -0.33 [-1.04, +0.45] for the other team.
+
+The range for the person includes 0, so the gain is not proven, and it is smaller than for
+the ideas we pick, which is why the page says "about half a point a week" and nothing
+stronger. When nothing passes, the page says so: "No offer for X passes our checks: each
+one hurts you, costs them more than 2 points a week, or doesn't look like trades people
+make." No new data is kept, and nothing is ever sent to the league.
 
 ## Remembering offers (#780, 23 Dec 2026)
 

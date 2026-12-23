@@ -26,7 +26,7 @@ from ontheclock.api import waivers as waivers_api
 from ontheclock.config import Settings
 from ontheclock.domain.enums import Position
 from ontheclock.main import create_app
-from ontheclock.trades import finder
+from ontheclock.trades import espn_finder, finder
 from ontheclock.trades.analysis import SideResult, trade_sides
 from ontheclock.trades.espn import espn_trade_league
 from ontheclock.trades.espn_finder import (
@@ -677,3 +677,46 @@ def test_the_offers_come_with_the_answer_when_an_espn_league_has_no_ideas(
     assert body["ideas"] == []
     assert "newest extension" in body["unavailable"]
     assert [o["status"] for o in body["offers"]["offers"]] == ["offered"]
+
+
+def test_a_named_player_on_an_espn_league_is_named_by_espns_own_id(
+    sleeper: FakeSleeperAPI,
+) -> None:
+    snapshot = _snapshot()
+    with _api() as api:
+        first = _ask(api, snapshot).json()
+        top = first["ideas"][0]
+        wanted, offered = top["gets"][0]["playerId"], top["gives"][0]["playerId"]
+        got = api.post(f"{ROUTE}/trade-ideas", json={"team": "4", "get": wanted}).json()
+        assert got["ideas"]
+        for idea in got["ideas"]:
+            assert wanted in [p["playerId"] for p in idea["gets"]]
+        gave = api.post(f"{ROUTE}/trade-ideas", json={"team": "4", "give": offered}).json()
+        assert gave["ideas"]
+        for idea in gave["ideas"]:
+            assert offered in [p["playerId"] for p in idea["gives"]]
+        own = api.post(f"{ROUTE}/trade-ideas", json={"team": "4", "get": offered})
+        assert own.status_code == 422
+        both = {"team": "4", "get": wanted, "give": offered}
+        assert api.post(f"{ROUTE}/trade-ideas", json=both).status_code == 422
+
+
+def test_a_named_player_espn_cannot_match_gets_a_plain_message(
+    sleeper: FakeSleeperAPI, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    real = espn_finder.match_players
+    lost: list[str] = []
+
+    def without(snapshot: Any, index: Any) -> Any:
+        made = real(snapshot, index)
+        ids = {k: v for k, v in made.ids.items() if k not in lost}
+        return replace(made, ids=ids)
+
+    monkeypatch.setattr(trades_api, "match_players", without)
+    with _api() as api:
+        top = _ask(api, _snapshot()).json()["ideas"][0]
+        wanted = top["gets"][0]["playerId"]
+        lost.append(wanted)
+        body = api.post(f"{ROUTE}/trade-ideas", json={"team": "4", "get": wanted}).json()
+    assert body["ideas"] == []
+    assert "couldn't be matched" in body["unavailable"]

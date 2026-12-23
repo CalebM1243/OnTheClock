@@ -13,6 +13,9 @@ export const ANALYZER_CSS = `
 .otl-trade-meta { color: var(--ot-muted); font-size: 13px; font-weight: 400; }
 .otl-trade-pts { font-variant-numeric: tabular-nums; color: var(--ot-text-2); }
 .otl-analyze { margin-top: 14px; min-height: 44px; padding: 0 20px; border-radius: 10px; border: 0; background: var(--ot-accent); color: var(--ot-accent-ink); font: inherit; font-weight: 700; cursor: pointer; }
+.otl-find { display: inline-flex; align-items: center; box-sizing: border-box; line-height: 1.2; margin: 0 0 6px 36px; min-height: 44px; padding: 0 14px; border-radius: 10px; border: 1px solid var(--ot-accent); background: transparent; color: var(--ot-link); font: inherit; font-weight: 600; cursor: pointer; }
+.otl-find[aria-pressed="true"] { background: var(--ot-raised); }
+.otl-find:focus-visible { outline: 2px solid var(--ot-link); outline-offset: 2px; }
 .otl-analyze:disabled { background: var(--ot-raised); color: var(--ot-muted); cursor: not-allowed; }
 .otl-analyze:focus-visible { outline: 2px solid var(--ot-link); outline-offset: 2px; }
 .otl-mark { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
