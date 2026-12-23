@@ -37,6 +37,7 @@ import {
   slotName,
   slotsByManager,
 } from "./format";
+import { teamSheet, type TeamSheet } from "./my-team";
 import { injuryLookup, type InjuryLookup, type InjuryView } from "./injury";
 import type { LiveMessage, NewsFlag } from "./messages";
 import { reportView, type ReportView } from "./report-view";
@@ -65,6 +66,37 @@ export interface ConnectionView {
   /** The retry button's words when it is not "Try again": a wait that is running is
    * cut short with "Try now". */
   readonly retryLabel?: string;
+  /** The settings button's words when it is not "Open settings" (also shown over a
+   * board that is still on screen). */
+  readonly settingsLabel?: string;
+}
+
+/** An ESPN draft the phone has lost after a server restart: still looking for it
+ * again, or no longer looking. */
+export type Refind = "searching" | "lost";
+
+/** The connection while the page looks for its ESPN draft again (the extension
+ * starts a new feed after a restart), and once it has stopped looking. */
+export function refindView(refind: Refind): ConnectionView {
+  const plain = { canRetry: false };
+  return refind === "searching"
+    ? {
+        ...plain,
+        tone: "busy",
+        label: "Finding your draft again...",
+        detail:
+          "The server restarted. Looking for your ESPN draft again. The board shown is the last one seen.",
+        needsSettings: false,
+      }
+    : {
+        ...plain,
+        tone: "problem",
+        label: "ESPN draft not found",
+        detail:
+          "OnTheClock can't find your ESPN draft. Check that the ESPN draft room is open on your computer with the extension on, then choose the draft from the list.",
+        needsSettings: true,
+        settingsLabel: "Open the draft list",
+      };
 }
 
 /** From this long into the trouble a board's notice offers "Copy diagnostics": a
@@ -145,6 +177,12 @@ export interface BestPick {
   readonly findings: readonly FindingView[];
   readonly news: NewsView | null;
   readonly dynastyLine: string | null;
+  /** On the clock with fresh advice, when the second option is within `TOSS_UP_POINTS`:
+   * "Toss-up with Saquon Barkley (0.9 points a season)"; else null. */
+  readonly tossUp: string | null;
+  /** "Was Saquon Barkley a moment ago.": the first choice shown for this pick changed
+   * and he is still on the board; else null. */
+  readonly changedFrom: string | null;
 }
 
 /** What kind of dynasty draft this is, and how far to trust its multi-season numbers. */
@@ -347,6 +385,8 @@ export interface MyTeamView {
   readonly roster: readonly RosterLine[];
   /** Starting slots still open, e.g. ["QB", "2 RB", "FLEX"]. */
   readonly needs: readonly string[];
+  /** The team laid out in the league's slots, for the "My team" sheet. */
+  readonly sheet: TeamSheet;
 }
 
 export interface PanelView {
@@ -633,6 +673,7 @@ function myTeam(snapshot: DraftSnapshot, slot: number, managerId: string): MyTea
       keeper: entry.isKeeper,
     })),
     needs,
+    sheet: teamSheet(snapshot, team),
   };
 }
 
@@ -807,6 +848,26 @@ function roleReason(option: Option, openSlots: readonly string[]): string {
  * be in no hurry. */
 const SURE_TO_LAST = 90;
 
+/** From this chance to last (whole percent, as shown) an option is "likely to last". */
+const LIKELY_TO_LAST = 65;
+
+/** What `reasonsFor` also needs to know. */
+export interface ReasonExtras {
+  /** The options after the best one, in order (the first four are looked at). */
+  readonly rest?: readonly Option[];
+  /** The badge above says the first two are a toss-up. */
+  readonly tossUp?: boolean;
+}
+
+/** The "nothing better is at risk" sentence may only be said when each of the next four
+ * options is itself likely to last: else one of them could be gone by the next pick. */
+function nothingBetterAtRisk(runnerUp: Option | undefined, rest: readonly Option[] | undefined) {
+  const next = (rest ?? (runnerUp === undefined ? [] : [runnerUp])).slice(0, 4);
+  return next.every(
+    (option) => option.stays !== null && Math.round(option.stays * 100) >= LIKELY_TO_LAST,
+  );
+}
+
 /** Plain-word reasons for the best option, from the numbers behind its score. At
  * most three, the most decision-changing first. */
 export function reasonsFor(
@@ -817,6 +878,7 @@ export function reasonsFor(
   pickLabelText: string | null,
   openSlots: readonly string[] = [],
   planned = false,
+  extra: ReasonExtras = {},
 ): string[] {
   const reasons: string[] = [];
   const next = followingLabel === null ? "your next pick" : `your next pick (${followingLabel})`;
@@ -826,13 +888,13 @@ export function reasonsFor(
       const shown = Math.round(best.stays * 100);
       if (shown <= 35) {
         reasons.push(`Only ${percent(best.stays)} to still be there at ${next}.`);
-      } else if (shown >= SURE_TO_LAST) {
+      } else if (shown >= SURE_TO_LAST && nothingBetterAtRisk(runnerUp, extra.rest)) {
         // The pick most worth making now is hardly at risk, so nothing else is more
         // at risk either: which of the two picks gets whom barely matters.
         reasons.push(
           `${percent(best.stays)} to still be there at ${next}. Nothing better is at risk before then, so the order barely matters.`,
         );
-      } else if (shown >= 65) {
+      } else if (shown >= LIKELY_TO_LAST) {
         reasons.push(
           `${percent(best.stays)} to still be there at ${next}, but still the best value now.`,
         );
@@ -848,7 +910,8 @@ export function reasonsFor(
     }
   }
   reasons.push(roleReason(best, openSlots));
-  const margin = marginReason(best, runnerUp, onTheClock, planned);
+  // A toss-up is said once, in its own badge; "x points ahead" would say the opposite.
+  const margin = extra.tossUp === true ? null : marginReason(best, runnerUp, onTheClock, planned);
   if (margin !== null) reasons.push(margin);
   return reasons.slice(0, 3);
 }
@@ -1029,6 +1092,21 @@ function adviceNotes(served: ServedAdvice): string[] {
 
 /** What any advice, pick or auction, notes about where its numbers come from. */
 function sourceNotes(served: ServedAdvice): string[] {
+  const notes = projectionNotes(served);
+  const unapplied = unappliedNote(served.projections.rulesNotApplied);
+  if (unapplied !== null) notes.push(unapplied);
+  const research = researchNote(served);
+  if (research !== null) notes.push(research);
+  const unknown = served.advice.rosterWithoutProjection.length;
+  if (unknown > 0) {
+    notes.push(`No projection for ${unknown} of your players; they count as replacement level.`);
+  }
+  return notes;
+}
+
+/** The part of the source notes about the projections themselves: the stand-in season,
+ * the expert ranks mixed in, and how old the numbers are. The printed cheat sheet uses it too. */
+export function projectionNotes(served: ServedAdvice): string[] {
   const notes: string[] = [];
   const standsInFor = served.projections.standsInFor;
   if (standsInFor !== null && standsInFor !== undefined) {
@@ -1048,14 +1126,6 @@ function sourceNotes(served: ServedAdvice): string[] {
   const days = served.projections.daysOld;
   if (days !== null && days !== undefined) {
     notes.push(`These projections were read ${days} ${days === 1 ? "day" : "days"} ago.`);
-  }
-  const unapplied = unappliedNote(served.projections.rulesNotApplied);
-  if (unapplied !== null) notes.push(unapplied);
-  const research = researchNote(served);
-  if (research !== null) notes.push(research);
-  const unknown = served.advice.rosterWithoutProjection.length;
-  if (unknown > 0) {
-    notes.push(`No projection for ${unknown} of your players; they count as replacement level.`);
   }
   return notes;
 }
@@ -1376,7 +1446,12 @@ function bestPick(
   injury: InjuryLookup,
   news: NewsFlag | undefined,
   nflTeams: ReadonlyMap<string, string>,
-  said: { readonly openSlots: readonly string[]; readonly reasons: readonly string[] },
+  said: {
+    readonly openSlots: readonly string[];
+    readonly reasons: readonly string[];
+    readonly tossUp: string | null;
+    readonly changedFrom: string | null;
+  },
 ): BestPick {
   return {
     playerId: first.playerId,
@@ -1391,6 +1466,8 @@ function bestPick(
     findings: findingViews(first),
     news: newsView(news),
     dynastyLine: dynastyLineFor(served.dynasty, first.playerId),
+    tossUp: said.tossUp,
+    changedFrom: said.changedFrom,
   };
 }
 
@@ -1426,11 +1503,59 @@ export function adviceTitle(
   onTheClock: boolean,
   mine: string | null,
   lostFor: number | null,
+  yourTurn = false,
 ): string {
   const asOf = lostFor === null ? "" : `, as of ${agoWords(lostFor)}`;
-  if (onTheClock)
+  if (onTheClock && !yourTurn) {
     return lostFor === null ? "Best pick now" : `Best pick as of ${agoWords(lostFor)}`;
-  return `${mine === null ? "Plan for your next pick" : `Plan for ${mine}`}${asOf}`;
+  }
+  const base = yourTurn
+    ? "Your pick"
+    : mine === null
+      ? "Plan for your next pick"
+      : `Plan for ${mine}`;
+  return `${base}${asOf}`;
+}
+
+/** The most the second option may trail the first (points a season, or of team value)
+ * for the two to be called a toss-up. The same line the advice itself draws: see
+ * `TOO_CLOSE` in backend/src/ontheclock/recommend/picks.py. */
+export const TOSS_UP_POINTS = 1.0;
+
+/** "Toss-up with NAME (0.9 points a season)", or null when the first two are not that
+ * close (or, with only one option, when there is no second). */
+export function tossUpWith(options: readonly Option[], planned: boolean): string | null {
+  const second = options[1];
+  if (second === undefined || second.behindBest === null) return null;
+  if (second.behindBest > TOSS_UP_POINTS) return null;
+  const gap = points(second.behindBest);
+  if (gap === "0") return `Toss-up with ${second.name}`;
+  const unit = `${gap === "1" ? "point" : "points"}${planned ? " a season" : ""}`;
+  return `Toss-up with ${second.name} (${gap} ${unit})`;
+}
+
+/** The first choice shown for this pick, when a later answer put another first and the
+ * one first shown is still on the board: his name; else null. */
+function changedFrom(
+  state: DraftState,
+  draft: ServedAdvice["advice"],
+  first: Option,
+  snapshot: DraftSnapshot,
+): string | null {
+  const shown = state.firstShown;
+  if (shown === null || !draft.onTheClock) return null;
+  // Once the pick is made these answers are for a pick that is over.
+  if (snapshot.onTheClock?.pickNo !== draft.pickNo) return null;
+  if (shown.managerId !== draft.managerId || shown.pickNo !== draft.pickNo) return null;
+  if (shown.playerId === first.playerId) return null;
+  return takenPlayers(snapshot).has(shown.playerId) ? null : shown.name;
+}
+
+/** Where the advice is being read: the page's clock, and whether it is the person's
+ * turn on the board now (the advice itself may be for an earlier board). */
+interface AdviceMoment {
+  readonly nowMs: number;
+  readonly myTurn: boolean;
 }
 
 function adviceView(
@@ -1438,7 +1563,7 @@ function adviceView(
   snapshot: DraftSnapshot,
   managerId: string | null,
   nflTeams: ReadonlyMap<string, string>,
-  nowMs: number,
+  moment: AdviceMoment,
 ): AdviceView {
   if (managerId === null) return noAdvice("noTeam", CHOOSE_FOR_ADVICE);
   const served = state.advice;
@@ -1450,8 +1575,18 @@ function adviceView(
   if (sheet !== null)
     return auctionView(served, sheet, snapshot, nflTeams, {
       block: state.block,
-      sleeperNow: nowMs - aheadOfSleeper(state),
+      sleeperNow: moment.nowMs - aheadOfSleeper(state),
     });
+  return snakeAdvice(state, snapshot, served, nflTeams, moment);
+}
+
+function snakeAdvice(
+  state: DraftState,
+  snapshot: DraftSnapshot,
+  served: ServedAdvice,
+  nflTeams: ReadonlyMap<string, string>,
+  moment: AdviceMoment,
+): AdviceView {
   const teams = snapshot.context.settings.teams;
   const draft = served.advice;
   const fresh = draft.engineVersion === snapshot.version;
@@ -1469,28 +1604,45 @@ function adviceView(
       draft.pickNo === null ? "You have no picks left." : "No players left to choose from.";
     return noAdvice("none", reason, notes);
   }
-  const chance = (option: Option): number | null =>
-    onTheClock ? (hasOdds ? option.stays : null) : option.pHere;
+  // Odds worked out for an earlier board say nothing about the pick that is now.
+  const yourTurn = moment.myTurn && !fresh;
+  const chance = (option: Option): number | null => {
+    if (yourTurn) return null;
+    return onTheClock ? (hasOdds ? option.stays : null) : option.pHere;
+  };
   const injury = injuryLookup(served);
-  const lostFor = secondsSince(state.troubleSince, nowMs);
-  return {
-    status: "ready",
-    reason: null,
-    fresh,
-    title: adviceTitle(onTheClock, mine, lostFor),
-    connectionLost: lostFor !== null,
-    best: bestPick(first, served, injury, state.news[first.playerId], nflTeams, {
-      openSlots: draft.advice.openSlots,
-      reasons: reasonsFor(
+  const lostFor = secondsSince(state.troubleSince, moment.nowMs);
+  // It is the person's turn, but these options were worked out for an earlier board:
+  // "x% to be there at your pick" would be about the pick that is now.
+  const planned = draft.advice.orderedBy === "planner";
+  const tossUp =
+    onTheClock && fresh && (served.dynasty ?? null) === null ? tossUpWith(options, planned) : null;
+  const slotOnly = [roleReason(first, draft.advice.openSlots)];
+  const reasons = yourTurn
+    ? slotOnly
+    : reasonsFor(
         first,
         options[1],
         onTheClock,
         hasOdds ? following : null,
         mine,
         draft.advice.openSlots,
-        draft.advice.orderedBy === "planner",
-      ),
-    }),
+        planned,
+        { rest: options.slice(1, 5), tossUp: tossUp !== null },
+      );
+  const best = bestPick(first, served, injury, state.news[first.playerId], nflTeams, {
+    openSlots: draft.advice.openSlots,
+    reasons,
+    tossUp,
+    changedFrom: changedFrom(state, draft, first, snapshot),
+  });
+  return {
+    status: "ready",
+    reason: null,
+    fresh,
+    title: adviceTitle(onTheClock, mine, lostFor, yourTurn),
+    connectionLost: lostFor !== null,
+    best,
     others: otherRows(
       options.slice(1),
       chance,
@@ -1500,7 +1652,7 @@ function adviceView(
       state.news,
       injury,
     ),
-    oddsLabel: oddsLabelFor(onTheClock, hasOdds, mine, following),
+    oddsLabel: yourTurn ? null : oddsLabelFor(onTheClock, hasOdds, mine, following),
     notes,
     auction: null,
     dynasty: dynastyBanner(served.dynasty),
@@ -1831,7 +1983,7 @@ function answers(
   managerId: string | null,
   hasTeams: boolean,
   nflTeams: ReadonlyMap<string, string>,
-  nowMs: number,
+  moment: AdviceMoment,
 ): Pick<PanelView, "advice" | "odds"> {
   // The last answers were for a pick before the draft ended; no newer ones are coming.
   if (snapshot.status === "complete") {
@@ -1843,22 +1995,61 @@ function answers(
     return { advice: noAdvice("noTeam", why), odds: noOdds("noTeam", why) };
   }
   return {
-    advice: adviceView(state, snapshot, managerId, nflTeams, nowMs),
+    advice: adviceView(state, snapshot, managerId, nflTeams, moment),
     odds: oddsView(state, snapshot, managerId, nflTeams),
   };
 }
 
-export function buildView(state: DraftState, slot: number | null, nowMs: number): PanelView {
+/** The channel has stopped for good with the draft still going: what is on screen is
+ * an old board, so it has no clock to show. */
+function followingStopped(state: DraftState): boolean {
+  const { connection } = state;
+  return (
+    connection.phase === "stopped" &&
+    connection.reason !== "finished" &&
+    state.live?.snapshot.status !== "complete"
+  );
+}
+
+/** The clock, unless the board on screen is an old one nothing is updating. */
+function shownClock(
+  state: DraftState,
+  snapshot: DraftSnapshot,
+  managerId: string | null,
+  nowMs: number,
+): ClockView | null {
+  return followingStopped(state) ? null : clockView(snapshot, managerId, nowMs);
+}
+
+/** Words for a chosen team that is not in the draft; null when it is, or none chosen. */
+function slotProblemOf(
+  slot: number | null,
+  managerId: string | null,
+  teams: number,
+): string | null {
+  return slot !== null && managerId === null && teams > 0
+    ? `There is no team ${slot} in this draft.`
+    : null;
+}
+
+export function buildView(
+  state: DraftState,
+  slot: number | null,
+  nowMs: number,
+  refind: Refind | null = null,
+): PanelView {
   const snapshot = state.live?.snapshot ?? null;
-  const connection = connectionView(state.connection, snapshot !== null, {
+  const base = connectionView(state.connection, snapshot !== null, {
     now: nowMs,
     statusAt: state.statusAt,
     troubleSince: state.troubleSince,
   });
+  const connection = refind !== null ? refindView(refind) : base;
   if (snapshot === null || state.live === null) return boardless(connection, slot);
   const managerId = slot === null ? null : (snapshot.context.slotToManagerId[String(slot)] ?? null);
   const nflTeams = knownNflTeams(snapshot, state.advice);
   const teams = teamChoices(snapshot);
+  const clock = shownClock(state, snapshot, managerId, nowMs);
   return {
     connection,
     hasBoard: true,
@@ -1866,12 +2057,12 @@ export function buildView(state: DraftState, slot: number | null, nowMs: number)
     league: snapshot.context.leagueName ?? null,
     teams,
     me: managerId === null || slot === null ? null : myTeam(snapshot, slot, managerId),
-    slotProblem:
-      slot !== null && managerId === null && teams.length > 0
-        ? `There is no team ${slot} in this draft.`
-        : null,
-    clock: clockView(snapshot, managerId, nowMs),
-    ...answers(state, snapshot, managerId, teams.length > 0, nflTeams, nowMs),
+    slotProblem: slotProblemOf(slot, managerId, teams.length),
+    clock,
+    ...answers(state, snapshot, managerId, teams.length > 0, nflTeams, {
+      nowMs,
+      myTurn: clock?.mode === "mine",
+    }),
     hasOdds: snapshot.context.settings.draftType !== "auction",
     opponents: opponentsView(
       snapshot,

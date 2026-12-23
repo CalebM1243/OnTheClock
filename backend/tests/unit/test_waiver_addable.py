@@ -654,3 +654,31 @@ def test_before_sunday_a_defense_on_waivers_is_still_offered(
     weeks: dict[int, WeekLines | None] = {14: lines(KC=at("2026-12-13", "13:00")), 15: this}
     [swap] = _page(league, saturday, weeks)["streams"]
     assert (swap["add"]["playerId"], swap["addable"]) == ("BUF", "claim")
+
+
+def test_add_now_first_waits_for_sunday_and_monday_even_with_a_game_today() -> None:
+    # Thursday night and Saturday games don't put it first: a claim still runs in time
+    # to count for the games on Sunday.
+    assert not add_now_first(at("2027-09-30", "12:00"), THIS_WEEK)  # KC at 8:15 PM
+    assert not add_now_first(at("2027-10-02", "12:00"), lines(A=at("2027-10-02", "20:00")))
+    assert add_now_first(at("2027-10-04", "12:00"), THIS_WEEK)  # Monday night, SF
+
+
+def test_a_daily_run_later_today_has_not_run_yet() -> None:
+    # Wednesday 11 AM Pacific, a run at noon Pacific: last Sunday's player is still
+    # on waivers, the run that frees him is the one at noon.
+    wednesday = at("2027-10-06", "14:00")
+    settings = daily(0, daily_waivers_hour=12.0)
+    assert state("p", settings=settings, now=wednesday) is Add.CLAIM
+    assert state("p", settings=settings, now=at("2027-10-06", "15:00")) is Add.NOW
+
+
+def test_an_earlier_drop_is_forgotten_after_a_quick_add_and_drop() -> None:
+    # Dropped to waivers five days ago (a week of clearing), then added as a free agent
+    # and dropped again within a day: free again, not still waiting out the first drop.
+    settings = SETTINGS | {"waiver_clear_days": 7.0}
+    first = move(SUNDAY - timedelta(days=5), drops={"p": 3})
+    added = move(SUNDAY - timedelta(days=3), adds={"p": 3})
+    again = move(SUNDAY - timedelta(days=3) + timedelta(hours=2), drops={"p": 3})
+    assert state(settings=settings, moves=[first]) is Add.CLAIM
+    assert state(settings=settings, moves=[first, added, again]) is Add.NOW

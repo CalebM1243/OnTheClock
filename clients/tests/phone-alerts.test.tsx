@@ -399,7 +399,7 @@ describe("the address a tapped alert opens", () => {
     };
     const page = {
       location,
-      history: { replaceState: vi.fn() },
+      history: { state: null, replaceState: vi.fn() },
       addEventListener: (type: string, f: () => void) => void listeners.set(type, f),
       removeEventListener: (type: string) => void listeners.delete(type),
     };

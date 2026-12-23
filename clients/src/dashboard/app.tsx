@@ -21,10 +21,12 @@ import { sayPresence, type FetchLike } from "../core/presence";
 import { checkServerUrl } from "../core/server-url";
 import { draftIdFromInput } from "../core/sleeper";
 import { DraftStore } from "../core/state";
+import type { Refind } from "../core/view";
 import { LivePanel } from "../ui/LivePanel";
 import { Logo } from "../ui/Panel";
 import { SiteNav } from "../ui/SiteNav";
 import { EspnDrafts, type EspnDraft, type ReadFeeds } from "./espn-drafts";
+import { browserReadFeeds, useRefind, type DraftShape } from "./espn-refind";
 import { loadRemembered, saveRemembered, type Remembered, type TextStore } from "./remembered";
 import { keepScreenOn } from "./wakelock";
 
@@ -376,6 +378,13 @@ function movedTo(was: Remembered, to: string, slot: number | null): Remembered {
   return { ...was, draftId: to, slots: slot === null ? others : { ...others, [to]: slot } };
 }
 
+/** What is remembered once `slot` is chosen for `draftId`: the newest choice goes
+ * last, so the oldest drafts are the ones forgotten. */
+function withSlot(was: Remembered, draftId: string, slot: number): Remembered {
+  const { [draftId]: _old, ...others } = was.slots;
+  return { ...was, slots: { ...others, [draftId]: slot } };
+}
+
 /** What is remembered once a listed ESPN draft is tapped: the team chosen for it
  * before, else the person's own. */
 function followingEspn(was: Remembered, found: EspnDraft, token: string): Remembered {
@@ -431,6 +440,70 @@ function useChannel(
   }, [draftId, slot, token, props.serverUrl, props.createClient, store]);
 }
 
+/** The league name and team count of the board on the page, if there is one. */
+function shapeOf(store: DraftStore): DraftShape | null {
+  const context = store.state.live?.snapshot.context;
+  if (context === undefined) return null;
+  return { leagueName: context.leagueName ?? null, teams: context.settings.teams };
+}
+
+/** True while the channel has been told "not found" for good. */
+function useNotFound(store: DraftStore): boolean {
+  const lost = (): boolean => {
+    const { connection } = store.state;
+    return connection.phase === "stopped" && connection.reason === "notFound";
+  };
+  const [notFound, setNotFound] = useState(lost);
+  useEffect(() => {
+    setNotFound(lost());
+    return store.subscribe(() => setNotFound(lost()));
+  }, [store]);
+  return notFound;
+}
+
+type EspnShape = { readonly feedId: string; readonly shape: DraftShape };
+
+/** Look for the followed ESPN draft again when the server no longer knows its feed. */
+function useEspnRefind(
+  props: AppProps,
+  store: DraftStore,
+  now: {
+    readonly following: boolean;
+    readonly draftId: string | null;
+    readonly slot: number | null;
+    readonly remembered: Remembered;
+    readonly update: (next: Remembered) => void;
+  },
+): { readonly refind: Refind | null; readonly noteDraft: (found: EspnDraft) => void } {
+  const { following, draftId, slot, remembered, update } = now;
+  const espnShape = useRef<EspnShape | null>(null);
+  const notFound = useNotFound(store);
+  const checkedUrl = checkServerUrl(props.serverUrl);
+  const known = espnShape.current?.feedId === draftId ? espnShape.current?.shape : null;
+  const refind = useRefind({
+    active: following && notFound && draftId !== null && ESPN_FEED_ID.test(draftId),
+    url: checkedUrl.ok ? `${checkedUrl.url}/api/v1/espn/feeds/mine` : null,
+    token: remembered.token,
+    read: props.readFeeds ?? browserReadFeeds,
+    shape: known ?? shapeOf(store),
+    followed: draftId,
+    onFound: (found) => {
+      espnShape.current = {
+        feedId: found.feedId,
+        shape: { leagueName: found.leagueName, teams: found.teams },
+      };
+      update(movedTo(remembered, found.feedId, slot ?? found.slot));
+    },
+  });
+  const noteDraft = (found: EspnDraft): void => {
+    espnShape.current = {
+      feedId: found.feedId,
+      shape: { leagueName: found.leagueName, teams: found.teams },
+    };
+  };
+  return { refind, noteDraft };
+}
+
 export function App(props: AppProps): JSX.Element {
   const store = useMemo(() => new DraftStore(), []);
   // A draft named in the address, if it is one: nonsense there is as good as nothing.
@@ -458,6 +531,14 @@ export function App(props: AppProps): JSX.Element {
     saveRemembered(props.storage, next);
   };
 
+  const { refind, noteDraft } = useEspnRefind(props, store, {
+    following,
+    draftId,
+    slot,
+    remembered,
+    update,
+  });
+
   useChannel(props, store, opened, setClient, {
     draftId: following ? draftId : null,
     slot,
@@ -471,6 +552,7 @@ export function App(props: AppProps): JSX.Element {
         serverUrl={props.serverUrl}
         readFeeds={props.readFeeds}
         onFollowEspn={(found, token) => {
+          noteDraft(found);
           update(followingEspn(remembered, found, token));
           setFollowing(true);
         }}
@@ -487,6 +569,7 @@ export function App(props: AppProps): JSX.Element {
   return (
     <LivePanel
       store={store}
+      refind={refind}
       slot={slot}
       tags={tags}
       keepersPage="keepers/"
@@ -494,9 +577,7 @@ export function App(props: AppProps): JSX.Element {
         if (chosen === slot) return;
         // What is held is another team's (or no team's): drop it now, not a frame later.
         store.dispatch({ kind: "reset" });
-        // The newest choice goes last, so the oldest drafts are the ones forgotten.
-        const { [draftId]: _old, ...others } = remembered.slots;
-        update({ ...remembered, slots: { ...others, [draftId]: chosen } });
+        update(withSlot(remembered, draftId, chosen));
       }}
       onSayPresence={(team, presence) => {
         const ticket = opened.current;

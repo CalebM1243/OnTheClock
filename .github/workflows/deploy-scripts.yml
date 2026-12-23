@@ -121,6 +121,11 @@ jobs:
         shell: pwsh
         timeout-minutes: 3
         run: ./deploy/tests/news-task.tests.ps1
+      - name: The PC tasks keep themselves registered, queued and current
+        # Stand-ins only: registration, the job queue and the daily tasks' program choice.
+        shell: pwsh
+        timeout-minutes: 5
+        run: ./deploy/tests/pc-tasks-lib.tests.ps1
       - name: The captures copy task script parses
         shell: pwsh
         run: |
@@ -177,16 +182,37 @@ jobs:
         shell: powershell
         timeout-minutes: 3
         run: .\deploy\tests\job-runner-task.tests.ps1
+      - name: The PC tasks keep themselves registered, queued and current, under Windows PowerShell
+        shell: powershell
+        timeout-minutes: 5
+        run: .\deploy\tests\pc-tasks-lib.tests.ps1
+      - name: The hidden launcher, for real
+        shell: powershell
+        timeout-minutes: 3
+        run: .\deploy\tests\hidden-launch.windows.tests.ps1
+
+  home-setup-windows:
+    # Split from the job above (12-23) so the two run side by side: this step is about
+    # 90 s of that job's 5 minutes, and the deploy waits for both. Both run on main for
+    # every change, as before (the Windows jobs caught a real fault in PR 575 that the
+    # pull request's own checks had missed).
+    name: home setup on Windows
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: "3.13"
       - name: The one-command home setup, under Windows PowerShell
         # What the owner runs: real git, .cmd programs, a key sent on stdin without a
         # byte-order mark, at a path with an apostrophe and a space.
         shell: powershell
         timeout-minutes: 6
         run: .\deploy\tests\home-setup.tests.ps1
-      - name: The hidden launcher, for real
-        shell: powershell
-        timeout-minutes: 3
-        run: .\deploy\tests\hidden-launch.windows.tests.ps1
 
   railway-config:
     name: Railway settings (.railway/railway.ts)

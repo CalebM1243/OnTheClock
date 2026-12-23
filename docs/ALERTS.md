@@ -40,6 +40,21 @@ kickoff (+0.05 [+0.03, +0.07] a week for 0.01 more alerts a week, 2022-2025).
 If a league could not be
 read at all by 20 minutes before, you are told it wasn't checked. A guillotine team that is out gets nothing.
 
+### Which league a line is about
+
+All leagues due at one moment share one notification. With **two or more** leagues that
+have alerts on, each league's lines come after a line with its name and a colon, also
+when only one of them is due ("Alpha:" then its changes). With one league, messages are as
+they were. The name is the league's own name on Sleeper and the person's own team on
+ESPN (ESPN leagues have no stored name), read from the last good read and kept with the
+league, so a league that can't be read is still named. With none known it is "Sleeper
+league" or "ESPN league", and equal names get their place in the list ("ESPN league 2").
+A name is other people's text: line breaks and control characters are removed and it is
+cut at 40 characters. It is never logged. Equal lines are merged only inside one league.
+The 12-line limit counts the name lines, and the list never ends on a name before "More in
+your lineup.". This holds for lineup alerts, the reminder, the Sunday waiver alert and
+the late looks.
+
 ### The reminder
 
 Someone who sets the lineup once and follows every alert keeps 97% of what looking before
@@ -72,8 +87,9 @@ all day misses the reminder too.
 ## The Sunday waiver alert
 
 A second checkbox, **Also tell me about waiver moves on Sunday and Monday night**, off at first. Looking
-again on Sunday was worth +2.01 [+1.65, +2.38] points a week over moving only on Wednesday
-(docs/WAIVERS.md, "What the Sunday look is worth"); it is not proven to beat competitive
+again on Sunday was worth about +2 points a week over moving only on Wednesday
+(docs/WAIVERS.md, "What the Sunday look is worth", which also says how much a small lean in the
+replay lowers it); it is not proven to beat competitive
 managers.
 
 Once a week, 65 to 30 minutes before the day's first kickoff at or after 12:30 PM Eastern
@@ -83,6 +99,11 @@ done: up to 2 moves and 1 defense swap for players who can be added now (docs/WA
 "Who can be added now"), never one "from next week". One that can't be told is named with
 "Check that Player A isn't on waivers". "Waivers before kickoff: Add Player A, drop Player B
 (+7.4 over the next weeks)." A tap opens that league's Waivers tab.
+
+An ESPN league the person opened this season is also read in the background while Chrome
+runs (docs/WAIVERS.md, "Kept up to date by itself"), so these alerts see fresh data without
+an ESPN tab; if ESPN won't answer the extension's own request, an alert still needs the
+league opened as before.
 
 "Open your league on ESPN" doesn't use up the alert: once the league has been opened
 (a fresh read) before the kickoff's window ends, the moves are sent once, and the

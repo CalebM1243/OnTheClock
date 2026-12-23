@@ -222,6 +222,10 @@ describe("the Lineup tab's words", () => {
       left: 1,
       opponentLeft: 2,
       rough: true,
+      unscored: false,
+      ended: false,
+      known: true,
+      asOf: null,
     };
     const best = [{ slot: "RB", player: played }];
     const text = view({ ...LINEUP, live, best });
@@ -233,8 +237,76 @@ describe("the Lineup tab's words", () => {
     expect(text).toContain("final");
   });
 
+  it("says games began after the ESPN visit instead of drawing zeros", () => {
+    const stale = {
+      points: 0,
+      opponentPoints: 0,
+      left: 5,
+      opponentLeft: 5,
+      rough: false,
+      unscored: true,
+      ended: false,
+      known: false,
+      asOf: "2026-12-23T13:10:00Z",
+    };
+    const text = view({ ...LINEUP, live: stale });
+    expect(text).toContain("Games have started since your ESPN visit (");
+    expect(text).toContain("so their scores aren't counted. Open the league on ESPN");
+    expect(text).not.toContain("So far");
+    expect(text).toContain("Players still to finish: 5 of yours, 5 of theirs.");
+    expect(text).toContain("to win against Rams, leaving out games that began after your visit");
+    expect(standingText(stale)).toBeNull();
+  });
+
+  it("says games ended since the visit, with no margin beside the old scores", () => {
+    const ended = {
+      points: 31,
+      opponentPoints: 32,
+      left: 0,
+      opponentLeft: 0,
+      rough: false,
+      unscored: false,
+      ended: true,
+      known: true,
+      asOf: "2026-12-23T13:10:00Z",
+    };
+    const text = view({ ...LINEUP, live: ended });
+    expect(text).toContain("Games have ended since your ESPN visit (");
+    expect(text).toContain("final scores aren't counted");
+    expect(text).toMatch(/So far, as of \w{3} [\d:]+ [AP]M 31\.0 to 32\.0/);
+    expect(text).toContain("as of your visit (some games have ended since)");
+    expect(standingText(ended)).toBeNull();
+  });
+
+  it("shows the scores known from an earlier visit, as of its time", () => {
+    const some = {
+      points: 14.2,
+      opponentPoints: 9,
+      left: 3,
+      opponentLeft: 4,
+      rough: false,
+      unscored: true,
+      ended: false,
+      known: true,
+      asOf: "2026-12-23T13:10:00Z",
+    };
+    const text = view({ ...LINEUP, live: some });
+    expect(text).toMatch(/So far, as of \w{3} [\d:]+ [AP]M 14\.2 to 9\.0/);
+    expect(text).toContain("Games have started since your ESPN visit");
+  });
+
   it("words a lead, a tie and a league with no opponent", () => {
-    const base = { points: 50, opponentPoints: 40, left: 2, opponentLeft: 1, rough: false };
+    const base = {
+      points: 50,
+      opponentPoints: 40,
+      left: 2,
+      opponentLeft: 1,
+      rough: false,
+      unscored: false,
+      ended: false,
+      known: true,
+      asOf: null,
+    };
     expect(standingText(base)).toBe("You lead by 10.0 with 2 of your players left.");
     expect(standingText({ ...base, opponentPoints: 50 })).toBe(
       "You're level with 2 of your players left.",
@@ -502,5 +574,106 @@ describe("by when", () => {
       moves: [{ player: at("Shift", when("moved")), slot: "FLEX" }],
     };
     expect(deadlineShown({ ...QUIET, changes: [change] })).toBe(clock);
+  });
+});
+
+describe("how sure the lineup advice is", () => {
+  const sure = (lineup: LineupOut, platform: "sleeper" | "espn"): string =>
+    render(
+      <LineupView lineup={lineup} platform={platform} now={NOW} onRefresh={() => {}} />,
+    ).container.querySelector(".otl-sure")?.textContent ?? "";
+
+  it("says tested, with the number, for a Sleeper league", () => {
+    expect(sure(LINEUP, "sleeper")).toBe(
+      "How sure: tested. About +0.9 points a week against competitive managers, if you check before every kickoff.",
+    );
+  });
+
+  it("says only that the method gained on Sleeper for an ESPN league", () => {
+    expect(sure(LINEUP, "espn")).toBe(
+      "How sure: the same method gained about 0.9 points a week on Sleeper leagues. Not tested on ESPN leagues.",
+    );
+  });
+
+  it.each([["own"], ["form"]])("makes no tested claim for stand-in numbers (%s)", (source) => {
+    const text = sure({ ...LINEUP, weeklySource: source }, "sleeper");
+    expect(text).toBe("How sure: estimates only.");
+    cleanup();
+    expect(sure({ ...LINEUP, weeklySource: source }, "espn")).toBe("How sure: estimates only.");
+  });
+
+  it("makes no tested claim for a guillotine league", () => {
+    expect(sure(SURVIVING, "sleeper")).toBe("How sure: estimates only.");
+  });
+
+  it("is shown once, on the tab", async () => {
+    const fetch: LeagueFetch = () => Promise.resolve(answer(200, LINEUP));
+    const { container } = render(
+      <Lineup
+        serverUrl={SERVER}
+        fetch={fetch}
+        token={TOKEN}
+        platform="sleeper"
+        leagueId={LEAGUE}
+        username="me"
+        now={() => NOW}
+      />,
+    );
+    await waitFor(() => screen.getByRole("heading", { name: "Week 9 lineup" }));
+    expect(container.querySelectorAll(".otl-sure")).toHaveLength(1);
+  });
+});
+
+describe("an ESPN lineup a week behind", () => {
+  const espn = (status: number) => {
+    const fetch: LeagueFetch = () => Promise.resolve(answer(status, { detail: "x" }));
+    return render(
+      <Lineup
+        serverUrl={SERVER}
+        fetch={fetch}
+        token={TOKEN}
+        platform="espn"
+        leagueId="11111111"
+        username={null}
+        now={() => NOW}
+      />,
+    );
+  };
+
+  it("is plain text with a quiet Look again button, not an alert", async () => {
+    const { container } = espn(409);
+    await waitFor(() => screen.getByRole("button", { name: "Look again" }));
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(container.textContent).toContain("This is last week's read of your league.");
+    expect(container.textContent).toContain("open the league on ESPN on your computer");
+    expect(container.textContent).toContain("no more moves to show");
+    expect(container.querySelector(".otd-problem")).toBeNull();
+  });
+
+  it("still shows a real failure in red", async () => {
+    espn(500);
+    await waitFor(() => screen.getByRole("alert"));
+    expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
+  });
+
+  it("Look again asks the server again", async () => {
+    let calls = 0;
+    const fetch: LeagueFetch = () => {
+      calls += 1;
+      return Promise.resolve(calls === 1 ? answer(409) : answer(200, QUIET));
+    };
+    render(
+      <Lineup
+        serverUrl={SERVER}
+        fetch={fetch}
+        token={TOKEN}
+        platform="espn"
+        leagueId="11111111"
+        username={null}
+        now={() => NOW}
+      />,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Look again" }));
+    await waitFor(() => screen.getByRole("heading", { name: "Week 9 lineup" }));
   });
 });

@@ -917,14 +917,21 @@ block: teams in Sleeper's data did sometimes go over (issue 540). ESPN limits ar
 
 ## The waiver page
 
-`/app/league/` on the dashboard (works on a phone): paste a Sleeper league link or ID
-and your Sleeper username; the page remembers both in this browser and uses the
-dashboard's access key. It shows this week's best moves from the helper above (add,
+`/app/league/` on the dashboard (works on a phone): type your Sleeper username and pick
+your league from the list (`GET /api/v1/sleeper/users/{username}/leagues`: this season's
+leagues by Sleeper's `league_season`, at most 50, names cut to 100 characters and never
+logged), or paste a league link or ID. The page remembers the league (and its name) and the
+username in this browser, shows the league's name above the tabs on every tab with
+"Switch league", and uses the dashboard's access key (a tab that needs one shows the key
+form itself). The open tab is kept in the browser's history: Back goes to the previous tab
+and a reload stays on the tab; a fresh visit opens the first. It shows this week's best moves from the helper above (add,
 drop, FAAB bid in FAAB leagues, points gained over the next four weeks, see below), the roster
 with this week's projected points and expected lineup, players' injury status, and
 how old the projections are (with a Refresh button). It is read-only: it never makes
-a claim. The moves are not yet shown to beat real managers; the page says so until
-the backtest does.
+a claim. The moves are not yet shown to beat real managers: a one-line "How sure" under the
+moves says "not proven to beat competitive managers" (the late guillotine bid rule says it was
+tested on made-up leagues), with the longer explanation folded under "How these are worked
+out". A week-old ESPN read (409) is plain text with a quiet "Look again" button, not an error.
 
 **Which weeks count.** A move is worth what it adds over this week and the next three,
 but never a week after the league's **final** fantasy week, playoffs included
@@ -967,6 +974,8 @@ noon Eastern, #719) on 2,605 teams of competitive managers in leagues never used
 | The version less Wednesday-only advice | **+3.24 [+2.49, +4.09]** | +2.63 +2.22 +3.65 +4.45 |
 | The version less the earlier helper used on Wednesday and Sunday | +1.23 [+0.61, +1.91] | +0.56 +0.87 +1.69 +1.80 |
 | The version less the real managers | +0.03 [-0.99, +1.14] | +0.49 -1.19 +0.50 +0.32 |
+
+*The replay behind this table left a small lean toward our side: read the figures 0.1 to 0.3 a week lower (see "What the Sunday look is worth").*
 
 So it is about 3 points a week over Wednesday-only advice and level with competitive
 managers: **not an edge over them**. The floor alone is not confirmed. The test had no
@@ -1057,6 +1066,8 @@ years. Under ESPN's rules, on the tuning leagues only (not a confirming run): +1
 [+1.45, +2.36] over Wednesday only, or +1.13 [+0.77, +1.50] if no claim is ever lost to a
 rival.
 
+The replay left players the real manager added between Wednesday and Sunday open to us. On the explored leagues, taking that out lowers the gain by about 0.1 a week (0.3 if none of them is ever open), and it still holds in all four seasons. Against managers, read about 0.1 to 0.3 lower.
+
 **The late looks (issue #747).** Three more looks on Sleeper leagues: Sunday 3:45 PM and
 7:30 PM and Monday 7 PM Eastern (docs/ALERTS.md, "The late looks"). Replay of 2,108 teams of
 competitive managers in real 2022-2025 Sleeper redraft leagues, on top of the live version
@@ -1070,6 +1081,8 @@ a week, leagues and players resampled:
 | No weekly projection from Sleeper on either side | +0.28 [+0.09, +0.48] | +0.33 +0.21 +0.47 +0.11 |
 | Only players no other team had or claimed that week | +0.28 [+0.06, +0.50] | +0.21 +0.43 +0.35 +0.14 |
 | Players who have played can't be dropped (ESPN's rule) | +0.15 [-0.01, +0.30] | -0.01 +0.33 +0.29 -0.03 |
+
+*The late looks gain about +0.3 a week; the lean above touches them little (+0.33 becomes +0.30 on the explored leagues).*
 
 About half the gain is dropping a **benched player whose game is over** for someone who
 hasn't played; Sleeper allows it (managers did it 2,686 times in these leagues, never with
@@ -1197,6 +1210,17 @@ projections (or ESPN's snapshot) and Sleeper's trending adds.
   and he'd start healthy, with a helper move at his position: *replace* (that move,
   the same one the moves card shows); Out otherwise: *sit*; might play: *watch* (check
   inactives about 90 minutes before kickoff).
+  **Issue #810.** A player whose game this week has started gets no alert when only this
+  week counts; with weeks left he keeps a quiet one (*played*: "his game has started, so
+  only the weeks after this one count"), never "bench him", "still starts" or "check the
+  inactives", and none when the later weeks cost nothing. A Questionable player a platform
+  has at 0 is healthy at his per-game number, so his stake is not 0 (as for one ruled out).
+  Each alert carries `in_set_lineup` (ESPN's slots, Sleeper's starters; `null` when
+  unknown) and `started`: "Bench player: no change needed" is said only for a player known
+  to be on the bench who would not start healthy; one in the set lineup is told "He's in your
+  lineup. See the Lineup tab." The answer's `played` lists roster players whose game has
+  started, and once any has, "Your roster this week" is ordered by the number shown and marks
+  them "played or playing".
 * *Rising*: a trending free player whose move clears the helper's claim floor. His
   stake is what adding him (best drop) brings over the same weeks, so both kinds rank
   on one scale.
@@ -1235,6 +1259,32 @@ what the server made of it.
   page stays open, and soon after the page moves to another league. The person's own
   team is the one whose owners include the account id in the page's `SWID` cookie,
   compared in the page; it never leaves it.
+* **Kept up to date by itself** (`clients/src/extension/espn-background.ts`, issue #798):
+  after a league page was read and the server took its waivers, the worker remembers
+  six facts about the league (league number, season, the person's team number, when it
+  was last sent, when its history was last sent, and why it stopped; never the SWID, a
+  cookie, or a league or team name; at most 10 leagues, the one visited longest ago
+  dropped first) in `chrome.storage.local`. The worker reads it again with no tab open:
+  with a host permission for `lm-api-reads.fantasy.espn.com`, Chrome adds the person's
+  ESPN cookies to the worker's own request, so the worker never sees one (no `cookies`
+  permission). It is the same `LeagueReader` as a page, given the remembered team in
+  place of the SWID lookup. An alarm wakes the worker every 5 minutes; a wake reads each
+  league that is due, one league and one request at a time: waivers and lineup every 30
+  minutes (every 15 on Thursday, Saturday, Sunday and Monday from 9 AM to 9 PM Eastern),
+  the history, rivalries and past drafts once a day for one league per wake. A league an
+  open tab sent within that time is skipped, and nothing is read while a draft page is
+  connected or open. A league is read only for the season it was visited in, until its
+  last scoring period is over (or 1 March after the season), so each league needs one
+  visit a season. A 401 or 403, a league that is gone or a team that is no longer in it
+  stops that league (its `problem` says why) until the next visit; any other failure
+  waits 30 minutes, then 1, 2 and 4 hours (kept in `chrome.storage.session`). The
+  settings page lists the leagues with when each was last sent, a **Stop** button for
+  each, and a switch for all of it (on by default). Signing out forgets the leagues, and so does saving a different key or server address over the old one (a first sign-in or the same values again do not; a league page's send that is answered after such a change is not kept either). A
+  read marks itself busy so a self-reload of a development build (`dev-reload.ts`)
+  waits for it, for at most 3 minutes; a worker stopped mid-history starts that league's
+  history again on the next wake, and nothing half-read is sent. **Not yet seen with real
+  ESPN:** whether ESPN answers a request from the worker (no `Origin` or referrer); the
+  visit-based way above keeps working either way.
 * **How many free agents**: 250, in one request (about 0.9 MB from ESPN, at most every 30
   minutes). Replaying 218 Sleeper leagues of 2025 as a stand-in (most owned across 240
   leagues; 4,153 team-weeks with a suggested move), the helper's best pickup was outside
@@ -1651,6 +1701,8 @@ teams of competitive managers in real Sleeper leagues, 2022-2025.
 | The version less today's helper used on Wednesday and Sunday | +1.23 [+0.61, +1.91] | +0.56 +0.87 +1.69 +1.80 |
 | The version less the real managers | +0.03 [-0.99, +1.14] | +0.49 -1.19 +0.50 +0.32 |
 
+*The replay behind this table left a small lean toward our side: read the figures 0.1 to 0.3 a week lower (see "What the Sunday look is worth").*
+
 **What may be claimed:** about 3 points a week over Wednesday-only advice, and level with
 competitive managers. It is **not** an edge over them.
 
@@ -1691,3 +1743,28 @@ The server itself has not been measured.
 **Personal use.** The expert ranks may serve the owner's account only, so the caller of
 `WednesdayStore.week` asks only on the owner's behalf.
 
+
+## Opening Waivers and Lineup fast (issue 784)
+
+What a League tab waits for, in order of what it cost on a real 16-team league in week 16
+(Waivers' first open after a restart: 8.2 s, after 40 minutes: 3.1 s):
+
+- **Reads side by side.** League, rosters, users, NFL state, the user and the trending
+  list (`WaiverService.advice`, `LineupService.week`, `TradeService.league`) are read
+  together, as are this week's, next week's and the season's projections (`_numbers`), the
+  two weeks of transactions (`_addable`) and, on Lineup, the matchups beside the players.
+  `settled` waits for every read and `value` raises an answer's error where the sequential
+  code would have awaited it, so the error that won before still wins (unknown league or
+  user 404, out of season 409, bad data 502, Sleeper down 503) and no read is left running
+  unobserved. The weekly stats read is **not** in a group: a slow or failed one must fall
+  back on its own within `WEEKLY_READ_SECONDS`. At most 6 page reads run at once.
+- **Season stats rebuilt only when the rows change.** After 30 minutes the season
+  projections are read again. When the new rows equal the kept ones, `_rows` keeps the old
+  list and its `same_since` time, and `_season_stats` is keyed on that time, so the built
+  stats stay. `read_at` still shows the newest read.
+- **Warm-up after a start** (`ONTHECLOCK_LEAGUE_WARM_UP`, on by default). Once the server
+  is up, a background task (`WaiverService.warm`) reads this and next week's projections,
+  the season's, this season's weekly stats, the schedule and ESPN's week through the stores
+  the pages use. Regular season only, once, never blocks startup or `/healthz`, never
+  raises, and is cancelled at shutdown. What the first page still pays is CPU: building
+  the stats, the outlook and the lineup search.

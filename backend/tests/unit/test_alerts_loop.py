@@ -80,6 +80,8 @@ class World:
         self.schedule: Slate | None = kickoffs
         self.reads: dict[str, Read] = {}
         self.sent: list[dict[str, Any]] = []
+        self.raw: list[bytes] = []
+        """What went to the push service, as bytes."""
         self.ttls: list[int] = []
         self.outcome = Delivery.SENT
         self.outcomes: dict[str, Delivery] = {}
@@ -103,6 +105,7 @@ class World:
             async def send(self, device: Subscription, payload: bytes, *, ttl: int) -> Delivery:
                 outcome = world.outcomes.get(device.endpoint, world.outcome)
                 if outcome is Delivery.SENT:
+                    world.raw.append(payload)
                     world.sent.append(json.loads(payload))
                     world.ttls.append(ttl)
                 return outcome
@@ -369,7 +372,8 @@ def test_two_leagues_share_one_notification(store: PushStore) -> None:
     world.watch("2", Read(week([player("C", "BUF", 9.0, "Out"), *fine()[1:]], ["C"])))
     world.run_to(SUNDAY)
     assert world.bodies == [
-        "Player A is out. Start Player B (+8.4).\nPlayer C is out. Start Player B (+5.0)."
+        "Sleeper league 1:\nPlayer A is out. Start Player B (+8.4).\n"
+        "Sleeper league 2:\nPlayer C is out. Start Player B (+5.0)."
     ]
 
 

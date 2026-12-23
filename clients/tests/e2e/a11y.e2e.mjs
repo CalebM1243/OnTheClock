@@ -33,6 +33,7 @@ const STATES = [
     "noadvice",
     "stale",
     "lost",
+    "tossup",
     "auction",
     "auctionbuy",
     "noorder",
@@ -153,9 +154,9 @@ const leagueShown = {
             ),
         );
         await page.reload();
-        await page.getByLabel("Sleeper league link or ID").fill("1180208371531350016");
+        await page.getByLabel("Or paste a league link").fill("1180208371531350016");
         await page.getByLabel("Your Sleeper username").fill("someone");
-        await page.getByRole("button", { name: "Show waiver moves" }).click();
+        await page.getByRole("button", { name: "Use this league" }).click();
         await page.getByRole("heading", { name: "Week 6 waiver moves" }).waitFor();
     },
 };
@@ -642,6 +643,28 @@ async function main() {
                         problems.push(`${state}/${tab}/${name}: ${line}`);
                     screens += 1;
                 }
+        // The "My team" sheet, open, with the team list behind "Not my team?" too, on the
+        // widest and the smallest screens.
+        for (const [name, device] of [
+            ["desktop", DESKTOP],
+            ["phone", PHONE],
+            ["360px", SMALL_PHONE],
+        ])
+            for (const [view, steps] of [
+                ["roster", 1],
+                ["teams", 2],
+            ]) {
+                const url = `http://127.0.0.1:${demo.address().port}/index.html?state=waiting&tab=advice&frozen=1`;
+                const open = async (page) => {
+                    await page.getByRole("button", { name: /My team:/ }).click();
+                    if (steps === 2)
+                        await page.getByRole("button", { name: "Not my team?" }).click();
+                    await page.waitForTimeout(100);
+                };
+                for (const line of await audit(browser, url, device, "#overlay", null, open))
+                    problems.push(`my team sheet (${view})/${name}: ${line}`);
+                screens += 1;
+            }
         for (const path of [
             "/",
             "/stats/",

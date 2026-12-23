@@ -754,6 +754,10 @@ export function lineupAdvice(extremes = false, guillotine = false, fine = false)
             left: 3,
             opponentLeft: 2,
             rough: true,
+            unscored: false,
+            ended: false,
+            known: true,
+            asOf: null,
         };
         advice.best[0].player = { ...advice.best[0].player, locked: true, scored: 24.3 };
     }

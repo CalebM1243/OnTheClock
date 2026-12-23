@@ -2437,7 +2437,11 @@ is late or the board has moved on.
 **numba** compiles the inner loops. The image build compiles them into
 `NUMBA_CACHE_DIR` for a generic processor, and the server loads them at start on the
 planner's thread ("whole-draft planner ready ... compiled code from the cache" in the
-log), so no draft waits for the compiler.
+log), so no draft waits for the compiler. The pick odds' inner loop
+(`prediction/_pickloop.py`, chosen in `prediction/pickkernel.py`) is loaded in the same
+warm-up, so numba is imported only where the planner runs; a server without it
+(`ONTHECLOCK_PLANNER_SECONDS=0`) runs the same sums in numpy (1.8 times slower than
+compiled, still faster than before), with the same reports.
 
 ### Draft report (Built): `backend/src/ontheclock/report`, `sessions/report.py`
 

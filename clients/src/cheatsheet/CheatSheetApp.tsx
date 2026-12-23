@@ -15,6 +15,7 @@ import type {
 } from "../core/api.gen";
 import { loadEspnLeagues } from "../league/load";
 import { draftIdFromInput } from "../core/sleeper";
+import { projectionNotes } from "../core/view";
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
 import {
   loadBoard,
@@ -398,6 +399,25 @@ function noOddsText(made: Made): string {
   return why === null || why === "" ? "" : ` (${why})`;
 }
 
+/** When the sheet's player numbers were read, in the reader's time zone, and the
+ * reminder to print again. Never "Invalid Date": an unknown time says so. */
+export function readAtLine(readAt: string | null | undefined, timeZone?: string): string {
+  const when = readAt === null || readAt === undefined ? NaN : Date.parse(readAt);
+  if (Number.isNaN(when)) {
+    return "It isn't known when these player numbers were read. Print again on draft day.";
+  }
+  const text = new Date(when).toLocaleString("en-US", {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    ...(timeZone === undefined ? {} : { timeZone }),
+  });
+  return `Player numbers read ${text}. Print again on draft day.`;
+}
+
 export function Sheet(props: { readonly made: Made; readonly onBack?: () => void }): JSX.Element {
   const { slot } = props.made;
   const { snapshot, advice: served, availability: report, board } = props.made.sheet;
@@ -418,6 +438,7 @@ export function Sheet(props: { readonly made: Made; readonly onBack?: () => void
           {context.settings.draftType}
           {auction !== null && `, $${auction.budgetLeft} to spend, no bid above $${auction.maxBid}`}
         </p>
+        <p class="cs-readat">{readAtLine(served.projections.readAt)}</p>
         {props.onBack !== undefined && (
           <button type="button" class="cs-noprint cs-back" onClick={props.onBack}>
             Change settings
@@ -461,6 +482,11 @@ export function Sheet(props: { readonly made: Made; readonly onBack?: () => void
           {noOddsText(props.made)}.
         </p>
       )}
+      {projectionNotes(served).map((note) => (
+        <p key={note} class="cs-foot">
+          {note}
+        </p>
+      ))}
       <p class="cs-foot">
         Tiers group players of one position whose value is close; take the last of a tier before
         reaching for the next position. Printed from OnTheClock

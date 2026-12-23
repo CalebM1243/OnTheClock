@@ -3,7 +3,13 @@
  * (`GET /api/v1/sleeper/leagues/{league}/waivers?user=`) and what each answer means
  * for the page. No browser globals here: the page passes its own `fetch`.
  */
-import type { EspnLeagueKept, RivalriesOut, TransactionCard, WaiverAdvice } from "../core/api.gen";
+import type {
+  EspnLeagueKept,
+  RivalriesOut,
+  SleeperUserLeague,
+  TransactionCard,
+  WaiverAdvice,
+} from "../core/api.gen";
 import { checkServerUrl } from "../core/server-url";
 import { NEEDS_HTTPS } from "../stats/load";
 
@@ -21,7 +27,10 @@ export type LeagueFetch = (
 export type Loaded =
   | { readonly kind: "ok"; readonly advice: WaiverAdvice }
   | { readonly kind: "needs-key"; readonly wrongKey: boolean }
-  | { readonly kind: "problem"; readonly message: string };
+  | { readonly kind: "problem"; readonly message: string }
+  /** Not a failure: the answer is a week behind and only the person can bring it up to
+   * date (an ESPN league has to be opened on ESPN again). Shown calmly, not in red. */
+  | { readonly kind: "stale"; readonly message: string };
 
 export const LOAD_TIMEOUT_MS = 30_000;
 const LEAGUE_ID = /^\d{6,25}$/;
@@ -101,9 +110,54 @@ export function loadEspnAdvice(
   const path = `/api/v1/espn/leagues/${encodeURIComponent(leagueId)}/waivers`;
   const read = async (answer: Answer, sent: string): Promise<Loaded> =>
     answer.status === 409
-      ? { kind: "problem", message: ESPN_REOPEN }
+      ? { kind: "stale", message: ESPN_REOPEN }
       : readAnswer(answer, sent, ESPN_404);
   return request(fetchFn, baseUrl, token, path, read, timeoutMs);
+}
+
+export type LoadedUserLeagues =
+  { readonly kind: "ok"; readonly leagues: readonly SleeperUserLeague[] } | Failure;
+
+export const NO_SLEEPER_USER = "No Sleeper user by that name. Check the username.";
+export const SLEEPER_DOWN =
+  "Sleeper isn't answering right now. Paste your league's link below, or try again in a minute.";
+
+/** The leagues a Sleeper user is in this season, for the picker. Never throws. */
+export function loadUserLeagues(
+  fetchFn: LeagueFetch,
+  baseUrl: string,
+  token: string,
+  username: string,
+  timeoutMs = LOAD_TIMEOUT_MS,
+): Promise<LoadedUserLeagues> {
+  const path = `/api/v1/sleeper/users/${encodeURIComponent(username.trim())}/leagues`;
+  return request<LoadedUserLeagues>(
+    fetchFn,
+    baseUrl,
+    token,
+    path,
+    async (answer, sent) => {
+      if (answer.status === 503 || answer.status === 502) {
+        return { kind: "problem", message: SLEEPER_DOWN };
+      }
+      if (answer.status !== 200) return failure(answer.status, sent, NO_SLEEPER_USER);
+      const body = await answer.json();
+      return Array.isArray(body) && body.every(looksLikeUserLeague)
+        ? { kind: "ok", leagues: body }
+        : { kind: "problem", message: UNEXPECTED };
+    },
+    timeoutMs,
+  );
+}
+
+function looksLikeUserLeague(value: unknown): value is SleeperUserLeague {
+  if (typeof value !== "object" || value === null) return false;
+  const league = value as Record<string, unknown>;
+  return (
+    typeof league.leagueId === "string" &&
+    leagueIdFromInput(league.leagueId) === league.leagueId &&
+    typeof league.name === "string"
+  );
 }
 
 export type LoadedLeagues =
@@ -206,9 +260,9 @@ function looksLikeKept(value: unknown): value is EspnLeagueKept {
 export const SLEEPER_404 =
   "That league, or your team in it, wasn't found. Check the league link and your Sleeper username.";
 export const ESPN_REOPEN =
-  "The NFL week has moved on since this league was read. Open it on ESPN again, in a " +
-  "browser with the OnTheClock extension, to see this week. Once the NFL regular season " +
-  "is over there are no more moves to show.";
+  "This is last week's read of your league. To see this week, open the league on ESPN on " +
+  "your computer (with the OnTheClock extension). Once the NFL regular season is over there " +
+  "are no more moves to show.";
 export const ESPN_404 =
   "No ESPN read of this league yet. Open the league on ESPN in a browser with the " +
   "OnTheClock extension.";
@@ -297,7 +351,13 @@ export function ageText(when: string | null, now: number): string {
 export interface LeagueChoice {
   readonly leagueId: string;
   readonly username: string;
+  /** The league's name, when it came from the list (a choice saved before the list, or
+   * from a pasted link, has none: it fills in the next time the list is read). */
+  readonly name?: string;
 }
+
+/** The longest league name kept or shown; the server cuts the same. */
+export const MAX_LEAGUE_NAME = 100;
 
 const CHOICE_KEY = "ontheclock.league.v1";
 
@@ -313,7 +373,10 @@ export function loadChoice(store: { getItem(key: string): string | null }): Leag
   if (typeof value.leagueId !== "string" || typeof value.username !== "string") return null;
   const leagueId = leagueIdFromInput(value.leagueId);
   if (leagueId !== value.leagueId || !validUsername(value.username)) return null;
-  return { leagueId, username: value.username };
+  const name = typeof value.name === "string" ? value.name.trim().slice(0, MAX_LEAGUE_NAME) : "";
+  return name === ""
+    ? { leagueId, username: value.username }
+    : { leagueId, username: value.username, name };
 }
 
 export function saveChoice(
