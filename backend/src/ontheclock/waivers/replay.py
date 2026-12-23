@@ -12,7 +12,7 @@ rival's disfavour never more than the real league would have:
   the seat never wins a player a rival claimed in the same run.
 
 In ``reports`` news the seat also has the league's IR slots, under the rules the live
-page follows (:mod:`ontheclock.waivers.reserve`): only a player whose official status
+page follows (:mod:`ontheclock.waivers.ir_slots`): only a player whose official status
 allows it goes there (Wednesday reads last week's status, the second look and the lineup
 this week's), only to make room for an add, and once his status no longer allows it he
 takes a roster spot again. Other news modes know no official status and use no IR slot.
@@ -46,14 +46,14 @@ from ontheclock.inseason.seasons import (
     TransactionStatus,
     TransactionType,
 )
-from ontheclock.waivers.knowledge import Knowledge, News, Outlook
-from ontheclock.waivers.reports import SeasonReports
-from ontheclock.waivers.reserve import (
+from ontheclock.waivers.ir_slots import (
     activate,
     may_reserve,
     official_status,
     reserve_spots,
 )
+from ontheclock.waivers.knowledge import Knowledge, News, Outlook
+from ontheclock.waivers.reports import SeasonReports
 from ontheclock.waivers.stats import SeasonStats
 
 NOT_ROSTER = frozenset({"IR", "TAXI"})
@@ -479,7 +479,19 @@ def is_active_manager(league: ReplayLeague, seat: int) -> bool:
     """Whether the seat's real manager kept playing: at least :data:`ACTIVE_ADDS` adds
     (claims and free agents) and at most :data:`ACTIVE_EMPTY` empty starting slots over
     the weeks replayed."""
-    adds = sum(
+    empty = sum(
+        player == EMPTY_SLOT
+        for week in league.weeks
+        if (team := league.team_week(seat, week)) is not None
+        for player in team.starters
+    )
+    return adds_made(league, seat) >= ACTIVE_ADDS and empty <= ACTIVE_EMPTY
+
+
+def adds_made(league: ReplayLeague, seat: int) -> int:
+    """Players the seat's real manager added (claims and free agents) over the weeks
+    replayed."""
+    return sum(
         1
         for week in league.season.weeks
         if week.week in league.weeks
@@ -488,13 +500,6 @@ def is_active_manager(league: ReplayLeague, seat: int) -> bool:
         and move.type is not TransactionType.TRADE
         and seat in move.adds.values()
     )
-    empty = sum(
-        player == EMPTY_SLOT
-        for week in league.weeks
-        if (team := league.team_week(seat, week)) is not None
-        for player in team.starters
-    )
-    return adds >= ACTIVE_ADDS and empty <= ACTIVE_EMPTY
 
 
 # ------------------------------------------------------------------ standings

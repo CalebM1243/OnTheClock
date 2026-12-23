@@ -16,9 +16,9 @@ from ontheclock.inseason.seasons import LeagueSeason
 from ontheclock.waivers import replay as rep
 from ontheclock.waivers import stream_replay
 from ontheclock.waivers.helper import Helper
+from ontheclock.waivers.ir_slots import activate, may_reserve, official_status, reserve_spots
 from ontheclock.waivers.knowledge import Knowledge, News
 from ontheclock.waivers.replay import Claim, ReplayLeague, SeatSeason, SeatView, replay
-from ontheclock.waivers.reserve import activate, may_reserve, official_status, reserve_spots
 from ontheclock.waivers.stats import SeasonStats
 from tests.unit.test_waiver_reports import full_rosters, game, injury, make_reports, row
 from tests.waiver_helpers import DRAFT, WEEKS, make_season, make_stats

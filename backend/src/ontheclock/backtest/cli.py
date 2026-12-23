@@ -25,6 +25,7 @@ import sys
 from pathlib import Path
 
 from ontheclock.adapters.sleeper.projections import STAT_ROWS, SleeperStatRow
+from ontheclock.backtest import whole_cli
 from ontheclock.backtest.adp_check import adp_agreement, leak_check, payload_adp
 from ontheclock.backtest.auction import PAY_RULES
 from ontheclock.backtest.dynasty_cli import add_dynasty_parser, run_dynasty_command
@@ -198,6 +199,7 @@ def add_parser(platforms: argparse._SubParsersAction[argparse.ArgumentParser]) -
     )
     run.add_argument("--out", type=Path, help="write the whole report here as JSON")
 
+    whole_cli.add_parser(commands)
     waivers_cli.add_parser(commands)
     trades_cli.add_parser(commands)
     trades_cli.add_ideas_parser(commands)
@@ -452,14 +454,20 @@ def _adp_check(args: argparse.Namespace) -> int:
 def run(args: argparse.Namespace) -> int:
     if args.command == "run":
         return _run(args)
+    if args.command == "season":
+        return whole_cli.run(args)
     if args.command == "waivers":
         return waivers_cli.run(args)
+    if args.command == "lineups":
+        return waivers_cli.run_lineups(args)
     if args.command == "trades":
         return trades_cli.run(args)
     if args.command == "trade-ideas":
         return trades_cli.run_ideas(args)
     if args.command == "chance-fit":
         return waivers_cli.run_chance_fit(args)
+    if args.command == "reserve-fit":
+        return waivers_cli.run_reserve_fit(args)
     if args.command == "projections":
         return waivers_cli.run_projections(args)
     if args.command == "dynasty":

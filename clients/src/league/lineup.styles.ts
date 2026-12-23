@@ -14,9 +14,14 @@ export const LINEUP_CSS = `
 .ots-card .otl-warning { margin: 0 0 var(--ot-space-3); color: var(--ot-bad); font-weight: 700; }
 .otl-mine td { font-weight: 700; }
 .ots-card .otl-line { margin: 0 0 var(--ot-space-1); overflow-wrap: anywhere; }
-.otl-verb { display: inline-block; min-width: 3.2em; color: var(--ot-muted); font-size: var(--ot-text-sm); font-weight: 700; text-transform: uppercase; }
+/* The verb keeps its own column, so a long name wraps beside it, not under it. */
+.ots-card .otl-swapline { display: grid; grid-template-columns: 3.6rem minmax(0, 1fr); align-items: baseline; }
+.otl-verb { color: var(--ot-muted); font-size: var(--ot-text-sm); font-weight: 700; text-transform: uppercase; }
 .otl-proj { font-variant-numeric: tabular-nums; color: var(--ot-text-2); }
-.otl-range { display: block; padding-left: 3.6em; color: var(--ot-muted); font-size: var(--ot-text-sm); }
+.otl-range { display: block; color: var(--ot-muted); font-size: var(--ot-text-sm); }
 .ots-card .otl-effect { margin: 0; color: var(--ot-muted); font-size: var(--ot-text-sm); font-variant-numeric: tabular-nums; }
 .otl-slot { display: inline-block; min-width: 3.4em; color: var(--ot-muted); font-size: var(--ot-text-xs); font-weight: 700; }
+.ots-card .otl-steps { margin: var(--ot-space-2) 0; padding-left: 1.4rem; }
+.otl-steps li { margin-bottom: var(--ot-space-2); }
+.ots-card .otl-alert-actions { display: flex; flex-wrap: wrap; gap: var(--ot-space-3); align-items: center; margin: 0; }
 `;

@@ -98,6 +98,7 @@ def test_the_server_registers_every_per_account_store(app: FastAPI) -> None:
         "espn-transactions",
         "espn-waivers",
         "league-imports",
+        "phone-alerts",
         "practice-drafts",
         "practice-espn-leagues",
     )
@@ -138,6 +139,7 @@ def test_an_account_sees_what_is_kept_about_it(
         },
         {"what": "ESPN leagues read for waiver advice (server memory only)", "count": 2},
         {"what": "Past league drafts your extension sent, without names or ids", "count": 0},
+        {"what": "Phones turned on for alerts (their push addresses, encrypted)", "count": 0},
         {"what": "Practice drafts being held (server memory only)", "count": 0},
         {"what": "ESPN leagues sent for practice drafts (server memory only)", "count": 0},
     ]
@@ -459,10 +461,10 @@ def test_waiver_advice_written_after_the_delete_is_not_kept(
     jake = _id(accounts_path, "jake")
     real = waivers_api.league_advice  # type: ignore[attr-defined]
 
-    def delete_then_advise(*args: Any) -> Any:
+    def delete_then_advise(*args: Any, **kwargs: Any) -> Any:
         app.state.accounts.delete("jake")
         app.state.account_data.forget(jake)  # the delete's last drop
-        return real(*args)  # the advice is stored after it
+        return real(*args, **kwargs)  # the advice is stored after it
 
     monkeypatch.setattr(waivers_api, "league_advice", delete_then_advise)
     import json

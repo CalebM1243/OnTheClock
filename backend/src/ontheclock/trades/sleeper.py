@@ -36,7 +36,9 @@ class TradeService:
         self._waivers = waivers
         self._lines = lines
 
-    async def league(self, league_id: str, username: str | None) -> TradeLeague:
+    async def league(
+        self, league_id: str, username: str | None, *, owner: bool = False
+    ) -> TradeLeague:
         client = self._waivers.client
         league = obj(await client.get_raw(f"/league/{league_id}"))
         rosters = await client.get_raw(f"/league/{league_id}/rosters")
@@ -49,8 +51,8 @@ class TradeService:
         if str(state.get("season")) != season or not 1 <= week <= MAX_WEEK:
             raise LeagueNotReadyError("this league is not playing this season")
         user_id = None if username is None else (await client.get_user(username)).user_id
-        players, read_at, outlook, unseated = await self._waivers.league_players(
-            league, season, week, rosters, lines=self._lines
+        players, read_at, outlook, unseated, source = await self._waivers.league_players(
+            league, season, week, rosters, lines=self._lines, owner=owner
         )
         read = sleeper_league(
             league=league, rosters=rosters, users=users, week=week, players=players,
@@ -58,8 +60,40 @@ class TradeService:
         )  # fmt: skip
         scoring = finite_numbers(league.get("scoring_settings"))
         superflex = sum(s in (RosterSlot.QB, RosterSlot.SUPER_FLEX) for s in read.seats) > 1
-        rows = await self._waivers.season_rows(season)
-        return replace(read, adp=adp_of(rows, ppr=scoring.get("rec", 0.0), superflex=superflex))
+        rows = await self._waivers.season_rows(season, owner=owner)
+        adp = adp_of(rows, ppr=scoring.get("rec", 0.0), superflex=superflex)
+        return replace(read, adp=adp, weekly_source=source)
+
+    async def board(
+        self,
+        season: int,
+        week: int,
+        scoring: Mapping[str, float],
+        players: Sequence[str],
+        *,
+        superflex: bool,
+    ) -> tuple[Outlook, dict[str, float]]:
+        """The form outlook and ADP for a league that isn't Sleeper's (ESPN trade
+        ideas), read as for a Sleeper league of ``scoring`` (Sleeper's stat keys) that
+        rosters ``players``."""
+        state = obj(await self._waivers.client.get_raw_nfl_state())
+        now = state.get("week")
+        if (
+            str(state.get("season")) != str(season)
+            or state.get("season_type") != "regular"
+            or not isinstance(now, int)
+            or not 1 <= week <= min(now, MAX_WEEK)
+        ):
+            raise LeagueNotReadyError("trade ideas are for the current regular season")
+        _, _, outlook, _, _ = await self._waivers.league_players(
+            {"scoring_settings": dict(scoring)},
+            str(season),
+            week,
+            [{"players": list(players)}],
+            lines=self._lines,
+        )
+        rows = await self._waivers.season_rows(str(season))
+        return outlook, adp_of(rows, ppr=scoring.get("rec", 0.0), superflex=superflex)
 
 
 def adp_of(rows: Sequence[SleeperStatRow], *, ppr: float, superflex: bool) -> dict[str, float]:
@@ -158,6 +192,7 @@ def _team(roster: Mapping[str, Any], names: Mapping[str, str], user_id: str | No
         wins=stats.get("wins", 0.0) + 0.5 * stats.get("ties", 0.0),
         losses=stats.get("losses", 0.0) + 0.5 * stats.get("ties", 0.0),
         points_for=points,
+        ties=stats.get("ties", 0.0),
         mine=user_id is not None and user_id in owners,
     )
 

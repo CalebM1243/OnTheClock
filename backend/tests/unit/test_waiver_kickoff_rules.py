@@ -284,9 +284,9 @@ def test_a_kept_answer_is_worked_out_again_only_when_more_has_started(
     worked: list[int] = []
     real = vars(waivers_api)["league_advice"]
 
-    def counting(*args: Any) -> LiveAdvice:
+    def counting(*args: Any, **kwargs: Any) -> LiveAdvice:
         worked.append(1)
-        advice: LiveAdvice = real(*args)
+        advice: LiveAdvice = real(*args, **kwargs)
         return advice
 
     monkeypatch.setattr(waivers_api, "league_advice", counting)

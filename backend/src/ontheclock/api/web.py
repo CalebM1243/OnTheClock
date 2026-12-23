@@ -10,7 +10,8 @@ keeps an API key in its origin's storage, so both are locked down as far as they
 * API responses: ``Cache-Control: no-store`` (advice is per account and changes every
   pick) and a CSP that allows nothing, since JSON is never a page;
 * the dashboard (``/app/``): the CSP its build was made for (``clients/`` documents it):
-  its own scripts and connections only, inline styles, ``data:`` images. Its ``index.html``
+  its own scripts, connections, app manifest and service worker only, inline styles,
+  ``data:`` images. Its ``index.html``
   is revalidated on every load, so a deploy reaches phones at once, and its hashed
   assets are cached for a year.
 
@@ -19,6 +20,7 @@ keeps an API key in its origin's storage, so both are locked down as far as they
 
 from __future__ import annotations
 
+import mimetypes
 from collections.abc import Awaitable, Callable
 from pathlib import Path
 
@@ -34,7 +36,9 @@ DASHBOARD_PATH = "/app"
 DASHBOARD_CSP = (
     "default-src 'none'; script-src 'self'; connect-src 'self'; "
     "img-src 'self' data: https://a.espncdn.com https://sleepercdn.com; "
-    "style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+    "style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; "
+    # The home-screen app and the worker that shows phone alerts (docs/ALERTS.md).
+    "manifest-src 'self'; worker-src 'self'"
 )
 API_CSP = "default-src 'none'; frame-ancestors 'none'; base-uri 'none'"
 HSTS = "max-age=31536000"
@@ -89,6 +93,7 @@ def mount_dashboard(app: FastAPI, folder: Path) -> None:
             f"ONTHECLOCK_DASHBOARD_DIR has no index.html ({folder}): build it with "
             "`npm run build:dashboard` in clients/"
         )
+    mimetypes.add_type("application/manifest+json", ".webmanifest")
     # follow_symlink stays off: nothing outside the folder is ever served.
     app.mount(DASHBOARD_PATH, StaticFiles(directory=folder, html=True), name="dashboard")
 

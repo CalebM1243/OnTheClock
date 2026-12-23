@@ -2,15 +2,19 @@
 
 from __future__ import annotations
 
+import random
 from datetime import UTC, datetime
+from itertools import combinations
 from typing import Any
 
 import pytest
 
+from ontheclock.domain.enums import Position
 from ontheclock.waivers.elimination import elimination_state, league_advice
 from ontheclock.waivers.espn import EspnWaiverSnapshot, SleeperStatus, espn_advice
-from ontheclock.waivers.guillotine_bids import late_bids
+from ontheclock.waivers.guillotine_bids import late_bids, simple_claims
 from ontheclock.waivers.matchup import WeekLines
+from ontheclock.waivers.replay import SeatView, best_lineup, lineup_seats
 
 SPOTS = ((1, 18.0), (2, 14.0), (2, 12.0), (3, 14.0), (3, 12.0), (4, 9.0))
 """(ESPN position id, projected points): a QB, two RBs, two WRs and a TE."""
@@ -162,8 +166,8 @@ def test_three_claims_from_a_full_roster_at_six_teams() -> None:
     # quarter of $225. The QB (half a point) is a fourth claim, which is never made.
     assert _claims(_full_league()) == [
         ("900", "106", 100, 36.0),
-        ("901", "102", 75, 24.0),
-        ("902", "104", 56, 7.5),  # the WR now on the bench
+        ("901", "104", 75, 24.0),  # the WR he replaces
+        ("902", "105", 56, 7.5),  # the TE he replaces
     ]
 
 
@@ -194,6 +198,35 @@ def test_the_page_knows_which_games_have_kicked_off(monkeypatch: pytest.MonkeyPa
     advice = league_advice(_full_league(), read, WeekLines(games={}, read_at=read), read)
     assert advice.moves
     assert all(m.from_next_week for m in advice.moves)
+
+
+def test_a_later_drop_never_counts_on_an_earlier_claim() -> None:
+    # A better TE first (dropping the spare RB), then a WR. Without the safe
+    # drop the old TE would go next. The second claim must not
+    # drop the old TE: if the first one loses, nobody else could start there.
+    free = ((900, 4, 24.0), (901, 3, 20.0))
+    base = _full_league().model_dump(by_alias=True)
+    players = [p for p in base["players"] if p["id"] < 900]
+    players += [_player(*p) | {"seasonPerGame": p[2] / 0.92} for p in free]
+    snapshot = EspnWaiverSnapshot.model_validate(base | {"players": players})
+    claims = _claims(snapshot)
+    assert [(add, drop) for add, drop, _, _ in claims][:2] == [("900", "106"), ("901", "104")]
+    assert all(drop != "105" for _, drop, _, _ in claims)
+
+
+def test_the_only_player_at_a_position_goes_for_one_who_plays_it() -> None:
+    free = ((902, 4, 24.0),)
+    base = _full_league().model_dump(by_alias=True)
+    players = [p for p in base["players"] if p["id"] < 900]
+    players += [_player(*p) | {"seasonPerGame": p[2] / 0.92} for p in free]
+    snapshot = EspnWaiverSnapshot.model_validate(base | {"players": players})
+    state = elimination_state(snapshot)
+    assert state is not None
+    moves = late_bids(snapshot, state)
+    assert moves is not None
+    assert moves[0].drop is not None
+    assert moves[0].add.player_id == "902"
+    assert moves[0].drop.player_id in {"105", "106"}
 
 
 def _espn_had_him_out() -> EspnWaiverSnapshot:
@@ -235,3 +268,96 @@ def test_a_free_player_cleared_after_the_read_is_bid_on_in_full() -> None:
     assert _bids(_espn_had_him_out()) == [("900", 1), ("901", 1)]
     cleared = {900: SleeperStatus(None, projected=True)}
     assert _bids(_espn_had_him_out(), cleared) == [("900", 100), ("901", 1)]
+
+
+class _Fixed:
+    """Every player scores the same every week."""
+
+    def __init__(self, worth: dict[str, float]) -> None:
+        self.worth = worth
+
+    def per_game(self, player_id: str, week: int) -> float:
+        return self.worth[player_id]
+
+    def outlook(self, player_id: str, week: int, now: int) -> float:
+        return self.worth[player_id]
+
+    def expected(self, player_id: str, week: int) -> float:
+        return self.worth[player_id]
+
+
+def _random_view(rng: random.Random) -> SeatView:
+    names = rng.choice(
+        [
+            ["QB", "RB", "RB", "WR", "WR", "TE", "FLEX", "K", "DEF"],
+            ["QB", "RB", "RB", "WR", "WR", "TE", "FLEX", "FLEX"],
+            ["QB", "QB", "RB", "WR", "WR", "TE", "FLEX"],
+        ]
+    )
+    bench = rng.choice([0, 1, 2, 3])
+    worth: dict[str, float] = {}
+    positions: dict[str, Position] = {}
+
+    def new(position: Position, low: float, high: float) -> str:
+        player = str(len(worth))
+        worth[player] = rng.uniform(low, high)
+        positions[player] = position
+        return player
+
+    flex = [Position.RB, Position.WR, Position.TE]
+    roster = [new(rng.choice(flex) if n == "FLEX" else Position(n), 2, 20) for n in names]
+    roster += [new(rng.choice([Position.QB, *flex]), 0, 15) for _ in range(bench)]
+    if rng.random() < 0.2:
+        roster.pop()
+    free = [new(rng.choice(list(Position)[:6]), 0, 26) for _ in range(12)]
+    return SeatView(
+        week=15,
+        remaining=(15, 16),
+        roster=frozenset(roster),
+        free=frozenset(free),
+        budget=100,
+        roster_cap=len(names) + bench,
+        seats=lineup_seats(names),
+        positions=positions,
+        knowledge=_Fixed(worth),
+    )
+
+
+def _filled(view: SeatView, roster: set[str]) -> int:
+    worth = dict.fromkeys(roster, 1.0)
+    return len(best_lineup(view.seats, sorted(roster), view.positions, worth))
+
+
+def test_whichever_claims_win_no_starting_seat_is_left_empty() -> None:
+    rng = random.Random(1)  # noqa: S311
+    claimed = 0
+    for _ in range(150):
+        view = _random_view(rng)
+        claims = simple_claims(view)
+        claimed += len(claims)
+        today = _filled(view, set(view.roster))
+        for count in range(1, len(claims) + 1):
+            for won in combinations(claims, count):
+                roster = set(view.roster) - {c.drop for c in won} | {c.add for c in won}
+                assert len(roster) <= view.roster_cap
+                assert _filled(view, roster) >= today
+    assert claimed > 200
+
+
+def test_a_rostered_player_espn_does_not_list_is_never_the_drop() -> None:
+    base = _full_league().model_dump(by_alias=True)
+    base["players"] = [p for p in base["players"] if p["id"] != 106]
+    claims = _claims(EspnWaiverSnapshot.model_validate(base))
+    assert claims
+    # A full roster, so every claim names a drop the page can show.
+    assert all(drop not in (None, "106") for _, drop, _, _ in claims)
+
+
+def test_a_full_roster_with_an_empty_spot_still_gets_claims() -> None:
+    base = _full_league().model_dump(by_alias=True)
+    for player in base["players"]:
+        if player["id"] == 105:  # the only TE is now a third-string RB: nobody at TE
+            player["defaultPositionId"] = 2
+    claims = _claims(EspnWaiverSnapshot.model_validate(base))
+    assert claims
+    assert all(drop is not None for _, drop, _, _ in claims)

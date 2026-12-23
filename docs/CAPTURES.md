@@ -28,7 +28,7 @@ whatever is due:
 | NFL calendar | `/v1/state/nfl` (published) | read hourly, kept every 6 h or when it changes | as sent |
 | This week's projections | `api.sleeper.app/projections/nfl/<season>/<week>` (unpublished) | every 8 h | rows with projected points, as sent (each with the player's injury status then) |
 | Next week's projections | same, week + 1 | daily | same |
-| Later weeks' projections | same, week + 2 to 18 (in preseason, 2 to 18) | every 47 h, at most 6 weeks a run | same |
+| Later weeks' projections | same, week + 2 to 18 (in preseason, 2 to 18) | every 47 h and on Wednesdays, at most 6 weeks a run | same |
 | Season projections | `api.sleeper.com/projections/nfl/<season>` (unpublished) | daily | rows with projected points |
 | Player status | `/v1/players/nfl` (published; Sleeper asks for at most once a day) | daily | fantasy players on a team: roster, injury, practice and depth-chart fields |
 | Trending adds and drops | `/v1/players/nfl/trending/add` and `/drop`, last 24 h, top 100 (published) | every 8 h | as sent |
@@ -36,7 +36,10 @@ whatever is due:
 Sleeper projects every week left in the season, not just the next two, and rewrites
 those numbers until kickoff (byes, opponents, expected returns, one-week fill-ins). Each
 later week is read every 47 hours, the one with the oldest copy first, at most 6 a run
-and after everything else. Once the store is 75% full, each later week is kept only
+and after everything else. Every later week is also read again from Wednesday 00:00 UTC
+(Tuesday evening in the US), so with hourly runs all of them are saved within about three
+hours, before the Wednesday morning waiver claims. This week's (at most 8 hours old then)
+and next week's (at most a day) are covered by their own rows above. Once the store is 75% full, each later week is kept only
 once per NFL week (the run's log says so). Copies taken further ahead than next week
 don't count as having saved a week for the health check.
 
@@ -209,3 +212,32 @@ reading, so a backtest must not use it. Unchanged two days after the games does 
 that a season read a year later is unchanged: run it on the same week again some weeks
 later before trusting old weeks. The PC job queue runs it as `sleeper leak-check`, with
 paths inside `data`.
+
+## Saving finished weeks: results and projections
+
+```
+ontheclock sleeper weekly --kind stats --season 2026 --week 14 --week 15 --out data/weekly-stats
+ontheclock sleeper weekly --kind projections --season 2025 --week 1 --out data/weekly
+```
+
+One file per week, `<season>-wNN.json`, as Sleeper sent it; `--season` and `--week`
+repeat. Results go into `--out`, projections into its `projections` folder. The backtests
+and the waiver replay read the results files unchanged.
+
+* A week is saved only once its games are over (by Sleeper's calendar, and from the day
+  after the last game day in the rows), and only if it looks whole: rows for that season
+  and week only, at least 100 players who played (or have projected points) from at least
+  24 teams. Otherwise no file is written and the command exits 1.
+* Nothing is overwritten. A week already there is skipped; `--again` reads it once more
+  into `<season>-wNN-YYYYMMDD.json` beside it, so stat corrections and rewrites show.
+* `read-log.jsonl` in the same folder lists each file: when it was read, its size,
+  SHA-256 and row count.
+* Week 18 is skipped for seasons before 2021, which had 17 weeks.
+* **Each row's injury status (and `player` block) is from the day of reading**, not from
+  the week of the game, so a backtest must not use it.
+* Past weeks' projections may have been rewritten after the games. Use them only after
+  the leak check above says `time-safe`.
+* Stat corrections come in during the week after a game, so read a season's last weeks
+  about a week after they end.
+
+The PC job queue runs it as `sleeper weekly`, with paths inside `data`.

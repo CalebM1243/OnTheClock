@@ -92,6 +92,19 @@ class Settings(BaseSettings):
     """Value the weeks after this one, on the live Sleeper waiver and trade pages, from
     this season's games (docs/WAIVERS.md, "The form estimate on a live league"). Off:
     from the season projection per game, which Sleeper leaves as it was at draft day."""
+    espn_waiver_form: bool = True
+    """ESPN waiver pages: corrected kicker and defense values from Sleeper's weekly stats,
+    and the lower claim floor (docs/WAIVERS.md, "ESPN leagues"). Off: ESPN's own numbers
+    at the old floor. Needs ``in_season_form``."""
+    advice_consensus: bool = False
+    """Mix FantasyPros' expert consensus ranks into the projections a draft is advised
+    on (75/25 by position; :mod:`ontheclock.valuation.blend` has what that measured).
+    Read daily from DynastyProcess' public files; ranks over 14 days old are not used.
+    Waivers, trades and the saved copies keep Sleeper's numbers. Off by default: the
+    ranks are for personal, non-commercial use only, so a public or paid server must
+    keep this off until a licence is in place (issue #222)."""
+    advice_consensus_weight: float = Field(default=0.25, ge=0, le=1)
+    """The ranks' share of the mix."""
     advice_projections_hours: float = Field(default=6.0, gt=0, le=168)
     """How long a season's projections are used before they are read again."""
     advice_workers: int = Field(default=1, ge=0, le=8)
@@ -202,6 +215,15 @@ class Settings(BaseSettings):
     """Where the server keeps a copy of Sleeper's season projections and player list, on
     the volume, so a restart while Sleeper is down still has them. The image's
     entrypoint sets it to ``/data/kept``. Not set: nothing is kept."""
+    own_week_dir: Path | None = None
+    """Where the server keeps the public files behind the stand-in for Sleeper's weekly
+    numbers, and the preseason ranks, which are for the owner's personal use (about
+    150 MB; docs/WAIVERS.md, "This week's numbers without Sleeper"). The image's
+    entrypoint sets it to ``/data/own_week``. Not set: no stand-in."""
+    weekly_source: Literal["auto", "sleeper", "own"] = "auto"
+    """This week's numbers on the Sleeper League pages: ``auto`` is Sleeper's, and the
+    stand-in (the owner only) when they can't be read; ``sleeper`` never uses the
+    stand-in; ``own`` always does."""
     captures_max_mb: int = Field(default=200, ge=10, le=5000)
     """The most the captures may take on disk; past it they stop saving (and the
     health check says so before then)."""
@@ -265,6 +287,9 @@ class Settings(BaseSettings):
     espn_injury_news: bool = True
     """Give kept ESPN leagues today's injury news from Sleeper (docs/WAIVERS.md, "Injury
     news"). Off: ESPN's statuses as they were at the last read."""
+    espn_projection_average: bool = True
+    """On ESPN leagues, average ESPN's projection for this week with Sleeper's
+    (docs/WAIVERS.md, "This week's number"). Off: ESPN's alone."""
     espn_player_list: bool = True
     """Read Sleeper's player list (once a day) to match ESPN players by Sleeper's record
     of their ESPN ids, and for players' birth dates in dynasty drafts. Off: ESPN players
@@ -338,6 +363,7 @@ class Settings(BaseSettings):
         "dashboard_dir",
         "rewind_dir",
         "kept_dir",
+        "own_week_dir",
         mode="before",
     )
     @classmethod

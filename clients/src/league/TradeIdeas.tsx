@@ -1,6 +1,6 @@
 /**
  * "Trades worth offering": the server's suggestions for the person's team
- * (docs/TRADES.md, "Trade ideas"; Sleeper redraft leagues only). Each opens in the
+ * (docs/TRADES.md, "Trade ideas" and "Trade ideas on ESPN leagues"). Each opens in the
  * analyzer with both sides filled in. Nothing is ever sent to the league.
  *
  * The wording must stay honest about what was measured: the gain comes partly out of
@@ -11,13 +11,14 @@ import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
 import type { TradeIdeaOut, TradeIdeasOut, TradePlayerOut } from "../core/api.gen";
-import type { LeagueFetch } from "./load";
+import type { LeagueFetch, Platform } from "./load";
 import { loadTradeIdeas, signed, type LoadedTradeIdeas } from "./trade-load";
 
 export interface TradeIdeasProps {
   readonly serverUrl: string;
   readonly fetch: LeagueFetch;
   readonly token: string;
+  readonly platform: Platform;
   readonly leagueId: string;
   /** The person's own team. */
   readonly teamId: string;
@@ -26,19 +27,19 @@ export interface TradeIdeasProps {
 }
 
 export function TradeIdeas(props: TradeIdeasProps): JSX.Element | null {
-  const { serverUrl, fetch, token, leagueId, teamId } = props;
+  const { serverUrl, fetch, token, platform, leagueId, teamId } = props;
   const [loaded, setLoaded] = useState<LoadedTradeIdeas | null>(null);
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let live = true;
     setLoaded(null);
-    void loadTradeIdeas(fetch, serverUrl, token, leagueId, teamId).then((r) => {
+    void loadTradeIdeas(fetch, serverUrl, token, platform, leagueId, teamId).then((r) => {
       if (live) setLoaded(r);
     });
     return () => {
       live = false;
     };
-  }, [fetch, serverUrl, token, leagueId, teamId, attempt]);
+  }, [fetch, serverUrl, token, platform, leagueId, teamId, attempt]);
   if (loaded?.kind === "ok" && loaded.found.hidden) return null;
   return (
     <section class="ots-card" aria-labelledby="otl-ideas-title" aria-live="polite">
@@ -56,13 +57,16 @@ export function TradeIdeas(props: TradeIdeasProps): JSX.Element | null {
           </button>
         </>
       )}
-      {loaded?.kind === "ok" && <Found found={loaded.found} onOpen={props.onOpen} />}
+      {loaded?.kind === "ok" && (
+        <Found found={loaded.found} platform={platform} onOpen={props.onOpen} />
+      )}
     </section>
   );
 }
 
 function Found(props: {
   readonly found: TradeIdeasOut;
+  readonly platform: Platform;
   readonly onOpen: (idea: TradeIdeaOut) => void;
 }): JSX.Element {
   const { found } = props;
@@ -87,6 +91,13 @@ function Found(props: {
         method was tuned on: they gained about 1.3 and 2 points and cost the other team about 1 and
         1.5. All of this was measured in a similar setting to this page, not an identical one.
       </p>
+      {props.platform === "espn" && (
+        <p class="otl-note">
+          The test numbers above come from Sleeper leagues. On ESPN leagues this was only tested on
+          made-up leagues. Ideas are for redraft leagues. The analyzer uses ESPN's numbers alone, so
+          it may show a different gain.
+        </p>
+      )}
     </>
   );
 }

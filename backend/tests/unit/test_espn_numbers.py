@@ -143,6 +143,22 @@ def test_the_limit_stops_new_files_but_not_replacements(tmp_path: Path) -> None:
     assert store.count(2) == 0
 
 
+def test_larger_replacements_stop_at_the_limit_too(tmp_path: Path) -> None:
+    players = [dict(snapshot()["players"][0], id=i, projected=i / 7) for i in range(1, 500)]
+    large = parsed(players=players)
+    store = EspnNumbers(tmp_path)
+    for league in range(10):
+        assert store.keep(1, str(league), parsed(), BEFORE, LINES)
+    small = sum(kept.size for kept in store.files())
+    store.max_account_bytes = small + 1
+    assert [store.keep(1, str(n), large, BEFORE, LINES) for n in range(10)] == [True] + [False] * 9
+    # In a full account a file can still give way to one of its own size.
+    store.max_account_bytes = sum(kept.size for kept in store.files())
+    assert store.keep(1, "0", large, BEFORE, LINES)
+    store.max_account_bytes, store.max_bytes = 10**9, small + 1
+    assert not store.keep(1, "5", large, BEFORE, LINES)
+
+
 def test_one_account_cannot_fill_the_store(tmp_path: Path) -> None:
     store = EspnNumbers(tmp_path, max_account_bytes=1)
     assert store.keep(1, LEAGUE, parsed(), BEFORE, LINES)
@@ -369,11 +385,11 @@ def test_a_copy_written_while_the_account_is_deleted_does_not_stay(
     ``forget_if_deleted``, which must come after the write."""
     real = waivers_api.league_advice  # type: ignore[attr-defined]
 
-    def delete_then_advise(*args: Any) -> Any:
+    def delete_then_advise(*args: Any, **kwargs: Any) -> Any:
         account = app.state.accounts.accounts()[0]
         app.state.accounts.delete(account.name)
         app.state.account_data.forget(account.id)  # the delete's last drop
-        return real(*args)
+        return real(*args, **kwargs)
 
     monkeypatch.setattr(waivers_api, "league_advice", delete_then_advise)
     with TestClient(app) as api:

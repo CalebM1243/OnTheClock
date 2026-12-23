@@ -16,6 +16,8 @@ const QB: WaiverPlayer = {
   perGame: 20,
   updatedAt: null,
   statusChanged: false,
+  averaged: false,
+  counted: null,
   projected: 21,
 };
 const NOTE = "Your league allows 2 at QB. Check that this fits.";
@@ -44,11 +46,13 @@ const ADVICE: WaiverAdvice = {
   trendingAt: "2026-10-01T00:00:00Z",
   newsWindow: null,
   refreshSeconds: null,
+  resting: [],
   trending: [
     { player: QB, adds: 5, gain: 12, drop: null, worthClaim: true, overLimit: 2, toIr: null },
   ],
   alerts: [],
   hasDefenders: false,
+  weeklySource: "sleeper",
   irReturns: [],
   guillotine: null,
 };

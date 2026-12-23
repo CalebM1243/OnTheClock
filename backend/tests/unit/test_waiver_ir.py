@@ -12,6 +12,7 @@ import pytest
 from ontheclock.domain.enums import Position
 from ontheclock.waivers.espn import EspnWaiverSnapshot, espn_advice
 from ontheclock.waivers.helper import Helper
+from ontheclock.waivers.ir_slots import ir_allowed
 from ontheclock.waivers.live import (
     LiveAdvice,
     LiveKnowledge,
@@ -21,7 +22,6 @@ from ontheclock.waivers.live import (
     advise,
 )
 from ontheclock.waivers.replay import SeatView, lineup_seats
-from ontheclock.waivers.reserve import ir_allowed
 from ontheclock.waivers.service import _injured_reserve
 from tests.conftest import FakeSleeperAPI
 from tests.unit.test_api_waivers import LEAGUE, ROUTE, _api, league  # noqa: F401
@@ -164,7 +164,12 @@ def test_a_second_return_never_cuts_the_first() -> None:
 
 def test_a_player_who_may_still_play_is_not_sent_to_ir() -> None:
     roster = [*FULL[:-1], "maybe"]
-    advice = _advise(roster, stash=["maybe"], open_ir=1)
+    players = {**PLAYERS, "maybe": _player("maybe", Position.RB, 5, "Questionable")}
+    advice = advise(
+        week=9, roster_positions=POSITIONS, roster=roster, rostered=frozenset(roster),
+        players=players, budget_left=None, projections_at=None,
+        trending=Trending({"fa": 100}, AT), stash=["maybe"], open_ir=1,
+    )  # fmt: skip
     assert all(m.to_ir is None for m in advice.moves)
 
 
@@ -224,7 +229,8 @@ def test_the_real_league_has_one_team_that_must_act() -> None:
     assert team == 11
     assert (back.player.name, back.player.injury) == ("Quinshon Judkins", "Questionable")
     assert back.drop is not None
-    assert back.player.player_id in _real(11).starters
+    # Questionable: he counts for less than the number ESPN shows.
+    assert back.player.share == 0.63
 
 
 def test_the_real_league_uses_the_open_slot_instead_of_a_drop() -> None:

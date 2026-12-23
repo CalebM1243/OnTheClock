@@ -16,10 +16,12 @@ import type {
   LineupSurviveOut,
   LineupSwapOut,
 } from "../core/api.gen";
+import { Counted } from "./counted";
 import { LINEUP_CSS } from "./lineup.styles";
 import { loadLineup, type LoadedLineup } from "./lineup-load";
-import { ageText, loadChoice, type LeagueFetch, type Platform } from "./load";
+import { ageText, loadChoice, weeklySourceText, type LeagueFetch, type Platform } from "./load";
 import { NoLeague, useChosenLeague } from "./Moves";
+import { PhoneAlerts } from "./PhoneAlerts";
 import type { LeagueTab, TabProps } from "./types";
 
 export interface LineupProps {
@@ -86,10 +88,12 @@ function pointsChange(value: number): string {
   return `${value >= 0 ? "+" : "−"}${Math.abs(value).toFixed(1)} pts`;
 }
 
-/** The likely scores, or "final" once his game is over. */
+/** The likely scores, or "final" once his game is over. "3–12"; with a score below zero,
+ * "-4 to 8" so the signs don't run together. */
 function range(player: LineupPlayerOut): string {
   if (typeof player.scored === "number" && player.low === player.high) return "final";
-  return `${player.low.toFixed(0)}–${player.high.toFixed(0)}`;
+  const [a, b] = [player.low.toFixed(0), player.high.toFixed(0)];
+  return a.startsWith("-") || b.startsWith("-") ? `${a} to ${b}` : `${a}–${b}`;
 }
 
 function who(player: LineupPlayerOut): string {
@@ -104,14 +108,17 @@ function Swap(props: {
 }): JSX.Element {
   const { swap, goal } = props;
   const line = (label: string, player: LineupPlayerOut): JSX.Element => (
-    <p class="otl-line">
-      <span class="otl-verb">{label}</span> <strong>{who(player)}</strong>{" "}
-      <span class="otl-proj">{player.projected.toFixed(1)}</span>
-      {props.ranges === true && (
-        <span class="otl-range">
-          usually {player.low.toFixed(0)}–{player.high.toFixed(0)}
-        </span>
-      )}
+    <p class="otl-line otl-swapline">
+      <span class="otl-verb">{label}</span>{" "}
+      <span>
+        <strong>{who(player)}</strong> <span class="otl-proj">{player.projected.toFixed(1)}</span>
+        <Counted player={player} />
+        {props.ranges === true && (
+          <span class="otl-range">
+            {range(player) === "final" ? "final" : `usually ${range(player)}`}
+          </span>
+        )}
+      </span>
     </p>
   );
   return (
@@ -119,8 +126,11 @@ function Swap(props: {
       {swap.start !== null && line("Start", swap.start)}
       {swap.sit !== null && line("Sit", swap.sit)}
       {swap.moves.map((move) => (
-        <p key={move.player.playerId} class="otl-line">
-          <span class="otl-verb">Move</span> {move.player.name} to {move.slot.replace("_", " ")}
+        <p key={move.player.playerId} class="otl-line otl-swapline">
+          <span class="otl-verb">Move</span>{" "}
+          <span>
+            {move.player.name} to {move.slot.replace("_", " ")}
+          </span>
         </p>
       ))}
       <p class="otl-effect">
@@ -192,6 +202,7 @@ function Summary(props: {
   const { lineup } = props;
   const todo = lineup.holes.length + lineup.changes.length > 0;
   const age = ageText(lineup.projectionsAt, props.now);
+  const sourceLine = weeklySourceText(lineup.weeklySource);
   return (
     <section class="ots-card" aria-labelledby="otl-lineup-title">
       <h2 id="otl-lineup-title">Week {lineup.week} lineup</h2>
@@ -232,6 +243,7 @@ function Summary(props: {
           {note}
         </p>
       ))}
+      {sourceLine !== "" && <p class="otl-window">{sourceLine}</p>}
       <p class="otl-age">
         {age !== "" && <span>Projections {age}</span>}
         <button type="button" class="otl-refresh" onClick={props.onRefresh}>
@@ -452,6 +464,7 @@ function Advised(props: { readonly lineup: LineupOut }): JSX.Element {
                   {(seat.player?.injury ?? null) !== null && (
                     <span class="otl-hurt"> {seat.player?.injury}</span>
                   )}
+                  {seat.player !== null && <Counted player={seat.player} />}
                 </td>
                 <td class="num">{seat.player === null ? "–" : range(seat.player)}</td>
                 <td class="num">{seat.player?.projected.toFixed(1) ?? "–"}</td>
@@ -475,18 +488,21 @@ function LineupPanel(props: TabProps): JSX.Element {
   if (leagueId === undefined || leagueId === null) {
     return <NoLeague leagueId={leagueId} platform={props.platform} />;
   }
-  const { serverUrl, fetch, token, platform, storage, now } = props;
+  const { serverUrl, fetch, token, platform, storage, now, push } = props;
   const username = platform === "sleeper" ? (loadChoice(storage)?.username ?? null) : null;
   return (
-    <Lineup
-      serverUrl={serverUrl}
-      fetch={fetch}
-      token={token}
-      platform={platform}
-      leagueId={leagueId}
-      username={username}
-      now={now}
-    />
+    <div class="otl-lineup">
+      <Lineup
+        serverUrl={serverUrl}
+        fetch={fetch}
+        token={token}
+        platform={platform}
+        leagueId={leagueId}
+        username={username}
+        now={now}
+      />
+      {push && <PhoneAlerts serverUrl={serverUrl} fetch={fetch} token={token} browser={push} />}
+    </div>
   );
 }
 

@@ -260,9 +260,9 @@ def test_byes_reach_the_advice_in_either_kind_of_espn_league(
 ) -> None:
     given: list[object] = []
 
-    def advice(*args: object) -> object:
+    def advice(*args: object, **kwargs: object) -> object:
         given.append(args[-1])
-        return espn_advice(*args)  # type: ignore[arg-type]
+        return espn_advice(*args, **kwargs)  # type: ignore[arg-type]
 
     monkeypatch.setattr(elimination, "espn_advice", advice)
     byes = _byes()
@@ -322,9 +322,9 @@ def _spy(monkeypatch: pytest.MonkeyPatch, module: object, name: str) -> list[obj
     given: list[object] = []
     real = getattr(module, name)
 
-    def spy(*args: object) -> object:
+    def spy(*args: object, **kwargs: object) -> object:
         given.append(args[-1])
-        return real(*args)
+        return real(*args, **kwargs)
 
     monkeypatch.setattr(module, name, spy)
     return given

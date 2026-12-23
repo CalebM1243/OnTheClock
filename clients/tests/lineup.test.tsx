@@ -13,7 +13,7 @@ const LEAGUE = "1180208371531350016";
 const SERVER = "https://ontheclock.example";
 
 function p(name: string, projected = 10, injury: string | null = null): LineupPlayerOut {
-  const range = { low: 3, high: 18, locked: false, scored: null };
+  const range = { low: 3, high: 18, locked: false, scored: null, counted: null };
   return { playerId: name, name, position: "WR", team: "KC", injury, projected, ...range };
 }
 
@@ -29,6 +29,7 @@ const LINEUP: LineupOut = {
   oddsIfTheyFix: null,
   pointsSet: 96.4,
   pointsBest: 110.2,
+  weeklySource: "sleeper",
   opponentPoints: 118.6,
   holes: [
     {
@@ -83,6 +84,19 @@ function view(lineup: LineupOut): string {
 }
 
 describe("the Lineup tab's words", () => {
+  it("says what a doubtful player counts for, beside the number shown", () => {
+    const hurt = { ...p("Doubt", 14, "Questionable"), counted: 8.8 };
+    const text = view({
+      ...LINEUP,
+      best: [{ slot: "WR", player: hurt }],
+      changes: [
+        { start: p("Sure", 12), sit: hurt, pointsChange: 3.2, oddsChange: null, moves: [] },
+      ],
+    });
+    expect(text.match(/\(14\.0, counted as 8\.8: Questionable\)/g)).toHaveLength(2);
+    expect(view(QUIET)).not.toContain("counted as");
+  });
+
   it("never calls a chance certain", () => {
     expect([chance(0), chance(0.001), chance(0.58), chance(0.999), chance(1)]).toEqual([
       "0%",
@@ -97,6 +111,13 @@ describe("the Lineup tab's words", () => {
     expect(chanceChange(0.04)).toBe("win chance +4%");
     expect(chanceChange(-0.005)).toBe("win chance −0.5%");
     expect(chanceChange(0.0001)).toBe("win chance unchanged");
+  });
+
+  it("writes a range below zero with a word, so the signs don't run together", () => {
+    const kicker = { ...p("Cold Leg"), low: -4, high: 8 };
+    const text = view({ ...QUIET, best: [{ slot: "K", player: kicker }] });
+    expect(text).toContain("-4 to 8");
+    expect(text).not.toContain("-4–8");
   });
 
   it("leads with the odds, then holes, changes, the upside swap and close calls", () => {

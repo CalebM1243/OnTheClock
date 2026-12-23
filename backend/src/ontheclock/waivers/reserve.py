@@ -1,121 +1,95 @@
-"""Injured reserve slots: who may sit in one, and what happens when he may not any more.
-Shared by the live page (:mod:`ontheclock.waivers.live`, ``service``) and the backtest
-(:mod:`ontheclock.waivers.replay`)."""
+"""When a player on injured reserve comes back (issue #679): the chance he plays a later
+week, from how many games he has missed and what he hurt.
+
+A logistic fit on reserve weeks of quarterbacks, backs, receivers and tight ends with
+40% or more of their team's offensive snaps, 2022-2024 nflverse rosters, injury reports
+and snap counts (``ontheclock backtest reserve-fit`` prints the constants; docs/WAIVERS.md,
+"Coming back from injury"). It gave better odds on 2025 and 2026 than one table for
+everyone, and no points in the waiver backtest.
+"""
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, replace
-from typing import TYPE_CHECKING
+import math
+import re
+from collections.abc import Mapping
 
-from ontheclock.inseason.seasons import LeagueSeason
-from ontheclock.waivers.reports import SeasonReports, Status
+GAMES_BUCKETS: tuple[tuple[str, int, int], ...] = (
+    ("1", 1, 1),
+    ("2", 2, 2),
+    ("4", 4, 4),
+    ("5_6", 5, 6),
+    ("7_8", 7, 8),
+    ("9_up", 9, 99),
+)
+"""Games missed in a row, the current one included; 3 is the base."""
+SOON = 2
+"""Weeks ahead for which each games-missed bucket has a term of its own as well."""
+AHEAD_CAP = 8
+SOFT_TISSUE = frozenset({"hamstring", "calf", "groin", "quadricep", "quadriceps", "quad"})
+KNEE = frozenset({"knee", "achilles", "pectoral", "shoulder"})
+"""Everything in neither group, ``Undisclosed`` included, is the base."""
+SEASON_ENDING = ("knee - acl", "achilles")
+"""Sleeper's words for injuries taken to end the season (lower case, start of the text).
+A judgement, not measured: the NFL's injury reports only say "Knee"."""
 
-if TYPE_CHECKING:
-    from ontheclock.waivers.replay import SeatView
-
-IR_ALWAYS = frozenset({"ir", "pup"})
-"""Sleeper statuses (lower case) every league lets sit in an IR slot."""
-IR_BY_SETTING: Mapping[str, str] = {
-    "out": "reserve_allow_out",
-    "doubtful": "reserve_allow_doubtful",
-    "sus": "reserve_allow_sus",
-    "na": "reserve_allow_na",
-    "cov": "reserve_allow_cov",
-    "dnr": "reserve_allow_dnr",
+WEIGHTS: Mapping[str, float] = {
+    "ahead_1": -3.322,
+    "ahead_2": -2.409,
+    "ahead_3": -1.550,
+    "ahead_4": -1.106,
+    "ahead_5": -0.779,
+    "ahead_6": -0.605,
+    "ahead_7": -0.472,
+    "ahead_8": -0.223,
+    "missed_1": -0.486,
+    "missed_1_soon": -1.072,
+    "missed_2": -0.270,
+    "missed_2_soon": -1.549,
+    "missed_4": 0.245,
+    "missed_4_soon": 0.872,
+    "missed_5_6": -0.033,
+    "missed_5_6_soon": 0.692,
+    "missed_7_8": -0.443,
+    "missed_7_8_soon": 0.856,
+    "missed_9_up": -0.877,
+    "missed_9_up_soon": 0.896,
+    "soft": 1.668,
+    "knee": 0.311,
 }
-"""The other statuses, each allowed by the league setting named."""
-NEVER_IR = frozenset({"", "questionable"})
 
 
-def ir_allowed(status: str | None, settings: Mapping[str, float]) -> bool | None:
-    """Whether a player with this Sleeper injury status may sit in the league's IR
-    slots; ``None`` for a status we don't know, or one whose setting the league doesn't
-    send (nothing is said about him)."""
-    key = (status or "").strip().lower()
-    if key in IR_ALWAYS:
-        return True
-    if key in IR_BY_SETTING:
-        allow = settings.get(IR_BY_SETTING[key])
-        return None if allow is None else allow == 1
-    return False if key in NEVER_IR else None
+def group(body_part: str | None) -> str:
+    """``soft``, ``knee`` or ``other``, by the first word of the injury."""
+    words = re.split(r"[ ,/]", (body_part or "").strip().lower())
+    if words[0] in SOFT_TISSUE:
+        return "soft"
+    return "knee" if words[0] in KNEE else "other"
 
 
-def reserve_spots(season: LeagueSeason) -> int:
-    """The league's IR slots. Sleeper counts them in the settings, not among the roster
-    positions."""
-    listed = season.roster_positions.count("IR")
-    return max(listed, int(season.settings.get("reserve_slots", 0)))
+def season_over(body_part: str | None) -> bool:
+    return (body_part or "").strip().lower().startswith(SEASON_ENDING)
 
 
-def official_status(reports: SeasonReports, player_id: str, week: int) -> str:
-    """His status in week ``week``'s roster and injury report, as the Sleeper word
-    :func:`ir_allowed` reads. A team on its bye files no report, so the week before
-    stands. nflverse lists suspended players with the reserve ones or not at all."""
-    while week > 1 and reports.on_bye(player_id, week, week):
-        week -= 1
-    status = reports.roster(player_id, week)
-    if status is Status.RESERVE:
-        return "ir"
-    report = reports.report(player_id, week)
-    return report.status.lower() if status is Status.ON and report is not None else ""
+def features(ahead: int, games: int, body: str) -> dict[str, float]:
+    """``ahead``: weeks after this one (1 or more). ``games``: games missed in a row,
+    this week's included (1 or more). ``body``: a :func:`group`."""
+    found = {f"ahead_{min(ahead, AHEAD_CAP)}": 1.0}
+    for name, low, high in GAMES_BUCKETS:
+        if low <= games <= high:
+            found[f"missed_{name}"] = 1.0
+            if ahead <= SOON:
+                found[f"missed_{name}_soon"] = 1.0
+    if body != "other":
+        found[body] = 1.0
+    return found
 
 
-def may_reserve(
-    reports: SeasonReports, player_id: str, week: int, settings: Mapping[str, float]
-) -> bool:
-    """Whether week ``week``'s official status lets him sit in an IR slot (``week`` 0:
-    nothing is known yet, so no)."""
-    if week < 1:
-        return False
-    return ir_allowed(official_status(reports, player_id, week), settings) is True
-
-
-@dataclass(frozen=True)
-class Activation:
-    """One player leaving IR, and what makes room for him on a full roster."""
-
-    player: str
-    drop: str | None = None
-    to_ir: str | None = None
-    no_room: bool = False
-
-
-def activate(
-    view: SeatView,
-    returning: Sequence[str],
-    stash: Sequence[str],
-    open_ir: int,
-    sits: Callable[[str], bool],
-    cheapest_drop: Callable[[SeatView, set[str]], str | None],
-) -> tuple[SeatView, tuple[Activation, ...]]:
-    """The view once every player who must leave IR has, and what that takes. Each
-    one frees his slot. Room on a full roster comes from moving someone to IR if
-    anyone may go, else from the drop that costs least. The returned view's ``stash``
-    is who may still go to the slots left open. ``sits``: whether a player can't
-    score this week (nobody in IR does, so only those are moved there)."""
-    roster = set(view.roster)
-    free_slots = max(0, open_ir)
-    order = sorted(p for p in stash if p not in view.locked and sits(p))
-    back: set[str] = set()
-    out = []
-    for pid in sorted(returning):
-        free_slots += 1
-        drop = to_ir = None
-        full = len(roster) >= view.roster_cap
-        if full:
-            to_ir = next((p for p in order if p in roster), None)
-            if to_ir is None:
-                # Never one just told to come out; it may be the player himself.
-                drop = cheapest_drop(view, (roster - back) | {pid})
-        back.add(pid)
-        roster.add(pid)
-        if to_ir is not None:
-            # In IR he is like the others there: the team's, but out of the lineup.
-            roster.discard(to_ir)
-            free_slots -= 1
-        if drop is not None:
-            roster.discard(drop)
-        out.append(Activation(pid, drop, to_ir, full and drop is None and to_ir is None))
-    waiting = tuple(p for p in order if p in roster)[:free_slots]
-    return replace(view, roster=frozenset(roster), stash=waiting), tuple(out)
+def return_chance(body_part: str | None, ahead: int, missed: int) -> float:
+    """Chance a player on reserve who doesn't play this week plays ``ahead`` weeks
+    later. ``missed``: team games in a row he had missed before this week (0 or more)."""
+    if season_over(body_part):
+        return 0.0
+    found = features(max(1, ahead), max(0, missed) + 1, group(body_part))
+    x = sum(WEIGHTS[name] * value for name, value in found.items())
+    return 1.0 / (1.0 + math.exp(-x))
