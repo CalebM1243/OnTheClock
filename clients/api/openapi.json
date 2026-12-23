@@ -9991,6 +9991,11 @@
       "title": "Roster",
       "type": "array"
      },
+     "smallMoves": {
+      "default": false,
+      "title": "Smallmoves",
+      "type": "boolean"
+     },
      "starters": {
       "items": {
        "type": "string"
@@ -10023,6 +10028,11 @@
        }
       ],
       "title": "Trendingat"
+     },
+     "wednesdayForecast": {
+      "default": false,
+      "title": "Wednesdayforecast",
+      "type": "boolean"
      },
      "week": {
       "title": "Week",
