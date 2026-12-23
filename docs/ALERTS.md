@@ -29,8 +29,12 @@ answer. For what locks at that kickoff:
 "Kickoff in 50 min: Player A is out. Start Player B (+8.4)." A tap opens that league's
 Lineup tab. All leagues due at the same moment share one notification. The same alert is
 not sent twice, even across a restart; a second one for a kickoff only when another
-starter is out, never a third. If a league could not be read at all by 20 minutes before,
-you are told it wasn't checked. A guillotine team that is out gets nothing.
+starter is out, never a third. A swap that spans two nearby kickoffs (a 4:05 and a
+4:25 PM game) is named once, not again for the second kickoff. A starter who is out is
+still told about twice: the first alert (80 minutes before) names his cover, and the
+swap's own alert (45 minutes before) gives the real deadline. If a league could not be
+read at all by 20 minutes before, you are told it wasn't checked. A guillotine team that
+is out gets nothing.
 
 ## The Sunday waiver alert
 
@@ -47,7 +51,11 @@ done: up to 2 moves and 1 defense swap for players who can be added now (docs/WA
 "Check that Player A isn't on waivers". "Waivers before kickoff: Add Player A, drop Player B
 (+7.4 over the next weeks)." A tap opens that league's Waivers tab.
 
-Nothing to do means no notification. A league still unreadable 35 minutes before gets
+"Open your league on ESPN" doesn't use up the alert: once the league has been opened
+(a fresh read) before the kickoff's window ends, the moves are sent once, and the
+open-it line is never sent twice. Each waiver message has its own tag (the kickoff and
+the time of the check), so one never replaces another still on the phone, and the moves
+arrive with a sound. Nothing to do means no notification. A league still unreadable 35 minutes before gets
 "Couldn't check your waivers". All leagues share one notification, apart from the lineup
 alert and its limit of two a kickoff. A guillotine team that is out gets nothing; one still
 in is told only of players it can certainly add.

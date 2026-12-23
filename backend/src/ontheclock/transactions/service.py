@@ -17,6 +17,7 @@ from ontheclock.adapters.errors import (
 )
 from ontheclock.adapters.sleeper import SleeperClient
 from ontheclock.adapters.sleeper.seasons import last_week, obj, to_league_season
+from ontheclock.adapters.sleeper.team_names import read_team_names
 from ontheclock.adapters.sleeper.weeks import read_week
 from ontheclock.domain.enums import Position
 from ontheclock.domain.nfl import normalize_position
@@ -162,6 +163,7 @@ class TransactionService:
             )
         except ValueError as exc:
             raise TransactionsNotReadyError(str(exc)) from exc
+        team_names = await read_team_names(self._client, league_id, rosters)
         names, positions = await self._players(season)
         try:
             data, moves_in = await asyncio.to_thread(season_input, league_season, positions)
@@ -187,6 +189,7 @@ class TransactionService:
             report,
             names,
             len(data.rosters),
+            team_names,
             data=data,
             photo=sleeper_photo,
             whatif=whatif,

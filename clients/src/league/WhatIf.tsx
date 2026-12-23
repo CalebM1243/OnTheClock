@@ -7,6 +7,7 @@ import type { JSX } from "preact";
 import { useMemo, useState } from "preact/hooks";
 
 import type { WhatIfOut } from "../core/api.gen";
+import { teamLabel, type TeamNames } from "./names";
 import {
   hasApproximate,
   MEDIAN_NOTE,
@@ -17,11 +18,9 @@ import {
   type TradeImpact,
 } from "./whatif-standings";
 
-type Names = Readonly<Partial<Record<string, string>>> | undefined;
+type Names = TeamNames;
 
-function label(names: Names, team: number): string {
-  return names?.[String(team)] ?? `Team ${team}`;
-}
+const label = teamLabel;
 
 function plural(n: number, word: string): string {
   return `${n} ${word}${n === 1 ? "" : "s"}`;

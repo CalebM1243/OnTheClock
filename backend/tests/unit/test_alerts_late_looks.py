@@ -191,6 +191,8 @@ def test_each_look_is_sent_once_with_its_own_title(store: PushStore) -> None:
     ]
     assert all(s["body"].startswith("Add Player N, drop Player B (+") for s in world.sent)
     assert all(s["url"] == "/app/league/#waivers/sleeper/1/someone" for s in world.sent)
+    # A notification with the tag of one still on the phone replaces it, silently.
+    assert len({s["tag"] for s in world.sent}) == 3
     # One read a look, not one a check.
     assert [asked[0] for asked in world.late_asked] == ["1", "1", "1"]
 

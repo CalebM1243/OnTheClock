@@ -16,6 +16,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from ontheclock.adapters.sleeper.seasons import GUILLOTINE_TYPE, obj, to_int
+from ontheclock.adapters.sleeper.team_names import team_names_of
 from ontheclock.waivers.elimination import (
     LAST_NFL_WEEK,
     EliminationState,
@@ -134,17 +135,6 @@ def _budget(settings: Mapping[str, Any]) -> int | None:
     return to_int(settings.get("waiver_budget"))
 
 
-def team_names(users: object) -> dict[str, str]:
-    """Sleeper user id -> the team's name, else the name Sleeper shows."""
-    names: dict[str, str] = {}
-    for user in users if isinstance(users, list) else []:
-        if isinstance(user, dict) and user.get("user_id"):
-            name = obj(user.get("metadata")).get("team_name") or user.get("display_name")
-            if isinstance(name, str) and name.strip():
-                names[str(user["user_id"])] = name.strip()
-    return names
-
-
 def guillotine_view(
     state: SleeperElimination,
     league: Mapping[str, Any],
@@ -153,10 +143,7 @@ def guillotine_view(
     my_team: int,
 ) -> GuillotineView:
     """What the Waivers tab's guillotine card shows. It reads no player ids."""
-    by_user = team_names(users)
-    owners = {
-        to_int(r.get("roster_id")): str(r.get("owner_id")) for r in rosters if isinstance(r, dict)
-    }
+    given = team_names_of(users, rosters)
     ids = [*(t.roster_id for t in state.alive), *state.out]
     return GuillotineView(
         state=EliminationState(
@@ -168,7 +155,7 @@ def guillotine_view(
             out=state.out,
         ),
         my_team=my_team,
-        names={i: by_user.get(owners.get(i, ""), f"Team {i}") for i in ids},
+        names={i: given.get(i, f"Team {i}") for i in ids},
         uses_faab=to_int(obj(league.get("settings")).get("waiver_type")) == 2,
         over=len(state.alive) == 1 or state.week > LAST_NFL_WEEK,
     )

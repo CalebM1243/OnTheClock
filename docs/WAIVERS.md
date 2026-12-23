@@ -1114,13 +1114,18 @@ the best drop, from the same helper. A fast-rising add count is often the first 
 news, so the page shows it even when the move isn't worth a claim; if the trending read
 fails, the list is left empty and the advice still answers. The page credits Sleeper
 for the trending data, as Sleeper's API terms ask.
+The roster table has no Start/Bench column: who to start comes only from the Lineup tab, so the
+two tabs can't disagree. When no move is worth a claim but a defense swap is listed, the moves
+card says so ("No other pickup is worth a claim. The defense below is worth a look."), and a
+trending player already suggested in a move or a defense card reads "Suggested above".
 Expected points this week: Sleeper's projection; 0 for Out, IR, PUP, NA, Suspended and
 Doubtful; 0.63 of the projection for Questionable until the inactive list is out ("Questionable
 players on Sleeper leagues", below). The chance to play (Questionable 0.75) sets later weeks.
 
 **Questionable players on Sleeper leagues** (issue #739). Sleeper doesn't mark one down, so
-his number counts for 0.63, the share set on ESPN leagues (issue #590). The page still shows
-Sleeper's number, and beside it what he is counted as. From 90 minutes before his team's
+his number counts for 0.63, the share set on ESPN leagues (issue #590). The page
+shows what he is counted as, and beside it his number if he plays ("10.5 (Questionable,
+16.7 if he plays)"; on a move or trending card, "(8.8 this week, 14.0 if he plays)"). From 90 minutes before his team's
 kickoff he counts in full, if the projections were read by then (a copy kept from before the
 inactives still has the doubt). Unknown kickoff: marked down. A number of 0 stays 0, and his
 win odds use a 0.72 chance to play. The League page, Lineup tab, trade analyzer, Sunday look
@@ -1314,8 +1319,8 @@ what the server made of it.
   longer sit in IR (see **IR slots** above). The answer's
   data age is when the extension read ESPN.
 * **Questionable players** (issue #590). ESPN doesn't mark one down, so his number
-  counts for 0.63 (the page still shows ESPN's number, and beside it what he is counted
-  as), wherever the status came from.
+  counts for 0.63 (the page shows what he is counted as, and beside it ESPN's number if he
+  plays), wherever the status came from.
   From 90 minutes before his kickoff (the inactive list is out; by the time of the ESPN
   read) it counts in full. A number of 0 stays 0. His win odds use a 0.72 chance to
   play. For an ESPN-listed Questionable or Doubtful player with a number this week, the
@@ -1323,6 +1328,22 @@ what the server made of it.
   as ESPN's own average divides by one too few. Doubtful counts as not playing, on both
   platforms, and the pages show 0.0, as for one ruled out. Injured reserve stays 0 until
   the status changes.
+
+  **After an old ESPN visit** (issue #759). "Out" is decided by when ESPN was read, and the
+  visit is often from the day before. So for a player matched to Sleeper whose status,
+  with the newer news in, is Questionable, a Sleeper read from 90 minutes before his
+  kickoff until his kickoff (`news.read_at`) settles the doubt: Sleeper has a number above
+  0 for him: he counts in full (no mark-down); Sleeper has a row for him this week with a
+  number of 0 or none: he is not playing, counted 0 and shown Out, as one ruled out since
+  the read (a hole in the Lineup tab, the alert says so). Sleeper's number can reach 0
+  before his tag moves (4 of 12 scratched players in weeks 14 and 15 of 2026, up to about
+  1.6 hours). Whether Sleeper has a number does not depend on the league's scoring or on
+  `ONTHECLOCK_ESPN_PROJECTION_AVERAGE`. No sure match, no row, an unknown kickoff, Sleeper
+  down, a Sleeper read before the inactives or after kickoff: as before. The read time and
+  the answer ride in the kept news statuses (`SleeperStatus.word_at`, `number`), so every
+  page (Lineup tab, kickoff alert, waivers, trades) and a league restored after a restart
+  count the same number. Without it, real 2023-24 leagues lost 0.15 points a week
+  [-0.41, +0.12] (0.39 if scratched players are never noticed).
 
   ESPN's number next to the player's own healthy number (his other weeks), 2026:
 

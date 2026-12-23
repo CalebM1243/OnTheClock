@@ -18,6 +18,7 @@ into the account id and doesn't match the same person in another league.
 
 from __future__ import annotations
 
+import math
 import re
 from typing import Annotated, Any
 
@@ -87,6 +88,50 @@ def _rank_map(value: Any) -> Any:
     return out
 
 
+def _number_or_none(low: float, high: float) -> Any:
+    """A validator for a finite number between ``low`` and ``high``; anything else
+    (a string, a bool, NaN, out of range) is ``None``."""
+
+    def check(value: Any) -> Any:
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            return None
+        return float(value) if math.isfinite(value) and low <= value <= high else None
+
+    return check
+
+
+def _auction_values(value: Any) -> Any:
+    """``{"PPR": 40.0}``: ESPN's auction value by rank type; odd entries are dropped."""
+    if not isinstance(value, dict):
+        return {}
+    out: dict[str, float] = {}
+    check = _number_or_none(0, 1000)
+    for key, worth in list(value.items())[:16]:
+        number = check(worth)
+        if isinstance(key, str) and re.fullmatch(r"[A-Z_]{1,24}", key) and number is not None:
+            out[key] = number
+    return out
+
+
+def _projection(value: Any) -> Any:
+    """``{"total": 301.2, "stats": {"53": 90.5}}``: ESPN's whole-season projection for
+    the player (stat id ``10<season>``); anything odd is dropped, ``None`` if nothing is
+    left."""
+    if not isinstance(value, dict):
+        return None
+    total = _number_or_none(-1000, 10_000)(value.get("total"))
+    check = _number_or_none(-10_000, 100_000)
+    stats: dict[str, float] = {}
+    raw = value.get("stats")
+    for key, number in list((raw if isinstance(raw, dict) else {}).items())[:120]:
+        kept = check(number)
+        if isinstance(key, str) and re.fullmatch(r"\d{1,4}", key) and kept is not None:
+            stats[key] = kept
+    if total is None and not stats:
+        return None
+    return {"total": total, "stats": stats}
+
+
 _OWNER_KEY = re.compile(r"[0-9a-f]{32}")
 
 
@@ -107,6 +152,9 @@ OwnerKey = Annotated[str | None, BeforeValidator(_owner_key_or_none)]
 OwnerFlag = Annotated[bool | None, BeforeValidator(_bool_or_none)]
 Flag = Annotated[bool, BeforeValidator(_flag)]
 RankMap = Annotated[dict[str, int], BeforeValidator(_rank_map)]
+AuctionValues = Annotated[dict[str, float], BeforeValidator(_auction_values)]
+Average = Annotated[float | None, BeforeValidator(_number_or_none(0.01, 5000))]
+Projection = Annotated[dict[str, Any] | None, BeforeValidator(_projection)]
 Text = Annotated[str | None, BeforeValidator(_text_or_none)]
 CountMap = Annotated[dict[int, int], BeforeValidator(_count_map)]
 
@@ -268,3 +316,14 @@ class EspnPlayer(EspnModel):
     ``SUPERFLEX``), from ESPN's public rankings (``kona_player_info``'s
     ``draftRanksByRankType``). It is the order an ESPN draft room lists players in and
     its autodraft drafts from. Empty for a player ESPN doesn't rank."""
+    adp: Average = None
+    """ESPN's average draft position of the player (``ownership.averageDraftPosition``),
+    kept only as a dated copy (:mod:`ontheclock.waivers.espn_numbers`). Never used in
+    advice or odds. An older extension leaves it out."""
+    auction_average: Average = Field(default=None, alias="auctionAverage")
+    """ESPN's average auction price (``ownership.auctionValueAverage``); same use."""
+    auction_values: AuctionValues = Field(default_factory=dict, alias="auctionValues")
+    """ESPN's auction value beside each rank type; same use."""
+    season_projection: Projection = Field(default=None, alias="seasonProjection")
+    """ESPN's whole-season projection: ``total`` points in a default league and the
+    stat line by ESPN stat id; same use."""

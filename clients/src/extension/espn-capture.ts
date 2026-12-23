@@ -25,7 +25,7 @@ import {
   playersUrl,
   rankingsFrom,
   rankingsUrl,
-  RANKINGS_FILTER,
+  rankingsFilter,
   webDigest,
   type Digest,
   type DraftRoom,
@@ -294,10 +294,10 @@ export class EspnCapture {
     if (reads.rankings === null && !this.dead) {
       const answer = await this.readJson(
         rankingsUrl(room),
-        { "X-Fantasy-Filter": RANKINGS_FILTER },
+        { "X-Fantasy-Filter": rankingsFilter(room.season) },
         tries,
       ).catch(() => null);
-      const rankings = rankingsFrom(answer);
+      const rankings = rankingsFrom(answer, room.season);
       if (rankings.size > 0) {
         reads.rankings = rankings;
         got = true;

@@ -28,7 +28,19 @@ MAX_ALERTS = 2
 """For one league and kickoff."""
 UNCHECKED_MINUTES = 20
 """A lineup not read by this long before its kickoff is reported as not checked."""
+SWAP = "swap:"
+"""Prefix of the entries of :attr:`Told.out` that name a swap already sent, so the same
+swap isn't pushed again for the next kickoff (a 4:05 and a 4:25 PM game, say)."""
 _INJURY = {"ir": "on IR", "out": "out", "doubtful": "doubtful", "questionable": "questionable"}
+
+
+def swap_key(swap: Swap) -> str:
+    return f"{SWAP}{swap.start}>{swap.sit}"
+
+
+def swaps_told(told: Told) -> frozenset[str]:
+    """The swaps already sent for the kickoff ``told`` is for."""
+    return frozenset(key for key in told.out if key.startswith(SWAP))
 
 
 @dataclass(frozen=True)
@@ -78,9 +90,11 @@ def alert_for(
     kickoff: datetime,
     minutes: float,
     told: Told,
+    sent: frozenset[str] = frozenset(),
 ) -> Alert | None:
     """The alert due now for ``kickoff``, ``minutes`` away, or ``None``. ``week`` is the
-    one ``advice`` came from; ``kickoffs`` this week's, by team."""
+    one ``advice`` came from; ``kickoffs`` this week's, by team. ``sent``: swaps already
+    sent for any other kickoff (:func:`swaps_told`), which are not sent again."""
     if told.count >= MAX_ALERTS or week.out:
         return None
     look = _Week(week, kickoffs)
@@ -100,10 +114,11 @@ def alert_for(
         elif fix_now and hole.fix is not None:
             # The starter plays later, but the man to take his place locks now.
             later.append(hole.fix)
+    seen = sent | swaps_told(told)
     swaps = [
         s
         for s in (*later, *advice.changes)
-        if kickoff in (look.kickoff(s.start), look.kickoff(s.sit))
+        if kickoff in (look.kickoff(s.start), look.kickoff(s.sit)) and swap_key(s) not in seen
     ]
     open_ = minutes <= SWAPS_FROM_MINUTES and sum(s.points for s in swaps) >= MIN_POINTS - 1e-9
     new = set(out) - told.out
@@ -112,4 +127,5 @@ def alert_for(
     lines = [out[key] for key in out if key in new or told.count == 0]
     if open_:
         lines += [look.swap(s) for s in swaps]
-    return Alert(tuple(lines), Told(told.count + 1, told.out | set(out), True))
+    named = {swap_key(s) for s in swaps} if open_ else set()
+    return Alert(tuple(lines), Told(told.count + 1, told.out | set(out) | named, True))

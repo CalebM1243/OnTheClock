@@ -14,11 +14,11 @@ export const ODDS_CSS = `
 .otl-picked .otl-end { fill: var(--ot-link); font-size: 12px; font-weight: 700; }
 .otl-swing { fill: none; stroke: var(--ot-text); stroke-width: 2; }
 .otl-legend { display: flex; flex-wrap: wrap; gap: 6px; margin: var(--ot-space-2) 0 var(--ot-space-3); }
-.otl-legend button { min-height: 40px; padding: 0 var(--ot-space-3); border-radius: var(--ot-radius-pill); border: 1px solid var(--ot-line-strong); background: var(--ot-inset); color: var(--ot-text-2); font-size: var(--ot-text-sm); cursor: pointer; }
+.otl-legend button { min-height: 40px; max-width: 100%; padding: 4px var(--ot-space-3); overflow-wrap: anywhere; text-align: left; border-radius: var(--ot-radius-pill); border: 1px solid var(--ot-line-strong); background: var(--ot-inset); color: var(--ot-text-2); font-size: var(--ot-text-sm); cursor: pointer; }
 .otl-legend button:hover { border-color: var(--ot-muted); }
 .otl-legend button[aria-pressed="true"] { border-color: var(--ot-link); background: var(--ot-raised); color: var(--ot-link); font-weight: 700; }
 .otl-sub { margin: var(--ot-space-1) 0 var(--ot-space-2); font-size: var(--ot-text-base); }
-.otl-swings { margin: 0 0 var(--ot-space-3); padding-left: 20px; color: var(--ot-text-2); }
+.otl-swings { margin: 0 0 var(--ot-space-3); padding-left: 20px; color: var(--ot-text-2); overflow-wrap: anywhere; }
 .otl-details summary { min-height: var(--ot-control); display: flex; align-items: center; cursor: pointer; color: var(--ot-link); }
 .otl-scroll { overflow-x: auto; }
 .otl-odds-table th, .otl-odds-table td { white-space: nowrap; }

@@ -5,7 +5,8 @@
   League page can show it (``GET`` the same path).
 * ``GET /api/v1/sleeper/leagues/{league_id}/rivalries``: regular-season records of every
   pair of teams over this season and the seasons before it, plus the closest games and
-  biggest blowouts. Teams are this season's team numbers; no names or account ids.
+  biggest blowouts. Teams are this season's team numbers; the only names are the ones
+  managers gave their teams (never a manager's own name), and no account ids.
 """
 
 from __future__ import annotations
@@ -14,6 +15,7 @@ from datetime import UTC, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Path, Request
+from pydantic import Field
 
 from ontheclock.account_data import forget_if_deleted
 from ontheclock.adapters.errors import (
@@ -87,6 +89,9 @@ class RivalriesOut(DomainModel):
     """Games not counted because a team's manager is not in the league now."""
     my_team: int | None = None
     """The person's own team, when the platform told us (ESPN)."""
+    team_names: dict[str, str] = Field(default_factory=dict)
+    """Team number -> the name its manager gave the team. Teams without one are left out:
+    show "Team N". Never a manager's own name."""
     read_at: datetime | None = None
 
     @classmethod
@@ -101,6 +106,7 @@ class RivalriesOut(DomainModel):
             seasons=r.seasons,
             left_out=value.left_out,
             my_team=value.my_team,
+            team_names={str(k): v for k, v in value.team_names.items()},
             read_at=read_at,
         )
 
