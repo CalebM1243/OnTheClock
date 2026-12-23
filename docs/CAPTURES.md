@@ -146,7 +146,8 @@ stay on the volume or in the git-ignored `data/` folder and are never committed.
 
 `/healthz` reports `captures` (`off`, `ok`, `late`, `full`, or `disabled` when the
 server keeps none), `capturesNote` (why, never an error's text: details are in the
-server log and on the admin route) and `capturesHead` (the chain head). It is `late` when, in season, Sleeper's
+server log and on the admin route) and `capturesHead` (the chain head) and
+`capturesLinesAt` (when player lines were last saved; the workflow logs it). It is `late` when, in season, Sleeper's
 calendar hasn't been read for 36 hours, this week's projections are more than 30 hours
 old, player status more than 50 hours old, or any regular-season week since captures
 began has no projections at all ("missed week 5"). It is `full` at 95% of the size

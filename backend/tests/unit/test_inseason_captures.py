@@ -1180,6 +1180,7 @@ def test_the_server_runs_the_loop_and_reports_its_health(
     health_now = server.get("/healthz").json()
     assert (health_now["captures"], health_now["capturesNote"]) == ("ok", "2027 week 3")
     assert health_now["capturesHead"] == loop.store.head() != ""
+    assert health_now["capturesLinesAt"] == "2027-09-23T14:00+00:00"
 
     assert server.get("/api/v1/admin/captures").status_code == 401
     body = server.get("/api/v1/admin/captures", headers=admin()).json()
@@ -1210,6 +1211,7 @@ def test_without_a_folder_the_server_captures_nothing(fake_sleeper: FakeSleeperA
         assert client.get("/healthz").json()["captures"] == "disabled"
         assert client.get("/healthz").json()["capturesNote"] == ""
         assert client.get("/healthz").json()["capturesHead"] == ""
+        assert client.get("/healthz").json()["capturesLinesAt"] == ""
         assert client.get("/api/v1/admin/captures", headers=admin()).status_code == 404
 
 
