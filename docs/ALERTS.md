@@ -141,6 +141,20 @@ of 3, 0.64 (today 0.58). If a quarter of all messages are missed by chance, +0.2
 Sunday alerts and can't replace them: with only "starter is out" alerts after it the loss
 is -0.43 a week.
 
+## A spot nobody on the bench can fill (issue #943)
+
+The kickoff alert's line for such a spot ends "No one on your bench can fill in: Cam Ward is
+free." when the Waivers tab lists a free player for it: the next move, in its order, whose
+position fits the slot, who counts above 0 this week (`counted` when set, else `projected`:
+not a player who is out or on a bye), who can be added now (a claim, a player who can't be
+added today or can't be told is skipped and the search goes on), whose own game is still ahead
+of now, and who no other spot was given in the same message. The Saturday message is sent for
+such a spot too, since it now has something to do. The Waivers answer is read once a check,
+only when a spot with nobody to fill it locks at the kickoff and wasn't told yet
+(`stuck_alert_due`), whether or not waiver messages are on. All of an account's leagues share
+20 seconds for these reads in a check (`PICKUP_SECONDS`), so slow reads can't use up the time to
+send; after that, and when a read fails, the line is today's.
+
 ## The Sunday waiver alert
 
 A second checkbox, **Also waiver moves: the evening before claims run, Sunday and Monday night**, off at first. Looking
