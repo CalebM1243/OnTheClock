@@ -293,6 +293,10 @@ class Settings(BaseSettings):
     espn_projection_average: bool = True
     """On ESPN leagues, average ESPN's projection for this week with Sleeper's
     (docs/WAIVERS.md, "This week's number"). Off: ESPN's alone."""
+    sleeper_projection_average: bool = True
+    """In Sleeper leagues, the Lineup tab and the kickoff alert use the average of
+    Sleeper's and ESPN's projection for this week (docs/LINEUP.md). Off, or ESPN
+    unreachable: Sleeper's alone."""
     espn_player_list: bool = True
     """Read Sleeper's player list (once a day) to match ESPN players by Sleeper's record
     of their ESPN ids, and for players' birth dates in dynasty drafts. Off: ESPN players

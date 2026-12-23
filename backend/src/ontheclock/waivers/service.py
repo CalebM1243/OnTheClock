@@ -69,6 +69,7 @@ from ontheclock.waivers.news import CALM_SECONDS, news_window, refresh_seconds
 from ontheclock.waivers.replay import NOT_ROSTER, ReplayError, lineup_seats
 from ontheclock.waivers.rules import position_limits
 from ontheclock.waivers.season_end import final_week, sleeper_season
+from ontheclock.waivers.sleeper_average import SleeperAverage
 from ontheclock.waivers.small_moves import WednesdayOutlook, Window, week_window
 from ontheclock.waivers.stand_in import (
     MIN_PROJECTED,
@@ -162,10 +163,13 @@ class WaiverService:
         stand_in: StandIn | None = None,
         wednesday: WednesdayStore | None = None,
         lines: GameLines | None = None,
+        average: SleeperAverage | None = None,
     ) -> None:
         """``lines``: the schedule, for the kickoffs that end a Questionable player's
-        doubt where a page passes none."""
+        doubt where a page passes none. ``average``: ESPN's number, for the pages that
+        ask for the average (:meth:`league_players`); ``None``: Sleeper's alone."""
         self._client = client
+        self._average = average
         self._lines = lines
         self._stand_in = stand_in
         self._wednesday = wednesday
@@ -224,6 +228,7 @@ class WaiverService:
         lines: GameLines | None = None,
         owner: bool = False,
         doubt: bool = True,
+        average: bool = False,
     ) -> tuple[dict[str, LivePlayer], datetime | None, LiveOutlook, dict[str, Position], Source]:
         """Everyone this week's projections list, in the league's scoring, when the
         projections were read (the kept copies, as for advice), and what each player is
@@ -233,7 +238,10 @@ class WaiverService:
         where this week's numbers came from. ``owner``: the person asking is the
         server's owner, who may be given the stand-in. ``doubt``: mark Questionable
         players down (:meth:`_doubted`); off for an ESPN league's trade ideas, where
-        ESPN's own read carries the doubt."""
+        ESPN's own read carries the doubt. ``average``: this week's number is the average
+        of Sleeper's and ESPN's where both have one (:mod:`.sleeper_average`), before the
+        Questionable mark-down; the Lineup tab and the kickoff alert ask for it, and only
+        when the average is switched on. A stand-in forecast is left as it is."""
         # Inactives are out 90 minutes before kickoff: the Lineup tab can't wait long.
         max_age = refresh_seconds(news_window(self._clock()))
         numbers = await self._numbers(season, week, owner=owner, max_age=max_age)
@@ -243,6 +251,10 @@ class WaiverService:
             scoring.get("rec", 0.0), scoring.get("bonus_rec_te", 0.0), table=scoring
         )
         players = await self._players_of(numbers, season, week, table)
+        if average and self._average is not None and numbers.stand_in is None:
+            players = await self._average.apply(
+                players, numbers.this_week.rows, season, week, table
+            )
         if doubt:
             players = await self._doubted(players, numbers, season, week, lines)
         rostered = [

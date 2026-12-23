@@ -126,7 +126,7 @@ left, taken as 195 minutes from kickoff, and the page calls the odds rough.
 ## Data
 
 * Sleeper: the league, its rosters, users and this week's matchups, with the projections
-  the waiver helper keeps.
+  the waiver helper keeps, averaged with ESPN's (below).
 * Guillotine leagues have no opponent, so there are no win odds (see above); a team
   that is out is told so.
 * ESPN: the extension's league snapshot, which now carries each team's starters and the
@@ -231,6 +231,60 @@ Replayed once on 1.18 million real team-weeks of 2025, with the spread fitted on
   about 33 points, and one swap barely moves that. So the riskier pick is rare by design.
 * What matters is holes: 14.9% of lineups had an empty or inactive starter. Those teams
   won 36%; their best projected lineup would have won 46%.
+
+## ESPN's number in Sleeper leagues
+
+In a Sleeper league the Lineup tab and the phone alert before kickoff use, for QB, RB, WR
+and TE, the **average of Sleeper's and ESPN's projection for this week**. It is on by
+default; `ONTHECLOCK_SLEEPER_PROJECTION_AVERAGE=false` puts back Sleeper's alone. The tab
+says "This week: average of Sleeper's and ESPN's projections." when it was used. Code:
+`adapters/espn/projections.py` (the read), `waivers/sleeper_average.py` (the average).
+Waivers and trades keep Sleeper's number (not tested); kickers and defenses never change;
+the stand-in forecast (Sleeper down) is left alone; the Questionable mark-down (#739) is
+applied once, after the average. The 2026 league test reads its own numbers and does not
+use this.
+
+* **ESPN's read.** One shared read for every league of the week's public projections
+  (`lm-api-reads.fantasy.espn.com`, `leaguedefaults/3?view=kona_player_info`, no login, no
+  user or league data sent; about 9 MB for 600 players in December 2026). Read only when a
+  Sleeper lineup is asked for, kept 10 minutes, one read at a time, 40 MB limit, 30 s
+  timeout, no new try for 60 s after a failure. No answer waits more than 3 seconds for
+  ESPN. A copy older than 6 hours is not used. This is not ESPN's published API; it can
+  change without notice, and an answer in another shape counts as a failed read.
+* **The number.** ESPN's stat line replaces Sleeper's for the stats both project (pass
+  attempts, completions, incompletions, yards, touchdowns, 2-point tries, interceptions,
+  sacks, first downs, carries, rushing and receiving yards and touchdowns, catches, targets,
+  fumbles, fumbles lost), a stat ESPN's line lacks counts as 0, then the league's own
+  scoring pays both. Sleeper repeats catches as `bonus_rec_te`/`_rb`/`_wr`: the one the row
+  has is set to ESPN's catches too (tight-end premium). ESPN's yardage bonuses are not
+  used. First downs are paid from carries and yards for both sides, as for Sleeper's alone.
+* **Sleeper's alone, per player,** when ESPN's total is 0 or missing (ESPN shows 0 for
+  anyone who isn't playing), Sleeper's number is 0, there is no sure match (ESPN id from
+  Sleeper's player list, then name, position and team), or the read is for another week.
+* **Measured (23 December 2026, tune parts, 1,814 teams of competitive managers in 454
+  Sleeper redraft leagues, points a week, leagues and players resampled):**
+
+| | Gain | 2023, 2024, 2025 |
+|---|---|---|
+| Average, minus Sleeper alone (main test) | +0.33 [+0.06, +0.59] | +0.39 +0.44 +0.14 |
+| The same differences dealt to the wrong, similar players | -0.14 [-0.29, +0.01] | -0.16 -0.07 -0.20 |
+| Decided once, Sunday noon Eastern | +0.36 [+0.12, +0.61] | +0.40 +0.51 +0.18 |
+| With Questionable players at 0.63 on both sides (the app today) | +0.31 [+0.06, +0.56] | +0.36 +0.44 +0.14 |
+| Superflex and 2-QB leagues | +0.43 [-0.06, +0.90] | +0.36 +0.77 +0.17 |
+| One-QB leagues | +0.29 [0.00, +0.57] | +0.43 +0.31 +0.13 |
+| With sportsbook prices (#707) on both sides, 2024 and 2025 | -0.05 [-0.25, +0.13] | -0.07 -0.03 |
+
+* **Limits.** Expected size +0.1 to +0.4 points a week. It passed its rule on seasons that
+  had been looked at before (the same players' weeks showed +0.33 under ESPN's scoring), so
+  it is not a fresh confirmation. 2025, the largest season, gained least; without each
+  season's five best players the gain is +0.17, +0.22 and -0.11. It is not a claimed edge
+  over competitive managers. Only lineups were replayed, not waivers or trades. Once
+  sportsbook prices (#707) are in the number, ESPN's adds nothing: this is the number to
+  use until then, and the fallback where prices are missing.
+* **After a deploy,** check once that the live server can reach ESPN (the read was only
+  tried from a cloud session): open a Sleeper league's Lineup tab and look for the note
+  above, or search the logs for "ESPN's projections could not be read". If ESPN refuses
+  the server, the page stays as it was and the note never shows.
 
 ## Alerts before kickoff
 
