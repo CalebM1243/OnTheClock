@@ -54,7 +54,7 @@ def test_a_refused_request_never_stops_the_job() -> None:
     with keep_awake(rec):
         ran = True
     assert ran
-    assert rec.calls == [ASK]  # nothing was granted, so nothing is given back
+    assert rec.calls == [ASK, ES_CONTINUOUS]  # given back anyway: harmless if nothing was set
 
 
 def test_a_refused_release_never_hides_the_jobs_own_error() -> None:
@@ -63,7 +63,8 @@ def test_a_refused_release_never_hides_the_jobs_own_error() -> None:
         raise ValueError("job failed")
 
 
-def test_a_request_that_returns_zero_is_not_given_back() -> None:
+def test_a_request_that_returns_zero_is_still_given_back() -> None:
+    # Windows returns the previous state, which can be 0 on success.
     calls: list[int] = []
 
     def refused(flags: int) -> int:
@@ -72,7 +73,7 @@ def test_a_request_that_returns_zero_is_not_given_back() -> None:
 
     with keep_awake(refused):
         pass
-    assert calls == [ASK]
+    assert calls == [ASK, ES_CONTINUOUS]
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="off Windows")

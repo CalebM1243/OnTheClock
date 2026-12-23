@@ -35,6 +35,11 @@ latest code (`deploy/pc-tasks.json`; backend README, "The PC looks after itself"
 `home-setup.ps1` is needed once more after this change and then only for the keys and the
 steps only you can do. Create `data\tasks\OFF` to pause that.
 
+Trust: the task list and the task scripts come from `main`, and the job runner tick registers
+whatever `main` lists, so anything merged to `main` runs on this PC unattended, as you and
+without admin rights. Jobs have their own allowlist; the task scripts do not. The safeguard
+is who can merge, so keep merging to the reviewed flow.
+
 ## What it costs
 
 Prices as of December 2026 ([Railway pricing](https://docs.railway.com/pricing/plans)):

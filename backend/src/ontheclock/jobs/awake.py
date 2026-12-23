@@ -3,8 +3,8 @@
 A retrain can run for hours; without this, Windows may go to sleep in the middle of
 one. While a job runs the runner asks Windows (``SetThreadExecutionState`` with
 ``ES_CONTINUOUS | ES_SYSTEM_REQUIRED``) not to sleep on its own, and gives the request
-back when the job ends, whether it finished, failed, hit its time limit or the runner
-was interrupted. The screen may still turn off, no power setting is changed, and a
+back when the job ends (always, whatever the first call returned), whether it finished,
+failed, hit its time limit or the runner was interrupted. The screen may still turn off, no power setting is changed, and a
 closed laptop lid still sleeps. Off Windows (and when the call fails) it does nothing.
 
 The call is per thread, so the request and its release are made by the same thread.
@@ -43,16 +43,18 @@ def keep_awake(set_state: SetState | None = None) -> Iterator[None]:
     on Windows and nothing elsewhere.
     """
     call = set_state if set_state is not None else _default_set_state()
-    asked = False
     if call is not None:
         try:
-            asked = bool(call(ES_CONTINUOUS | ES_SYSTEM_REQUIRED))
+            call(ES_CONTINUOUS | ES_SYSTEM_REQUIRED)
         except Exception as exc:
             log.warning("could not ask Windows to stay awake: %s", exc)
     try:
         yield
     finally:
-        if asked and call is not None:
+        # Always given back when there is a call: Windows reports the *previous* state,
+        # which can't tell a refusal from success, and ES_CONTINUOUS alone is harmless
+        # when nothing was asked.
+        if call is not None:
             try:
                 call(ES_CONTINUOUS)
             except Exception as exc:

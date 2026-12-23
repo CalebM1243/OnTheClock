@@ -11,6 +11,7 @@ operators). The state it keeps is in <repo>\data\tasks (git-ignored):
   removed\<task>.txt   the owner removed that task on purpose (-Action Unregister); the
                        job runner's tick leaves it removed until -Action Register by hand
   stamps\<task>.txt    what the registered task was made from (a hash of its script)
+  failed\<task>.txt    a registration that failed (not tried again for an hour)
   OFF                  while this file exists the tick registers no task and queues no job
 #>
 
@@ -102,8 +103,14 @@ function Sync-PcTasks {
     $stampDir = Get-TaskStateDir $RepoRoot "stamps"
     foreach ($task in $tasks) {
         $name = [string]$task.name
+        $markFailed = $null
         try {
             if (Test-TaskRemoved $RepoRoot $name) { continue }
+            # The one path taken from a data file: a plain file name, never a folder or "..".
+            if ([string]$task.script -notmatch '^[A-Za-z0-9-]+-task\.ps1$') {
+                & $say "task '$name' skipped: '$($task.script)' is not a plain task script file name"
+                continue
+            }
             $scriptPath = Join-Path $ScriptDir ([string]$task.script)
             if (-not (Test-Path -LiteralPath $scriptPath)) {
                 & $say "task '$name' skipped: $($task.script) is not in this copy of the code"
@@ -119,19 +126,34 @@ function Sync-PcTasks {
             $have = ""
             if (Test-Path -LiteralPath $stampFile) { $have = (Get-Content -Raw -LiteralPath $stampFile).Trim() }
             if ($exists -and $have -eq $want) { continue }
+            # A registration that failed is not tried again for an hour (unless the script
+            # changed), so a script that always fails does not start a PowerShell every tick.
+            $failedFile = Join-Path (Get-TaskStateDir $RepoRoot "failed") ("{0}.txt" -f (Get-TaskSlug $name))
+            if ((Test-Path -LiteralPath $failedFile) -and
+                ((Get-Content -Raw -LiteralPath $failedFile).Trim() -eq $want) -and
+                ((Get-Item -LiteralPath $failedFile).LastWriteTime -gt (Get-Date).AddHours(-1))) { continue }
+            $markFailed = {
+                try {
+                    New-Item -ItemType Directory -Force -Path (Split-Path $failedFile -Parent) | Out-Null
+                    Set-Content -LiteralPath $failedFile -Value $want -Encoding ASCII
+                } catch { Write-Verbose "could not note the failure" }
+            }
             $why = "missing"
             if ($exists) { $why = "made by an older version of its script" }
             & $say "registering task '$name' ($why)"
             $code = & $Register $scriptPath
             if ($null -ne $code -and [int]$code -ne 0) {
-                & $say "task '$name' not registered: its script exited with code $code (tried again at the next tick)"
+                & $markFailed
+                & $say "task '$name' not registered: its script exited with code $code (tried again in an hour, or when the script changes)"
                 continue
             }
+            Remove-Item -LiteralPath $failedFile -Force -ErrorAction SilentlyContinue
             New-Item -ItemType Directory -Force -Path $stampDir | Out-Null
             Set-Content -LiteralPath $stampFile -Value $want -Encoding ASCII
             & $say "task '$name' registered"
         } catch {
-            & $say "task '$name' not registered: $($_.Exception.Message)"
+            if ($markFailed) { & $markFailed }
+            & $say "task '$name' not registered: $($_.Exception.Message) (tried again in an hour, or when the script changes)"
         }
     }
     return @($lines)

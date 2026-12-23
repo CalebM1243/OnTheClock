@@ -116,7 +116,32 @@ try {
     $script:fail = @()
     $before = $script:registered.Count
     $null = Invoke-Sync
-    Check ($script:registered.Count -eq $before + 1 -and $script:registered[$before] -eq "snapshot-task.ps1") "and it is tried again at the next tick"
+    Check ($script:registered.Count -eq $before) "a failed registration is not tried again at the very next tick"
+    $failedFile = Join-Path (Get-TaskStateDir $repo "failed") ("{0}.txt" -f (Get-TaskSlug "OnTheClock Sleeper snapshot"))
+    Check (Test-Path $failedFile) "its failure is noted"
+    (Get-Item $failedFile).LastWriteTime = (Get-Date).AddHours(-2)
+    $null = Invoke-Sync
+    Check ($script:registered.Count -eq $before + 1 -and $script:registered[$before] -eq "snapshot-task.ps1") "after an hour it is tried again"
+    Check (-not (Test-Path $failedFile)) "and the note goes once it works"
+    Set-Content (Join-Path $scripts "snapshot-task.ps1") "# snapshot v2b"
+    $script:fail = @("snapshot-task.ps1")
+    $null = Invoke-Sync
+    $script:fail = @()
+    Set-Content (Join-Path $scripts "snapshot-task.ps1") "# snapshot v2c"
+    $before = $script:registered.Count
+    $null = Invoke-Sync
+    Check ($script:registered.Count -eq $before + 1) "a changed script is tried at once, even inside the hour"
+
+    # Only a plain task script file name from the list is ever joined onto the folder.
+    $evil = Join-Path $root "evil deploy"
+    New-Item -ItemType Directory -Force -Path $evil | Out-Null
+    Copy-Item (Join-Path $deploy "pc-tasks-lib.ps1") $evil
+    Set-Content (Join-Path $root "x.ps1") "# outside"
+    Set-Content (Join-Path $evil "pc-tasks.json") '{"runner": "r", "tasks": [{"name": "Evil one", "script": "..\\x.ps1"}, {"name": "Evil two", "script": "sub/news-task.ps1"}, {"name": "Evil three", "script": "C:\\x-task.ps1"}, {"name": "Evil four", "script": "x.ps1"}]}'
+    $script:evilRan = 0
+    $evilLog = [System.Collections.Generic.List[string]]::new()
+    $null = Sync-PcTasks -ScriptDir $evil -RepoRoot $repo -TokenFile $token -TaskExists { param($n) $false } -Register { param($p) $script:evilRan++; return 0 } -OnLog { param($l) $evilLog.Add($l) }
+    Check ($script:evilRan -eq 0 -and @($evilLog | Where-Object { $_ -match "not a plain task script file name" }).Count -eq 4) "a script entry with a folder, .. or a drive is skipped and logged"
 
     $thrower = { param($path) throw "stand-in: scheduler refused" }
     Set-Content (Join-Path $scripts "snapshot-task.ps1") "# snapshot v3"
