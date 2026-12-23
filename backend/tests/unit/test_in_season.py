@@ -963,6 +963,19 @@ def test_the_floor_line_is_the_lower_minus_the_higher() -> None:
     assert any(f"claim floor {low:g} minus {high:g} (#506): {sign}" in x for x in lines)
 
 
+def test_the_floor_line_turns_round_for_a_lower_other_floor(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    found = _waivers(5.0, 5.0)
+    for row in found:
+        for seat in row[VERDICT]:
+            seat["arms"] = {**seat["arms"], "floor": seat["arms"]["nothing"]}
+    low = Helper().min_gain - 1
+    monkeypatch.setattr(report, "floor_arm", lambda: (low, Helper(name="floor", min_gain=low)))
+    lines = report.reported(report.waiver_report(found, VERDICT), found, [])
+    assert any(f"claim floor {low:g} minus {low + 1:g} (#506): -" in x for x in lines)
+
+
 def test_an_idea_names_the_player_given_and_the_one_got() -> None:
     assert report._ideas(_idea_rows(1.0, 0.0), VERDICT, "idea")[1][0] == ("g0", "t0")
 
@@ -1003,9 +1016,9 @@ def test_the_second_conditions_of_questions_3_and_4() -> None:
 def test_ranges_resample_leagues_and_players() -> None:
     values = np.arange(20.0)
     one_league = rg.resampled(["a"] * 20, [(f"p{i}",) for i in range(20)], rg.mean(values))
-    assert one_league.spread > 0  # only the players can move it
+    assert one_league.spread > 0.5  # only the players can move it
     one_player = rg.resampled([str(i) for i in range(20)], [("p",)] * 20, rg.mean(values))
-    assert one_player.spread > 0  # only the leagues can
+    assert one_player.spread > 0.5  # only the leagues can
     wide = rg.estimate(500.0, np.arange(1001.0))
     assert (wide.low, wide.high) == (25.0, 975.0)
 
