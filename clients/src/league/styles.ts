@@ -59,9 +59,6 @@ export const LEAGUE_CSS = `
 .ots-frame .otl-leagues button[aria-pressed="true"] { border-color: var(--ot-accent); box-shadow: inset 0 0 0 1px var(--ot-accent); }
 .otl-league-name { font-weight: 600; max-width: 100%; overflow-wrap: anywhere; }
 .otl-league-meta { color: var(--ot-muted); font-size: var(--ot-text-sm); }
-.otl-league { display: flex; align-items: center; justify-content: space-between; gap: var(--ot-space-3); margin: 0; color: var(--ot-muted); font-size: var(--ot-text-sm); }
-.otl-league span { min-width: 0; overflow-wrap: anywhere; }
-.otl-league strong { color: var(--ot-text); }
 .ots-frame .otl-more summary { min-height: var(--ot-control); line-height: var(--ot-control); color: var(--ot-muted); }
 .ots-card .otl-more .otl-note { margin-top: 0; }
 .otl-hurt { color: var(--ot-bad); font-weight: 600; }

@@ -29,7 +29,7 @@ export function KeyForm(props: {
         if (key !== "") props.onKey(key);
       }}
     >
-      <p>Waiver advice is open to invited users. Enter your access key.</p>
+      <p>This page is open to invited users. Enter your access key.</p>
       <label>
         Access key
         <input

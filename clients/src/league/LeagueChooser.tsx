@@ -126,6 +126,10 @@ function FindLeagues(
     });
   };
   const done = found !== null && found !== "loading" ? found : null;
+  // With a league already chosen, "Switch league" shows your leagues straight away.
+  useEffect(() => {
+    if (props.choice !== null) search();
+  }, []);
   // A key typed into the form below the search lets the search go on.
   useEffect(() => {
     if (done?.kind === "needs-key" && token !== "") search();

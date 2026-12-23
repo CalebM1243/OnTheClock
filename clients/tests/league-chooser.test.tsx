@@ -275,6 +275,118 @@ function fakePage() {
   return { page, back, location, entries, hashchange, depth: () => entries.length };
 }
 
+describe("review fixes", () => {
+  const named = (): Store => {
+    const store = new Store();
+    saveChoice(store, { leagueId: ONE, username: "me", name: "Office League" });
+    return store;
+  };
+  const deferred = <T,>() => {
+    let resolve!: (value: T) => void;
+    const promise = new Promise<T>((r) => (resolve = r));
+    return { promise, resolve };
+  };
+
+  it("Switch league shows your leagues at once, the one in use marked", async () => {
+    const { urls, fetch } = server();
+    view(named(), fetch);
+    fireEvent.click(screen.getByRole("button", { name: "Switch league" }));
+    const list = await screen.findByRole("list", { name: "Your Sleeper leagues" });
+    expect(urls.filter((u) => u.includes("/users/me/leagues")).length).toBeGreaterThan(0);
+    const marked = (label: RegExp): string | null =>
+      screen.getByRole("button", { name: label }).getAttribute("aria-pressed");
+    expect(list).toBeTruthy();
+    expect(marked(/Office League/)).toBe("true");
+    expect(marked(/Chopped/)).toBe("false");
+  });
+
+  it("an alert for the same league keeps its name; for another, names the new one", async () => {
+    const fake = fakePage();
+    fake.location.hash = `#waivers/sleeper/${ONE}/me`;
+    const store = named();
+    const { urls, fetch } = server();
+    view(store, fetch, {
+      tabHistory: browserTabHistory(fake.page),
+      links: pageLinks(fake.page, undefined),
+    });
+    expect(loadChoice(store)?.name).toBe("Office League");
+    expect(screen.getByText("Office League")).toBeTruthy();
+    // The same league again reads it again (the panel is shown anew).
+    const before = urls.filter((u) => u.includes(`/leagues/${ONE}/waivers`)).length;
+    fake.location.hash = `#waivers/sleeper/${ONE}/me`;
+    for (const f of fake.hashchange) f();
+    await waitFor(() =>
+      expect(urls.filter((u) => u.includes(`/leagues/${ONE}/waivers`)).length).toBeGreaterThan(
+        before,
+      ),
+    );
+    // Another league: the bar never names the old one above the new league's advice.
+    fake.location.hash = `#waivers/sleeper/${TWO}/me`;
+    for (const f of fake.hashchange) f();
+    await waitFor(() => expect(screen.queryByText("Office League")).toBeNull());
+    expect(await screen.findByText("Chopped 🏈")).toBeTruthy();
+    expect(urls.some((u) => u.includes(`/leagues/${TWO}/waivers`))).toBe(true);
+  });
+
+  it("goes on with the search once a key is typed into the chooser", async () => {
+    const store = new Store();
+    store.data.delete("ontheclock.dashboard.v1");
+    const { fetch } = server();
+    view(store, fetch);
+    fireEvent.input(screen.getByLabelText("Your Sleeper username"), { target: { value: "me" } });
+    fireEvent.click(screen.getByRole("button", { name: "Find my leagues" }));
+    const field = await screen.findByLabelText("Access key");
+    fireEvent.input(field, { target: { value: TOKEN } });
+    fireEvent.submit(field.closest("form")!);
+    expect(await screen.findByRole("list", { name: "Your Sleeper leagues" })).toBeTruthy();
+  });
+
+  it("shows the list of the username last searched, not a slower earlier answer", async () => {
+    const slow = deferred<ReturnType<typeof answer>>();
+    let calls = 0;
+    const fetch: LeagueFetch = (url) => {
+      if (!url.includes("/users/")) return Promise.resolve(answer(404));
+      calls += 1;
+      if (url.includes("/users/first/")) return slow.promise;
+      return Promise.resolve(answer(200, [{ ...LISTED[1], name: "Second user's league" }]));
+    };
+    view(new Store(), fetch);
+    const user = screen.getByLabelText("Your Sleeper username");
+    fireEvent.input(user, { target: { value: "first" } });
+    fireEvent.click(screen.getByRole("button", { name: "Find my leagues" }));
+    fireEvent.input(user, { target: { value: "second" } });
+    fireEvent.submit(user.closest("form")!); // Enter works while the button is busy
+    await screen.findByText("Second user's league");
+    slow.resolve(answer(200, [{ ...LISTED[0], name: "First user's league" }]));
+    await waitFor(() => expect(calls).toBe(2));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(screen.queryByText("First user's league")).toBeNull();
+    expect(screen.getByText("Second user's league")).toBeTruthy();
+  });
+
+  it("a late name for a league no longer in use is not saved over the new one", async () => {
+    const late = deferred<ReturnType<typeof answer>>();
+    const store = new Store();
+    saveChoice(store, { leagueId: ONE, username: "me" });
+    let reads = 0;
+    const fetch: LeagueFetch = (url) => {
+      if (!url.includes("/users/")) return Promise.resolve(answer(404));
+      reads += 1;
+      return reads === 1 ? late.promise : Promise.resolve(answer(200, []));
+    };
+    view(store, fetch);
+    // Switch to another league by pasting its link while the name is still being read.
+    fireEvent.click(screen.getByRole("button", { name: "Switch league" }));
+    fireEvent.input(screen.getByLabelText("Or paste a league link"), { target: { value: TWO } });
+    fireEvent.click(screen.getByRole("button", { name: "Use this league" }));
+    expect(loadChoice(store)).toEqual({ leagueId: TWO, username: "me" });
+    late.resolve(answer(200, LISTED));
+    await new Promise((r) => setTimeout(r, 30));
+    expect(loadChoice(store)?.leagueId).toBe(TWO);
+    expect(loadChoice(store)?.name).not.toBe("Office League");
+  });
+});
+
 describe("the open tab and the browser's Back button", () => {
   const remembered = (): Store => {
     const store = new Store();
