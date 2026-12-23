@@ -21,7 +21,7 @@ import type {
 import { Counted, RainNote, shownPoints } from "./counted";
 import { LINEUP_CSS } from "./lineup.styles";
 import { coverTexts } from "./cover";
-import { LINEUP_409, loadLineup, type LoadedLineup } from "./lineup-load";
+import { loadLineup, type LoadedLineup } from "./lineup-load";
 import { Freshness, useLiveRead } from "./keep-current";
 import {
   ageText,
@@ -97,8 +97,8 @@ export function Lineup(props: LineupProps): JSX.Element {
     key: [serverUrl, token, platform, leagueId, username ?? ""].join("\u0000"),
     read: () => loadLineup(fetch, serverUrl, token, platform, leagueId, username),
     now,
-    // The Sleeper-only "regular season" answer is a state, not a lost read.
-    replaces: (answer) => answer.kind !== "problem" || answer.message === LINEUP_409,
+    // A "not in season" answer is a state (stale), not a lost read.
+    replaces: (answer) => answer.kind !== "problem",
   });
   const { loaded, ask, refresh: again } = read;
   const pickups = usePickups(props, loaded);

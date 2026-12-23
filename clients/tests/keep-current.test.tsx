@@ -346,12 +346,17 @@ describe("the Waivers tab keeps current too (#1001)", () => {
   it("reads again on waking, and a lost read hides the 'checked every' line and says so", async () => {
     let calls = 0;
     let down = false;
-    const fetch: LeagueFetch = () => {
+    const fetch: LeagueFetch = (url) => {
+      // The draft gate's own state read is not a Waivers read.
+      if (url.includes("/format")) return Promise.resolve(answer(200, { status: "in_season" }));
       calls += 1;
       return down ? Promise.reject(new Error("offline")) : Promise.resolve(answer(200, ADVICE));
     };
     app(fetch);
-    await time(0);
+    // The draft gate's own read comes first, then the page's.
+    await time(10);
+    await time(10);
+    await time(10);
     expect(screen.getByText(/injury news is checked every 5 min/)).toBeTruthy();
     visibility("hidden");
     await time(65 * MIN);
