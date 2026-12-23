@@ -47,7 +47,9 @@ from ontheclock.transactions.espn import (
     espn_input,
     espn_photo,
     espn_schedule,
-    season_is_over,
+    kept_for_the_winter,
+    last_week_in,
+    league_last_week,
     team_names,
     tendency_events,
 )
@@ -473,7 +475,13 @@ async def sleeper_transactions(
 EspnLeagueId = Annotated[str, Path(pattern=r"^\d{1,12}$")]
 
 
-@router.post("/espn/leagues/{league_id}/transactions", response_model=TransactionCard)
+@router.post(
+    "/espn/leagues/{league_id}/transactions",
+    response_model=TransactionCard,
+    # The saved history comes back first (after a restart), so that a shorter read is
+    # compared with it. Before the route takes the grading slot, which the restore uses.
+    dependencies=[restored(Kind.HISTORY)],
+)
 async def espn_transactions_from_history(
     request: Request,
     league_id: EspnLeagueId,
@@ -499,6 +507,9 @@ async def espn_transactions_from_history(
         graded = await _grade(snapshot, read_at)
     finally:
         slot.release()
+    if _shorter_than_kept(request.app, _caller_key(request), league_id, graded):
+        # A read with fewer weeks never replaces a fuller one of the same season (#960).
+        return TransactionCard.of(graded.card, read_at)
     _keep_history_reads(request.app, _caller_key(request), league_id, graded, read_at)
     kind = Kind.HISTORY_OVER if graded.over else Kind.HISTORY
     await keep_copy(request, league_id, kind, raw, read_at)
@@ -514,9 +525,13 @@ class _Graded:
     weeks: LeagueWeeks
     odds: OddsReport | None
     over: bool = False
-    """The league's whole season is in the history: it is kept for months."""
+    """Every week but the league's last is in the history: it is kept for months."""
     events: Sequence[Event] = ()
     """Trades and moves by team number (who tends to trade)."""
+    last_week: int = 0
+    """The newest week in the history."""
+    final_week: int = 0
+    """The league's own last week (what "season ended after week N" says)."""
 
 
 async def _grade(snapshot: EspnHistorySnapshot, read_at: datetime) -> _Graded:
@@ -557,9 +572,16 @@ async def _grade(snapshot: EspnHistorySnapshot, read_at: datetime) -> _Graded:
         drafted,
         weeks_from_espn(snapshot),
         odds,
-        season_is_over(snapshot, read_at),
+        kept_for_the_winter(snapshot, read_at),
         events=tendency_events(snapshot),
+        last_week=last_week_in(snapshot),
+        final_week=league_last_week(snapshot),
     )
+
+
+def _shorter_than_kept(app: FastAPI, caller: str, league_id: str, graded: _Graded) -> bool:
+    kept = get_card_store_of(app).get(caller, league_id)
+    return kept is not None and kept.season == graded.season and kept.last_week > graded.last_week
 
 
 def _keep_history_reads(
@@ -572,11 +594,26 @@ def _keep_history_reads(
 ) -> None:
     keep = SEASON_OVER_SECONDS if graded.over else WEEK_SECONDS
     get_card_store_of(app).put(
-        caller, league_id, graded.season, graded.card, read_at, graded.drafted, age=age, keep=keep
+        caller,
+        league_id,
+        graded.season,
+        graded.card,
+        read_at,
+        graded.drafted,
+        age=age,
+        keep=keep,
+        last_week=graded.last_week,
     )
     # The power rankings tab reads the same upload (only team points per week are kept).
     get_power_store_of(app).put(
-        caller, league_id, graded.season, graded.weeks, read_at, age=age, keep=keep
+        caller,
+        league_id,
+        graded.season,
+        graded.weeks,
+        read_at,
+        age=age,
+        keep=keep,
+        final_week=graded.final_week,
     )
     keep_espn_odds(app, caller, league_id, graded.season, graded.odds, age=age, keep=keep)
     get_trade_store_of(app).keep_events(caller, league_id, graded.season, graded.events, age=age)
