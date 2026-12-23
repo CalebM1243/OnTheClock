@@ -134,6 +134,27 @@ describe("whatChangedWaivers", () => {
     ]);
     expect(whatChangedWaivers(advice("Out", "x"), advice("Out", "x"))).toBeNull();
   });
+
+  it("says nothing when an injury cleared, a player is newly rostered, or the week differs", () => {
+    expect(whatChangedWaivers(advice("Questionable", "x"), advice(null, "x"))).toBeNull();
+    const claimed = advice("Out", "x");
+    const rosterBefore = { ...advice(null, "x"), roster: [] } as WaiverAdvice;
+    expect(whatChangedWaivers(rosterBefore, claimed)).toBeNull();
+    expect(whatChangedWaivers(advice(null, "x"), { ...advice("Out", "y"), week: 17 })).toBeNull();
+  });
+
+  it("does not announce two near-equal pickups swapping places", () => {
+    const moves = (...ids: string[]) =>
+      ({
+        week: 16,
+        roster: [],
+        moves: ids.map((id) => ({ add: { playerId: id, name: id } })),
+      }) as unknown as WaiverAdvice;
+    expect(whatChangedWaivers(moves("a", "b", "c"), moves("b", "a", "c"))).toBeNull();
+    expect(whatChangedWaivers(moves("a", "b", "c"), moves("d", "a", "b"))?.items).toEqual([
+      "the top pickup is now d",
+    ]);
+  });
 });
 
 function answer(status: number, body: unknown = {}) {
@@ -182,7 +203,7 @@ describe("the line on an open Lineup page", () => {
     body = out;
     render(<Lineup {...props()} leagueId="1180208371531350016" />);
     await time(0);
-    expect(document.querySelector(".otl-news")?.textContent).toBe("");
+    expect(document.querySelector(".otl-whatsnew")?.textContent).toBe("");
   });
 
   it("says what is new after a timed re-read, with Show me and Dismiss", async () => {
@@ -190,13 +211,23 @@ describe("the line on an open Lineup page", () => {
     await time(0);
     body = out;
     await time(5 * MIN + 100);
-    expect(document.querySelector(".otl-news")?.textContent).toContain(
+    expect(document.querySelector(".otl-whatsnew")?.textContent).toContain(
       `New since ${clockText(START)}: Bijan Robinson is Out.`,
     );
     fireEvent.click(screen.getByRole("button", { name: "Show me" }));
     expect(document.activeElement?.id).toBe("otl-lineup-holes");
     fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
-    expect(document.querySelector(".otl-news")?.textContent).toBe("");
+    expect(document.querySelector(".otl-whatsnew")?.textContent).toBe("");
+  });
+
+  it("says the time of the answer it is new against, not the time now", async () => {
+    render(<Lineup {...props()} leagueId="1180208371531350016" />);
+    await time(0);
+    body = out;
+    await time(5 * MIN + 100);
+    const text = document.querySelector(".otl-whatsnew")?.textContent ?? "";
+    expect(text).toContain(`New since ${clockText(START)}`);
+    expect(text).not.toContain(clockText(START + 5 * MIN + 100));
   });
 
   it("replaces an older line with a newer one, never stacks", async () => {
@@ -206,7 +237,7 @@ describe("the line on an open Lineup page", () => {
     await time(5 * MIN + 100);
     body = { ...out, holes: [hole("Bijan Robinson"), hole("Tyler Allgeier")] };
     await time(5 * MIN + 100);
-    const text = document.querySelector(".otl-news")?.textContent ?? "";
+    const text = document.querySelector(".otl-whatsnew")?.textContent ?? "";
     expect(text).toContain("Tyler Allgeier is Out");
     expect(text.match(/New since/g)).toHaveLength(1);
   });
@@ -216,12 +247,12 @@ describe("the line on an open Lineup page", () => {
     await time(0);
     body = { ...BASE, pointsSet: 90 };
     await time(5 * MIN + 100);
-    expect(document.querySelector(".otl-news")?.textContent).toBe("");
+    expect(document.querySelector(".otl-whatsnew")?.textContent).toBe("");
     body = out;
     await time(5 * MIN + 100);
-    expect(document.querySelector(".otl-news")?.textContent).toContain("New since");
+    expect(document.querySelector(".otl-whatsnew")?.textContent).toContain("New since");
     view.rerender(<Lineup {...props()} leagueId="999999" />);
     await time(0);
-    expect(document.querySelector(".otl-news")?.textContent).toBe("");
+    expect(document.querySelector(".otl-whatsnew")?.textContent).toBe("");
   });
 });

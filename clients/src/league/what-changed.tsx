@@ -63,15 +63,18 @@ export function whatChanged(before: LineupOut, after: LineupOut): Found | null {
   };
 }
 
-/** The Waivers tab: a rostered player with a new injury status, or a different first move. */
+/** The Waivers tab: a rostered player with a new injury status, or a top pickup that was not in the earlier top three. */
 export function whatChangedWaivers(before: WaiverAdvice, after: WaiverAdvice): Found | null {
   if (before.week !== after.week) return null;
   const was = new Map(before.roster.map((p) => [p.playerId, p.injury]));
   const items = after.roster
     .filter((p) => was.has(p.playerId) && p.injury !== null && was.get(p.playerId) !== p.injury)
     .map((p) => `${p.name} is now ${p.injury ?? ""}`);
+  // Two near-equal pickups swapping places is not news: only a top pickup not in the
+  // earlier top three is.
   const first = after.moves[0]?.add;
-  if (first !== undefined && first.playerId !== before.moves[0]?.add.playerId) {
+  const hadTop = new Set(before.moves.slice(0, 3).map((m) => m.add.playerId));
+  if (first !== undefined && !hadTop.has(first.playerId)) {
     items.push(`the top pickup is now ${first.name}`);
   }
   return items.length === 0 ? null : { items, target: "otl-moves-title" };
@@ -125,13 +128,13 @@ export function WhatChanged(props: {
 }): JSX.Element {
   const { news } = props;
   return (
-    <div class="otl-news" role="status">
+    <div class="otl-whatsnew" role="status">
       {news !== null && (
-        <div class="otl-news-bar">
+        <div class="otl-whatsnew-bar">
           <p>
             New since {clockText(news.since)}: {listItems(news.items)}.
           </p>
-          <div class="otl-news-actions">
+          <div class="otl-whatsnew-actions">
             <button type="button" class="ot-btn" onClick={() => showMe(news.target)}>
               Show me
             </button>
