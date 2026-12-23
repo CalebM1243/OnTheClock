@@ -2,7 +2,13 @@
  * Geometry and wording for the playoff-odds chart: pure functions, so the picture can
  * be tested without a browser.
  */
-import type { OddsSwingOut, OddsTeamOut, PlayoffOdds } from "../core/api.gen";
+import type {
+  BracketOut,
+  BracketTeamOut,
+  OddsSwingOut,
+  OddsTeamOut,
+  PlayoffOdds,
+} from "../core/api.gen";
 import { teamLabel, teamLabelFor } from "./names";
 
 export const CHART = { width: 720, height: 360, left: 44, right: 64, top: 16, bottom: 36 } as const;
@@ -127,7 +133,7 @@ function moveText(now: number, before: number | undefined): string {
 }
 
 /** Whose chance the page is about: yours when the answer knows it, else the picked team. */
-function subjectOf(odds: PlayoffOdds, picked: number | null): number | null {
+export function subjectOf(odds: PlayoffOdds, picked: number | null): number | null {
   const known = (n: number | null): n is number =>
     n !== null && odds.teams.some((t) => t.team === n);
   if (known(odds.mine)) return odds.mine;
@@ -151,6 +157,71 @@ function detailOf(odds: PlayoffOdds, row: OddsTeamOut, metric: Metric, settled: 
     if (made !== undefined) parts.push(`Playoffs: ${chanceWords(made, false)}.`);
   }
   return parts.filter((p) => p !== "").join(" ");
+}
+
+/** How a round reads in a sentence: "the semifinals", "the final", "round 2". */
+export function roundText(round: string): string {
+  return round.startsWith("round ") ? round : `the ${round}`;
+}
+
+function projectedLine(
+  bracket: BracketOut,
+  own: BracketTeamOut,
+  odds: PlayoffOdds,
+  isMine: boolean,
+): string {
+  const when = bracket.twoWeek ? "over the two weeks" : "this week";
+  const who = isMine ? "You're" : `${teamLabelFor(odds.teamNames, own.team, odds.mine)} is`;
+  if (own.opponent === null && own.winThis !== null) return `${who} on a bye ${when}.`;
+  const other = bracket.teams.find((t) => t.team === own.opponent);
+  if (own.projected === null || other?.projected == null || own.winThis === null) return "";
+  return (
+    `${who} projected ${Math.round(own.projected)} to ${Math.round(other.projected)} ${when}, ` +
+    `a ${chanceWords(own.winThis, false).replace("under 1%", "<1%").replace("over 99%", ">99%")} chance.`
+  );
+}
+
+/** Once the playoffs have started: the chance to win the title from where the bracket stands. */
+function bracketChance(
+  odds: PlayoffOdds,
+  bracket: BracketOut,
+  picked: number | null,
+): OwnChance | null {
+  const team = subjectOf(odds, picked);
+  const row = bracket.teams.find((t) => t.team === team);
+  if (team === null || row === undefined) return null;
+  const isMine = team === odds.mine;
+  const name = isMine ? "" : `${teamLabelFor(odds.teamNames, team, odds.mine)}: `;
+  const subject = isMine ? "Your chance" : "Chance";
+  const who = isMine ? "You" : teamLabelFor(odds.teamNames, team, odds.mine);
+  if (row.state === "champion") {
+    const text = `${who} won the title`;
+    return {
+      team,
+      isMine,
+      big: "Champion",
+      about: `${name}${text}`,
+      detail: "",
+      spoken: `${text}.`,
+    };
+  }
+  if (row.state === "out") {
+    const when =
+      row.outRound === null ? "Missed the playoffs" : `Out in ${roundText(row.outRound)}`;
+    return {
+      team,
+      isMine,
+      big: "Out",
+      about: `${name}${when}`,
+      detail: "",
+      spoken: `${who}: ${when}.`,
+    };
+  }
+  const big = chanceWords(row.title, false);
+  const about = `${name}to win the title, from ${roundText(bracket.round)}`;
+  const basis = bracket.basis === "points" ? "From points so far. " : "";
+  const detail = `${basis}${projectedLine(bracket, row, odds, isMine)}`.trim();
+  return { team, isMine, big, about, detail, spoken: `${subject} ${about}: ${big}. ${detail}` };
 }
 
 /** What the big number is about, with the week it is after. */
@@ -180,6 +251,7 @@ export function ownChance(
   metric: Metric,
   picked: number | null,
 ): OwnChance | null {
+  if (odds.bracket) return bracketChance(odds, odds.bracket, picked);
   const team = subjectOf(odds, picked);
   const row = odds.teams.find((t) => t.team === team);
   const now = row ? curveOf(row, metric).at(-1) : undefined;
