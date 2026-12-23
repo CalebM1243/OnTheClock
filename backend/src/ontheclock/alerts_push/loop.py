@@ -59,8 +59,10 @@ MAX_AGE_SECONDS = 300.0
 """How old this week's projections and injury news may be."""
 STALE = timedelta(minutes=10)
 """A read older than this means Sleeper can't be read now."""
-SENT_SPAN = timedelta(hours=6)
-"""A swap already sent for a kickoff this close to now isn't sent again for another."""
+SENT_SPAN = timedelta(hours=2)
+"""A swap already sent for a kickoff still ahead and at most this far away isn't sent
+again for another (one still ahead but within the last 10 minutes isn't due, and a swap
+is only named from 45 minutes before)."""
 MAX_LINES = 12
 PLATFORMS = {"sleeper": "Sleeper", "espn": "ESPN"}
 WAIVER_MARK = 0.5
@@ -389,16 +391,14 @@ class AlertLoop:
         advice = await asyncio.to_thread(advise, week)
         out: list[_Due] = []
         due = due_kickoffs(slate, now)
+        # What was already sent for a nearby kickoff (4:05 and 4:25 PM, say): a swap that
+        # spans both can only be made before the first, so it is pushed once, not each.
         sent: frozenset[str] = frozenset()
-        if due:
-            # What was already sent for a nearby kickoff (4:05 and 4:25 PM, say): a swap
-            # that spans both is pushed once, not for each.
-            for near in sorted(set(slate.kickoffs.values())):
-                if abs(near - now) <= SENT_SPAN:
-                    before = await asyncio.to_thread(
-                        self.store.told, account, league, near.timestamp()
-                    )
-                    sent |= swaps_told(before)
+        for near in sorted(set(slate.kickoffs.values())):
+            if not timedelta(0) < near - now <= SENT_SPAN:
+                continue
+            before = await asyncio.to_thread(self.store.told, account, league, near.timestamp())
+            sent |= swaps_told(before)
         for kickoff in due:
             at = kickoff.timestamp()
             told = await asyncio.to_thread(self.store.told, account, league, at)
