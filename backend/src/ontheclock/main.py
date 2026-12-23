@@ -1062,7 +1062,8 @@ def _add_healthz(app: FastAPI, settings: Settings) -> None:
 
 def _outside_reads(app: FastAPI, settings: Settings) -> dict[str, str]:
     """``rain`` (NOAA's forecast, docs/LINEUP.md "Rain") and ``espnProjections`` (ESPN's
-    numbers for Sleeper lineups) with ``...LastOk``. Shown with the other details of `/healthz`; it names no one."""
+    numbers for Sleeper lineups) with ``...LastOk``.
+    Shown with the other details of ``/healthz``; it names no one."""
     forecast: Hrrr | None = getattr(app.state, "hrrr", None)
     espn: EspnProjections | None = getattr(app.state, "espn_projections", None)
     out: dict[str, str] = {}
@@ -1126,7 +1127,7 @@ def _captures_health(app: FastAPI) -> dict[str, str]:
     """Whether the in-season captures keep up (off, ok, late, full; "disabled" when
     the server keeps none), why, the record's chain head and when player lines were last
     read. A daily workflow fails on "late" or "full" in season
-    (.github/workflows/captures-health.yml). Shown with the other details of `/healthz`; it names no one."""
+    (.github/workflows/captures-health.yml). Public: it names no one."""
     loop: captures.CaptureLoop | None = app.state.captures
     if loop is None:
         return dict.fromkeys(("capturesNote", "capturesHead", "capturesLinesAt"), "") | {
