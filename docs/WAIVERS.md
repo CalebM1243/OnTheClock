@@ -1295,9 +1295,13 @@ what the server made of it.
   build it was seen on, so a merge inside the 24 hours doesn't restart the count and an update
   does) says "run the home setup command, then press Reload". A server that can't be reached
   or answers something else says nothing; a store build never asks. (2) The server refused the
-  key or sign-in (`/api/v1/access` answers 401 or 403): "Sign in again." (3) A background ESPN
-  league stopped for a reason a visit ends: "Open league N on ESPN once." The mark goes away by
-  itself when the cause does. No notification, no new permission.
+  key or sign-in (`/api/v1/access` answers 401 or 403): "Sign in again."; only a 2xx (or no
+  saved key at all) clears it, a 429 or 5xx keeps what was known, and saving a new key or
+  server looks again at once. (3) A background ESPN league that ESPN refused the login for
+  (a visit ends that): "Open league N on ESPN once." Not for a deleted league or one without
+  your team (a visit can't end those), not past the season's end, and not while the
+  background reading is switched off. The mark goes away by itself when the cause does and is
+  put back when the worker starts. No notification, no new permission.
 * **How many free agents**: 250, in one request (about 0.9 MB from ESPN, at most every 30
   minutes). Replaying 218 Sleeper leagues of 2025 as a stand-in (most owned across 240
   leagues; 4,153 team-weeks with a suggested move), the helper's best pickup was outside

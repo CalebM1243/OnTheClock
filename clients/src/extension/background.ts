@@ -17,15 +17,15 @@ import {
   rememberFromSend,
   sameSignIn,
 } from "./espn-background-wiring";
-import { LEAGUES_KEY } from "./espn-background-state";
 import { sendSnapshot, snapshotMessage } from "./espn-league";
 import {
   CHECK_MESSAGE,
-  FRESHNESS_ALARM,
-  FRESHNESS_MINUTES,
   Freshness,
+  ensureFreshnessAlarm,
   fetchAccessStatus,
   fetchBuildId,
+  onFreshnessAlarm,
+  onFreshnessStorage,
 } from "./freshness";
 import { callShare, shareMessage } from "./espn-share";
 import { ESPN_PORT_NAME, EspnRelay, type Reply } from "./espn-relay";
@@ -144,12 +144,11 @@ const freshness = new Freshness({
     await chrome.action.setBadgeText({ text });
   },
 });
-void chrome.alarms.get(FRESHNESS_ALARM).then((found) => {
-  if (found === undefined)
-    void chrome.alarms.create(FRESHNESS_ALARM, { periodInMinutes: FRESHNESS_MINUTES });
-});
+void ensureFreshnessAlarm(chrome.alarms).catch(() => undefined);
+// The worker restarts with Chrome and every so often: put the mark back at once.
+void freshness.show().catch(() => undefined);
 chrome.alarms.onAlarm.addListener((alarm) => {
-  if (alarm.name === FRESHNESS_ALARM) void freshness.check();
+  onFreshnessAlarm(alarm.name, freshness);
 });
 // The settings page asks for a look when it opens.
 chrome.runtime.onMessage.addListener((message: unknown, sender, reply) => {
@@ -270,7 +269,7 @@ chrome.runtime.onMessage.addListener((message: unknown, sender, reply) => {
 chrome.storage.onChanged.addListener((changes, area) => {
   // Signing out stops the background reads and forgets the leagues.
   onStorageChange(changes, area, background);
-  if (area === "local" && LEAGUES_KEY in changes) void freshness.show();
+  onFreshnessStorage(changes, area, freshness);
   if (area === "local" && SERVER_KEYS.some((key) => key in changes)) {
     relay.settingsChanged();
     espn.settingsChanged();

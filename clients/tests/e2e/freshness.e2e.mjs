@@ -58,7 +58,8 @@ async function main() {
             response.writeHead(200, { "content-type": "application/json" });
             response.end(JSON.stringify({ source: SERVER_SOURCE }));
         } else if (request.url === "/api/v1/access") {
-            response.writeHead(200, { "content-type": "application/json" });
+            const refused = request.headers.authorization === "Bearer refused-e2e-token";
+            response.writeHead(refused ? 401 : 200, { "content-type": "application/json" });
             response.end("{}");
         } else {
             response.writeHead(404).end();
@@ -158,6 +159,32 @@ async function main() {
             (await worker.evaluate(() => globalThis.chrome.action.getBadgeText({}))) === "",
             "and so is the mark",
         );
+
+        // 4. A refused key shows "Sign in again." and a good one, saved with the settings
+        //    page open, takes the line and the mark away without waiting for the next look.
+        const sign = (token) =>
+            worker.evaluate((t) => globalThis.chrome.storage.local.set({ token: t }), token);
+        const shown = async (wanted) =>
+            until(
+                `the line to ${wanted ? "appear" : "go"}`,
+                async () => {
+                    const stored = await worker.evaluate(() =>
+                        globalThis.chrome.storage.local.get("freshnessAttention"),
+                    );
+                    const names = (stored.freshnessAttention ?? []).map((l) => l.kind);
+                    const mark = await worker.evaluate(() =>
+                        globalThis.chrome.action.getBadgeText({}),
+                    );
+                    return names.includes("sign-in") === wanted && (mark === "!") === wanted;
+                },
+                8_000,
+            );
+        await sign("refused-e2e-token");
+        await shown(true);
+        check(true, "a refused key shows the line and the mark");
+        await sign("fresh-e2e-token-0123456789");
+        await shown(false);
+        check(true, "saving a good key takes both away within seconds");
     } finally {
         await context.close();
         server.close();

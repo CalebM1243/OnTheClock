@@ -2,7 +2,10 @@
 /** When the extension says it needs something (freshness.ts), and the fingerprint it
  * compares (scripts/source-fingerprint.mjs). */
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import {
+  mkdirSync,
+  renameSync,
   cpSync,
   mkdtempSync,
   readFileSync,
@@ -20,18 +23,26 @@ import { buildIdPlugin } from "../scripts/build-id-plugin.mjs";
 import { sourceFingerprint } from "../scripts/source-fingerprint.mjs";
 import {
   ATTENTION_KEY,
+  FRESHNESS_ALARM,
+  FRESHNESS_MINUTES,
   Freshness,
+  NO_KEY,
   OUT_OF_DATE_AFTER_MS,
   REFUSED_KEY,
   STALE_KEY,
   fetchAccessStatus,
+  ensureFreshnessAlarm,
   fetchBuildId,
   needVisit,
+  onFreshnessAlarm,
+  onFreshnessStorage,
   remoteSource,
   type FreshnessDeps,
 } from "../src/extension/freshness";
 import {
   AUTH_PROBLEM,
+  ENABLED_KEY,
+  GONE_PROBLEM,
   STOPPED_BY_PERSON,
   TEAM_PROBLEM,
 } from "../src/extension/espn-background-state";
@@ -100,6 +111,51 @@ describe("the source fingerprint", () => {
     }
   });
 
+  it("is the sha256 of the sorted paths and the bytes, with each path and length in it", () => {
+    const dir = copyOfSource();
+    try {
+      const all = (d: string, base = ""): string[] =>
+        readdirSync(join(d, base), { withFileTypes: true }).flatMap((e) =>
+          e.isDirectory() ? all(d, `${base}${e.name}/`) : [`${base}${e.name}`],
+        );
+      const paths = [...all(dir, "src/"), "package-lock.json"].sort();
+      const hash = createHash("sha256");
+      for (const path of paths) {
+        let bytes = readFileSync(join(dir, path));
+        if (/\.(?:ts|tsx|js|mjs|json|html|css|md|svg|webmanifest|txt)$/i.test(path)) {
+          bytes = Buffer.from(bytes.toString("utf8").replace(/\r\n?/g, "\n"));
+        }
+        hash.update(`${path}\0${bytes.length}\0`);
+        hash.update(bytes);
+      }
+      expect(sourceFingerprint(dir)).toBe(hash.digest("hex"));
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("changes when a file is only renamed or moved, and when bytes move between files", () => {
+    const dir = copyOfSource();
+    try {
+      const before = sourceFingerprint(dir);
+      renameSync(join(dir, "src/extension/settings.ts"), join(dir, "src/extension/settings2.ts"));
+      const renamed = sourceFingerprint(dir);
+      expect(renamed).not.toBe(before);
+      mkdirSync(join(dir, "src/extra"));
+      renameSync(join(dir, "src/extension/settings2.ts"), join(dir, "src/extra/settings2.ts"));
+      expect(sourceFingerprint(dir)).not.toBe(renamed);
+      // "ab" + "c" is not "a" + "bc"
+      writeFileSync(join(dir, "src/x1.ts"), "ab");
+      writeFileSync(join(dir, "src/x2.ts"), "c");
+      const one = sourceFingerprint(dir);
+      writeFileSync(join(dir, "src/x1.ts"), "a");
+      writeFileSync(join(dir, "src/x2.ts"), "bc");
+      expect(sourceFingerprint(dir)).not.toBe(one);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it("is what the extension build bakes in and what the dashboard build publishes", () => {
     const out = join(root, "dist", "fingerprint-test");
     try {
@@ -131,7 +187,7 @@ function setup(over: Partial<FreshnessDeps> & { start?: number } = {}) {
   const data: Record<string, unknown> = {};
   let now = over.start ?? 1_000 * HOUR;
   const remote = { value: B as string | null };
-  const access = { value: 200 as number | null };
+  const access = { value: 200 as number | typeof NO_KEY | null };
   const badges: string[] = [];
   const asked = { remote: 0, access: 0 };
   const deps: FreshnessDeps = {
@@ -283,6 +339,127 @@ describe("sign in again", () => {
     t.access.value = 500;
     expect(await t.f.check()).toEqual([]);
   });
+
+  it("a 429, 500 or 503 after a refusal keeps the refusal; only a 2xx clears it", async () => {
+    const t = setup({ builtSource: null });
+    t.access.value = 401;
+    await t.f.check();
+    for (const status of [429, 500, 503, 404]) {
+      t.access.value = status;
+      expect((await t.f.check()).map((l) => l.kind)).toEqual(["sign-in"]);
+    }
+    t.access.value = 204;
+    expect(await t.f.check()).toEqual([]);
+  });
+
+  it("without a saved key nothing was refused: the mark and line go away", async () => {
+    const t = setup({ builtSource: null });
+    t.access.value = 401;
+    await t.f.check();
+    t.access.value = NO_KEY;
+    expect(await t.f.check()).toEqual([]);
+    expect(t.data[REFUSED_KEY]).toBe(false);
+    expect(t.badges.at(-1)).toBe("");
+  });
+
+  it("a new key takes the mark away at once, and a change during a look gets a second look", async () => {
+    const t = setup({ builtSource: null });
+    t.access.value = 401;
+    await t.f.check();
+    t.access.value = 200;
+    expect(await t.f.settingsChanged()).toEqual([]);
+    expect(t.badges.at(-1)).toBe("");
+    // the look under way holds the old key's answer (401): a second look follows it
+    const answers = [401, 200];
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const slow = setup({
+      builtSource: null,
+      accessStatus: async () => {
+        const status = answers.shift() ?? 200;
+        if (status === 401) await gate;
+        return status;
+      },
+    });
+    const first = slow.f.check();
+    const second = slow.f.settingsChanged();
+    release();
+    expect(await first).toEqual([]);
+    expect(await second).toEqual([]);
+    expect(answers).toEqual([]);
+    expect(slow.data[REFUSED_KEY]).toBe(false);
+  });
+
+  it("overlapping checks share one look", async () => {
+    const t = setup();
+    await Promise.all([t.f.check(), t.f.check(), t.f.check()]);
+    expect(t.asked).toEqual({ remote: 1, access: 1 });
+  });
+
+  it("a failing toolbar mark doesn't stop the line being kept", async () => {
+    const t = setup({ builtSource: null, setBadge: () => Promise.reject(new Error("no action")) });
+    t.access.value = 401;
+    expect((await t.f.check()).length).toBe(1);
+    expect(t.data[ATTENTION_KEY]).toHaveLength(1);
+  });
+
+  it("show() names the out-of-date copy only for the build the difference was seen on", async () => {
+    const t = setup();
+    await t.f.check();
+    t.advance(30 * HOUR);
+    expect(await t.f.show()).toHaveLength(1);
+    t.data[STALE_KEY] = { since: 1, builtAs: C };
+    expect(await t.f.show()).toEqual([]);
+    t.data[STALE_KEY] = { since: t.now() - 2 * HOUR };
+    expect(await t.f.show()).toEqual([]);
+  });
+});
+
+describe("the worker's wiring", () => {
+  it("creates the alarm only when it is missing", async () => {
+    const create = vi.fn();
+    expect(await ensureFreshnessAlarm({ get: () => Promise.resolve(undefined), create })).toBe(
+      true,
+    );
+    expect(create).toHaveBeenCalledWith(FRESHNESS_ALARM, { periodInMinutes: FRESHNESS_MINUTES });
+    const again = vi.fn();
+    expect(await ensureFreshnessAlarm({ get: () => Promise.resolve({}), create: again })).toBe(
+      false,
+    );
+    expect(again).not.toHaveBeenCalled();
+  });
+
+  it("the alarm asks for a look, other alarms don't", () => {
+    const f = { check: vi.fn(() => Promise.resolve([])) };
+    expect(onFreshnessAlarm("something-else", f)).toBe(false);
+    expect(f.check).not.toHaveBeenCalled();
+    expect(onFreshnessAlarm(FRESHNESS_ALARM, f)).toBe(true);
+    expect(f.check).toHaveBeenCalledTimes(1);
+  });
+
+  it("a new key or server asks for a new look; leagues or the switch only re-read", () => {
+    const f = () => ({
+      show: vi.fn(() => Promise.resolve([])),
+      settingsChanged: vi.fn(() => Promise.resolve([])),
+    });
+    for (const key of ["token", "serverUrl", "signedInAs"]) {
+      const g = f();
+      onFreshnessStorage({ [key]: {} }, "local", g);
+      expect(g.settingsChanged).toHaveBeenCalledTimes(1);
+      expect(g.show).not.toHaveBeenCalled();
+    }
+    for (const key of ["espnBackgroundLeagues", ENABLED_KEY]) {
+      const g = f();
+      onFreshnessStorage({ [key]: {} }, "local", g);
+      expect(g.show).toHaveBeenCalledTimes(1);
+      expect(g.settingsChanged).not.toHaveBeenCalled();
+    }
+    const other = f();
+    onFreshnessStorage({ token: {} }, "session", other);
+    onFreshnessStorage({ unrelated: {} }, "local", other);
+    expect(other.show).not.toHaveBeenCalled();
+    expect(other.settingsChanged).not.toHaveBeenCalled();
+  });
 });
 
 describe("an ESPN league that needs a visit", () => {
@@ -303,21 +480,38 @@ describe("an ESPN league that needs a visit", () => {
       league("3", STOPPED_BY_PERSON),
       league("4", "Season over."),
       league("5", TEAM_PROBLEM),
+      league("6", GONE_PROBLEM),
     ];
     const lines = await t.f.show();
-    expect(lines.map((l) => l.text)).toEqual([
-      "Open league 12345 on ESPN once.",
-      "Open league 5 on ESPN once.",
-    ]);
+    expect(lines.map((l) => l.text)).toEqual(["Open league 12345 on ESPN once."]);
     expect(t.data[ATTENTION_KEY]).toEqual(lines);
     t.data.espnBackgroundLeagues = [league("12345", null)];
     expect(await t.f.show()).toEqual([]);
     expect(t.badges.at(-1)).toBe("");
   });
 
+  it("a league past its season, or any league while the reading is switched off, says nothing", async () => {
+    const t = setup({ builtSource: null, start: Date.UTC(2027, 5, 1) });
+    t.data.espnBackgroundLeagues = [
+      { ...league("1", AUTH_PROBLEM), season: 2026 },
+      { ...league("2", AUTH_PROBLEM), season: 2027 },
+    ];
+    expect((await t.f.show()).map((l) => l.text)).toEqual(["Open league 2 on ESPN once."]);
+    t.data[ENABLED_KEY] = false;
+    expect(await t.f.show()).toEqual([]);
+    expect(t.badges.at(-1)).toBe("");
+    t.data[ENABLED_KEY] = true;
+    expect(await t.f.show()).toHaveLength(1);
+  });
+
+  it("no longer says to open a deleted league or one without your team", () => {
+    expect(GONE_PROBLEM).not.toMatch(/Open the league/);
+    expect(TEAM_PROBLEM).not.toMatch(/Open the league/);
+  });
+
   it("needVisit ignores anything that isn't a stopped league", () => {
-    expect(needVisit("nope")).toEqual([]);
-    expect(needVisit([null, 3, {}])).toEqual([]);
+    expect(needVisit("nope", 0)).toEqual([]);
+    expect(needVisit([null, 3, {}], 0)).toEqual([]);
   });
 });
 
@@ -361,5 +555,32 @@ describe("what the worker asks the server", () => {
     expect(fetchFn.mock.calls[0]?.[1].headers).toEqual({ Authorization: "Bearer ots_x" });
     expect(await fetchAccessStatus(ok, () => Promise.reject(new Error("offline")))).toBeNull();
     expect(await fetchAccessStatus({ ok: false, problem: "x" }, vi.fn())).toBeNull();
+  });
+
+  it("doesn't ask the key check without a key", async () => {
+    const fetchFn = vi.fn();
+    expect(await fetchAccessStatus({ ...ok, token: "" }, fetchFn)).toBe(NO_KEY);
+    expect(fetchFn).not.toHaveBeenCalled();
+  });
+
+  it("ignores a fingerprint in a failed answer", async () => {
+    expect(await fetchBuildId(ok, () => Promise.resolve(reply(404, { source: A })))).toBeNull();
+  });
+
+  it("gives up on a request that never answers", async () => {
+    vi.useFakeTimers();
+    try {
+      const hang = (_url: string, init: { signal: AbortSignal }) =>
+        new Promise<never>((_resolve, reject) => {
+          init.signal.addEventListener("abort", () => reject(new Error("aborted")));
+        });
+      const pending = fetchBuildId(ok, hang);
+      const status = fetchAccessStatus(ok, hang);
+      await vi.advanceTimersByTimeAsync(10_001);
+      expect(await pending).toBeNull();
+      expect(await status).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

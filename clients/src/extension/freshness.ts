@@ -13,13 +13,18 @@
  *   can't be reached, or answers something else than the file, changes nothing. A store
  *   build is updated by the store (which may lag its review) and never asks.
  * - **Sign in again**: the server refused the key or sign-in.
- * - **An ESPN league needs a visit** (espn-background.ts stopped reading it).
+ * - **An ESPN league needs a visit**: espn-background.ts stopped reading it because ESPN
+ *   did not accept the login, which opening the league on ESPN again ends. Leagues that
+ *   are gone, past their season, or while the background reading is switched off, say
+ *   nothing: a visit would not change them.
  *
- * Checked every 6 hours, when the settings page opens and when the leagues change. No
+ * Checked every 6 hours, when the settings page opens, when the key or server changes and
+ * (the leagues and the on/off switch only re-read what is kept) when they change. No
  * notifications and no new permission.
  */
-import { AUTH_PROBLEM, GONE_PROBLEM, TEAM_PROBLEM } from "./espn-background-state";
+import { AUTH_PROBLEM, ENABLED_KEY, seasonEnd } from "./espn-background-state";
 import type { RememberedLeague } from "./espn-background-state";
+import { SERVER_KEYS } from "./settings";
 import type { KeyValueStore } from "./settings";
 
 export const FRESHNESS_ALARM = "ontheclock-freshness";
@@ -32,6 +37,8 @@ export const STALE_KEY = "freshnessDiffSince";
 export const REFUSED_KEY = "freshnessRefused";
 /** What the settings page shows (written by the worker, read by the page). */
 export const ATTENTION_KEY = "freshnessAttention";
+/** No key is saved (never signed in, or signed out): nothing was refused. */
+export const NO_KEY = "no-key";
 export const CHECK_MESSAGE = "ontheclock-check-freshness";
 
 export interface Attention {
@@ -75,24 +82,43 @@ export interface FreshnessDeps {
   /** The server's published fingerprint, or null when it can't be read (offline, no such
    * file, an HTML page). Only asked in a development build. */
   readonly fetchRemote: () => Promise<string | null>;
-  /** The server's answer to the key check: its HTTP status, or null when it can't be
-   * reached (nothing changes then). */
-  readonly accessStatus: () => Promise<number | null>;
+  /** The server's answer to the key check: its HTTP status; null when it can't be
+   * reached (nothing changes then); NO_KEY when there is no key to check. */
+  readonly accessStatus: () => Promise<number | typeof NO_KEY | null>;
   /** Put "!" on the toolbar button, or take it off. */
   readonly setBadge: (text: string) => Promise<void>;
 }
 
 export class Freshness {
   private checking: Promise<Attention[]> | null = null;
+  private again = false;
 
   constructor(private readonly deps: FreshnessDeps) {}
 
   /** Look at the server (checks that overlap share one look), and show the result. */
   check(): Promise<Attention[]> {
-    this.checking ??= this.look().finally(() => {
-      this.checking = null;
-    });
+    this.checking ??= this.run();
     return this.checking;
+  }
+
+  /** The key or server changed: look again. A look already under way holds the old key's
+   * answer, so it is followed by a second one. */
+  settingsChanged(): Promise<Attention[]> {
+    this.again = true;
+    return this.check();
+  }
+
+  private async run(): Promise<Attention[]> {
+    try {
+      let lines: Attention[];
+      do {
+        this.again = false;
+        lines = await this.look();
+      } while (this.again);
+      return lines;
+    } finally {
+      this.checking = null;
+    }
   }
 
   private async look(): Promise<Attention[]> {
@@ -109,7 +135,12 @@ export class Freshness {
       }
     }
     const status = await this.deps.accessStatus().catch(() => null);
-    if (status !== null) await local.set({ [REFUSED_KEY]: status === 401 || status === 403 });
+    // Only a refusal sets the mark and only a 2xx (or no key at all) clears it: a 429 or a
+    // 5xx reached the server, but it didn't judge the key, so what was known stays.
+    if (status === 401 || status === 403) await local.set({ [REFUSED_KEY]: true });
+    else if (status === NO_KEY || (status !== null && status >= 200 && status < 300)) {
+      await local.set({ [REFUSED_KEY]: false });
+    }
     return this.show();
   }
 
@@ -117,7 +148,7 @@ export class Freshness {
    * the toolbar mark. Also called when the ESPN leagues change. */
   async show(): Promise<Attention[]> {
     const { local, now, builtSource } = this.deps;
-    const kept = await local.get([STALE_KEY, REFUSED_KEY, LEAGUES]);
+    const kept = await local.get([STALE_KEY, REFUSED_KEY, LEAGUES, ENABLED_KEY]);
     const lines: Attention[] = [];
     const diff = readDiff(kept[STALE_KEY]);
     if (
@@ -136,7 +167,8 @@ export class Freshness {
     if (kept[REFUSED_KEY] === true) {
       lines.push({ kind: "sign-in", text: "Sign in again." });
     }
-    for (const league of needVisit(kept[LEAGUES])) {
+    const reading = kept[ENABLED_KEY] !== false;
+    for (const league of reading ? needVisit(kept[LEAGUES], now()) : []) {
       lines.push({ kind: "league", text: `Open league ${league.leagueId} on ESPN once.` });
     }
     await local.set({ [ATTENTION_KEY]: lines });
@@ -147,13 +179,49 @@ export class Freshness {
 
 const LEAGUES = "espnBackgroundLeagues";
 
-/** The kept ESPN leagues that stopped for a reason a visit ends. */
-export function needVisit(raw: unknown): RememberedLeague[] {
+/** The kept ESPN leagues that stopped because ESPN refused the login and whose season
+ * isn't over: opening the league on ESPN ends that. A deleted league, or one without your
+ * team, can't be ended by a visit (the league page sends nothing), and after the season a
+ * visit changes nothing. */
+export function needVisit(raw: unknown, now: number): RememberedLeague[] {
   if (!Array.isArray(raw)) return [];
-  const reasons = [AUTH_PROBLEM, GONE_PROBLEM, TEAM_PROBLEM];
   return (raw as RememberedLeague[]).filter(
-    (league) => typeof league?.problem === "string" && reasons.includes(league.problem),
+    (league) =>
+      league?.problem === AUTH_PROBLEM &&
+      typeof league.season === "number" &&
+      now < seasonEnd(league.season),
   );
+}
+
+/** Create the 6-hour alarm only when it isn't there (the worker restarts often, and
+ * creating an alarm again starts its period over). */
+export async function ensureFreshnessAlarm(alarms: {
+  get: (name: string) => Promise<unknown>;
+  create: (name: string, info: { periodInMinutes: number }) => unknown;
+}): Promise<boolean> {
+  if ((await alarms.get(FRESHNESS_ALARM)) !== undefined) return false;
+  await alarms.create(FRESHNESS_ALARM, { periodInMinutes: FRESHNESS_MINUTES });
+  return true;
+}
+
+/** What the worker does when an alarm rings: the freshness one asks for a look. */
+export function onFreshnessAlarm(name: string, freshness: Pick<Freshness, "check">): boolean {
+  if (name !== FRESHNESS_ALARM) return false;
+  void freshness.check();
+  return true;
+}
+
+/** What the worker does when `chrome.storage` changes: a new key or server needs a new
+ * look at the server; a change to the leagues or the on/off switch only re-reads what is
+ * kept. */
+export function onFreshnessStorage(
+  changes: Record<string, unknown>,
+  area: string,
+  freshness: Pick<Freshness, "show" | "settingsChanged">,
+): void {
+  if (area !== "local") return;
+  if (SERVER_KEYS.some((key) => key in changes)) void freshness.settingsChanged();
+  else if (LEAGUES in changes || ENABLED_KEY in changes) void freshness.show();
 }
 
 type Server = { ok: true; url: string; token: string } | { ok: false; problem: string };
@@ -185,12 +253,15 @@ export function fetchBuildId(server: Server, fetchFn: Fetch): Promise<string | n
   });
 }
 
-/** The status of the server's key check, or null when there is no key to check against a
- * server that wants one, or the server can't be reached. */
-export function fetchAccessStatus(server: Server, fetchFn: Fetch): Promise<number | null> {
+/** The status of the server's key check; NO_KEY without a saved key (nothing to ask, and
+ * nothing was refused); null when the server can't be reached. */
+export function fetchAccessStatus(
+  server: Server,
+  fetchFn: Fetch,
+): Promise<number | typeof NO_KEY | null> {
   if (!server.ok) return Promise.resolve(null);
-  const headers: Record<string, string> =
-    server.token === "" ? {} : { Authorization: `Bearer ${server.token}` };
+  if (server.token === "") return Promise.resolve(NO_KEY);
+  const headers = { Authorization: `Bearer ${server.token}` };
   return timed(
     async (signal) => (await fetchFn(`${server.url}/api/v1/access`, { headers, signal })).status,
   );

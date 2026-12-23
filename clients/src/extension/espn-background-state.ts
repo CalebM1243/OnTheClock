@@ -34,9 +34,8 @@ export interface RememberedLeague {
 
 /** Why a league stopped, when a visit to the league on ESPN ends it. */
 export const AUTH_PROBLEM = "ESPN did not accept the login. Open the league on ESPN to resume.";
-export const GONE_PROBLEM = "ESPN has no such league any more. Open the league on ESPN to resume.";
-export const TEAM_PROBLEM =
-  "Your team is not in this league any more. Open the league on ESPN to resume.";
+export const GONE_PROBLEM = "ESPN has no such league any more.";
+export const TEAM_PROBLEM = "Your team is not in this league any more.";
 export const STOPPED_BY_PERSON = "Stopped by you. Open the league on ESPN again to resume.";
 
 const MAX_PROBLEM = 140;
