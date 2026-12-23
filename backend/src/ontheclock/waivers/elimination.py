@@ -135,10 +135,12 @@ def league_advice(
     corrected: Mapping[str, float] | None = None,
     byes: Mapping[str, int] | None = None,
     sleeper: Mapping[int, float] | None = None,
+    settled: frozenset[str] = frozenset(),
 ) -> LiveAdvice:
     """:func:`~ontheclock.waivers.espn.espn_advice`, knowing who is out: a knocked out
     team's players are free even where ESPN still lists them on it, and a person whose
-    own team is out has no lineup, move or bid."""
+    own team is out has no lineup, move or bid. ``settled``: see
+    :func:`~ontheclock.waivers.guillotine_bids.late_bids`."""
     state = elimination_state(snapshot)
     if state is None:
         return espn_advice(
@@ -175,6 +177,7 @@ def league_advice(
             games=games,
             read_at=read_at,
             sleeper=sleeper,
+            settled=settled,
         )
         return advice if moves is None else replace(advice, moves=moves)
     return replace(advice, moves=(), alerts=(), ir_returns=(), budget_left=None, stream_pool=None)

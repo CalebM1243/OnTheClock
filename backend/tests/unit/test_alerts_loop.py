@@ -1,0 +1,488 @@
+"""The kickoff alerts, driven by a clock: what is sent, when, and never twice. The
+lineup answer is the Lineup tab's own; the schedule and the reads are stood in for."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+import time
+from collections.abc import Iterator
+from dataclasses import replace
+from datetime import datetime, timedelta
+from pathlib import Path
+from typing import Any
+from zoneinfo import ZoneInfo
+
+import pytest
+
+from ontheclock.alerts_push.loop import AlertLoop, Read, due_kickoffs
+from ontheclock.alerts_push.store import League, PushStore
+from ontheclock.alerts_push.webpush import Delivery, Subscription
+from ontheclock.domain.enums import Position, RosterSlot
+from ontheclock.lineups.league import EMPTY, LineupTeam, LineupWeek
+from ontheclock.sealing import DataKey
+from ontheclock.waivers.live import LivePlayer
+from ontheclock.waivers.matchup import Slate, next_slate
+from ontheclock.waivers.replay import lineup_seats
+from tests.unit.test_alerts_webpush import AUTH, UA_PUBLIC
+
+EASTERN = ZoneInfo("America/New_York")
+
+
+def at(day: str, clock: str) -> datetime:
+    return datetime.fromisoformat(f"{day}T{clock}").replace(tzinfo=EASTERN)
+
+
+SUNDAY = at("2027-10-03", "13:00")
+LATE = at("2027-10-03", "16:25")
+THURSDAY = at("2027-09-30", "20:15")
+SATURDAY = at("2027-12-18", "13:00")
+LONDON = at("2027-10-10", "09:30")
+MONDAY = at("2027-10-04", "20:15")
+FALL_BACK = at("2027-11-07", "13:00")
+"""The Sunday the clocks go back."""
+
+
+def slate(**kickoffs: datetime) -> Slate:
+    return Slate(2027, 4, kickoffs)
+
+
+def player(
+    pid: str, team: str | None, points: float, injury: str | None = None, position: str = "RB"
+) -> LivePlayer:
+    return LivePlayer(pid, f"Player {pid}", Position(position), team, injury, points, points)
+
+
+def week(
+    players: list[LivePlayer], starters: list[str], *, out: bool = False, number: int = 4
+) -> LineupWeek:
+    seats = lineup_seats([RosterSlot.RB] * len(starters))
+    return LineupWeek(
+        week=number,
+        seats=seats,
+        players={p.player_id: p for p in players},
+        mine=LineupTeam(
+            "1", "mine", tuple(p.player_id for p in players), tuple(starters), in_slot_order=True
+        ),
+        opponent=None,
+        no_odds="none",
+        season=2027,
+        out=out,
+    )
+
+
+class World:
+    """A clock, the schedule, what each league reads and what the phone gets."""
+
+    def __init__(self, store: PushStore, kickoffs: Slate, start: datetime) -> None:
+        self.now = start
+        self.schedule: Slate | None = kickoffs
+        self.reads: dict[str, Read] = {}
+        self.sent: list[dict[str, Any]] = []
+        self.ttls: list[int] = []
+        self.outcome = Delivery.SENT
+        self.outcomes: dict[str, Delivery] = {}
+        """Per push address, where it differs from ``outcome``."""
+        self.asked = 0
+        self.store = store
+        self.disabled: set[int] = set()
+        self.loop = self.restart()
+
+    def restart(self) -> AlertLoop:
+        world = self
+
+        class Lines:
+            async def upcoming(self) -> Slate | None:
+                return world.schedule
+
+        class Sender:
+            async def send(self, device: Subscription, payload: bytes, *, ttl: int) -> Delivery:
+                outcome = world.outcomes.get(device.endpoint, world.outcome)
+                if outcome is Delivery.SENT:
+                    world.sent.append(json.loads(payload))
+                    world.ttls.append(ttl)
+                return outcome
+
+        async def read(league: League, _: Slate) -> Read:
+            world.asked += 1
+            return world.reads[league.league_id]
+
+        self.loop = AlertLoop(
+            self.store,
+            Sender(),  # type: ignore[arg-type]
+            Lines(),  # type: ignore[arg-type]
+            {"sleeper": read},
+            active=lambda account: account not in self.disabled,
+            clock=lambda: world.now,
+        )
+        return self.loop
+
+    def watch(self, league_id: str, read: Read, account: int = 1) -> None:
+        self.reads[league_id] = read
+        self.store.add(account, device(f"phone{account}"))
+        self.store.watch(account, League("sleeper", league_id, "someone"))
+
+    def run_to(self, end: datetime) -> None:
+        """A check every five minutes, as the server makes them."""
+
+        async def go() -> None:
+            while self.now <= end:
+                await self.loop.tick()
+                self.now += timedelta(minutes=5)
+
+        asyncio.run(go())
+
+    @property
+    def bodies(self) -> list[str]:
+        return [s["body"] for s in self.sent]
+
+
+def device(name: str) -> Subscription:
+    return Subscription.checked(f"https://web.push.apple.com/{name}", UA_PUBLIC, AUTH)
+
+
+@pytest.fixture
+def store(tmp_path: Path) -> Iterator[PushStore]:
+    made = PushStore(tmp_path / "a.sqlite3", key=DataKey("d" * 44))
+    yield made
+    made.close()
+
+
+def fine() -> list[LivePlayer]:
+    return [player("A", "BUF", 12.0), player("B", "MIA", 5.0)]
+
+
+def a_out() -> list[LivePlayer]:
+    return [player("A", "BUF", 12.0, "Out"), player("B", "MIA", 8.4)]
+
+
+def both_sunday() -> Slate:
+    return slate(BUF=SUNDAY, MIA=SUNDAY)
+
+
+def test_nothing_to_do_sends_nothing(store: PushStore) -> None:
+    world = World(store, both_sunday(), SUNDAY - timedelta(hours=3))
+    world.watch("1", Read(week(fine(), ["A"])))
+    world.run_to(SUNDAY)
+    assert world.sent == []
+    # Read only inside the window: 80 to 10 minutes before.
+    assert world.asked == 15
+
+
+@pytest.mark.parametrize(
+    ("ruled_out", "title"), [(85, "Kickoff in 80 min"), (20, "Kickoff in 20 min")]
+)
+def test_a_starter_ruled_out_is_alerted_once(store: PushStore, ruled_out: int, title: str) -> None:
+    world = World(store, both_sunday(), SUNDAY - timedelta(minutes=90))
+    world.watch("1", Read(week(fine(), ["A"])))
+    world.run_to(SUNDAY - timedelta(minutes=ruled_out + 5))
+    world.reads["1"] = Read(week(a_out(), ["A"]))
+    world.run_to(SUNDAY)
+    assert world.bodies == ["Player A is out. Start Player B (+8.4)."]
+    assert world.sent[0]["title"] == title
+    assert world.sent[0]["url"] == "/app/league/#lineup/sleeper/1/someone"
+
+
+def test_the_message_lives_only_until_kickoff(store: PushStore) -> None:
+    world = World(store, both_sunday(), SUNDAY - timedelta(minutes=30))
+    world.watch("1", Read(week(a_out(), ["A"])))
+    world.run_to(SUNDAY)
+    assert world.ttls == [30 * 60]
+
+
+@pytest.mark.parametrize(("gain", "sent"), [(0.99, 0), (1.0, 1)])
+def test_a_swap_needs_a_point_and_waits_for_the_inactives(
+    store: PushStore, gain: float, sent: int
+) -> None:
+    world = World(store, both_sunday(), SUNDAY - timedelta(minutes=80))
+    squad = [player("A", "BUF", 10.0), player("B", "MIA", 10.0 + gain)]
+    world.watch("1", Read(week(squad, ["A"])))
+    world.run_to(SUNDAY - timedelta(minutes=50))
+    assert world.sent == []
+    world.run_to(SUNDAY)
+    assert len(world.sent) == sent
+    if sent:
+        assert world.bodies == ["Start Player B over Player A (+1.0)."]
+        assert world.sent[0]["title"] == "Kickoff in 45 min"
+
+
+def test_a_swap_for_a_later_kickoff_waits_for_it(store: PushStore) -> None:
+    world = World(store, slate(BUF=LATE, MIA=LATE, NYJ=SUNDAY), SUNDAY - timedelta(minutes=80))
+    squad = [player("A", "BUF", 4.0), player("B", "MIA", 9.0), player("C", "NYJ", 1.0)]
+    world.watch("1", Read(week(squad, ["A"])))
+    world.run_to(SUNDAY)
+    assert world.sent == []
+    world.now = LATE - timedelta(minutes=80)
+    world.run_to(LATE)
+    assert world.bodies == ["Start Player B over Player A (+5.0)."]
+
+
+def test_a_backup_who_locks_first_is_alerted_then(store: PushStore) -> None:
+    """The starter is out but plays at night; his only cover plays at one."""
+    world = World(store, slate(BUF=LATE, MIA=SUNDAY), SUNDAY - timedelta(minutes=45))
+    world.watch("1", Read(week(a_out(), ["A"])))
+    world.run_to(SUNDAY)
+    assert world.bodies == ["Start Player B over Player A (+8.4)."]
+
+
+@pytest.mark.parametrize(
+    ("squad", "starters", "line"),
+    [
+        (
+            [player("A", None, 0.0), player("B", "MIA", 8.4)],
+            ["A"],
+            "Player A has no game this week. Start Player B (+8.4).",
+        ),
+        ([player("B", "MIA", 8.4)], [EMPTY], "Your RB spot is empty. Start Player B (+8.4)."),
+        (
+            [player("A", "BUF", 0.0), player("B", "MIA", 8.4)],
+            ["A"],
+            "Player A isn't projected to score. Start Player B (+8.4).",
+        ),
+        (
+            [player("A", "BUF", 12.0, "IR")],
+            ["A"],
+            "Player A is on IR. No one on your bench can fill in.",
+        ),
+        (
+            [player("A", "BUF", 12.0, "Sus"), player("B", "MIA", 8.4)],
+            ["A"],
+            "Player A can't play (Sus). Start Player B (+8.4).",
+        ),
+    ],
+)
+def test_the_words_for_each_kind_of_hole(
+    store: PushStore, squad: list[LivePlayer], starters: list[str], line: str
+) -> None:
+    world = World(store, both_sunday(), SUNDAY - timedelta(minutes=60))
+    world.watch("1", Read(week(squad, starters)))
+    world.run_to(SUNDAY)
+    assert world.bodies == [line]
+
+
+def test_an_empty_seat_nobody_can_fill_now_is_not_an_alert(store: PushStore) -> None:
+    world = World(store, slate(BUF=SUNDAY), SUNDAY - timedelta(minutes=60))
+    world.watch("1", Read(week([player("A", "BUF", 3.0)], ["A", EMPTY])))
+    world.run_to(SUNDAY)
+    assert world.sent == []
+
+
+def test_a_second_alert_only_for_a_new_starter_and_never_a_third(store: PushStore) -> None:
+    world = World(store, both_sunday(), SUNDAY - timedelta(minutes=80))
+    squad = [
+        player("A", "BUF", 12.0, "Out"),
+        player("B", "MIA", 8.0),
+        player("C", "BUF", 11.0),
+        player("D", "MIA", 6.0),
+        player("E", "BUF", 10.0),
+        player("F", "MIA", 5.0),
+    ]
+    world.watch("1", Read(week(squad, ["A", "C", "E"])))
+    world.run_to(SUNDAY - timedelta(minutes=70))
+    assert len(world.sent) == 1
+    for i in (2, 4):  # C, then E
+        squad[i] = replace(squad[i], injury="Out")
+        world.reads["1"] = Read(week(list(squad), ["A", "C", "E"]))
+        world.run_to(world.now)
+    assert len(world.sent) == 2
+    assert "Player C is out" in world.bodies[1]
+    assert "Player A" not in world.bodies[1]
+    world.run_to(SUNDAY)
+    assert len(world.sent) == 2
+
+
+def test_a_restart_in_the_window_sends_nothing_again(store: PushStore) -> None:
+    world = World(store, both_sunday(), SUNDAY - timedelta(minutes=80))
+    world.watch("1", Read(week(a_out(), ["A"])))
+    world.run_to(SUNDAY - timedelta(minutes=60))
+    world.restart()
+    world.run_to(SUNDAY)
+    assert len(world.sent) == 1
+
+
+def test_an_alert_that_got_nowhere_is_tried_again(store: PushStore) -> None:
+    world = World(store, both_sunday(), SUNDAY - timedelta(minutes=40))
+    world.watch("1", Read(week(a_out(), ["A"])))
+    world.outcome = Delivery.FAILED
+    world.run_to(SUNDAY - timedelta(minutes=35))
+    world.outcome = Delivery.SENT
+    world.run_to(SUNDAY)
+    assert len(world.sent) == 1
+
+
+def test_a_phone_that_is_gone_is_forgotten(store: PushStore) -> None:
+    world = World(store, both_sunday(), SUNDAY - timedelta(minutes=40))
+    world.watch("1", Read(week(a_out(), ["A"])))
+    world.outcome = Delivery.GONE
+    world.run_to(SUNDAY)
+    assert store.devices(1) == []
+    assert world.asked == 1  # nobody left to tell
+
+
+def test_two_leagues_share_one_notification(store: PushStore) -> None:
+    world = World(store, both_sunday(), SUNDAY - timedelta(minutes=40))
+    world.watch("1", Read(week(a_out(), ["A"])))
+    world.watch("2", Read(week([player("C", "BUF", 9.0, "Out"), *fine()[1:]], ["C"])))
+    world.run_to(SUNDAY)
+    assert world.bodies == [
+        "Player A is out. Start Player B (+8.4).\nPlayer C is out. Start Player B (+5.0)."
+    ]
+
+
+def test_a_long_list_is_cut(store: PushStore) -> None:
+    world = World(store, both_sunday(), SUNDAY - timedelta(minutes=40))
+    squad = [player(f"H{i}", "BUF", 1.0, "Out") for i in range(14)]
+    world.watch("1", Read(week(squad, [p.player_id for p in squad])))
+    world.run_to(SUNDAY)
+    lines = world.bodies[0].split("\n")
+    assert len(lines) == 12
+    assert lines[-1] == "More in your lineup."
+
+
+@pytest.mark.parametrize("kickoff", [THURSDAY, SATURDAY, LONDON, MONDAY, FALL_BACK])
+def test_every_day_and_time_of_a_week(store: PushStore, kickoff: datetime) -> None:
+    world = World(store, slate(BUF=kickoff, MIA=kickoff), kickoff - timedelta(minutes=120))
+    world.watch("1", Read(week(a_out(), ["A"])))
+    world.run_to(kickoff)
+    assert [s["title"] for s in world.sent] == ["Kickoff in 80 min"]
+
+
+def test_a_player_already_playing_is_left_alone(store: PushStore) -> None:
+    """Thursday's starter is locked; Sunday's window says nothing about him."""
+    world = World(store, slate(BUF=THURSDAY, MIA=SUNDAY), SUNDAY - timedelta(minutes=60))
+    world.watch("1", Read(week(a_out(), ["A"])))
+    world.run_to(SUNDAY)
+    assert world.sent == []
+
+
+def test_a_team_knocked_out_gets_nothing(store: PushStore) -> None:
+    world = World(store, both_sunday(), SUNDAY - timedelta(minutes=40))
+    world.watch("1", Read(week(a_out(), ["A"], out=True)))
+    world.watch("2", Read())  # season over, or the team is gone
+    world.run_to(SUNDAY)
+    assert world.sent == []
+
+
+def test_sleeper_down_for_the_whole_window_says_so_once(store: PushStore) -> None:
+    world = World(store, both_sunday(), SUNDAY - timedelta(minutes=80))
+    world.watch("1", Read(failed=True))
+    world.run_to(SUNDAY - timedelta(minutes=25))
+    assert world.sent == []
+    world.run_to(SUNDAY)
+    assert world.bodies == ["Couldn't check your Sleeper lineup. Look before kickoff."]
+    assert world.sent[0]["title"] == "Kickoff in 20 min"
+
+
+def test_sleeper_down_for_one_check_says_nothing(store: PushStore) -> None:
+    world = World(store, both_sunday(), SUNDAY - timedelta(minutes=80))
+    world.watch("1", Read(week(fine(), ["A"])))
+    world.run_to(SUNDAY - timedelta(minutes=25))
+    world.reads["1"] = Read(failed=True)
+    world.run_to(SUNDAY)
+    assert world.sent == []
+
+
+def test_no_couldnt_check_for_a_kickoff_without_my_players(store: PushStore) -> None:
+    world = World(store, slate(BUF=SUNDAY, MIA=SUNDAY, NYJ=LATE), SUNDAY - timedelta(minutes=60))
+    world.watch("1", Read(week(fine(), ["A"])))
+    world.run_to(SUNDAY)
+    world.reads["1"] = Read(failed=True)
+    world.now = LATE - timedelta(minutes=60)
+    world.run_to(LATE)
+    assert world.sent == []
+
+
+def test_no_schedule_and_a_disabled_account(store: PushStore) -> None:
+    world = World(store, both_sunday(), SUNDAY - timedelta(minutes=40))
+    world.watch("1", Read(week(a_out(), ["A"])))
+    world.schedule = None
+    world.run_to(SUNDAY - timedelta(minutes=30))
+    world.schedule = both_sunday()
+    world.disabled.add(1)
+    world.run_to(SUNDAY)
+    assert world.asked == 0
+    assert world.sent == []
+
+
+def test_one_league_that_breaks_stops_no_other_and_names_nobody(
+    store: PushStore, caplog: pytest.LogCaptureFixture
+) -> None:
+    world = World(store, both_sunday(), SUNDAY - timedelta(minutes=40))
+    world.watch("999111", Read(week(a_out(), ["A"])))
+    world.watch("2", Read(week(a_out(), ["A"])))
+    del world.reads["999111"]  # reading it raises
+    with caplog.at_level(logging.DEBUG, logger="ontheclock.alerts_push"):
+        world.run_to(SUNDAY)
+    assert len(world.sent) == 1
+    for secret in ("999111", "someone", "Player"):
+        assert secret not in "".join(r.getMessage() for r in caplog.records)
+
+
+def test_turning_a_league_off_forgets_it(store: PushStore) -> None:
+    world = World(store, both_sunday(), SUNDAY - timedelta(minutes=40))
+    world.watch("1", Read(week(a_out(), ["A"])))
+    store.unwatch(1, "sleeper", "1")
+    store.remember(1, League("sleeper", "1", "someone", ("BUF",), 4))
+    assert store.leagues(1) == []
+    world.run_to(SUNDAY)
+    assert world.sent == []
+
+
+def test_at_most_ten_leagues(store: PushStore) -> None:
+    assert all(store.watch(1, League("sleeper", str(i), "u")) for i in range(10))
+    assert not store.watch(1, League("sleeper", "10", "u"))
+    assert store.watch(1, League("sleeper", "3", "other"))
+    assert store.kept(1) == 10
+    assert store.delete_account(1) == 10
+
+
+def test_twenty_leagues_are_checked_well_inside_one_step(store: PushStore) -> None:
+    world = World(store, both_sunday(), SUNDAY - timedelta(minutes=40))
+    squad = [player(f"P{i}", "BUF" if i % 2 else "MIA", 10.0 + i / 3) for i in range(16)]
+    squad[0] = replace(squad[0], injury="Out")
+    for i in range(20):
+        world.watch(str(i), Read(week(squad, [p.player_id for p in squad[:9]])), account=i // 2)
+    started = time.perf_counter()
+    world.run_to(world.now)
+    taken = time.perf_counter() - started
+    print(f"20 leagues checked in {taken:.2f} s")
+    assert len(world.sent) == 10
+    assert taken < 60.0
+
+
+def test_the_windows() -> None:
+    schedule = slate(BUF=SUNDAY)
+    for minutes, due in ((81, False), (80, True), (10, True), (9, False)):
+        assert bool(due_kickoffs(schedule, SUNDAY - timedelta(minutes=minutes))) is due
+
+
+def row(
+    day: str, clock: str, away: str, home: str, number: str = "4", kind: str = "REG"
+) -> dict[str, str]:
+    return {
+        "season": "2027",
+        "week": number,
+        "gameday": day,
+        "gametime": clock,
+        "away_team": away,
+        "home_team": home,
+        "game_type": kind,
+    }
+
+
+def test_the_week_with_the_next_game_is_read_from_the_schedule() -> None:
+    rows = [
+        row("2027-09-30", "20:15", "BUF", "MIA"),
+        row("2027-10-03", "13:00", "NYJ", "NE"),
+        row("2027-10-07", "20:15", "KC", "LV", "5"),
+        row("2027-09-29", "13:00", "DAL", "PHI", kind="PRE"),
+        row("bad", "13:00", "DAL", "PHI"),
+    ]
+    found = next_slate(rows, at("2027-10-01", "09:00"))
+    assert found is not None
+    assert (found.season, found.week) == (2027, 4)
+    # The week's earlier game stays listed: its players have played.
+    assert set(found.kickoffs) == {"BUF", "MIA", "NYJ", "NE"}
+    assert found.kickoffs["NE"] == SUNDAY
+    assert next_slate(rows, at("2027-12-01", "09:00")) is None

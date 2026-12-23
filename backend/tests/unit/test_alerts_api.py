@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import contextlib
 import logging
 import sqlite3
@@ -213,6 +214,7 @@ def test_without_the_data_key_the_feature_is_off_and_says_so(
             "reason": "Phone alerts are not set up on this server.",
             "publicKey": None,
             "devices": 0,
+            "leagues": [],
         }
         assert api.post(f"{ALERTS}/devices", json=_device(), headers=headers).status_code == 503
     assert not (tmp_path / PUSH_FILE).exists()
@@ -305,3 +307,43 @@ def test_a_file_that_is_no_database_turns_the_feature_off(
     assert "phone alerts are off" in caplog.text
     with opened_push_store(None, DataKey(DATA_KEY)) as store:
         assert store is None
+
+
+def test_a_league_is_switched_on_and_off(
+    api: TestClient, keys: dict[str, dict[str, str]], app: FastAPI
+) -> None:
+    jake = keys["jake"]
+    league = {"platform": "sleeper", "leagueId": "123456789", "username": "jake_s", "on": True}
+    on = [{"platform": "sleeper", "leagueId": "123456789"}]
+    assert api.post(f"{ALERTS}/leagues", json=league, headers=jake).json() == {"leagues": on}
+    assert api.get(ALERTS, headers=jake).json()["leagues"] == on
+    assert api.get(ALERTS, headers=keys["sam"]).json()["leagues"] == []
+    # Kept, sealed: the file shows neither the league nor the username.
+    for path in app.state.alerts_store.path.parent.glob(PUSH_FILE + "*"):
+        assert b"123456789" not in path.read_bytes()
+        assert b"jake_s" not in path.read_bytes()
+    off = {**league, "username": "", "on": False}
+    assert api.post(f"{ALERTS}/leagues", json=off, headers=jake).json() == {"leagues": []}
+
+
+def test_ten_leagues_at_most_and_a_username_to_turn_one_on(
+    api: TestClient, keys: dict[str, dict[str, str]]
+) -> None:
+    jake = keys["jake"]
+    for i in range(10):
+        league = {"platform": "sleeper", "leagueId": str(i), "username": "u", "on": True}
+        assert api.post(f"{ALERTS}/leagues", json=league, headers=jake).status_code == 200
+    more = {"platform": "sleeper", "leagueId": "99", "username": "u", "on": True}
+    assert api.post(f"{ALERTS}/leagues", json=more, headers=jake).status_code == 409
+    nameless = {**more, "username": ""}
+    assert api.post(f"{ALERTS}/leagues", json=nameless, headers=jake).status_code == 422
+    shared = {"Authorization": f"Bearer {TOKEN}"}
+    assert api.post(f"{ALERTS}/leagues", json=more, headers=shared).status_code == 403
+
+
+def test_the_running_server_has_the_loop(api: TestClient, app: FastAPI) -> None:
+    async def names() -> set[str]:
+        return {task.get_name() for task in asyncio.all_tasks()}
+
+    assert api.portal is not None
+    assert "phone-alerts" in api.portal.call(names)

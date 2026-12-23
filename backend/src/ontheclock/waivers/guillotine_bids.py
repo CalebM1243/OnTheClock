@@ -11,7 +11,7 @@ Tested from six teams down only, so nothing is said before that (:data:`MOST_TEA
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence, Set
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from datetime import datetime
 from itertools import combinations
 from typing import TYPE_CHECKING
@@ -24,9 +24,17 @@ from ontheclock.waivers.espn import (
     espn_players,
     roster_positions,
 )
-from ontheclock.waivers.live import AfterKickoff, LiveKnowledge, LiveMove
+from ontheclock.waivers.knowledge import Outlook
+from ontheclock.waivers.live import (
+    AfterKickoff,
+    LiveKnowledge,
+    LiveMove,
+    LiveOutlook,
+    LivePlayer,
+)
 from ontheclock.waivers.matchup import WeekLines
 from ontheclock.waivers.replay import NOT_ROSTER, Claim, SeatView, best_lineup, lineup_seats
+from ontheclock.waivers.resting import LAST_WEEK
 
 if TYPE_CHECKING:
     from ontheclock.waivers.elimination import EliminationState
@@ -39,6 +47,41 @@ WORTH_A_SHARE = 2.0
 """Points a week a player must add to be bid a share of the money rather than $1."""
 TRIED_PER_POSITION = 4
 DROPS_TRIED = 5
+RESTED_SHARE = 0.28
+"""What a regular of a club with a settled seed keeps of his usual week-18 points: they
+lost 72% of them beyond injuries (2013-2025, issue #591)."""
+REGULAR_POINTS = 10.0
+"""Points a game from which that was measured. Below it a player is left alone: a
+backup plays more when the starters sit."""
+RESTABLE = frozenset({Position.QB, Position.RB, Position.WR, Position.TE})
+
+
+@dataclass(frozen=True)
+class Resting:
+    """An outlook in which ``players`` are likely to sit week 18."""
+
+    inner: Outlook
+    players: frozenset[str]
+
+    def _share(self, player_id: str, week: int) -> float:
+        return RESTED_SHARE if week == LAST_WEEK and player_id in self.players else 1.0
+
+    def per_game(self, player_id: str, week: int) -> float:
+        return self.inner.per_game(player_id, week)
+
+    def expected(self, player_id: str, week: int) -> float:
+        return self._share(player_id, week) * self.inner.expected(player_id, week)
+
+    def outlook(self, player_id: str, week: int, now: int) -> float:
+        return self._share(player_id, week) * self.inner.outlook(player_id, week, now)
+
+
+def _likely_to_sit(players: Mapping[str, LivePlayer], settled: frozenset[str]) -> frozenset[str]:
+    return frozenset(
+        i
+        for i, p in players.items()
+        if p.team in settled and p.position in RESTABLE and p.per_game >= REGULAR_POINTS
+    )
 
 
 def _lineup_total(view: SeatView, roster: Sequence[str], week: int) -> float:
@@ -160,6 +203,7 @@ def late_bids(
     games: WeekLines | None = None,
     read_at: datetime | None = None,
     sleeper: Mapping[int, float] | None = None,
+    settled: frozenset[str] = frozenset(),
 ) -> tuple[LiveMove, ...] | None:
     """This run's claims for the person's team in an ESPN Knockout league.
 
@@ -167,7 +211,8 @@ def late_bids(
     :data:`MOST_TEAMS` teams still in, the season decided, the person's team out, or no
     FAAB money known for it. A player in ``started`` scores nothing more this week;
     ``statuses``: injury news newer than the ESPN read; ``byes``, ``games``, ``read_at``:
-    as for :func:`~ontheclock.waivers.espn.espn_players`.
+    as for :func:`~ontheclock.waivers.espn.espn_players`. ``settled``: the NFL clubs whose
+    playoff seed is settled before week 18 (:mod:`ontheclock.waivers.resting`).
     """
     mine = next((t for t in state.alive if t.team_id == snapshot.team_id), None)
     if (
@@ -181,7 +226,11 @@ def late_bids(
     positions = {i: p.position for i, p in players.items() if p.position is not None}
     names = roster_positions(snapshot.lineup_slot_counts)
     held = {str(p) for t in state.alive for p in t.players}
-    knowledge = LiveKnowledge(state.week, players)
+    live: LiveOutlook = LiveKnowledge(state.week, players)
+    if started:
+        live = AfterKickoff(live, state.week, started)
+    sitting = _likely_to_sit(players, settled)
+    knowledge: Outlook = Resting(live, sitting) if sitting else live
     view = SeatView(
         week=state.week,
         remaining=tuple(range(state.week, state.final_week + 1)),
@@ -191,7 +240,7 @@ def late_bids(
         roster_cap=sum(1 for n in names if n not in NOT_ROSTER),
         seats=lineup_seats(names),
         positions=positions,
-        knowledge=AfterKickoff(knowledge, state.week, started) if started else knowledge,
+        knowledge=knowledge,
     )
     weeks = len(view.remaining)
     return tuple(

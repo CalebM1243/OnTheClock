@@ -2,18 +2,29 @@
 
 from __future__ import annotations
 
+import asyncio
+import json
 import random
+from collections.abc import Mapping
 from datetime import UTC, datetime
 from itertools import combinations
 from typing import Any
 
 import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
 
+from ontheclock.adapters.espn.mapping import nfl_team
+from ontheclock.api import waivers as waiver_api
+from ontheclock.api.waivers import get_espn_store_of
+from ontheclock.config import Settings
 from ontheclock.domain.enums import Position
+from ontheclock.main import create_app
 from ontheclock.waivers.elimination import elimination_state, league_advice
 from ontheclock.waivers.espn import EspnWaiverSnapshot, SleeperStatus, espn_advice
-from ontheclock.waivers.guillotine_bids import late_bids, simple_claims
-from ontheclock.waivers.matchup import WeekLines
+from ontheclock.waivers.guillotine_bids import Resting, _likely_to_sit, late_bids, simple_claims
+from ontheclock.waivers.live import LivePlayer
+from ontheclock.waivers.matchup import GameLines, WeekLines
 from ontheclock.waivers.replay import SeatView, best_lineup, lineup_seats
 
 SPOTS = ((1, 18.0), (2, 14.0), (2, 12.0), (3, 14.0), (3, 12.0), (4, 9.0))
@@ -361,3 +372,158 @@ def test_a_full_roster_with_an_empty_spot_still_gets_claims() -> None:
     claims = _claims(EspnWaiverSnapshot.model_validate(base))
     assert claims
     assert all(drop is not None for _, drop, _, _ in claims)
+
+
+def test_a_regular_whose_club_has_its_seed_counts_for_less_in_week_18() -> None:
+    snapshot = _full_league(period=18)
+    state = elimination_state(snapshot)
+    assert state is not None
+    club = next(p for p in snapshot.players if p.id == 900).pro_team_id
+    team = nfl_team(club)
+    assert team is not None
+    full = late_bids(snapshot, state)
+    rested = late_bids(snapshot, state, settled=frozenset({team}))
+    assert full is not None
+    assert rested is not None
+    # One week left. The RB adds 12 points (24 for 12): $100. Rested, he is worth 6.72,
+    # less than the 12-point starter, so he is not claimed at all.
+    assert (full[0].add.player_id, full[0].gain) == ("900", 12.0)
+    assert "900" not in [m.add.player_id for m in rested]
+
+
+def test_resting_changes_week_18_only_and_leaves_backups_alone() -> None:
+    state = elimination_state(_full_league())
+    assert state is not None
+    everyone = frozenset(t for i in range(1, 35) if (t := nfl_team(i)) is not None)
+    raw = _full_league().model_dump(by_alias=True)
+    for player in raw["players"]:
+        player["seasonPerGame"] = 5.0
+    weak = EspnWaiverSnapshot.model_validate(raw)
+    strong = late_bids(_full_league(), state, settled=everyone)
+    assert strong is not None
+    # Week 16: two weeks still count in full, the third at 28%.
+    assert strong[0].gain == pytest.approx(12 * 2.28)
+    assert late_bids(weak, state, settled=everyone) == late_bids(weak, state)
+
+
+def test_a_regular_is_ten_points_a_game_at_a_position_that_rests() -> None:
+    state = elimination_state(_full_league(period=18))
+    assert state is not None
+    club = nfl_team(next(p for p in _full_league().players if p.id == 900).pro_team_id)
+    assert club is not None
+
+    def player(points: float, position: Position) -> LivePlayer:
+        return LivePlayer("1", "One", position, club, None, points, points)
+
+    settled = frozenset({club})
+    assert _likely_to_sit({"1": player(10.0, Position.TE)}, settled) == {"1"}
+    assert _likely_to_sit({"1": player(9.9, Position.TE)}, settled) == set()
+    assert _likely_to_sit({"1": player(15.0, Position.K)}, settled) == set()
+    assert _likely_to_sit({"1": player(15.0, Position.DEF)}, settled) == set()
+
+
+def test_a_rested_player_counts_for_less_in_week_18_however_he_is_asked_for() -> None:
+    rested = Resting(_Fixed({"1": 10.0}), frozenset({"1"}))
+    assert rested.expected("1", 18) == pytest.approx(2.8)
+    assert rested.outlook("1", 18, 18) == pytest.approx(2.8)
+    assert (rested.expected("1", 17), rested.outlook("1", 17, 17)) == (10.0, 10.0)
+    assert rested.per_game("1", 18) == 10.0
+
+
+class _Seeds(GameLines):
+    """A schedule that answers the settled clubs only once ``known`` is set."""
+
+    known: frozenset[str] | None = None
+
+    async def settled_clubs(self, season: int) -> frozenset[str] | None:
+        return self.known
+
+    async def week(self, season: int, week: int) -> WeekLines | None:
+        return None
+
+    async def byes(self, season: int) -> Mapping[str, int] | None:
+        return None
+
+
+def _quiet_app() -> FastAPI:
+    return create_app(
+        Settings(
+            environment="test",
+            api_requests_per_minute=100000,
+            espn_waiver_form=False,
+            espn_injury_news=False,
+        )
+    )
+
+
+def test_seeds_worked_out_after_the_upload_change_the_kept_bids() -> None:
+    snapshot = _full_league(period=18)
+    club = nfl_team(next(p for p in snapshot.players if p.id == 900).pro_team_id)
+    assert club is not None
+    body = json.dumps(snapshot.model_dump(by_alias=True, mode="json"))
+    route = "/api/v1/espn/leagues/1/waivers"
+
+    def adds(response: Any) -> list[str]:
+        assert response.status_code == 200, response.text
+        return [m["add"]["playerId"] for m in response.json()["moves"]]
+
+    app = _quiet_app()
+    with TestClient(app) as api:
+        lines = app.state.game_lines = _Seeds()
+        assert "900" in adds(api.post(route, content=body))  # not worked out yet
+        lines.known = frozenset({club})
+        assert "900" not in adds(api.get(route))
+        assert "900" not in adds(api.get(route))
+        assert "900" not in adds(api.post(route, content=body))
+
+
+def test_late_kicker_values_keep_sleepers_numbers(monkeypatch: pytest.MonkeyPatch) -> None:
+    given: list[object] = []
+    real = league_advice
+
+    def spy(*args: Any, **kwargs: Any) -> Any:
+        given.append(kwargs.get("sleeper"))
+        return real(*args, **kwargs)
+
+    async def corrected(*args: object) -> dict[str, float]:
+        return {}
+
+    monkeypatch.setattr(waiver_api, "league_advice", spy)
+    monkeypatch.setattr(waiver_api, "_corrected", corrected)
+    snapshot = _full_league()
+    app = _quiet_app()
+    with TestClient(app):
+        store = get_espn_store_of(app)
+        read = datetime.now(UTC)
+        store.put(
+            "me", "1", 2026, league_advice(snapshot, read), read,
+            snapshot=snapshot, sleeper={900: 12.0},
+        )  # fmt: skip
+        asyncio.run(waiver_api._with_late_values(app, "me", "1", _Seeds()))
+    assert given == [{900: 12.0}]
+
+
+def test_new_seeds_keep_the_kicker_values_already_had(monkeypatch: pytest.MonkeyPatch) -> None:
+    given: list[object] = []
+    real = league_advice
+
+    def spy(*args: Any, **kwargs: Any) -> Any:
+        given.append(args[5])
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(waiver_api, "league_advice", spy)
+    snapshot = _full_league(period=18)
+    club = nfl_team(1)
+    assert club is not None
+    app = _quiet_app()
+    with TestClient(app):
+        store = get_espn_store_of(app)
+        read = datetime.now(UTC)
+        store.put(
+            "me", "1", 2026, league_advice(snapshot, read), read,
+            snapshot=snapshot, corrected={"5": 3.0},
+        )  # fmt: skip
+        lines = _Seeds()
+        lines.known = frozenset({club})
+        asyncio.run(waiver_api._with_late_values(app, "me", "1", lines))
+    assert given == [{"5": 3.0}]
