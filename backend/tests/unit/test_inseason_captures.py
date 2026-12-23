@@ -27,6 +27,7 @@ from ontheclock.adapters.sleeper.client import (
 )
 from ontheclock.adapters.sleeper.snapshots import SnapshotError
 from ontheclock.config import Settings
+from ontheclock.inseason import capture as capture_module
 from ontheclock.inseason import store as store_module
 from ontheclock.inseason.capture import (
     EASTERN,
@@ -815,9 +816,15 @@ class SimulatedStore(CaptureStore):
         return found
 
 
+@pytest.mark.timeout(120)  # thousands of runs: too slow for the usual limit on a busy runner
 def test_a_full_season_fits_under_the_size_limit(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    async def inline(work: Any, /, *args: Any, **kwargs: Any) -> Any:
+        return work(*args, **kwargs)
+
+    # Nothing here blocks, and handing each step to a thread is most of the time taken.
+    monkeypatch.setattr(asyncio, "to_thread", inline)
     store, clock = SimulatedStore(tmp_path), Clock(datetime(2027, 8, 1, tzinfo=UTC))
     reader = Reader()
     kickoff_week = datetime(2027, 9, 7, tzinfo=UTC)
@@ -828,19 +835,25 @@ def test_a_full_season_fits_under_the_size_limit(
         return [tuesday + timedelta(days=d, hours=17) for d in days]
 
     most = 0
-    while clock.now < datetime(2028, 2, 16, tzinfo=UTC):
-        if clock.now < kickoff_week:
-            reader.answers["state"] = state("pre", 1)
-        else:
-            week = (clock.now - kickoff_week).days // 7 + 1
-            reader.answers["state"] = state() | {
-                "season_type": "regular" if week <= 18 else "post",
-                "week": min(week, 18),
-            }
-        reader.calls.clear()
-        asyncio.run(capture_once(reader, store, clock=clock, kickoffs=kickoffs))
-        most = max(most, sum(c.startswith("week") for c in reader.calls))
-        clock.now += HOUR
+
+    async def season() -> None:
+        nonlocal most
+        while clock.now < datetime(2028, 2, 16, tzinfo=UTC):
+            if clock.now < kickoff_week:
+                reader.answers["state"] = state("pre", 1)
+            else:
+                week = (clock.now - kickoff_week).days // 7 + 1
+                reader.answers["state"] = state() | {
+                    "season_type": "regular" if week <= 18 else "post",
+                    "week": min(week, 18),
+                }
+            reader.calls.clear()
+            out = await capture_once(reader, store, clock=clock, kickoffs=kickoffs)
+            assert not [o.line() for o in out if o.status == "failed"]
+            most = max(most, sum(c.startswith("week") for c in reader.calls))
+            clock.now += HOUR
+
+    asyncio.run(season())
     later = sum(c.kind == "week-projections" for c in store.all)
     size = sum(c.kind == "player-lines" for c in store.all) * GZIPPED_BYTES["player-lines"]
     with capsys.disabled():
@@ -1411,3 +1424,86 @@ def test_the_kickoffs_come_from_the_schedule_file() -> None:
         assert await kickoffs(2027, 2) == [WEEK15[0]]
 
     asyncio.run(both())
+
+
+# A December Saturday with games: not one of the usual days, so only the schedule makes
+# the read of lines hourly.
+SATURDAY = et(12, 18, 12)
+
+
+def saturday_schedule(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def week(self: GameLines, season: int, number: int) -> WeekLines:
+        return WeekLines({"SEA": Game(None, None, True, et(12, 18, 17))}, SATURDAY)
+
+    monkeypatch.setattr(GameLines, "week", week)
+
+
+def test_the_servers_loop_reads_lines_by_the_schedule(
+    server: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    saturday_schedule(monkeypatch)
+    loop = server.app.state.captures  # type: ignore[attr-defined]
+    loop.clock = Clock(SATURDAY)
+    loop.reader = reader = Reader(state=state(week=15))
+    loop.store.record("player-lines", "2027/w15", [], SATURDAY - HOUR, rows=0)
+    asyncio.run(loop.tick())
+    assert "lines" in reader.calls
+    # The copy of the schedule the rest of the server reads, not a second one.
+    assert isinstance(server.app.state.game_lines, GameLines)  # type: ignore[attr-defined]
+
+
+def test_the_command_reads_lines_by_the_schedule(
+    fake_sleeper: FakeSleeperAPI,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    saturday_schedule(monkeypatch)
+    monkeypatch.setattr(sleeper_cli, "_snapshot_now", Clock(SATURDAY))
+    fake_sleeper.responses["/state/nfl"] = state(week=15)
+    fake_sleeper.router.get(url__startswith="https://api.sleeper.com/lines/").mock(
+        return_value=httpx.Response(200, json=[line("2001")])
+    )
+    CaptureStore(tmp_path).record("player-lines", "2027/w15", [], SATURDAY - HOUR, rows=0)
+    cli.main(["sleeper", "captures", "--out", str(tmp_path)])  # the rest isn't mocked
+    assert "player-lines 2027/w15: saved" in capsys.readouterr().out
+
+
+def test_a_schedule_that_hangs_does_not_hold_up_the_run(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def hang(season: int, week: int) -> list[datetime]:
+        await asyncio.sleep(3600)
+        return []
+
+    monkeypatch.setattr(capture_module, "SCHEDULE_TIMEOUT_SECONDS", 0.05)
+    reader = Reader()
+    run_once = capture_once(reader, CaptureStore(tmp_path), clock=Clock(), kickoffs=hang)
+    asyncio.run(asyncio.wait_for(run_once, 20))
+    assert "lines" in reader.calls
+
+
+def test_a_disk_error_before_the_lines_does_not_end_the_run(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def broken(*args: Any) -> None:
+        raise OSError("disk")
+
+    monkeypatch.setattr(capture_module, "lines_job", broken)
+    reader = Reader()
+    outcomes = run(reader, CaptureStore(tmp_path), Clock())
+    assert "player-lines: failed (disk)" in outcomes
+    assert "week5" in reader.calls  # the later weeks still come
+
+
+@pytest.mark.parametrize("value", [float("nan"), float("inf")])
+def test_a_price_that_is_not_a_number_is_skipped(value: float) -> None:
+    checked = check_lines([line("1"), line("2", options=line("2", value=value)["options"])])
+    assert (checked.rows, checked.info) == (1, "1 skipped")
+
+
+@pytest.mark.parametrize(("week", "key"), [(0, "2027/w01"), (19, "2027/w18")])
+def test_lines_are_filed_under_a_regular_season_week(tmp_path: Path, week: int, key: str) -> None:
+    store = CaptureStore(tmp_path)
+    run(Reader(state=state(week=week)), store, Clock())
+    assert [c.key for c in store.entries("player-lines")] == [key]

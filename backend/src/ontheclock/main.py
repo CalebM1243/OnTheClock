@@ -124,7 +124,6 @@ from ontheclock.transactions.store import CardStore
 from ontheclock.waivers.espn_numbers import FOLDER as ESPN_NUMBERS_FOLDER
 from ontheclock.waivers.espn_numbers import EspnNumbers
 from ontheclock.waivers.espn_store import EspnWaiverStore
-from ontheclock.waivers.matchup import GameLines
 from ontheclock.waivers.stand_in import StandIn
 
 log = logging.getLogger(__name__)
@@ -1049,7 +1048,7 @@ def _capture_loop(
         reader,
         store,
         busy=lambda: _drafts_under_way(app),
-        kickoffs=kickoffs_from(GameLines()),
+        kickoffs=kickoffs_from(waivers.game_lines_of(app)),
     )
     app.state.captures = loop
     return loop
