@@ -2,7 +2,7 @@ import { openTab } from "./more-tabs";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import type { PlayoffOdds as Odds } from "../src/core/api.gen";
+import type { BracketOut, BracketTeamOut, PlayoffOdds as Odds } from "../src/core/api.gen";
 import type { TextStore } from "../src/dashboard/remembered";
 import { LeagueApp } from "../src/league/LeagueApp";
 import { loadPicked, PlayoffOdds, savePicked } from "../src/league/PlayoffOdds";
@@ -53,6 +53,7 @@ const ODDS: Odds = {
     { team: 4, playoffs: [0.5, 0.5, 0.4], title: [0.25, 0.3, 0.2] },
   ],
   swings: [{ team: 2, week: 2, change: -0.3 }],
+  bracket: null,
 };
 
 class Store implements TextStore {
@@ -517,5 +518,211 @@ describe("the league page's playoff odds tab", () => {
     app(store, () => Promise.resolve(answer(200, [])));
     openTab("Playoff odds");
     await screen.findByText(/Your last ESPN visit is more than a week old/);
+  });
+});
+
+function bt(team: number, extra: Partial<BracketTeamOut> = {}): BracketTeamOut {
+  return {
+    team,
+    title: 0,
+    state: "in",
+    outRound: null,
+    opponent: null,
+    winThis: null,
+    projected: null,
+    holes: [],
+    titleIfFilled: null,
+    ...extra,
+  };
+}
+
+const BRACKET: BracketOut = {
+  round: "semifinals",
+  week: 15,
+  basis: "points",
+  readAt: "2026-12-23T00:00:00Z",
+  twoWeek: false,
+  note: null,
+  caveats: [],
+  teams: [
+    bt(2, { title: 0.31, opponent: 3, winThis: 0.57, projected: 128 }),
+    bt(3, { title: 0.22, opponent: 2, winThis: 0.43, projected: 121 }),
+    bt(1, { title: 0.47, opponent: null, winThis: 1, projected: 120 }),
+    bt(4, { state: "out", outRound: "quarterfinals" }),
+  ],
+};
+const PLAYOFFS: Odds = { ...ODDS, inSeason: false, bracket: BRACKET };
+
+describe("your chance once the playoffs have started", () => {
+  it("is the title chance from the round, with the projected score", () => {
+    const own = ownChance(PLAYOFFS, "playoffs", null);
+    expect(own?.big).toBe("31%");
+    expect(own?.about).toBe("to win the title, from the semifinals");
+    expect(own?.detail).toBe(
+      "From points so far. You're projected 128 to 121 this week, a 57% chance.",
+    );
+    expect(own?.spoken).toContain("Your chance to win the title, from the semifinals: 31%.");
+  });
+
+  it("does not change with the chart's switch, and says the lineup basis plainly", () => {
+    const lineup = { ...PLAYOFFS, bracket: { ...BRACKET, basis: "lineup" as const } };
+    expect(ownChance(lineup, "title", null)?.detail).toBe(
+      "You're projected 128 to 121 this week, a 57% chance.",
+    );
+    expect(ownChance(lineup, "title", null)?.big).toBe("31%");
+  });
+
+  it("says what is missing from a lineup, the opponent's too, and what filling it all is worth", () => {
+    const gap = (team: number, holes: string[], titleIfFilled: number | null) =>
+      bt(team, {
+        title: 0.31,
+        opponent: team === 2 ? 3 : 2,
+        winThis: 0.57,
+        projected: team === 2 ? 128 : 121,
+        holes,
+        titleIfFilled,
+      });
+    const rest = BRACKET.teams.filter((t) => t.team !== 2 && t.team !== 3);
+    const bracket = (mineHoles: string[], theirHoles: string[]) => ({
+      ...PLAYOFFS,
+      bracket: {
+        ...BRACKET,
+        basis: "lineup" as const,
+        teams: [gap(2, mineHoles, 0.29), gap(3, theirHoles, 0.2), ...rest],
+      },
+    });
+    expect(ownChance(bracket(["no K set", "Smith (Out)"], []), "title", null)?.detail).toBe(
+      "You're projected 128 to 121 this week, a 57% chance. Your lineup has gaps: no K set; Smith (Out). If every gap is filled: 29%.",
+    );
+    expect(ownChance(bracket([], ["no K set"]), "title", null)?.detail).toBe(
+      "You're projected 128 to 121 this week, a 57% chance. Team 3's lineup has gaps: no K set. If every gap is filled: 29%.",
+    );
+    expect(ownChance(bracket([], []), "title", null)?.detail).toBe(
+      "You're projected 128 to 121 this week, a 57% chance.",
+    );
+  });
+
+  it("says a two-week round, a bye, and a picked team", () => {
+    const two = { ...PLAYOFFS, bracket: { ...BRACKET, twoWeek: true } };
+    expect(ownChance(two, "title", null)?.detail).toContain("over the two weeks");
+    const bye = { ...PLAYOFFS, mine: 1 };
+    expect(ownChance(bye, "title", null)?.detail).toBe(
+      "From points so far. You're on a bye this week.",
+    );
+    const picked = { ...PLAYOFFS, mine: null, teamNames: { "3": "Lambs" } };
+    const own = ownChance(picked, "title", 3);
+    expect(own?.about).toBe("Lambs: to win the title, from the semifinals");
+    expect(own?.detail).toContain("Lambs is projected 121 to 128");
+    expect(ownChance(picked, "title", null)).toBeNull();
+  });
+
+  it("says out, missed and champion", () => {
+    const out = ownChance({ ...PLAYOFFS, mine: 4 }, "title", null);
+    expect(out?.big).toBe("Out");
+    expect(out?.about).toBe("Out in the quarterfinals");
+    const missed = {
+      ...PLAYOFFS,
+      bracket: { ...BRACKET, teams: [bt(2, { state: "out", outRound: null }), ...BRACKET.teams] },
+    };
+    expect(ownChance(missed, "title", null)?.about).toBe("Missed the playoffs");
+    const done: Odds = {
+      ...PLAYOFFS,
+      bracket: {
+        ...BRACKET,
+        round: "done",
+        teams: [bt(2, { state: "champion", title: 1 }), bt(3, { state: "out", outRound: "final" })],
+      },
+    };
+    expect(ownChance(done, "title", null)?.big).toBe("Champion");
+    expect(ownChance(done, "title", null)?.about).toBe("You won the title");
+    expect(ownChance({ ...done, mine: 3 }, "title", null)?.about).toBe("Out in the final");
+    expect(ownChance({ ...done, mine: null }, "title", 2)?.about).toBe(
+      "Team 2: Team 2 won the title",
+    );
+  });
+
+  it("says under 1% and over 99%, not 0 and 100", () => {
+    const sure = {
+      ...PLAYOFFS,
+      bracket: {
+        ...BRACKET,
+        teams: [
+          bt(2, { title: 0.999, opponent: 3, winThis: 0.999, projected: 130 }),
+          bt(3, { title: 0.001, opponent: 2, winThis: 0.001, projected: 90 }),
+        ],
+      },
+    };
+    expect(ownChance(sure, "title", null)?.big).toBe("over 99%");
+    expect(ownChance({ ...sure, mine: 3 }, "title", null)?.big).toBe("under 1%");
+    expect(ownChance(sure, "title", null)?.detail).toContain(">99% chance");
+  });
+
+  it("is the old number when the answer has no bracket (an older server)", () => {
+    const { bracket: _gone, ...older } = ODDS;
+    expect(ownChance(older as Odds, "playoffs", null)?.big).toBe("15%");
+  });
+
+  it("shows on the page: the list, who is out, the note and what to trust", async () => {
+    const answerOf = (odds: Odds) => () => Promise.resolve(answer(200, odds));
+    const withCaveats = {
+      ...PLAYOFFS,
+      bracket: {
+        ...BRACKET,
+        note: "The league's own bracket could not be read: it is rebuilt from the seeds.",
+        caveats: ["rebuilt from the seeds", "ESPN brackets are untested"],
+      },
+    };
+    const { container } = render(
+      <PlayoffOdds
+        serverUrl="https://x.test"
+        fetch={answerOf(withCaveats)}
+        token={TOKEN}
+        platform="sleeper"
+        storage={new Store()}
+        leagueId={LEAGUE}
+        username="a"
+      />,
+    );
+    await screen.findByRole("heading", { name: "Your title chance" });
+    await screen.findByRole("heading", { name: "Before the playoffs started, week by week" });
+    expect(container.querySelector(".otl-now-num")?.textContent).toBe("31%");
+    const rows = [...container.querySelectorAll(".otl-bk-row")].map((r) => r.textContent);
+    expect(rows).toHaveLength(3);
+    expect(rows[0]).toContain("Team 2 (you)");
+    expect(rows[0]).toContain("vs Team 3");
+    expect(rows[1]).toBe("Team 322%vs Team 2 (you)");
+    expect(rows[2]).toBe("Team 147%bye");
+    expect(container.querySelector(".otl-bk-out")?.textContent).toContain(
+      "Team 4: out in the quarterfinals",
+    );
+    expect(screen.getByText("Good to a few points. Lineups can still change.")).toBeTruthy();
+    expect(screen.getByText(/could not be read/)).toBeTruthy();
+    expect(screen.getByText(/rebuilt from the seeds and the weeks played/)).toBeTruthy();
+    expect(screen.getByText(/ESPN playoff brackets have not been tested/)).toBeTruthy();
+  });
+
+  it("shows a finished league without the 'lineups can still change' line", async () => {
+    const done: Odds = {
+      ...PLAYOFFS,
+      bracket: {
+        ...BRACKET,
+        round: "done",
+        teams: [bt(2, { state: "champion", title: 1 }), bt(3, { state: "out", outRound: "final" })],
+      },
+    };
+    render(
+      <PlayoffOdds
+        serverUrl="https://x.test"
+        fetch={() => Promise.resolve(answer(200, done))}
+        token={TOKEN}
+        platform="sleeper"
+        storage={new Store()}
+        leagueId={LEAGUE}
+        username="a"
+      />,
+    );
+    await screen.findByText("You won the title");
+    expect(screen.queryByText(/Lineups can still change/)).toBeNull();
+    expect(screen.getByText("Team 3: out in the final")).toBeTruthy();
   });
 });

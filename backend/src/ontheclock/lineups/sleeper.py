@@ -74,6 +74,60 @@ class LineupService:
             league_name=str(league.get("name") or ""),
         )
 
+    async def team_weeks(self, league_id: str, *, owner: bool = False) -> dict[int, LineupWeek]:
+        """Every team's week, each as that team's own Lineup tab would read it, keyed by
+        roster id (a roster without an owner has none).
+
+        Raises :class:`LeagueNotReadyError` outside the league's own season."""
+        client = self._waivers.client
+        league_r, rosters_r, users_r, state_r = await settled(
+            client.get_raw(f"/league/{league_id}"),
+            client.get_raw(f"/league/{league_id}/rosters"),
+            client.get_raw(f"/league/{league_id}/users"),
+            client.get_raw_nfl_state(),
+        )
+        league, rosters = obj(value(league_r)), value(rosters_r)
+        users, state = value(users_r), obj(value(state_r))
+        week = state.get("week")
+        season = str(league.get("season") or "")
+        if state.get("season_type") != "regular" or not isinstance(week, int):
+            raise LeagueNotReadyError("lineup advice is for the regular season")
+        if str(state.get("season")) != season or not 1 <= week <= MAX_WEEK:
+            raise LeagueNotReadyError("this league is not playing this season")
+        matchups_r, players_r = await settled(
+            client.get_raw(f"/league/{league_id}/matchups/{week}"),
+            self._waivers.league_players(league, season, week, rosters, owner=owner, average=True),
+        )
+        matchups = value(matchups_r)
+        players, read_at, _, _, source = value(players_r)
+        out: dict[int, LineupWeek] = {}
+        for roster in rosters if isinstance(rosters, list) else []:
+            owner_id = _owner_of(roster)
+            number = roster.get("roster_id") if isinstance(roster, dict) else None
+            if owner_id is None or type(number) is not int:
+                continue
+            made = sleeper_week(
+                league=league, rosters=rosters, users=users, matchups=matchups, week=week,
+                players=players, projections_at=read_at, user_id=owner_id,
+            )  # fmt: skip
+            out[number] = replace(
+                made,
+                weekly_source=source,
+                averaged=any(p.averaged for p in players.values()),
+                league_name=str(league.get("name") or ""),
+            )
+        return out
+
+
+def _owner_of(roster: object) -> str | None:
+    """A roster's owner (or a co-owner), by Sleeper user id."""
+    if not isinstance(roster, dict):
+        return None
+    for candidate in (roster.get("owner_id"), *(roster.get("co_owners") or [])):
+        if isinstance(candidate, str) and candidate:
+            return candidate
+    return None
+
 
 def sleeper_week(
     *,

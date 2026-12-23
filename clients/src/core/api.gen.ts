@@ -203,6 +203,34 @@ export interface BoardPlayer {
   readonly valueRank: number;
 }
 
+/**
+ * Who is still in once the playoffs have started, and each team's chance at the title
+ * from where the bracket stands (`weeks`, `playoffs` and `title` above keep their
+ * meaning: the chances after each regular-season week).
+ */
+export interface BracketOut {
+  readonly basis: "points" | "lineup";
+  readonly caveats: readonly string[];
+  readonly note: string | null;
+  readonly readAt: string;
+  readonly round: string;
+  readonly teams: readonly BracketTeamOut[];
+  readonly twoWeek: boolean;
+  readonly week: number | null;
+}
+
+export interface BracketTeamOut {
+  readonly holes: readonly string[];
+  readonly opponent: number | null;
+  readonly outRound: string | null;
+  readonly projected: number | null;
+  readonly state: "in" | "out" | "champion";
+  readonly team: number;
+  readonly title: number;
+  readonly titleIfFilled: number | null;
+  readonly winThis: number | null;
+}
+
 export interface CardMoveOut {
   readonly kind: "trade" | "waiver" | "free_agent";
   readonly sides: readonly CardSideOut[];
@@ -1178,6 +1206,7 @@ export interface PlayerRef {
 }
 
 export interface PlayoffOdds {
+  readonly bracket: BracketOut | null;
   readonly inSeason: boolean;
   readonly mine: number | null;
   readonly playoffTeams: number;

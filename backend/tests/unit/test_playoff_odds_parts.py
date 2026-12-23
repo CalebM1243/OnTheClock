@@ -207,7 +207,7 @@ class FakeClient:
             ],
             f"/league/{LEAGUE}/users": [],
         }  # fmt: skip
-        for w in (1, 2, 3):
+        for w in (1, 2, 3, 4):
             self.responses[f"/league/{LEAGUE}/matchups/{w}"] = [
                 {"roster_id": t + 1, "matchup_id": 1 + (t // 2), "points": 100.0 + t}
                 for t in range(teams)
@@ -219,6 +219,8 @@ class FakeClient:
         gate = self.gates.get(path)
         if gate is not None:
             await gate.wait()
+        if path.endswith("/winners_bracket") and path not in self.responses:
+            raise NotFoundError("no bracket")
         return self.responses[path]
 
     async def get_raw_nfl_state(self) -> Any:
