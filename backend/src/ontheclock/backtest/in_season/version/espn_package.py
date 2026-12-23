@@ -54,7 +54,7 @@ def versions(found: lg.Scoring, crowd: er.Crowd, *, own_numbers: bool = False) -
         min_gain=2.0, max_moves=4, price=PRICE, share=lambda p, w: crowd.dealt(w, p)
     )
     return [
-        er.Package(TODAY, er.EspnHelper(), found.wed, sun),
+        er.Package(TODAY, er.EspnHelper(min_gain=6.0, max_moves=2), found.wed, sun),
         er.Package(PACKAGE, package, found.new, sun, backup=True),
         er.Package(DUMMY, dealt, found.new, sun, backup=True),
     ]
@@ -164,6 +164,7 @@ def text(rows: Sequence[Mapping[str, Any]], *, sealed: bool, own_numbers: bool =
     today = report.difference(both, TODAY, MANAGER)
     package = report.difference(both, PACKAGE, MANAGER)
     dummy = report.difference(everyone, DUMMY, TODAY)
+    shares = report.difference(everyone, PACKAGE, DUMMY)
     seats_both = len(both.results)
     leagues_both = len({r.league for r in both.results})
     own = "; no Sleeper number at the Sunday look, on either side" if own_numbers else ""
@@ -176,7 +177,11 @@ def text(rows: Sequence[Mapping[str, Any]], *, sealed: bool, own_numbers: bool =
         f" {leagues_both} leagues), each minus the manager's real roster played with our lineup:",
         f"      today's advice {_text(today)}",
         f"      the package {_text(package)}",
-        f"   3. dummy (shares dealt among the week's players) minus today's advice: {_text(dummy)}",
+        f"   3. dummy minus today's advice: {_text(dummy)}",
+        "      the dummy keeps the floor of 2, the new forecast and the backup claims and deals"
+        " only the rostered shares among the week's players, so it is not a zero check:"
+        " it asks whether the shares matter",
+        f"   4. package minus dummy (what the real shares add): {_text(shares)}",
         f"   moves a season: today {_moves(rows, TODAY)}, the package {_moves(rows, PACKAGE)}",
         "   no 2026 result builds or reopens the package by itself; it counts only pooled with"
         " 2027, under a rule written before 2027 is read\n",

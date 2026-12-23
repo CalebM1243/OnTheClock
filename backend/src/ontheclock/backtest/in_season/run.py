@@ -609,7 +609,7 @@ def rehearse(options: Options) -> None:
             sunday_stage(row, season)
         except (Exception, SystemExit):  # it decides nothing, so it stops nothing
             log.exception("#731's row failed its rehearsal")
-    if options.version is not None:
+    if options.version is not None and not options.only_props:
         espn = replace(practice, version=options.rehearsal_version)
         try:
             espn_stage(espn, season)

@@ -8,7 +8,7 @@ import json
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
@@ -648,3 +648,91 @@ def test_the_rehearsal_tries_the_row_and_its_failure_stops_nothing(
     own = replace(options.version, lines=tmp_path / "rehearsal-lines.json")  # type: ignore[type-var]
     run.rehearse(replace(options, rehearsal=options.paths, rehearsal_version=own))
     assert seen == ["2025"]
+
+
+# ------------------------------------------------------- what the review pinned
+
+
+def test_the_arms_are_exactly_today_the_package_and_the_dummy(season: lg.Season) -> None:
+    found = lg.Scorings(season)(er.as_espn(made.league()))
+    crowd = crowd_of(season)
+    today, package, dummy = ep.versions(found, crowd)
+    assert (today.name, package.name, dummy.name) == (ep.TODAY, ep.PACKAGE, ep.DUMMY)
+    plain = er.EspnHelper(min_gain=6.0, max_moves=2)
+    assert today.helper == plain
+    assert (
+        today.helper.min_gain,
+        today.helper.max_moves,
+        today.helper.price,
+    ) == (6.0, 2, 0.0)
+    assert (today.wed, today.sun, today.backup) == (found.wed, found.sun, False)
+    for arm in (package, dummy):
+        assert (arm.helper.min_gain, arm.helper.max_moves) == (2.0, 4)
+        assert (cast(er.EspnHelper, arm.helper).price, arm.wed, arm.sun, arm.backup) == (
+            ep.PRICE, found.new, found.sun, True,
+        )  # fmt: skip
+    assert ep.PRICE == 4.0
+    own = ep.versions(found, crowd, own_numbers=True)
+    assert [v.sun for v in own] == [found.own] * 3
+    assert [v.wed for v in own] == [found.wed, found.new, found.new]
+    shares = (cast(er.EspnHelper, package.helper).share, cast(er.EspnHelper, dummy.helper).share)
+    assert shares[0] is not None
+    assert shares[1] is not None
+    assert shares[0]("x", 1) == crowd.share(1, "x")
+    assert shares[1]("x", 1) == crowd.dealt(1, "x")
+
+
+def test_row_two_leaves_out_seats_of_leagues_without_a_kicker_and_defense(
+    season: lg.Season, espn_fits: None
+) -> None:
+    found = ep.league_rows(made.league(), season, lg.Scorings(season), crowd_of(season))
+    base = ep.text([{"league": "a", **found}], sealed=False).splitlines()
+    other = json.loads(json.dumps(found))
+    for seat in other["seats"]:
+        seat["kicker_and_defense"] = False
+        for arm in (ep.PACKAGE,):
+            seat["arms"][arm] = {p: v + 50.0 for p, v in seat["arms"][arm].items()}
+    both = ep.text([{"league": "a", **found}, {"league": "b", **other}], sealed=False).splitlines()
+
+    def line(lines: list[str], start: str) -> str:
+        return next(x for x in lines if x.strip().startswith(start))
+
+    for start in ("today's advice", "the package"):
+        assert line(base, start) == line(both, start)
+    assert line(base, "1.") != line(both, "1.")  # row 1 counts every seat
+    assert "4. package minus dummy" in line(both, "4.")
+    assert "not a zero check" in "\n".join(both)
+
+
+def test_a_pickup_comes_back_only_if_every_week_since_would_have_left_him(
+    season: lg.Season,
+) -> None:
+    @dataclass
+    class OneWeek(Rates):
+        week: int = 2
+
+        def back(self, picks: int, week: int, player: str) -> float:
+            return 1.0 if week == self.week else 0.0
+
+    moments = season.table.moments[1]
+    league = with_moves(1, move(moments.wed + 30, TransactionType.FREE_AGENT, adds={STAR: 3}))
+    for week, gone in ((2, True), (1, True)):
+        seat = espn_seat(season, 3, league, crowd=OneWeek(week=week))
+        assert (STAR not in seat.free(2, "wed")[0]) is gone
+
+
+def test_the_chance_counts_every_add_even_past_the_free_leagues() -> None:
+    rows = [row(moves=40.0, start=[["new"]] * 3, added=[["new"], [], []]) for _ in range(20)]
+    crowd = er.Crowd(rows)
+    assert crowd.back(140, 1, "new") == pytest.approx(21 / 22)  # 20 adds, no free league
+
+
+@pytest.mark.usefixtures("_loaded")
+def test_the_stage_replays_no_league_that_does_not_fit(
+    root: Path, season: lg.Season, tmp_path: Path
+) -> None:
+    options = _options(root, tmp_path / "out", season)
+    held = season_inputs.Season("2025", season.weekly, season.preseason, season.reports, {})
+    with pytest.raises(SystemExit, match="no league"):
+        run.espn_stage(options, held)
+    assert (tmp_path / "out" / "espn-counts.jsonl").read_text().strip()
