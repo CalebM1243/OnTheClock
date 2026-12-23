@@ -1324,6 +1324,22 @@ what the server made of it.
   platforms, and the pages show 0.0, as for one ruled out. Injured reserve stays 0 until
   the status changes.
 
+  **After an old ESPN visit** (issue #759). "Out" is decided by when ESPN was read, and the
+  visit is often from the day before. So for a player matched to Sleeper whose status,
+  with the newer news in, is Questionable, a Sleeper read from 90 minutes before his
+  kickoff until his kickoff (`news.read_at`) settles the doubt: Sleeper has a number above
+  0 for him: he counts in full (no mark-down); Sleeper has a row for him this week with a
+  number of 0 or none: he is not playing, counted 0 and shown Out, as one ruled out since
+  the read (a hole in the Lineup tab, the alert says so). Sleeper's number can reach 0
+  before his tag moves (4 of 12 scratched players in weeks 14 and 15 of 2026, up to about
+  1.6 hours). Whether Sleeper has a number does not depend on the league's scoring or on
+  `ONTHECLOCK_ESPN_PROJECTION_AVERAGE`. No sure match, no row, an unknown kickoff, Sleeper
+  down, a Sleeper read before the inactives or after kickoff: as before. The read time and
+  the answer ride in the kept news statuses (`SleeperStatus.word_at`, `number`), so every
+  page (Lineup tab, kickoff alert, waivers, trades) and a league restored after a restart
+  count the same number. Without it, real 2023-24 leagues lost 0.15 points a week
+  [-0.41, +0.12] (0.39 if scratched players are never noticed).
+
   ESPN's number next to the player's own healthy number (his other weeks), 2026:
 
   | Status | Read | Player-weeks | Share of his healthy number |

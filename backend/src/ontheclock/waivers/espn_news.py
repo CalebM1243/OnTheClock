@@ -253,5 +253,37 @@ def with_reserve_facts(
     return found
 
 
+def with_sleeper_word(
+    statuses: Mapping[int, SleeperStatus], players: Sequence[EspnSnapshotPlayer], news: News
+) -> dict[int, SleeperStatus]:
+    """``statuses`` with, for each matched player who is Questionable once the newer
+    news is in, when Sleeper was read and whether it has a number above 0 for him this
+    week. Sleeper's read of the inactive list then settles the doubt an old ESPN visit
+    leaves (:func:`ontheclock.waivers.espn.live_player`). No sure match, no row or no
+    read time: nothing is added. A row without a number counts as no number: he is not
+    playing. Whether Sleeper has a number does not depend on the league's scoring."""
+    found = dict(statuses)
+    if news.players is None or news.read_at is None:
+        return found
+    for player in players:
+        seen = found.get(player.id)
+        if seen is not None and seen.newer:
+            status = seen.injury
+        else:
+            status = INJURY.get((player.injury_status or "").upper())
+        if (status or "").strip().lower() != "questionable":
+            continue
+        key = sleeper_id(player, news.players)
+        row = None if key is None else news.rows.get(key)
+        if row is None:
+            continue
+        if seen is None:
+            seen = SleeperStatus(None, projected=False, newer=False)
+        found[player.id] = replace(
+            seen, word_at=news.read_at, number=(row.stats.get("pts_std") or 0.0) > 0
+        )
+    return found
+
+
 def _chance(status: str | None) -> float:
     return STATUS_CHANCE.get((status or "").strip().lower(), 1.0)

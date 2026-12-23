@@ -59,6 +59,7 @@ from ontheclock.waivers.espn_news import (
     newer_statuses,
     week_points,
     with_reserve_facts,
+    with_sleeper_word,
 )
 from ontheclock.waivers.espn_numbers import EspnNumbers
 from ontheclock.waivers.espn_store import EspnWaiverStore, Kept, LeagueShape
@@ -889,7 +890,9 @@ def _from_sleeper(
     statuses: Mapping[int, SleeperStatus] = {}
     if injuries:
         newer = newer_statuses(snapshot.players, news, read_at)
-        statuses = with_reserve_facts(newer, snapshot.players, news)
+        statuses = with_sleeper_word(
+            with_reserve_facts(newer, snapshot.players, news), snapshot.players, news
+        )
     return _FromSleeper(
         statuses=statuses,
         points=week_points(snapshot.players, snapshot.scoring_items, news) if average else {},
