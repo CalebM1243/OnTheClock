@@ -558,6 +558,58 @@ describe("the rain forecast still being read", () => {
     expect(calls).toBe(2);
   });
 
+  it("keeps the lineup on screen when the second ask fails, and says to refresh", async () => {
+    let calls = 0;
+    const fetch: LeagueFetch = () => {
+      calls += 1;
+      return Promise.resolve(
+        calls === 1 ? answer(200, { ...LINEUP, rainPending: true }) : answer(503),
+      );
+    };
+    render(
+      <Lineup
+        serverUrl={SERVER}
+        fetch={fetch}
+        token={TOKEN}
+        platform="sleeper"
+        leagueId={LEAGUE}
+        username="me"
+        now={() => NOW}
+        rainRetryMs={10}
+      />,
+    );
+    await waitFor(() => screen.getByRole("heading", { name: "Week 9 lineup" }));
+    await waitFor(() => expect(calls).toBe(2));
+    await waitFor(() => screen.getByText("The rain forecast wasn't ready. Refresh to include it."));
+    expect(screen.getByRole("heading", { name: "Week 9 lineup" })).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByText("Working out your lineup…")).toBeNull();
+  });
+
+  it("never blanks the page for the second ask", async () => {
+    let calls = 0;
+    const shown: boolean[] = [];
+    const fetch: LeagueFetch = () => {
+      calls += 1;
+      shown.push(screen.queryByText("Working out your lineup…") !== null);
+      return Promise.resolve(answer(200, calls === 1 ? { ...LINEUP, rainPending: true } : LINEUP));
+    };
+    render(
+      <Lineup
+        serverUrl={SERVER}
+        fetch={fetch}
+        token={TOKEN}
+        platform="sleeper"
+        leagueId={LEAGUE}
+        username="me"
+        now={() => NOW}
+        rainRetryMs={10}
+      />,
+    );
+    await waitFor(() => expect(calls).toBe(2));
+    expect(shown[1]).toBe(false);
+  });
+
   it("shows nothing about it when the forecast is not pending", () => {
     expect(view(LINEUP)).not.toContain("Still reading the rain forecast");
   });

@@ -406,3 +406,78 @@ def test_the_lineup_answer_leaves_rain_pending_out_unless_it_is() -> None:
     assert lineup_out(base).model_dump_json(by_alias=True).count("rainPending") == 0
     waiting = replace(base, rain_pending=True)
     assert '"rainPending":true' in lineup_out(waiting).model_dump_json(by_alias=True)
+
+
+# ------------------------------------------------------------------- the wiring
+
+
+def test_one_shared_forecast_reader_lives_on_the_app_and_the_switch_removes_it() -> None:
+    from typing import cast
+
+    from fastapi import FastAPI
+
+    from ontheclock.api.lineup import hrrr_of
+
+    with TestClient(create_app(Settings(environment="test"))) as api:
+        app = cast(FastAPI, api.app)
+        first = hrrr_of(app)
+        assert isinstance(first, Hrrr)
+        assert hrrr_of(app) is first
+        assert app.state.hrrr is first
+    with TestClient(create_app(Settings(environment="test", rain=False))) as off:
+        app = cast(FastAPI, off.app)
+        assert hrrr_of(app) is None
+        assert getattr(app.state, "hrrr", None) is None
+
+
+def test_the_alert_loop_is_built_with_the_same_shared_reader(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from types import SimpleNamespace
+    from typing import cast
+
+    from fastapi import FastAPI
+
+    from ontheclock import main
+    from ontheclock.alerts_push import loop as alert_loop
+    from ontheclock.api.lineup import hrrr_of
+
+    built: list[Any] = []
+    real = alert_loop.running
+
+    def spy(loop: Any) -> Any:
+        built.append(loop)
+        return real(None)
+
+    monkeypatch.setattr(alert_loop, "running", spy)
+    for rain in (True, False):
+        built.clear()
+        with TestClient(create_app(Settings(environment="test", rain=rain))) as api:
+            app = cast(FastAPI, api.app)
+            app.state.alerts = SimpleNamespace(store=None, sender=None)
+            built.clear()
+            main._alert_loop(app)
+            expected = hrrr_of(app)
+        assert len(built) == 1
+        assert built[0].rain is expected
+        assert (built[0].rain is None) is (not rain)
+
+
+def test_the_schedule_files_venue_columns_reach_the_alert_slate() -> None:
+    from ontheclock.waivers.matchup import _rows, next_slate
+
+    header = (FIXTURES / "schedule-2026-venues.csv").read_bytes()
+    rows = _rows(header)
+    when = datetime(2026, 12, 20, tzinfo=UTC)
+    slate = next_slate(rows, when)
+    assert slate is not None
+    assert slate.venues, "the venue columns were read"
+    outdoors = {t: v for t, v in slate.venues.items() if v.roof == "outdoors"}
+    assert outdoors
+    for team, venue in outdoors.items():
+        assert venue.stadium_id in STADIUMS or venue.location == "Neutral", team
+    # and the alert loop's own games carry them to the rule
+    from ontheclock.alerts_push.loop import _games
+
+    games = _games(slate, when)
+    assert {t: g.venue for t, g in games.games.items() if g.venue is not None} == dict(slate.venues)

@@ -63,12 +63,19 @@ export function Lineup(props: LineupProps): JSX.Element {
   const pending = loaded?.kind === "ok" && loaded.lineup.rainPending;
   useEffect(() => {
     if (!pending || asked) return undefined;
+    let live = true;
     const timer = setTimeout(() => {
       setAsked(true);
-      setAttempt((n) => n + 1);
+      // Quietly: the lineup stays on the screen, and only a good answer replaces it.
+      void loadLineup(fetch, serverUrl, token, platform, leagueId, username).then((r) => {
+        if (live && r.kind === "ok") setLoaded(r);
+      });
     }, props.rainRetryMs ?? RAIN_RETRY_MS);
-    return () => clearTimeout(timer);
-  }, [pending, asked, props.rainRetryMs]);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [pending, asked, props.rainRetryMs, fetch, serverUrl, token, platform, leagueId, username]);
   if (loaded === null) return <Loading>Working out your lineup…</Loading>;
   if (loaded.kind === "needs-key") return <NeedsKey wrongKey={loaded.wrongKey} />;
   if (loaded.kind === "stale") return <Stale message={loaded.message} onAgain={again} />;
@@ -85,7 +92,13 @@ export function Lineup(props: LineupProps): JSX.Element {
     );
   }
   return (
-    <LineupView lineup={loaded.lineup} platform={platform} now={props.now()} onRefresh={again} />
+    <LineupView
+      lineup={loaded.lineup}
+      platform={platform}
+      now={props.now()}
+      onRefresh={again}
+      rainAsked={asked}
+    />
   );
 }
 
@@ -311,6 +324,7 @@ function Summary(props: {
   readonly platform?: Platform;
   readonly now: number;
   readonly onRefresh: () => void;
+  readonly rainAsked?: boolean;
 }): JSX.Element {
   const { lineup } = props;
   const todo = lineup.holes.length + lineup.changes.length > 0;
@@ -369,7 +383,11 @@ function Summary(props: {
       ))}
       <RainNote players={shownPlayers(lineup)} />
       {lineup.rainPending && (
-        <p class="otl-note">Still reading the rain forecast. This page will update.</p>
+        <p class="otl-note">
+          {props.rainAsked === true
+            ? "The rain forecast wasn't ready. Refresh to include it."
+            : "Still reading the rain forecast. This page will update."}
+        </p>
       )}
       {sourceLine !== "" && <p class="otl-window">{sourceLine}</p>}
       <p class="otl-age">
@@ -545,6 +563,8 @@ export function LineupView(props: {
   readonly platform?: Platform;
   readonly now: number;
   readonly onRefresh: () => void;
+  /** The page has already asked once more for the rain forecast. */
+  readonly rainAsked?: boolean;
 }): JSX.Element {
   const { lineup } = props;
   return (
