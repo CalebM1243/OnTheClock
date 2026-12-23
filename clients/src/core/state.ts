@@ -212,6 +212,9 @@ function shownFirst(before: FirstShown | null, served: ServedAdvice): FirstShown
   const draft = served.advice;
   const first = draft.advice.options[0];
   if (!draft.onTheClock || draft.pickNo === null || first === undefined) return before;
+  // Today's answer while the whole-draft check runs is not "what was shown first": the
+  // check's own answer is, so a change it makes is not reported as a change of mind.
+  if ((served as { planPending?: boolean }).planPending === true) return before;
   if (before?.managerId === draft.managerId && before.pickNo === draft.pickNo) return before;
   return {
     managerId: draft.managerId,

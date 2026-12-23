@@ -35,6 +35,7 @@ const STATES = [
     "lost",
     "tossup",
     "gone",
+    "checking",
     "auction",
     "auctionbuy",
     "noorder",

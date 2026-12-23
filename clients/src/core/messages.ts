@@ -368,6 +368,10 @@ function checkDynasty(problems: string[], value: unknown): void {
 
 function checkAdvice(problems: string[], message: Json): void {
   need(problems, isNullOr(message.noOddsBecause, isText), "noOddsBecause");
+  // Absent on a server from before the whole-draft check was announced.
+  if (message.planPending !== undefined) {
+    need(problems, typeof message.planPending === "boolean", "planPending");
+  }
   // Absent on a server from before injury statuses.
   if (message.injuries !== undefined) {
     const injuries = message.injuries;

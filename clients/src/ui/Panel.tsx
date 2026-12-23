@@ -15,7 +15,7 @@ import type { HTMLAttributes, JSX } from "preact";
 import { useEffect, useId, useRef, useState } from "preact/hooks";
 
 import type { Presence } from "../core/api.gen";
-import { clockText, percent, points } from "../core/format";
+import { clockText, percent, points, signedPoints } from "../core/format";
 import type { InjuryView } from "../core/injury";
 import { DIAGNOSTICS_AFTER_SECONDS } from "../core/view";
 import type {
@@ -346,7 +346,7 @@ function OptionRows(props: {
               <RowFindings findings={row.findings} />
             </span>
             <span class="otc-behind otc-right num" role="cell">
-              {row.behind === null ? "–" : row.behind === 0 ? "0" : `${MINUS}${points(row.behind)}`}
+              {row.behind === null ? "–" : signedPoints(-row.behind, MINUS)}
             </span>
             {label === null ? null : (
               <span role="cell">
@@ -577,7 +577,7 @@ function AdviceTab({ advice, mine }: { readonly advice: AdviceView; readonly min
       <Dynasty banner={advice.dynasty} />
       <section
         class="otc-card"
-        data-mine={mine && !advice.connectionLost ? "true" : "false"}
+        data-mine={mine && !advice.connectionLost && !advice.checking ? "true" : "false"}
         aria-label={advice.title}
       >
         <div class="otc-card-top">
@@ -591,6 +591,7 @@ function AdviceTab({ advice, mine }: { readonly advice: AdviceView; readonly min
               <span class="otc-best-name display">
                 {best.name} <TagBadge playerId={best.playerId} />
               </span>
+              {advice.checking ? <span class="otc-sofar">so far</span> : null}
               <InjuryTag key={best.playerId} injury={best.injury} />
             </span>
             <span class="otc-best-meta num">
@@ -604,7 +605,7 @@ function AdviceTab({ advice, mine }: { readonly advice: AdviceView; readonly min
             <NewsBadge news={best.news} />
           </div>
           <div class="otc-best-value">
-            <b class="display num">+{points(best.teamValue)}</b>
+            <b class="display num">{signedPoints(best.teamValue)}</b>
             <span>team value</span>
           </div>
         </div>
@@ -1280,7 +1281,7 @@ function youAreUp(view: PanelView): string | null {
   const { clock, advice } = view;
   if (clock?.mode !== "mine" || advice.status !== "ready" || !advice.fresh) return null;
   if (advice.auction !== null || advice.best === null) return null;
-  return `You're up: ${advice.best.name}`;
+  return `You're up: ${advice.best.name}${advice.checking ? " so far" : ""}`;
 }
 
 /** The collapsed panel: a small button that says whose turn it is. */

@@ -156,6 +156,7 @@ export const PANEL_CSS = `
 .otc-rank { font-size: 12px; color: var(--faint); }
 .otc-player { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .otc-player-text { min-width: 0; display: flex; flex-direction: column; }
+.otc-sofar { font-size: 12px; font-weight: 600; color: var(--muted); }
 .otc-name-line { display: flex; flex-wrap: wrap; align-items: center; column-gap: 6px; row-gap: 2px; min-width: 0; }
 .otc-name-line > .otc-player-name, .otc-name-line > .otc-best-name { min-width: 0; }
 .otc .otc-injury { position: relative; flex: none; margin: 0; font: inherit; font-size: 11px; font-weight: 700; line-height: 1.4; padding: 1px 6px; border-radius: 6px; border: 1px solid #ff8a7a; color: #ff8a7a; background: #2e1614; cursor: pointer; }

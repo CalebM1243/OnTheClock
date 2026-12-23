@@ -4,7 +4,8 @@ Today's advice is served as always. When it is for the pick **on the clock** in 
 redraft, a plan is started for that exact board. Once it is in, the draft is notified,
 and the advice asked for then is today's with the options in the planner's order
 (``ordered_by``). Nothing ever waits for it, and whatever goes wrong with it, today's
-advice stands:
+advice stands. While a plan is being worked out the advice says so (``plan_pending``),
+and the draft is notified when it ends, whether or not it made one, so that flag clears:
 
 * one thread works out all plans, one at a time, at a lower priority than the rest of
   the server; at most one plan per draft and team, and at most :data:`MAX_WAITING` at
@@ -249,6 +250,10 @@ class _State:
     plan: Plan | None = None
     applied: tuple[ServedAdvice, ServedAdvice] | None = None
     """(today's advice, the same reordered), so that it is made once."""
+    running: bool = False
+    """The plan is being worked out: from its start until it ends, however it ends."""
+    marked: tuple[ServedAdvice, ServedAdvice] | None = None
+    """(today's advice, the same marked ``plan_pending``), so that it is made once."""
 
 
 def _low_priority() -> None:
@@ -375,13 +380,22 @@ class Planning:
             assert known is not None  # noqa: S101 - why is None
             assert report is not None  # noqa: S101
             self._start(state, request(known, report))
-            return served
+            return self._marked(state, served)
         self._states.move_to_end(key)
         if state.plan is None:
-            return served
+            return self._marked(state, served)
         if state.applied is None or state.applied[0] is not served:
             state.applied = (served, reordered(served, state.plan))
         return state.applied[1]
+
+    @staticmethod
+    def _marked(state: _State, served: ServedAdvice) -> ServedAdvice:
+        """``served``, saying so while a plan for its board is being worked out."""
+        if not state.running:
+            return served
+        if state.marked is None or state.marked[0] is not served:
+            state.marked = (served, served.model_copy(update={"plan_pending": True}))
+        return state.marked[1]
 
     def _start(self, state: _State, request: PlanRequest) -> None:
         assert self._pool is not None  # noqa: S101 - apply() checked
@@ -395,12 +409,14 @@ class Planning:
             )
 
         self.plans += 1
+        state.running = True
         work = asyncio.wrap_future(self._pool.submit(make_plan, request, stop))
         self._waiting.add(work)
         work.add_done_callback(lambda done: self._finished(state, done, asked))
 
     def _finished(self, state: _State, done: asyncio.Future[Plan], asked: float) -> None:
         self._waiting.discard(done)
+        state.running = False
         draft_id = state.session.draft_id
         if done.cancelled():
             return
@@ -420,6 +436,7 @@ class Planning:
                 state.version,
                 took,
             )
+            state.session.notify()  # "checking" is over: whoever watches asks again
             return
         if error is not None:
             log.warning(
@@ -429,6 +446,7 @@ class Planning:
                 type(error).__name__,
                 exc_info=error,
             )
+            state.session.notify()
             return
         state.plan = done.result()
         log.info("plan for draft %s, version %d: %.2f s", draft_id, state.version, took)
