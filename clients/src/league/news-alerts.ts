@@ -118,11 +118,22 @@ const BEFORE_KICKOFF = "Check the inactives about 90 minutes before his kickoff"
 /** `inLineup` is "he'd start if healthy": a player in doubt can still be left out.
  * `inSet` is whether he is in the lineup the person set (`undefined`: a server from before
  * it was sent, worded as it always was; `null`: not known). */
-function watchText(inLineup: boolean, benched: boolean, inSet: boolean | null | undefined): string {
+function watchText(
+  inLineup: boolean,
+  benched: boolean,
+  inSet: boolean | null | undefined,
+  inactivesOut: boolean | undefined,
+): string {
   if (!inLineup) {
     if (inSet === true) return "He's in your lineup. See the Lineup tab.";
     if (inSet === null) return "See the Lineup tab.";
     return "Bench player: no change needed.";
+  }
+  // The inactive list is out and he is still projected to play: nothing left to check.
+  if (inactivesOut === true) {
+    return benched
+      ? "The inactives are out and he is still projected to play."
+      : "He still starts. The inactives are out and he is still projected to play.";
   }
   return benched
     ? `He is left out of your best lineup while in doubt. ${BEFORE_KICKOFF}: if he is cleared, he may be worth starting.`
@@ -166,7 +177,7 @@ export function actionText(
     case "sit":
       return sitText(alert);
     case "watch":
-      return watchText(alert.inLineup, benched, alert.inSetLineup);
+      return watchText(alert.inLineup, benched, alert.inSetLineup, alert.inactivesOut);
     case "played":
       return "His game has started, so only the weeks after this one count.";
     case "claim": {

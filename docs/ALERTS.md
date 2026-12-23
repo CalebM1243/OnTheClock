@@ -64,7 +64,9 @@ tight end at an open-air game with rain forecast for 10% less (a running back 5%
 "Rain"). A swap the rain makes says why: `Start Player B over Player A (+1.4). Rain forecast in
 Chicago.` The 1-point minimum for a change stays. The alert loop waits up to 15 seconds for
 the forecast, which is at its best close to kickoff; without it the alert is what it was.
-`ONTHECLOCK_RAIN=false` turns it off.
+`ONTHECLOCK_RAIN=false` turns it off. The Saturday evening message works the week out the
+same way (one shared step), so it counts the rain for games within the rule's 24 hours and
+never contradicts the tab or Sunday's alert.
 
 ### The reminder
 
@@ -83,8 +85,11 @@ before it, when all of these hold ("Reminder, kickoff in 25 min"):
   what is still open is named, with the same words and link; nothing new is mixed in;
 * swaps alone are still worth 1 point or more together (a starter who is out always counts).
 
-Sleeper leagues only: an ESPN read is as old as the last visit, so a change already made
-there would be nagged about. "No one on your bench can fill in" is never repeated. At
+Sleeper leagues, and ESPN leagues when the extension's read (a visit, or its background
+reading, docs/WAIVERS.md) was made **after** the message it would repeat and is at most
+20 minutes old at the check: an older ESPN read could still show a change that has been
+made since, so it would be nagged about, and gets no reminder. "No one on your bench can
+fill in" is never repeated. At
 most 3 lineup messages for a league and kickoff: an alert for a starter who is out, the
 swaps or a second out, and the reminder. A starter newly out at the same check keeps its
 own alert and shares the message with the reminder. The reminder and the time of the last
@@ -104,9 +109,16 @@ on Saturday, if the NFL week has a game on Sunday that hasn't started: "Lineup f
 Sunday", with every open change on the Lineup tab whatever its kickoff (a starter who is
 out with a cover, and the swaps worth 1 point or more together), in the Lineup tab's own
 words. Players whose game has started are locked, as on the tab. A Questionable starter
-counts at 0.63 until the inactive lists are out, as the tab does. Nothing to change means no
+counts at 0.63 until the inactive lists are out, and a player at an open-air game with rain
+forecast within 24 hours counts less ("Rain" above), as the tab does. Nothing to change means no
 message, and a starter nobody on the bench can replace is named only beside something that
 can be done.
+
+An ESPN Questionable starter at 0 whom Sleeper still projects (issue #924) is worth 0.63
+(and the rain share) of Sleeper's number, not 0: a cover is named only when it adds a
+point or more over that ("... Start Player B (+1.6)."), otherwise the line is left out and
+never counted as "nobody can fill in"; Sunday's kickoff alert reads him again once the
+inactives are out.
 
 Sunday stays as it is: the changes are **not** recorded as told for any kickoff, so one
 still open at its kickoff gets today's alert, and the message's own mark is saved before
@@ -116,7 +128,7 @@ starter nobody can replace is not sent alone after that). The message uses what 
 already read of each league, so no league is read twice. Every league with "Alert me
 before kickoff" ticked, or all leagues switched on, gets it, Sleeper and ESPN; all share
 one notification. ESPN messages
-end with the age of the last visit; with no ESPN read of this week nothing is sent here
+end with the age of the last read; with no ESPN read of this week nothing is sent here
 ("Couldn't check your ESPN lineup" keeps its own rule and time). A guillotine team that is
 out gets nothing. A league that can't be read is tried again at each check until 8:30 PM,
 then skipped in silence.
@@ -132,7 +144,7 @@ is -0.43 a week.
 
 ## The Sunday waiver alert
 
-A second checkbox, **Also tell me about waiver moves on Sunday and Monday night**, off at first. Looking
+A second checkbox, **Also waiver moves: the evening before claims run, Sunday and Monday night**, off at first. Looking
 again on Sunday was worth about +2 points a week over moving only on Wednesday
 (docs/WAIVERS.md, "What the Sunday look is worth", which also says how much a small lean in the
 replay lowers it); it is not proven to beat competitive
@@ -163,6 +175,54 @@ phone, such as another league's, and the moves arrive with a sound. Nothing to d
 "Couldn't check your waivers". All leagues share one notification, apart from the lineup
 alert and its limit of two a kickoff. A guillotine team that is out gets nothing; one still
 in is told only of players it can certainly add.
+
+### The evening before the claims run
+
+**A convenience, not a points gain: nothing was measured for it.** It repeats what the
+Waivers tab already says, at a moment when it can still be used. It belongs to the same
+waiver checkbox (off at first, and for a league left out under "All my leagues" too);
+someone who already has that box on gets this message as well. Most claims run on
+Wednesday at 3 AM Eastern (80% of 40 crawled 2025 Sleeper leagues), so the time to act is
+Tuesday evening.
+
+* **When:** 8:00 to 8:30 PM Eastern on the last evening whose window ends at least 2 hours
+  before that league's own main weekly run, once per league and run (a Wednesday run:
+  Tuesday; a Tuesday run: Monday; a run at 8 PM Pacific: that same evening). The clocks
+  changing doesn't move it. The loop wakes for the window every evening; a league not due
+  tonight costs one small read and is not looked at again that night.
+* **Sleeper:** the run is the league's `waiver_day_of_week` at 3 AM Eastern, or at
+  `daily_waivers_hour` (Pacific) when the league has daily waivers, in which case it is
+  alerted before the main weekly run only, not every night. A setting that is missing or
+  odd means no alert, never a guess of Wednesday.
+* **ESPN:** no league setting is read. The run is the `waiverProcessDate` still ahead that
+  is shared by at least a quarter of all free players in the extension's last read, so the
+  main run counts and the next day's date of a few recently dropped players does not
+  (checked on the real league in `tests/fixtures/espn/league/snapshots/waivers.json`: 93 of
+  100 free players share Wednesday 3 AM, 7 share Thursday). None means no alert, and a league whose last scoring period has passed gets nothing.
+* **What:** the Waivers tab's own answer: up to 2 moves and 1 defense swap, players to
+  claim named ("Claim", with the bid when the tab gives one; "Add" for one who can be added
+  now). One that can't be told is worded as a claim. A guillotine team is only told of
+  players it can certainly claim or add. The first move that can't be made ends the list.
+  The week just being finished counts too (Monday evening, the slate already on next
+  week), and the defense swap is left out then. A defense that has to be claimed is named
+  only if its team's game is after the run. The last line says "Already put in your
+  claims? We can't see them."
+* **Quiet when there is nothing worth doing:** only sent if at least one named line is a
+  claim. If everything can simply be added now there is no run to beat, so nothing is sent.
+* **Can't be read:** tried again at each check until 8:30 PM, then silence: no "couldn't
+  check" message.
+* **ESPN with no usable read** (none, or over 24 hours old): once the season is under way
+  (week 2 or later, the week's first kickoff within 7 days, so not in June or before the
+  draft), one line on Tuesday in the same window, "Open your league on ESPN before tonight's waivers.", at most once a week; a
+  fresh read inside the window brings the moves, as on Sunday. This is the one message that
+  can come without a move to make.
+* **Time:** an account's leagues are read for at most 60 seconds (the first league always
+  is); what is due is sent and the rest are still due at the next check.
+* **Sending:** all leagues due share one notification, "Waiver claims run tonight", kept by
+  the push service until the earliest run of the leagues it names (the "open your league"
+  line alone until midnight Eastern). Its record is apart from the kickoff, Sunday and
+  late-look ones, saved before sending; a push that failed for every phone doesn't count
+  as sent.
 
 ### The late looks (Sleeper leagues only)
 
@@ -198,9 +258,10 @@ waiver moves.", once a week. A news outage with a read more than 15 minutes old 
 The server can't read ESPN itself, so it uses what the extension sent the last time the
 league was open on ESPN, worked out as the Lineup tab does it (Sleeper's injury news since
 then, and the averaged weekly numbers). Every alert ends
-with that age, "As of your ESPN visit Sat 8:10 PM.", in your phone's time zone (Eastern,
-marked ET, if unknown). A change made on ESPN after that visit isn't seen: open the league
-again after changing your lineup.
+with that age, "As of ESPN at Sat 8:10 PM.", in your phone's time zone (Eastern,
+marked ET, if unknown). A change made on ESPN after that read isn't seen until the next one
+(the extension reads a kept league every 5 to 30 minutes while Chrome runs; opening the
+league on ESPN reads it at once).
 
 It never stays silent about a league it could not check:
 

@@ -185,7 +185,7 @@
         </header>
         <main>
             <h1>OnTheClock user guide</h1>
-            <p class="updated">Last updated December 22, 2026.</p>
+            <p class="updated">Last updated December 23, 2026.</p>
             <p>
                 OnTheClock helps you draft in fantasy football on Sleeper and ESPN. While you draft,
                 it guesses who the other managers will take before your next turn, and tells you who
@@ -202,6 +202,7 @@
                     <li><a href="#phone">On a phone</a></li>
                     <li><a href="#before">Before the draft</a></li>
                     <li><a href="#league">The League page, during the season</a></li>
+                    <li><a href="#alerts">Phone alerts</a></li>
                     <li><a href="#trust">Which numbers are tested</a></li>
                     <li><a href="#trouble">If something is wrong</a></li>
                 </ol>
@@ -250,6 +251,8 @@
             </p>
             <figure>
                 <img
+                    loading="lazy"
+                    decoding="async"
                     src="./img/settings-welcome.png"
                     width="760"
                     height="967"
@@ -269,6 +272,13 @@
                     <strong>Ready</strong>, you're set.
                 </li>
             </ol>
+            <p>
+                If the toolbar button ever shows a <strong>!</strong>, click it. The
+                <strong>Needs a look</strong> box at the top of the settings page says what to do,
+                such as signing in again, opening an ESPN league once, or reloading the extension
+                after an update. Nothing else needs you: when everything is fine the mark goes away
+                by itself.
+            </p>
 
             <h2 id="draft">3. In the draft room</h2>
             <p>
@@ -291,6 +301,8 @@
             </ul>
             <figure class="panel">
                 <img
+                    loading="lazy"
+                    decoding="async"
                     src="./img/panel-choose-team.png"
                     width="414"
                     height="828"
@@ -319,13 +331,22 @@
                 change any number or the order of the advice. If your league has scoring rules the
                 projected points leave out, the panel names them.
             </p>
+            <p>
+                The bar at the bottom of the panel shows how full your team is and what it still
+                needs (for example <strong>Need RB, WR</strong>). Tap it to open
+                <strong>My team</strong>: your starters, then your bench, with
+                <strong>Close</strong> to go back. If it follows the wrong team, press
+                <strong>Not my team?</strong> at the bottom of that sheet and choose yours.
+            </p>
             <h3>Advice</h3>
             <figure class="panel">
                 <img
+                    loading="lazy"
+                    decoding="async"
                     src="./img/panel-advice.png"
                     width="414"
                     height="828"
-                    alt="The Advice tab: the best pick now, with its position, projected points, team value and plain-word reasons, then a list of other options with how far behind the best they are and the chance each is still there at your next pick."
+                    alt="The Advice tab: the best pick now, with its position, projected points, team value and plain-word reasons, then a list of other options with how far behind the best they are and the chance each is still there at your next pick, and the My team bar at the bottom."
                 />
                 <figcaption>The Advice tab when you're on the clock.</figcaption>
             </figure>
@@ -356,6 +377,8 @@
             <h3>Who lasts</h3>
             <figure class="panel">
                 <img
+                    loading="lazy"
+                    decoding="async"
                     src="./img/panel-who-lasts.png"
                     width="414"
                     height="828"
@@ -370,6 +393,8 @@
             <h3>Opponents</h3>
             <figure class="panel">
                 <img
+                    loading="lazy"
+                    decoding="async"
                     src="./img/panel-opponents.png"
                     width="414"
                     height="828"
@@ -433,18 +458,24 @@
             <p>
                 For an ESPN draft, join the draft room on your computer with the extension on, then
                 open OnTheClock on the web on your phone, signed in to the same account (or with the
-                same access key). <strong>Your ESPN draft is live</strong> appears above the Sleeper
-                box: tap your league. If you reload the draft room, the phone follows by itself. The
-                computer must stay open in the draft room: the phone gets the picks through it.
+                same access key). <strong>Your ESPN draft is live. Follow it</strong> appears above
+                the Sleeper box: tap your league. If you reload the draft room, the phone finds the
+                draft again by itself. The computer must stay open in the draft room: the phone gets
+                the picks through it.
             </p>
-            <p>If the phone stops getting picks, reload the page and tap your league again.</p>
+            <p>
+                If your draft doesn't appear, press <strong>Look again</strong>. If the phone stops
+                getting picks, reload the page and tap your league again.
+            </p>
             <p><a href="/app/">Open OnTheClock on the web</a></p>
             <figure class="panel">
                 <img
+                    loading="lazy"
+                    decoding="async"
                     src="./img/phone-setup.png"
                     width="390"
                     height="700"
-                    alt="The web page on a phone: a box for the draft link or number, a box for the access key, and a Follow the draft button."
+                    alt="The web page on a phone: a box for the draft link or number, a box for the access key, a Follow the draft button, and links to Your league this week and Get ready for a draft."
                 />
                 <figcaption>The web page on a phone.</figcaption>
             </figure>
@@ -563,7 +594,10 @@
                 reading it in the background while Chrome is running (every half hour, every quarter
                 hour on game days), so you rarely need to open it again. Open each league once every
                 season, or if the extension's settings say it stopped. The extension's settings page
-                lists these leagues, with a Stop button for each and a switch for all of them.
+                lists these leagues, with a Stop button for each and a switch for all of them. A
+                second switch there, off at first, keeps this going when Chrome is closed: Chrome
+                then starts when you sign in to your computer and stays in the tray. Turning it off
+                restores the usual way.
             </p>
             <ul>
                 <li>
@@ -579,7 +613,10 @@
                     injured starter, and the changes to make. A riskier or safer player is suggested
                     only when that really raises your chance. Once games start it counts the real
                     scores, locks whoever has played and updates the odds when you refresh. The odds
-                    are estimates, and it never changes your lineup.
+                    are estimates, and it never changes your lineup. At a game with rain forecast,
+                    quarterbacks, receivers and tight ends count for 10% less (running backs 5%),
+                    and a note on the tab says so. It only tips a close call; rain at an indoor game
+                    or a roof that is closed changes nothing.
                 </li>
                 <li>
                     <strong>Trades and pickups</strong>: every trade and pickup, graded by replaying
@@ -645,7 +682,70 @@
                 eliminated, so don't rely on their bids in this format.
             </p>
 
-            <h2 id="trust">8. Which numbers are tested</h2>
+            <h2 id="alerts">8. Phone alerts</h2>
+            <p>
+                OnTheClock can send a message to your phone shortly before a kickoff, only when your
+                lineup needs a change: a starter who is out or on a bye, or a swap worth a point or
+                more. The one other message says a league couldn't be read and its lineup wasn't
+                checked, so silence means nothing needed doing. It works for Sleeper and ESPN
+                leagues, costs nothing, and never changes your lineup itself.
+            </p>
+            <ol>
+                <li>
+                    On your phone, open <a href="/app/league/">the League page</a>, signed in, and
+                    stay on the <strong>Lineup</strong> tab.
+                </li>
+                <li>
+                    iPhone or iPad only: Apple only allows alerts from an app on your Home Screen.
+                    The <strong>Phone alerts</strong> card shows the steps: Share, Add to Home
+                    Screen, then open OnTheClock from there and sign in again.
+                </li>
+                <li>
+                    Press <strong>Turn on alerts</strong>. That one tap also switches on
+                    <strong>Alert me for all my leagues</strong>, so every league you play in this
+                    season is covered, up to ten, and a league you join later is added by itself. If
+                    you have more than ten, the card names the ones left out.
+                </li>
+                <li>Press <strong>Send a test alert</strong> to see one arrive.</li>
+            </ol>
+            <p>
+                To leave one league out, untick
+                <strong>Alert me before kickoff for this league</strong> on its Lineup tab. The
+                optional box
+                <strong
+                    >Also waiver moves: the evening before claims run, Sunday and Monday
+                    night</strong
+                >
+                adds waiver messages: one the evening before your league's waiver claims run, and
+                others on game days.
+            </p>
+            <p>What you get:</p>
+            <ul>
+                <li>
+                    <strong>Before each kickoff</strong>, a message for what locks then, and one
+                    reminder a little later if the change is still open. Tapping it opens that
+                    league's Lineup tab.
+                </li>
+                <li>
+                    <strong>Saturday evening</strong>, once, about 8 PM Eastern: the changes to make
+                    for Sunday, all in one message, when the final injury reports are out. Nothing
+                    to change means no message.
+                </li>
+                <li>With two or more leagues on, each league's lines come under its name.</li>
+                <li>
+                    For an ESPN league the message ends with when the extension last read the
+                    league. After you change your lineup on ESPN, open the league once more so the
+                    next message knows. The extension keeps ESPN leagues up to date while Chrome is
+                    running; if a league needs a visit, the toolbar <strong>!</strong> says so.
+                </li>
+            </ul>
+            <p>
+                On past Sleeper leagues, checking your lineup before every kickoff beat managers who
+                check often by about 0.9 points a week (about half that under ESPN's lineup spots).
+                That is a small, tested gain for the lineup only, not for the draft, waivers or
+                trades, and it needs you to act on the messages.
+            </p>
+            <h2 id="trust">9. Which numbers are tested</h2>
             <p>
                 Some numbers were checked against what really happened in past seasons. Others only
                 describe what already happened. Both are useful, but only the first kind is a
@@ -653,22 +753,23 @@
             </p>
             <ul>
                 <li>
-                    <strong>Tested on real past drafts and seasons:</strong> the pick advice, the
-                    chances in Who lasts and Opponents, the Report tab's playoff odds (they came
-                    true at about the rates they said), the weekly playoff odds, the trade analyzer
-                    (on 8,116 real trades with a clear winner it named the side that gained more 60%
-                    of the time, so far from a sure call), the keeper surplus (it tracked what
-                    keeping really gained clearly better than "round kept minus ADP": correlation
-                    0.50 against 0.23), the strategy verdicts, and power rankings (they predicted
-                    the rest of the season better than the win-loss record, though no better than
-                    total points). The <a href="/app/stats/">Stats</a> and
+                    <strong>Tested on real past drafts and seasons:</strong> the lineup advice and
+                    phone alerts (a small gain, see Phone alerts), the pick advice, the chances in
+                    Who lasts and Opponents, the Report tab's playoff odds (they came true at about
+                    the rates they said), the weekly playoff odds, the trade analyzer (on 8,116 real
+                    trades with a clear winner it named the side that gained more 60% of the time,
+                    so far from a sure call), the keeper surplus (it tracked what keeping really
+                    gained clearly better than "round kept minus ADP": correlation 0.50 against
+                    0.23), the strategy verdicts, and power rankings (they predicted the rest of the
+                    season better than the win-loss record, though no better than total points). The
+                    <a href="/app/stats/">Stats</a> and
                     <a href="/app/strategies/">Strategies</a>
                     pages show the numbers.
                 </li>
                 <li>
-                    <strong>Still being tested:</strong> the Waivers tab's add and drop moves. Check
-                    the news before you claim. The defense stream did well on past seasons, but the
-                    gain is small and it uses default scoring, not your league's.
+                    <strong>Not shown to beat sharp managers:</strong> the Waivers tab's add and
+                    drop moves. Check the news before you claim. The defense stream did well on past
+                    seasons, but the gain is small and it uses default scoring, not your league's.
                 </li>
                 <li>
                     <strong>Hindsight, not forecasts:</strong> Trades and pickups, What if, Luck,
@@ -678,7 +779,7 @@
                 </li>
             </ul>
 
-            <h2 id="trouble">9. If something is wrong</h2>
+            <h2 id="trouble">10. If something is wrong</h2>
             <ul>
                 <li>
                     <strong>No panel on the page.</strong> Click OnTheClock's toolbar button on that
@@ -702,8 +803,15 @@
                     link you pasted is the draft's (sleeper.com/draft/nfl/…), not the league's.
                 </li>
                 <li>
-                    <strong>The wrong team.</strong> Choose yours in the box at the bottom of the
-                    panel.
+                    <strong>The server is down on draft night.</strong> The panel reconnects by
+                    itself when it comes back. Print the
+                    <a href="/app/cheatsheet/">Cheat sheet</a> the day before as a paper backup. If
+                    you run your own copy, it can be started on your own PC in about a minute
+                    (docs/DRAFT_DAY.md); otherwise tell the person who invited you.
+                </li>
+                <li>
+                    <strong>The wrong team.</strong> Tap the My team bar at the bottom of the panel,
+                    then <strong>Not my team?</strong>, and choose yours.
                 </li>
             </ul>
             <p>

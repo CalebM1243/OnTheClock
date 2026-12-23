@@ -27,6 +27,16 @@ export const ANALYZER_CSS = `
 .otl-trade-side h3 { margin: 0 0 8px; font-size: 17px; }
 .ots-card .otl-trade-side p { margin: 0 0 8px; }
 .ots-card .otl-trade-delta { font-size: 26px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.otl-trade-side h4 { margin: 12px 0 4px; font-size: 14px; }
+.otl-starts { margin: 0; padding-left: 18px; }
+.otl-weeks { list-style: none; margin: 0; padding: 0; }
+.otl-weeks li { border-bottom: 1px solid var(--ot-raised); padding: 3px 0; display: grid; grid-template-columns: 64px 1fr 52px; gap: 8px; align-items: center; min-height: 24px; font-variant-numeric: tabular-nums; }
+.otl-weeks .otl-wk-bye { grid-column: 2 / 4; color: var(--ot-muted); font-size: 13px; }
+.otl-bar { display: block; height: 10px; border-radius: 5px; background: var(--ot-raised); overflow: hidden; }
+.otl-bar-up, .otl-bar-down { display: block; height: 100%; }
+.otl-bar-up { background: var(--ot-good); }
+.otl-bar-down { background: var(--ot-bad); }
+.otl-wk-n { text-align: right; }
 .otl-up { color: var(--ot-good); }
 .otl-down { color: var(--ot-bad); }
 .ots-card .otl-trade-confidence { margin: 0 0 14px; padding: 10px 12px; border-radius: 10px; background: var(--ot-raised); color: var(--ot-text); font-size: 15px; }

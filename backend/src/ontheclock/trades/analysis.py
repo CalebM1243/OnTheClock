@@ -42,6 +42,18 @@ class TradeError(ValueError):
     """The proposed trade can't be analyzed (unknown team, player not on the team, ...)."""
 
 
+START_CHANGE = 0.1
+"""Smallest change in the share of weeks a player starts that is reported."""
+
+
+@dataclass(frozen=True)
+class StartShare:
+    player_id: str
+    before: float
+    """Share of the weeks counted (0 to 1) in which he is in the team's best lineup."""
+    after: float
+
+
 @dataclass(frozen=True)
 class SideResult:
     team_id: str
@@ -56,6 +68,13 @@ class SideResult:
     lineup_before: float
     """Best-lineup points over the weeks counted, before and after the trade."""
     lineup_after: float
+    weekly: tuple[float, ...] = ()
+    """The lineup change in each week counted, raw: adds up to :attr:`lineup_delta`.
+    Empty unless the analysis asked for detail."""
+    starts: tuple[StartShare, ...] = ()
+    """Players whose share of the weeks counted in the best lineup changes by
+    :data:`START_CHANGE` or more and whose weeks started, rounded as the page shows them,
+    differ (before the trade, after it)."""
 
     @property
     def points_delta(self) -> float:
@@ -135,7 +154,7 @@ def analyze_trade(
     if not give_a and not give_b:
         raise TradeError("pick at least one player to trade")
     points = PlayerPoints(league)
-    sides = trade_sides(Lineups(points), a, b, give_a, give_b)
+    sides = trade_sides(Lineups(points), a, b, give_a, give_b, detail=True)
     return TradeResult(league.week, points.window(), sides)
 
 
@@ -145,9 +164,12 @@ def trade_sides(
     b: TradeTeam,
     give_a: frozenset[str],
     give_b: frozenset[str],
+    detail: bool = False,
 ) -> tuple[SideResult, SideResult]:
     """Both sides of a swap already checked (:func:`analyze_trade`). Passing the same
-    ``lineups`` for many swaps of one league works each roster out once."""
+    ``lineups`` for many swaps of one league works each roster out once. ``detail``:
+    also each side's lineup week by week and who starts more or less (the finder does
+    not need it)."""
     points = lineups.players
     league = lineups.league
 
@@ -155,6 +177,7 @@ def trade_sides(
         active = frozenset(team.active)
         limit = max(league.roster_cap, len(active))
         after, dropped = lineups.fit((active - gives) | gets, limit)
+        weekly, starts = _detail(lineups, active, after) if detail else ((), ())
         return SideResult(
             team.team_id,
             team.label,
@@ -165,9 +188,32 @@ def trade_sides(
             sum(points.of(p) for p in gets),
             lineups.points(active),
             lineups.points(after),
+            weekly,
+            starts,
         )
 
     return (side(a, give_a, give_b), side(b, give_b, give_a))
+
+
+def _whole(weeks: float) -> int:
+    """Whole weeks as the page rounds them (halves up)."""
+    return math.floor(weeks + 0.5)
+
+
+def _detail(
+    lineups: Lineups, before: Collection[str], after: Collection[str]
+) -> tuple[tuple[float, ...], tuple[StartShare, ...]]:
+    """The lineup change each week counted, and who starts more or less."""
+    was, now = lineups.detail(before), lineups.detail(after)
+    weeks = max(len(now.weekly), 1)
+    weekly = tuple(b - a for a, b in zip(was.weekly, now.weekly, strict=True))
+    shares = []
+    for player in sorted(set(was.starts) | set(now.starts)):
+        old, new = was.starts.get(player, 0.0) / weeks, now.starts.get(player, 0.0) / weeks
+        # Shown as whole weeks of the weeks counted: a change that rounds to none isn't one.
+        if abs(new - old) >= START_CHANGE - 1e-9 and _whole(new * weeks) != _whole(old * weeks):
+            shares.append(StartShare(player, old, new))
+    return weekly, tuple(shares)
 
 
 def _team(league: TradeLeague, team_id: str) -> TradeTeam:

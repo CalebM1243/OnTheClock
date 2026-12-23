@@ -352,13 +352,16 @@ def live_player(
         now = replace(now, body_part=news.body_part, missed=news.missed)
     kickoff = None if game is None else game.kickoff
     word_at = None if news is None else news.word_at
-    # Sleeper read once the inactive list was out, before his game, settles the doubt
-    # that an old ESPN visit leaves (docs/WAIVERS.md, "Questionable players").
+    # Sleeper read once the inactive list was out settles the doubt that an old ESPN visit
+    # leaves (docs/WAIVERS.md, "Questionable players"), and so does a read since his game
+    # started: the inactive list is long out and Sleeper keeps projecting a man who plays
+    # (so a missing number then means he was scratched), so the number doesn't drop back
+    # to ESPN's at kickoff (issue #893).
     if (
         now.status == "questionable"
         and kickoff is not None
         and word_at is not None
-        and kickoff - INACTIVES_OUT <= word_at < kickoff
+        and kickoff - INACTIVES_OUT <= word_at
     ):
         if news is not None and news.number:
             read_at = word_at if read_at is None else max(read_at, word_at)

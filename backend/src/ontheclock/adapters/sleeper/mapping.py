@@ -137,9 +137,10 @@ def map_block(draft: SleeperDraft) -> AuctionBlockChanged:
     at = None if meta is None else from_epoch_ms(meta.last_action_at)
     if meta is None or draft.status != "drafting":
         return AuctionBlockChanged(block=None, at=at)
+    nobody = AuctionBlockChanged(block=None, at=at, nominating_slot=_slot(meta.nominating_slot))
     player_id, bid = meta.nominated_player_id, meta.highest_offer
     if player_id is None or not _PLAYER_ID.fullmatch(player_id):
-        return AuctionBlockChanged(block=None, at=at)
+        return nobody
     if bid is None or not 0 <= bid <= _MAX_BID:
         return AuctionBlockChanged(block=None, at=at)
     block = AuctionBlock(

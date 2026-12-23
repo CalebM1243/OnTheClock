@@ -163,9 +163,11 @@ _QUERIES: tuple[tuple[str, tuple[str, ...]], ...] = (
             "SELECT MAX(account) FROM devices",
             "SELECT MAX(account) FROM leagues",
             "SELECT MAX(account) FROM sent",
+            "SELECT MAX(account) FROM account_alerts",
         ),
     ),
     ("espn_leagues.sqlite3", ("SELECT MAX(account) FROM copies",)),
+    ("trade_offers.sqlite3", ("SELECT DISTINCT account FROM offers",)),
 )
 
 

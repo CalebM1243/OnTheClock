@@ -1285,6 +1285,19 @@ what the server made of it.
   history again on the next wake, and nothing half-read is sent. **Not yet seen with real
   ESPN:** whether ESPN answers a request from the worker (no `Origin` or referrer); the
   visit-based way above keeps working either way.
+* **Keeps reading with Chrome closed** (`clients/src/extension/keep-running.ts`, issue
+  #802): Chrome's `background` permission makes Chrome start when the person signs in to the
+  computer and keep running with no window (in the tray), so the reads above go on with every
+  window closed. It is an optional permission, never asked at install: a switch on the
+  settings page, off at first and shown only when at least one league is kept up to date (or
+  the permission is already on), asks for it when ticked (Chrome needs the click) and gives it
+  back when unticked; a "no" leaves it off with a line saying so. Switching "Keep my ESPN
+  leagues up to date" off takes the switch away and gives the permission back. `tests/webstore.test.ts`
+  allows `background` only as optional. **Not verified until a live check on the owner's PC:**
+  that Chrome on Windows honours it for an unpacked extension (with the switch on and all
+  windows closed for an hour, a league's "last sent" on the settings page moves). The
+  alerts' ESPN reminder (docs/ALERTS.md) needs a read from the last 20 minutes, which is what
+  the background reading gives.
 * **Says when it needs something** (`clients/src/extension/freshness.ts`, issue #801): a "!"
   on the toolbar button and a line at the top of the settings page, so silence means all is
   well and nobody reloads it "just in case". Three causes. (1) A development build older
@@ -1399,14 +1412,27 @@ what the server made of it.
   **After an old ESPN visit** (issue #759). "Out" is decided by when ESPN was read, and the
   visit is often from the day before. So for a player matched to Sleeper whose status,
   with the newer news in, is Questionable, a Sleeper read from 90 minutes before his
-  kickoff until his kickoff (`news.read_at`) settles the doubt: Sleeper has a number above
+  kickoff, or any time after it (`news.read_at`), settles the doubt: Sleeper has a number above
   0 for him: he counts in full (no mark-down); Sleeper has a row for him this week with a
   number of 0 or none: he is not playing, counted 0 and shown Out, as one ruled out since
   the read (a hole in the Lineup tab, the alert says so). Sleeper's number can reach 0
   before his tag moves (4 of 12 scratched players in weeks 14 and 15 of 2026, up to about
   1.6 hours). Whether Sleeper has a number does not depend on the league's scoring or on
   `ONTHECLOCK_ESPN_PROJECTION_AVERAGE`. No sure match, no row, an unknown kickoff, Sleeper
-  down, a Sleeper read before the inactives or after kickoff: as before.
+  down, a Sleeper read before the inactives: as before.
+
+  **After his kickoff** (issue #893). The same read settles the doubt once his game has
+  started, so his number, and his win odds, don't drop back to ESPN's at kickoff: the
+  inactive list is long out, and Sleeper keeps projecting a player whose game is under way:
+  in saved copies of its 2026 projections (weeks 14 and 15) every QB, RB, WR and TE with 5+
+  points before kickoff still had his number in all 786 readings within 3 hours after it,
+  and the one number withdrawn later went 27 hours after kickoff, for a player tagged Out.
+  So a missing number then means he was scratched. No change was seen between a read just before and just after
+  kickoff, for ESPN at 0 or above 0 (a fresh visit during the game too: he has points
+  left, not "final"). Sleeper leagues already counted a read after kickoff in full. The
+  news alert for a Questionable player whose doubt is settled with a number above 0
+  (`inactivesOut`) says "The inactives are out and he is still projected to play." and
+  doesn't ask to check them; a number of 0 keeps the old wording.
 
   **ESPN at 0** (issue #809). ESPN sometimes projects 0 for a Questionable player who
   plays (4 of 34 among the 400 most owned, Sleeper above 10). When the read above settles

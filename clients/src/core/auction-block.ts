@@ -37,6 +37,15 @@ export interface BlockNews {
   /** Sleeper's time for the action that left the block so (epoch ms, 0 when it gave
    * none). News arrives from two places, so the later of two wins. */
   readonly at: number;
+  /** With nobody up: the board column of the team choosing whom to put up, when the
+   * draft says; null (or absent) when it doesn't or somebody is up. */
+  readonly nominatingSlot?: number | null;
+}
+
+/** The choosing team's slot as a news field: left out when there is none, as on any
+ * news from before this was told. */
+function choosing(slot: unknown): { nominatingSlot?: number } {
+  return typeof slot === "number" ? { nominatingSlot: slot } : {};
 }
 
 /** The server's word on the block (the channel's `block` message, or `/block`),
@@ -58,6 +67,7 @@ export function blockFromServer(now: AuctionBlockNow): BlockNews {
             endsAt: endsAt !== null && Number.isFinite(endsAt) ? endsAt : null,
           },
     at: Number.isFinite(at) ? at : 0,
+    ...choosing(block === null ? now.nominatingSlot : null),
   };
 }
 
@@ -112,14 +122,12 @@ export function blockFromDraft(draft: unknown, draftId: string): BlockNews | nul
   const at = wholeNumber(meta.last_action_at, 0, MAX_TIME) ?? 0;
   const playerId = meta.nominated_player_id;
   const bid = wholeNumber(meta.highest_offer, 0, MAX_BID);
-  if (
-    draft.status !== "drafting" ||
-    typeof playerId !== "string" ||
-    !PLAYER_ID.test(playerId) ||
-    bid === null
-  ) {
-    return { block: null, at };
+  if (draft.status !== "drafting") return { block: null, at };
+  if (typeof playerId !== "string" || !PLAYER_ID.test(playerId)) {
+    // Nobody is up: Sleeper says whose turn it is to put someone up.
+    return { block: null, at, ...choosing(wholeNumber(meta.nominating_slot, 1, MAX_SLOT)) };
   }
+  if (bid === null) return { block: null, at };
   const block: AuctionBlock = {
     playerId,
     bid,

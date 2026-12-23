@@ -521,8 +521,9 @@ function AuctionSheet(props: { readonly sheet: AuctionView; readonly notes: read
         </div>
         {sheet.heat === null ? null : <p class="otc-heat">{sheet.heat}</p>}
       </section>
+      {sheet.nominateFirst ? <Nominate rows={sheet.nominate} putUp={sheet.putUp} /> : null}
       <AuctionRows rows={sheet.rows} />
-      <Nominate rows={sheet.nominate} putUp={sheet.putUp} />
+      {sheet.nominateFirst ? null : <Nominate rows={sheet.nominate} putUp={sheet.putUp} />}
       <Notes notes={props.notes} />
     </div>
   );

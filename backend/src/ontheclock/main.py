@@ -486,9 +486,17 @@ def _board_stores(app: FastAPI, settings: Settings) -> Iterator[None]:
             lambda: NoteStore(notes_path, key=key), notes_path, "notes", app.state.data_health
         ) or NoteStore(None, key=key)
     app.state.notes = notes
-    offers = OfferStore(
-        None if beside is None else beside.with_name(OFFERS_FILE), key=_data_key(settings)
-    )
+    offers_path = None if beside is None else beside.with_name(OFFERS_FILE)
+    if offers_path is None:
+        offers = OfferStore(None, key=key)
+    else:
+        # Without its file nothing is kept (no key), so the page shows no offer buttons.
+        offers = opened_or_replaced(
+            lambda: OfferStore(offers_path, key=key),
+            offers_path,
+            "trade offers",
+            app.state.data_health,
+        ) or OfferStore(None)
     app.state.trade_offers = offers
     app.state.adp_history = AdpHistory(None if beside is None else beside.with_name(ADP_FILE))
     try:
@@ -556,6 +564,7 @@ def _alert_loop(app: FastAPI) -> contextlib.AbstractAsyncContextManager[None]:
     finder = AppFinder(service, espn_kept)
     app.state.alerts = replace(ready, finder=finder)
     sleeper_waivers = alert_loop.SleeperWaiverReader(service, lines, owner)
+    espn_waivers = _espn_waiver_reader(app)
     return alert_loop.running(
         alert_loop.AlertLoop(
             ready.store,
@@ -568,9 +577,10 @@ def _alert_loop(app: FastAPI) -> contextlib.AbstractAsyncContextManager[None]:
             active=active,
             waiver_readers={
                 "sleeper": sleeper_waivers,
-                "espn": _espn_waiver_reader(app),
+                "espn": espn_waivers,
             },
             late_readers={"sleeper": sleeper_waivers.late},
+            evening_readers={"sleeper": sleeper_waivers.evening, "espn": espn_waivers.evening},
             rain=hrrr_of(app),
             finder=finder,
         )

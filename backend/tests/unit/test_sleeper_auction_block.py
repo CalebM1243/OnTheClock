@@ -181,9 +181,12 @@ async def test_an_auction_sends_who_is_up_and_each_new_high_bid(
     assert first.at == datetime.fromtimestamp(T0 / 1000, tz=UTC)
     # The sale and the empty block come from the same read of the draft.
     sale = next(i for i, e in enumerate(events) if isinstance(e, PickMade) and e.pick.pick_no == 5)
+    # (and, with nobody up, Sleeper names the team that chooses next.)
     assert events[sale - 1] == AuctionBlockChanged(
-        block=None, at=datetime.fromtimestamp(ms(21) / 1000, tz=UTC)
+        block=None, at=datetime.fromtimestamp(ms(21) / 1000, tz=UTC), nominating_slot=4
     )
+    # Once the draft is over nobody is choosing.
+    assert blocks(events)[-1].nominating_slot is None
 
 
 async def test_a_snake_draft_sends_no_block_and_reads_as_before(
@@ -243,6 +246,61 @@ def test_nobody_is_up_unless_the_draft_runs_and_the_player_and_bid_read_right(
     news = map_block(SleeperDraft.model_validate(raw))
     assert news.block is None
     assert news.at == datetime.fromtimestamp(T0 / 1000, tz=UTC)
+
+
+def _draft(status: str = "drafting", **metadata: Any) -> SleeperDraft:
+    raw = load_sleeper(SCENARIO, "draft") | {"status": status}
+    raw["metadata"] = raw["metadata"] | {"last_action_at": str(T0)} | metadata
+    return SleeperDraft.model_validate(raw)
+
+
+def _news(status: str = "drafting", **metadata: Any) -> AuctionBlockChanged:
+    return map_block(_draft(status, **metadata))
+
+
+NOBODY: dict[str, Any] = {"nominated_player_id": None, "highest_offer": None}
+
+
+def test_a_change_of_the_choosing_team_alone_is_news(
+    fake_sleeper: FakeSleeperAPI, sleeper_client: SleeperClient
+) -> None:
+    """At the start of an auction the block goes from "nobody" to "nobody, team N is
+    choosing"; without the slot in the comparison the panel would never hear of it."""
+    src = source(Driver(fake_sleeper), sleeper_client)
+    heard: list[int | None] = []
+
+    def read(slot: str | None) -> None:
+        src._note_block(_draft(**NOBODY, nominating_slot=slot))
+        heard.extend(e.nominating_slot for e in src._pending if isinstance(e, AuctionBlockChanged))
+        src._pending.clear()
+
+    read(None)  # nothing said, nothing known: nothing new
+    read("3")
+    read("3")  # the same read again
+    read("4")  # only the slot changed
+    read(None)  # no longer known
+    assert heard == [3, 4, None]
+
+
+def test_the_team_choosing_is_named_while_nobody_is_up() -> None:
+    nobody = NOBODY
+    news = _news(**nobody, nominating_slot="4")
+    assert (news.block, news.nominating_slot) == (None, 4)
+    # A slot that doesn't read right is not guessed; no word means not known.
+    assert _news(**nobody, nominating_slot="65").nominating_slot is None
+    assert _news(**nobody, nominating_slot="zero").nominating_slot is None
+    assert _news(**nobody, nominating_slot=None).nominating_slot is None
+
+
+def test_the_choosing_team_is_cleared_when_a_player_goes_up_or_the_draft_is_not_running() -> None:
+    up_now = _news(nominated_player_id="5004", highest_offer="1", nominating_slot="4")
+    assert up_now.block is not None
+    assert up_now.nominating_slot is None  # the block says who put him up
+    for status in ("pre_draft", "paused", "complete"):
+        news = _news(status, nominated_player_id=None, nominating_slot="4")
+        assert (news.block, news.nominating_slot) == (None, None)
+    bad_bid = _news(nominated_player_id="5004", highest_offer="-1", nominating_slot="4")
+    assert (bad_bid.block, bad_bid.nominating_slot) == (None, None)
 
 
 def test_odd_slots_and_times_are_left_out_not_guessed() -> None:

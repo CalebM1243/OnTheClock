@@ -26,6 +26,7 @@
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
     "gen:api": "node scripts/gen-api.mjs && prettier --write src/core/api.gen.ts",
+    "check:weight": "node scripts/page-weight.mjs",
     "test:e2e": "npm run test:e2e:a11y && npm run test:e2e:league && npm run test:e2e:rest",
     "test:e2e:a11y": "node tests/e2e/a11y.e2e.mjs",
     "test:e2e:league": "node tests/e2e/league-pages.e2e.mjs",
