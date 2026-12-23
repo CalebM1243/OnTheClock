@@ -11,6 +11,7 @@ import subprocess
 from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import numpy as np
@@ -19,6 +20,7 @@ import pytest
 from ontheclock.backtest.in_season import inputs as season_inputs
 from ontheclock.backtest.in_season import props, run
 from ontheclock.backtest.in_season import ranges as rg
+from ontheclock.backtest.in_season.rows import Rows
 from ontheclock.backtest.in_season.version import inputs, lines, replay, report, sunday_props
 from ontheclock.backtest.in_season.version import league as lg
 from ontheclock.backtest.in_season.version.knowledge import Dealt
@@ -598,6 +600,10 @@ def _options(root: Path, out: Path, season: lg.Season, **more: Any) -> run.Optio
     return run.Options(paths, "2025", out, workers=0, version=_version_paths(root), **more)
 
 
+_PRICED = SimpleNamespace(weeks=(1,), quotes={1: [object()]})
+"""Stands in for question 6's loaded prices where a test stubs the stage."""
+
+
 @pytest.fixture
 def _loaded(monkeypatch: pytest.MonkeyPatch, season: lg.Season) -> None:
     held = season_inputs.Season("2025", season.weekly, season.preseason, season.reports, {})
@@ -648,6 +654,7 @@ def test_an_only_flag_leaves_the_other_part_out(
         monkeypatch.setattr(run, stage, part(name))
     monkeypatch.setattr(run, "sunday_stage", part("row"))
     monkeypatch.setattr(run, "_props_manifest", lambda o: {"prices": 1})
+    monkeypatch.setattr(run, "_props_inputs", lambda o, s: _PRICED)
     priced = run.PropsPaths(tmp_path, tmp_path, tmp_path / "f", "3")
     options = _options(root, tmp_path / "a", season, props=priced)
     run.run(replace(options, only_version=True))
@@ -707,12 +714,14 @@ def test_an_unopened_2026_run_never_reaches_question_7(
     monkeypatch.setattr(run, "data_checks", lambda paths, loaded: "data checks")
 
     def never(*a: Any) -> Any:
-        raise AssertionError("question 7 read before the seal was opened")
+        raise AssertionError("question 7 played before the seal was opened")
 
-    monkeypatch.setattr(inputs, "load_version", never)
+    monkeypatch.setattr(inputs, "load_version", lambda *a: season)  # read, not played
     monkeypatch.setattr(run, "version_stage", never)
     options = replace(_options(root, tmp_path / "out", season), year="2026")
-    assert run.run(options) == "data checks"
+    text = run.run(options)
+    assert text.startswith("data checks")
+    assert "question 7's files: found" in text
 
 
 @pytest.mark.usefixtures("_loaded")
@@ -962,6 +971,7 @@ def test_the_row_needs_both_sets_of_files_and_stops_nothing(
     monkeypatch.setattr(run, "props_stage", lambda o, s: "six\n")
     monkeypatch.setattr(run, "version_stage", lambda o, s: "seven\n")
     monkeypatch.setattr(run, "_props_manifest", lambda o: {"prices": 1})
+    monkeypatch.setattr(run, "_props_inputs", lambda o, s: _PRICED)
     priced = run.PropsPaths(tmp_path, tmp_path, tmp_path / "f", "3")
     out = tmp_path / "out"
     options = _options(root, out, season, props=priced)
@@ -1001,3 +1011,243 @@ def test_the_rows_stage_saves_its_leagues(
     assert len((tmp_path / "out" / "sunday.jsonl").read_text().splitlines()) == 1
     with pytest.raises(SystemExit, match="needs question 6's"):
         run.sunday_stage(replace(options, props=None), held)
+
+
+# ---------------------------------------- every input is checked before the seal (#843)
+
+
+def _spied_leagues(monkeypatch: pytest.MonkeyPatch) -> list[bool]:
+    """``sealed`` of every call that asks for leagues, in any module."""
+    asked: list[bool] = []
+    real = season_inputs.leagues
+
+    def spy(paths: Any, year: str, *, sealed: bool) -> Any:
+        asked.append(sealed)
+        return real(paths, year, sealed=sealed)
+
+    for module in (run, season_inputs):
+        monkeypatch.setattr(module, "leagues", spy)
+    return asked
+
+
+def _frozen(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(run, "check_frozen", lambda freeze: freeze)
+    monkeypatch.setattr(run, "ONE_LOOK_SEASONS", frozenset({"2025"}))
+
+
+@pytest.mark.usefixtures("_loaded")
+@pytest.mark.parametrize(
+    ("broken", "message"),
+    [
+        ("props", "--props: a price on week 99"),
+        ("lines", "--lines: not the 2025 season's"),
+        ("forecast", "--forecast: no rows for weeks"),
+    ],
+)
+def test_a_bad_file_stops_the_one_look_before_the_rehearsal_and_any_sealed_league(
+    root: Path,
+    season: lg.Season,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    broken: str,
+    message: str,
+) -> None:
+    asked = _spied_leagues(monkeypatch)
+    _frozen(monkeypatch)
+
+    def never(*a: Any) -> Any:
+        raise AssertionError("went on after a bad file")
+
+    for name in ("rehearse", "stages", "props_stage", "version_stage"):
+        monkeypatch.setattr(run, name, never)
+
+    def bad(*a: Any, **k: Any) -> Any:
+        raise SystemExit(message)
+
+    monkeypatch.setattr(run, "_props_inputs", bad if broken == "props" else lambda o, s: _PRICED)
+    monkeypatch.setattr(inputs, "load_version", bad if broken != "props" else lambda *a: season)
+    priced = run.PropsPaths(tmp_path, tmp_path, tmp_path / "f", "3")
+    options = _options(
+        root, tmp_path / "out", season, props=priced, open_seal=True, freeze="a" * 40,
+        rehearsal=_options(root, tmp_path / "r" / "out", season).paths,
+    )  # fmt: skip
+    with pytest.raises(SystemExit, match=message):
+        run.run(options)
+    assert True not in asked  # no sealed league was asked for
+    assert not (tmp_path / "out" / "run.json").exists()
+
+
+@pytest.mark.usefixtures("_loaded")
+def test_an_odd_error_in_a_file_names_the_question_and_stops_the_one_look(
+    root: Path, season: lg.Season, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _frozen(monkeypatch)
+    asked = _spied_leagues(monkeypatch)
+
+    def odd(*a: Any) -> Any:
+        raise KeyError("player")
+
+    monkeypatch.setattr(inputs, "load_version", odd)
+    options = _options(
+        root, tmp_path / "out", season, open_seal=True, freeze="a" * 40,
+        rehearsal=_options(root, tmp_path / "r" / "out", season).paths,
+    )  # fmt: skip
+    with pytest.raises(SystemExit, match="question 7's files: KeyError"):
+        run.run(options)
+    assert True not in asked
+
+
+@pytest.mark.usefixtures("_loaded")
+def test_the_data_checks_say_which_files_were_found_and_the_weeks_they_cover(
+    root: Path, season: lg.Season, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(run, "ONE_LOOK_SEASONS", frozenset({"2025"}))
+    monkeypatch.setattr(run, "data_checks", lambda paths, loaded: "data checks\n")
+    monkeypatch.setattr(run, "_props_inputs", lambda o, s: _PRICED)
+    priced = run.PropsPaths(tmp_path, tmp_path, tmp_path / "f", "3")
+    text = run.run(_options(root, tmp_path / "out", season, props=priced))
+    assert text.startswith("data checks\n")
+    assert "question 6's files: found; weeks named 1 to 1 (1 weeks)" in text
+    assert "question 7's files: found; weekly projections of weeks 1 to" in text
+    assert "lines of weeks" in text
+    assert "forecast of weeks 2 to" in text
+    assert not (tmp_path / "out").exists()
+
+
+def _six_run(
+    root: Path, season: lg.Season, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, **more: Any
+) -> run.Options:
+    monkeypatch.setattr(run, "stages", lambda o, s: "five\n")
+    monkeypatch.setattr(run, "version_stage", lambda o, s: "seven\n")
+    monkeypatch.setattr(run, "sunday_stage", lambda o, s: "row\n")
+    monkeypatch.setattr(run, "_props_inputs", lambda o, s: _PRICED)
+    priced = run.PropsPaths(tmp_path, tmp_path, tmp_path / "f", "3")
+    return _options(root, tmp_path / "out", season, props=priced, **more)
+
+
+@pytest.mark.usefixtures("_loaded")
+def test_a_failure_in_question_6_leaves_the_five_and_goes_on_to_7_and_the_row(
+    root: Path, season: lg.Season, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    options = _six_run(root, season, tmp_path, monkeypatch)
+    monkeypatch.setattr(run, "_props_manifest", lambda o: {"prices": 1})
+
+    def broken(o: run.Options, s: Any) -> str:
+        raise ValueError("a broken price")
+
+    monkeypatch.setattr(run, "props_stage", broken)
+    text = run.run(options)
+    out = tmp_path / "out"
+    assert "6. DID NOT RUN: a broken price. Give --only-props later" in text
+    assert "seven\n" in text
+    assert "row\n" in text
+    assert (out / run.REPORT).read_text() == "five\n"
+    assert (out / run.VERSION_REPORT).read_text() == "seven\n"
+    assert (out / run.SUNDAY_REPORT).read_text() == "row\n"
+    assert not (out / run.PROPS_REPORT).exists()
+    with pytest.raises(ValueError, match="a broken price"):
+        run.run(replace(options, only_props=True, only_version=False))
+
+
+@pytest.mark.usefixtures("_loaded")
+def test_the_right_file_is_taken_after_a_broken_one_unless_a_row_was_saved(
+    root: Path, season: lg.Season, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    options = _six_run(root, season, tmp_path, monkeypatch)
+    out = tmp_path / "out"
+    files = {"hash": "broken"}
+    monkeypatch.setattr(run, "_props_manifest", lambda o: {"prices": files["hash"]})
+
+    def stage(o: run.Options, s: Any) -> str:
+        if files["hash"] == "broken":
+            raise SystemExit("--props: empty")
+        rows = Rows(o.out, "props")
+        rows.add("a-league", {"x": 1})
+        return "six\n"
+
+    monkeypatch.setattr(run, "props_stage", stage)
+    assert "6. DID NOT RUN: --props: empty" in run.run(options)
+    assert json.loads((out / "run-props.json").read_text())["inputs"] == {"prices": "broken"}
+    files["hash"] = "right"  # the same command, the right file, the same --out
+    text = run.run(options)
+    assert "six\n" in text
+    assert "DID NOT RUN" not in text.split("seven")[0]
+    assert (out / run.PROPS_REPORT).read_text() == "six\n"
+    assert json.loads((out / "run-props.json").read_text())["inputs"] == {"prices": "right"}
+    files["hash"] = "changed"  # a row is saved now: a changed file is refused
+    (out / run.PROPS_REPORT).unlink()
+    assert "holds rows of another run" in run.run(options)
+    assert json.loads((out / "run-props.json").read_text())["inputs"] == {"prices": "right"}
+
+
+@pytest.mark.usefixtures("_loaded")
+def test_a_broken_file_never_writes_the_manifest(
+    root: Path, season: lg.Season, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    options = _six_run(root, season, tmp_path, monkeypatch)
+
+    def bad(o: run.Options, s: Any) -> Any:
+        raise SystemExit("--props: week 3 has no file")
+
+    monkeypatch.setattr(run, "_props_inputs", bad)
+    assert "6. DID NOT RUN: --props: week 3 has no file" in run.run(options)
+    assert not (tmp_path / "out" / "run-props.json").exists()
+    monkeypatch.setattr(run, "_props_inputs", lambda o, s: _PRICED)
+    monkeypatch.setattr(run, "_props_manifest", lambda o: {"prices": 1})
+    monkeypatch.setattr(run, "props_stage", lambda o, s: "six\n")
+    assert "six\n" in run.run(options)
+
+
+def test_the_nflverse_tables_must_reach_the_last_week_played(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    weeks = {"injuries": 17, "weekly_rosters": 15}
+
+    class Cache:
+        def __init__(self, root: Path) -> None:
+            pass
+
+        def rows(self, table: str, season: int) -> Any:
+            assert season == 2026
+            last = weeks[table]
+            yield {"game_type": "POST", "week": "19"}
+            yield from ({"game_type": "REG", "week": str(w)} for w in range(1, last + 1))
+
+    monkeypatch.setattr(season_inputs, "Cache", Cache)
+    with pytest.raises(SystemExit, match="weekly_rosters table stops at week 15") as caught:
+        season_inputs._check_fresh(tmp_path, "2026")
+    assert "nflverse fetch" in str(caught.value)
+    assert "--force" in str(caught.value)
+    weeks["weekly_rosters"], weeks["injuries"] = 17, 15
+    with pytest.raises(SystemExit, match="injuries table stops at week 15"):
+        season_inputs._check_fresh(tmp_path, "2026")
+    weeks["injuries"] = 18
+    season_inputs._check_fresh(tmp_path, "2026")  # reaching 17 is enough
+
+
+def test_loading_a_season_runs_the_freshness_check(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    row: dict[str, Any] = {"season": "2025", "category": "stat", "week": None, "player_id": "1"}
+    row["stats"] = {"pts_ppr": 1.0}
+    for week in range(1, 18):
+        (tmp_path / f"2025-w{week:02d}.json").write_text(json.dumps([row]))
+    (tmp_path / "p.json").write_text(json.dumps([row | {"category": "proj"}]))
+    (tmp_path / "g.csv").write_text("season\n")
+    write_seasons(tmp_path / "crawl", [made.league()])
+    monkeypatch.setattr(season_inputs, "season_lines", lambda rows, year: {1: {}})
+    monkeypatch.setattr(season_inputs, "_reports", lambda root, year: "reports")
+    paths = season_inputs.Paths(
+        tmp_path / "crawl", tmp_path, tmp_path / "p.json", tmp_path, tmp_path / "g.csv"
+    )
+    checked: list[str] = []
+    monkeypatch.setattr(season_inputs, "_check_fresh", lambda root, year: checked.append(year))
+    assert str(season_inputs.load(paths, "2025").reports) == "reports"
+    assert checked == ["2025"]
+
+    def stale(root: Path, year: str) -> None:
+        raise SystemExit("stops at week 15")
+
+    monkeypatch.setattr(season_inputs, "_check_fresh", stale)
+    with pytest.raises(SystemExit, match="stops at week 15"):
+        season_inputs.load(paths, "2025")

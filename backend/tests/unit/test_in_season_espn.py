@@ -626,9 +626,11 @@ def test_an_unopened_2026_run_never_reaches_the_row(
 
     for name in ("espn_stage", "_espn_row", "version_stage"):
         monkeypatch.setattr(run, name, never)
-    monkeypatch.setattr(inputs, "load_version", never)
+    monkeypatch.setattr(inputs, "load_version", lambda *a: season)  # read, not replayed
     options = replace(_options(root, tmp_path / "out", season), year="2026")
-    assert run.run(options) == "data checks"
+    text = run.run(options)
+    assert text.startswith("data checks")
+    assert "question 7's files: found" in text
     assert not (tmp_path / "out" / "espn-counts.jsonl").exists()
 
 
