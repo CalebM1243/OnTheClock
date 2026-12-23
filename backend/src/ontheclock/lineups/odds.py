@@ -28,7 +28,7 @@ Z_LOW = -1.2816
 Z_HIGH = 1.2816
 """The 10th and 90th percentile of a normal curve."""
 MIN_SHAPE = 0.4
-_SYMMETRIC = frozenset({Position.QB, Position.K})
+SYMMETRIC = frozenset({Position.QB, Position.K})
 
 
 @dataclass(frozen=True)
@@ -53,6 +53,17 @@ def player_spread(position: Position | None, points: float) -> Spread:
     return Spread(mean, max(MIN_VARIANCE, a + b * mean))
 
 
+def doubtful_spread(position: Position | None, points: float, plays: float) -> Spread:
+    """A player who plays with chance ``plays`` and is worth ``points`` on average, not
+    playing counted as 0."""
+    if not 0.0 < plays < 1.0:
+        return player_spread(position, points)
+    active = player_spread(position, _mean(points) / plays)
+    return Spread(
+        plays * active.mean, plays * active.variance + plays * (1.0 - plays) * active.mean**2
+    )
+
+
 def total(spreads: Iterable[Spread]) -> Spread:
     items = list(spreads)
     return Spread(math.fsum(s.mean for s in items), math.fsum(s.variance for s in items))
@@ -67,14 +78,20 @@ def win_chance(mine: Spread, theirs: Spread) -> float:
 
 
 def likely_range(position: Position | None, points: float) -> tuple[float, float]:
-    """The 10th and 90th percentile of a player's score. Quarterbacks and kickers score
-    close to a bell curve; the others' scores lean low with a long upside (a gamma
-    curve, by the Wilson-Hilferty formula)."""
-    spread = player_spread(position, points)
+    """The 10th and 90th percentile of a player's score."""
+    return spread_range(position, player_spread(position, points))
+
+
+def spread_range(position: Position | None, spread: Spread) -> tuple[float, float]:
+    """The 10th and 90th percentile of a score with this mean and variance. Quarterbacks
+    and kickers score close to a bell curve; the others' scores lean low with a long
+    upside (a gamma curve, by the Wilson-Hilferty formula)."""
     mean, sd = spread.mean, math.sqrt(spread.variance)
     if mean == 0.0:
         return 0.0, 0.0
-    if position in _SYMMETRIC:
+    if sd == 0.0:
+        return mean, mean
+    if position in SYMMETRIC:
         return mean + Z_LOW * sd, mean + Z_HIGH * sd
     shape = max((mean / sd) ** 2, MIN_SHAPE)
 

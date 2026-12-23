@@ -18,6 +18,7 @@ from ontheclock.config import Settings
 from ontheclock.main import create_app
 from ontheclock.waivers import live as live_module
 from ontheclock.waivers.live import MAX_SEATS
+from ontheclock.waivers.matchup import SOURCE_URL
 from ontheclock.waivers.service import WaiverService
 from tests.conftest import FakeSleeperAPI
 
@@ -367,6 +368,7 @@ def test_weeks_outside_one_to_eighteen_are_not_advised(league: FakeSleeperAPI, w
 
 def test_week_eighteen_is_advised_without_reading_a_nineteenth(league: FakeSleeperAPI) -> None:
     league.responses["/state/nfl"] = {"season": "2026", "season_type": "regular", "week": 18}
+    league.router.get(SOURCE_URL).respond(404)  # week 18 reads the schedule: none here
     with _api() as api:
         response = api.get(ROUTE, params={"user": "me_user"})
         assert response.status_code == 200, response.text

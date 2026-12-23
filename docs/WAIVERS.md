@@ -645,6 +645,20 @@ Waiver replay on the 2025 tune part (388 seats), points a week, new minus old: -
 [-0.66, -0.26] at a floor of 10 and +0.16 [-0.06, 0.37] at a floor of 6. At 10 it mostly
 removes moves, so it shipped with the lower floor above.
 
+## Settled seeds in week 18
+
+In week 18 the Waivers and Lineup tabs say which clubs, of the players shown, have a
+settled playoff seed: "The Bills' seed is settled: their starters may sit." On 2013-2025,
+stars (10+ PPR points a game) of clubs whose own result could not change the seed lost
+about 72% of their usual points in week 18, beyond what injuries take in earlier weeks
+(issue #591, which also has the figures for the other situations).
+
+`waivers/resting.py` works it out from nflverse's schedule file (CC BY 4.0): it tries 4,000
+sets of week-18 results, seeds each with the NFL's tie-breakers through strength of
+schedule, and takes the clubs that are always in and whose own game moves the seed under 2%
+of the time. It runs in the background and the answer is kept for the day. Nothing is said
+while an earlier game has no result or the file can't be read.
+
 ## Streaming a defense
 
 A defense move has to add the full floor (6 points, or 10 on season projections) in every week, so the helper seldom suggests a
@@ -931,6 +945,41 @@ what the server made of it.
   lineup or offered as a drop (Sleeper's IR and taxi players the same) unless they may no
   longer sit in IR (see **IR slots** above). The answer's
   data age is when the extension read ESPN.
+* **Questionable players** (issue #590). ESPN doesn't mark one down, so his number
+  counts for 0.63 (the page still shows ESPN's number, and beside it what he is counted
+  as), wherever the status came from.
+  From 90 minutes before his kickoff (the inactive list is out; by the time of the ESPN
+  read) it counts in full. A number of 0 stays 0. His win odds use a 0.72 chance to
+  play. For an ESPN-listed Questionable or Doubtful player with a number this week, the
+  average for later weeks is the rest-of-season total over the games his team has left,
+  as ESPN's own average divides by one too few. Doubtful counts as not playing, on both
+  platforms, and the pages show 0.0, as for one ruled out. Injured reserve stays 0 until
+  the status changes.
+
+  ESPN's number next to the player's own healthy number (his other weeks), 2026:
+
+  | Status | Read | Player-weeks | Share of his healthy number |
+  |---|---|---|---|
+  | Healthy | weeks 1-14, as ESPN keeps them | 1,664 | 99.5% [99.3, 99.7] |
+  | Questionable, played | weeks 1-14, as ESPN keeps them | 83 | 98% [94, 101] |
+  | Questionable, ESPN not at 0 | weeks 15 and 16, before kickoff | 28 | 98% [94, 103] |
+  | Questionable, both rows together | | 111 | 98% [95, 101] |
+  | Questionable, ESPN at 0 | weeks 15 and 16, before kickoff | 5 of 33 | 0% |
+
+  Questionable players averaging 8 or more PPR points (final report, snap counts):
+
+  | Seasons | Player-weeks | Played | Worth next to a healthy player |
+  |---|---|---|---|
+  | 2018-2023 (fit) | 977 | 70% [67, 74] | 61% [57, 66] |
+  | 2024 | 138 | 69% [60, 77] | 65% [54, 76] |
+  | 2025 | 120 | 73% [63, 81] | 68% [56, 82] |
+  | 2026, weeks 1-15 | 103 | 74% [65, 82] | 64% [52, 77] |
+
+  Played by last practice, 2021-2025: full 90%, limited 73%, none 53% (we have no
+  practice reports live, so the factor goes by status alone). Doubtful, all players:
+  1 of 265. In a replay of real 2025 lineups the factor gained +0.70 points a week
+  [+0.2, +1.3] for a lineup set once, +0.33 [+0.1, +0.7] with late swaps. Sleeper's
+  numbers for Questionable players are not measured yet.
 * **Injury news** (`waivers/espn_news.py`): the rosters and projections are ESPN's, from
   the last read; the injury statuses are Sleeper's where Sleeper has news about the player
   since that read (a read newer than the news wins; only Sleeper's news time counts, not a

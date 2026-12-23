@@ -8,6 +8,7 @@ import asyncio
 import json
 import logging
 import sys
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -61,7 +62,8 @@ from ontheclock.inseason.capture import DEFAULT_WINDOW as DEFAULT_CAPTURE_WINDOW
 from ontheclock.inseason.capture import capture_once
 from ontheclock.inseason.capture import failed as capture_failed
 from ontheclock.inseason.health import health as capture_health
-from ontheclock.inseason.store import CaptureStore
+from ontheclock.inseason.store import CaptureError, CaptureStore
+from ontheclock.inseason.weekly import save_weeks
 from ontheclock.prediction import forget as forget_list
 from ontheclock.prediction.corpus import (
     CorpusWriter,
@@ -599,6 +601,38 @@ def _stats(args: argparse.Namespace) -> None:
     asyncio.run(_fetch_stats(seasons, args.out))
 
 
+async def _save_weekly(args: argparse.Namespace, seasons: list[str]) -> bool:
+    async with SleeperClient() as client:
+        return await save_weeks(
+            client,
+            args.kind,
+            seasons,
+            sorted(set(args.week)),
+            args.out,
+            again=args.again,
+            clock=_snapshot_now,
+            say=lambda line: print(line, file=sys.stderr, flush=True),
+        )
+
+
+def _weekly(args: argparse.Namespace) -> int:
+    seasons = sorted(set(args.season))
+    this_year = _snapshot_now().year
+    if len(seasons) > MAX_STATS_SEASONS:
+        raise SystemExit(f"give 1 to {MAX_STATS_SEASONS} seasons")
+    for season in seasons:
+        if not (season.isdecimal() and EARLIEST_STATS_SEASON <= int(season) <= this_year):
+            raise SystemExit(
+                f"--season {season!r}: give a year from {EARLIEST_STATS_SEASON} to {this_year}"
+            )
+    if not all(1 <= week <= 18 for week in args.week):
+        raise SystemExit("--week must be 1 to 18")
+    try:
+        return 0 if asyncio.run(_save_weekly(args, seasons)) else 1
+    except (AdapterError, CaptureError, OSError) as exc:
+        raise SystemExit(f"weekly: {exc}") from None
+
+
 def _format_projections(
     board: ProjectionBoard, rows: list[SleeperStatRow], scoring: str, top: int
 ) -> str:
@@ -945,6 +979,28 @@ def _forget(args: argparse.Namespace) -> None:
         )
 
 
+def _add_weekly_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+    weekly = commands.add_parser(
+        "weekly",
+        help="save Sleeper's results or projections for finished weeks, one file per week "
+        "(docs/CAPTURES.md)",
+    )
+    weekly.add_argument("--kind", required=True, choices=("stats", "projections"))
+    weekly.add_argument("--season", action="append", required=True, help="e.g. 2026; repeatable")
+    weekly.add_argument("--week", type=int, action="append", required=True, help="repeatable")
+    weekly.add_argument(
+        "--out",
+        type=Path,
+        required=True,
+        help="folder for <season>-wNN.json files (projections go in its projections folder)",
+    )
+    weekly.add_argument(
+        "--again",
+        action="store_true",
+        help="read a week already saved once more, into a dated file beside it",
+    )
+
+
 def add_parser(groups: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     sleeper = groups.add_parser("sleeper", help="Sleeper drafts")
     commands = sleeper.add_subparsers(dest="command", required=True)
@@ -996,6 +1052,7 @@ def add_parser(groups: argparse._SubParsersAction[argparse.ArgumentParser]) -> N
     stats.add_argument(
         "--out", type=Path, required=True, help="folder for stats-<season>.json files"
     )
+    _add_weekly_parser(commands)
     snapshot = commands.add_parser(
         "snapshot",
         help="keep a dated copy of Sleeper's season projections and ADP (docs/SNAPSHOTS.md)",
@@ -1054,6 +1111,15 @@ _PRINTING = {
 """Commands that do their work, print and succeed."""
 
 
+_EXIT_CODE_COMMANDS: dict[str, Callable[[argparse.Namespace], int]] = {
+    "snapshot": _snapshot,
+    "captures": _captures,
+    "leak-check": _leak_check,
+    "weekly": _weekly,
+}
+"""The commands whose own return is the exit code."""
+
+
 def run(args: argparse.Namespace) -> int:
     if args.command == "watch":
         asyncio.run(_watch(args.draft_id))
@@ -1070,12 +1136,8 @@ def run(args: argparse.Namespace) -> int:
         print(asyncio.run(seasons_cli.crawl(args)).summary())
     elif action := _PRINTING.get(args.command):
         action(args)
-    elif args.command == "snapshot":
-        return _snapshot(args)
-    elif args.command == "captures":
-        return _captures(args)
-    elif args.command == "leak-check":
-        return _leak_check(args)
+    elif args.command in _EXIT_CODE_COMMANDS:
+        return _EXIT_CODE_COMMANDS[args.command](args)
     elif args.command == "predict":
         # httpx logs full URLs, and the history and profile calls have account ids
         # in them.

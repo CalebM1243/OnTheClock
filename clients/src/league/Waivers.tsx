@@ -13,6 +13,7 @@ import type {
   WaiverStream,
   WaiverTrend,
 } from "../core/api.gen";
+import { Counted } from "./counted";
 import { GuillotineSection } from "./Guillotine";
 import {
   ageText,
@@ -368,6 +369,11 @@ function MovesSection(props: {
         </button>
       </p>
       {newsLine !== "" && <p class="otl-window">{newsLine}</p>}
+      {advice.resting?.map((line) => (
+        <p key={line} class="otl-window">
+          {line}
+        </p>
+      ))}
       <IrNotices returns={advice.irReturns} />
       {advice.moves.length === 0 ? (
         <p>No add beats your roster by enough to be worth a claim this week.</p>
@@ -652,6 +658,7 @@ function PlayerName(props: { readonly player: WaiverPlayer }): JSX.Element {
     <>
       {playerLabel(player)}
       {player.injury !== null && <span class="otl-hurt"> ({player.injury})</span>}
+      <Counted player={player} />
       {player.statusChanged && (
         <span class="otl-hurt">
           {player.injury === null ? " (cleared since your ESPN read)" : " new since your ESPN read"}

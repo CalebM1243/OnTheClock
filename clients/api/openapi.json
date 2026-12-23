@@ -2712,6 +2712,49 @@
     "title": "EspnPracticeLeague",
     "type": "object"
    },
+   "ExpertRanksUsed": {
+    "additionalProperties": false,
+    "description": "Whether expert ranks are mixed into the projections behind an advice.",
+    "properties": {
+     "reason": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Reason"
+     },
+     "scraped": {
+      "anyOf": [
+       {
+        "format": "date",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Scraped"
+     },
+     "used": {
+      "title": "Used",
+      "type": "boolean"
+     },
+     "weight": {
+      "title": "Weight",
+      "type": "number"
+     }
+    },
+    "required": [
+     "used",
+     "weight"
+    ],
+    "title": "ExpertRanksUsed",
+    "type": "object"
+   },
    "FeedStarted": {
     "additionalProperties": false,
     "properties": {
@@ -4009,6 +4052,55 @@
     "title": "LineupHoleOut",
     "type": "object"
    },
+   "LineupLiveOut": {
+    "additionalProperties": false,
+    "description": "Where the week stands once games have started.",
+    "properties": {
+     "left": {
+      "title": "Left",
+      "type": "integer"
+     },
+     "opponentLeft": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Opponentleft"
+     },
+     "opponentPoints": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Opponentpoints"
+     },
+     "points": {
+      "title": "Points",
+      "type": "number"
+     },
+     "rough": {
+      "title": "Rough",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "points",
+     "opponentPoints",
+     "left",
+     "opponentLeft",
+     "rough"
+    ],
+    "title": "LineupLiveOut",
+    "type": "object"
+   },
    "LineupMoveOut": {
     "additionalProperties": false,
     "properties": {
@@ -4057,6 +4149,16 @@
       },
       "title": "Holes",
       "type": "array"
+     },
+     "live": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/LineupLiveOut"
+       },
+       {
+        "type": "null"
+       }
+      ]
      },
      "noOdds": {
       "anyOf": [
@@ -4210,6 +4312,17 @@
    "LineupPlayerOut": {
     "additionalProperties": false,
     "properties": {
+     "counted": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Counted"
+     },
      "high": {
       "title": "High",
       "type": "number"
@@ -4224,6 +4337,11 @@
        }
       ],
       "title": "Injury"
+     },
+     "locked": {
+      "default": false,
+      "title": "Locked",
+      "type": "boolean"
      },
      "low": {
       "title": "Low",
@@ -4251,6 +4369,17 @@
      "projected": {
       "title": "Projected",
       "type": "number"
+     },
+     "scored": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Scored"
      },
      "team": {
       "anyOf": [
@@ -4491,6 +4620,12 @@
      "medianGame": {
       "default": false,
       "title": "Mediangame",
+      "type": "boolean",
+      "x-omitted": true
+     },
+     "standingsDiffer": {
+      "default": false,
+      "title": "Standingsdiffer",
       "type": "boolean",
       "x-omitted": true
      },
@@ -6195,6 +6330,17 @@
        }
       ],
       "title": "Daysold"
+     },
+     "expertRanks": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/ExpertRanksUsed"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "x-omitted": true
      },
      "players": {
       "title": "Players",
@@ -9606,6 +9752,13 @@
       ],
       "title": "Refreshseconds"
      },
+     "resting": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Resting",
+      "type": "array"
+     },
      "roster": {
       "items": {
        "$ref": "#/components/schemas/WaiverPlayer"
@@ -9871,6 +10024,17 @@
    "WaiverPlayer": {
     "additionalProperties": false,
     "properties": {
+     "counted": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Counted"
+     },
      "injury": {
       "anyOf": [
        {

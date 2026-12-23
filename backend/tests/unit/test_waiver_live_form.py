@@ -121,7 +121,7 @@ def test_doubtful_and_questionable_take_the_tags_chance() -> None:
     form = _form({"rb": _player("rb", 9.0, injury="Questionable")})
     assert form.expected("rb", 4) == pytest.approx(0.75 * k.per_game("rb", 4))
     form = _form({"rb": _player("rb", 9.0, injury="Doubtful")})
-    assert form.expected("rb", 4) == pytest.approx(0.25 * k.per_game("rb", 4))
+    assert form.expected("rb", 4) == 0.0
     # An unknown tag says nothing: the run of games decides.
     form = _form({"rb": _player("rb", 9.0, injury="DNR")})
     assert form.expected("rb", 4) == pytest.approx(
