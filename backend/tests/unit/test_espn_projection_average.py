@@ -15,11 +15,13 @@ from fastapi.testclient import TestClient
 from ontheclock.adapters.espn.mapping import PRO_TEAMS, nfl_team
 from ontheclock.adapters.espn.players import SleeperIndex
 from ontheclock.adapters.sleeper.projections import SleeperStatRow
+from ontheclock.api import waivers as api_waivers
 from ontheclock.config import Settings
 from ontheclock.domain.enums import Position
 from ontheclock.main import create_app
 from ontheclock.sessions.espn_players import PlayerListLimits, SleeperPlayerList
 from ontheclock.trades.store import get_trade_store_of
+from ontheclock.waivers.elimination import league_advice
 from ontheclock.waivers.espn import (
     EspnSnapshotPlayer,
     EspnSnapshotScoringItem,
@@ -30,6 +32,7 @@ from ontheclock.waivers.espn_store import EspnWaiverStore
 from ontheclock.waivers.live import LiveKnowledge, LivePlayer
 from ontheclock.waivers.matchup import Game, WeekLines
 from ontheclock.waivers.service import WaiverService
+from tests.unit.test_waiver_guillotine_bids import _snapshot as knockout_snapshot
 
 DIR = Path(__file__).parent.parent / "fixtures" / "espn" / "league"
 LEAGUE = "/api/v1/espn/leagues/11111111"
@@ -167,6 +170,14 @@ def test_sleepers_number_is_in_the_leagues_scoring(
     assert found == {player.id: pytest.approx(points)}
 
 
+def test_a_position_override_reaches_sleepers_number() -> None:
+    pid, player = _of_position(Position.TE)
+    rules = [*PPR[:2], {"statId": 53, "points": 1, "pointsOverrides": {"6": 1.5}}]
+    row = _row(pid, STATS | {"bonus_rec_te": 4.0})
+    found = week_points([player], _rules(rules), _news(row))
+    assert found == {player.id: pytest.approx(PPR_POINTS + 2.0)}
+
+
 def test_who_gets_no_sleeper_number() -> None:
     pid, player = _of_position(Position.WR)
     news = _news(_row(pid))
@@ -182,14 +193,24 @@ def test_who_gets_no_sleeper_number() -> None:
 class Sleeper:
     def __init__(self) -> None:
         self.down = False
+        self.week = WEEK
+        self.stats = STATS
+        self.news: dict[str, str] = {}
+        """Injury statuses with news from after any read."""
 
     async def get_raw_nfl_state(self) -> dict[str, Any]:
         if self.down:
             raise OSError("down")
-        return {"season": str(SEASON), "season_type": "regular", "week": WEEK}
+        return {"season": str(SEASON), "season_type": "regular", "week": self.week}
 
     async def get_week_projections(self, season: str, week: int) -> list[SleeperStatRow]:
-        return [_row(pid) for pid in NAMES]
+        rows = [_row(pid, self.stats) for pid in NAMES]
+        later = int((datetime.now(UTC) + timedelta(hours=1)).timestamp() * 1000)
+        for i, row in enumerate(rows):
+            if row.player_id in self.news and row.player is not None:
+                news = {"injury_status": self.news[row.player_id], "news_updated": later}
+                rows[i] = row.model_copy(update={"player": row.player.model_copy(update=news)})
+        return rows
 
 
 class Lines:
@@ -212,19 +233,28 @@ KICK = datetime.now(UTC) + timedelta(days=1)
 SCORED = SNAPSHOT | {"scoringItems": PPR}
 
 
-def _client(**settings: Any) -> Any:
+class Clock:
+    def __init__(self) -> None:
+        self.now = 1000.0
+
+    def __call__(self) -> float:
+        return self.now
+
+
+def _client(clock: Clock | None = None, **settings: Any) -> Any:
     app = create_app(Settings(environment="test", api_requests_per_minute=100_000, **settings))
     client = TestClient(app)
-    sleeper = Sleeper()
+    sleeper, clock = Sleeper(), clock or Clock()
 
     async def players() -> Any:
         return _payload()
 
     app.state.espn_news = EspnNews(
-        WaiverService(sleeper, in_season_form=False),  # type: ignore[arg-type]
+        WaiverService(sleeper, monotonic=clock, in_season_form=False),  # type: ignore[arg-type]
         SleeperPlayerList(players, PlayerListLimits(min_players=0)),
+        monotonic=clock,
     )
-    app.state.espn_waivers = EspnWaiverStore()
+    app.state.espn_waivers = EspnWaiverStore(monotonic=clock)
     app.state.game_lines = Lines()
     return client, sleeper
 
@@ -241,13 +271,32 @@ def _espn_number(player_id: str) -> float:
     return float(found.get("projected") or 0.0)
 
 
-def _check_averaged(roster: list[dict[str, Any]]) -> dict[str, float]:
+def _check_averaged(roster: list[dict[str, Any]], points: float = PPR_POINTS) -> dict[str, float]:
     mixed = {p["playerId"]: p["projected"] for p in roster if p["averaged"]}
     assert len(mixed) >= 8
     for player_id, number in mixed.items():
-        assert number == pytest.approx((_espn_number(player_id) + PPR_POINTS) / 2, abs=0.06)
+        assert number == pytest.approx((_espn_number(player_id) + points) / 2, abs=0.06)
     assert not any(p["averaged"] for p in roster if p["position"] in ("K", "DEF"))
     return mixed
+
+
+def _check_other_tabs(client: TestClient, mixed: dict[str, float]) -> None:
+    """The Lineup tab and the trade analyzer count what the waivers page shows."""
+    lineup = client.get(f"{LEAGUE}/lineup").json()
+    seats = {
+        s["player"]["playerId"]: s["player"]["projected"]
+        for s in lineup["best"]
+        if s["player"] is not None
+    }
+    shared = [p for p in mixed if p in seats]
+    assert shared
+    for player_id in shared:
+        assert seats[player_id] == pytest.approx(mixed[player_id], abs=0.06)
+    store = get_trade_store_of(client.app)  # type: ignore[arg-type]
+    (league,) = store._by_caller.values()
+    traded = next(iter(league.values()))[0].players
+    for player_id in mixed:
+        assert traded[player_id].this_week == pytest.approx(mixed[player_id], abs=0.06)
 
 
 def test_the_three_tabs_show_the_same_number() -> None:
@@ -256,21 +305,77 @@ def test_the_three_tabs_show_the_same_number() -> None:
         body = _post(client)
         mixed = _check_averaged(body["roster"])
         assert body["injuriesAt"] is None, "injury news is off: only the numbers"
-        lineup = client.get(f"{LEAGUE}/lineup").json()
-        seats = {
-            s["player"]["playerId"]: s["player"]["projected"]
-            for s in lineup["best"]
-            if s["player"] is not None
-        }
-        shared = [p for p in mixed if p in seats]
-        assert shared
-        for player_id in shared:
-            assert seats[player_id] == pytest.approx(mixed[player_id], abs=0.06)
-        store = get_trade_store_of(client.app)
-        (league,) = store._by_caller.values()
-        traded = next(iter(league.values()))[0].players
-        for player_id in mixed:
-            assert traded[player_id].this_week == pytest.approx(mixed[player_id], abs=0.06)
+        _check_other_tabs(client, mixed)
+
+
+def test_a_news_refresh_averages_with_sleepers_new_numbers() -> None:
+    clock = Clock()
+    client, sleeper = _client(clock, espn_projection_average=True)
+    with client:
+        _check_averaged(_post(client)["roster"])
+        sleeper.stats = STATS | {"pts_std": 20.0}
+        clock.now += 3600.0
+        refreshed = client.get(f"{LEAGUE}/waivers").json()
+        mixed = _check_averaged(refreshed["roster"], points=24.0)
+        _check_other_tabs(client, mixed)
+        client.app.state.game_lines.kicked_off = True
+        late = client.get(f"{LEAGUE}/waivers").json()
+        assert _check_averaged(late["roster"], points=24.0) == mixed
+
+
+def test_a_posted_read_counts_as_checked(monkeypatch: pytest.MonkeyPatch) -> None:
+    client, _ = _client(espn_projection_average=True)
+    with client:
+        _post(client)
+
+        def again(*args: Any, **kwargs: Any) -> Any:
+            raise AssertionError("worked out again")
+
+        monkeypatch.setattr(api_waivers, "league_advice", again)
+        assert client.get(f"{LEAGUE}/waivers").status_code == 200
+
+
+def test_with_injury_news_off_only_the_numbers_are_used() -> None:
+    client, sleeper = _client(espn_projection_average=True)
+    with client:
+        sleeper.news = dict.fromkeys(NAMES, "Out")
+        body = _post(client)
+        _check_averaged(body["roster"])
+        assert not any(p["statusChanged"] for p in body["roster"])
+
+
+def test_once_the_nfl_has_moved_on_espn_stands_alone() -> None:
+    client, sleeper = _client(espn_projection_average=True)
+    sleeper.week = WEEK + 1
+    with client:
+        assert not any(p["averaged"] for p in _post(client)["roster"])
+
+
+@pytest.mark.parametrize(
+    ("injuries", "average", "made"),
+    [(True, True, True), (True, False, True), (False, True, True), (False, False, False)],
+)
+def test_sleeper_is_read_while_either_use_is_on(injuries: bool, average: bool, made: bool) -> None:
+    app = create_app(
+        Settings(environment="test", espn_injury_news=injuries, espn_projection_average=average)
+    )
+    with TestClient(app):
+        assert (api_waivers.get_espn_news(app) is not None) is made
+
+
+def test_a_knockout_leagues_late_bids_and_lineup_are_averaged() -> None:
+    snapshot = knockout_snapshot()
+    games = WeekLines(
+        {t: Game(None, None, True, KICKOFF) for t in filter(None, map(nfl_team, PRO_TEAMS))},
+        KICKOFF,
+    )
+    sleeper = {p.id: 30.0 for p in snapshot.players}
+    advice = league_advice(snapshot, BEFORE, games, BEFORE, sleeper=sleeper)
+    (add, *_) = [m.add for m in advice.moves]
+    assert add.player_id == "900"
+    assert (add.this_week, add.averaged) == (27.0, True)  # ESPN's 24 and Sleeper's 30
+    assert advice.roster
+    assert all(p.averaged for p in advice.roster)
 
 
 def test_a_kickoff_keeps_the_numbers_already_shown() -> None:
