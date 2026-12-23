@@ -9,7 +9,7 @@ given.
 from __future__ import annotations
 
 import random
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import Field, model_validator
 
@@ -37,6 +37,7 @@ MAX_TEAMS = 16
 MAX_BENCH = 20
 MIN_BUDGET = 50
 MAX_BUDGET = 1000
+MAX_HAND_PICKS = 400
 PPR: dict[str, float] = {"ppr": 1.0, "half": 0.5, "std": 0.0}
 LABEL: dict[str, str] = {"ppr": "ppr", "half": "half_ppr", "std": "std"}
 YOU = "You"
@@ -67,12 +68,24 @@ class PracticeSettings(DomainModel):
     """Without ``sleeper_league`` (a league's own draft says which)."""
     budget: int = Field(default=200, ge=MIN_BUDGET, le=MAX_BUDGET)
     """In an auction: every team's money."""
+    mode: Literal["practice", "byHand"] = "practice"
+    """``byHand``: no computer seats; the person enters every team's pick (the backup
+    for a draft room the page can't read). Snake drafts only."""
+    picks: list[Annotated[str, Field(min_length=1, max_length=40)]] = Field(
+        default_factory=list, max_length=MAX_HAND_PICKS
+    )
+    """With ``byHand``: players already picked, in order (the page's own copy, to start
+    again after the server lost the draft)."""
 
     @model_validator(mode="after")
     def _slot_fits(self) -> PracticeSettings:
         if self.sleeper_league is not None and self.espn_league is not None:
             raise ValueError("one league at a time")
         league = self.sleeper_league is not None or self.espn_league is not None
+        if self.mode != "byHand" and self.picks:
+            raise ValueError("picks go with byHand")
+        if self.mode == "byHand" and self.draft_type != "snake":
+            raise ValueError("only snake drafts can be entered by hand")
         if self.slot is not None and self.slot > self.teams and not league:
             raise ValueError("slot is past the last team")
         return self

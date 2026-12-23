@@ -6601,6 +6601,16 @@
        }
       ]
      },
+     "byHand": {
+      "default": false,
+      "title": "Byhand",
+      "type": "boolean"
+     },
+     "canUndo": {
+      "default": false,
+      "title": "Canundo",
+      "type": "boolean"
+     },
      "clock": {
       "anyOf": [
        {
@@ -13696,6 +13706,50 @@
      }
     },
     "summary": "Practice Players",
+    "tags": [
+     "practice"
+    ]
+   }
+  },
+  "/api/v1/practice/{draft_id}/undo": {
+   "post": {
+    "description": "A draft entered by hand: take the last pick back. Other drafts refuse.",
+    "operationId": "practice_undo_api_v1_practice__draft_id__undo_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "draft_id",
+      "required": true,
+      "schema": {
+       "pattern": "^practice-[0-9a-f]{32}$",
+       "title": "Draft Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PracticeState"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Practice Undo",
     "tags": [
      "practice"
     ]

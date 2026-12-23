@@ -43,7 +43,7 @@ import numpy as np
 from ontheclock.adapters.errors import NotFoundError
 from ontheclock.adapters.sleeper.client import SleeperClient, redacting_logs
 from ontheclock.domain.enums import DraftType, Platform
-from ontheclock.domain.events import PickMade
+from ontheclock.domain.events import PickMade, PicksInvalidated
 from ontheclock.domain.models import DraftContext, DraftPick, Manager, PlayerRef
 from ontheclock.engine import DraftEngine, UpcomingPick
 from ontheclock.practice.auction import AuctionRoom, AuctionView
@@ -88,6 +88,14 @@ class TooManyPracticeDraftsError(PracticeError):
     pass
 
 
+class DraftFullError(PracticeError):
+    """Every pick is already on the board."""
+
+
+class NothingToUndoError(PracticeError):
+    """There is no pick to take back."""
+
+
 @dataclass(frozen=True)
 class PracticeLimits:
     max_drafts: int = 60
@@ -124,6 +132,9 @@ class AvailablePlayer:
 class HeldDraft:
     """What every practice draft has: its board, its source, its owner and its clock.
     Every method that reads or changes the board takes the draft's lock."""
+
+    by_hand = False
+    """The person enters every team's pick themselves (:class:`HandDraft`)."""
 
     def __init__(
         self,
@@ -189,6 +200,23 @@ class HeldDraft:
             pool.append((p, late + len(self._extra) / 1000))
         self._pool = pool
 
+    def _place(self, clock: UpcomingPick, player: PlayerRef) -> DraftPick:
+        """Put ``player`` on the board at the pick on the clock (the caller holds the
+        lock)."""
+        pick = DraftPick(
+            platform=Platform.SLEEPER,
+            draft_id=self.draft_id,
+            pick_no=clock.pick_no,
+            round=clock.round,
+            round_pick=clock.round_pick,
+            draft_slot=clock.slot,
+            manager=self.context.manager(clock.manager_id),
+            player=player,
+            observed_at=datetime.now(UTC),
+        )
+        self.engine.apply(PickMade(pick=pick))
+        return pick
+
     # ------------------------------------------------------------------ reading
 
     async def view(self) -> PracticeView:
@@ -216,6 +244,8 @@ class HeldDraft:
             leaguemates=leaguemates(self.engine),
             notes=self.notes,
             auction=self._auction_view(),
+            by_hand=self.by_hand,
+            can_undo=self.by_hand and bool(self.engine.picks) and not self.engine.is_complete(),
         )
 
     def _your_turn(self, clock: UpcomingPick | None) -> bool:
@@ -259,6 +289,9 @@ class HeldDraft:
     async def pick(self, player_id: str) -> PracticeView:
         del player_id
         raise PracticeError("in an auction, put a player up or bid on the one up")
+
+    async def undo(self) -> PracticeView:
+        raise PracticeError("only a draft whose picks you enter by hand can take a pick back")
 
     async def nominate(self, player_id: str, most: int) -> PracticeView:
         del player_id, most
@@ -344,18 +377,7 @@ class PracticeDraft(HeldDraft):
     def _apply(self, clock: UpcomingPick, player: PlayerRef) -> DraftPick:
         """Put ``player`` on the board at the pick on the clock (on the loop thread or
         a worker: the caller holds the lock) and tell the draft's source."""
-        pick = DraftPick(
-            platform=Platform.SLEEPER,
-            draft_id=self.draft_id,
-            pick_no=clock.pick_no,
-            round=clock.round,
-            round_pick=clock.round_pick,
-            draft_slot=clock.slot,
-            manager=self.context.manager(clock.manager_id),
-            player=player,
-            observed_at=datetime.now(UTC),
-        )
-        self.engine.apply(PickMade(pick=pick))
+        pick = self._place(clock, player)
         self._live = self._predictor.advance(self._live, [pick])
         return pick
 
@@ -418,6 +440,98 @@ class PracticeDraft(HeldDraft):
         if chosen.size == 0:
             return self._best_left()
         return int(chosen[0])
+
+
+class HandDraft(HeldDraft):
+    """A draft the person enters by hand, every team's pick (the backup for a draft
+    room the page can't read): no computer seats, and the panel on the page is the live
+    one, fed from the board this draft holds."""
+
+    by_hand = True
+
+    def __init__(
+        self,
+        *,
+        draft_id: str,
+        context: DraftContext,
+        me: Manager,
+        owner: object | None,
+        client: str,
+        predictor: LivePredictor,
+        room_list: Mapping[str, float] | None,
+        notes: Sequence[str],
+        limits: PracticeLimits,
+        monotonic: Callable[[], float],
+        extra: Sequence[PlayerRef] = (),
+    ) -> None:
+        super().__init__(
+            draft_id=draft_id, context=context, me=me, owner=owner, client=client,
+            notes=notes, limits=limits, monotonic=monotonic, extra=extra,
+        )  # fmt: skip
+        public = predictor.rebuild(self.engine, {}, room_list).universe
+        self._set_pool(
+            [_player_of(public, j) for j in range(public.size)],
+            dict(
+                zip(
+                    public.player_ids,
+                    public.expected_pick(context.settings.teams).tolist(),
+                    strict=True,
+                )
+            ),
+        )
+        self._by_id = {p.platform_id: p for p, _ in self._pool}
+
+    async def start(self) -> PracticeView:
+        async with self._lock:
+            return self._view()
+
+    async def pick(self, player_id: str) -> PracticeView:
+        """``player_id`` goes to the team on the clock, whoever it is."""
+        return await self.enter([player_id])
+
+    async def enter(self, player_ids: Sequence[str]) -> PracticeView:
+        """These players, in order, to the teams on the clock: all of them, or (if one
+        can't be taken) none, and the message says which."""
+        async with self._lock:
+            self.last_used = self._monotonic()
+            left = self.context.settings.total_picks - len(self.engine.picks)
+            if left <= 0:
+                raise DraftFullError("every pick is already on the board")
+            if len(player_ids) > left:
+                raise DraftFullError(f"only {left} picks are left, not {len(player_ids)}")
+            taken = self.engine.taken_player_keys()
+            chosen: list[PlayerRef] = []
+            for n, player_id in enumerate(player_ids, start=len(self.engine.picks) + 1):
+                player = self._by_id.get(player_id)
+                if player is None:
+                    raise PlayerUnavailableError(f"pick {n}: that player is not on the list")
+                if player.player_key in taken:
+                    raise PlayerUnavailableError(f"pick {n}: {player.name} is already taken")
+                taken.add(player.player_key)
+                chosen.append(player)
+            for index, player in enumerate(chosen):
+                clock = self.engine.on_the_clock()
+                if clock is None:  # pragma: no cover - counted above
+                    raise DraftFullError("every pick is already on the board")
+                pick = self._place(clock, player)
+                self.source.add(pick, last=self.engine.is_complete() and index == len(chosen) - 1)
+            return self._view()
+
+    async def undo(self) -> PracticeView:
+        """Take the last pick back (and, one press after another, the one before)."""
+        async with self._lock:
+            self.last_used = self._monotonic()
+            picks = self.engine.picks
+            if not picks:
+                raise NothingToUndoError("there is no pick to take back")
+            if self.engine.is_complete():
+                raise NothingToUndoError(
+                    "the draft is over; start again from your picks to change one"
+                )
+            from_pick = picks[-1].pick_no
+            self.engine.apply(PicksInvalidated(from_pick_no=from_pick))
+            self.source.invalidate(from_pick)
+            return self._view()
 
 
 class PracticeAuction(HeldDraft):
@@ -507,6 +621,10 @@ class PracticeAuction(HeldDraft):
                 self.source.add(event.pick, last=last)
             else:
                 self.source.block(event)
+
+
+def _created(draft: HeldDraft) -> float:
+    return draft.created_at
 
 
 _SUFFIXES = frozenset({"jr", "sr", "ii", "iii", "iv", "v"})
@@ -637,6 +755,8 @@ class PracticeView:
     leaguemates: tuple[Leaguemate, ...]
     notes: tuple[str, ...]
     auction: AuctionView | None = None
+    by_hand: bool = False
+    can_undo: bool = False
 
 
 class PracticeDrafts:
@@ -725,14 +845,21 @@ class PracticeDrafts:
         :class:`TooManyPracticeDraftsError`, :class:`PredictionUnavailableError`
         (no pick models for it) or an adapter error (Sleeper can't be read)."""
         self._prune()
-        # A client at its own limit gives up its oldest draft for the new one, so a full
-        # registry still has room for it.
-        replaces = sum(1 for d in self._drafts.values() if d.client == client)
-        replaces = max(0, replaces - self.limits.per_client + 1)
+        by_hand = settings.mode == "byHand"
+        # A client at its own limit gives up its oldest draft for the new one (never a
+        # by-hand draft for a practice draft), so a full registry still has room for it.
+        replaces = len(self._victims(client, by_hand=by_hand))
         if len(self._drafts) - replaces >= self.limits.max_drafts:
             raise TooManyPracticeDraftsError(
                 "the server is holding as many practice drafts as it allows; try again later"
             )
+        if (
+            by_hand
+            and settings.slot is None
+            and settings.sleeper_league is None
+            and (settings.espn_league is None)
+        ):
+            raise PracticeError("say which place in the first round is yours")
         rng = random.Random(self._seed)  # noqa: S311 - not security
         draft_id = PRACTICE_PREFIX + secrets.token_hex(16)
         season = self._season()
@@ -746,11 +873,20 @@ class PracticeDrafts:
             me = context.manager(manager_id(slot))
         np_rng = np.random.default_rng(None if self._seed is None else self._seed + 1)
         # The draft holds a league's names in memory only; nothing is stored.
-        if context.settings.draft_type is DraftType.AUCTION:
-            draft: HeldDraft = await self._auction(context, me, owner, client, np_rng)
+        draft: HeldDraft
+        if by_hand:
+            if context.settings.draft_type is DraftType.AUCTION:
+                raise PracticeError("only snake drafts can be entered by hand")
+            hand = await self._by_hand(context, me, owner, client)
+            draft = hand
+            if settings.picks:
+                # All or nothing, and before anything else of this client's is ended.
+                await hand.enter(settings.picks)
+        elif context.settings.draft_type is DraftType.AUCTION:
+            draft = await self._auction(context, me, owner, client, np_rng)
         else:
             draft = await self._snake(context, me, owner, client, np_rng)
-        self._replace_oldest(client)
+        self._replace_oldest(client, by_hand=by_hand)
         self._drafts[draft_id] = draft
         try:
             await draft.start()
@@ -851,12 +987,44 @@ class PracticeDrafts:
             extra=await self._extras(context.season),
         )
 
-    def _replace_oldest(self, client: str) -> None:
-        mine = [d for d in self._drafts.values() if d.client == client]
-        while len(mine) >= self.limits.per_client:
-            oldest = min(mine, key=lambda d: d.created_at)
-            mine.remove(oldest)
-            self.end(oldest.draft_id)
+    def _victims(self, client: str, *, by_hand: bool) -> list[HeldDraft]:
+        """The client's drafts that end to make room for a new one: the oldest practice
+        drafts first; a by-hand draft only for another by-hand draft."""
+        mine = sorted((d for d in self._drafts.values() if d.client == client), key=_created)
+        excess = len(mine) - self.limits.per_client + 1
+        if excess <= 0:
+            return []
+        order = [d for d in mine if not d.by_hand]
+        if by_hand:
+            order += [d for d in mine if d.by_hand]
+        if len(order) < excess:
+            raise PracticeError(
+                "a draft you are entering by hand is still open: finish it or end it "
+                "before starting a practice draft"
+            )
+        return order[:excess]
+
+    def _replace_oldest(self, client: str, *, by_hand: bool = False) -> None:
+        for victim in self._victims(client, by_hand=by_hand):
+            self.end(victim.draft_id)
+
+    async def _by_hand(
+        self, context: DraftContext, me: Manager, owner: object | None, client: str
+    ) -> HandDraft:
+        predictor = self._predictions.predictor(context)
+        return HandDraft(
+            draft_id=context.draft_id,
+            context=context,
+            me=me,
+            owner=owner,
+            client=client,
+            predictor=predictor,
+            room_list=await self._predictions.room_places(context),
+            notes=("You enter every team's pick; the panel follows the board you make.",),
+            limits=self.limits,
+            monotonic=self._monotonic,
+            extra=await self._extras(context.season),
+        )
 
     async def _league_context(
         self, settings: PracticeSettings, draft_id: str, season: str, rng: random.Random
@@ -923,8 +1091,11 @@ class PracticeDrafts:
 __all__ = [
     "PRACTICE_ID_PATTERN",
     "PRACTICE_PREFIX",
+    "DraftFullError",
+    "HandDraft",
     "HeldDraft",
     "NotYourTurnError",
+    "NothingToUndoError",
     "PlayerUnavailableError",
     "PracticeAuction",
     "PracticeDraft",

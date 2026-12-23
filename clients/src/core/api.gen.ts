@@ -1233,6 +1233,8 @@ export interface PracticePlayers {
 
 export interface PracticeState {
   readonly auction: AuctionOut | null;
+  readonly byHand: boolean;
+  readonly canUndo: boolean;
   readonly clock: ClockOut | null;
   readonly clockTeam: string | null;
   readonly complete: boolean;
