@@ -26,7 +26,7 @@
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
     "gen:api": "node scripts/gen-api.mjs && prettier --write src/core/api.gen.ts",
-    "test:e2e": "node tests/e2e/extension.e2e.mjs && node tests/e2e/connect.e2e.mjs && node tests/e2e/dev-reload.e2e.mjs && node tests/e2e/dashboard.e2e.mjs && node tests/e2e/a11y.e2e.mjs && node tests/e2e/league-pages.e2e.mjs && node tests/e2e/alerts.e2e.mjs && node tests/e2e/espn-background.e2e.mjs",
+    "test:e2e": "node tests/e2e/extension.e2e.mjs && node tests/e2e/connect.e2e.mjs && node tests/e2e/dev-reload.e2e.mjs && node tests/e2e/dashboard.e2e.mjs && node tests/e2e/a11y.e2e.mjs && node tests/e2e/league-pages.e2e.mjs && node tests/e2e/alerts.e2e.mjs && node tests/e2e/espn-background.e2e.mjs && node tests/e2e/freshness.e2e.mjs",
     "fixture:espn-league": "node scripts/espn-league-fixture.mjs"
   },
   "dependencies": {

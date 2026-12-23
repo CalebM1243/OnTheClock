@@ -152,7 +152,13 @@ chrome.alarms.onAlarm.addListener((alarm) => {
 });
 // The settings page asks for a look when it opens.
 chrome.runtime.onMessage.addListener((message: unknown, sender, reply) => {
-  if (sender.id !== chrome.runtime.id || sender.tab !== undefined) return false;
+  // Only the extension's own settings page (which opens in a tab), not a content script.
+  if (
+    sender.id !== chrome.runtime.id ||
+    !(sender.url ?? "").startsWith(chrome.runtime.getURL("options.html"))
+  ) {
+    return false;
+  }
   if ((message as { kind?: unknown } | null)?.kind !== CHECK_MESSAGE) return false;
   void freshness.check().then(() => reply("checked"));
   return true;

@@ -1277,6 +1277,19 @@ what the server made of it.
   history again on the next wake, and nothing half-read is sent. **Not yet seen with real
   ESPN:** whether ESPN answers a request from the worker (no `Origin` or referrer); the
   visit-based way above keeps working either way.
+* **Says when it needs something** (`clients/src/extension/freshness.ts`, issue #801): a "!"
+  on the toolbar button and a line at the top of the settings page, so silence means all is
+  well and nobody reloads it "just in case". Three causes. (1) A development build older
+  than the server's: the dashboard build writes `/app/build-id.json`, a sha256 of
+  `clients/src/**` and `package-lock.json` (sorted paths, LF line endings,
+  `scripts/source-fingerprint.mjs`); the extension build bakes in the same; checked every 6
+  hours and when the settings page opens, and a difference older than 24 hours (kept with the
+  build it was seen on, so a merge inside the 24 hours doesn't restart the count and an update
+  does) says "run the home setup command, then press Reload". A server that can't be reached
+  or answers something else says nothing; a store build never asks. (2) The server refused the
+  key or sign-in (`/api/v1/access` answers 401 or 403): "Sign in again." (3) A background ESPN
+  league stopped for a reason a visit ends: "Open league N on ESPN once." The mark goes away by
+  itself when the cause does. No notification, no new permission.
 * **How many free agents**: 250, in one request (about 0.9 MB from ESPN, at most every 30
   minutes). Replaying 218 Sleeper leagues of 2025 as a stand-in (most owned across 240
   leagues; 4,153 team-weeks with a suggested move), the helper's best pickup was outside
