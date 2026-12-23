@@ -142,6 +142,7 @@ from ontheclock.sessions.history import (
 )
 from ontheclock.sessions.kept import KeptCopies
 from ontheclock.sessions.news import checks_from_settings
+from ontheclock.sessions.planning import Planning
 from ontheclock.sessions.predictions import (
     ModelStore,
     PredictionLimits,
@@ -1085,6 +1086,9 @@ def _add_healthz(app: FastAPI, settings: Settings) -> None:
             # can't be opened, and whether any account exists (#860). No names or counts.
             "data": _data_status(request.app, settings),
             "accounts": _accounts_status(request.app),
+            # Whether the whole-draft planner finishes its plans in time (#931): counts
+            # and seconds since the server started, nothing about a draft or a person.
+            **_planner_health(request.app),
             # Whether the server's own outside reads last worked (off, ok, failed, or
             # not tried yet) and when they last did. They fail without a sign otherwise.
             **_outside_reads(request.app, settings),
@@ -1097,6 +1101,11 @@ def _data_status(app: FastAPI, settings: Settings) -> str:
         return "damaged"
     folder = None if settings.accounts_db is None else settings.accounts_db.parent
     return "damaged" if folder is not None and recent_damage(folder) else "ok"
+
+
+def _planner_health(app: FastAPI) -> dict[str, str | int]:
+    advice: AdviceService | None = getattr(app.state, "advice", None)
+    return Planning(0).health() if advice is None else advice.planning.health()
 
 
 def _accounts_status(app: FastAPI) -> str:
