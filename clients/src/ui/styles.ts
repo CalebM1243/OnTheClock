@@ -325,6 +325,25 @@ button.otc-foot:focus-visible { outline: 2px solid var(--link); outline-offset: 
 .otc-report-share { display: flex; gap: 10px; align-items: center; padding: 0 2px; }
 .otc-report-said { font-size: 12px; color: var(--muted); }
 
+/* A short window (a laptop with the browser zoomed to 150-200% is 325-430 px high in
+   CSS pixels): header, clock, tabs and footer would leave the best pick a strip, or
+   none. So the panel scrolls as one, the clock stays on screen in one compact line,
+   and the padding shrinks. Placed before the touch rules, so a finger still gets its
+   bigger targets. The panel's floating size at 480 px and above is untouched. */
+@media (max-height: 479px) {
+  .otc { overflow-y: auto; scroll-padding-top: 52px; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+  .otc-head { padding: 6px 12px; }
+  .otc-tabs { padding-top: 8px; }
+  .otc-tab { height: 30px; }
+  .otc-body { flex: 1 0 auto; overflow: visible; }
+  .otc-sheet { flex: 1 0 auto; overflow: visible; }
+  .otc-clock { position: sticky; top: 0; z-index: 2; padding: 6px 12px; border-radius: 10px; box-shadow: 0 6px 0 var(--bg); }
+  .otc-clock[data-mode="mine"] { animation: none; }
+  .otc-clock-head, .otc-clock[data-mode="mine"] .otc-clock-head { font-size: 14px; }
+  .otc-clock-sub { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .otc-clock-time, .otc-clock[data-mode="mine"] .otc-clock-time { font-size: 20px; }
+}
+
 /* Fingers need bigger targets than a mouse does. */
 @media (pointer: coarse) {
   .otc button, .otc select { -webkit-tap-highlight-color: transparent; }
