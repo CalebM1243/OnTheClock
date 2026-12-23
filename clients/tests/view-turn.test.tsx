@@ -119,7 +119,7 @@ describe("two turns in a row: the advice was for the first one", () => {
   function again(): DraftState {
     const state = demoState({ picksMade: 30 });
     const live = structuredClone(state.live!) as any;
-    live.snapshot.version += 1;
+    live.snapshot.version = (live.snapshot.version as number) + 1;
     return reduce(state, { kind: "message", message: live });
   }
 
