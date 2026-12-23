@@ -524,7 +524,8 @@ def group_effects(
     weights: GroupWeights,
     arch: NDArray[np.int64],
 ) -> tuple[Array, Array]:
-    """What ``group_features(...) @ wg[arch]`` gives, (runs, G), without building the
+    """What ``group_features(...) @ wg[arch]`` gives (up to float64 rounding from adding
+    in another order; the pick simulation rounds it to float32), (runs, G), without building the
     (runs, G, FG) table (nearly all zeros): each feature's value times the weight of the
     run's style and position, added up directly. Also the :data:`CROSS_STATE` values,
     (runs, G, len(CROSS_STATE)), which :func:`cross_utility` needs (they equal

@@ -279,3 +279,72 @@ def test_the_numpy_steps_and_the_compiled_loop_choose_alike() -> None:
             pickkernel.choose(**use, compiled=False),  # type: ignore[arg-type]
             pickkernel.choose(**use, compiled=True),  # type: ignore[arg-type]
         )
+
+
+def test_a_real_tie_goes_to_the_first_player_and_the_parts_add_in_the_models_order() -> None:
+    """Two players with exactly equal utility: both versions take the first. And values
+    chosen so that float32 sums differ by the order they are added in (big + small
+    - big): the compiled loop adds in the same order as numpy."""
+    big, small = np.float32(2.0**24), np.float32(1.0)
+    runs, size = 3, 4
+    values = np.array([[big, big, 0.0, 0.0]], np.float32)
+    kwargs: dict[str, Any] = dict(
+        values=values,
+        cross=pickkernel.EMPTY,
+        position=np.zeros((runs, 1), np.float32),
+        groups=np.zeros(size, np.int64),
+        allowed=np.ones((runs, size), np.bool_),
+        auto=np.zeros(runs, np.bool_),
+        order=np.arange(size),
+        table=np.array([[small] * (size + 1)], np.float32),
+        arch=np.zeros(runs, np.int64),
+        stack=pickkernel.EMPTY,
+        learned=np.ones(runs, np.bool_),
+        noise=np.zeros((runs, size), np.float32),
+    )
+    kwargs["noise"][:, 1] = small  # (big + small) - small differs from big + (small - small)
+    for compiled in (False, True):
+        if compiled and not _compiled_available():  # pragma: no cover
+            continue
+        got = pickkernel.choose(**kwargs, compiled=compiled)
+        # big + 1 rounds to big in float32, minus 1 gives big - 1 for player 1 only.
+        assert got.tolist() == [0, 0, 0]
+        tied = {**kwargs, "noise": np.zeros((runs, size), np.float32)}
+        tied["allowed"] = np.array([[False, True, True, False]] * runs)
+        tied["values"] = np.array([[0.0, 1.0, 1.0, 0.0]], np.float32)
+        assert pickkernel.choose(**tied, compiled=compiled).tolist() == [1, 1, 1]  # real tie
+
+
+def test_the_position_part_equals_the_table_when_the_caps_bind() -> None:
+    """A team with far more players than starting slots (the saturation cap at 3) and a
+    streak of five or more of one position (the streak cap)."""
+    universe = _universe(40)
+    spec = make_spec(teams=2, rounds=18)
+    state = BatchState(spec, universe.size)
+    rb = [j for j in range(universe.size) if universe.group[j] == universe.group[1]]
+    for j in rb[:7]:
+        state.apply(0, j, int(universe.group[j]))
+        state.apply(1, j + 1 if j + 1 not in rb[:7] else rb[-1], int(universe.group[j + 1]))
+    state = state.copy(runs=30)
+    comps = [_weights(1), _weights(2)]
+    wgm = np.stack([c.group for c in comps])
+    arch = np.random.default_rng(0).integers(0, 2, size=30)
+    assert int(state.run_length[0, 0]) >= 5
+    table = group_features(state, 0, 16, universe.group)
+    want = np.einsum("rgf,rf->rg", table, wgm[arch])
+    got, cross = group_effects(state, 0, 16, universe.group, GroupWeights(wgm), arch)
+    assert got == pytest.approx(want, abs=1e-12)
+    assert np.array_equal(cross, cross_state(table))
+
+
+def test_warming_the_planner_loads_the_compiled_odds_and_says_whether_all_came_from_cache(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from ontheclock.recommend import planner
+
+    pickkernel.disable()
+    answer = planner.warm()
+    assert pickkernel.enabled()
+    assert isinstance(answer, bool)
+    # A second warm-up in the same process finds both in the cache.
+    assert planner.warm() is True
