@@ -1848,6 +1848,7 @@ export interface TradeIdeaOut {
   readonly gives: readonly TradePlayerOut[];
   readonly label: string;
   readonly teamId: string;
+  readonly tendency: string | null;
   readonly theirWeekly: number;
   readonly yourWeekly: number;
 }
@@ -1919,6 +1920,7 @@ export interface TradeTeamOut {
   readonly record: string;
   readonly reserve: readonly string[];
   readonly teamId: string;
+  readonly tendency: string | null;
 }
 
 /**
