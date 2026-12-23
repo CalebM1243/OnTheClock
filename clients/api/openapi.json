@@ -1244,6 +1244,169 @@
     "title": "BoardPlayer",
     "type": "object"
    },
+   "BracketOut": {
+    "additionalProperties": false,
+    "description": "Who is still in once the playoffs have started, and each team's chance at the title\nfrom where the bracket stands (``weeks``, ``playoffs`` and ``title`` above keep their\nmeaning: the chances after each regular-season week).",
+    "properties": {
+     "basis": {
+      "enum": [
+       "points",
+       "lineup"
+      ],
+      "title": "Basis",
+      "type": "string"
+     },
+     "caveats": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Caveats",
+      "type": "array"
+     },
+     "note": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Note"
+     },
+     "readAt": {
+      "format": "date-time",
+      "title": "Readat",
+      "type": "string"
+     },
+     "round": {
+      "title": "Round",
+      "type": "string"
+     },
+     "teams": {
+      "items": {
+       "$ref": "#/components/schemas/BracketTeamOut"
+      },
+      "title": "Teams",
+      "type": "array"
+     },
+     "twoWeek": {
+      "default": false,
+      "title": "Twoweek",
+      "type": "boolean"
+     },
+     "week": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Week"
+     }
+    },
+    "required": [
+     "round",
+     "basis",
+     "readAt",
+     "teams"
+    ],
+    "title": "BracketOut",
+    "type": "object"
+   },
+   "BracketTeamOut": {
+    "additionalProperties": false,
+    "properties": {
+     "holes": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Holes",
+      "type": "array"
+     },
+     "opponent": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Opponent"
+     },
+     "outRound": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Outround"
+     },
+     "projected": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Projected"
+     },
+     "state": {
+      "enum": [
+       "in",
+       "out",
+       "champion"
+      ],
+      "title": "State",
+      "type": "string"
+     },
+     "team": {
+      "title": "Team",
+      "type": "integer"
+     },
+     "title": {
+      "title": "Title",
+      "type": "number"
+     },
+     "titleIfFilled": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Titleiffilled"
+     },
+     "winThis": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Winthis"
+     }
+    },
+    "required": [
+     "team",
+     "title",
+     "state"
+    ],
+    "title": "BracketTeamOut",
+    "type": "object"
+   },
    "CardMoveOut": {
     "additionalProperties": false,
     "properties": {
@@ -6314,6 +6477,16 @@
    "PlayoffOdds": {
     "additionalProperties": false,
     "properties": {
+     "bracket": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/BracketOut"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
      "inSeason": {
       "title": "Inseason",
       "type": "boolean"
@@ -6611,6 +6784,16 @@
        }
       ]
      },
+     "byHand": {
+      "default": false,
+      "title": "Byhand",
+      "type": "boolean"
+     },
+     "canUndo": {
+      "default": false,
+      "title": "Canundo",
+      "type": "boolean"
+     },
      "clock": {
       "anyOf": [
        {
@@ -6639,6 +6822,14 @@
      "draftId": {
       "title": "Draftid",
       "type": "string"
+     },
+     "entered": {
+      "default": [],
+      "items": {
+       "type": "string"
+      },
+      "title": "Entered",
+      "type": "array"
      },
      "leaguemates": {
       "items": {
@@ -13812,6 +14003,50 @@
      }
     },
     "summary": "Practice Players",
+    "tags": [
+     "practice"
+    ]
+   }
+  },
+  "/api/v1/practice/{draft_id}/undo": {
+   "post": {
+    "description": "A draft entered by hand: take the last pick back. Other drafts refuse.",
+    "operationId": "practice_undo_api_v1_practice__draft_id__undo_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "draft_id",
+      "required": true,
+      "schema": {
+       "pattern": "^practice-[0-9a-f]{32}$",
+       "title": "Draft Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PracticeState"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Practice Undo",
     "tags": [
      "practice"
     ]

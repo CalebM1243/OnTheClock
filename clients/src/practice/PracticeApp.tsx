@@ -7,7 +7,7 @@
  * the list on the left; on the right is the same panel as in a live draft (who to take,
  * who will last, and the draft report at the end), on the draft's live channel.
  */
-import type { JSX } from "preact";
+import type { ComponentChildren, JSX } from "preact";
 import { useEffect, useMemo, useState } from "preact/hooks";
 
 import { ChannelClient, type ChannelOptions } from "../core/channel";
@@ -18,7 +18,24 @@ import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/rem
 import { LivePanel } from "../ui/LivePanel";
 import { PageHeader } from "../site/PageHeader";
 import { SiteFooter } from "../ui/SiteNav";
-import { practiceState, type Client, type PracticeFetch, type PracticeState } from "./load";
+import {
+  endPractice,
+  practiceState,
+  startPractice,
+  type Client,
+  type PracticeFetch,
+  type PracticeSettings,
+  type PracticeState,
+} from "./load";
+import { HandBoard } from "./Hand";
+import {
+  copyOf,
+  loadHandCopy,
+  PRACTICE_ID,
+  RestartOffer,
+  saveHandCopy,
+  type HandCopy,
+} from "./hand-copy";
 import { AdvisedButton } from "./Advised";
 import { Board, useSender, type Sender } from "./Board";
 import { KeyForm } from "../site/KeyForm";
@@ -39,7 +56,6 @@ export interface PracticeAppProps {
 }
 
 const KEY = "ontheclock.practice.v1";
-const PRACTICE_ID = /^practice-[0-9a-f]{32}$/;
 const ADVICE = { top: 150, advice: true, adviceTop: 40, report: true } as const;
 
 /** The practice draft this browser was last in, if any. */
@@ -99,7 +115,67 @@ function Advice(props: {
   );
 }
 
-export function PracticeApp(props: PracticeAppProps): JSX.Element {
+/** Finds the draft this browser was last in. A by-hand draft the server no longer has (a
+ * 404, and only that) is offered again from the picks the browser kept; any other failure
+ * is a problem to retry, never a reason to start a second draft. Runs again for a new key:
+ * a draft the server refused to show is still remembered. */
+function useResume(
+  storage: TextStore,
+  api: Client,
+  draft: PracticeState | null,
+  setDraft: (draft: PracticeState) => void,
+): {
+  readonly resuming: boolean;
+  readonly lost: HandCopy | null;
+  readonly setLost: (copy: HandCopy | null) => void;
+  readonly setup: PracticeSettings | null;
+  readonly setSetup: (settings: PracticeSettings) => void;
+  readonly trouble: string | null;
+  readonly retry: () => void;
+} {
+  const [setup, setSetup] = useState<PracticeSettings | null>(
+    () => loadHandCopy(storage)?.settings ?? null,
+  );
+  const [lost, setLost] = useState<HandCopy | null>(null);
+  const [trouble, setTrouble] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const [resuming, setResuming] = useState(() => rememberedDraft(storage) !== null);
+  useEffect(() => {
+    const saved = rememberedDraft(storage);
+    if (saved === null || draft !== null) return;
+    setTrouble(null);
+    void practiceState(api, saved).then((answer) => {
+      const kept = loadHandCopy(storage);
+      const mine = kept !== null && kept.draftId === saved;
+      if (answer.ok) setDraft(answer.value);
+      else if (answer.status === 404 && mine) setLost(kept);
+      else if (answer.status !== 401 && answer.status !== 403) {
+        // A by-hand draft is the person's own record of a real draft: keep it.
+        if (mine) setTrouble(answer.message);
+        else remember(storage, null);
+      }
+      setResuming(false);
+    });
+  }, [api.token, attempt]);
+  return {
+    resuming,
+    lost,
+    setLost,
+    setup,
+    setSetup,
+    trouble,
+    retry: () => setAttempt((n) => n + 1),
+  };
+}
+
+/** The page's client for the server, with the access key it has and a way to take a new
+ * one once the server turns a request away. */
+function useKeyedClient(props: PracticeAppProps): {
+  readonly api: Client;
+  readonly token: string;
+  readonly refused: boolean;
+  readonly useKey: (key: string) => void;
+} {
   const [token, setToken] = useState(() => loadRemembered(props.storage).token);
   // Set once the server turns a request away, so this page can take a key itself.
   const [refused, setRefused] = useState(false);
@@ -120,49 +196,175 @@ export function PracticeApp(props: PracticeAppProps): JSX.Element {
     setToken(key);
     setRefused(false);
   };
-  const [draft, setDraft] = useState<PracticeState | null>(null);
-  const sender = useSender(api, (next) => setDraft(next));
-  const [resuming, setResuming] = useState(() => rememberedDraft(props.storage) !== null);
-  // Run again for a new key: a draft the server refused to show is still remembered.
-  useEffect(() => {
-    const saved = rememberedDraft(props.storage);
-    if (saved === null || draft !== null) return;
-    void practiceState(api, saved).then((answer) => {
-      if (answer.ok) setDraft(answer.value);
-      else if (answer.status !== 401 && answer.status !== 403) remember(props.storage, null);
-      setResuming(false);
+  return { api, token, refused, useKey };
+}
+
+/** Starting a by-hand draft again from the picks the browser kept, and dropping them on
+ * purpose (the board and the offer ask first). */
+function useRestart(
+  api: Client,
+  storage: TextStore,
+  show: (draft: PracticeState | null, settings?: PracticeSettings) => void,
+  redraw: () => void,
+): {
+  readonly restartProblem: string | null;
+  readonly startAgain: (copy: HandCopy) => void;
+  readonly dropHand: () => void;
+} {
+  const [restartProblem, setRestartProblem] = useState<string | null>(null);
+  const dropHand = (): void => {
+    saveHandCopy(storage, null);
+    show(null);
+    redraw(); // the offer is read from storage: draw it again
+  };
+  const startAgain = (copy: HandCopy): void => {
+    setRestartProblem(null);
+    void startPractice(api, { ...copy.settings, picks: copy.entered }).then((answer) => {
+      if (!answer.ok) {
+        setRestartProblem(answer.message);
+        return;
+      }
+      show(answer.value, copy.settings);
+      // The old draft may still be on the server (a practice draft was started between):
+      // end it, or two unfinished by-hand drafts would block practice drafts.
+      if (copy.draftId !== answer.value.draftId) void endPractice(api, copy.draftId);
     });
-  }, [token]);
-  const show = (next: PracticeState | null): void => {
+  };
+  return { restartProblem, startAgain, dropHand };
+}
+
+// The server turned away a by-hand draft's pick or lookup as gone: offer it again from the
+// picks the browser kept.
+function useGone(
+  storage: TextStore,
+  draft: PracticeState | null,
+  setLost: (kept: HandCopy | null) => void,
+  setDraft: (draft: PracticeState | null) => void,
+): (status: number) => void {
+  return (status) => {
+    const kept = loadHandCopy(storage);
+    if (status !== 404 || draft === null || !draft.byHand) return;
+    if (kept === null || kept.draftId !== draft.draftId) return;
+    setLost(kept);
+    setDraft(null);
+  };
+}
+
+export function PracticeApp(props: PracticeAppProps): JSX.Element {
+  const { api, token, refused, useKey } = useKeyedClient(props);
+  const [draft, setDraft] = useState<PracticeState | null>(null);
+  const { resuming, lost, setLost, setup, setSetup, trouble, retry } = useResume(
+    props.storage,
+    api,
+    draft,
+    setDraft,
+  );
+  const gone = useGone(props.storage, draft, setLost, setDraft);
+  const sender = useSender(api, (next) => setDraft(next), gone);
+  // The browser's copy follows every change of a by-hand board.
+  useEffect(() => {
+    if (draft === null || !draft.byHand || setup === null) return;
+    saveHandCopy(props.storage, copyOf(draft, setup));
+  }, [draft, setup]);
+  const show = (next: PracticeState | null, settings?: PracticeSettings): void => {
     remember(props.storage, next?.draftId ?? null);
+    if (settings !== undefined) setSetup(settings);
+    setLost(null);
     setDraft(next);
   };
+  const [, setDropped] = useState(0);
+  const { restartProblem, startAgain, dropHand } = useRestart(api, props.storage, show, () =>
+    setDropped((n) => n + 1),
+  );
   if (resuming) return <p class="otp-wait">Finding your practice draft…</p>;
+  const keyForm = refused && <KeyForm wrongKey={token !== ""} onKey={useKey} />;
   if (draft === null) {
+    const kept = lost ?? leftOver(props.storage);
     return (
-      <div class="ots-frame">
-        <PageHeader page="practice" />
-        <div class="otp-setup-wrap">
-          <SetupForm api={api} onStarted={show} />
-          {refused && <KeyForm wrongKey={token !== ""} onKey={useKey} />}
-        </div>
-        <SiteFooter />
-      </div>
+      <SetupScreen
+        api={api}
+        keyForm={keyForm}
+        onStarted={show}
+        keptPicks={kept?.entered.length ?? 0}
+      >
+        {trouble === null ? null : <ResumeTrouble message={trouble} onRetry={retry} />}
+        {kept === null || trouble !== null ? null : (
+          <RestartOffer
+            copy={kept}
+            problem={restartProblem}
+            onRestart={startAgain}
+            onDrop={dropHand}
+          />
+        )}
+      </SetupScreen>
     );
   }
   return (
     <div class="otp-draft">
-      <Board
-        api={api}
-        draft={draft}
-        onChange={setDraft}
-        onNew={() => show(null)}
-        sender={sender}
-        keyForm={refused && <KeyForm wrongKey={token !== ""} onKey={useKey} />}
-      />
+      {draft.byHand ? (
+        <HandBoard
+          api={api}
+          draft={draft}
+          onNew={dropHand}
+          sender={sender}
+          onGone={gone}
+          keyForm={keyForm}
+        />
+      ) : (
+        <Board
+          api={api}
+          draft={draft}
+          onChange={setDraft}
+          onNew={() => show(null)}
+          sender={sender}
+          keyForm={keyForm}
+        />
+      )}
       <div class="otp-advice">
         <Advice props={props} token={token} draft={draft} api={api} sender={sender} />
       </div>
+    </div>
+  );
+}
+
+/** A by-hand draft this browser has picks of that isn't finished (and isn't open now). */
+function leftOver(storage: TextStore): HandCopy | null {
+  const kept = loadHandCopy(storage);
+  return kept !== null && kept.complete !== true && kept.entered.length > 0 ? kept : null;
+}
+
+function ResumeTrouble(props: {
+  readonly message: string;
+  readonly onRetry: () => void;
+}): JSX.Element {
+  return (
+    <div class="otp-restart" role="alert">
+      <p>{props.message}</p>
+      <button type="button" onClick={props.onRetry}>
+        Try again
+      </button>
+    </div>
+  );
+}
+
+/** The first screen: the league to practice in (and, after a lost by-hand draft, the offer
+ * to start it again). */
+function SetupScreen(props: {
+  readonly api: Client;
+  readonly keyForm: ComponentChildren;
+  readonly onStarted: (draft: PracticeState, settings: PracticeSettings) => void;
+  readonly keptPicks: number;
+  readonly children: ComponentChildren;
+}): JSX.Element {
+  return (
+    <div class="ots-frame">
+      <PageHeader page="practice" />
+      <div class="otp-setup-wrap">
+        {props.children}
+        <SetupForm api={props.api} onStarted={props.onStarted} keptPicks={props.keptPicks} />
+        {props.keyForm}
+      </div>
+      <SiteFooter />
     </div>
   );
 }

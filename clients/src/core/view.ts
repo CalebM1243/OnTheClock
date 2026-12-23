@@ -302,8 +302,8 @@ export interface AdviceView {
 }
 
 export interface PlanView {
-  /** "Take the first one still there", or "Likely still there" when the first row is the
-   * marked one. */
+  /** "First look": the list is the short calculation, the whole-draft check comes on
+   * the person's turn. */
   readonly heading: string;
   /** In the advice's own order, with their true ranks. */
   readonly rows: readonly OptionRow[];
@@ -311,6 +311,12 @@ export interface PlanView {
   readonly likely: number | null;
   /** The table's name below it: "After them", or "After him" after one row. */
   readonly afterLabel: string;
+  /** The row (index) that follows a gap in the ranks, so that "If those three are
+   * gone…" is said above him; null when the rows run on from rank 1. */
+  readonly apart: number | null;
+  /** Under the rows: that the whole-draft check can put another first on the person's
+   * turn; null in a draft that check is not run for. */
+  readonly note: string | null;
 }
 
 export interface OddsRow {
@@ -412,6 +418,10 @@ export interface MyTeamView {
   readonly roster: readonly RosterLine[];
   /** Starting slots still open, e.g. ["QB", "2 RB", "FLEX"]. */
   readonly needs: readonly string[];
+  /** The draft is over: an open slot is then one to fill from waivers. */
+  readonly finished: boolean;
+  /** A best ball league: no lineup to set, no waivers. */
+  readonly bestBall: boolean;
   /** The team laid out in the league's slots, for the "My team" sheet. */
   readonly sheet: TeamSheet;
 }
@@ -710,6 +720,8 @@ function myTeam(snapshot: DraftSnapshot, slot: number, managerId: string): MyTea
       keeper: entry.isKeeper,
     })),
     needs,
+    finished: snapshot.status === "complete",
+    bestBall: snapshot.context.bestBall,
     sheet: teamSheet(snapshot, team),
   };
 }
@@ -930,6 +942,75 @@ export interface ReasonExtras {
   readonly rest?: readonly Option[];
   /** The badge above says the first two are a toss-up. */
   readonly tossUp?: boolean;
+  /** Starting spots still open that the best pick does not fill, when it is worth
+   * saying so (see `openSpots`); null or left out otherwise. */
+  readonly open?: OpenSpots | null;
+}
+
+/** QB, RB, WR and TE spots still open late in the draft, which the best pick leaves
+ * open. `rival` is an option at one of them who is level with the best (a toss-up). */
+export interface OpenSpots {
+  readonly positions: readonly string[];
+  readonly rival: { readonly name: string; readonly position: string } | null;
+}
+
+/** The spots a position-only starting slot can be for. FLEX, K and DEF are not said. */
+const SAID_SPOTS: readonly string[] = ["QB", "RB", "WR", "TE"];
+
+/** More picks than open starting spots plus this left: no hurry about an open spot. */
+const SPARE_PICKS = 3;
+
+/** Why the advice passes over a starting spot that is still open: only on a final
+ * answer for the person's turn, when the best pick fills no open starting slot, a QB,
+ * RB, WR or TE spot is open, and the picks left (this one included) are no more than
+ * the open starting spots and `SPARE_PICKS`. */
+export function openSpots(
+  best: Option,
+  options: readonly Option[],
+  open: Readonly<Record<string, number | undefined>>,
+  picksLeft: number,
+): OpenSpots | null {
+  if (best.role === "starter") return null;
+  const positions = SAID_SPOTS.filter((position) => (open[position] ?? 0) > 0);
+  if (positions.length === 0) return null;
+  const spots = Object.entries(open).reduce(
+    (sum, [slot, n]) => (slot === "BN" ? sum : sum + (n ?? 0)),
+    0,
+  );
+  if (picksLeft > spots + SPARE_PICKS) return null;
+  const rival = options.find(
+    (option, index) =>
+      index > 0 &&
+      option.position !== null &&
+      positions.includes(option.position) &&
+      option.behindBest !== null &&
+      option.behindBest <= TOSS_UP_POINTS,
+  );
+  return {
+    positions,
+    rival:
+      rival === undefined || rival.position === null
+        ? null
+        : { name: rival.name, position: rival.position },
+  };
+}
+
+/** "WR" / "WR and TE" / "QB, WR and TE". */
+function listed(words: readonly string[]): string {
+  if (words.length < 2) return words.join("");
+  return `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`;
+}
+
+/** The reason that says an open spot is being passed over, and why that is all right. */
+export function openSpotReason(open: OpenSpots): string {
+  if (open.rival !== null) {
+    return `${open.rival.position} is still open: ${open.rival.name} is as good a pick.`;
+  }
+  const [only] = open.positions;
+  if (open.positions.length === 1 && only !== undefined) {
+    return `${only} is still open, but no ${only} left helps your team more than this pick.`;
+  }
+  return `${listed(open.positions)} are still open, but nobody left there helps your team more than this pick.`;
 }
 
 /** The "nothing better is at risk" sentence may only be said when each of the next four
@@ -939,6 +1020,29 @@ function nothingBetterAtRisk(runnerUp: Option | undefined, rest: readonly Option
   return next.every(
     (option) => option.stays !== null && Math.round(option.stays * 100) >= LIKELY_TO_LAST,
   );
+}
+
+/** The chance the best option is still there at the following pick, in words that fit
+ * the number shown. */
+function staysReason(
+  stays: number,
+  runnerUp: Option | undefined,
+  followingLabel: string | null,
+  extra: ReasonExtras,
+): string {
+  const next = followingLabel === null ? "your next pick" : `your next pick (${followingLabel})`;
+  // The bands go by the percent shown, so the words always fit the number.
+  const shown = Math.round(stays * 100);
+  if (shown <= 35) return `Only ${percent(stays)} to still be there at ${next}.`;
+  if (shown >= SURE_TO_LAST && nothingBetterAtRisk(runnerUp, extra.rest)) {
+    // The pick most worth making now is hardly at risk, so nothing else is more
+    // at risk either: which of the two picks gets whom barely matters.
+    return `${percent(stays)} to still be there at ${next}. Nothing better is at risk before then, so the order barely matters.`;
+  }
+  if (shown >= LIKELY_TO_LAST) {
+    return `${percent(stays)} to still be there at ${next}, but still the best value now.`;
+  }
+  return `${percent(stays)} to still be there at ${next}: about a coin flip.`;
 }
 
 /** Plain-word reasons for the best option, from the numbers behind its score. At
@@ -954,27 +1058,8 @@ export function reasonsFor(
   extra: ReasonExtras = {},
 ): string[] {
   const reasons: string[] = [];
-  const next = followingLabel === null ? "your next pick" : `your next pick (${followingLabel})`;
   if (onTheClock) {
-    if (best.stays !== null) {
-      // The bands go by the percent shown, so the words always fit the number.
-      const shown = Math.round(best.stays * 100);
-      if (shown <= 35) {
-        reasons.push(`Only ${percent(best.stays)} to still be there at ${next}.`);
-      } else if (shown >= SURE_TO_LAST && nothingBetterAtRisk(runnerUp, extra.rest)) {
-        // The pick most worth making now is hardly at risk, so nothing else is more
-        // at risk either: which of the two picks gets whom barely matters.
-        reasons.push(
-          `${percent(best.stays)} to still be there at ${next}. Nothing better is at risk before then, so the order barely matters.`,
-        );
-      } else if (shown >= LIKELY_TO_LAST) {
-        reasons.push(
-          `${percent(best.stays)} to still be there at ${next}, but still the best value now.`,
-        );
-      } else {
-        reasons.push(`${percent(best.stays)} to still be there at ${next}: about a coin flip.`);
-      }
-    }
+    if (best.stays !== null) reasons.push(staysReason(best.stays, runnerUp, followingLabel, extra));
   } else {
     const at = pickLabelText === null ? "your pick" : `your pick (${pickLabelText})`;
     reasons.push(`${percent(best.pHere)} to be there at ${at}.`);
@@ -983,6 +1068,7 @@ export function reasonsFor(
     }
   }
   reasons.push(roleReason(best, openSlots));
+  if (extra.open !== undefined && extra.open !== null) reasons.push(openSpotReason(extra.open));
   // A toss-up is said once, in its own badge; "x points ahead" would say the opposite.
   const margin = extra.tossUp === true ? null : marginReason(best, runnerUp, onTheClock, planned);
   if (margin !== null) reasons.push(margin);
@@ -1593,43 +1679,71 @@ function bestPick(
  * player is "likely yours": nobody further down the list is needed. */
 export const LIKELY_YOURS = 75;
 
-/** The most rows the short list opens with before it looks further down. */
+/** The rows the short list always opens with, ranked 1 to 3. */
 export const PLAN_ROWS = 3;
+
+/** Above the one player set apart from the first three. */
+export const IF_GONE = "If those three are gone, likely still there:";
+
+/** Under the short list, when the whole-draft check will run on the person's turn. */
+export const FIRST_LOOK_NOTE =
+  "On your turn we check the rest of the draft, which can put another of these first.";
 
 /** Which options (indexes, in order) the short list holds, and which of them is the
  * likely one. `chances` are the odds as shown, in whole percent, in the advice's order:
- * the list runs from the top to the first likely one; if none of the first
- * `PLAN_ROWS` is, it ends with the first later one that is (true to his rank). */
-export function planOf(chances: readonly number[]): { rows: number[]; likely: number | null } {
+ * the list is always the first `PLAN_ROWS`, and the first of all of them at
+ * `LIKELY_YOURS` is the likely one. If none of the three is, it ends with the first
+ * later one that is (true to his rank); `apart` is then true when his rank is not the
+ * next one. */
+export function planOf(chances: readonly number[]): {
+  rows: number[];
+  likely: number | null;
+  apart: boolean;
+} {
   const top = Math.min(chances.length, PLAN_ROWS);
-  const rows: number[] = [];
-  for (let index = 0; index < top; index += 1) {
-    rows.push(index);
-    if ((chances[index] ?? 0) >= LIKELY_YOURS) return { rows, likely: index };
-  }
+  const rows = Array.from({ length: top }, (_, index) => index);
+  const inTop = rows.find((index) => (chances[index] ?? 0) >= LIKELY_YOURS);
+  if (inTop !== undefined) return { rows, likely: inTop, apart: false };
   const later = chances.findIndex((chance, index) => index >= top && chance >= LIKELY_YOURS);
-  if (later === -1) return { rows, likely: null };
-  return { rows: [...rows, later], likely: later };
+  if (later === -1) return { rows, likely: null, apart: false };
+  return { rows: [...rows, later], likely: later, apart: later > top };
+}
+
+/** Whether the server's whole-draft check will run in this draft (see `not_planned` in
+ * backend/src/ontheclock/sessions/planning.py): only a snake redraft, mock included,
+ * without keepers or best ball. */
+export function wholeDraftCheckRuns(context: DraftSnapshot["context"]): boolean {
+  return (
+    context.settings.draftType === "snake" &&
+    (context.leagueKind === "redraft" || context.leagueKind === "mock") &&
+    context.keepers.length === 0 &&
+    !context.bestBall
+  );
 }
 
 /** The short list and the table that follows it, from the rows in order (ranked from
  * 1); null when there is no list to give (no odds). */
-function planView(rows: readonly OptionRow[]): { plan: PlanView; rest: OptionRow[] } | null {
+function planView(
+  rows: readonly OptionRow[],
+  checkRuns: boolean,
+): { plan: PlanView; rest: OptionRow[] } | null {
   const chances: number[] = [];
   for (const row of rows) {
     if (row.chance === null) return null;
     chances.push(Math.round(row.chance * 100));
   }
-  const { rows: indexes, likely } = planOf(chances);
+  const { rows: indexes, likely, apart } = planOf(chances);
   if (indexes.length === 0) return null;
   const inPlan = new Set(indexes);
   const marked = likely === null ? null : indexes.indexOf(likely);
   return {
     plan: {
-      heading: marked === 0 ? "Likely still there" : "Take the first one still there",
+      heading: "First look",
       rows: indexes.map((index) => rows[index] as OptionRow),
       likely: marked,
       afterLabel: indexes.length === 1 ? "After him" : "After them",
+      apart: apart ? indexes.length - 1 : null,
+      note: checkRuns ? FIRST_LOOK_NOTE : null,
     },
     rest: rows.filter((_, index) => !inPlan.has(index)),
   };
@@ -1786,7 +1900,8 @@ function listParts(
   betweenTurns: boolean,
 ): Pick<AdviceView, "others" | "listed" | "plan" | "gone"> {
   const ordinary = (served.dynasty ?? null) === null && served.noOddsBecause === null;
-  const found = betweenTurns && ordinary ? planView(rows) : null;
+  const found =
+    betweenTurns && ordinary ? planView(rows, wholeDraftCheckRuns(snapshot.context)) : null;
   if (found === null) return { others: rows.slice(1), listed: rows, plan: null, gone: null };
   const gone = goneLine(state.gone, snapshot, served.advice.managerId);
   return { others: found.rest, listed: rows, plan: found.plan, gone };
@@ -1825,6 +1940,25 @@ interface CardMoment {
   readonly hasOdds: boolean;
   readonly following: string | null;
   readonly mine: string | null;
+  /** Open starting spots the best pick leaves open (see `openSpots`), or null. */
+  readonly open: OpenSpots | null;
+}
+
+/** The open starting spots the best pick leaves open, from the board's own count of the
+ * team's spots and picks (see `openSpots`); null when the team is not there to count. */
+function openSpotsFor(
+  snapshot: DraftSnapshot,
+  managerId: string,
+  best: Option,
+  options: readonly Option[],
+): OpenSpots | null {
+  const team = snapshot.teams.find((candidate) => candidate.managerId === managerId);
+  if (team === undefined) return null;
+  const size = Object.values(snapshot.context.roster.slots as Record<string, number>).reduce(
+    (sum, n) => sum + n,
+    0,
+  );
+  return openSpots(best, options, team.openSlots, size - team.entries.length);
 }
 
 /** The toss-up badge and the reasons of the best-pick card. On the person's turn with
@@ -1852,7 +1986,7 @@ function cardWords(
     at.mine,
     draft.advice.openSlots,
     planned,
-    { rest: options.slice(1, 5), tossUp: tossUp !== null },
+    { rest: options.slice(1, 5), tossUp: tossUp !== null, open: at.open },
   );
   return { tossUp, reasons };
 }
@@ -1890,6 +2024,10 @@ function snakeAdvice(
     hasOdds,
     following,
     mine,
+    open:
+      checking || !fresh || !onTheClock
+        ? null
+        : openSpotsFor(snapshot, draft.managerId, first, options),
   });
   // Between turns with odds in an ordinary draft: the short list stands in for the card
   // (on your turn with old advice there are no odds, so no list).

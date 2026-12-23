@@ -269,7 +269,10 @@ function Body(props: {
     );
   if (loaded.kind === "needs-key")
     return <KeyForm wrongKey={loaded.wrongKey} onKey={props.onKey} />;
-  if (loaded.kind === "stale") return <Stale message={loaded.message} onAgain={props.onRetry} />;
+  if (loaded.kind === "stale")
+    return (
+      <Stale message={loaded.message} onAgain={loaded.over === true ? undefined : props.onRetry} />
+    );
   return (
     <div class="ots-status">
       <p class="otd-problem" role="alert">

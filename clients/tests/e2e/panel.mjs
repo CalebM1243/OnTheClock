@@ -81,6 +81,16 @@ export function panelOf(page, cdp) {
                     return this.querySelector(s)?.value ?? null;
                 }, selector)
             ).value ?? null,
+        /** Wait until the first element matching `selector` has the cursor. */
+        async hasFocus(selector) {
+            await until(`${selector} to have the cursor`, async () => {
+                const answer = await call(function (s) {
+                    const found = this.querySelector(s);
+                    return found !== null && this.activeElement === found;
+                }, selector);
+                return answer.value === true;
+            });
+        },
         async see(text) {
             await until(`the panel to show "${text}"`, async () =>
                 (await this.text()).includes(text),

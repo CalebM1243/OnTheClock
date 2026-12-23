@@ -15,6 +15,7 @@ import {
   type LeagueFetch,
   type Platform,
 } from "./load";
+import { seasonOverOf } from "./season-over";
 
 export type LoadedLineup = { readonly kind: "ok"; readonly lineup: LineupOut } | Failure;
 
@@ -40,6 +41,8 @@ export function loadLineup(
     path,
     async (answer, sent) => {
       if (answer.status === 409) {
+        const over = await seasonOverOf(answer);
+        if (over !== null) return { kind: "stale", message: over, over: true };
         return platform === "espn"
           ? { kind: "stale", message: ESPN_REOPEN }
           : { kind: "problem", message: LINEUP_409 };
