@@ -48,13 +48,21 @@ def lineup_totals(values: Floats, positions: Ints, wire: Floats, seats: Bools) -
     seat takes, narrowest first. Seats are filled greedily: each takes the best player
     left who beats the wire. That is the best lineup when any two seats take either
     separate positions or one a part of the other's."""
+    return lineup_fill(values, positions, wire, seats)[0]
+
+
+def lineup_fill(
+    values: Floats, positions: Ints, wire: Floats, seats: Bools
+) -> tuple[Floats, Bools]:
+    """:func:`lineup_totals` and, as ``(rosters, players)``, who starts in each lineup
+    (a seat filled by a free agent starts nobody)."""
     count, width = values.shape
     total = np.zeros(count)
+    used = np.zeros((count, width), dtype=bool)
     if width == 0:
         for seat in seats:
             total += wire[..., seat].max(axis=-1)
-        return total
-    used = np.zeros((count, width), dtype=bool)
+        return total, used
     rows = np.arange(count)
     for seat in seats:
         replacement = wire[..., seat].max(axis=-1)
@@ -64,7 +72,7 @@ def lineup_totals(values: Floats, positions: Ints, wire: Floats, seats: Bools) -
         take = best > replacement
         total += np.where(take, best, replacement)
         used[rows[take], choice[take]] = True
-    return total
+    return total, used
 
 
 def swapped_totals(
