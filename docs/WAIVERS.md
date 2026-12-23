@@ -1141,7 +1141,9 @@ By season (finals won more per 100, week-18 points): 2021 +3.2, +1.8; 2022 +4.1,
 2023 +21.4, +14.3; 2024 +31.0, +21.3; 2025 0.0, 0.0. The range resamples leagues within
 these five seasons, so it says nothing about how much another season could differ.
 The 72% was measured on years that include these, so this is not an independent check, and
-ESPN's own projections may already mark some of these players down. Earlier in the season, and on
+ESPN's own projections may already mark some of these players down. Both versions also set
+the last lineup without the discount, so the one without it starts resting stars a manager
+who reads the news would bench: the real gain is smaller. Earlier in the season, and on
 Sleeper, the moves are the usual ones: nothing else is tested.
 
 ### The test

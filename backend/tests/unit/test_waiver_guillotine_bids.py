@@ -501,3 +501,29 @@ def test_late_kicker_values_keep_sleepers_numbers(monkeypatch: pytest.MonkeyPatc
         )  # fmt: skip
         asyncio.run(waiver_api._with_late_values(app, "me", "1", _Seeds()))
     assert given == [{900: 12.0}]
+
+
+def test_new_seeds_keep_the_kicker_values_already_had(monkeypatch: pytest.MonkeyPatch) -> None:
+    given: list[object] = []
+    real = league_advice
+
+    def spy(*args: Any, **kwargs: Any) -> Any:
+        given.append(args[5])
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(waiver_api, "league_advice", spy)
+    snapshot = _full_league(period=18)
+    club = nfl_team(1)
+    assert club is not None
+    app = _quiet_app()
+    with TestClient(app):
+        store = get_espn_store_of(app)
+        read = datetime.now(UTC)
+        store.put(
+            "me", "1", 2026, league_advice(snapshot, read), read,
+            snapshot=snapshot, corrected={"5": 3.0},
+        )  # fmt: skip
+        lines = _Seeds()
+        lines.known = frozenset({club})
+        asyncio.run(waiver_api._with_late_values(app, "me", "1", lines))
+    assert given == [{"5": 3.0}]
