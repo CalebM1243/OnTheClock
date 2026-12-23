@@ -542,3 +542,18 @@ async def test_the_largest_draft_can_be_started_again_from_its_picks() -> None:
     again = await held.create(big.model_copy(update={"picks": ids}), owner=None, client="c")
     assert isinstance(again, HandDraft)
     assert (await again.view()).picks_made == total
+
+
+async def test_the_undo_log_is_capped_and_recent_undos_work_up_to_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr("ontheclock.practice.drafts.MAX_UNDOS", 5)
+    draft = await hand(drafts())
+    first = await best(draft)
+    for _ in range(5):
+        await draft.pick(first)
+        await draft.undo()
+    await draft.pick(first)
+    with pytest.raises(NothingToUndoError, match="too many"):
+        await draft.undo()
+    assert (await draft.view()).picks_made == 1  # the pick stays

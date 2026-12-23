@@ -227,6 +227,23 @@ function useRestart(
   return { restartProblem, startAgain, dropHand };
 }
 
+// The server turned away a by-hand draft's pick or lookup as gone: offer it again from the
+// picks the browser kept.
+function useGone(
+  storage: TextStore,
+  draft: PracticeState | null,
+  setLost: (kept: HandCopy | null) => void,
+  setDraft: (draft: PracticeState | null) => void,
+): (status: number) => void {
+  return (status) => {
+    const kept = loadHandCopy(storage);
+    if (status !== 404 || draft === null || !draft.byHand) return;
+    if (kept === null || kept.draftId !== draft.draftId) return;
+    setLost(kept);
+    setDraft(null);
+  };
+}
+
 export function PracticeApp(props: PracticeAppProps): JSX.Element {
   const { api, token, refused, useKey } = useKeyedClient(props);
   const [draft, setDraft] = useState<PracticeState | null>(null);
@@ -236,14 +253,7 @@ export function PracticeApp(props: PracticeAppProps): JSX.Element {
     draft,
     setDraft,
   );
-  // The server turned away a by-hand draft's pick as gone: offer it again from the picks.
-  const gone = (status: number): void => {
-    const kept = loadHandCopy(props.storage);
-    if (status !== 404 || draft === null || !draft.byHand) return;
-    if (kept === null || kept.draftId !== draft.draftId) return;
-    setLost(kept);
-    setDraft(null);
-  };
+  const gone = useGone(props.storage, draft, setLost, setDraft);
   const sender = useSender(api, (next) => setDraft(next), gone);
   // The browser's copy follows every change of a by-hand board.
   useEffect(() => {
@@ -286,7 +296,14 @@ export function PracticeApp(props: PracticeAppProps): JSX.Element {
   return (
     <div class="otp-draft">
       {draft.byHand ? (
-        <HandBoard api={api} draft={draft} onNew={dropHand} sender={sender} keyForm={keyForm} />
+        <HandBoard
+          api={api}
+          draft={draft}
+          onNew={dropHand}
+          sender={sender}
+          onGone={gone}
+          keyForm={keyForm}
+        />
       ) : (
         <Board
           api={api}

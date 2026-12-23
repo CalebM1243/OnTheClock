@@ -37,10 +37,45 @@ function describe(player: PracticePlayer): string {
 
 /** The players matching `query`, and which query they are for (so Enter never takes a
  * match of what was typed a moment ago). */
+const RETRY_MS = 2000;
+
+/** Looks up the players left for a name; returns what stops it. A draft the server no
+ * longer has leads to the offer to start again from the picks; any other failure is tried
+ * again in a moment, so a short outage doesn't stick. */
+function lookUp(
+  api: Client,
+  draftId: string,
+  query: string,
+  on: {
+    found: (players: readonly PracticePlayer[]) => void;
+    failed: (message: string) => void;
+    gone: (status: number) => void;
+    again: () => void;
+  },
+): () => void {
+  let live = true;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  void playersLeft(api, draftId, query, null).then((answer) => {
+    if (!live) return;
+    if (answer.ok) {
+      on.found(answer.value);
+      return;
+    }
+    on.failed(answer.message);
+    if (answer.status === 404) on.gone(404);
+    else timer = setTimeout(on.again, RETRY_MS);
+  });
+  return () => {
+    live = false;
+    clearTimeout(timer);
+  };
+}
+
 function useMatches(
   api: Client,
   draft: PracticeState,
   query: string,
+  onGone: (status: number) => void,
 ): {
   readonly players: readonly PracticePlayer[];
   readonly forQuery: string | null;
@@ -51,19 +86,20 @@ function useMatches(
     forQuery: string;
   } | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
-  useEffect(() => {
-    let live = true;
-    void playersLeft(api, draft.draftId, query, null).then((answer) => {
-      if (!live) return;
-      if (answer.ok) {
-        setFound({ players: answer.value, forQuery: query });
-        setProblem(null);
-      } else setProblem(answer.message);
-    });
-    return () => {
-      live = false;
-    };
-  }, [api, draft.draftId, draft.picksMade, query]);
+  const [again, setAgain] = useState(0);
+  useEffect(
+    () =>
+      lookUp(api, draft.draftId, query, {
+        found: (players) => {
+          setFound({ players, forQuery: query });
+          setProblem(null);
+        },
+        failed: setProblem,
+        gone: onGone,
+        again: () => setAgain((n) => n + 1),
+      }),
+    [api, draft.draftId, draft.picksMade, query, again],
+  );
   return { players: found?.players ?? [], forQuery: found?.forQuery ?? null, problem };
 }
 
@@ -102,6 +138,7 @@ function useEntry(
   api: Client,
   draft: PracticeState,
   sender: Sender,
+  onGone: (status: number) => void,
 ): {
   readonly query: string;
   readonly setQuery: (query: string) => void;
@@ -120,7 +157,7 @@ function useEntry(
   const input = useRef<HTMLInputElement>(null);
   const wanted = useRef(false);
   const typed = query.trim();
-  const { players, forQuery, problem } = useMatches(api, draft, typed);
+  const { players, forQuery, problem } = useMatches(api, draft, typed, onGone);
   const ready = forQuery === typed;
   const first = ready && typed !== "" ? (players[0] ?? null) : null;
   // After a failed send the page shows the board as the server has it now (another tab, or
@@ -296,10 +333,11 @@ export function HandBoard(props: {
   readonly draft: PracticeState;
   readonly onNew: () => void;
   readonly sender: Sender;
+  readonly onGone: (status: number) => void;
   readonly keyForm?: ComponentChildren;
 }): JSX.Element {
   const { api, draft, sender } = props;
-  const entry = useEntry(api, draft, sender);
+  const entry = useEntry(api, draft, sender, props.onGone);
   const last = draft.recent[draft.recent.length - 1];
   const problem = sender.problem ?? entry.problem;
   return (

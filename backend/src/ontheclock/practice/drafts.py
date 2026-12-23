@@ -96,6 +96,10 @@ class NothingToUndoError(PracticeError):
     """There is no pick to take back."""
 
 
+# A real draft takes back a few dozen picks; the board's log keeps every one.
+MAX_UNDOS = 2000
+
+
 class StaleBoardError(PracticeError):
     """The page's idea of the board is not the server's (another tab, a lost answer)."""
 
@@ -495,6 +499,7 @@ class HandDraft(HeldDraft):
             ),
         )
         self._by_id = {p.platform_id: p for p, _ in self._pool}
+        self._undone = 0
 
     def _entered(self) -> tuple[str, ...]:
         return tuple(
@@ -563,6 +568,11 @@ class HandDraft(HeldDraft):
                 raise NothingToUndoError(
                     "every pick is in and the draft is over; start a new draft to change one"
                 )
+            if self._undone >= MAX_UNDOS:
+                raise NothingToUndoError(
+                    "this draft has taken back too many picks; start a new draft to go on"
+                )
+            self._undone += 1
             from_pick = picks[-1].pick_no
             self.engine.apply(PicksInvalidated(from_pick_no=from_pick))
             self.source.invalidate(from_pick)

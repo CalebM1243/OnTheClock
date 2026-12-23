@@ -259,6 +259,38 @@ describe("entering picks by hand", () => {
     expect(seen.filter((s) => s.method === "POST")).toHaveLength(1); // all picks in one request
   });
 
+  it("offers to start again when the server loses the draft while a name is being looked up", async () => {
+    const settings = { teams: 12, slot: 7, mode: "byHand" as const, draftType: "snake" as const };
+    const storage = memory({
+      "ontheclock.practice.v1": DRAFT,
+      [HAND_KEY]: JSON.stringify({ draftId: DRAFT, settings, entered: ["9509"] }),
+    });
+    const base = room({ started: AFTER_ONE });
+    const fetch: PracticeFetch = (url, init) =>
+      url.includes("/players") && url.includes("q=ch")
+        ? Promise.resolve({ status: 404, json: () => Promise.resolve({ detail: "gone" }) })
+        : base.fetch(url, init);
+    open(storage, fetch);
+    const box = await screen.findByLabelText<HTMLInputElement>("Player picked");
+    fireEvent.input(box, { target: { value: "ch" } });
+    await screen.findByRole("button", { name: "Start again from your 1 pick" });
+  });
+
+  it("tries a failed lookup again by itself", async () => {
+    const base = room({ started: AFTER_ONE });
+    let failures = 1;
+    const fetch: PracticeFetch = (url, init) => {
+      if (url.includes("/players") && url.includes("q=ch") && failures-- > 0) {
+        return Promise.resolve({ status: 503, json: () => Promise.resolve({ detail: "down" }) });
+      }
+      return base.fetch(url, init);
+    };
+    open(memory({ "ontheclock.practice.v1": DRAFT }), fetch);
+    const box = await screen.findByLabelText<HTMLInputElement>("Player picked");
+    fireEvent.input(box, { target: { value: "ch" } });
+    await screen.findByText("Ja'Marr Chase (WR, CIN)", {}, { timeout: 4000 });
+  });
+
   it("says why starting again failed and keeps the offer", async () => {
     const settings = { teams: 12, slot: 7, mode: "byHand" as const };
     const storage = memory({
