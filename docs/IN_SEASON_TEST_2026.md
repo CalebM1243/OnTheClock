@@ -362,6 +362,8 @@ that turns the collections into the command's CSV is written before the freeze a
 none of the rules above.
 
 **23 December 2026, a game in both collections (no price file had been opened).** When the
-API's own JSON has a game's prices from before its kickoff, the game is read from the JSON
-alone and its table rows are left out. Otherwise a later, thinner table would stand in for the
-fuller copy, since a decision reads only a game's last moment.
+API's own JSON has a game's prices from at least 30 minutes before its kickoff, the game is
+read from the JSON alone and its table rows are left out. Otherwise a later, thinner table
+would stand in for the fuller copy, since a decision reads only a game's last moment. The cost,
+accepted: a midweek JSON copy is read instead of a fresher Sunday table. The command that makes
+the quote file prints how many games that happens to.

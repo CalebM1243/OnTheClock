@@ -6,8 +6,8 @@ fetched_at``).
 
 Over and under are paired, a player's name becomes the gsis id of who carries it on a team
 playing that day, and the week is the schedule's. A price with no time it was taken is left
-out. A game the JSON files priced before its kickoff is read from them alone, so that a
-thinner table taken later doesn't stand in for them.
+out. A game the JSON files priced at least half an hour before its kickoff is read from them
+alone, so that a thinner table taken later doesn't stand in for them.
 
 What comes out is private price data: never commit it."""
 
@@ -22,7 +22,7 @@ from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from pathlib import Path
 
-from ontheclock.backtest.in_season.props import ANY_TD, BOOKS, EASTERN, MARKETS
+from ontheclock.backtest.in_season.props import ANY_TD, BOOKS, EARLY_S, EASTERN, MARKETS
 from ontheclock.domain.nfl import name_key, normalize_team
 
 COLUMNS = (
@@ -185,6 +185,8 @@ class Made:
     under_only: int = 0
     replaced: set[str] = field(default_factory=set)
     """Games whose table rows were left out for the JSON files'."""
+    staler: set[str] = field(default_factory=set)
+    """Of those, the games whose table had a later copy a decision could have read."""
 
     def summary(self) -> str:
         games: dict[int, dict[str, set[str]]] = defaultdict(lambda: defaultdict(set))
@@ -205,7 +207,10 @@ class Made:
         lines.append(f"prices with an under only, left out: {self.under_only}")
         lines.append(f"sides with no time it was taken, left out: {self.untimed}")
         lines.append(f"sides of no regular season game day, left out: {self.unscheduled}")
-        lines.append(f"games read from the JSON files, not the tables: {len(self.replaced)}")
+        lines.append(
+            f"games read from the JSON files, not the tables: {len(self.replaced)} "
+            f"(the table's copy was later for {len(self.staler)})"
+        )
         names = ", ".join(f"{n} ({c})" for n, c in sorted(self.unmatched.items()))
         lines.append(f"names not matched to a player: {len(self.unmatched)}: {names}")
         return "\n".join(lines)
@@ -236,20 +241,30 @@ def _wanted(sides: Iterator[Side]) -> Iterator[tuple[Side, str]]:
         yield s, side
 
 
+def _read_in_time(s: Side) -> datetime | None:
+    """When the price was taken, if a decision before its kickoff could read it."""
+    if not s.taken or not s.commence:
+        return None
+    taken = _when(s.taken, s.source)
+    return taken if (_when(s.commence, s.source) - taken).total_seconds() >= EARLY_S else None
+
+
 def make(sides: Iterator[Side], schedule: Schedule, year: str) -> Made:
     """The quote file's rows: the frozen books and markets, over and under of one book, line
     and moment in one row."""
     made = Made([], Counter())
     found = list(_wanted(sides))
-    early = {
-        s.event
-        for s, _ in found
-        if s.from_events and s.commence and _when(s.taken, s.source) < _when(s.commence, s.source)
-    }
+    early: dict[str, datetime] = {}
+    """Game -> the latest of the JSON files' copies a decision could read."""
+    for s, _ in found:
+        if s.from_events and (taken := _read_in_time(s)):
+            early[s.event] = max(taken, early.get(s.event, taken))
     paired: dict[tuple[str, ...], dict[str, str]] = {}
     for s, side in found:
         if s.event in early and not s.from_events:
             made.replaced.add(s.event)
+            if (taken := _read_in_time(s)) and taken > early[s.event]:
+                made.staler.add(s.event)
             continue
         if not s.taken:
             made.untimed += 1

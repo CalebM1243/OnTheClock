@@ -130,12 +130,21 @@ def test_a_game_priced_in_the_json_files_is_not_read_from_the_tables(
         _side(event="e2", taken=later),  # no JSON file: the table is read
         _side(event="e3", from_events=True, taken="2026-10-05T12:00:00+00:00"),  # too late
         _side(event="e3", taken=later),
+        # half an hour before kickoff is the last moment a decision reads
+        _side(event="e4", from_events=True, taken="2026-10-04T16:30:00+00:00"),
+        _side(event="e4", taken=later),
+        _side(event="e5", from_events=True, taken="2026-10-04T16:30:01+00:00"),
+        _side(event="e5", taken=later),
     ]
     made = quotes.make(iter(sides), _schedule(given), "2026")
     got = {(r["event_id"], r["snapshot_time"][11:13]) for r in made.rows}
-    assert got == {("e1", "12"), ("e2", "15"), ("e3", "12"), ("e3", "15")}
-    assert made.replaced == {"e1"}
-    assert "not the tables: 1" in made.summary()
+    assert got == {
+        *(("e1", "12"), ("e2", "15"), ("e3", "12"), ("e3", "15")),
+        *(("e4", "16"), ("e5", "15"), ("e5", "16")),
+    }
+    assert made.replaced == {"e1", "e4"}
+    assert made.staler == {"e1"}  # e4's table copy was the older one
+    assert "not the tables: 2 (the table's copy was later for 1)" in made.summary()
 
 
 @pytest.mark.parametrize(
