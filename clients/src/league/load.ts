@@ -12,6 +12,7 @@ import type {
 } from "../core/api.gen";
 import { checkServerUrl } from "../core/server-url";
 import { NEEDS_HTTPS } from "../stats/load";
+import { seasonOverOf } from "./season-over";
 
 export type LeagueFetch = (
   url: string,
@@ -30,7 +31,7 @@ export type Loaded =
   | { readonly kind: "problem"; readonly message: string }
   /** Not a failure: the answer is a week behind and only the person can bring it up to
    * date (an ESPN league has to be opened on ESPN again). Shown calmly, not in red. */
-  | { readonly kind: "stale"; readonly message: string };
+  | { readonly kind: "stale"; readonly message: string; readonly over?: true };
 
 export const LOAD_TIMEOUT_MS = 30_000;
 const LEAGUE_ID = /^\d{6,25}$/;
@@ -96,7 +97,19 @@ export function loadAdvice(
     `/api/v1/sleeper/leagues/${encodeURIComponent(leagueId)}/waivers` +
     `?user=${encodeURIComponent(username.trim())}` +
     (refresh ? "&refresh=true" : "");
-  return request(fetchFn, baseUrl, token, path, (a, t) => readAnswer(a, t, SLEEPER_404), timeoutMs);
+  return request(
+    fetchFn,
+    baseUrl,
+    token,
+    path,
+    async (a, t) => {
+      const over = await seasonOverOf(a);
+      return over !== null
+        ? { kind: "stale", message: over, over: true }
+        : readAnswer(a, t, SLEEPER_404);
+    },
+    timeoutMs,
+  );
 }
 
 /** An ESPN league's advice, as the server kept it from the extension's last read. */
@@ -108,10 +121,13 @@ export function loadEspnAdvice(
   timeoutMs = LOAD_TIMEOUT_MS,
 ): Promise<Loaded> {
   const path = `/api/v1/espn/leagues/${encodeURIComponent(leagueId)}/waivers`;
-  const read = async (answer: Answer, sent: string): Promise<Loaded> =>
-    answer.status === 409
-      ? { kind: "stale", message: ESPN_REOPEN }
-      : readAnswer(answer, sent, ESPN_404);
+  const read = async (answer: Answer, sent: string): Promise<Loaded> => {
+    if (answer.status !== 409) return readAnswer(answer, sent, ESPN_404);
+    const over = await seasonOverOf(answer);
+    return over !== null
+      ? { kind: "stale", message: over, over: true }
+      : { kind: "stale", message: ESPN_REOPEN };
+  };
   return request(fetchFn, baseUrl, token, path, read, timeoutMs);
 }
 

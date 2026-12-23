@@ -16,7 +16,11 @@ from ontheclock.league_copies import COPIES_FILE, Kind, LeagueCopies, family
 from ontheclock.playoffodds.store import OddsStore
 from ontheclock.powerrank.store import PowerStore
 from ontheclock.sealing import DataKey
-from ontheclock.transactions.espn import EspnHistorySnapshot, season_is_over
+from ontheclock.transactions.espn import (
+    EspnHistorySnapshot,
+    kept_for_the_winter,
+    season_is_over,
+)
 from ontheclock.transactions.store import CardStore
 from tests.unit.test_league_copies import (
     DATA_KEY,
@@ -142,3 +146,144 @@ def test_a_finished_league_answers_after_a_restart_and_goes_with_the_account(
     rows = sqlite3.connect(tmp_path / COPIES_FILE)
     assert rows.execute("SELECT COUNT(*) FROM copies").fetchone() == (0,)
     rows.close()
+
+
+# --- issue #960: a last visit in the league's final week is enough ---------------------
+
+JAN4 = datetime(2027, 1, 4, tzinfo=UTC)
+
+
+def _winter(raw: dict[str, Any], read_at: datetime) -> bool:
+    return kept_for_the_winter(EspnHistorySnapshot.model_validate(raw), read_at)
+
+
+def test_a_history_without_only_the_final_is_kept_for_the_winter() -> None:
+    # 17-week league (14 regular weeks, 3 playoff rounds): weeks 1 to 16 are enough
+    assert _winter(_history(16), JAN4)
+    assert not _over(_history(16), JAN4)  # the final is not in it: not "over"
+    assert _winter(_history(17), JAN4)
+    assert not _winter(_history(15), DEC)
+
+
+def test_a_read_in_week_10_is_kept_for_a_week_only() -> None:
+    assert not _winter(_history(10), datetime(2026, 11, 15, tzinfo=UTC))
+    assert not _winter(_history(14), DEC)
+
+
+def test_a_two_week_final_and_a_league_that_plays_to_week_18_cover_both_sides() -> None:
+    # 4 playoff teams: two rounds (weeks 15 and 16), so the league ends in week 16
+    two = {"regularWeeks": 14, "playoffTeams": 4}
+    assert _winter(_history(16, **two), JAN4)
+    assert _winter(_history(15, **two), JAN4)
+    assert not _winter(_history(14, **two), JAN4)
+    # guillotine-like league to week 18: 15 regular weeks and 3 rounds
+    wide = {"regularWeeks": 15, "playoffTeams": 6}
+    assert _winter(_history(17, **wide), JAN4)
+    assert not _winter(_history(16, **wide), JAN4)
+    assert _winter(_history(18, **wide), JAN4)
+
+
+def test_the_history_read_on_4_january_is_there_on_20_february(
+    tmp_path: Path, accounts: dict[str, dict[str, str]]
+) -> None:
+    jake = accounts["jake"]
+    with server(tmp_path) as api:
+        said = api.post(ROUTES + "transactions", json=_history(16), headers=jake)
+        assert said.status_code == 200, said.text
+    rows = sqlite3.connect(tmp_path / COPIES_FILE)
+    assert rows.execute("SELECT kind FROM copies").fetchall() == [("history_over",)]
+    rows.close()
+    # The stores keep it for 180 days (SEASON_OVER_SECONDS), not 7.
+    now = [1000.0]
+    store = CardStore(lambda: now[0])
+    store.put("c", "l", 2026, None, JAN4, keep=SEASON_OVER_SECONDS)  # type: ignore[arg-type]
+    now[0] += 47 * DAY  # 4 January to 20 February
+    assert store.get("c", "l") is not None
+
+
+def test_a_shorter_read_never_replaces_a_fuller_one_of_the_same_season(
+    tmp_path: Path, accounts: dict[str, dict[str, str]]
+) -> None:
+    jake = accounts["jake"]
+    with server(tmp_path) as api:
+        assert api.post(ROUTES + "transactions", json=_history(17), headers=jake).status_code == 200
+        assert api.post(ROUTES + "transactions", json=_history(10), headers=jake).status_code == 200
+        kept = api.get(ROUTES + "transactions", headers=jake)
+        assert kept.status_code == 200
+    rows = sqlite3.connect(tmp_path / COPIES_FILE)
+    assert rows.execute("SELECT kind FROM copies").fetchall() == [("history_over",)]
+    rows.close()
+    # a longer one still replaces it
+    with server(tmp_path) as api:
+        assert api.post(ROUTES + "transactions", json=_history(17), headers=jake).status_code == 200
+
+
+def _power(api: Any, jake: dict[str, str]) -> Any:
+    return api.get(ROUTES + "power", headers=jake).json()
+
+
+def test_a_shorter_read_after_a_restart_does_not_replace_the_saved_fuller_one(
+    tmp_path: Path, accounts: dict[str, dict[str, str]]
+) -> None:
+    jake = accounts["jake"]
+    with server(tmp_path) as api:
+        assert api.post(ROUTES + "transactions", json=_history(17), headers=jake).status_code == 200
+        full = _power(api, jake)
+    with server(tmp_path) as api:  # a deploy: memory is empty, the file has the full one
+        assert api.post(ROUTES + "transactions", json=_history(15), headers=jake).status_code == 200
+        assert _power(api, jake) == full
+    rows = sqlite3.connect(tmp_path / COPIES_FILE)
+    assert rows.execute("SELECT kind FROM copies").fetchall() == [("history_over",)]
+    rows.close()
+
+
+def test_a_read_with_the_same_weeks_replaces_the_old_one(
+    tmp_path: Path, accounts: dict[str, dict[str, str]]
+) -> None:
+    jake = accounts["jake"]
+    with server(tmp_path) as api:
+        first = api.post(ROUTES + "transactions", json=_history(17), headers=jake).json()
+        again = api.post(ROUTES + "transactions", json=_history(17), headers=jake).json()
+        assert first["readAt"] != again["readAt"]
+        kept = api.get(ROUTES + "transactions", headers=jake).json()
+        assert kept["readAt"] == again["readAt"]
+
+
+def test_a_new_seasons_first_weeks_replace_last_seasons_full_history(
+    tmp_path: Path, accounts: dict[str, dict[str, str]]
+) -> None:
+    jake = accounts["jake"]
+    with server(tmp_path) as api:
+        assert api.post(ROUTES + "transactions", json=_history(17), headers=jake).status_code == 200
+        new = _history(14, season=2027)
+        short = {**new, "weeks": new["weeks"][:3]}
+        said = api.post(ROUTES + "transactions", json=short, headers=jake)
+        assert said.status_code == 200, said.text
+        kept = api.get(ROUTES + "transactions", headers=jake).json()
+        assert kept["readAt"] == said.json()["readAt"]
+
+
+def test_a_short_history_read_from_12_january_is_kept_for_the_winter() -> None:
+    assert not _winter(_history(10), datetime(2027, 1, 11, tzinfo=UTC))
+    assert _winter(_history(10), datetime(2027, 1, 12, tzinfo=UTC))
+
+
+def test_a_league_read_without_its_final_says_it_ended_after_its_real_last_week(
+    tmp_path: Path, accounts: dict[str, dict[str, str]]
+) -> None:
+    """Weeks 1 to 16 of a 17-week league, waivers read gone: "after week 17", not 16."""
+    jake = accounts["jake"]
+    with server(tmp_path) as api:
+        assert api.post(ROUTES + "transactions", json=_history(16), headers=jake).status_code == 200
+        for run in range(2):  # the second time after a restart
+            for tab in ("waivers", "lineup", "trade-league"):
+                said = api.get(ROUTES + tab, headers=jake)
+                assert said.status_code == 409, tab
+                assert "season ended after week 17" in said.json()["detail"], tab
+            listed = api.get("/api/v1/espn/leagues", headers=jake).json()
+            assert [k["seasonOver"] for k in listed] == [True]
+            if run == 0:
+                break
+    with server(tmp_path) as api:
+        said = api.get(ROUTES + "lineup", headers=jake)
+        assert "season ended after week 17" in said.json()["detail"]
