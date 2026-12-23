@@ -4,7 +4,7 @@ lineup check built on it."""
 from __future__ import annotations
 
 import json
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
@@ -20,9 +20,9 @@ from ontheclock.inseason.seasons import LeagueKindCode, LeagueSeason, write_seas
 from ontheclock.sealed import in_tune_part, is_sealed
 from ontheclock.waivers import reports as rp
 from ontheclock.waivers.backtest import _ByLeague
-from ontheclock.waivers.knowledge import Knowledge
+from ontheclock.waivers.knowledge import Knowledge, News
 from ontheclock.waivers.lineup_check import DRAWS, LineupReport, TeamLineups, run_lineup_check
-from ontheclock.waivers.replay import EMPTY_SLOT, ReplayLeague, replay
+from ontheclock.waivers.replay import EMPTY_SLOT, Claim, ReplayLeague, SeatView, replay
 from ontheclock.waivers.stats import SeasonStats
 from ontheclock.waivers.strategies import SimpleRule
 from ontheclock.waivers.week_projections import ThisWeek, describe
@@ -124,6 +124,40 @@ def test_claims_never_read_the_kickoff_number_unless_asked() -> None:
     assert asked.for_claims() is asked
     assert asked.expected("w1", WEEK) == 30.0
     assert "low side" in describe(set(), claims_read=False)
+
+
+@pytest.mark.parametrize(("claims_read", "picked"), [(False, "star"), (True, "spare")])
+def test_the_second_look_does_not_read_the_kickoff_number(claims_read: bool, picked: str) -> None:
+    """Spare's kickoff number (99) would beat star's usual 50: only a run that lets
+    claims read the number takes him before Sunday."""
+    picks: list[str] = []
+
+    class BestFree:
+        name = "best-free"
+
+        def claims(self, view: SeatView) -> Sequence[Claim]:
+            knowledge = view.knowledge
+            assert isinstance(knowledge, Knowledge)
+            if knowledge.kickoff and view.week == WEEK:
+                best = max(("star", "spare"), key=lambda p: knowledge.expected(p, WEEK))
+                picks.append(best)
+            return ()
+
+    stats = make_stats()
+    everyone = tuple(dict.fromkeys(POSITIONS, "AAA") for _ in range(WEEKS))
+    listed = rp.SeasonReports(
+        tuple({} for _ in range(WEEKS)),
+        tuple(dict.fromkeys(POSITIONS, rp.Status.ON) for _ in range(WEEKS)),
+        everyone,
+        tuple(frozenset({"AAA"}) for _ in range(WEEKS)),
+        tuple(frozenset({"AAA"}) for _ in range(WEEKS)),
+        0,
+    )
+    found = this_week({WEEK: {"spare": 99.0}}, claims_read=claims_read)
+    knowledge = Knowledge(stats, News.REPORTS, reports=listed, this_week=found)
+    league = ReplayLeague.build(make_season(stats), stats)
+    replay(league, 1, BestFree(), knowledge, second_look=True)
+    assert picks == [picked]
 
 
 def test_a_player_missing_from_the_file_reads_as_zero() -> None:
