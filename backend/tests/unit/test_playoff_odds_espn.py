@@ -87,6 +87,7 @@ def _snapshot(**extra: Any) -> SimpleNamespace:
         "games": games,
         "regular_weeks": 5,
         "playoff_teams": 2,
+        "teams": [],
     }
     values.update(extra)
     return SimpleNamespace(**values)

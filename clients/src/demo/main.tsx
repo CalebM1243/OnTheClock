@@ -162,6 +162,14 @@ function feed(): void {
     feedTossUp(advice);
     return;
   }
+  if (state === "checking") {
+    // The first answer on the turn; the whole-draft check has not finished.
+    store.dispatch({
+      kind: "message",
+      message: { ...advice, planPending: true },
+    });
+    return;
+  }
   store.dispatch(
     state === "noadvice"
       ? {

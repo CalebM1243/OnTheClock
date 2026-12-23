@@ -2862,6 +2862,11 @@
       "title": "Season",
       "type": "integer"
      },
+     "seasonOver": {
+      "default": false,
+      "title": "Seasonover",
+      "type": "boolean"
+     },
      "slots": {
       "additionalProperties": {
        "type": "integer"
@@ -8645,6 +8650,11 @@
       ],
       "title": "Nooddsbecause"
      },
+     "planPending": {
+      "default": false,
+      "title": "Planpending",
+      "type": "boolean"
+     },
      "projections": {
       "$ref": "#/components/schemas/ProjectionsUsed"
      },
@@ -12173,7 +12183,7 @@
   },
   "/api/v1/espn/leagues": {
    "get": {
-    "description": "The ESPN leagues the extension sent for this person, most recent first.",
+    "description": "The ESPN leagues the extension sent for this person, most recent first, then those\nwhose season is over and only the look-back history is kept (issue #813).",
     "operationId": "espn_leagues_kept_api_v1_espn_leagues_get",
     "responses": {
      "200": {

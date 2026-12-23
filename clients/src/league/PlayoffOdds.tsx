@@ -34,7 +34,7 @@ export interface PlayoffOddsProps {
   readonly platform: Platform;
   readonly leagueId: string;
   readonly username: string;
-  /** Remembers the team picked on the chart, per league (ESPN doesn't say which is yours). */
+  /** Remembers the team picked on the chart, per league (ESPN doesn't say which is yours; with a waivers read of the league the server marks it). */
   readonly storage: TextStore;
 }
 
