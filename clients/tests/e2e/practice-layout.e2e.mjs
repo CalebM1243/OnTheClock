@@ -81,7 +81,7 @@ function buttonOnTop(page) {
         const at = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
         return {
             top: at === button || button.contains(at),
-            inside: box.top >= 0 && box.bottom <= innerHeight,
+            inside: box.top >= 0 && box.bottom <= globalThis.innerHeight,
             height: Math.round(box.height),
         };
     });
@@ -89,7 +89,7 @@ function buttonOnTop(page) {
 
 async function scrollStops(page) {
     return page.evaluate(() => {
-        const end = document.scrollingElement.scrollHeight - innerHeight;
+        const end = document.scrollingElement.scrollHeight - globalThis.innerHeight;
         return [0, Math.min(300, end), end];
     });
 }
@@ -113,7 +113,7 @@ try {
             const name = `${width}x${height}, ${yourTurn ? "your turn" : "not your turn"}`;
             if (yourTurn) {
                 for (const y of await scrollStops(page)) {
-                    await page.evaluate((to) => window.scrollTo(0, to), y);
+                    await page.evaluate((to) => globalThis.scrollTo(0, to), y);
                     const seen = await buttonOnTop(page);
                     check(
                         seen.top && seen.inside,
@@ -133,7 +133,7 @@ try {
                     path: join(shots, `${width}x${height}-${yourTurn ? "turn" : "wait"}.png`),
                 });
             if (yourTurn) {
-                await page.evaluate(() => window.scrollTo(0, 300));
+                await page.evaluate(() => globalThis.scrollTo(0, 300));
                 const box = await page.locator(".otp-advised button").boundingBox();
                 await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
                 await page.waitForFunction(
@@ -155,7 +155,7 @@ try {
         const { page } = await open(browser, base, { width: 1366, height: 768 }, true);
         const team = page.getByRole("button", { name: /my team/i }).first();
         if ((await team.count()) > 0) await team.click();
-        await page.evaluate(() => window.scrollTo(0, 300));
+        await page.evaluate(() => globalThis.scrollTo(0, 300));
         const seen = await buttonOnTop(page);
         check(seen.top && seen.inside, "1366x768 with My team open: the button is on top");
         await page.close();
@@ -168,11 +168,11 @@ try {
             const panel = advice.querySelector(".otc");
             const button = advice.querySelector(".otp-advised");
             return {
-                position: getComputedStyle(advice).position,
+                position: globalThis.getComputedStyle(advice).position,
                 above:
                     advice.getBoundingClientRect().top <
                     document.querySelector(".otp-board").getBoundingClientRect().top,
-                tall: panel.getBoundingClientRect().height <= innerHeight * 0.7 + 1,
+                tall: panel.getBoundingClientRect().height <= globalThis.innerHeight * 0.7 + 1,
                 under:
                     button.getBoundingClientRect().top >= panel.getBoundingClientRect().bottom - 1,
                 wide: document.scrollingElement.scrollWidth <= document.documentElement.clientWidth,
