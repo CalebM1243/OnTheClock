@@ -1079,3 +1079,33 @@ def test_a_request_for_one_player_is_no_slower_than_the_usual_ideas() -> None:
     started = time.monotonic()
     finder.find_trades(league, "1", model=model, get=named)
     assert time.monotonic() - started <= usual * 1.5 + 0.3
+
+
+def test_a_named_player_who_cannot_be_traded_gives_no_offers() -> None:
+    league, _ = season_league()
+    named = _named_player(league, "get")
+    assert finder.find_trades(league, "1", model=_any_model(), get=named)
+    blocked = finder.find_trades(
+        league, "1", model=_any_model(), get=named, untradeable=frozenset({named})
+    )
+    assert blocked == []
+    mine = _named_player(league, "give")
+    assert finder.find_trades(league, "1", model=_any_model(), give=mine)
+    assert (
+        finder.find_trades(
+            league, "1", model=_any_model(), give=mine, untradeable=frozenset({mine})
+        )
+        == []
+    )
+
+
+def test_giving_a_player_who_is_not_on_my_team_gives_no_offers() -> None:
+    league, _ = season_league()
+    theirs = next(p for p in league.team("2").players if p not in league.team("1").players)  # type: ignore[union-attr]
+    assert finder.find_trades(league, "1", model=_any_model(), give=theirs) == []
+
+
+def test_getting_a_player_who_is_already_mine_gives_no_offers() -> None:
+    league, _ = season_league()
+    mine = _named_player(league, "give")
+    assert finder.find_trades(league, "1", model=_any_model(), get=mine) == []
