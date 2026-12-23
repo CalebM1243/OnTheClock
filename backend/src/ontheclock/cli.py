@@ -16,7 +16,7 @@
                                                    and ADP (run daily in July to September)
     ontheclock ffc snapshot --out data/ffc --season 2027
                                                    keep a dated copy of Fantasy Football
-                                                   Calculator's ADP (run daily July to mid-September)
+                                                   Calculator's ADP (daily, July to September)
     ontheclock predict stats|train|history|demo ...
                                                    train and check the pick-prediction models
     ontheclock research plan --projections payload.json --season 2027
