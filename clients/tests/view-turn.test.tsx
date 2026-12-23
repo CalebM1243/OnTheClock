@@ -34,13 +34,14 @@ function adviceWith(change: (message: any) => void, picksMade = 30): AdviceMessa
   return message;
 }
 
-function withGap(gap: number | null, planned = false): DraftState {
-  const state = demoState({ picksMade: 30 });
+function withGap(gap: number | null, planned = false, picksMade = 30): DraftState {
+  const state = demoState({ picksMade });
   return reduce(state, {
     kind: "message",
     message: adviceWith((message) => {
       message.advice.advice.options[1].behindBest = gap;
       message.advice.advice.orderedBy = planned ? "planner" : "advice";
+      message.advice.onTheClock = picksMade === 30;
     }),
   });
 }
@@ -129,6 +130,18 @@ describe("toss-ups", () => {
     );
     const near = buildView(withGap(3.4, true), 7, NOW).advice.best!;
     expect(near.reasons.join(" ")).toContain("about 3 points a season ahead");
+  });
+
+  it("between turns, a whole-draft lead inside the line is 'about level', with no number", () => {
+    for (const gap of [2.4, 3]) {
+      const best = buildView(withGap(gap, true, 20), 7, NOW).advice.best!;
+      expect(best.reasons.join(" ")).toContain(
+        "About level with Kyren Williams with the rest of the draft played out.",
+      );
+      expect(best.reasons.join(" ")).not.toMatch(/ahead of|\d points/);
+    }
+    const past = buildView(withGap(3.1, true, 20), 7, NOW).advice.best!;
+    expect(past.reasons.join(" ")).toContain("about 3 points a season ahead of Kyren Williams");
   });
 
   it("leaves out 'a season' when the order is not the planner's, and 'ahead of' when it is a toss-up", () => {

@@ -178,8 +178,9 @@ export interface BestPick {
   readonly findings: readonly FindingView[];
   readonly news: NewsView | null;
   readonly dynastyLine: string | null;
-  /** On the clock with fresh advice, when the second option is within `TOSS_UP_POINTS`:
-   * "Toss-up with Saquon Barkley (0.9 points a season)"; else null. */
+  /** On the clock with fresh advice, when the second option is within the toss-up line
+   * (`tossUpLine`: 1 point for a quick answer, 3 for a whole-draft one): "Toss-up with
+   * Saquon Barkley (0.9 points)", or "Toss-up with A and B" for a whole-draft answer; else null. */
   readonly tossUp: string | null;
   /** "Was Saquon Barkley a moment ago.": the first choice shown for this pick changed
    * and he is still on the board; else null. */
@@ -1090,6 +1091,10 @@ function marginReason(
     // luck: a lead past the toss-up line is said in whole points, as "about".
     if (planned) {
       const far = runnerUp.behindBest > TOSS_UP_PLANNED_POINTS;
+      // At or inside the line there is no badge between turns, so say "level", not a decimal.
+      if (!far && !onTheClock) {
+        return `About level with ${runnerUp.name} with the rest of the draft played out.`;
+      }
       const said = far ? String(Math.round(runnerUp.behindBest)) : ahead;
       return `${far ? "about " : ""}${said} ${said === "1" ? "point" : "points"} a season ahead of ${runnerUp.name} with the rest of the draft played out.`;
     }

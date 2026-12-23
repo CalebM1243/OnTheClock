@@ -219,11 +219,29 @@ function feedAuction(options: Parameters<typeof demoMessages>[0]): void {
   store.dispatch({ kind: "block", news: demoAuctionBlock(messages[1], now()) });
 }
 
+/** Our pick (31) was just made: the board has it, the answer is still the one for it. */
+function feedTook(options: Parameters<typeof demoMessages>[0]): void {
+  const [live, availability, advice] = demoMessages(options);
+  const [after] = demoMessages({ ...options, picksMade: 31 });
+  for (const message of [live, availability, advice, after]) {
+    store.dispatch({ kind: "message", message });
+  }
+}
+
+const OWN_FEEDS: Record<
+  string,
+  ((options: Parameters<typeof demoMessages>[0]) => void) | undefined
+> = {
+  gone: (options) => feedGone({ ...options, picksMade }),
+  took: feedTook,
+};
+
 function feed(): void {
   const lastPickAt = new Date(now() - 38_000).toISOString();
   const options = { picksMade, slot: slot ?? 7, lastPickAt };
-  if (state === "gone") {
-    feedGone({ ...options, picksMade });
+  const own = OWN_FEEDS[state];
+  if (own !== undefined) {
+    own(options);
     return;
   }
   if (AUCTION_STATES.has(state)) {
@@ -231,15 +249,6 @@ function feed(): void {
     return;
   }
   const [live, availability, advice] = demoMessages(options);
-  if (state === "took") {
-    // Our pick (31) was just made: the board has it, the answer is still the one for it.
-    const [after] = demoMessages({ ...options, picksMade: 31 });
-    store.dispatch({ kind: "message", message: live });
-    store.dispatch({ kind: "message", message: availability });
-    store.dispatch({ kind: "message", message: advice });
-    store.dispatch({ kind: "message", message: after });
-    return;
-  }
   const special = SPECIAL_STATES[state];
   if (special !== undefined) {
     special(live, options);
