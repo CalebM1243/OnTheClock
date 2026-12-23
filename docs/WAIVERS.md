@@ -1352,7 +1352,8 @@ saved those for past seasons, so the tests compared with a Wednesday number that
 neither. The gain on the live page may be smaller. ESPN leagues were not tested.
 
 **The port.** The live path, run from downloaded files over 2025 weeks 2-17, comes within
-0.05 points of the research's answers for 98.4% of its 21,306 player-weeks-ahead. Nearly
+0.05 points of the research's answers for 98.4% of its 21,306 player-weeks-ahead. **The
+issue's bar was 99%, and this misses it** because of one thing: nearly
 all the rest is the order of **tied expert ranks** (about 470 ranks of players far down a
 list), which the research broke in no reproducible order. With its order, 99.7%.
 
@@ -1375,7 +1376,9 @@ copies: each Wednesday's lines, each dated rank list, and the preseason projecti
 must be running from August**: the preseason ranks are only online until week 1.
 
 **Cost.** About 1.5 s and 115 MB of memory while it is made, once per week and data copy
-(not once per league); distilling a season's play by play takes about 4 s. Measured on a
+(not once per league); the 12-hourly refresh's own work (the play by play download
+and distilling it) takes a few seconds and adds about 10 MB; the forecast it then makes
+ahead is the 115 MB. Measured on a
 cloud machine, not on the server.
 
 **Personal use.** The expert ranks may serve the owner's account only, so the caller of
