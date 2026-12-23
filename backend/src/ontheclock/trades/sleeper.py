@@ -24,8 +24,8 @@ from ontheclock.adapters.sleeper.weeks import read_week
 from ontheclock.domain.enums import Position, RosterSlot
 from ontheclock.inseason.seasons import finite_numbers
 from ontheclock.trades.league import TradeLeague, TradeTeam
-from ontheclock.waivers.elimination_sleeper import is_guillotine
 from ontheclock.trades.tendency import FIRST_WEEK, sleeper_events, tendencies
+from ontheclock.waivers.elimination_sleeper import is_guillotine
 from ontheclock.waivers.knowledge import Outlook
 from ontheclock.waivers.live import LivePlayer
 from ontheclock.waivers.matchup import GameLines
