@@ -521,6 +521,8 @@ Each row is 2,000 made-up seasons, with results dealt among six players of simil
 | none | 0.4% | 0.1% | 1.4% | **1.5%** |
 
 - **These replace #762's 48% and 78%,** which added up two separate effects and weren't simulated.
+- The row with the gap at 5.3 uses 2025's reading of the prices. It only shows the odds: the measure and the rule
+  were chosen on the full and half sizes and on useless versions.
 - They are at the 2.5% level. At 0.5% the last column is 34%, 24%, 6% and 0.2%.
 - They leave out that teammates' seasons go together, so they may be slightly high.
 - **Useless versions** (points x 0.9 and x 1.1, pulled together, pushed apart, all cut by 10%, random gaps,
@@ -549,7 +551,7 @@ Each row is 2,000 made-up seasons, with results dealt among six players of simil
 alone; squared error; points per game x 17. Backs come first because better numbers are worth most there and
 the past price signal was largest there. That was seen afterwards, so it decides nothing.
 
-**Known before the freeze:**
+**Known when this was written:**
 
 - In 2025 the prices alone had shown nothing (-0.3 points a step) and Questionable players had again fallen
   short.
@@ -568,5 +570,5 @@ its own switch (#670), plus the status cut, which didn't show a draft gain (#408
 released file, whose picks carry their own times. So it isn't sealed with the others, and #695 needs no reader of
 Underdog's site.
 
-**Still open until 30 June 2027:** the scoring script and its SHA-256 (#871), and the preseason test's 2.0% level in
-`news score-2027`.
+**Still open until 30 June 2027,** all in #871: the scoring script and its SHA-256, and the preseason test's
+2.0% level in `news score-2027`, which still uses 2.5%.
