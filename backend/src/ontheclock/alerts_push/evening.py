@@ -1,0 +1,123 @@
+"""The evening-before waiver alert: when it is due and its words (docs/ALERTS.md). Pure.
+
+It is a convenience, not a points gain: nothing was measured for it. It repeats what the
+Waivers tab says at a moment when it can still be used, before the run where most claims
+are decided (Wednesday 3 AM Eastern in 80% of 40 crawled 2025 Sleeper leagues).
+"""
+
+from __future__ import annotations
+
+from collections import Counter
+from collections.abc import Iterable
+from datetime import datetime, time, timedelta
+
+from ontheclock.api.waivers import WaiverAdvice, WaiverMove, WaiverStream
+from ontheclock.waivers.matchup import EASTERN, Slate
+
+START = time(20, 0)
+END = time(20, 30)
+"""The window, Eastern, whatever the league's own zone."""
+LEAD = timedelta(hours=2)
+"""The window ends at least this long before the run, or it is the evening before."""
+MOVES_NAMED = 2
+OPEN_ESPN = "Open your league on ESPN before tonight's waivers."
+UNSEEN = "Already put in your claims? We can't see them."
+TUESDAY = 1
+CLAIM = ("now", "claim")
+
+
+def window_before(run: datetime) -> tuple[datetime, datetime]:
+    """The 8:00 to 8:30 PM Eastern window of the last evening that ends at least
+    :data:`LEAD` before ``run`` (the clocks changing doesn't move it)."""
+    day = run.astimezone(EASTERN).date()
+    while True:
+        end = datetime.combine(day, END, tzinfo=EASTERN)
+        if end + LEAD <= run:
+            return datetime.combine(day, START, tzinfo=EASTERN), end
+        day -= timedelta(days=1)
+
+
+def tonight(now: datetime) -> datetime | None:
+    """The end of tonight's window when ``now`` is inside it, else ``None``."""
+    local = now.astimezone(EASTERN)
+    start = datetime.combine(local.date(), START, tzinfo=EASTERN)
+    end = datetime.combine(local.date(), END, tzinfo=EASTERN)
+    return end if start <= now <= end else None
+
+
+def is_due(now: datetime, run: datetime) -> bool:
+    """Whether ``run`` is the one this evening's window is for."""
+    end = tonight(now)
+    return end is not None and window_before(run)[1] == end
+
+
+def is_tuesday(now: datetime) -> bool:
+    return now.astimezone(EASTERN).weekday() == TUESDAY
+
+
+def espn_run(dates: Iterable[int | None], now: datetime) -> datetime | None:
+    """ESPN: the ``waiverProcessDate`` (epoch ms) still ahead that most free players on
+    waivers share. A tie goes to the earlier."""
+    ahead = Counter(
+        d for d in dates if d is not None and d / 1000 > now.timestamp() and d < 4_102_444_800_000
+    )
+    if not ahead:
+        return None
+    best = max(ahead.items(), key=lambda pair: (pair[1], -pair[0]))[0]
+    return datetime.fromtimestamp(best / 1000, tz=EASTERN)
+
+
+def _line(move: WaiverMove) -> str:
+    verb = "Add" if move.addable == "now" else "Claim"
+    text = f"{verb} {move.add.name}"
+    if move.drop is not None:
+        text += f", drop {move.drop.name}"
+    elif move.to_ir is not None:
+        text += f", move {move.to_ir.name} to IR"
+    if move.bid is not None:
+        text += f", bid ${move.bid}"
+    return f"{text} (+{move.gain:.1f} over the next weeks)."
+
+
+def _stream(swap: WaiverStream) -> str:
+    verb = "add" if swap.addable == "now" else "claim"
+    text = f"Defense this week: {verb} {swap.add.name}"
+    if swap.drop is not None:
+        text += f", drop {swap.drop.name}"
+    elif swap.needs_drop:
+        text += ", drop someone to make room"
+    if swap.bid is not None:
+        text += f", bid ${swap.bid}"
+    return f"{text}."
+
+
+def evening_lines(advice: WaiverAdvice, *, defense: bool = True) -> list[str]:
+    """What to say about one league; empty unless at least one named line is a claim
+    (everything addable now has no run to beat). A move whose player's game has started
+    still counts: the run comes after those games."""
+    chopped = advice.guillotine
+    if chopped is not None and (chopped.you_are_out or chopped.over):
+        return []
+    # A guillotine team is only told of players it can certainly add or claim.
+    open_ = CLAIM if chopped is not None else (*CLAIM, "unknown")
+    lines: list[str] = []
+    claims = 0
+    for move in advice.moves[:MOVES_NAMED]:
+        if move.addable not in open_:
+            break  # each move assumes those above it
+        lines.append(_line(move))
+        claims += move.addable != "now"
+    swap = next((s for s in advice.streams if s.addable in open_), None) if defense else None
+    if swap is not None:
+        lines.append(_stream(swap))
+        claims += swap.addable != "now"
+    if not claims:
+        return []
+    if advice.ir_returns:
+        lines.insert(0, f"First move {advice.ir_returns[0].player.name} out of IR.")
+    return lines
+
+
+def finished_week(advice: WaiverAdvice, slate: Slate) -> bool:
+    """The answer is for the week just played: every game has started."""
+    return advice.week != slate.week

@@ -211,7 +211,7 @@ describe("alerts before kickoff for the league shown", () => {
     card(fetch, held);
     fireEvent.click(await box());
     const sunday = await screen.findByRole<HTMLInputElement>("checkbox", {
-      name: "Also tell me about waiver moves on Sunday and Monday night",
+      name: "Also waiver moves: the evening before claims run, Sunday and Monday night",
     });
     expect(sunday.checked).toBe(false);
     await waitFor(() => expect(sunday.disabled).toBe(false));

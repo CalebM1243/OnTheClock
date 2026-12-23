@@ -200,9 +200,7 @@ async function main() {
             "one tap on Turn on alerts switches alerts on for every league",
         );
         await page.getByRole("checkbox", { name: /before kickoff/ }).check();
-        await page
-            .getByRole("checkbox", { name: /waiver moves on Sunday and Monday night$/ })
-            .check();
+        await page.getByRole("checkbox", { name: /claims run, Sunday and Monday night$/ }).check();
         await page.getByRole("button", { name: "Send a test alert" }).click();
         await page.getByText("Sent. It should arrive").waitFor();
         check(

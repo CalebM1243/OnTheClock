@@ -10,7 +10,8 @@ import type { LeagueFetch, Platform } from "./load";
 import { loadAlerts, sendAlerts, type Device, type PushBrowser } from "./phone-alerts";
 
 const ALL_LABEL = "Alert me for all my leagues";
-const ALL_WAIVERS_LABEL = "Also waiver moves on Sunday and Monday night, in all leagues";
+const ALL_WAIVERS_LABEL =
+  "Also waiver moves: the evening before claims run, Sunday and Monday night, in all leagues";
 export const SLEEPER_NOTE =
   "To include your Sleeper leagues, turn this on once from a Sleeper league here.";
 export const LEFT_OUT = "Ten leagues is the most. Left out: ";
@@ -296,7 +297,7 @@ function League(props: {
             disabled={busy}
             onChange={(event) => watch(true, event.currentTarget.checked)}
           />
-          <span>Also tell me about waiver moves on Sunday and Monday night</span>
+          <span>Also waiver moves: the evening before claims run, Sunday and Monday night</span>
         </label>
       )}
       {props.platform === "espn" && <p class="otl-note">{ESPN_NOTE}</p>}
