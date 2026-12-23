@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from datetime import UTC, datetime
 from typing import Any
 
@@ -10,7 +11,10 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from ontheclock.adapters.sleeper.client import DEFAULT_PROJECTIONS_URL
+from ontheclock.adapters.sleeper.client import (
+    DEFAULT_PROJECTIONS_URL,
+    DEFAULT_WEEKLY_PROJECTIONS_URL,
+)
 from ontheclock.config import Settings
 from ontheclock.lineups.advice import advise
 from ontheclock.lineups.espn import (
@@ -19,8 +23,10 @@ from ontheclock.lineups.espn import (
     NO_OPPONENT,
     espn_week,
 )
+from ontheclock.lineups.league import Live
 from ontheclock.main import create_app
 from ontheclock.waivers.espn import EspnWaiverSnapshot
+from ontheclock.waivers.resting import CLUBS
 from tests.conftest import FakeSleeperAPI
 from tests.unit.test_trades_api import LEAGUE, ME, PROJECTED, ROUTE, league
 from tests.unit.test_waiver_espn import LEAGUE as ESPN_LEAGUE
@@ -200,6 +206,36 @@ def test_a_team_out_of_a_guillotine_league_is_told_so_and_not_advised() -> None:
     assert (advice.best, advice.holes, advice.changes, advice.close_calls) == ((), (), (), ())
 
 
+class Rested:
+    """Every club's seed is settled; no betting lines."""
+
+    def now(self) -> datetime:
+        return AT
+
+    async def week(self, season: int, week: int) -> None:
+        return None
+
+    async def byes(self, season: int) -> None:
+        return None
+
+    async def settled_clubs(self, season: int) -> frozenset[str]:
+        assert season == 2026
+        return frozenset(CLUBS)
+
+
+@pytest.mark.parametrize(("week", "said"), [(18, True), (17, False)])
+def test_week_18_says_whose_seed_is_settled(week: int, said: bool) -> None:
+    route = f"/api/v1/espn/leagues/{ESPN_LEAGUE}"
+    with _api() as api:
+        api.app.state.game_lines = Rested()  # type: ignore[attr-defined]
+        snapshot = _espn(period=week, season=2026)
+        for player in snapshot["players"]:
+            player["proTeamId"] = 12  # Kansas City
+        api.post(f"{route}/waivers", content=json.dumps(snapshot))
+        body = api.get(f"{route}/lineup").json()
+    assert any("Chiefs' seed is settled" in n for n in body["notes"]) is said
+
+
 def test_a_starter_on_bye_is_named_on_lineup_and_valued_on_trades(league: FakeSleeperAPI) -> None:
     """This week's list leaves him out; the season's does not."""
     rosters: Any = league.responses[f"/league/{LEAGUE}/rosters"]
@@ -221,3 +257,61 @@ def test_a_starter_on_bye_is_named_on_lineup_and_valued_on_trades(league: FakeSl
     shown = next(p for p in trade["teams"][0]["players"] if p["playerId"] == "bye")
     assert (shown["name"], shown["position"]) == ("Off Week", "WR")
     assert shown["rosPoints"] > 0
+
+
+@pytest.mark.parametrize(("status", "floor"), [("QUESTIONABLE", False), ("ACTIVE", True)])
+def test_a_questionable_espn_player_shows_espns_number_and_no_floor(
+    status: str, floor: bool
+) -> None:
+    snapshot = _espn()
+    mine = next(t for t in snapshot["teams"] if t["id"] == snapshot["teamId"])
+    best = next(p for p in snapshot["players"] if p["id"] == mine["players"][0])
+    best |= {"injuryStatus": status, "projected": 99.0}  # starts either way
+    route = f"/api/v1/espn/leagues/{ESPN_LEAGUE}"
+    with _api() as api:
+        assert api.post(f"{route}/waivers", content=json.dumps(snapshot)).status_code == 200
+        body = api.get(f"{route}/lineup").json()
+    seats = [s["player"] for s in body["best"] if s["player"] is not None]
+    shown = next(p for p in seats if p["playerId"] == str(best["id"]))
+    assert shown["projected"] == 99.0
+    assert (shown["low"] > 0.0) is floor
+
+
+@pytest.mark.parametrize(
+    ("status", "points", "noted"),
+    [("Questionable", 9.0, True), ("Out", 9.0, False), (None, 0.0, False)],
+)
+def test_a_player_in_ir_who_is_projected_to_play_is_named(
+    league: FakeSleeperAPI, status: str | None, points: float, noted: bool
+) -> None:
+    """Waivers counts him as coming back; Lineup left him out without a word."""
+    rosters: Any = league.responses[f"/league/{LEAGUE}/rosters"]
+    row = {"player_id": "back", "stats": {"pts_std": points},
+           "player": {"first_name": "Coming", "last_name": "Back", "position": "WR",
+                      "team": "KC", "injury_status": status}}  # fmt: skip
+    for base in (DEFAULT_WEEKLY_PROJECTIONS_URL, DEFAULT_PROJECTIONS_URL):
+        league.router.get(url__startswith=f"{base}/projections/").mock(
+            side_effect=lambda request: httpx.Response(200, json=[*PROJECTED, row])
+        )
+    rosters[0].update(players=[*rosters[0]["players"], "back"], reserve=["back"])
+    body = _read(league, _matchups(["q1", "r1", "w1"], ["q2"])).json()
+    assert any("Coming Back is in an IR slot" in n for n in body["notes"]) is noted
+
+
+def test_an_espn_ir_player_who_is_projected_to_play_is_named() -> None:
+    raw = _espn()
+    mine = next(t for t in raw["teams"] if t["id"] == raw["teamId"])
+    healthy = mine["starters"][0]
+    mine["reserve"] = [healthy]
+    name = next(p["fullName"] for p in raw["players"] if p["id"] == healthy)
+    assert any(f"{name} is in an IR slot" in n for n in advise(_week(raw)).notes)
+
+
+def test_an_ir_player_whose_game_has_started_is_not_named() -> None:
+    """Moving him off IR can no longer get him into this week's lineup."""
+    raw = _espn()
+    mine = next(t for t in raw["teams"] if t["id"] == raw["teamId"])
+    healthy = mine["starters"][0]
+    mine["reserve"] = [healthy]
+    week = replace(_week(raw), live=Live(frozenset({str(healthy)})))
+    assert not any("IR slot" in n for n in advise(week).notes)

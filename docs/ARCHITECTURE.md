@@ -2405,7 +2405,8 @@ points, position limits and replacement and waiver levels are the advice's.
 
 **Serving.** Today's advice goes out as before. When it is for the pick on the clock, a
 plan for that exact board is started on the planner's one thread (at a lower priority;
-one plan per draft and team, at most 4 waiting). Once it is in, the draft's watchers are
+one plan per draft and team, one running and one waiting at most, and none while the
+container uses more than 85% of its memory). Once it is in, the draft's watchers are
 woken and the advice they ask for is today's with the options in the planner's order: its
 options first, by its score, then the rest in today's order, `score` and `behindBest`
 agreeing with that order and `orderedBy` saying `planner`. Nothing else changes, and

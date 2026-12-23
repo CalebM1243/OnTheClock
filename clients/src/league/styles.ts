@@ -7,6 +7,8 @@ export const LEAGUE_CSS = `
 .otl-form { display: grid; gap: var(--ot-space-3); grid-template-columns: 1fr 1fr auto; align-items: end; }
 @media (max-width: 640px) { .otl-form { grid-template-columns: 1fr; } }
 .otl-form label, .otl-pick { display: flex; flex-direction: column; gap: var(--ot-space-1); }
+/* WebKit otherwise sizes a list to its longest option, past the edge of a phone. */
+.otl-pick select { width: 100%; max-width: 100%; contain: paint; }
 .otl-form button { min-height: var(--ot-control); padding: 0 var(--ot-space-4); border-radius: var(--ot-radius-md); border: 1px solid var(--ot-accent); background: var(--ot-accent); color: var(--ot-accent-ink); font-weight: 700; }
 .otl-form button:hover:not(:disabled) { background: #ffc14d; }
 .otl-refresh { display: inline-flex; align-items: center; justify-content: center; min-height: 40px; padding: 0 var(--ot-space-4); border-radius: var(--ot-radius-md); border: 1px solid var(--ot-line-strong); background: var(--ot-raised); color: var(--ot-text); font-size: var(--ot-text-sm); font-weight: 600; }

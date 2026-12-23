@@ -36,7 +36,7 @@ from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, StrictInt, ValidationError
 
 OptKind = Literal["int", "float", "text", "choice", "flag", "path_in", "path_out", "path_dir"]
 
@@ -257,6 +257,19 @@ COMMANDS: dict[str, CommandSpec] = {
             "out": Opt("path_dir"),
         },
     ),
+    "sleeper weekly": CommandSpec(
+        argv=("sleeper", "weekly"),
+        required=frozenset({"kind", "season", "week", "out"}),
+        default_hours=0.5,
+        max_hours=1,
+        options={
+            "kind": _choice("stats", "projections"),
+            "season": Opt("text", pattern=r"20\d{2}", repeat=True),
+            "week": Opt("int", 1, 18, repeat=True),
+            "out": Opt("path_dir"),
+            "again": FLAG,
+        },
+    ),
     "sleeper leak-check": CommandSpec(
         argv=("sleeper", "leak-check"),
         required=frozenset({"captures", "season", "week"}),
@@ -286,6 +299,8 @@ COMMANDS: dict[str, CommandSpec] = {
             "min-teams": _int(2, 32),
             "max-teams": _int(2, 32),
             "max-rounds": _int(0, 60),
+            "from-day": Opt("text", pattern=r"[01]\d-[0-3]\d"),
+            "to-day": Opt("text", pattern=r"[01]\d-[0-3]\d"),
             "include-mocks": FLAG,
             "include-dynasty": FLAG,
             "only-dynasty": FLAG,
@@ -324,7 +339,9 @@ class Job(BaseModel):
 
     id: str
     command: str
-    args: dict[str, bool | int | float | str | list[str]] = Field(default_factory=dict)
+    args: Mapping[str, bool | int | float | str | list[str] | list[StrictInt]] = Field(
+        default_factory=dict
+    )
     timeout_hours: float | None = None
     note: str | None = Field(default=None, max_length=500)
 

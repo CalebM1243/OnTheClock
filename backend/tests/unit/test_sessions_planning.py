@@ -9,6 +9,7 @@ import logging
 import sys
 import time
 from collections.abc import AsyncIterator, Callable
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -274,6 +275,39 @@ async def test_only_so_many_plans_wait(
     assert planning.plans == before
     assert "too many plans waiting" in caplog.text
     planning._waiting.clear()
+
+
+async def test_no_plan_is_started_while_memory_is_high(
+    room: Room, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.INFO, logger=planning_module.__name__)
+    monkeypatch.setattr(planning_module, "memory_share", lambda: 0.9)
+    first = await room.advice()
+    assert room.service.planning.plans == 0
+    monkeypatch.setattr(planning_module, "memory_share", lambda: 0.5)
+    await today_again(room, first)
+    assert "memory is high" in caplog.text
+
+
+@pytest.mark.parametrize(
+    ("folder", "names", "key"),
+    [
+        (".", ("memory.max", "memory.current"), "inactive_file"),
+        ("memory", ("memory.limit_in_bytes", "memory.usage_in_bytes"), "total_inactive_file"),
+    ],
+    ids=["cgroup v2", "cgroup v1"],
+)
+def test_memory_in_use_is_read_from_the_container(
+    tmp_path: Path, folder: str, names: tuple[str, str], key: str
+) -> None:
+    assert planning_module.memory_share(tmp_path) is None
+    (tmp_path / folder).mkdir(exist_ok=True)
+    (tmp_path / folder / names[0]).write_text("1000\n")
+    (tmp_path / folder / names[1]).write_text("700\n")
+    (tmp_path / folder / "memory.stat").write_text(f"anon 400\n{key} 100\n")
+    assert planning_module.memory_share(tmp_path) == pytest.approx(0.6)
+    (tmp_path / folder / names[0]).write_text("max\n")
+    assert planning_module.memory_share(tmp_path) is None
 
 
 async def same_as_without_a_planner(room: Room) -> None:

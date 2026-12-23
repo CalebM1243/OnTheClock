@@ -333,6 +333,19 @@ function checkProjections(problems: string[], value: unknown): void {
     projections.readAt === undefined || isNullOr(projections.readAt, isText),
     "projections.readAt",
   );
+  // Sent only by a server that mixes expert ranks into its projections.
+  const ranks = projections.expertRanks;
+  need(
+    problems,
+    ranks === undefined ||
+      ranks === null ||
+      (isObject(ranks) &&
+        typeof ranks.used === "boolean" &&
+        typeof ranks.weight === "number" &&
+        isNullOr(ranks.scraped, isText) &&
+        isNullOr(ranks.reason, isText)),
+    "projections.expertRanks",
+  );
 }
 
 /** A dynasty draft's ages and later seasons, as the panel shows them. */

@@ -229,12 +229,18 @@ class LuckOut(DomainModel):
         default=False, exclude_if=lambda v: not v, json_schema_extra=OMITTED_WHEN_OFF
     )
     """The records and expected wins include a game against each week's median."""
+    standings_differ: bool = Field(
+        default=False, exclude_if=lambda v: not v, json_schema_extra=OMITTED_WHEN_OFF
+    )
+    """Records, points and luck are the platform's standings, which its weekly scores
+    don't add up to; ``byWeek`` is empty."""
 
     @classmethod
     def of(cls, table: LuckTable) -> LuckOut:
         return cls(
             weeks=list(table.weeks),
             median_game=table.median_game,
+            standings_differ=table.standings_differ,
             teams=[
                 LuckTeamOut(
                     team=t.team, wins=t.wins, losses=t.losses, ties=t.ties,

@@ -258,13 +258,17 @@ def team_week_from(raw: Json, problems: SeasonProblems) -> TeamWeek | None:
     )
 
 
+def _points(settings: Mapping[str, Any], name: str) -> float | None:
+    """Sleeper splits a total into whole points and hundredths."""
+    whole = _int(settings.get(name))
+    return None if whole is None else whole + (_int(settings.get(f"{name}_decimal")) or 0) / 100
+
+
 def team_from(raw: Json, hasher: Hasher, problems: SeasonProblems) -> TeamRecord | None:
     if not isinstance(raw, dict) or not (rid := _int(raw.get("roster_id"))) or rid < 1:
         problems["roster unreadable"] += 1
         return None
     settings = obj(raw.get("settings"))
-    fpts = _int(settings.get("fpts"))
-    decimal = _int(settings.get("fpts_decimal")) or 0
     co_owners = tuple(h for h in (hasher(o) for o in _ids(raw.get("co_owners"))) if h)
     return TeamRecord(
         roster_id=rid,
@@ -274,7 +278,8 @@ def team_from(raw: Json, hasher: Hasher, problems: SeasonProblems) -> TeamRecord
         wins=_int(settings.get("wins")),
         losses=_int(settings.get("losses")),
         ties=_int(settings.get("ties")),
-        points_for=None if fpts is None else fpts + decimal / 100,
+        points_for=_points(settings, "fpts"),
+        points_against=_points(settings, "fpts_against"),
         waiver_budget_used=_int(settings.get("waiver_budget_used")),
         waiver_position=_int(settings.get("waiver_position")),
     )

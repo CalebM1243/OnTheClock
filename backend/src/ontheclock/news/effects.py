@@ -332,7 +332,7 @@ def adjust(
     if ending:
         skipped += [Skipped(e.id, "no games left after another event") for e, _ in priced]
         applied = tuple(_record(e, f) for e, f in ending)
-        return Adjusted(_rescale(stats, 0.0), applied, tuple(skipped), 0.0)
+        return Adjusted(rescale(stats, 0.0), applied, tuple(skipped), 0.0)
     skipped += [Skipped(e.id, NO_REFERENCE) for e, _ in priced if e.id not in known]
     priced = [(e, f) for e, f in priced if e.id in known]
     if not priced:
@@ -346,7 +346,7 @@ def adjust(
         return Adjusted(dict(stats), (), tuple(skipped), reference=reference)
     factor, reference = found
     applied = tuple(_record(e, f) for e, f in priced)
-    return Adjusted(_rescale(stats, factor), applied, tuple(skipped), factor, reference)
+    return Adjusted(rescale(stats, factor), applied, tuple(skipped), factor, reference)
 
 
 def _combine(share: float, volume: float, effect: Effect) -> tuple[float, float]:
@@ -358,5 +358,6 @@ def _combine(share: float, volume: float, effect: Effect) -> tuple[float, float]
     return share, volume
 
 
-def _rescale(stats: Mapping[str, float], factor: float) -> dict[str, float]:
+def rescale(stats: Mapping[str, float], factor: float) -> dict[str, float]:
+    """``stats`` with every season count and points total multiplied by ``factor``."""
     return {key: (value * factor if _scaled(key) else value) for key, value in stats.items()}

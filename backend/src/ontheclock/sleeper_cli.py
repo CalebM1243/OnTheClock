@@ -8,6 +8,7 @@ import asyncio
 import json
 import logging
 import sys
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -61,9 +62,15 @@ from ontheclock.inseason.capture import DEFAULT_WINDOW as DEFAULT_CAPTURE_WINDOW
 from ontheclock.inseason.capture import capture_once
 from ontheclock.inseason.capture import failed as capture_failed
 from ontheclock.inseason.health import health as capture_health
-from ontheclock.inseason.store import CaptureStore
+from ontheclock.inseason.store import CaptureError, CaptureStore
+from ontheclock.inseason.weekly import save_weeks
 from ontheclock.prediction import forget as forget_list
-from ontheclock.prediction.corpus import CorpusWriter, UserHasher, read_draft_hashes
+from ontheclock.prediction.corpus import (
+    CorpusWriter,
+    UserHasher,
+    read_draft_hashes,
+    read_drafts,
+)
 from ontheclock.prediction.dataset import MAX_ROUNDS, DatasetConfig
 from ontheclock.prediction.forget import ForgottenList, forget_corpus
 from ontheclock.prediction.live import (
@@ -76,6 +83,7 @@ from ontheclock.prediction.models import PickModel
 from ontheclock.prediction.pipeline import trained_max_rounds
 from ontheclock.prediction.priors import HistoryReport, PastDraft, starting_points
 from ontheclock.prediction.simulate import MAX_RUNS
+from ontheclock.prediction.statuses import TOP_PLAYERS, season_statuses, write_table
 from ontheclock.privacy import ExclusionList
 
 log = logging.getLogger(__name__)
@@ -156,6 +164,26 @@ PROFILE_CALLS_PER_MINUTE = 600
 """Pace of the calls that read managers' other drafts (Sleeper allows under 1,000)."""
 
 
+def _month_day(text: str) -> tuple[int, int]:
+    """``MM-DD`` as ``(month, day)`` (29 February is allowed)."""
+    try:
+        parsed = datetime.strptime(f"2000-{text} +0000", "%Y-%m-%d %z")
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"not a day as MM-DD: {text!r}") from None
+    return parsed.month, parsed.day
+
+
+def _window(
+    first: tuple[int, int] | None, last: tuple[int, int] | None
+) -> tuple[tuple[int, int], tuple[int, int]] | None:
+    if first is None and last is None:
+        return None
+    first, last = first or (1, 1), last or (12, 31)
+    if first > last:
+        raise SystemExit("--to-day is before --from-day")
+    return first, last
+
+
 async def _crawl(args: argparse.Namespace) -> CrawlStats:
     if args.max_rounds is None:
         # Startups run deep (25 rounds and more); redraft training stops at MAX_ROUNDS.
@@ -204,6 +232,7 @@ async def _crawl(args: argparse.Namespace) -> CrawlStats:
                 max_teams=args.max_teams,
                 max_rounds=args.max_rounds or None,
                 dynasty_only=args.only_dynasty,
+                window=_window(args.from_day, args.to_day),
             ),
             limits=CrawlLimits(
                 max_drafts=args.max_drafts,
@@ -572,6 +601,38 @@ def _stats(args: argparse.Namespace) -> None:
     asyncio.run(_fetch_stats(seasons, args.out))
 
 
+async def _save_weekly(args: argparse.Namespace, seasons: list[str]) -> bool:
+    async with SleeperClient() as client:
+        return await save_weeks(
+            client,
+            args.kind,
+            seasons,
+            sorted(set(args.week)),
+            args.out,
+            again=args.again,
+            clock=_snapshot_now,
+            say=lambda line: print(line, file=sys.stderr, flush=True),
+        )
+
+
+def _weekly(args: argparse.Namespace) -> int:
+    seasons = sorted(set(args.season))
+    this_year = _snapshot_now().year
+    if len(seasons) > MAX_STATS_SEASONS:
+        raise SystemExit(f"give 1 to {MAX_STATS_SEASONS} seasons")
+    for season in seasons:
+        if not (season.isdecimal() and EARLIEST_STATS_SEASON <= int(season) <= this_year):
+            raise SystemExit(
+                f"--season {season!r}: give a year from {EARLIEST_STATS_SEASON} to {this_year}"
+            )
+    if not all(1 <= week <= 18 for week in args.week):
+        raise SystemExit("--week must be 1 to 18")
+    try:
+        return 0 if asyncio.run(_save_weekly(args, seasons)) else 1
+    except (AdapterError, CaptureError, OSError) as exc:
+        raise SystemExit(f"weekly: {exc}") from None
+
+
 def _format_projections(
     board: ProjectionBoard, rows: list[SleeperStatRow], scoring: str, top: int
 ) -> str:
@@ -795,6 +856,15 @@ def _add_crawl_parser(commands: argparse._SubParsersAction[argparse.ArgumentPars
     crawl.add_argument(
         "--per-minute", type=float, default=600, help="request rate (max 900; Sleeper allows <1000)"
     )
+    crawl.add_argument(
+        "--from-day",
+        type=_month_day,
+        default=None,
+        help="MM-DD: only drafts started on or after this day of their season (UTC)",
+    )
+    crawl.add_argument(
+        "--to-day", type=_month_day, default=None, help="MM-DD: and on or before this day"
+    )
     crawl.add_argument("--min-teams", type=int, default=8)
     crawl.add_argument("--max-teams", type=int, default=16)
     crawl.add_argument(
@@ -819,6 +889,27 @@ def _add_crawl_parser(commands: argparse._SubParsersAction[argparse.ArgumentPars
         default=None,
         help="accounts and leagues never kept (default: ~/.ontheclock/corpus_forgotten)",
     )
+
+
+def _statuses(args: argparse.Namespace) -> None:
+    seasons = season_statuses(read_drafts(args.corpus))
+    if not seasons:
+        raise SystemExit(f"no drafts in {args.corpus}")
+    for season, statuses in sorted(seasons.items()):
+        rows = write_table(args.out / f"statuses-{season}.csv", statuses)
+        print(
+            f"{season}: {statuses.drafts} drafts, {rows} rows, {statuses.coverage():.1%} of the "
+            f"top {TOP_PLAYERS} players with a dated status, {statuses.late} picks dropped "
+            f"for a later stamp, {statuses.after_week} left out for news after their week"
+        )
+
+
+def _add_statuses_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+    statuses = commands.add_parser(
+        "statuses", help="write each season's draft-day injury statuses from a crawled corpus"
+    )
+    statuses.add_argument("--corpus", type=Path, required=True, help="corpus directory or shard")
+    statuses.add_argument("--out", type=Path, required=True, help="directory for the CSV tables")
 
 
 def _add_forget_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
@@ -888,6 +979,28 @@ def _forget(args: argparse.Namespace) -> None:
         )
 
 
+def _add_weekly_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+    weekly = commands.add_parser(
+        "weekly",
+        help="save Sleeper's results or projections for finished weeks, one file per week "
+        "(docs/CAPTURES.md)",
+    )
+    weekly.add_argument("--kind", required=True, choices=("stats", "projections"))
+    weekly.add_argument("--season", action="append", required=True, help="e.g. 2026; repeatable")
+    weekly.add_argument("--week", type=int, action="append", required=True, help="repeatable")
+    weekly.add_argument(
+        "--out",
+        type=Path,
+        required=True,
+        help="folder for <season>-wNN.json files (projections go in its projections folder)",
+    )
+    weekly.add_argument(
+        "--again",
+        action="store_true",
+        help="read a week already saved once more, into a dated file beside it",
+    )
+
+
 def add_parser(groups: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     sleeper = groups.add_parser("sleeper", help="Sleeper drafts")
     commands = sleeper.add_subparsers(dest="command", required=True)
@@ -899,6 +1012,7 @@ def add_parser(groups: argparse._SubParsersAction[argparse.ArgumentParser]) -> N
     record.add_argument("draft_id")
     record.add_argument("out_dir", type=Path)
     _add_crawl_parser(commands)
+    _add_statuses_parser(commands)
     seasons_cli.add_parser(
         commands,
         default_salt=DEFAULT_SALT_FILE,
@@ -938,6 +1052,7 @@ def add_parser(groups: argparse._SubParsersAction[argparse.ArgumentParser]) -> N
     stats.add_argument(
         "--out", type=Path, required=True, help="folder for stats-<season>.json files"
     )
+    _add_weekly_parser(commands)
     snapshot = commands.add_parser(
         "snapshot",
         help="keep a dated copy of Sleeper's season projections and ADP (docs/SNAPSHOTS.md)",
@@ -986,6 +1101,25 @@ def add_parser(groups: argparse._SubParsersAction[argparse.ArgumentParser]) -> N
     check.add_argument("--out", type=Path, help="also write the report to this new file")
 
 
+_PRINTING = {
+    "statuses": _statuses,
+    "forget": _forget,
+    "exclude": _exclude,
+    "projections": _projections,
+    "stats": _stats,
+}
+"""Commands that do their work, print and succeed."""
+
+
+_EXIT_CODE_COMMANDS: dict[str, Callable[[argparse.Namespace], int]] = {
+    "snapshot": _snapshot,
+    "captures": _captures,
+    "leak-check": _leak_check,
+    "weekly": _weekly,
+}
+"""The commands whose own return is the exit code."""
+
+
 def run(args: argparse.Namespace) -> int:
     if args.command == "watch":
         asyncio.run(_watch(args.draft_id))
@@ -1000,20 +1134,10 @@ def run(args: argparse.Namespace) -> int:
     elif args.command == "seasons":
         seasons_cli.quiet_http_logs()
         print(asyncio.run(seasons_cli.crawl(args)).summary())
-    elif args.command == "forget":
-        _forget(args)
-    elif args.command == "exclude":
-        _exclude(args)
-    elif args.command == "projections":
-        _projections(args)
-    elif args.command == "snapshot":
-        return _snapshot(args)
-    elif args.command == "captures":
-        return _captures(args)
-    elif args.command == "leak-check":
-        return _leak_check(args)
-    elif args.command == "stats":
-        _stats(args)
+    elif action := _PRINTING.get(args.command):
+        action(args)
+    elif args.command in _EXIT_CODE_COMMANDS:
+        return _EXIT_CODE_COMMANDS[args.command](args)
     elif args.command == "predict":
         # httpx logs full URLs, and the history and profile calls have account ids
         # in them.

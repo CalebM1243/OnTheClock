@@ -103,6 +103,8 @@ def to_corpus_draft(
         if roster_id is not None
     }
     user_of_slot = {slot: user for user, slot in (draft.draft_order or {}).items()}
+    # Picks carry no time of their own: the draft's last pick bounds all of them.
+    picked_by_ms = draft.last_picked or draft.start_time
 
     corpus_picks: list[CorpusPick] = []
     seen: set[int] = set()
@@ -116,6 +118,10 @@ def to_corpus_draft(
         if not 1 <= team <= teams:
             continue
         meta = pick.metadata
+        # A stamp after the draft means the status was written later: not draft-day news.
+        late = meta.news_updated is not None and (
+            picked_by_ms is None or meta.news_updated > picked_by_ms
+        )
         name = " ".join(x for x in (meta.first_name, meta.last_name) if x).strip()
         corpus_picks.append(
             CorpusPick(
@@ -129,6 +135,10 @@ def to_corpus_draft(
                 is_keeper=bool(pick.is_keeper),
                 amount=meta.amount if draft_type is DraftType.AUCTION else None,
                 picked_by_known=pick.picked_by is not None,
+                status=None if late else meta.status,
+                injury_status=None if late else meta.injury_status,
+                news_updated=None if late else meta.news_updated,
+                status_late=late,
             )
         )
 

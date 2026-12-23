@@ -926,10 +926,21 @@ them.
 Writes what `news seal` takes for the 2027 test (#637). Run it after the cutoff.
 
 ```
-ontheclock news arms --season 2027 --cutoff 2027-08-27T23:00:00+00:00 \
-    --events data/news/runs/RUN_ID/events.json [MORE ...] \
+ontheclock news ranks --cutoff 2027-08-27T23:59:00+00:00 --out data/arms/ranks.json
+ontheclock news arms --season 2027 --cutoff 2027-08-27T23:59:00+00:00 \
+    --events data/news/runs/RUN_ID/events.json [MORE ...] --ranks data/arms/ranks.json \
     --captures data/server-captures --snapshots data/snapshots --out data/arms/2027-08-27
 ```
+
+**The expert ranks** (`news ranks`, #652) come from DynastyProcess' file of every scrape,
+`db_fpecr.parquet` (its `csv.gz` twin stopped in August 2025), with `db_playerids.csv` for
+Sleeper ids: `ecr_type` `ro`, page `ppr-cheatsheets`. It takes the newest scrape dated on or
+before the cutoff's UTC day that has at least 20 QB, 50 RB, 60 WR and 20 TE with a Sleeper
+id, at most 14 days old, and writes nothing if there is none. It writes the scrape's date,
+the source and its SHA-256, and each player's id, position and rank, and prints the ranked
+players without a Sleeper id. `--source` and `--ids` take a saved file instead. Reading
+parquet needs `pyarrow`, which a plain `uv sync` installs. The ranks are FantasyPros'
+(personal, non-commercial use only): keep them in `data/`.
 
 **Where Sleeper's earlier numbers come from.** `--captures` is the folder `admin captures
 pull` writes (the server saves the season's projections by itself, [CAPTURES.md](CAPTURES.md)),
@@ -942,11 +953,21 @@ both. Their copies are merged by time, and a copy taken after the cutoff is neve
 | --- | --- | --- |
 | `sleeper` | `sleeper.json` | the newest copy at the cutoff |
 | `sleeper-news` | `sleeper-news.json` | the same after `adjust`, with the events that pass `usable` |
+| `sleeper-ranks` | `sleeper-ranks.json` | 75% `sleeper`, 25% rank number |
+| `sleeper-news-ranks` | `sleeper-news-ranks.json` | 75% `sleeper-news`, 25% the same rank number; 0 stays 0 |
+
+**Rank number.** At each of QB, RB, WR and TE (Sleeper's position), among the players with
+both a rank and Sleeper points, the one the experts rank k-th gets the k-th highest of their
+points in `sleeper` (equal ranks: the higher projection first, then the lower id). The mix
+scales the whole line by one factor. Unranked players, kickers and defenses keep their line.
+Without `--ranks` these two are skipped, and said so. With it, the ranks file is written
+beside the arms and sealed with them (`--support ranks=...`). It is refused if dated after
+the cutoff's day or more than 14 days before it.
 
 A forecast file is a JSON list of Sleeper projection rows sorted by player id, holding only
-players with projected points (all a server capture keeps). Another arm (expert ranks,
-#634, or a stat model) is one more entry: a name and a function from the shared inputs, and
-the arms listed before it, to its rows.
+players with projected points (all a server capture keeps). Another arm (a stat model, say)
+is one more entry: a name and a function from the shared inputs, and the arms listed before
+it, to its rows.
 
 Beside them it writes `effects.json` (the effect map used, the packaged one unless
 `--effects`), `events.json` (the usable events), and `report.json`: the copy each arm starts
@@ -971,7 +992,8 @@ On the owner's PC, for each cutoff. `news-task.ps1`, registered beforehand, runs
 ontheclock news collect --out data/news
 ontheclock news extract --out data/news --cutoff CUTOFF
 ontheclock admin captures pull --out data/server-captures --server https://<the server>
-ontheclock news arms --season 2027 --cutoff CUTOFF --deadline DEADLINE --events data/news/runs/RUN_ID/events.json --captures data/server-captures --snapshots data/snapshots --out data/arms/NAME
+ontheclock news ranks --cutoff CUTOFF --out data/arms/ranks.json
+ontheclock news arms --season 2027 --cutoff CUTOFF --deadline DEADLINE --ranks data/arms/ranks.json --events data/news/runs/RUN_ID/events.json --captures data/server-captures --snapshots data/snapshots --out data/arms/NAME
 ontheclock news seal ...        # the command `arms` printed, before DEADLINE
 ontheclock news seal --verify --out data/news --protocol CUTOFF=DEADLINE
 ```

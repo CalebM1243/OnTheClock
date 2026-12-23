@@ -9,6 +9,8 @@ advice stands:
 * one thread works out all plans, one at a time, at a lower priority than the rest of
   the server; at most one plan per draft and team, and at most :data:`MAX_WAITING` at
   once;
+* no plan is started while the server's container is using more than
+  :data:`MEMORY_CEILING` of its memory;
 * a plan has ``seconds`` from the moment it is asked for. A late one ends by itself at
   its next check (between the room's picks and between options), and so does one whose
   board has moved on;
@@ -32,6 +34,7 @@ from collections import OrderedDict
 from collections.abc import Callable, Sequence
 from concurrent.futures import CancelledError, Future, ThreadPoolExecutor
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 import numpy as np
@@ -54,11 +57,34 @@ if TYPE_CHECKING:
 
 log = logging.getLogger(__name__)
 
-MAX_WAITING = 4
-"""Plans running or waiting for the planner's thread; past that a pick gets none."""
+MAX_WAITING = 2
+"""Plans running or waiting for the planner's thread (one runs, one waits); past that a
+pick gets none."""
+MEMORY_CEILING = 0.85
+"""The share of the container's memory in use above which no plan is started."""
+CGROUP = Path("/sys/fs/cgroup")
 MAX_KEPT = 200
 NICENESS = 5
 """How much lower the planner's thread is scheduled than the server's others."""
+
+
+def memory_share(root: Path = CGROUP) -> float | None:
+    """How much of its memory limit this container is using, file pages the system can
+    take back not counted; ``None`` where there is no limit or it can't be read."""
+    for folder, limit_file, used_file, stat_key in (
+        ("", "memory.max", "memory.current", "inactive_file"),  # cgroup v2
+        ("memory", "memory.limit_in_bytes", "memory.usage_in_bytes", "total_inactive_file"),
+    ):
+        try:
+            limit = int((root / folder / limit_file).read_text())  # "max": no limit
+            used = int((root / folder / used_file).read_text())
+            stats = (root / folder / "memory.stat").read_text().split()
+            used -= int(dict(zip(stats[::2], stats[1::2], strict=False)).get(stat_key, 0))
+        except (OSError, ValueError):
+            continue
+        if 0 < limit < 1 << 50:  # v1 says "no limit" with a huge number
+            return used / limit
+    return None
 
 
 def not_planned(context: DraftContext) -> str | None:
@@ -342,6 +368,8 @@ class Planning:
                 self._states.popitem(last=False)[1].stop.set()
             if why is None and len(self._waiting) >= MAX_WAITING:
                 why = "too many plans waiting"
+            if why is None and (memory_share() or 0.0) > MEMORY_CEILING:
+                why = "the server's memory is high"
             if why is not None:
                 log.info("no plan for draft %s, version %d: %s", key[0], version, why)
                 return served
