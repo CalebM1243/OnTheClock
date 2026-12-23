@@ -176,7 +176,9 @@ export function ownChance(
     : metric === "title"
       ? "to win the title"
       : "to make the playoffs";
-  const about = `${name}${what}, after week ${week}`;
+  // After the regular season the answer holds no playoff results: say the number is from before.
+  const stale = !odds.inSeason && !settled ? ", before the playoffs started" : "";
+  const about = `${name}${what}, after week ${week}${stale}`;
   const detail = detailOf(odds, row, metric, settled);
   const subject = isMine ? "Your chance" : "Chance";
   const spoken = settled

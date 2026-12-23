@@ -214,6 +214,13 @@ describe("your own chance", () => {
     expect(ownChance(done(1), "playoffs", null)?.spoken).toContain("made the playoffs");
     // the title chance of a finished season is still a chance, not a verdict
     expect(ownChance(done(1), "title", null)?.big).toBe("10%");
+    expect(ownChance(done(1), "title", null)?.about).toBe(
+      "to win the title, after week 3, before the playoffs started",
+    );
+    expect(ownChance(done(0.5), "playoffs", null)?.about).toBe(
+      "to make the playoffs, after week 3, before the playoffs started",
+    );
+    expect(ownChance(sim(0.5), "title", null)?.about).toBe("to win the title, after week 3");
     expect(ownChance(done(0.5), "playoffs", null)?.big).toBe("50%");
   });
 });
