@@ -35,18 +35,23 @@ describe("pageWeights", () => {
     // Random bytes do not shrink when gzipped, so every file has a different, known size.
     const noise = (n: number): string => randomBytes(n).toString("hex");
     const files = {
+      dep: `/*${noise(2000)}*/`,
       shared: `/*${noise(3000)}*/`,
       lazy: `/*${noise(5000)}*/`,
-      main: `import"./shared.js";const l=()=>import("./lazy.js");/*${noise(1000)}*/`,
+      main: `import"./shared.js";import"./dep.js";const l=()=>import("./lazy.js");/*${noise(1000)}*/`,
       html: `<script type="module" src="../assets/main.js"></script><link rel="modulepreload" href="../assets/shared.js">`,
     };
     writeFileSync(join(dist, "assets", "shared.js"), files.shared);
+    writeFileSync(join(dist, "assets", "dep.js"), files.dep);
     writeFileSync(join(dist, "assets", "lazy.js"), files.lazy);
     writeFileSync(join(dist, "assets", "main.js"), files.main);
     writeFileSync(join(dist, "p", "index.html"), files.html);
     const size = (text: string): number => gzipSync(text).length;
-    // The page, main.js and shared.js (listed twice, counted once); never lazy.js.
-    expect(pageWeights(dist).p).toBe(size(files.html) + size(files.main) + size(files.shared));
+    // The page, main.js, shared.js (imported and preloaded: counted once) and dep.js (reached
+    // only by a static import); never lazy.js.
+    expect(pageWeights(dist).p).toBe(
+      size(files.html) + size(files.main) + size(files.shared) + size(files.dep),
+    );
   });
 });
 
