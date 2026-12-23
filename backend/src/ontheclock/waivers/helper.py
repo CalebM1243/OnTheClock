@@ -272,7 +272,7 @@ class Helper:
         after (issue #941). Each claim is valued on the roster the ones above it leave;
         here it is valued on today's roster too, by the same number and floor. One that
         still clears its floor alone has ``()``. Otherwise the fewest earlier claims whose
-        being done first make it clear (the nearest ones when sizes tie); if none do, all
+        being done first make it clear (the earliest ones when sizes tie: with either of two quarterbacks enough, the first is named); if none do, all
         of them. Never changes the claims, their order, points or bids."""
         worth = _Worth(view, view.remaining[: self.horizon], self.discount)
         start = frozenset(view.roster)

@@ -925,7 +925,7 @@ the first pickup has to come first.
 Each move after the first is now also valued on **today's** roster (the same add and the
 same drop alone, by the same number and floor, `Helper.depends_on`). One that falls below
 its floor alone gets `after`: the players added by the fewest earlier moves that make it
-hold (the nearest ones when sizes tie; all of them if no smaller set does). `drop_starts`
+hold (the earliest ones when sizes tie, since the first is the bigger gain; all of them if no smaller set does). `drop_starts`
 is set when the player dropped is in this week's best lineup. Which moves are listed, their
 order, points and bids do not change, and the check adds about 1% to the answer's time.
 

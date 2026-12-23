@@ -5,6 +5,7 @@ points and bids are not touched."""
 from __future__ import annotations
 
 import random
+from collections.abc import Mapping
 from dataclasses import replace
 
 import pytest
@@ -17,21 +18,21 @@ from ontheclock.domain.enums import Position
 from ontheclock.waivers.helper import TIE
 from ontheclock.waivers.live import (
     HELPER,
+    PLAIN_HELPER,
     LiveAdvice,
     LiveKnowledge,
     LivePlayer,
     advise,
     with_unlisted,
 )
-from ontheclock.waivers.replay import SeatView, lineup_seats
+from ontheclock.waivers.replay import Claim, SeatView, lineup_seats
 
 
 def pl(pid: str, name: str, pos: Position, pts: float) -> LivePlayer:
     return LivePlayer(pid, name, pos, "KC", None, pts, pts)
 
 
-def case(**extra: object) -> LiveAdvice:
-    """Stroud (QB) for Raymond, then Gay (K) for Darnold, the only quarterback."""
+def _case_players() -> dict[str, LivePlayer]:
     players = [
         pl("d", "Darnold", Position.QB, 14),
         pl("r", "Reed", Position.WR, 6),
@@ -40,12 +41,17 @@ def case(**extra: object) -> LiveAdvice:
         pl("g", "Gay", Position.K, 5),
         *(pl(f"q{n}", f"Spare{n}", Position.QB, 3) for n in range(3)),
     ]
+    return {p.player_id: p for p in players}
+
+
+def case(**extra: object) -> LiveAdvice:
+    """Stroud (QB) for Raymond, then Gay (K) for Darnold, the only quarterback."""
     return advise(
         week=8,
         roster_positions=["QB", "WR", "K"],
         roster=["d", "r", "j"],
         rostered=frozenset({"d", "r", "j"}),
-        players={p.player_id: p for p in players},
+        players=_case_players(),
         budget_left=None,
         projections_at=None,
         **extra,  # type: ignore[arg-type]
@@ -67,12 +73,18 @@ def test_the_second_pickup_names_the_first_and_the_starter_it_drops() -> None:
     assert only_after(page[1]) == "Only after you get Stroud: until then you need Darnold."
 
 
-def test_the_moves_are_the_same_with_and_without_the_note() -> None:
-    old = case().moves
-    plain = tuple(replace(m, after=(), drop_starts=False) for m in old)
-    assert [(m.add.player_id, m.drop, m.gain, m.bid) for m in old] == [
-        (m.add.player_id, m.drop, m.gain, m.bid) for m in plain
-    ]
+def test_the_moves_are_the_helpers_own_claims_unchanged() -> None:
+    advice = case()
+    args = {
+        "roster_positions": ["QB", "WR", "K"],
+        "roster": ["d", "r", "j"],
+        "players": _case_players(),
+    }
+    view, _ = _view(args)
+    claims = PLAIN_HELPER.claims(view)
+    assert [
+        (m.add.player_id, m.drop.player_id if m.drop else None, m.bid, m.gain) for m in advice.moves
+    ] == [(c.add, c.drop, None, c.gain) for c in claims]
 
 
 def test_a_pickup_that_stands_on_its_own_shows_nothing() -> None:
@@ -98,33 +110,101 @@ def test_a_pickup_that_stands_on_its_own_shows_nothing() -> None:
     assert all(m.after == () and not m.drop_starts for m in advice.moves)
 
 
-def test_a_third_move_that_needs_only_the_first_names_only_it() -> None:
+def _direct(
+    positions: list[str], players: list[LivePlayer], roster: list[str], remaining: int = 7
+) -> SeatView:
+    view, _ = _view(
+        {
+            "roster_positions": positions,
+            "roster": roster,
+            "players": {p.player_id: p for p in players},
+        }
+    )
+    return replace(view, remaining=tuple(range(8, 8 + remaining)))
+
+
+def _three() -> SeatView:
     players = [
-        pl("d", "Darnold", Position.QB, 14),
-        pl("r", "Reed", Position.WR, 6),
-        pl("j", "Raymond", Position.WR, 2),
-        pl("t", "Tight", Position.TE, 4),
-        pl("s", "Stroud", Position.QB, 22),
-        pl("g", "Gay", Position.K, 5),
-        pl("w", "Wideout", Position.WR, 16),
-        *(pl(f"q{n}", f"Spare{n}", Position.QB, 3) for n in range(3)),
+        pl("D", "D", Position.QB, 14),
+        pl("W1", "W1", Position.WR, 8),
+        pl("W2", "W2", Position.WR, 1),
+        pl("B", "B", Position.WR, 0.5),
+        pl("S", "S", Position.QB, 22),
+        pl("N", "N", Position.WR, 16),
+        pl("G", "G", Position.K, 5),
     ]
-    advice = advise(
+    seats = ["QB", "WR", "WR", "K", "BN", "BN", "BN", "BN"]
+    return _direct(seats, players, ["D", "W1", "W2", "B"])
+
+
+def test_a_third_move_that_needs_only_one_of_the_two_above_names_only_it() -> None:
+    view = _three()
+    s_for_b, n_for_w2, g_for_d = Claim("S", "B"), Claim("N", "W2"), Claim("G", "D")
+    assert HELPER.depends_on(view, [s_for_b, n_for_w2, g_for_d]) == [(), (), (0,)]
+    assert HELPER.depends_on(view, [n_for_w2, s_for_b, g_for_d]) == [(), (), (1,)]
+
+
+def test_when_either_of_two_would_do_the_first_is_named() -> None:
+    # Gay for Darnold holds after either quarterback is added: the earlier is named.
+    players = [
+        pl("D", "D", Position.QB, 14),
+        pl("W", "W", Position.WR, 8),
+        pl("B", "B", Position.WR, 0.5),
+        pl("C", "C", Position.WR, 0.4),
+        pl("S", "S", Position.QB, 22),
+        pl("T", "T", Position.QB, 21),
+        pl("G", "G", Position.K, 5),
+    ]
+    view = _direct(["QB", "WR", "K", "BN", "BN", "BN"], players, ["D", "W", "B", "C"])
+    claims = [Claim("S", "B"), Claim("T", "C"), Claim("G", "D")]
+    assert HELPER.depends_on(view, claims)[2] == (0,)
+
+
+def test_the_floor_shrinks_with_the_weeks_left_and_a_defense_keeps_it_whole() -> None:
+    kicker = [
+        pl("D", "D", Position.QB, 14),
+        pl("B", "B", Position.WR, 0.5),
+        pl("G", "G", Position.K, 3),
+    ]
+    one_week = _direct(["QB", "K", "BN"], kicker, ["D", "B"], remaining=1)
+    claims = [Claim("G", "B"), Claim("G", "B")]
+    # With a single week the kicker's 3 points clear the lowered floor on their own.
+    assert HELPER.depends_on(one_week, [Claim("D", None), claims[0]]) == [(), ()]
+    assert HELPER.floor(one_week, "G") < 3
+    defense = [
+        pl("D", "D", Position.QB, 14),
+        pl("B", "B", Position.WR, 0.5),
+        pl("X", "X", Position.DEF, 3),
+    ]
+    view = _direct(["QB", "DEF", "BN"], defense, ["D", "B"], remaining=1)
+    assert HELPER.floor(view, "X") == HELPER.min_gain
+
+
+def test_a_move_with_a_dropped_player_already_gone_never_holds_alone() -> None:
+    view = _three()
+    # The second drops the player the first brought in, so it can only come after it.
+    assert HELPER.depends_on(view, [Claim("S", "B"), Claim("G", "S")])[1] == (0,)
+
+
+def test_the_dropped_player_is_only_marked_when_he_starts_and_the_move_has_a_line() -> None:
+    players = {p.player_id: p for p in _case_players().values()}
+    plain = advise(
         week=8,
-        roster_positions=["QB", "WR", "K", "BN"],
-        roster=["d", "r", "j", "t"],
-        rostered=frozenset({"d", "r", "j", "t"}),
-        players={p.player_id: p for p in players},
+        roster_positions=["QB", "WR"],
+        roster=["d", "r"],
+        rostered=frozenset({"d", "r"}),
+        players=players,
         budget_left=None,
         projections_at=None,
-        helper=replace(HELPER, max_moves=3),
     )
-    named = {m.add.name: [p.name for p in m.after] for m in advice.moves}
-    assert named.get("Gay") in (["Stroud"], [])  # never names the unrelated wideout
-    assert all("Wideout" not in names for names in named.values())
+    # Stroud takes Darnold's place: a starter is dropped, but nothing is above it.
+    assert [(m.add.name, m.drop.name if m.drop else None) for m in plain.moves][:1] == [
+        ("Stroud", "Darnold")
+    ]
+    assert all(not m.drop_starts for m in plain.moves if not m.after)
 
 
-def _view(advice_args: dict[str, object]) -> tuple[SeatView, LiveKnowledge]:
+def _view(advice_args: Mapping[str, object]) -> tuple[SeatView, LiveKnowledge]:
     players: dict[str, LivePlayer] = advice_args["players"]  # type: ignore[assignment]
     roster: list[str] = advice_args["roster"]  # type: ignore[assignment]
     players = with_unlisted(players, {}, roster)
@@ -180,6 +260,9 @@ def test_every_later_move_has_the_line_or_is_worth_its_floor_alone(seed: int) ->
             alone = alone - {move.drop.player_id if move.drop else ""}
             gain = helper.roster_value(view, alone) - helper.roster_value(view, held_start)
             assert gain >= helper.floor(view, move.add.player_id) - TIE
+        assert move.drop_starts == (
+            bool(move.after) and move.drop is not None and move.drop.player_id in advice.starters
+        )
         if i >= 1 and move.after:
             assert all(
                 a.player_id in {m.add.player_id for m in advice.moves[:i]} for a in move.after
@@ -261,3 +344,20 @@ def test_two_earlier_moves_are_named_together() -> None:
         update={"after": [advice.moves[0].add, advice.moves[1].add], "drop_starts": False}
     )
     assert only_after(two) == "Only after you get Stroud and Gay."
+
+
+def test_a_player_dropped_by_an_earlier_move_leaves_the_roster_before_the_next_is_valued() -> None:
+    players = [
+        pl("D", "D", Position.QB, 14),
+        pl("X", "X", Position.WR, 10),
+        pl("B", "B", Position.WR, 0.5),
+        pl("B2", "B2", Position.TE, 0.5),
+        pl("T", "T", Position.TE, 3),
+        pl("G", "G", Position.K, 12),
+        pl("Y", "Y", Position.WR, 11),
+    ]
+    view = _direct(["QB", "WR", "K", "BN", "BN"], players, ["D", "X", "B", "B2"])
+    # Alone, Y (11) barely beats X (10) who holds the seat; once the second move has
+    # dropped X, Y fills it. The first move has nothing to do with it.
+    claims = [Claim("T", "B2"), Claim("G", "X"), Claim("Y", "B")]
+    assert HELPER.depends_on(view, claims) == [(), (), (1,)]
