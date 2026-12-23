@@ -4330,6 +4330,10 @@
       "title": "Closecalls",
       "type": "array"
      },
+     "fine": {
+      "title": "Fine",
+      "type": "boolean"
+     },
      "holes": {
       "items": {
        "$ref": "#/components/schemas/LineupHoleOut"
@@ -4496,6 +4500,7 @@
      "upside",
      "closeCalls",
      "best",
+     "fine",
      "projectionsAt"
     ],
     "title": "LineupOut",

@@ -157,6 +157,8 @@ class LineupOut(DomainModel):
     upside: LineupUpsideOut | None
     close_calls: list[LineupSwapOut]
     best: list[LineupSeatOut]
+    fine: bool
+    """The set lineup is worth keeping: the best one adds too few points to act on."""
     projections_at: datetime | None
     weekly_source: str = "sleeper"
     """As for waiver advice: where this week's numbers came from."""
@@ -279,6 +281,7 @@ def lineup_out(week: LineupWeek) -> LineupOut:
         upside=upside,
         close_calls=[swap(s) for s in advice.close_calls],
         best=[LineupSeatOut(slot=slot, player=player(p)) for slot, p in advice.best],
+        fine=advice.fine,
         projections_at=week.projections_at,
         weekly_source=week.weekly_source,
     )

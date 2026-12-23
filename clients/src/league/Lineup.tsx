@@ -222,8 +222,8 @@ function Summary(props: {
           )}
           {lineup.oddsIfTheyFix !== null && (
             <p class="otl-note">
-              Their lineup has a gap. If they fill it, your chance with these changes is{" "}
-              {chance(lineup.oddsIfTheyFix)}.
+              Their lineup has a gap. If they fill it, your chance with{" "}
+              {todo ? "these changes" : "the best lineup below"} is {chance(lineup.oddsIfTheyFix)}.
             </p>
           )}
           <p class="otl-note">
@@ -278,7 +278,7 @@ function SurvivalSummary(props: {
       {survive.chanceIfTheyFix !== null && (
         <p class="otl-note">
           Some teams have gaps in their lineups. If they fill them, your chance with{" "}
-          {todo ? "these changes" : "this lineup"} is {chance(survive.chanceIfTheyFix)}.
+          {todo ? "these changes" : "the best lineup below"} is {chance(survive.chanceIfTheyFix)}.
         </p>
       )}
       <p class="otl-note">
@@ -358,9 +358,25 @@ function ToDo(props: { readonly lineup: LineupOut }): JSX.Element {
         </section>
       )}
       {startersKnown && holes.length === 0 && changes.length === 0 && (
-        <p class="ots-card">Your set lineup already has the most projected points.</p>
+        <p class="ots-card">
+          {props.lineup.fine
+            ? "Your lineup is fine. Changing it would add too few points to matter; see Close calls."
+            : "Your set lineup already has the most projected points."}
+        </p>
       )}
     </>
+  );
+}
+
+/** No riskier pick. With a lineup called fine, the best one isn't the set one, so no
+ * claim that it is also the best chance. */
+function NoRisk(props: { readonly fine: boolean; readonly goal: Goal }): JSX.Element {
+  const aim = props.goal === "survival" ? "survive" : "win";
+  return (
+    <p class="ots-card">
+      No riskier pick helps this week
+      {!props.fine && `: the best projected lineup is also your best chance to ${aim}`}.
+    </p>
   );
 }
 
@@ -371,14 +387,7 @@ function Risk(props: { readonly lineup: LineupOut }): JSX.Element | null {
   const goal = goalOf(props.lineup);
   const alone = survive ? survive.teamsLeft < 2 : false;
   if ((!survive && oddsBest === null) || alone) return null;
-  if (upside === null) {
-    return (
-      <p class="ots-card">
-        No riskier pick helps this week: the best projected lineup is also your best chance to{" "}
-        {goal === "survival" ? "survive" : "win"}.
-      </p>
-    );
-  }
+  if (upside === null) return <NoRisk fine={props.lineup.fine} goal={goal} />;
   return (
     <section class="ots-card" aria-labelledby="otl-lineup-upside">
       <h2 id="otl-lineup-upside">
@@ -427,7 +436,11 @@ function Advised(props: { readonly lineup: LineupOut }): JSX.Element {
       {lineup.closeCalls.length > 0 && (
         <section class="ots-card" aria-labelledby="otl-lineup-close">
           <h2 id="otl-lineup-close">Close calls</h2>
-          <p class="otl-note">The swaps into the best lineup that would cost you the least.</p>
+          <p class="otl-note">
+            {lineup.closeCalls.some((swap) => swap.pointsChange >= 0.05)
+              ? "Swaps that would add very little, or cost you the least."
+              : "The swaps into the best lineup that would cost you the least."}
+          </p>
           <ul class="otl-swaps">
             {lineup.closeCalls.map((swap) => (
               <li key={`${swap.start?.playerId}-${swap.sit?.playerId}`} class="otl-swap">
