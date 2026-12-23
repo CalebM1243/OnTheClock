@@ -176,6 +176,18 @@ def test_a_move_with_an_odd_roster_number_is_skipped(roster: object) -> None:
     assert state(moves=[odd, move(recent, drops={"p": 3})]) is Add.CLAIM
 
 
+@pytest.mark.parametrize("roster", [[3], {"a": 1}, "3", None, 1.5, True])
+@pytest.mark.parametrize("kind", ["free_agent", "waiver"])
+def test_an_add_with_an_odd_roster_number_is_skipped(roster: object, kind: str) -> None:
+    """The adds side too: it must not fail the page, nor hide a real add and drop."""
+    recent = SUNDAY - timedelta(hours=2)
+    odd = move(recent - timedelta(hours=1), adds={"p": roster}, kind=kind)
+    assert state(moves=[odd]) is Add.NOW
+    # A real add then a drop within a day still frees him, beside the odd one.
+    real = move(recent - timedelta(hours=1), adds={"p": 3})
+    assert state(moves=[odd, real, move(recent, drops={"p": 3})]) is Add.NOW
+
+
 @pytest.mark.parametrize(
     ("digit", "expected"), [(0, Add.NOW), (1, Add.CLAIM), (2, Add.NO), (3, Add.NOW)]
 )
