@@ -1,0 +1,51 @@
+# Draft day: if the server is down
+
+One page for a person in a hurry. The server on Railway is the normal way. If it is down
+on draft night, this PC can take over in about a minute. Measured on a 4-core machine,
+joining an ESPN snake draft at pick 41: server answering 2.5 s after the program starts,
+advice with pick odds for the pick on the clock at 5.6 s; with Sleeper down too, advice
+at 6.2 s from the saved copy of its projections.
+
+## The day before
+
+1. Open Windows PowerShell in the repository and run `.\deploy\draft-backup.ps1`
+   (no options). In under 90 seconds it says **Ready** or the one thing to fix. It
+   starts the server on a spare port, reads Sleeper's projections once so a copy is
+   saved in `data\draft-backup\kept`, and stops it. Run it again after any new models
+   arrive.
+2. Print the cheat sheet (`/app/cheatsheet/` on the server). It works on paper whatever
+   happens to any server.
+3. **No merges on draft day.** A merge to main deploys automatically (the server is
+   restarted and drafts under way are waited for, but don't test it). On GitHub:
+   Actions, "deploy", the **...** menu, Disable workflow. Enable it again afterwards.
+
+## If the panel stops
+
+1. Wait 30 seconds. The panel reconnects by itself when the server comes back.
+2. Still nothing: on this PC run `.\deploy\draft-backup.ps1 -Action Start` and **leave
+   the window open** (closing it stops the server). If it says port 8000 is used, run it
+   again with `-Port 8001` and use that number below.
+3. Do the three steps it prints:
+   1. Extension, Settings, "Another server, or an access key": Server address
+      `http://127.0.0.1:8000`, Access key **empty**, Save.
+   2. Reload the draft tab (F5). The room sends the whole board again, so picks made
+      so far are not lost.
+   3. After the draft: clear the Server address box, Save, and sign in again.
+
+The PC server listens on this PC only (`127.0.0.1`): nothing outside it can reach it. It
+runs without accounts, keys or any secret.
+
+## What the PC server can't do
+
+- The phone page: it needs a server both devices can reach.
+- Anything tied to your account: prep-board notes, your leaguemates' past drafts.
+- Advice if Sleeper is down **and** `Check` never saved a copy of its projections (pick
+  odds and the board still work). That is why `Check` is the day before.
+
+## Rolling the server back instead
+
+If the server broke after a deploy, rolling back is quicker than the PC: Railway keeps
+the old image for only 24 hours on the free plan (72 on Hobby). See "Roll back by hand"
+in [DEPLOY.md](DEPLOY.md#automatic-deploys).
+
+Its first real run on the owner's PC is a step in the July rehearsal (issue #244).

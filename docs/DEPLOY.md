@@ -347,7 +347,11 @@ delete the token). New models still go up the usual way: step 7 with `-Models`.
 
 **Roll back by hand**: in Railway, the service's **Deployments**, an earlier one, the
 **...** menu, **Rollback** (or **Redeploy**). The next merge deploys `main` again; to
-stop that, turn automatic deploys off first.
+stop that, turn automatic deploys off first. Railway keeps the old image for only 24
+hours after it is replaced on the free plan (72 on Hobby): after that **Rollback** is
+gone. Then check out the last good commit and run `deploy\railway-deploy.ps1` from the
+PC without `-Models` (the models already on the volume stay). If the server stays down
+on draft night, this PC can serve the draft instead: [DRAFT_DAY.md](DRAFT_DAY.md).
 
 ## Railway settings
 

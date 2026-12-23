@@ -91,7 +91,10 @@ MAX_PROBLEMS = 12
 def problems_in(body: dict[str, Any] | None) -> list[str]:
     """What is wrong, one line each, from /healthz's answer (None: no answer)."""
     if body is None:
-        return ["Down: the server did not answer /healthz (three tries over two minutes)."]
+        return [
+            "Down: the server did not answer /healthz (three tries over two minutes). "
+            "On draft night this PC can take over: docs/DRAFT_DAY.md."
+        ]
     found: list[str] = []
     if set(body) == {"status"}:
         # A server with ONTHECLOCK_STATUS_TOKEN shows only its status without it (#225).
