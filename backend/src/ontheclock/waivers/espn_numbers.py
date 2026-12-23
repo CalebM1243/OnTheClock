@@ -22,8 +22,8 @@ could confirm a guessed league id with it.
 * When the schedule can't be read, the first copy of the week is kept and not replaced,
   with ``firstKickoff`` null: whoever measures it checks ``takenAt`` against the
   schedule then.
-* No new file once the account holds ``max_account_bytes`` or the store ``max_bytes``,
-  and nothing with less than ``min_free_bytes`` left on the disk.
+* Nothing once the account's other files hold ``max_account_bytes`` or the store's other
+  files ``max_bytes``, and nothing with less than ``min_free_bytes`` left on the disk.
 * ``keeping=False`` (captures switched off) writes nothing; listing and deleting work.
 
 The hash chain the Sleeper captures use doesn't fit here (files are replaced and
@@ -180,10 +180,10 @@ class EspnNumbers:
             old = target.stat().st_size if target.exists() else None
             if first is None and old is not None:
                 return False
-            # A replacement frees the old file, so only a new one can pass the limit.
-            if old is None and (
-                _bytes_under(self.root) >= self.max_bytes
-                or _bytes_under(self.root / str(account)) >= self.max_account_bytes
+            freed = old or 0  # a replacement frees the old file
+            if (
+                _bytes_under(self.root) - freed >= self.max_bytes
+                or _bytes_under(self.root / str(account)) - freed >= self.max_account_bytes
             ):
                 log.warning("espn weekly numbers: not saved (the store or the account is full)")
                 return False

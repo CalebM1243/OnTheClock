@@ -31,6 +31,7 @@ from ontheclock.adapters.espn.mapping import LINEUP_SLOTS
 from ontheclock.adapters.sleeper.seasons import obj
 from ontheclock.api.espn import _body, _parse
 from ontheclock.api.security import Caller, limit_client, require_token
+from ontheclock.api.turns import TooManyWaiting, turns_of
 from ontheclock.domain.enums import RosterSlot
 from ontheclock.domain.models import DomainModel
 from ontheclock.league_copies import Apply, Copy, Kind, keep_copy, restored
@@ -545,7 +546,9 @@ async def espn_waivers_from_snapshot(
     games = await lines.week(snapshot.season, snapshot.period)
     byes = await lines.byes(snapshot.season)
     now = lines.now()
-    advice = await asyncio.to_thread(league_advice, snapshot, read_at, games, now, statuses, byes)
+    advice = await turns_of(request.app).run(
+        _caller_key(request), league_advice, snapshot, read_at, games, now, statuses, byes
+    )
     advice = replace(advice, injuries_at=news_at)
     started, _ = kickoffs(snapshot, games, now)
     _keep_waivers(
@@ -628,7 +631,7 @@ def _keep_waivers(
 async def restore_waivers(app: FastAPI, caller: str, copy: Copy, age: float) -> Apply:
     snapshot = EspnWaiverSnapshot.model_validate_json(copy.payload)
     byes = await _game_lines(app).byes(snapshot.season)
-    advice = await asyncio.to_thread(league_advice, snapshot, copy.read_at, byes=byes)
+    advice = await turns_of(app).run(caller, league_advice, snapshot, copy.read_at, byes=byes)
     return lambda: _keep_waivers(
         app,
         caller,
@@ -744,9 +747,12 @@ async def _refreshed(
     games = await lines.week(snapshot.season, snapshot.period)
     now = lines.now()
     byes = await lines.byes(snapshot.season)
-    advice = await asyncio.to_thread(
-        league_advice, snapshot, kept.read_at, games, now, statuses, byes
-    )
+    try:
+        advice = await turns_of(app).run(
+            caller, league_advice, snapshot, kept.read_at, games, now, statuses, byes
+        )
+    except TooManyWaiting:
+        return kept  # as when Sleeper is slow
     started, _ = kickoffs(snapshot, games, now)
     advice = replace(advice, injuries_at=news_at)
     new = store.update(caller, kept, advice, statuses, started)
@@ -789,8 +795,15 @@ async def espn_waivers_kept(
         started, _ = kickoffs(kept.snapshot, games, now)
         if games is not None and started != kept.started:
             byes = await lines.byes(kept.season)
-            worked = await asyncio.to_thread(
-                league_advice, kept.snapshot, kept.read_at, games, now, kept.statuses, byes
+            worked = await turns_of(request.app).run(
+                _caller_key(request),
+                league_advice,
+                kept.snapshot,
+                kept.read_at,
+                games,
+                now,
+                kept.statuses,
+                byes,
             )
             advice = replace(worked, injuries_at=advice.injuries_at)
             get_espn_store_of(request.app).refreshed(_caller_key(request), kept, advice, started)
