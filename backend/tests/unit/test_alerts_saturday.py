@@ -207,8 +207,10 @@ def test_espn_fresh_old_and_no_read(store: PushStore) -> None:  # noqa: F811
         store.watch(1, League("espn", name, "someone"))
     world.run_to(SATURDAY + timedelta(hours=3))
     assert len(world.sent) == 1
-    assert world.bodies[0].endswith(note)
-    assert world.bodies[0].count("Start Player B over Player A") == 1
+    # Two leagues on: each one's lines sit under its own name (#818), the note with its league.
+    assert world.bodies[0].count(note) == 1
+    assert world.bodies[0].count("Start Player B over Player A") == 2
+    assert "mine 1:\nStart Player B over Player A (+3.0).\n" in world.bodies[0]
 
 
 def test_a_league_not_ticked_gets_nothing_and_waiver_alerts_are_unchanged(
