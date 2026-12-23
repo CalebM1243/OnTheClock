@@ -185,7 +185,7 @@ def _both(
             assert np.array_equal(want, have)
 
 
-SPECS = {
+SPECS: dict[str, dict[str, Any]] = {
     "plain": {"teams": 4, "rounds": 6},
     "limits": {"teams": 4, "rounds": 6, "position_limits": {Position.QB: 1, Position.K: 1}},
 }
