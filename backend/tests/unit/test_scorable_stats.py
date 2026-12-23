@@ -176,3 +176,23 @@ def test_league_not_paying_return_yards_gets_the_same_numbers() -> None:
     corrected = defense({"def_pr_yd": 113.0, "pr_yd": 15.0, "sack": 2.0})
     untouched = defense({"def_pr_yd": 7.0, "pr_yd": 99.0, "sack": 2.0})
     assert league_points(corrected, table) == league_points(untouched, table)
+
+
+def test_projected_defense_row_is_not_paid_a_second_time_through_pr_yd() -> None:
+    stats = scorable_stats(defense({"def_pr_yd": 112.0, "pr_yd": 15.0, "def_kr_yd": 97.0}))
+    assert "pr_yd" not in stats
+    both = league_table(ScoringSettings(raw={"def_pr_yd": 0.05, "pr_yd": 0.05, "sack": 1.0}))
+    assert league_points(defense({"def_pr_yd": 112.0, "pr_yd": 15.0, "sack": 2.0}), both) == (
+        pytest.approx(7.75)
+    )
+
+
+def test_league_paying_players_only_reads_a_defense_at_standard_points() -> None:
+    table = league_table(ScoringSettings(raw={"pr_yd": 0.05, "sack": 1.0}))
+    projected = defense({"def_pr_yd": 112.0, "pr_yd": 15.0, "sack": 2.0})
+    assert league_points(projected, table) == pytest.approx(7.0)
+
+
+def test_result_rows_keep_pr_yd() -> None:
+    result = defense({"pr_yd": 4.0, "def_pr_yd": 21.0}, category="stat")
+    assert scorable_stats(result)["pr_yd"] == 4.0

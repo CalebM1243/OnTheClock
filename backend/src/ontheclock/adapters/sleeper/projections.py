@@ -49,7 +49,8 @@ rates (:func:`scorable_stats`). The same function drops a placeholder for defens
 fills in the stats that are only a sum or difference of projected ones.
 
 Weekly defense rows project punt return yards (``def_pr_yd``) at 38 to 61 a game
-(111 to 115 in December 2026) against 13 to 17 real ones, 2020 to 2025, so a league that
+(111 to 115 in December 2026) against 13 to 17 real ones, 2020 to 2025: the number is punt
+and kick returns added together (``pr_yd`` + ``def_kr_yd``, every projected row). A league that
 pays for them read a defense at up to three times its worth. The row's own ``pr_yd``
 (11 to 15 a game) averages what happened: within 10% of the real mean in five of the six
 seasons, 33% under in 2023 (it is a forecast, not the result). It is paid
@@ -420,9 +421,14 @@ def scorable_stats(row: SleeperStatRow) -> Mapping[str, float]:
     if row.week is None:
         stats.pop("pts_allow_0", None)  # the same placeholder, in season payloads
     position = position_of(row)
-    if position is Position.DEF and row.week is not None and "def_pr_yd" in stats:
-        # Sleeper's own number for these is about four times what happens.
-        stats["def_pr_yd"] = stats.get("pr_yd", DEFENSE_PUNT_RETURN_YARDS)
+    if position is Position.DEF and row.week is not None:
+        # ``def_pr_yd`` is punt plus kick returns added together (``pr_yd`` +
+        # ``def_kr_yd``, every projected row 2020 to 2025): four times a defense's real
+        # punt return yards. ``pr_yd`` is the punt part, and is a player's key, not a
+        # defense's, so it is taken off the row: a league paying both keys would pay twice.
+        punt = stats.pop("pr_yd", DEFENSE_PUNT_RETURN_YARDS)
+        if "def_pr_yd" in stats:
+            stats["def_pr_yd"] = punt
     if "pass_fd" in stats:
         stats["pass_fd"] = FIRST_DOWNS_PER_PASS_YARD * stats.get("pass_yd", 0.0)
     if "rush_fd" in stats:
