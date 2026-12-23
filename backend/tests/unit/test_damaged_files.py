@@ -504,3 +504,35 @@ def test_every_side_file_that_holds_an_account_number_is_searched_for_numbers() 
         "espn_leagues.sqlite3",
         "trade_offers.sqlite3",
     }
+
+
+def test_a_trade_offers_file_broken_inside_that_still_opens_is_moved_aside(tmp_path: Path) -> None:
+    """Opening and the schema work; only the integrity check sees the broken page."""
+    from ontheclock.sealing import DataKey
+    from ontheclock.trades.offers import OFFERS_FILE, OfferStore, Status
+
+    folder, _ = _folder(tmp_path)
+    store = OfferStore(folder / OFFERS_FILE, DataKey(OFFER_KEY))
+    league = store.league_tag("sleeper", "1")
+    for n in range(400):
+        store.mark(
+            "account:1",
+            league,
+            team_id="2",
+            label="Team B " * 20,
+            gives=(f"a{n}",),
+            gets=(f"b{n}",),
+            week=9,
+            yours=1.5,
+            theirs=-0.5,
+            status=Status.OFFERED,
+        )
+    store.close()
+    path = folder / OFFERS_FILE
+    data = bytearray(path.read_bytes())
+    assert len(data) > 4096 * 6
+    data[4096 * 3 : 4096 * 3 + 4096] = b"\xff" * 4096
+    path.write_bytes(bytes(data))
+    with _offer_client(folder) as api:
+        assert api.get("/healthz").json()["data"] == "damaged"
+    assert _count_aside(folder, OFFERS_FILE) == 1
