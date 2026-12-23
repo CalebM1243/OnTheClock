@@ -8,7 +8,7 @@ weeks 15 to 18 matched Sleeper's times. A late time in the file leaves a player 
 after his game has started, and sends his alert after it.
 
 Sleeper's scores feed is what its own apps show; it is not part of the published API.
-When it can't be read, the times last read stand, else the file's.
+When it can't be read, the times last read stand for a while, else the file's.
 """
 
 from __future__ import annotations
@@ -40,7 +40,8 @@ class ScoresReader(Protocol):
 
 def parse_times(raw: object) -> dict[Matchup, datetime]:
     """The kickoffs in Sleeper's list of a week's games; games it can't place or has no
-    real time for are left out. Raises ``ValueError`` when it isn't such a list."""
+    real time for are left out. Raises ``ValueError`` when it isn't such a list, or
+    fewer than half its games can be read (a changed feed, not a week's news)."""
     if not isinstance(raw, list) or not 0 < len(raw) <= MAX_GAMES:
         raise ValueError("not a list of one week's games")
     found: dict[Matchup, datetime] = {}
@@ -62,6 +63,8 @@ def parse_times(raw: object) -> dict[Matchup, datetime]:
         kickoff = kickoff.astimezone(EASTERN)
         if kickoff.hour >= EARLIEST_HOUR:
             found[(away_code, home_code)] = kickoff
+    if 2 * len(found) < len(raw):
+        raise ValueError(f"only {len(found)} of {len(raw)} games could be read")
     return found
 
 

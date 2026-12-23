@@ -63,6 +63,9 @@ TIMES_SECONDS = 3.0
 TIMES_BACK = timedelta(days=7)
 TIMES_AHEAD = timedelta(days=14)
 """Kickoff times are checked for the weeks with a game this close to today."""
+TIMES_STALE_SECONDS = STALE_SECONDS
+"""How old kept kickoff times may get while re-reads fail: past this the file's stand,
+which may have caught a later move."""
 MAX_FILE_AGE = timedelta(days=3)
 """A file the source hasn't republished for this long is stale (in season it changes
 daily)."""
@@ -382,7 +385,8 @@ class GameLines:
     ) -> None:
         """``times``: newer kickoff times than the file's (``None``: the file's)."""
         self._times = times
-        self._moved: dict[tuple[int, int], Mapping[Matchup, datetime]] = {}
+        self._moved: dict[tuple[int, int], tuple[float, Mapping[Matchup, datetime]]] = {}
+        """By season and week: when read (monotonic) and the times."""
         self._times_due = -math.inf
         self._times_lock = asyncio.Lock()
         self._retimed: tuple[_Kept, _Kept] | None = None
@@ -452,11 +456,14 @@ class GameLines:
                         log.warning("kickoff times not read: %s", type(times).__name__)
                         wait = RETRY_SECONDS
                     else:
-                        self._moved[week] = times
+                        self._moved[week] = (self._monotonic(), times)
+                oldest = self._monotonic() - TIMES_STALE_SECONDS
+                self._moved = {w: kept_ for w, kept_ in self._moved.items() if kept_[0] > oldest}
                 self._times_due = self._monotonic() + wait
                 self._retimed = None
             if self._retimed is None or self._retimed[0] is not kept:
-                rows = await asyncio.to_thread(retimed, kept.rows, self._moved)
+                moved = {week: times for week, (_, times) in self._moved.items()}
+                rows = await asyncio.to_thread(retimed, kept.rows, moved)
                 self._retimed = (kept, replace(kept, rows=rows))
             return self._retimed[1]
 

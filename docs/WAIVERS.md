@@ -902,8 +902,8 @@ the announcement, so for weeks with a game from a week back to two ahead the kic
 times are taken from Sleeper's scores feed (`api.sleeper.com/scores/nfl/regular/...`,
 unpublished; `waivers/kickoff_times.py`), read every 3 hours. Everything that asks
 whether a game has started goes by these times: phone alerts, locks, the defense
-suggestion and the captures. If the feed can't be read, the times last read stand, else
-the file's.
+suggestion and the captures. If the feed can't be read (or fewer than half a week's games
+in it can), the times last read stand for 12 hours, else the file's.
 
 **News freshness.** Acting on news a week late cost the helper about 1.3 points a
 week in the backtest, so the server reads this week's projections (which carry Sleeper's
