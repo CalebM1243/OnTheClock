@@ -12,6 +12,7 @@ import { type DynastyFetch, type LoadedValues, loadValues } from "./load";
 import { TradeBuilder } from "./TradeBuilder";
 import { ValueTables } from "./ValueTables";
 import { PageHeader } from "../site/PageHeader";
+import { SiteFooter } from "../ui/SiteNav";
 
 export interface DynastyAppProps {
   readonly serverUrl: string;
@@ -52,7 +53,7 @@ export function DynastyApp(props: DynastyAppProps): JSX.Element {
 
   return (
     <div class="ots-frame">
-      <PageHeader page={"dynasty"} title="dynasty trade values" />
+      <PageHeader page={"dynasty"} title="dynasty" />
       <div class="otdy-formats" role="group" aria-label="League format">
         {FORMATS.map((f) => (
           <button
@@ -73,6 +74,7 @@ export function DynastyApp(props: DynastyAppProps): JSX.Element {
         onKey={useKey}
         onRetry={() => setAttempt((n) => n + 1)}
       />
+      <SiteFooter />
     </div>
   );
 }

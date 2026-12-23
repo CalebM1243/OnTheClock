@@ -78,9 +78,123 @@
             nav ol {
                 padding-left: 1.25rem;
             }
+
+            .site-bar {
+                max-width: 44rem;
+                margin: 0 auto;
+                padding: 0.75rem 1.25rem 0;
+                display: flex;
+                flex-wrap: wrap;
+                align-items: center;
+                gap: 0.25rem 1rem;
+                border-bottom: 1px solid #2a323c;
+            }
+            .site-bar .site-name {
+                display: inline-flex;
+                align-items: center;
+                min-height: 44px;
+                font-weight: 700;
+                color: #e8edf2;
+                text-decoration: none;
+                padding: 0;
+            }
+            .site-bar nav a,
+            .site-foot a {
+                display: inline-flex;
+                align-items: center;
+                min-height: 44px;
+                padding: 0 0.6rem;
+                color: #b6c2cf;
+                text-decoration: none;
+            }
+            .site-bar a:hover,
+            .site-foot a:hover {
+                color: #e8edf2;
+            }
+            .site-bar a[aria-current="page"] {
+                color: #e8edf2;
+                font-weight: 650;
+            }
+            .site-fold {
+                display: none;
+                flex: 1 1 0;
+                min-width: 0;
+            }
+            .site-fold summary {
+                display: flex;
+                width: fit-content;
+                margin-left: auto;
+                align-items: center;
+                min-height: 44px;
+                padding: 0 0.9rem;
+                border: 1px solid #3a4552;
+                border-radius: 10px;
+                background: #1d242d;
+                cursor: pointer;
+            }
+            .site-fold nav {
+                display: flex;
+                flex-direction: column;
+                width: 100%;
+            }
+            .site-foot {
+                max-width: 44rem;
+                margin: 0 auto;
+                padding: 0 1.25rem 2rem;
+                display: flex;
+                flex-wrap: wrap;
+                justify-content: center;
+                border-top: 1px solid #2a323c;
+            }
+            @media (max-width: 720px) {
+                .site-row {
+                    display: none;
+                }
+                .site-fold {
+                    display: block;
+                }
+            }
+            @media print {
+                .site-bar,
+                .site-foot {
+                    display: none;
+                }
+            }
         </style>
     </head>
     <body>
+        <header class="site-bar">
+            <a class="site-name" href="/app/">OnTheClock</a>
+            <nav class="site-row" aria-label="OnTheClock pages">
+                <a href="/app/">Draft panel</a>
+                <a href="/app/practice/">Practice</a>
+                <a href="/app/keepers/">Keepers</a>
+                <a href="/app/board/">Prep board</a>
+                <a href="/app/league/">League</a>
+                <a href="/app/scouting/">Scouting</a>
+                <a href="/app/dynasty/">Dynasty trades</a>
+                <a href="/app/stats/">Stats</a>
+                <a href="/app/strategies/">Strategies</a>
+                <a href="/app/cheatsheet/">Cheat sheet</a>
+                <a href="/app/guide/" aria-current="page">Guide</a>
+            </nav>
+            <details class="site-fold">
+                <summary>Menu</summary>
+                <nav aria-label="OnTheClock pages">
+                    <a href="/app/">Draft panel</a>
+                    <a href="/app/practice/">Practice</a>
+                    <a href="/app/keepers/">Keepers</a>
+                    <a href="/app/board/">Prep board</a>
+                    <a href="/app/league/">League</a>
+                    <a href="/app/scouting/">Scouting</a>
+                    <a href="/app/dynasty/">Dynasty trades</a>
+                    <a href="/app/stats/">Stats</a>
+                    <a href="/app/strategies/">Strategies</a>
+                    <a href="/app/cheatsheet/">Cheat sheet</a>
+                    <a href="/app/guide/" aria-current="page">Guide</a>
+                </nav>
+            </details>
+        </header>
         <main>
             <h1>OnTheClock user guide</h1>
             <p class="updated">Last updated December 22, 2026.</p>
@@ -344,8 +458,9 @@
 
             <h2 id="before">6. Before the draft</h2>
             <p>
-                Every page has a menu at the top that links to the others. Pages that use your
-                account ask you to sign in, or for your access key, the first time.
+                Every page has a menu at the top that links to the others, and a footer with the
+                rest. Pages that use your account ask you to sign in, or for your access key, the
+                first time.
             </p>
             <ul>
                 <li>
@@ -597,5 +712,11 @@
                 <strong>Remove</strong> on it at chrome://extensions.
             </p>
         </main>
+        <footer class="site-foot" aria-label="More OnTheClock pages">
+            <a href="/app/rewind/">Draft rewind</a>
+            <a href="/app/account/">Account</a>
+            <a href="/app/privacy/">Privacy</a>
+            <a href="/app/terms/">Terms</a>
+        </footer>
     </body>
 </html>

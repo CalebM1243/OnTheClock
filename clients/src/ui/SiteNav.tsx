@@ -40,6 +40,16 @@ export const SITE_PAGES: readonly {
   { page: "guide", href: "/app/guide/", label: "Guide" },
 ];
 
+/** The links every page's footer carries: the pages kept out of the menu. One list here,
+ * beside `SITE_PAGES`; the plain-HTML pages (guide, privacy, terms) repeat it and a test
+ * compares them. */
+export const SITE_FOOTER: readonly { readonly href: string; readonly label: string }[] = [
+  { href: "/app/rewind/", label: "Draft rewind" },
+  { href: "/app/account/", label: "Account" },
+  { href: "/app/privacy/", label: "Privacy" },
+  { href: "/app/terms/", label: "Terms" },
+];
+
 /** CSS for the menu; each page adds it to its own styles. */
 export const SITE_NAV_CSS = `
 .ot-sitenav { display: flex; flex-wrap: wrap; gap: 2px; font-size: 14px; max-width: 100%; }
@@ -56,7 +66,30 @@ export const SITE_NAV_CSS = `
   .ot-sitenav-list.is-open { display: flex; }
   .ot-sitenav-list a { min-height: 44px; padding: 0 12px; }
 }
+.ot-sitefoot { display: flex; flex-wrap: wrap; gap: 2px 4px; justify-content: center; margin-top: var(--ot-space-4, 16px); padding-top: var(--ot-space-3, 12px); border-top: 1px solid var(--ot-line, #2a323c); font-size: 14px; }
+.ot-sitefoot a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 12px; color: var(--ot-muted, #9aa6b2); text-decoration: none; }
+.ot-sitefoot a:hover { color: var(--ot-text, #eef1f5); }
+.ot-sitefoot a[aria-current="page"] { color: var(--ot-text, #eef1f5); font-weight: 650; }
+@media print { .ot-sitefoot { display: none; } }
 `;
+
+/** The small footer on every page: the links that are not in the menu. `current` is the
+ * footer page you are on, if it is one of them. */
+export function SiteFooter({ current }: { readonly current?: string }): JSX.Element {
+  return (
+    <footer class="ot-sitefoot" aria-label="More OnTheClock pages">
+      {SITE_FOOTER.map((item) => (
+        <a
+          key={item.href}
+          href={item.href}
+          aria-current={item.href === current ? "page" : undefined}
+        >
+          {item.label}
+        </a>
+      ))}
+    </footer>
+  );
+}
 
 /** The menu, with `current` marked as the page you are on (none on a page that is not
  * in it, such as the account page). */
