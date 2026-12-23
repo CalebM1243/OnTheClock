@@ -137,19 +137,22 @@ class SleeperAverage:
         week: int,
         scoring: ScoringSettings,
     ) -> dict[str, LivePlayer]:
-        """Never raises, never waits longer than ``wait_seconds`` in all."""
+        """Never raises. Waits at most ``wait_seconds`` for the player list, then at most
+        ESPN's own wait for ESPN (the held copy is used when that runs out)."""
         if not season.isdecimal():
             return players
         try:
+            listed = self._players()
             async with asyncio.timeout(self._wait):
-                listed = self._players()
                 index = None if listed is None else await listed.index()
-                if index is None:
-                    return players
-                espn = await self._espn.week(int(season), week)
-                if espn is None or (espn.season, espn.week) != (int(season), week):
-                    return players
-                return await asyncio.to_thread(average_players, players, rows, espn, index, scoring)
+            if index is None:
+                return players
+            # ESPN's own wait (EspnProjections.wait_seconds) bounds this: a limit around it
+            # here would end first and throw away the copy it holds when ESPN is slow.
+            espn = await self._espn.week(int(season), week)
+            if espn is None or (espn.season, espn.week) != (int(season), week):
+                return players
+            return await asyncio.to_thread(average_players, players, rows, espn, index, scoring)
         except Exception as exc:  # an extra: Sleeper's number alone is the fallback
             _log.warning("ESPN's number could not be averaged in (%s)", type(exc).__name__)
             return players

@@ -173,6 +173,15 @@ def test_the_real_read_refuses_an_error_and_an_oversized_answer(
     big = http_fetch(transport=_transport(lambda r: httpx.Response(200, content=b"x" * 500)))
     with pytest.raises(ValueError, match="too large"):
         asyncio.run(_run(big(SEASON, WEEK)))
+
+    class _Stream(httpx.AsyncByteStream):
+        async def __aiter__(self) -> Any:
+            for _ in range(20):
+                yield b"x" * 50
+
+    streamed = http_fetch(transport=_transport(lambda r: httpx.Response(200, stream=_Stream())))
+    with pytest.raises(ValueError, match="too large"):  # no content-length to go by
+        asyncio.run(_run(streamed(SEASON, WEEK)))
     declared = http_fetch(
         transport=_transport(
             lambda r: httpx.Response(200, content=b"x", headers={"content-length": "5000"})
@@ -339,3 +348,17 @@ def test_only_a_few_weeks_are_held() -> None:
 
     asyncio.run(go())
     assert len(espn._kept) == proj.KEPT_WEEKS
+
+
+def test_a_redirect_is_a_failed_read_not_followed() -> None:
+    seen: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request.url.host)
+        if request.url.host == "lm-api-reads.fantasy.espn.com":
+            return httpx.Response(302, headers={"location": "https://elsewhere.example/x"})
+        return httpx.Response(200, content=body(GOOD))
+
+    with pytest.raises(httpx.HTTPStatusError):
+        asyncio.run(_run(http_fetch(transport=_transport(handler))(SEASON, WEEK)))
+    assert seen == ["lm-api-reads.fantasy.espn.com"]

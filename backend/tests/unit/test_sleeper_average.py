@@ -542,3 +542,73 @@ def test_the_season_must_be_a_season() -> None:
 def test_espn_and_sleeper_agree_on_the_parse_of_a_real_shaped_answer() -> None:
     week = parse(json.dumps({"players": _espn_rows()}).encode(), 2026, 16)
     assert {p.name for p in week.players.values()} == {"P q", "P h12"}
+
+
+# ---- review of PR 746 ------------------------------------------------------------------
+def test_a_slow_espn_with_a_copy_in_hand_still_averages() -> None:
+    espn = _Espn(_espn_rows())
+    clock = [1000.0]
+    projections = EspnProjections(espn, monotonic=lambda: clock[0], wait_seconds=0.2)
+    average = SleeperAverage(projections, lambda: _List(_INDEX), wait_seconds=0.2)  # type: ignore[arg-type,return-value]
+    service = WaiverService(
+        _Client(_rows()),  # type: ignore[arg-type]
+        in_season_form=False,
+        clock=lambda: q.KICKOFF - timedelta(days=1),
+        lines=q._Lines([q.KICKOFF - timedelta(days=1)], {"ATL": q.KICKOFF}),  # type: ignore[arg-type]
+        average=average,
+    )
+    first = _lineup(service)
+    assert first.averaged
+    clock[0] += 11 * 60  # the copy is 11 minutes old; ESPN is now slow
+    espn.delay = 30.0
+    again = _lineup(service)
+    assert again.averaged  # the copy it holds, not Sleeper's alone
+    assert again.players["h12"].this_week == first.players["h12"].this_week
+
+
+def test_the_stand_in_forecast_is_left_alone() -> None:
+    from tests.unit import test_waiver_stand_in as si
+
+    client = si._Client()
+    client.week_rows = None  # Sleeper's week is broken, so the owner gets the stand-in
+    espn = _Espn(_espn_rows())
+    average = SleeperAverage(
+        EspnProjections(espn),
+        lambda: _List(_INDEX),  # type: ignore[arg-type,return-value]
+    )
+    import tempfile
+    from pathlib import Path
+
+    with tempfile.TemporaryDirectory() as tmp:
+        stand_in = si._stand_in(Path(tmp), client)
+        service = WaiverService(
+            client,  # type: ignore[arg-type]
+            in_season_form=False,
+            stand_in=stand_in,
+            average=average,
+        )
+        players, _, _, _, source = asyncio.run(
+            service.league_players({}, si.SEASON, si.WEEK, owner=True, average=True)
+        )
+    assert source == "own"
+    assert not any(p.averaged for p in players.values())
+    assert espn.calls == 0
+
+
+def test_the_server_wires_the_average_to_its_own_player_list() -> None:
+    from ontheclock.api.waivers import get_waivers_of
+    from ontheclock.config import Settings
+    from ontheclock.main import create_app
+
+    app = create_app(Settings(_env_file=None, sleeper_projection_average=True))
+    app.state.sleeper_client = _Client(_rows())
+    marker = _List(_INDEX)
+    app.state.advice = type("A", (), {"players": marker})()
+    average = get_waivers_of(app)._average
+    assert isinstance(average, SleeperAverage)
+    assert average._players() is marker  # type: ignore[comparison-overlap]  # the app's own list, found
+    app.state.advice = None
+    assert average._players() is None  # no advice service yet: no list, no average
+    off = create_app(Settings(_env_file=None, sleeper_projection_average=False))
+    off.state.sleeper_client = _Client(_rows())
+    assert get_waivers_of(off)._average is None

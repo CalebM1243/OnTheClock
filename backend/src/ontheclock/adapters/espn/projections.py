@@ -312,7 +312,6 @@ class EspnProjections:
         finally:
             if self._reading.get(key) is asyncio.current_task():
                 del self._reading[key]
-        self._failed = None
         self._kept[key] = _Kept(made, self._monotonic())
         for old in sorted(self._kept, reverse=True)[KEPT_WEEKS:]:
             del self._kept[old]
