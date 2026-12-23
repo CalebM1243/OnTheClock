@@ -9,6 +9,7 @@ a lineup.
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Mapping
 from datetime import datetime
 from typing import Annotated, Literal
 
@@ -69,6 +70,9 @@ class LineupPlayerOut(DomainModel):
     """His game has started, so he can't be moved."""
     scored: float | None = Field(default=None, exclude_if=lambda v: v is None)
     """What he has scored; ``projected`` and the range then are for his final score."""
+    kickoff: datetime | None = Field(default=None, exclude_if=lambda v: v is None)
+    """When his game starts and he can no longer be moved; left out once it has, and when
+    the week's schedule isn't known."""
 
 
 class LineupMoveOut(DomainModel):
@@ -169,7 +173,8 @@ class LineupOut(DomainModel):
     """Once games have started and their scores are counted."""
 
 
-def lineup_out(week: LineupWeek) -> LineupOut:
+def lineup_out(week: LineupWeek, kickoffs: Mapping[str, datetime] | None = None) -> LineupOut:
+    """``kickoffs``: the games still to start, by NFL team."""
     advice: Advice = advise(week)
 
     def player(player_id: str | None) -> LineupPlayerOut | None:
@@ -205,6 +210,7 @@ def lineup_out(week: LineupWeek) -> LineupOut:
             counted=None if scored is not None else counted_if_less(known),
             locked=live is not None and player_id in live.started,
             scored=None if scored is None else round(scored, 2),
+            kickoff=None if known.team is None else (kickoffs or {}).get(known.team),
         )
 
     def odds(value: float | None) -> float | None:
@@ -310,10 +316,13 @@ async def _rested(out: LineupOut, week: LineupWeek, lines: GameLines) -> LineupO
 async def _answer(request: Request, week: LineupWeek) -> LineupOut:
     app = request.app
     lines = get_game_lines(request)
-    week = live_week(week, await lines.week(week.season, week.week), lines.now())
+    games, now = await lines.week(week.season, week.week), lines.now()
+    week = live_week(week, games, now)
+    ahead = {} if games is None else {t: g.kickoff for t, g in games.games.items()}
+    ahead = {t: kickoff for t, kickoff in ahead.items() if kickoff > now}
     async with _slot(app):
         try:
-            out = await asyncio.wait_for(asyncio.to_thread(lineup_out, week), ADVICE_SECONDS)
+            out = await asyncio.wait_for(asyncio.to_thread(lineup_out, week, ahead), ADVICE_SECONDS)
         except TimeoutError as exc:
             raise HTTPException(status_code=503, detail="The advice took too long") from exc
     return await _rested(out, week, lines)

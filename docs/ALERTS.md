@@ -45,6 +45,8 @@ It never stays silent about a league it could not check:
 
 * no read of this week's lineup: once a week, before the first kickoff your last known
   players play in, "Couldn't check your ESPN lineup, open the league on ESPN.";
+* a read of this week with no set lineup in it (an old copy of the extension): the same, once
+  a week, but saying to update the extension, then open the league;
 * Sleeper's news can't be had and the read is more than 15 minutes old: the same
   "wasn't checked" message as for Sleeper, 20 minutes before kickoff.
 

@@ -89,5 +89,5 @@ class EspnReader:
             return Read(failed=True)
         if week.mine.starters is None and not week.out:
             # Without the set lineup there is nothing to compare: not "all fine".
-            return Read(missing=True)
+            return Read(missing=True, outdated=True)
         return Read(week, note=visit_note(kept.read_at, league.zone))

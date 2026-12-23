@@ -841,6 +841,7 @@ export interface LineupPlayerOut {
   readonly counted: number | null;
   readonly high: number;
   readonly injury: string | null;
+  readonly kickoff: string | null;
   readonly locked: boolean;
   readonly low: number;
   readonly name: string;
