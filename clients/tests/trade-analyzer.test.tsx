@@ -522,6 +522,154 @@ describe("trades worth offering", () => {
   });
 });
 
+describe("offers for one player", () => {
+  const NAMED: TradeIdeasOut = {
+    ...IDEAS,
+    ideas: [
+      {
+        ...IDEAS.ideas[0]!,
+        gives: [p("w1", "Wide One", "WR", 80)],
+        gets: [p("r2", "Other Back", "RB", 90)],
+      },
+      {
+        ...IDEAS.ideas[0]!,
+        gives: [p("r1", "Star Back", "RB", 120)],
+        gets: [p("r2", "Other Back", "RB", 90), p("w2", "Hurt Guy", "WR", 0)],
+        yourWeekly: 0.8,
+      },
+    ],
+  };
+
+  function served(ideas: (body: string) => unknown): { fetch: LeagueFetch; bodies: string[] } {
+    const bodies: string[] = [];
+    const fetch: LeagueFetch = (url, init) => {
+      if (url.endsWith("/trade-ideas")) {
+        const body = String(init.body);
+        bodies.push(body);
+        return Promise.resolve(answer(200, ideas(body)));
+      }
+      return Promise.resolve(answer(200, TRADE_LEAGUE));
+    };
+    return { fetch, bodies };
+  }
+
+  function show(fetch: LeagueFetch) {
+    render(
+      <TradeAnalyzer
+        serverUrl={SERVER}
+        fetch={fetch}
+        token={TOKEN}
+        platform="sleeper"
+        leagueId={LEAGUE}
+        username="me_user"
+      />,
+    );
+  }
+
+  const usual = (body: string): unknown => (body.includes('"get"') ? NAMED : IDEAS);
+
+  it("has a button for each skill player, named after him, once ideas are shown", async () => {
+    const { fetch } = served(usual);
+    show(fetch);
+    await screen.findByRole("button", { name: "Find offers for him: Other Back" });
+    expect(screen.getByRole("button", { name: "Find a trade for him: Star Back" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Find a trade for him: Wide One" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Find offers for him: Hurt Guy" })).toBeTruthy();
+  });
+
+  it("has no buttons when no ideas are shown, and none for a kicker or defense", async () => {
+    show(served(() => ({ ...IDEAS, hidden: true, ideas: [] })).fetch);
+    await screen.findByRole("button", { name: "Analyze trade" });
+    expect(screen.queryByRole("button", { name: /Find (offers|a trade)/ })).toBeNull();
+    cleanup();
+    const league = {
+      ...TRADE_LEAGUE,
+      teams: [
+        { ...TRADE_LEAGUE.teams[0]!, players: [p("k1", "Kicker One", "K", 50)] },
+        { ...TRADE_LEAGUE.teams[1]!, players: [p("d2", "Their Defense", "DEF", 60)] },
+      ],
+    };
+    const fetch: LeagueFetch = (url) =>
+      Promise.resolve(answer(200, url.endsWith("/trade-ideas") ? IDEAS : league));
+    show(fetch);
+    await screen.findByText(/can't tell whether yours will be accepted/);
+    expect(screen.queryByRole("button", { name: /Find (offers|a trade)/ })).toBeNull();
+  });
+
+  it("asks for one player to get, shows every offer for him, and goes back", async () => {
+    const { fetch, bodies } = served(usual);
+    show(fetch);
+    fireEvent.click(await screen.findByRole("button", { name: "Find offers for him: Other Back" }));
+    await screen.findByRole("heading", { name: "Offers for Other Back" });
+    await screen.findByText(/Offers for a player you name gained about half a point/);
+    expect(bodies.at(-1)).toBe('{"team":"1","get":"r2"}');
+    expect(screen.getAllByRole("button", { name: /^Open in the analyzer/ })).toHaveLength(2);
+    expect(document.body.textContent).not.toMatch(/helps both|win-win/i);
+    fireEvent.click(screen.getByRole("button", { name: "Back to the usual ideas" }));
+    await screen.findByRole("heading", { name: "Trades worth offering" });
+    expect(bodies.at(-1)).toBe('{"team":"1"}');
+  });
+
+  it("asks for one player to give", async () => {
+    const { fetch, bodies } = served(usual);
+    show(fetch);
+    fireEvent.click(await screen.findByRole("button", { name: "Find a trade for him: Wide One" }));
+    await screen.findByRole("heading", { name: "Offers for Wide One" });
+    expect(bodies.at(-1)).toBe('{"team":"1","give":"w1"}');
+  });
+
+  it("opens one of the offers in the analyzer", async () => {
+    show(served(usual).fetch);
+    fireEvent.click(await screen.findByRole("button", { name: "Find offers for him: Other Back" }));
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "Open in the analyzer: Star Back for Other Back and Hurt Guy",
+      }),
+    );
+    const checked = screen
+      .getAllByRole<HTMLInputElement>("checkbox")
+      .filter((box) => box.checked)
+      .map((box) => box.closest("label")?.textContent);
+    expect(checked).toHaveLength(3);
+  });
+
+  it("says so when no offer for him passes the checks", async () => {
+    show(served((b) => (b.includes('"get"') ? { ...IDEAS, ideas: [] } : IDEAS)).fetch);
+    fireEvent.click(await screen.findByRole("button", { name: "Find offers for him: Other Back" }));
+    await screen.findByText(
+      "No offer for Other Back passes our checks: each one hurts you, costs them more than 2 points a week, or doesn't look like trades people make.",
+    );
+    expect(screen.getByRole("button", { name: "Back to the usual ideas" })).toBeTruthy();
+  });
+
+  it("shows the server's reason, and a way back, when his offers can't be worked out", async () => {
+    show(
+      served((b) =>
+        b.includes('"get"')
+          ? { ...IDEAS, ideas: [], unavailable: "He couldn't be matched." }
+          : IDEAS,
+      ).fetch,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Find offers for him: Other Back" }));
+    await screen.findByText("He couldn't be matched.");
+    fireEvent.click(screen.getByRole("button", { name: "Back to the usual ideas" }));
+    await screen.findByText(/can't tell whether yours will be accepted/);
+  });
+
+  it("marks the player being looked at", async () => {
+    show(served(usual).fetch);
+    const button = await screen.findByRole("button", { name: "Find offers for him: Other Back" });
+    expect(button.getAttribute("aria-pressed")).toBe("false");
+    fireEvent.click(button);
+    await screen.findByRole("heading", { name: "Offers for Other Back" });
+    expect(
+      screen
+        .getByRole("button", { name: "Find offers for him: Other Back" })
+        .getAttribute("aria-pressed"),
+    ).toBe("true");
+  });
+});
+
 describe("remembering offers", () => {
   const BASE = `${SERVER}/api/v1/sleeper/leagues/${LEAGUE}`;
   const idea = IDEAS.ideas[0]!;

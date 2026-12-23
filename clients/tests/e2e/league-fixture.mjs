@@ -654,6 +654,23 @@ export function tradeIdeas(extremes = false) {
         })),
     };
 }
+/** Offers for one named player (the first on the first other team): all with his team. */
+export function tradeIdeasNamed(extremes = false) {
+    const [mine, team] = tradeLeague().teams;
+    const found = tradeIdeas(extremes);
+    return {
+        ...found,
+        ideas: [1, 2, 3].map((k) => ({
+            teamId: team.teamId,
+            label: team.label,
+            gives: [mine.players[k]],
+            gets: [team.players[0]],
+            drops: [],
+            yourWeekly: 2.4 - k * 0.5,
+            theirWeekly: -0.9 - k * 0.3,
+        })),
+    };
+}
 /** The ideas page of an account that keeps offers: one offered, one turned down. */
 export function tradeIdeasWithOffers(extremes = false) {
     const found = tradeIdeas(extremes);

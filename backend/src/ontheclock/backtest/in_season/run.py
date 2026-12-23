@@ -444,7 +444,14 @@ def _espn_row(options: Options, commit: str | None, season: Season) -> str:
     """#795's row. It decides nothing, so its failure never stops a run."""
     assert options.version is not None  # noqa: S101 - checked by the caller
     try:
-        _same_run(options, commit, "run-espn.json", version_inputs.manifest(options.version))
+        _load_version(options, season)  # a broken file is found before the manifest
+        _same_run(
+            options,
+            commit,
+            "run-espn.json",
+            version_inputs.manifest(options.version),
+            (Rows(options.out, "espn-counts"), Rows(options.out, "espn")),
+        )
         row = espn_stage(options, season)
     except (Exception, SystemExit) as exc:
         log.exception("#795's row failed")
@@ -460,8 +467,10 @@ def _sunday_row(options: Options, commit: str | None, season: Season) -> str:
     """#731's row. It decides nothing, so its failure never stops a run."""
     assert options.version is not None  # noqa: S101 - checked by the caller
     try:
+        _load_version(options, season)
+        _props_inputs(options, season)
         more = version_inputs.manifest(options.version) | _props_manifest(options)
-        _same_run(options, commit, "run-sunday.json", more)
+        _same_run(options, commit, "run-sunday.json", more, (Rows(options.out, "sunday"),))
         row = sunday_stage(options, season)
     except (Exception, SystemExit) as exc:
         log.exception("#731's row failed")
@@ -533,6 +542,50 @@ def code_hash() -> str:
     return digest.hexdigest()
 
 
+def _load_version(options: Options, season: Season) -> version_league.Season:
+    given = options.version
+    if given is None:
+        raise SystemExit("question 7 needs --weekly-projections, --lines and --forecast")
+    return version_inputs.load_version(options.paths, season, given)
+
+
+def _guarded[T](what: str, load: Callable[[], T]) -> T:
+    """``load()``, with an error that names which question's files it was about."""
+    try:
+        return load()
+    except SystemExit:
+        raise
+    except Exception as exc:
+        raise SystemExit(f"{what}: {type(exc).__name__}: {exc}") from exc
+
+
+def _weeks(found: Iterator[int] | set[int]) -> str:
+    weeks = sorted(found)
+    return f"{weeks[0]} to {weeks[-1]} ({len(weeks)} weeks)" if weeks else "none"
+
+
+def early_checks(options: Options, season: Season) -> str:
+    """Every input that was given, read and checked now: before a sealed league is read,
+    and in the data checks. Nothing is compared. An error stops the run."""
+    lines = []
+    if options.props is not None and not options.only_version:
+        data = _guarded("question 6's files", lambda: _props_inputs(options, season))
+        priced = {week for week, found in data.quotes.items() if found}
+        lines.append(
+            f"question 6's files: found; weeks named {_weeks(set(data.weeks))}; "
+            f"weeks with a price {_weeks(priced)}"
+        )
+    if options.version is not None and not options.only_props:
+        found = _guarded("question 7's files", lambda: _load_version(options, season))
+        lines.append(
+            f"question 7's files: found; "
+            f"weekly projections of weeks {_weeks(set(found.projections))}; "
+            f"lines of weeks {_weeks({w for w, _ in found.lines})}; "
+            f"forecast of weeks {_weeks({w for _, w, _ in found.forecast.new})}"
+        )
+    return "".join(f"{line}\n" for line in lines)
+
+
 def _props_manifest(options: Options) -> dict[str, object]:
     found = _given(options)
     return props.manifest(found.quotes, found.projections, found.frozen, found.weeks)
@@ -543,8 +596,12 @@ def _same_run(
     commit: str | None,
     name: str = "run.json",
     more: dict[str, object] | None = None,
+    stages: tuple[Rows, ...] = (),
 ) -> None:
-    """Saved rows are only gone on from by the same run over the same files."""
+    """Saved rows are only gone on from by the same run over the same files.
+
+    ``stages``: the rows this manifest guards. A stage that saved nothing and isn't
+    finished may take other files, so a broken file doesn't lock out the right one."""
     manifest = {
         "season": options.year,
         "open_seal": options.open_seal,
@@ -556,12 +613,13 @@ def _same_run(
     path = options.out / name
     wanted = json.loads(json.dumps(manifest))
     if path.is_file():
-        if json.loads(path.read_text("utf-8")) != wanted:
+        if json.loads(path.read_text("utf-8")) == wanted:
+            return
+        if not stages or any(rows.finished or rows.saved() for rows in stages):
             raise SystemExit(
                 f"{options.out} holds rows of another run (other code, season or files): "
                 "use a new --out"
             )
-        return
     options.out.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(manifest, indent=1), "utf-8")
 
@@ -675,8 +733,9 @@ def run(options: Options) -> str:
         commit = check_frozen(options.freeze)
     season = load(options.paths, options.year)
     if shut and not options.open_seal:
-        return data_checks(options.paths, season)
+        return data_checks(options.paths, season) + early_checks(options, season)
     if options.open_seal:
+        early_checks(options, season)  # a broken file stops the run before the seal is opened
         rehearse(options)
     _same_run(options, commit)
     printed = ""
@@ -684,9 +743,7 @@ def run(options: Options) -> str:
         printed = stages(options, season)
         (options.out / REPORT).write_text(printed, "utf-8")
     if sixth_wanted:
-        _same_run(options, commit, "run-props.json", _props_manifest(options))
-        sixth = props_stage(options, season)
-        (options.out / PROPS_REPORT).write_text(sixth, "utf-8")
+        sixth = _sixth(options, commit, season)
         printed = f"{printed}\n{sixth}" if printed else sixth
     if seventh_wanted:
         seventh = _last(options, commit, season)
@@ -699,11 +756,43 @@ def run(options: Options) -> str:
     return printed
 
 
+def _sixth(options: Options, commit: str | None, season: Season) -> str:
+    """Question 6. Its failure leaves what is already written and printed, as question
+    7's does (alone, with ``--only-props``, it is raised)."""
+    try:
+        _props_inputs(options, season)  # a broken file is found before the manifest
+        _same_run(
+            options,
+            commit,
+            "run-props.json",
+            _props_manifest(options),
+            (Rows(options.out, "props"),),
+        )
+        sixth = props_stage(options, season)
+    except (Exception, SystemExit) as exc:
+        if options.only_props:
+            raise
+        log.exception("question 6 failed")
+        return (
+            f"6. DID NOT RUN: {exc}. Give --only-props later with the same --out; the "
+            "other questions stand.\n"
+        )
+    (options.out / PROPS_REPORT).write_text(sixth, "utf-8")
+    return sixth
+
+
 def _last(options: Options, commit: str | None, season: Season) -> str:
     """Question 7. Its failure leaves what is already written and printed."""
     assert options.version is not None  # noqa: S101 - checked by the caller
     try:
-        _same_run(options, commit, "run-q7.json", version_inputs.manifest(options.version))
+        _load_version(options, season)
+        _same_run(
+            options,
+            commit,
+            "run-q7.json",
+            version_inputs.manifest(options.version),
+            (Rows(options.out, "version"),),
+        )
         seventh = version_stage(options, season)
     except (Exception, SystemExit) as exc:
         if options.only_version:

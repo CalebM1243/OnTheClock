@@ -519,6 +519,9 @@ def test_the_numbers_are_loaded_from_the_weeks_named(tmp_path: Path) -> None:
 
 # -------------------------------------------------------------------- the whole run
 
+_PRICED = SimpleNamespace(weeks=(1,), quotes={1: [object()]})
+"""Stands in for question 6's loaded prices where a test stubs the stage."""
+
 
 def test_question_6_is_written_after_the_others_and_can_go_alone(
     world: dict[str, inputs.Paths], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -532,6 +535,7 @@ def test_question_6_is_written_after_the_others_and_can_go_alone(
     monkeypatch.setattr(run, "props_stage", six)
     monkeypatch.setattr(run, "stages", lambda o, s: "five\n")
     monkeypatch.setattr(run, "_props_manifest", lambda o: {"prices": 1})
+    monkeypatch.setattr(run, "_props_inputs", lambda o, s: _PRICED)
     priced = run.PropsPaths(tmp_path, tmp_path, tmp_path / "f", "1")
     options = run.Options(world["2025"], "2025", tmp_path / "out", workers=0, props=priced)
     assert run.run(options) == "five\n\nsix\n"
@@ -557,6 +561,7 @@ def test_a_run_that_died_in_question_6_goes_on_but_a_finished_one_does_not(
     monkeypatch.setattr(run, "rehearse", lambda o: None)
     monkeypatch.setattr(run, "stages", lambda o, s: "five\n")
     monkeypatch.setattr(run, "_props_manifest", lambda o: {"prices": 1})
+    monkeypatch.setattr(run, "_props_inputs", lambda o, s: _PRICED)
     priced = run.PropsPaths(tmp_path, tmp_path, tmp_path / "f", "1")
     options = run.Options(
         world["2026"], "2026", tmp_path / "out", workers=0, open_seal=True,
@@ -578,11 +583,17 @@ def test_a_2026_data_check_reads_no_price(
     def read(*a: Any, **k: Any) -> Any:
         raise AssertionError("a price file was read")
 
-    monkeypatch.setattr(props, "read_quotes", read)
-    monkeypatch.setattr(props, "manifest", read)
+    # The data check opens the price file to see that it can be read (and says which
+    # weeks it covers); nothing is looked up in it, compared or replayed.
+    monkeypatch.setattr(props, "league_rows", read)
+    monkeypatch.setattr(props, "Numbers", read)
+    monkeypatch.setattr(run, "props_stage", read)
+    monkeypatch.setattr(run, "_props_inputs", lambda o, s: _PRICED)
     priced = run.PropsPaths(tmp_path, tmp_path, tmp_path / "f", "1")
     options = run.Options(world["2026"], "2026", tmp_path / "out", workers=0, props=priced)
-    assert "Data checks" in run.run(options)
+    text = run.run(options)
+    assert "Data checks" in text
+    assert "question 6's files: found; weeks named 1 to 1 (1 weeks); weeks with a price 1" in text
 
 
 def test_the_props_rehearsal_does_not_let_a_broken_question_6_open_the_seal(
@@ -592,6 +603,7 @@ def test_the_props_rehearsal_does_not_let_a_broken_question_6_open_the_seal(
         raise SystemExit("no quotes")
 
     monkeypatch.setattr(run, "props_stage", broken)
+    monkeypatch.setattr(run, "_props_inputs", lambda o, s: _PRICED)
     priced = run.PropsPaths(tmp_path, tmp_path, tmp_path / "f", "1")
     options = run.Options(
         world["2026"], "2026", tmp_path / "out", workers=0, open_seal=True,

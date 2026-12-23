@@ -753,3 +753,53 @@ def test_the_offers_come_with_the_answer_when_there_can_be_no_ideas(
         hidden = client.post(f"{ROUTE}/trade-ideas", json={"team": "1"}, headers=jake).json()
         assert hidden["hidden"] is True
         assert [o["status"] for o in hidden["offers"]["offers"]] == ["offered"]
+
+
+# ------------------------------------------------------------ a player named (issue #778)
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"team": "1", "get": "r2", "give": "r1"},  # both
+        {"team": "1", "get": "r1"},  # my own player to get
+        {"team": "1", "give": "r2"},  # his player to give
+        {"team": "1", "get": "nobody"},
+        {"team": "1", "give": "nobody"},
+        {"team": "1", "get": ""},
+        {"team": "1", "get": "x" * 41},
+    ],
+)
+def test_a_named_player_who_cannot_be_in_the_trade_is_refused(
+    league: FakeSleeperAPI, body: dict[str, Any]
+) -> None:
+    with _api() as api:
+        assert api.post(f"{ROUTE}/trade-ideas", json=body).status_code == 422
+
+
+def test_a_named_player_reaches_the_finder_and_is_kept_apart_from_the_usual_ideas(
+    league: FakeSleeperAPI, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    asked: list[tuple[str | None, str | None]] = []
+    mine, theirs = analyze_trade(make_league(), "1", "2", ["r1"], ["r2"]).sides
+
+    def found(
+        league: TradeLeague,
+        team: str,
+        *,
+        until: float,
+        get: str | None = None,
+        give: str | None = None,
+    ) -> list[Idea]:
+        asked.append((get, give))
+        return [Idea("2", "Them", (mine, theirs), 7)]
+
+    monkeypatch.setattr(trades_api, "unavailable", lambda _: None)
+    monkeypatch.setattr(trades_api, "find_trades", found)
+    with _api() as api:
+        api.post(f"{ROUTE}/trade-ideas", json={"team": "1"})
+        api.post(f"{ROUTE}/trade-ideas", json={"team": "1", "get": "r2"})
+        api.post(f"{ROUTE}/trade-ideas", json={"team": "1", "get": "r2"})  # kept
+        api.post(f"{ROUTE}/trade-ideas", json={"team": "1", "give": "r1"})
+        api.post(f"{ROUTE}/trade-ideas", json={"team": "1"})  # kept
+    assert asked == [(None, None), ("r2", None), (None, "r1")]

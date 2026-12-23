@@ -33,6 +33,14 @@ ontheclock news score-2027 weekly --captures DIR --ranks FILE --ids FILE --sched
 ontheclock news score-2027 preseason --evidence DIR --results DIR [--pool DIR
                                   --pool-protocol CUTOFF=DEADLINE] [--alone] [--check]
     the two 2027 tests (docs/PRESEASON_TEST_2027.md)
+ontheclock news score-2027 combined --seasons 2027 [2028] --ranks FILE --ids FILE --captures DIR
+                                  --prices SEASON=FILE ... --catches DIR --results DIR
+                                  [--cutoff SEASON=ISO] [--main-shown] [--check]
+    the combined draft number (amendment 5): one verdict, on both seasons together
+ontheclock news score-2027 combined-fit --table FILE.csv
+    the study's fit, with each season left out of its own: gives back 28.4, 8.8 and 37.9
+ontheclock news combined-prices --picks FILE_OR_HTTPS --seasons 2027 [2028] --out data/combined
+    paid drafters' prices from the released Best Ball Mania round-one picks
 ontheclock news list                         the sources, their terms, when checked
 ontheclock news coverage --data data/nflverse --season 2025 --from 2025-03-01 --to 2025-08-20
     how many of the 32 teams each source mentions in a past offseason window (scores
@@ -47,13 +55,25 @@ from __future__ import annotations
 import argparse
 import re
 import sys
+from collections.abc import Callable
 from datetime import UTC, date, datetime
 from pathlib import Path
+
+import httpx
 
 from ontheclock.adapters import consensus
 from ontheclock.adapters.sleeper.snapshots import SnapshotError
 from ontheclock.domain.nfl import NFL_TEAMS
-from ontheclock.news import arms, audit_run, ranks, score2026, score2027, seal_cli
+from ontheclock.news import (
+    arms,
+    audit_run,
+    combined2027,
+    combined_prices,
+    ranks,
+    score2026,
+    score2027,
+    seal_cli,
+)
 from ontheclock.news.agent import AgentError
 from ontheclock.news.anchor import AUTHORITIES
 from ontheclock.news.audit import SEED
@@ -168,6 +188,14 @@ def _add_arms(commands: argparse._SubParsersAction[argparse.ArgumentParser]) -> 
     ranked.add_argument("--out", type=Path, required=True, help="the file to write")
     ranked.add_argument("--source", default=ranks.SOURCE_URL, help="db_fpecr.parquet")
     ranked.add_argument("--ids", default=consensus.IDS_URL, help="db_playerids.csv")
+    prices = commands.add_parser(
+        "combined-prices", help="paid drafters' prices from the released round-one picks"
+    )
+    prices.add_argument(
+        "--picks", required=True, help="the released picks file or its https address"
+    )
+    prices.add_argument("--seasons", type=int, nargs="+", required=True)
+    prices.add_argument("--out", type=Path, default=Path("data/combined"))
     command = commands.add_parser("arms", help="write the 2027 test's forecast files")
     command.add_argument("--season", type=_season, required=True)
     command.add_argument("--cutoff", type=_aware, required=True, help="a time with a zone")
@@ -187,6 +215,20 @@ def _add_arms(commands: argparse._SubParsersAction[argparse.ArgumentParser]) -> 
 def _protocol_pair(text: str) -> tuple[datetime, datetime]:
     cutoff, _, deadline = text.partition("=")
     return _aware(cutoff).astimezone(UTC), _aware(deadline).astimezone(UTC)
+
+
+def _season_path(text: str) -> tuple[int, Path]:
+    season, _, path = text.partition("=")
+    if not season.isdecimal() or not path:
+        raise argparse.ArgumentTypeError("use SEASON=FILE")
+    return int(season), Path(path)
+
+
+def _season_cutoff(text: str) -> tuple[int, datetime]:
+    season, _, when = text.partition("=")
+    if not season.isdecimal() or not when:
+        raise argparse.ArgumentTypeError("use SEASON=ISO-TIME")
+    return int(season), _aware(when).astimezone(UTC)
 
 
 def _add_score(commands: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
@@ -212,7 +254,32 @@ def _add_score(commands: argparse._SubParsersAction[argparse.ArgumentParser]) ->
         "--pool-protocol", type=_protocol_pair, action="append", metavar="CUTOFF=DEADLINE"
     )
     pre.add_argument("--alone", action="store_true", help="score 2028 alone, never pooled")
-    for command in (weekly, pre):
+    combined = tests.add_parser("combined", help="the combined draft number of amendment 5")
+    combined.add_argument("--seasons", type=int, nargs="+", default=[2027])
+    combined.add_argument("--ranks", type=Path, required=True, help="db_fpecr.parquet")
+    combined.add_argument("--ids", type=Path, required=True, help="db_playerids.csv")
+    combined.add_argument("--captures", type=Path, required=True)
+    combined.add_argument(
+        "--prices", type=_season_path, action="append", required=True, metavar="SEASON=FILE"
+    )
+    combined.add_argument(
+        "--catches", type=Path, required=True, help="folder of nflverse stats_player_week_YYYY.csv"
+    )
+    combined.add_argument(
+        "--cutoff",
+        type=_season_cutoff,
+        action="append",
+        metavar="SEASON=ISO",
+        help="default: 27 August 23:59 UTC of the season",
+    )
+    combined.add_argument(
+        "--main-shown",
+        action="store_true",
+        help="the preseason test's main version was shown: the level is 2.5% instead of 0.5%",
+    )
+    fit = tests.add_parser("combined-fit", help="the study's fit with each season left out")
+    fit.add_argument("--table", type=Path, required=True)
+    for command in (weekly, pre, combined):
         command.add_argument("--results", type=Path, required=True, help="`sleeper weekly` files")
         command.add_argument("--check", action="store_true", help="open no results file")
 
@@ -321,6 +388,8 @@ def run(args: argparse.Namespace) -> int:
         return _ranks(args)
     if args.command == "score-2027":
         return _score_2027(args)
+    if args.command == "combined-prices":
+        return _combined_prices(args)
     if args.command == "fit-effects":
         return _fit_effects(args)
     return _collect(args)
@@ -449,12 +518,46 @@ def _ranks(args: argparse.Namespace) -> int:
     return 0
 
 
+def _combined_prices(args: argparse.Namespace) -> int:
+    try:
+        combined_prices.build(args.picks, args.seasons, args.out, print)
+    except (score2027.ScoreError, OSError, ValueError, httpx.HTTPError) as error:
+        print(f"failed: {error}", file=sys.stderr)
+        return 1
+    return 0
+
+
+def _combined(args: argparse.Namespace, say: Callable[[str], None]) -> None:
+    if args.test == "combined-fit":
+        table = combined2027.read_table(args.table)
+        for name, cut in combined2027.leave_one_out(table).items():
+            say(f"error cut, {name}: {cut:.1f}")
+        return
+    combined2027.run(
+        combined2027.Request(
+            tuple(args.seasons),
+            args.ranks,
+            args.ids,
+            args.captures,
+            dict(args.prices),
+            args.catches,
+            args.results,
+            dict(args.cutoff or ()),
+            args.main_shown,
+            args.check,
+        ),
+        say,
+    )
+
+
 def _score_2027(args: argparse.Namespace) -> int:
     def say(line: str) -> None:
         print(line)
 
     try:
-        if args.test == "weekly":
+        if args.test in ("combined", "combined-fit"):
+            _combined(args, say)
+        elif args.test == "weekly":
             request = score2027.WeeklyRequest(
                 args.captures,
                 args.ranks,
