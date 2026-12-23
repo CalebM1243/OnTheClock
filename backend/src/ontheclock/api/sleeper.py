@@ -13,7 +13,7 @@ from datetime import UTC, datetime
 from typing import Annotated, Any, Literal, Self
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, Response
-from pydantic import Field, ValidationError
+from pydantic import Field, ValidationError, model_validator
 
 from ontheclock.adapters.errors import (
     AdapterError,
@@ -255,8 +255,20 @@ class DraftFeed(DomainModel):
     server's own reads, checked the same way, and checked against Sleeper itself (see
     :mod:`ontheclock.adapters.sleeper.source`)."""
 
-    picks: list[dict[str, Any]] = Field(max_length=1000)
+    picks: list[dict[str, Any]] = Field(default_factory=list, max_length=1000)
     draft: dict[str, Any] | None = None
+    unreadable: bool = False
+    """The extension could not read Sleeper: no picks, only this (see
+    :meth:`SleeperDraftSource.feed_unreadable`)."""
+
+    @model_validator(mode="after")
+    def _picks_or_unreadable(self) -> DraftFeed:
+        if self.unreadable:
+            if self.picks or self.draft is not None:
+                raise ValueError("an unreadable notice carries no picks")
+        elif "picks" not in self.model_fields_set:
+            raise ValueError("picks are required")
+        return self
 
 
 class FeedTaken(DomainModel):
@@ -304,6 +316,8 @@ async def feed_draft(request: Request, draft_id: SleeperIdPath, hub: Hub) -> Fee
         session = await hub.open(draft_id, fed=True)
         if isinstance(caller, Caller):
             session.watched_by(caller.key)  # before the feed: it may make the draft shared
+        if feed.unreadable:
+            return FeedTaken(taken=session.feed_unreadable())
         return FeedTaken(taken=session.feed(feed.picks, feed.draft))
     except (UnexpectedPayloadError, AdapterError) as exc:
         if held is not None:

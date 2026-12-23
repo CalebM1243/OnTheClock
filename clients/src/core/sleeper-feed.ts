@@ -74,6 +74,10 @@ export class SleeperFeeder {
   private problem = "no try yet";
   private sleeperProblem = "Sleeper's picks were not a list";
   private serverProblem = "the server did not take the picks";
+  /** The try in hand failed on Sleeper's side (not the server's). */
+  private sleeperFailed = false;
+  /** The server was told in this run of failures that Sleeper cannot be read from here. */
+  private toldUnreadable = false;
 
   constructor(
     private readonly deps: FeedDeps,
@@ -161,6 +165,7 @@ export class SleeperFeeder {
   private async cycle(): Promise<boolean> {
     if (this.busy) return false;
     this.busy = true;
+    this.sleeperFailed = false;
     try {
       const picks = await this.readSleeper(`/draft/${this.draftId}/picks`);
       if (!Array.isArray(picks)) return this.fail(this.sleeperProblem);
@@ -180,9 +185,11 @@ export class SleeperFeeder {
       }
       if (picks.length > this.lastCount) this.followUps = []; // the pick is in
       this.lastCount = picks.length;
+      this.sleeperFailed = false; // the picks were read; what fails now is the server
       const taken = await this.post(picks, draft);
       if (taken) {
         this.failures = 0;
+        this.toldUnreadable = false;
         this.lastProblem = "ok";
       } else {
         this.failures = Math.min(this.failures + 1, 5);
@@ -199,11 +206,43 @@ export class SleeperFeeder {
   private fail(problem: string): boolean {
     this.failures = Math.min(this.failures + 1, 5);
     this.lastProblem = problem;
+    if (this.sleeperFailed) this.tellUnreadable();
     return false;
+  }
+
+  /** Sleeper could not be read from here, so the server should not go on trusting the
+   * last feed for its full 30 s: it reads Sleeper itself now. Once per run of failures,
+   * best effort; an older server refuses the body, which changes nothing. */
+  private tellUnreadable(): void {
+    if (this.toldUnreadable || this.stopped) return;
+    this.toldUnreadable = true;
+    void this.deps
+      .fetch(this.feedUrl(), {
+        method: "POST",
+        headers: this.feedHeaders(),
+        body: JSON.stringify({ unreadable: true }),
+        signal: AbortSignal.timeout(FEED_TIMEOUT_MS),
+      })
+      .then(
+        (reply) => reply.text().catch(() => ""),
+        () => "",
+      );
+  }
+
+  private feedUrl(): string {
+    return `${this.deps.baseUrl}/api/v1/sleeper/drafts/${encodeURIComponent(this.draftId)}/feed`;
+  }
+
+  private feedHeaders(): Record<string, string> {
+    return {
+      "Content-Type": "application/json",
+      ...(this.deps.token === "" ? {} : { Authorization: `Bearer ${this.deps.token}` }),
+    };
   }
 
   private async readSleeper(path: string): Promise<unknown> {
     const signal = AbortSignal.timeout(FEED_TIMEOUT_MS);
+    this.sleeperFailed = true; // until this read is known to have worked
     const reply = await this.deps.fetch(`${SLEEPER_API}${path}?_=${this.deps.now()}`, {
       method: "GET",
       signal,
@@ -218,7 +257,9 @@ export class SleeperFeeder {
       return null;
     }
     try {
-      return JSON.parse(text) as unknown;
+      const parsed = JSON.parse(text) as unknown;
+      this.sleeperFailed = false;
+      return parsed;
     } catch {
       this.sleeperProblem = "Sleeper's answer was not JSON";
       return null;
@@ -228,18 +269,12 @@ export class SleeperFeeder {
   private async post(picks: unknown[], draft: unknown): Promise<boolean> {
     const body = JSON.stringify(draft === undefined ? { picks } : { picks, draft });
     if (body.length > MAX_FEED_CHARS) return false;
-    const reply = await this.deps.fetch(
-      `${this.deps.baseUrl}/api/v1/sleeper/drafts/${encodeURIComponent(this.draftId)}/feed`,
-      {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          ...(this.deps.token === "" ? {} : { Authorization: `Bearer ${this.deps.token}` }),
-        },
-        body,
-        signal: AbortSignal.timeout(FEED_TIMEOUT_MS),
-      },
-    );
+    const reply = await this.deps.fetch(this.feedUrl(), {
+      method: "POST",
+      headers: this.feedHeaders(),
+      body,
+      signal: AbortSignal.timeout(FEED_TIMEOUT_MS),
+    });
     if (!reply.ok) {
       this.serverProblem = `the server answered ${reply.status} to the feed`;
       return false;

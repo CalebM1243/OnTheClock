@@ -120,10 +120,10 @@ describe("handing a Sleeper draft's picks to the server", () => {
     feeder.stop();
   });
 
-  it("posts nothing when Sleeper does not answer", async () => {
+  it("posts no picks when Sleeper does not answer, only the notice", async () => {
     const { feeder, calls } = rig({ sleeperDown: true });
     expect(await feeder.prime()).toBe(false);
-    expect(posts(calls)).toEqual([]);
+    expect(posts(calls).map((c) => c.body)).toEqual([JSON.stringify({ unreadable: true })]);
   });
 
   it("sends an auction's draft along with a sale, without waiting its turn", async () => {
@@ -159,6 +159,58 @@ describe("handing a Sleeper draft's picks to the server", () => {
     expect(timers.waiting).toBe(0);
     const deps = rig().feeder as unknown as { deps: FeedDeps };
     expect(() => new SleeperFeeder(deps.deps, "abc")).toThrow(RangeError);
+  });
+});
+
+describe("saying that Sleeper cannot be read from here", () => {
+  const unreadablePosts = (calls: Call[]) =>
+    posts(calls).filter((c) => c.body === JSON.stringify({ unreadable: true }));
+
+  it("tells the server once per run of failures, with no picks", async () => {
+    const { feeder, timers, calls, state } = rig({ sleeperDown: true });
+    await feeder.prime();
+    expect(unreadablePosts(calls)).toHaveLength(1);
+    expect(unreadablePosts(calls)[0]?.url).toBe(
+      `https://server.test/api/v1/sleeper/drafts/${DRAFT}/feed`,
+    );
+    feeder.start();
+    for (let i = 0; i < 5; i += 1) {
+      timers.advance(120_000);
+      await settle();
+    }
+    expect(sleeperReads(calls).length).toBeGreaterThan(3);
+    expect(unreadablePosts(calls)).toHaveLength(1);
+    // Sleeper comes back, then goes again: a new run of failures, told once more.
+    state.down = false;
+    timers.advance(120_000);
+    await settle();
+    expect(posts(calls).some((c) => c.body?.includes('"picks"'))).toBe(true);
+    state.down = true;
+    timers.advance(120_000);
+    await settle();
+    expect(unreadablePosts(calls)).toHaveLength(2);
+    feeder.stop();
+  });
+
+  it("says nothing when it is the server that failed", async () => {
+    const { feeder, calls } = rig({ refuse: 503 });
+    expect(await feeder.prime()).toBe(false);
+    expect(unreadablePosts(calls)).toHaveLength(0);
+  });
+
+  it("goes on as before when the server refuses the notice (an older server)", async () => {
+    const { feeder, calls } = rig({ sleeperDown: true, refuse: 422 });
+    expect(await feeder.prime()).toBe(false);
+    await settle();
+    expect(unreadablePosts(calls)).toHaveLength(1);
+    expect(feeder.state).toBe("Sleeper answered 503");
+  });
+
+  it("is not sent after stop", async () => {
+    const { feeder, calls } = rig({ sleeperDown: true });
+    feeder.stop();
+    await feeder.prime();
+    expect(unreadablePosts(calls)).toHaveLength(0);
   });
 });
 

@@ -255,6 +255,14 @@ class DraftSession:
             return False
         return self._source.accept_feed(picks, draft)
 
+    def feed_unreadable(self) -> bool:
+        """Pass on that the feeding client cannot read the platform (see
+        :meth:`~ontheclock.adapters.base.FedSource.feed_unreadable`). True if the source
+        stopped using what was fed."""
+        if self.ended or not isinstance(self._source, FedSource):
+            return False
+        return self._source.feed_unreadable()
+
     def look_now(self) -> bool:
         """Pass on a hint that a pick was just made, to a source that takes hints and is
         still running. True if the source took it."""

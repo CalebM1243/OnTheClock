@@ -335,6 +335,9 @@ def test_a_session_that_has_ended_takes_no_feed() -> None:
             self.fed += 1
             return True
 
+        def feed_unreadable(self) -> bool:
+            return False
+
         async def wait_synced(self) -> None:
             return None
 
@@ -1023,3 +1026,137 @@ async def test_a_sale_once_on_the_board_is_not_read_for_again(
     await collect(source)
 
     assert reads[0] == reads[1]
+
+
+# ------------------------------------------- the extension cannot read Sleeper (#984)
+
+
+def unreadable(source: SleeperDraftSource, took: list[bool]) -> Change:
+    def apply(_fake: FakeSleeperAPI) -> None:
+        took.append(source.feed_unreadable())
+
+    return apply
+
+
+def broken_sleeper(fake: FakeSleeperAPI) -> None:
+    for path in (PICKS, DRAFT):
+        fake.broken[path] = 503
+
+
+async def test_unreadable_sleeper_shows_behind_within_ten_seconds_not_thirty(
+    driver: Driver, sleeper_client: SleeperClient, all_picks: list[dict[str, Any]]
+) -> None:
+    from ontheclock.domain.events import SourceDegraded
+
+    driver.fake.responses[PICKS] = all_picks[:10]
+    source = driver.source(sleeper_client)
+    took: list[bool] = []
+    told_at = 12.0
+    driver.at(1.0, feed(source, all_picks[:10], None))
+    driver.at(told_at - 0.1, broken_sleeper)
+    driver.at(told_at, unreadable(source, took))
+    driver.at(90.0, set_picks(all_picks), set_status("complete"), lambda f: f.broken.clear())
+    degraded_at: list[float] = []
+    async for event in source.events():
+        if isinstance(event, SourceDegraded):
+            degraded_at.append(driver.now)
+
+    assert took == [True]
+    assert degraded_at
+    assert degraded_at[0] - told_at <= 10.0
+    # Without the notice the feed counts as fresh until 1 + 30 s, and only then does
+    # the server read, and fail, and degrade.
+    assert degraded_at[0] < 1.0 + 30.0
+
+
+async def test_unreadable_browser_but_readable_sleeper_goes_on_live(
+    driver: Driver, sleeper_client: SleeperClient, all_picks: list[dict[str, Any]]
+) -> None:
+    from ontheclock.domain.events import SourceDegraded
+
+    driver.fake.responses[PICKS] = all_picks[:10]
+    source = driver.source(sleeper_client)
+    took: list[bool] = []
+    state: list[bool] = []
+    driver.at(1.0, feed(source, all_picks[:10], None))
+    driver.at(12.0, set_picks(all_picks[:15]), unreadable(source, took))
+    driver.at(12.5, lambda _f: state.append(source.polling))
+    driver.at(40.0, set_picks(all_picks), set_status("complete"))
+    events = await collect(source)
+
+    assert took == [True]
+    assert state == [True]  # the server reads for itself now
+    assert not any(isinstance(e, SourceDegraded) for e in events)
+    assert sorted(picks_made(events)) == list(range(1, 31))
+
+
+async def test_the_next_good_feed_is_used_again_after_an_unreadable_notice(
+    driver: Driver, sleeper_client: SleeperClient, all_picks: list[dict[str, Any]]
+) -> None:
+    driver.fake.responses[PICKS] = all_picks[:10]
+    source = driver.source(sleeper_client)
+    took: list[bool] = []
+    seen: list[bool] = []
+    driver.at(1.0, feed(source, all_picks[:10], None))
+    driver.at(5.0, unreadable(source, took))
+    driver.at(6.0, lambda _f: seen.append(source.polling))
+    driver.at(7.0, feed(source, all_picks[:12], None))
+    driver.at(8.0, lambda _f: seen.append(source.polling))
+    driver.at(60.0, set_picks(all_picks), set_status("complete"))
+    await collect(source)
+
+    assert took == [True]
+    assert seen == [True, False]
+
+
+async def test_a_notice_without_a_feed_in_use_does_nothing(
+    driver: Driver, sleeper_client: SleeperClient, all_picks: list[dict[str, Any]]
+) -> None:
+    driver.fake.responses[PICKS] = all_picks[:10]
+    source = driver.source(sleeper_client)
+    took: list[bool] = []
+    driver.at(0.5, unreadable(source, took))  # nothing fed yet
+    driver.at(1.0, feed(source, all_picks[:10], None))
+    driver.at(2.0, lambda _f: source.watched_by("a"))
+    driver.at(2.1, lambda _f: source.watched_by("b"))  # shared: nothing fed is in use
+    driver.at(2.2, unreadable(source, took))
+    driver.at(60.0, set_picks(all_picks), set_status("complete"))
+    await collect(source)
+
+    assert took == [False, False]
+
+
+async def test_a_hundred_notices_in_a_minute_stay_within_the_read_allowance(
+    driver: Driver, sleeper_client: SleeperClient, all_picks: list[dict[str, Any]]
+) -> None:
+    driver.fake.responses[PICKS] = all_picks[:10]
+    source = driver.source(sleeper_client)
+    took: list[bool] = []
+    driver.at(0.5, feed(source, all_picks[:10], None))
+    for i in range(100):
+        t = 1.0 + i * 0.6
+        # a good feed between notices, so each notice finds a feed to drop
+        driver.at(t, feed(source, all_picks[:10], None))
+        driver.at(t + 0.01, unreadable(source, took))
+    driver.at(80.0, set_picks(all_picks), set_status("complete"))
+    await collect(source)
+
+    config = PollingConfig()
+    allowed = 3 + config.nudged_polls_per_minute / 60 * 60 + 1  # burst + a minute's rate
+    assert sum(took) <= allowed
+    assert count(driver, PICKS) <= allowed + 1 + 80 / 3  # plus its own regular reads
+
+
+def test_the_feed_route_takes_an_unreadable_notice(fake_sleeper: FakeSleeperAPI) -> None:
+    fake_sleeper.load_scenario("league_snake_3rr")
+    picks = copy.deepcopy(fake_sleeper.responses[PICKS_PATH])
+    with live_api() as api:
+        url = f"/api/v1/sleeper/drafts/{LIVE_ID}/feed"
+        assert api.post(url, json={"picks": picks}).json() == {"taken": True}
+        said = api.post(url, json={"unreadable": True})
+        assert said.status_code == 200
+        assert said.json() == {"taken": True}
+        # An empty body and an unreadable notice that carries picks are still refused.
+        assert api.post(url, json={}).status_code == 422
+        assert api.post(url, json={"unreadable": True, "picks": picks}).status_code == 422
+        assert api.post(url, json={"picks": []}).status_code == 200
