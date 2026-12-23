@@ -349,4 +349,15 @@ def test_a_rostered_player_espn_does_not_list_is_never_the_drop() -> None:
     base["players"] = [p for p in base["players"] if p["id"] != 106]
     claims = _claims(EspnWaiverSnapshot.model_validate(base))
     assert claims
-    assert all(drop != "106" for _, drop, _, _ in claims)
+    # A full roster, so every claim names a drop the page can show.
+    assert all(drop not in (None, "106") for _, drop, _, _ in claims)
+
+
+def test_a_full_roster_with_an_empty_spot_still_gets_claims() -> None:
+    base = _full_league().model_dump(by_alias=True)
+    for player in base["players"]:
+        if player["id"] == 105:  # the only TE is now a third-string RB: nobody at TE
+            player["defaultPositionId"] = 2
+    claims = _claims(EspnWaiverSnapshot.model_validate(base))
+    assert claims
+    assert all(drop is not None for _, drop, _, _ in claims)
