@@ -30,7 +30,7 @@ from ontheclock.adapters.errors import (
 from ontheclock.adapters.espn.mapping import LINEUP_SLOTS
 from ontheclock.adapters.sleeper.seasons import obj
 from ontheclock.api.espn import _body, _parse
-from ontheclock.api.security import Caller, limit_client, require_token
+from ontheclock.api.security import Caller, is_owner, limit_client, require_token
 from ontheclock.api.turns import TooManyWaiting, turns_of
 from ontheclock.domain.enums import RosterSlot
 from ontheclock.domain.models import DomainModel
@@ -259,6 +259,9 @@ class WaiverAdvice(DomainModel):
     settled."""
     has_defenders: bool = False
     """The league starts, or the team holds, individual defensive players."""
+    weekly_source: str = "sleeper"
+    """Where this week's numbers came from: ``sleeper``; or, when Sleeper's can't be
+    read, our ``own`` forecast or the season estimate (``form``)."""
     guillotine: Guillotine | None = None
     """Set for a guillotine league only."""
 
@@ -303,6 +306,7 @@ class WaiverAdvice(DomainModel):
                 for a in advice.alerts
             ],
             has_defenders=advice.has_defenders,
+            weekly_source=advice.weekly_source,
             ir_returns=[
                 WaiverIrReturn(
                     player=_player(r.player),
@@ -421,7 +425,9 @@ def get_waivers_of(app: FastAPI) -> WaiverService:
     service: WaiverService | None = getattr(app.state, "waivers", None)
     if service is None:
         service = WaiverService(
-            app.state.sleeper_client, in_season_form=app.state.settings.in_season_form
+            app.state.sleeper_client,
+            in_season_form=app.state.settings.in_season_form,
+            stand_in=getattr(app.state, "stand_in", None),
         )
         app.state.waivers = service
     return service
@@ -433,6 +439,7 @@ def get_waivers(request: Request) -> WaiverService:
 
 @router.get("/sleeper/leagues/{league_id}/waivers", response_model=WaiverAdvice)
 async def league_waivers(
+    request: Request,
     league_id: Annotated[str, Path(pattern=r"^\d{1,25}$")],
     user: Annotated[str, Query(pattern=r"^[A-Za-z0-9_]{1,40}$", description="Sleeper username")],
     service: Annotated[WaiverService, Depends(get_waivers)],
@@ -442,7 +449,9 @@ async def league_waivers(
     ] = False,
 ) -> WaiverAdvice:
     try:
-        advice = await service.advice(league_id, user, refresh=refresh, lines=lines)
+        advice = await service.advice(
+            league_id, user, refresh=refresh, lines=lines, owner=is_owner(request)
+        )
         return await _streamed(advice, lines, advice.guillotine)
     except NotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc

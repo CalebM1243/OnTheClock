@@ -34,7 +34,7 @@ from ontheclock.adapters.errors import (
     PlatformUnavailableError,
     UnexpectedPayloadError,
 )
-from ontheclock.api.security import limit_client, require_token
+from ontheclock.api.security import is_owner, limit_client, require_token
 from ontheclock.api.waivers import (
     _caller_key,
     current_league,
@@ -106,6 +106,8 @@ class TradeLeagueOut(DomainModel):
     weeks_counted: int
     teams: list[TradeTeamOut]
     projections_at: datetime | None
+    weekly_source: str = "sleeper"
+    """As for waiver advice: where this week's numbers came from."""
     max_players: int = MAX_TRADE_PLAYERS
     deadline_at: datetime | None = None
     """When trades close (ESPN); ``None``: no deadline or not known."""
@@ -197,6 +199,7 @@ def league_out(league: TradeLeague) -> TradeLeagueOut:
         weeks_counted=points.window(),
         teams=teams,
         projections_at=league.projections_at,
+        weekly_source=league.weekly_source,
         deadline_at=league.deadline_at,
         deadline_week=league.deadline_week,
     )
@@ -287,18 +290,21 @@ def _sleeper_reads() -> Iterator[None]:
         raise HTTPException(status_code=503, detail="Sleeper is unavailable") from exc
 
 
-async def _sleeper_league(service: TradeService, league_id: str, user: str | None) -> TradeLeague:
+async def _sleeper_league(
+    service: TradeService, league_id: str, user: str | None, *, owner: bool
+) -> TradeLeague:
     with _sleeper_reads():
-        return await service.league(league_id, user)
+        return await service.league(league_id, user, owner=owner)
 
 
 @router.get("/sleeper/leagues/{league_id}/trade-league", response_model=TradeLeagueOut)
 async def sleeper_trade_league(
+    request: Request,
     league_id: SleeperId,
     service: Annotated[TradeService, Depends(get_trades)],
     user: SleeperUser | None = None,
 ) -> TradeLeagueOut:
-    league = await _sleeper_league(service, league_id, user)
+    league = await _sleeper_league(service, league_id, user, owner=is_owner(request))
     return await asyncio.to_thread(league_out, league)
 
 
@@ -309,7 +315,7 @@ async def sleeper_trade_analysis(
     body: TradeRequest,
     service: Annotated[TradeService, Depends(get_trades)],
 ) -> TradeAnalysisOut:
-    league = await _sleeper_league(service, league_id, None)
+    league = await _sleeper_league(service, league_id, None, owner=is_owner(request))
     return await _analyze(request.app, league, body)
 
 
@@ -397,6 +403,8 @@ def _ideas_key(league_id: str, team: str, league: TradeLeague) -> Hashable:
         league_id,
         team,
         league.week,
+        # Ideas from a stand-in's numbers are the owner's alone.
+        league.weekly_source,
         tuple((t.team_id, t.players, t.reserve) for t in league.teams),
         tuple((p, league.players[p].injury) for p in rostered if p in league.players),
     )
@@ -410,7 +418,7 @@ async def sleeper_trade_ideas(
     service: Annotated[TradeService, Depends(get_trades)],
 ) -> TradeIdeasOut:
     app = request.app
-    league = await _sleeper_league(service, league_id, None)
+    league = await _sleeper_league(service, league_id, None, owner=is_owner(request))
     if league.team(body.team) is None:
         raise HTTPException(status_code=422, detail="that team is not in the league")
     if (why := unavailable(league)) is not None:

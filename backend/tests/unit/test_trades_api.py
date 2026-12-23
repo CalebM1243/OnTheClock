@@ -26,7 +26,7 @@ from ontheclock.trades.analysis import analyze_trade, confidence
 from ontheclock.trades.espn import espn_trade_league
 from ontheclock.trades.finder import Idea
 from ontheclock.trades.league import TradeLeague
-from ontheclock.trades.sleeper import sleeper_league
+from ontheclock.trades.sleeper import TradeService, sleeper_league
 from ontheclock.trades.store import (
     KEEP_SECONDS,
     MAX_CALLERS,
@@ -432,6 +432,33 @@ def test_trade_ideas_are_worked_out_once_until_something_changes(
         league.responses[f"/league/{LEAGUE}/rosters"][0]["players"].append("fa")
         api.post(f"{ROUTE}/trade-ideas", json={"team": "1"})
         assert asked == ["1", "1"]
+
+
+def test_ideas_from_stand_in_numbers_are_not_served_to_anyone_else(
+    league: FakeSleeperAPI, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Same league, team and rosters: only where the numbers came from differs."""
+    asked: list[str] = []
+    owner = [True]
+    real = TradeService.league
+
+    async def read(self: TradeService, league_id: str, user: str | None, **kw: Any) -> Any:
+        made = await real(self, league_id, user)
+        return replace(made, weekly_source="own" if kw["owner"] else "sleeper")
+
+    def found(league: TradeLeague, team: str, *, until: float) -> list[Idea]:
+        asked.append(league.weekly_source)
+        return []
+
+    monkeypatch.setattr(TradeService, "league", read)
+    monkeypatch.setattr(trades_api, "is_owner", lambda _: owner[0])
+    monkeypatch.setattr(trades_api, "unavailable", lambda _: None)
+    monkeypatch.setattr(trades_api, "find_trades", found)
+    with _api() as api:
+        api.post(f"{ROUTE}/trade-ideas", json={"team": "1"})
+        owner[0] = False
+        api.post(f"{ROUTE}/trade-ideas", json={"team": "1"})
+    assert asked == ["own", "sleeper"]
 
 
 def test_looking_for_trades_has_a_time_limit(
