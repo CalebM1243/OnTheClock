@@ -149,8 +149,8 @@ How it is kept safe:
   on restarts its 60-day count, nor that the chain's own self-started runs keep going
   once the schedule is off. So on **1 August 2027** check by hand (also a step in issue
   #244): in the Actions tab no scheduled workflow says it is disabled, and each has a
-  run in the last two days (the weekly audit: eight days; captures health runs only
-  September to January).
+  run in the last two days (the weekly audit: eight days; captures health runs April to
+  January).
 - To stop the checks, disable the "server health" workflow in the Actions tab (or
   remove the wait timer: the chain then stops after its current run).
 

@@ -108,7 +108,7 @@ def test_the_swap_keys_survive_the_store(store: PushStore) -> None:  # noqa: F81
 
 
 def test_both_kickoffs_due_in_the_same_check_send_it_once(store: PushStore) -> None:  # noqa: F811
-    world = World(store, pair(), FIRST - timedelta(minutes=30))
+    world = World(store, pair(), FIRST - timedelta(minutes=20))
     world.watch("1", Read(week(squad(), ["A"])))
     world.run_to(SECOND)
     assert world.bodies == ["Start Player B over Player A (+5.0)."]

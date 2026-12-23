@@ -544,7 +544,7 @@ def test_a_playoff_start_far_past_the_season_reads_no_more_than_18_weeks(
         response = api.get(ROUTE)
         assert response.status_code == 200, response.text
         assert response.json()["regularWeeks"] == 18
-        assert len(fake_sleeper.calls) - before <= 21  # league, state, rosters, 18 weeks
+        assert len(fake_sleeper.calls) - before <= 22  # league, state, rosters, users, 18 weeks
 
 
 def test_week_settings_sent_as_text_or_whole_floats_still_work(fake_sleeper: Any) -> None:

@@ -5,8 +5,8 @@ from __future__ import annotations
 
 import asyncio
 import time
-from collections.abc import Callable
-from dataclasses import dataclass
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass, field
 
 from ontheclock.adapters.errors import PlatformUnavailableError
 from ontheclock.adapters.sleeper import SleeperClient
@@ -29,6 +29,8 @@ class LeagueRivalries:
     left_out: int
     my_team: int | None = None
     """The person's own team, when the platform told us (ESPN's page does)."""
+    team_names: Mapping[int, str] = field(default_factory=dict)
+    """Team number -> the name its manager gave it; teams without one show as "Team N"."""
 
 
 @dataclass(frozen=True)
@@ -80,5 +82,9 @@ class RivalryService:
         if not found.games:
             raise RivalriesNotReadyError("no game of this league has been played yet")
         return LeagueRivalries(
-            rivalries(found.games), found.teams, found.seasons_read, found.left_out
+            rivalries(found.games),
+            found.teams,
+            found.seasons_read,
+            found.left_out,
+            team_names=found.team_names,
         )

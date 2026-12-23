@@ -6,15 +6,16 @@ name: captures health
 # season is gone for good (Sleeper keeps no old copies), so a miss must be seen within a
 # day, not in spring.
 #
-# Runs every morning from April to July (the weekly copy of the coming season's
-# projections) and from September to January. A failed scheduled run emails the
+# Runs every morning from April to January: April to July (the weekly copy of the coming
+# season's projections), August and early September (the daily copy of this season's
+# projections, which the 2027 tests stand on), then the season itself. A failed scheduled run emails the
 # repository's owner (GitHub's default for scheduled workflows); nothing else is needed.
 # Reads only /healthz (with the status token, secret OTC_STATUS_TOKEN, when the server
 # has one: issue #225); it changes nothing.
 
 on:
   schedule:
-    - cron: "23 14 * 4-7,9-12,1 *" # daily, 8:23 AM Central (9:23 in summer time)
+    - cron: "23 14 * 4-12,1 *" # daily, 8:23 AM Central (9:23 in summer time)
   workflow_dispatch:
   pull_request:
     paths:

@@ -16,7 +16,11 @@ player when that really raises the chance. Read-only: it never changes a lineup.
    raises it by at least 0.5 points of percent and the player coming in projects no more
    than the one going out. Usually there is none.
 5. **Close calls**: up to four swaps that would cost the least, with each player's range.
-   The changes too small to act on come first there.
+   The changes too small to act on come first there. The others never bring back a player
+   a listed change (or a hole fix) just benched, and never cost more than 3.0 projected
+   points (`CLOSE_CALL_COST`: a judgment about what "close" means, not a fitted number).
+   The riskier or safer pick also never brings back a benched player. With nothing left
+   the heading is not shown.
 6. The best lineup.
 
 Each empty-or-injured fix and each change says "Do this before Sun 12:00 PM": the first
@@ -29,6 +33,11 @@ in a note: he is left out of these lineups until he is moved off IR (the Waivers
 him as coming back).
 
 Once games start, see "During the games" below.
+
+A Questionable player is shown at what the advice counts him for, with his number if he plays
+beside it: "10.5 (Questionable, 16.7 if he plays)", or "(16.7 if he plays)" when the tag is
+already printed beside his name. The Waivers tab prints the same numbers and no longer has its
+own Start/Bench column; it points here.
 
 ## Changes too small to act on
 
@@ -241,7 +250,10 @@ says "This week: average of Sleeper's and ESPN's projections." when it was used.
 `adapters/espn/projections.py` (the read), `waivers/sleeper_average.py` (the average).
 Waivers and trades keep Sleeper's number (not tested); kickers and defenses never change;
 the stand-in forecast (Sleeper down) is left alone; the Questionable mark-down (#739) is
-applied once, after the average. The 2026 league test reads its own numbers and does not
+applied once, after the average. In an ESPN league whose last visit was before the
+inactive lists, a Sleeper read from after them settles a Questionable player: a number
+above 0 means no mark-down, a row without one means he is out (a hole). Details:
+docs/WAIVERS.md, "Questionable players" (#759). The 2026 league test reads its own numbers and does not
 use this.
 
 * **ESPN's read.** One shared read for every league of the week's public projections
