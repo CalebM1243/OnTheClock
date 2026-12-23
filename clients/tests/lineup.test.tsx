@@ -222,6 +222,10 @@ describe("the Lineup tab's words", () => {
       left: 1,
       opponentLeft: 2,
       rough: true,
+      unscored: false,
+      ended: false,
+      known: true,
+      asOf: null,
     };
     const best = [{ slot: "RB", player: played }];
     const text = view({ ...LINEUP, live, best });
@@ -233,8 +237,76 @@ describe("the Lineup tab's words", () => {
     expect(text).toContain("final");
   });
 
+  it("says games began after the ESPN visit instead of drawing zeros", () => {
+    const stale = {
+      points: 0,
+      opponentPoints: 0,
+      left: 5,
+      opponentLeft: 5,
+      rough: false,
+      unscored: true,
+      ended: false,
+      known: false,
+      asOf: "2026-12-23T13:10:00Z",
+    };
+    const text = view({ ...LINEUP, live: stale });
+    expect(text).toContain("Games have started since your ESPN visit (");
+    expect(text).toContain("so their scores aren't counted. Open the league on ESPN");
+    expect(text).not.toContain("So far");
+    expect(text).toContain("Players still to finish: 5 of yours, 5 of theirs.");
+    expect(text).toContain("to win against Rams, leaving out games that began after your visit");
+    expect(standingText(stale)).toBeNull();
+  });
+
+  it("says games ended since the visit, with no margin beside the old scores", () => {
+    const ended = {
+      points: 31,
+      opponentPoints: 32,
+      left: 0,
+      opponentLeft: 0,
+      rough: false,
+      unscored: false,
+      ended: true,
+      known: true,
+      asOf: "2026-12-23T13:10:00Z",
+    };
+    const text = view({ ...LINEUP, live: ended });
+    expect(text).toContain("Games have ended since your ESPN visit (");
+    expect(text).toContain("final scores aren't counted");
+    expect(text).toMatch(/So far, as of \w{3} [\d:]+ [AP]M 31\.0 to 32\.0/);
+    expect(text).toContain("as of your visit (some games have ended since)");
+    expect(standingText(ended)).toBeNull();
+  });
+
+  it("shows the scores known from an earlier visit, as of its time", () => {
+    const some = {
+      points: 14.2,
+      opponentPoints: 9,
+      left: 3,
+      opponentLeft: 4,
+      rough: false,
+      unscored: true,
+      ended: false,
+      known: true,
+      asOf: "2026-12-23T13:10:00Z",
+    };
+    const text = view({ ...LINEUP, live: some });
+    expect(text).toMatch(/So far, as of \w{3} [\d:]+ [AP]M 14\.2 to 9\.0/);
+    expect(text).toContain("Games have started since your ESPN visit");
+  });
+
   it("words a lead, a tie and a league with no opponent", () => {
-    const base = { points: 50, opponentPoints: 40, left: 2, opponentLeft: 1, rough: false };
+    const base = {
+      points: 50,
+      opponentPoints: 40,
+      left: 2,
+      opponentLeft: 1,
+      rough: false,
+      unscored: false,
+      ended: false,
+      known: true,
+      asOf: null,
+    };
     expect(standingText(base)).toBe("You lead by 10.0 with 2 of your players left.");
     expect(standingText({ ...base, opponentPoints: 50 })).toBe(
       "You're level with 2 of your players left.",

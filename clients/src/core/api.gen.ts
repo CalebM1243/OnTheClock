@@ -801,11 +801,15 @@ export interface LineupHoleOut {
  * Where the week stands once games have started.
  */
 export interface LineupLiveOut {
+  readonly asOf: string | null;
+  readonly ended: boolean;
+  readonly known: boolean;
   readonly left: number;
   readonly opponentLeft: number | null;
   readonly opponentPoints: number | null;
   readonly points: number;
   readonly rough: boolean;
+  readonly unscored: boolean;
 }
 
 export interface LineupMoveOut {

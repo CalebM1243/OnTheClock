@@ -122,6 +122,14 @@ left, taken as 195 minutes from kickoff, and the page calls the odds rough.
 * Scores: Sleeper's `players_points` in the week's matchups; ESPN's actual stats in the
   extension's read, so they are as old as that read (open the league page on ESPN for newer
   ones). Without them, started players stay locked and the page says scores aren't included.
+* **An old ESPN visit** (issue #811). A starter's game that kicked off after the read has
+  no score in it. The page then says "Games have started since your ESPN visit (Wed 7:10
+  AM), so their scores aren't counted. Open the league on ESPN on your computer to see
+  them." and draws no "So far" line when no counted score is real; when some are (a visit on
+  Sunday evening, looked at on Monday night) it shows "So far, as of Sun 6:10 PM". The odds
+  stay, labelled as leaving those games out, and no margin is quoted. "Players still to
+  finish" counts from the schedule and the clock now, not the visit. A visit after the last
+  kickoff so far, and Sleeper leagues (their scores are live): as before.
 * With fewer than 6 players left on both sides together, a bell curve is poor, so the
   matchup is worked out from each player's own score curve on a fine grid. Nothing is
   drawn at random: equal players give equal odds, so luck can't suggest a swap.

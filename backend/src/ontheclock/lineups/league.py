@@ -51,6 +51,16 @@ class Live:
     """Whether real scores are counted."""
     note: str | None = None
     """Why they aren't."""
+    unscored: frozenset[str] = frozenset()
+    """Starters whose game kicked off after the scores were read: their scores aren't
+    known, so they aren't counted."""
+    ended: frozenset[str] = frozenset()
+    """Starters whose game was on when the scores were read and is over now: their score
+    stops mid-game."""
+    finished: frozenset[str] = frozenset()
+    """Players whose game is over by the clock now (not by the read)."""
+    as_of: datetime | None = None
+    """When the scores were read, if that is before some game that has started."""
 
 
 @dataclass(frozen=True)
