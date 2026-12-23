@@ -26,7 +26,8 @@ from ontheclock.waivers.addable import (
     look_again,
     sleeper_addable,
 )
-from ontheclock.waivers.live import LiveAdvice, LivePlayer, advise
+from ontheclock.waivers.helper import Helper
+from ontheclock.waivers.live import SMALL_MOVES_HELPER, LiveAdvice, LivePlayer, advise
 from ontheclock.waivers.matchup import Game, WeekLines
 from tests.conftest import FakeSleeperAPI
 from tests.unit.test_api_waiver_stream import _with_defenses
@@ -394,7 +395,8 @@ def test_on_sunday_a_claim_is_worth_nothing_this_week() -> None:
     assert next(m for m in locked.moves if m.add.player_id == "claim").from_next_week
 
 
-def test_no_more_moves_than_are_shown_across_both_passes() -> None:
+@pytest.mark.parametrize(("helper", "shown"), [(None, 5), (SMALL_MOVES_HELPER, 4)])
+def test_no_more_moves_than_are_shown_across_both_passes(helper: Helper | None, shown: int) -> None:
     rows = [_player("mine", 1, "QB"), _player("wr", 1, "WR"), _player("te", 1, "TE")]
     rows += [_player("k", 1, "K"), _player("def", 1, "DEF"), _player("rb", 1)]
     best = {"mine": "QB", "wr": "WR", "te": "TE", "k": "K", "def": "DEF", "rb": "RB"}
@@ -409,9 +411,10 @@ def test_no_more_moves_than_are_shown_across_both_passes() -> None:
         projections_at=None,
         addable={"new-rb": Add.CLAIM},
         add_now_first=True,
+        helper=helper,
     )
     ids = [m.add.player_id for m in advice.moves]
-    assert len(ids) == len(set(ids)) == 5
+    assert len(ids) == len(set(ids)) == shown
     assert "new-rb" not in ids
 
 

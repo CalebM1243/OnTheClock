@@ -55,6 +55,8 @@ function view(extra: Partial<WaiverAdvice>): string {
     injuriesAt: null,
     hasDefenders: false,
     lookAgain: null,
+    smallMoves: false,
+    wednesdayForecast: false,
     ...extra,
   };
   render(<AdviceView advice={advice} now={0} onRefresh={() => undefined} />);
