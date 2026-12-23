@@ -123,10 +123,6 @@ def _lines(copies: Mapping[int, Sequence[Game]]) -> dict[tuple[int, int, str], t
     return out
 
 
-def _mean(values: list[float]) -> float:
-    return sum(values) / len(values) if values else AVERAGE_TEAM_POINTS
-
-
 class _Usage:
     """Each player's games before ``week``: team, usage shares and points."""
 
@@ -205,7 +201,8 @@ def forecast_week(
     Wednesday had them."""
     model = model or fit.load()
     stats = season_so_far(week, weekly, preseason, reports)
-    rows = _rows(week, weekly, stats, reports, hurt, schedule, copies, ranks, model)
+    known = _Wednesday(week, weekly, stats, reports, hurt, schedule, copies, ranks)
+    rows = known.rows(model)
     ranked_ros = {r["pos"] for _, _, r in rows if r["rr"] is not None}
     points: dict[str, list[float | None]] = {}
     app: dict[str, list[float | None]] = {}
@@ -222,170 +219,203 @@ def forecast_week(
     )
 
 
-def _rows(
-    t: int,
-    weekly: Sequence[Sequence[SleeperStatRow]],
-    stats: SeasonStats,
-    reports: SeasonReports,
-    hurt: Mapping[tuple[str, int], int],
-    schedule: Sequence[Game],
-    copies: Mapping[int, Sequence[Game]],
-    ranks: Ranks,
-    model: fit.Model,
-) -> list[tuple[str, int, dict[str, float | str | None]]]:
-    knowledge = Knowledge(stats, News.REPORTS, reports=reports)
-    positions = {p: q.value for p, q in stats.positions.items() if q.value in POSITIONS}
-    opponents: dict[tuple[str, int], tuple[str, float]] = {}
-    for g in schedule:
-        opponents[g.home, g.week] = (g.away, 1.0)
-        opponents[g.away, g.week] = (g.home, 0.0)
-    lines = _lines(copies)
-    usage = _Usage(t, weekly, stats, positions)
-    games = usage.games
+Row = dict[str, float | str | None]
 
-    app = {
-        p: [knowledge.outlook(p, t + h, t) if t + h <= WEEKS else 0.0 for h in range(AHEAD)]
-        for p in positions
-    }
-    per_game = {p: knowledge.per_game(p, t) for p in positions}
-    team_of = {p: reports.team(p, t - 1) or stats.team_before(p, t) for p in positions}
 
-    keep: set[str] = set()
-    for q in POSITIONS:
-        at = [p for p in positions if positions[p] == q]
-        keep |= set(sorted(at, key=lambda p: -sum(app[p]))[: TOP[q]])
-        keep |= {
-            p
-            for p in at
-            if min(ranks.weekly.get(p, 999), ranks.rest_of_season.get(p, 999)) <= RANK_TOP[q]
+class _Wednesday:
+    """What is known on Wednesday of week ``t`` about the players and their teams."""
+
+    def __init__(
+        self,
+        t: int,
+        weekly: Sequence[Sequence[SleeperStatRow]],
+        stats: SeasonStats,
+        reports: SeasonReports,
+        hurt: Mapping[tuple[str, int], int],
+        schedule: Sequence[Game],
+        copies: Mapping[int, Sequence[Game]],
+        ranks: Ranks,
+    ) -> None:
+        self.t, self.stats, self.reports = t, stats, reports
+        self.hurt, self.ranks = hurt, ranks
+        self.knowledge = Knowledge(stats, News.REPORTS, reports=reports)
+        self.positions = {p: q.value for p, q in stats.positions.items() if q.value in POSITIONS}
+        self.opponents: dict[tuple[str, int], tuple[str, float]] = {}
+        for g in schedule:
+            self.opponents[g.home, g.week] = (g.away, 1.0)
+            self.opponents[g.away, g.week] = (g.home, 0.0)
+        self.lines = _lines(copies)
+        self.games = _Usage(t, weekly, stats, self.positions).games
+        self.played = {p: {w for w, *_ in self.games.get(p, ())} for p in self.positions}
+        self.app = {
+            p: [
+                self.knowledge.outlook(p, t + h, t) if t + h <= WEEKS else 0.0 for h in range(AHEAD)
+            ]
+            for p in self.positions
         }
-    by: defaultdict[tuple[str, str], list[str]] = defaultdict(list)
-    for p, q in positions.items():
-        if team := team_of[p]:
-            by[team, q].append(p)
-    for mates_ in by.values():
-        mates_.sort(key=lambda p: -per_game[p])
+        self.per_game = {p: self.knowledge.per_game(p, t) for p in self.positions}
+        self.team_of = {
+            p: reports.team(p, t - 1) or stats.team_before(p, t) for p in self.positions
+        }
+        self.by: defaultdict[tuple[str, str], list[str]] = defaultdict(list)
+        for p, q in self.positions.items():
+            if team := self.team_of[p]:
+                self.by[team, q].append(p)
+        for mates in self.by.values():
+            mates.sort(key=lambda p: -self.per_game[p])
+        self.last_game = {
+            team: max((w for w in range(1, t) if (team, w) in self.opponents), default=0)
+            for team, _ in self.by
+        }
+        self.offence = {team: self._average(team, 0) for team, _ in self.by}
+        self.defence = {team: self._average(team, 1) for team, _ in self.by}
+        self._chances: dict[tuple[str, int], float] = {}
 
-    chances: dict[tuple[str, int], float] = {}
+    def _average(self, team: str, side: int) -> float:
+        """Mean points expected of the team (``side`` 0) or against it (1), each week
+        as its own Wednesday's line had it."""
+        values = [
+            self.lines[w, w, team][side] for w in range(1, self.t) if (w, w, team) in self.lines
+        ]
+        return sum(values) / len(values) if values else AVERAGE_TEAM_POINTS
 
-    def chance(player: str, ahead: int) -> float:
-        if (known := chances.get((player, ahead))) is None:
-            known = chances[player, ahead] = (
-                knowledge.plays(player, t)
+    def chance(self, player: str, ahead: int) -> float:
+        """The app's chance that he plays ``ahead`` weeks from now."""
+        if (known := self._chances.get((player, ahead))) is None:
+            known = self._chances[player, ahead] = (
+                self.knowledge.plays(player, self.t)
                 if ahead == 0
-                else knowledge._chance_later(player, min(WEEKS, t + ahead), t)
+                else self.knowledge._chance_later(player, min(WEEKS, self.t + ahead), self.t)
             )
         return known
 
-    last_game = {
-        team: max((w for w in range(1, t) if (team, w) in opponents), default=0) for team, _ in by
-    }
-
-    def snap_share(player: str) -> float:
-        held = games.get(player)
+    def _last_snap_share(self, player: str) -> float:
+        held = self.games.get(player)
         return held[-1][2][0] if held else 0.0
 
-    for (team, _), at in by.items():  # the next in line behind a man hurt on Sunday
-        if any(hurt.get((p, last_game[team])) == 2 for p in at[:3]):
-            keep |= set(sorted(at, key=lambda p: -snap_share(p))[:4])
+    def kept(self) -> list[str]:
+        """Who gets a forecast (:data:`TOP`, :data:`RANK_TOP`, the next in line)."""
+        keep: set[str] = set()
+        for q in POSITIONS:
+            at = [p for p in self.positions if self.positions[p] == q]
+            keep |= set(sorted(at, key=lambda p: -sum(self.app[p]))[: TOP[q]])
+            keep |= {
+                p
+                for p in at
+                if min(self.ranks.weekly.get(p, 999), self.ranks.rest_of_season.get(p, 999))
+                <= RANK_TOP[q]
+            }
+        for (team, _), mates in self.by.items():  # behind a man hurt on Sunday
+            if any(self.hurt.get((p, self.last_game[team])) == 2 for p in mates[:3]):
+                keep |= set(sorted(mates, key=lambda p: -self._last_snap_share(p))[:4])
+        return [p for p in self.positions if p in keep and self.team_of[p] is not None]
 
-    def team_average(team: str, side: int) -> float:
-        return _mean([lines[w, w, team][side] for w in range(1, t) if (w, w, team) in lines])
-
-    offence = {team: team_average(team, 0) for team, _ in by}
-    defence = {team: team_average(team, 1) for team, _ in by}
-    played = {p: {w for w, *_ in games.get(p, ())} for p in positions}
-
-    out: list[tuple[str, int, dict[str, float | str | None]]] = []
-    for p in (p for p in positions if p in keep):
-        q, team = positions[p], team_of[p]
-        if team is None:
-            continue
-        mine = games.get(p, [])
-        missed, share = reports.history(stats, p, t)
-        report = reports.report(p, t - 1)
-        status = reports.roster(p, t - 1)
-        prior, has_prior = fit.prior_points(model, q, ranks.preseason.get(p))
-        base: dict[str, float | str | None] = {
-            "pos": q,
-            "t": t,
-            "pg": per_game[p],
-            "prior": prior,
-            "haspre": has_prior,
-            "ng": len(mine),
+    def _health(self, p: str) -> Row:
+        """His report and roster status of last week and his run of missed games."""
+        missed, share = self.reports.history(self.stats, p, self.t)
+        report = self.reports.report(p, self.t - 1)
+        status = self.reports.roster(p, self.t - 1)
+        return {
             "streak": -1 if missed is None else min(missed, 5),
             "share": share,
             "rout": float(report is not None and report.status in ("Out", "Doubtful")),
             "rq": float(report is not None and report.status == "Questionable"),
             "res": float(status is Status.RESERVE),
             "off": float(status is None or status is Status.OTHER),
-            "wr": ranks.weekly.get(p),
-            "rr": ranks.rest_of_season.get(p),
-            "haswr": float(bool(ranks.weekly)),
-            "moved": None,
-            "lastw": None,
-            "mpts": None,
-            "lpts": None,
-            "hurt": None,
         }
-        base.update({f"{kind}_{name}": None for kind in "eld" for name in fit.USAGE})
-        if mine:
-            weights = [_RECENCY ** (t - 1 - w) for w, *_ in mine]
-            last = mine[-1][2]
-            for i, name in enumerate(fit.USAGE):
-                values = [g[2][i] for g in mine]
-                weighted = sum(w * v for w, v in zip(weights, values, strict=True))
-                earlier = sum(values[:-1]) / len(values[:-1]) if len(values) > 1 else last[i]
-                base[f"e_{name}"] = weighted / sum(weights)
-                base[f"l_{name}"] = last[i]
-                base[f"d_{name}"] = last[i] - earlier
-            last_week, last_team = mine[-1][0], mine[-1][1]
-            base.update(
-                mpts=sum(g[3] for g in mine) / len(mine),
-                lpts=mine[-1][3],
-                lastw=t - last_week,
-                moved=float(last_team != team),
-                hurt=hurt.get((p, last_week), 0) if last_week == last_game.get(team) else 0,
-            )
-        mates = [m for m in by.get((team, q), ()) if m != p][:6]
-        base["depth"] = sum(per_game[m] > per_game[p] for m in mates)
-        last_week = last_game.get(team, 0)
-        base["mhurt"] = sum(
-            per_game[m] for m in mates if hurt.get((m, last_week)) == 2 and last_week in played[m]
+
+    def _recent(self, p: str, team: str) -> Row:
+        """His own games: the mean with recent ones counting more, the last one, and
+        the last less the plain mean of the earlier ones. All ``None`` before one."""
+        mine = self.games.get(p, [])
+        row: Row = {f"{kind}_{name}": None for kind in "eld" for name in fit.USAGE}
+        row.update(ng=len(mine), moved=None, lastw=None, mpts=None, lpts=None, hurt=None)
+        if not mine:
+            return row
+        weights = [_RECENCY ** (self.t - 1 - w) for w, *_ in mine]
+        last_week, last_team, last, points = mine[-1]
+        for i, name in enumerate(fit.USAGE):
+            values = [g[2][i] for g in mine]
+            weighted = sum(w * v for w, v in zip(weights, values, strict=True))
+            earlier = sum(values[:-1]) / len(values[:-1]) if len(values) > 1 else last[i]
+            row[f"e_{name}"] = weighted / sum(weights)
+            row[f"l_{name}"] = last[i]
+            row[f"d_{name}"] = last[i] - earlier
+        seen = last_week == self.last_game.get(team)
+        row.update(
+            mpts=sum(g[3] for g in mine) / len(mine),
+            lpts=points,
+            lastw=self.t - last_week,
+            moved=float(last_team != team),
+            hurt=self.hurt.get((p, last_week), 0) if seen else 0,
         )
-        recent = sorted(played[p])[-6:]
-        gone = [sum(per_game[m] for m in mates if w not in played[m]) for w in recent]
-        base["mpast"] = sum(gone) / len(gone) if gone else None
-        passer = by.get((team, "QB"), [])[:1]
-        base["qbhurt"] = float(
-            bool(passer) and passer[0] != p and hurt.get((passer[0], last_game.get(team, 0))) == 2
-        )
-        for h in range(AHEAD):
-            w = t + h
-            if w > WEEKS or (team, w) not in opponents:
-                continue
-            opponent, home = opponents[team, w]
-            line = lines.get((t, w, team)) if h < 2 else None
-            theirs = defence.get(opponent, AVERAGE_TEAM_POINTS)
-            out.append(
-                (
-                    p,
-                    h,
-                    base
-                    | {
-                        "h": h,
-                        "app": app[p][h],
-                        "ch": chance(p, h),
-                        "home": home,
-                        "tavg": offence[team],
-                        "odef": theirs,
-                        "hasline": float(line is not None),
-                        "imp": line[0] if line else (offence[team] + theirs) / 2,
-                        "oimp": line[1]
-                        if line
-                        else (defence[team] + offence.get(opponent, AVERAGE_TEAM_POINTS)) / 2,
-                        "mout": sum(per_game[m] * (1 - chance(m, h)) for m in mates),
-                    },
-                )
-            )
-    return out
+        return row
+
+    def _around(self, p: str, team: str, mates: Sequence[str]) -> Row:
+        """The others of his team and position, and his quarterback."""
+        last = self.last_game.get(team, 0)
+        recent = sorted(self.played[p])[-6:]
+        gone = [sum(self.per_game[m] for m in mates if w not in self.played[m]) for w in recent]
+        passer = self.by.get((team, "QB"), [])[:1]
+        return {
+            "depth": sum(self.per_game[m] > self.per_game[p] for m in mates),
+            "mhurt": sum(
+                self.per_game[m]
+                for m in mates
+                if self.hurt.get((m, last)) == 2 and last in self.played[m]
+            ),
+            "mpast": sum(gone) / len(gone) if gone else None,
+            "qbhurt": float(
+                bool(passer) and passer[0] != p and self.hurt.get((passer[0], last)) == 2
+            ),
+        }
+
+    def _game(self, p: str, team: str, mates: Sequence[str], h: int) -> Row | None:
+        """What depends on the week ``h`` ahead; ``None`` without a game then."""
+        week = self.t + h
+        if week > WEEKS or (team, week) not in self.opponents:
+            return None
+        opponent, home = self.opponents[team, week]
+        line = self.lines.get((self.t, week, team)) if h < 2 else None
+        offence, theirs = self.offence[team], self.defence.get(opponent, AVERAGE_TEAM_POINTS)
+        if line:
+            points, against = line
+        else:
+            points = (offence + theirs) / 2
+            against = (self.defence[team] + self.offence.get(opponent, AVERAGE_TEAM_POINTS)) / 2
+        return {
+            "h": h,
+            "app": self.app[p][h],
+            "ch": self.chance(p, h),
+            "home": home,
+            "tavg": offence,
+            "odef": theirs,
+            "hasline": float(line is not None),
+            "imp": points,
+            "oimp": against,
+            "mout": sum(self.per_game[m] * (1 - self.chance(m, h)) for m in mates),
+        }
+
+    def rows(self, model: fit.Model) -> list[tuple[str, int, Row]]:
+        out: list[tuple[str, int, Row]] = []
+        for p in self.kept():
+            q, team = self.positions[p], self.team_of[p] or ""
+            mates = [m for m in self.by.get((team, q), ()) if m != p][:6]
+            prior, has_prior = fit.prior_points(model, q, self.ranks.preseason.get(p))
+            base: Row = {
+                "pos": q,
+                "t": self.t,
+                "pg": self.per_game[p],
+                "prior": prior,
+                "haspre": has_prior,
+                "wr": self.ranks.weekly.get(p),
+                "rr": self.ranks.rest_of_season.get(p),
+                "haswr": float(bool(self.ranks.weekly)),
+                **self._health(p),
+                **self._recent(p, team),
+                **self._around(p, team, mates),
+            }
+            for h in range(AHEAD):
+                if (game := self._game(p, team, mates, h)) is not None:
+                    out.append((p, h, base | game))
+        return out
