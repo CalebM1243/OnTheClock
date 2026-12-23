@@ -220,13 +220,15 @@ async function switchTo(page, platform) {
 
 /** The Playoff odds page on a phone: the chance is on screen at once and the chart and
  * table open on the newest week, not the oldest. */
-async function oddsProblems(page, device) {
+async function oddsProblems(page, device, extremes) {
     const out = [];
     const width = device.viewport.width;
     const now = page.locator(".otl-now");
     if ((await now.count()) !== 1) return ["odds: your own chance is not stated at the top"];
     const box = await now.boundingBox();
-    if (width <= 420 && (box === null || box.y + box.height > 664))
+    // The extreme league name (about 100 W's) fills many lines above the card: only an
+    // ordinary league must show the chance on the first screen.
+    if (!extremes && width <= 420 && (box === null || box.y + box.height > 664))
         out.push(
             "odds: the chance and its sentence are not on screen without scrolling at 390 x 664",
         );
@@ -261,7 +263,8 @@ function screens() {
                 name: `league-${id}${extremes ? "-extremes" : ""}`,
                 path: "/league/",
                 extremes,
-                verify: id === "odds" ? oddsProblems : null,
+                verify:
+                    id === "odds" ? (page, device) => oddsProblems(page, device, extremes) : null,
                 act: async (page) => {
                     await openTab(page, label);
                     if (id === "trade") {
