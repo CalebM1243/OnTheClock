@@ -73,7 +73,10 @@ KNOWN_FAKES: dict[str, tuple[str, ...]] = {
         "clients/tests/espn-history.test.ts",
         "backend/tests/unit/test_scouting_espn.py",
     ),
-    "11111111-0000-4000-8000-ABCDEFABCDEF": ("clients/tests/espn-waivers.test.ts",),
+    "11111111-0000-4000-8000-ABCDEFABCDEF": (
+        "clients/tests/espn-waivers.test.ts",
+        "clients/tests/espn-league-note.test.ts",
+    ),
     "1A2B3C4D-1111-2222-3333-444455556666": (
         "clients/tests/espn-live-checks.test.ts",
         "backend/tests/unit/test_log_privacy.py",
@@ -81,6 +84,8 @@ KNOWN_FAKES: dict[str, tuple[str, ...]] = {
     "0A1B2C3D-0000-4000-8000-ABCDEFABCDEF": (
         "clients/tests/espn-background.test.ts",
         "clients/tests/e2e/espn-background.e2e.mjs",
+        "clients/tests/e2e/espn-league-note.e2e.mjs",
+        "clients/tests/espn-league-note.test.ts",
     ),
     "00000000-0000-4000-8000-000000000001": ("clients/scripts/espn-league-capture.mjs",),
 }
