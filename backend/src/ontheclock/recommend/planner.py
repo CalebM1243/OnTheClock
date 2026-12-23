@@ -35,6 +35,7 @@ from numpy.typing import NDArray
 
 from ontheclock.domain.enums import Position, RosterSlot
 from ontheclock.domain.models import RosterRequirements
+from ontheclock.prediction import pickkernel
 from ontheclock.prediction.simulate import NEVER_TAKEN
 
 Floats = NDArray[np.float64]
@@ -788,7 +789,9 @@ def _place(inputs: PlanInputs, j: int, flex: list[int], own_slots: Ints) -> tupl
 def warm() -> bool:
     """Compile the kernels, or load them from the cache, on a tiny made-up pick (in the
     image build, and at the server's start, so that no draft waits for the compiler).
-    True if the compiled code came from the cache."""
+    The pick odds' compiled loop (:mod:`ontheclock.prediction.pickkernel`) is loaded
+    here too, so numba is imported only where the planner runs. True if all the
+    compiled code came from the cache."""
     board_pos = np.repeat(np.arange(6), 3).astype(np.int64)
     inputs = PlanInputs(
         board_ids=tuple(f"sleeper:{n}" for n in range(len(board_pos))),
@@ -804,4 +807,5 @@ def warm() -> bool:
     taken = np.full((2, len(board_pos)), NEVER, np.int64)
     taken[:, ::2] = 6
     rank(inputs, taken, np.random.default_rng(0))
-    return sum(_play_out.stats.cache_hits.values()) > 0
+    planner_cached = sum(_play_out.stats.cache_hits.values()) > 0
+    return pickkernel.enable() and planner_cached

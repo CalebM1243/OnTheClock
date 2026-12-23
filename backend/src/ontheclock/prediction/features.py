@@ -497,6 +497,97 @@ def group_features(
     return out
 
 
+class GroupWeights:
+    """The group block's weights of every style, cut up by feature (see
+    :func:`group_effects`): ``per[name]`` is (styles, G); ``shared[name]`` is (styles, 1),
+    or for the state features a pair (shared + per position, times progress), both
+    (styles, G)."""
+
+    def __init__(self, wg: Array) -> None:
+        def at(name: str) -> int:
+            return GROUP_NAMES.index(name)
+
+        self.per = {n: wg[:, at(f"{n}_g0") : at(f"{n}_g0") + G] for n in _PER_GROUP}
+        self.shared: dict[str, Any] = {n: wg[:, at(n)][:, None] for n in _SHARED}
+        for n in STATE_NAMES:
+            self.shared[n] = (
+                self.shared[n] + wg[:, at(f"{n}_g0") : at(f"{n}_g0") + G],
+                wg[:, at(f"{n}_x_progress_g0") : at(f"{n}_x_progress_g0") + G],
+            )
+
+
+def group_effects(
+    state: BatchState,
+    team: int,
+    pick_no: int,
+    groups_of: NDArray[np.int64],
+    weights: GroupWeights,
+    arch: NDArray[np.int64],
+) -> tuple[Array, Array]:
+    """What ``group_features(...) @ wg[arch]`` gives, (runs, G), without building the
+    (runs, G, FG) table (nearly all zeros): each feature's value times the weight of the
+    run's style and position, added up directly. Also the :data:`CROSS_STATE` values,
+    (runs, G, len(CROSS_STATE)), which :func:`cross_utility` needs (they equal
+    ``cross_state(group_features(...))``)."""
+    spec = state.spec
+    counts = state.counts[:, team, :]
+    need = lineup_need(spec, counts)
+    groups = np.arange(G)
+    per, sh = weights.per, weights.shared
+    progress = draft_progress(spec, pick_no)
+    rounds_left = spec.rounds - ((pick_no - 1) // spec.teams + 1)
+    ded = spec.dedicated[None, :]
+    base = (
+        per["intercept"]
+        + progress * per["progress"]
+        + progress * progress * per["progress2"]
+        + max(progress - LATE_PROGRESS, 0.0) / (1.0 - LATE_PROGRESS) * per["late"]
+        + float(rounds_left <= 1) * per["final_two_rounds"]
+    ).copy()
+    base[:, 0] += float(spec.superflex) * sh["superflex_qb"][:, 0]
+    u = base[arch]
+    has = (counts >= ded) & (ded > 0)
+    u += (per["has_starters"] + progress * per["has_starters_x_progress"])[arch] * has
+    u += per["saturation"][arch] * np.minimum(counts / (ded + 1.0), 3.0)
+    u += per["two_spare"][arch] * (counts >= ded + 2)
+    room = _room_columns(state, groups_of)
+    for name, value in zip(("run6", "board_share", "board_one", "board_none"), room, strict=True):
+        u += per[name][arch] * value
+    open_ded = np.minimum(need.open_dedicated, 2) / 2.0
+    open_flex = np.minimum(need.open_flex, 2) / 2.0
+    streak = np.where(
+        state.last_group[:, team, None] == groups[None, :], state.run_length[:, team, None], 0
+    )
+    streak_w = np.concatenate(
+        [
+            np.zeros((len(per["intercept"]), 1)),
+            *[sh[f"streak{i}"] for i in range(1, 5)],
+            sh["streak5plus"],
+        ],
+        axis=1,
+    )
+    u += streak_w[arch[:, None], np.minimum(streak, 5)]
+    own = state.own_picks[:, team, None]
+    last = state.last_pick_of_group[:, team, :]
+    never = last < 0
+    no_slot = (need.open_dedicated + need.open_flex == 0) & (need.open_bench[:, None] == 0)
+    for name, value in (
+        ("open_dedicated", open_ded),
+        ("open_flex", open_flex),
+        ("log_picks_since", np.log1p(np.where(never, own + 1, own - last))),
+        ("never_taken", never),
+        (
+            "run12_share",
+            (state.recent[:, :, None] == groups[None, None, :]).sum(axis=1) / state.recent.shape[1],
+        ),
+        ("no_slot", no_slot),
+    ):
+        a, b = sh[name]
+        u += (a + progress * b)[arch] * value
+    cross = np.stack([room[1], room[2], room[3], open_ded, open_flex, no_slot], axis=-1)
+    return u, cross.astype(np.float64)
+
+
 # -------------------------------------------------------------------- helpers
 
 
