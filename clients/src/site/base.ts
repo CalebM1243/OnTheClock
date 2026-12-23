@@ -24,6 +24,7 @@ html, body { margin: 0; min-height: 100%; background: var(--ot-bg); color: var(-
 .ots-header { display: flex; align-items: center; justify-content: space-between; gap: var(--ot-space-2) var(--ot-space-4); flex-wrap: wrap; padding-bottom: var(--ot-space-3); margin-bottom: var(--ot-space-1); border-bottom: 1px solid var(--ot-line); }
 .ots-header h1 { margin: 0; font-size: var(--ot-text-lg); font-weight: 700; display: flex; align-items: center; gap: 10px; letter-spacing: -0.01em; }
 .ots-header h1 svg { color: var(--ot-accent); flex: none; }
+.ots-header h1 .ots-brand { font-weight: inherit; }
 .ots-header h1 span { color: var(--ot-muted); font-weight: 500; }
 .ots-header h1 span::before { content: "/" / ""; margin-right: 10px; color: var(--ot-line-strong); }
 .ots-header h1 span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

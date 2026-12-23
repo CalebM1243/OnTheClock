@@ -448,6 +448,19 @@ async function main() {
                 );
             }
         }
+        // "My team" opens at its title, not at the end of the list.
+        await panel.click(".otc-foot");
+        await panel.has(".otc-sheet");
+        await page.waitForTimeout(200);
+        const sheetTop = await panel.evaluate(function () {
+            const root = this.querySelector(".otc").getBoundingClientRect();
+            const clock = this.querySelector(".otc-clock").getBoundingClientRect();
+            const close = this.querySelector(".otc-sheet-head button").getBoundingClientRect();
+            return { shown: close.top >= clock.bottom - 1 && close.bottom <= root.bottom };
+        });
+        check(sheetTop?.shown === true, "the team sheet opens at its title, Close in view");
+        await panel.click(".otc-sheet-head button");
+        await panel.has(".otc-foot");
         dropChannels();
         for (const [width, height] of [
             [911, 433],

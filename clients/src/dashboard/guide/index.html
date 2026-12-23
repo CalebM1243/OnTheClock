@@ -51,13 +51,14 @@
             }
             figure img {
                 display: block;
+                box-sizing: border-box;
                 max-width: 100%;
                 height: auto;
                 border-radius: 12px;
                 border: 1px solid #2a323d;
             }
             figure.panel img {
-                max-width: 22rem;
+                max-width: min(100%, 22rem);
             }
             figcaption {
                 font-size: 0.9rem;

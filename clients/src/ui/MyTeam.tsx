@@ -31,7 +31,11 @@ export function useTeamSheet(id: string, myTurn: boolean, hasTeam: boolean): Tea
   const sheetRef = useRef<HTMLElement | null>(null);
   const shown = open && hasTeam;
   useEffect(() => {
-    if (shown) sheetRef.current?.focus();
+    if (!shown) return;
+    sheetRef.current?.focus();
+    // Focus only scrolls to the nearest edge: in a window shorter than the sheet that is
+    // its end. Start at the title.
+    sheetRef.current?.scrollIntoView?.({ block: "start" });
   }, [shown]);
   useEffect(() => {
     if (myTurn) setOpen(false);

@@ -99,7 +99,9 @@ async function problemsOf(browser, base, path, [device, settings]) {
                             (e) => e.scrollWidth - e.clientWidth,
                         ),
                     ),
-                    wide: document.documentElement.scrollWidth - globalThis.innerWidth,
+                    // clientWidth, not innerWidth: a phone's innerWidth grows to fit the content.
+                    wide:
+                        document.documentElement.scrollWidth - document.documentElement.clientWidth,
                     // The page's name after "OnTheClock /" must show whole (not "l…").
                     nameCut: [...document.querySelectorAll(".ots-header h1 span")]
                         .filter((e) => e.scrollWidth > e.clientWidth + 1)

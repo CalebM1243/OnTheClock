@@ -330,7 +330,9 @@ button.otc-foot:focus-visible { outline: 2px solid var(--link); outline-offset: 
    CSS pixels): header, clock, tabs and footer would leave the best pick a strip, or
    none. So the panel scrolls as one, the clock stays on screen in one compact line,
    and the padding shrinks. Placed before the touch rules, so a finger still gets its
-   bigger targets. The panel's floating size at 480 px and above is untouched. */
+   bigger targets. The panel's floating size at 480 px and above is untouched. The phone
+   page held sideways (dashboard/styles.ts) gets the pinned clock too, though there the
+   page scrolls, not .otc. */
 @media (max-height: 479px) {
   .otc { overflow-y: auto; scroll-padding-top: 52px; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
   .otc-head { padding: 6px 12px; }
