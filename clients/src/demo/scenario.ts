@@ -316,6 +316,7 @@ function demoContext(): DraftSnapshot["context"] {
     leagueName: "Demo League",
     season: "2027",
     leagueKind: "redraft",
+    bestBall: false,
     status: "drafting",
     settings: {
       draftType: "snake",
@@ -556,6 +557,7 @@ export function demoAdvice(options: DemoOptions): ServedAdvice {
       advice: {
         options: options_,
         lookedAhead: following !== null,
+        orderedBy: "advice",
         whyNotAhead: null,
         ruledOut: {},
         openSlots: Object.keys(open).filter((key) => key !== "BN") as RosterSlot[],

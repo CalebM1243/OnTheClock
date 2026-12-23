@@ -8,6 +8,7 @@ Layout under the store's root::
     season-projections/2027/20270923T140013Z.json.gz
     players/nfl/20270923T140015Z.json.gz
     trending-add/24h/...   trending-drop/24h/...   state/nfl/...
+    player-lines/2027/w03/...
 
 **Proof of when.** Each manifest line holds the time the answer arrived (``takenAt``,
 UTC), the content hash, the newest time stamp Sleeper itself put in the payload
@@ -51,7 +52,13 @@ from ontheclock.adapters.sleeper.snapshots import (
 )
 
 Kind = Literal[
-    "state", "week-projections", "season-projections", "players", "trending-add", "trending-drop"
+    "state",
+    "week-projections",
+    "season-projections",
+    "players",
+    "trending-add",
+    "trending-drop",
+    "player-lines",
 ]
 KINDS: tuple[Kind, ...] = (
     "state",
@@ -60,6 +67,7 @@ KINDS: tuple[Kind, ...] = (
     "players",
     "trending-add",
     "trending-drop",
+    "player-lines",
 )
 MANIFEST = "manifest.jsonl"
 LOCK = ".captures.lock"

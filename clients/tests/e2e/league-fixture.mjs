@@ -637,7 +637,7 @@ export function tradeAnalysis(extremes = false) {
 
 /** The Lineup tab: a hole, a change, an upside swap and close calls (made-up players).
  * `extremes`: very long names, certain odds, and nothing to change. */
-export function lineupAdvice(extremes = false, guillotine = false) {
+export function lineupAdvice(extremes = false, guillotine = false, fine = false) {
     const player = (name, position, projected, injury = null) => ({
         playerId: name,
         name: extremes ? `${name} Featherstonehaugh-Worthington III` : name,
@@ -662,6 +662,7 @@ export function lineupAdvice(extremes = false, guillotine = false) {
         noOdds: null,
         notes: [],
         startersKnown: true,
+        fine: false,
         oddsSet: extremes ? 0.001 : 0.31,
         oddsBest: extremes ? 0.999 : 0.42,
         oddsIfTheyFix: 0.4,
@@ -709,6 +710,22 @@ export function lineupAdvice(extremes = false, guillotine = false) {
         };
         advice.best[0].player = { ...advice.best[0].player, locked: true, scored: 24.3 };
     }
+    // Nothing worth changing: the one small swap sits with the close calls.
+    if (fine)
+        return {
+            ...advice,
+            fine: true,
+            oddsBest: 0.314,
+            oddsIfTheyFix: null,
+            pointsBest: 97,
+            holes: [],
+            changes: [],
+            upside: null,
+            closeCalls: [
+                swap(player("Aiden Cross", "WR", 9.7), player("Colt Reyes", "WR", 9.1), 0.6, 0.004),
+                ...advice.closeCalls,
+            ],
+        };
     if (!guillotine) return advice;
     const names = ["Gridiron Gurus", "Fourth and Long", "Your team", "Waiver Wire Wizards"];
     return {

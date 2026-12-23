@@ -20,7 +20,8 @@ How the pieces combine:
   counts). Without this a starter activated this week is valued as still missing.
 * **Chance to play**: a player Sleeper tags out, IR, PUP, suspended or not active
   comes back in later weeks as such players really did
-  (:data:`~ontheclock.waivers.live.RETURN_CHANCES`); doubtful and questionable take
+  (:data:`~ontheclock.waivers.live.RETURN_CHANCES`; on reserve, by games missed and
+  injury, :mod:`ontheclock.waivers.reserve`); doubtful and questionable take
   the tag's chance this week. Everyone else takes the fitted chance from his run of
   missed games.
 * **This week's projection**: ``sleeper_weight`` blends Sleeper's weekly projection in
@@ -81,6 +82,9 @@ class LiveForm:
     """Share of Sleeper's weekly projection in this week's expected points (0 to 1)."""
     playing: frozenset[str] | None = None
     """NFL teams with a game this week (``None``: not known, every team plays)."""
+    mix_this_week: bool = True
+    """Mix this week's projection into later weeks. Off for a stand-in's numbers, which
+    that was never tested with."""
     healed: frozenset[str] = frozenset()
     """Players taken as if they had not missed a game (see :meth:`healthy`)."""
     _cache: dict[str, float] = field(default_factory=dict, repr=False, compare=False)
@@ -104,7 +108,8 @@ class LiveForm:
         form = self._per_game(player_id, later=later)
         player = self.players.get(player_id)
         if (
-            player is None
+            not self.mix_this_week
+            or player is None
             or player.position is None
             or player.status
             or player.this_week <= 0.0
@@ -149,11 +154,11 @@ class LiveForm:
         if player is None or player.chance == 0.0:
             return 0.0
         if self.sleeper_weight == 1.0:
-            return player.this_week
+            return player.counted
         if not self._has_game(player):
             return 0.0
         form = self._chance_now(player) * self._per_game(player_id)
-        return (1.0 - self.sleeper_weight) * form + self.sleeper_weight * player.this_week
+        return (1.0 - self.sleeper_weight) * form + self.sleeper_weight * player.counted
 
     def play_chance(self, player_id: str) -> float:
         """Chance he plays this week: 0 without a game or when ruled out."""
@@ -166,18 +171,22 @@ class LiveForm:
         """Expected points in a later ``week``, as known when deciding ``now``."""
         if week <= now:
             return self.expected(player_id, now)
+        if (chance := self.later_chance(player_id, week, now)) == 0.0:
+            return 0.0
+        return chance * self._later_per_game(player_id, later=True)
+
+    def later_chance(self, player_id: str, week: int, now: int) -> float:
+        """Chance he plays a ``week`` after ``now``, as known when deciding ``now``."""
         player = self.players.get(player_id)
-        if player is None:
+        if player is None or player.no_game(week, now):
             return 0.0
-        if player.no_game(week, now):
-            return 0.0
-        chance = player.return_chance(week - now)
+        chance = player.return_chance(week - now, self._missed(player_id, now))
         if chance is None:
             streak, share = self._history(player_id, now)
             if streak and not player.status and player.this_week > 0:
                 streak = 0  # back: Sleeper expects him to play this week
             chance = chance_to_play(streak, share, week - now)
-        return chance * self._later_per_game(player_id, later=True)
+        return chance
 
     def healthy(self, players: Mapping[str, LivePlayer], player_id: str) -> LiveForm:
         """This outlook as if ``player_id`` had never been hurt: ``players`` has his
@@ -188,6 +197,12 @@ class LiveForm:
         if player_id in self.healed:
             return 0, 1.0
         return self.knowledge.history(player_id, now)
+
+    def _missed(self, player_id: str, now: int) -> int | None:
+        """Games he has just missed, for the reserve fit; ``None`` when this season's
+        stats don't say (in week 1 nobody has missed one)."""
+        streak, _ = self._history(player_id, now)
+        return 0 if streak is None and now == 1 else streak
 
     def _chance_now(self, player: LivePlayer) -> float:
         if (player.injury or "").strip():

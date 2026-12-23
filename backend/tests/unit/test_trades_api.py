@@ -26,7 +26,7 @@ from ontheclock.trades.analysis import analyze_trade, confidence
 from ontheclock.trades.espn import espn_trade_league
 from ontheclock.trades.finder import Idea
 from ontheclock.trades.league import TradeLeague
-from ontheclock.trades.sleeper import sleeper_league
+from ontheclock.trades.sleeper import TradeService, sleeper_league
 from ontheclock.trades.store import (
     KEEP_SECONDS,
     MAX_CALLERS,
@@ -208,7 +208,7 @@ def test_an_espn_league_is_kept_for_the_analyzer() -> None:
         body = api.get(f"{route}/trade-league").json()
         assert [t["label"] for t in body["teams"]] == ["Team 3", "Team 5"]
         assert body["teams"][0]["mine"] is True
-        assert body["teams"][0]["record"] == "6.5-2.5"
+        assert body["teams"][0]["record"] == "6-2-1"
         names = {p["name"] for p in body["teams"][0]["players"]}
         assert "Player 2" in names
         trade = {"teamA": "3", "teamB": "5", "aGives": ["2"], "bGives": ["11"]}
@@ -365,6 +365,23 @@ def test_an_espn_trade_deadline_reaches_the_page() -> None:
             assert out["deadlineWeek"] is None
 
 
+def test_a_record_with_ties_reads_as_the_platforms_write_it(league: FakeSleeperAPI) -> None:
+    """A 4-9-1 team read "4.5-9.5" here and "4-9-1" on every other page."""
+    rosters: Any = league.responses[f"/league/{LEAGUE}/rosters"]
+    rosters[0]["settings"].update(wins=4, losses=9, ties=1)
+    with _api() as api:
+        body = api.get(f"{ROUTE}/trade-league").json()
+    assert [t["record"] for t in body["teams"]] == ["4-9-1", "5-3"]
+
+
+def test_an_espn_record_with_ties_reads_the_same_way() -> None:
+    raw = _snapshot()
+    raw["teams"][0].update(wins=4, losses=9, ties=1)
+    read = espn_trade_league(EspnWaiverSnapshot.model_validate(raw), AT)
+    assert read.teams[0].record == "4-9-1"
+    assert (read.teams[0].wins, read.teams[0].losses) == (4.5, 9.5)
+
+
 # --------------------------------------------------------------------- trade ideas
 
 
@@ -415,6 +432,33 @@ def test_trade_ideas_are_worked_out_once_until_something_changes(
         league.responses[f"/league/{LEAGUE}/rosters"][0]["players"].append("fa")
         api.post(f"{ROUTE}/trade-ideas", json={"team": "1"})
         assert asked == ["1", "1"]
+
+
+def test_ideas_from_stand_in_numbers_are_not_served_to_anyone_else(
+    league: FakeSleeperAPI, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Same league, team and rosters: only where the numbers came from differs."""
+    asked: list[str] = []
+    owner = [True]
+    real = TradeService.league
+
+    async def read(self: TradeService, league_id: str, user: str | None, **kw: Any) -> Any:
+        made = await real(self, league_id, user)
+        return replace(made, weekly_source="own" if kw["owner"] else "sleeper")
+
+    def found(league: TradeLeague, team: str, *, until: float) -> list[Idea]:
+        asked.append(league.weekly_source)
+        return []
+
+    monkeypatch.setattr(TradeService, "league", read)
+    monkeypatch.setattr(trades_api, "is_owner", lambda _: owner[0])
+    monkeypatch.setattr(trades_api, "unavailable", lambda _: None)
+    monkeypatch.setattr(trades_api, "find_trades", found)
+    with _api() as api:
+        api.post(f"{ROUTE}/trade-ideas", json={"team": "1"})
+        owner[0] = False
+        api.post(f"{ROUTE}/trade-ideas", json={"team": "1"})
+    assert asked == ["own", "sleeper"]
 
 
 def test_looking_for_trades_has_a_time_limit(

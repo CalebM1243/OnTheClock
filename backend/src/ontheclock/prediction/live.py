@@ -55,7 +55,12 @@ from ontheclock.prediction.models import LogitMixture, PickModel, load_model
 from ontheclock.prediction.pipeline import trained_max_rounds, trained_team_range
 from ontheclock.prediction.priors import HistoryReport, Starts
 from ontheclock.prediction.room import Apart, live_features, shared_beliefs, stand_apart
-from ontheclock.prediction.simulate import MAX_RUNS, SimulationStopped, simulate_availability
+from ontheclock.prediction.simulate import (
+    MAX_RUNS,
+    SimulationStopped,
+    simulate_availability,
+    simulate_room,
+)
 from ontheclock.prediction.state import BatchState, DraftSpec, limits_kept
 from ontheclock.prediction.universe import (
     POSITION_GROUPS,
@@ -862,6 +867,50 @@ class LivePredictor:
             odds_corrected=correction is not None and next_pick_no is not None,
             history=history,
         )
+
+    def room_to_the_end(
+        self,
+        engine: DraftEngine,
+        manager_id: str,
+        *,
+        runs: int,
+        rng: np.random.Generator,
+        priors: Mapping[str, Array] | None = None,
+        presence: Mapping[str, Presence] | None = None,
+        room_list: Mapping[str, float] | None = None,
+        memo: RebuildMemo | None = None,
+        stop: Callable[[], bool] | None = None,
+    ) -> tuple[tuple[str, ...], NDArray[np.int64]]:
+        """``(player ids, taken[run, player])``: the pick at which each player goes when
+        every other team's pick after ``manager_id``'s next one is simulated to the end
+        of the draft, our seat taking nobody (the whole-draft planner). Beliefs about the
+        teams as :meth:`predict` uses them; no calibration."""
+        live = (
+            self.rebuild(engine, priors, room_list)
+            if memo is None
+            else self._remembered(engine, priors, room_list, memo)
+        )
+        if manager_id not in live.teams:
+            raise KeyError(f"no manager {manager_id!r} in draft {engine.context.draft_id}")
+        said = {live.teams[m]: word for m, word in (presence or {}).items() if m in live.teams}
+        remaining = list(engine.remaining_picks())
+        first = next((p.pick_no for p in remaining if p.manager_id == manager_id), None)
+        upcoming = [
+            (live.teams[p.manager_id], p.pick_no)
+            for p in remaining
+            if p.manager_id != manager_id and first is not None and p.pick_no > first
+        ]
+        taken = simulate_room(
+            live.model,
+            live.universe,
+            live.state,
+            upcoming,
+            runs=runs,
+            rng=rng,
+            log_posteriors=self._held(live.model, live.beliefs(), said),
+            stop=stop,
+        )
+        return live.universe.player_ids, taken
 
     def early_picks(
         self,

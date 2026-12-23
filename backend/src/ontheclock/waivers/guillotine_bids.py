@@ -10,8 +10,10 @@ Tested from six teams down only, so nothing is said before that (:data:`MOST_TEA
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
-from dataclasses import replace
+from collections.abc import Mapping, Sequence, Set
+from dataclasses import dataclass, replace
+from datetime import datetime
+from itertools import combinations
 from typing import TYPE_CHECKING
 
 from ontheclock.domain.enums import Position
@@ -22,8 +24,17 @@ from ontheclock.waivers.espn import (
     espn_players,
     roster_positions,
 )
-from ontheclock.waivers.live import AfterKickoff, LiveKnowledge, LiveMove
+from ontheclock.waivers.knowledge import Outlook
+from ontheclock.waivers.live import (
+    AfterKickoff,
+    LiveKnowledge,
+    LiveMove,
+    LiveOutlook,
+    LivePlayer,
+)
+from ontheclock.waivers.matchup import WeekLines
 from ontheclock.waivers.replay import NOT_ROSTER, Claim, SeatView, best_lineup, lineup_seats
+from ontheclock.waivers.resting import LAST_WEEK
 
 if TYPE_CHECKING:
     from ontheclock.waivers.elimination import EliminationState
@@ -36,6 +47,41 @@ WORTH_A_SHARE = 2.0
 """Points a week a player must add to be bid a share of the money rather than $1."""
 TRIED_PER_POSITION = 4
 DROPS_TRIED = 5
+RESTED_SHARE = 0.28
+"""What a regular of a club with a settled seed keeps of his usual week-18 points: they
+lost 72% of them beyond injuries (2013-2025, issue #591)."""
+REGULAR_POINTS = 10.0
+"""Points a game from which that was measured. Below it a player is left alone: a
+backup plays more when the starters sit."""
+RESTABLE = frozenset({Position.QB, Position.RB, Position.WR, Position.TE})
+
+
+@dataclass(frozen=True)
+class Resting:
+    """An outlook in which ``players`` are likely to sit week 18."""
+
+    inner: Outlook
+    players: frozenset[str]
+
+    def _share(self, player_id: str, week: int) -> float:
+        return RESTED_SHARE if week == LAST_WEEK and player_id in self.players else 1.0
+
+    def per_game(self, player_id: str, week: int) -> float:
+        return self.inner.per_game(player_id, week)
+
+    def expected(self, player_id: str, week: int) -> float:
+        return self._share(player_id, week) * self.inner.expected(player_id, week)
+
+    def outlook(self, player_id: str, week: int, now: int) -> float:
+        return self._share(player_id, week) * self.inner.outlook(player_id, week, now)
+
+
+def _likely_to_sit(players: Mapping[str, LivePlayer], settled: frozenset[str]) -> frozenset[str]:
+    return frozenset(
+        i
+        for i, p in players.items()
+        if p.team in settled and p.position in RESTABLE and p.per_game >= REGULAR_POINTS
+    )
 
 
 def _lineup_total(view: SeatView, roster: Sequence[str], week: int) -> float:
@@ -63,6 +109,47 @@ def drop_for(view: SeatView, roster: Sequence[str]) -> str | None:
     return min(lowest, key=cost)
 
 
+def _seats_filled(view: SeatView, roster: Set[str]) -> int:
+    """How many starting seats ``roster`` can put a player in."""
+    worth = dict.fromkeys(roster, 1.0)
+    return len(best_lineup(view.seats, sorted(roster), view.positions, worth))
+
+
+def _covering(view: SeatView, sure: Sequence[str], add: str, earlier: Sequence[Claim]) -> list[str]:
+    """Who of ``sure`` can go for ``add``: however the ``earlier`` claims end, the roster
+    still fills as many seats as today's. A player with no known position never goes."""
+    today = _seats_filled(view, view.roster)
+    ends = [
+        (view.roster - {c.drop for c in won}) | {c.add for c in won}
+        for count in range(len(earlier) + 1)
+        for won in combinations(earlier, count)
+    ]
+    return [
+        p
+        for p in sure
+        if p in view.positions
+        and all(_seats_filled(view, (r - {p}) | {add}) >= today for r in ends)
+    ]
+
+
+def safe_drop(
+    view: SeatView, sure: Sequence[str], add: str, earlier: Sequence[Claim] = ()
+) -> str | None:
+    """The drop for one claim, good even if claims above it lose. ``sure``: the roster
+    less the ``earlier`` claims' drops, with none of their adds. ``None`` when nobody can
+    safely go."""
+    weeks = view.remaining[:4]
+    safe = _covering(view, sure, add, earlier)
+    total = {p: rest_of_season(view, p) for p in safe}
+    lowest = sorted(safe, key=lambda p: (total[p], p))[:DROPS_TRIED]
+
+    def cost(player: str) -> tuple[float, float, str]:
+        others = [p for p in sure if p != player] + [add]
+        return (-sum(_lineup_total(view, others, w) for w in weeks), total[player], player)
+
+    return min(lowest, key=cost, default=None)
+
+
 def best_adds(view: SeatView, count: int) -> list[tuple[float, str]]:
     """Free players by points a week they add to the best lineup over the weeks left."""
     top = sorted(view.free, key=lambda p: (-rest_of_season(view, p), p))
@@ -84,19 +171,24 @@ def best_adds(view: SeatView, count: int) -> list[tuple[float, str]]:
 
 
 def simple_claims(view: SeatView) -> list[Claim]:
-    """The claims, most wanted first; each one's drop assumes those before it won.
-    ``gain`` is points a week."""
-    money, out = view.budget or 0, []
+    """The claims, most wanted first. Each add assumes those before it won; each drop
+    does not (:func:`safe_drop`). ``gain`` is points a week."""
+    money = view.budget or 0
+    out: list[Claim] = []
     roster = list(view.roster)
+    sure = list(view.roster)
     for _ in range(MOST_CLAIMS):
         found = best_adds(replace(view, roster=frozenset(roster)), 1)
         if not found or money <= 0:
             break
         lift, add = found[0]
+        drop = safe_drop(view, sure, add, out) if len(roster) >= view.roster_cap else None
+        if drop is None and len(roster) >= view.roster_cap:
+            break
         bid = max(1, round(money * BID_SHARE)) if lift >= WORTH_A_SHARE else 1
-        drop = drop_for(view, roster)
         out.append(Claim(add, drop, bid, lift))
         money -= bid
+        sure = [p for p in sure if p != drop]
         roster = [p for p in roster if p != drop] + [add]
         view = replace(view, free=view.free - {add})
     return out
@@ -108,13 +200,19 @@ def late_bids(
     started: frozenset[str] = frozenset(),
     statuses: Mapping[int, SleeperStatus] | None = None,
     byes: Mapping[str, int] | None = None,
+    games: WeekLines | None = None,
+    read_at: datetime | None = None,
+    sleeper: Mapping[int, float] | None = None,
+    settled: frozenset[str] = frozenset(),
 ) -> tuple[LiveMove, ...] | None:
     """This run's claims for the person's team in an ESPN Knockout league.
 
     ``None`` when the rule has nothing to say, so the usual moves stand: more than
     :data:`MOST_TEAMS` teams still in, the season decided, the person's team out, or no
     FAAB money known for it. A player in ``started`` scores nothing more this week;
-    ``statuses``: injury news newer than the ESPN read.
+    ``statuses``: injury news newer than the ESPN read; ``byes``, ``games``, ``read_at``:
+    as for :func:`~ontheclock.waivers.espn.espn_players`. ``settled``: the NFL clubs whose
+    playoff seed is settled before week 18 (:mod:`ontheclock.waivers.resting`).
     """
     mine = next((t for t in state.alive if t.team_id == snapshot.team_id), None)
     if (
@@ -124,11 +222,15 @@ def late_bids(
         or snapshot.period > (snapshot.final_scoring_period or NFL_WEEKS)
     ):
         return None
-    players = espn_players(snapshot, statuses, byes)
+    players = espn_players(snapshot, statuses, byes, games, read_at, sleeper)
     positions = {i: p.position for i, p in players.items() if p.position is not None}
     names = roster_positions(snapshot.lineup_slot_counts)
     held = {str(p) for t in state.alive for p in t.players}
-    knowledge = LiveKnowledge(state.week, players)
+    live: LiveOutlook = LiveKnowledge(state.week, players)
+    if started:
+        live = AfterKickoff(live, state.week, started)
+    sitting = _likely_to_sit(players, settled)
+    knowledge: Outlook = Resting(live, sitting) if sitting else live
     view = SeatView(
         week=state.week,
         remaining=tuple(range(state.week, state.final_week + 1)),
@@ -138,7 +240,7 @@ def late_bids(
         roster_cap=sum(1 for n in names if n not in NOT_ROSTER),
         seats=lineup_seats(names),
         positions=positions,
-        knowledge=AfterKickoff(knowledge, state.week, started) if started else knowledge,
+        knowledge=knowledge,
     )
     weeks = len(view.remaining)
     return tuple(

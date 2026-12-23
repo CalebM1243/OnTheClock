@@ -1,0 +1,184 @@
+/**
+ * Phone alerts (docs/ALERTS.md): what the browser can do, turning this phone on and off,
+ * and the server's calls (`/api/v1/alerts`). The browser is handed in, so tests can
+ * stand in for it.
+ */
+import type { AlertsOut } from "../core/api.gen";
+import { LOAD_TIMEOUT_MS, request, UNEXPECTED, type LeagueFetch } from "./load";
+
+/** A browser's push subscription as the server takes it. */
+export interface Device {
+  readonly endpoint: string;
+  readonly keys: { readonly p256dh: string; readonly auth: string };
+}
+
+export interface PushBrowser {
+  /** An iPhone or iPad, where only a page added to the Home Screen can be alerted. */
+  readonly ios: boolean;
+  readonly installed: boolean;
+  readonly supported: boolean;
+  blocked(): boolean;
+  /** This phone's subscription under `publicKey`, or `null`. */
+  current(publicKey: string): Promise<Device | null>;
+  /** Ask for permission (call straight from a tap) and subscribe; `null`: refused. */
+  subscribe(publicKey: string): Promise<Device | null>;
+  unsubscribe(): Promise<void>;
+}
+
+export const BROWSER_TIMEOUT_MS = 20_000;
+
+/** Give up on a browser call that never answers. */
+export function withTimeout<T>(work: Promise<T>, ms = BROWSER_TIMEOUT_MS): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error("the browser didn't answer")), ms);
+  });
+  return Promise.race([work, late]).finally(() => clearTimeout(timer));
+}
+
+export function keyBytes(publicKey: string): Uint8Array<ArrayBuffer> {
+  const text = atob(publicKey.replace(/-/g, "+").replace(/_/g, "/"));
+  return Uint8Array.from(text, (c) => c.charCodeAt(0));
+}
+
+function sameKey(held: ArrayBuffer | null | undefined, publicKey: string): boolean {
+  if (held === null || held === undefined) return false;
+  const mine = keyBytes(publicKey);
+  const theirs = new Uint8Array(held);
+  return theirs.length === mine.length && theirs.every((byte, i) => byte === mine[i]);
+}
+
+function device(subscription: PushSubscription): Device | null {
+  const json = subscription.toJSON();
+  const { p256dh, auth } = json.keys ?? {};
+  if (json.endpoint === undefined || p256dh === undefined || auth === undefined) return null;
+  return { endpoint: json.endpoint, keys: { p256dh, auth } };
+}
+
+/** The parts of `window` phone alerts use. */
+export interface AlertsWindow {
+  readonly navigator: {
+    readonly userAgent: string;
+    readonly maxTouchPoints?: number;
+    readonly standalone?: boolean;
+    readonly serviceWorker?: ServiceWorkerContainer;
+  };
+  readonly Notification?: {
+    readonly permission: NotificationPermission;
+    requestPermission(): Promise<NotificationPermission>;
+  };
+  readonly PushManager?: unknown;
+  matchMedia(query: string): { readonly matches: boolean };
+}
+
+export function pushBrowser(win: AlertsWindow): PushBrowser {
+  const { navigator } = win;
+  const workers = navigator.serviceWorker;
+  const notification = win.Notification;
+  // An iPad says it is a Mac, but no Mac has a touch screen.
+  const ios =
+    /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+    (navigator.userAgent.includes("Macintosh") && (navigator.maxTouchPoints ?? 0) > 1);
+  const held = async (): Promise<PushSubscription | null> => {
+    const registration = await workers?.getRegistration("../");
+    return (await registration?.pushManager.getSubscription()) ?? null;
+  };
+  return {
+    ios,
+    installed:
+      navigator.standalone === true || win.matchMedia("(display-mode: standalone)").matches,
+    supported: workers !== undefined && notification !== undefined && win.PushManager !== undefined,
+    blocked: () => notification?.permission === "denied",
+    current: (publicKey) =>
+      withTimeout(
+        held().then((s) =>
+          s !== null && sameKey(s.options.applicationServerKey, publicKey) ? device(s) : null,
+        ),
+      ),
+    async subscribe(publicKey) {
+      if (workers === undefined || notification === undefined) return null;
+      // Before anything else: Safari only asks while the tap is being handled.
+      if ((await notification.requestPermission()) !== "granted") return null;
+      return withTimeout(
+        (async () => {
+          await workers.register("../sw.js", { scope: "../" });
+          const registration = await workers.ready;
+          const old = await registration.pushManager.getSubscription();
+          if (old !== null && !sameKey(old.options.applicationServerKey, publicKey)) {
+            await old.unsubscribe();
+          }
+          return device(
+            await registration.pushManager.subscribe({
+              userVisibleOnly: true,
+              applicationServerKey: keyBytes(publicKey),
+            }),
+          );
+        })(),
+      );
+    },
+    async unsubscribe() {
+      await withTimeout(held().then(async (s) => void (await s?.unsubscribe())));
+    },
+  };
+}
+
+export type Status =
+  | { readonly kind: "ok"; readonly status: AlertsOut }
+  | { readonly kind: "needs-key"; readonly wrongKey: boolean }
+  | { readonly kind: "problem"; readonly message: string };
+
+export function loadAlerts(
+  fetchFn: LeagueFetch,
+  baseUrl: string,
+  token: string,
+  timeoutMs = LOAD_TIMEOUT_MS,
+): Promise<Status> {
+  return request<Status>(
+    fetchFn,
+    baseUrl,
+    token,
+    "/api/v1/alerts",
+    async (answer) => {
+      const body = answer.status === 200 ? await answer.json() : null;
+      if (typeof body !== "object" || body === null || !("available" in body)) {
+        return { kind: "problem", message: UNEXPECTED };
+      }
+      return { kind: "ok", status: body as AlertsOut };
+    },
+    timeoutMs,
+  );
+}
+
+/** A change on the server. `null`: done; else why not, in words. Never throws. */
+export async function sendAlerts(
+  fetchFn: LeagueFetch,
+  baseUrl: string,
+  token: string,
+  path: "devices" | "devices/remove" | "test" | "leagues",
+  body: object,
+  timeoutMs = LOAD_TIMEOUT_MS,
+): Promise<string | null> {
+  const headers: Record<string, string> = {
+    Accept: "application/json",
+    "Content-Type": "application/json",
+  };
+  if (token !== "") headers.Authorization = `Bearer ${token}`;
+  try {
+    return await withTimeout(
+      (async () => {
+        const answer = await fetchFn(`${baseUrl}/api/v1/alerts/${path}`, {
+          method: "POST",
+          headers,
+          body: JSON.stringify(body),
+          credentials: "same-origin",
+        });
+        if (answer.status === 200) return null;
+        const told = (await answer.json().catch(() => null)) as { detail?: unknown } | null;
+        return typeof told?.detail === "string" ? told.detail : UNEXPECTED;
+      })(),
+      timeoutMs,
+    );
+  } catch {
+    return "Couldn't reach the server. Try again in a moment.";
+  }
+}

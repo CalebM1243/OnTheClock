@@ -10,12 +10,13 @@ standings or playoffs: picking winners would bias the comparison). Only the week
 * **Move weeks**: weeks with a waiver claim (won or lost), a free agent add or a drop.
 * **Early kicker or defence**: one drafted before the last few rounds.
 
-The cuts were written down before any result was split by them.
+The cuts were written down before any result was split by them. ("strictest" asked for
+20 adds over a whole season at first: 13 is the same rate over 11 weeks.)
 """
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
@@ -36,12 +37,12 @@ class Cut:
     late_rounds: int | None = None
     """No kicker or defence before the last this many rounds (``None``: no rule)."""
     adds: int = 0
-    """Completed adds over the season, at least."""
+    """Completed adds over the weeks counted, at least."""
 
 
 LOOSER = Cut("looser", 2, 7, 5)
 COMPETITIVE = Cut("competitive", 0, 9, 4)
-STRICTER = Cut("strictest", 0, 10, 4, 20)
+STRICTER = Cut("strictest", 0, 10, 4, 13)
 CUTS = (COMPETITIVE, LOOSER, STRICTER)
 
 
@@ -79,7 +80,7 @@ def behaviour(
         "move_weeks": len(moved),
         "weeks": last,
         "first_kdef_from_end": early,
-        "adds": adds_by_team(season).get(seat, 0),
+        "adds": adds_by_team(season, last).get(seat, 0),
     }
 
 
@@ -92,10 +93,12 @@ def _dead(player: str, week: int, reports: SeasonReports) -> bool:
     return listed is not None and listed.status in ("Out", "Doubtful")
 
 
-def adds_by_team(season: LeagueSeason) -> dict[int, int]:
-    """Players each team added (claims won and free agents)."""
+def adds_by_team(season: LeagueSeason, last: int) -> dict[int, int]:
+    """Players each team added (claims won and free agents) through week ``last``."""
     out: dict[int, int] = {}
     for week in season.weeks:
+        if week.week > last:
+            continue
         for move in week.transactions:
             if move.status is TransactionStatus.COMPLETE and move.type is not TransactionType.TRADE:
                 for team in move.adds.values():
@@ -112,11 +115,3 @@ def is_in(signals: Mapping[str, Any], cut: Cut) -> bool:
         return False
     early = signals["first_kdef_from_end"]
     return cut.late_rounds is None or (early is not None and early <= cut.late_rounds)
-
-
-def top_quarter_by_moves(season: LeagueSeason, teams: Iterable[int], seat: int) -> bool:
-    """The moves-only stand-in, for seasons without weekly lineups: among the quarter
-    of the league with the most adds, ties included."""
-    adds = adds_by_team(season)
-    counts = sorted((adds.get(t, 0) for t in teams), reverse=True)
-    return adds.get(seat, 0) >= counts[max(1, round(len(counts) / 4)) - 1]

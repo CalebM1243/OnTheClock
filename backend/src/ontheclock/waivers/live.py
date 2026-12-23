@@ -26,7 +26,9 @@ from ontheclock.adapters.sleeper.projections import position_of as row_position
 from ontheclock.domain.enums import Position, RosterSlot
 from ontheclock.domain.models import ScoringSettings
 from ontheclock.domain.nfl import normalize_team
+from ontheclock.waivers import reserve
 from ontheclock.waivers.helper import UNCORRECTED_MIN_GAIN, Helper
+from ontheclock.waivers.ir_slots import activate
 from ontheclock.waivers.knowledge import PLAYED_LAST, RECOVERY_PER_WEEK, Outlook
 from ontheclock.waivers.replay import NOT_ROSTER, Claim, SeatView, best_lineup, lineup_seats
 from ontheclock.waivers.rules import IDP_SLOTS, over_limit
@@ -49,7 +51,7 @@ STATUS_CHANCE: Mapping[str, float] = {
     "pup": 0.0,
     "sus": 0.0,
     "na": 0.0,
-    "doubtful": 0.25,
+    "doubtful": 0.0,  # 1 of 265 played, 2021-2025 (issue #590)
     "questionable": 0.75,
 }
 """Chance to play by Sleeper's injury status (lower case); anything else plays."""
@@ -62,12 +64,16 @@ RETURN_CHANCES: Mapping[str, tuple[float, ...]] = {
     "ir": RESERVE_RETURN,
     "pup": RESERVE_RETURN,
     "out": RULED_OUT_RETURN,
+    "doubtful": RULED_OUT_RETURN,
     "sus": RULED_OUT_RETURN,
     "na": RULED_OUT_RETURN,
 }
 """Chance to play a later week for a player who can't play this one, by status. It
 covers exactly the statuses with chance 0 above. ``sus`` and ``na`` were not measured:
 they are taken to come back as players ruled out do."""
+RESERVE_STATUSES = frozenset({"ir", "pup"})
+"""On reserve, where the games missed and the injury set the chance
+(:mod:`ontheclock.waivers.reserve`)."""
 HELPER = Helper()
 PLAIN_HELPER = Helper(min_gain=UNCORRECTED_MIN_GAIN)
 """The helper on :class:`LiveKnowledge`."""
@@ -101,6 +107,27 @@ class LivePlayer:
     given): how old the numbers behind a suggestion about him are."""
     status_changed: bool = False
     """ESPN leagues: ``injury`` is Sleeper's, and differs from the ESPN read."""
+    averaged: bool = False
+    """ESPN leagues: ``this_week`` is the average of ESPN's and Sleeper's numbers."""
+    share: float = 1.0
+    """The part of ``this_week`` to count: below 1 for a doubt the platform's number
+    doesn't include. ``this_week`` stays what the platform shows."""
+    plays: float = 1.0
+    """With ``share`` below 1, the chance he plays (for win odds)."""
+    unmarked: bool = False
+    """``this_week`` is a healthy player's number despite ``injury`` (ESPN doesn't mark
+    a Questionable player down)."""
+    body_part: str | None = None
+    """What he hurt, in Sleeper's words (``Knee - ACL``, ``Hamstring``); ``None`` if
+    not known."""
+    missed: int | None = None
+    """Team games in a row he had missed before this week, where the player carries it
+    (ESPN leagues); a Sleeper league reads it from its own stats."""
+
+    @property
+    def counted(self) -> float:
+        """This week's points as the lineup, moves and trades count them."""
+        return self.this_week * self.share
 
     @property
     def status(self) -> str:
@@ -117,11 +144,21 @@ class LivePlayer:
             return week == self.bye_week
         return week == now + 1 and self.plays_next_week is False
 
-    def return_chance(self, ahead: int) -> float | None:
+    def return_chance(self, ahead: int, missed: int | None = None) -> float | None:
         """For a player who can't play this week, the chance he plays ``ahead`` (1 or
-        more) weeks later; ``None`` for everyone else."""
+        more) weeks later; ``None`` for everyone else. ``missed``: team games in a row
+        he had missed before this week (default: :attr:`missed`); on reserve without
+        it, one table for everyone."""
         table = RETURN_CHANCES.get(self.status)
-        return None if table is None else table[min(max(1, ahead), len(table)) - 1]
+        if table is None:
+            return None
+        if self.status in RESERVE_STATUSES:
+            if reserve.season_over(self.body_part):
+                return 0.0
+            games = self.missed if missed is None else missed
+            if games is not None:
+                return reserve.return_chance(self.body_part, ahead, games)
+        return table[min(max(1, ahead), len(table)) - 1]
 
 
 class LiveOutlook(Outlook, Protocol):
@@ -148,7 +185,7 @@ class LiveKnowledge:
         player = self.players.get(player_id)
         # Sleeper's weekly projection already weighs a doubtful or questionable
         # player; only a player ruled out is set to nothing here.
-        return 0.0 if player is None or player.chance == 0.0 else player.this_week
+        return 0.0 if player is None or player.chance == 0.0 else player.counted
 
     def outlook(self, player_id: str, week: int, now: int) -> float:
         player = self.players.get(player_id)
@@ -209,6 +246,7 @@ def live_players(
             per_game=per_game.get(row.player_id, 0.0),
             plays_next_week=None if next_teams is None or team is None else team in next_teams,
             updated_at=_updated(row.updated_at),
+            body_part=p.injury_body_part,
         )
     return players
 
@@ -358,6 +396,9 @@ class LiveAdvice:
     has_defenders: bool = False
     """The league starts individual defensive players: the page says they are never
     suggested as drops."""
+    weekly_source: str = "sleeper"
+    """Where this week's numbers came from: ``sleeper``, or the stand-in's ``own``
+    forecast or season estimate (``form``), see :mod:`ontheclock.waivers.stand_in`."""
 
 
 def with_unlisted(
@@ -496,44 +537,25 @@ def _activate(
     players: Mapping[str, LivePlayer],
     helper: Helper,
 ) -> tuple[SeatView, tuple[IrReturn, ...]]:
-    """The view once every player who must leave IR has, and what that takes. Each
-    one frees his slot. Room on a full roster comes from moving someone to IR if
-    anyone may go, else from the drop that costs least."""
-    roster = set(view.roster)
-    free_slots = max(0, open_ir)
-    # Only those who can't score this week: nobody in IR does.
-    order = sorted(
-        p for p in stash if p not in view.locked and view.knowledge.expected(p, view.week) == 0.0
+    """:func:`~ontheclock.waivers.ir_slots.activate` on this week's numbers, with the
+    players the page shows."""
+    view, done = activate(
+        view,
+        returning,
+        stash,
+        open_ir,
+        lambda p: view.knowledge.expected(p, view.week) == 0.0,
+        helper.cheapest_drop,
     )
-    back: set[str] = set()
-    out = []
-    for pid in sorted(returning):
-        free_slots += 1
-        drop = to_ir = None
-        full = len(roster) >= view.roster_cap
-        if full:
-            to_ir = next((p for p in order if p in roster), None)
-            if to_ir is None:
-                # Never one just told to come out; it may be the player himself.
-                drop = helper.cheapest_drop(view, (roster - back) | {pid})
-        back.add(pid)
-        roster.add(pid)
-        if to_ir is not None:
-            # In IR he is like the others there: the team's, but out of the lineup.
-            roster.discard(to_ir)
-            free_slots -= 1
-        if drop is not None:
-            roster.discard(drop)
-        out.append(
-            IrReturn(
-                _known(players, pid),
-                None if drop is None else _known(players, drop),
-                None if to_ir is None else _known(players, to_ir),
-                no_room=full and drop is None and to_ir is None,
-            )
+    return view, tuple(
+        IrReturn(
+            _known(players, a.player),
+            None if a.drop is None else _known(players, a.drop),
+            None if a.to_ir is None else _known(players, a.to_ir),
+            no_room=a.no_room,
         )
-    waiting = tuple(p for p in order if p in roster)[:free_slots]
-    return replace(view, roster=frozenset(roster), stash=waiting), tuple(out)
+        for a in done
+    )
 
 
 def _stream_pool(

@@ -9,6 +9,7 @@ dependencies = [
     "cryptography>=51.0.1",
     "fastapi>=0.167.0",
     "httpx>=0.29.0",
+    "numba>=0.62",
     "numpy>=2.5.5",
     "pydantic>=2.14.4",
     "pydantic-settings>=2.16.4",
@@ -39,6 +40,14 @@ dev = [
     "ruff>=0.17.7",
     "scipy-stubs>=1.18.1.1",
 ]
+# `news ranks` reads DynastyProcess' parquet history (#652). Installed by every
+# `uv sync` (the PC's too), left out of the server image (`--no-default-groups`).
+ranks = [
+    "pyarrow>=21",
+]
+
+[tool.uv]
+default-groups = ["dev", "ranks"]
 
 # ---------------------------------------------------------------- tooling
 
@@ -73,7 +82,7 @@ plugins = ["pydantic.mypy"]
 files = ["src", "tests"]
 
 [[tool.mypy.overrides]]
-module = ["threadpoolctl"]
+module = ["threadpoolctl", "pyarrow", "pyarrow.*"]
 ignore_missing_imports = true
 
 [tool.pydantic-mypy]

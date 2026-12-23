@@ -1,0 +1,271 @@
+// Phone alerts on a phone-sized screen in a real Chromium: the built League page served
+// under /app/ with the backend's CSP, the real service worker, a push delivered into it,
+// and the tap. The browser's push service can't be reached from a test, so only
+// `pushManager.subscribe` is stood in for.
+//
+//   npm run build:dashboard && node tests/e2e/alerts.e2e.mjs
+//
+// Nothing here reaches the internet. Every wait has a limit, and the whole run is
+// stopped after a minute and a half whatever happens.
+// These run in the page or the worker, not in Node.
+/* global localStorage, navigator, NotificationEvent, PushManager */
+import { existsSync, readFileSync } from "node:fs";
+import { createServer } from "node:http";
+import { extname, join, normalize } from "node:path";
+import { fileURLToPath } from "node:url";
+
+import { chromium } from "playwright-core";
+
+const root = fileURLToPath(new URL("../..", import.meta.url));
+const dashboard = join(root, "dist/dashboard");
+/** A P-256 public key (RFC 8291's example), as the server's would be. */
+const KEY =
+    "BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4";
+const WAIT = 15_000;
+const SHOTS = process.env.OTC_SHOTS;
+
+const watchdog = setTimeout(() => {
+    console.error("e2e: still running after 90 seconds, giving up");
+    process.exit(2);
+}, 90_000);
+
+function check(ok, what) {
+    if (!ok) throw new Error(`e2e: ${what}`);
+    console.log(`ok: ${what}`);
+}
+
+const TYPES = {
+    ".html": "text/html; charset=utf-8",
+    ".js": "text/javascript; charset=utf-8",
+    ".png": "image/png",
+    ".webmanifest": "application/manifest+json",
+};
+/** As api/web.py sends it. */
+const CSP =
+    "default-src 'none'; script-src 'self'; connect-src 'self'; img-src 'self' data:; " +
+    "style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; " +
+    "manifest-src 'self'; worker-src 'self'";
+
+/** The dashboard under /app/ and the alert routes, as the backend answers them. */
+function standIn(asked) {
+    const held = new Set();
+    return createServer((request, response) => {
+        const path = new URL(request.url ?? "/", "http://stand-in").pathname;
+        const json = (body, status = 200) => {
+            response.writeHead(status, { "content-type": "application/json" });
+            response.end(JSON.stringify(body));
+        };
+        if (path.startsWith("/api/v1/alerts")) {
+            let text = "";
+            request.on("data", (chunk) => (text += chunk));
+            request.on("end", () => {
+                const route = path.slice("/api/v1/alerts".length);
+                const body = text === "" ? null : JSON.parse(text);
+                asked.push({ route, body });
+                if (route === "/devices") held.add(body.endpoint);
+                if (route === "/devices/remove") held.delete(body.endpoint);
+                if (route === "/leagues") {
+                    json({ leagues: body.on ? [body] : [] });
+                    return;
+                }
+                json(
+                    route === ""
+                        ? {
+                              available: true,
+                              reason: null,
+                              publicKey: KEY,
+                              devices: held.size,
+                              leagues: [],
+                          }
+                        : route === "/test"
+                          ? { sent: true }
+                          : { devices: held.size },
+                );
+            });
+            return;
+        }
+        if (path.startsWith("/app/")) {
+            let file = join(dashboard, normalize(path.slice("/app".length)));
+            if (path.endsWith("/")) file = join(file, "index.html");
+            if (file.startsWith(dashboard) && existsSync(file)) {
+                response.writeHead(200, {
+                    "content-type": TYPES[extname(file)] ?? "application/octet-stream",
+                    "content-security-policy": CSP,
+                    "cache-control": "no-cache",
+                });
+                response.end(readFileSync(file));
+                return;
+            }
+        }
+        json({ detail: "Not found" }, 404);
+    });
+}
+
+/** A Sleeper league already picked, and a push service that is stood in for. */
+function prepare() {
+    if (localStorage.getItem("ontheclock.league.v1") === null) {
+        localStorage.setItem(
+            "ontheclock.league.v1",
+            JSON.stringify({ leagueId: "123456789012", username: "someone" }),
+        );
+    }
+    let subscription = null;
+    PushManager.prototype.subscribe = function (options) {
+        const key = options.applicationServerKey;
+        subscription = {
+            options: { applicationServerKey: key.buffer ?? key },
+            toJSON: () => ({
+                endpoint: "https://web.push.apple.com/e2e",
+                keys: { p256dh: "p", auth: "a" },
+            }),
+            unsubscribe: () => {
+                subscription = null;
+                return Promise.resolve(true);
+            },
+        };
+        return Promise.resolve(subscription);
+    };
+    PushManager.prototype.getSubscription = () => Promise.resolve(subscription);
+}
+
+/** The title of the notification shown, once there is one. `push` sends the message,
+ * and sends it again while nothing shows: a worker the browser has just stopped can miss
+ * the first one (the tag makes a repeat replace, not add). */
+async function notified(page, push) {
+    const until = Date.now() + WAIT;
+    for (let tries = 0; Date.now() < until; tries += 1) {
+        if (tries % 20 === 0) await push();
+        const title = await page.evaluate(async () => {
+            const registration = await navigator.serviceWorker.getRegistration("../");
+            const [note] = await registration.getNotifications();
+            return note?.title ?? null;
+        });
+        if (title !== null) return title;
+        await new Promise((again) => setTimeout(again, 100));
+    }
+    return null;
+}
+
+async function main() {
+    check(existsSync(join(dashboard, "sw.js")), "the dashboard is built, with its worker");
+    const asked = [];
+    const server = standIn(asked);
+    await new Promise((ready) => server.listen(0, "127.0.0.1", ready));
+    const origin = `http://127.0.0.1:${server.address().port}`;
+    // "chromium" is the full browser: the headless shell has no notifications.
+    const browser = await chromium.launch(
+        process.env.OTC_CHROMIUM
+            ? { executablePath: process.env.OTC_CHROMIUM }
+            : { channel: "chromium" },
+    );
+    try {
+        const context = await browser.newContext({
+            viewport: { width: 390, height: 844 },
+            deviceScaleFactor: 2,
+            hasTouch: true,
+        });
+        await context.grantPermissions(["notifications"], { origin });
+        context.setDefaultTimeout(WAIT);
+        const page = await context.newPage();
+        await page.addInitScript(prepare);
+        const errors = [];
+        page.on("pageerror", (error) => errors.push(error.message));
+        page.on("console", (m) => {
+            if (m.text().includes("Content Security Policy")) errors.push(m.text());
+        });
+        const devtools = await context.newCDPSession(page);
+        let registrationId;
+        devtools.on("ServiceWorker.workerRegistrationUpdated", ({ registrations }) => {
+            registrationId = registrations.find((r) => !r.isDeleted)?.registrationId;
+        });
+        await devtools.send("ServiceWorker.enable");
+
+        await page.goto(`${origin}/app/league/`);
+        await page.getByRole("button", { name: "Lineup", exact: true }).click();
+        await page.getByRole("button", { name: "Turn on alerts" }).click();
+        await page.getByRole("checkbox").check();
+        await page.getByRole("button", { name: "Send a test alert" }).click();
+        await page.getByText("Sent. It should arrive").waitFor();
+        check(
+            asked.some((a) => a.route === "/test" && a.body.endpoint.endsWith("/e2e")),
+            "turning on keeps this phone, and the test names it",
+        );
+        check(
+            asked.some((a) => a.route === "/leagues" && a.body.on === true),
+            "the league is switched on",
+        );
+        if (SHOTS) {
+            await page.locator(".otl-alerts").screenshot({ path: join(SHOTS, "alerts-on.png") });
+        }
+
+        const manifest = await devtools.send("Page.getAppManifest");
+        check(
+            manifest.errors.length === 0 && manifest.url.endsWith("/app/manifest.webmanifest"),
+            "the home-screen manifest is read without errors",
+        );
+
+        // A push arrives while the page shows another tab.
+        await page.getByRole("button", { name: "Waivers" }).click();
+        const push = () =>
+            devtools.send("ServiceWorker.deliverPushMessage", {
+                origin,
+                registrationId,
+                data: JSON.stringify({
+                    title: "Kickoff soon",
+                    body: "Test",
+                    tag: "e2e",
+                    url: "/app/league/#lineup",
+                }),
+            });
+        check(
+            (await notified(page, push)) === "Kickoff soon",
+            "the service worker shows the pushed notification",
+        );
+        // Asked for after the push: the browser may have restarted the worker for it.
+        const [worker] = context.serviceWorkers();
+
+        await worker.evaluate(async () => {
+            const [notification] = await self.registration.getNotifications();
+            self.dispatchEvent(new NotificationEvent("notificationclick", { notification }));
+        });
+        await page.locator(".otl-alerts").waitFor();
+        check(true, "a tap opens the Lineup tab");
+
+        await page.getByRole("button", { name: "Turn off" }).click();
+        await page.getByRole("button", { name: "Turn on alerts" }).waitFor();
+        check(
+            asked.some((a) => a.route === "/devices/remove"),
+            "turning off removes this phone",
+        );
+        check(errors.length === 0, `no page or policy errors: ${errors.join("; ")}`);
+
+        // An iPhone's Safari, before the page is on the Home Screen.
+        const phone = await browser.newContext({
+            viewport: { width: 390, height: 844 },
+            deviceScaleFactor: 2,
+            userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)",
+        });
+        phone.setDefaultTimeout(WAIT);
+        const safari = await phone.newPage();
+        await safari.addInitScript(prepare);
+        await safari.goto(`${origin}/app/league/#lineup`);
+        await safari.getByText("Add to Home Screen").waitFor();
+        check(true, "an iPhone is told to add the page to the Home Screen first");
+        if (SHOTS) {
+            await safari
+                .locator(".otl-alerts")
+                .screenshot({ path: join(SHOTS, "alerts-iphone.png") });
+        }
+    } finally {
+        await browser.close();
+        server.close();
+    }
+}
+
+try {
+    await main();
+    clearTimeout(watchdog);
+} catch (error) {
+    console.error(error);
+    process.exit(1);
+}

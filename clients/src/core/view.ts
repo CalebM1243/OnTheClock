@@ -13,9 +13,10 @@ import type {
   DraftPick,
   DraftSnapshot,
   DynastyView,
+  ExpertRanksUsed,
   Manager,
-  Option,
   OpponentOutlook,
+  Option,
   OptionFinding,
   Position,
   Presence,
@@ -700,6 +701,7 @@ export function reasonsFor(
   followingLabel: string | null,
   pickLabelText: string | null,
   openSlots: readonly string[] = [],
+  planned = false,
 ): string[] {
   const reasons: string[] = [];
   const next = followingLabel === null ? "your next pick" : `your next pick (${followingLabel})`;
@@ -731,7 +733,7 @@ export function reasonsFor(
     }
   }
   reasons.push(roleReason(best, openSlots));
-  const margin = marginReason(best, runnerUp, onTheClock);
+  const margin = marginReason(best, runnerUp, onTheClock, planned);
   if (margin !== null) reasons.push(margin);
   return reasons.slice(0, 3);
 }
@@ -742,11 +744,17 @@ function marginReason(
   best: Option,
   runnerUp: Option | undefined,
   onTheClock: boolean,
+  planned: boolean,
 ): string | null {
   if (runnerUp !== undefined && runnerUp.behindBest !== null && runnerUp.behindBest > 0) {
     const ahead = points(runnerUp.behindBest);
+    // The planner's order counts season points of the finished team.
+    if (planned) {
+      return `${ahead} ${ahead === "1" ? "point" : "points"} a season ahead of ${runnerUp.name} with the rest of the draft played out.`;
+    }
     return `${ahead} ${ahead === "1" ? "point" : "points"} of team value ahead of the next option, ${runnerUp.name}.`;
   }
+  if (planned) return "Put first by playing out the rest of the draft.";
   if (best.nextBest !== null && onTheClock) {
     return `Your following pick should still add about ${points(best.nextBest)}.`;
   }
@@ -919,6 +927,8 @@ function sourceNotes(served: ServedAdvice): string[] {
       );
     }
   }
+  const ranks = served.projections.expertRanks;
+  if (ranks !== null && ranks !== undefined) notes.push(expertRanksNote(ranks));
   const days = served.projections.daysOld;
   if (days !== null && days !== undefined) {
     notes.push(`These projections were read ${days} ${days === 1 ? "day" : "days"} ago.`);
@@ -932,6 +942,17 @@ function sourceNotes(served: ServedAdvice): string[] {
     notes.push(`No projection for ${unknown} of your players; they count as replacement level.`);
   }
   return notes;
+}
+
+/** Sent only by a server that mixes FantasyPros' expert ranks into draft advice. */
+function expertRanksNote(ranks: ExpertRanksUsed): string {
+  if (!ranks.used) {
+    const why = ranks.reason ?? "there are none";
+    return `FantasyPros expert ranks not used (${why}): Sleeper's projections alone.`;
+  }
+  const share = Math.round(ranks.weight * 100);
+  const dated = ranks.scraped === null ? "" : ` of ${ranks.scraped}`;
+  return `Projections: Sleeper ${100 - share}%, FantasyPros expert ranks${dated} ${share}%.`;
 }
 
 /** The heading of the odds column: the chance to last to the following pick when on
@@ -1340,6 +1361,7 @@ function adviceView(
         hasOdds ? following : null,
         mine,
         draft.advice.openSlots,
+        draft.advice.orderedBy === "planner",
       ),
     }),
     others: otherRows(

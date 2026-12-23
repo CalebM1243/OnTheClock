@@ -1,0 +1,367 @@
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { chooseLinked, pageLinks, parseDeepLink } from "../src/league/deep-link";
+import { ESPN_CHOICE_KEY, loadChoice, loadPlatform, type LeagueFetch } from "../src/league/load";
+import {
+  keyBytes,
+  pushBrowser,
+  sendAlerts,
+  withTimeout,
+  type AlertsWindow,
+  type Device,
+  type PushBrowser,
+} from "../src/league/phone-alerts";
+import { BLOCKED, PhoneAlerts, TEST_SENT } from "../src/league/PhoneAlerts";
+
+afterEach(cleanup);
+
+const KEY = "BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORc";
+const DEVICE: Device = {
+  endpoint: "https://web.push.apple.com/abc",
+  keys: { p256dh: "p", auth: "a" },
+};
+const ON = { available: true, reason: null, publicKey: KEY, devices: 0, leagues: [] };
+
+interface Sent {
+  path: string;
+  body: unknown;
+}
+
+function server(status: unknown, answers: Record<string, [number, unknown]> = {}) {
+  const sent: Sent[] = [];
+  const fetch: LeagueFetch = (url, init) => {
+    const path = url.replace("https://s/api/v1/alerts", "");
+    if (init.method === "POST") sent.push({ path, body: JSON.parse(init.body ?? "null") });
+    const [code, body] = answers[path] ?? [200, path === "" ? status : {}];
+    return Promise.resolve({ status: code, json: () => Promise.resolve(body) });
+  };
+  return { fetch, sent };
+}
+
+function browser(over: Partial<PushBrowser> = {}): PushBrowser {
+  return {
+    ios: false,
+    installed: false,
+    supported: true,
+    blocked: () => false,
+    current: () => Promise.resolve(null),
+    subscribe: () => Promise.resolve(DEVICE),
+    unsubscribe: () => Promise.resolve(),
+    ...over,
+  };
+}
+
+function card(fetch: LeagueFetch, push: PushBrowser, platform: "sleeper" | "espn" = "sleeper") {
+  return render(
+    <PhoneAlerts
+      serverUrl="https://s"
+      fetch={fetch}
+      token="t"
+      browser={push}
+      platform={platform}
+      leagueId="123456"
+      username="me"
+    />,
+  );
+}
+
+describe("the phone alerts card", () => {
+  it("turns this phone on, sends a test and turns it off", async () => {
+    const { fetch, sent } = server(ON);
+    let held: Device | null = null;
+    const unsubscribe = vi.fn(() => {
+      held = null;
+      return Promise.resolve();
+    });
+    card(
+      fetch,
+      browser({
+        current: () => Promise.resolve(held),
+        subscribe: () => {
+          held = DEVICE;
+          return Promise.resolve(DEVICE);
+        },
+        unsubscribe,
+      }),
+    );
+    fireEvent.click(await screen.findByText("Turn on alerts"));
+    fireEvent.click(await screen.findByText("Send a test alert"));
+    await screen.findByText(TEST_SENT);
+    fireEvent.click(screen.getByText("Turn off"));
+    await screen.findByText("Turn on alerts");
+    expect(unsubscribe).toHaveBeenCalled();
+    expect(sent.map((s) => s.path)).toEqual(["/devices", "/devices", "/test", "/devices/remove"]);
+    expect(sent[0]?.body).toEqual(DEVICE);
+  });
+
+  it("shows the Home Screen steps on an iPhone that hasn't installed the page", async () => {
+    card(server(ON).fetch, browser({ ios: true, supported: false }));
+    await screen.findByText(/Add to Home Screen/);
+    expect(screen.queryByText("Turn on alerts")).toBeNull();
+  });
+
+  it("offers the switch once the iPhone page is installed", async () => {
+    card(server(ON).fetch, browser({ ios: true, installed: true }));
+    await screen.findByText("Turn on alerts");
+  });
+
+  it("says why when the server or the browser can't", async () => {
+    const off = { available: false, reason: "Sign in first.", publicKey: null, devices: 0 };
+    card(server(off).fetch, browser());
+    await screen.findByText("Sign in first.");
+    cleanup();
+    card(server(ON).fetch, browser({ supported: false }));
+    await screen.findByText(/can't receive alerts/);
+  });
+
+  it("shows nothing while the server won't say", async () => {
+    const answered = vi.fn(() => Promise.resolve({ status: 401, json: () => Promise.resolve({}) }));
+    const { container } = card(answered, browser());
+    await waitFor(() => expect(answered).toHaveBeenCalled());
+    await new Promise((done) => setTimeout(done, 0));
+    expect(container.textContent).toBe("");
+  });
+
+  it("says how to unblock when permission is refused", async () => {
+    card(
+      server(ON).fetch,
+      browser({ subscribe: () => Promise.resolve(null), blocked: () => true }),
+    );
+    fireEvent.click(await screen.findByText("Turn on alerts"));
+    await screen.findByText(BLOCKED);
+  });
+
+  it("shows the server's words when it refuses, and stays off", async () => {
+    const { fetch } = server(ON, { "/devices": [422, { detail: "Not a push address." }] });
+    card(fetch, browser());
+    fireEvent.click(await screen.findByText("Turn on alerts"));
+    await screen.findByText("Not a push address.");
+    expect(screen.getByText("Turn on alerts")).toBeTruthy();
+  });
+
+  it("reports a browser that fails, and keeps the phone on when removing fails", async () => {
+    card(server(ON).fetch, browser({ subscribe: () => Promise.reject(new Error("no")) }));
+    fireEvent.click(await screen.findByText("Turn on alerts"));
+    await screen.findByText(/couldn't turn alerts on/);
+    cleanup();
+    const { fetch } = server(ON, { "/devices/remove": [503, { detail: "Later." }] });
+    card(fetch, browser({ current: () => Promise.resolve(DEVICE) }));
+    fireEvent.click(await screen.findByText("Turn off"));
+    await screen.findByText("Later.");
+    expect(screen.getByText("Send a test alert")).toBeTruthy();
+  });
+});
+
+describe("alerts before kickoff for the league shown", () => {
+  const held = browser({ current: () => Promise.resolve(DEVICE) });
+  const box = () => screen.findByRole<HTMLInputElement>("checkbox");
+
+  it("turns them on and off", async () => {
+    const { fetch, sent } = server(ON);
+    card(fetch, held);
+    const check = await box();
+    expect(check.checked).toBe(false);
+    fireEvent.click(check);
+    await waitFor(() => expect(check.disabled).toBe(false));
+    expect(check.checked).toBe(true);
+    fireEvent.click(check);
+    await waitFor(() => expect(check.disabled).toBe(false));
+    expect(sent.filter((s) => s.path === "/leagues").map((s) => s.body)).toEqual([
+      { platform: "sleeper", leagueId: "123456", username: "me", on: true },
+      { platform: "sleeper", leagueId: "123456", username: "me", on: false },
+    ]);
+  });
+
+  it("shows a league that is on, and stays as it was when the server refuses", async () => {
+    const on = { ...ON, leagues: [{ platform: "sleeper", leagueId: "123456" }] };
+    const { fetch } = server(on, { "/leagues": [409, { detail: "Too many." }] });
+    card(fetch, held);
+    const check = await box();
+    expect(check.checked).toBe(true);
+    fireEvent.click(check);
+    await screen.findByText("Too many.");
+    expect((await box()).checked).toBe(true);
+  });
+
+  it("says ESPN leagues aren't covered yet", async () => {
+    card(server(ON).fetch, held, "espn");
+    await screen.findByText(/don't cover ESPN leagues yet/);
+    expect(screen.queryByRole("checkbox")).toBeNull();
+  });
+});
+
+describe("the calls", () => {
+  it("give up on a browser or a server that never answers", async () => {
+    await expect(withTimeout(new Promise(() => undefined), 5)).rejects.toThrow();
+    const never: LeagueFetch = () => new Promise(() => undefined);
+    expect(await sendAlerts(never, "https://s", "", "test", {}, 5)).toMatch(/Couldn't reach/);
+  });
+});
+
+function fakeWindow(userAgent: string, over: Record<string, unknown> = {}) {
+  const key = keyBytes(KEY).buffer;
+  let subscription: unknown = null;
+  const unsubscribed = vi.fn(() => {
+    subscription = null;
+    return Promise.resolve(true);
+  });
+  const made = (applicationServerKey: ArrayBuffer) => ({
+    options: { applicationServerKey },
+    toJSON: () => DEVICE,
+    unsubscribe: unsubscribed,
+  });
+  const registration = {
+    pushManager: {
+      getSubscription: () => Promise.resolve(subscription),
+      subscribe: (options: { applicationServerKey: Uint8Array<ArrayBuffer> }) => {
+        subscription = made(options.applicationServerKey.buffer);
+        return Promise.resolve(subscription);
+      },
+    },
+  };
+  const serviceWorker = {
+    register: vi.fn(() => Promise.resolve(registration)),
+    ready: Promise.resolve(registration),
+    getRegistration: () => Promise.resolve(registration),
+  };
+  const notification = {
+    permission: "default" as NotificationPermission,
+    requestPermission: () => Promise.resolve("granted" as NotificationPermission),
+  };
+  const win = {
+    navigator: { userAgent, maxTouchPoints: 0, serviceWorker },
+    Notification: notification,
+    PushManager: {},
+    matchMedia: () => ({ matches: false }),
+    ...over,
+  } as unknown as AlertsWindow;
+  return {
+    win,
+    serviceWorker,
+    notification,
+    unsubscribed,
+    hold: (other: ArrayBuffer = key) => {
+      subscription = made(other);
+    },
+  };
+}
+
+describe("the browser", () => {
+  it("knows an iPhone and an iPad, and an installed page", () => {
+    expect(pushBrowser(fakeWindow("Mozilla (iPhone)").win).ios).toBe(true);
+    const ipad = fakeWindow("Mozilla (Macintosh)").win;
+    expect(pushBrowser(ipad).ios).toBe(false);
+    (ipad.navigator as { maxTouchPoints: number }).maxTouchPoints = 5;
+    expect(pushBrowser(ipad).ios).toBe(true);
+    const installed = fakeWindow("x", { matchMedia: () => ({ matches: true }) }).win;
+    expect(pushBrowser(installed).installed).toBe(true);
+    expect(pushBrowser(fakeWindow("x").win).installed).toBe(false);
+    expect(pushBrowser(fakeWindow("x", { PushManager: undefined }).win).supported).toBe(false);
+  });
+
+  it("subscribes under the server's key and replaces one made under another", async () => {
+    const fake = fakeWindow("x");
+    const push = pushBrowser(fake.win);
+    expect(await push.current(KEY)).toBeNull();
+    fake.hold(new Uint8Array([1, 2, 3]).buffer);
+    expect(await push.current(KEY)).toBeNull();
+    expect(await push.subscribe(KEY)).toEqual(DEVICE);
+    expect(fake.unsubscribed).toHaveBeenCalledTimes(1);
+    expect(fake.serviceWorker.register).toHaveBeenCalledWith("../sw.js", { scope: "../" });
+    expect(await push.current(KEY)).toEqual(DEVICE);
+    await push.unsubscribe();
+    expect(await push.current(KEY)).toBeNull();
+  });
+
+  it("subscribes nothing without permission", async () => {
+    const fake = fakeWindow("x");
+    fake.notification.requestPermission = () => Promise.resolve("denied");
+    const push = pushBrowser(fake.win);
+    expect(await push.subscribe(KEY)).toBeNull();
+    expect(fake.serviceWorker.register).not.toHaveBeenCalled();
+    fake.notification.permission = "denied";
+    expect(push.blocked()).toBe(true);
+  });
+
+  it("does nothing where there are no notifications", async () => {
+    const win = { navigator: { userAgent: "x" }, matchMedia: () => ({ matches: false }) };
+    const push = pushBrowser(win);
+    expect(push.supported).toBe(false);
+    expect(await push.subscribe(KEY)).toBeNull();
+    await push.unsubscribe();
+  });
+});
+
+function store() {
+  const kept = new Map<string, string>();
+  return {
+    getItem: (k: string) => kept.get(k) ?? null,
+    setItem: (k: string, v: string) => void kept.set(k, v),
+  };
+}
+
+describe("the address a tapped alert opens", () => {
+  it("chooses the linked league", () => {
+    const sleeper = store();
+    const link = parseDeepLink("#lineup/sleeper/123456789/some_user");
+    expect(link).not.toBeNull();
+    chooseLinked(sleeper, link!);
+    expect(loadPlatform(sleeper)).toBe("sleeper");
+    expect(loadChoice(sleeper)).toEqual({ leagueId: "123456789", username: "some_user" });
+    const espn = store();
+    chooseLinked(espn, parseDeepLink("#lineup/espn/4567")!);
+    expect(loadPlatform(espn)).toBe("espn");
+    expect(espn.getItem(ESPN_CHOICE_KEY)).toBe("4567");
+  });
+
+  it("changes nothing it can't read", () => {
+    expect(parseDeepLink("#waivers")).toBeNull();
+    for (const hash of ["#lineup", "#lineup/other/1", "#lineup/sleeper/x/y"]) {
+      const kept = store();
+      chooseLinked(kept, parseDeepLink(hash)!);
+      expect(loadChoice(kept)).toBeNull();
+    }
+    const kept = store();
+    chooseLinked(kept, parseDeepLink("#lineup/sleeper/123456789/bad name")!);
+    chooseLinked(kept, parseDeepLink("#lineup/espn/nope")!);
+    expect(loadChoice(kept)).toBeNull();
+    expect(kept.getItem(ESPN_CHOICE_KEY)).toBeNull();
+  });
+
+  it("arrives from the address bar and from the service worker, once each", () => {
+    const listeners = new Map<string, (event?: unknown) => void>();
+    const location = {
+      hash: "#lineup",
+      href: "https://s/app/league/",
+      pathname: "/app/league/",
+      search: "",
+    };
+    const page = {
+      location,
+      history: { replaceState: vi.fn() },
+      addEventListener: (type: string, f: () => void) => void listeners.set(type, f),
+      removeEventListener: (type: string) => void listeners.delete(type),
+    };
+    const workers = {
+      addEventListener: page.addEventListener,
+      removeEventListener: page.removeEventListener,
+      startMessages: vi.fn(),
+    } as unknown as ServiceWorkerContainer;
+    const open = vi.fn();
+    const stop = pageLinks(page, workers)(open);
+    expect(open).toHaveBeenLastCalledWith("#lineup");
+    expect(page.history.replaceState).toHaveBeenCalledWith(null, "", "/app/league/");
+    location.hash = "#lineup/espn/1";
+    listeners.get("hashchange")?.();
+    expect(open).toHaveBeenLastCalledWith("#lineup/espn/1");
+    listeners.get("message")?.({
+      data: { type: "ontheclock-open", url: "https://s/app/league/#lineup/espn/2" },
+    });
+    expect(open).toHaveBeenLastCalledWith("#lineup/espn/2");
+    listeners.get("message")?.({ data: { type: "other" } });
+    expect(open).toHaveBeenCalledTimes(3);
+    stop();
+    expect(listeners.size).toBe(0);
+  });
+});

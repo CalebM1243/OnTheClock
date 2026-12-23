@@ -1,0 +1,90 @@
+/**
+ * The address a tapped alert opens: `/app/league/#lineup`, or with the league,
+ * `#lineup/sleeper/{league}/{username}` or `#lineup/espn/{league}`. It is after the `#`,
+ * so no league or username reaches a server's request log. No browser globals here.
+ */
+import {
+  ESPN_CHOICE_KEY,
+  saveChoice,
+  savePlatform,
+  validUsername,
+  leagueIdFromInput,
+} from "./load";
+
+export interface DeepLink {
+  readonly tab: "lineup";
+  readonly platform: "sleeper" | "espn" | null;
+  readonly leagueId: string | null;
+  readonly username: string | null;
+}
+
+export function parseDeepLink(hash: string): DeepLink | null {
+  const [tab, platform, leagueId, username] = hash.replace(/^#/, "").split("/");
+  if (tab !== "lineup") return null;
+  const none = { tab, platform: null, leagueId: null, username: null } as const;
+  if (platform === "sleeper") {
+    if (leagueId === undefined || leagueIdFromInput(leagueId) !== leagueId) return none;
+    if (username === undefined || !validUsername(username)) return { ...none, platform };
+    return { tab, platform, leagueId, username };
+  }
+  if (platform === "espn") {
+    const known = leagueId !== undefined && /^\d{1,20}$/.test(leagueId);
+    return { ...none, platform, leagueId: known ? leagueId : null };
+  }
+  return none;
+}
+
+/** Make the linked league the chosen one, as if picked on the page. */
+export function chooseLinked(store: { setItem(key: string, value: string): void }, link: DeepLink) {
+  if (link.platform === null) return;
+  savePlatform(store, link.platform);
+  if (link.leagueId === null) return;
+  if (link.platform === "espn") store.setItem(ESPN_CHOICE_KEY, link.leagueId);
+  else if (link.username !== null) {
+    saveChoice(store, { leagueId: link.leagueId, username: link.username });
+  }
+}
+
+/** The parts of `window` a tapped alert arrives through. */
+export interface LinkedPage {
+  readonly location: {
+    readonly hash: string;
+    readonly href: string;
+    pathname: string;
+    search: string;
+  };
+  readonly history: { replaceState(data: unknown, unused: string, url: string): void };
+  addEventListener(type: "hashchange", listener: () => void): void;
+  removeEventListener(type: "hashchange", listener: () => void): void;
+}
+
+/**
+ * Addresses a tapped alert asks for: the page's own `#` part, or, when the page is
+ * already open, the one the service worker sends it (public/sw.js). Each is passed to
+ * `open` once and then taken out of the address bar, so a reload stays where one is.
+ */
+export function pageLinks(
+  page: LinkedPage,
+  workers: ServiceWorkerContainer | undefined,
+): (open: (hash: string) => void) => () => void {
+  return (open) => {
+    const follow = (hash: string): void => {
+      open(hash);
+      page.history.replaceState(null, "", page.location.pathname + page.location.search);
+    };
+    const onHash = (): void => follow(page.location.hash);
+    const onMessage = (event: MessageEvent): void => {
+      const data = event.data as { type?: unknown; url?: unknown } | null;
+      if (data?.type !== "ontheclock-open" || typeof data.url !== "string") return;
+      follow(new URL(data.url, page.location.href).hash);
+    };
+    page.addEventListener("hashchange", onHash);
+    workers?.addEventListener("message", onMessage);
+    workers?.startMessages();
+    if (page.location.hash !== "") onHash();
+    return () => {
+      page.removeEventListener("hashchange", onHash);
+      workers?.removeEventListener("message", onMessage);
+    };
+  };
+}

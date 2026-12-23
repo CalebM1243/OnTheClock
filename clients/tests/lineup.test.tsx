@@ -13,7 +13,7 @@ const LEAGUE = "1180208371531350016";
 const SERVER = "https://ontheclock.example";
 
 function p(name: string, projected = 10, injury: string | null = null): LineupPlayerOut {
-  const range = { low: 3, high: 18, locked: false, scored: null };
+  const range = { low: 3, high: 18, locked: false, scored: null, counted: null };
   return { playerId: name, name, position: "WR", team: "KC", injury, projected, ...range };
 }
 
@@ -24,11 +24,13 @@ const LINEUP: LineupOut = {
   noOdds: null,
   notes: [],
   startersKnown: true,
+  fine: false,
   oddsSet: 0.31,
   oddsBest: 0.42,
   oddsIfTheyFix: null,
   pointsSet: 96.4,
   pointsBest: 110.2,
+  weeklySource: "sleeper",
   opponentPoints: 118.6,
   holes: [
     {
@@ -83,6 +85,19 @@ function view(lineup: LineupOut): string {
 }
 
 describe("the Lineup tab's words", () => {
+  it("says what a doubtful player counts for, beside the number shown", () => {
+    const hurt = { ...p("Doubt", 14, "Questionable"), counted: 8.8 };
+    const text = view({
+      ...LINEUP,
+      best: [{ slot: "WR", player: hurt }],
+      changes: [
+        { start: p("Sure", 12), sit: hurt, pointsChange: 3.2, oddsChange: null, moves: [] },
+      ],
+    });
+    expect(text.match(/\(14\.0, counted as 8\.8: Questionable\)/g)).toHaveLength(2);
+    expect(view(QUIET)).not.toContain("counted as");
+  });
+
   it("never calls a chance certain", () => {
     expect([chance(0), chance(0.001), chance(0.58), chance(0.999), chance(1)]).toEqual([
       "0%",
@@ -97,6 +112,13 @@ describe("the Lineup tab's words", () => {
     expect(chanceChange(0.04)).toBe("win chance +4%");
     expect(chanceChange(-0.005)).toBe("win chance −0.5%");
     expect(chanceChange(0.0001)).toBe("win chance unchanged");
+  });
+
+  it("writes a range below zero with a word, so the signs don't run together", () => {
+    const kicker = { ...p("Cold Leg"), low: -4, high: 8 };
+    const text = view({ ...QUIET, best: [{ slot: "K", player: kicker }] });
+    expect(text).toContain("-4 to 8");
+    expect(text).not.toContain("-4–8");
   });
 
   it("leads with the odds, then holes, changes, the upside swap and close calls", () => {
@@ -123,10 +145,27 @@ describe("the Lineup tab's words", () => {
 
   it("says so when no riskier pick helps and nothing needs changing", () => {
     const text = view(QUIET);
-    expect(text).toContain("No riskier pick helps this week");
+    expect(text).toContain("your best chance to win.");
     expect(text).toContain("already has the most projected points");
     expect(text).not.toContain("Fix first");
     expect(text).not.toContain("with the changes below");
+  });
+
+  it("says the lineup is fine when the swaps left are too small to act on", () => {
+    const small = {
+      start: p("Slight"),
+      sit: p("Held"),
+      pointsChange: 0.6,
+      oddsChange: 0.004,
+      moves: [],
+    };
+    const text = view({ ...QUIET, fine: true, closeCalls: [small], oddsIfTheyFix: 0.5 });
+    expect(text).toContain("Your lineup is fine");
+    expect(text).toContain("Swaps that would add very little, or cost you the least.");
+    expect(text).toContain("your chance with the best lineup below is 50%");
+    expect(text).not.toContain("already has the most projected points");
+    expect(text).not.toContain("is also your best chance");
+    expect(text).not.toContain("Changes to make");
   });
 
   it("names the safer swap and their gap", () => {
@@ -271,7 +310,7 @@ describe("a guillotine league", () => {
     expect(view({ ...SURVIVING, survive })).toContain("chance with these changes is 90%");
     cleanup();
     expect(view({ ...SURVIVING, survive, holes: [], changes: [] })).toContain(
-      "chance with this lineup is 90%",
+      "chance with the best lineup below is 90%",
     );
   });
 

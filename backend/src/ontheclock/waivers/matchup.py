@@ -31,6 +31,7 @@ import httpx
 
 from ontheclock.domain.nfl import NFL_TEAMS, team_code
 from ontheclock.nflverse.tables import TABLES
+from ontheclock.waivers.resting import RestWatch
 
 log = logging.getLogger(__name__)
 
@@ -277,9 +278,53 @@ def _rows(body: bytes) -> list[dict[str, str]]:
         missing = set(_COLUMNS) - set(reader.fieldnames or ())
         if missing:
             raise LinesError(f"the schedule file lacks columns {sorted(missing)}")
-        return [{k: row[k] for k in _COLUMNS} for row in reader]
+        return [
+            {
+                **{k: row[k] for k in _COLUMNS},
+                # For the week-18 settled seeds, which do without them.
+                "result": row.get("result") or "",
+                "game_type": row.get("game_type") or "REG",
+            }
+            for row in reader
+        ]
     except (UnicodeDecodeError, csv.Error) as exc:
         raise LinesError(f"the schedule file is damaged: {exc}") from exc
+
+
+@dataclass(frozen=True)
+class Slate:
+    """One week's kickoffs."""
+
+    season: int
+    week: int
+    kickoffs: Mapping[str, datetime]
+    """By team code; a team that isn't listed has no game."""
+
+
+def next_slate(rows: Iterable[Mapping[str, str]], now: datetime) -> Slate | None:
+    """The kickoffs of the week holding the first regular-season game still to start."""
+    games: list[tuple[datetime, int, int, str | None, str | None]] = []
+    for row in rows:
+        kickoff = _kickoff(row.get("gameday") or "", row.get("gametime") or "")
+        year, number = row.get("season") or "", row.get("week") or ""
+        if kickoff is None or not year.isdecimal() or not number.isdecimal():
+            continue
+        if row.get("game_type", "REG") != "REG":
+            continue
+        home, away = team_code(row.get("home_team")), team_code(row.get("away_team"))
+        games.append((kickoff, int(year), int(number), home, away))
+    ahead = [g for g in games if g[0] > now]
+    if not ahead:
+        return None
+    _, season, week, _, _ = min(ahead, key=lambda g: g[0])
+    kickoffs = {
+        team: kickoff
+        for kickoff, s, w, home, away in games
+        if (s, w) == (season, week)
+        for team in (home, away)
+        if team is not None
+    }
+    return Slate(season, week, kickoffs)
 
 
 class GameLines:
@@ -293,7 +338,9 @@ class GameLines:
         monotonic: Callable[[], float] = time.monotonic,
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
         timeout: float = FETCH_SECONDS,
+        resting: RestWatch | None = None,
     ) -> None:
+        self._resting = resting or RestWatch()
         self._client = client
         self._monotonic = monotonic
         self._clock = clock
@@ -312,6 +359,20 @@ class GameLines:
             return None
         games = await asyncio.to_thread(parse_week, kept.rows, season, week)
         return WeekLines(games, kept.read_at) if games else None
+
+    async def upcoming(self) -> Slate | None:
+        """The week with the next game to start (``None``: no schedule, or the season
+        is over)."""
+        kept = await self._fresh()
+        if kept is None:
+            return None
+        return await asyncio.to_thread(next_slate, kept.rows, self._clock())
+
+    async def settled_clubs(self, season: int) -> frozenset[str] | None:
+        """The clubs whose seed is settled before week 18, if worked out yet (the work
+        is started in the background)."""
+        kept = await self._fresh()
+        return None if kept is None else self._resting.latest(season, kept.rows)
 
     async def byes(self, season: int) -> Mapping[str, int] | None:
         """Each team's bye week that season, or ``None`` when the schedule can't be

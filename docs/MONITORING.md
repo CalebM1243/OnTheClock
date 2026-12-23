@@ -136,8 +136,8 @@ How it is kept safe:
   down, never blocks the deploy that may fix it.
 - **The other scheduled checks ride along.** Cron skipped those too (on 12-16 the
   nightly ESPN mock's first night never started, and the captures check ran 17 hours
-  late). Each link of the chain starts the nightly ESPN mock, the daily captures check
-  or the weekly dependency audit once if its time passed 45 minutes ago with no run
+  late). Each link of the chain starts the nightly mock drafts, the daily captures and
+  League pages checks or the weekly dependency audit once if its time passed 45 minutes ago with no run
   since (`health_chain.py overdue`; their times are in `DAILY`, which a test keeps
   equal to each workflow's `cron:` line). The 45 minutes is a balance: on a day cron is more than an hour late, one extra run of that workflow can happen.
 - **Quiet months.** GitHub switches a public repository's scheduled workflows off after

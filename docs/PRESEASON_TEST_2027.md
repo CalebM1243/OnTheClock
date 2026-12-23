@@ -47,8 +47,8 @@ All four start from the newest saved copy of Sleeper's season projections at the
 | --- | --- | --- |
 | `sleeper` | that copy, unchanged | `news arms` (#637) |
 | `sleeper-news` | the same, cut for priced news | `news arms` (#637) |
-| `sleeper-ranks` | 75% `sleeper`, 25% rank number | `news arms` with ranks (#652) |
-| `sleeper-news-ranks` | 75% `sleeper-news`, 25% rank number; a player the news leaves at 0 stays at 0 | `news arms` with ranks (#652) |
+| `sleeper-ranks` | 75% `sleeper`, 25% rank number | `news arms --ranks` |
+| `sleeper-news-ranks` | 75% `sleeper-news`, 25% rank number; a player the news leaves at 0 stays at 0 | `news arms --ranks` |
 
 **Rank number.** At each position, take the players who have both an expert rank and Sleeper
 points. The player ranked k-th gets the k-th highest of these players' Sleeper points. So the
@@ -217,7 +217,7 @@ games missed. Points per game leave out missed games, so a correct cut would cou
 mistake there. Points per game are still what draft value follows most, so they are the first
 side result, for players with 4 or more games, weighted by games.
 
-**Side results, never a win:**
+**Side results, never a win** (amendments 3 and 4 add two):
 
 - `sleeper-ranks` and `sleeper-news` against `sleeper`, on both measures. This shows which half
   did the work.
@@ -277,7 +277,7 @@ This is the one list for the summer. It replaces the lists in #427, #441, #238 a
 | 7 September | `seal --verify` over all cutoffs; result in #427 | a thread, or you | |
 | September to January | Weekly Sleeper numbers and player status | by itself (server) | The captures check emails you |
 | By 13 September | Crawl 2027 drafts for the replay | a PC job | Can be done later |
-| From 13 January 2028 | Score both tests once; results in #428 | a thread, PC job | Waiting costs nothing |
+| From 13 January 2028 | Score both tests once (`news score-2027 weekly` and `preseason`); results in #428 | a thread, PC job | Waiting costs nothing |
 
 **Optional, not part of the test:**
 
@@ -312,9 +312,10 @@ CUTOFF and DEADLINE are the times of the table under "Dates", written like
    it again later. It goes on where it was.
 3. `ontheclock admin captures pull --out data/server-captures`, with `--server` and the server's
    address. The daily task does this too.
-4. `news ranks`, with the cutoff (#652)
-5. `news arms`, with the cutoff, the deadline, every `events.json` of the season, both folders of
-   Sleeper copies and the ranks (#637, #652). It prints the next command.
+4. `ontheclock news ranks --cutoff CUTOFF --out data/arms/ranks.json`
+5. `ontheclock news arms --season 2027`, with `--cutoff`, `--deadline`, `--events` (every
+   `events.json` of the season), `--captures` and `--snapshots` (both folders of Sleeper copies),
+   `--ranks` and `--out`. It prints the next command.
 6. The printed `ontheclock news seal` command, before the deadline.
 7. Commit the block it prints to this repository in a small pull request, before the deadline. It
    holds hashes and no projections. Pushing the branch in time is enough.
@@ -396,3 +397,77 @@ versions, the measures or the pass rules changes.
   - One season judges the ranks alone poorly. In 4,000 made-up seasons a case, the first rule turns
     them off 34% of the time if they help half as much as on ESPN, 4% if as much, and 69% if they
     are worth nothing. A wrong "off" costs little, so the rule stays.
+
+**2. 22 December 2026: what the scoring command had to settle (#653).** No 2027 data existed and no
+result was opened. `news score-2027` ([PROJECTIONS.md](PROJECTIONS.md)) fixes these points:
+
+- **A week's scrape** is the newest one that ranks all four positions, is dated after the last
+  game day of the week before, and is no later than the week's main game day (the Sunday).
+- **The top 36, 90, 110 and 40** are counted by the scrape first. A ranked player without Sleeper
+  points, or whose team has kicked off, isn't replaced by the next one. A game with no listed time
+  counts from the start of its day.
+- **The weekly rank numbers** are made among the players who played, after the others are dropped.
+- **"The range still allows a gain of 0.3"** means both ranges, by players and by weeks, reach
+  -0.3 or lower.
+- **A fallback main version** (`sleeper-ranks` or `sleeper-news` alone) reads the same table. If it
+  isn't shown and its error is higher than Sleeper's, it is not sealed again, and the half that
+  wasn't in it is not judged.
+- **Players of the preseason test** are grouped into teams by the team in the sealed `sleeper`
+  file. A player with no team there is a group of his own.
+- **A player in a sealed file without PPR points** counts as projected for 0. `news arms` leaves
+  such players out of its files, so this is a guard only.
+- **A failed earlier seal** (July or mid-August) is left out and named in the report. A broken log,
+  or anything wrong with the late-August seal, stops the run.
+- **The 2028 look**, pooled or 2028 alone, is the last one. A result that isn't shown is closed:
+  weekly, Sleeper's number stays; preseason, the paragraph under "Decisions for 2028" applies.
+- **Weekly side results** are each position, and players with and without an injury status in the
+  Sleeper copy used. The command doesn't compute the own forecast (#620), rest-of-season values
+  (#472) or in-season news (#428).
+
+**3. 23 December 2026: paid drafters' prices, as an optional side result (#695).** No 2027 data
+existed. The four versions, the measures and the pass rules don't change.
+
+- **What:** `sleeper-news-paid` is `sleeper-news-ranks` with the expert rank replaced by the order
+  of paid drafters' average picks (Underdog) in the 7 days up to the late-August cutoff. It is
+  sealed with the others, and only if those picks can be read legitimately and for free then.
+- **Why:** in 2020 to 2024, players those drafters ranked above the experts scored 6 points per 17
+  games more for each step of spread in the gap [2.7, 9.6]. Using their prices in draft replays
+  gained 11 points a season [-10, +31], which is not proven.
+- **Why no verdict:** against `sleeper-news-ranks` one season finds a difference of the size seen
+  about 3 times in 100. A second main version with its own verdict would have to split the 2.5%
+  error rate, which lowers the main version's chance by 4 to 11 points (worked out from the power
+  table above, not simulated). It can't be the main version and it rescues nothing.
+
+
+**4. 23 December 2026: a draft rule that trusts average draft position more, as a side result.** No
+2027 data existed. The four versions, the measures and the pass rules don't change.
+
+- **The rule (TOP5):** look at the advice's first five options. If one of them has an average draft
+  position at least one full round (12 picks in a 12-team league) earlier than the first option, take
+  the one of the five with the earliest. The average is `adp_ppr` in every league, scaled to the
+  league first (times teams, divided by 12). A player with no average, or one that is then above
+  300, counts as 300. Nothing is fitted.
+- **How it is scored:** once, in January 2028, in the replay of 2027 drafts, on the same seats with and
+  without the rule. Nothing extra has to be saved before the season.
+  - **Inputs:** the averages of the sealed late-August `sleeper` file, and pick odds from a model that
+    has seen no 2027 draft. It runs twice: on `sleeper`, and on `sleeper-ranks`, because it has never
+    been tried on top of the ranks mix.
+  - **Order:** the first five by the advice's own score. A planner that reorders them (PR 698) is off
+    in both arms, because the past numbers have none.
+  - **Seats:** competitive managers in one-QB snake redraft leagues of 8 to 14 teams: in weeks 1 to 11
+    no dead starts and moves in 9 or more weeks, and no kicker or defense before the last 4 rounds.
+  - **Measure:** points a week of the drafted roster over the regular season, 14 weeks at most, with
+    free agents filling holes.
+  - **Range:** 95%, resampling leagues and dealing whole player seasons among neighbours at a position,
+    as in the past runs.
+- **Why:** in replays of 2022 and 2024 drafts it gained 0.83 points a week [-0.92, +2.52], which is
+  not proven. Those had no pick odds. With odds, on 2025, it gained 0.20 [-1.45, +2.03].
+- **Why no verdict:** one season finds a gain of 0.83 about 10 times in 100, and one of 0.2 to 0.4
+  about 4 to 5 times (worked out from the range above, not simulated).
+
+**Ideas counted so far.** This plan has two tests with a verdict and two registered extras without
+one: paid prices (amendment 3) and TOP5. TOP5 was the best of 15 situations and 5 whole-draft rules
+tried, so its past numbers flatter it. The extras don't change the main tests' error rates, because
+nothing they show can switch anything on. Anyone who wants a verdict for one of them has to say so
+by amendment before 30 June 2027, and the 2.5% error rate of the preseason test is then split among
+all versions and rules that get a verdict.

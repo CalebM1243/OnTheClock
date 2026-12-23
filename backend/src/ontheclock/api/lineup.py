@@ -20,9 +20,16 @@ from ontheclock.adapters.errors import (
     PlatformUnavailableError,
     UnexpectedPayloadError,
 )
-from ontheclock.api.security import limit_client, require_token
+from ontheclock.api.security import is_owner, limit_client, require_token
 from ontheclock.api.trades import NO_ESPN_READ, EspnId, SleeperId, SleeperUser
-from ontheclock.api.waivers import _caller_key, current_league, get_game_lines, get_waivers
+from ontheclock.api.waivers import (
+    _caller_key,
+    counted_if_less,
+    current_league,
+    get_game_lines,
+    get_waivers,
+    league_place,
+)
 from ontheclock.domain.models import DomainModel
 from ontheclock.league_copies import Kind, restored
 from ontheclock.lineups.advice import Advice, Swap, advise
@@ -31,6 +38,8 @@ from ontheclock.lineups.league import LineupWeek
 from ontheclock.lineups.live import live_week
 from ontheclock.lineups.odds import Spread, player_spread, spread_range
 from ontheclock.lineups.sleeper import LineupService
+from ontheclock.waivers.matchup import GameLines
+from ontheclock.waivers.resting import LAST_WEEK, settled_notes
 from ontheclock.waivers.service import LeagueNotReadyError
 
 router = APIRouter(
@@ -54,6 +63,8 @@ class LineupPlayerOut(DomainModel):
     """1 in 10 weeks he scores less than this."""
     high: float
     """1 in 10 weeks he scores more than this."""
+    counted: float | None = None
+    """What the advice counts him for where that isn't ``projected``."""
     locked: bool = Field(default=False, exclude_if=lambda v: not v)
     """His game has started, so he can't be moved."""
     scored: float | None = Field(default=None, exclude_if=lambda v: v is None)
@@ -147,7 +158,11 @@ class LineupOut(DomainModel):
     upside: LineupUpsideOut | None
     close_calls: list[LineupSwapOut]
     best: list[LineupSeatOut]
+    fine: bool
+    """The set lineup is worth keeping: the best one adds too few points to act on."""
     projections_at: datetime | None
+    weekly_source: str = "sleeper"
+    """As for waiver advice: where this week's numbers came from."""
     survive: LineupSurviveOut | None = Field(default=None, exclude_if=lambda v: v is None)
     """Guillotine leagues with my team still in; left out of every other answer."""
     live: LineupLiveOut | None = Field(default=None, exclude_if=lambda v: v is None)
@@ -176,6 +191,8 @@ def lineup_out(week: LineupWeek) -> LineupOut:
         low, high = spread_range(known.position, spread)
         if scored is not None:
             points, low, high = points + scored, low + scored, high + scored
+        elif known.plays < 0.9:  # more than 1 week in 10 he doesn't play
+            low = 0.0
         return LineupPlayerOut(
             player_id=player_id,
             name=known.name,
@@ -185,6 +202,7 @@ def lineup_out(week: LineupWeek) -> LineupOut:
             projected=round(points, 1),
             low=round(low, 1),
             high=round(high, 1),
+            counted=None if scored is not None else counted_if_less(known),
             locked=live is not None and player_id in live.started,
             scored=None if scored is None else round(scored, 2),
         )
@@ -264,7 +282,9 @@ def lineup_out(week: LineupWeek) -> LineupOut:
         upside=upside,
         close_calls=[swap(s) for s in advice.close_calls],
         best=[LineupSeatOut(slot=slot, player=player(p)) for slot, p in advice.best],
+        fine=advice.fine,
         projections_at=week.projections_at,
+        weekly_source=week.weekly_source,
     )
 
 
@@ -276,15 +296,27 @@ def _slot(app: FastAPI) -> asyncio.Semaphore:
     return slot
 
 
+async def _rested(out: LineupOut, week: LineupWeek, lines: GameLines) -> LineupOut:
+    """In week 18, a note for each of my players' clubs whose seed is settled."""
+    if week.week != LAST_WEEK or week.out:
+        return out
+    clubs = await lines.settled_clubs(week.season)
+    if clubs is None:
+        return out
+    teams = {known.team for p in week.mine.active if (known := week.players.get(p))}
+    return out.model_copy(update={"notes": [*out.notes, *settled_notes(clubs, teams)]})
+
+
 async def _answer(request: Request, week: LineupWeek) -> LineupOut:
     app = request.app
     lines = get_game_lines(request)
     week = live_week(week, await lines.week(week.season, week.week), lines.now())
     async with _slot(app):
         try:
-            return await asyncio.wait_for(asyncio.to_thread(lineup_out, week), ADVICE_SECONDS)
+            out = await asyncio.wait_for(asyncio.to_thread(lineup_out, week), ADVICE_SECONDS)
         except TimeoutError as exc:
             raise HTTPException(status_code=503, detail="The advice took too long") from exc
+    return await _rested(out, week, lines)
 
 
 def get_lineups(request: Request) -> LineupService:
@@ -295,7 +327,11 @@ def get_lineups(request: Request) -> LineupService:
     return service
 
 
-@router.get("/sleeper/leagues/{league_id}/lineup", response_model=LineupOut)
+@router.get(
+    "/sleeper/leagues/{league_id}/lineup",
+    response_model=LineupOut,
+    dependencies=[Depends(league_place)],
+)
 async def sleeper_lineup(
     request: Request,
     league_id: SleeperId,
@@ -303,7 +339,9 @@ async def sleeper_lineup(
     service: Annotated[LineupService, Depends(get_lineups)],
 ) -> LineupOut:
     try:
-        week = await asyncio.wait_for(service.week(league_id, user), ADVICE_SECONDS)
+        week = await asyncio.wait_for(
+            service.week(league_id, user, owner=is_owner(request)), ADVICE_SECONDS
+        )
     except NotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except LeagueNotReadyError as exc:

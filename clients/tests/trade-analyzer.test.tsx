@@ -39,6 +39,7 @@ const TRADE_LEAGUE: TradeLeagueOut = {
   weeksCounted: 6,
   projectionsAt: "2026-12-15T12:00:00Z",
   maxPlayers: 10,
+  weeklySource: "sleeper",
   deadlineAt: null,
   deadlineWeek: null,
   teams: [
@@ -469,17 +470,31 @@ describe("trades worth offering", () => {
     await screen.findByText("Trade ideas start in week 4.");
   });
 
-  it("shows nothing for a hidden league or for ESPN", async () => {
+  it("shows nothing for a hidden league", async () => {
     const hidden = server({ ...IDEAS, hidden: true, ideas: [] });
     show(hidden.fetch);
     await waitFor(() => expect(screen.queryByText("Trades worth offering")).toBeNull());
     await screen.findByRole("button", { name: "Analyze trade" });
-    cleanup();
+  });
+
+  it("asks the ESPN route on ESPN leagues and says how that was tested", async () => {
     const espn = server(IDEAS);
     show(espn.fetch, "espn");
-    await screen.findByRole("button", { name: "Analyze trade" });
-    expect(screen.queryByText("Trades worth offering")).toBeNull();
-    expect(espn.urls.join()).not.toContain("trade-ideas");
+    await screen.findByText(/only tested on made-up leagues/);
+    expect(espn.urls.join()).toContain(`/api/v1/espn/leagues/${LEAGUE}/trade-ideas {"team":"1"}`);
+    expect(screen.getByText(/analyzer values players its own way/)).toBeTruthy();
+    expect(screen.getByText(/Ideas are for redraft leagues/)).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/helps both|win-win/i);
+    cleanup();
+    show(server(IDEAS).fetch);
+    await screen.findByText(/can't tell whether yours will be accepted/);
+    expect(document.body.textContent).not.toContain("made-up leagues");
+  });
+
+  it("shows the server's reason when an ESPN league lacks scoring rules", async () => {
+    const why = "Open your league on ESPN with the newest extension first.";
+    show(server({ ...IDEAS, ideas: [], unavailable: why }).fetch, "espn");
+    await screen.findByText(why);
   });
 
   it("offers another try when the server takes too long", async () => {
@@ -495,12 +510,13 @@ describe("trades worth offering", () => {
       new Promise((_resolve, reject) => {
         init.signal?.addEventListener("abort", () => reject(new Error("aborted")));
       });
-    const slow = await loadTradeIdeas(never, SERVER, TOKEN, LEAGUE, "1", 5);
+    const slow = await loadTradeIdeas(never, SERVER, TOKEN, "sleeper", LEAGUE, "1", 5);
     expect(slow).toMatchObject({ kind: "problem" });
     const odd = await loadTradeIdeas(
       () => Promise.resolve(answer(200, { ideas: [{}] })),
       SERVER,
       TOKEN,
+      "sleeper",
       LEAGUE,
       "1",
     );

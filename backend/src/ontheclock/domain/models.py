@@ -349,6 +349,8 @@ class DraftContext(DomainModel):
     league_name: str | None = None
     season: str
     league_kind: LeagueKind
+    best_ball: bool = False
+    """A best ball league (no weekly lineups). Sleeper says; ``False`` elsewhere."""
     status: DraftStatus
     settings: DraftSettings
     managers: tuple[Manager, ...]

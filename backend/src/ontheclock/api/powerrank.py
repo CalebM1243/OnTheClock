@@ -18,7 +18,7 @@ from ontheclock.adapters.errors import (
     UnexpectedPayloadError,
 )
 from ontheclock.api.security import limit_client, require_token
-from ontheclock.api.waivers import _caller_key
+from ontheclock.api.waivers import _caller_key, league_place
 from ontheclock.domain.models import DomainModel
 from ontheclock.league_copies import Kind, restored
 from ontheclock.powerrank.blurb import blurb
@@ -114,7 +114,11 @@ def get_store(request: Request) -> PowerStore:
     return get_store_of(request.app)
 
 
-@router.get("/sleeper/leagues/{league_id}/power", response_model=PowerRankings)
+@router.get(
+    "/sleeper/leagues/{league_id}/power",
+    response_model=PowerRankings,
+    dependencies=[Depends(league_place)],
+)
 async def sleeper_power(
     league_id: Annotated[str, Path(pattern=r"^\d{1,25}$")],
     service: Annotated[PowerService, Depends(get_service)],

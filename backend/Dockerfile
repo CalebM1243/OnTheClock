@@ -26,10 +26,10 @@ WORKDIR /app
 
 # Dependencies first, so code changes don't invalidate this layer.
 COPY backend/pyproject.toml backend/uv.lock backend/README.md ./
-RUN uv sync --locked --no-dev --no-install-project --no-cache
+RUN uv sync --locked --no-default-groups --no-install-project --no-cache
 
 COPY backend/src ./src
-RUN uv sync --locked --no-dev --no-editable --no-cache
+RUN uv sync --locked --no-default-groups --no-editable --no-cache
 
 # ---- runtime stage: just Python, the virtualenv and the static files -------
 FROM python:3.13-slim AS runtime
@@ -46,7 +46,17 @@ ENV PATH="/app/.venv/bin:$PATH" \
     ONTHECLOCK_ENVIRONMENT=production \
     ONTHECLOCK_DASHBOARD_DIR=/app/dashboard \
     FORWARDED_ALLOW_IPS="*" \
-    ONTHECLOCK_CLIENT_IP_HEADER=X-Real-IP
+    ONTHECLOCK_CLIENT_IP_HEADER=X-Real-IP \
+    NUMBA_CACHE_DIR=/app/numba-cache \
+    NUMBA_CPU_NAME=generic \
+    MALLOC_ARENA_MAX=2
+# MALLOC_ARENA_MAX: fewer of glibc's per-thread memory pools, for the small plan.
+# The whole-draft planner is compiled here, so that no draft waits for the compiler
+# (about 5 s). "generic": code for any x86-64 or arm64 processor, since the machine that
+# builds need not be the one that runs. The server's user owns the folder because numba
+# only reads a cache it could also write to.
+RUN python -c "from ontheclock.recommend import planner; planner.warm()" \
+    && chown -R app:app /app/numba-cache
 WORKDIR /home/app
 EXPOSE 8000
 

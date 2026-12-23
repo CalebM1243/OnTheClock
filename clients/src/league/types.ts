@@ -3,12 +3,18 @@ import type { JSX } from "preact";
 
 import type { TextStore } from "../dashboard/remembered";
 import type { LeagueFetch, Platform } from "./load";
+import type { PushBrowser } from "./phone-alerts";
 
 export interface LeagueAppProps {
   readonly serverUrl: string;
   readonly storage: TextStore;
   readonly fetch: LeagueFetch;
   readonly now: () => number;
+  /** Calls `open` with the address a tapped alert asks for (`deep-link.ts`), now and
+   * later; returns how to stop. */
+  readonly links?: (open: (hash: string) => void) => () => void;
+  /** What this browser can do about phone alerts; absent where there is none. */
+  readonly push?: PushBrowser;
 }
 
 /** What every tab's panel is given. */

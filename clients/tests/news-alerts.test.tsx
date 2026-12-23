@@ -40,6 +40,8 @@ function player(id: string, name: string, extra: Partial<WaiverPlayer> = {}): Wa
     perGame: 10,
     updatedAt: null,
     statusChanged: false,
+    averaged: false,
+    counted: null,
     projected: 11.5,
     ...extra,
   };
@@ -92,9 +94,11 @@ function advice(extra: Partial<WaiverAdvice> = {}): WaiverAdvice {
     linesAt: null,
     injuriesAt: null,
     hasDefenders: false,
+    weeklySource: "sleeper",
     trendingAt: null,
     newsWindow: null,
     refreshSeconds: null,
+    resting: [],
     trending: [],
     alerts: [OUT_ALERT, RISING],
     irReturns: [],
@@ -130,6 +134,13 @@ describe("alert wording", () => {
     expect(actionText({ ...OUT_ALERT, action: "watch", inLineup: false }, playerLabel)).toMatch(
       /no change/,
     );
+    // He'd start if healthy, but the lineup shown benches him while he is in doubt.
+    expect(actionText({ ...OUT_ALERT, action: "watch" }, playerLabel, true)).toMatch(
+      /left out of your best lineup/,
+    );
+    expect(
+      actionText({ ...OUT_ALERT, action: "watch", inLineup: false }, playerLabel, true),
+    ).toMatch(/no change/);
     expect(actionText(RISING, playerLabel)).toBe(
       "Free in your league and rising fast (4,210 adds today): worth a claim.",
     );
@@ -186,6 +197,17 @@ describe("what is new since the last visit", () => {
 });
 
 describe("the alerts card", () => {
+  it.each([
+    [[] as string[], /left out of your best lineup/],
+    [[OUT_ALERT.player.playerId], /still starts for now/],
+  ])("words a doubtful starter by the lineup shown (starters %j)", (starters, wording) => {
+    const doubt = { ...OUT_ALERT, action: "watch" as const };
+    render(
+      <AdviceView advice={advice({ starters, alerts: [doubt] })} now={0} onRefresh={() => {}} />,
+    );
+    expect(screen.getByText(wording)).toBeTruthy();
+  });
+
   it("shows each alert with its stake and action, and what is new", () => {
     const storage = new MemoryStore();
     saveSeen(storage, "espn:1", { "1": "Questionable", "3": "Doubtful" }, 1);

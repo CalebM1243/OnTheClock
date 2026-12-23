@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Mapping
+from dataclasses import replace
 from datetime import datetime
 from typing import Any
 
@@ -25,7 +26,7 @@ class LineupService:
     def __init__(self, waivers: WaiverService) -> None:
         self._waivers = waivers
 
-    async def week(self, league_id: str, username: str) -> LineupWeek:
+    async def week(self, league_id: str, username: str, *, owner: bool = False) -> LineupWeek:
         client = self._waivers.client
         league = obj(await client.get_raw(f"/league/{league_id}"))
         rosters = await client.get_raw(f"/league/{league_id}/rosters")
@@ -39,11 +40,14 @@ class LineupService:
             raise LeagueNotReadyError("this league is not playing this season")
         user_id = (await client.get_user(username)).user_id
         matchups = await client.get_raw(f"/league/{league_id}/matchups/{week}")
-        players, read_at, *_ = await self._waivers.league_players(league, season, week, rosters)
-        return sleeper_week(
+        players, read_at, _, _, source = await self._waivers.league_players(
+            league, season, week, rosters, owner=owner
+        )
+        made = sleeper_week(
             league=league, rosters=rosters, users=users, matchups=matchups, week=week,
             players=players, projections_at=read_at, user_id=user_id,
         )  # fmt: skip
+        return replace(made, weekly_source=source)
 
 
 def sleeper_week(
@@ -162,4 +166,6 @@ def _team(
         if isinstance(listed, list)
         else None
     )
-    return LineupTeam(team.team_id, team.label, team.active, starters, in_slot_order=True)
+    reserve = (roster or {}).get("reserve")
+    ir = tuple(str(p) for p in reserve) if isinstance(reserve, list) else ()
+    return LineupTeam(team.team_id, team.label, team.active, starters, in_slot_order=True, ir=ir)

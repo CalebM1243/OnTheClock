@@ -152,6 +152,42 @@ Raw results: the project's files, `load-test/f-*.json`.
   previous odds at once, then on the new ones) when the server is busy. It saved 14% of
   the CPU but made advice slower, so it was left out.
 
+## The whole-draft planner (issue 682)
+
+Measured 2026-12-23 on a cloud machine pinned to one CPU (not Railway's own core), real
+2025 pick models, 5 Sleeper and 10 ESPN drafts, a pick every 30 s for 30 picks, compiled
+planner loaded from a ready cache.
+
+| | planner off | planner on |
+|---|---|---|
+| Today's advice, p90, ESPN / Sleeper | 1.47 s / 7.45 s | 1.10 s / 3.81 s |
+| Peak memory of the server (RSS) | 305 MB (without `MALLOC_ARENA_MAX`) | 407 MB (with `MALLOC_ARENA_MAX=2`, as the image sets) |
+
+The planner did not slow today's advice (the differences are run-to-run noise). Memory is
+7 MB over the 400 MB the build aimed for, with 105 MB left on the 512 MB plan; about 60 MB
+of it is the compiler library's file pages, which the system can reclaim.
+
+**At 15 drafts the planner almost never finishes**: the one core is busy with odds and
+advice (0.9 of it), and 34 of 35 plans passed the 3 s limit of that run, so today's advice
+stood. A plan alone on a core takes 0.7 s on average for 12 teams (1.5 s at the slowest)
+and 0.9 s for 16 (2 s at the slowest).
+
+**On a processor half as fast** (the server held to half of one core by a CPU quota, a 12 s
+limit, 30 picks):
+
+| | 1 ESPN draft, a pick every 15 s | 3 ESPN and 2 Sleeper drafts, a pick every 30 s |
+|---|---|---|
+| Plan times | 5.2 and 5.4 s (2 of 2 finished) | 4.3 to 10.9 s (12 of 12 finished) |
+| Today's advice, p90 / slowest | 1.7 / 4.1 s | ESPN 2.0 / 5.6 s, Sleeper 3.4 / 5.6 s |
+| Peak memory of the server (RSS) | 338 MB | 432 MB |
+
+A 3 s limit would have dropped every one of those plans, so the limit is 12 s. Today's
+advice is sent first either way; a longer limit only means the order can change later in
+the turn. Two guards keep the planner from taking the server down: at most one plan runs
+with one waiting, and none is started while the container uses more than 85% of its
+memory. After a deploy, check the server's "plan for draft" lines on a practice draft, and
+set `ONTHECLOCK_PLANNER_SECONDS` to 0 if plans don't finish.
+
 ## Running it
 
 From `backend/`:

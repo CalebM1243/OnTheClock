@@ -17,7 +17,7 @@ from scipy.optimize import linear_sum_assignment
 from ontheclock.domain.enums import Position
 from ontheclock.lineups.league import EMPTY, MAX_PLAYERS_SHOWN, LineupTeam, LineupWeek
 from ontheclock.lineups.live import FEW_LEFT, Remaining
-from ontheclock.lineups.odds import Spread, player_spread, total, win_chance
+from ontheclock.lineups.odds import Spread, doubtful_spread, player_spread, total, win_chance
 from ontheclock.lineups.survive import Survival, capped, out_chances
 from ontheclock.waivers.live import LivePlayer
 from ontheclock.waivers.replay import best_lineup
@@ -27,6 +27,12 @@ MIN_GAIN = 0.005
 MIN_POINTS = 0.05
 """A change from the set lineup worth fewer points than this is not suggested."""
 CLOSE_CALLS = 4
+WORTH_CHANGING = 1.0
+"""Changes from the set lineup that promise fewer points than this all together are not
+listed: in real 2025 leagues they gained nothing (docs/LINEUP.md)."""
+SMALL_CHANGE = 0.5
+"""Among changes that are worth making, one worth fewer points than this is a close call,
+unless the others need it."""
 
 Chance = Callable[[Collection[str]], float]
 """The odds of a lineup (the players still movable; locked starters are counted in)."""
@@ -115,6 +121,9 @@ class Advice:
     """Guillotine leagues only. There a swap's ``odds`` is the change in the chance to
     survive, and the win odds above are ``None``."""
     scoreboard: Scoreboard | None = None
+    fine: bool = False
+    """The set lineup is worth keeping: the best one adds too few points to act on, and
+    its swaps are among the close calls."""
 
 
 class _Roster:
@@ -130,17 +139,24 @@ class _Roster:
         player = self.week.players.get(player_id)
         if player is None or player.chance == 0.0:
             return 0.0
-        return max(player.this_week, 0.0)
+        return max(player.counted, 0.0)
 
     def started(self) -> frozenset[str]:
         return frozenset() if self.week.live is None else self.week.live.started
 
     def left(self, player_id: str) -> Spread:
         """What ``player_id`` has still to score this week."""
-        spread = player_spread(self.positions.get(player_id), self.points(player_id))
+        known = self.week.players.get(player_id)
+        position = self.positions.get(player_id)
         live = self.week.live
         if live is not None and (share := live.share.get(player_id)) is not None:
+            # His game is on or over: the doubt about playing is settled.
+            out = known is None or known.chance == 0.0
+            spread = player_spread(position, 0.0 if known is None or out else known.this_week)
             spread = Spread(spread.mean * share, spread.variance * share)
+        else:
+            plays = 1.0 if known is None else known.plays
+            spread = doubtful_spread(position, self.points(player_id), plays)
         return capped(spread) if self.week.knockout is not None else spread
 
     def banked(self, player_id: str) -> float:
@@ -414,6 +430,41 @@ def _plan(
     return found, changes, lineup
 
 
+def _set_aside(
+    planner: _Planner, holes: bool, changes: list[Swap], lineup: set[str]
+) -> tuple[list[Swap], list[Swap], set[str]]:
+    """``changes`` split into those to list and those too small to act on, and the lineup
+    the team has once it has made the listed ones (and filled its holes).
+
+    Under :data:`WORTH_CHANGING` in all, with no hole, the set lineup stays. Otherwise a
+    change under :data:`SMALL_CHANGE` is set aside when the rest can be seated without
+    it, so changes that depend on one another stay together."""
+    if not changes:
+        return changes, [], lineup
+    roster = planner.roster
+    gain = roster.spread(lineup).mean - roster.spread(planner.current).mean
+    # Rounded: sums of projections land a hair either side of a limit.
+    stays = set(planner.current)
+    # A set lineup that can't be seated as sent is never called fine.
+    if not holes and round(gain, 6) < WORTH_CHANGING and roster.fits(stays):
+        return [], changes, stays
+    after = set(lineup)
+    small: list[Swap] = []
+    for swap in reversed(changes):  # the smallest first
+        if round(swap.points, 6) >= SMALL_CHANGE:
+            continue
+        kept = (after - {swap.start}) | {swap.sit}
+        without = {p for p in kept if p is not None}
+        if roster.fits(without):
+            after = without
+            small.append(swap)
+    listed = [s for s in changes if s not in small]
+    if not listed and not holes:
+        # Together they are worth making: don't hide every one of them.
+        return changes, [], lineup
+    return listed, small, after
+
+
 def _single_swaps(
     planner: _Planner, lineup: set[str], active: Sequence[str]
 ) -> list[tuple[str, str]]:
@@ -591,18 +642,33 @@ def advise(week: LineupWeek) -> Advice:
     if week.live is not None and week.live.note is not None:
         notes.append(week.live.note)
     mine = _mine(full, notes)
+    # The Waivers tab counts him as coming back; here he can't start until he has.
+    notes.extend(
+        f"{week.players[p].name} is in an IR slot but is projected to play. He is left out "
+        "of these lineups until you move him off IR."
+        for p in week.mine.ir[:MAX_PLAYERS_SHOWN]
+        if full.points(p) > 0 and p not in full.started()
+    )
     against = _against(full, mine, notes)
     roster, current, locked = mine.roster, mine.current, mine.locked
     planner = _Planner(roster, current, against.chance)
     found, changes, lineup = _plan(planner, mine.by_seat, mine.holes, mine.best)
-    swaps = _single_swaps(planner, lineup, mine.active)
-    upside = _upside(planner, swaps, lineup)
-    seating = [p for _, p in roster.seating(lineup)]
+    listed, small, after = _set_aside(planner, bool(found), changes, lineup)
+    # Upside and close calls are about the lineup the team will have, not the best one.
+    swaps = _single_swaps(planner, after, mine.active)
+    upside = _upside(planner, swaps, after)
+    seating = [p for _, p in roster.seating(after)]
 
     def shown(swap: Swap) -> Swap:
         return replace(swap, moves=roster.moves(seating, swap.start or "", swap.sit))
 
-    calls = _close_calls(planner, swaps, lineup, upside)
+    calls = [shown(c) for c in _close_calls(planner, swaps, after, upside)]
+    if small:
+        # The swaps set aside lead the close calls, as worked out from the set lineup.
+        first = sorted(small, key=lambda s: (-s.points, s.start or ""))
+        starting = {s.start for s in first}
+        rest = [c for c in calls if c.start not in starting]
+        calls = [*first, *rest][: max(CLOSE_CALLS, len(first))]
     if upside is not None:
         upside = replace(upside, swap=shown(upside.swap))
     now_in, then_in = [*locked.values(), *current], [*locked.values(), *lineup]
@@ -631,12 +697,13 @@ def advise(week: LineupWeek) -> Advice:
             else win_chance(full.spread(then_in), full.spread(against.theirs_best))
         ),
         holes=tuple(found),
-        changes=tuple(changes),
+        changes=tuple(listed),
         upside=upside,
-        close_calls=tuple(shown(c) for c in calls),
+        close_calls=tuple(calls),
         notes=tuple(notes),
         survive=survive,
         scoreboard=_scoreboard(full, then_in, theirs) if known else None,
+        fine=bool(small) and not listed and not found,
     )
 
 

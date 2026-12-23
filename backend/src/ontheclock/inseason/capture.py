@@ -1,6 +1,6 @@
 """One capture run: read Sleeper's NFL calendar, then whatever is due of the weekly
-projections, season projections, player status list and trending adds and drops, and
-keep each in the :class:`~ontheclock.inseason.store.CaptureStore`.
+projections, season projections, player status list, trending adds and drops and
+player lines, and keep each in the :class:`~ontheclock.inseason.store.CaptureStore`.
 
 **What is due** follows Sleeper's own calendar (``/state/nfl``):
 
@@ -9,9 +9,15 @@ keep each in the :class:`~ontheclock.inseason.store.CaptureStore`.
   week's (every :attr:`Gaps.next_week`), plus the rest as in preseason;
 * **later weeks** (in season, this week + 2 to 18; in preseason, 2 to 18): Sleeper
   projects every week left and rewrites them until kickoff. Each is read every
-  :attr:`Gaps.later_weeks`, at most :data:`LATER_WEEKS_PER_RUN` a run, oldest copy
-  first. Once the store is :data:`LATER_WEEKS_THIN_SHARE` full, only the first copy of
-  each in every NFL week;
+  :attr:`Gaps.later_weeks`, and again from Wednesday 00:00 UTC (:func:`claims_eve`),
+  at most :data:`LATER_WEEKS_PER_RUN` a run, oldest copy first. Once the store is
+  :data:`LATER_WEEKS_THIN_SHARE` full, only the first copy of each in every NFL week;
+* **player lines** (regular season only): the open over/under prices Sleeper shows on
+  single players. Every :attr:`Gaps.lines`; every :attr:`Gaps.lines_game_day` from
+  :data:`GAME_DAY_HOURS` Eastern on a day the week has a kickoff. From
+  :data:`LATER_WEEKS_THIN_SHARE` of the store's limit only every :attr:`Gaps.lines`, and
+  none from :data:`LINES_STOP_SHARE`, so they can't fill it. The endpoint is
+  unpublished: a failure or a new shape is logged and nothing else is affected;
 * anything else (``post``, ``off``): only the calendar itself.
 
 **Spring** (1 April to 31 July, :data:`SPRING_WINDOW`): dynasty drafts are held then,
@@ -35,11 +41,13 @@ says (it may still name the season before). Nothing else is fetched.
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Awaitable, Callable, Sequence
+import math
+from collections.abc import Awaitable, Callable, Collection, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from functools import partial
 from typing import Any, Literal, Protocol
+from zoneinfo import ZoneInfo
 
 from ontheclock.adapters.epoch import from_epoch_ms
 from ontheclock.adapters.sleeper.projections import MAX_ROWS
@@ -63,9 +71,25 @@ TRENDING_LOOKBACK_HOURS = 24
 LAST_REGULAR_WEEK = 18
 LATER_WEEKS_PER_RUN = 6
 """Reads of later weeks in one run, so a run never makes 16 calls at once."""
+CLAIMS_WEEKDAY = 2
+"""Wednesday. From 00:00 UTC (Tuesday evening in the US) every later week is read again,
+so the record holds what a manager saw when that week's waiver claims ran."""
 LATER_WEEKS_THIN_SHARE = 0.75
 """From this share of the size limit, later weeks are kept once per NFL week, to leave
 the room for this week's and next week's."""
+EASTERN = ZoneInfo("America/New_York")
+GAME_DAY_HOURS = range(9, 22)
+"""Eastern hours (9 AM up to the 9 PM hour) in which lines are read hourly on game days."""
+USUAL_GAME_DAYS = frozenset({3, 6, 0})
+"""Thursday, Sunday, Monday: the game days assumed when the schedule can't be had."""
+SCHEDULE_TIMEOUT_SECONDS = 30.0
+GAP_SLACK = timedelta(minutes=10)
+"""The loop sleeps an hour between runs, but a run doesn't reach each job at the same
+second every time: without this an hourly read would be skipped now and then."""
+LINES_STOP_SHARE = 0.9
+"""Below the health check's "full" (95%): lines alone never turn it red."""
+MAX_LINES = 100_000
+"""Sleeper's list holds every sport: about 2,400 lines in December 2026."""
 SEASON_TYPES = ("pre", "regular", "post", "off")
 FANTASY_POSITIONS = frozenset({"QB", "RB", "WR", "TE", "K", "DEF"})
 PLAYER_FIELDS = (
@@ -93,6 +117,9 @@ season."""
 
 Status = Literal["saved", "unchanged", "too soon", "outside window", "failed"]
 
+Kickoffs = Callable[[int, int], Awaitable[Collection[datetime]]]
+"""(season, week) -> the week's kickoff times; empty when the schedule isn't known."""
+
 
 class Reader(Protocol):
     async def get_raw_nfl_state(self) -> Any: ...
@@ -102,6 +129,7 @@ class Reader(Protocol):
     async def get_raw_trending(
         self, kind: str, *, lookback_hours: int = 24, limit: int = 100
     ) -> Any: ...
+    async def get_raw_lines(self) -> Any: ...
 
 
 @dataclass(frozen=True)
@@ -118,6 +146,8 @@ class Gaps:
     """Sleeper asks that its player list be read at most once a day."""
     trending: timedelta = timedelta(hours=8)
     spring_season: timedelta = timedelta(days=7)
+    lines: timedelta = timedelta(hours=4)
+    lines_game_day: timedelta = timedelta(hours=1)
 
 
 @dataclass(frozen=True)
@@ -277,6 +307,80 @@ def check_trending(raw: Any) -> Checked:
     return Checked(raw, rows=len(raw), info=f"{TRENDING_LOOKBACK_HOURS}h")
 
 
+def _text(value: Any, limit: int = 60) -> bool:
+    return isinstance(value, str) and 0 < len(value) <= limit
+
+
+def _number(value: Any) -> bool:
+    return isinstance(value, int | float) and not isinstance(value, bool) and math.isfinite(value)
+
+
+def _outcome(option: Any) -> dict[str, Any] | None:
+    if not isinstance(option, dict):
+        return None
+    outcome, value = option.get("outcome"), option.get("outcome_value")
+    payout = option.get("payout_multiplier")
+    if not (_text(outcome) and _number(value) and (_number(payout) or _text(payout, 20))):
+        return None
+    return {"outcome": outcome, "outcome_value": value, "payout_multiplier": payout}
+
+
+def _line(row: dict[str, Any], options: list[Any]) -> dict[str, Any] | None:
+    """One line trimmed to what is kept, or ``None`` if a field is missing or odd."""
+    player_id, stamp = row.get("subject_id"), row.get("updated_at")
+    if not _text(player_id, 40):
+        return None
+    if not isinstance(stamp, int) or isinstance(stamp, bool) or not 0 < stamp < 10**14:
+        return None
+    fields = ("game_id", "wager_type", "line_type", "game_status")
+    if not all(_text(row.get(field)) for field in fields):
+        return None
+    outcomes = [_outcome(option) for option in options]
+    if None in outcomes:
+        return None
+    status = row.get("status")
+    return {
+        "player_id": player_id,
+        **{field: row[field] for field in fields},
+        "status": status if _text(status) else None,
+        "updated_at": stamp,
+        "options": sorted((o for o in outcomes if o is not None), key=lambda o: o["outcome"]),
+    }
+
+
+def check_lines(raw: Any) -> Checked:
+    """The NFL lines of Sleeper's list (every sport's), each cut to player, game, what is
+    bet on and the prices. A line missing a field is left out and counted."""
+    if not isinstance(raw, list):
+        raise CaptureError(f"expected a list of lines, got {type(raw).__name__}")
+    if len(raw) > MAX_LINES:
+        raise CaptureError(f"{len(raw)} lines (at most {MAX_LINES})")
+    kept: list[dict[str, Any]] = []
+    skipped = 0
+    for row in raw:
+        if not isinstance(row, dict):
+            continue
+        options = row.get("options")
+        options = options if isinstance(options, list) else []
+        nfl = [o for o in options if isinstance(o, dict) and o.get("sport") == "nfl"]
+        if not nfl and not (row.get("sport") == "nfl" and not options):
+            continue
+        line = _line(row, nfl) if 0 < len(nfl) <= 10 else None
+        if line is None:
+            skipped += 1
+        else:
+            kept.append(line)
+    if not kept:
+        raise CaptureError(f"no usable NFL lines ({skipped} skipped)")
+    kept.sort(key=lambda x: (x["game_id"], x["player_id"], x["wager_type"], x["line_type"], str(x)))
+    return Checked(
+        kept,
+        rows=len(kept),
+        latest_update=from_epoch_ms(max(line["updated_at"] for line in kept)),
+        info=f"{skipped} skipped" if skipped else "",
+    )
+
+
 # -------------------------------------------------------------------- the run
 
 
@@ -326,6 +430,13 @@ def later_weeks(state: NflState) -> range:
     return range(0)
 
 
+def claims_eve(now: datetime) -> datetime:
+    """The newest Wednesday 00:00 UTC that is not after ``now``."""
+    day = now.astimezone(UTC).date()
+    day -= timedelta(days=(day.weekday() - CLAIMS_WEEKDAY) % 7)
+    return datetime(day.year, day.month, day.day, tzinfo=UTC)
+
+
 def later_jobs(
     state: NflState, reader: Reader, store: CaptureStore, gaps: Gaps, now: datetime
 ) -> tuple[list[Job], str]:
@@ -350,18 +461,23 @@ def later_jobs(
     for capture in entries:
         if capture.kind == "week-projections":
             newest[capture.key] = max(capture.taken_at, newest.get(capture.key, capture.taken_at))
-    due: list[tuple[datetime, int]] = []
+    eve = claims_eve(now)
+    due: list[tuple[datetime, int, timedelta]] = []
     for week in weeks:
         last = newest.get(_week_key(state.season, week))
+        gap = gaps.later_weeks
         if last is not None:
-            if now - last < gaps.later_weeks:
+            if week_began is not None:
+                if now - last < gap or last >= week_began:
+                    continue
+            elif last < eve:
+                gap = timedelta()
+            elif now - last < gap:
                 continue
-            if week_began is not None and last >= week_began:
-                continue
-        due.append((last or datetime.min.replace(tzinfo=UTC), week))
+        due.append((last or datetime.min.replace(tzinfo=UTC), week, gap))
     return [
-        _week_job(reader, state.season, week, gaps.later_weeks)
-        for _, week in sorted(due)[:LATER_WEEKS_PER_RUN]
+        _week_job(reader, state.season, week, gap)
+        for _, week, gap in sorted(due)[:LATER_WEEKS_PER_RUN]
     ], note
 
 
@@ -394,6 +510,50 @@ def _trending_job(reader: Reader, kind: Literal["add", "drop"], gap: timedelta) 
     )
 
 
+def game_day(kickoffs: Collection[datetime], now: datetime) -> bool:
+    """Is it, Eastern time, a day with a kickoff and an hour to read lines hourly?
+    Without a schedule, the usual game days."""
+    local = now.astimezone(EASTERN)
+    if local.hour not in GAME_DAY_HOURS:
+        return False
+    if not kickoffs:
+        return local.weekday() in USUAL_GAME_DAYS
+    return any(kickoff.astimezone(EASTERN).date() == local.date() for kickoff in kickoffs)
+
+
+async def lines_job(
+    state: NflState,
+    reader: Reader,
+    store: CaptureStore,
+    gaps: Gaps,
+    now: datetime,
+    kickoffs: Kickoffs | None,
+) -> Job | Outcome | None:
+    """The read of player lines this run may make; an outcome if the store is too full
+    for it; ``None`` outside the regular season."""
+    if state.season_type != "regular":
+        return None
+    week = min(max(1, state.week), LAST_REGULAR_WEEK)
+    key = _week_key(state.season, week)
+    share = await asyncio.to_thread(store.stored_bytes) / store.max_bytes
+    if share >= LINES_STOP_SHARE:
+        note = f"the store is over {LINES_STOP_SHARE:.0%} of its limit: not saving lines"
+        return Outcome("player-lines", key, "too soon", note)
+    gap = gaps.lines
+    if share < LATER_WEEKS_THIN_SHARE:
+        found: Collection[datetime] = ()
+        if kickoffs is not None:
+            try:
+                found = await asyncio.wait_for(
+                    kickoffs(int(state.season), week), SCHEDULE_TIMEOUT_SECONDS
+                )
+            except Exception:  # the schedule is another site's: assume the usual days
+                found = ()
+        if game_day(found, now):
+            gap = gaps.lines_game_day
+    return Job("player-lines", key, gap - GAP_SLACK, reader.get_raw_lines, check_lines)
+
+
 def _spring_job(reader: Reader, season: str, gap: timedelta) -> Job:
     return Job(
         "season-projections",
@@ -416,10 +576,12 @@ async def capture_once(
     window: tuple[str, str] | None = DEFAULT_WINDOW,
     gaps: Gaps | None = None,
     timeout_seconds: float = FETCH_TIMEOUT_SECONDS,
+    kickoffs: Kickoffs | None = None,
 ) -> list[Outcome]:
     """Fetch and keep whatever is due. ``window=None`` ignores the date window. From
     April to July only the coming season's projections are due (:data:`SPRING_WINDOW`).
-    ``clock`` gives the time each answer arrived, which is what the manifest records."""
+    ``clock`` gives the time each answer arrived, which is what the manifest records.
+    ``kickoffs`` says which days lines are read hourly."""
     gaps = gaps or Gaps()
     start = utc(clock())
     spring = in_window(start.date(), SPRING_WINDOW)
@@ -439,6 +601,15 @@ async def capture_once(
         outcomes = [await asyncio.to_thread(_keep_state, store, checked, clock, gaps)]
         for job in jobs_for(state, reader, gaps):
             outcomes.append(await _run(job, store, clock, timeout_seconds))
+        try:
+            found = await lines_job(state, reader, store, gaps, utc(clock()), kickoffs)
+        except (CaptureError, OSError) as exc:
+            outcomes.append(Outcome("player-lines", "", "failed", str(exc)[:200]))
+        else:
+            if isinstance(found, Job):
+                outcomes.append(await _run(found, store, clock, timeout_seconds))
+            elif found is not None:
+                outcomes.append(found)
         # Last, so that a slow Sleeper can't use up the run's time before the rest.
         try:
             later, note = await asyncio.to_thread(
@@ -493,7 +664,8 @@ async def _run(
         )
     except Exception as exc:
         return Outcome(job.kind, job.key, "failed", _reason(exc, timeout_seconds))
-    return Outcome(job.kind, job.key, capture.status, f"{capture.rows} rows, {capture.file}")
+    note = f", {checked.info}" if job.kind == "player-lines" and checked.info else ""
+    return Outcome(job.kind, job.key, capture.status, f"{capture.rows} rows, {capture.file}{note}")
 
 
 def _reason(exc: BaseException, timeout_seconds: float) -> str:
