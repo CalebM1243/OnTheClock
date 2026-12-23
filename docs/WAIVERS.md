@@ -975,6 +975,8 @@ noon Eastern, #719) on 2,605 teams of competitive managers in leagues never used
 | The version less the earlier helper used on Wednesday and Sunday | +1.23 [+0.61, +1.91] | +0.56 +0.87 +1.69 +1.80 |
 | The version less the real managers | +0.03 [-0.99, +1.14] | +0.49 -1.19 +0.50 +0.32 |
 
+*The replay behind this table left a small lean toward our side: read the figures 0.1 to 0.3 a week lower (see "What the Sunday look is worth").*
+
 So it is about 3 points a week over Wednesday-only advice and level with competitive
 managers: **not an edge over them**. The floor alone is not confirmed. The test had no
 midweek Sleeper number or injury tag, which the live page has, so the live gain may be
@@ -1064,6 +1066,8 @@ years. Under ESPN's rules, on the tuning leagues only (not a confirming run): +1
 [+1.45, +2.36] over Wednesday only, or +1.13 [+0.77, +1.50] if no claim is ever lost to a
 rival.
 
+The replay left players the real manager added between Wednesday and Sunday open to us. On the explored leagues, taking that out lowers the gain by about 0.1 a week (0.3 if none of them is ever open), and it still holds in all four seasons. Against managers, read about 0.1 to 0.3 lower.
+
 **The late looks (issue #747).** Three more looks on Sleeper leagues: Sunday 3:45 PM and
 7:30 PM and Monday 7 PM Eastern (docs/ALERTS.md, "The late looks"). Replay of 2,108 teams of
 competitive managers in real 2022-2025 Sleeper redraft leagues, on top of the live version
@@ -1077,6 +1081,8 @@ a week, leagues and players resampled:
 | No weekly projection from Sleeper on either side | +0.28 [+0.09, +0.48] | +0.33 +0.21 +0.47 +0.11 |
 | Only players no other team had or claimed that week | +0.28 [+0.06, +0.50] | +0.21 +0.43 +0.35 +0.14 |
 | Players who have played can't be dropped (ESPN's rule) | +0.15 [-0.01, +0.30] | -0.01 +0.33 +0.29 -0.03 |
+
+*The late looks gain about +0.3 a week; the lean above touches them little (+0.33 becomes +0.30 on the explored leagues).*
 
 About half the gain is dropping a **benched player whose game is over** for someone who
 hasn't played; Sleeper allows it (managers did it 2,686 times in these leagues, never with
@@ -1682,6 +1688,8 @@ teams of competitive managers in real Sleeper leagues, 2022-2025.
 | The version less Wednesday-only advice | +3.24 [+2.49, +4.09] | +2.63 +2.22 +3.65 +4.45 |
 | The version less today's helper used on Wednesday and Sunday | +1.23 [+0.61, +1.91] | +0.56 +0.87 +1.69 +1.80 |
 | The version less the real managers | +0.03 [-0.99, +1.14] | +0.49 -1.19 +0.50 +0.32 |
+
+*The replay behind this table left a small lean toward our side: read the figures 0.1 to 0.3 a week lower (see "What the Sunday look is worth").*
 
 **What may be claimed:** about 3 points a week over Wednesday-only advice, and level with
 competitive managers. It is **not** an edge over them.

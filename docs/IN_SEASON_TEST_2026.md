@@ -463,6 +463,8 @@ the quote file prints how many games that happens to.
 * More leagues still don't help much: with 1,000, most of the spread is the players'.
 * Questions 2 to 4 are unchanged: they average a difference per trade, which has no such fault.
 
+**23 December 2026 (no 2026 league had been crawled), issue #834: a small lean in the replay.** The replay leaves players the real manager added between Wednesday and Sunday open to our side. On the explored leagues of 2022 to 2025 that is worth about 0.15 a week to question 7's first step (at most 0.3) and about 0.05 to the second. The replay stays as it is, and the lines move instead: the first step passes only if its range is above +0.3, the second only above +0.1, and an issue about the real manager is filed only if that range is above +0.3. All were 0 before.
+
 **23 December 2026 (no 2026 league had been crawled): question 7 added.** Known then: the version
 had passed on 2,605 teams of 2022 to 2025 (+3.24 [+2.49, +4.09]), and nobody had scored it on 2026.
 
@@ -478,17 +480,17 @@ Eastern, a floor of 2, up to 4 moves a look, and the Wednesday forecast.
   files. Seats: every competitive manager (`backtest/whole_attention.py`, `COMPETITIVE`) in the
   first 1,000 sealed leagues by hash that the frozen code can replay. Range: 95%, leagues and
   players resampled, each start above an average start at the position, as above.
-* **Pass:** the range is above 0. The docs may then say that the whole version held in a season it
+* **Pass:** the range is above +0.3 (`FIRST_STEP_ABOVE`, the most the replay's lean was worth, #834). The docs may then say that the whole version held in a season it
   wasn't built on. That says nothing about ESPN leagues, one part of it alone, or managers.
 * **Miss:** "not shown in 2026", and the word "confirmed" comes out of the docs and the page. The
   version stays on until 2027's check (#646), unless the top of the range is below +1.6, half of
   what it showed before. Then those leagues go back to the floor of 6, 2 moves and no forecast.
 * **Second step, read only after a pass:** the version minus the plain Sunday look (`SUN`), same
-  range. Above 0: the lower floor and the forecast held too. Otherwise that is "not shown" and
+  range. Above +0.1 (`SECOND_STEP_ABOVE`): the lower floor and the forecast held too. Otherwise that is "not shown" and
   nothing changes.
 * **Reported beside it, deciding nothing:** the version minus the real manager, minus `SUN` if the
   first step missed, minus no moves, and without any Sleeper number. The first can't take "not
-  proven" off. If its whole range is above 0, an issue is filed.
+  proven" off. If its whole range is above +0.3 (`REAL_MANAGER_ABOVE`), an issue is filed.
 * **Dummy:** the version with each player's numbers swapped among the six nearest at his position.
   It must not pass.
 * **Size:** from the 2022 to 2025 range, one season's spread is about 0.8 for the first step
