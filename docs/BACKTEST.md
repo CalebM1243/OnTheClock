@@ -476,6 +476,70 @@ saved as `<folder>/<season>-w01.json` ... `-w17.json`.
   as standard with their reception points and TE premium, so 4 points a passing
   touchdown.
 
+## The whole season: draft, waivers and lineups
+
+`ontheclock backtest season` plays one team of each finished league through the whole
+season: it drafts with the advice, then makes the waiver helper's claims and starts its
+lineups every week, while every other team does what it really did. It answers "is the
+app worth wins?", and it is how to judge a change to any redraft part by wins and playoff
+odds. Code: `backtest/whole.py`.
+
+**When to use it.** A draft test on rosters nobody touches (`backtest run`) shows about
+**twice the real edge**: on 604 leagues of 2025 the draft advice was worth +7.0 points a
+week if nobody ever made a move and +3.2 once both sides used the waiver advice, because
+waivers repair a weaker draft. Use `backtest run` to choose between draft settings (it is
+quicker and more sensitive), and this command to say what a change is worth in wins.
+Waiver and lineup changes can be judged here directly.
+
+```
+ontheclock nflverse fetch --out data/nflverse --seasons 2025 \
+    --tables injuries weekly_rosters schedules
+ontheclock backtest season --seasons data/sleeper-seasons --season 2025 \
+    --projections 2025-projections.json --weekly-stats weekly-stats \
+    --nflverse data/nflverse --models data/models-train2024 --corpus data/sleeper \
+    --work data/whole-2025 --workers 4 --waiver-floor 5
+```
+
+**Which leagues.** Redraft snake leagues of 8 to 14 teams without keepers or superflex,
+started in week 1, with all 17 weeks and one-week playoff rounds, that drafted in the
+kickoff week (read from the pick order; `--any-draft-date` drops that rule, at the price
+of projections newer than the draft). One team per league, picked by the league's hash.
+The tune part by default; `--part test` needs `--open-held-out` and prints a warning.
+Sealed leagues are never read, and a season kept for its one look (`sealed.py`, now 2026)
+is refused before anything is read. The pick model must be trained on earlier
+seasons only.
+
+**Arms.** `real` (the manager), `full` (the app), `no-draft`, `no-waivers`, `no-lineups`
+(each part off with the others on) and `lineups-only` (our lineups on the manager's real
+rosters; `no-draft` less this is our waivers against the manager's own moves).
+`--waiver-floor`, `--max-moves` and `--week-points` (a file of this week's projected
+points, `{"week": {"player id": PPR points}}`) play `full` and `no-draft` a second time as
+a variant beside them. A change to the code is judged by running before and after it,
+each into its own `--work` folder.
+
+**Who an edge is judged against.** The report starts with the **competitive** managers,
+those who follow every week and prepare, told apart only by what they did in weeks 1 to 11
+(`backtest/whole_attention.py`; nothing about wins or playoffs): no empty, bye, reserve,
+Out or Doubtful player started; a claim, add or drop in at least 9 of the 11 weeks; and no
+kicker or defence drafted before the last 4 rounds. About the top third of 2025 teams.
+Beside it: a `looser` cut (2 such starts, 7 weeks, last 5 rounds), a `strictest` one (10
+weeks and 13 adds), all seats and managers who stayed active. Staying attentive partly
+means still being in contention, so no group is free of how the season went.
+
+**Reading it.** Points a week are over the regular season, also for weeks 1-4, 5-9 and 10
+on. Ranges resample leagues and players
+together, so they include that season's luck; one season is still one season. In playoff
+weeks every team, the manager's too, starts its best expected lineup, because
+knocked-out teams stop setting theirs. **Title odds can't be settled by one season**: they
+rest on three weeks.
+
+**Runs and time.** Each finished league is written to `--work` at once, so a stopped run
+(or `--time-budget-min`) goes on where it was with the same command; the `--out` file says
+how many leagues were `not_played`. A work folder is refused once the code or the contents
+of an input file differ from the run it holds. On four cores with a variant,
+640 leagues of 2025 took 31 minutes: **100 leagues in about 5 minutes**, plus about two to
+read the files. The command prints its own rate at the end.
+
 ## Guillotine league seasons
 
 Real guillotine waiver bids, for the guillotine bid engine (docs/WAIVERS.md). Kept in a
