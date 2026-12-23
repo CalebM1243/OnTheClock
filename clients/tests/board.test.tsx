@@ -380,6 +380,7 @@ describe("tags in the live panel", () => {
         stop: () => undefined,
         pickSeen: () => true,
         online: () => undefined,
+        offline: () => undefined,
       }),
       fetchTags: fetchTagsFn,
     });

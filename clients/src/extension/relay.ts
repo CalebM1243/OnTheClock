@@ -28,6 +28,7 @@ export interface ClientLike {
   stop(): void;
   pickSeen(): boolean;
   online(): void;
+  offline(): void;
 }
 
 export interface RelayDeps {
@@ -109,16 +110,8 @@ export class DraftRelay {
     if (served === undefined) return;
     const message = readToWorker(raw);
     if (message === null) return;
+    if (this.passedOn(served, message)) return;
     switch (message.kind) {
-      case "ping":
-        return;
-      case "pickSeen":
-        served.client?.pickSeen();
-        served.feeder?.pickSeen();
-        return;
-      case "online":
-        served.client?.online();
-        return;
       case "presence":
         void this.presence(port, served, message);
         return;
@@ -132,6 +125,27 @@ export class DraftRelay {
       case "watch":
         this.watchAsked(port, served, message);
         return;
+    }
+  }
+
+  /** What goes straight to the channel (or to nothing): pings, the draft page's pick
+   * hints, and the browser's word that the network is back or gone. True if it was one. */
+  private passedOn(served: Served, message: ToWorker): boolean {
+    switch (message.kind) {
+      case "ping":
+        return true;
+      case "pickSeen":
+        served.client?.pickSeen();
+        served.feeder?.pickSeen();
+        return true;
+      case "online":
+        served.client?.online();
+        return true;
+      case "offline":
+        served.client?.offline();
+        return true;
+      default:
+        return false;
     }
   }
 

@@ -38,6 +38,7 @@ export interface ClientLike {
   retry(): void;
   stop(): void;
   online(): void;
+  offline(): void;
 }
 
 /** Who is signed in, as the server says (`GET /auth/me`). */
@@ -308,10 +309,12 @@ function openChannel(
 function run(client: ClientLike, store: DraftStore): () => void {
   client.start();
   const online = (): void => client.online();
+  const offline = (): void => client.offline();
   const shown = (): void => {
     if (document.visibilityState === "visible") client.online();
   };
   window.addEventListener("online", online);
+  window.addEventListener("offline", offline);
   document.addEventListener("visibilitychange", shown);
   let releaseScreen: (() => void) | null = keepScreenOn();
   const letScreenSleep = (): void => {
@@ -325,6 +328,7 @@ function run(client: ClientLike, store: DraftStore): () => void {
     unsubscribe();
     letScreenSleep();
     window.removeEventListener("online", online);
+    window.removeEventListener("offline", offline);
     document.removeEventListener("visibilitychange", shown);
     client.stop();
   };
@@ -409,7 +413,7 @@ function useChannel(
         baseUrl: props.serverUrl,
         draftId,
         hello: helloFor(token, slot),
-        onStatus: (status) => store.dispatch({ kind: "status", status }),
+        onStatus: (status) => store.dispatch({ kind: "status", status, at: Date.now() }),
         onMessage: (message) => {
           if (message.type === "moved") moved.current(message.draftId, message.slot);
           else store.dispatch({ kind: "message", message, heardAt: Date.now() });

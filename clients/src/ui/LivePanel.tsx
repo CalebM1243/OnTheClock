@@ -39,8 +39,14 @@ export function LivePanel(props: LivePanelProps): JSX.Element {
   const [time, setTime] = useState(now());
   useEffect(() => {
     setState(store.state);
-    return store.subscribe(setState);
-  }, [store]);
+    setTime(now());
+    // The clock is read again with each change, so a countdown counted from the moment
+    // a status came does not start up to a second long.
+    return store.subscribe((next) => {
+      setState(next);
+      setTime(now());
+    });
+  }, [store, now]);
   useEffect(() => {
     const timer = setInterval(() => setTime(now()), 1000);
     return () => clearInterval(timer);

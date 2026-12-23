@@ -17,6 +17,12 @@ import type { ChannelMessage, LiveMessage, NewsFlag } from "./messages";
 
 export interface DraftState {
   readonly connection: ChannelStatus;
+  /** When (the page's clock, ms) `connection` last changed; null when the event
+   * carried no time. The countdown to the next try is counted from here. */
+  readonly statusAt: number | null;
+  /** When the current trouble began (the first status that was not "all well"), null
+   * while all is well or when no time came with the events. */
+  readonly troubleSince: number | null;
   readonly live: LiveMessage | null;
   readonly report: AvailabilityReport | null;
   /** Why there are no predictions, when the server said so. */
@@ -61,6 +67,8 @@ export const SLEEPER_LAG_SAMPLES = 5;
 
 export const EMPTY_STATE: DraftState = {
   connection: { phase: "idle" },
+  statusAt: null,
+  troubleSince: null,
   live: null,
   report: null,
   noReport: null,
@@ -78,7 +86,9 @@ export const EMPTY_STATE: DraftState = {
 };
 
 export type StateEvent =
-  | { readonly kind: "status"; readonly status: ChannelStatus }
+  /** `at`: this clock as the status arrived; without it the panel cannot count down
+   * or say how long ago the connection was lost. */
+  | { readonly kind: "status"; readonly status: ChannelStatus; readonly at?: number }
   /** `heardAt`: this clock as it arrived (for how far apart this clock and the
    * server's are, see `sleeperLag`). */
   | { readonly kind: "message"; readonly message: ChannelMessage; readonly heardAt?: number }
@@ -110,7 +120,7 @@ export function reduce(state: DraftState, event: StateEvent): DraftState {
         news: state.news,
       };
     case "status":
-      return { ...state, connection: event.status };
+      return statusHeard(state, event.status, event.at ?? null);
     case "message":
       return applyMessage(state, event.message, event.heardAt);
     case "saying":
@@ -132,6 +142,26 @@ export function reduce(state: DraftState, event: StateEvent): DraftState {
     case "block":
       return blockHeard(state, event.news, event.heardAt);
   }
+}
+
+/** Whether a status is the connection being in trouble (as opposed to all well, a
+ * first connect, or an end that is no trouble). */
+export function inTrouble(status: ChannelStatus): boolean {
+  switch (status.phase) {
+    case "waiting":
+      return true;
+    case "connecting":
+      return status.attempt > 1;
+    case "stopped":
+      return status.reason !== "finished" && status.reason !== "stopped";
+    default:
+      return false;
+  }
+}
+
+function statusHeard(state: DraftState, status: ChannelStatus, at: number | null): DraftState {
+  const troubleSince = inTrouble(status) ? (state.troubleSince ?? at) : null;
+  return { ...state, connection: status, statusAt: at, troubleSince };
 }
 
 /** Take a word on the block. `heardAt` (this clock) and `sentAt` (Sleeper's, or the

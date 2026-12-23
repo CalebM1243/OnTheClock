@@ -181,14 +181,46 @@ describe("Panel", () => {
     const state = reduce(demoState(), {
       kind: "status",
       status: { phase: "waiting", attempt: 1, retryInMs: 2000, why: "" },
+      at: NOW,
     });
     const { onRetry } = show(state);
     expect(screen.getByRole("alert").textContent).toContain(
-      "Lost the connection. Trying again in 2 s",
+      "Connection lost a moment ago. Trying again in 2 s",
     );
     expect(screen.getByText("Trey McBride")).toBeTruthy();
-    fireEvent.click(within(screen.getByRole("alert")).getByText("Try again"));
+    fireEvent.click(within(screen.getByRole("alert")).getByText("Try now"));
     expect(onRetry).toHaveBeenCalled();
+  });
+
+  it("says how old the advice is while the connection is down, and drops the on-the-clock look", () => {
+    const state = reduce(demoState(), {
+      kind: "status",
+      status: { phase: "waiting", attempt: 1, retryInMs: 2000, why: "" },
+      at: NOW - 9_000,
+    });
+    show(state);
+    const card = screen.getByLabelText("Best pick as of 9 s ago");
+    expect(card.getAttribute("data-mine")).toBe("false");
+    expect(screen.queryByText("Best pick now")).toBeNull();
+  });
+
+  it("offers 'Copy diagnostics' over a board only after 30 s of trouble, on its own line", () => {
+    const waiting = { phase: "waiting", attempt: 3, retryInMs: 2000, why: "" } as const;
+    const early = show(
+      reduce(demoState(), { kind: "status", status: waiting, at: NOW - 29_000 }),
+      7,
+      {
+        onCopyDiagnostics: () => Promise.resolve(true),
+      },
+    );
+    expect(screen.queryByText("Copy diagnostics")).toBeNull();
+    early.unmount();
+    show(reduce(demoState(), { kind: "status", status: waiting, at: NOW - 30_000 }), 7, {
+      onCopyDiagnostics: () => Promise.resolve(true),
+    });
+    const alert = screen.getByRole("alert");
+    const button = within(alert).getByText("Copy diagnostics");
+    expect(button.closest(".otc-notice-extra")).not.toBeNull();
   });
 
   it("dims advice that is for an earlier board", () => {

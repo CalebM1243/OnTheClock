@@ -7,7 +7,8 @@
  * - a socket that does not open within `connectSeconds` is closed and counted as a
  *   failed try;
  * - after a drop the next try waits (a little after a server restart, a minute when
- *   the server says it is full, otherwise 1, 2, 4 ... up to 30 seconds), with some
+ *   the server says it is full, otherwise 1, 2, 4 ... up to 5 seconds for the first
+ *   3 minutes of trouble, then up to 30 seconds), with some
  *   randomness so a room of clients does not come back in the same instant;
  * - it stops and says so only after `maxFailures` tries in a row that did not hold
  *   *and* `giveUpSeconds` (30 minutes) of trying: a server restarting, or a home
@@ -16,7 +17,9 @@
  *   the server answered and the connection then lasted `stableSeconds`; a server that
  *   answers and hangs up straight away, again and again, is therefore backed off from
  *   and given up on like one that is down. `retry()` (a button for the person) starts
- *   over, and `online()` (the browser saying the network is back) skips the wait;
+ *   over, `online()` (the browser saying the network is back) skips the wait, and
+ *   `offline()` (the browser saying it is gone) drops a connection at once instead of
+ *   waiting for its silence to show;
  * - a connection that goes silent is dropped and made again. A dead network tells a
  *   browser nothing: no close arrives, and the socket looks open for minutes while
  *   the board on the panel goes stale. A server that says `beatSeconds` on its board
@@ -183,6 +186,12 @@ const SOON_MS = 2_000;
 const MINUTE_MS = 60_000;
 const BACKOFF_START_MS = 1_000;
 const BACKOFF_MAX_MS = 30_000;
+/** For the first `QUICK_RETRY_WINDOW_MS` of trouble the wait is capped here instead
+ * (before the jitter): a network blip or a server restart mid-draft is usually over in
+ * seconds, and on the clock 19 s is most of the pick. After the window the cap is
+ * `BACKOFF_MAX_MS`, so a server that stays down is not hit every 5 seconds all day. */
+export const QUICK_RETRY_MAX_MS = 5_000;
+export const QUICK_RETRY_WINDOW_MS = 3 * 60_000;
 
 const realTimers: Timers = {
   set: (callback, ms) => setTimeout(callback, ms),
@@ -271,6 +280,17 @@ export class ChannelClient {
     } else if (phase === "stopped" && this.current.reason === "gaveUp") {
       this.retry();
     }
+  }
+
+  /** The browser says the network is gone: drop an open or connecting channel and go
+   * to waiting now, rather than showing "Live" until the silence is noticed (15 s). The
+   * browser can be wrong about this; the retries then simply succeed. Does nothing when
+   * already waiting, stopped or idle. */
+  offline(): void {
+    const phase = this.current.phase;
+    if (phase !== "open" && phase !== "connecting") return;
+    this.drop();
+    this.afterClose(1006, "the network went offline");
   }
 
   /** Try again now: after it gave up, or to skip the wait before the next try.
@@ -430,6 +450,15 @@ export class ChannelClient {
     };
   }
 
+  /** The wait after a drop, before the jitter, by what the close code asked for. */
+  private waitBase(wait: "soon" | "minute" | "backoff", now: number): number {
+    if (wait === "soon") return SOON_MS;
+    if (wait === "minute") return MINUTE_MS;
+    const quick = this.troubleSince !== null && now - this.troubleSince < QUICK_RETRY_WINDOW_MS;
+    const cap = quick ? QUICK_RETRY_MAX_MS : BACKOFF_MAX_MS;
+    return Math.min(cap, BACKOFF_START_MS * 2 ** Math.max(0, this.failures - 1));
+  }
+
   private afterClose(code: number, reason: string): void {
     const plan = planFor(code);
     if (plan.kind === "stop") {
@@ -449,10 +478,7 @@ export class ChannelClient {
       this.set({ phase: "stopped", reason: "gaveUp", detail: reason });
       return;
     }
-    let base: number;
-    if (plan.wait === "soon") base = SOON_MS;
-    else if (plan.wait === "minute") base = MINUTE_MS;
-    else base = Math.min(BACKOFF_MAX_MS, BACKOFF_START_MS * 2 ** Math.max(0, this.failures - 1));
+    let base = this.waitBase(plan.wait, now);
     // A connection that held and then dropped is retried at once-ish, but never
     // faster than the "soon" pace.
     if (held) base = Math.max(base, SOON_MS);

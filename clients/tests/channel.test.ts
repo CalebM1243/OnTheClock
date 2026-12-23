@@ -239,7 +239,7 @@ describe("ChannelClient", () => {
     expect(rig.status.phase).toBe("waiting");
   });
 
-  it("waits longer after each failed try, up to half a minute", () => {
+  it("waits longer after each failed try, up to 5 seconds in the first minutes of trouble", () => {
     const rig = new Rig({ maxFailures: 100 });
     rig.client.start();
     const waits: number[] = [];
@@ -250,7 +250,40 @@ describe("ChannelClient", () => {
       waits.push(status.retryInMs);
       rig.timers.advance(status.retryInMs);
     }
-    expect(waits).toEqual([1000, 2000, 4000, 8000, 16000, 30000, 30000, 30000]);
+    expect(waits).toEqual([1000, 2000, 4000, 5000, 5000, 5000, 5000, 5000]);
+  });
+
+  it("never waits more than 6.25 s (5 s plus the jitter) in the first 3 minutes, then up to 37.5 s", () => {
+    const rig = new Rig({ maxFailures: 1000, random: () => 1 }); // the longest jitter
+    rig.client.start();
+    const waits: { at: number; wait: number }[] = [];
+    for (let i = 0; i < 60 && rig.timers.time < 600_000; i += 1) {
+      rig.socket.drop(1006);
+      const status = rig.status;
+      if (status.phase !== "waiting") throw new Error("expected to wait");
+      waits.push({ at: rig.timers.time, wait: status.retryInMs });
+      rig.timers.advance(status.retryInMs);
+    }
+    const early = waits.filter((w) => w.at < 180_000);
+    expect(early.length).toBeGreaterThan(20);
+    expect(Math.max(...early.map((w) => w.wait))).toBe(6250);
+    const late = waits.filter((w) => w.at >= 190_000);
+    expect(late.length).toBeGreaterThan(5);
+    expect(Math.max(...late.map((w) => w.wait))).toBe(37_500);
+  });
+
+  it("keeps the old pace for a server that is full (4429) and one that can't read the draft (4503)", () => {
+    const rig = new Rig({ maxFailures: 100, random: () => 0.5 });
+    rig.client.start();
+    rig.socket.drop(4429);
+    expect(rig.status).toMatchObject({ phase: "waiting", retryInMs: 60_000 });
+    rig.timers.advance(60_000);
+    rig.socket.drop(1012);
+    expect(rig.status).toMatchObject({ phase: "waiting", retryInMs: 2_000 });
+    rig.timers.advance(2_000);
+    // 4503 follows the (quick) back-off like any dropped connection.
+    rig.socket.drop(4503);
+    expect(rig.status).toMatchObject({ phase: "waiting", retryInMs: 4_000 });
   });
 
   it("spreads the waits so a room does not come back at once", () => {
@@ -636,6 +669,64 @@ describe("ChannelClient on draft night", () => {
     rig.client.online(); // open: left alone
     expect(rig.sockets).toHaveLength(before + 1);
     expect(rig.timers.waiting).toBe(0); // the old wait does not fire as well
+  });
+
+  it("drops an open connection at once when the browser says the network is gone", () => {
+    const rig = new Rig();
+    rig.client.start();
+    rig.up();
+    rig.timers.advance(10_000); // far less than the silence that would show it
+    rig.client.offline();
+    expect(rig.sockets[0]?.closedWith).not.toBeNull();
+    expect(rig.status).toMatchObject({ phase: "waiting", why: "the network went offline" });
+    // ... and the network coming back reconnects at once.
+    const before = rig.sockets.length;
+    rig.client.online();
+    expect(rig.sockets).toHaveLength(before + 1);
+    expect(rig.status.phase).toBe("connecting");
+    expect(rig.timers.waiting).toBe(1); // only the connect timeout
+    rig.up();
+    expect(rig.status).toEqual({ phase: "open" });
+  });
+
+  it("drops a connecting channel when the browser says the network is gone", () => {
+    const rig = new Rig();
+    rig.client.start();
+    expect(rig.status.phase).toBe("connecting");
+    rig.client.offline();
+    expect(rig.status).toMatchObject({ phase: "waiting" });
+    expect(rig.sockets).toHaveLength(1);
+  });
+
+  it("ignores 'offline' when waiting, stopped or not started, and a wrong 'offline' mends itself", () => {
+    const rig = new Rig();
+    rig.client.offline(); // idle
+    expect(rig.status).toEqual({ phase: "idle" });
+    rig.client.start();
+    rig.socket.drop(1006);
+    const waiting = rig.status;
+    rig.client.offline();
+    expect(rig.status).toBe(waiting); // already waiting: nothing changes
+    rig.client.stop();
+    rig.client.offline();
+    expect(rig.status).toMatchObject({ phase: "stopped", reason: "stopped" });
+    // The browser was wrong: the next try simply works.
+    rig.client.start();
+    rig.up();
+    rig.client.offline();
+    expect(rig.status.phase).toBe("waiting");
+    rig.timers.advance(1_250);
+    rig.up();
+    expect(rig.status).toEqual({ phase: "open" });
+  });
+
+  it("still gives up only after 12 tries and 30 minutes", () => {
+    const rig = new Rig();
+    rig.client.start();
+    downFor(rig, 29 * 60_000);
+    expect(rig.status.phase).not.toBe("stopped");
+    downFor(rig, 3 * 60_000);
+    expect(rig.status).toMatchObject({ phase: "stopped", reason: "gaveUp" });
   });
 
   it("starts over when the network is back after it had given up", () => {
