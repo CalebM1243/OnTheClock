@@ -113,6 +113,14 @@ active managers is behind. One season, tune part only.
 The first figure published for this (-0.98 against active managers, PR #688) let claims
 read the kickoff number.
 
+**`ontheclock backtest lineups`** asks the lineup part alone: the best lineup by the week's
+number against the one each real manager set. Its range resamples leagues and players, and
+each swapped start counts against the player's own number for that week. Until 23 December
+2026 it counted against an average starter at the position, which made the range too wide
+(1.3 to 1.7 times in made-up seasons where the right width is known; now 1.2 to 1.3 times,
+so still on the careful side). The averages did not change. On real 2022 to 2025 rosters
+of active managers the range against the manager shrinks by about an eighth.
+
 ## The backtest
 
 ```powershell

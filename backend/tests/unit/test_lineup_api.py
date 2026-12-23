@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import httpx
@@ -26,6 +26,7 @@ from ontheclock.lineups.espn import (
 from ontheclock.lineups.league import Live
 from ontheclock.main import create_app
 from ontheclock.waivers.espn import EspnWaiverSnapshot
+from ontheclock.waivers.matchup import Game, WeekLines
 from ontheclock.waivers.resting import CLUBS
 from tests.conftest import FakeSleeperAPI
 from tests.unit.test_trades_api import LEAGUE, ME, PROJECTED, ROUTE, league
@@ -315,3 +316,25 @@ def test_an_ir_player_whose_game_has_started_is_not_named() -> None:
     mine["reserve"] = [healthy]
     week = replace(_week(raw), live=Live(frozenset({str(healthy)})))
     assert not any("IR slot" in n for n in advise(week).notes)
+
+
+@pytest.mark.parametrize(("hours", "told"), [(3, True), (-1, False)])
+def test_a_player_says_when_his_game_starts_until_it_has(hours: int, told: bool) -> None:
+    kickoff = AT + timedelta(hours=hours)
+
+    class Scheduled(Rested):
+        async def week(self, season: int, week: int) -> Any:
+            return WeekLines({"KC": Game(None, None, True, kickoff)}, AT)
+
+    route = f"/api/v1/espn/leagues/{ESPN_LEAGUE}"
+    with _api() as api:
+        api.app.state.game_lines = Scheduled()  # type: ignore[attr-defined]
+        snapshot = _espn()
+        for player in snapshot["players"]:
+            player["proTeamId"] = 12  # Kansas City
+        assert api.post(f"{route}/waivers", content=json.dumps(snapshot)).status_code == 200
+        body = api.get(f"{route}/lineup").json()
+    said = {s["player"].get("kickoff") for s in body["best"] if s["player"] is not None}
+    assert {None if k is None else datetime.fromisoformat(k) for k in said} == (
+        {kickoff} if told else {None}
+    )

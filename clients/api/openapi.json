@@ -4544,6 +4544,18 @@
       ],
       "title": "Injury"
      },
+     "kickoff": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Kickoff"
+     },
      "locked": {
       "default": false,
       "title": "Locked",
