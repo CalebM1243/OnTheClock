@@ -37,6 +37,7 @@ import {
   slotName,
   slotsByManager,
 } from "./format";
+import { teamSheet, type TeamSheet } from "./my-team";
 import { injuryLookup, type InjuryLookup, type InjuryView } from "./injury";
 import type { LiveMessage, NewsFlag } from "./messages";
 import { reportView, type ReportView } from "./report-view";
@@ -353,6 +354,8 @@ export interface MyTeamView {
   readonly roster: readonly RosterLine[];
   /** Starting slots still open, e.g. ["QB", "2 RB", "FLEX"]. */
   readonly needs: readonly string[];
+  /** The team laid out in the league's slots, for the "My team" sheet. */
+  readonly sheet: TeamSheet;
 }
 
 export interface PanelView {
@@ -639,6 +642,7 @@ function myTeam(snapshot: DraftSnapshot, slot: number, managerId: string): MyTea
       keeper: entry.isKeeper,
     })),
     needs,
+    sheet: teamSheet(snapshot, team),
   };
 }
 
