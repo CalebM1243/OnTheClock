@@ -27,6 +27,7 @@ import {
   resolveLinked,
   type KeepersFetch,
 } from "../src/keepers/load";
+import { loadChoice } from "../src/league/load";
 import { DEFAULT_SETUP, loadSetup, saveSetup, withSlots } from "../src/site/league-setup";
 import { Panel } from "../src/ui/Panel";
 import { demo, demoState, NOW } from "./helpers";
@@ -475,6 +476,8 @@ describe("reading a Sleeper league", () => {
       teams: 10, scoring: "half", slot: 4, source: { kind: "sleeper", id: "1180000000000000001" },
     }); // prettier-ignore
     expect(loadExtras(s)).toEqual({ maxKeepers: 2, reversalRound: 3, linear: false });
+    // And it is the League page's league too.
+    expect(loadChoice(s)).toEqual({ leagueId: "1180000000000000001", username: "me" });
     expect(screen.getAllByLabelText<HTMLInputElement>("Costs round").map((i) => i.value)).toEqual([
       "5",
       "",

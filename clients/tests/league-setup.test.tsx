@@ -8,6 +8,7 @@ import { BoardApp } from "../src/board/BoardApp";
 import { CheatSheetApp } from "../src/cheatsheet/CheatSheetApp";
 import { KeepersApp } from "../src/keepers/KeepersApp";
 import { ScoutingApp } from "../src/scouting/ScoutingApp";
+import { ESPN_CHOICE_KEY, loadChoice, loadPlatform } from "../src/league/load";
 import { LeagueBar } from "../src/site/LeagueBar";
 import {
   DEFAULT_SETUP,
@@ -494,6 +495,34 @@ describe("the Your league bar", () => {
     await waitFor(() => expect(now().settingsRead).toBe(true));
     expect(now()).toMatchObject({ teams: 12, scoring: "half", slot: 3 });
     expect(screen.queryByText(/settings were not read/)).toBeNull();
+  });
+
+  it("makes a league filled in the League page's league too", async () => {
+    const read = {
+      league: {
+        teams: 10, lineup: "1qb", scoring: "ppr", bench: 6, flex: 1, tePremium: 0, kicker: true,
+        draftType: "snake", slot: null, budget: 200, reversalRound: 0, maxKeepers: 2,
+      },
+      players: [], costSeason: null, roundsEarlier: 0,
+    }; // prettier-ignore
+    const espn = [
+      { leagueId: "123456", season: 2027, readAt: "2027-08-01T00:00:00Z", teams: 8, slots: {} },
+    ];
+    const { store } = bar({}, ((url: string) =>
+      ok(url.includes("/espn/leagues") ? espn : read)) as never);
+    fireEvent.click(screen.getByRole("button", { name: "Change" }));
+    fireEvent.input(screen.getByLabelText("Sleeper league link"), {
+      target: { value: "1180000000000000001" },
+    });
+    fireEvent.input(screen.getByLabelText("Your Sleeper username"), {
+      target: { value: "someone" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Fill in from Sleeper" }));
+    await waitFor(() => expect(loadChoice(store)?.leagueId).toBe("1180000000000000001"));
+    expect(loadChoice(store)?.username).toBe("someone");
+    fireEvent.click(await screen.findByRole("button", { name: /Use ESPN league 123456/ }));
+    expect(store.getItem(ESPN_CHOICE_KEY)).toBe("123456");
+    expect(loadPlatform(store)).toBe("espn");
   });
 
   it("takes an edit as the person's own settings", () => {

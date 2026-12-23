@@ -103,7 +103,9 @@ export function sendLeagueToLeaguePage(store: Store): void {
       store.setItem(ESPN_CHOICE_KEY, source.id);
     } else if (source.kind === "sleeper") {
       const known = loadChoice(store);
-      const username = known?.username ?? store.getItem(SLEEPER_USER_KEY)?.trim() ?? "";
+      // A league other than the known one was just filled in with the name typed then.
+      const typed = store.getItem(SLEEPER_USER_KEY)?.trim() ?? "";
+      const username = /^[A-Za-z0-9_]{1,40}$/.test(typed) ? typed : (known?.username ?? "");
       if (known?.leagueId === source.id) {
         savePlatform(store, "sleeper");
       } else if (/^[A-Za-z0-9_]{1,40}$/.test(username)) {

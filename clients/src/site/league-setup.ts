@@ -260,8 +260,8 @@ export function sheetSettings(setup: LeagueSetup): SheetSettings {
     kicker: hasKicker(slots),
     tePremium: setup.tePremium,
     auction: setup.auction,
-    // The sheet needs a spot: 1 when the person's is not known.
-    slot: Math.max(1, setup.slot),
+    // 0 (not known) becomes the sheet's usual spot, 1.
+    slot: setup.slot,
     slots,
   });
 }
