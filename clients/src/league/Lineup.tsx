@@ -227,6 +227,23 @@ function Scoreboard(props: { readonly live: LineupLiveOut }): JSX.Element {
   );
 }
 
+/** ESPN's lineup is only as new as the extension's last read; `projectionsAt` is its time.
+ * Without the set lineup (an old extension), no lineup was read to speak of. */
+function ReadAt(props: {
+  readonly lineup: LineupOut;
+  readonly platform?: Platform;
+}): JSX.Element | null {
+  const { startersKnown, projectionsAt } = props.lineup;
+  if (props.platform !== "espn" || !startersKnown || !projectionsAt) return null;
+  const read = dayAndTime(projectionsAt);
+  if (read === "") return null;
+  return (
+    <p class="otl-note">
+      Your ESPN lineup as read {read}. Changed it since? Open the league on ESPN on your computer.
+    </p>
+  );
+}
+
 function Summary(props: {
   readonly lineup: LineupOut;
   readonly platform?: Platform;
@@ -238,16 +255,10 @@ function Summary(props: {
   const age = ageText(lineup.projectionsAt, props.now);
   const sourceLine = weeklySourceText(lineup.weeklySource);
   // ESPN's lineup is only as new as the extension's last read; its time is this one.
-  const read =
-    props.platform === "espn" && lineup.projectionsAt ? dayAndTime(lineup.projectionsAt) : "";
   return (
     <section class="ots-card" aria-labelledby="otl-lineup-title">
       <h2 id="otl-lineup-title">Week {lineup.week} lineup</h2>
-      {read !== "" && (
-        <p class="otl-note">
-          Your ESPN lineup as read {read}. Changed it since? Open the league on ESPN.
-        </p>
-      )}
+      <ReadAt lineup={lineup} platform={props.platform} />
       {lineup.live && <Scoreboard live={lineup.live} />}
       {lineup.survive ? (
         <SurvivalSummary lineup={lineup} survive={lineup.survive} todo={todo} />

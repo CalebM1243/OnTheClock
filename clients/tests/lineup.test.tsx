@@ -441,4 +441,64 @@ describe("by when", () => {
     expect(said("espn")).toMatch(/Your ESPN lineup as read (Mon|Tue) \d/);
     expect(said("sleeper")).not.toContain("as read");
   });
+
+  it("says nothing of a lineup read when none was sent", () => {
+    const lineup = { ...QUIET, startersKnown: false };
+    const { container } = render(
+      <LineupView lineup={lineup} platform="espn" now={NOW} onRefresh={() => {}} />,
+    );
+    expect(container.textContent).not.toContain("as read");
+  });
+
+  it("says it on the tab itself for an ESPN league", async () => {
+    const fetch: LeagueFetch = () => Promise.resolve(answer(200, QUIET));
+    render(
+      <Lineup
+        serverUrl={SERVER}
+        fetch={fetch}
+        token={TOKEN}
+        platform="espn"
+        leagueId="11111111"
+        username={null}
+        now={() => NOW}
+      />,
+    );
+    await waitFor(() => expect(screen.getByText(/Your ESPN lineup as read/)).toBeTruthy());
+  });
+
+  // The hour of 18:00Z on the 27th, in whatever zone the tests run.
+  const clock = new Date(early).toLocaleTimeString("en-US", {
+    hour: "numeric",
+    minute: "2-digit",
+  });
+  const deadlineShown = (lineup: LineupOut): string =>
+    /Do this before \w{3} ([^.]*?[AP]M)/.exec(view(lineup))?.[1] ?? "";
+
+  it.each(["hurt", "fill"])("takes a hole's time from the %s player", (first) => {
+    const hole = {
+      slot: "RB",
+      player: at("Hurt", first === "hurt" ? early : late),
+      reason: "Out",
+      fix: {
+        start: at("Fill", first === "fill" ? early : late),
+        sit: null,
+        pointsChange: 9,
+        oddsChange: 0.1,
+        moves: [],
+      },
+    };
+    expect(deadlineShown({ ...QUIET, holes: [hole] })).toBe(clock);
+  });
+
+  it.each(["start", "sit", "moved"])("takes a change's time from the %s player", (first) => {
+    const when = (who: string): string => (who === first ? early : late);
+    const change = {
+      start: at("In", when("start")),
+      sit: at("Out", when("sit")),
+      pointsChange: 2,
+      oddsChange: 0.01,
+      moves: [{ player: at("Shift", when("moved")), slot: "FLEX" }],
+    };
+    expect(deadlineShown({ ...QUIET, changes: [change] })).toBe(clock);
+  });
 });
