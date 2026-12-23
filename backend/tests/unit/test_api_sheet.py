@@ -171,13 +171,45 @@ def test_a_sheet_from_settings_has_advice_and_odds(
         assert len(api.app.state.draft_hub) == 0  # type: ignore[attr-defined]
 
 
+def test_an_espn_sheet_in_august_is_predicted_from_this_years_list(
+    fake_sleeper: FakeSleeperAPI, models_dir: Path
+) -> None:
+    rows = projection_rows() + [
+        {"player_id": f"p{n:03d}", "stats": {}, "season": "2027"} for n in range(120, 260)
+    ]  # the list must place half of the players the models know
+    for row in rows:
+        if row["player_id"].startswith("p"):  # a list in the reverse of the models' order
+            for field in ("adp_std", "adp_ppr", "adp_half_ppr", "adp_2qb"):
+                row["stats"][field] = 261.0 - int(row["player_id"][1:])
+    serve_projections(fake_sleeper, rows)
+    espn = {"teams": 12, "scoring": "ppr", "slot": 5}
+
+    def places(room_list: bool) -> dict[str, float]:
+        with live_api(
+            advice_projections="sleeper",
+            models_dir=models_dir,
+            prediction_runs=100,
+            prediction_room_list=room_list,
+        ) as api:
+            odds = api.post(SHEET, json=espn).json()["availability"]["players"]
+        return {p["playerId"]: p["adp"] for p in odds}
+
+    old = places(False)  # last season's table, as before
+    new = places(True)
+    assert old != new
+    # The list puts p259 first: its place follows the list, not last year's table.
+    assert new["p259"] < old["p259"]
+
+
 def test_the_odds_name_players_by_the_bare_id_the_boards_key_ends_in(
     fake_sleeper: FakeSleeperAPI, models_dir: Path
 ) -> None:
     """The client matches the two spellings (``sleeper:9221`` on the board, ``9221`` in
     the odds): this pins what the server sends. With ``OTC_SHEET_FIXTURE=<file>`` set it
-    also writes the answer (its pick numbers, board and odds) for ``clients/tests/fixtures/sheet-12x16.json``; see
-    ``clients/scripts/gen-sheet-fixture.md``."""
+    also writes the answer (its pick numbers, board and odds) to that file: how
+    ``clients/tests/fixtures/sheet-12x16.json`` was made, from the repository root:
+    ``cd backend && OTC_SHEET_FIXTURE=../clients/tests/fixtures/sheet-12x16.json uv run
+    pytest tests/unit/test_api_sheet.py -k bare_id``."""
     serve_projections(fake_sleeper)
     body = {"platform": "sleeper", "teams": 12, "scoring": "ppr", "bench": 6, "slot": 5}
     with live_api(advice_projections="sleeper", models_dir=models_dir, prediction_runs=100) as api:
