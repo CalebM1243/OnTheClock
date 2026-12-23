@@ -162,12 +162,16 @@ def test_the_backtest_scores_the_forecast_against_the_real_result() -> None:
     assert SideCheck("l", 1, 1, 2.0, 8.0, 0.0).blend == pytest.approx(2.0 + SUM_WEIGHT * 8.0)
 
 
-def test_the_value_is_the_lineup_change_plus_a_quarter_of_the_sum() -> None:
+def test_the_value_is_the_lineup_change_alone() -> None:
     result = _trade(make_league(), ["star"], ["spare"])
     a, b = result.sides
     assert a.lineup_delta < -50 < 50 < b.lineup_delta
     for side in (a, b):
-        assert side.value == pytest.approx(side.lineup_delta + SUM_WEIGHT * side.points_delta)
+        assert side.value == side.lineup_delta
+        # the finder's own blend is kept apart and still has the quarter of the sum
+        assert side.finder_value == pytest.approx(
+            side.lineup_delta + SUM_WEIGHT * side.points_delta
+        )
     assert (a.dropped, b.dropped) == ((), ())
 
 
@@ -298,7 +302,7 @@ def test_the_backtest_checks_the_confidence_shown() -> None:
     # An exact tie shows 50%, the first group's own floor, and names no winner.
     assert calibration([trade(0, 10), trade(0, -10)])[0] == (0.5, 2, 0.0)
     summary = TradeBacktest(trades).summary()
-    assert "blend favoured side right, by confidence shown: 50%+: 50% of 2" in summary
+    assert "lineup favoured side right, by confidence shown: 50%+: 50% of 2" in summary
 
 
 def _by_week(points: PlayerPoints, *ids: str) -> float:
@@ -336,3 +340,17 @@ def test_a_player_projected_above_his_rate_counts_his_projection_every_draw() ->
     hot = LivePlayer("hot", "HOT", Position.WR, "KC", None, 20.0, 12.0)  # week 20, rate 12
     lineups = Lineups(PlayerPoints(make_league(extra={"hot": hot})))
     assert [lineups._worth("hot", 0, d) for d in range(lineups.draws)] == [20.0] * 16
+
+
+def test_a_two_for_one_whose_extra_player_never_starts_costs_the_giver_nothing_for_him() -> None:
+    extra = {"scrub": player("scrub", Position.RB, 0.5)}
+    league = make_league(extra=extra)
+    teams = tuple(
+        replace(t, players=(*t.players, "scrub")) if t.team_id == "1" else t for t in league.teams
+    )
+    league = replace(league, teams=teams)
+    one = _trade(league, ["star"], ["spare"]).sides[0]
+    two = _trade(league, ["star", "scrub"], ["spare"]).sides[0]
+    assert two.points_given > one.points_given  # he has points of his own...
+    assert two.value == pytest.approx(one.value)  # ...that the number doesn't charge
+    assert two.finder_value < one.finder_value  # the finder's old blend still did

@@ -9201,11 +9201,6 @@
       "title": "Sides",
       "type": "array"
      },
-     "sumWeight": {
-      "default": 0.25,
-      "title": "Sumweight",
-      "type": "number"
-     },
      "week": {
       "title": "Week",
       "type": "integer"

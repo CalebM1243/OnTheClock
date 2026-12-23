@@ -1,9 +1,12 @@
 """Analyze one proposed trade between two teams of a league (docs/TRADES.md).
 
 A side's number (``value``) is the change in its best-lineup points over the weeks
-counted (:mod:`lineup`) plus :data:`SUM_WEIGHT` times the players' points added up,
-gets minus gives (:mod:`points`). On held-out real trades this named the side that
-really gained more more often than either part alone (docs/TRADES.md)."""
+counted (:mod:`lineup`) and nothing else. Adding a quarter of the players' points
+(the number before 23 Dec 2026) charged the side giving more players for the part of
+each extra player any free agent would replace: 1.95 points a week too low on held-out
+real trades, against 0.62 for the lineup change alone (docs/TRADES.md). The trade
+finder still chooses by that old blend (:attr:`SideResult.finder_value`). Sleeper and
+ESPN share this code; ESPN has no measurement of its own."""
 
 from __future__ import annotations
 
@@ -18,9 +21,10 @@ from ontheclock.trades.points import PlayerPoints
 MAX_TRADE_PLAYERS = 10
 """Most players one side may give: a trade bigger than this is a typo."""
 SUM_WEIGHT = 0.25
-"""Weight of the players' points added up in a side's value, next to its lineup change.
-Picked on the tune part of the 2025 trade check; held-out test (13,403 trades): 63.2%
-winners named, against 61.7% for the sum alone and 62.0% for the lineup alone."""
+"""The trade FINDER's weight of the players' points added up, next to the lineup change
+(:attr:`SideResult.finder_value`). Not part of the number the page shows. Picked on the
+tune part of the 2025 trade check. The finder keeps choosing by it: choosing by the
+lineup change gained 1.3 a week more but cost the other team 1.2 more (docs/TRADES.md)."""
 SHOWN_SCALE = 0.71
 """Share of a gap in lineup points that real trades delivered (8,701 redraft trades of
 the 2025 tune part, docs/TRADES.md). Points are shown scaled by it; winners, confidence
@@ -64,7 +68,13 @@ class SideResult:
 
     @property
     def value(self) -> float:
-        """The side's number: lineup change plus :data:`SUM_WEIGHT` x points added up."""
+        """The side's number: the change in its best lineup's points, nothing else."""
+        return self.lineup_delta
+
+    @property
+    def finder_value(self) -> float:
+        """What the trade finder chooses by: lineup change plus :data:`SUM_WEIGHT` x
+        points added up. Never shown."""
         return self.lineup_delta + SUM_WEIGHT * self.points_delta
 
 
