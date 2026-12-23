@@ -30,9 +30,11 @@ import asyncio
 import logging
 import math
 import random
+import re
 import secrets
 import time
-from collections.abc import Callable, Mapping, Sequence
+import unicodedata
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 
@@ -134,6 +136,7 @@ class HeldDraft:
         notes: Sequence[str],
         limits: PracticeLimits,
         monotonic: Callable[[], float],
+        extra: Sequence[PlayerRef] = (),
     ) -> None:
         self.draft_id = draft_id
         self.me = me
@@ -144,6 +147,11 @@ class HeldDraft:
         self._monotonic = monotonic
         self.engine = DraftEngine(context)
         self.source = PracticeSource(context)
+        self._extra: dict[str, PlayerRef] = {}
+        """Players the advice can name that the pick models' table lacks (kickers, deep
+        backups), by id: only the person drafts them, so the computer seats play as they
+        would without them."""
+        self._extra_given = tuple(extra)
         self._pool: list[tuple[PlayerRef, float]] = []
         """Everyone who can be drafted, with his public ADP (as the person's draft room
         shows it: not the room's own taste), best first."""
@@ -167,7 +175,19 @@ class HeldDraft:
 
     def _set_pool(self, players: Sequence[PlayerRef], adp: Mapping[str, float]) -> None:
         pool = [(p, adp.get(p.platform_id, math.inf)) for p in players]
-        self._pool = sorted(pool, key=lambda entry: (entry[1], entry[0].platform_id))
+        pool.sort(key=lambda entry: (entry[1], entry[0].platform_id))
+        # The extra players follow, in the order they were given (best projected first),
+        # at a position later than anyone's.
+        known = {p.platform_id for p, _ in pool}
+        late = max((a for _, a in pool if math.isfinite(a)), default=0.0) + 1.0
+        self._extra = {}
+        for p in self._extra_given:
+            if p.platform_id in known:
+                continue
+            known.add(p.platform_id)
+            self._extra[p.platform_id] = p
+            pool.append((p, late + len(self._extra) / 1000))
+        self._pool = pool
 
     # ------------------------------------------------------------------ reading
 
@@ -209,7 +229,7 @@ class HeldDraft:
     ) -> list[AvailablePlayer]:
         """The players left, best by ADP first; ``query`` is part of a name."""
         limit = max(1, min(limit, AVAILABLE_MAX))
-        needle = query.strip().casefold()
+        needle = query.strip()
         async with self._lock:
             self.last_used = self._monotonic()
             taken = self.engine.taken_player_keys()
@@ -218,7 +238,7 @@ class HeldDraft:
                 pos = player.position.value if player.position else None
                 if player.player_key in taken or (position is not None and pos != position):
                     continue
-                if needle and needle not in player.name.casefold():
+                if needle and not name_matches(needle, player.name):
                     continue
                 out.append(
                     AvailablePlayer(
@@ -267,10 +287,11 @@ class PracticeDraft(HeldDraft):
         rng: np.random.Generator,
         limits: PracticeLimits,
         monotonic: Callable[[], float],
+        extra: Sequence[PlayerRef] = (),
     ) -> None:
         super().__init__(
             draft_id=draft_id, context=context, me=me, owner=owner, client=client,
-            notes=notes, limits=limits, monotonic=monotonic,
+            notes=notes, limits=limits, monotonic=monotonic, extra=extra,
         )  # fmt: skip
         self._predictor = predictor
         self._rng = rng
@@ -302,9 +323,17 @@ class PracticeDraft(HeldDraft):
                 raise NotYourTurnError("it is not your turn")
             live = self._live
             j = live.universe.index.get(player_id, -1)
-            if j < 0 or not bool(live.state.available[0, j]):
+            extra = self._extra.get(player_id)
+            if (
+                j < 0
+                and extra is not None
+                and extra.player_key not in self.engine.taken_player_keys()
+            ):
+                pick = self._apply(clock, extra)
+            elif j < 0 or not bool(live.state.available[0, j]):
                 raise PlayerUnavailableError("that player is not available")
-            pick = self._apply(clock, self._player(j))
+            else:
+                pick = self._apply(clock, self._player(j))
             self.source.add(pick, last=self.engine.is_complete())
             await self._run_cpu()
             return self._view()
@@ -409,12 +438,13 @@ class PracticeAuction(HeldDraft):
         rng: np.random.Generator,
         limits: PracticeLimits,
         monotonic: Callable[[], float],
+        extra: Sequence[PlayerRef] = (),
     ) -> None:
         """``public``: the players with the ADP the person's room shows; ``room``: the
         same players on this room's own board."""
         super().__init__(
             draft_id=draft_id, context=context, me=me, owner=owner, client=client,
-            notes=notes, limits=limits, monotonic=monotonic,
+            notes=notes, limits=limits, monotonic=monotonic, extra=extra,
         )  # fmt: skip
         teams = context.settings.teams
         self._set_pool(
@@ -432,6 +462,7 @@ class PracticeAuction(HeldDraft):
             },
             rng=rng,
             names=lambda manager: YOU if manager == me.platform_id else names.get(manager, manager),
+            extra=list(self._extra.values()),
         )
 
     def _your_turn(self, clock: UpcomingPick | None) -> bool:
@@ -476,6 +507,26 @@ class PracticeAuction(HeldDraft):
                 self.source.add(event.pick, last=last)
             else:
                 self.source.block(event)
+
+
+_SUFFIXES = frozenset({"jr", "sr", "ii", "iii", "iv", "v"})
+
+
+def search_form(text: str) -> str:
+    """``text`` as a name search sees it: lower case, no accents, no periods or
+    apostrophes, hyphens as spaces, and no Jr./Sr./II/III/IV (the panel's spelling of a
+    name and the practice list's often differ in those)."""
+    plain = unicodedata.normalize("NFKD", text)
+    plain = "".join(c for c in plain if not unicodedata.combining(c)).casefold()
+    plain = plain.replace("-", " ")
+    plain = re.sub(r"[.'\u2019`]", "", plain)
+    return " ".join(w for w in plain.split() if w not in _SUFFIXES)
+
+
+def name_matches(needle: str, name: str) -> bool:
+    """Whether the search text ``needle`` is part of ``name`` (see :func:`search_form`)."""
+    wanted = search_form(needle)
+    return wanted in search_form(name)
 
 
 def _player_of(universe: Universe, j: int) -> PlayerRef:
@@ -599,7 +650,11 @@ class PracticeDrafts:
         monotonic: Callable[[], float] = time.monotonic,
         on_end: Callable[[HeldDraft], None] | None = None,
         seed: int | None = None,
+        extra_players: Callable[[str], Awaitable[Sequence[PlayerRef]]] | None = None,
     ) -> None:
+        """``extra_players``: given a season, every player the advice projects (best
+        first), so the person can draft whoever the panel names."""
+        self._extra_players = extra_players
         self._predictions = predictions
         self._sleeper = sleeper
         self._season = season
@@ -742,7 +797,19 @@ class PracticeDrafts:
             rng=rng,
             limits=self.limits,
             monotonic=self._monotonic,
+            extra=await self._extras(context.season),
         )
+
+    async def _extras(self, season: str) -> Sequence[PlayerRef]:
+        """Every projected player the advice can name (none if they can't be read now:
+        the draft then has only the pick models' players)."""
+        if self._extra_players is None:
+            return ()
+        try:
+            return await self._extra_players(season)
+        except Exception:  # the advice's players are a convenience, never a reason to refuse
+            log.exception("practice: the projected players of %s could not be read", season)
+            return ()
 
     async def _auction(
         self,
@@ -779,6 +846,7 @@ class PracticeDrafts:
             rng=rng,
             limits=self.limits,
             monotonic=self._monotonic,
+            extra=await self._extras(context.season),
         )
 
     def _replace_oldest(self, client: str) -> None:

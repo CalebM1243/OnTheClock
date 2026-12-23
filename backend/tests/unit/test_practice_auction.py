@@ -8,7 +8,9 @@ from itertools import pairwise
 import numpy as np
 import pytest
 
+from ontheclock.domain.enums import Position
 from ontheclock.domain.events import AuctionBlockChanged, PickMade, StatusChanged
+from ontheclock.domain.models import PlayerRef
 from ontheclock.engine import DraftEngine
 from ontheclock.practice.auction import AuctionRoom, AuctionTurnError, AuctionView
 from ontheclock.practice.drafts import (
@@ -280,3 +282,28 @@ def test_the_turn_to_put_a_player_up_passes_after_every_sale() -> None:
         while order[(order.index(before) + step) % len(order)] not in seats:
             step += 1
         assert now == order[(order.index(before) + step) % len(order)]
+
+
+async def test_the_person_may_put_up_a_player_only_the_advice_names() -> None:
+    async def added(_season: str) -> list[PlayerRef]:
+        return [
+            PlayerRef(
+                platform_id="x00",
+                player_key="sleeper:x00",
+                name="Extra Kicker",
+                position=Position.K,
+                nfl_team="DAL",
+            )
+        ]
+
+    first = PracticeSettings(teams=4, bench=6, slot=1, draft_type="auction", budget=200)
+    draft = await drafts(extra_players=added).create(first, owner=None, client="c")
+    assert isinstance(draft, PracticeAuction)
+    assert [p.player_id for p in await draft.available(query="Extra Kicker")] == ["x00"]
+    view = await draft.view()
+    assert view.your_turn
+    view = await draft.nominate("x00", 1)
+    assert view.auction is not None
+    on_block = view.auction.block is not None and view.auction.block.platform_id == "x00"
+    sold = any(pick.player.platform_id == "x00" for pick in draft.engine.picks)
+    assert on_block or sold

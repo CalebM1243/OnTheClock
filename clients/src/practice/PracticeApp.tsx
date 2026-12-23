@@ -17,7 +17,8 @@ import { LivePanel } from "../ui/LivePanel";
 import { PageHeader } from "../site/PageHeader";
 import { SiteFooter } from "../ui/SiteNav";
 import { practiceState, type Client, type PracticeFetch, type PracticeState } from "./load";
-import { Board } from "./Board";
+import { AdvisedButton } from "./Advised";
+import { Board, useSender, type Sender } from "./Board";
 import { KeyForm } from "../site/KeyForm";
 import { SetupForm } from "./Setup";
 
@@ -52,6 +53,8 @@ function Advice(props: {
   readonly props: PracticeAppProps;
   readonly token: string;
   readonly draft: PracticeState;
+  readonly api: Client;
+  readonly sender: Sender;
 }): JSX.Element {
   const { draftId, slot } = props.draft;
   const store = useMemo(() => new DraftStore(), [draftId]);
@@ -76,6 +79,15 @@ function Advice(props: {
       slot={slot}
       onChooseSlot={() => undefined}
       onRetry={() => client?.retry()}
+      below={(view) => (
+        <AdvisedButton
+          api={props.api}
+          draft={props.draft}
+          view={view}
+          busy={props.sender.busy}
+          onSend={props.sender.send}
+        />
+      )}
     />
   );
 }
@@ -102,6 +114,7 @@ export function PracticeApp(props: PracticeAppProps): JSX.Element {
     setRefused(false);
   };
   const [draft, setDraft] = useState<PracticeState | null>(null);
+  const sender = useSender(api, (next) => setDraft(next));
   const [resuming, setResuming] = useState(() => rememberedDraft(props.storage) !== null);
   // Run again for a new key: a draft the server refused to show is still remembered.
   useEffect(() => {
@@ -137,10 +150,11 @@ export function PracticeApp(props: PracticeAppProps): JSX.Element {
         draft={draft}
         onChange={setDraft}
         onNew={() => show(null)}
+        sender={sender}
         keyForm={refused && <KeyForm wrongKey={token !== ""} onKey={useKey} />}
       />
       <div class="otp-advice">
-        <Advice props={props} token={token} draft={draft} />
+        <Advice props={props} token={token} draft={draft} api={api} sender={sender} />
       </div>
     </div>
   );

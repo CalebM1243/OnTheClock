@@ -9,6 +9,8 @@ import pytest
 
 from ontheclock.adapters.errors import NotFoundError
 from ontheclock.adapters.sleeper.client import SleeperClient
+from ontheclock.domain.enums import Position
+from ontheclock.domain.models import PlayerRef
 from ontheclock.practice.drafts import (
     AVAILABLE_MAX,
     PlayerUnavailableError,
@@ -16,6 +18,7 @@ from ontheclock.practice.drafts import (
     PracticeDrafts,
     PracticeError,
     PracticeLimits,
+    name_matches,
 )
 from ontheclock.practice.league import YOU, PracticeSettings
 from ontheclock.prediction.live import LivePredictor
@@ -321,3 +324,85 @@ async def test_a_league_is_practiced_in_its_board_order_with_its_names(
     assert names[1] == teams["9"]
     assert all(r.team == names[r.pick_no] for r in view.recent)
     assert "past drafts are not used on this server" in view.notes
+
+
+# ------------------------------------------------- players only the advice can name
+
+
+def extras(count: int = 6) -> list[PlayerRef]:
+    return [
+        PlayerRef(
+            platform_id=f"x{i:02d}",
+            player_key=f"sleeper:x{i:02d}",
+            name=f"Extra Kicker {i}",
+            position=Position.K,
+            nfl_team="DAL",
+        )
+        for i in range(count)
+    ]
+
+
+async def _extra_players(_season: str) -> list[PlayerRef]:
+    return extras()
+
+
+@pytest.mark.parametrize("seed", [1, 2, 3])
+async def test_a_player_only_the_advice_names_can_be_found_and_taken(seed: int) -> None:
+    first = PracticeSettings(teams=4, bench=6, slot=1)
+    held = drafts(extra_players=_extra_players, seed=seed, limits=PracticeLimits(room_shift=0))
+    draft = await held.create(first, owner=None, client="c")
+    assert isinstance(draft, PracticeDraft)
+    found = await draft.available(query="Extra Kicker 3")
+    assert [p.player_id for p in found] == ["x03"]
+    view = await draft.pick("x03")
+    assert [p.name for p in view.mine] == ["Extra Kicker 3"]
+    with pytest.raises(PlayerUnavailableError):
+        await draft.pick("x03")  # now taken
+
+
+async def test_added_players_sit_after_every_listed_one_so_the_computer_is_unchanged() -> None:
+    first = PracticeSettings(teams=4, bench=6, slot=1)
+    kept = []
+    for extra in (None, _extra_players):
+        held = drafts(extra_players=extra, seed=5, limits=PracticeLimits(room_shift=0))
+        draft = await held.create(first, owner=None, client="c")
+        assert isinstance(draft, PracticeDraft)
+        for _ in range(10):
+            await take_best(draft)
+        kept.append([pick.player.player_key for pick in draft.engine.picks])
+    assert kept[0] == kept[1]
+    assert len(kept[0]) >= 40
+
+
+async def test_a_failing_source_of_added_players_does_not_stop_a_practice_draft() -> None:
+    async def broken(_season: str) -> list[PlayerRef]:
+        raise RuntimeError("no projections")
+
+    draft = await drafts(extra_players=broken).create(SETTINGS, owner=None, client="c")
+    assert isinstance(draft, PracticeDraft)
+    assert await draft.available(query="Extra") == []
+
+
+@pytest.mark.parametrize(
+    ("needle", "name"),
+    [
+        ("James Cook", "James Cook III"),
+        ("James Cook III", "James Cook"),
+        ("Amon-Ra St Brown", "Amon-Ra St. Brown"),
+        ("Amon Ra St Brown", "Amon-Ra St. Brown"),
+        ("DAndre Swift", "D'Andre Swift"),
+        ("dandre swift", "D\u2019Andre Swift"),
+        ("Marvin Harrison", "Marvin Harrison Jr."),
+        ("Jose", "José Ramirez"),
+        ("Kenneth Walker", "Kenneth Walker III"),
+    ],
+)
+def test_search_ignores_suffixes_periods_apostrophes_hyphens_and_accents(
+    needle: str, name: str
+) -> None:
+    assert name_matches(needle, name)
+
+
+def test_search_still_tells_players_apart() -> None:
+    assert not name_matches("James Conner", "James Cook III")
+    assert not name_matches("Cook III Smith", "James Cook")
