@@ -10,6 +10,9 @@ An **active manager** here made at least 10 adds and started at most 3 players w
 not projected to play (an empty slot, a bye, an inactive). The waiver replay counts only
 empty slots (:func:`~ontheclock.waivers.replay.is_active_manager`), which keeps teams
 that stopped swapping out byes; the report gives that reading too.
+
+Leagues that start defensive players are left out: there are no projections for them, so
+the app's lineup would leave those slots empty against the manager's real points.
 """
 
 from __future__ import annotations
@@ -33,6 +36,7 @@ from ontheclock.waivers.replay import (
     best_lineup,
     is_active_manager,
 )
+from ontheclock.waivers.rules import IDP_SLOTS
 from ontheclock.waivers.stats import SeasonStats
 
 DRAWS = 2000
@@ -243,6 +247,8 @@ def _left_out(season: LeagueSeason, part: str | None) -> str | None:
         return "best ball"
     if season.kind is not LeagueKindCode.REDRAFT:
         return "not redraft"
+    if any(slot.value in season.roster_positions for slot in IDP_SLOTS):
+        return "starts defenders"  # no projections: the app would leave those slots empty
     return None
 
 
