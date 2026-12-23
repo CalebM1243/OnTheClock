@@ -11,10 +11,12 @@ from typing import Any
 
 import pytest
 from fastapi import HTTPException
+from fastapi.testclient import TestClient
 
 from ontheclock.api import waivers as waivers_api
-from ontheclock.api.turns import Turns, turns_of
+from ontheclock.api.turns import MAX_PAGES, PAGES_AT_ONCE, Places, TooManyWaiting, Turns, turns_of
 from ontheclock.config import Settings
+from ontheclock.main import create_app
 from ontheclock.waivers.elimination import league_advice
 from ontheclock.waivers.espn import EspnWaiverSnapshot
 from tests.unit.test_espn_injury_news import KICKER, SNAPSHOT, League, league  # noqa: F401
@@ -168,3 +170,43 @@ async def test_a_restored_league_waits_for_its_turn(monkeypatch: pytest.MonkeyPa
     await waivers_api.restore_waivers(app, "account:1", copy, 0.0)
     assert ran == ["account:1"]
     assert turns_of(app) is turns_of(app)
+
+
+async def test_an_accounts_sleeper_pages_wait_for_each_other_only() -> None:
+    places, go, inside = Places(), asyncio.Event(), []
+
+    async def page(caller: str) -> None:
+        async with places.place(caller):
+            inside.append(caller)
+            await go.wait()
+
+    mine = [asyncio.create_task(page("a")) for _ in range(MAX_PAGES)]
+    other = asyncio.create_task(page("b"))
+    await asyncio.sleep(0.01)
+    assert (inside.count("a"), inside.count("b")) == (PAGES_AT_ONCE, 1)
+    with pytest.raises(TooManyWaiting):
+        await page("a")
+    mine[-1].cancel()  # someone who left gives the place back
+    await asyncio.sleep(0.01)
+    mine[-1] = asyncio.create_task(page("a"))
+    go.set()
+    await asyncio.gather(*mine, other)
+    assert inside.count("a") == MAX_PAGES
+
+
+@pytest.mark.parametrize(
+    ("method", "page", "body"),
+    [
+        ("GET", "waivers?user=me", None),
+        ("GET", "lineup?user=me", None),
+        ("GET", "trade-league", None),
+        ("POST", "trade-ideas", {"team": "1"}),
+        ("POST", "trade-analysis", {"teamA": "1", "teamB": "2", "aGives": ["1"], "bGives": ["2"]}),
+    ],
+)
+def test_the_sleeper_league_pages_ask_for_a_place(method: str, page: str, body: object) -> None:
+    app = create_app(Settings(environment="test"))
+    app.state.league_places = Places(most=0)
+    with TestClient(app) as client:
+        answer = client.request(method, f"/api/v1/sleeper/leagues/123/{page}", json=body)
+    assert (answer.status_code, answer.headers.get("Retry-After")) == (429, "30")

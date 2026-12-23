@@ -28,6 +28,7 @@ from ontheclock.api.waivers import (
     current_league,
     get_game_lines,
     get_waivers,
+    league_place,
 )
 from ontheclock.domain.models import DomainModel
 from ontheclock.league_copies import Kind, restored
@@ -323,7 +324,11 @@ def get_lineups(request: Request) -> LineupService:
     return service
 
 
-@router.get("/sleeper/leagues/{league_id}/lineup", response_model=LineupOut)
+@router.get(
+    "/sleeper/leagues/{league_id}/lineup",
+    response_model=LineupOut,
+    dependencies=[Depends(league_place)],
+)
 async def sleeper_lineup(
     request: Request,
     league_id: SleeperId,
