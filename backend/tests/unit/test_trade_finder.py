@@ -599,6 +599,21 @@ def test_the_quick_rule_at_its_limits(
     assert bool(_shortlisted(monkeypatch, gain, cost, score=score)) is kept
 
 
+def test_the_shortlist_is_best_first(monkeypatch: pytest.MonkeyPatch) -> None:
+    def totals(values: Any, pos: Any, roster: Any, gives: Any, *_: Any) -> Any:
+        if gives[0, 0] < 0:
+            return np.zeros(1)
+        return np.arange(1.0, len(gives) + 1)  # each trade better than the one before
+
+    monkeypatch.setattr(finder, "swapped_totals", totals)
+    league = _quick_league(["1", "2"])
+    table = _quick_table(8, {"2": 8})
+    found = finder._shortlist(league, table, league.teams[0], _Model(0.5), None)  # type: ignore[arg-type]
+    values = [quick.value for quick in found]
+    assert len(set(values)) > 1
+    assert values == sorted(values, reverse=True)
+
+
 def test_the_best_sixty_go_to_the_analyzer(monkeypatch: pytest.MonkeyPatch) -> None:
     ideas, ran = _analyzed(monkeypatch, [("2", 0.0, 0.0)] * 60 + [("3", 9.0, 0.0)])
     assert (ideas, ran) == ([], 60)
@@ -696,6 +711,31 @@ def test_a_trade_that_drops_a_received_player_becomes_the_one_without_them(
     ideas, ran = _dropping(monkeypatch, [_TWO, _ONE], {_TWO: ("y",)})
     assert ideas == [_ONE]
     assert ran == [_TWO, _ONE]  # not run a second time when its own turn comes
+
+
+def test_a_trade_already_analyzed_is_not_analyzed_again_as_the_simpler_one(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    ideas, ran = _dropping(monkeypatch, [_ONE, _TWO], {_TWO: ("y",)})
+    assert ideas == [_ONE]
+    assert ran == [_ONE, _TWO]
+
+
+def test_the_time_limit_holds_between_analyzer_runs(monkeypatch: pytest.MonkeyPatch) -> None:
+    league, _ = season_league(week=6)
+    other = league.team("2")
+    assert other is not None
+    clock = [0.0]
+
+    def shortlist(*_: Any) -> list[Any]:
+        clock[0] = 2.0  # the time runs out once the shortlist is made
+        return [finder._Quick(0.0, other, *_ONE)]
+
+    monkeypatch.setattr(time, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(finder, "_table", lambda *a: _quick_table(8, {"2": 8}))
+    monkeypatch.setattr(finder, "_shortlist", shortlist)
+    with pytest.raises(TimeoutError):
+        finder.find_trades(league, "1", model=_any_model(), until=1.0)
 
 
 def test_the_simpler_trade_is_found_beyond_the_best_sixty(monkeypatch: pytest.MonkeyPatch) -> None:
