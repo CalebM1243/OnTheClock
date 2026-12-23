@@ -41,7 +41,7 @@ type State =
   /** The status couldn't be read: say so, with Try again. */
   | { readonly kind: "check-failed" }
   /** This phone has a subscription but the server wouldn't say whether it keeps it. */
-  | { readonly kind: "unsure" }
+  | { readonly kind: "unsure"; readonly reason: string | null }
   | { readonly kind: "unavailable"; readonly reason: string }
   | { readonly kind: "install" }
   | { readonly kind: "unsupported" }
@@ -58,8 +58,8 @@ type State =
       readonly allWaivers: boolean;
       /** Found, but not watched: ten leagues is the most. */
       readonly leftOut: readonly string[];
-      /** Some league is watched, on any platform. */
-      readonly anyLeague: boolean;
+
+      readonly otherLeagues: boolean;
       /** Saved on the server, but the step that chooses a league isn't done (or unread). */
       readonly almost: boolean;
     };
@@ -94,7 +94,8 @@ async function find(props: PhoneAlertsProps): Promise<State> {
   if (device === null) return { kind: "off", publicKey };
   // The server may have lost it (another account signed in here): say "on" only if kept.
   const problem = await sendAlerts(fetch, serverUrl, token, "devices", device);
-  if (problem !== null) return { kind: "unsure" };
+  // A clear refusal comes with its reason; a lost call has none.
+  if (problem !== null) return { kind: "unsure", reason: problem === LOST ? null : problem };
   return onState(props, device, answer.status);
 }
 
@@ -115,7 +116,7 @@ function onState(
     all: allLeagues ?? null,
     allWaivers: allWaivers,
     leftOut: (leftOut ?? []).map((l) => l.name),
-    anyLeague: (leagues ?? []).length > 0,
+    otherLeagues: (leagues ?? []).some((l) => l !== watched),
     almost: false,
   };
 }
@@ -130,7 +131,7 @@ function almost(device: Device): State {
     all: null,
     allWaivers: false,
     leftOut: [],
-    anyLeague: false,
+    otherLeagues: false,
     almost: true,
   };
 }
@@ -183,13 +184,16 @@ function leagueBody(props: PhoneAlertsProps, on: boolean, waivers: boolean): obj
  */
 async function chooseAll(
   props: PhoneAlertsProps,
-  found: { readonly all: boolean | null; readonly watching: boolean },
+  found: {
+    readonly all: boolean | null;
+    readonly watching: boolean;
+    readonly otherLeagues: boolean;
+  },
   send: (path: "all", body: object) => Promise<string | null>,
 ): Promise<{ readonly sent: boolean; readonly problem: string | null }> {
   const no = { sent: false, problem: null };
-  if (found.all !== null || found.watching) return no;
-  const status = await loadAlerts(props.fetch, props.serverUrl, props.token);
-  if (status.kind === "ok" && (status.status.leagues ?? []).length > 0) return no;
+  // `found` was read a moment ago: a league chosen by hand stays exactly as it is.
+  if (found.all !== null || found.watching || found.otherLeagues) return no;
   const problem = await send("all", allBody(props, true, false));
   return { sent: problem === null, problem };
 }
@@ -466,7 +470,7 @@ function Switch(props: {
     );
   }
   if (state.kind !== "on") return null;
-  const noLeague = state.all !== true && !state.watching && !state.anyLeague;
+  const noLeague = state.all !== true && !state.watching && !state.otherLeagues;
   return (
     <>
       <p>{state.almost ? ALMOST : noLeague ? NO_LEAGUE : "Alerts are on for this phone."}</p>
@@ -522,6 +526,9 @@ export function PhoneAlerts(props: PhoneAlertsProps): JSX.Element | null {
       {unread && (
         <>
           <p class="otl-note">{state.kind === "unsure" ? UNSURE_PHONE : CHECK_FAILED}</p>
+          {state.kind === "unsure" && state.reason !== null && (
+            <p class="otl-note">{state.reason}</p>
+          )}
           <button type="button" class="ot-btn" disabled={alerts.busy} onClick={alerts.retry}>
             Try again
           </button>

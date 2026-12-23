@@ -172,6 +172,34 @@ try {
             check(pages.length === 1, "nothing reloaded on a good connection");
             await context.close();
         }
+
+        // 5. The guard script itself never answers: the app starts all the same.
+        {
+            const { context, page } = await open(browser, server, (route, url) => {
+                if (url.includes("boot-guard.js")) return undefined; // left hanging
+                return false;
+            });
+            await page.goto(base + LINK, { waitUntil: "commit" });
+            await started(page);
+            await context.close();
+        }
+
+        // 6. The guard arrives late, after the main script was already refused: still recovers.
+        {
+            let refused = 0;
+            const { context, page, pages } = await open(browser, server, (route, url) => {
+                if (url.includes(main) && refused++ === 0) return route.abort("connectionrefused");
+                if (url.includes("boot-guard.js")) {
+                    setTimeout(() => route.continue(), 1500);
+                    return undefined;
+                }
+                return false;
+            });
+            await page.goto(base + LINK);
+            await started(page);
+            check(pages.length === 2, `a late guard still brought the page back (${pages.length})`);
+            await context.close();
+        }
     } finally {
         await browser.close();
         server.close();

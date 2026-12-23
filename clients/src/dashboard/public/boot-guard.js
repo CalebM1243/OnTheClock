@@ -1,4 +1,4 @@
-/* global window, location, sessionStorage */
+/* global window, location, sessionStorage, navigator */
 // Runs before the page's own scripts (scripts/boot-guard-plugin.mjs puts it first in every
 // page). On a weak signal one script can be lost, and the page would stay blank. While the
 // "Opening OnTheClock…" text is still on screen (the app replaces it when it starts), a
@@ -35,15 +35,18 @@
   function lost() {
     if (failed || !waiting()) return;
     failed = true;
-    if (!allowed()) return;
     var gone = false;
     var reload = function () {
       if (gone) return;
       gone = true;
-      location.reload();
+      // Counted when it happens: a reload that waited for the signal is not one made.
+      if (allowed()) location.reload();
     };
     window.addEventListener("online", reload);
-    setTimeout(reload, WAIT);
+    // Offline, a reload would swap our words for the browser's error page: wait for `online`.
+    setTimeout(function () {
+      if (navigator.onLine !== false) reload();
+    }, WAIT);
   }
 
   window.addEventListener(
@@ -65,4 +68,10 @@
     event.preventDefault();
     location.reload();
   });
+
+  // This script is loaded `async`, so it can arrive after a script has already failed (the
+  // errors were missed) or after the page finished: the text still on screen then means the
+  // app never started.
+  if (document.readyState === "complete") lost();
+  else window.addEventListener("load", lost);
 })();

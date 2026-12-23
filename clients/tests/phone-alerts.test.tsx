@@ -756,3 +756,94 @@ describe("alerts on a weak signal", () => {
     expect(screen.queryByText("Finish")).toBeNull();
   });
 });
+
+describe("alerts card: review findings", () => {
+  const modes = ["request", "answer"] as const;
+
+  it("unticking the only league says no league is chosen, without another request", async () => {
+    const s = weak();
+    s.held.all = false;
+    s.held.leagues = [{ platform: "sleeper", leagueId: "123456", waivers: false }];
+    card(s.fetch, phone(DEVICE));
+    const box = await screen.findByRole<HTMLInputElement>("checkbox", { name: /before kickoff/ });
+    expect(screen.getByText("Alerts are on for this phone.")).toBeTruthy();
+    const before = s.seen.length;
+    fireEvent.click(box);
+    await screen.findByText(NO_LEAGUE);
+    expect(s.seen.length).toBe(before + 1);
+  });
+
+  it("unticking this league keeps 'on' when another league is watched", async () => {
+    const s = weak();
+    s.held.all = false;
+    s.held.leagues = [
+      { platform: "sleeper", leagueId: "123456", waivers: false },
+      { platform: "espn", leagueId: "9", waivers: false },
+    ];
+    card(s.fetch, phone(DEVICE));
+    const box = await screen.findByRole<HTMLInputElement>("checkbox", { name: /before kickoff/ });
+    fireEvent.click(box);
+    await waitFor(() => expect(box.disabled).toBe(false));
+    expect(screen.getByText("Alerts are on for this phone.")).toBeTruthy();
+  });
+
+  it("treats a 502 or 504 without a reason as no answer, and reads the status back", async () => {
+    for (const code of [502, 504]) {
+      const s = weak();
+      s.held.all = false;
+      const inner = s.fetch;
+      let cut = true;
+      const fetch: LeagueFetch = async (url, init) => {
+        const answer = await inner(url, init);
+        if (cut && url.endsWith("/leagues")) {
+          cut = false;
+          return { status: code, json: () => Promise.reject(new Error("html")) };
+        }
+        return answer;
+      };
+      card(fetch, phone(DEVICE));
+      const box = await screen.findByRole<HTMLInputElement>("checkbox", {
+        name: /before kickoff/,
+      });
+      fireEvent.click(box);
+      await waitFor(() => expect(box.disabled).toBe(false));
+      // The server saved it: the box shows what is really held.
+      await waitFor(() => expect(box.checked).toBe(true));
+      expect(screen.queryByText(NO_LEAGUE)).toBeNull();
+      cleanup();
+    }
+    // A refusal with its reason stays as it is.
+    const refuse = server(ON, { "/leagues": [502, { detail: "Too many." }] });
+    card(refuse.fetch, phone(DEVICE));
+    fireEvent.click(await screen.findByRole("checkbox", { name: /before kickoff/ }));
+    await screen.findByText("Too many.");
+  });
+
+  it("a lost status read while turning on never switches on every league", async () => {
+    for (const how of modes) {
+      const s = weak();
+      s.held.leagues = [{ platform: "espn", leagueId: "9", waivers: false }];
+      let reads = 0;
+      const inner = s.fetch;
+      const fetch: LeagueFetch = (url, init) => {
+        if (init.method !== "POST" && ++reads === 2) s.lose.set("GET", { how, times: 1 });
+        return inner(url, init);
+      };
+      card(fetch, phone());
+      fireEvent.click(await screen.findByText("Turn on alerts"));
+      await screen.findByText(ALMOST);
+      await tap("Finish");
+      await screen.findByText("Alerts are on for this phone.");
+      expect(s.held.all).toBeNull();
+      cleanup();
+    }
+  });
+
+  it("shows the server's reason when opening was refused with one", async () => {
+    const { fetch } = server(ON, { "/devices": [503, { detail: "Alerts are paused." }] });
+    card(fetch, phone(DEVICE));
+    await screen.findByText(UNSURE_PHONE);
+    await screen.findByText("Alerts are paused.");
+    expect(screen.queryByText("Turn on alerts")).toBeNull();
+  });
+});

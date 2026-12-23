@@ -64,10 +64,10 @@ describe("the first screen of every page", () => {
       expect(built, path).toContain(BOOT_APP);
       expect(built, path).toContain("Opening OnTheClock…");
       expect(built, path).toContain("This is taking long. Your signal may be weak.");
-      expect(built, path).toContain(`<script src="${up}boot-guard.js"></script>`);
+      expect(built, path).toContain(`<script async src="${up}boot-guard.js"></script>`);
       // Before the app's own script, and no inline script or handler (the policy has none).
       expect(built.indexOf("boot-guard.js"), path).toBeLessThan(built.indexOf('type="module"'));
-      expect(built.replace(/<script src="[^"]+"><\/script>/g, ""), path).not.toMatch(
+      expect(built.replace(/<script async src="[^"]+"><\/script>/g, ""), path).not.toMatch(
         /<script(?![^>]*\bsrc=)|\son\w+=/,
       );
     }
@@ -85,12 +85,21 @@ describe("the first screen of every page", () => {
 describe("the guard script", () => {
   afterEach(() => vi.useRealTimers());
 
-  function page(over: { waiting?: boolean; kept?: string | null; broken?: boolean } = {}) {
+  function page(
+    over: {
+      waiting?: boolean;
+      kept?: string | null;
+      broken?: boolean;
+      offline?: boolean;
+      ready?: string;
+    } = {},
+  ) {
     const listeners = new Map<string, Array<(event: any) => void>>();
     const on = (type: string, f: (event: any) => void) =>
       void listeners.set(type, [...(listeners.get(type) ?? []), f]);
     const storage = new Map<string, string>();
     if (over.kept !== undefined && over.kept !== null) storage.set("otc-boot-reloads", over.kept);
+    const state = { offline: over.offline === true };
     const reload = vi.fn();
     const win = {
       addEventListener: on,
@@ -103,22 +112,30 @@ describe("the guard script", () => {
       },
       location: { reload },
     };
+    const nav = {
+      get onLine() {
+        return !state.offline;
+      },
+    };
     const doc = {
+      readyState: over.ready ?? "loading",
       addEventListener: on,
       querySelector: () => (over.waiting === false ? null : {}),
     };
     // eslint-disable-next-line @typescript-eslint/no-implied-eval
-    new Function("window", "document", "sessionStorage", "location", "setTimeout", "Date", GUARD)(
-      win,
-      doc,
-      win.sessionStorage,
-      win.location,
-      setTimeout,
-      Date,
-    );
+    new Function(
+      "window",
+      "document",
+      "sessionStorage",
+      "location",
+      "navigator",
+      "setTimeout",
+      "Date",
+      GUARD,
+    )(win, doc, win.sessionStorage, win.location, nav, setTimeout, Date);
     const fire = (type: string, event: object) =>
       (listeners.get(type) ?? []).forEach((f) => f(event));
-    return { fire, reload, storage, win };
+    return { fire, reload, storage, win, state };
   }
 
   const script = { target: { tagName: "SCRIPT" } };
@@ -189,6 +206,44 @@ describe("the guard script", () => {
     fire("error", script);
     vi.advanceTimersByTime(60_000);
     expect(reload).not.toHaveBeenCalled();
+  });
+
+  it("waits for the signal when offline instead of showing the browser's error page", () => {
+    vi.useFakeTimers();
+    const { fire, reload, storage, state } = page({ offline: true });
+    fire("error", script);
+    vi.advanceTimersByTime(60_000);
+    expect(reload).not.toHaveBeenCalled();
+    // Nothing was counted: the reload hadn't happened.
+    expect(storage.get("otc-boot-reloads")).toBeUndefined();
+    state.offline = false;
+    fire("online", {});
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(storage.get("otc-boot-reloads") ?? "[]")).toHaveLength(1);
+  });
+
+  it("checks for the signal when the 3 seconds are over, not when the script failed", () => {
+    vi.useFakeTimers();
+    const { fire, reload, state } = page({ offline: true });
+    fire("error", script);
+    state.offline = false;
+    vi.advanceTimersByTime(3000);
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it("arriving late (async): the words still on screen once the page has loaded mean a lost script", () => {
+    vi.useFakeTimers();
+    const late = page({ ready: "complete" });
+    vi.advanceTimersByTime(3000);
+    expect(late.reload).toHaveBeenCalledTimes(1);
+    const loading = page();
+    loading.fire("load", {});
+    vi.advanceTimersByTime(3000);
+    expect(loading.reload).toHaveBeenCalledTimes(1);
+    const fine = page({ ready: "complete", waiting: false });
+    fine.fire("load", {});
+    vi.advanceTimersByTime(10_000);
+    expect(fine.reload).not.toHaveBeenCalled();
   });
 
   it("reloads from the Reload link, keeping the address", () => {

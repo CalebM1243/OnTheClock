@@ -180,7 +180,9 @@ export async function sendAlerts(
         });
         if (answer.status === 200) return null;
         const told = (await answer.json().catch(() => null)) as { detail?: unknown } | null;
-        return typeof told?.detail === "string" ? told.detail : UNEXPECTED;
+        if (typeof told?.detail === "string") return told.detail;
+        // A proxy cutting the connection behind it: the change may well have been saved.
+        return answer.status === 502 || answer.status === 504 ? LOST : UNEXPECTED;
       })(),
       timeoutMs,
     );
