@@ -111,7 +111,7 @@ once a day from September to January, and on a pull request that touches it, it 
    scores adds up to its season totals either (one real league in December 2026), it is
    a note, not a failure.
 
-Outside weeks 1 to 17 it ends green with "no season". It only reads, needs no account,
+Leagues whose season is already over (the server's own rule, `sleeper_over`, which answers 409 for them, issue #813) are left out when it picks; if none is left it passes from week 17 on (a note) and fails before. Outside weeks 1 to 17 it ends green with "no season". It only reads, needs no account,
 and reads each Sleeper address once a run, at most 450 calls.
 
 **The logs are public and the leagues are strangers'**: it prints only a table of league
