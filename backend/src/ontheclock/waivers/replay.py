@@ -40,6 +40,7 @@ from ontheclock.inseason.seasons import (
     TransactionStatus,
     TransactionType,
 )
+from ontheclock.waivers.claim_week import place
 from ontheclock.waivers.knowledge import Knowledge, Outlook
 from ontheclock.waivers.reports import SeasonReports
 from ontheclock.waivers.stats import SeasonStats
@@ -145,16 +146,23 @@ class ReplayLeague:
     initial: Mapping[int, frozenset[str]]
     claims_by_run: Mapping[int, Mapping[str, tuple[tuple[int, int], ...]]]
     """Run week -> player -> every real waiver claim on him that run, as
-    ``(roster_id, bid)``, won or lost."""
+    ``(roster_id, bid)``, won or lost: those of the main run (up to Wednesday, which
+    the seat's own run competes with)."""
     _team_weeks: dict[tuple[int, int], TeamWeek] = field(repr=False)
+    late_claims_by_run: Mapping[int, Mapping[str, tuple[tuple[int, int], ...]]] = field(
+        default_factory=dict
+    )
+    """The same for runs on Thursday or later in the week: the seat's main run doesn't
+    meet them, but a second look must treat those players as gone."""
 
     @classmethod
     def build(
         cls, season: LeagueSeason, stats: SeasonStats, *, leg_offset: int = 0
     ) -> ReplayLeague:
         """``leg_offset``: added to a transaction's filed week to get the week whose
-        games its waiver run comes before (checked on real data by
-        :func:`~ontheclock.waivers.checks.leg_offset_check`)."""
+        games its waiver run comes before, for a claim with no usable time (checked on
+        real data by :func:`~ontheclock.waivers.checks.leg_offset_check`); a claim with
+        a time is placed by it (:mod:`ontheclock.waivers.claim_week`)."""
         seats = lineup_seats(season.roster_positions)
         cap = sum(1 for p in season.roster_positions if p not in NOT_ROSTER)
         last = int(season.settings.get("playoff_week_start", 15)) - 1
@@ -163,9 +171,10 @@ class ReplayLeague:
         if not weeks or weeks != tuple(range(first, first + len(weeks))):
             raise ReplayError("regular-season weeks are missing")
         team_weeks = {(t.roster_id, w.week): t for w in season.weeks for t in w.teams}
+        main, late = _claims(season, leg_offset)
         return cls(
             season, stats, seats, cap, weeks, _initial(season, team_weeks, first),
-            _claims(season, leg_offset), team_weeks,
+            main, team_weeks, late,
         )  # fmt: skip
 
     @property
@@ -248,17 +257,27 @@ def _initial(
     return out
 
 
-def _claims(
-    season: LeagueSeason, leg_offset: int
-) -> dict[int, dict[str, tuple[tuple[int, int], ...]]]:
-    runs: dict[int, dict[str, list[tuple[int, int]]]] = {}
+def _claims(season: LeagueSeason, leg_offset: int) -> tuple[_Runs, _Runs]:
+    """Every real waiver claim by the week whose games its run came before: the runs up
+    to Wednesday, and the later ones."""
+    year = int(season.season)
+    main: dict[int, dict[str, list[tuple[int, int]]]] = {}
+    late: dict[int, dict[str, list[tuple[int, int]]]] = {}
     for week in season.weeks:
         for move in week.transactions:
             if move.type is not TransactionType.WAIVER:
                 continue
-            run = runs.setdefault(move.week + leg_offset, {})
+            where = place(year, move, leg_offset)
+            run = (late if where.late else main).setdefault(where.week, {})
             for player, roster_id in move.adds.items():
                 run.setdefault(player, []).append((roster_id, move.bid or 0))
+    return _freeze(main), _freeze(late)
+
+
+_Runs = dict[int, dict[str, tuple[tuple[int, int], ...]]]
+
+
+def _freeze(runs: dict[int, dict[str, list[tuple[int, int]]]]) -> _Runs:
     return {w: {p: tuple(c) for p, c in run.items()} for w, run in runs.items()}
 
 
@@ -366,7 +385,7 @@ def _left_over(
     for team in league.teams:
         if (now := league.team_week(team, week)) is not None:
             held |= set(now.players)
-    held |= set(league.claims_by_run.get(week, {}))
+    held |= set(league.claims_by_run.get(week, {})) | set(league.late_claims_by_run.get(week, {}))
     late = reports.late_teams[week - 1] if week <= len(reports.late_teams) else frozenset()
     return frozenset(
         p for p in league.stats.positions if p not in held and reports.team(p, week) in late
