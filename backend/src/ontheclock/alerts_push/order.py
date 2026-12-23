@@ -1,0 +1,34 @@
+"""The words for a move that only makes sense after one above it (issue #941). Pure.
+
+The helper values each move on the roster the ones above it leave. A phone message names
+the first two, so a second that depends on the first says so on the same line, or is left
+out: never sent as if it stood alone.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Collection
+
+from ontheclock.api.waivers import WaiverMove
+
+
+def only_after(move: WaiverMove) -> str:
+    """``"Only after you get C.J. Stroud."`` (the dropped player, when he starts this
+    week: ``"... Stroud: until then you need Sam Darnold."``); empty for a move that
+    stands on its own or an older answer without the field."""
+    if not move.after:
+        return ""
+    text = f"Only after you get {_names([p.name for p in move.after])}"
+    if move.drop_starts and move.drop is not None:
+        return f"{text}: until then you need {move.drop.name}."
+    return f"{text}."
+
+
+def stands(move: WaiverMove, named: Collection[str]) -> bool:
+    """Whether every move it depends on is among the ``named`` added players, so the
+    line can say so."""
+    return all(p.player_id in named for p in move.after)
+
+
+def _names(names: list[str]) -> str:
+    return names[0] if len(names) == 1 else ", ".join(names[:-1]) + f" and {names[-1]}"

@@ -123,6 +123,12 @@ class WaiverMove(DomainModel):
     addable: AddState | None = None
     """Whether he can be added ``now``, only claimed (``claim``), not today (``no``) or
     it can't be told (``unknown``); ``None``: not worked out."""
+    after: list[WaiverPlayer] = Field(default_factory=list)
+    """The players added by the moves above this one that it only makes sense after
+    (alone on today's roster it would gain less than the floor); empty when it stands
+    on its own."""
+    drop_starts: bool = False
+    """With ``after``: the player dropped starts in this week's best lineup."""
 
 
 class WaiverIrReturn(DomainModel):
@@ -462,6 +468,8 @@ def _move(m: LiveMove, states: Mapping[str, Add]) -> WaiverMove:
         over_limit=m.over_limit,
         to_ir=None if m.to_ir is None else _player(m.to_ir),
         from_next_week=m.from_next_week,
+        after=[_player(p) for p in m.after],
+        drop_starts=m.drop_starts,
     )
 
 

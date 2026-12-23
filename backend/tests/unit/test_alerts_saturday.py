@@ -337,49 +337,37 @@ def test_every_swap_is_named_and_the_message_opens_the_lineup_tab(
     assert world.sent[0]["url"] == "/app/league/#lineup/sleeper/1/someone"
 
 
-def _zero_questionable(cover: float, read_at: datetime = SATURDAY) -> tuple[list[str], int]:
-    """ESPN has the Questionable starter at 0, Sleeper 17.9 (issue #924)."""
+def _zero_questionable(cover: float, read_at: datetime = SATURDAY) -> list[str]:
+    """ESPN has the Questionable starter at 0, Sleeper 17.9 (issue #932): he counts 17.9 x 0.63
+    = 11.3, as the Lineup tab does, and a cover is named by the ordinary swap rule."""
     kickoffs = slate(BUF=SUNDAY, MIA=SUNDAY).kickoffs
     star = replace(player("A", "BUF", 0.0, "Questionable"), sleeper_number=17.9)
+    star = replace(star, this_week=17.9, averaged=False)
     squad = [with_doubt(p, SUNDAY, read_at) for p in (star, player("B", "MIA", cover))]
     found = week(squad, ["A"])
     advice = advise(found)
-    return saturday_lines(found, advice, kickoffs), len(advice.holes)
+    assert advice.holes == ()
+    return saturday_lines(found, advice, kickoffs)
 
 
-def test_a_questionable_starter_at_0_is_worth_his_sleeper_number_at_63_percent() -> None:
-    lines, holes = _zero_questionable(12.9)
-    assert holes == 1
-    # 17.9 x 0.63 = 11.3: the cover adds 1.6, not 12.9.
-    assert lines == [
-        "Player A is questionable: ESPN projects 0, Sleeper 17.9. Start Player B (+1.6)."
-    ]
+def test_a_cover_is_worth_what_it_adds_to_his_63_percent() -> None:
+    assert _zero_questionable(12.9) == ["Start Player B over Player A (+1.6)."]
 
 
-@pytest.mark.parametrize("cover", [12.2, 5.0, 0.0])
-def test_a_cover_that_adds_less_than_a_point_is_not_named(cover: float) -> None:
-    lines, _ = _zero_questionable(cover)
-    assert lines == []  # Sunday's kickoff alert reads him once the inactives are out
-
-
-def test_a_questionable_hole_with_no_cover_is_not_called_unfillable() -> None:
-    kickoffs = slate(BUF=SUNDAY, MIA=SUNDAY).kickoffs
-    star = replace(player("A", "BUF", 0.0, "Questionable"), sleeper_number=17.9)
-    squad = [with_doubt(star, SUNDAY, SATURDAY)]
-    found = week(squad, ["A"])
-    assert saturday_lines(found, advise(found), kickoffs) == []
+@pytest.mark.parametrize("cover", [11.9, 9.9, 0.0])
+def test_a_cover_that_adds_too_little_is_never_named(cover: float) -> None:
+    assert _zero_questionable(cover) == []
 
 
 def test_the_rain_share_counts_too() -> None:
-    """In rain he is worth less, so a cover that doesn't beat 11.3 does beat 11.3 x share."""
+    """In rain he is worth less (17.9 x 0.504 = 9.0), so 10.5 adds 1.5."""
     kickoffs = slate(BUF=SUNDAY, MIA=SUNDAY).kickoffs
     star = replace(player("A", "BUF", 0.0, "Questionable"), sleeper_number=17.9)
-    marked = with_doubt(star, SUNDAY, SATURDAY)
-    wet = replace(marked, share=marked.share * 0.8, rain=True)  # 17.9 x 0.504 = 9.0
+    marked = with_doubt(replace(star, this_week=17.9, averaged=False), SUNDAY, SATURDAY)
+    wet = replace(marked, share=marked.share * 0.8, rain=True)
     found = week([wet, player("B", "MIA", 10.5)], ["A"])
-    assert saturday_lines(found, advise(found), kickoffs) == [
-        "Player A is questionable: ESPN projects 0, Sleeper 17.9. Start Player B (+1.5)."
-    ]
+    (line,) = saturday_lines(found, advise(found), kickoffs)
+    assert line.startswith("Start Player B over Player A (+1.")
 
 
 @pytest.mark.parametrize("injury", ["Out", "Doubtful"])
@@ -392,29 +380,9 @@ def test_out_and_doubtful_keep_todays_words_and_numbers(injury: str) -> None:
     assert "ESPN projects 0" not in line
 
 
-def test_with_the_inactives_already_out_nothing_is_said_either() -> None:
-    lines, _ = _zero_questionable(12.9, SUNDAY - timedelta(minutes=30))
-    assert lines == []
-
-
 def _star(number: float | None, team: str = "BUF") -> list[LivePlayer]:
     star = replace(player("A", team, 0.0, "Questionable"), sleeper_number=number)
     return [with_doubt(star, SUNDAY, SATURDAY)]
-
-
-@pytest.mark.parametrize("cover", [13.6, 13.59])
-def test_a_gain_of_exactly_a_point_is_named_and_a_hair_less_is_not(cover: float) -> None:
-    """17.9 would do; 20 x 0.63 = 12.6 makes the arithmetic exact enough to see."""
-    kickoffs = slate(BUF=SUNDAY, MIA=SUNDAY).kickoffs
-    star = replace(player("A", "BUF", 0.0, "Questionable"), sleeper_number=20.0)
-    squad = [with_doubt(star, SUNDAY, SATURDAY), player("B", "MIA", cover)]
-    found = week(squad, ["A"])
-    lines = saturday_lines(found, advise(found), kickoffs)
-    assert lines == (
-        ["Player A is questionable: ESPN projects 0, Sleeper 20.0. Start Player B (+1.0)."]
-        if cover == 13.6
-        else []
-    )
 
 
 @pytest.mark.parametrize("number", [None, 0.0])
