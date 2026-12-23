@@ -294,6 +294,7 @@ async def test_an_auctions_block_is_sent_as_it_moves_and_leaves_the_board_alone(
     source.send(AuctionBlockChanged(block=None, at=None))
     await socket.until(lambda: len(socket.of("block")) == 3)
     first, raised, gone = socket.of("block")
+    assert [m["nominatingSlot"] for m in (first, raised, gone)] == [None, None, None]
     assert first["block"] == {
         "platformId": "4034",
         "playerKey": "sleeper:4034",
@@ -314,6 +315,21 @@ async def test_an_auctions_block_is_sent_as_it_moves_and_leaves_the_board_alone(
     assert room.service.simulations == simulations
     # Each word once, however long the client stays.
     assert len(socket.of("block")) == 3
+
+
+async def test_the_team_choosing_is_sent_with_nobody_up_and_to_a_late_client(room: Room) -> None:
+    early = room.connect()
+    await early.until(lambda: early.of("availability"))
+    source = room.world.source("d1")
+    source.send(AuctionBlockChanged(block=None, at=None, nominating_slot=4))
+    await early.until(lambda: early.of("block"))
+    assert early.of("block")[0]["nominatingSlot"] == 4
+    assert early.of("block")[0]["block"] is None
+    source.send(AuctionBlockChanged(block=None, at=None, nominating_slot=5))
+    await early.until(lambda: len(early.of("block")) == 2)  # only the team changed
+    late = room.connect(client="c2")
+    await late.until(lambda: late.of("block"))
+    assert late.of("block")[0]["nominatingSlot"] == 5
 
 
 async def test_a_client_that_connects_mid_auction_hears_the_block_at_once(room: Room) -> None:

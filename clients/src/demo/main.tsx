@@ -136,6 +136,21 @@ const SPECIAL_STATES: Record<string, ((live: Live, options: Options) => void) | 
   stale: (live, options) => feedStale(live, options, options.picksMade ?? 0),
 };
 
+const AUCTION_STATES = new Set(["auction", "auctionbuy", "nominate", "nominating"]);
+
+/** The auction: a player on the block, or (`nominate`, `nominating`) nobody up and the
+ * draft saying whose turn it is to put one up: the person's, or team 4's. */
+function feedAuction(options: Parameters<typeof demoMessages>[0]): void {
+  const messages = demoAuctionMessages(options, state === "auctionbuy");
+  for (const message of messages) store.dispatch({ kind: "message", message });
+  if (state === "nominate" || state === "nominating") {
+    const nominatingSlot = state === "nominate" ? (slot ?? 7) : 4;
+    store.dispatch({ kind: "block", news: { block: null, at: now(), nominatingSlot } });
+    return;
+  }
+  store.dispatch({ kind: "block", news: demoAuctionBlock(messages[1], now()) });
+}
+
 function feed(): void {
   const lastPickAt = new Date(now() - 38_000).toISOString();
   const options = { picksMade, slot: slot ?? 7, lastPickAt };
@@ -143,10 +158,8 @@ function feed(): void {
     feedGone({ ...options, picksMade });
     return;
   }
-  if (state === "auction" || state === "auctionbuy") {
-    const messages = demoAuctionMessages(options, state === "auctionbuy");
-    for (const message of messages) store.dispatch({ kind: "message", message });
-    store.dispatch({ kind: "block", news: demoAuctionBlock(messages[1], now()) });
+  if (AUCTION_STATES.has(state)) {
+    feedAuction(options);
     return;
   }
   const [live, availability, advice] = demoMessages(options);

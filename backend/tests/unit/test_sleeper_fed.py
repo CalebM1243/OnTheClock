@@ -590,6 +590,36 @@ async def test_a_fed_block_that_the_next_draft_read_contradicts_distrusts_the_fe
     assert not any(taken for at, taken in answers.items() if 40 <= at <= 140)
 
 
+async def test_a_fed_draft_naming_the_wrong_team_to_nominate_distrusts_the_feed(
+    auction: tuple[Driver, list[dict[str, Any]], dict[str, Any]], sleeper_client: SleeperClient
+) -> None:
+    """With nobody up the block holds only who chooses next: a feed that names another
+    team for the same moment is as wrong as one that names another player."""
+    driver, picks, draft = auction
+    source = auction_source(driver, sleeper_client)
+    meta = dict(draft.get("metadata") or {})
+    real = str(meta.get("nominating_slot", "1"))
+    assert meta.get("nominated_player_id") is None  # Sleeper's own draft: nobody up
+    wrong = "2" if real != "2" else "3"
+    lying = draft | {"metadata": meta | {"nominating_slot": wrong}}
+    answers: dict[float, bool] = {}
+
+    def feed_lie(at: float) -> Change:
+        def apply(_f: FakeSleeperAPI) -> None:
+            answers[at] = source.accept_feed(picks[:4], lying)
+
+        return apply
+
+    for i in range(1, 60):
+        driver.at(i * 2.5, feed_lie(i * 2.5))
+    driver.at(200.0, finish(picks))
+    await collect(source)
+
+    assert answers[2.5] is True
+    assert next(at for at, taken in answers.items() if not taken) <= 40
+    assert not any(taken for at, taken in answers.items() if 40 <= at <= 140)
+
+
 def bid_at(draft: dict[str, Any], moment: int, dollars: int) -> dict[str, Any]:
     """The draft as Sleeper has it right after a bid at ``moment`` (epoch ms)."""
     meta = dict(draft.get("metadata") or {}) | {

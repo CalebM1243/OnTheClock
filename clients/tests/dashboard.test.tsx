@@ -254,6 +254,7 @@ describe("the dashboard", () => {
       last().options.onMessage({
         type: "block",
         block: block as never,
+        nominatingSlot: null,
         at: new Date(now - 1_000).toISOString(),
         sentAt: new Date(now).toISOString(),
       });
