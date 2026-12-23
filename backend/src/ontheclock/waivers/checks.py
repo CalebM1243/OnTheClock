@@ -36,6 +36,17 @@ class LegCheck:
     """Claims placed by the time their run ran (the rest took the filed week plus the
     offset)."""
 
+    def __add__(self, other: LegCheck) -> LegCheck:
+        first, second = self.fallback_on_roster, other.fallback_on_roster
+        return LegCheck(
+            self.claims + other.claims,
+            self.same_week + other.same_week,
+            self.next_week + other.next_week,
+            self.timed_on_roster + other.timed_on_roster,
+            (first[0] + second[0], first[1] + second[1]),
+            self.by_time + other.by_time,
+        )
+
     @property
     def best_offset(self) -> int:
         return 0 if self.same_week >= self.next_week else 1

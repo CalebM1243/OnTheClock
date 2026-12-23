@@ -26,7 +26,8 @@ from numpy.typing import NDArray
 
 from ontheclock.domain.enums import Position
 from ontheclock.inseason.seasons import LeagueSeason
-from ontheclock.sealed import in_tune_part, is_sealed
+from ontheclock.sealed import in_tune_part, is_left_out
+from ontheclock.waivers.form import FormWeights
 from ontheclock.waivers.knowledge import Estimate, Knowledge, News
 from ontheclock.waivers.replay import (
     ACTIVE_ADDS,
@@ -72,6 +73,8 @@ class WaiverBacktestConfig:
     """:attr:`Knowledge.estimate` for every strategy."""
     second_look: bool = False
     """A second round of free-agent adds before Sunday (``reports`` news only)."""
+    form_weights: Mapping[Position, FormWeights] | None = None
+    """:attr:`Knowledge.form_weights` for every strategy."""
 
     def __post_init__(self) -> None:
         if self.part not in (None, "tune", "test"):
@@ -144,12 +147,24 @@ class WaiverReport:
         self, first: str, second: str, *, seed: int = 0
     ) -> tuple[float, float, float]:
         """Mean of ``first - second`` in points per week, and its 95% interval with both
-        leagues and players resampled. The difference is written, per league, as each
+        leagues and players resampled (:meth:`points_draws`)."""
+        mean, draws = self.points_draws(first, second, seed=seed)
+        if draws is None:
+            return mean, mean, mean
+        low, high = np.percentile(draws, [2.5, 97.5])
+        return mean, float(low), float(high)
+
+    def points_draws(
+        self, first: str, second: str, *, seed: int = 0
+    ) -> tuple[float, NDArray[np.float64] | None]:
+        """Mean of ``first - second`` in points per week and its bootstrap draws (``None``:
+        no seats, or nobody started). The difference is written, per league, as each
         player's points above an average start at his position (:meth:`_average_starts`)
         for one side less the other, plus the average starts themselves. Each draw weighs
         every league and, independently, every player; the average starts follow the
         league only. So a player drawn out counts as an average starter, not as nobody:
-        counting him as 0 points makes the range about three times too wide."""
+        counting him as 0 points makes the range about three times too wide. Players are
+        taken by name, so saved seats read back give the same draws."""
         averages = self._average_starts()
         leagues: dict[str, int] = {}
         players: dict[str, int] = {}
@@ -163,7 +178,7 @@ class WaiverReport:
             seats[league] += 1
             for name, sign in ((first, 1.0), (second, -1.0)):
                 season = r.seasons[name]
-                for player, starts in season.starts.items():
+                for player, starts in sorted(season.starts.items()):
                     average = starts * averages[r.league, r.positions.get(player)]
                     above = season.started.get(player, 0.0) - average
                     share = sign / len(season.points)
@@ -171,10 +186,10 @@ class WaiverReport:
                     cells[cell] = cells.get(cell, 0.0) + share * above
                     level[league] = level.get(league, 0.0) + share * average
         if not leagues:
-            return (float("nan"),) * 3
+            return float("nan"), None
         counts = np.array(seats, dtype=float)
         if not players:
-            return 0.0, 0.0, 0.0
+            return 0.0, None
         table = np.zeros((len(leagues), len(players)))
         for cell, value in cells.items():
             table[cell] = value
@@ -186,9 +201,8 @@ class WaiverReport:
             by_player = _weights(rng, len(players))
             drawn = ((by_league @ table) * by_player).sum(axis=1) + by_league @ fixed
             boot.append(drawn / (by_league @ counts))
-        low, high = np.percentile(np.concatenate(boot), [2.5, 97.5])
         mean = (table.sum() + fixed.sum()) / counts.sum()
-        return float(mean), float(low), float(high)
+        return float(mean), np.concatenate(boot)
 
     def _average_starts(self) -> dict[tuple[str, Position | None], float]:
         """What a start brought on average, by league and position, over the seats and
@@ -316,6 +330,7 @@ def run_waiver_backtest(
                 estimate=config.estimate,
                 usage=config.usage,
                 reports=reports,
+                form_weights=config.form_weights,
                 this_week=None if this_week_for is None else this_week_for(season),
             )
         except (ReplayError, ValueError) as exc:
@@ -351,7 +366,7 @@ def run_waiver_backtest(
 
 def _left_out(season: LeagueSeason, config: WaiverBacktestConfig) -> str | None:
     key = _ByLeague(season.league_hash)
-    if is_sealed(key):
+    if is_left_out(season.season, season.league_hash):
         return "sealed"
     if config.part is not None and in_tune_part(key) != (config.part == "tune"):
         return "other part"

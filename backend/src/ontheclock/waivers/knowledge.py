@@ -24,6 +24,7 @@ reads them instead (:mod:`ontheclock.waivers.week_projections`); later weeks don
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
 from enum import StrEnum
 from typing import Protocol
@@ -33,6 +34,7 @@ from ontheclock.waivers import reports as rp
 from ontheclock.waivers.form import (
     GAP_KEPT,
     NO_PROJECTION_SHARE,
+    FormWeights,
     chance_to_play,
     pull_to_level,
     weights,
@@ -133,6 +135,11 @@ class Knowledge:
     """Sleeper's projection for the week being played; ``None``: our own estimate."""
     kickoff: bool = False
     """This week's news is out (see :meth:`before_sunday`)."""
+    form_weights: Mapping[Position, FormWeights] | None = None
+    """``None``: the ``form`` estimate's own :data:`~ontheclock.waivers.form.FORM_WEIGHTS`."""
+    correct_kickers: bool = True
+    """``False``: no pull of kickers and defenses to their position's level (issue #605),
+    to measure the correction."""
     _cache: dict[tuple[str, int], float] = field(default_factory=dict, repr=False, compare=False)
     _trends: dict[tuple[str, int], float] = field(default_factory=dict, repr=False, compare=False)
     _history: dict[tuple[str, int], tuple[int | None, float]] = field(
@@ -210,7 +217,7 @@ class Knowledge:
         the position's level that week."""
         value = self._blend(player_id, week)
         position = self.stats.positions.get(player_id)
-        if position is None or (kept := GAP_KEPT.get(position)) is None:
+        if position is None or not self.correct_kickers or (kept := GAP_KEPT.get(position)) is None:
             return value
         return pull_to_level(value, self._level(position, week), kept)
 
@@ -232,7 +239,7 @@ class Knowledge:
         low prior stands in (:data:`~ontheclock.waivers.form.NO_PROJECTION_SHARE`); with
         no game either, 0."""
         position = self.stats.positions.get(player_id)
-        w = weights(position)
+        w = weights(position, self.form_weights)
         num = den = 0.0
         for played in range(1, min(week, self.stats.weeks + 1)):
             if (pts := self.stats.week_points(played).get(player_id)) is None:

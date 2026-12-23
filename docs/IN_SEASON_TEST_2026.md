@@ -222,7 +222,95 @@ marked "not blind".
 A change to this plan before step 5 is a dated note at the bottom saying what was known then.
 From step 5 on there are none.
 
+## The command
+
+`ontheclock backtest in-season` (`backend/src/ontheclock/backtest/in_season/`) is the whole run:
+all five questions, the reported-only list and the dummies in one report.
+
+```
+ontheclock backtest in-season --season 2025 --seasons <2025 sleeper seasons> \
+  --weekly-stats <folder of 2025-wNN.json and 2026-wNN.json> \
+  --projections <2025 preseason projections> --nflverse <nflverse fetch folder> \
+  --games <nflverse folder>/schedules/games.csv --out <new folder>
+```
+
+That is the dry run and the reference of step 3: the tune part only (about 4 hours with 3
+workers on a 4-core machine, 23 December 2026). For 2026 give its leagues
+and projections. Without `--open-seal` it runs the data checks of step 5 and nothing else.
+Step 6 adds:
+
+```
+  --open-seal --freeze <commit> \
+  --rehearsal-seasons <2025 sleeper seasons> --rehearsal-projections <2025 projections>
+```
+
+It then refuses unless the code is at that commit with no local change and `--out` holds no
+report. It checks every input (each row of the right season and kind) and runs 20 tune leagues
+of 2025 through every stage before it reads anything sealed; it stops if a stage gets fewer
+than 20 leagues or nothing out of them. Rows are saved league by league in `--out`. A run that
+dies is started again with the same command and goes on, unless the code or an input file has
+changed since. No verdict is printed before all five are done. The job queue has no entry for
+it, so it can't be opened by a queued job.
+
 ## Files
 
 `/mnt/project-files/waivers/plan-2026/`: scripts, output and per-team rows behind every 2025
 number above. Trades use the 2025 tune rows of the trade and trade idea studies.
+
+## Changes before step 5
+
+**22 December 2026, when the command was built (no 2026 league had been crawled).**
+
+* "News is `reports`" holds for questions 1 and 5. The trade questions (2 to 4) are replayed on
+  results news, as they always were measured: the trade replays have no injury reports.
+* A league where a real manager averaged over 300 points a week is left out of questions 1
+  and 5: odd scoring there would outweigh hundreds of leagues (4 of the 300 sizing leagues).
+* "The first by hash" counts usable leagues (not best ball), and each league draws its two
+  seats from its own seed made from seed 0 and its hash.
+* "Best player on each side" is the one expected to score most, as known at the trade.
+* Issue #601 is merged: question 3 asks about the code's own scale, `SHOWN_SCALE` (0.71),
+  and not the 0.65 written above. The slope is still taken on the unscaled gap.
+* Issues #506 and #605 are merged (claim floor 6, kicker and defense correction). The
+  reported-only list compares the floor with the old 10 and the correction with none (in the
+  claims only).
+* Added to the reported-only list: questions 1 and 5's seats (the 2 sampled a league) whose
+  manager is competitive by `backtest/whole_attention.py` as of commit d25a7df, `COMPETITIVE`:
+  over weeks 1 to 11 (moves scaled if the regular season is shorter), 0 dead starts (a starting
+  slot empty, or filled by a player on a bye, on a reserve list, or Out or Doubtful), a waiver
+  claim (won or lost), add or drop in at least 9 weeks, and a kicker or defense drafted only in
+  the last 4 rounds (a team that drafted neither doesn't count). Helper minus their own moves
+  and helper minus no moves, weights fitted on 2025.
+  * Bias: they are picked by what they did in weeks that are also scored, and "no dead starts"
+    picks seats whose own lineups went well, so helper minus their own moves leans against the
+    helper. The mean over weeks 12 on, which has no such overlap, is printed too.
+  * It changes no question and no pass line, and can't take the "not proven" label off: only
+    the active managers' range in the table above can.
+  * The number of seats and the smallest effect are printed. In #247, 2025's result and
+    smallest effect from the reference run at the freeze go beside them: the group is smaller
+    than the active managers, where one season only shows gaps of 9.5 points a week.
+
+**23 December 2026 (no 2026 league had been crawled): ranges of the waiver questions corrected.**
+
+* The ranges of questions 1 and 5, their dummies and the reported-only waiver rows were about two
+  to three times too wide. A player drawn out of a resample counted as 0 points, though somebody
+  else would have started for him. Now each start counts as what it scored above an average start
+  at that position in that league, and the average start itself isn't resampled, as in
+  `backtest/whole_report.py`. The means don't change.
+* On the 300 sizing leagues of 2025, active managers (floor 10, commit 8779a57):
+
+  | Points a week | Result | Spread before | Spread now | Smallest effect now |
+  |---|---|---|---|---|
+  | Helper minus no moves | +5.4 | 2.1 | 0.9 | 2.6 |
+  | Second look | +1.0 | 0.6 | 0.4 | 1.1 |
+  | Helper minus the real manager | -4.5 | 3.6 | 1.2 | 3.4 |
+  | Dummy minus no moves | -2.1 | 2.7 | 2.2 | fails as before |
+
+  Checked by drawing player seasons with a known spread on the same lineups: true 0.69 and 1.06,
+  the old way 1.99 and 3.30, this way 0.66 and 1.10.
+* No pass line moves. This makes questions 1 and 5 easier to pass, and it was changed before any
+  2026 league was read.
+* So this plan was wrong to say that one season can't show helper minus the real manager unless
+  the gap is about 9.5 points: about 3.4 is enough. It stays reported only. The "not proven" label
+  still comes off only if its range is above 0, which now takes a lead of about 2.4.
+* More leagues still don't help much: with 1,000, most of the spread is the players'.
+* Questions 2 to 4 are unchanged: they average a difference per trade, which has no such fault.
