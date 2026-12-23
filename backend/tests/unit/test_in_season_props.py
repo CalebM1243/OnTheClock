@@ -125,6 +125,7 @@ def test_only_the_named_weeks_books_and_markets_are_read(tmp_path: Path) -> None
             _row(week="2"),
             _row(bookmaker="elsewhere"),
             _row(market="player_rush_attempts"),
+            _row(over_odds=""),
         ],
     )
     found = props.read_quotes(tmp_path, "2025", frozenset({1}))

@@ -157,6 +157,7 @@ def read_quotes(folder: Path, year: str, weeks: frozenset[int]) -> list[Quote]:
                     or int(row["week"]) not in weeks
                     or row["bookmaker"] not in BOOKS
                     or row["market"] not in MARKETS
+                    or not row["over_odds"]  # nothing to read a chance from
                 ):
                     continue
                 priced = price(
