@@ -3,15 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { BoardApp } from "../src/board/BoardApp";
 import { barPercent, dropText } from "../src/board/views";
-import {
-  boardPath,
-  DEFAULT_FORMAT,
-  loadBoard,
-  loadFormat,
-  saveFormat,
-  saveNote,
-  type BoardFetch,
-} from "../src/board/load";
+import { boardPath, loadBoard, saveNote, type BoardFetch } from "../src/board/load";
 import { changeText, gaps, gapText, movers, roundPick, tiersOf, visible } from "../src/board/model";
 import type { BoardOut, BoardPlayer, NoteOut } from "../src/core/api.gen";
 import { DraftStore } from "../src/core/state";
@@ -20,6 +12,7 @@ import { buildView } from "../src/core/view";
 import { demoMessages } from "../src/demo/scenario";
 import { DraftRelay, type PagePort } from "../src/extension/relay";
 import type { ToPage } from "../src/extension/protocol";
+import { loadSetup } from "../src/site/league-setup";
 import { LivePanel } from "../src/ui/LivePanel";
 import { NOW, demo } from "./helpers";
 
@@ -116,17 +109,6 @@ describe("board model", () => {
 });
 
 describe("board loading", () => {
-  it("keeps a valid format and ignores anything else", () => {
-    const storage = new Memory();
-    expect(loadFormat(storage)).toEqual(DEFAULT_FORMAT);
-    saveFormat(storage, { scoring: "half", superflex: true, teams: 10, passTd: 6 });
-    expect(loadFormat(storage)).toEqual({ scoring: "half", superflex: true, teams: 10, passTd: 6 });
-    storage.setItem("ontheclock.board.format.v1", '{"scoring":"x","teams":99}');
-    expect(loadFormat(storage)).toEqual(DEFAULT_FORMAT);
-    storage.setItem("ontheclock.board.format.v1", "{not json");
-    expect(loadFormat(storage)).toEqual(DEFAULT_FORMAT);
-  });
-
   it("asks with the format only: no league anything", () => {
     const path = boardPath({ scoring: "std", superflex: true, teams: 14, passTd: 6 });
     expect(path).toBe("/api/v1/board?scoring=std&superflex=true&teams=14&pass_td=6");
@@ -141,23 +123,67 @@ describe("board loading", () => {
         return Promise.resolve({ status, json: () => Promise.resolve(body) });
       };
     const https = "https://otc.example";
-    expect(await loadBoard(answer(200, BOARD), https, "k", DEFAULT_FORMAT)).toEqual({
+    expect(
+      await loadBoard(answer(200, BOARD), https, "k", {
+        scoring: "ppr",
+        superflex: false,
+        teams: 12,
+        passTd: 4,
+      }),
+    ).toEqual({
       kind: "ok",
       value: BOARD,
     });
     expect(seen[0]?.Authorization).toBe("Bearer k");
-    expect((await loadBoard(answer(200, { nope: 1 }), https, "k", DEFAULT_FORMAT)).kind).toBe(
-      "problem",
-    );
-    expect(await loadBoard(answer(401, null), https, "k", DEFAULT_FORMAT)).toEqual({
+    expect(
+      (
+        await loadBoard(answer(200, { nope: 1 }), https, "k", {
+          scoring: "ppr",
+          superflex: false,
+          teams: 12,
+          passTd: 4,
+        })
+      ).kind,
+    ).toBe("problem");
+    expect(
+      await loadBoard(answer(401, null), https, "k", {
+        scoring: "ppr",
+        superflex: false,
+        teams: 12,
+        passTd: 4,
+      }),
+    ).toEqual({
       kind: "needs-key",
       wrongKey: true,
     });
-    expect((await loadBoard(answer(503, null), https, "k", DEFAULT_FORMAT)).kind).toBe("problem");
-    await loadBoard(answer(200, BOARD), "http://otc.example", "k", DEFAULT_FORMAT);
+    expect(
+      (
+        await loadBoard(answer(503, null), https, "k", {
+          scoring: "ppr",
+          superflex: false,
+          teams: 12,
+          passTd: 4,
+        })
+      ).kind,
+    ).toBe("problem");
+    await loadBoard(answer(200, BOARD), "http://otc.example", "k", {
+      scoring: "ppr",
+      superflex: false,
+      teams: 12,
+      passTd: 4,
+    });
     expect(seen.at(-1)?.Authorization).toBeUndefined();
     const broken: BoardFetch = () => Promise.reject(new Error("offline"));
-    expect((await loadBoard(broken, https, "k", DEFAULT_FORMAT)).kind).toBe("problem");
+    expect(
+      (
+        await loadBoard(broken, https, "k", {
+          scoring: "ppr",
+          superflex: false,
+          teams: 12,
+          passTd: 4,
+        })
+      ).kind,
+    ).toBe("problem");
   });
 
   it("gives up after its timeout", async () => {
@@ -165,9 +191,17 @@ describe("board loading", () => {
       new Promise((_resolve, reject) =>
         init.signal?.addEventListener("abort", () => reject(new Error("aborted"))),
       );
-    expect((await loadBoard(never, "https://x.example", "", DEFAULT_FORMAT, 5)).kind).toBe(
-      "problem",
-    );
+    expect(
+      (
+        await loadBoard(
+          never,
+          "https://x.example",
+          "",
+          { scoring: "ppr", superflex: false, teams: 12, passTd: 4 },
+          5,
+        )
+      ).kind,
+    ).toBe("problem");
   });
 
   it("a removed note comes back as null", async () => {
@@ -296,9 +330,10 @@ describe("BoardApp", () => {
     };
     render(<BoardApp serverUrl="https://otc.example" storage={storage} fetch={spy} />);
     await screen.findByText("Overall tiers");
+    fireEvent.click(screen.getByRole("button", { name: "Change" }));
     fireEvent.change(screen.getByLabelText("Scoring"), { target: { value: "half" } });
     await waitFor(() => expect(asked.some((u) => u.includes("scoring=half"))).toBe(true));
-    expect(loadFormat(storage).scoring).toBe("half");
+    expect(loadSetup(storage).scoring).toBe("half");
   });
 
   it("asks for a key when the server wants one", async () => {

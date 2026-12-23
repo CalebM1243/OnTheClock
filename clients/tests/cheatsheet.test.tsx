@@ -8,6 +8,7 @@ import type {
   SheetPlayer,
 } from "../src/core/api.gen";
 import { CheatSheetApp, readAtLine, Sheet } from "../src/cheatsheet/CheatSheetApp";
+import { loadSetup } from "../src/site/league-setup";
 import {
   cleanSettings,
   cleanSlots,
@@ -755,22 +756,27 @@ describe("the page from league settings", () => {
     };
     const store = memory();
     render(<CheatSheetApp serverUrl="https://otc.example" storage={store} fetch={fn} />);
-    fireEvent.change(screen.getByLabelText("Draft type"), { target: { value: "yes" } });
+    fireEvent.click(screen.getByRole("button", { name: "Change" }));
+    fireEvent.change(screen.getByLabelText("Draft type"), { target: { value: "auction" } });
     fireEvent.input(screen.getByLabelText("Teams"), { target: { value: "12" } });
-    fireEvent.input(screen.getByLabelText("Your pick (draft slot)"), { target: { value: "4" } });
-    fireEvent.change(screen.getByLabelText("Receptions"), { target: { value: "half" } });
+    fireEvent.input(screen.getByLabelText("Your draft spot"), { target: { value: "4" } });
+    fireEvent.change(screen.getByLabelText("Scoring"), { target: { value: "half" } });
     fireEvent.input(screen.getByLabelText("Superflex (OP)"), { target: { value: "1" } });
     fireEvent.input(screen.getByLabelText("K"), { target: { value: "0" } });
     fireEvent.change(screen.getByLabelText("Platform scoring"), { target: { value: "sleeper" } });
-    fireEvent.input(screen.getByLabelText("Flex (RB/WR/TE)"), { target: { value: "2" } });
+    fireEvent.input(screen.getByLabelText("Flex spots"), { target: { value: "2" } });
     fireEvent.input(screen.getByLabelText("Bench"), { target: { value: "6" } });
-    fireEvent.input(screen.getByLabelText("TE premium (per catch)"), { target: { value: "0.5" } });
+    fireEvent.input(screen.getByLabelText("TE premium"), { target: { value: "0.5" } });
     fireEvent.click(screen.getByText("Make my sheet"));
     await screen.findByLabelText("Backup draft cheat sheet");
     const posted = sent.find((call) => call.method === "POST");
     expect(posted?.url).toBe("https://otc.example/api/v1/sheet");
     expect(JSON.parse(posted?.body ?? "{}")).toEqual({
       ...ESPN_DEFAULTS,
+      lineup: "sf",
+      bench: 6,
+      flex: 2,
+      kicker: false,
       platform: "sleeper",
       teams: 12,
       scoring: "half",
@@ -779,13 +785,13 @@ describe("the page from league settings", () => {
       slot: 4,
       slots: { QB: 1, RB: 2, WR: 2, TE: 1, FLEX: 2, SUPER_FLEX: 1, DEF: 1, BN: 6 },
     });
-    expect(loadSettings(store).teams).toBe(12);
+    expect(loadSetup(store).teams).toBe(12);
     expect(screen.getByText("Xavier Wide")).toBeTruthy();
     expect(screen.getByText("$42–$51", { exact: false })).toBeTruthy();
     expect(screen.getByText("$200 to spend", { exact: false })).toBeTruthy();
     expect(screen.queryByText("Your picks: who should still be there")).toBeNull();
     fireEvent.click(screen.getByText("Change settings"));
-    expect(await screen.findByLabelText("Teams")).toBeTruthy();
+    expect(await screen.findByText("12 teams · half PPR · superflex · auction")).toBeTruthy();
   });
 
   it("offers the ESPN league the extension read, and won't send a lineup with no starters", async () => {
@@ -807,6 +813,7 @@ describe("the page from league settings", () => {
       return Promise.resolve({ status: 409, json: () => Promise.resolve({ detail: "later" }) });
     };
     render(<CheatSheetApp serverUrl="https://otc.example" storage={memory()} fetch={fn} />);
+    fireEvent.click(screen.getByRole("button", { name: "Change" }));
     fireEvent.click(await screen.findByText("Use ESPN league 123456", { exact: false }));
     expect(screen.getByLabelText<HTMLInputElement>("Teams").value).toBe("12");
     expect(screen.getByLabelText<HTMLInputElement>("WR").value).toBe("3");

@@ -20,7 +20,7 @@ export const SHEET_SLOTS: readonly (readonly [RosterSlot, string])[] = [
   ["SUPER_FLEX", "Superflex (OP)"],
   ["K", "K"],
   ["DEF", "D/ST"],
-  ["BN", "Bench"],
+  ["BN", "Bench spots"],
 ];
 
 export type Slots = Readonly<Partial<Record<RosterSlot, number>>>;

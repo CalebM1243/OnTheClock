@@ -232,6 +232,7 @@ const boardShown = (view) => ({
         await page.locator(".otb-tier").first().waitFor();
         if (view === "editor")
             await page.getByRole("button", { name: "Edit note on Player 1" }).click();
+        else if (view === "league") await page.getByRole("button", { name: "Change" }).click();
         else if (view !== "tiers") await page.getByRole("button", { name: view }).click();
     },
 });
@@ -785,7 +786,14 @@ async function main() {
             screens += 1;
         }
         // The prep board: tiers (note editor open), sleepers, movers and notes.
-        for (const view of ["tiers", "editor", "Sleepers & reaches", "ADP movers", "My notes"])
+        for (const view of [
+            "tiers",
+            "editor",
+            "league",
+            "Sleepers & reaches",
+            "ADP movers",
+            "My notes",
+        ])
             for (const [name, device] of [
                 ["desktop", DESKTOP],
                 ["phone", PHONE],

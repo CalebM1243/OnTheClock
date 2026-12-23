@@ -5,7 +5,6 @@
  */
 import type { BoardOut, NoteOut } from "../core/api.gen";
 import { checkServerUrl } from "../core/server-url";
-import type { TextStore } from "../dashboard/remembered";
 import { NEEDS_HTTPS } from "../stats/load";
 import { TAGS, type Tag } from "./model";
 
@@ -33,44 +32,6 @@ export interface Format {
   readonly superflex: boolean;
   readonly teams: number;
   readonly passTd: 4 | 6;
-}
-
-export const DEFAULT_FORMAT: Format = { scoring: "ppr", superflex: false, teams: 12, passTd: 4 };
-const FORMAT_KEY = "ontheclock.board.format.v1";
-
-/** The format this browser used last; anything that is not a valid format is the default. */
-export function loadFormat(storage: TextStore): Format {
-  try {
-    const raw: unknown = JSON.parse(storage.getItem(FORMAT_KEY) ?? "null");
-    if (typeof raw !== "object" || raw === null) return DEFAULT_FORMAT;
-    const v = raw as Record<string, unknown>;
-    const scoring = v.scoring === "ppr" || v.scoring === "half" || v.scoring === "std";
-    const teams =
-      Number.isInteger(v.teams) && (v.teams as number) >= 4 && (v.teams as number) <= 20;
-    if (
-      !scoring ||
-      !teams ||
-      typeof v.superflex !== "boolean" ||
-      (v.passTd !== 4 && v.passTd !== 6)
-    )
-      return DEFAULT_FORMAT;
-    return {
-      scoring: v.scoring as Format["scoring"],
-      superflex: v.superflex,
-      teams: v.teams as number,
-      passTd: v.passTd,
-    };
-  } catch {
-    return DEFAULT_FORMAT;
-  }
-}
-
-export function saveFormat(storage: TextStore, format: Format): void {
-  try {
-    storage.setItem(FORMAT_KEY, JSON.stringify(format));
-  } catch {
-    // Storage full or blocked: the page works, it just forgets next time.
-  }
 }
 
 export function boardPath(format: Format): string {
