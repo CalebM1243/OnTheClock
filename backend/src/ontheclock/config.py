@@ -92,6 +92,10 @@ class Settings(BaseSettings):
     """Value the weeks after this one, on the live Sleeper waiver and trade pages, from
     this season's games (docs/WAIVERS.md, "The form estimate on a live league"). Off:
     from the season projection per game, which Sleeper leaves as it was at draft day."""
+    espn_waiver_form: bool = True
+    """ESPN waiver pages: corrected kicker and defense values from Sleeper's weekly stats,
+    and the lower claim floor (docs/WAIVERS.md, "ESPN leagues"). Off: ESPN's own numbers
+    at the old floor. Needs ``in_season_form``."""
     advice_consensus: bool = False
     """Mix FantasyPros' expert consensus ranks into the projections a draft is advised
     on (75/25 by position; :mod:`ontheclock.valuation.blend` has what that measured).

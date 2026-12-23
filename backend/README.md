@@ -1000,6 +1000,7 @@ file works too). See `src/ontheclock/config.py`.
 | `ONTHECLOCK_ESPN_GIVE_UP_SECONDS` | `1800` | An ESPN feed that hears nothing for this long is ended |
 | `ONTHECLOCK_ESPN_PLAYER_LIST` | `true` | Read Sleeper's player list (about 5 MB, at most once a day) to match ESPN players to Sleeper's and for dynasty players' ages (off: no ages in dynasty advice) |
 | `ONTHECLOCK_ESPN_INJURY_NEWS` | `true` | On ESPN leagues, use Sleeper's injury news where it is newer than the last ESPN read (docs/WAIVERS.md) |
+| `ONTHECLOCK_ESPN_WAIVER_FORM` | `true` | On ESPN league pages, value kickers and defenses in later weeks from this season's games and use the lower move floor. Needs `ONTHECLOCK_IN_SEASON_FORM` (docs/WAIVERS.md) |
 | `ONTHECLOCK_LIVE_NEWS` | `false` | Live news checks between picks. **Costs money when on**: a cheap model searches the web for news on the players likely to be advised at a user's next pick, on the account of the `ANTHROPIC_API_KEY` variable. Stays off without `ONTHECLOCK_LIVE_NEWS_DIR` or a key. See `docs/ARCHITECTURE.md` ("Live news checks") and `docs/SECURITY.md` |
 | `ONTHECLOCK_LIVE_NEWS_DIR` | none | Where the checks keep their spend (`spend.json`, so a restart doesn't reset the caps) and findings (`findings.jsonl`) |
 | `ONTHECLOCK_LIVE_NEWS_DRAFT_CAP` | `0.25` | Dollars one draft's checks may cost |
