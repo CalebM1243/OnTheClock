@@ -77,6 +77,9 @@ RESERVE_STATUSES = frozenset({"ir", "pup"})
 HELPER = Helper()
 PLAIN_HELPER = Helper(min_gain=UNCORRECTED_MIN_GAIN)
 """The helper on :class:`LiveKnowledge`."""
+SMALL_MOVES_HELPER = Helper(min_gain=2.0, max_moves=4)
+"""The owner's Sleeper leagues where the lower floor was tested (issue #724,
+:mod:`ontheclock.waivers.small_moves`). :class:`Helper`'s own default stays."""
 MOVES_SHOWN = 5
 TRENDING_SHOWN = 5
 """How many of the players most added across Sleeper, and free in this league, are
@@ -399,6 +402,10 @@ class LiveAdvice:
     weekly_source: str = "sleeper"
     """Where this week's numbers came from: ``sleeper``, or the stand-in's ``own``
     forecast or season estimate (``form``), see :mod:`ontheclock.waivers.stand_in`."""
+    small_moves: bool = False
+    """The moves come from the helper with the lower floor (:data:`SMALL_MOVES_HELPER`)."""
+    wednesday_forecast: bool = False
+    """... and are valued with the Wednesday forecast."""
 
 
 def with_unlisted(
@@ -442,6 +449,7 @@ def advise(
     budget_total: int | None = None,
     started: frozenset[str] = frozenset(),
     locked: Mapping[str, RosterSlot] | None = None,
+    lineup: LiveOutlook | None = None,
 ) -> LiveAdvice:
     """This week's lineup and best moves for a team. ``rostered``: every player on any
     team in the league (never offered). ``last_week``: the league's last regular-season
@@ -459,7 +467,8 @@ def advise(
     no longer be there; they are counted as on the roster again. ``stash``: players of
     ``roster`` who may go to IR, and ``open_ir`` the IR slots empty now.
     ``budget_total``: the league's full FAAB budget, which sets the size of bids
-    (``None``: $100)."""
+    (``None``: $100). ``lineup``: what this week's starters are picked from, when not
+    ``knowledge`` (the Wednesday forecast values moves; it doesn't set the lineup)."""
     seats = lineup_seats(roster_positions)
     unlisted = unlisted or {}
     players = with_unlisted(players, unlisted, [*roster, *returning])
@@ -497,7 +506,8 @@ def advise(
     view, ir_returns = _activate(view, returning, stash, open_ir, players, helper)
     moves = _moves(view, players, budget_left, helper, started)
     listed = [*roster, *returning]
-    worth = {p: knowledge.expected(p, week) for p in listed}
+    today = knowledge if lineup is None else lineup
+    worth = {p: today.expected(p, week) for p in listed}
     # Locked starters stay. Anyone else who has played is expected 0, so is never picked.
     able = sorted(view.roster - set(locked))
     starters = [*locked, *best_lineup(view.open_seats(), able, positions, worth)]
@@ -622,10 +632,12 @@ def _moves(
     helper: Helper,
     started: frozenset[str],
 ) -> tuple[LiveMove, ...]:
-    """The helper's claims, each checked against the roster the ones before it leave."""
+    """The helper's claims, each checked against the roster the ones before it leave.
+    The helper with the lower floor keeps its own limit: more was not tested."""
     roster = set(view.roster)
     out = []
-    for claim in replace(helper, max_moves=MOVES_SHOWN).claims(view):
+    shown = helper.max_moves if helper == SMALL_MOVES_HELPER else MOVES_SHOWN
+    for claim in replace(helper, max_moves=shown).claims(view):
         roster.discard(claim.to_ir or "")
         limit = over_limit(view, roster, claim.add, claim.drop)
         out.append(_move(claim, players, budget_left, limit, started))

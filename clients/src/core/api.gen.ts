@@ -1894,10 +1894,12 @@ export interface WaiverAdvice {
   readonly refreshSeconds: number | null;
   readonly resting: readonly string[];
   readonly roster: readonly WaiverPlayer[];
+  readonly smallMoves: boolean;
   readonly starters: readonly string[];
   readonly streams: readonly WaiverStream[];
   readonly trending: readonly WaiverTrend[];
   readonly trendingAt: string | null;
+  readonly wednesdayForecast: boolean;
   readonly week: number;
   readonly weeklySource: string;
 }

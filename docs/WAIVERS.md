@@ -914,6 +914,41 @@ real leagues' matchup weeks). ESPN: the league's
 a playoff round. A league that doesn't say: 14 weeks and six playoff teams, so week 17.
 Never past NFL week 18.
 
+**Smaller moves (issue #724).** On the owner's Sleeper leagues a move needs 2 points,
+not 6, and up to 4 are listed (`SMALL_MOVES_HELPER`), but only where the version that
+was tested applies:
+
+| When | Numbers for QB, RB, WR, TE | Floor | Moves |
+|---|---|---|---|
+| Last week's games all in, this week's first game not started, forecast available | the Wednesday forecast (#723) | 2 | up to 4 |
+| The same days without a forecast (week 1, a file missing) | as before | 6 | up to 5, as before |
+| From this week's first kickoff until its last game ends (kickoff + 4 hours) | as before | 2 | up to 4 |
+
+Kickers and defenses keep today's numbers, and the defense stream is unchanged. A player
+whom today's tag rules out (Out, Doubtful, IR, PUP, suspended, NA) keeps today's numbers
+too, because the forecast knows last week's report only. The forecast values moves; it
+does not set this week's lineup. In the league's scoring it is the forecast times the
+player's form in league scoring over his form in PPR (between half and twice his
+position's factor; under 2 PPR points, the position's factor), and later weeks move by
+as much as it moved the app's own four-week total (0.33 to 3). Other accounts, ESPN and
+guillotine leagues, the stand-in's numbers, the Lineup and Trades tabs and the backtests
+are unchanged.
+
+One run of the whole version (this floor, the forecast and a second look on Sunday at
+noon Eastern, #719) on 2,605 teams of competitive managers in leagues never used before,
+2022 to 2025, points a week with 95% ranges:
+
+| | | by season 2022-25 |
+|---|---|---|
+| The version less Wednesday-only advice | **+3.24 [+2.49, +4.09]** | +2.63 +2.22 +3.65 +4.45 |
+| The version less the earlier helper used on Wednesday and Sunday | +1.23 [+0.61, +1.91] | +0.56 +0.87 +1.69 +1.80 |
+| The version less the real managers | +0.03 [-0.99, +1.14] | +0.49 -1.19 +0.50 +0.32 |
+
+So it is about 3 points a week over Wednesday-only advice and level with competitive
+managers: **not an edge over them**. The floor alone is not confirmed. The test had no
+midweek Sleeper number or injury tag, which the live page has, so the live gain may be
+smaller. #646 checks it on 2027.
+
 **IR slots.** If the roster is full and nobody on it may be dropped ("Who is never
 dropped"), the notice says so and leaves the choice to the manager. Both platforms stop a team adding anyone while a player in an IR slot may
 no longer be there, so the page says **Move X out of IR** first (`irReturns`) and counts
