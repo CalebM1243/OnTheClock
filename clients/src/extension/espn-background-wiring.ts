@@ -2,6 +2,7 @@
  * The small decisions the worker (`background.ts`) makes around `BackgroundLeagues`,
  * kept here with their dependencies passed in so they can be tested without `chrome`.
  */
+import { DEFAULT_SERVER_URL } from "./settings";
 import type { BackgroundLeagues } from "./espn-background";
 import {
   HISTORY_SENT,
@@ -27,13 +28,30 @@ export async function ensureAlarm(alarms: {
   return true;
 }
 
-/** A change in `chrome.storage`: signing out (the token emptied) forgets the leagues. */
+function normalised(key: string, value: unknown): string {
+  const text = typeof value === "string" ? value.trim() : "";
+  return key === "serverUrl" && text === "" ? DEFAULT_SERVER_URL : text;
+}
+
+/** A change in `chrome.storage` that ends the leagues: signing out (the token emptied), or
+ * a different key or server saved over the old one. The first sign-in (nothing before),
+ * the same values saved again, and an unset server address becoming the default one change
+ * nothing. The leagues belong to the sign-in they were opened under. */
 export function onStorageChange(
-  changes: Record<string, { newValue?: unknown }>,
+  changes: Record<string, { oldValue?: unknown; newValue?: unknown }>,
   area: string,
   background: Pick<BackgroundLeagues, "clear">,
 ): boolean {
-  if (area !== "local" || !("token" in changes) || changes.token?.newValue) return false;
+  if (area !== "local") return false;
+  const emptied = "token" in changes && !changes.token?.newValue;
+  const replaced = ["token", "serverUrl"].some((key) => {
+    const change = changes[key];
+    if (change === undefined) return false;
+    const before = normalised(key, change.oldValue);
+    const after = normalised(key, change.newValue);
+    return before !== "" && after !== "" && before !== after;
+  });
+  if (!emptied && !replaced) return false;
   void background.clear();
   return true;
 }
@@ -44,12 +62,13 @@ export async function rememberFromSend(
   background: Pick<BackgroundLeagues, "visited" | "historySentFromTab">,
   message: SnapshotMessage,
   result: string,
+  stillValid?: () => Promise<boolean>,
 ): Promise<void> {
   const route = message.route ?? "waivers";
   if (route === "transactions" && result === HISTORY_SENT) {
     const { season } = message.snapshot as { season?: unknown };
     if (Number.isInteger(season))
-      await background.historySentFromTab(message.leagueId, season as number);
+      await background.historySentFromTab(message.leagueId, season as number, stillValid);
     return;
   }
   if (route !== "waivers" || result !== WAIVERS_SENT) return;
@@ -58,6 +77,7 @@ export async function rememberFromSend(
   await background.visited(
     { leagueId: message.leagueId, season: season as number, teamId: teamId as number },
     message.visit === true,
+    stillValid,
   );
 }
 
