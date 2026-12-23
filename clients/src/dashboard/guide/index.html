@@ -166,31 +166,19 @@
         <header class="site-bar">
             <a class="site-name" href="/app/">OnTheClock</a>
             <nav class="site-row" aria-label="OnTheClock pages">
-                <a href="/app/">Draft panel</a>
-                <a href="/app/practice/">Practice</a>
-                <a href="/app/keepers/">Keepers</a>
-                <a href="/app/board/">Prep board</a>
                 <a href="/app/league/">League</a>
-                <a href="/app/scouting/">Scouting</a>
-                <a href="/app/dynasty/">Dynasty trades</a>
-                <a href="/app/stats/">Stats</a>
-                <a href="/app/strategies/">Strategies</a>
-                <a href="/app/cheatsheet/">Cheat sheet</a>
+                <a href="/app/">Draft</a>
+                <a href="/app/board/">Prep</a>
+                <a href="/app/stats/">Results</a>
                 <a href="/app/guide/" aria-current="page">Guide</a>
             </nav>
             <details class="site-fold">
                 <summary>Menu</summary>
                 <nav aria-label="OnTheClock pages">
-                    <a href="/app/">Draft panel</a>
-                    <a href="/app/practice/">Practice</a>
-                    <a href="/app/keepers/">Keepers</a>
-                    <a href="/app/board/">Prep board</a>
                     <a href="/app/league/">League</a>
-                    <a href="/app/scouting/">Scouting</a>
-                    <a href="/app/dynasty/">Dynasty trades</a>
-                    <a href="/app/stats/">Stats</a>
-                    <a href="/app/strategies/">Strategies</a>
-                    <a href="/app/cheatsheet/">Cheat sheet</a>
+                    <a href="/app/">Draft</a>
+                    <a href="/app/board/">Prep</a>
+                    <a href="/app/stats/">Results</a>
                     <a href="/app/guide/" aria-current="page">Guide</a>
                 </nav>
             </details>
@@ -458,25 +446,27 @@
 
             <h2 id="before">6. Before the draft</h2>
             <p>
-                Every page has a menu at the top that links to the others, and a footer with the
-                rest. Pages that use your account ask you to sign in, or for your access key, the
-                first time.
+                The menu at the top has five links: League, Draft, Prep, Results and Guide. Prep and
+                Results are groups: each page in them is still its own page, and a row of links
+                under the header moves between them. A footer has the rest (Dynasty trades, your
+                account, privacy and terms). Pages that use your account ask you to sign in, or for
+                your access key, the first time.
             </p>
+            <h3>Prep</h3>
             <ul>
+                <li>
+                    <a href="/app/board/">Prep board</a>: before the draft, every player in value
+                    tiers for your scoring and league size, the players the room takes much earlier
+                    or later than our value (sleepers and overvalued), whose ADP has moved in the
+                    last week, and your own tags and notes, which show as badges in the draft panel.
+                    It asks for settings only, never a league link.
+                </li>
                 <li>
                     <a href="/app/practice/">Practice</a>: draft a whole league, snake or auction,
                     against computer teams, with the live panel helping you. Pick the settings
                     yourself, give a Sleeper league's link, or choose an ESPN league you have opened
                     with the extension. With a Sleeper league, the computer teams draft like your
                     real leaguemates did in past drafts.
-                </li>
-                <li>
-                    <a href="/app/dynasty/">Dynasty trades</a>: values for dynasty players and
-                    rookie picks, and a trade checker. Pick your league's format (1 QB or
-                    superflex), put players and picks on each side, and it says which side gets more
-                    and how often a lead that size held up on past seasons. A value is the points
-                    above a starter over three seasons; under a 10% lead it calls the trade about
-                    even. It has not been checked against real trades.
                 </li>
                 <li>
                     <a href="/app/keepers/">Keepers</a>: list the players you could keep with the
@@ -487,13 +477,6 @@
                     <strong>Chance still there</strong>
                     is the chance he would last to that pick anyway. Players kept together are
                     weighed together, so the best set can differ from the top surpluses.
-                </li>
-                <li>
-                    <a href="/app/board/">Prep board</a>: before the draft, every player in value
-                    tiers for your scoring and league size, the players the room takes much earlier
-                    or later than our value (sleepers and overvalued), whose ADP has moved in the
-                    last week, and your own tags and notes, which show as badges in the draft panel.
-                    It asks for settings only, never a league link.
                 </li>
                 <li>
                     <a href="/app/scouting/">Scouting</a>: before the draft, what each leaguemate
@@ -507,6 +490,13 @@
                     screen or connection fails mid-draft: tiers by position, who should still be
                     there at each of your picks, and in an auction what to pay.
                 </li>
+            </ul>
+            <h3>Results</h3>
+            <ul>
+                <li>
+                    <a href="/app/stats/">How it did</a> (the Stats page): how well the advice and
+                    the pick guesses did on real past drafts.
+                </li>
                 <li>
                     <a href="/app/strategies/">Strategies</a>: popular draft strategies (Robust RB,
                     late quarterback, early tight end and more), each tested on real drafts against
@@ -517,9 +507,16 @@
                     drafts with the advice in your seat, and compare the two teams on how the season
                     really went. Everyone else keeps their real picks.
                 </li>
+            </ul>
+            <h3>Also in the footer</h3>
+            <ul>
                 <li>
-                    <a href="/app/stats/">Stats</a>: how well the advice and the pick guesses did on
-                    real past drafts.
+                    <a href="/app/dynasty/">Dynasty trades</a>: values for dynasty players and
+                    rookie picks, and a trade checker. Pick your league's format (1 QB or
+                    superflex), put players and picks on each side, and it says which side gets more
+                    and how often a lead that size held up on past seasons. A value is the points
+                    above a starter over three seasons; under a 10% lead it calls the trade about
+                    even. It has not been checked against real trades.
                 </li>
             </ul>
 
@@ -713,7 +710,7 @@
             </p>
         </main>
         <footer class="site-foot" aria-label="More OnTheClock pages">
-            <a href="/app/rewind/">Draft rewind</a>
+            <a href="/app/dynasty/">Dynasty trades</a>
             <a href="/app/account/">Account</a>
             <a href="/app/privacy/">Privacy</a>
             <a href="/app/terms/">Terms</a>

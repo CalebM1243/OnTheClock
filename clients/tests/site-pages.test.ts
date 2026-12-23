@@ -1,0 +1,86 @@
+/**
+ * The site's pages keep their addresses when the menu is regrouped: every address the
+ * build has served so far still has its page and its build input, and each is reached
+ * from the home page in at most two taps (the menu or footer, then the section's row).
+ * Also: only one component holds the access-key wording.
+ */
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { join, resolve } from "node:path";
+
+import { describe, expect, it } from "vitest";
+
+import { ALL_PAGES, SITE_FOOTER, SITE_PAGES, sectionOf } from "../src/ui/SiteNav";
+
+/** Every address of the dashboard build as of 2026-12-23, before the menu was regrouped. */
+const TODAYS_ADDRESSES = [
+  "/app/",
+  "/app/account/",
+  "/app/board/",
+  "/app/cheatsheet/",
+  "/app/dynasty/",
+  "/app/guide/",
+  "/app/keepers/",
+  "/app/league/",
+  "/app/practice/",
+  "/app/privacy/",
+  "/app/rewind/",
+  "/app/scouting/",
+  "/app/stats/",
+  "/app/strategies/",
+  "/app/terms/",
+];
+
+const folder = (address: string): string => address.replace(/^\/app\//, "");
+
+describe("the site's addresses", () => {
+  const config = readFileSync(resolve("vite.dashboard.config.ts"), "utf8");
+  it.each(TODAYS_ADDRESSES)("%s still has its page and build input", (address) => {
+    const dir = folder(address);
+    const file = resolve("src/dashboard", dir, "index.html");
+    expect(existsSync(file), `${file} is missing`).toBe(true);
+    const input = dir === "" ? 'resolve(root, "index.html")' : `resolve(root, "${dir}index.html")`;
+    expect(config, `vite.dashboard.config.ts lost ${address}`).toContain(input);
+  });
+
+  it("are all in the menu, its rows or the footer, in at most two taps from the menu", () => {
+    const menu = SITE_PAGES.map((s) => s.href);
+    const rows = SITE_PAGES.filter((s) => s.pages.length > 1).flatMap((s) =>
+      s.pages.map((p) => p.href),
+    );
+    const footer = SITE_FOOTER.map((f) => f.href);
+    const reachable = new Set([...menu, ...rows, ...footer]);
+    for (const address of TODAYS_ADDRESSES) expect(reachable.has(address), address).toBe(true);
+    // The row of a section is reached from a menu link that is itself one of its pages.
+    for (const s of SITE_PAGES) expect(s.pages.map((p) => p.href)).toContain(s.href);
+  });
+
+  it("has every named page in exactly one section, or the footer", () => {
+    for (const p of ALL_PAGES) {
+      const inFooter = SITE_FOOTER.some((f) => f.href === p.href);
+      expect(sectionOf(p.page) !== null || inFooter, p.href).toBe(true);
+    }
+  });
+});
+
+describe("the access-key form", () => {
+  it("is written once outside the account page", () => {
+    const found: string[] = [];
+    const walk = (dir: string): void => {
+      for (const name of readdirSync(dir)) {
+        const path = join(dir, name);
+        if (statSync(path).isDirectory()) walk(path);
+        else if (
+          /\.tsx?$/.test(name) &&
+          readFileSync(path, "utf8").includes("That key didn't work")
+        )
+          found.push(path.replace(/\\/g, "/"));
+      }
+    };
+    walk(resolve("src"));
+    expect(found.sort()).toEqual(
+      ["src/account/AccountApp.tsx", "src/site/KeyForm.tsx"].map((p) =>
+        resolve(p).replace(/\\/g, "/"),
+      ),
+    );
+  });
+});

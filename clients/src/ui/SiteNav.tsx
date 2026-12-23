@@ -1,7 +1,6 @@
 /**
- * The menu every dashboard page shares, so each page reaches every other one, in the
- * order a season goes: the draft and its prep tools, then the league during the
- * season, then how the advice is measured. Absolute paths: the pages are all served
+ * The menu every dashboard page shares: League, Draft, Prep, Results and Guide, in the
+ * order of a season's work. Prep and Results hold several pages each (see PageHeader). Absolute paths: the pages are all served
  * under `/app/` on the server's own origin. On a phone (720 px and below) the links sit
  * behind one Menu button on the title's row, closed until it is pressed, so the page
  * starts higher; wider than that they are one row of links.
@@ -20,35 +19,85 @@ export type SitePage =
   | "stats"
   | "strategies"
   | "cheatsheet"
+  | "rewind"
   | "guide";
 
-export const SITE_PAGES: readonly {
+export interface SiteLink {
   readonly page: SitePage;
   readonly href: string;
   readonly label: string;
-}[] = [
-  { page: "panel", href: "/app/", label: "Draft panel" },
-  { page: "practice", href: "/app/practice/", label: "Practice" },
-  { page: "keepers", href: "/app/keepers/", label: "Keepers" },
-  { page: "board", href: "/app/board/", label: "Prep board" },
-  { page: "league", href: "/app/league/", label: "League" },
-  { page: "scouting", href: "/app/scouting/", label: "Scouting" },
-  { page: "dynasty", href: "/app/dynasty/", label: "Dynasty trades" },
-  { page: "stats", href: "/app/stats/", label: "Stats" },
-  { page: "strategies", href: "/app/strategies/", label: "Strategies" },
-  { page: "cheatsheet", href: "/app/cheatsheet/", label: "Cheat sheet" },
-  { page: "guide", href: "/app/guide/", label: "Guide" },
+}
+
+export interface SiteSection {
+  /** The menu link: its address is the section's first page. */
+  readonly href: string;
+  readonly label: string;
+  /** The pages of the section, in the order of the row under the header. A section with
+   * one page has no row. */
+  readonly pages: readonly SiteLink[];
+}
+
+/** The menu: five links. Prep and Results are groups of separate pages (each keeps its
+ * own address and its own code); the header draws them as a row of links. */
+export const SITE_PAGES: readonly SiteSection[] = [
+  {
+    href: "/app/league/",
+    label: "League",
+    pages: [{ page: "league", href: "/app/league/", label: "League" }],
+  },
+  {
+    href: "/app/",
+    label: "Draft",
+    pages: [{ page: "panel", href: "/app/", label: "Draft panel" }],
+  },
+  {
+    href: "/app/board/",
+    label: "Prep",
+    pages: [
+      { page: "board", href: "/app/board/", label: "Board" },
+      { page: "practice", href: "/app/practice/", label: "Practice" },
+      { page: "keepers", href: "/app/keepers/", label: "Keepers" },
+      { page: "scouting", href: "/app/scouting/", label: "Scouting" },
+      { page: "cheatsheet", href: "/app/cheatsheet/", label: "Sheet" },
+    ],
+  },
+  {
+    href: "/app/stats/",
+    label: "Results",
+    pages: [
+      { page: "stats", href: "/app/stats/", label: "How it did" },
+      { page: "strategies", href: "/app/strategies/", label: "Strategies" },
+      { page: "rewind", href: "/app/rewind/", label: "Your past draft" },
+    ],
+  },
+  {
+    href: "/app/guide/",
+    label: "Guide",
+    pages: [{ page: "guide", href: "/app/guide/", label: "Guide" }],
+  },
 ];
 
 /** The links every page's footer carries: the pages kept out of the menu. One list here,
  * beside `SITE_PAGES`; the plain-HTML pages (guide, privacy, terms) repeat it and a test
  * compares them. */
 export const SITE_FOOTER: readonly { readonly href: string; readonly label: string }[] = [
-  { href: "/app/rewind/", label: "Draft rewind" },
+  { href: "/app/dynasty/", label: "Dynasty trades" },
   { href: "/app/account/", label: "Account" },
   { href: "/app/privacy/", label: "Privacy" },
   { href: "/app/terms/", label: "Terms" },
 ];
+
+/** Every page of the site that has a SitePage name: the menu's pages, then Dynasty. */
+export const ALL_PAGES: readonly SiteLink[] = [
+  ...SITE_PAGES.flatMap((section) => section.pages),
+  { page: "dynasty", href: "/app/dynasty/", label: "Dynasty trades" },
+];
+
+/** The menu section a page belongs to (none for Dynasty, the account page and the like). */
+export function sectionOf(page: SitePage | null): SiteSection | null {
+  if (page === null) return null;
+  return SITE_PAGES.find((section) => section.pages.some((p) => p.page === page)) ?? null;
+}
 
 /** CSS for the menu; each page adds it to its own styles. */
 export const SITE_NAV_CSS = `
@@ -91,9 +140,10 @@ export function SiteFooter({ current }: { readonly current?: string }): JSX.Elem
   );
 }
 
-/** The menu, with `current` marked as the page you are on (none on a page that is not
- * in it, such as the account page). */
+/** The menu, with the section of the page you are on (`current`) marked; none on a page
+ * that is not in it, such as the account page. */
 export function SiteNav({ current }: { readonly current: SitePage | null }): JSX.Element {
+  const section = sectionOf(current);
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
   const nav = useRef<HTMLElement>(null);
@@ -122,11 +172,7 @@ export function SiteNav({ current }: { readonly current: SitePage | null }): JSX
       </button>
       <div id="ot-sitenav-list" class={open ? "ot-sitenav-list is-open" : "ot-sitenav-list"}>
         {SITE_PAGES.map((item) => (
-          <a
-            key={item.page}
-            href={item.href}
-            aria-current={item.page === current ? "page" : undefined}
-          >
+          <a key={item.href} href={item.href} aria-current={item === section ? "page" : undefined}>
             {item.label}
           </a>
         ))}

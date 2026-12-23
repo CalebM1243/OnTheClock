@@ -156,7 +156,7 @@ describe("ScoutingApp", () => {
     fireEvent.input(await screen.findByLabelText("Access key"), {
       target: { value: "good-key" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Show the report" }));
+    fireEvent.click(screen.getByRole("button", { name: "Use this key" }));
     await screen.findByRole("heading", { name: "Before the draft" });
   });
 
