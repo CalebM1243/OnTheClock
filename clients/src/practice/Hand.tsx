@@ -72,12 +72,12 @@ function useMatches(
 function useReadyBox(
   draft: PracticeState,
   input: RefObject<HTMLInputElement | null>,
-  clear: () => void,
+  onBoardChange: () => void,
 ): void {
   const board = useRef("");
   useLayoutEffect(() => {
     const now = `${draft.draftId}:${draft.picksMade}`;
-    if (board.current !== "" && board.current !== now) clear();
+    if (board.current !== "" && board.current !== now) onBoardChange();
     board.current = now;
     input.current?.focus();
   }, [draft.picksMade, draft.draftId]);
@@ -133,8 +133,8 @@ function useEntry(
   const takeUnlisted = (): void => send(UNLISTED, query);
   const undo = (): void => sender.send(() => undoPick(api, draft.draftId, draft.picksMade), fresh);
   const nobody = "Nobody left matches that. Try part of the last name.";
+  // Letters typed while a pick was on its way belong to the next pick: they stay.
   useReadyBox(draft, input, () => {
-    setQuery("");
     wanted.current = false;
   });
   // Enter pressed before the matches for the typed name arrived: take them when they do.
@@ -303,6 +303,11 @@ export function HandBoard(props: {
           {problem}
         </div>
       )}
+      {draft.notes.map((note) => (
+        <p class="otp-note" key={note}>
+          {note}
+        </p>
+      ))}
       {props.keyForm}
       {draft.complete ? null : (
         <>

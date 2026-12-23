@@ -55,7 +55,9 @@ function state(extra: Partial<PracticeState> = {}): PracticeState {
     recent: [],
     mine: [],
     leaguemates: [],
-    notes: [],
+    notes: [
+      "Traded picks and keepers are not used here: if your league has any, the pick on the clock may belong to another team than shown.",
+    ],
     auction: null,
     byHand: true,
     entered: [],
@@ -362,7 +364,7 @@ describe("entering picks by hand", () => {
     open(storage, fetch);
     await screen.findByText("busy now");
     // Not the "start again" offer for a draft the server may still have.
-    expect(screen.getByRole("button", { name: "Start again from your 1 pick" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Start again/ })).toBeNull();
     up = true;
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     await screen.findByRole("region", { name: "Enter the picks" });
@@ -406,7 +408,9 @@ describe("entering picks by hand", () => {
     fireEvent.submit(box.closest("form")!);
     expect(box.value).toBe(""); // at once, not when the answer comes
     fireEvent.input(box, { target: { value: "bij" } });
-    await waitFor(() => expect(box.value).toBe("bij"));
+    // The answer arrives (the board moves to pick 2): the letters typed meanwhile stay.
+    await waitFor(() => expect(screen.getByTestId("pick-line").textContent).toContain("1.02"));
+    expect(box.value).toBe("bij");
   });
 
   it("does not take the first match of longer text when Enter was pressed on shorter", async () => {
@@ -442,5 +446,38 @@ describe("entering picks by hand", () => {
     await waitFor(() => expect(seen.some((x) => x.url.endsWith("/pick"))).toBe(true));
     const sent = seen.find((x) => x.url.endsWith("/pick"));
     expect(JSON.parse(sent?.body ?? "{}")).toEqual({ playerId: "unlisted", pickNo: 1 });
+  });
+
+  it("shows the draft's notes (traded picks and keepers) on the page", async () => {
+    open(memory({ "ontheclock.practice.v1": DRAFT }), room().fetch);
+    await screen.findByText(/Traded picks and keepers are not used here/);
+  });
+
+  it("asks before a new by-hand draft replaces kept picks", async () => {
+    const copy = JSON.stringify({ draftId: DRAFT, settings: {}, entered: ["9509", "4866"] });
+    const { fetch, seen } = room();
+    open(memory({ [HAND_KEY]: copy }), fetch);
+    fireEvent.click(await screen.findByRole("radio", { name: "I enter every pick" }));
+    fireEvent.click(screen.getByRole("button", { name: "Start the practice draft" }));
+    await screen.findByText(/Your 2 kept picks of an unfinished draft will be dropped/);
+    expect(seen.some((x) => x.method === "POST")).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Keep them" }));
+    expect(screen.queryByText(/will be dropped/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Start the practice draft" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Yes, start a new draft" }));
+    await screen.findByRole("region", { name: "Enter the picks" });
+    expect(seen.filter((x) => x.method === "POST")).toHaveLength(1);
+  });
+
+  it("ends the old draft on the server once it was started again", async () => {
+    const other = `practice-${"ef56".repeat(8)}`;
+    const copy = JSON.stringify({ draftId: DRAFT, settings: {}, entered: ["9509"] });
+    const { fetch, seen } = room({ started: state({ draftId: other }) });
+    open(memory({ [HAND_KEY]: copy }), fetch);
+    fireEvent.click(await screen.findByRole("button", { name: "Start again from your 1 pick" }));
+    await screen.findByRole("region", { name: "Enter the picks" });
+    await waitFor(() =>
+      expect(seen.some((x) => x.method === "DELETE" && x.url.endsWith(DRAFT))).toBe(true),
+    );
   });
 });

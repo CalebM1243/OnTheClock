@@ -1091,7 +1091,7 @@ class PracticeDrafts:
                 "You enter every team's pick; the panel follows the board you make.",
                 *(
                     (
-                        "Traded picks and keepers are not read: if your league has any, "
+                        "Traded picks and keepers are not used here: if your league has any, "
                         "the pick on the clock may belong to another team than shown.",
                     )
                     if from_league

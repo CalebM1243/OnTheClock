@@ -17,6 +17,7 @@ import { LivePanel } from "../ui/LivePanel";
 import { PageHeader } from "../site/PageHeader";
 import { SiteFooter } from "../ui/SiteNav";
 import {
+  endPractice,
   practiceState,
   startPractice,
   type Client,
@@ -192,6 +193,40 @@ function useKeyedClient(props: PracticeAppProps): {
   return { api, token, refused, useKey };
 }
 
+/** Starting a by-hand draft again from the picks the browser kept, and dropping them on
+ * purpose (the board and the offer ask first). */
+function useRestart(
+  api: Client,
+  storage: TextStore,
+  show: (draft: PracticeState | null, settings?: PracticeSettings) => void,
+  redraw: () => void,
+): {
+  readonly restartProblem: string | null;
+  readonly startAgain: (copy: HandCopy) => void;
+  readonly dropHand: () => void;
+} {
+  const [restartProblem, setRestartProblem] = useState<string | null>(null);
+  const dropHand = (): void => {
+    saveHandCopy(storage, null);
+    show(null);
+    redraw(); // the offer is read from storage: draw it again
+  };
+  const startAgain = (copy: HandCopy): void => {
+    setRestartProblem(null);
+    void startPractice(api, { ...copy.settings, picks: copy.entered }).then((answer) => {
+      if (!answer.ok) {
+        setRestartProblem(answer.message);
+        return;
+      }
+      show(answer.value, copy.settings);
+      // The old draft may still be on the server (a practice draft was started between):
+      // end it, or two unfinished by-hand drafts would block practice drafts.
+      if (copy.draftId !== answer.value.draftId) void endPractice(api, copy.draftId);
+    });
+  };
+  return { restartProblem, startAgain, dropHand };
+}
+
 export function PracticeApp(props: PracticeAppProps): JSX.Element {
   const { api, token, refused, useKey } = useKeyedClient(props);
   const [draft, setDraft] = useState<PracticeState | null>(null);
@@ -210,8 +245,6 @@ export function PracticeApp(props: PracticeAppProps): JSX.Element {
     setDraft(null);
   };
   const sender = useSender(api, (next) => setDraft(next), gone);
-  const [, setDropped] = useState(0);
-  const [restartProblem, setRestartProblem] = useState<string | null>(null);
   // The browser's copy follows every change of a by-hand board.
   useEffect(() => {
     if (draft === null || !draft.byHand || setup === null) return;
@@ -223,27 +256,23 @@ export function PracticeApp(props: PracticeAppProps): JSX.Element {
     setLost(null);
     setDraft(next);
   };
-  // Ending a by-hand draft on purpose (the board asked first) is what drops its picks.
-  const dropHand = (): void => {
-    saveHandCopy(props.storage, null);
-    show(null);
-    setDropped((n) => n + 1); // the offer is read from storage: draw it again
-  };
-  const startAgain = (copy: HandCopy): void => {
-    setRestartProblem(null);
-    void startPractice(api, { ...copy.settings, picks: copy.entered }).then((answer) => {
-      if (answer.ok) show(answer.value, copy.settings);
-      else setRestartProblem(answer.message);
-    });
-  };
+  const [, setDropped] = useState(0);
+  const { restartProblem, startAgain, dropHand } = useRestart(api, props.storage, show, () =>
+    setDropped((n) => n + 1),
+  );
   if (resuming) return <p class="otp-wait">Finding your practice draft…</p>;
   const keyForm = refused && <KeyForm wrongKey={token !== ""} onKey={useKey} />;
   if (draft === null) {
     const kept = lost ?? leftOver(props.storage);
     return (
-      <SetupScreen api={api} keyForm={keyForm} onStarted={show}>
+      <SetupScreen
+        api={api}
+        keyForm={keyForm}
+        onStarted={show}
+        keptPicks={kept?.entered.length ?? 0}
+      >
         {trouble === null ? null : <ResumeTrouble message={trouble} onRetry={retry} />}
-        {kept === null ? null : (
+        {kept === null || trouble !== null ? null : (
           <RestartOffer
             copy={kept}
             problem={restartProblem}
@@ -301,6 +330,7 @@ function SetupScreen(props: {
   readonly api: Client;
   readonly keyForm: ComponentChildren;
   readonly onStarted: (draft: PracticeState, settings: PracticeSettings) => void;
+  readonly keptPicks: number;
   readonly children: ComponentChildren;
 }): JSX.Element {
   return (
@@ -308,7 +338,7 @@ function SetupScreen(props: {
       <PageHeader page="practice" />
       <div class="otp-setup-wrap">
         {props.children}
-        <SetupForm api={props.api} onStarted={props.onStarted} />
+        <SetupForm api={props.api} onStarted={props.onStarted} keptPicks={props.keptPicks} />
         {props.keyForm}
       </div>
       <SiteFooter />

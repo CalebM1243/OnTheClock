@@ -411,9 +411,35 @@ function SetupBody(props: {
   );
 }
 
+/** Asked before a new by-hand draft replaces the picks this browser kept. */
+function KeptConfirm(props: {
+  readonly kept: number;
+  readonly onYes: () => void;
+  readonly onNo: () => void;
+}): JSX.Element {
+  const { kept } = props;
+  return (
+    <div class="otp-confirm" role="group" aria-label="Replace the kept picks">
+      <span>
+        Your {kept} kept {kept === 1 ? "pick" : "picks"} of an unfinished draft will be dropped.
+        Start a new draft anyway?
+      </span>
+      <button type="button" class="otp-secondary" onClick={props.onYes}>
+        Yes, start a new draft
+      </button>
+      <button type="button" class="otp-secondary" onClick={props.onNo}>
+        Keep them
+      </button>
+    </div>
+  );
+}
+
 export function SetupForm(props: {
   readonly api: Client;
   readonly onStarted: (draft: PracticeState, settings: PracticeSettings) => void;
+  /** Picks this browser kept of an unfinished by-hand draft (a new by-hand draft would
+   * replace them, so it asks first). */
+  readonly keptPicks?: number;
 }): JSX.Element {
   const [mode, setMode] = useState<Mode>("settings");
   const [settings, setSettings] = useState<PracticeSettings>(DEFAULT_SETTINGS);
@@ -430,7 +456,10 @@ export function SetupForm(props: {
   const ready =
     (mode === "settings" && (!byHand || settings.slot !== null)) ||
     (mode === "espn" ? espn !== null : league.league !== null && league.team !== null);
+  const [asking, setAsking] = useState(false);
+  const kept = props.keptPicks ?? 0;
   const start = async (): Promise<void> => {
+    setAsking(false);
     setBusy(true);
     setProblem(null);
     const body = bodyFor(mode, settings, league, espn, byHand);
@@ -445,7 +474,9 @@ export function SetupForm(props: {
       noValidate
       onSubmit={(event) => {
         event.preventDefault();
-        if (ready && !busy) void start();
+        if (!ready || busy) return;
+        if (byHand && kept > 0 && !asking) setAsking(true);
+        else void start();
       }}
     >
       <p>
@@ -474,6 +505,9 @@ export function SetupForm(props: {
           {problem}
         </div>
       )}
+      {asking ? (
+        <KeptConfirm kept={kept} onYes={() => void start()} onNo={() => setAsking(false)} />
+      ) : null}
       <button type="submit" disabled={!ready || busy}>
         {busy ? "The other teams are drafting…" : "Start the practice draft"}
       </button>
