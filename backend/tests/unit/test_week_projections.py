@@ -15,7 +15,6 @@ import pytest
 from ontheclock import cli
 from ontheclock.adapters.sleeper.projections import STAT_ROWS, SleeperStatRow
 from ontheclock.backtest.scoring import league_scoring
-from ontheclock.domain.enums import Position
 from ontheclock.inseason.seasons import LeagueKindCode, LeagueSeason, write_seasons
 from ontheclock.sealed import in_tune_part, is_sealed
 from ontheclock.waivers import reports as rp
@@ -295,16 +294,51 @@ def test_who_counts_as_active(monkeypatch: pytest.MonkeyPatch) -> None:
     assert all(t.filled for t in report.teams)
 
 
-def test_the_range_resamples_players_above_an_average_starter() -> None:
-    """Two players who each score the average starter's points cancel to nothing
-    whichever players are drawn."""
-    team = TeamLineups("a", True, True, 1, 0.0, {"r1": 10.0, "r2": -10.0}, {"r1": 1, "r2": -1})
-    report = LineupReport(None, [team])
-    report.positions = {"r1": Position.RB, "r2": Position.RB}
-    report.levels = {Position.RB: 10.0}
-    found = report.difference()
+def test_the_range_resamples_players_against_their_own_projection() -> None:
+    """Players who score what was projected bring no luck, however good each of them is:
+    the gain is the same whichever players are drawn."""
+    points = {"r1": 21.0, "w1": -12.0}
+    teams = [TeamLineups(str(i), True, True, 1, 9.0, points, points) for i in range(20)]
+    found = LineupReport(None, teams).difference()
     assert found is not None
-    assert (found.mean, found.low, found.high) == (0.0, 0.0, 0.0)
+    assert (found.mean, found.low, found.high) == pytest.approx((9.0, 9.0, 9.0))
+
+
+def test_the_range_is_as_wide_as_the_gain_really_moves() -> None:
+    """Made-up seasons with a known answer: teams swap good players for ordinary ones, and
+    every player scores his projection plus luck. The printed range must be about as wide as
+    the middle 95% of the gain over new seasons; counting each start against an average
+    starter instead made it over twice as wide here."""
+    rng = np.random.default_rng(3)
+    good, plain = 20.0, 6.0
+    ids = [f"p{i}" for i in range(80)]
+    level = np.array([good] * 40 + [plain] * 40)
+
+    def season() -> LineupReport:
+        luck = level + rng.normal(0.0, 3.0, len(ids))
+        teams = []
+        for league in range(40):
+            # Each league starts two good and benches two plain players, or the other way.
+            sign = 1 if league % 2 else -1
+            ins, outs = rng.choice(40, 2, replace=False), 40 + rng.choice(40, 2, replace=False)
+            signs = {int(i): sign for i in ins} | {int(i): -sign for i in outs}
+            swaps = {ids[i]: s * float(luck[i]) for i, s in signs.items()}
+            expected = {ids[i]: s * float(level[i]) for i, s in signs.items()}
+            teams.append(
+                TeamLineups(str(league), True, True, 1, sum(swaps.values()), swaps, expected)
+            )
+        return LineupReport(None, teams)
+
+    reports = [season() for _ in range(200)]
+    gains = [sum(t.gained for t in r.teams) / 40 for r in reports]
+    # Leagues are drawn by the range too; here half gain and half lose by design.
+    spread = float(np.hypot(np.std(gains), 2 * (good - plain) / np.sqrt(40)))
+    widths = []
+    for report in reports[:5]:
+        found = report.difference()
+        assert found is not None
+        widths.append((found.high - found.low) / 3.92)
+    assert np.mean(widths) == pytest.approx(spread, rel=0.2)
 
 
 @pytest.mark.parametrize(
@@ -336,16 +370,50 @@ def test_a_managers_own_starter_counts_against_the_app() -> None:
     assert first.weeks == WEEKS
     assert first.gained == pytest.approx(WEEKS * (10 - 13))
     assert first.swaps == {"r1": -13.0 * WEEKS, "w2": 10.0 * WEEKS}
-    assert first.starts == {"r1": -WEEKS, "w2": WEEKS}
+    # Projected: 0 for the man the numbers wrote off, 10 a week for the one put in.
+    assert first.expected == {"r1": 0.0, "w2": 10.0 * WEEKS}
     assert list(first.swaps) == sorted(first.swaps)  # the range must not follow set order
     assert [t.gained for t in others] == [0.0] * 3
-    # An average starter: the mean of what the real starters of the position scored.
-    scored: dict[Position, list[float]] = {}
-    for week in season.weeks:
-        for team in week.teams:
-            for player in team.starters:
-                scored.setdefault(POSITIONS[player], []).append(team.player_points[player])
-    assert report.levels == pytest.approx({p: sum(v) / len(v) for p, v in scored.items()})
+
+
+def test_a_player_swapped_in_one_week_and_out_in_another() -> None:
+    """Week 1 the app starts w2 for r1; week 2 the manager starts w2 and the app r1. Both
+    his points and his projections (9, then 4) must count with those signs."""
+    stats = make_stats()
+    table = numbers_table({1: {"r1": 0.0, "w2": 9.0}, 2: {"r1": 12.0, "w2": 4.0}})
+    season = make_season(stats, league_hash="a" * 16)
+    swapped = tuple(
+        week.model_copy(
+            update={
+                "teams": tuple(
+                    t.model_copy(
+                        update={"starters": tuple("w2" if p == "r1" else p for p in t.starters)}
+                    )
+                    if week.week == 2
+                    else t
+                    for t in week.teams
+                )
+            }
+        )
+        for week in season.weeks
+    )
+    report = run_lineup_check([season.model_copy(update={"weeks": swapped})], lambda _: table)
+    first = report.teams[0]
+    r1, w2 = base_points("r1"), base_points("w2")
+    assert first.swaps == {"r1": pytest.approx(-r1 + r1), "w2": pytest.approx(w2 - w2)}
+    assert first.expected == {"r1": pytest.approx(-0.0 + 12.0), "w2": pytest.approx(9.0 - 4.0)}
+    # One league, so each draw is the two players' weights on what is left over.
+    rng = np.random.default_rng(0)
+    draws = []
+    for _ in range(DRAWS):
+        league = rng.poisson(1.0, 1)[0]
+        weight = rng.poisson(1.0, 2)
+        total = league * (12.0 * (1 - weight[0]) + 5.0 * (1 - weight[1]))
+        draws.append(total / max(league * WEEKS * len(report.teams), 1.0))
+    low, high = np.percentile(draws, [2.5, 97.5])
+    found = report.difference()
+    assert found is not None
+    assert (found.mean, found.low, found.high) == pytest.approx((0.0, low, high))
 
 
 def test_teams_without_an_owner_or_a_full_lineup_are_left_out() -> None:
@@ -384,15 +452,14 @@ def test_the_parts_split_leagues_as_the_backtests_do() -> None:
 
 def test_the_range_is_the_sum_done_by_hand() -> None:
     teams = [
-        TeamLineups("a", True, True, 3, 8.0, {"r1": -9.0, "w1": 17.0}, {"r1": -1, "w1": 1}),
-        TeamLineups("a", True, True, 2, 4.0, {"r2": 4.0}, {"r2": 1}),
-        TeamLineups("b", True, True, 5, -20.0, {"r1": -30.0, "w1": 10.0}, {"r1": -3, "w1": 2}),
-        TeamLineups("c", True, True, 1, 6.0, {"w2": 6.0}, {"w2": 1}),
+        TeamLineups("a", True, True, 3, 8.0, {"r1": -9.0, "w1": 17.0}, {"r1": -10.0, "w1": 7.0}),
+        TeamLineups("a", True, True, 2, 4.0, {"r2": 4.0}, {"r2": 10.0}),
+        TeamLineups(
+            "b", True, True, 5, -20.0, {"r1": -30.0, "w1": 10.0}, {"r1": -33.0, "w1": 14.0}
+        ),
+        TeamLineups("c", True, True, 1, 6.0, {"w2": 6.0}, {"w2": 8.0}),
     ]
-    level = {"r1": 10.0, "r2": 10.0, "w1": 7.0, "w2": 7.0}
     report = LineupReport(None, teams)
-    report.positions = {p: Position.RB if p.startswith("r") else Position.WR for p in level}
-    report.levels = {Position.RB: 10.0, Position.WR: 7.0}
     leagues, players = ["a", "b", "c"], ["r1", "w1", "r2", "w2"]
     rng = np.random.default_rng(0)
     draws = []
@@ -402,9 +469,9 @@ def test_the_range_is_the_sum_done_by_hand() -> None:
         points = weeks = 0.0
         for team in teams:
             for player, swapped in team.swaps.items():
-                average = team.starts[player] * level[player]
+                expected = team.expected[player]
                 points += league_weight[team.league] * (
-                    player_weight[player] * (swapped - average) + average
+                    player_weight[player] * (swapped - expected) + expected
                 )
             weeks += league_weight[team.league] * team.weeks
         draws.append(points / max(weeks, 1.0))

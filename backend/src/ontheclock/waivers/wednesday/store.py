@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import sys
 import time
 from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
@@ -32,6 +33,9 @@ READ_SECONDS = 20.0
 RETRY_SECONDS = 600.0
 """After a week with no forecast, it is not tried again for this long (unless the files
 change)."""
+ROSTER_COLUMNS = ("game_type", "week", "team", "jersey_number", "sleeper_id", "gsis_id", "status")
+"""All a forecast reads of the season's weekly rosters. Every column of every row took
+about 100 MB more, too much for the server's 512 MB."""
 
 
 class WednesdayStore:
@@ -213,7 +217,7 @@ class WednesdayStore:
         injuries, rosters = panel.cut(
             week,
             self._optional("injuries", season),
-            list(self._cache.rows("weekly_rosters", season)),
+            self._rosters(season),
         )
         if not any(int(r["week"]) == week - 1 for r in rosters):
             log.warning("wednesday forecast: no rosters for week %d yet", week - 1)
@@ -247,6 +251,13 @@ class WednesdayStore:
             ranks=files.read_ranks(self._root, season, schedule, week),
             made_at=now,
         )
+
+    def _rosters(self, season: int) -> list[dict[str, str]]:
+        """Streamed, keeping :data:`ROSTER_COLUMNS` and one copy of each repeated value."""
+        return [
+            {name: sys.intern(row[name] or "") for name in ROSTER_COLUMNS if name in row}
+            for row in self._cache.rows("weekly_rosters", season)
+        ]
 
     def _optional(self, table: str, season: int) -> list[dict[str, str]]:
         try:
