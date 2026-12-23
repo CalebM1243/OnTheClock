@@ -261,37 +261,45 @@ describe("LeagueApp", () => {
   it("asks for a league first and loads nothing until then", () => {
     const { calls, fetch } = server();
     app(new Store(), fetch);
-    expect(screen.getByLabelText("Sleeper league link or ID")).toBeTruthy();
+    expect(screen.getByLabelText("Your Sleeper username")).toBeTruthy();
+    expect(screen.getByLabelText("Or paste a league link")).toBeTruthy();
     expect(calls).toEqual([]);
   });
 
   it("refuses a bad league or username without asking the server", () => {
     const { calls, fetch } = server();
     app(new Store(), fetch);
-    fireEvent.input(screen.getByLabelText("Sleeper league link or ID"), {
+    fireEvent.input(screen.getByLabelText("Or paste a league link"), {
       target: { value: "not a league" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Show waiver moves" }));
+    fireEvent.click(screen.getByRole("button", { name: "Use this league" }));
     expect(screen.getByRole("alert").textContent).toContain("league link");
-    fireEvent.input(screen.getByLabelText("Sleeper league link or ID"), {
+    fireEvent.input(screen.getByLabelText("Or paste a league link"), {
       target: { value: LEAGUE },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Show waiver moves" }));
+    fireEvent.click(screen.getByRole("button", { name: "Use this league" }));
+    expect(screen.getByRole("alert").textContent).toContain("username");
+    fireEvent.click(screen.getByRole("button", { name: "Find my leagues" }));
     expect(screen.getByRole("alert").textContent).toContain("username");
     expect(calls).toEqual([]);
   });
 
-  it("folds a remembered league into one line until asked to change it", async () => {
+  it("shows the remembered league's name on top, and the chooser only when asked", () => {
     const store = new Store();
-    saveChoice(store, { leagueId: LEAGUE, username: "me" });
+    saveChoice(store, { leagueId: LEAGUE, username: "me", name: "Test league" });
     const { fetch } = server();
     app(store, fetch);
-    expect(screen.queryByLabelText("Sleeper league link or ID")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Change league" }));
-    const field = screen.getByLabelText("Sleeper league link or ID");
-    await waitFor(() => expect(document.activeElement).toBe(field));
-    fireEvent.click(screen.getByRole("button", { name: "Show waiver moves" }));
-    await waitFor(() => screen.getByRole("button", { name: "Change league" }));
+    expect(screen.getByText("Test league")).toBeTruthy();
+    expect(screen.getByText("Sleeper · me")).toBeTruthy();
+    expect(screen.queryByLabelText("Your Sleeper username")).toBeNull();
+    const button = screen.getByRole("button", { name: "Switch league" });
+    expect(button.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(button);
+    expect(button.getAttribute("aria-expanded")).toBe("true");
+    expect(screen.getByLabelText("Your Sleeper username")).toBeTruthy();
+    expect(screen.getByLabelText("Or paste a league link")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "ESPN" }));
+    expect(screen.getByRole("button", { name: "Sleeper" })).toBeTruthy();
   });
 
   it("fades the edge of the section buttons while more are past it", async () => {
@@ -317,13 +325,13 @@ describe("LeagueApp", () => {
     const store = new Store();
     const { calls, fetch } = server();
     app(store, fetch);
-    fireEvent.input(screen.getByLabelText("Sleeper league link or ID"), {
+    fireEvent.input(screen.getByLabelText("Or paste a league link"), {
       target: { value: `https://sleeper.com/leagues/${LEAGUE}/team` },
     });
     fireEvent.input(screen.getByLabelText("Your Sleeper username"), {
       target: { value: "me" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Show waiver moves" }));
+    fireEvent.click(screen.getByRole("button", { name: "Use this league" }));
     await waitFor(() => screen.getByLabelText("Access key"));
     expect(loadChoice(store)).toEqual({ leagueId: LEAGUE, username: "me" });
     fireEvent.input(screen.getByLabelText("Access key"), { target: { value: TOKEN } });
@@ -353,7 +361,7 @@ describe("LeagueApp", () => {
 
   it("loads the remembered league straight away and says when no move is worth it", async () => {
     const store = new Store();
-    saveChoice(store, { leagueId: LEAGUE, username: "me" });
+    saveChoice(store, { leagueId: LEAGUE, username: "me", name: "Test league" });
     store.setItem("ontheclock.dashboard.v1", JSON.stringify({ token: TOKEN }));
     const fetch: LeagueFetch = () =>
       Promise.resolve(
@@ -374,7 +382,7 @@ describe("LeagueApp", () => {
 
   it("shows a problem with a way to try again", async () => {
     const store = new Store();
-    saveChoice(store, { leagueId: LEAGUE, username: "me" });
+    saveChoice(store, { leagueId: LEAGUE, username: "me", name: "Test league" });
     store.setItem("ontheclock.dashboard.v1", JSON.stringify({ token: TOKEN }));
     const { calls, fetch } = server(404);
     app(store, fetch);
@@ -486,7 +494,7 @@ describe("news windows", () => {
 
   function remembered(): Store {
     const store = new Store();
-    saveChoice(store, { leagueId: LEAGUE, username: "me" });
+    saveChoice(store, { leagueId: LEAGUE, username: "me", name: "Test league" });
     store.setItem("ontheclock.dashboard.v1", JSON.stringify({ token: TOKEN }));
     return store;
   }
@@ -569,8 +577,11 @@ describe("ESPN leagues", () => {
       "10 min old",
     );
     expect(store.getItem("ontheclock.league.platform.v1")).toBe("espn");
-    fireEvent.change(screen.getByLabelText("ESPN league"), { target: { value: "1754697" } });
+    expect(await screen.findByText("League 1249989 (2026)")).toBeTruthy(); // on top, in the bar
+    fireEvent.click(screen.getByRole("button", { name: "Switch league" }));
+    fireEvent.click(await screen.findByRole("button", { name: "League 1754697 (2026)" }));
     await waitFor(() => screen.getByText(/No ESPN read of this league yet/));
+    expect(screen.getByText("League 1754697 (2026)")).toBeTruthy();
     expect(store.getItem("ontheclock.league.espn.v1")).toBe("1754697");
   });
 
@@ -578,7 +589,7 @@ describe("ESPN leagues", () => {
     const { fetch } = espnServer([]);
     espnApp(new Store(), fetch);
     await waitFor(() => screen.getByText("No ESPN league yet"));
-    expect(screen.queryByLabelText("ESPN league")).toBeNull();
+    expect(screen.queryByRole("list", { name: "Your ESPN leagues" })).toBeNull();
   });
 
   it("asks for the key, and refuses a list of the wrong shape", async () => {

@@ -222,7 +222,7 @@ describe("the playoff odds view", () => {
     await screen.findByText("Playoff chances, week by week");
     cleanup();
     view(() => Promise.resolve(answer(401)));
-    await screen.findByText("Enter your access key on the Waivers tab first.");
+    await screen.findByLabelText("Access key");
   });
 
   it("draws one played week in the middle and leaves out swings when none", async () => {
@@ -248,9 +248,9 @@ describe("the league page's playoff odds tab", () => {
     const store = new Store();
     app(store, () => Promise.resolve(answer(200, ODDS)));
     fireEvent.click(screen.getByRole("button", { name: "Playoff odds" }));
-    expect(screen.getByText("Pick your Sleeper league on the Waivers tab first.")).toBeTruthy();
+    expect(screen.getByLabelText("Your Sleeper username")).toBeTruthy(); // the chooser, in place
     cleanup();
-    saveChoice(store, { leagueId: LEAGUE, username: "alice" });
+    saveChoice(store, { leagueId: LEAGUE, username: "alice", name: "Alice's league" });
     app(store, () => Promise.resolve(answer(200, ODDS)));
     fireEvent.click(screen.getByRole("button", { name: "Playoff odds" }));
     await waitFor(() => expect(screen.getByText("Playoff chances, week by week")).toBeTruthy());

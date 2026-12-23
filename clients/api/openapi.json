@@ -8700,6 +8700,42 @@
     "title": "SleeperLeagueFormat",
     "type": "object"
    },
+   "SleeperUserLeague": {
+    "additionalProperties": false,
+    "properties": {
+     "guillotine": {
+      "title": "Guillotine",
+      "type": "boolean"
+     },
+     "leagueId": {
+      "title": "Leagueid",
+      "type": "string"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "teams": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Teams"
+     }
+    },
+    "required": [
+     "leagueId",
+     "name",
+     "teams",
+     "guillotine"
+    ],
+    "title": "SleeperUserLeague",
+    "type": "object"
+   },
    "SlotStrength": {
     "additionalProperties": false,
     "properties": {
@@ -14603,6 +14639,56 @@
      }
     },
     "summary": "League Waivers",
+    "tags": [
+     "waivers"
+    ]
+   }
+  },
+  "/api/v1/sleeper/users/{username}/leagues": {
+   "get": {
+    "description": "The NFL leagues this Sleeper user is in this season, so the League page can offer\na list instead of asking for a league link. This season is Sleeper's own\n``league_season``, not a constant; at most :data:`MAX_LISTED_LEAGUES`.",
+    "operationId": "sleeper_user_leagues_api_v1_sleeper_users__username__leagues_get",
+    "parameters": [
+     {
+      "description": "Sleeper username",
+      "in": "path",
+      "name": "username",
+      "required": true,
+      "schema": {
+       "description": "Sleeper username",
+       "pattern": "^[A-Za-z0-9_]{1,40}$",
+       "title": "Username",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/SleeperUserLeague"
+         },
+         "title": "Response Sleeper User Leagues Api V1 Sleeper Users  Username  Leagues Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Sleeper User Leagues",
     "tags": [
      "waivers"
     ]

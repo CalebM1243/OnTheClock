@@ -46,7 +46,7 @@ const DEVICES = [
     ["360px", SMALL_PHONE],
 ];
 const TABS = [
-    ["waivers", "Waivers", "Change league"],
+    ["waivers", "Waivers", "Switch league"],
     ["lineup", "Lineup", "Best lineup"],
     ["moves", "Trades and pickups", "League leaderboard"],
     ["whatif", "What if", null],
@@ -69,6 +69,22 @@ const watchdog = setTimeout(() => {
 const json = (route, body, status = 200) =>
     route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
 
+/** A user's leagues; the extremes are a 100-character name without a space and an emoji one. */
+const userLeagues = (extremes) => [
+    {
+        leagueId: LEAGUE,
+        name: extremes ? "W".repeat(100) : "Office League",
+        teams: 12,
+        guillotine: false,
+    },
+    {
+        leagueId: "1180208371531350017",
+        name: extremes ? "🏈🔥 Chopped 🏆" : "Chopped",
+        teams: 18,
+        guillotine: true,
+    },
+];
+
 /** Answers every API call the pages make, from the fixtures. */
 async function answerAll(page, extremes, guillotine = false, fine = false) {
     await page.route("https://sleepercdn.com/**", (route) =>
@@ -89,6 +105,7 @@ async function answerAll(page, extremes, guillotine = false, fine = false) {
             if (path.endsWith("/transactions")) return json(route, transactionsCard(extremes));
             return json(route, waiverAdvice());
         }
+        if (path.startsWith("/api/v1/sleeper/users/")) return json(route, userLeagues(extremes));
         if (path.endsWith("/stats")) return json(route, showcase("scoreboard.json"));
         if (path.endsWith("/strategies")) return json(route, showcase("strategies.json"));
         if (path.startsWith("/api/v1/keepers/sleeper/")) return json(route, keeperLeague());
@@ -163,6 +180,12 @@ async function practiceSideways(browser, base) {
     }
 }
 
+/** A platform picked in the chooser the league bar opens. */
+async function switchTo(page, platform) {
+    await page.getByRole("button", { name: "Switch league" }).click();
+    await page.getByRole("button", { name: platform, exact: true }).click();
+}
+
 /** The screens: a page, what to do on it, and what shows it has its data. */
 function screens() {
     const list = [];
@@ -186,9 +209,11 @@ function screens() {
                         await page.getByRole("button", { name: "Analyze trade" }).click();
                         await page.getByRole("heading", { name: shown }).waitFor();
                     } else if (id === "waivers") {
-                        // A remembered league is one line; the form opens on request.
+                        // A remembered league is one bar; the chooser opens on request.
                         await page.getByRole("button", { name: shown }).click();
-                        await page.getByRole("button", { name: "Show waiver moves" }).click();
+                        await page.getByLabel("Or paste a league link").fill(LEAGUE);
+                        await page.getByLabel("Your Sleeper username").fill("someone");
+                        await page.getByRole("button", { name: "Use this league" }).click();
                         await page.getByRole("heading", { name: /waiver moves/ }).waitFor();
                     } else {
                         await page.locator(".ots-frame h2").first().waitFor();
@@ -197,6 +222,19 @@ function screens() {
                     }
                 },
             });
+    for (const extremes of [false, true])
+        list.push({
+            name: `league-switch${extremes ? "-extremes" : ""}`,
+            path: "/league/",
+            extremes,
+            act: async (page) => {
+                await page.getByRole("button", { name: "Lineup", exact: true }).click();
+                await page.getByRole("button", { name: "Switch league" }).click();
+                await page.getByLabel("Your Sleeper username").fill("someone");
+                await page.getByRole("button", { name: "Find my leagues" }).click();
+                await page.getByRole("list", { name: "Your Sleeper leagues" }).waitFor();
+            },
+        });
     for (const [state, status, body, text] of [
         ["empty", 200, { ...tradeIdeas(), ideas: [] }, "No trade looks worth offering this week."],
         ["too-slow", 503, { detail: "slow" }, "couldn't look for trades"],
@@ -238,7 +276,7 @@ function screens() {
                         { leagueId: "111", season: 2026, readAt: "2026-12-15T00:00:00Z" },
                     ]);
                 });
-                await page.getByRole("button", { name: "ESPN", exact: true }).click();
+                await switchTo(page, "ESPN");
                 await page.getByRole("button", { name: "Trade analyzer", exact: true }).click();
                 await page.getByText(text).first().waitFor();
             },

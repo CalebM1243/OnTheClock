@@ -4,7 +4,7 @@
  * expected lineup, and how old the projections behind it are. Read-only.
  */
 import type { JSX } from "preact";
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useState } from "preact/hooks";
 
 import type {
   WaiverAdvice,
@@ -19,21 +19,18 @@ import {
   ageText,
   weeklySourceText,
   ESPN_CHOICE_KEY,
-  leagueIdFromInput,
   loadAdvice,
   loadChoice,
   loadEspnAdvice,
   loadEspnLeagues,
   newsWindowText,
-  saveChoice,
-  validUsername,
-  type LeagueChoice,
   type Loaded,
   type LoadedLeagues,
 } from "./load";
 
 import { ALERTS_CSS, AlertsSection, type SeenStore } from "./NewsAlerts";
 import { limitText } from "./news-alerts";
+import { KeyForm } from "./NeedsKey";
 import type { LeagueAppProps, LeagueTab } from "./types";
 
 export interface PanelProps extends LeagueAppProps {
@@ -43,11 +40,12 @@ export interface PanelProps extends LeagueAppProps {
 
 export function SleeperPanel(props: PanelProps): JSX.Element {
   const { serverUrl, storage, fetch, now, token } = props;
-  const [choice, setChoice] = useState<LeagueChoice | null>(() => loadChoice(storage));
+  // The league is chosen in the bar above the tabs (LeagueChooser): changing it shows
+  // this panel again from the start.
+  const choice = loadChoice(storage);
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [attempt, setAttempt] = useState({ n: 0, refresh: false });
   const [waited, setWaited] = useState(0);
-  const [editing, setEditing] = useState(false);
 
   useEffect(() => {
     if (choice === null) return undefined;
@@ -62,7 +60,7 @@ export function SleeperPanel(props: PanelProps): JSX.Element {
     return () => {
       live = false;
     };
-  }, [fetch, serverUrl, token, choice, attempt]);
+  }, [fetch, serverUrl, token, choice?.leagueId, choice?.username, attempt]);
 
   // In a news window, ask again once the server's news may have moved on: quietly
   // (what is shown stays if the new answer fails) and not while the page is hidden.
@@ -85,40 +83,18 @@ export function SleeperPanel(props: PanelProps): JSX.Element {
       live = false;
       clearTimeout(timer);
     };
-  }, [fetch, serverUrl, token, choice, every, loaded, waited]);
+  }, [fetch, serverUrl, token, choice?.leagueId, choice?.username, every, loaded, waited]);
 
-  const choose = (next: LeagueChoice): void => {
-    saveChoice(storage, next);
-    setChoice(next);
-    setEditing(false);
-    setAttempt((a) => ({ n: a.n + 1, refresh: false }));
-  };
   const retry = (): void => setAttempt((a) => ({ n: a.n + 1, refresh: true }));
+  if (choice === null) return <></>;
   return (
-    <>
-      {choice === null || editing || loaded?.kind === "problem" ? (
-        <LeagueForm choice={choice} onChoose={choose} focus={editing} />
-      ) : (
-        // Once chosen, the form is one line: the advice comes first.
-        <p class="otl-league">
-          <span>
-            Sleeper user <strong>{choice.username}</strong>
-          </span>
-          <button type="button" class="ot-btn" onClick={() => setEditing(true)}>
-            Change league
-          </button>
-        </p>
-      )}
-      {choice !== null && (
-        <Body
-          loaded={loaded}
-          now={now()}
-          onKey={props.onKey}
-          onRetry={retry}
-          seen={{ storage, key: `sleeper:${choice.leagueId}:${choice.username.toLowerCase()}` }}
-        />
-      )}
-    </>
+    <Body
+      loaded={loaded}
+      now={now()}
+      onKey={props.onKey}
+      onRetry={retry}
+      seen={{ storage, key: `sleeper:${choice.leagueId}:${choice.username.toLowerCase()}` }}
+    />
   );
 }
 
@@ -155,10 +131,11 @@ function NoEspnLeague(props: { readonly onRetry: () => void }): JSX.Element {
 export function EspnPanel(props: PanelProps): JSX.Element {
   const { serverUrl, storage, fetch, now, token } = props;
   const [leagues, setLeagues] = useState<LoadedLeagues | null>(null);
-  const [chosen, setChosen] = useState<string | null>(() => {
+  // Chosen in the bar above the tabs (LeagueChooser), which shows this panel anew.
+  const chosen = ((): string | null => {
     const kept = storage.getItem(ESPN_CHOICE_KEY);
     return kept !== null && /^\d{1,12}$/.test(kept) ? kept : null;
-  });
+  })();
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [attempt, setAttempt] = useState(0);
 
@@ -196,25 +173,6 @@ export function EspnPanel(props: PanelProps): JSX.Element {
   if (league === null) return <NoEspnLeague onRetry={retry} />;
   return (
     <>
-      {known.length > 1 && (
-        <label class="otl-pick">
-          ESPN league
-          <select
-            value={league.leagueId}
-            onChange={(event) => {
-              const next = (event.target as HTMLSelectElement).value;
-              storage.setItem(ESPN_CHOICE_KEY, next);
-              setChosen(next);
-            }}
-          >
-            {known.map((k) => (
-              <option key={k.leagueId} value={k.leagueId}>
-                League {k.leagueId} ({k.season})
-              </option>
-            ))}
-          </select>
-        </label>
-      )}
       <p class="otl-note">
         {espnSourceLine(
           loaded?.kind === "ok" ? loaded.advice.injuriesAt : null,
@@ -267,65 +225,6 @@ export function espnSourceLine(
   return (
     `Injury news from Sleeper, ${news.replace(" old", " ago")}. ` +
     `Rosters and projections from ESPN, ${when}.`
-  );
-}
-
-function LeagueForm(props: {
-  readonly choice: LeagueChoice | null;
-  readonly onChoose: (choice: LeagueChoice) => void;
-  /** Opened by "Change league": the button is gone, so move the focus here. */
-  readonly focus: boolean;
-}): JSX.Element {
-  const first = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    if (props.focus) first.current?.focus();
-  }, []);
-  const [league, setLeague] = useState(props.choice?.leagueId ?? "");
-  const [user, setUser] = useState(props.choice?.username ?? "");
-  const [problem, setProblem] = useState("");
-  return (
-    <form
-      class="otl-form"
-      onSubmit={(event) => {
-        event.preventDefault();
-        const leagueId = leagueIdFromInput(league);
-        if (leagueId === null) {
-          setProblem("Paste a Sleeper league link or its number.");
-        } else if (!validUsername(user)) {
-          setProblem("Enter your Sleeper username.");
-        } else {
-          setProblem("");
-          props.onChoose({ leagueId, username: user.trim() });
-        }
-      }}
-    >
-      <label>
-        Sleeper league link or ID
-        <input
-          ref={first}
-          inputMode="url"
-          autocomplete="off"
-          maxLength={200}
-          value={league}
-          onInput={(event) => setLeague((event.target as HTMLInputElement).value)}
-        />
-      </label>
-      <label>
-        Your Sleeper username
-        <input
-          autocomplete="username"
-          maxLength={40}
-          value={user}
-          onInput={(event) => setUser((event.target as HTMLInputElement).value)}
-        />
-      </label>
-      <button type="submit">Show waiver moves</button>
-      {problem !== "" && (
-        <p class="otd-problem" role="alert">
-          {problem}
-        </p>
-      )}
-    </form>
   );
 }
 
@@ -748,42 +647,6 @@ function PlayerName(props: { readonly player: WaiverPlayer }): JSX.Element {
 export function playerLabel(player: WaiverPlayer): string {
   const where = [player.position, player.team].filter((part) => part !== null).join(", ");
   return where === "" ? player.name : `${player.name} (${where})`;
-}
-
-function KeyForm(props: {
-  readonly wrongKey: boolean;
-  readonly onKey: (key: string) => void;
-}): JSX.Element {
-  const [value, setValue] = useState("");
-  return (
-    <form
-      class="otd-setup"
-      onSubmit={(event) => {
-        event.preventDefault();
-        const key = value.trim();
-        if (key !== "") props.onKey(key);
-      }}
-    >
-      <p>Waiver advice is open to invited users. Enter your access key.</p>
-      <label>
-        Access key
-        <input
-          type="password"
-          autocomplete="off"
-          maxLength={512}
-          value={value}
-          onInput={(event) => setValue((event.target as HTMLInputElement).value)}
-        />
-      </label>
-      {props.wrongKey && (
-        <p class="otd-problem" role="alert">
-          That key didn't work. Check you copied all of it (it starts with otc_), or ask the person
-          who invited you for a new one.
-        </p>
-      )}
-      <button type="submit">Use this key</button>
-    </form>
-  );
 }
 
 export const waiversTab: LeagueTab = {

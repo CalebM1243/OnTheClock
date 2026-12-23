@@ -43,6 +43,22 @@ export const LEAGUE_CSS = `
 .otl-tabs[data-more="right"] { mask-image: linear-gradient(to right, #000 calc(100% - 48px), transparent); }
 .otl-tabs[data-more="left"] { mask-image: linear-gradient(to left, #000 calc(100% - 48px), transparent); }
 .otl-tabs[data-more="left right"] { mask-image: linear-gradient(to right, transparent, #000 48px, #000 calc(100% - 48px), transparent); }
+.otl-bar { display: flex; flex-direction: column; gap: var(--ot-space-3); }
+.otl-bar-line { display: flex; align-items: center; justify-content: space-between; gap: var(--ot-space-3); }
+.otl-bar-text { display: flex; flex-direction: column; gap: 2px; margin: 0; min-width: 0; }
+.otl-bar-text strong { font-size: var(--ot-text-base); overflow-wrap: anywhere; }
+.otl-bar-text span { color: var(--ot-muted); font-size: var(--ot-text-sm); overflow-wrap: anywhere; }
+.otl-bar-line .ot-btn { flex: none; }
+.otl-chooser { display: flex; flex-direction: column; gap: var(--ot-space-3); }
+.otl-find { display: grid; grid-template-columns: 1fr auto; gap: var(--ot-space-3); align-items: end; }
+.otl-find label { display: flex; flex-direction: column; gap: var(--ot-space-1); min-width: 0; }
+@media (max-width: 480px) { .otl-find { grid-template-columns: 1fr; } }
+.otl-paste { padding-top: var(--ot-space-2); border-top: 1px solid var(--ot-line); }
+.otl-leagues { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--ot-space-2); }
+.ots-frame .otl-leagues button { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; min-height: 48px; padding: var(--ot-space-2) var(--ot-space-4); border-radius: var(--ot-radius-md); border: 1px solid var(--ot-line-strong); background: var(--ot-inset); color: var(--ot-text); font: inherit; text-align: left; cursor: pointer; }
+.ots-frame .otl-leagues button[aria-pressed="true"] { border-color: var(--ot-accent); box-shadow: inset 0 0 0 1px var(--ot-accent); }
+.otl-league-name { font-weight: 600; max-width: 100%; overflow-wrap: anywhere; }
+.otl-league-meta { color: var(--ot-muted); font-size: var(--ot-text-sm); }
 .otl-league { display: flex; align-items: center; justify-content: space-between; gap: var(--ot-space-3); margin: 0; color: var(--ot-muted); font-size: var(--ot-text-sm); }
 .otl-league span { min-width: 0; overflow-wrap: anywhere; }
 .otl-league strong { color: var(--ot-text); }

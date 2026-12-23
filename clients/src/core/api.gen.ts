@@ -1660,6 +1660,13 @@ export interface SleeperLeagueFormat {
   readonly guillotine: boolean;
 }
 
+export interface SleeperUserLeague {
+  readonly guillotine: boolean;
+  readonly leagueId: string;
+  readonly name: string;
+  readonly teams: number | null;
+}
+
 export interface SlotStrength {
   readonly label: string;
   readonly leagueRank: number;

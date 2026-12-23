@@ -53,7 +53,11 @@ export interface LinkedPage {
     pathname: string;
     search: string;
   };
-  readonly history: { replaceState(data: unknown, unused: string, url: string): void };
+  readonly history: {
+    /** Kept across the replace, so the open tab survives a reload. */
+    readonly state: unknown;
+    replaceState(data: unknown, unused: string, url: string): void;
+  };
   addEventListener(type: "hashchange", listener: () => void): void;
   removeEventListener(type: "hashchange", listener: () => void): void;
 }
@@ -70,7 +74,11 @@ export function pageLinks(
   return (open) => {
     const follow = (hash: string): void => {
       open(hash);
-      page.history.replaceState(null, "", page.location.pathname + page.location.search);
+      page.history.replaceState(
+        page.history.state,
+        "",
+        page.location.pathname + page.location.search,
+      );
     };
     const onHash = (): void => follow(page.location.hash);
     const onMessage = (event: MessageEvent): void => {

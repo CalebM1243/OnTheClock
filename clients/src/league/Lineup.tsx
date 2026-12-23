@@ -23,6 +23,7 @@ import { ageText, loadChoice, weeklySourceText, type LeagueFetch, type Platform 
 import { NoLeague, useChosenLeague } from "./Moves";
 import { PhoneAlerts } from "./PhoneAlerts";
 import type { LeagueTab, TabProps } from "./types";
+import { NeedsKey } from "./NeedsKey";
 
 export interface LineupProps {
   readonly serverUrl: string;
@@ -50,13 +51,12 @@ export function Lineup(props: LineupProps): JSX.Element {
   }, [fetch, serverUrl, token, platform, leagueId, username, attempt]);
   const again = (): void => setAttempt((n) => n + 1);
   if (loaded === null) return <p class="ots-status">Working out your lineup…</p>;
+  if (loaded.kind === "needs-key") return <NeedsKey wrongKey={loaded.wrongKey} />;
   if (loaded.kind !== "ok") {
     return (
       <div class="ots-status">
         <p class="otd-problem" role="alert">
-          {loaded.kind === "needs-key"
-            ? "Enter your access key on the Waivers tab first."
-            : loaded.message}
+          {loaded.message}
         </p>
         <button type="button" class="ot-btn" onClick={again}>
           Try again

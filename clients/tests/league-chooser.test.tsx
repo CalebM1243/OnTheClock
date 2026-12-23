@@ -1,0 +1,358 @@
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import type { TextStore } from "../src/dashboard/remembered";
+import { pageLinks } from "../src/league/deep-link";
+import { LeagueApp } from "../src/league/LeagueApp";
+import {
+  loadChoice,
+  loadUserLeagues,
+  saveChoice,
+  type LeagueFetch,
+  SLEEPER_DOWN,
+} from "../src/league/load";
+import { browserTabHistory } from "../src/league/tab-history";
+
+afterEach(cleanup);
+
+const TOKEN = "league-token-0123456789";
+const ONE = "1180208371531350016";
+const TWO = "1180208371531350017";
+const LISTED = [
+  { leagueId: ONE, name: "Office League", teams: 12, guillotine: false },
+  { leagueId: TWO, name: "Chopped 🏈", teams: 18, guillotine: true },
+];
+
+class Store implements TextStore {
+  readonly data = new Map<string, string>();
+  constructor() {
+    this.data.set("ontheclock.dashboard.v1", JSON.stringify({ token: TOKEN }));
+  }
+  getItem(key: string): string | null {
+    return this.data.get(key) ?? null;
+  }
+  setItem(key: string, value: string): void {
+    this.data.set(key, value);
+  }
+}
+
+const answer = (status: number, body: unknown = {}) => ({
+  status,
+  json: () => Promise.resolve(body),
+});
+
+/** A server with a user list and plain "nothing to show" for every other page. */
+function server(listing: () => ReturnType<typeof answer> = () => answer(200, LISTED)) {
+  const urls: string[] = [];
+  const fetch: LeagueFetch = (url, init) => {
+    urls.push(url);
+    if (init.headers.Authorization !== `Bearer ${TOKEN}`) return Promise.resolve(answer(401));
+    if (url.includes("/users/")) return Promise.resolve(listing());
+    return Promise.resolve(answer(404));
+  };
+  return { urls, fetch };
+}
+
+function view(store: Store, fetch: LeagueFetch, extra: Record<string, unknown> = {}) {
+  return render(
+    <LeagueApp serverUrl="https://x.test" storage={store} fetch={fetch} now={() => 0} {...extra} />,
+  );
+}
+
+async function findLeagues(user = "me") {
+  fireEvent.input(screen.getByLabelText("Your Sleeper username"), { target: { value: user } });
+  fireEvent.click(screen.getByRole("button", { name: "Find my leagues" }));
+  return screen.findByRole("list", { name: "Your Sleeper leagues" });
+}
+
+describe("loadUserLeagues", () => {
+  it("reads the list, asking with the key and an encoded username", async () => {
+    const { urls, fetch } = server();
+    const got = await loadUserLeagues(fetch, "https://x.test", TOKEN, " me_1 ");
+    expect(got).toEqual({ kind: "ok", leagues: LISTED });
+    expect(urls).toEqual(["https://x.test/api/v1/sleeper/users/me_1/leagues"]);
+  });
+
+  it.each([
+    [404, "No Sleeper user by that name"],
+    [503, SLEEPER_DOWN],
+    [502, SLEEPER_DOWN],
+    [429, "Too many tries"],
+  ])("says what a %s means", async (status, text) => {
+    const got = await loadUserLeagues(
+      () => Promise.resolve(answer(status)),
+      "https://x.test",
+      TOKEN,
+      "me",
+    );
+    expect(got.kind === "problem" && got.message).toContain(text);
+  });
+
+  it("asks for a key on 401, and refuses an odd list", async () => {
+    const needs = await loadUserLeagues(
+      () => Promise.resolve(answer(401)),
+      "https://x.test",
+      "",
+      "me",
+    );
+    expect(needs.kind).toBe("needs-key");
+    const odd = await loadUserLeagues(
+      () => Promise.resolve(answer(200, [{ leagueId: "../x", name: "n" }])),
+      "https://x.test",
+      TOKEN,
+      "me",
+    );
+    expect(odd.kind).toBe("problem");
+  });
+});
+
+describe("a remembered league's name", () => {
+  it("is optional: a choice saved before names still loads", () => {
+    const store = new Store();
+    store.setItem("ontheclock.league.v1", JSON.stringify({ leagueId: ONE, username: "me" }));
+    expect(loadChoice(store)).toEqual({ leagueId: ONE, username: "me" });
+  });
+
+  it("is kept, cut to 100 characters, and dropped when not text", () => {
+    const store = new Store();
+    saveChoice(store, { leagueId: ONE, username: "me", name: "x".repeat(300) });
+    expect(loadChoice(store)?.name).toBe("x".repeat(100));
+    store.setItem(
+      "ontheclock.league.v1",
+      JSON.stringify({ leagueId: ONE, username: "me", name: 5 }),
+    );
+    expect(loadChoice(store)).toEqual({ leagueId: ONE, username: "me" });
+  });
+});
+
+describe("choosing a league on the League page", () => {
+  it("lists your leagues from your username and remembers the one you pick", async () => {
+    const store = new Store();
+    const { fetch } = server();
+    view(store, fetch);
+    const list = await findLeagues();
+    expect(list.textContent).toContain("Office League");
+    expect(list.textContent).toContain("12 teams");
+    expect(list.textContent).toContain("18 teams · guillotine");
+    fireEvent.click(screen.getByRole("button", { name: /Chopped/ }));
+    expect(loadChoice(store)).toEqual({ leagueId: TWO, username: "me", name: "Chopped 🏈" });
+    // The name is on top of every tab now.
+    expect(screen.getByText("Chopped 🏈")).toBeTruthy();
+    expect(screen.getByText("Sleeper · me")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Rivalries" }));
+    expect(screen.getByText("Chopped 🏈")).toBeTruthy();
+  });
+
+  it("says when the username has no leagues or does not exist", async () => {
+    const store = new Store();
+    const quiet = server(() => answer(200, []));
+    view(store, quiet.fetch);
+    fireEvent.input(screen.getByLabelText("Your Sleeper username"), { target: { value: "me" } });
+    fireEvent.click(screen.getByRole("button", { name: "Find my leagues" }));
+    expect(await screen.findByText(/No leagues for that username this season/)).toBeTruthy();
+    cleanup();
+    const nobody = server(() => answer(404));
+    view(new Store(), nobody.fetch);
+    fireEvent.input(screen.getByLabelText("Your Sleeper username"), { target: { value: "zz" } });
+    fireEvent.click(screen.getByRole("button", { name: "Find my leagues" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("No Sleeper user");
+  });
+
+  it("still lets you paste a link when the list cannot be read", async () => {
+    const store = new Store();
+    const { fetch } = server(() => answer(503));
+    view(store, fetch);
+    fireEvent.input(screen.getByLabelText("Your Sleeper username"), { target: { value: "me" } });
+    fireEvent.click(screen.getByRole("button", { name: "Find my leagues" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("Paste your league's link");
+    fireEvent.input(screen.getByLabelText("Or paste a league link"), {
+      target: { value: `https://sleeper.com/leagues/${ONE}/team` },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Use this league" }));
+    expect(loadChoice(store)).toEqual({ leagueId: ONE, username: "me" });
+  });
+
+  it("switches league from the bar, and the other league's tabs read the new one", async () => {
+    const store = new Store();
+    saveChoice(store, { leagueId: ONE, username: "me", name: "Office League" });
+    const { urls, fetch } = server();
+    view(store, fetch);
+    await waitFor(() => expect(urls.some((u) => u.includes(`/leagues/${ONE}/waivers`))).toBe(true));
+    fireEvent.click(screen.getByRole("button", { name: "Switch league" }));
+    await findLeagues();
+    fireEvent.click(screen.getByRole("button", { name: /Chopped/ }));
+    await waitFor(() => expect(urls.some((u) => u.includes(`/leagues/${TWO}/waivers`))).toBe(true));
+    // The chooser closed, and focus went back to the button that opened it.
+    expect(screen.queryByLabelText("Your Sleeper username")).toBeNull();
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole("button", { name: "Switch league" })),
+    );
+  });
+
+  it("fills in the name of a league saved without one", async () => {
+    const store = new Store();
+    saveChoice(store, { leagueId: ONE, username: "me" });
+    view(store, server().fetch);
+    expect(screen.getByText("Your Sleeper league")).toBeTruthy();
+    expect(await screen.findByText("Office League")).toBeTruthy();
+    expect(loadChoice(store)?.name).toBe("Office League");
+  });
+
+  it("shows names as text, whatever they hold, and keeps long ones inside the page", async () => {
+    const nasty = "<img src=x onerror=alert(1)>" + "w".repeat(70);
+    const store = new Store();
+    const { fetch } = server(() => answer(200, [{ ...LISTED[0], name: nasty }]));
+    const { container } = view(store, fetch);
+    await findLeagues();
+    expect(container.querySelector("img")).toBeNull();
+    expect(screen.getByRole("button", { name: new RegExp("<img src=x") }).textContent).toContain(
+      nasty,
+    );
+    fireEvent.click(screen.getByRole("button", { name: new RegExp("<img src=x") }));
+    expect(container.querySelector("img")).toBeNull();
+    expect(screen.getAllByText(nasty).length).toBeGreaterThan(0);
+  });
+
+  it("asks for the key inside a tab that needs it, not on another tab", async () => {
+    const store = new Store();
+    store.data.delete("ontheclock.dashboard.v1");
+    saveChoice(store, { leagueId: ONE, username: "me", name: "Office League" });
+    const { fetch } = server();
+    view(store, fetch);
+    fireEvent.click(screen.getByRole("button", { name: "Rivalries" }));
+    const field = await screen.findByLabelText("Access key");
+    expect(screen.queryByText(/on the Waivers tab/)).toBeNull();
+    fireEvent.input(field, { target: { value: TOKEN } });
+    fireEvent.submit(field.closest("form")!);
+    await waitFor(() => expect(screen.queryByLabelText("Access key")).toBeNull());
+    expect(JSON.parse(store.getItem("ontheclock.dashboard.v1") ?? "{}")).toMatchObject({
+      token: TOKEN,
+    });
+  });
+});
+
+/** A page with a history stack like a browser's. */
+function fakePage() {
+  const entries: { state: unknown }[] = [{ state: null }];
+  let at = 0;
+  const popstate = new Set<(event: { state: unknown }) => void>();
+  const hashchange = new Set<() => void>();
+  const location = {
+    hash: "",
+    href: "https://s/app/league/",
+    pathname: "/app/league/",
+    search: "",
+  };
+  const page = {
+    location,
+    history: {
+      get state() {
+        return entries[at]?.state ?? null;
+      },
+      pushState(state: unknown, _unused?: string) {
+        entries.splice(at + 1, entries.length, { state });
+        at += 1;
+      },
+      replaceState(state: unknown, _unused: string, url?: string | null) {
+        entries[at] = { state };
+        if (typeof url === "string")
+          location.hash = url.includes("#") ? url.slice(url.indexOf("#")) : "";
+      },
+    },
+    addEventListener(type: string, f: (event: { state: unknown }) => void) {
+      if (type === "popstate") popstate.add(f);
+      else hashchange.add(f as () => void);
+    },
+    removeEventListener(type: string, f: (event: { state: unknown }) => void) {
+      if (type === "popstate") popstate.delete(f);
+      else hashchange.delete(f as () => void);
+    },
+  };
+  const back = (): void => {
+    at -= 1;
+    for (const f of popstate) f({ state: entries[at]?.state ?? null });
+  };
+  return { page, back, location, entries, hashchange, depth: () => entries.length };
+}
+
+describe("the open tab and the browser's Back button", () => {
+  const remembered = (): Store => {
+    const store = new Store();
+    saveChoice(store, { leagueId: ONE, username: "me", name: "Office League" });
+    return store;
+  };
+  const pressed = (name: string): boolean =>
+    screen.getByRole("button", { name }).getAttribute("aria-pressed") === "true";
+
+  it("adds a history entry per tab, Back goes back a tab, a reload stays on the tab", () => {
+    const fake = fakePage();
+    const { fetch } = server();
+    const tabHistory = browserTabHistory(fake.page);
+    const first = view(remembered(), fetch, { tabHistory });
+    expect(pressed("Waivers")).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Lineup" }));
+    fireEvent.click(screen.getByRole("button", { name: "Rivalries" }));
+    expect(fake.depth()).toBe(3);
+    fireEvent.click(screen.getByRole("button", { name: "Rivalries" })); // same tab: no entry
+    expect(fake.depth()).toBe(3);
+    fake.back();
+    return waitFor(() => expect(pressed("Lineup")).toBe(true)).then(() => {
+      first.unmount();
+      // A reload: a new page in the same browser tab, same history.
+      view(remembered(), fetch, { tabHistory: browserTabHistory(fake.page) });
+      expect(pressed("Lineup")).toBe(true);
+      fake.back();
+      return waitFor(() => expect(pressed("Waivers")).toBe(true));
+    });
+  });
+
+  it("opens the first tab on a fresh visit, whatever tab was open elsewhere", () => {
+    const fake = fakePage();
+    view(remembered(), server().fetch, { tabHistory: browserTabHistory(fake.page) });
+    expect(pressed("Waivers")).toBe(true);
+  });
+
+  it("opens an alert's tab and league, and takes them out of the address bar", async () => {
+    const fake = fakePage();
+    fake.location.hash = `#lineup/sleeper/${TWO}/other_user`;
+    const store = new Store();
+    const { fetch } = server();
+    view(store, fetch, {
+      tabHistory: browserTabHistory(fake.page),
+      links: pageLinks(fake.page, undefined),
+    });
+    await waitFor(() => expect(pressed("Lineup")).toBe(true));
+    expect(loadChoice(store)).toMatchObject({ leagueId: TWO, username: "other_user" });
+    expect(fake.location.hash).toBe(""); // taken out of the address
+    // ...yet the tab survives a reload.
+    cleanup();
+    view(store, fetch, { tabHistory: browserTabHistory(fake.page) });
+    expect(pressed("Lineup")).toBe(true);
+  });
+
+  it("does nothing special where there is no history", () => {
+    view(remembered(), server().fetch);
+    fireEvent.click(screen.getByRole("button", { name: "Lineup" }));
+    expect(pressed("Lineup")).toBe(true);
+    vi.restoreAllMocks();
+  });
+});
+
+describe("browserTabHistory", () => {
+  it("holds only its own state, and ignores anything else", () => {
+    const fake = fakePage();
+    const history = browserTabHistory(fake.page);
+    expect(history.current()).toBeNull();
+    history.replace("lineup");
+    expect(history.current()).toBe("lineup");
+    fake.page.history.pushState({ other: 1 }, "");
+    expect(history.current()).toBeNull();
+    const seen: (string | null)[] = [];
+    const stop = history.listen((tab) => seen.push(tab));
+    fake.back();
+    stop();
+    fake.page.history.pushState({}, "");
+    fake.back();
+    expect(seen).toEqual(["lineup"]);
+  });
+});
