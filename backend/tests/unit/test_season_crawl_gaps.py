@@ -25,6 +25,7 @@ from ontheclock.adapters.sleeper.seasons import (
 from ontheclock.inseason import seasons_cli
 from ontheclock.inseason.seasons import (
     SEASON_VERSION,
+    DraftRecord,
     LeagueKindCode,
     LeagueSeason,
     SeasonTooNewError,
@@ -301,3 +302,38 @@ async def test_other_sports_are_skipped_and_dropped_rows_are_reported(
     stats = await crawl_tests._crawler(client).run([U[0]], lambda _: None)
     assert (stats.seasons_written, stats.skipped["not nfl"]) == (1, 1)
     assert "Most common problems: 1 x matchup entry unreadable;" in stats.summary()
+
+
+def test_a_draft_keeps_the_minute_it_started() -> None:
+    problems = SeasonProblems()
+    base = {"type": "snake", "status": "complete", "settings": {"rounds": 1}}
+    picks = [{"pick_no": 1, "round": 1, "player_id": "a"}]
+    ms = 1_660_000_000_000
+    start = draft_from(base | {"start_time": ms, "created": ms - 9_000_000}, picks, problems)
+    assert start is not None
+    assert start.start_min == ms // 60_000
+    # no start time: the creation time stands in; a null start time too
+    for extra in (
+        {"created": ms},
+        {"start_time": None, "created": ms},
+        {"start_time": "x", "created": ms},
+    ):
+        got = draft_from(base | extra, picks, problems)
+        assert got is not None
+        assert got.start_min == ms // 60_000
+    # neither: None
+    for extra in ({}, {"start_time": None, "created": None}, {"start_time": -5}):
+        got = draft_from(base | extra, picks, problems)
+        assert got is not None
+        assert got.start_min is None
+    # seconds instead of milliseconds are believed as given, like the other times
+    sec = draft_from(base | {"start_time": ms // 1000}, picks, problems)
+    assert sec is not None
+    assert sec.start_min == ms // 1000 // 60_000
+
+
+def test_a_draft_written_before_the_start_minute_still_reads() -> None:
+    old = {"type": "snake", "rounds": 2, "picks": []}
+    assert DraftRecord.model_validate(old).start_min is None
+    new = DraftRecord(type="snake", rounds=2, start_min=27_000_000)
+    assert DraftRecord.model_validate_json(new.model_dump_json()) == new

@@ -331,7 +331,10 @@ def draft_from(draft: Json, picks: Json, problems: SeasonProblems) -> DraftRecor
             )
         )
     records.sort(key=lambda p: p.pick_no)
-    return DraftRecord(type=kind, rounds=rounds, picks=tuple(records))
+    start = to_minute(draft.get("start_time"))
+    if start is None:
+        start = to_minute(draft.get("created"))
+    return DraftRecord(type=kind, rounds=rounds, picks=tuple(records), start_min=start)
 
 
 def week_from(number: int, matchups: Json, transactions: Json, problems: SeasonProblems) -> Week:
