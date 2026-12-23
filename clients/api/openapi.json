@@ -4257,6 +4257,28 @@
     "additionalProperties": false,
     "description": "Where the week stands once games have started.",
     "properties": {
+     "asOf": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Asof"
+     },
+     "ended": {
+      "default": false,
+      "title": "Ended",
+      "type": "boolean"
+     },
+     "known": {
+      "default": true,
+      "title": "Known",
+      "type": "boolean"
+     },
      "left": {
       "title": "Left",
       "type": "integer"
@@ -4289,6 +4311,11 @@
      },
      "rough": {
       "title": "Rough",
+      "type": "boolean"
+     },
+     "unscored": {
+      "default": false,
+      "title": "Unscored",
       "type": "boolean"
      }
     },
@@ -10038,6 +10065,13 @@
       ],
       "title": "Newswindow"
      },
+     "played": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Played",
+      "type": "array"
+     },
      "projectionsAt": {
       "anyOf": [
        {
@@ -10152,7 +10186,8 @@
        "sit",
        "replace",
        "watch",
-       "claim"
+       "claim",
+       "played"
       ],
       "title": "Action",
       "type": "string"
@@ -10171,6 +10206,17 @@
      "inLineup": {
       "title": "Inlineup",
       "type": "boolean"
+     },
+     "inSetLineup": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Insetlineup"
      },
      "kind": {
       "enum": [
@@ -10207,6 +10253,11 @@
         "type": "null"
        }
       ]
+     },
+     "started": {
+      "default": false,
+      "title": "Started",
+      "type": "boolean"
      },
      "weeks": {
       "title": "Weeks",

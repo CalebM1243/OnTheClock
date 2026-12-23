@@ -44,6 +44,7 @@ param(
 )
 $ErrorActionPreference = "Stop"
 Set-StrictMode -Version Latest
+. (Join-Path $PSScriptRoot "pc-tasks-lib.ps1")
 
 $out = Join-Path (Join-Path $RepoRoot "data") "server-captures"
 $log = Join-Path $out "task.log"
@@ -149,6 +150,7 @@ function Register-CapturesTask {
     $principal = New-ScheduledTaskPrincipal -UserId ([Security.Principal.WindowsIdentity]::GetCurrent().Name) -LogonType Interactive -RunLevel Limited
     Register-ScheduledTask -TaskName $TaskName -Action $taskAction -Trigger $trigger `
         -Settings $settings -Principal $principal -Force | Out-Null
+    Clear-TaskRemoved $RepoRoot $TaskName
     Write-Output "Registered '$TaskName': daily at $At. The copy goes in $out; output goes to $log."
 }
 
@@ -166,6 +168,7 @@ switch ($Action) {
     "Register" { Register-CapturesTask }
     "Unregister" {
         Assert-Windows
+        Set-TaskRemoved $RepoRoot $TaskName  # the job runner's tick leaves it removed
         if (Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue) {
             Unregister-ScheduledTask -TaskName $TaskName -Confirm:$false
             Write-Output "Removed '$TaskName'. The copy stays in $out."

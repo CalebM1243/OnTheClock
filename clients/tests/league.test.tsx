@@ -46,6 +46,7 @@ function player(id: string, name: string, extra: Partial<WaiverAdvice["roster"][
 }
 
 const ADVICE: WaiverAdvice = {
+  played: [],
   lookAgain: null,
   guillotine: null,
   week: 6,

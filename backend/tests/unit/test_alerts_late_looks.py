@@ -261,7 +261,9 @@ def test_two_leagues_share_one_notification(store: PushStore, caplog: Any) -> No
     with caplog.at_level(logging.DEBUG):
         world.run_to(at(SUN, "15:45"))
     assert len(world.sent) == 1
-    assert world.bodies[0].count("Player N") == 1
+    assert world.bodies[0].count("Player N") == 2  # one per league, under its own name
+    assert world.bodies[0].startswith("Sleeper league 1:\n")
+    assert "\nSleeper league 2:\n" in world.bodies[0]
     assert "Player" not in caplog.text
     assert "someone" not in caplog.text
 

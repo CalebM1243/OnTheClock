@@ -19,9 +19,9 @@ big job can't push the PC into swapping while it is in use. Every job has a time
 hit. The runner itself ends after ``max_hours``, or when a ``STOP`` file appears in
 ``jobs/`` (after the job that is running finishes), or with ``once`` when the queue
 is empty. Stopping the runner itself (Ctrl+C) stops the job it is running too, and
-files it as ``interrupted``. Only one runner can hold the folder at a time. Commands
-run at normal priority with no shell, no console input, and the data folder as working
-directory.
+files it as ``interrupted``. Only one runner can hold the folder at a time. Windows is
+kept awake only while a job runs (:mod:`ontheclock.jobs.awake`). Commands run at normal
+priority with no shell, no console input, and the data folder as working directory.
 
 **One job never stops the queue.** A job whose files can't be written (a full disk) is
 failed and the runner goes on; a job file another program holds open (a virus scanner
@@ -46,6 +46,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import IO, Any
 
+from ontheclock.jobs.awake import keep_awake
 from ontheclock.jobs.memory import free_bytes
 from ontheclock.jobs.spec import JobRejectedError, PlannedJob, parse_job, plan
 
@@ -303,7 +304,10 @@ class JobRunner:
         started_at = self._clock()
         result.started = _now()
         limit = started_at + planned.timeout_s
-        with (results / "output.log").open("w", encoding="utf-8") as out:
+        with (
+            keep_awake(),  # Windows may not sleep while the job runs
+            (results / "output.log").open("w", encoding="utf-8") as out,
+        ):
             out.write(f"$ ontheclock {' '.join(planned.argv)}\n")
             out.flush()
             try:

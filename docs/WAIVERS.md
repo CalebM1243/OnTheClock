@@ -1202,6 +1202,17 @@ projections (or ESPN's snapshot) and Sleeper's trending adds.
   and he'd start healthy, with a helper move at his position: *replace* (that move,
   the same one the moves card shows); Out otherwise: *sit*; might play: *watch* (check
   inactives about 90 minutes before kickoff).
+  **Issue #810.** A player whose game this week has started gets no alert when only this
+  week counts; with weeks left he keeps a quiet one (*played*: "his game has started, so
+  only the weeks after this one count"), never "bench him", "still starts" or "check the
+  inactives", and none when the later weeks cost nothing. A Questionable player a platform
+  has at 0 is healthy at his per-game number, so his stake is not 0 (as for one ruled out).
+  Each alert carries `in_set_lineup` (ESPN's slots, Sleeper's starters; `null` when
+  unknown) and `started`: "Bench player: no change needed" is said only for a player known
+  to be on the bench who would not start healthy; one in the set lineup is told "He's in your
+  lineup. See the Lineup tab." The answer's `played` lists roster players whose game has
+  started, and once any has, "Your roster this week" is ordered by the number shown and marks
+  them "played or playing".
 * *Rising*: a trending free player whose move clears the helper's claim floor. His
   stake is what adding him (best drop) brings over the same weeks, so both kinds rank
   on one scale.
@@ -1240,6 +1251,32 @@ what the server made of it.
   page stays open, and soon after the page moves to another league. The person's own
   team is the one whose owners include the account id in the page's `SWID` cookie,
   compared in the page; it never leaves it.
+* **Kept up to date by itself** (`clients/src/extension/espn-background.ts`, issue #798):
+  after a league page was read and the server took its waivers, the worker remembers
+  six facts about the league (league number, season, the person's team number, when it
+  was last sent, when its history was last sent, and why it stopped; never the SWID, a
+  cookie, or a league or team name; at most 10 leagues, the one visited longest ago
+  dropped first) in `chrome.storage.local`. The worker reads it again with no tab open:
+  with a host permission for `lm-api-reads.fantasy.espn.com`, Chrome adds the person's
+  ESPN cookies to the worker's own request, so the worker never sees one (no `cookies`
+  permission). It is the same `LeagueReader` as a page, given the remembered team in
+  place of the SWID lookup. An alarm wakes the worker every 5 minutes; a wake reads each
+  league that is due, one league and one request at a time: waivers and lineup every 30
+  minutes (every 15 on Thursday, Saturday, Sunday and Monday from 9 AM to 9 PM Eastern),
+  the history, rivalries and past drafts once a day for one league per wake. A league an
+  open tab sent within that time is skipped, and nothing is read while a draft page is
+  connected or open. A league is read only for the season it was visited in, until its
+  last scoring period is over (or 1 March after the season), so each league needs one
+  visit a season. A 401 or 403, a league that is gone or a team that is no longer in it
+  stops that league (its `problem` says why) until the next visit; any other failure
+  waits 30 minutes, then 1, 2 and 4 hours (kept in `chrome.storage.session`). The
+  settings page lists the leagues with when each was last sent, a **Stop** button for
+  each, and a switch for all of it (on by default). Signing out forgets the leagues. A
+  read marks itself busy so a self-reload of a development build (`dev-reload.ts`)
+  waits for it, for at most 3 minutes; a worker stopped mid-history starts that league's
+  history again on the next wake, and nothing half-read is sent. **Not yet seen with real
+  ESPN:** whether ESPN answers a request from the worker (no `Origin` or referrer); the
+  visit-based way above keeps working either way.
 * **How many free agents**: 250, in one request (about 0.9 MB from ESPN, at most every 30
   minutes). Replaying 218 Sleeper leagues of 2025 as a stand-in (most owned across 240
   leagues; 4,153 team-weeks with a suggested move), the helper's best pickup was outside
@@ -1684,3 +1721,28 @@ The server itself has not been measured.
 **Personal use.** The expert ranks may serve the owner's account only, so the caller of
 `WednesdayStore.week` asks only on the owner's behalf.
 
+
+## Opening Waivers and Lineup fast (issue 784)
+
+What a League tab waits for, in order of what it cost on a real 16-team league in week 16
+(Waivers' first open after a restart: 8.2 s, after 40 minutes: 3.1 s):
+
+- **Reads side by side.** League, rosters, users, NFL state, the user and the trending
+  list (`WaiverService.advice`, `LineupService.week`, `TradeService.league`) are read
+  together, as are this week's, next week's and the season's projections (`_numbers`), the
+  two weeks of transactions (`_addable`) and, on Lineup, the matchups beside the players.
+  `settled` waits for every read and `value` raises an answer's error where the sequential
+  code would have awaited it, so the error that won before still wins (unknown league or
+  user 404, out of season 409, bad data 502, Sleeper down 503) and no read is left running
+  unobserved. The weekly stats read is **not** in a group: a slow or failed one must fall
+  back on its own within `WEEKLY_READ_SECONDS`. At most 6 page reads run at once.
+- **Season stats rebuilt only when the rows change.** After 30 minutes the season
+  projections are read again. When the new rows equal the kept ones, `_rows` keeps the old
+  list and its `same_since` time, and `_season_stats` is keyed on that time, so the built
+  stats stay. `read_at` still shows the newest read.
+- **Warm-up after a start** (`ONTHECLOCK_LEAGUE_WARM_UP`, on by default). Once the server
+  is up, a background task (`WaiverService.warm`) reads this and next week's projections,
+  the season's, this season's weekly stats, the schedule and ESPN's week through the stores
+  the pages use. Regular season only, once, never blocks startup or `/healthz`, never
+  raises, and is cancelled at shutdown. What the first page still pays is CPU: building
+  the stats, the outlook and the lineup search.

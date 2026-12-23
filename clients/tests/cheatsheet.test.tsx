@@ -7,7 +7,7 @@ import type {
   ServedAdvice,
   SheetPlayer,
 } from "../src/core/api.gen";
-import { CheatSheetApp } from "../src/cheatsheet/CheatSheetApp";
+import { CheatSheetApp, readAtLine, Sheet } from "../src/cheatsheet/CheatSheetApp";
 import {
   cleanSettings,
   cleanSlots,
@@ -833,5 +833,76 @@ describe("the page from league settings", () => {
     render(<CheatSheetApp serverUrl="https://otc.example" storage={memory()} fetch={fn} />);
     fireEvent.click(screen.getByText("Make my sheet"));
     expect((await screen.findByRole("alert")).textContent).toBe("no projections yet");
+  });
+});
+
+describe("when the numbers were read", () => {
+  it("prints the date in the given time zone, with the reminder", () => {
+    expect(readAtLine("2027-08-28T14:14:00Z", "America/Chicago")).toBe(
+      "Player numbers read Sat, Aug 28, 2027, 9:14 AM. Print again on draft day.",
+    );
+  });
+  it("says it isn't known for null, missing or text that isn't a date", () => {
+    for (const bad of [null, undefined, "", "last Tuesday"]) {
+      const line = readAtLine(bad, "America/Chicago");
+      expect(line).toBe(
+        "It isn't known when these player numbers were read. Print again on draft day.",
+      );
+      expect(line).not.toContain("Invalid");
+    }
+  });
+
+  const snapshot = { version: 1, picksMade: 0, context: context() };
+  const served = (projections: Record<string, unknown>) => ({
+    advice: { auction: null, advice: { options: [] }, rosterWithoutProjection: [] },
+    projections,
+  });
+  const show = (projections: Record<string, unknown>) =>
+    render(
+      <Sheet
+        made={
+          {
+            slot: 1,
+            sheet: {
+              snapshot,
+              advice: served(projections),
+              availability: null,
+              noOddsBecause: null,
+              board: [],
+            },
+          } as never
+        }
+      />,
+    );
+
+  it("shows the older date and 'read 7 days ago' on a week-old sheet", () => {
+    show({ readAt: "2027-08-21T14:14:00Z", daysOld: 7 });
+    expect(screen.getByText(/Player numbers read .*2027.*Print again on draft day\./)).toBeTruthy();
+    expect(screen.getByText("These projections were read 7 days ago.")).toBeTruthy();
+  });
+  it("prints the unknown line when readAt is null", () => {
+    show({ readAt: null });
+    expect(screen.getByText(/isn't known when these player numbers were read/)).toBeTruthy();
+    expect(screen.queryByText(/Invalid/)).toBeNull();
+  });
+  it("repeats the panel's expert-rank notes, used, unused or absent", () => {
+    const used = show({
+      readAt: null,
+      expertRanks: { used: true, weight: 0.25, scraped: "2027-08-20", reason: null },
+    });
+    expect(
+      screen.getByText("Projections: Sleeper 75%, FantasyPros expert ranks of 2027-08-20 25%."),
+    ).toBeTruthy();
+    used.unmount();
+    const unused = show({
+      readAt: null,
+      expertRanks: { used: false, weight: 0, scraped: null, reason: "too old" },
+    });
+    expect(
+      screen.getByText("FantasyPros expert ranks not used (too old): Sleeper's projections alone."),
+    ).toBeTruthy();
+    unused.unmount();
+    show({ readAt: null });
+    expect(screen.queryByText(/FantasyPros/)).toBeNull();
   });
 });

@@ -100,6 +100,7 @@ function New-World([string]$Name) {
     # The real home-setup.ps1 and setup-pc.ps1; the task scripts they call are stand-ins.
     Copy-Item -LiteralPath (Join-Path $deploy "home-setup.ps1"), (Join-Path $deploy "setup-pc.ps1") -Destination $dep
     Copy-Item -Recurse -LiteralPath (Join-Path $deploy "pc-jobs") -Destination $dep
+    Copy-Item -LiteralPath (Join-Path $deploy "pc-tasks-lib.ps1"), (Join-Path $deploy "pc-tasks.json") -Destination $dep
     foreach ($file in $taskStandIns.Keys) {
         $names = ($taskStandIns[$file] | ForEach-Object { "'$_'" }) -join ", "
         Write-File (Join-Path $dep $file) @"

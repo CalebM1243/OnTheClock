@@ -4,7 +4,7 @@
 // This is a development build: it reloads itself in Chrome after the next rebuild
 // (src/extension/dev-reload.ts), so a rebuild is all an update takes. With --store
 // (`npm run build:extension:store`) it is a build to publish: no build id, no
-// dev-build.txt, no alarms or tabs permission, never reloads itself. --out <folder>
+// dev-build.txt, no tabs permission, never reloads itself. --out <folder>
 // builds into another folder than dist/extension.
 //
 // --webstore is the store build as the Chrome Web Store takes it
@@ -73,9 +73,10 @@ for (const [name, entry, format] of [
 
 let manifest = JSON.parse(readFileSync(`${source}/manifest.json`, "utf8"));
 if (webstore) manifest = forWebStore(manifest);
-// alarms: to wake the worker to look for a rebuild; tabs: to see an open draft page
-// that has not reconnected yet (see src/extension/dev-reload.ts).
-if (!store) manifest.permissions = [...manifest.permissions, "alarms", "tabs"];
+// tabs: to see an open draft page that has not reconnected yet (see
+// src/extension/dev-reload.ts). `alarms` is in the manifest itself: every build uses it
+// to keep opened ESPN leagues current (src/extension/espn-background.ts).
+if (!store) manifest.permissions = [...manifest.permissions, "tabs"];
 writeFileSync(`${out}/manifest.json`, `${JSON.stringify(manifest, null, 2)}\n`);
 mkdirSync(`${out}/icons`, { recursive: true });
 for (const size of ICON_SIZES)

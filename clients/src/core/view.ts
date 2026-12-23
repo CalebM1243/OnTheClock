@@ -37,6 +37,7 @@ import {
   slotName,
   slotsByManager,
 } from "./format";
+import { teamSheet, type TeamSheet } from "./my-team";
 import { injuryLookup, type InjuryLookup, type InjuryView } from "./injury";
 import type { LiveMessage, NewsFlag } from "./messages";
 import { reportView, type ReportView } from "./report-view";
@@ -384,6 +385,8 @@ export interface MyTeamView {
   readonly roster: readonly RosterLine[];
   /** Starting slots still open, e.g. ["QB", "2 RB", "FLEX"]. */
   readonly needs: readonly string[];
+  /** The team laid out in the league's slots, for the "My team" sheet. */
+  readonly sheet: TeamSheet;
 }
 
 export interface PanelView {
@@ -670,6 +673,7 @@ function myTeam(snapshot: DraftSnapshot, slot: number, managerId: string): MyTea
       keeper: entry.isKeeper,
     })),
     needs,
+    sheet: teamSheet(snapshot, team),
   };
 }
 
@@ -1088,6 +1092,21 @@ function adviceNotes(served: ServedAdvice): string[] {
 
 /** What any advice, pick or auction, notes about where its numbers come from. */
 function sourceNotes(served: ServedAdvice): string[] {
+  const notes = projectionNotes(served);
+  const unapplied = unappliedNote(served.projections.rulesNotApplied);
+  if (unapplied !== null) notes.push(unapplied);
+  const research = researchNote(served);
+  if (research !== null) notes.push(research);
+  const unknown = served.advice.rosterWithoutProjection.length;
+  if (unknown > 0) {
+    notes.push(`No projection for ${unknown} of your players; they count as replacement level.`);
+  }
+  return notes;
+}
+
+/** The part of the source notes about the projections themselves: the stand-in season,
+ * the expert ranks mixed in, and how old the numbers are. The printed cheat sheet uses it too. */
+export function projectionNotes(served: ServedAdvice): string[] {
   const notes: string[] = [];
   const standsInFor = served.projections.standsInFor;
   if (standsInFor !== null && standsInFor !== undefined) {
@@ -1107,14 +1126,6 @@ function sourceNotes(served: ServedAdvice): string[] {
   const days = served.projections.daysOld;
   if (days !== null && days !== undefined) {
     notes.push(`These projections were read ${days} ${days === 1 ? "day" : "days"} ago.`);
-  }
-  const unapplied = unappliedNote(served.projections.rulesNotApplied);
-  if (unapplied !== null) notes.push(unapplied);
-  const research = researchNote(served);
-  if (research !== null) notes.push(research);
-  const unknown = served.advice.rosterWithoutProjection.length;
-  if (unknown > 0) {
-    notes.push(`No projection for ${unknown} of your players; they count as replacement level.`);
   }
   return notes;
 }

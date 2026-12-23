@@ -164,13 +164,19 @@ class WaiverAlert(DomainModel):
     or what adding the free player brings."""
     weeks: int
     """This week through the league's last regular-season week (1 in the playoffs)."""
-    action: Literal["sit", "replace", "watch", "claim"]
-    """``sit``, ``replace``, ``watch`` or ``claim``."""
+    action: Literal["sit", "replace", "watch", "claim", "played"]
+    """``sit``, ``replace``, ``watch``, ``claim`` or ``played`` (his game has started, so
+    only the weeks after this one count)."""
     replacement: WaiverMove | None = None
     adds: int | None = None
     """Adds across Sleeper leagues in the last day (``rising`` only)."""
     over_limit: int | None = None
     """``rising``: the limit at his position, when claiming him would go over it."""
+    in_set_lineup: bool | None = None
+    """``injury``: whether he is in the lineup the person set (ESPN's slots, Sleeper's
+    starters); ``None``: not known."""
+    started: bool = False
+    """``injury``: his game this week has started."""
 
 
 class WaiverStream(DomainModel):
@@ -270,6 +276,8 @@ class WaiverAdvice(DomainModel):
     the page can ask again after this long. ``None`` for ESPN (the extension sends)."""
     alerts: list[WaiverAlert]
     """News that changes player value, biggest first."""
+    played: list[str] = Field(default_factory=list)
+    """Roster players whose game this week has started."""
     injuries_at: datetime | None = None
     """ESPN: when the injury news used was read from Sleeper; ``None`` when the statuses
     are ESPN's own."""
@@ -328,6 +336,7 @@ class WaiverAdvice(DomainModel):
             news_window=advice.news_window,
             refresh_seconds=advice.refresh_seconds,
             injuries_at=advice.injuries_at,
+            played=sorted(advice.started),
             alerts=[
                 WaiverAlert(
                     kind=a.kind.value,
@@ -341,6 +350,8 @@ class WaiverAdvice(DomainModel):
                     else _move(a.replacement, advice.addable),
                     adds=a.adds,
                     over_limit=a.over_limit,
+                    in_set_lineup=a.in_set_lineup,
+                    started=a.started,
                 )
                 for a in advice.alerts
             ],
