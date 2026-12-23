@@ -107,6 +107,12 @@ def add_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) ->
         help="`nflverse fetch` folder, for --news reports and --week-projections",
     )
     waivers.add_argument(
+        "--claims-read-kickoff",
+        action="store_true",
+        help="with --week-projections: claims read the kickoff number too (too kind to "
+        "us; the upper bound)",
+    )
+    waivers.add_argument(
         "--week-projections",
         type=Path,
         help="folder of Sleeper's weekly projections named <season>-w01.json ...: read "
@@ -241,7 +247,14 @@ def _weekly(folder: Path, season: str) -> list[list[SleeperStatRow]]:
 class _ThisWeekCache:
     """Builds :class:`ThisWeek` once per scoring table."""
 
-    def __init__(self, weekly: list[list[SleeperStatRow]], reports: SeasonReports) -> None:
+    def __init__(
+        self,
+        weekly: list[list[SleeperStatRow]],
+        reports: SeasonReports,
+        *,
+        claims_read: bool = False,
+    ) -> None:
+        self._claims_read = claims_read
         self._weekly = weekly
         self._reports = reports
         self.replaced: set[tuple[str, int]] = set()
@@ -251,7 +264,11 @@ class _ThisWeekCache:
         key = json.dumps(season.scoring, sort_keys=True)
         if key not in self._built:
             self._built[key] = ThisWeek.build(
-                self._weekly, _league_scoring(season), self._reports, self.replaced
+                self._weekly,
+                _league_scoring(season),
+                self._reports,
+                self.replaced,
+                claims_read=self._claims_read,
             )
             if len(self._built) > STATS_CACHE:
                 self._built.popitem(last=False)
@@ -267,7 +284,11 @@ def _this_week(args: argparse.Namespace, reports: SeasonReports | None) -> _This
         raise SystemExit(f"--week-projections: no {args.season}-w{len(weekly) + 1:02d}.json")
     if warning := WEAK_SEASONS.get(args.season):
         print(f"warning: {warning}", file=sys.stderr)
-    return _ThisWeekCache(weekly, reports or _reports(args.nflverse, args.season))
+    return _ThisWeekCache(
+        weekly,
+        reports or _reports(args.nflverse, args.season),
+        claims_read=args.claims_read_kickoff,
+    )
 
 
 def _league_scoring(season: LeagueSeason) -> ScoringSettings:
@@ -400,6 +421,8 @@ def _stream(games: Path | None, season: str) -> Strategy:
 
 
 def run(args: argparse.Namespace) -> int:
+    if args.claims_read_kickoff and not args.week_projections:
+        raise SystemExit("--claims-read-kickoff needs --week-projections")
     strategies = _strategies(args.strategies, args.games, args.season)
     excluded = set().union(*(read_league_hashes(folder) for folder in args.exclude))
     seasons = [
@@ -434,7 +457,7 @@ def run(args: argparse.Namespace) -> int:
     report = run_waiver_backtest(seasons, stats_for, strategies, config, reports, this_week)
     print(report.summary())
     if this_week is not None:
-        print(describe(this_week.replaced))
+        print(describe(this_week.replaced, claims_read=args.claims_read_kickoff))
     if args.out is not None:
         args.out.parent.mkdir(parents=True, exist_ok=True)
         args.out.write_text(report.to_json())

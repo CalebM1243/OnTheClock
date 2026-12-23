@@ -69,10 +69,11 @@ def this_week(
     *,
     out: tuple[tuple[str, int], ...] = (),
     ppr: float = 0.0,
+    claims_read: bool = True,
 ) -> ThisWeek:
     numbers = numbers or {}
     weekly = [rows(w, numbers.get(w)) for w in range(1, WEEKS + 1)]
-    return ThisWeek.build(weekly, league_scoring(ppr), reports(*out))
+    return ThisWeek.build(weekly, league_scoring(ppr), reports(*out), claims_read=claims_read)
 
 
 def knowing(found: ThisWeek, stats: SeasonStats | None = None) -> Knowledge:
@@ -103,6 +104,26 @@ def test_an_inactive_is_not_known_before_the_injury_report() -> None:
     assert wednesday.expected("r1", WEEK) == own
     assert wednesday.before_sunday().expected("r1", WEEK) == 0.0
     assert found.replaced == {("r1", WEEK)}
+
+
+def test_claims_never_read_the_kickoff_number_unless_asked() -> None:
+    """The number saved at kickoff knows Friday's news, so a claim takes our own
+    estimate; the lineup reads the number."""
+    found = this_week({WEEK: {"r1": 0.0, "w1": 30.0}}, claims_read=False)
+    known = knowing(found)
+    plain = Knowledge(make_stats())
+    for player in ("r1", "w1"):
+        assert known.expected(player, WEEK) == plain.expected(player, WEEK)
+        assert known.outlook(player, WEEK, WEEK) == plain.outlook(player, WEEK, WEEK)
+    kickoff = known.before_sunday()
+    assert kickoff.expected("w1", WEEK) == 30.0
+    second_look = kickoff.for_claims()
+    assert second_look.expected("w1", WEEK) == plain.expected("w1", WEEK)
+    assert not found.replaced
+    asked = knowing(this_week({WEEK: {"w1": 30.0}}, claims_read=True))
+    assert asked.for_claims() is asked
+    assert asked.expected("w1", WEEK) == 30.0
+    assert "low side" in describe(set(), claims_read=False)
 
 
 def test_a_player_missing_from_the_file_reads_as_zero() -> None:
@@ -169,9 +190,9 @@ def test_a_later_weeks_file_changes_no_earlier_decision() -> None:
 
 
 def test_describe_counts_players_and_weeks() -> None:
-    text = describe({("r1", 1), ("r1", 2), ("w1", 2)})
+    text = describe({("r1", 1), ("r1", 2), ("w1", 2)}, claims_read=True)
     assert "3 player-weeks (2 players)" in text
-    assert "role news" in text
+    assert "too kind" in text
 
 
 # ------------------------------------------------------------------ lineup check
@@ -400,15 +421,20 @@ def test_the_waiver_command_reads_the_numbers(
     args = ["backtest", "waivers", "--seasons", str(tmp_path / "seasons"), "--season", "2025",
             "--weekly-stats", str(results), "--projections", str(tmp_path / "preseason.json"),
             "--week-projections", str(numbers), "--nflverse", str(nfl),
-            "--strategies", "nothing,simple"]  # fmt: skip
+            "--strategies", "nothing,simple", "--claims-read-kickoff"]  # fmt: skip
     with_it, without = tmp_path / "with.json", tmp_path / "without.json"
     assert cli.main([*args, "--out", str(with_it)]) == 0
     # r1's week 2 only: w3 was ruled out, and Questionable is not ruled out.
     assert "for 1 player-weeks (1 players)" in capsys.readouterr().out
     at = args.index("--week-projections")
-    assert cli.main([*args[:at], *args[at + 2 :], "--out", str(without)]) == 0
+    plain = [a for a in [*args[:at], *args[at + 2 :]] if a != "--claims-read-kickoff"]
+    assert cli.main([*plain, "--out", str(without)]) == 0
     read, own = (json.loads(f.read_text())["seats"] for f in (with_it, without))
     assert [s["nothing"]["per_week"] for s in read] != [s["nothing"]["per_week"] for s in own]
+    assert cli.main([a for a in args if a != "--claims-read-kickoff"]) == 0
+    assert "claims took our own estimate. The live page" in capsys.readouterr().out
+    with pytest.raises(SystemExit, match="needs --week-projections"):
+        cli.main([*args[:at], *args[at + 2 :]])
     (numbers / f"2025-w{WEEKS:02d}.json").unlink()
     with pytest.raises(SystemExit, match=f"2025-w{WEEKS:02d}"):
         cli.main(args)
