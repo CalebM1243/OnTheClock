@@ -89,6 +89,7 @@ class Lineups:
         self._rates: dict[str, float] = {}
         self._draws: dict[str, list[list[float]]] = {}
         self._totals: dict[frozenset[str], float] = {}
+        self._details: dict[frozenset[str], LineupDetail] = {}
         self._positions: dict[str, Position] = (
             dict(positions)
             if positions is not None
@@ -164,12 +165,20 @@ class Lineups:
 
     def detail(self, roster: Iterable[str]) -> LineupDetail:
         """The lineup week by week and who starts, in the same draws as :meth:`points`."""
-        ordered = sorted(frozenset(roster))
+        key = frozenset(roster)
+        if key in self._details:
+            return self._details[key]
+        ordered = sorted(key)
         if self._matrix is not None:
-            return self._detail_at_once(ordered, self._matrix)
-        return self._detail_one_by_one(ordered)
+            made, total = self._detail_at_once(ordered, self._matrix)
+        else:
+            made, total = self._detail_one_by_one(ordered)
+        # The same lineups, so the same total, and nobody works it out again.
+        self._totals.setdefault(key, total)
+        self._details[key] = made
+        return made
 
-    def _detail_at_once(self, roster: Sequence[str], seats: Bools) -> LineupDetail:
+    def _detail_at_once(self, roster: Sequence[str], seats: Bools) -> tuple[LineupDetail, float]:
         known = [p for p in roster if p in self._positions]
         draws = max(1, self.draws)
         rows = self._weeks * draws
@@ -187,9 +196,9 @@ class Lineups:
         weekly = totals.reshape(self._weeks, draws).sum(axis=1) / draws
         weeks_started = used.sum(axis=0) / draws
         starts = {p: float(n) for p, n in zip(known, weeks_started, strict=True) if n > 0}
-        return LineupDetail(tuple(float(x) for x in weekly), starts)
+        return LineupDetail(tuple(float(x) for x in weekly), starts), float(totals.sum()) / draws
 
-    def _detail_one_by_one(self, roster: Sequence[str]) -> LineupDetail:
+    def _detail_one_by_one(self, roster: Sequence[str]) -> tuple[LineupDetail, float]:
         replacements: dict[str, Position] = {}
         for position, count in sorted(self._slots.items(), key=lambda kv: kv[0].value):
             if position in self._wire:
@@ -212,7 +221,10 @@ class Lineups:
                     if p in worth and not p.startswith(_WIRE):
                         started[p] += 1 / draws
             weekly.append(week / draws)
-        return LineupDetail(tuple(weekly), dict(started))
+        total = 0.0
+        for week_points in weekly:  # as _total_one_by_one adds them up
+            total += week_points
+        return LineupDetail(tuple(weekly), dict(started)), total
 
     def _player_worths(self, player_id: str) -> Floats:
         """:meth:`_worth` for every week counted and draw, week by week."""

@@ -560,7 +560,7 @@ the week's change, and **the weekly changes add up to `lineupDelta`** (tested on
 lineup shapes, including the two-flex shape that fills seats one week at a time). The
 finder does not ask for the detail, so it is no slower.
 
-**Answer.** Per side, `starts`: each player whose share changes by 0.1 or more (a player
+**Answer.** Per side, `starts`: each player whose share changes by 0.1 or more **and whose weeks started, rounded as the page shows them, differ** (with 3 weeks left a 0.1 change is a third of a week and would read "3 of 3 weeks, was 3"; a player
 who leaves starts less, one who arrives starts more, and a player already on the team whose
 role changes shows too), with `before` and `after` (0 to 1), biggest change first; and
 `weekly`: `week`, `change` (scaled by the same 0.71, so the weeks add up to the shown
@@ -574,8 +574,12 @@ so. The note under the result no longer says anything about byes after next week
 byes are in the numbers, or, when `byesKnown` is false, that they are missing because the
 schedule couldn't be read (at most next week's bye is known).
 
-**Cost.** Naming who starts needs one more pass of the lineup for each roster of the trade;
-a test holds the analysis to at most 20% longer than without it.
+**Cost.** The detail's lineup totals are the ones the number is made of (`detail` fills
+the lineup cache), so no lineup is worked out twice: a test counts the lineup passes of an
+analysis with and without the detail and finds the same number, for both code paths. On a
+12-team league that is about 12 ms either way (+2% measured), and a clock test holds it to
+at most 20% more. A roster that had to be cut to the roster limit (a drop) costs one extra
+pass, for the cut roster's weekly numbers.
 
 ## Remembering offers (#780, 23 Dec 2026)
 

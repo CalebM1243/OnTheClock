@@ -2,15 +2,16 @@
 
 from __future__ import annotations
 
+import math
 import time
 from dataclasses import replace
+from typing import Any
 
 import pytest
 
 from ontheclock.api import trades as trades_api
 from ontheclock.domain.enums import Position, RosterSlot
 from ontheclock.trades.analysis import START_CHANGE, analyze_trade, trade_sides
-from ontheclock.trades.league import TradeLeague
 from ontheclock.trades.lineup import Lineups
 from ontheclock.trades.points import PlayerPoints
 from tests.trade_helpers import SEATS, make_league, player
@@ -137,24 +138,96 @@ def test_the_starts_come_with_names_and_the_biggest_change_first() -> None:
     assert {s.player.name for s in side.starts} >= {"STAR", "R2"}
 
 
-def test_an_analysis_takes_at_most_a_fifth_longer_with_the_detail() -> None:
-    league: TradeLeague = make_league()
+def test_a_change_that_rounds_to_no_week_is_left_out() -> None:
+    # 3 weeks counted: a share that moves by 0.1 is 0.3 of a week, which shows as the same
+    # number twice ("3 of 3 weeks, was 3"), so it is not listed.
+    league = make_league(week=12, regular_weeks=14)
+    for a_gives, b_gives in TRADES:
+        result = analyze_trade(league, "1", "2", a_gives, b_gives)
+        assert result.weeks_counted == 3
+        for side in result.sides:
+            assert len(side.weekly) == 3
+            for s in side.starts:
+                assert math.floor(s.after * 3 + 0.5) != math.floor(s.before * 3 + 0.5)
+
+
+def test_the_detail_gives_the_totals_the_points_would() -> None:
+    for seats in (SEATS, TWO_FLEX):
+        league = make_league(seats=seats)
+        roster = league.team("1").players  # type: ignore[union-attr]
+        plain = Lineups(PlayerPoints(league)).points(roster)
+        lineups = Lineups(PlayerPoints(league))
+        lineups.detail(roster)
+        assert lineups.points(roster) == plain  # the very same number, not worked out again
+        assert frozenset(roster) in lineups._totals
+
+
+@pytest.mark.parametrize("seats", [SEATS, TWO_FLEX])
+def test_the_detail_adds_no_lineup_pass(
+    seats: tuple[RosterSlot, ...], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The cost is the same two lineup passes either way: the detail's totals are the
+    ones the number is made of, so nothing is worked out twice (deterministic, unlike a
+    clock on a one-millisecond analysis)."""
+    from ontheclock.trades.lookalike import lineup_fill, lineup_totals
+    from ontheclock.waivers.replay import best_lineup
+
+    league = make_league(seats=seats)
+    passes = {"fill": 0, "totals": 0, "best": 0}
+    real_fill, real_totals, real_best = (
+        lineup_fill,
+        lineup_totals,
+        best_lineup,
+    )
+
+    def fill(*a: Any, **k: Any) -> Any:
+        passes["fill"] += 1
+        return real_fill(*a, **k)
+
+    def totals(*a: Any, **k: Any) -> Any:
+        passes["totals"] += 1
+        return real_totals(*a, **k)
+
+    def best(*a: Any, **k: Any) -> Any:
+        passes["best"] += 1
+        return real_best(*a, **k)
+
+    monkeypatch.setattr("ontheclock.trades.lineup.lineup_fill", fill)
+    monkeypatch.setattr("ontheclock.trades.lineup.lineup_totals", totals)
+    monkeypatch.setattr("ontheclock.trades.lineup.best_lineup", best)
+
+    def count(detail: bool) -> int:
+        for key in passes:
+            passes[key] = 0
+        for a_gives, b_gives in TRADES[:2]:  # one for one: nobody has to be dropped
+            trade_sides(
+                Lineups(PlayerPoints(league)),
+                league.teams[0],
+                league.teams[1],
+                frozenset(a_gives),
+                frozenset(b_gives),
+                detail=detail,
+            )
+        return sum(passes.values())
+
+    plain = count(False)
+    assert plain > 0
+    assert count(True) == plain
+
+
+def test_a_full_league_analysis_costs_at_most_a_fifth_more_with_the_detail() -> None:
+    from tests.unit.test_trade_finder import season_league
+
+    league, _ = season_league(teams=12)
+    mine, theirs = league.teams[0], league.teams[1]
+    gives, gets = frozenset(mine.players[:1]), frozenset(theirs.players[:2])
 
     def run(detail: bool) -> float:
         best = float("inf")
-        for _ in range(7):
+        for _ in range(15):
             started = time.perf_counter()
-            for a_gives, b_gives in TRADES:
-                lineups = Lineups(PlayerPoints(league))
-                trade_sides(
-                    lineups,
-                    league.teams[0],
-                    league.teams[1],
-                    frozenset(a_gives),
-                    frozenset(b_gives),
-                    detail=detail,
-                )
+            trade_sides(Lineups(PlayerPoints(league)), mine, theirs, gives, gets, detail=detail)
             best = min(best, time.perf_counter() - started)
         return best
 
-    assert run(True) <= run(False) * 1.2 + 0.01
+    assert run(True) <= run(False) * 1.2

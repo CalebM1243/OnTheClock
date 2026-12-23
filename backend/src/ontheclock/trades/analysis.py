@@ -73,7 +73,8 @@ class SideResult:
     Empty unless the analysis asked for detail."""
     starts: tuple[StartShare, ...] = ()
     """Players whose share of the weeks counted in the best lineup changes by
-    :data:`START_CHANGE` or more (before the trade, after it). Same condition."""
+    :data:`START_CHANGE` or more and whose weeks started, rounded as the page shows them,
+    differ (before the trade, after it)."""
 
     @property
     def points_delta(self) -> float:
@@ -194,6 +195,11 @@ def trade_sides(
     return (side(a, give_a, give_b), side(b, give_b, give_a))
 
 
+def _whole(weeks: float) -> int:
+    """Whole weeks as the page rounds them (halves up)."""
+    return math.floor(weeks + 0.5)
+
+
 def _detail(
     lineups: Lineups, before: Collection[str], after: Collection[str]
 ) -> tuple[tuple[float, ...], tuple[StartShare, ...]]:
@@ -204,7 +210,8 @@ def _detail(
     shares = []
     for player in sorted(set(was.starts) | set(now.starts)):
         old, new = was.starts.get(player, 0.0) / weeks, now.starts.get(player, 0.0) / weeks
-        if abs(new - old) >= START_CHANGE - 1e-9:
+        # Shown as whole weeks of the weeks counted: a change that rounds to none isn't one.
+        if abs(new - old) >= START_CHANGE - 1e-9 and _whole(new * weeks) != _whole(old * weeks):
             shares.append(StartShare(player, old, new))
     return weekly, tuple(shares)
 
