@@ -601,7 +601,8 @@ are shown nor their order (a test finds the same ideas, in the same order, with 
 labels).
 
 **The label** (`trades/tendency.py`). Per team, the trades completed and the moves made or
-tried (waiver claims, adds and drops, done or not) in the weeks before this one:
+tried (waiver claims, adds and drops; Sleeper counts a claim whatever became of it, ESPN's
+history keeps only the ones that were carried out) in the weeks before this one:
 score = 0.716 x ln(1 + trades) + 0.452 x ln(1 + moves), fitted on 2025. The likeliest third
 of the league by score gets "More likely to trade", the least likely third "Less likely to trade",
 the middle third nothing; a team tied across a third's edge goes to the middle, and nobody
