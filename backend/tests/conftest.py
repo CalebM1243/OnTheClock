@@ -281,6 +281,14 @@ def no_live_injury_news(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture(autouse=True)
+def no_schedule_fallback(monkeypatch: pytest.MonkeyPatch) -> None:
+    """With the schedule file unreachable a server would take the week from the real
+    Sleeper's scores, and the fixture leagues are weeks old by then. Tests of the
+    fallback build their own ``GameLines``."""
+    monkeypatch.setenv("ONTHECLOCK_SCHEDULE_FALLBACK", "false")
+
+
+@pytest.fixture(autouse=True)
 def no_warm_up(monkeypatch: pytest.MonkeyPatch) -> None:
     """A started server would read Sleeper's state and projections in the background
     (``league_warm_up``), which tests counting Sleeper's calls don't expect. Tests of the

@@ -33,6 +33,9 @@ log = logging.getLogger(__name__)
 SEASONS_KEPT = 2
 _PROJECTIONS = re.compile(r"projections-(\d{4})\.json\.gz")
 _PLAYERS = "players.json.gz"
+_SCHEDULE = "schedule.json.gz"
+MIN_SCHEDULE_ROWS = 200
+"""A season's file has about 270 games; fewer is a cut-off copy and isn't used."""
 _ROWS = TypeAdapter(list[SleeperStatRow])
 
 
@@ -112,6 +115,32 @@ class KeptCopies:
         except Exception as exc:
             _ignored(_PLAYERS, exc)
             return None
+
+    def save_schedule(self, rows: list[dict[str, str]], fetched_at: datetime) -> None:
+        """The last good NFL schedule file (rows as :mod:`ontheclock.waivers.matchup`
+        reads them), for a start while the source is down."""
+        if self.folder is None or len(rows) < MIN_SCHEDULE_ROWS:
+            return
+        self._write(_SCHEDULE, fetched_at, rows)
+
+    def load_schedule(self) -> tuple[list[dict[str, str]], datetime] | None:
+        read = self._read(_SCHEDULE)
+        if read is None:
+            return None
+        rows = read[1]
+        ok = (
+            isinstance(rows, list)
+            and len(rows) >= MIN_SCHEDULE_ROWS
+            and all(
+                isinstance(r, dict)
+                and all(isinstance(k, str) and isinstance(v, str) for k, v in r.items())
+                for r in rows
+            )
+        )
+        if not ok:
+            _ignored(_SCHEDULE, ValueError("not a schedule"))
+            return None
+        return rows, read[0]
 
     def clear_unfinished(self) -> None:
         """Remove what a write that never finished (a crash) left behind."""
