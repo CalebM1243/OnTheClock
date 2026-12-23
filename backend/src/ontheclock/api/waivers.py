@@ -49,7 +49,13 @@ from ontheclock.waivers.elimination import (
 from ontheclock.waivers.elimination_sleeper import is_guillotine as is_sleeper_guillotine
 from ontheclock.waivers.espn import EspnWaiverSnapshot, SleeperStatus, kickoffs
 from ontheclock.waivers.espn_form import LOOK_SECONDS, EspnForm
-from ontheclock.waivers.espn_news import EspnNews, News, newer_statuses, week_points
+from ontheclock.waivers.espn_news import (
+    EspnNews,
+    News,
+    newer_statuses,
+    week_points,
+    with_reserve_facts,
+)
 from ontheclock.waivers.espn_numbers import EspnNumbers
 from ontheclock.waivers.espn_store import EspnWaiverStore, Kept, LeagueShape
 from ontheclock.waivers.live import LiveAdvice, LiveMove, LivePlayer
@@ -784,8 +790,12 @@ def _from_sleeper(
     settings = app.state.settings
     injuries = settings.espn_injury_news
     average = settings.espn_projection_average
+    statuses: Mapping[int, SleeperStatus] = {}
+    if injuries:
+        newer = newer_statuses(snapshot.players, news, read_at)
+        statuses = with_reserve_facts(newer, snapshot.players, news)
     return _FromSleeper(
-        statuses=newer_statuses(snapshot.players, news, read_at) if injuries else {},
+        statuses=statuses,
         points=week_points(snapshot.players, snapshot.scoring_items, news) if average else {},
         read_at=news.read_at,
         injuries_at=news.read_at if injuries else None,
