@@ -92,3 +92,9 @@ class LineupWeek:
     """Sleeper leagues: some player's number is the average of Sleeper's and ESPN's."""
     league_name: str = ""
     """The league's own name where the platform gives one (Sleeper)."""
+    rain_pending: bool = False
+    """The rain forecast for a game of this week is still being read and none is held, so
+    this answer has no rain in it yet; a later ask will."""
+    rain_in: Mapping[str, str] = field(default_factory=dict)
+    """NFL team -> the city of its game where rain is forecast and the rain rule counts
+    its players for less (:mod:`ontheclock.lineups.rain`); empty when it doesn't."""

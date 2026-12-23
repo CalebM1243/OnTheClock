@@ -103,6 +103,7 @@ function PowerView(props: { readonly power: Power }): JSX.Element {
         game. On 40 real Sleeper seasons this predicted the rest of the regular season better than
         the win-loss record did. League average: {power.leagueAveragePoints.toFixed(1)} points a
         game.
+        {power.includesPlayoffs ? " Includes playoff weeks." : ""}
       </p>
     </section>
   );
@@ -176,7 +177,14 @@ export function RankLine(props: {
 function PowerPanel(props: TabProps): JSX.Element {
   const leagueId = useChosenLeague(props);
   if (leagueId === undefined || leagueId === null) {
-    return <NoLeague leagueId={leagueId} platform={props.platform} />;
+    return (
+      <NoLeague
+        leagueId={leagueId}
+        platform={props.platform}
+        storage={props.storage}
+        token={props.token}
+      />
+    );
   }
   return (
     <PowerRankings

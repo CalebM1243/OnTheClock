@@ -567,6 +567,7 @@ export function demoAdvice(options: DemoOptions): ServedAdvice {
     },
     projections: { ...DEMO_PROJECTIONS, players: DEMO_PLAYERS.length },
     noOddsBecause: null,
+    planPending: false,
     research: { ...DEMO_RESEARCH },
     dynasty: null,
   };

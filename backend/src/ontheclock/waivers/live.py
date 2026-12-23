@@ -129,9 +129,16 @@ class LivePlayer:
     doesn't include. ``this_week`` stays what the platform shows."""
     plays: float = 1.0
     """With ``share`` below 1, the chance he plays (for win odds)."""
+    rain: bool = False
+    """Rain is forecast at his open-air game, so ``share`` counts him for less
+    (:mod:`ontheclock.lineups.rain`)."""
     unmarked: bool = False
     """``this_week`` is a healthy player's number despite ``injury`` (neither platform
     marks a Questionable player down)."""
+    sleeper_number: float | None = None
+    """ESPN leagues, Questionable and ESPN at 0: Sleeper's number this week when above 0
+    (shown in the reason for a hole; ``this_week`` is Sleeper's when it settled the
+    doubt, and ESPN's 0 otherwise)."""
     body_part: str | None = None
     """What he hurt, in Sleeper's words (``Knee - ACL``, ``Hamstring``); ``None`` if
     not known."""

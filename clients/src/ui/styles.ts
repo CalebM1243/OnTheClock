@@ -87,6 +87,13 @@ export const PANEL_CSS = `
 .otc-tossup { margin: 0; align-self: flex-start; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--bg); color: var(--soft); font-size: 12.5px; font-weight: 600; overflow-wrap: anywhere; }
 .otc-was { margin: 0; font-size: 12.5px; color: var(--muted); }
 .otc-card-role { font-size: 12px; color: var(--muted); }
+.otc-plan-rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.otc-plan-row { display: grid; grid-template-columns: 20px minmax(0, 1fr) 96px; gap: 10px; align-items: start; padding: 9px 10px; border-radius: 10px; }
+.otc-plan-row[data-likely="true"] { background: var(--row); box-shadow: inset 3px 0 0 var(--accent); }
+.otc-plan-odds { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; min-height: 35px; justify-content: center; }
+.otc-plan-odds .otc-chance { width: 100%; }
+.otc-plan-flag { font-size: 11px; font-weight: 700; color: var(--accent); }
+.otc-gone { margin: 0; font-size: 12px; font-weight: 600; color: var(--mid); }
 .otc-card[data-mine="true"] { border-color: var(--accent-line); box-shadow: inset 3px 0 0 var(--accent); }
 .otc-card[data-mine="true"] .otc-card-top .otc-label { color: var(--accent); }
 .otc-best { display: flex; align-items: center; gap: 11px; }
@@ -149,6 +156,7 @@ export const PANEL_CSS = `
 .otc-rank { font-size: 12px; color: var(--faint); }
 .otc-player { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .otc-player-text { min-width: 0; display: flex; flex-direction: column; }
+.otc-sofar { font-size: 12px; font-weight: 600; color: var(--muted); }
 .otc-name-line { display: flex; flex-wrap: wrap; align-items: center; column-gap: 6px; row-gap: 2px; min-width: 0; }
 .otc-name-line > .otc-player-name, .otc-name-line > .otc-best-name { min-width: 0; }
 .otc .otc-injury { position: relative; flex: none; margin: 0; font: inherit; font-size: 11px; font-weight: 700; line-height: 1.4; padding: 1px 6px; border-radius: 6px; border: 1px solid #ff8a7a; color: #ff8a7a; background: #2e1614; cursor: pointer; }

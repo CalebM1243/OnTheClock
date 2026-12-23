@@ -282,7 +282,12 @@ keys. Deleting the folder is safe.
 
 The server also keeps about 150 MB of public nflverse, ffopportunity and DynastyProcess
 files in `/data/own_week` (`ONTHECLOCK_OWN_WEEK_DIR`; the image sets it), fetched from
-August to February and only with at least 500 MB free. `ONTHECLOCK_WEEKLY_SOURCE=sleeper`
+August to February. A refresh replaces files rather than adding them, so it runs when the
+free disk plus what this folder already holds is at least 260 MB and at least 100 MB is free
+(the volume is 500 MB; asking for 500 MB free never passed after the first run, #859). A
+refusal is logged with both numbers. `/healthz` shows `weeklyFiles`: `off` (March to July, or
+no folder), `ok`, or `late` when the last fully successful refresh is over 36 hours old
+(`late` opens a server alert, [MONITORING.md](MONITORING.md)). `ONTHECLOCK_WEEKLY_SOURCE=sleeper`
 turns it off. See [WAIVERS.md](WAIVERS.md), "This week's numbers without Sleeper".
 
 ## Automatic deploys
@@ -347,7 +352,11 @@ delete the token). New models still go up the usual way: step 7 with `-Models`.
 
 **Roll back by hand**: in Railway, the service's **Deployments**, an earlier one, the
 **...** menu, **Rollback** (or **Redeploy**). The next merge deploys `main` again; to
-stop that, turn automatic deploys off first.
+stop that, turn automatic deploys off first. Railway keeps the old image for only 24
+hours after it is replaced on the free plan (72 on Hobby): after that **Rollback** is
+gone. Then check out the last good commit and run `deploy\railway-deploy.ps1` from the
+PC without `-Models` (the models already on the volume stay). If the server stays down
+on draft night, this PC can serve the draft instead: [DRAFT_DAY.md](DRAFT_DAY.md).
 
 ## Railway settings
 
@@ -506,6 +515,24 @@ session. The database keeps only hashes of sessions, like keys. Details:
   the bundle (a wrong `-Models` folder).
 * **Healthcheck fails / "OOM"**: open the deploy's logs in Railway. Out of memory on
   Free means switching to Hobby or lowering `ONTHECLOCK_PREDICTION_RUNS`.
+* **Alert "Data damaged"** (`data: damaged` on `/healthz`): one of the files beside the
+  accounts file (`notes.sqlite3`, `imports.sqlite3` or `accounts.sqlite3`) was not a
+  database, or its integrity check failed (`PRAGMA quick_check` also reports a NOT NULL or
+  CHECK violation, so a healthy file with one odd row is moved aside too: look in the
+  `.damaged-` file first). The server moved it aside as `<name>.damaged-<UTC time>` (at most two are
+  kept per file, with their `-wal` and `-shm`) and started with a new empty one. Nothing
+  to do for notes or imports unless someone wants them back (copy the aside file out with
+  `railway ssh`, open it with `sqlite3` and read what is left). Alert stays for 7 days. A
+  locked file or a full disk moves nothing aside: notes then run in memory and imports are
+  off; free the disk or restart. A newer schema ("was written by a newer OnTheClock") or a
+  full disk still stops the start, as before.
+* **Alert "No accounts"** (`accounts: none`): the accounts file has no account, so every
+  key answers 401. After a damaged file this is expected: make an account again
+  (`ontheclock admin accounts create NAME --server URL`, or sign in with an admin email). New accounts are
+  numbered above any number the other files still hold, so nobody sees another's notes.
+* **Changing `SCHEMA_VERSION`** in `accounts.py` or `imports.py`: a rolled-back server
+  refuses a newer file. Release a version that can run on the new schema first, then the
+  one that writes it (`test_damaged_files.py` pins both numbers).
 * **"The API is closed"** (503): `ONTHECLOCK_ACCOUNTS_DB` is not set.
 * **"Sign-in is not set up"**: one of `ONTHECLOCK_GOOGLE_CLIENT_ID`,
   `ONTHECLOCK_GOOGLE_CLIENT_SECRET` or `ONTHECLOCK_ACCOUNTS_DB` is missing (the server's

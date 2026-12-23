@@ -1,0 +1,195 @@
+// Every page of the built site has the same one-line header with the menu, and the same
+// footer, on a phone and on a desktop. Pages with a script build both with the shared
+// `PageHeader`/`SiteFooter`; the guide, privacy and terms pages have none (their security
+// policy allows no script) and carry the same links as plain HTML.
+//
+//   npm run build:dashboard && node tests/e2e/site-frame.e2e.mjs
+//
+// Nothing here reaches the internet: every request the pages make is answered here.
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+import { chromium } from "playwright-core";
+
+import { DESKTOP, PHONE, SMALL_PHONE, WAIT, check, serve } from "./audit.mjs";
+
+const root = fileURLToPath(new URL("../..", import.meta.url));
+const PAGES = [
+    "/",
+    "/practice/",
+    "/keepers/",
+    "/board/",
+    "/league/",
+    "/scouting/",
+    "/dynasty/",
+    "/stats/",
+    "/strategies/",
+    "/cheatsheet/",
+    "/rewind/",
+    "/account/",
+    "/guide/",
+    "/privacy/",
+    "/terms/",
+];
+const HEADER_MAX = 60;
+/** The links in the row of pages under the header (Prep: 5, Results: 3), by page. */
+const ROWS = {
+    "/board/": 5,
+    "/practice/": 5,
+    "/keepers/": 5,
+    "/scouting/": 5,
+    "/cheatsheet/": 5,
+    "/stats/": 3,
+    "/strategies/": 3,
+    "/rewind/": 3,
+};
+
+const watchdog = setTimeout(() => {
+    console.error("e2e: still running after three minutes, giving up");
+    process.exit(2);
+}, 180_000);
+
+const json = (route, body, status = 200) =>
+    route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
+
+/** What one page shows, as problems. `phone`: the width is the 720 px of the menu button. */
+async function problemsOf(browser, base, path, [device, settings]) {
+    const page = await browser.newPage(settings);
+    page.setDefaultTimeout(WAIT);
+    const errors = [];
+    page.on("pageerror", (error) => errors.push(`page error: ${error.message}`));
+    await page.route("**/auth/me", (route) =>
+        json(route, { google: false, signedIn: false, email: null }),
+    );
+    await page.route("**/api/**", (route) => json(route, [], 401));
+    const lines = [];
+    try {
+        await page.goto(`${base}${path}`);
+        const phone = settings.viewport.width <= 720;
+        const menu = phone
+            ? page.locator(".ot-sitenav-btn, .site-fold summary").first()
+            : page.locator(".ot-sitenav-list a, .site-row a").first();
+        await menu.waitFor();
+        const found = await page.evaluate(
+            ({ phone }) => {
+                const visible = (e) => {
+                    const box = e.getBoundingClientRect();
+                    return box.width > 0 && box.height > 0;
+                };
+                const links = (selector) =>
+                    [...document.querySelectorAll(selector)].filter(visible).length;
+                const header = document.querySelector(".ots-header, .site-bar");
+                const out = {
+                    header:
+                        header === null ? null : Math.round(header.getBoundingClientRect().height),
+                    footer: links("footer a"),
+                    menuLinks: phone ? 0 : links(".ot-sitenav-list a, .site-row a"),
+                    button: phone ? links(".ot-sitenav-btn, .site-fold summary") : 1,
+                    row: links(".ots-pages a"),
+                    rowLines: new Set(
+                        [...document.querySelectorAll(".ots-pages a")].map((e) =>
+                            Math.round(e.getBoundingClientRect().top),
+                        ),
+                    ).size,
+                    rowWide: Math.max(
+                        0,
+                        ...[...document.querySelectorAll(".ots-pages")].map(
+                            (e) => e.scrollWidth - e.clientWidth,
+                        ),
+                    ),
+                    wide: document.documentElement.scrollWidth - globalThis.innerWidth,
+                    cut: [...document.querySelectorAll("button, a")]
+                        .filter((e) => visible(e))
+                        .filter(
+                            (e) =>
+                                e.scrollWidth > e.clientWidth + 1 ||
+                                e.scrollHeight > e.clientHeight + 1,
+                        )
+                        .filter((e) => !e.closest("select, .ots-tabs, .ot-tabbar"))
+                        .map((e) => (e.textContent ?? "").trim().slice(0, 30)),
+                };
+                return out;
+            },
+            { phone },
+        );
+        if (found.header === null) lines.push("no header");
+        else if (phone && found.header > HEADER_MAX)
+            lines.push(`the header is ${found.header} px high on a phone, over ${HEADER_MAX}`);
+        if (found.footer < 4) lines.push(`the footer has ${found.footer} links, not 4`);
+        if (phone && found.button < 1) lines.push("no Menu button");
+        if (!phone && found.menuLinks < 5)
+            lines.push(`the menu shows ${found.menuLinks} links, not 5`);
+        const rowExpected = ROWS[path] ?? 0;
+        if (found.row !== rowExpected)
+            lines.push(`the row of pages has ${found.row} links, expected ${rowExpected}`);
+        // A wider font than this machine's can wrap the row to a second line: fine, but not 3.
+        if (found.rowLines > 2) lines.push(`the row of pages wraps onto ${found.rowLines} lines`);
+        if (found.rowWide > 1) lines.push("the row of pages scrolls sideways");
+        if (found.wide > 1) lines.push(`the page is ${found.wide} px wider than the screen`);
+        if (found.cut.length > 0) lines.push(`text cut off in: ${found.cut.join(", ")}`);
+        if (phone) {
+            // Open: the list is under the title row, and the header grows to hold it.
+            await menu.click();
+            const shown = await page
+                .locator(".ot-sitenav-list.is-open a, .site-fold[open] nav a")
+                .count();
+            if (shown < 5) lines.push(`the open menu shows ${shown} links, not 5`);
+        }
+    } catch (error) {
+        lines.push(`could not check: ${error.message}`);
+    }
+    await page.close();
+    return [...errors, ...lines].map((line) => `${path} ${device}: ${line}`);
+}
+
+async function main() {
+    const server = await serve(join(root, "dist/dashboard"));
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const executablePath = process.env.OTC_CHROMIUM;
+    const browser = await chromium.launch({ ...(executablePath ? { executablePath } : {}) });
+    try {
+        const problems = [];
+        for (const path of PAGES)
+            for (const device of [
+                ["desktop", DESKTOP],
+                ["phone", PHONE],
+                ["360px", SMALL_PHONE],
+            ])
+                problems.push(...(await problemsOf(browser, base, path, device)));
+        // Practice's three choices fit their buttons at 360 px.
+        const page = await browser.newPage(SMALL_PHONE);
+        await page.route("**/auth/me", (route) => json(route, { google: false, signedIn: false }));
+        await page.route("**/api/**", (route) => json(route, [], 401));
+        await page.goto(`${base}/practice/`);
+        const modes = page.getByRole("radio");
+        await modes.first().waitFor();
+        const cut = await modes.evaluateAll((all) =>
+            all
+                .filter(
+                    (e) => e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 1,
+                )
+                .map((e) => e.textContent),
+        );
+        if (cut.length > 0) problems.push(`practice: choices cut off: ${cut.join(", ")}`);
+        check((await modes.count()) === 3, "practice has its three choices");
+        await page.close();
+        if (problems.length > 0) {
+            for (const line of problems) console.error(line);
+            throw new Error(`e2e: ${problems.length} problems with the site frame`);
+        }
+        check(true, `${PAGES.length} pages x 3 screens have the one-line header, menu and footer`);
+    } finally {
+        await browser.close();
+        server.close();
+    }
+}
+
+main()
+    .then(() => {
+        clearTimeout(watchdog);
+        console.log("e2e: passed");
+    })
+    .catch((error) => {
+        console.error(error.message);
+        process.exit(1);
+    });

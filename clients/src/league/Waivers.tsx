@@ -22,7 +22,9 @@ import {
   loadAdvice,
   loadChoice,
   loadEspnAdvice,
+  espnLeagueWasKnown,
   loadEspnLeagues,
+  rememberEspnLeagues,
   newsWindowText,
   type Loaded,
   type LoadedLeagues,
@@ -30,7 +32,7 @@ import {
 
 import { ALERTS_CSS, AlertsSection, type SeenStore } from "./NewsAlerts";
 import { limitText } from "./news-alerts";
-import { KeyForm } from "./NeedsKey";
+import { KeyForm } from "../site/KeyForm";
 import type { LeagueAppProps, LeagueTab } from "./types";
 import { Loading } from "./Loading";
 import { Stale } from "./Stale";
@@ -111,15 +113,27 @@ export function autoRefreshMs(advice: WaiverAdvice): number | null {
 
 export { ESPN_CHOICE_KEY } from "./load";
 
-function NoEspnLeague(props: { readonly onRetry: () => void }): JSX.Element {
+const EXPIRED_VISIT_TITLE = "Your last ESPN visit is more than a week old";
+
+function NoEspnLeague(props: {
+  readonly onRetry: () => void;
+  readonly storage: { getItem(key: string): string | null };
+  readonly token: string;
+}): JSX.Element {
   return (
     <section class="ots-card" aria-labelledby="otl-espn-title">
-      <h2 id="otl-espn-title">No ESPN league yet</h2>
+      <h2 id="otl-espn-title">
+        {espnLeagueWasKnown(props.storage, props.token)
+          ? EXPIRED_VISIT_TITLE
+          : "No ESPN league yet"}
+      </h2>
       <p>
         ESPN leagues come from the OnTheClock extension: open your league on ESPN (your team, the
         league home or the free agents page) in a browser where the extension is signed in. It reads
-        the league with your ESPN login and sends it here, then again every half hour while the page
-        stays open.
+        the league with your ESPN login and sends it here. Opening the league on ESPN always
+        refreshes it; the extension also tries to keep it current in the background while Chrome
+        runs (not yet seen working with real ESPN). If it ever needs something from you, the
+        extension's toolbar button shows a "!" and its settings page says what to do.
       </p>
       <p>
         Sign in with your own account on both the extension and this page: with a shared access key,
@@ -147,7 +161,9 @@ export function EspnPanel(props: PanelProps): JSX.Element {
     let live = true;
     setLeagues(null);
     void loadEspnLeagues(fetch, serverUrl, token).then((result) => {
-      if (live) setLeagues(result);
+      if (!live) return;
+      rememberEspnLeagues(storage, result, token);
+      setLeagues(result);
     });
     return () => {
       live = false;
@@ -174,7 +190,7 @@ export function EspnPanel(props: PanelProps): JSX.Element {
   if (leagues.kind !== "ok") {
     return <Body loaded={leagues} now={now()} onKey={props.onKey} onRetry={retry} />;
   }
-  if (league === null) return <NoEspnLeague onRetry={retry} />;
+  if (league === null) return <NoEspnLeague onRetry={retry} storage={storage} token={token} />;
   return (
     <>
       <p class="otl-note">

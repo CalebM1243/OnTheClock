@@ -239,7 +239,9 @@ def test_a_cut_off_first_copy_is_noticed_as_behind(tmp_path: Path, site: Site) -
 def test_files_it_can_do_without(tmp_path: Path, site: Site, name: str) -> None:
     del site.files[name]
     store = _store(tmp_path, site)
-    assert len(store.refresh(YEAR)) == 1
+    # Not published (yet) and no copy held: listed apart, not a failure.
+    assert store.refresh(YEAR) == []
+    assert len(store.unpublished) == 1
     forecast(store.load(YEAR), WEEK, teams={sleeper("r1"): "AAA"})
 
 

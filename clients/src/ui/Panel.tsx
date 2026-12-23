@@ -15,7 +15,7 @@ import type { HTMLAttributes, JSX } from "preact";
 import { useEffect, useId, useRef, useState } from "preact/hooks";
 
 import type { Presence } from "../core/api.gen";
-import { clockText, percent, points } from "../core/format";
+import { clockText, percent, points, signedPoints } from "../core/format";
 import type { InjuryView } from "../core/injury";
 import { DIAGNOSTICS_AFTER_SECONDS } from "../core/view";
 import type {
@@ -33,6 +33,7 @@ import type {
   OpponentRow,
   OpponentsView,
   OptionRow,
+  PlanView,
   PanelView,
   UpcomingView,
 } from "../core/view";
@@ -249,7 +250,61 @@ function RowFindings({
   );
 }
 
-function OptionRows(props: { readonly rows: readonly OptionRow[]; readonly label: string | null }) {
+/** Between turns: the short list to work down, one row each, the likely one marked. */
+function PlanCard({ advice, plan }: { readonly advice: AdviceView; readonly plan: PlanView }) {
+  const label = advice.oddsLabel ?? "There at your pick";
+  return (
+    <section class="otc-card otc-plan" data-mine="false" aria-label={advice.title}>
+      <div class="otc-card-top">
+        <span class="otc-label">{advice.title}</span>
+        <span class="otc-card-role">{plan.heading}</span>
+      </div>
+      {advice.gone === null ? null : (
+        <p class="otc-gone" role="status">
+          {advice.gone}
+        </p>
+      )}
+      <ol class="otc-plan-rows">
+        {plan.rows.map((row, index) => (
+          <li
+            class="otc-plan-row"
+            key={row.playerId}
+            data-likely={plan.likely === index ? "true" : "false"}
+          >
+            <span class="otc-rank num">
+              <span class="otc-sr">Rank </span>
+              {row.rank}
+            </span>
+            <span class="otc-plan-who">
+              <Player
+                playerId={row.playerId}
+                injury={row.injury}
+                name={row.name}
+                position={row.position}
+                sub={[row.nflTeam, row.role].filter(Boolean).join(" · ")}
+              />
+              {row.dynastyLine === null ? null : (
+                <span class="otc-dynasty-line num">{row.dynastyLine}</span>
+              )}
+              <NewsBadge news={row.news} />
+              <RowFindings findings={row.findings} />
+            </span>
+            <span class="otc-plan-odds">
+              <Chance chance={row.chance} label={label} />
+              {plan.likely === index ? <span class="otc-plan-flag">Likely still there</span> : null}
+            </span>
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
+function OptionRows(props: {
+  readonly rows: readonly OptionRow[];
+  readonly label: string | null;
+  readonly title?: string;
+}) {
   const [shown, more] = useShown(props.rows.length);
   if (props.rows.length === 0) return null;
   const label = props.label;
@@ -259,13 +314,13 @@ function OptionRows(props: { readonly rows: readonly OptionRow[]; readonly label
         class="otc-table"
         data-cols={label === null ? "options-plain" : "options"}
         role="table"
-        aria-label="Other options"
+        aria-label={props.title ?? "Other options"}
       >
         <div class="otc-row-head otc-label" role="row">
           <span role="columnheader">
             <span class="otc-sr">Rank</span>
           </span>
-          <span role="columnheader">Other options</span>
+          <span role="columnheader">{props.title ?? "Other options"}</span>
           <span role="columnheader" class="otc-right">
             vs best
           </span>
@@ -291,7 +346,7 @@ function OptionRows(props: { readonly rows: readonly OptionRow[]; readonly label
               <RowFindings findings={row.findings} />
             </span>
             <span class="otc-behind otc-right num" role="cell">
-              {row.behind === null ? "–" : row.behind === 0 ? "0" : `${MINUS}${points(row.behind)}`}
+              {row.behind === null ? "–" : signedPoints(-row.behind, MINUS)}
             </span>
             {label === null ? null : (
               <span role="cell">
@@ -488,6 +543,23 @@ function Dynasty({ banner }: { readonly banner: DynastyBanner | null }) {
   );
 }
 
+function PlanTab({ advice, plan }: { readonly advice: AdviceView; readonly plan: PlanView }) {
+  return (
+    <div class="otc-fade">
+      <PlanCard advice={advice} plan={plan} />
+      <OptionRows rows={advice.others} label={advice.oddsLabel} title={plan.afterLabel} />
+      <Notes notes={advice.notes} />
+    </div>
+  );
+}
+
+/** What a screen reader hears of the card: nothing while the answer is provisional or for
+ * an earlier board, then the first player once, when it is the final one on your turn. */
+function spokenBest(advice: AdviceView, mine: boolean): string {
+  const ready = mine && advice.fresh && !advice.checking;
+  return ready && advice.best !== null ? `Best pick: ${advice.best.name}` : "";
+}
+
 function AdviceTab({ advice, mine }: { readonly advice: AdviceView; readonly mine: boolean }) {
   if (advice.status === "ready" && advice.auction !== null) {
     return (
@@ -506,12 +578,13 @@ function AdviceTab({ advice, mine }: { readonly advice: AdviceView; readonly min
     );
   }
   const best = advice.best;
+  if (advice.plan !== null) return <PlanTab advice={advice} plan={advice.plan} />;
   return (
     <div class="otc-fade">
       <Dynasty banner={advice.dynasty} />
       <section
         class="otc-card"
-        data-mine={mine && !advice.connectionLost ? "true" : "false"}
+        data-mine={mine && !advice.connectionLost && !advice.checking ? "true" : "false"}
         aria-label={advice.title}
       >
         <div class="otc-card-top">
@@ -525,6 +598,7 @@ function AdviceTab({ advice, mine }: { readonly advice: AdviceView; readonly min
               <span class="otc-best-name display">
                 {best.name} <TagBadge playerId={best.playerId} />
               </span>
+              {advice.checking ? <span class="otc-sofar">so far</span> : null}
               <InjuryTag key={best.playerId} injury={best.injury} />
             </span>
             <span class="otc-best-meta num">
@@ -538,7 +612,7 @@ function AdviceTab({ advice, mine }: { readonly advice: AdviceView; readonly min
             <NewsBadge news={best.news} />
           </div>
           <div class="otc-best-value">
-            <b class="display num">+{points(best.teamValue)}</b>
+            <b class="display num">{signedPoints(best.teamValue, MINUS)}</b>
             <span>team value</span>
           </div>
         </div>
@@ -550,6 +624,9 @@ function AdviceTab({ advice, mine }: { readonly advice: AdviceView; readonly min
             </li>
           ))}
         </ul>
+        <span class="otc-sr" role="status">
+          {spokenBest(advice, mine)}
+        </span>
         {best.changedFrom === null ? null : (
           <p class="otc-was" role="status">
             Was {best.changedFrom} a moment ago.
@@ -1214,7 +1291,7 @@ function youAreUp(view: PanelView): string | null {
   const { clock, advice } = view;
   if (clock?.mode !== "mine" || advice.status !== "ready" || !advice.fresh) return null;
   if (advice.auction !== null || advice.best === null) return null;
-  return `You're up: ${advice.best.name}`;
+  return `You're up: ${advice.best.name}${advice.checking ? " so far" : ""}`;
 }
 
 /** The collapsed panel: a small button that says whose turn it is. */

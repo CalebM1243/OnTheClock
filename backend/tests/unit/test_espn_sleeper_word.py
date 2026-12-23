@@ -347,6 +347,9 @@ class Service:
     async def read(self, season: int, week: int, max_age: float) -> News:
         return self.news
 
+    async def week_now(self, season: int) -> int | None:
+        return None
+
 
 @pytest.mark.parametrize(("number", "counted"), [(14.0, 14.0), (0.0, 0.0)])
 def test_every_page_agrees_also_after_a_restart(number: float, counted: float) -> None:

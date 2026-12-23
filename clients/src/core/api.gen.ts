@@ -31,11 +31,28 @@ export interface Advice {
 }
 
 export interface AlertsOut {
+  readonly allLeagues: boolean | null;
+  readonly allWaivers: boolean;
   readonly available: boolean;
   readonly devices: number;
   readonly leagues: readonly WatchedOut[];
+  readonly leftOut: readonly LeftOutOut[];
   readonly publicKey: string | null;
   readonly reason: string | null;
+}
+
+export interface AllIn {
+  readonly on: boolean;
+  readonly timeZone: string;
+  readonly username: string;
+  readonly waivers: boolean;
+}
+
+export interface AllOut {
+  readonly allLeagues: boolean;
+  readonly allWaivers: boolean;
+  readonly leagues: readonly WatchedOut[];
+  readonly leftOut: readonly LeftOutOut[];
 }
 
 export interface Auction {
@@ -507,6 +524,7 @@ export interface EspnLeagueKept {
   readonly leagueId: string;
   readonly readAt: string;
   readonly season: number;
+  readonly seasonOver: boolean;
   readonly slots: Readonly<Partial<Record<RosterSlot, number>>>;
   readonly teams: number | null;
 }
@@ -782,6 +800,12 @@ export interface LeaguesOut {
   readonly leagues: readonly WatchedOut[];
 }
 
+export interface LeftOutOut {
+  readonly leagueId: string;
+  readonly name: string;
+  readonly platform: "sleeper" | "espn";
+}
+
 export interface LikelyPick {
   readonly name: string;
   readonly nflTeam: string | null;
@@ -834,6 +858,7 @@ export interface LineupOut {
   readonly pointsBest: number;
   readonly pointsSet: number;
   readonly projectionsAt: string | null;
+  readonly rainPending: boolean;
   readonly startersKnown: boolean;
   readonly survive: LineupSurviveOut | null;
   readonly team: string;
@@ -853,6 +878,7 @@ export interface LineupPlayerOut {
   readonly playerId: string;
   readonly position: string | null;
   readonly projected: number;
+  readonly rain: boolean;
   readonly scored: number | null;
   readonly team: string | null;
 }
@@ -1033,6 +1059,38 @@ export interface OddsTeamOut {
   readonly title: readonly number[];
 }
 
+export interface OfferIn {
+  readonly gets: readonly string[];
+  readonly gives: readonly string[];
+  readonly label: string;
+  readonly status: Status;
+  readonly teamId: string;
+  readonly theirWeekly: number;
+  readonly week: number;
+  readonly yourWeekly: number;
+}
+
+/**
+ * An idea the person marked (:mod:`ontheclock.trades.offers`).
+ */
+export interface OfferOut {
+  readonly at: string;
+  readonly gets: readonly TradePlayerOut[];
+  readonly gives: readonly TradePlayerOut[];
+  readonly id: string;
+  readonly label: string;
+  readonly status: Status;
+  readonly teamId: string;
+  readonly theirWeekly: number;
+  readonly week: number;
+  readonly yourWeekly: number;
+}
+
+export interface OffersOut {
+  readonly available: boolean;
+  readonly offers: readonly OfferOut[];
+}
+
 export interface OpponentOutlook {
   readonly autopickProbability: number | null;
   readonly managerId: string;
@@ -1136,6 +1194,7 @@ export const Position_VALUES = ["QB", "RB", "WR", "TE", "K", "DEF", "DL", "LB", 
 export type Position = (typeof Position_VALUES)[number];
 
 export interface PowerRankings {
+  readonly includesPlayoffs: boolean;
   readonly leagueAveragePoints: number;
   readonly leagueRecentPoints: number;
   readonly readAt: string | null;
@@ -1594,6 +1653,7 @@ export interface ServedAdvice {
   readonly dynasty: DynastyView | null;
   readonly injuries: Readonly<Partial<Record<string, string>>>;
   readonly noOddsBecause: string | null;
+  readonly planPending: boolean;
   readonly projections: ProjectionsUsed;
   readonly research: ResearchUsed | null;
 }
@@ -1697,6 +1757,9 @@ export interface SpeedRow {
   readonly turns: number;
 }
 
+export const Status_VALUES = ["offered", "accepted", "refused", "not_interested"] as const;
+export type Status = (typeof Status_VALUES)[number];
+
 /**
  * What `GET /api/v1/strategies` answers.
  */
@@ -1780,6 +1843,7 @@ export interface TradeIdeaOut {
 export interface TradeIdeasOut {
   readonly hidden: boolean;
   readonly ideas: readonly TradeIdeaOut[];
+  readonly offers: OffersOut;
   readonly projectionsAt: string | null;
   readonly unavailable: string | null;
   readonly week: number;
@@ -2003,6 +2067,7 @@ export interface WaiverTrend {
 }
 
 export interface WatchedOut {
+  readonly found: boolean;
   readonly leagueId: string;
   readonly platform: "sleeper" | "espn";
   readonly waivers: boolean;

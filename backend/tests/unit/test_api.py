@@ -2006,3 +2006,32 @@ def test_a_server_without_advice_has_no_reports(fake_sleeper: FakeSleeperAPI) ->
         answer = api.get(REPORT)
         assert answer.status_code == 503
         assert answer.json()["detail"] == "pick advice is not set up on this server"
+
+
+def test_healthz_says_the_weekly_files_are_off_without_a_stand_in() -> None:
+    with TestClient(create_app(Settings())) as client:
+        assert client.get("/healthz").json()["weeklyFiles"] == "off"
+
+
+def test_healthz_shows_a_late_stand_in_and_survives_a_damaged_status_file(
+    tmp_path: Path,
+) -> None:
+    from ontheclock.waivers import stand_in as stand_in_module
+
+    class Late:
+        def health(self) -> str:
+            return "late"
+
+    with TestClient(create_app(Settings())) as client:
+        client.app.state.stand_in = Late()  # type: ignore[attr-defined]
+        assert client.get("/healthz").json()["weeklyFiles"] == "late"
+        real = stand_in_module.StandIn(
+            tmp_path,
+            None,  # type: ignore[arg-type]
+            today=lambda: date(2026, 10, 14),
+        )
+        (tmp_path / stand_in_module.STATUS_FILE).write_text("{not json")
+        client.app.state.stand_in = real  # type: ignore[attr-defined]
+        answer = client.get("/healthz")
+        assert answer.status_code == 200
+        assert answer.json()["weeklyFiles"] in ("ok", "late")

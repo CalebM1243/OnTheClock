@@ -304,6 +304,10 @@ class Settings(BaseSettings):
     """In Sleeper leagues, the Lineup tab and the kickoff alert use the average of
     Sleeper's and ESPN's projection for this week (docs/LINEUP.md). Off, or ESPN
     unreachable: Sleeper's alone."""
+    rain: bool = True
+    """In the Lineup tab and its phone alerts, count players at an open-air game with rain
+    forecast for less (docs/LINEUP.md, "Rain"; forecast from NOAA). Off: no
+    forecast is read and nothing changes. The forecast is NOAA's HRRR."""
     espn_player_list: bool = True
     """Read Sleeper's player list (once a day) to match ESPN players by Sleeper's record
     of their ESPN ids, and for players' birth dates in dynasty drafts. Off: ESPN players

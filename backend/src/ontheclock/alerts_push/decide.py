@@ -16,7 +16,7 @@ two can't disagree. An alert is for what locks at the kickoff:
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass
 from datetime import datetime
 
@@ -94,6 +94,8 @@ class _Week:
         if self.kickoff(hole.player) is None:
             return f"{name} has no game this week."
         known = self.week.players.get(hole.player)
+        if known is not None and known.sleeper_number and known.status == "questionable":
+            return f"{name} is questionable: ESPN projects 0, Sleeper {known.sleeper_number:.1f}."
         if known is not None and known.chance == 0.0 and known.injury:
             return f"{name} can't play ({known.injury})."
         return f"{name} isn't projected to score."
@@ -101,7 +103,18 @@ class _Week:
     def swap(self, swap: Swap) -> str:
         start = self.name(swap.start or "")
         over = "" if swap.sit is None else f" over {self.name(swap.sit)}"
-        return f"Start {start}{over} (+{swap.points:.1f})."
+        return f"Start {start}{over} (+{swap.points:.1f}).{self.rain(swap)}"
+
+    def rain(self, swap: Swap) -> str:
+        """`` Rain forecast in Chicago.`` when the change moves a man counted for less
+        for the rain, else nothing."""
+        cities: list[str] = []
+        for player_id in (swap.start, swap.sit):
+            known = None if player_id is None else self.week.players.get(player_id)
+            city = self.week.rain_in.get(known.team or "") if known is not None else None
+            if known is not None and known.rain and city is not None and city not in cities:
+                cities.append(city)
+        return f" Rain forecast in {' and '.join(cities)}." if cities else ""
 
 
 def alert_for(
@@ -209,3 +222,35 @@ def _remind_due(told: Told, kickoff: datetime, minutes: float) -> bool:
         return False
     age = (kickoff.timestamp() - minutes * 60.0 - told.last) / 60.0
     return age >= REMIND_AFTER_MINUTES - 1e-9
+
+
+SATURDAY_TITLE = "Lineup for Sunday"
+
+
+def saturday_lines(
+    week: LineupWeek,
+    advice: Advice,
+    kickoffs: Mapping[str, datetime],
+    said: Collection[str] = (),
+) -> list[str]:
+    """Every open change on the Lineup tab, whatever its kickoff (players whose game has
+    started are already locked in ``advice``). ``said``: lines a kickoff alert just told
+    for this league, left out before deciding anything. Empty when there is nothing
+    left to do: a hole nobody on the bench can fill is named only beside something that
+    can be done."""
+    if week.out:
+        return []
+    look = _Week(week, kickoffs)
+    done: list[str] = []
+    stuck: list[str] = []
+    for hole in advice.holes:
+        line = look.trouble(hole)
+        start = None if hole.fix is None else hole.fix.start
+        if hole.fix is None or start is None:
+            stuck.append(f"{line} No one on your bench can fill in.")
+        else:
+            done.append(f"{line} Start {look.name(start)} (+{hole.fix.points:.1f}).")
+    done += [look.swap(s) for s in advice.changes]
+    done = [x for x in done if x not in said]
+    stuck = [x for x in stuck if x not in said]
+    return [*done, *stuck] if done else []

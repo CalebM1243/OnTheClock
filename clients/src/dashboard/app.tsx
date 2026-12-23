@@ -23,8 +23,8 @@ import { draftIdFromInput } from "../core/sleeper";
 import { DraftStore } from "../core/state";
 import type { Refind } from "../core/view";
 import { LivePanel } from "../ui/LivePanel";
-import { Logo } from "../ui/Panel";
-import { SiteNav } from "../ui/SiteNav";
+import { SiteFooter } from "../ui/SiteNav";
+import { PageHeader } from "../site/PageHeader";
 import { EspnDrafts, type EspnDraft, type ReadFeeds } from "./espn-drafts";
 import { browserReadFeeds, useRefind, type DraftShape } from "./espn-refind";
 import { loadRemembered, saveRemembered, type Remembered, type TextStore } from "./remembered";
@@ -166,19 +166,12 @@ function Who(props: {
   return <TokenField token={props.token} onInput={props.onToken} />;
 }
 
-/** The site's other pages, under the form. */
+/** Where to go from here, under the form: the rest of the site is in the menu and footer. */
 function PageLinks(): JSX.Element {
   return (
     <p class="otd-privacy">
-      <a href="/app/board/">Prep board: tiers, sleepers, my notes</a>
-      <a href="/app/practice/">Practice a draft against your leaguemates</a>
-      <a href="/app/league/">Waivers, trades and pickups</a>
-      <a href="/app/dynasty/">Dynasty trade values</a>
-      <a href="/app/cheatsheet/">Print a backup cheat sheet</a>
-      <a href="/app/guide/">How to use OnTheClock</a>
-      <a href="/app/privacy/">What OnTheClock keeps about you</a>
-      <a href="/app/account/">See or delete your data</a>
-      <a href="/app/terms/">Terms of use</a>
+      <a href="/app/league/">Your league this week</a>
+      <a href="/app/board/">Get ready for a draft</a>
     </p>
   );
 }
@@ -198,65 +191,64 @@ function Setup(props: {
   const [problem, setProblem] = useState<string | null>(null);
   const signedIn = props.account?.signedIn === true;
   return (
-    <form
-      class="otd-setup"
-      noValidate
-      onSubmit={(event) => {
-        event.preventDefault();
-        const draftId = draftIdFromInput(draft);
-        if (draftId === null) {
-          setProblem("That is not a Sleeper draft. Paste the draft's link, or its number.");
-          return;
-        }
-        if (token.trim().length > 512) {
-          setProblem("That key is too long to be right.");
-          return;
-        }
-        // Signed in: the session cookie goes with every request, no key needed.
-        props.onGo(draftId, signedIn ? "" : token.trim());
-      }}
-    >
-      <h1>
-        <Logo size={28} />
-        OnTheClock
-      </h1>
-      <SiteNav current="panel" />
-      <p>Follow a draft from this device: who to take, and who will still be there.</p>
-      <EspnDrafts
-        serverUrl={props.serverUrl}
-        token={signedIn ? "" : token.trim()}
-        ready={signedIn || (token.trim() !== "" && token.trim().length <= 512)}
-        read={props.readFeeds}
-        onFollow={(found) => props.onFollowEspn(found, signedIn ? "" : token.trim())}
-      />
-      <label>
-        Draft link or number
-        <input
-          name="draft"
-          value={draft}
-          onInput={(event) => setDraft(event.currentTarget.value)}
-          placeholder="https://sleeper.com/draft/nfl/…"
-          inputMode="url"
-          autocomplete="off"
-          autocapitalize="off"
-          spellcheck={false}
+    <div class="ots-frame">
+      <PageHeader page="panel" title="draft" />
+      <form
+        class="otd-setup"
+        noValidate
+        onSubmit={(event) => {
+          event.preventDefault();
+          const draftId = draftIdFromInput(draft);
+          if (draftId === null) {
+            setProblem("That is not a Sleeper draft. Paste the draft's link, or its number.");
+            return;
+          }
+          if (token.trim().length > 512) {
+            setProblem("That key is too long to be right.");
+            return;
+          }
+          // Signed in: the session cookie goes with every request, no key needed.
+          props.onGo(draftId, signedIn ? "" : token.trim());
+        }}
+      >
+        <p>Follow a draft from this device: who to take, and who will still be there.</p>
+        <EspnDrafts
+          serverUrl={props.serverUrl}
+          token={signedIn ? "" : token.trim()}
+          ready={signedIn || (token.trim() !== "" && token.trim().length <= 512)}
+          read={props.readFeeds}
+          onFollow={(found) => props.onFollowEspn(found, signedIn ? "" : token.trim())}
         />
-      </label>
-      <Who
-        account={props.account}
-        draftId={draftIdFromInput(draft)}
-        token={token}
-        onToken={setToken}
-        onSignOut={props.onSignOut}
-      />
-      {problem === null ? null : (
-        <div class="otd-problem" role="alert">
-          {problem}
-        </div>
-      )}
-      <button type="submit">Follow the draft</button>
-      <PageLinks />
-    </form>
+        <label>
+          Draft link or number
+          <input
+            name="draft"
+            value={draft}
+            onInput={(event) => setDraft(event.currentTarget.value)}
+            placeholder="https://sleeper.com/draft/nfl/…"
+            inputMode="url"
+            autocomplete="off"
+            autocapitalize="off"
+            spellcheck={false}
+          />
+        </label>
+        <Who
+          account={props.account}
+          draftId={draftIdFromInput(draft)}
+          token={token}
+          onToken={setToken}
+          onSignOut={props.onSignOut}
+        />
+        {problem === null ? null : (
+          <div class="otd-problem" role="alert">
+            {problem}
+          </div>
+        )}
+        <button type="submit">Follow the draft</button>
+        <PageLinks />
+      </form>
+      <SiteFooter />
+    </div>
   );
 }
 

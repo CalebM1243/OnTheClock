@@ -39,6 +39,7 @@ import httpx
 
 from ontheclock import __version__
 from ontheclock.adapters.espn.mapping import POSITIONS, nfl_team
+from ontheclock.adapters.read_status import ReadStatus
 from ontheclock.domain.enums import Position
 from ontheclock.sessions.tasks import looked_at
 
@@ -277,6 +278,8 @@ class EspnProjections:
         self._kept: dict[tuple[int, int], _Kept] = {}
         self._reading: dict[tuple[int, int], asyncio.Task[EspnWeek | None]] = {}
         self._failed: float | None = None
+        self.status = ReadStatus()
+        """Whether the last read worked (``/healthz``)."""
         self.reads = 0
         """How many reads were started (for tests and logs)."""
 
@@ -322,10 +325,12 @@ class EspnProjections:
         except Exception as exc:  # an extra: it must never fail a page
             _log.warning("ESPN's projections could not be read (%s)", type(exc).__name__)
             self._failed = self._monotonic()
+            self.status.bad()
             return None
         finally:
             if self._reading.get(key) is asyncio.current_task():
                 del self._reading[key]
+        self.status.good()
         self._kept[key] = _Kept(made, self._monotonic())
         for old in sorted(self._kept, reverse=True)[KEPT_WEEKS:]:
             del self._kept[old]

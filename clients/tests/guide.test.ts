@@ -10,7 +10,7 @@ import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { TABS } from "../src/league/tabs";
-import { SITE_PAGES } from "../src/ui/SiteNav";
+import { ALL_PAGES } from "../src/ui/SiteNav";
 
 const GUIDE = resolve("src/dashboard/guide/index.html");
 
@@ -24,10 +24,10 @@ function text(doc: Document): string {
 }
 
 describe("the user guide", () => {
-  it.each(SITE_PAGES.filter((p) => p.page !== "guide").map((p) => [p.label, p.href]))(
+  it.each(ALL_PAGES.filter((p) => p.page !== "guide").map((p) => [p.label, p.href]))(
     "links to the %s page (%s)",
     (_label, href) => {
-      const hrefs = [...guide().querySelectorAll("a")].map((a) => a.getAttribute("href"));
+      const hrefs = [...guide().querySelectorAll("main a")].map((a) => a.getAttribute("href"));
       expect(hrefs, `add a link to ${href} in the user guide`).toContain(href);
     },
   );
@@ -40,7 +40,9 @@ describe("the user guide", () => {
 
   it("has a heading for every entry of its table of contents", () => {
     const doc = guide();
-    const targets = [...doc.querySelectorAll("nav a")].map((a) => a.getAttribute("href") ?? "");
+    const targets = [...doc.querySelectorAll('nav[aria-label="On this page"] a')].map(
+      (a) => a.getAttribute("href") ?? "",
+    );
     expect(targets.length).toBeGreaterThan(0);
     for (const target of targets) {
       expect(target.startsWith("#"), target).toBe(true);

@@ -32,7 +32,7 @@ const now = frozen ? () => FROZEN_NOW : Date.now;
 
 const store = new DraftStore();
 let slot: number | null = state === "picker" || state === "noorder" ? null : 7;
-let picksMade = state === "waiting" ? 26 : 30;
+let picksMade = state === "waiting" ? 26 : state === "gone" ? 27 : 30;
 let collapsed = false;
 
 /** The quick answer put one player first; the whole-draft check then put the other
@@ -47,9 +47,102 @@ function feedTossUp(advice: ReturnType<typeof demoMessages>[2]): void {
   store.dispatch({ kind: "message", message: planned });
 }
 
+/** The player first on the list for pick 6.08 is taken by the next pick: the list is
+ * still the old one, and the line says who is gone. */
+function feedGone(options: Parameters<typeof demoMessages>[0]): void {
+  const [early, availability, advice] = demoMessages({
+    ...options,
+    picksMade: options.picksMade - 1,
+  });
+  store.dispatch({ kind: "message", message: early });
+  store.dispatch({ kind: "message", message: availability });
+  store.dispatch({ kind: "message", message: advice });
+  const [live] = demoMessages(options);
+  const best = advice.advice.advice.options[0];
+  if (best === undefined) return;
+  const picks = live.snapshot.picks.map((pick, i) =>
+    i === options.picksMade - 1
+      ? {
+          ...pick,
+          player: {
+            ...pick.player,
+            platformId: best.playerId.replace("sleeper:", ""),
+            playerKey: best.playerId,
+            name: best.name,
+            position: best.position,
+            nflTeam: best.nflTeam,
+          },
+        }
+      : pick,
+  );
+  store.dispatch({ kind: "message", message: { ...live, snapshot: { ...live.snapshot, picks } } });
+}
+
+/** The pick before the person's turn has just landed and took the player the advice
+ * (worked out a pick earlier) says to take; new advice is still on its way. */
+function feedStale(
+  live: ReturnType<typeof demoMessages>[0],
+  options: Parameters<typeof demoMessages>[0],
+  picksMade: number,
+): void {
+  // The pick before the person's turn has just landed and took the player the
+  // advice (worked out a pick earlier) says to take; new advice is still on its way.
+  const [, oldReport, oldAdvice] = demoMessages({ ...options, picksMade: picksMade - 1 });
+  const best = oldAdvice.advice.advice.options[0];
+  const picks = live.snapshot.picks.map((pick, i) =>
+    i === picksMade - 1 && best !== undefined
+      ? {
+          ...pick,
+          player: {
+            ...pick.player,
+            platformId: best.playerId.replace("sleeper:", ""),
+            playerKey: best.playerId,
+            name: best.name,
+            position: best.position,
+            nflTeam: best.nflTeam,
+          },
+        }
+      : pick,
+  );
+  store.dispatch({
+    kind: "message",
+    message: { ...live, snapshot: { ...live.snapshot, picks } },
+  });
+  store.dispatch({ kind: "message", message: oldReport });
+  store.dispatch({ kind: "message", message: oldAdvice });
+}
+
+function feedReport(live: ReturnType<typeof demoMessages>[0]): void {
+  // The draft is over: the final board, then the draft report.
+  const snapshot = { ...live.snapshot, status: "complete" as const, onTheClock: null };
+  store.dispatch({ kind: "message", message: { ...live, feed: "finished", snapshot } });
+  store.dispatch({ kind: "message", message: demoDraftReport() });
+}
+
+type Live = ReturnType<typeof demoMessages>[0];
+type Options = Parameters<typeof demoMessages>[0];
+
+/** Before the draft starts, Sleeper may not have set the order: no team has a column. */
+function feedNoOrder(live: Live): void {
+  const snapshot = { ...live.snapshot, status: "pre_draft" as const, picks: [], picksMade: 0 };
+  snapshot.context = { ...snapshot.context, slotToManagerId: {} };
+  store.dispatch({ kind: "message", message: { ...live, snapshot } });
+}
+
+/** The states that are fed their own way, from the board's first message. */
+const SPECIAL_STATES: Record<string, ((live: Live, options: Options) => void) | undefined> = {
+  report: (live) => feedReport(live),
+  noorder: (live) => feedNoOrder(live),
+  stale: (live, options) => feedStale(live, options, options.picksMade ?? 0),
+};
+
 function feed(): void {
   const lastPickAt = new Date(now() - 38_000).toISOString();
   const options = { picksMade, slot: slot ?? 7, lastPickAt };
+  if (state === "gone") {
+    feedGone({ ...options, picksMade });
+    return;
+  }
   if (state === "auction" || state === "auctionbuy") {
     const messages = demoAuctionMessages(options, state === "auctionbuy");
     for (const message of messages) store.dispatch({ kind: "message", message });
@@ -57,46 +150,9 @@ function feed(): void {
     return;
   }
   const [live, availability, advice] = demoMessages(options);
-  if (state === "report") {
-    // The draft is over: the final board, then the draft report.
-    const snapshot = { ...live.snapshot, status: "complete" as const, onTheClock: null };
-    store.dispatch({ kind: "message", message: { ...live, feed: "finished", snapshot } });
-    store.dispatch({ kind: "message", message: demoDraftReport() });
-    return;
-  }
-  if (state === "noorder") {
-    // Before the draft starts, Sleeper may not have set the order: no team has a column.
-    const snapshot = { ...live.snapshot, status: "pre_draft" as const, picks: [], picksMade: 0 };
-    snapshot.context = { ...snapshot.context, slotToManagerId: {} };
-    store.dispatch({ kind: "message", message: { ...live, snapshot } });
-    return;
-  }
-  if (state === "stale") {
-    // The pick before the person's turn has just landed and took the player the
-    // advice (worked out a pick earlier) says to take; new advice is still on its way.
-    const [, oldReport, oldAdvice] = demoMessages({ ...options, picksMade: picksMade - 1 });
-    const best = oldAdvice.advice.advice.options[0];
-    const picks = live.snapshot.picks.map((pick, i) =>
-      i === picksMade - 1 && best !== undefined
-        ? {
-            ...pick,
-            player: {
-              ...pick.player,
-              platformId: best.playerId.replace("sleeper:", ""),
-              playerKey: best.playerId,
-              name: best.name,
-              position: best.position,
-              nflTeam: best.nflTeam,
-            },
-          }
-        : pick,
-    );
-    store.dispatch({
-      kind: "message",
-      message: { ...live, snapshot: { ...live.snapshot, picks } },
-    });
-    store.dispatch({ kind: "message", message: oldReport });
-    store.dispatch({ kind: "message", message: oldAdvice });
+  const special = SPECIAL_STATES[state];
+  if (special !== undefined) {
+    special(live, options);
     return;
   }
   store.dispatch({ kind: "message", message: live });
@@ -104,6 +160,14 @@ function feed(): void {
   store.dispatch({ kind: "message", message: availability });
   if (state === "tossup") {
     feedTossUp(advice);
+    return;
+  }
+  if (state === "checking") {
+    // The first answer on the turn; the whole-draft check has not finished.
+    store.dispatch({
+      kind: "message",
+      message: { ...advice, planPending: true },
+    });
     return;
   }
   store.dispatch(

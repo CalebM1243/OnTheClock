@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Sequence
+from dataclasses import replace
 from datetime import datetime
 from typing import Annotated, Any
 
@@ -23,9 +24,11 @@ from ontheclock.adapters.errors import (
     PlatformUnavailableError,
     UnexpectedPayloadError,
 )
+from ontheclock.api.league_names import own_team
 from ontheclock.api.security import limit_client, require_token
 from ontheclock.api.waivers import _caller_key, league_place
 from ontheclock.domain.models import DomainModel
+from ontheclock.keep_seconds import WEEK_SECONDS
 from ontheclock.league_copies import Kind, restored
 from ontheclock.playoffodds.convert import NotASeasonError
 from ontheclock.playoffodds.espn import EspnGame, EspnPairing, espn_games
@@ -36,6 +39,7 @@ from ontheclock.playoffodds.service import (
     report_of_games,
 )
 from ontheclock.playoffodds.store import OddsStore
+from ontheclock.transactions.espn import team_names
 
 log = logging.getLogger(__name__)
 ESPN_SIMULATIONS = 300
@@ -167,7 +171,8 @@ def espn_report(snapshot: Any, now: datetime) -> OddsReport | None:
             playoff_teams=getattr(snapshot, "playoff_teams", None),
             pairings=pairings,
         )
-        return report_of_games(season_games, done, ids, start=1, sims=ESPN_SIMULATIONS, now=now)
+        report = report_of_games(season_games, done, ids, start=1, sims=ESPN_SIMULATIONS, now=now)
+        return replace(report, team_names=team_names(snapshot))
     except (NotASeasonError, OddsNotReadyError, ValueError) as exc:
         log.info("ESPN history makes no playoff odds: %s", exc)
         return None
@@ -180,16 +185,17 @@ def keep_espn_odds(
     season: int,
     report: OddsReport | None,
     age: float = 0.0,
+    keep: float = WEEK_SECONDS,
 ) -> None:
     """Keep the odds worked out from a history the extension just sent."""
     if report is not None:
-        get_odds_store_of(app).put(caller, league_id, season, report, age=age)
+        get_odds_store_of(app).put(caller, league_id, season, report, age=age, keep=keep)
 
 
 @router.get(
     "/espn/leagues/{league_id}/playoff-odds",
     response_model=PlayoffOdds,
-    dependencies=[restored(Kind.HISTORY)],
+    dependencies=[restored(Kind.HISTORY, Kind.WAIVERS)],
 )
 def espn_playoff_odds(
     request: Request,
@@ -203,5 +209,10 @@ def espn_playoff_odds(
             status_code=404,
             detail="No ESPN schedule read for this league yet: open it on ESPN with the extension.",
         )
-    mine = team if team is not None and any(t.team == team for t in kept.report.teams) else None
+    caller = _caller_key(request)
+    # ``?team=`` wins; else the person's team from their waivers read of this league.
+    wanted = team if team is not None else own_team(request.app, caller, league_id)
+    mine = (
+        wanted if wanted is not None and any(t.team == wanted for t in kept.report.teams) else None
+    )
     return PlayoffOdds.of(kept.report, mine)

@@ -16,6 +16,7 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
+from ontheclock.alerts_push import loop as alert_loop
 from ontheclock.alerts_push.loop import AlertLoop, Read, due_kickoffs
 from ontheclock.alerts_push.store import League, PushStore
 from ontheclock.alerts_push.webpush import Delivery, Subscription
@@ -92,6 +93,8 @@ class World:
         self.reminders: bool | None = False
         """Off here so each test sees one rule; test_alerts_reminder.py uses ``None``: the
         loop as the server builds it."""
+        self.rain: Any = None
+        """The forecast read for the rain rule (``None``: off), see test_rain_alerts.py."""
         self.loop = self.restart()
 
     def restart(self) -> AlertLoop:
@@ -115,6 +118,7 @@ class World:
             return world.reads[league.league_id]
 
         extra: dict[str, Any] = {} if self.reminders is None else {"reminders": self.reminders}
+        extra["rain"] = self.rain
         self.loop = AlertLoop(
             self.store,
             Sender(),  # type: ignore[arg-type]
@@ -585,3 +589,100 @@ def test_one_leagues_first_and_second_alert_and_reminder_have_different_tags(
         "Reminder, kickoff in 25 min",
     ]
     assert len(set(tags(world))) == 3
+
+
+def _run_with_fake_waits(
+    world: World, monkeypatch: pytest.MonkeyPatch, ticks: list[float], stop_after: int
+) -> list[float]:
+    """Run ``AlertLoop.run`` with sleeps recorded (not waited) and a clock that moves by
+    what each check "takes" (``ticks``, one per call; a negative one raises)."""
+    clock = [0.0]
+    sleeps: list[float] = []
+    calls: list[int] = []
+
+    async def fake_sleep(seconds: float) -> None:
+        sleeps.append(seconds)
+        if len(sleeps) > stop_after:
+            raise asyncio.CancelledError
+
+    async def tick() -> None:
+        calls.append(1)
+        took = ticks[min(len(calls), len(ticks)) - 1]
+        clock[0] += abs(took)
+        if took < 0:
+            raise RuntimeError("a check failed")
+
+    async def go() -> None:
+        asyncio.get_running_loop().time = lambda: clock[0]  # type: ignore[method-assign]
+        await world.loop.run()
+
+    monkeypatch.setattr(asyncio, "sleep", fake_sleep)
+    monkeypatch.setattr(world.loop, "tick", tick)
+    with pytest.raises(asyncio.CancelledError):
+        asyncio.run(go())
+    world.ticks = len(calls)  # type: ignore[attr-defined]
+    return sleeps
+
+
+def test_run_keeps_checking_and_survives_a_failed_check(
+    store: PushStore, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    world = World(store, both_sunday(), SUNDAY)
+    with caplog.at_level(logging.ERROR):
+        sleeps = _run_with_fake_waits(world, monkeypatch, [-0.0001, 0.0], stop_after=4)
+    assert world.ticks >= 3  # type: ignore[attr-defined]
+    assert sleeps[0] == alert_loop.FIRST_DELAY_SECONDS
+    assert "a run failed" in caplog.text
+
+
+def test_run_waits_the_interval_less_the_time_the_check_took(
+    store: PushStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    world = World(store, both_sunday(), SUNDAY)
+    interval = alert_loop.INTERVAL_SECONDS
+    sleeps = _run_with_fake_waits(world, monkeypatch, [100.0, 400.0, 0.0], stop_after=3)
+    assert sleeps[1:] == [interval - 100.0, 1.0, interval]
+
+
+def test_one_accounts_failure_stops_no_other_account(
+    store: PushStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    world = World(store, both_sunday(), SUNDAY - timedelta(minutes=40))
+    world.watch("1", Read(week(a_out(), ["A"])), account=1)
+    world.watch("2", Read(week(a_out(), ["A"])), account=2)
+    real = store.leagues
+
+    def leagues(account: int) -> Any:
+        if account == 1:
+            raise RuntimeError("a broken account")
+        return real(account)
+
+    monkeypatch.setattr(store, "leagues", leagues)
+    world.run_to(SUNDAY)
+    assert len(world.sent) == 1
+
+
+@pytest.mark.parametrize(("teams", "sent"), [(("BUF",), 1), (("NYJ",), 0)])
+def test_an_unreadable_league_is_told_only_for_a_kickoff_its_teams_play_in(
+    store: PushStore, teams: tuple[str, ...], sent: int
+) -> None:
+    world = World(store, both_sunday(), SUNDAY - timedelta(minutes=30))
+    store.add(1, device("p"))
+    world.reads["1"] = Read(failed=True)
+    store.watch(1, League("sleeper", "1", "someone", teams=teams, week=4))
+    world.run_to(SUNDAY)
+    assert len(world.sent) == sent
+    if sent:
+        assert world.bodies == ["Couldn't check your Sleeper lineup. Look before kickoff."]
+
+
+def test_teams_saved_from_another_week_say_nothing_about_this_weeks_kickoffs(
+    store: PushStore,
+) -> None:
+    """Last week's teams play at no kickoff now due, yet the league is still told."""
+    world = World(store, both_sunday(), SUNDAY - timedelta(minutes=30))
+    store.add(1, device("p"))
+    world.reads["1"] = Read(failed=True)
+    store.watch(1, League("sleeper", "1", "someone", teams=("NYJ",), week=3))
+    world.run_to(SUNDAY)
+    assert world.bodies == ["Couldn't check your Sleeper lineup. Look before kickoff."]

@@ -34,9 +34,13 @@ class LeagueWeeks:
     names: Mapping[int, str]
     """Team number -> the name its manager gave it (missing: "Team N"; a manager's own
     name or username is never used)."""
+    regular_weeks: int | None = None
+    """Where the regular season ends, when the platform says (``None``: not known)."""
 
 
-def weeks_from_sleeper(matchups: Mapping[int, Any], users: Any, rosters: Any) -> LeagueWeeks:
+def weeks_from_sleeper(
+    matchups: Mapping[int, Any], users: Any, rosters: Any, regular_weeks: int | None = None
+) -> LeagueWeeks:
     """Sleeper's ``matchups/{week}`` lists (one entry per team) to weekly points."""
     weekly: dict[int, dict[int, float]] = {}
     for week, rows in matchups.items():
@@ -49,7 +53,17 @@ def weeks_from_sleeper(matchups: Mapping[int, Any], users: Any, rosters: Any) ->
                 scores[roster] = float(points)
         weekly[week] = scores
     names = team_names_of(users, rosters)
-    return LeagueWeeks(weekly, names)
+    return LeagueWeeks(weekly, names, regular_weeks)
+
+
+def _regular_weeks(league: Mapping[str, Any]) -> int | None:
+    """The last regular-season week from the league's settings, when it names the first
+    playoff week."""
+    settings = league.get("settings")
+    start = settings.get("playoff_week_start") if isinstance(settings, dict) else None
+    if isinstance(start, int) and not isinstance(start, bool) and 2 <= start <= 19:
+        return start - 1
+    return None
 
 
 @dataclass(frozen=True)
@@ -114,4 +128,4 @@ class PowerService:
             if not isinstance(rows, list):
                 raise UnexpectedPayloadError("a week is not a list")
             matchups[number] = rows
-        return weeks_from_sleeper(matchups, users, rosters)
+        return weeks_from_sleeper(matchups, users, rosters, _regular_weeks(league))

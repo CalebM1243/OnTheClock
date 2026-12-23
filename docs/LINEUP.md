@@ -7,7 +7,7 @@ player when that really raises the chance. Read-only: it never changes a lineup.
 ## What it shows
 
 1. The chance your set lineup wins, and the chance with the changes below.
-2. **Fix first**: empty slots, players ruled out and players projecting nothing (byes).
+2. **Fix first**: empty slots, players ruled out and players projecting nothing (byes). A Questionable player ESPN projects at 0 while Sleeper has a number says so ("Questionable: ESPN projects 0, Sleeper 16.7"); once the inactives are out and Sleeper was read after them, Sleeper's number counts and there is no hole (#809).
 3. **Changes to make**: from your set lineup to the one with the most projected points,
    as start/sit pairs that can each be seated, keeping positions together. When a starter
    has to move to another slot to make room, the step says so. A change worth under 0.05
@@ -305,6 +305,96 @@ use this.
   tried from a cloud session): open a Sleeper league's Lineup tab and look for the note
   above, or search the logs for "ESPN's projections could not be read". If ESPN refuses
   the server, the page stays as it was and the note never shows.
+
+## Rain
+
+At an open-air game with rain forecast, a quarterback, receiver or tight end counts for
+90% of his number and a running back for 95% (kickers and defenses don't change), in the
+Lineup tab, its phone alerts and the win odds. It multiplies with the 0.63 for a
+Questionable player. The platform's own number is left as it is (`this_week`); only what
+the advice counts changes (`counted`), so a player's line reads "16.2 (rain forecast, 18.0
+if dry)", and a Questionable one "(Questionable, rain forecast, 18.0 if he plays and it's
+dry)". When any shown player is marked down, one note says so and credits NOAA. A phone
+alert for a swap the rain makes ends "Rain forecast in Chicago." Waivers, trades, guillotine
+bids and the backtests don't change. `ONTHECLOCK_RAIN=false` turns all of it off.
+
+**This is not a proven edge.** Measured 2019-2025 (real points less the average of Sleeper's
+and ESPN's pregame number, full PPR, against other open-air games, wind, cold and snow held
+fixed; standard error in brackets), in the 66 games it rained: QB -2.2 (0.7), WR -1.4 (0.4),
+TE -1.2 (0.5), RB -0.8 (0.4). With rain forecast about 2 hours ahead: QB -1.7, WR -1.0, TE
+-1.7, RB -0.9. Rain is rare (about 1 outdoor game in 18), so over a season the rule changes
+about 1 lineup in 25 team-weeks and adds +0.05 points a week [0.00, +0.10] over the app on
+4,672 competitive teams, with forecasts issued before kickoff. Those seasons had been looked
+at before. Its use is the close call between two players when only one plays in the rain.
+Never say "weather has no effect"; say it lowers scores but seldom changes who to start.
+No wind rule: wind lowers scores too (WR -0.9, QB -1.5) but added nothing beyond rain.
+
+**The rule.** For a player whose game is open-air, hasn't started and kicks off within 24
+hours: rain is forecast when the rain over the 4 hours from the start of the kickoff hour
+adds up to 1.0 mm or more and the mean temperature is above 34 °F (snow showed no effect).
+Only a forecast about 2 hours ahead was tested, so a Saturday look is rougher and can
+change by Sunday.
+
+**Is it working live?** The host's logs aren't readable, so `/healthz` (the details
+that need the status token) shows `rain`: `off` (`ONTHECLOCK_RAIN=false`), `not tried yet`,
+`ok` or `failed` (the last try), and `rainLastOk`, the time of the last good read (UTC).
+About 20 seconds after a start the server reads one small NOAA field by itself, so the
+answer is there without anyone opening a lineup; it never delays the start and decodes
+under the same one-at-a-time rule. `espnProjections` and `espnProjectionsLastOk` say the
+same for the server's own read of ESPN's projections (the Sleeper and ESPN average), which
+that start-up check also tries once it knows the upcoming week.
+
+**Which stadiums.** From the game's own row in the schedule file (`stadium_id`, `stadium`,
+`roof`, `location`), never from the home team alone. Rain counts only if `roof` is
+`outdoors`, the `stadium_id` is in the table below, and, for a neutral-site game, the
+`stadium` is the table's name (the file gives the 2026 Tottenham game the id `JAX00`).
+Fixed domes never count. Roofs that open (Atlanta, Dallas, Houston, Indianapolis, Arizona,
+Madrid, Rio) never count, whatever the file says: the file leaves `roof` empty before the
+game and the roof is closed when rain is forecast (45 games since 2019 with one open, none
+had measurable rain). Games abroad never count. An unknown id gives no change and one log
+line. **The table is checked every August**, with NOAA's model (below).
+
+| stadium_id | Team | Name in 2026 | City | Grid column, row |
+|---|---|---|---|---|
+| BAL00 | BAL | M&T Bank Stadium | Baltimore | 1493, 626 |
+| BOS00 | NE | Gillette Stadium | Foxborough | 1613, 765 |
+| BUF00 | BUF | Highmark Stadium | Buffalo | 1406, 739 |
+| CAR00 | CAR | Bank of America Stadium | Charlotte | 1401, 453 |
+| CHI98 | CHI | Soldier Field | Chicago | 1172, 668 |
+| CIN00 | CIN | Paycor Stadium | Cincinnati | 1271, 577 |
+| CLE00 | CLE | Huntington Bank Field | Cleveland | 1336, 678 |
+| DEN00 | DEN | Empower Field at Mile High | Denver | 685, 584 |
+| GNB00 | GB | Lambeau Field | Green Bay | 1150, 765 |
+| JAX00 | JAX | EverBank Stadium | Jacksonville | 1409, 269 |
+| KAN00 | KC | GEHA Field at Arrowhead Stadium | Kansas City | 986, 551 |
+| MIA00 | MIA | Hard Rock Stadium | Miami | 1484, 116 |
+| NAS00 | TEN | Nissan Stadium | Nashville | 1220, 461 |
+| NYC01 | NYG, NYJ | MetLife Stadium | New Jersey | 1550, 698 |
+| PHI00 | PHI | Lincoln Financial Field | Philadelphia | 1528, 658 |
+| PIT00 | PIT | Acrisure Stadium | Pittsburgh | 1390, 648 |
+| SEA00 | SEA | Lumen Field | Seattle | 278, 952 |
+| SFO01 | SF | Levi's Stadium | Santa Clara | 187, 584 |
+| TAM00 | TB | Raymond James Stadium | Tampa | 1396, 177 |
+| WAS00 | WAS | Northwest Stadium | Landover | 1489, 611 |
+
+**The forecast.** NOAA's HRRR model, read straight from NOAA's public files
+(`noaa-hrrr-bdp-pds.s3.amazonaws.com`, no key; free to use, credit asked, and we don't
+imply NOAA's endorsement or show changed data as NOAA's own). Open-Meteo was tried and
+refused: its free tier counts calls per address and a shared one is already over. For a
+kickoff at hour K (UTC, rounded down) the four rain hours end at K+1 to K+4: the
+`APCP:surface:{F-1}-{F} hour acc fcst` fields of the newest run whose last needed hour is
+there (up to 8 runs back; runs reach 18 hours, those of 00, 06, 12 and 18 UTC reach 48), and
+the 2 m temperature at K+2, fetched as byte ranges named by the `.idx` file beside each (about
+2.5 MB a kickoff hour). `adapters/grib2.py` reads a point out of the GRIB2 field with numpy
+alone (the official package would add 330 MB to the image) and refuses a cut-off, damaged or
+differently sized one. One shared read for every league, only when a lineup is asked for and
+an open-air game kicks off within 24 hours: a newer run is looked for every 20 minutes, one
+read at a time, decoded off the event loop, 15 s for the whole read, 4 MB for a field, no new
+try for 60 s after a failure. The tab waits at most 2 s, then answers without rain while the
+read carries on; the alert loop waits up to 15 s. A forecast whose run started more than 9
+hours ago isn't used. With no forecast (failed, slow, too old, an hour missing, wrong shape)
+the projections stay exactly as they were and no note shows. NOAA plans to replace HRRR with
+RRFS; if the files stop, that is what happens. Requests carry nothing about users or leagues.
 
 ## How sure the page says it is
 

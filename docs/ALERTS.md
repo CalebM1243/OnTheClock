@@ -6,9 +6,11 @@ ESPN leagues; an ESPN league is only as fresh as your last visit to it (below).
 
 ## Using it
 
-On the League page's **Lineup** tab, "Phone alerts": **Turn on alerts**, then **Send a
-test alert**, and tick **Alert me before kickoff for this league** on each league you want
-(up to 10). Signed-in accounts only (Google sign-in or your own access key); the shared
+On the League page's **Lineup** tab, "Phone alerts": **Turn on alerts** (one tap is
+enough: it also switches on **Alert me for all my leagues**), then **Send a test alert**.
+Untick a league's **Alert me before kickoff for this league** to leave it out; leagues you
+had ticked by hand before the switch existed stay as they were until you use the switch.
+Signed-in accounts only (Google sign-in or your own access key); the shared
 token has no account to keep a phone for.
 
 **iPhone and iPad** (iOS 16.4 or newer): Safari only allows alerts for a page on the Home
@@ -55,6 +57,15 @@ The 12-line limit counts the name lines, and the list never ends on a name befor
 your lineup.". This holds for lineup alerts, the reminder, the Sunday waiver alert and
 the late looks.
 
+### Rain
+
+The advice the alert reads is the Lineup tab's, and the tab counts a quarterback, receiver or
+tight end at an open-air game with rain forecast for 10% less (a running back 5%) (docs/LINEUP.md,
+"Rain"). A swap the rain makes says why: `Start Player B over Player A (+1.4). Rain forecast in
+Chicago.` The 1-point minimum for a change stays. The alert loop waits up to 15 seconds for
+the forecast, which is at its best close to kickoff; without it the alert is what it was.
+`ONTHECLOCK_RAIN=false` turns it off.
+
 ### The reminder
 
 Someone who sets the lineup once and follows every alert keeps 97% of what looking before
@@ -84,6 +95,41 @@ managers' real lineups: +0.07 with no reminder, +0.49 [+0.23, +0.78] with it (+0
 [+0.36, +0.48] added). Not known: how often people miss an alert, or whether someone away
 all day misses the reminder too.
 
+### The Saturday evening message
+
+Kickoff alerts come 80 to 10 minutes before a game, when many people are busy. By Saturday
+evening the final injury reports for Sunday are out, and one message then settles most of
+the lineup in a quiet moment. Once a week, at the first check from 8:00 to 8:30 PM Eastern
+on Saturday, if the NFL week has a game on Sunday that hasn't started: "Lineup for
+Sunday", with every open change on the Lineup tab whatever its kickoff (a starter who is
+out with a cover, and the swaps worth 1 point or more together), in the Lineup tab's own
+words. Players whose game has started are locked, as on the tab. A Questionable starter
+counts at 0.63 until the inactive lists are out, as the tab does. Nothing to change means no
+message, and a starter nobody on the bench can replace is named only beside something that
+can be done.
+
+Sunday stays as it is: the changes are **not** recorded as told for any kickoff, so one
+still open at its kickoff gets today's alert, and the message's own mark is saved before
+it is sent (a restart sends nothing twice). If a Saturday game's alert and this message are
+due at one check, a change the alert names for the same league isn't repeated (and a
+starter nobody can replace is not sent alone after that). The message uses what that check
+already read of each league, so no league is read twice. Every league with "Alert me
+before kickoff" ticked, or all leagues switched on, gets it, Sleeper and ESPN; all share
+one notification. ESPN messages
+end with the age of the last visit; with no ESPN read of this week nothing is sent here
+("Couldn't check your ESPN lineup" keeps its own rule and time). A guillotine team that is
+out gets nothing. A league that can't be read is tried again at each check until 8:30 PM,
+then skipped in silence.
+
+Measured with the live alert code on real Sleeper redraft leagues, the lineup set once
+before Thursday and then only alerts followed (points a week over today's alerts, leagues
+and players resampled): 2022-2025 +0.07 [+0.04, +0.10], up in 4 of 4 seasons, 0.57 alerts a
+week (today 0.52); 2019-2021, one check of the frozen rule, +0.05 [+0.02, +0.09], up in 3
+of 3, 0.64 (today 0.58). If a quarter of all messages are missed by chance, +0.29 [+0.24,
++0.34], which is an assumption about people, not a measurement. The message adds to the
+Sunday alerts and can't replace them: with only "starter is out" alerts after it the loss
+is -0.43 a week.
+
 ## The Sunday waiver alert
 
 A second checkbox, **Also tell me about waiver moves on Sunday and Monday night**, off at first. Looking
@@ -104,6 +150,10 @@ An ESPN league the person opened this season is also read in the background whil
 runs (docs/WAIVERS.md, "Kept up to date by itself"), so these alerts see fresh data without
 an ESPN tab; if ESPN won't answer the extension's own request, an alert still needs the
 league opened as before.
+
+If the extension needs something from the person (a league to open again, signing in, an
+out-of-date copy), its toolbar button shows a "!" and its settings page says what to do
+(docs/WAIVERS.md, "Says when it needs something").
 
 "Open your league on ESPN" doesn't use up the alert: once the league has been opened
 (a fresh read) before the kickoff's window ends, the moves are sent once, and the
@@ -172,9 +222,11 @@ It never stays silent about a league it could not check:
 | The Sunday waiver alert's time and words | `backend/src/ontheclock/alerts_push/sunday.py` |
 | The five-minute loop and the Sleeper read | `backend/src/ontheclock/alerts_push/loop.py` |
 | The ESPN read | `backend/src/ontheclock/alerts_push/espn.py` |
+| Rain: the rule and the forecast read | `backend/src/ontheclock/lineups/rain.py`, `adapters/hrrr.py`, `adapters/grib2.py` |
 | Routes (`/api/v1/alerts`) | `backend/src/ontheclock/api/alerts.py` |
 | Encryption (RFC 8291), signature (RFC 8292), sending | `backend/src/ontheclock/alerts_push/webpush.py` |
-| Phones and the server's signing key | `backend/src/ontheclock/alerts_push/store.py` |
+| Phones, the all-leagues setting and the server's signing key | `backend/src/ontheclock/alerts_push/store.py` |
+| The look-up of leagues for the switch | `backend/src/ontheclock/alerts_push/all_leagues.py` |
 
 The signing key is made on the first start and kept in `phone_alerts.sqlite3` beside the
 accounts file, sealed with `ONTHECLOCK_DATA_KEY`. There is nothing to set up. Without the
@@ -184,6 +236,36 @@ key makes a new signing key, and each phone has to turn alerts on again.
 The encryption is written on `cryptography` and `httpx`, which the server already had,
 and checked byte for byte against the RFC 8291 example; `pywebpush` would have added
 `aiohttp`, `requests` and more to the image.
+
+## All my leagues
+
+**Alert me for all my leagues** looks the leagues up for you, so a league you join later,
+or next season's, is alerted without a visit. The server keeps one setting per account
+(sealed, in `phone_alerts.sqlite3`): on or off, whether the waiver alerts come too (off at
+first), your Sleeper username (taken from the page you turned it on from) and your time
+zone.
+
+* **The look-up** runs when you switch it on, when the card is opened and the last look is
+  over 10 minutes old, and once a day from the five-minute loop. Sleeper: your leagues for
+  this season, skipping ones still in pre-draft, drafting or complete. ESPN: this
+  season's leagues the extension has sent; an ESPN league is alerted as soon as it has a
+  lineup to read (see below).
+* **Failure**: if Sleeper or the ESPN store can't be read, or a look takes too long (12 s
+  when the page asked), the list from last time stays and the look tries again in an
+  hour. A league you ticked by hand is never dropped or replaced by a look.
+* **An ESPN league stays** when a look finds none of it (ESPN's read of a league expires
+  after 7 days without a visit): it stays, and says "couldn't check" as a ticked one does,
+  until ESPN leagues of a newer season are found or you leave it out.
+* **The look comes after the alerts** in each five-minute round, so a slow Sleeper never
+  holds back an alert that is due.
+* **Ten leagues is the most.** Ticked leagues come first, then leagues with a lineup
+  ready, then the lowest league number. The rest are named on the card ("Left out").
+* **Leaving one out**: unticking a found league remembers that league (hashed) so a look
+  doesn't bring it back; ticking it again undoes that. Switching off drops the found
+  leagues and keeps the ones you ticked.
+* **Fairness**: the loop reads one league per account per round, under one time limit, so
+  an account with ten slow leagues can't starve the others; reads that finished are
+  still sent.
 
 ## Limits that keep it safe
 

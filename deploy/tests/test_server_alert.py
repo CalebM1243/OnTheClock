@@ -94,6 +94,7 @@ class WhatIsWrong(unittest.TestCase):
     def test_no_answer(self) -> None:
         (problem,) = sa.problems_in(None)
         self.assertTrue(problem.startswith("Down:"))
+        self.assertIn("docs/DRAFT_DAY.md", problem)
 
     def test_each_thing_wrong_is_one_line(self) -> None:
         body = {
@@ -107,6 +108,21 @@ class WhatIsWrong(unittest.TestCase):
             [p.split(":")[0] for p in found],
             ["Status", "Models", "Errors", "Slow advice", "Alert"],
         )
+
+    def test_late_weekly_files_raise_an_alert_and_older_servers_do_not(self) -> None:
+        (problem,) = sa.problems_in({**HEALTHY, "weeklyFiles": "late"})
+        self.assertTrue(problem.startswith("Weekly files late:"))
+        self.assertEqual(sa.problems_in({**HEALTHY, "weeklyFiles": "ok"}), [])
+        self.assertEqual(sa.problems_in({**HEALTHY, "weeklyFiles": "off"}), [])
+        self.assertEqual(sa.problems_in(HEALTHY), [])
+
+    def test_damaged_data_and_no_accounts_each_raise_an_alert(self) -> None:
+        (damaged,) = sa.problems_in({**HEALTHY, "data": "damaged", "accounts": "present"})
+        self.assertTrue(damaged.startswith("Data damaged:"))
+        (none,) = sa.problems_in({**HEALTHY, "data": "ok", "accounts": "none"})
+        self.assertTrue(none.startswith("No accounts:"))
+        self.assertEqual(sa.problems_in({**HEALTHY, "data": "ok", "accounts": "present"}), [])
+        self.assertEqual(sa.problems_in(HEALTHY), [])  # a server without the fields
 
     def test_an_older_server_without_alerts_is_fine(self) -> None:
         self.assertEqual(sa.problems_in({"status": "ok", "commit": "abc"}), [])

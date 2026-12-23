@@ -9,6 +9,7 @@ import secrets
 import sqlite3
 from collections.abc import AsyncIterator, Callable, Iterator, Mapping, Sequence
 from contextlib import asynccontextmanager
+from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
 
@@ -19,7 +20,9 @@ from ontheclock import __version__
 from ontheclock.account_data import AccountDataHolders, caller_key
 from ontheclock.accounts import AccountStore
 from ontheclock.adapters.espn import rankers as espn_rankers
+from ontheclock.adapters.espn.projections import EspnProjections
 from ontheclock.adapters.espn.source import EspnFeed, EspnFeeds, FeedLimits
+from ontheclock.adapters.hrrr import Hrrr
 from ontheclock.adapters.ratelimit import (
     MAX_ALLOWED_PER_MINUTE,
     SHARED_BURST,
@@ -29,11 +32,13 @@ from ontheclock.adapters.ratelimit import (
     RateLimiter,
     WhileQuiet,
 )
+from ontheclock.adapters.read_status import NOT_TRIED
 from ontheclock.adapters.sleeper import SleeperClient, SleeperDraftSource
 from ontheclock.adapters.sleeper.client import redacting_logs
 from ontheclock.adapters.sleeper.source import PollingConfig
 from ontheclock.alerts_push import espn as espn_alerts
 from ontheclock.alerts_push import loop as alert_loop
+from ontheclock.alerts_push.all_leagues import AppFinder
 from ontheclock.alerts_push.store import PUSH_FILE, PushStore, opened_push_store
 from ontheclock.alerts_push.webpush import Sender
 from ontheclock.api import (
@@ -41,8 +46,10 @@ from ontheclock.api import (
     account,
     admin,
     admin_captures,
+    admin_copied,
     admin_espn_numbers,
     admin_models,
+    admin_wednesday,
     alerts,
     auth,
     board,
@@ -69,6 +76,7 @@ from ontheclock.api import (
     web,
 )
 from ontheclock.api.channel import ChannelLimits, LiveChannels, channels_for
+from ontheclock.api.lineup import hrrr_of
 from ontheclock.api.restore import restore_read
 from ontheclock.api.security import (
     Caller,
@@ -82,10 +90,20 @@ from ontheclock.board.adp_history import ADP_FILE, AdpHistory
 from ontheclock.board.notes import NOTES_FILE, NoteStore
 from ontheclock.board.snapshots import AdpSnapshotLoop
 from ontheclock.config import Settings, get_settings
+from ontheclock.damaged import (
+    DataHealth,
+    highest_account_number,
+    is_damage,
+    move_aside,
+    opened_or_replaced,
+    recent_damage,
+    remove_damaged,
+)
 from ontheclock.domain.enums import Platform
 from ontheclock.domain.models import DraftContext
 from ontheclock.imports import IMPORTS_FILE, ImportStore
 from ontheclock.inseason import service as captures
+from ontheclock.inseason.copied import CopyMarker
 from ontheclock.inseason.schedule import kickoffs_from
 from ontheclock.inseason.store import CaptureStore
 from ontheclock.league_copies import COPIES_FILE, Kind, Restorer, opened_copies
@@ -133,6 +151,7 @@ from ontheclock.sessions.predictions import (
 from ontheclock.sessions.report import ReportService
 from ontheclock.sessions.room_list import EspnRoomList, RoomLists, SleeperRoomList
 from ontheclock.signin import SignIn
+from ontheclock.trades.offers import OFFERS_FILE, OfferStore
 from ontheclock.trades.store import TradeLeagueStore, get_trade_store_of
 from ontheclock.transactions.store import CardStore
 from ontheclock.waivers.espn import EspnWaiverSnapshot
@@ -171,6 +190,40 @@ async def _warming(app: FastAPI, settings: Settings) -> AsyncIterator[None]:
         if task is not None:
             task.cancel()
             await asyncio.gather(task, return_exceptions=True)
+
+
+PROBE_DELAY_SECONDS = 20.0
+"""How long after a start the server waits before it tries its outside reads once."""
+
+
+@asynccontextmanager
+async def _probing(app: FastAPI, settings: Settings) -> AsyncIterator[None]:
+    """Soon after a start, try once the two outside reads that fail without a sign
+    (NOAA's rain forecast, one small field; ESPN's projections for Sleeper lineups, in
+    season), so ``/healthz`` can say whether they work (``rain``, ``espnProjections``).
+    Never raises, never holds the start up, one after the other, and ends with the server."""
+
+    async def probe() -> None:
+        try:
+            await asyncio.sleep(PROBE_DELAY_SECONDS)
+            forecast = hrrr_of(app)
+            if forecast is not None:
+                await forecast.probe()
+            if settings.sleeper_projection_average:
+                waivers.get_waivers_of(app)  # makes the ESPN read (app.state.espn_projections)
+                slate = await waivers.game_lines_of(app).upcoming()
+                espn: EspnProjections | None = getattr(app.state, "espn_projections", None)
+                if slate is not None and espn is not None:
+                    await espn.week(slate.season, slate.week)
+        except Exception as exc:  # an extra
+            log.info("the start-up check of outside reads stopped (%s)", type(exc).__name__)
+
+    task = asyncio.create_task(probe(), name="outside-reads-probe")
+    try:
+        yield
+    finally:
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
 
 
 def _page_limits(limiter: RateLimiter, background: RateLimiter, drafts: list[DraftHub]) -> Limiter:
@@ -245,16 +298,8 @@ def create_app(
         with (
             # Errors logged anywhere count toward the server's health alert.
             counting_errors(_started_monitor(app)),
-            (
-                AccountStore(
-                    settings.accounts_db,
-                    always_allowed=settings.admin_email_set,
-                    key=_data_key(settings),
-                )
-                if settings.accounts_db is not None
-                else contextlib.nullcontext()
-            ) as accounts,
-            _import_store(settings) as imported,
+            _account_store(settings, app.state.data_health) as accounts,
+            _import_store(settings, app.state.data_health) as imported,
             _board_stores(app, settings),
             _league_copies(app, settings),
             # Auction sheets' roster plans, off this process's interpreter lock.
@@ -267,6 +312,7 @@ def create_app(
                     _phone_alerts(app, settings),
                     serving(app),
                     _warming(app, settings),
+                    _probing(app, settings),
                     _alert_loop(app),
                 ):
                     yield
@@ -430,17 +476,30 @@ def _board_stores(app: FastAPI, settings: Settings) -> Iterator[None]:
     """The prep board's per-account notes and the public ADP history: files beside the
     accounts file when there is one (else memory only), open while the server runs."""
     beside = settings.accounts_db
-    notes = NoteStore(
-        None if beside is None else beside.with_name(NOTES_FILE), key=_data_key(settings)
-    )
+    key = _data_key(settings)
+    notes_path = None if beside is None else beside.with_name(NOTES_FILE)
+    if notes_path is None:
+        notes = NoteStore(None, key=key)
+    else:
+        # A damaged file is moved aside; a locked one or a full disk keeps notes in
+        # memory for now (#860).
+        notes = opened_or_replaced(
+            lambda: NoteStore(notes_path, key=key), notes_path, "notes", app.state.data_health
+        ) or NoteStore(None, key=key)
     app.state.notes = notes
+    offers = OfferStore(
+        None if beside is None else beside.with_name(OFFERS_FILE), key=_data_key(settings)
+    )
+    app.state.trade_offers = offers
     app.state.adp_history = AdpHistory(None if beside is None else beside.with_name(ADP_FILE))
     try:
         yield
     finally:
         app.state.notes = None
+        app.state.trade_offers = None
         app.state.adp_history = None
         notes.close()
+        offers.close()
 
 
 @contextlib.asynccontextmanager
@@ -488,6 +547,15 @@ def _alert_loop(app: FastAPI) -> contextlib.AbstractAsyncContextManager[None]:
         account = None if accounts is None else accounts.account_by_id(account_id)
         return account is not None and not account.disabled
 
+    async def espn_kept(account_id: int) -> list[Kept]:
+        restorer: Restorer | None = app.state.league_restorer
+        if restorer is not None:
+            await restorer.restore(app, account_id, None, (Kind.WAIVERS,))
+        return waivers.get_espn_store_of(app).leagues(caller_key(account_id))
+
+    # "Alert me for all my leagues": the card and the daily look find leagues with this.
+    finder = AppFinder(service, espn_kept)
+    app.state.alerts = replace(ready, finder=finder)
     sleeper_waivers = alert_loop.SleeperWaiverReader(service, lines, owner)
     return alert_loop.running(
         alert_loop.AlertLoop(
@@ -504,6 +572,8 @@ def _alert_loop(app: FastAPI) -> contextlib.AbstractAsyncContextManager[None]:
                 "espn": _espn_waiver_reader(app),
             },
             late_readers={"sleeper": sleeper_waivers.late},
+            rain=hrrr_of(app),
+            finder=finder,
         )
     )
 
@@ -777,13 +847,36 @@ def _register_board_notes(app: FastAPI, holders: AccountDataHolders) -> None:
         return board.get_notes_of(app).count(caller_key(account_id))
 
     def notes_forget(account_id: int) -> int:
-        return board.get_notes_of(app).delete_account(caller_key(account_id))
+        gone = board.get_notes_of(app).delete_account(caller_key(account_id))
+        # A file moved aside as damaged (damaged.py) may still hold this account's data
+        # and can't be searched for it: they all go, here, with the account.
+        settings: Settings = app.state.settings
+        if settings.accounts_db is not None:
+            remove_damaged(settings.accounts_db.parent)
+        return gone
 
     holders.register(
         "board-notes",
         "Your notes and tags on players (prep board)",
         count=notes_count,
         forget=notes_forget,
+    )
+
+
+def _register_trade_offers(app: FastAPI, holders: AccountDataHolders) -> None:
+    """The trade ideas a person marked offered or turned down (trades/offers.py)."""
+
+    def offers_count(account_id: int) -> int:
+        return trades.get_offers_of(app).count(caller_key(account_id))
+
+    def offers_forget(account_id: int) -> int:
+        return trades.get_offers_of(app).delete_account(caller_key(account_id))
+
+    holders.register(
+        "trade-offers",
+        "Trade ideas you marked as offered or not interested",
+        count=offers_count,
+        forget=offers_forget,
     )
 
 
@@ -830,6 +923,7 @@ def _add_account_data(app: FastAPI) -> None:
     )
 
     _register_board_notes(app, holders)
+    _register_trade_offers(app, holders)
     holders.register(
         "espn-transactions",
         "ESPN league trades and pickups graded (server memory only)",
@@ -975,7 +1069,56 @@ def _add_healthz(app: FastAPI, settings: Settings) -> None:
             "liveNews": _live_news(request.app),
             **_captures_health(request.app),
             **_monitor_health(request.app),
+            # The weekly files (#859): off, ok, or late when the last full refresh is
+            # over 36 hours old. A fact about the server only; names no one.
+            "weeklyFiles": _weekly_files(request.app),
+            # Whether a side file was damaged lately or a store is off because its file
+            # can't be opened, and whether any account exists (#860). No names or counts.
+            "data": _data_status(request.app, settings),
+            "accounts": _accounts_status(request.app),
+            # Whether the server's own outside reads last worked (off, ok, failed, or
+            # not tried yet) and when they last did. They fail without a sign otherwise.
+            **_outside_reads(request.app, settings),
         }
+
+
+def _data_status(app: FastAPI, settings: Settings) -> str:
+    health: DataHealth | None = getattr(app.state, "data_health", None)
+    if health is not None and health.off:
+        return "damaged"
+    folder = None if settings.accounts_db is None else settings.accounts_db.parent
+    return "damaged" if folder is not None and recent_damage(folder) else "ok"
+
+
+def _accounts_status(app: FastAPI) -> str:
+    """``none``: an accounts file with no account in it, so every key is refused."""
+    accounts: AccountStore | None = getattr(app.state, "accounts", None)
+    return "none" if accounts is not None and len(accounts) == 0 else "present"
+
+
+def _outside_reads(app: FastAPI, settings: Settings) -> dict[str, str]:
+    """``rain`` (NOAA's forecast, docs/LINEUP.md "Rain") and ``espnProjections`` (ESPN's
+    numbers for Sleeper lineups) with ``...LastOk``.
+    Shown with the other details of ``/healthz``; it names no one."""
+    forecast: Hrrr | None = getattr(app.state, "hrrr", None)
+    espn: EspnProjections | None = getattr(app.state, "espn_projections", None)
+    out: dict[str, str] = {}
+    for name, on, status in (
+        ("rain", settings.rain, None if forecast is None else forecast.status),
+        (
+            "espnProjections",
+            settings.sleeper_projection_average,
+            None if espn is None else espn.status,
+        ),
+    ):
+        out[name] = "off" if not on else NOT_TRIED if status is None else status.state
+        out[f"{name}LastOk"] = "" if status is None else status.last_ok
+    return out
+
+
+def _weekly_files(app: FastAPI) -> str:
+    stand_in: StandIn | None = getattr(app.state, "stand_in", None)
+    return "off" if stand_in is None else stand_in.health()
 
 
 def _live_news(app: FastAPI) -> str:
@@ -1002,7 +1145,9 @@ def _may_see_health_details(request: Request, settings: Settings) -> bool:
 
 
 def _started_monitor(app: FastAPI) -> Monitor:
-    """A fresh watch on this server (ontheclock.monitor), kept on the app."""
+    """A fresh watch on this server (ontheclock.monitor), kept on the app, with the record
+    of which stores are off (ontheclock.damaged)."""
+    app.state.data_health = DataHealth()
     app.state.monitor = Monitor()
     return app.state.monitor  # type: ignore[no-any-return]
 
@@ -1024,9 +1169,19 @@ def _captures_health(app: FastAPI) -> dict[str, str]:
     loop: captures.CaptureLoop | None = app.state.captures
     if loop is None:
         return dict.fromkeys(
-            ("capturesNote", "capturesHead", "capturesLinesAt", "capturesRankersAt"), ""
+            (
+                "capturesNote",
+                "capturesHead",
+                "capturesLinesAt",
+                "capturesRankersAt",
+                "capturesCopiedAt",
+                "capturesWatchedSince",
+            ),
+            "",
         ) | {"captures": "disabled"}
     found = loop.health()
+    marker: CopyMarker | None = getattr(app.state, "copy_marker", None)
+    since, copied = ("", "") if marker is None else marker.read()
     # The record's chain head (a hash; it names no one): the workflow logs it daily, so
     # the record up to each logged head can't be rebuilt unnoticed (docs/CAPTURES.md).
     return {
@@ -1035,6 +1190,10 @@ def _captures_health(app: FastAPI) -> dict[str, str]:
         "capturesHead": loop.head,
         "capturesLinesAt": loop.lines_at,
         "capturesRankersAt": loop.rankers_at,
+        # When the operator's PC last finished copying the server's irreplaceable files,
+        # and since when the server has been looking (#862).
+        "capturesWatchedSince": since,
+        "capturesCopiedAt": copied,
     }
 
 
@@ -1064,7 +1223,48 @@ async def _predictions(
     )
 
 
-def _import_store(settings: Settings) -> contextlib.AbstractContextManager[ImportStore | None]:
+def _account_store(
+    settings: Settings, health: DataHealth
+) -> contextlib.AbstractContextManager[AccountStore | None]:
+    """The accounts file. A file that is not a database is moved aside (docs/DEPLOY.md,
+    "If something goes wrong") and the server starts with a new empty one: nobody can
+    sign in until the operator makes an account or signs in with an admin email, so
+    nothing opens up. A newer schema or a full disk still stops the start. A new file
+    numbers its accounts above any number the files beside it still hold (#860)."""
+    path = settings.accounts_db
+    if path is None:
+        return contextlib.nullcontext()
+    new = not path.exists() or path.stat().st_size == 0
+
+    def make() -> AccountStore:
+        nonlocal new
+        floor = highest_account_number(path.parent) if new else 0
+        new = True  # the second try is on a new file
+        return AccountStore(
+            path,
+            always_allowed=settings.admin_email_set,
+            key=_data_key(settings),
+            first_number=floor,
+        )
+
+    try:
+        return make()
+    except sqlite3.DatabaseError as exc:
+        if not is_damage(exc):
+            raise
+        aside = move_aside(path)
+        log.error(
+            "accounts: the file was damaged (%s) and was moved aside as %s; starting with a "
+            "new empty one, so every key is refused until an account is made",
+            type(exc).__name__,
+            aside.name,
+        )
+        return make()
+
+
+def _import_store(
+    settings: Settings, health: DataHealth
+) -> contextlib.AbstractContextManager[ImportStore | None]:
     """Imported league drafts are kept beside the accounts, for accounts only.
 
     In production only sealed, with the data key and the hashing salt from the host's
@@ -1092,10 +1292,16 @@ def _import_store(settings: Settings) -> contextlib.AbstractContextManager[Impor
         log.warning("imported league drafts are not kept: %s not set", " and ".join(missing))
         return _imports_for_deletion(path, salt)
     try:
-        return ImportStore(path, salt=salt, key=_data_key(settings))
+        found = opened_or_replaced(
+            lambda: ImportStore(path, salt=salt, key=_data_key(settings)),
+            path,
+            "imports",
+            health,
+        )
     except SealError as exc:
         log.error("imported league drafts are not kept: %s", exc)
         return _imports_for_deletion(path, salt)
+    return contextlib.nullcontext() if found is None else found
 
 
 def _imports_for_deletion(
@@ -1144,6 +1350,9 @@ def _uploads_on(settings: Settings) -> bool:
 
 def _include_admin(app: FastAPI, settings: Settings) -> None:
     """The operator's routes, each only when its token is set."""
+    app.state.copy_marker = (
+        None if settings.captures_dir is None else CopyMarker(settings.captures_dir.parent)
+    )
     if settings.admin_token is not None:
         app.include_router(admin.router)
     if _uploads_on(settings):
@@ -1156,10 +1365,15 @@ def _include_admin(app: FastAPI, settings: Settings) -> None:
         settings.admin_token is not None or settings.models_token is not None
     ):
         app.include_router(admin_captures.router)
+        app.include_router(admin_copied.router)
     if settings.accounts_db is not None and (
         settings.admin_token is not None or settings.models_token is not None
     ):
         app.include_router(admin_espn_numbers.router)
+    if settings.own_week_dir is not None and (
+        settings.admin_token is not None or settings.models_token is not None
+    ):
+        app.include_router(admin_wednesday.router)
     # Set once the server has started.
     app.state.captures = None
     # Set once the server has started (the models' store exists only then).

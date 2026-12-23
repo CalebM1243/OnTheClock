@@ -30,6 +30,7 @@ from ontheclock.api.powerrank import get_store_of as get_power_store_of
 from ontheclock.api.security import limit_client, require_token
 from ontheclock.api.waivers import _caller_account, _caller_key, league_place
 from ontheclock.domain.models import DomainModel
+from ontheclock.keep_seconds import SEASON_OVER_SECONDS, WEEK_SECONDS
 from ontheclock.league_copies import Apply, Copy, Kind, keep_copy, restored
 from ontheclock.luck.compute import LuckTable, luck_of
 from ontheclock.playoffodds.service import OddsReport
@@ -43,6 +44,7 @@ from ontheclock.transactions.espn import (
     espn_input,
     espn_photo,
     espn_schedule,
+    season_is_over,
     team_names,
 )
 from ontheclock.transactions.grade import grade_season
@@ -494,7 +496,8 @@ async def espn_transactions_from_history(
     finally:
         slot.release()
     _keep_history_reads(request.app, _caller_key(request), league_id, graded, read_at)
-    await keep_copy(request, league_id, Kind.HISTORY, raw, read_at)
+    kind = Kind.HISTORY_OVER if graded.over else Kind.HISTORY
+    await keep_copy(request, league_id, kind, raw, read_at)
     await forget_if_deleted(request.app, _caller_account(request))
     return TransactionCard.of(graded.card, read_at)
 
@@ -506,6 +509,8 @@ class _Graded:
     drafted: DraftCard | None
     weeks: LeagueWeeks
     odds: OddsReport | None
+    over: bool = False
+    """The league's whole season is in the history: it is kept for months."""
 
 
 async def _grade(snapshot: EspnHistorySnapshot, read_at: datetime) -> _Graded:
@@ -540,7 +545,14 @@ async def _grade(snapshot: EspnHistorySnapshot, read_at: datetime) -> _Graded:
         regret=regret,
     )
     odds = await asyncio.to_thread(espn_report, snapshot, read_at)
-    return _Graded(snapshot.season, card, drafted, weeks_from_espn(snapshot), odds)
+    return _Graded(
+        snapshot.season,
+        card,
+        drafted,
+        weeks_from_espn(snapshot),
+        odds,
+        season_is_over(snapshot, read_at),
+    )
 
 
 def _keep_history_reads(
@@ -551,12 +563,15 @@ def _keep_history_reads(
     read_at: datetime,
     age: float = 0.0,
 ) -> None:
+    keep = SEASON_OVER_SECONDS if graded.over else WEEK_SECONDS
     get_card_store_of(app).put(
-        caller, league_id, graded.season, graded.card, read_at, graded.drafted, age=age
+        caller, league_id, graded.season, graded.card, read_at, graded.drafted, age=age, keep=keep
     )
     # The power rankings tab reads the same upload (only team points per week are kept).
-    get_power_store_of(app).put(caller, league_id, graded.season, graded.weeks, read_at, age=age)
-    keep_espn_odds(app, caller, league_id, graded.season, graded.odds, age=age)
+    get_power_store_of(app).put(
+        caller, league_id, graded.season, graded.weeks, read_at, age=age, keep=keep
+    )
+    keep_espn_odds(app, caller, league_id, graded.season, graded.odds, age=age, keep=keep)
 
 
 async def restore_history(app: FastAPI, caller: str, copy: Copy, age: float) -> Apply:
