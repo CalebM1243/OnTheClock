@@ -29,8 +29,12 @@ answer. For what locks at that kickoff:
 "Kickoff in 50 min: Player A is out. Start Player B (+8.4)." A tap opens that league's
 Lineup tab. All leagues due at the same moment share one notification. The same alert is
 not sent twice, even across a restart; a second one for a kickoff only when another
-starter is out, never a third. If a league could not be read at all by 20 minutes before,
-you are told it wasn't checked. A guillotine team that is out gets nothing.
+starter is out, never a third. A swap that spans two nearby kickoffs (a 4:05 and a
+4:25 PM game) is named once, not again for the second kickoff. A starter who is out is
+still told about twice: the first alert (80 minutes before) names his cover, and the
+swap's own alert (45 minutes before) gives the real deadline. If a league could not be
+read at all by 20 minutes before, you are told it wasn't checked. A guillotine team that
+is out gets nothing.
 
 ## The Sunday waiver alert
 
