@@ -1652,12 +1652,13 @@ def test_health_is_off_from_mid_february_to_the_end_of_march(day: datetime) -> N
 
 
 def test_the_workflow_runs_in_every_month_health_can_ask_for_copies() -> None:
-    import yaml
+    import re
 
     root = Path(__file__).resolve().parents[3]
-    workflow = yaml.safe_load((root / ".github/workflows/captures-health.yml").read_text())
-    cron = workflow[True]["schedule"][0]["cron"]  # YAML reads the key `on` as True
-    spec = cron.split()[3]
+    text = (root / ".github/workflows/captures-health.yml").read_text()
+    found = re.search(r'^\s*- cron: "(?:\S+\s+){3}(\S+)\s+\S+"', text, re.MULTILINE)
+    assert found, "no cron line in the workflow"
+    spec = found.group(1)
     months: set[int] = set()
     for part in spec.split(","):
         low, _, high = part.partition("-")
