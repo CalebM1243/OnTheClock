@@ -36,6 +36,7 @@ const POWER: Power = {
   week: 9,
   leagueAveragePoints: 110.2,
   leagueRecentPoints: 112,
+  includesPlayoffs: false,
   readAt: null,
   teams: [
     team({ name: "Ann's Aces", blurb: "Still on top at 120.4 points a game." }),
@@ -123,6 +124,28 @@ describe("power rankings", () => {
     expect(screen.getByText("down 1 place")).toBeTruthy();
     expect(screen.getAllByText(/All-play 7-3/)).toHaveLength(3);
     expect(screen.getByRole("img", { name: "Rank by week: 5, 2" })).toBeTruthy();
+  });
+
+  it("says when the ranking includes playoff weeks, and only then", async () => {
+    for (const [includesPlayoffs, shown] of [
+      [true, true],
+      [false, false],
+      [undefined, false],
+    ] as const) {
+      const fetch: LeagueFetch = () => Promise.resolve(answer(200, { ...POWER, includesPlayoffs }));
+      render(
+        <PowerRankings
+          serverUrl="https://example.test"
+          fetch={fetch}
+          token={TOKEN}
+          platform="espn"
+          leagueId="11111111"
+        />,
+      );
+      await screen.findByText("Power rankings after week 9");
+      expect(screen.queryByText(/Includes playoff weeks\./) !== null).toBe(shown);
+      cleanup();
+    }
   });
 
   it("offers a retry after a problem", async () => {

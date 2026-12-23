@@ -4,7 +4,7 @@ import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
 import type { DraftStore } from "../core/state";
-import { buildView } from "../core/view";
+import { buildView, type Refind } from "../core/view";
 import type { PlayerTag } from "../core/tags";
 import { Panel, Pill, type SayPresence, type TabId } from "./Panel";
 import { TagsContext } from "./tags";
@@ -17,6 +17,8 @@ export interface LivePanelProps {
   /** Said above the board, with the board's own notices. */
   readonly notice?: string | null;
   readonly collapsed?: boolean;
+  /** An ESPN draft being looked for again after a restart, or given up on. */
+  readonly refind?: Refind | null;
   readonly onChooseSlot: (slot: number) => void;
   readonly onSayPresence?: SayPresence;
   readonly onRetry: () => void;
@@ -51,7 +53,7 @@ export function LivePanel(props: LivePanelProps): JSX.Element {
     const timer = setInterval(() => setTime(now()), 1000);
     return () => clearInterval(timer);
   }, [now]);
-  const built = buildView(state, props.slot, time);
+  const built = buildView(state, props.slot, time, props.refind ?? null);
   const view = props.notice ? { ...built, notices: [props.notice, ...built.notices] } : built;
   const onCollapse = props.onCollapse;
   if (props.collapsed && onCollapse) {

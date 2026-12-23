@@ -6,13 +6,18 @@
 * ``POST /api/v1/alerts/test``: send this phone a test notification.
 * ``POST /api/v1/alerts/leagues``: alerts before kickoff for one league, on or off,
   and with them the Sunday waiver alert.
+* ``POST /api/v1/alerts/all``: "Alert me for all my leagues", on or off, with the waiver
+  alerts for all of them (:mod:`ontheclock.alerts_push.all_leagues`).
 """
 
 from __future__ import annotations
 
 import asyncio
 import json
-from dataclasses import dataclass
+import logging
+import time
+from dataclasses import dataclass, replace
+from functools import partial
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -20,10 +25,16 @@ from pydantic import Field, model_validator
 
 from ontheclock.account_data import forget_if_deleted
 from ontheclock.accounts import Account
-from ontheclock.alerts_push.store import MAX_LEAGUES, League, PushStore
+from ontheclock.alerts_push.all_leagues import CARD_FRESH_SECONDS, Finder, look_failed, refresh
+from ontheclock.alerts_push.store import MAX_LEAGUES, League, PushStore, Setting
 from ontheclock.alerts_push.webpush import Delivery, PushError, Sender, Subscription
 from ontheclock.api.security import Caller, limit_client, require_token
 from ontheclock.domain.models import DomainModel
+
+log = logging.getLogger(__name__)
+LOOK_BUDGET = 12.0
+"""Looking an account's leagues up for a request is given this long (the page waits 30 s),
+then the answer goes with what was found before and the look counts as failed."""
 
 router = APIRouter(
     prefix="/api/v1/alerts",
@@ -42,6 +53,8 @@ class Alerts:
 
     store: PushStore
     sender: Sender
+    finder: Finder | None = None
+    """Finds an account's leagues for "Alert me for all my leagues" (``None``: off)."""
 
 
 class WatchedOut(DomainModel):
@@ -49,6 +62,15 @@ class WatchedOut(DomainModel):
     league_id: str
     waivers: bool
     """Also alerted on Sunday about waiver moves."""
+    found: bool = False
+    """Found by "Alert me for all my leagues" rather than ticked by hand."""
+
+
+class LeftOutOut(DomainModel):
+    platform: Literal["sleeper", "espn"]
+    league_id: str
+    name: str
+    """Other people's text, already cleaned."""
 
 
 class AlertsOut(DomainModel):
@@ -60,6 +82,27 @@ class AlertsOut(DomainModel):
     devices: int
     leagues: list[WatchedOut]
     """The leagues with alerts before kickoff."""
+    all_leagues: bool | None = None
+    """"Alert me for all my leagues": ``None`` when never chosen."""
+    all_waivers: bool = False
+    """With it, also the waiver alerts for all of them."""
+    left_out: list[LeftOutOut] = Field(default_factory=list)
+    """Leagues found but not watched, because :data:`MAX_LEAGUES` are."""
+
+
+class AllIn(DomainModel):
+    on: bool
+    waivers: bool = False
+    username: Annotated[str, Field(pattern=r"^[A-Za-z0-9_]{0,40}$")] = ""
+    """The Sleeper username whose leagues are looked up."""
+    time_zone: Annotated[str, Field(pattern=r"^[A-Za-z0-9_+/-]{0,64}$")] = ""
+
+
+class AllOut(DomainModel):
+    all_leagues: bool
+    all_waivers: bool
+    leagues: list[WatchedOut]
+    left_out: list[LeftOutOut]
 
 
 class LeagueIn(DomainModel):
@@ -117,8 +160,16 @@ def _watched(alerts: Alerts, account: int) -> list[WatchedOut]:
             platform="espn" if x.platform == "espn" else "sleeper",
             league_id=x.league_id,
             waivers=x.waivers,
+            found=x.auto,
         )
         for x in alerts.store.leagues(account)
+    ]
+
+
+def _left_out(setting: Setting) -> list[LeftOutOut]:
+    return [
+        LeftOutOut(platform="espn" if p == "espn" else "sleeper", league_id=i, name=n)
+        for p, i, n in setting.left_out
     ]
 
 
@@ -132,6 +183,20 @@ def _ready(request: Request) -> tuple[Alerts, Account]:
     return alerts, account
 
 
+def _include(alerts: Alerts, account: int, league: LeagueIn, wanted: bool) -> None:
+    """With "all my leagues" chosen, a league turned off by hand stays out, and one turned
+    on again goes back. The Sleeper username given with a league is kept for the account."""
+    tag = alerts.store.tag_of(league.platform, league.league_id)
+
+    def change(now: Setting) -> Setting:
+        left = now.excluded - {tag} if wanted else now.excluded | {tag}
+        name = now.username or (league.username if league.platform == "sleeper" else "")
+        return replace(now, excluded=left, username=name)
+
+    if alerts.store.setting(account).chosen:
+        alerts.store.update_setting(account, change)
+
+
 @router.get("", response_model=AlertsOut)
 async def alerts_status(request: Request) -> AlertsOut:
     account = _account(request)
@@ -140,12 +205,67 @@ async def alerts_status(request: Request) -> AlertsOut:
         reason = SIGN_IN if account is None else OFF
         return AlertsOut(available=False, reason=reason, public_key=None, devices=0, leagues=[])
     count = await asyncio.to_thread(alerts.store.count, account.id)
+    setting = await asyncio.to_thread(alerts.store.setting, account.id)
+    if (
+        setting.on
+        and alerts.finder is not None
+        and time.time() - max(setting.looked, setting.tried) > CARD_FRESH_SECONDS
+    ):
+        # Opening the card looks again, so a league added today shows at once.
+        try:
+            async with asyncio.timeout(LOOK_BUDGET):
+                await refresh(alerts.store, alerts.finder, account.id)
+        except Exception:  # the card still opens with what was found before
+            log.warning("phone alerts: the leagues weren't looked up for the card")
+            await look_failed(alerts.store, account.id)
+        setting = await asyncio.to_thread(alerts.store.setting, account.id)
     return AlertsOut(
         available=True,
         reason=None,
         public_key=alerts.sender.key.public,
         devices=count,
         leagues=await asyncio.to_thread(_watched, alerts, account.id),
+        all_leagues=setting.on if setting.chosen else None,
+        all_waivers=setting.waivers,
+        left_out=_left_out(setting),
+    )
+
+
+@router.post("/all", response_model=AllOut)
+async def watch_all(request: Request, body: AllIn) -> AllOut:
+    alerts, account = _ready(request)
+
+    def change(now: Setting) -> Setting:
+        return replace(
+            now,
+            on=body.on,
+            waivers=body.waivers if body.on else now.waivers,
+            username=body.username or now.username,
+            zone=body.time_zone or now.zone,
+            looked=0.0,
+            tried=0.0,
+        )
+
+    setting = await asyncio.to_thread(
+        partial(alerts.store.update_setting, account.id, change, create=True)
+    )
+    if await forget_if_deleted(request.app, account):
+        raise HTTPException(status_code=401, detail="That account was deleted.")
+    if not setting.on:
+        await asyncio.to_thread(alerts.store.drop_found, account.id)
+    elif alerts.finder is not None:
+        try:
+            async with asyncio.timeout(LOOK_BUDGET):
+                await refresh(alerts.store, alerts.finder, account.id)
+        except Exception:  # the daily look tries again, in an hour
+            log.warning("phone alerts: the leagues weren't looked up")
+            await look_failed(alerts.store, account.id)
+    setting = await asyncio.to_thread(alerts.store.setting, account.id)
+    return AllOut(
+        all_leagues=setting.on,
+        all_waivers=setting.waivers,
+        leagues=await asyncio.to_thread(_watched, alerts, account.id),
+        left_out=_left_out(setting),
     )
 
 
@@ -166,8 +286,10 @@ async def watch_league(request: Request, league: LeagueIn) -> LeaguesOut:
             )
         if await forget_if_deleted(request.app, account):
             raise HTTPException(status_code=401, detail="That account was deleted.")
+        await asyncio.to_thread(_include, alerts, account.id, league, True)
     else:
         await asyncio.to_thread(alerts.store.unwatch, account.id, league.platform, league.league_id)
+        await asyncio.to_thread(_include, alerts, account.id, league, False)
     return LeaguesOut(leagues=await asyncio.to_thread(_watched, alerts, account.id))
 
 

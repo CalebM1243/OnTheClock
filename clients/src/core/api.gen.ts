@@ -31,11 +31,28 @@ export interface Advice {
 }
 
 export interface AlertsOut {
+  readonly allLeagues: boolean | null;
+  readonly allWaivers: boolean;
   readonly available: boolean;
   readonly devices: number;
   readonly leagues: readonly WatchedOut[];
+  readonly leftOut: readonly LeftOutOut[];
   readonly publicKey: string | null;
   readonly reason: string | null;
+}
+
+export interface AllIn {
+  readonly on: boolean;
+  readonly timeZone: string;
+  readonly username: string;
+  readonly waivers: boolean;
+}
+
+export interface AllOut {
+  readonly allLeagues: boolean;
+  readonly allWaivers: boolean;
+  readonly leagues: readonly WatchedOut[];
+  readonly leftOut: readonly LeftOutOut[];
 }
 
 export interface Auction {
@@ -782,6 +799,12 @@ export interface LeaguesOut {
   readonly leagues: readonly WatchedOut[];
 }
 
+export interface LeftOutOut {
+  readonly leagueId: string;
+  readonly name: string;
+  readonly platform: "sleeper" | "espn";
+}
+
 export interface LikelyPick {
   readonly name: string;
   readonly nflTeam: string | null;
@@ -1136,6 +1159,7 @@ export const Position_VALUES = ["QB", "RB", "WR", "TE", "K", "DEF", "DL", "LB", 
 export type Position = (typeof Position_VALUES)[number];
 
 export interface PowerRankings {
+  readonly includesPlayoffs: boolean;
   readonly leagueAveragePoints: number;
   readonly leagueRecentPoints: number;
   readonly readAt: string | null;
@@ -2003,6 +2027,7 @@ export interface WaiverTrend {
 }
 
 export interface WatchedOut {
+  readonly found: boolean;
   readonly leagueId: string;
   readonly platform: "sleeper" | "espn";
   readonly waivers: boolean;

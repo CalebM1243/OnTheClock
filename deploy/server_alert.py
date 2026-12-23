@@ -105,6 +105,11 @@ def problems_in(body: dict[str, Any] | None) -> list[str]:
     models = body.get("models")
     if models is not None and models != "present":
         found.append(f"Models: {str(models)[:40]}. Predictions fall back without them.")
+    if body.get("weeklyFiles") == "late":
+        found.append(
+            "Weekly files late: the Wednesday forecast's files and Sleeper's weekly "
+            "stand-in were not refreshed in over 36 hours (docs/MONITORING.md)."
+        )
     alerts = body.get("alerts")
     if isinstance(alerts, list):
         for alert in alerts:

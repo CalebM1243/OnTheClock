@@ -565,6 +565,7 @@ def test_question_3_and_4_read_redraft_trades_without_picks() -> None:
     assert len(report.trades_of([], VERDICT).leagues) == 0
 
 
+@pytest.mark.timeout(120)  # resamples thousands of trades: about 10 s, 30 on a busy runner
 def test_question_4_passes_when_honest_and_its_dummy_does_not() -> None:
     rng = np.random.default_rng(2)
     found = []
@@ -1264,6 +1265,7 @@ def test_a_bench_players_boom_is_not_credited_by_the_trade_check_only_by_the_rep
     assert receiver.card - receiver.real > 30  # the hindsight lineup holds his 90
 
 
+@pytest.mark.timeout(120)  # resamples thousands of trades: about 10 s, 30 on a busy runner
 def test_question_4_fails_when_gap_sizes_say_nothing_about_who_wins() -> None:
     """Shuffled gap sizes score above 0.5 with the lineup change as forecast, so beating
     0.5 is no proof: the multiplier has to beat the shuffled one."""

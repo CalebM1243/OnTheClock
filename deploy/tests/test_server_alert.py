@@ -108,6 +108,13 @@ class WhatIsWrong(unittest.TestCase):
             ["Status", "Models", "Errors", "Slow advice", "Alert"],
         )
 
+    def test_late_weekly_files_raise_an_alert_and_older_servers_do_not(self) -> None:
+        (problem,) = sa.problems_in({**HEALTHY, "weeklyFiles": "late"})
+        self.assertTrue(problem.startswith("Weekly files late:"))
+        self.assertEqual(sa.problems_in({**HEALTHY, "weeklyFiles": "ok"}), [])
+        self.assertEqual(sa.problems_in({**HEALTHY, "weeklyFiles": "off"}), [])
+        self.assertEqual(sa.problems_in(HEALTHY), [])
+
     def test_an_older_server_without_alerts_is_fine(self) -> None:
         self.assertEqual(sa.problems_in({"status": "ok", "commit": "abc"}), [])
 

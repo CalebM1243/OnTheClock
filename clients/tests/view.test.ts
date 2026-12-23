@@ -336,6 +336,34 @@ describe("buildView: what can be missing or wrong", () => {
     expect(buildView(board(picks, "sleeper"), 7, NOW).notices).not.toContain(warning);
   });
 
+  it("never calls a board that is behind 'Live'", () => {
+    expect(buildView(demoState(), 7, NOW).connection.label).toBe("Live");
+    const stale = withLive(demoState(), (live) => (live.snapshot.stale = true));
+    const view = buildView(stale, 7, NOW);
+    expect(view.connection.label).toBe("Behind");
+    expect(view.connection.tone).toBe("busy");
+    // The phone's own connection being down keeps its own label (#770).
+    const down = withLive(demoState(), (live) => (live.snapshot.stale = true));
+    const waiting = {
+      ...down,
+      connection: { phase: "waiting", attempt: 1, retryInMs: 2000, why: "x", code: 1006 },
+    } as DraftState;
+    expect(buildView(waiting, 7, NOW).connection.label).not.toBe("Behind");
+    const stopped = withLive(demoState(), (live) => (live.feed = "stopped"));
+    expect(buildView(stopped, 7, NOW).connection.label).toBe("Behind");
+  });
+
+  it("keeps the clock when the channel stopped because the draft finished", () => {
+    const live = demoState();
+    const finished = {
+      ...live,
+      connection: { phase: "stopped", reason: "finished", detail: "" },
+    } as DraftState;
+    expect(buildView(finished, 7, NOW).clock).not.toBeNull();
+    const lost = { ...live, connection: { phase: "stopped", reason: "notFound", detail: "" } };
+    expect(buildView(lost as DraftState, 7, NOW).clock).toBeNull();
+  });
+
   it("says when the board may be behind, or is the last one seen", () => {
     const stale = withLive(demoState(), (live) => (live.snapshot.stale = true));
     expect(buildView(stale, 7, NOW).notices).toEqual([

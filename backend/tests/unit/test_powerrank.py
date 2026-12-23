@@ -427,3 +427,31 @@ def test_blurb_boundaries() -> None:
     two = _team(rank=2, previous_rank=2)
     assert blurb(two, _ranking(two, size=2)).startswith("Last place")
     assert blurb(two, _ranking(two, size=3)).startswith("Holds")
+
+
+@pytest.mark.parametrize(("start", "expected"), [(2, True), (3, False), (None, False)])
+def test_the_sleeper_route_flags_a_ranking_that_includes_playoff_weeks(
+    fake_sleeper: FakeSleeperAPI, start: int | None, expected: bool
+) -> None:
+    """Issue #814: the league's first playoff week reaches the answer (week 2 is the last
+    one played here)."""
+    _fill(fake_sleeper)
+    league = fake_sleeper.responses[f"/league/{LEAGUE}"]
+    league["settings"] = {} if start is None else {"playoff_week_start": start}
+    with _api() as api:
+        body = api.get(f"/api/v1/sleeper/leagues/{LEAGUE}/power").json()
+    assert body["includesPlayoffs"] is expected
+
+
+@pytest.mark.parametrize(("regular", "expected"), [(1, True), (2, False), (None, False)])
+def test_the_espn_route_flags_a_ranking_that_includes_playoff_weeks(
+    regular: int | None, expected: bool
+) -> None:
+    history = _history()
+    if regular is not None:
+        history["regularWeeks"] = regular
+    with _api() as api:
+        assert api.post("/api/v1/espn/leagues/555/transactions", json=history).status_code == 200
+        body = api.get("/api/v1/espn/leagues/555/power").json()
+    assert body["week"] == 2
+    assert body["includesPlayoffs"] is expected
