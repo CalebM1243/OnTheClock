@@ -868,16 +868,23 @@ def _monitor_health(app: FastAPI) -> dict[str, str | list[str]]:
 
 def _captures_health(app: FastAPI) -> dict[str, str]:
     """Whether the in-season captures keep up (off, ok, late, full; "disabled" when
-    the server keeps none), why, and the record's chain head. A daily workflow fails
-    on "late" or "full" in season (.github/workflows/captures-health.yml). Public: it
-    names no one."""
+    the server keeps none), why, the record's chain head and when player lines were last
+    read. A daily workflow fails on "late" or "full" in season
+    (.github/workflows/captures-health.yml). Public: it names no one."""
     loop: captures.CaptureLoop | None = app.state.captures
     if loop is None:
-        return {"captures": "disabled", "capturesNote": "", "capturesHead": ""}
+        return dict.fromkeys(("capturesNote", "capturesHead", "capturesLinesAt"), "") | {
+            "captures": "disabled"
+        }
     found = loop.health()
     # The record's chain head (a hash; it names no one): the workflow logs it daily, so
     # the record up to each logged head can't be rebuilt unnoticed (docs/CAPTURES.md).
-    return {"captures": found.status, "capturesNote": found.note, "capturesHead": loop.head}
+    return {
+        "captures": found.status,
+        "capturesNote": found.note,
+        "capturesHead": loop.head,
+        "capturesLinesAt": loop.lines_at,
+    }
 
 
 def _drafts_under_way(app: FastAPI) -> int:
