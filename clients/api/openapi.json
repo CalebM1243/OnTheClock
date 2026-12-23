@@ -1234,6 +1234,169 @@
     "title": "BoardPlayer",
     "type": "object"
    },
+   "BracketOut": {
+    "additionalProperties": false,
+    "description": "Who is still in once the playoffs have started, and each team's chance at the title\nfrom where the bracket stands (``weeks``, ``playoffs`` and ``title`` above keep their\nmeaning: the chances after each regular-season week).",
+    "properties": {
+     "basis": {
+      "enum": [
+       "points",
+       "lineup"
+      ],
+      "title": "Basis",
+      "type": "string"
+     },
+     "caveats": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Caveats",
+      "type": "array"
+     },
+     "note": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Note"
+     },
+     "readAt": {
+      "format": "date-time",
+      "title": "Readat",
+      "type": "string"
+     },
+     "round": {
+      "title": "Round",
+      "type": "string"
+     },
+     "teams": {
+      "items": {
+       "$ref": "#/components/schemas/BracketTeamOut"
+      },
+      "title": "Teams",
+      "type": "array"
+     },
+     "twoWeek": {
+      "default": false,
+      "title": "Twoweek",
+      "type": "boolean"
+     },
+     "week": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Week"
+     }
+    },
+    "required": [
+     "round",
+     "basis",
+     "readAt",
+     "teams"
+    ],
+    "title": "BracketOut",
+    "type": "object"
+   },
+   "BracketTeamOut": {
+    "additionalProperties": false,
+    "properties": {
+     "holes": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Holes",
+      "type": "array"
+     },
+     "opponent": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Opponent"
+     },
+     "outRound": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Outround"
+     },
+     "projected": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Projected"
+     },
+     "state": {
+      "enum": [
+       "in",
+       "out",
+       "champion"
+      ],
+      "title": "State",
+      "type": "string"
+     },
+     "team": {
+      "title": "Team",
+      "type": "integer"
+     },
+     "title": {
+      "title": "Title",
+      "type": "number"
+     },
+     "titleIfFilled": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Titleiffilled"
+     },
+     "winThis": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Winthis"
+     }
+    },
+    "required": [
+     "team",
+     "title",
+     "state"
+    ],
+    "title": "BracketTeamOut",
+    "type": "object"
+   },
    "CardMoveOut": {
     "additionalProperties": false,
     "properties": {
@@ -6304,6 +6467,16 @@
    "PlayoffOdds": {
     "additionalProperties": false,
     "properties": {
+     "bracket": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/BracketOut"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
      "inSeason": {
       "title": "Inseason",
       "type": "boolean"

@@ -1,0 +1,236 @@
+"""The title odds of a league whose playoffs have started (issue #949), as a report.
+
+:mod:`ontheclock.playoffodds.bracket` has the bracket and the odds of one; this joins
+it to a league's real season: who is seeded where, which rounds are over, what each
+team is expected to score. ``basis`` says where the expected points come from: ``points``
+(the team's average so far, shrunk toward the league's: the page then says "from points so
+far") or ``lineup`` (the lineup as set, on the site's numbers).
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass, field
+from datetime import datetime
+
+import numpy as np
+
+from ontheclock.backtest.season import seeds
+from ontheclock.playoffodds.bracket import (
+    SPREAD_SHARE,
+    Field,
+    Forecast,
+    Parsed,
+    field_from_seeds,
+    field_from_sleeper,
+    title_odds,
+    win_this_round,
+)
+from ontheclock.playoffodds.weekly import SeasonGames, _model
+
+__all__ = ["BracketReport", "BracketTeam", "bracket_report", "points_forecast", "seed_order"]
+
+BASIS_POINTS = "points"
+BASIS_LINEUP = "lineup"
+
+STATE_IN = "in"
+STATE_OUT = "out"
+STATE_CHAMPION = "champion"
+
+
+@dataclass(frozen=True)
+class BracketTeam:
+    team: int
+    title: float
+    """Chance of winning the title from here (1 for the champion, 0 once out)."""
+    state: str
+    """``in``, ``out`` or ``champion``."""
+    out_round: str | None = None
+    """The round the team lost in; ``None`` for a team that never made the bracket."""
+    opponent: int | None = None
+    """This round's opponent, ``None`` for a bye (or a team not playing)."""
+    win_this: float | None = None
+    """Chance to win this round's game (1 on a bye)."""
+    projected: float | None = None
+    """Points expected this round (a two-week round: both weeks)."""
+    holes: tuple[str, ...] = ()
+    """Empty or ruled-out spots in the lineup (lineup basis only)."""
+    title_if_filled: float | None = None
+    """The title chance with every hole filled from the bench (only when a team has one)."""
+
+
+@dataclass(frozen=True)
+class BracketReport:
+    round: str
+    """``quarterfinals``, ``semifinals``, ``final``, ``done`` or ``round N``."""
+    week: int | None
+    """The league week the round is being played (its first unplayed week), if running."""
+    basis: str
+    read_at: datetime
+    teams: tuple[BracketTeam, ...]
+    two_week: bool = False
+    """The round lasts two weeks."""
+    note: str | None = None
+    """Why the numbers are what they are, when that isn't the usual (a read that failed)."""
+    caveats: tuple[str, ...] = field(default_factory=tuple)
+
+
+def seed_order(games: SeasonGames, ids: Sequence[int]) -> list[int]:
+    """The team ids in seed order after the regular season: wins, then points, with
+    divisions and the median game as the league plays them."""
+    fmt = games.fmt
+    regular = fmt.regular_weeks
+    points = np.nan_to_num(games.points[:, :regular])
+    order = seeds(
+        points,
+        games.opponent[:regular],
+        regular,
+        median_game=fmt.median_game,
+        divisions=fmt.divisions,
+    )
+    return [ids[i] for i in order]
+
+
+def _round_columns(field: Field, regular: int, r: int) -> range:
+    counts = field.week_counts or (1,) * field.rounds
+    start = regular + sum(counts[:r])
+    return range(start, start + (counts[r] if r < len(counts) else 1))
+
+
+def points_forecast(games: SeasonGames, ids: Sequence[int], field: Field, done: int) -> Forecast:
+    """What each team is expected to score in each round, from its points so far.
+
+    A round's mean is the team's shrunk average per week times the weeks (the points of a
+    week already played instead); its variance, the weeks still to play times one weekly
+    spread (:data:`SPREAD_SHARE` of the league's average) squared."""
+    regular = games.fmt.regular_weeks
+    known = np.nan_to_num(games.points[:, :regular])
+    weekly, _ = _model(known)
+    sigma2 = (SPREAD_SHARE * float(known.mean())) ** 2
+    index = {team: i for i, team in enumerate(ids)}
+
+    def forecast(team: int, r: int) -> tuple[float, float]:
+        row = index[team]
+        cols = _round_columns(field, regular, r)
+        played = [c for c in cols if c < done]
+        scored = float(np.nansum(games.points[row, played])) if played else 0.0
+        rest = len(cols) - len(played)
+        return scored + rest * float(weekly[row]), rest * sigma2
+
+    return forecast
+
+
+def parse_bracket(
+    games: SeasonGames,
+    ids: Sequence[int],
+    done: int,
+    *,
+    raw: object | None,
+    reseed: bool,
+) -> tuple[Parsed, bool]:
+    """The bracket as the league is playing it: from Sleeper's own answer when it makes
+    sense, else rebuilt from the seeds and the playoff weeks played. The flag says it was
+    rebuilt."""
+    fmt = games.fmt
+    seeded = seed_order(games, ids)
+    seed = {t: i for i, t in enumerate(seeded)}
+    counts = fmt.weeks_per_round
+    if raw is not None:
+        try:
+            return field_from_sleeper(raw, seed=seed, reseed=reseed, week_counts=counts), False
+        except ValueError:
+            pass  # not a bracket we understand: rebuild it
+    results: list[Mapping[int, float]] = []
+    col = fmt.regular_weeks
+    for length in counts:
+        if col + length > done:
+            break
+        results.append(
+            {
+                team: float(np.nansum(games.points[i, col : col + length]))
+                for i, team in enumerate(ids)
+            }
+        )
+        col += length
+    parsed = field_from_seeds(
+        seeded,
+        playoff_teams=fmt.playoff_teams,
+        week_counts=counts,
+        reseed=reseed,
+        results=results,
+    )
+    return parsed, True
+
+
+def _round_label(rounds: int, index: int) -> str:
+    left = rounds - index
+    return {1: "final", 2: "semifinals", 3: "quarterfinals"}.get(left, f"round {index + 1}")
+
+
+def bracket_report(
+    games: SeasonGames,
+    ids: Sequence[int],
+    done: int,
+    *,
+    start: int,
+    now: datetime,
+    raw: object | None = None,
+    reseed: bool = False,
+    forecast_of: Callable[[Field], Forecast] | None = None,
+    basis: str = BASIS_POINTS,
+    note: str | None = None,
+    extra_caveats: tuple[str, ...] = (),
+) -> BracketReport:
+    """The report for a league whose regular season is over (``done``: weeks played, from
+    ``start``, the weeks of the playoffs so far included)."""
+    parsed, rebuilt = parse_bracket(games, ids, done, raw=raw, reseed=reseed)
+    fmt = games.fmt
+    rounds_total = fmt.rounds
+    caveats = (("rebuilt from the seeds",) if rebuilt else ()) + extra_caveats
+    in_bracket = set(parsed.out)
+    if parsed.field is None:
+        champion = parsed.champion
+        teams = [
+            BracketTeam(
+                t,
+                1.0 if t == champion else 0.0,
+                STATE_CHAMPION if t == champion else STATE_OUT,
+                None if t not in in_bracket else _round_label(rounds_total, parsed.out[t]),
+            )
+            for t in ids
+        ]
+        teams.sort(key=lambda t: (-t.title, t.team))
+        return BracketReport("done", None, basis, now, tuple(teams), note=note, caveats=caveats)
+    field_now = parsed.field
+    forecast = (forecast_of or (lambda f: points_forecast(games, ids, f, done)))(field_now)
+    odds = title_odds(field_now, forecast)
+    this = win_this_round(field_now, forecast)
+    r = field_now.round_index
+    cols = _round_columns(field_now, fmt.regular_weeks, r)
+    played = [c for c in cols if c < done]
+    week = start + (played[-1] + 1 if played else cols[0])
+    teams = []
+    for t in ids:
+        if t in odds:
+            opponent, win = this.get(t, (None, None))
+            teams.append(
+                BracketTeam(t, odds[t], STATE_IN, None, opponent, win, round(forecast(t, r)[0], 1))
+            )
+        else:
+            out = parsed.out.get(t)
+            teams.append(
+                BracketTeam(
+                    t, 0.0, STATE_OUT, None if out is None else _round_label(rounds_total, out)
+                )
+            )
+    teams.sort(key=lambda t: (-t.title, t.team))
+    return BracketReport(
+        _round_label(field_now.rounds, r),
+        week,
+        basis,
+        now,
+        tuple(teams),
+        two_week=len(cols) > 1,
+        note=note,
+        caveats=caveats,
+    )

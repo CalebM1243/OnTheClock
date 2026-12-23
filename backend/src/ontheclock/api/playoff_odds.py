@@ -14,7 +14,7 @@ import logging
 from collections.abc import Sequence
 from dataclasses import replace
 from datetime import datetime
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Path, Query, Request
 from pydantic import Field
@@ -39,6 +39,8 @@ from ontheclock.playoffodds.service import (
     report_of_games,
 )
 from ontheclock.playoffodds.store import OddsStore
+from ontheclock.playoffodds.title import BracketReport, bracket_report
+from ontheclock.playoffodds.weekly import SeasonGames
 from ontheclock.transactions.espn import team_names
 
 log = logging.getLogger(__name__)
@@ -67,6 +69,71 @@ class OddsSwingOut(DomainModel):
     """Playoff odds after ``week`` minus after the week before (a fraction)."""
 
 
+class BracketTeamOut(DomainModel):
+    team: int
+    title: float
+    """Chance of winning the title from here (1 for the champion, 0 once out)."""
+    state: Literal["in", "out", "champion"]
+    out_round: str | None = None
+    """The round the team lost in; ``None`` for a team that never made the bracket."""
+    opponent: int | None = None
+    """This round's opponent; ``None`` for a bye."""
+    win_this: float | None = None
+    """Chance to win this round's game."""
+    projected: float | None = None
+    """Points expected this round (a two-week round: both weeks)."""
+    holes: list[str] = Field(default_factory=list)
+    """Empty or ruled-out spots in the lineup (``basis`` ``lineup`` only)."""
+    title_if_filled: float | None = None
+    """The title chance with every hole filled from the bench, when a team still in has one."""
+
+
+class BracketOut(DomainModel):
+    """Who is still in once the playoffs have started, and each team's chance at the title
+    from where the bracket stands (``weeks``, ``playoffs`` and ``title`` above keep their
+    meaning: the chances after each regular-season week)."""
+
+    round: str
+    """``quarterfinals``, ``semifinals``, ``final``, ``done`` or ``round N``."""
+    week: int | None = None
+    """The league week of the round being played (its first week not yet played)."""
+    basis: Literal["points", "lineup"]
+    """Where the points expected come from: ``points`` (average so far) or ``lineup`` (the
+    lineup as set, on the site's numbers)."""
+    read_at: datetime
+    teams: list[BracketTeamOut]
+    two_week: bool = False
+    note: str | None = None
+    """Why the numbers are what they are, when that isn't the usual."""
+    caveats: list[str] = Field(default_factory=list)
+
+    @classmethod
+    def of(cls, report: BracketReport) -> BracketOut:
+        return cls(
+            round=report.round,
+            week=report.week,
+            basis=report.basis,  # type: ignore[arg-type]
+            read_at=report.read_at,
+            teams=[
+                BracketTeamOut(
+                    team=t.team,
+                    title=t.title,
+                    state=t.state,  # type: ignore[arg-type]
+                    out_round=t.out_round,
+                    opponent=t.opponent,
+                    win_this=t.win_this,
+                    projected=t.projected,
+                    holes=list(t.holes),
+                    title_if_filled=t.title_if_filled,
+                )
+                for t in report.teams
+            ],
+            two_week=report.two_week,
+            note=report.note,
+            caveats=list(report.caveats),
+        )
+
+
 class PlayoffOdds(DomainModel):
     weeks: list[int]
     teams: list[OddsTeamOut]
@@ -80,6 +147,8 @@ class PlayoffOdds(DomainModel):
     """Team number -> the name its manager gave the team. Teams without one are left out:
     show "Team N". Never a manager's own name."""
     read_at: datetime
+    bracket: BracketOut | None = None
+    """Once the playoffs have started: who is still in and the chance of each at the title."""
 
     @classmethod
     def of(cls, report: OddsReport, mine: int | None) -> PlayoffOdds:
@@ -96,6 +165,7 @@ class PlayoffOdds(DomainModel):
             mine=mine,
             team_names={str(k): v for k, v in report.team_names.items()},
             read_at=report.read_at,
+            bracket=None if report.bracket is None else BracketOut.of(report.bracket),
         )
 
 
@@ -172,9 +242,26 @@ def espn_report(snapshot: Any, now: datetime) -> OddsReport | None:
             pairings=pairings,
         )
         report = report_of_games(season_games, done, ids, start=1, sims=ESPN_SIMULATIONS, now=now)
+        if not report.in_season:
+            report = replace(report, bracket=_espn_bracket(season_games, ids, done, now))
         return replace(report, team_names=team_names(snapshot))
     except (NotASeasonError, OddsNotReadyError, ValueError) as exc:
         log.info("ESPN history makes no playoff odds: %s", exc)
+        return None
+
+
+def _espn_bracket(
+    games: SeasonGames, ids: Sequence[int], done: int, now: datetime
+) -> BracketReport | None:
+    """Who is still in an ESPN league's bracket, rebuilt from the seeds and the playoff
+    weeks played: ESPN's own bracket is not read yet, and these have not been tested on a
+    real ESPN league."""
+    try:
+        return bracket_report(
+            games, ids, done, start=1, now=now, extra_caveats=("ESPN brackets are untested",)
+        )
+    except (ValueError, KeyError, IndexError) as exc:
+        log.info("ESPN history makes no title odds: %s", exc)
         return None
 
 
