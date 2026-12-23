@@ -41,6 +41,7 @@ from ontheclock.inseason.capture import (
     check_projections,
     check_state,
     check_trending,
+    claims_eve,
     later_weeks,
 )
 from ontheclock.inseason.health import Health, health, judge
@@ -643,6 +644,34 @@ def test_the_oldest_later_copies_are_read_first(tmp_path: Path) -> None:
         record(store, WEEK3 - timedelta(hours=age), [{"w": week}], key=f"2027/w{week:02d}")
     run(reader, store, clock)
     assert week_calls(reader) == [18, 17, 16, 15, 14, 13]
+
+
+@pytest.mark.parametrize(
+    ("now", "eve"),
+    [
+        (datetime(2027, 9, 28, 23, 59, tzinfo=UTC), datetime(2027, 9, 22, tzinfo=UTC)),
+        (datetime(2027, 9, 29, 0, 0, tzinfo=UTC), datetime(2027, 9, 29, tzinfo=UTC)),
+        (datetime(2027, 10, 5, 12, 0, tzinfo=UTC), datetime(2027, 9, 29, tzinfo=UTC)),
+    ],
+)
+def test_the_claims_eve_is_the_last_wednesday(now: datetime, eve: datetime) -> None:
+    assert claims_eve(now) == eve
+
+
+def test_every_later_week_is_read_again_before_wednesdays_claims(tmp_path: Path) -> None:
+    store, reader = CaptureStore(tmp_path), Reader(state=state(week=1))
+    wednesday = datetime(2027, 9, 29, tzinfo=UTC)
+    # Copies an hour old when Wednesday starts: far from their 47 hours.
+    for week in range(3, 19):
+        record(store, wednesday - HOUR, [{"w": week}], key=f"2027/w{week:02d}")
+    clock = Clock()
+    seen = []
+    for hours in (-0.5, 0, 1, 2, 3):
+        clock.now = wednesday + hours * HOUR
+        reader.calls.clear()
+        run(reader, store, clock)
+        seen.append(week_calls(reader))
+    assert seen == [[], list(range(3, 9)), list(range(9, 15)), list(range(15, 19)), []]
 
 
 def test_a_failed_later_week_does_not_block_the_others(tmp_path: Path) -> None:

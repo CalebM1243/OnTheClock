@@ -9,9 +9,9 @@ keep each in the :class:`~ontheclock.inseason.store.CaptureStore`.
   week's (every :attr:`Gaps.next_week`), plus the rest as in preseason;
 * **later weeks** (in season, this week + 2 to 18; in preseason, 2 to 18): Sleeper
   projects every week left and rewrites them until kickoff. Each is read every
-  :attr:`Gaps.later_weeks`, at most :data:`LATER_WEEKS_PER_RUN` a run, oldest copy
-  first. Once the store is :data:`LATER_WEEKS_THIN_SHARE` full, only the first copy of
-  each in every NFL week;
+  :attr:`Gaps.later_weeks`, and again from Wednesday 00:00 UTC (:func:`claims_eve`),
+  at most :data:`LATER_WEEKS_PER_RUN` a run, oldest copy first. Once the store is
+  :data:`LATER_WEEKS_THIN_SHARE` full, only the first copy of each in every NFL week;
 * anything else (``post``, ``off``): only the calendar itself.
 
 **Spring** (1 April to 31 July, :data:`SPRING_WINDOW`): dynasty drafts are held then,
@@ -63,6 +63,9 @@ TRENDING_LOOKBACK_HOURS = 24
 LAST_REGULAR_WEEK = 18
 LATER_WEEKS_PER_RUN = 6
 """Reads of later weeks in one run, so a run never makes 16 calls at once."""
+CLAIMS_WEEKDAY = 2
+"""Wednesday. From 00:00 UTC (Tuesday evening in the US) every later week is read again,
+so the record holds what a manager saw when that week's waiver claims ran."""
 LATER_WEEKS_THIN_SHARE = 0.75
 """From this share of the size limit, later weeks are kept once per NFL week, to leave
 the room for this week's and next week's."""
@@ -326,6 +329,13 @@ def later_weeks(state: NflState) -> range:
     return range(0)
 
 
+def claims_eve(now: datetime) -> datetime:
+    """The newest Wednesday 00:00 UTC that is not after ``now``."""
+    day = now.astimezone(UTC).date()
+    day -= timedelta(days=(day.weekday() - CLAIMS_WEEKDAY) % 7)
+    return datetime(day.year, day.month, day.day, tzinfo=UTC)
+
+
 def later_jobs(
     state: NflState, reader: Reader, store: CaptureStore, gaps: Gaps, now: datetime
 ) -> tuple[list[Job], str]:
@@ -350,18 +360,23 @@ def later_jobs(
     for capture in entries:
         if capture.kind == "week-projections":
             newest[capture.key] = max(capture.taken_at, newest.get(capture.key, capture.taken_at))
-    due: list[tuple[datetime, int]] = []
+    eve = claims_eve(now)
+    due: list[tuple[datetime, int, timedelta]] = []
     for week in weeks:
         last = newest.get(_week_key(state.season, week))
+        gap = gaps.later_weeks
         if last is not None:
-            if now - last < gaps.later_weeks:
+            if week_began is not None:
+                if now - last < gap or last >= week_began:
+                    continue
+            elif last < eve:
+                gap = timedelta()
+            elif now - last < gap:
                 continue
-            if week_began is not None and last >= week_began:
-                continue
-        due.append((last or datetime.min.replace(tzinfo=UTC), week))
+        due.append((last or datetime.min.replace(tzinfo=UTC), week, gap))
     return [
-        _week_job(reader, state.season, week, gaps.later_weeks)
-        for _, week in sorted(due)[:LATER_WEEKS_PER_RUN]
+        _week_job(reader, state.season, week, gap)
+        for _, week, gap in sorted(due)[:LATER_WEEKS_PER_RUN]
     ], note
 
 

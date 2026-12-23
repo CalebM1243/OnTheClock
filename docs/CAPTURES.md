@@ -28,7 +28,7 @@ whatever is due:
 | NFL calendar | `/v1/state/nfl` (published) | read hourly, kept every 6 h or when it changes | as sent |
 | This week's projections | `api.sleeper.app/projections/nfl/<season>/<week>` (unpublished) | every 8 h | rows with projected points, as sent (each with the player's injury status then) |
 | Next week's projections | same, week + 1 | daily | same |
-| Later weeks' projections | same, week + 2 to 18 (in preseason, 2 to 18) | every 47 h, at most 6 weeks a run | same |
+| Later weeks' projections | same, week + 2 to 18 (in preseason, 2 to 18) | every 47 h and on Wednesdays, at most 6 weeks a run | same |
 | Season projections | `api.sleeper.com/projections/nfl/<season>` (unpublished) | daily | rows with projected points |
 | Player status | `/v1/players/nfl` (published; Sleeper asks for at most once a day) | daily | fantasy players on a team: roster, injury, practice and depth-chart fields |
 | Trending adds and drops | `/v1/players/nfl/trending/add` and `/drop`, last 24 h, top 100 (published) | every 8 h | as sent |
@@ -36,7 +36,10 @@ whatever is due:
 Sleeper projects every week left in the season, not just the next two, and rewrites
 those numbers until kickoff (byes, opponents, expected returns, one-week fill-ins). Each
 later week is read every 47 hours, the one with the oldest copy first, at most 6 a run
-and after everything else. Once the store is 75% full, each later week is kept only
+and after everything else. Every later week is also read again from Wednesday 00:00 UTC
+(Tuesday evening in the US), so with hourly runs all of them are saved within about three
+hours, before the Wednesday morning waiver claims. This week's (at most 8 hours old then)
+and next week's (at most a day) are covered by their own rows above. Once the store is 75% full, each later week is kept only
 once per NFL week (the run's log says so). Copies taken further ahead than next week
 don't count as having saved a week for the health check.
 
