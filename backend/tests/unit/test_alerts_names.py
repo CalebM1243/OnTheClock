@@ -194,12 +194,12 @@ def test_an_espn_league_is_called_by_the_persons_team(store: PushStore) -> None:
     store.add(1, device("p"))
     found = week(a_out(), ["A"])
     mine = replace(found.mine, label="  Team Rocket\n")
-    world.reads["e1"] = Read(replace(found, mine=mine), note="As of your ESPN visit Sun 9:00 AM.")
+    world.reads["e1"] = Read(replace(found, mine=mine), note="As of ESPN at Sun 9:00 AM.")
     world.reads["s1"] = named("Alpha")
     store.watch(1, League("espn", "e1", ""))
     store.watch(1, League("sleeper", "s1", "someone"))
     world.run_to(SUNDAY)
-    note = "As of your ESPN visit Sun 9:00 AM."
+    note = "As of ESPN at Sun 9:00 AM."
     assert world.bodies == [f"Team Rocket:\n{OUT}\n{note}\nAlpha:\n{OUT}"]
 
 

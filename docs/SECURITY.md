@@ -323,6 +323,23 @@ were run on a local server with a stand-in Sleeper.
 * **Team names** on Sleeper leagues are the names given to teams, never a manager's own.
 * **Dependencies and secrets.** `pip-audit`, `npm audit` and the secret scan find nothing.
 
+### Rechecked that afternoon
+
+The merges after PR 835 (through PR 897) were read and tried on a local server.
+
+* **Saved trade offers** belong to one account: another can't see or undo them, the file
+  shows no team, player or league, and deleting the account removes them.
+* **After a damaged accounts file** new accounts are numbered above every number the other
+  files hold, the saved offers and the "all my leagues" setting included. A damaged offers
+  file is moved aside like the others and no longer stops the start.
+* **"Alert me for all my leagues"** takes turns with the account's League pages when it
+  looks leagues up, and notes at most 200 leagues left out.
+* **Outside reads.** NOAA's forecast is asked for by time only, never followed to another
+  address, and limited in size and time.
+* **Copies to the PC** need the admin or models token and take only exact file names.
+* **The draft-night backup** listens on that PC only and runs without accounts or secrets.
+* **Dependencies and secrets.** `pip-audit`, `npm audit` and the secret scan find nothing.
+
 ## Live news checks between picks (money)
 
 When the owner turns them on (`ONTHECLOCK_LIVE_NEWS`, docs/ARCHITECTURE.md "Live news

@@ -28,6 +28,7 @@ from datetime import UTC, datetime, timedelta
 from enum import StrEnum
 from pathlib import Path
 
+from ontheclock.damaged import verify
 from ontheclock.sealing import DataKey, SealError
 from ontheclock.sqlite_erase import erase_deleted, erase_earlier
 
@@ -98,9 +99,14 @@ class OfferStore:
             check_same_thread=False,
             isolation_level=None,
         )
-        erase_deleted(self._db)
-        self._db.executescript(_SCHEMA)
-        erase_earlier(self._db)
+        try:
+            verify(self._db)  # junk or a cut-short file raises sqlite3.DatabaseError here
+            erase_deleted(self._db)
+            self._db.executescript(_SCHEMA)
+            erase_earlier(self._db)
+        except BaseException:
+            self._db.close()
+            raise
 
     @property
     def enabled(self) -> bool:

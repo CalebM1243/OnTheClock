@@ -9,6 +9,7 @@ import type { JSX } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 
 import type {
+  StartOut,
   TradeAnalysisOut,
   TradeIdeaOut,
   TradeLeagueOut,
@@ -428,7 +429,7 @@ function Result(props: {
       <p class="otl-trade-confidence">{confidenceLine(analysis)}</p>
       <div class="otl-trade-cols">
         {analysis.sides.map((side) => (
-          <SideView key={side.teamId} side={side} />
+          <SideView key={side.teamId} side={side} weeksCounted={analysis.weeksCounted} />
         ))}
       </div>
       <p class="otl-note">
@@ -437,7 +438,10 @@ function Result(props: {
         {analysis.week + analysis.weeksCounted - 1}. The lineup counts players missing games as
         often as their projections say and fills open spots from the waiver wire, so a player who
         would not start for a team adds nothing to it. Playoff odds are not shown. The points shown
-        are scaled to what the lineup gap really brought on past trades.
+        are scaled to what the lineup gap really brought on past trades.{" "}
+        {analysis.byesKnown
+          ? "Byes are in the numbers (from the season's schedule)."
+          : "Byes are missing from the numbers: the season's schedule couldn't be read, so at most next week's bye is known."}
       </p>
       <AnalyzedMarks analysis={analysis} offers={props.offers} mine={props.mine} />
       <p class="otl-note">
@@ -495,7 +499,10 @@ export function confidenceLine(analysis: TradeAnalysisOut): string {
   return `${ahead?.label ?? "One side"} is ahead by ${confidence.gap.toFixed(0)} points on this number, over ${weeks}. In real trades this lopsided, with about as many weeks left and players moving, the side ahead came out ahead ${percent} of the time.`;
 }
 
-function SideView(props: { readonly side: TradeSideOut }): JSX.Element {
+function SideView(props: {
+  readonly side: TradeSideOut;
+  readonly weeksCounted: number;
+}): JSX.Element {
   const { side } = props;
   const tone = side.value > 0.5 ? "otl-up" : side.value < -0.5 ? "otl-down" : "";
   return (
@@ -508,7 +515,68 @@ function SideView(props: { readonly side: TradeSideOut }): JSX.Element {
       {side.dropped.length > 0 && (
         <p class="otl-why">Has to drop {names(side.dropped)} to fit the roster.</p>
       )}
+      <Starts side={side} weeks={props.weeksCounted} />
+      <Weekly side={side} />
     </div>
+  );
+}
+
+/** Who starts more and who starts less in the team's best lineup, out of the weeks counted. */
+function Starts(props: {
+  readonly side: TradeSideOut;
+  readonly weeks: number;
+}): JSX.Element | null {
+  const { side, weeks } = props;
+  const more = side.starts.filter((s) => s.after > s.before);
+  const less = side.starts.filter((s) => s.after < s.before);
+  if (more.length === 0 && less.length === 0) return null;
+  const of = (share: number): number => Math.round(share * weeks);
+  const list = (title: string, rows: readonly StartOut[]): JSX.Element | null =>
+    rows.length === 0 ? null : (
+      <>
+        <h4>{title}</h4>
+        <ul class="otl-starts">
+          {rows.map((s) => (
+            <li key={s.player.playerId}>
+              <strong>{s.player.name}</strong>: {of(s.after)} of {weeks} weeks, was {of(s.before)}
+            </li>
+          ))}
+        </ul>
+      </>
+    );
+  return (
+    <div class="otl-starts-box">
+      {list("Starts more", more)}
+      {list("Starts less", less)}
+    </div>
+  );
+}
+
+/** The lineup change in each week counted, as a small bar per week with its number, so
+ * the bars need no other text alternative. A week in which a traded player is on bye says so. */
+function Weekly(props: { readonly side: TradeSideOut }): JSX.Element | null {
+  const { weekly } = props.side;
+  if (weekly.length === 0) return null;
+  const biggest = Math.max(0.1, ...weekly.map((w) => Math.abs(w.change)));
+  return (
+    <>
+      <h4>Change each week</h4>
+      <ol class="otl-weeks">
+        {weekly.map((w) => (
+          <li key={w.week}>
+            <span class="otl-wk">Week {w.week}</span>
+            <span class="otl-bar" aria-hidden="true">
+              <span
+                class={w.change >= 0 ? "otl-bar-up" : "otl-bar-down"}
+                style={{ width: `${Math.round((Math.abs(w.change) / biggest) * 100)}%` }}
+              />
+            </span>
+            <span class="otl-wk-n">{signed(w.change)}</span>
+            {w.bye.length > 0 && <span class="otl-wk-bye"> bye: {w.bye.join(" and ")}</span>}
+          </li>
+        ))}
+      </ol>
+    </>
   );
 }
 

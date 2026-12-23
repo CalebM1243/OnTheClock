@@ -602,7 +602,9 @@ don't change, and neither row below can switch anything on.
   expert ranks (+56 [+21, +91]). Only one of those seasons used Sleeper's real preseason points, so
   2027 is the first clean new season. A version valuing players half by the experts and half by ADP
   was steadier: ahead in 6 of 7 seasons and +14 over the experts' version [0, +28]. That is a lead,
-  not proof.
+  not proof. On one site's points mixed with 25% expert ranks (2019, 2020, 2021, 2024, 2025) the gain
+  did not repeat: both versions were ahead of ADP in 5 of 5 seasons, and half ADP scored 5 points a
+  season less [-48, +39].
 - **Scored once, in January 2028,** in the same draft replay as amendment 4: the same seats, the
   same inputs from the sealed late-August files, the same points measure (points a week of the
   drafted roster over the regular season, 14 weeks at most, free agents filling holes) and the same
@@ -635,7 +637,9 @@ is written with the January 2028 scoring, next to TOP5; this paragraph is the wh
 - **One season can't settle it.** Player luck alone moves the lead over ADP by about 58 points a
   season (one standard deviation), so a true lead of 20 wins about 63% of seasons and one of 60 about
   85%. "Ahead in 2027" and "behind in 2027" both say little.
-- **Row 2 is the only steadier version tried in that replay.** A close relative (half ADP mixed in,
+- **Row 2 is the steadier version that was tried on expert ranks alone.** A 25% ADP version was also
+  tried on one site's points mixed with 25% expert ranks (+3 points a season [-21, +27] over that
+  mix alone), and neither clearly beat that mix there. A close relative (half ADP mixed in,
   other seasons and inputs) had failed its own rule before, at +1.07 points a week [-1.20, +3.34].
   Its past numbers flatter it.
 - **The count of registered extras goes up by two,** from two (paid prices, TOP5) to four. They can't
