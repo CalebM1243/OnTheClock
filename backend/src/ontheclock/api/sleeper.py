@@ -303,8 +303,16 @@ async def feed_draft(request: Request, draft_id: SleeperIdPath, hub: Hub) -> Fee
         feed = DraftFeed.model_validate_json(bytes(body))
     except ValidationError as exc:
         raise HTTPException(status_code=422, detail="unreadable request") from exc
-    allowance: DraftAllowance | None = getattr(request.app.state, "draft_allowance", None)
     caller = getattr(request.state, "caller", None)
+    if feed.unreadable:
+        # Only about a draft that is already followed: it opens nothing and takes no
+        # place, and only the account that feeds it can drop what it fed.
+        existing = hub.get(draft_id)
+        if existing is None:
+            return FeedTaken(taken=False)
+        viewer = caller.key if isinstance(caller, Caller) else None
+        return FeedTaken(taken=existing.feed_unreadable(viewer))
+    allowance: DraftAllowance | None = getattr(request.app.state, "draft_allowance", None)
     held: tuple[DraftAllowance, Caller] | None = None
     if allowance is not None and isinstance(caller, Caller):
         if not allowance.has(caller, draft_id):
@@ -316,8 +324,6 @@ async def feed_draft(request: Request, draft_id: SleeperIdPath, hub: Hub) -> Fee
         session = await hub.open(draft_id, fed=True)
         if isinstance(caller, Caller):
             session.watched_by(caller.key)  # before the feed: it may make the draft shared
-        if feed.unreadable:
-            return FeedTaken(taken=session.feed_unreadable())
         return FeedTaken(taken=session.feed(feed.picks, feed.draft))
     except (UnexpectedPayloadError, AdapterError) as exc:
         if held is not None:

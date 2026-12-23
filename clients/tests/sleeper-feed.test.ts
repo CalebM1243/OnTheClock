@@ -16,7 +16,16 @@ interface Call {
   body?: string | undefined;
 }
 
-function rig(options: { auction?: boolean; refuse?: number; sleeperDown?: boolean } = {}) {
+function rig(
+  options: {
+    auction?: boolean;
+    refuse?: number;
+    sleeperDown?: boolean;
+    picksNull?: boolean;
+    draftDown?: boolean;
+    serverThrows?: boolean;
+  } = {},
+) {
   const timers = new FakeTimers();
   const calls: Call[] = [];
   const state = {
@@ -33,6 +42,9 @@ function rig(options: { auction?: boolean; refuse?: number; sleeperDown?: boolea
     if (url.startsWith("https://api.sleeper.app/v1/")) {
       if (state.down)
         return Promise.resolve({ ok: false, status: 503, text: () => Promise.resolve("") });
+      if (options.picksNull && url.includes("/picks")) return reply(true, 200, null);
+      if (options.draftDown && !url.includes("/picks"))
+        return Promise.resolve({ ok: false, status: 503, text: () => Promise.resolve("") });
       return reply(
         true,
         200,
@@ -43,6 +55,7 @@ function rig(options: { auction?: boolean; refuse?: number; sleeperDown?: boolea
             : { type: "snake" },
       );
     }
+    if (options.serverThrows) return Promise.reject(new TypeError("Failed to fetch"));
     if (state.refuse > 0) return reply(false, state.refuse, {});
     return reply(true, 200, { taken: true });
   };
@@ -220,6 +233,25 @@ describe("reading at once when the page hears a new player on the block", () => 
     r.feeder.stop();
   });
 
+  it("keeps the follow-ups when the sale is in the picks but the draft still names the old player", async () => {
+    const r = await auctionRig();
+    r.timers.advance(1_000);
+    r.state.picks = [...r.state.picks, { pick_no: 2 }]; // the sale
+    const before = posts(r.calls).length;
+    r.feeder.blockSeen(); // the draft is a moment behind: still "100"
+    r.timers.advance(0);
+    await settle();
+    r.state.nominated = "200";
+    r.timers.advance(600);
+    await settle();
+    const bodies = posts(r.calls)
+      .slice(before)
+      .map((c) => c.body ?? "");
+    expect(bodies).toHaveLength(2);
+    expect(bodies[1]).toContain('"nominated_player_id":"200"');
+    r.feeder.stop();
+  });
+
   it("stops following up once the draft names the new player", async () => {
     const r = await auctionRig();
     r.timers.advance(1_000);
@@ -280,6 +312,7 @@ describe("reading at once when the page hears a new player on the block", () => 
     const before = sleeperReads(r.calls).length;
     r.timers.advance(5_000);
     r.feeder.blockSeen();
+    r.timers.advance(2_000); // a read would have gone by now (the back-off is 15 s)
     await settle();
     expect(sleeperReads(r.calls).length).toBe(before);
     r.feeder.stop();
@@ -349,6 +382,18 @@ describe("saying that Sleeper cannot be read from here", () => {
     await settle();
     expect(unreadablePosts(calls)).toHaveLength(1);
     expect(feeder.state).toBe("Sleeper answered 503");
+  });
+
+  it("tells the server when Sleeper's picks answer is JSON but no list", async () => {
+    const { feeder, calls } = rig({ picksNull: true });
+    expect(await feeder.prime()).toBe(false);
+    expect(unreadablePosts(calls)).toHaveLength(1);
+  });
+
+  it("says nothing when the draft read failed but the picks were read and the server then failed", async () => {
+    const { feeder, calls } = rig({ auction: true, draftDown: true, serverThrows: true });
+    expect(await feeder.prime()).toBe(false);
+    expect(unreadablePosts(calls)).toHaveLength(0);
   });
 
   it("is not sent after stop", async () => {

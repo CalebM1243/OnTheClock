@@ -202,24 +202,15 @@ export class SleeperFeeder {
     this.sleeperFailed = false;
     try {
       const picks = await this.readSleeper(`/draft/${this.draftId}/picks`);
-      if (!Array.isArray(picks)) return this.fail(this.sleeperProblem);
-      const now = this.deps.now();
-      let draft: unknown = undefined;
-      const every = this.auction ? AUCTION_EVERY_MS : DRAFT_EVERY_MS;
-      // An auction's sale: the server looks for it when the draft says one happened,
-      // so the draft goes with these picks, not at its own next turn.
-      const sold = this.auction && this.lastCount >= 0 && picks.length > this.lastCount;
-      if (sold || this.blockWatch !== null || now - this.lastDraftAt >= every - 100) {
-        const read = await this.readSleeper(`/draft/${this.draftId}`);
-        if (isRecord(read)) {
-          draft = read;
-          this.lastDraftAt = now;
-          this.auction = read.type === "auction";
-          this.noteBlock(read);
-        }
+      if (!Array.isArray(picks)) {
+        this.sleeperFailed = true; // JSON that is no list (null, an error body) is no read
+        return this.fail(this.sleeperProblem);
       }
+      const draft = await this.readDraftIfDue(picks);
       if (this.blockWatch !== null && this.followUps.length === 0) this.blockWatch = null;
-      if (picks.length > this.lastCount) this.followUps = []; // the pick is in
+      // The pick is in. (Not while a new player is awaited: a sale in the picks does not
+      // show that the draft already names him.)
+      if (picks.length > this.lastCount && this.blockWatch === null) this.followUps = [];
       this.lastCount = picks.length;
       this.sleeperFailed = false; // the picks were read; what fails now is the server
       const taken = await this.post(picks, draft);
@@ -237,6 +228,23 @@ export class SleeperFeeder {
     } finally {
       this.busy = false;
     }
+  }
+
+  /** The draft itself, when it is due (or a sale or a new player on the block asks for
+   * it): it goes with the picks. Undefined when not read or not an object. */
+  private async readDraftIfDue(picks: unknown[]): Promise<unknown> {
+    const now = this.deps.now();
+    const every = this.auction ? AUCTION_EVERY_MS : DRAFT_EVERY_MS;
+    // An auction's sale: the server looks for it when the draft says one happened,
+    // so the draft goes with these picks, not at its own next turn.
+    const sold = this.auction && this.lastCount >= 0 && picks.length > this.lastCount;
+    if (!sold && this.blockWatch === null && now - this.lastDraftAt < every - 100) return undefined;
+    const read = await this.readSleeper(`/draft/${this.draftId}`);
+    if (!isRecord(read)) return undefined;
+    this.lastDraftAt = now;
+    this.auction = read.type === "auction";
+    this.noteBlock(read);
+    return read;
   }
 
   /** Remember who the draft names, and end the watch for a new player once it names

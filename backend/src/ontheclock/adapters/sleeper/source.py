@@ -321,13 +321,15 @@ class SleeperDraftSource:
         self._wake.set()
         return True
 
-    def feed_unreadable(self) -> bool:
+    def feed_unreadable(self, viewer: str | None = None) -> bool:
         """The extension could not read Sleeper. What it fed stays true only until its
         next good feed, so stop using it now and read Sleeper ourselves, at once, instead
         of showing "Live" for up to ``fed_fresh_seconds`` over a feed that has stopped.
         Only acts while a feed is in use, and takes a token of the same budget as a hint,
         so a client cannot make the server read Sleeper without end. If our read fails
         too, the regular path degrades the draft after ``degrade_after_failures``."""
+        if viewer is not None and viewer not in self._viewers:
+            return False  # not the one who feeds: another account can't drop their feed
         if not self._fed_in_use() or not self._take_token():
             return False
         self._fed = None

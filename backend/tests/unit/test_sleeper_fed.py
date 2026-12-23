@@ -16,6 +16,7 @@ from tests.conftest import FIXED_NOW, FakeSleeperAPI, load_sleeper
 from tests.unit.test_api import LIVE, LIVE_ID, PICKS_PATH, live_api, wait_for
 from tests.unit.test_sleeper_source import (
     DRAFT,
+    DRAFT_ID,
     PICKS,
     SCENARIO,
     Change,
@@ -335,7 +336,7 @@ def test_a_session_that_has_ended_takes_no_feed() -> None:
             self.fed += 1
             return True
 
-        def feed_unreadable(self) -> bool:
+        def feed_unreadable(self, viewer: str | None = None) -> bool:
             return False
 
         async def wait_synced(self) -> None:
@@ -1082,12 +1083,20 @@ async def test_unreadable_browser_but_readable_sleeper_goes_on_live(
     driver.at(12.0, set_picks(all_picks[:15]), unreadable(source, took))
     driver.at(12.5, lambda _f: state.append(source.polling))
     driver.at(40.0, set_picks(all_picks), set_status("complete"))
-    events = await collect(source)
+    seen_at: dict[int, float] = {}
+    events: list[Any] = []
+    async for event in source.events():
+        events.append(event)
+        if isinstance(event, PickMade):
+            seen_at.setdefault(event.pick.pick_no, driver.now)
 
     assert took == [True]
     assert state == [True]  # the server reads for itself now
     assert not any(isinstance(e, SourceDegraded) for e in events)
     assert sorted(picks_made(events)) == list(range(1, 31))
+    # Sleeper was read at once (picks 11-15 came in the second after the notice), not at
+    # the next regular turn, which a feed that is fresh puts off for many seconds.
+    assert all(seen_at[no] <= 14.0 for no in range(11, 16))
 
 
 async def test_the_next_good_feed_is_used_again_after_an_unreadable_notice(
@@ -1160,3 +1169,144 @@ def test_the_feed_route_takes_an_unreadable_notice(fake_sleeper: FakeSleeperAPI)
         assert api.post(url, json={}).status_code == 422
         assert api.post(url, json={"unreadable": True, "picks": picks}).status_code == 422
         assert api.post(url, json={"picks": []}).status_code == 200
+
+
+def test_a_notice_for_a_draft_nobody_follows_opens_nothing(fake_sleeper: FakeSleeperAPI) -> None:
+    fake_sleeper.load_scenario("league_snake_3rr")
+    other = "1180000000000000999"
+    fake_sleeper.responses[f"/draft/{other}"] = copy.deepcopy(
+        fake_sleeper.responses[f"/draft/{LIVE_ID}"]
+    ) | {"draft_id": other, "league_id": None}
+    fake_sleeper.responses[f"/draft/{other}/picks"] = []
+    with live_api(max_live_drafts=1) as api:
+        url = f"/api/v1/sleeper/drafts/{LIVE_ID}/feed"
+        said = api.post(url, json={"unreadable": True})
+        assert said.status_code == 200
+        assert said.json() == {"taken": False}
+        # It took no place: the one place the server has is still free for another draft.
+        assert (
+            api.post(f"/api/v1/sleeper/drafts/{other}/feed", json={"picks": []}).status_code == 200
+        )
+        assert fake_sleeper.calls.count(f"/draft/{LIVE_ID}") == 0
+
+
+async def test_only_the_viewer_who_feeds_can_drop_a_fed_draft(
+    driver: Driver, sleeper_client: SleeperClient, all_picks: list[dict[str, Any]]
+) -> None:
+    driver.fake.responses[PICKS] = all_picks[:10]
+    source = driver.source(sleeper_client)
+    took: list[bool] = []
+
+    def someone(viewer: str | None) -> Change:
+        def apply(_fake: FakeSleeperAPI) -> None:
+            took.append(source.feed_unreadable(viewer))
+
+        return apply
+
+    driver.at(0.5, lambda _f: source.watched_by("alice"))
+    driver.at(1.0, feed(source, all_picks[:10], None))
+    driver.at(2.0, someone("mallory"))  # a stranger: refused, and the feed stays in use
+    driver.at(2.5, lambda _f: took.append(source.polling))
+    driver.at(3.0, someone("alice"))
+    driver.at(60.0, set_picks(all_picks), set_status("complete"))
+    await collect(source)
+
+    assert took == [False, False, True]
+
+
+def test_a_session_that_has_ended_or_takes_no_feed_drops_nothing() -> None:
+    import asyncio
+
+    from ontheclock.sessions import DraftSession
+
+    class Plain:
+        polling = True
+        synced = False
+
+        async def wait_synced(self) -> None:
+            return None
+
+        def events(self) -> Any:
+            raise NotImplementedError
+
+    class Feeds:
+        polling = False
+        synced = False
+        asked = 0
+
+        def watched_by(self, viewer: str) -> None:
+            return None
+
+        def accept_feed(self, picks: list[Any], draft: Any | None) -> bool:
+            return True
+
+        def feed_unreadable(self, viewer: str | None = None) -> bool:
+            self.asked += 1
+            return True
+
+        async def wait_synced(self) -> None:
+            return None
+
+        def events(self) -> Any:
+            raise NotImplementedError
+
+    async def run() -> tuple[bool, bool, bool, int]:
+        plain = DraftSession("1", Plain(), monotonic=lambda: 0.0)  # type: ignore[arg-type]
+        source = Feeds()
+        session = DraftSession("2", source, monotonic=lambda: 0.0)  # type: ignore[arg-type]
+        alive = session.feed_unreadable()
+        await session.stop()
+        return plain.feed_unreadable(), alive, session.feed_unreadable(), source.asked
+
+    assert asyncio.run(run()) == (False, True, False, 1)
+
+
+async def test_the_notice_wakes_the_read_loop_at_once(
+    fake_sleeper: FakeSleeperAPI, sleeper_client: SleeperClient, all_picks: list[dict[str, Any]]
+) -> None:
+    """On a real clock where long naps never end by themselves: only the wake can bring
+    the read, so a notice that did not wake the loop would leave Sleeper unread."""
+    import asyncio
+    import time
+
+    fake_sleeper.load_scenario(SCENARIO)
+    fake_sleeper.responses[PICKS] = all_picks[:10]
+
+    async def sleep(seconds: float) -> None:
+        await asyncio.sleep(seconds if seconds < 1 else 3600)
+
+    source = SleeperDraftSource(
+        sleeper_client,
+        DRAFT_ID,
+        config=PollingConfig(picks_seconds=3, draft_seconds=30, idle_seconds=15),
+        clock=lambda: FIXED_NOW,
+        monotonic=time.monotonic,
+        sleep=sleep,
+    )
+    stream = source.events()
+    seen: set[int] = set()
+
+    async def pump() -> None:
+        async for event in stream:
+            if isinstance(event, PickMade):
+                seen.add(event.pick.pick_no)
+
+    task = asyncio.ensure_future(pump())
+    try:
+        for _ in range(100):
+            if len(seen) >= 10:
+                break
+            await asyncio.sleep(0.05)
+        assert len(seen) >= 10
+        assert source.accept_feed(all_picks[:10], None)  # fresh for 30 s: no reads of its own
+        await asyncio.sleep(0.6)
+        fake_sleeper.responses[PICKS] = all_picks[:15]
+        assert source.feed_unreadable()
+        for _ in range(100):
+            if len(seen) >= 15:
+                break
+            await asyncio.sleep(0.05)
+        assert seen >= set(range(1, 16))
+    finally:
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)

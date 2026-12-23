@@ -62,10 +62,11 @@ class FedSource(Protocol):
         """Take what a client read. False if the source can't use it now."""
         ...
 
-    def feed_unreadable(self) -> bool:
-        """The feeding client says it can't read the platform now: stop using what it
-        fed and read the platform now. True if that was done (False when nothing fed was
-        in use, or the source's allowance of early reads is spent)."""
+    def feed_unreadable(self, viewer: str | None = None) -> bool:
+        """The feeding client (``viewer``, when the caller is known) says it can't read
+        the platform now: stop using what it fed and read the platform now. True if that
+        was done (False when nothing fed was in use, ``viewer`` is not who watches, or
+        the source's allowance of early reads is spent)."""
         ...
 
 
