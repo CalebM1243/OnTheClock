@@ -19,9 +19,11 @@ from __future__ import annotations
 
 from collections.abc import Collection, Mapping
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 
+from ontheclock.alerts_push.cover import cover_for
 from ontheclock.alerts_push.store import Told
+from ontheclock.api.waivers import WaiverAdvice, WaiverMove
 from ontheclock.lineups.advice import Advice, Hole, Swap
 from ontheclock.lineups.league import LineupWeek
 
@@ -73,9 +75,36 @@ class Alert:
 
 
 class _Week:
-    def __init__(self, week: LineupWeek, kickoffs: Mapping[str, datetime]) -> None:
+    def __init__(
+        self,
+        week: LineupWeek,
+        kickoffs: Mapping[str, datetime],
+        pickups: WaiverAdvice | None = None,
+        now: datetime | None = None,
+    ) -> None:
         self.week = week
         self.kickoffs = kickoffs
+        self.pickups = pickups
+        self.now = now
+        self._named: set[str] = set()
+
+    def stuck(self, hole: Hole) -> tuple[str, bool]:
+        """What to say of a spot nobody on the bench can fill: the free player the Waivers
+        tab lists for it, when he can be added now and his own game is still ahead
+        (issue #943). Each player is named for one spot only. Also whether one is named."""
+        line = "No one on your bench can fill in"
+        move = cover_for(hole.slot, self.pickups, self._named, self._plays_after)
+        if move is None:
+            return f"{line}.", False
+        self._named.add(move.add.player_id)
+        return f"{line}: {move.add.name} is free.", True
+
+    def _plays_after(self, move: WaiverMove) -> bool:
+        """His own game is still ahead of ``now`` (not asked when no clock is given)."""
+        if self.now is None:
+            return True
+        kickoff = self.kickoffs.get(move.add.team or "")
+        return kickoff is not None and kickoff > self.now
 
     def name(self, player_id: str) -> str:
         known = self.week.players.get(player_id)
@@ -116,6 +145,27 @@ class _Week:
         return f" Rain forecast in {' and '.join(cities)}." if cities else ""
 
 
+def stuck_alert_due(
+    week: LineupWeek,
+    advice: Advice,
+    kickoffs: Mapping[str, datetime],
+    kickoff: datetime,
+    told: Told,
+) -> bool:
+    """Whether :func:`alert_for` could name a spot nobody on the bench can fill for this
+    kickoff, so the Waivers answer is worth reading (issue #943): such a spot of a player
+    locking now, not yet told, with an alert left to send."""
+    if week.out or told.count >= MAX_ALERTS:
+        return False
+    look = _Week(week, kickoffs)
+    return any(
+        hole.fix is None
+        and look.kickoff(hole.player) == kickoff
+        and (hole.player or f"empty:{hole.slot}") not in told.out
+        for hole in advice.holes
+    )
+
+
 def alert_for(
     week: LineupWeek,
     advice: Advice,
@@ -125,16 +175,18 @@ def alert_for(
     told: Told,
     sent: frozenset[str] = frozenset(),
     remind: bool = False,
+    pickups: WaiverAdvice | None = None,
 ) -> Alert | None:
     """The alert due now for ``kickoff``, ``minutes`` away, or ``None``. ``week`` is the
     one ``advice`` came from; ``kickoffs`` this week's, by team. ``sent``: swaps already
     sent for any other kickoff (:func:`told_keys`), which are not sent again. ``remind``:
     the reminder may be due (a lineup read as of now: Sleeper, or an ESPN read newer than
-    the last message)."""
+    the last message). ``pickups``: the league's Waivers answer, read only when a spot has
+    nobody on the bench to fill it: its free player for the spot is named."""
     if week.out:
         return None
     can_alert = told.count < MAX_ALERTS
-    look = _Week(week, kickoffs)
+    look = _Week(week, kickoffs, pickups, kickoff - timedelta(minutes=minutes))
     out: dict[str, str] = {}
     hole_of: dict[str, str | None] = {}
     fixable: dict[str, Swap] = {}
@@ -146,7 +198,7 @@ def alert_for(
         if own == kickoff or (own is None and fix_now):
             line = look.trouble(hole)
             if hole.fix is None or start is None:
-                line += " No one on your bench can fill in."
+                line += f" {look.stuck(hole)[0]}"
             else:
                 line += f" Start {look.name(start)} (+{hole.fix.points:.1f})."
             out[hole.player or f"empty:{hole.slot}"] = line
@@ -232,22 +284,26 @@ def saturday_lines(
     advice: Advice,
     kickoffs: Mapping[str, datetime],
     said: Collection[str] = (),
+    pickups: WaiverAdvice | None = None,
+    now: datetime | None = None,
 ) -> list[str]:
     """Every open change on the Lineup tab, whatever its kickoff (players whose game has
     started are already locked in ``advice``). ``said``: lines a kickoff alert just told
     for this league, left out before deciding anything. Empty when there is nothing
     left to do: a hole nobody on the bench can fill is named only beside something that
-    can be done."""
+    can be done, which includes a free player named for it (``pickups``, issue #943;
+    ``now``: his game must still be ahead)."""
     if week.out:
         return []
-    look = _Week(week, kickoffs)
+    look = _Week(week, kickoffs, pickups, now)
     done: list[str] = []
     stuck: list[str] = []
     for hole in advice.holes:
         line = look.trouble(hole)
         start = None if hole.fix is None else hole.fix.start
         if hole.fix is None or start is None:
-            stuck.append(f"{line} No one on your bench can fill in.")
+            text, named = look.stuck(hole)
+            (done if named else stuck).append(f"{line} {text}")
         else:
             done.append(f"{line} Start {look.name(start)} (+{hole.fix.points:.1f}).")
     done += [look.swap(s) for s in advice.changes]
