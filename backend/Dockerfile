@@ -26,10 +26,10 @@ WORKDIR /app
 
 # Dependencies first, so code changes don't invalidate this layer.
 COPY backend/pyproject.toml backend/uv.lock backend/README.md ./
-RUN uv sync --locked --no-dev --no-install-project --no-cache
+RUN uv sync --locked --no-default-groups --no-install-project --no-cache
 
 COPY backend/src ./src
-RUN uv sync --locked --no-dev --no-editable --no-cache
+RUN uv sync --locked --no-default-groups --no-editable --no-cache
 
 # ---- runtime stage: just Python, the virtualenv and the static files -------
 FROM python:3.13-slim AS runtime
