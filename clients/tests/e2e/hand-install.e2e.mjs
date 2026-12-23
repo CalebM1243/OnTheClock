@@ -119,9 +119,8 @@ async function main() {
 
         // A change only to dashboard pages: the extension's fingerprint is the same.
         published.extension = mine;
-        await worker.evaluate(() =>
-            globalThis.chrome.storage.local.set({ freshnessDiffSince: null }),
-        );
+        // The 25-hour-old difference stays: the line goes only if the extension's own
+        // fingerprint is what is compared.
         const again = await context.newPage();
         await again.goto(`chrome-extension://${extensionId}/options.html`);
         await until("the look to clear the line", async () => {
