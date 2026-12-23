@@ -65,25 +65,44 @@ describe("the advised player", () => {
   it("is the panel's best pick, on the person's turn only", () => {
     const view = snakeView();
     const best = view.advice.best!;
-    expect(advisedPlayer(view, practice())).toMatchObject({
+    expect(advisedPlayer(view, practice(), 30)).toMatchObject({
       playerId: practiceId(best.playerId),
       name: best.name,
     });
-    expect(advisedPlayer(view, practice({ yourTurn: false }))).toBeNull();
-    expect(advisedPlayer(view, practice({ complete: true }))).toBeNull();
+    expect(advisedPlayer(view, practice({ yourTurn: false }), 30)).toBeNull();
+    expect(advisedPlayer(view, practice({ complete: true }), 30)).toBeNull();
   });
 
   it("is the first player to put up in an auction, paying up to what he is worth", () => {
-    const advised = advisedPlayer(auctionView(), auctionPractice());
+    const advised = advisedPlayer(auctionView(), auctionPractice(), 30);
     expect(advised).toEqual({ playerId: "a2", name: "Player a2", most: 30 });
-    expect(advisedPlayer(auctionView(), auctionPractice("bid"))).toBeNull();
+    expect(advisedPlayer(auctionView(), auctionPractice("bid"), 30)).toBeNull();
+  });
+
+  it("waits for the panel to hear of the latest pick", () => {
+    const view = snakeView();
+    // The page is at 41 picks and says it is your turn again; the panel is at 30.
+    expect(advisedPlayer(view, practice({ picksMade: 41 }), 30)).toBeNull();
+    expect(advisedPlayer(view, practice(), null)).toBeNull();
+    expect(advisedPlayer(auctionView(), auctionPractice(), 29)).toBeNull();
+  });
+
+  it("waits for advice that is for the board shown", () => {
+    const state = demoState({ picksMade: 30 });
+    const old = {
+      ...state,
+      advice: { ...state.advice!, advice: { ...state.advice!.advice, engineVersion: 1 } },
+    };
+    const view = buildView(old, 7, NOW);
+    expect(view.advice.fresh).toBe(false);
+    expect(advisedPlayer(view, practice(), 30)).toBeNull();
   });
 
   it("never offers more than the person may bid", () => {
     const view = buildView(auctionState({ maxBid: 20 }), 7, NOW);
     const draft = auctionPractice();
     const capped = { ...draft, auction: { ...draft.auction!, maxBid: 20 } };
-    expect(advisedPlayer(view, capped)?.most).toBe(20);
+    expect(advisedPlayer(view, capped, 30)?.most).toBe(20);
   });
 });
 
@@ -92,7 +111,16 @@ describe("the button", () => {
     const view = snakeView();
     const { api, fetch } = client();
     const send = vi.fn();
-    render(<AdvisedButton api={api} draft={practice()} view={view} busy={false} onSend={send} />);
+    render(
+      <AdvisedButton
+        api={api}
+        draft={practice()}
+        view={view}
+        boardPicks={30}
+        busy={false}
+        onSend={send}
+      />,
+    );
     const button = screen.getByRole("button", { name: `Draft ${view.advice.best!.name}` });
     fireEvent.click(button);
     expect(send).toHaveBeenCalledTimes(1);
@@ -103,7 +131,16 @@ describe("the button", () => {
 
   it("is off while a pick is being sent", () => {
     const { api } = client();
-    render(<AdvisedButton api={api} draft={practice()} view={snakeView()} busy onSend={vi.fn()} />);
+    render(
+      <AdvisedButton
+        api={api}
+        draft={practice()}
+        view={snakeView()}
+        boardPicks={30}
+        busy
+        onSend={vi.fn()}
+      />,
+    );
     expect(screen.getByRole<HTMLButtonElement>("button").disabled).toBe(true);
   });
 
@@ -114,6 +151,7 @@ describe("the button", () => {
         api={api}
         draft={practice({ yourTurn: false })}
         view={snakeView()}
+        boardPicks={30}
         busy={false}
         onSend={vi.fn()}
       />,
@@ -129,6 +167,7 @@ describe("the button", () => {
         api={api}
         draft={auctionPractice()}
         view={auctionView()}
+        boardPicks={30}
         busy={false}
         onSend={send}
       />,

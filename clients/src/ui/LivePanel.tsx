@@ -3,7 +3,7 @@
 import type { ComponentChildren, JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
-import type { DraftStore } from "../core/state";
+import type { DraftState, DraftStore } from "../core/state";
 import { buildView, type PanelView, type Refind } from "../core/view";
 import type { PlayerTag } from "../core/tags";
 import { Panel, Pill, type SayPresence, type TabId } from "./Panel";
@@ -32,7 +32,7 @@ export interface LivePanelProps {
   readonly keepersPage?: string;
   /** Drawn right under the panel, from the view it shows (the practice page's button
    * that takes the advised player). */
-  readonly below?: (view: PanelView) => ComponentChildren;
+  readonly below?: (view: PanelView, state: DraftState) => ComponentChildren;
   /** For tests and still pictures: the time to show instead of the real one. */
   readonly now?: () => number;
 }
@@ -75,7 +75,7 @@ export function LivePanel(props: LivePanelProps): JSX.Element {
         {...(props.initialTab ? { initialTab: props.initialTab } : {})}
         {...(props.keepersPage ? { keepersPage: props.keepersPage } : {})}
       />
-      {props.below?.(view)}
+      {props.below?.(view, state)}
     </TagsContext.Provider>
   );
 }

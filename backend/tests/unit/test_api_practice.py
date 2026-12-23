@@ -428,3 +428,11 @@ def test_a_newer_extensions_extra_fields_are_ignored(
         body = {**espn_snapshot(), "addedLater": {"x": 1}}
         sent = api.post("/api/v1/espn/leagues/424242/practice", json=body)
         assert sent.status_code == 200, sent.text
+
+
+def test_the_servers_practice_drafts_add_the_players_its_advice_can_name(tmp_path: Path) -> None:
+    """PR 898: without this wiring the practice pool lacks every player the table of the
+    pick model doesn't list, and the advice names some of them."""
+    with practice_api(tmp_path, api_token=None) as api:
+        state: Any = api.app.state
+        assert state.practice_drafts._extra_players == state.advice.projected_players

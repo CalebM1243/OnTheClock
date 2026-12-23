@@ -1518,3 +1518,28 @@ async def test_no_projections_means_no_projected_players() -> None:
         assert await service.projected_players("2027") == []
     finally:
         await service.close()
+
+
+async def test_projected_players_take_the_lineup_position_the_advice_does() -> None:
+    sleeper = Sleeper()
+    rows = made_up_rows(4)
+    raw = [row.model_dump(mode="json") for row in rows]
+    raw[0]["player"]["position"] = "CB"  # listed as a cornerback, plays receiver
+    raw[0]["player"]["fantasy_positions"] = ["WR"]
+    raw[1]["player"]["position"] = "LB"  # no lineup position at all
+    raw[1]["player"]["fantasy_positions"] = []
+    raw[2]["player"]["position"] = "FB"
+    raw[2]["player"]["fantasy_positions"] = ["RB"]
+    # Best projected first, whatever order the rows came in.
+    raw[3]["stats"]["pts_std"] = 999.0
+    sleeper.rows = STAT_ROWS.validate_python(list(reversed(raw)))
+    service = service_with(sleeper)
+    try:
+        listed = await service.projected_players("2027")
+    finally:
+        await service.close()
+    assert [(p.platform_id, p.position) for p in listed] == [
+        ("3", position_of(3)),
+        ("0", Position.WR),
+        ("2", Position.RB),
+    ]

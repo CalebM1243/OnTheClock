@@ -19,6 +19,7 @@ from ontheclock.practice.drafts import (
     PracticeError,
     PracticeLimits,
     name_matches,
+    search_form,
 )
 from ontheclock.practice.league import YOU, PracticeSettings
 from ontheclock.prediction.live import LivePredictor
@@ -406,3 +407,52 @@ def test_search_ignores_suffixes_periods_apostrophes_hyphens_and_accents(
 def test_search_still_tells_players_apart() -> None:
     assert not name_matches("James Conner", "James Cook III")
     assert not name_matches("Cook III Smith", "James Cook")
+
+
+async def test_a_player_on_both_lists_is_shown_once() -> None:
+    both = PlayerRef(
+        platform_id="p005",
+        player_key="sleeper:p005",
+        name="Player 5",
+        position=Position.WR,
+        nfl_team=None,
+    )
+
+    async def added(_season: str) -> list[PlayerRef]:
+        return [both, *extras(2)]
+
+    draft = await drafts(extra_players=added).create(SETTINGS, owner=None, client="c")
+    assert isinstance(draft, PracticeDraft)
+    shown = [p.player_id for p in await draft.available(limit=300)]
+    assert shown.count("p005") == 1
+    assert shown.count("x00") == 1
+
+
+async def test_added_players_come_after_the_listed_ones_in_the_order_given() -> None:
+    draft = await drafts(extra_players=_extra_players).create(SETTINGS, owner=None, client="c")
+    assert isinstance(draft, PracticeDraft)
+    shown = [p.player_id for p in await draft.available(limit=300)]
+    assert shown[-6:] == [f"x{i:02d}" for i in range(6)]
+    adps = [p.adp for p in await draft.available(limit=300)]
+    assert adps == sorted(adps)
+
+
+@pytest.mark.parametrize("text", [".", "'", "-", "\u2019"])
+async def test_a_search_of_only_marks_finds_nobody(text: str) -> None:
+    draft = await drafts().create(SETTINGS, owner=None, client="c")
+    assert isinstance(draft, PracticeDraft)
+    assert await draft.available(query=text, limit=300) == []
+
+
+async def test_a_search_of_only_a_suffix_is_what_was_typed() -> None:
+    draft = await drafts().create(SETTINGS, owner=None, client="c")
+    assert isinstance(draft, PracticeDraft)
+    assert await draft.available(query="Jr", limit=300) == []  # nobody here has one
+    assert len(await draft.available(query="", limit=300)) > 100
+
+
+def test_a_suffix_is_dropped_only_after_another_word() -> None:
+    assert search_form("V") == "v"
+    assert search_form("Jr.") == "jr"
+    assert search_form("Marvin Harrison Jr.") == "marvin harrison"
+    assert not name_matches(".", "Player 1")

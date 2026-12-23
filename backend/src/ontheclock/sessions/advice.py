@@ -103,7 +103,10 @@ from ontheclock.adapters.sleeper.projections import (
     ProjectionBoard,
     SleeperStatRow,
     listed_places,
+    player_name,
+    position_of,
     season_baselines,
+    standard_points,
 )
 from ontheclock.domain.enums import DraftType, DynastyDraftKind, Platform, PlayerPool, Position
 from ontheclock.domain.models import DomainModel, DraftContext, PlayerRef, ScoringSettings
@@ -1120,24 +1123,18 @@ class AdviceService:
             return []
         ranked: list[tuple[float, PlayerRef]] = []
         for row in payload.rows:
-            points = row.stats.get("pts_std")
+            points = standard_points(row)
+            position = position_of(row)
             player = row.player
-            if points is None or player is None:
+            if points is None or player is None or position not in _DRAFTED_POSITIONS:
                 continue
-            try:
-                position = Position(player.position) if player.position else None
-            except ValueError:
-                continue
-            if position not in _DRAFTED_POSITIONS:
-                continue
-            name = " ".join(p.strip() for p in (player.first_name, player.last_name) if p)
             ranked.append(
                 (
                     points,
                     PlayerRef(
                         platform_id=row.player_id,
                         player_key=f"sleeper:{row.player_id}",
-                        name=name.strip()[:120] or row.player_id,
+                        name=player_name(row),
                         position=position,
                         nfl_team=player.team or row.team,
                     ),

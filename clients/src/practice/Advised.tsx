@@ -19,10 +19,16 @@ interface Advised {
 }
 
 /** The panel's first choice for the person's turn, if it has one. */
-export function advisedPlayer(view: PanelView, draft: PracticeState): Advised | null {
+export function advisedPlayer(
+  view: PanelView,
+  draft: PracticeState,
+  boardPicks: number | null,
+): Advised | null {
   if (draft.complete) return null;
   const advice = view.advice;
-  if (advice.status !== "ready") return null;
+  // The page hears of a pick before the panel does: until the panel's board and advice
+  // are for the board the page shows, its first choice may be a player just taken.
+  if (advice.status !== "ready" || !advice.fresh || boardPicks !== draft.picksMade) return null;
   const auction = draft.auction;
   if (auction === null) {
     const best = advice.best;
@@ -40,10 +46,12 @@ export function AdvisedButton(props: {
   readonly api: Client;
   readonly draft: PracticeState;
   readonly view: PanelView;
+  /** How many picks the panel's board holds (null: no board yet). */
+  readonly boardPicks: number | null;
   readonly busy: boolean;
   readonly onSend: (call: () => Promise<Answer<PracticeState>>) => void;
 }): JSX.Element | null {
-  const advised = advisedPlayer(props.view, props.draft);
+  const advised = advisedPlayer(props.view, props.draft, props.boardPicks);
   if (advised === null) return null;
   const { api, draft } = props;
   const verb = draft.auction === null ? "Draft" : "Put up";

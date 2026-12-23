@@ -514,19 +514,21 @@ _SUFFIXES = frozenset({"jr", "sr", "ii", "iii", "iv", "v"})
 
 def search_form(text: str) -> str:
     """``text`` as a name search sees it: lower case, no accents, no periods or
-    apostrophes, hyphens as spaces, and no Jr./Sr./II/III/IV (the panel's spelling of a
+    apostrophes, hyphens as spaces, and no Jr./Sr./II/III/IV after a first word (the panel's spelling of a
     name and the practice list's often differ in those)."""
     plain = unicodedata.normalize("NFKD", text)
     plain = "".join(c for c in plain if not unicodedata.combining(c)).casefold()
     plain = plain.replace("-", " ")
     plain = re.sub(r"[.'\u2019`]", "", plain)
-    return " ".join(w for w in plain.split() if w not in _SUFFIXES)
+    words = plain.split()
+    # A suffix is dropped only after another word: "V" or "Jr" alone is what was typed.
+    return " ".join(w for i, w in enumerate(words) if i == 0 or w not in _SUFFIXES)
 
 
 def name_matches(needle: str, name: str) -> bool:
     """Whether the search text ``needle`` is part of ``name`` (see :func:`search_form`)."""
     wanted = search_form(needle)
-    return wanted in search_form(name)
+    return wanted != "" and wanted in search_form(name)
 
 
 def _player_of(universe: Universe, j: int) -> PlayerRef:

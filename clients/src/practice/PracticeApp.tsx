@@ -79,11 +79,12 @@ function Advice(props: {
       slot={slot}
       onChooseSlot={() => undefined}
       onRetry={() => client?.retry()}
-      below={(view) => (
+      below={(view, state) => (
         <AdvisedButton
           api={props.api}
           draft={props.draft}
           view={view}
+          boardPicks={state.live?.snapshot.picksMade ?? null}
           busy={props.sender.busy}
           onSend={props.sender.send}
         />
