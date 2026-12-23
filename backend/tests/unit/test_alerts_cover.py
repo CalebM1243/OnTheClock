@@ -5,7 +5,7 @@ only when such a spot exists."""
 from __future__ import annotations
 
 from collections.abc import Iterator
-from datetime import timedelta
+from datetime import datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -16,7 +16,7 @@ from ontheclock.alerts_push.store import League, PushStore
 from ontheclock.api.waivers import WaiverMove
 from ontheclock.sealing import DataKey
 from ontheclock.waivers.addable import Add
-from tests.unit.test_alerts_loop import a_out, at, player, slate, week
+from tests.unit.test_alerts_loop import a_out, at, device, player, slate, week
 from tests.unit.test_alerts_saturday import SATURDAY
 from tests.unit.test_alerts_sunday import Sunday, tab
 
@@ -346,3 +346,126 @@ def test_stuck_alert_due_only_when_an_alert_can_still_be_sent() -> None:
     assert stuck_alert_due(mine, advice, kickoffs, EARLY, named) is False  # already told
     gone = week(LONELY, ["A"], out=True)  # knocked out: nothing to alert
     assert stuck_alert_due(gone, advise(gone), kickoffs, EARLY, Told()) is False
+
+
+# ------------------------------------------- an empty spot (issue #969): once, at the first kickoff
+
+
+def _empty_world(store: PushStore, answer: WaiverRead | None) -> Sunday:
+    """One league whose RB spot is empty and nobody on the bench can fill it."""
+    world = Sunday(store, slate(BUF=EARLY, MIA=LATE), EARLY - timedelta(minutes=60))
+    world.watch("1", Read(week([player("B", "MIA", 8.0, "Out")], ["EMPTY"])))
+    if answer is not None:
+        world.waivers["1"] = answer
+    return world
+
+
+def test_an_empty_spot_is_told_once_at_the_first_kickoff(store: PushStore) -> None:
+    world = _empty_world(store, _answer([_mv("Now", team="MIA")]))
+    world.run_to(LATE)
+    spot = "Your RB spot is empty. No one on your bench can fill in: Now is free."
+    assert [b for b in world.bodies if spot in b] == [spot] or any(spot in b for b in world.bodies)
+    assert sum(spot in b for b in world.bodies) == 1  # not again at the 4:25 kickoff
+    assert world.waivers_asked.count("1") == 1  # and no read for it then
+
+
+@pytest.mark.parametrize(
+    "moves",
+    [
+        [],
+        [_mv("Claim", team="MIA", addable="claim")],
+        [_mv("Played", team="MIA").model_copy(update={"from_next_week": True})],
+        [_mv("Bye", team="NYJ")],
+        [_mv("Zero", team="MIA", projected=0.0)],
+    ],
+    ids=["none listed", "claim only", "game started", "bye", "scores nothing"],
+)
+def test_nothing_legal_to_name_means_no_alert_for_it(
+    store: PushStore, moves: list[WaiverMove]
+) -> None:
+    world = _empty_world(store, _answer(moves))
+    world.run_to(LATE)
+    assert not any("spot is empty" in b for b in world.bodies)
+
+
+def test_a_failed_read_leaves_an_empty_spot_quiet(store: PushStore) -> None:
+    world = _empty_world(store, WaiverRead(failed=True))
+    world.run_to(LATE)
+    assert world.bodies == []
+
+
+def test_a_bench_player_who_can_fill_it_is_alerted_as_before(store: PushStore) -> None:
+    squad = [player("B", "MIA", 8.4)]
+    world = Sunday(store, slate(BUF=EARLY, MIA=LATE), EARLY - timedelta(minutes=60))
+    world.watch("1", Read(week(squad, ["EMPTY"])))
+    world.waivers["1"] = _answer([_mv("Now", team="MIA")])
+    world.run_to(LATE)
+    assert any("Your RB spot is empty. Start Player B" in b for b in world.bodies)
+    assert world.waivers_asked == []
+
+
+def test_no_read_when_no_spot_is_empty_or_it_is_not_the_first_kickoff(store: PushStore) -> None:
+    world = _empty_world(store, _answer([_mv("Now", team="MIA")]))
+    # Start after the first kickoff has passed: the later one never tells an empty spot.
+    world.now = EARLY + timedelta(minutes=5)
+    world.run_to(LATE)
+    assert world.waivers_asked == []
+    assert not any("spot is empty" in b for b in world.bodies)
+
+
+def test_an_empty_spot_is_told_in_an_espn_league_too(store: PushStore) -> None:
+    world = Sunday(store, slate(BUF=EARLY, MIA=LATE), EARLY - timedelta(minutes=60))
+    world.reads["9"] = Read(week([player("B", "MIA", 8.0, "Out")], ["EMPTY"]))
+    world.store.add(1, device("phone1"))
+    world.store.watch(1, League("espn", "9", ""))
+    asked: list[str] = []
+
+    async def read(_account: int, league: League, _slate: object) -> WaiverRead:
+        asked.append(league.platform)
+        return _answer([_mv("Now", team="MIA")])
+
+    world.loop.waiver_readers = {"espn": read}
+    world.run_to(LATE)
+    assert asked == ["espn"]
+    assert (
+        sum(
+            "Your RB spot is empty. No one on your bench can fill in: Now is free." in b
+            for b in world.bodies
+        )
+        == 1
+    )
+
+
+def _with_thursday(store: PushStore, start: datetime) -> Sunday:
+    from tests.unit.test_alerts_loop import THURSDAY
+
+    world = Sunday(store, slate(CHI=THURSDAY, BUF=EARLY, MIA=LATE), start)
+    world.watch("1", Read(week([player("B", "MIA", 8.0, "Out")], ["EMPTY"])))
+    world.waivers["1"] = _answer([_mv("Now", team="MIA")])
+    return world
+
+
+def test_an_empty_spot_is_not_told_for_a_thursday_game(store: PushStore) -> None:
+    from tests.unit.test_alerts_loop import THURSDAY
+
+    world = _with_thursday(store, THURSDAY - timedelta(minutes=70))
+    world.run_to(THURSDAY + timedelta(hours=1))
+    assert world.bodies == []  # not told before Thursday night's game
+    assert world.waivers_asked == []
+
+
+def test_a_spot_emptied_after_thursday_is_told_on_sunday(store: PushStore) -> None:
+    world = _with_thursday(store, EARLY - timedelta(minutes=60))
+    world.run_to(LATE)
+    spot = "Your RB spot is empty. No one on your bench can fill in: Now is free."
+    assert sum(spot in b for b in world.bodies) == 1
+
+
+def test_two_empty_spots_of_one_kind_are_both_told(store: PushStore) -> None:
+    world = Sunday(store, slate(BUF=EARLY, MIA=LATE), EARLY - timedelta(minutes=60))
+    world.watch("1", Read(week([player("B", "MIA", 8.0, "Out")], ["EMPTY", "EMPTY"])))
+    world.waivers["1"] = _answer([_mv("One", team="MIA"), _mv("Two", team="MIA")])
+    world.run_to(LATE)
+    text = " ".join(world.bodies)
+    assert "One is free" in text
+    assert "Two is free" in text
