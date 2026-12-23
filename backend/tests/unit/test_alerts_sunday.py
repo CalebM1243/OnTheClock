@@ -179,9 +179,10 @@ def test_two_leagues_share_one_and_a_failing_one_is_told_at_the_end(
     with caplog.at_level(logging.DEBUG):
         world.run_to(ALERT + timedelta(minutes=25))
         assert len(world.sent) == 1
-        assert world.bodies[0].count("Player N") == 1  # the same words once
+        assert world.bodies[0].count("Player N") == 2  # once for each league due
+        assert "Sleeper league 2" not in world.bodies[0]
         world.run_to(EARLY)
-    assert world.bodies[1:] == [UNCHECKED]
+    assert world.bodies[1:] == [f"Sleeper league 2:\n{UNCHECKED}"]
     assert "Player" not in caplog.text
     assert "someone" not in caplog.text
 

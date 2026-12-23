@@ -40,6 +40,21 @@ kickoff (+0.05 [+0.03, +0.07] a week for 0.01 more alerts a week, 2022-2025).
 If a league could not be
 read at all by 20 minutes before, you are told it wasn't checked. A guillotine team that is out gets nothing.
 
+### Which league a line is about
+
+All leagues due at one moment share one notification. With **two or more** leagues that
+have alerts on, each league's lines come after a line with its name and a colon, also
+when only one of them is due ("Alpha:" then its changes). With one league, messages are as
+they were. The name is the league's own name on Sleeper and the person's own team on
+ESPN (ESPN leagues have no stored name), read from the last good read and kept with the
+league, so a league that can't be read is still named. With none known it is "Sleeper
+league" or "ESPN league", and equal names get their place in the list ("ESPN league 2").
+A name is other people's text: line breaks and control characters are removed and it is
+cut at 40 characters. It is never logged. Equal lines are merged only inside one league.
+The 12-line limit counts the name lines, and the list never ends on a name before "More in
+your lineup.". This holds for lineup alerts, the reminder, the Sunday waiver alert and
+the late looks.
+
 ### The reminder
 
 Someone who sets the lineup once and follows every alert keeps 97% of what looking before

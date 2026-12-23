@@ -80,3 +80,5 @@ class LineupWeek:
     """Filled in once the schedule has been looked at."""
     averaged: bool = False
     """Sleeper leagues: some player's number is the average of Sleeper's and ESPN's."""
+    league_name: str = ""
+    """The league's own name where the platform gives one (Sleeper)."""

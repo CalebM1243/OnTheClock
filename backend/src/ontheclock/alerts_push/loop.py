@@ -14,6 +14,7 @@ import asyncio
 import contextlib
 import json
 import logging
+import unicodedata
 from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
@@ -209,6 +210,48 @@ class _Due:
     """Only a reminder."""
 
 
+TITLE_CHARS = 40
+"""A league's name is other people's text: this many characters at most."""
+
+
+def clean_title(raw: str) -> str:
+    """A league name safe to put in a notification: no line breaks or control characters,
+    spaces collapsed, cut at :data:`TITLE_CHARS`."""
+    kept = "".join(
+        " " if unicodedata.category(c).startswith("C") or c.isspace() else c for c in raw
+    )
+    return " ".join(kept.split())[:TITLE_CHARS].strip()
+
+
+def _key(league: League) -> tuple[str, str]:
+    return (league.platform, league.league_id)
+
+
+def _compose(due: list[_Due], names: dict[tuple[str, str], str] | None, more: str) -> list[str]:
+    """The lines of one notification. With one league on, equal lines are merged and the
+    rest is as it always was. With two or more, each league's lines come after its name;
+    equal lines merge only inside one league, and the limit counts the names too and never
+    ends on one."""
+    if names is None:
+        lines = list(dict.fromkeys(line for item in due for line in item.lines))
+        if len(lines) > MAX_LINES:
+            lines = [*lines[: MAX_LINES - 1], more]
+        return lines
+    blocks: dict[tuple[str, str], list[str]] = {}
+    for item in due:
+        blocks.setdefault(_key(item.league), []).extend(item.lines)
+    rows: list[tuple[str, bool]] = []
+    for key, block in blocks.items():
+        rows.append((f"{names.get(key, 'League')}:", True))
+        rows += [(line, False) for line in dict.fromkeys(block)]
+    if len(rows) > MAX_LINES:
+        rows = rows[: MAX_LINES - 1]
+        while rows and rows[-1][1]:
+            rows.pop()
+        rows.append((more, False))
+    return [text for text, _ in rows]
+
+
 def _nfl_teams(week: LineupWeek) -> tuple[str, ...]:
     found = (week.players.get(p) for p in week.mine.active)
     return tuple(sorted({p.team for p in found if p is not None and p.team is not None}))
@@ -288,6 +331,28 @@ class AlertLoop:
             await self._send(account, due)
         await self._waivers(account, slate)
         await self._late_waivers(account, slate)
+
+    async def _names(self, account: int) -> dict[tuple[str, str], str] | None:
+        """What to call each league in a notification, or ``None`` when the account has
+        only one league on (nothing to tell apart). The last name read is kept with the
+        league; with none, "Sleeper league"; equal names get their place in the list."""
+        leagues = [
+            league
+            for league in await asyncio.to_thread(self.store.leagues, account)
+            if league.platform in self.readers
+        ]
+        if len(leagues) < 2:
+            return None
+        base = [
+            league.title or f"{PLATFORMS.get(league.platform, league.platform)} league"
+            for league in leagues
+        ]
+        places: dict[str, int] = {}
+        names: dict[tuple[str, str], str] = {}
+        for league, name in zip(leagues, base, strict=True):
+            places[name] = places.get(name, 0) + 1
+            names[_key(league)] = f"{name} {places[name]}" if base.count(name) > 1 else name
+        return names
 
     async def _waivers(self, account: int, slate: Slate) -> None:
         """The Sunday waiver alert: each league is looked at once, and all with
@@ -371,9 +436,7 @@ class AlertLoop:
     ) -> None:
         kickoff = due[0].kickoff
         mark = WAIVER_MARK if look is None else LATE_MARK
-        lines = list(dict.fromkeys(line for item in due for line in item.lines))
-        if len(lines) > MAX_LINES:
-            lines = [*lines[: MAX_LINES - 1], "More on your Waivers tab."]
+        lines = _compose(due, await self._names(account), "More on your Waivers tab.")
         await self._remember(account, due, mark)
         await self._deliver(
             account,
@@ -395,8 +458,11 @@ class AlertLoop:
             return await self._unread(account, league, slate) if read.failed else []
         now = self.clock()
         teams = _nfl_teams(read.week)
-        if (teams, slate.week) != (league.teams, league.week):
-            league = replace(league, teams=teams, week=slate.week)
+        title = clean_title(
+            read.week.league_name or (read.week.mine.label if league.platform == "espn" else "")
+        )
+        if (teams, slate.week, title or league.title) != (league.teams, league.week, league.title):
+            league = replace(league, teams=teams, week=slate.week, title=title or league.title)
             await asyncio.to_thread(self.store.remember, account, league)
         week = live_week(read.week, _games(slate, now), now)
         advice = await asyncio.to_thread(advise, week)
@@ -480,9 +546,7 @@ class AlertLoop:
         now = self.clock()
         first = min(due, key=lambda d: d.kickoff)
         minutes = max(1, round((first.kickoff - now).total_seconds() / 60.0))
-        lines = list(dict.fromkeys(line for item in due for line in item.lines))
-        if len(lines) > MAX_LINES:
-            lines = [*lines[: MAX_LINES - 1], "More in your lineup."]
+        lines = _compose(due, await self._names(account), "More in your lineup.")
         await self._deliver(
             account,
             due,

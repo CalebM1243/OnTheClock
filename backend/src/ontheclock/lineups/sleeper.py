@@ -51,6 +51,7 @@ class LineupService:
             made,
             weekly_source=source,
             averaged=any(p.averaged for p in players.values()),
+            league_name=str(league.get("name") or ""),
         )
 
 

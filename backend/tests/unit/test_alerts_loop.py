@@ -369,7 +369,8 @@ def test_two_leagues_share_one_notification(store: PushStore) -> None:
     world.watch("2", Read(week([player("C", "BUF", 9.0, "Out"), *fine()[1:]], ["C"])))
     world.run_to(SUNDAY)
     assert world.bodies == [
-        "Player A is out. Start Player B (+8.4).\nPlayer C is out. Start Player B (+5.0)."
+        "Sleeper league 1:\nPlayer A is out. Start Player B (+8.4).\n"
+        "Sleeper league 2:\nPlayer C is out. Start Player B (+5.0)."
     ]
 
 
