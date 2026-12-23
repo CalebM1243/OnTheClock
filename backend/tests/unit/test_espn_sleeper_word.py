@@ -194,6 +194,29 @@ def test_the_edge_of_the_inactives() -> None:
     assert _counted(late) == 14.0
 
 
+def test_the_boundaries_are_exact() -> None:
+    at_90 = _week(_news(read=KICKOFF - INACTIVES_OUT))
+    at_kickoff = _week(_news(read=KICKOFF))
+    assert _counted(at_90) == 14.0  # exactly 90 minutes before kickoff settles it
+    assert _counted(at_kickoff) == pytest.approx(8.82)  # exactly at kickoff does not
+
+
+def test_an_early_read_with_no_number_leaves_him_alone() -> None:
+    week = _week(_news(None, "Questionable", read=KICKOFF - timedelta(hours=3)))
+    assert _counted(week) == pytest.approx(8.82)
+    assert week.players["1"].status == "questionable"
+
+
+def test_a_league_read_newer_than_sleepers_keeps_the_newer_time() -> None:
+    snapshot = _snapshot()
+    visit = KICKOFF - timedelta(minutes=30)  # after the inactives, after Sleeper's read
+    sleeper = _from_sleeper(
+        _app(), snapshot, _news(14.0, read=KICKOFF - timedelta(minutes=80)), visit
+    )
+    week = espn_week(snapshot, visit, sleeper.statuses, {}, _games(), sleeper.points)
+    assert _counted(week) == 14.0
+
+
 def test_only_the_player_whose_game_is_near_is_settled() -> None:
     # 12:15 PM Central: the 1 PM game is 45 minutes away, the 4 PM game is not.
     now = KICKOFF + timedelta(minutes=15)
