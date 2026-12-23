@@ -75,6 +75,10 @@ jobs:
             echo "content.js still has module syntax"; exit 1
           fi
           test -s dist/dashboard/guide/index.html || { echo "missing the user guide"; exit 1; }
+      - name: No page's code has crept up (gzip budgets in scripts/page-weight.json)
+        if: steps.affected.outputs.run == 'true'
+        timeout-minutes: 1
+        run: npm run check:weight
       - name: The extension packages into an installable zip, the same bytes every time
         if: steps.affected.outputs.run == 'true'
         timeout-minutes: 3
