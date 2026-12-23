@@ -155,6 +155,12 @@ function TradeBuilder(props: TradeAnalyzerProps & { readonly league: TradeLeague
     const { fetch, serverUrl, token, platform, leagueId } = props;
     void analyzeTrade(fetch, serverUrl, token, platform, leagueId, trade).then(setResult);
   };
+  const picked = ready ? pickedLine(league, picks) : null;
+  const toAnalyzer = (): void => {
+    const card = document.querySelector("[data-analyzer]");
+    card?.scrollIntoView?.({ block: "start" });
+    card?.querySelector<HTMLElement>("h2")?.focus({ preventScroll: true });
+  };
   const deadline = deadlineNotice(league, Date.now());
   const sourceLine = weeklySourceText(league.weeklySource);
   return (
@@ -165,6 +171,13 @@ function TradeBuilder(props: TradeAnalyzerProps & { readonly league: TradeLeague
           {deadline}
         </p>
       )}
+      {canFind && (
+        <p class="otl-check">
+          <button type="button" class="otl-small" onClick={toAnalyzer}>
+            Got an offer? Check it
+          </button>
+        </p>
+      )}
       <Suggestions
         {...props}
         onFill={picks.fill}
@@ -173,36 +186,74 @@ function TradeBuilder(props: TradeAnalyzerProps & { readonly league: TradeLeague
         onUnname={() => setNamed(null)}
         onAvailable={setCanFind}
       />
-      <section class="ots-card" aria-labelledby="otl-trade-title">
-        <h2 id="otl-trade-title">Trade analyzer</h2>
-        <p>
-          Pick the players each team would give. You'll see, for each team, how many projected
-          points the trade is worth to it over the rest of the regular season (the playoffs, once it
-          is over). It's an estimate from this week's projections, and nothing is sent to your
-          league.
-        </p>
-        <Pickers
-          league={league}
-          picks={picks}
-          a={a}
-          b={b}
-          onFind={canFind ? setNamed : null}
-          named={named}
+      <AnalyzerCard
+        league={league}
+        picks={picks}
+        a={a}
+        b={b}
+        onFind={canFind ? setNamed : null}
+        named={named}
+        picked={picked}
+        busy={result === "busy"}
+        ready={ready}
+        onAnalyze={analyze}
+      />
+      {result !== null && result !== "busy" && (
+        <Result
+          result={result}
+          offers={offers}
+          mine={a?.mine === true ? a.teamId : null}
+          you={league.teams.find((t) => t.mine)?.teamId ?? null}
         />
+      )}
+    </>
+  );
+}
+
+/** The picking card: the two teams' players and "Analyze trade". */
+function AnalyzerCard(props: {
+  readonly league: TradeLeagueOut;
+  readonly picks: ReturnType<typeof useTradePicks>;
+  readonly a: TradeTeamOut | undefined;
+  readonly b: TradeTeamOut | undefined;
+  readonly onFind: ((player: NamedPlayer) => void) | null;
+  readonly named: NamedPlayer | null;
+  readonly picked: string | null;
+  readonly busy: boolean;
+  readonly ready: boolean;
+  readonly onAnalyze: () => void;
+}): JSX.Element {
+  return (
+    <section class="ots-card" aria-labelledby="otl-trade-title" data-analyzer>
+      <h2 id="otl-trade-title" tabIndex={-1}>
+        Trade analyzer
+      </h2>
+      <p>
+        Pick the players each team would give. You'll see, for each team, how many projected points
+        the trade is worth to it over the rest of the regular season (the playoffs, once it is
+        over). It's an estimate from this week's projections, and nothing is sent to your league.
+      </p>
+      <Pickers
+        league={props.league}
+        picks={props.picks}
+        a={props.a}
+        b={props.b}
+        onFind={props.onFind}
+        named={props.named}
+      />
+      <div class="otl-analyze-bar">
+        {props.picked !== null && <p class="otl-picked">{props.picked}</p>}
         <button
           type="button"
           class="otl-analyze"
           data-analyze
-          disabled={!ready || result === "busy"}
-          onClick={analyze}
+          disabled={!props.ready || props.busy}
+          onClick={props.onAnalyze}
         >
-          {result === "busy" ? "Analyzing…" : "Analyze trade"}
+          {props.busy ? "Analyzing…" : "Analyze trade"}
         </button>
-      </section>
-      {result !== null && result !== "busy" && (
-        <Result result={result} offers={offers} mine={a?.mine === true ? a.teamId : null} />
-      )}
-    </>
+      </div>
+    </section>
   );
 }
 
@@ -240,6 +291,27 @@ function Suggestions(
       onAvailable={props.onAvailable}
     />
   );
+}
+
+/** What is picked, for the bar beside "Analyze trade": "You give Hubbard, get Walker III".
+ * Null until each side has a player. */
+function pickedLine(
+  league: TradeLeagueOut,
+  picks: ReturnType<typeof useTradePicks>,
+): string | null {
+  const a = league.teams.find((t) => t.teamId === picks.teamA);
+  const b = league.teams.find((t) => t.teamId === picks.teamB);
+  if (a === undefined || b === undefined || picks.givesA.size === 0 || picks.givesB.size === 0) {
+    return null;
+  }
+  const given = (team: TradeTeamOut, ids: ReadonlySet<string>): string =>
+    team.players
+      .filter((p) => ids.has(p.playerId))
+      .map((p) => p.name)
+      .join(", ");
+  const gives = given(a, picks.givesA);
+  const gets = given(b, picks.givesB);
+  return a.mine ? `You give ${gives}, get ${gets}` : `${a.label} gives ${gives}, gets ${gets}`;
 }
 
 const WEEK_MS = 7 * 86_400_000;
@@ -312,7 +384,7 @@ function TeamPicker(props: {
       )}
       <ul class="otl-trade-players">
         {(team?.players ?? []).map((p) => (
-          <li key={p.playerId}>
+          <li key={p.playerId} class={gives.has(p.playerId) ? "otl-ticked" : undefined}>
             <label>
               <input
                 type="checkbox"
@@ -415,6 +487,8 @@ function Result(props: {
   readonly offers: OffersState;
   /** The person's own team when it is the first side of this trade. */
   readonly mine: string | null;
+  /** The person's own team, whichever side it is on (null: not known). */
+  readonly you: string | null;
 }): JSX.Element {
   const { result } = props;
   // The answer is below two long lists of players: bring it into view.
@@ -432,13 +506,19 @@ function Result(props: {
     );
   }
   const { analysis } = result;
+  const you = analysis.sides.some((s) => s.teamId === props.you) ? props.you : null;
   return (
     <section ref={shown} class="ots-card" aria-labelledby="otl-trade-result" aria-live="polite">
       <h2 id="otl-trade-result">What this trade changes</h2>
-      <p class="otl-trade-confidence">{confidenceLine(analysis)}</p>
+      <p class="otl-trade-confidence">{confidenceLine(analysis, you)}</p>
       <div class="otl-trade-cols">
         {analysis.sides.map((side) => (
-          <SideView key={side.teamId} side={side} weeksCounted={analysis.weeksCounted} />
+          <SideView
+            key={side.teamId}
+            side={side}
+            weeksCounted={analysis.weeksCounted}
+            you={side.teamId === you}
+          />
         ))}
       </div>
       <p class="otl-note">
@@ -496,12 +576,34 @@ function names(players: readonly TradePlayerOut[]): string {
 /** Below this, real trades went the number's way little more often than a coin. */
 const COIN_FLIP = 0.55;
 
-/** How sure to be: how often real trades like this one went the way the number says. */
-export function confidenceLine(analysis: TradeAnalysisOut): string {
+/** Below this many points the trade is about even for the person. */
+const EVEN_POINTS = 0.5;
+
+/** What the trade does for the person, first: "Good for you: about +12.5 points over 6
+ * weeks (+2.1 a week)." */
+export function youLine(value: number, weeksCounted: number): string {
+  if (Math.abs(value) < EVEN_POINTS) return "About even for you.";
+  const weeks = weeksCounted === 1 ? "1 week" : `${weeksCounted} weeks`;
+  const each = (value / Math.max(weeksCounted, 1)).toFixed(1);
+  return value > 0
+    ? `Good for you: about ${signed(value)} points over ${weeks} (${signed(Number(each))} a week).`
+    : `Costs you about ${Math.abs(value).toFixed(1)} points over ${weeks} (${Math.abs(Number(each)).toFixed(1)} a week).`;
+}
+
+/** How sure to be: how often real trades like this one went the way the number says. With
+ * `you` (the person's team, when it is in the trade) it starts with what it does for them,
+ * and the odds say "the better side", so the gap between the teams is not read as their
+ * gain. */
+export function confidenceLine(analysis: TradeAnalysisOut, you: string | null = null): string {
   const { confidence } = analysis;
   const percent = `${Math.round(confidence.rate * 100)}%`;
+  const mine = analysis.sides.find((side) => side.teamId === you);
+  const first = mine === undefined ? "" : `${youLine(mine.value, analysis.weeksCounted)} `;
   if (confidence.rate < COIN_FLIP) {
-    return `Close to even. Real trades this close went the way the number said only ${percent} of the time: about a coin flip.`;
+    return `${first}Close to even. Real trades this close went the way the number said only ${percent} of the time: about a coin flip.`;
+  }
+  if (mine !== undefined) {
+    return `${first}In past trades this lopsided, the better side came out ahead ${percent} of the time.`;
   }
   const ahead = analysis.sides.find((side) => side.teamId === confidence.favoured);
   const weeks = analysis.weeksCounted === 1 ? "1 week" : `${analysis.weeksCounted} weeks`;
@@ -511,14 +613,17 @@ export function confidenceLine(analysis: TradeAnalysisOut): string {
 function SideView(props: {
   readonly side: TradeSideOut;
   readonly weeksCounted: number;
+  /** This side is the person's own team. */
+  readonly you: boolean;
 }): JSX.Element {
   const { side } = props;
   const tone = side.value > 0.5 ? "otl-up" : side.value < -0.5 ? "otl-down" : "";
   return (
     <div class="otl-trade-side">
-      <h3>{side.label}</h3>
+      <h3>{props.you ? "You" : side.label}</h3>
       <p>
-        Gets <strong>{names(side.gets)}</strong> for <strong>{names(side.gives)}</strong>
+        {props.you ? "You get " : "Gets "}
+        <strong>{names(side.gets)}</strong> for <strong>{names(side.gives)}</strong>
       </p>
       <p class={`otl-trade-delta ${tone}`}>{signed(side.value)} pts</p>
       {side.dropped.length > 0 && (
