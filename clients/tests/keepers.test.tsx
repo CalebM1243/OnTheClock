@@ -6,6 +6,7 @@ import { buildView, keeperQuery } from "../src/core/view";
 import { demoSnapshot } from "../src/demo/scenario";
 import { KeepersApp, readSummary, signed, verdict } from "../src/keepers/KeepersApp";
 import {
+  costProblem,
   DEFAULT_FORMAT,
   findPlayers,
   formatFrom,
@@ -332,7 +333,7 @@ describe("reading a Sleeper league", () => {
     fireEvent.click(read);
     await waitFor(() => expect(screen.getByText(/Read 2 of your players/)).toBeTruthy());
     expect(screen.getByLabelText<HTMLInputElement>("Teams").value).toBe("10");
-    expect(screen.getByLabelText<HTMLInputElement>("Reversal round (blank: none)").value).toBe("3");
+    expect(screen.getByLabelText<HTMLInputElement>(/Reversal round/).value).toBe("3");
     expect(screen.getAllByLabelText<HTMLInputElement>("Costs round").map((i) => i.value)).toEqual([
       "5",
       "",
@@ -489,5 +490,54 @@ describe("the panel's keeper hint", () => {
     cleanup();
     render(<Panel view={view} onChooseSlot={() => {}} onRetry={() => {}} />);
     expect(screen.getByText(/dashboard's Keepers page/)).toBeTruthy();
+  });
+});
+
+describe("why Compare is off", () => {
+  const cand = (id: string, cost: string) => ({
+    playerId: id,
+    name: `Player ${id}`,
+    position: "RB",
+    team: "KC",
+    cost,
+  });
+  it("is silent with no players or with every cost set", () => {
+    expect(costProblem(DEFAULT_FORMAT, [])).toBeNull();
+    expect(costProblem(DEFAULT_FORMAT, [cand("A", "5")])).toBeNull();
+  });
+  it("counts and names the players missing a round, up to three", () => {
+    expect(costProblem(DEFAULT_FORMAT, [cand("A", "5"), cand("B", "")])).toBe(
+      "1 player still needs a round (1 to 40): Player B.",
+    );
+    const four = ["A", "B", "C", "D"].map((id) => cand(id, ""));
+    expect(costProblem(DEFAULT_FORMAT, four)).toBe(
+      "4 players still need a round (1 to 40): Player A, Player B, Player C and 1 more.",
+    );
+  });
+  it("treats a round out of range as missing", () => {
+    expect(costProblem(DEFAULT_FORMAT, [cand("A", "99")])).toContain("Player A");
+  });
+  it("says price in an auction", () => {
+    expect(costProblem({ ...DEFAULT_FORMAT, draftType: "auction" }, [cand("A", "")])).toBe(
+      "1 player still needs a price in dollars: Player A.",
+    );
+  });
+  it("shows on the page and marks the fields", async () => {
+    const fetchFn = fake({
+      "/keepers/players": {
+        status: 200,
+        body: [{ playerId: "1", name: "Ann Back", position: "RB", team: "KC" }],
+      },
+    });
+    render(<KeepersApp serverUrl={SERVER} storage={store()} fetch={fetchFn} />);
+    fireEvent.input(screen.getByLabelText("Add a player (type a name)"), {
+      target: { value: "ann" },
+    });
+    fireEvent.click(await screen.findByRole("button", { name: /Ann Back/ }));
+    expect(screen.getByText("1 player still needs a round (1 to 40): Ann Back.")).toBeTruthy();
+    expect(screen.getByLabelText("Costs round").getAttribute("aria-invalid")).toBe("true");
+    fireEvent.input(screen.getByLabelText("Costs round"), { target: { value: "8" } });
+    expect(screen.queryByText(/still needs/)).toBeNull();
+    expect(screen.getByLabelText("Costs round").getAttribute("aria-invalid")).toBe("false");
   });
 });
