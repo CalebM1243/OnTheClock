@@ -95,7 +95,8 @@ they are what was known at kickoff:
 
 **What they change (23 December 2026).** 2025, tune part, the first 200 leagues (2,207
 seats), `results` news. Helper less real managers, points a week, 95% with leagues and
-players resampled:
+players resampled (these ranges and the older ones in this file are too wide, see "Ranges"
+below):
 
 | | Our estimate | Sleeper's number | Claims read the kickoff number (too kind) |
 |---|---|---|---|
@@ -223,8 +224,23 @@ over all managers includes the ones who stopped playing, so it flatters the help
 
 **Ranges.** The 95% intervals on points per week resample leagues and, separately,
 players: the same few hundred players decide every league, so resampling leagues alone
-gives ranges several times too narrow. Playoff and all-play intervals resample leagues
-only.
+gives ranges several times too narrow. Each start counts as what it scored above an average
+start at that position in that league, and only that part is resampled with the player: had
+he not been there, somebody else would have started. Playoff and all-play intervals resample
+leagues only.
+
+**Ranges up to 23 December 2026 are about three times too wide.** They counted a
+player drawn out of a resample as 0 points. This is every range in this file on points a
+week with players resampled, from this command or from a script that worked the same way.
+The averages are right, and so are the ranges of "The Wednesday forecast" and of `backtest
+lineups`, which were worked out another way. Checked on 46 comparisons over 5 to 12 seasons
+of made-up leagues: the gains moved from season to season about a third as much as the old
+ranges said, and as much as the new ones say. So "not proven" in the older sections can mean
+only that the range was too wide. The old tables were not rerun.
+
+The new ranges can still be up to twice too wide where good players change hands: what a star
+always scores above an average starter is counted as if it were luck. In neither check (these
+46, and made-up seasons with each player's luck drawn again) were they too narrow.
 
 **What the reports are worth (22 December 2026).** 2025, tune part, 289 leagues and 575
 seats not used to choose any setting, helper with `--usage`, points a week:

@@ -367,3 +367,29 @@ read from the JSON alone and its table rows are left out. Otherwise a later, thi
 would stand in for the fuller copy, since a decision reads only a game's last moment. The cost,
 accepted: a midweek JSON copy is read instead of a fresher Sunday table. The command that makes
 the quote file prints how many games that happens to.
+
+**23 December 2026 (no 2026 league had been crawled): ranges of the waiver questions corrected.**
+
+* The ranges of questions 1 and 5, their dummies and the reported-only waiver rows were about two
+  to three times too wide. A player drawn out of a resample counted as 0 points, though somebody
+  else would have started for him. Now each start counts as what it scored above an average start
+  at that position in that league, and the average start itself isn't resampled, as in
+  `backtest/whole_report.py`. The means don't change.
+* On the 300 sizing leagues of 2025, active managers (floor 10, commit 8779a57):
+
+  | Points a week | Result | Spread before | Spread now | Smallest effect now |
+  |---|---|---|---|---|
+  | Helper minus no moves | +5.4 | 2.1 | 0.9 | 2.6 |
+  | Second look | +1.0 | 0.6 | 0.4 | 1.1 |
+  | Helper minus the real manager | -4.5 | 3.6 | 1.2 | 3.4 |
+  | Dummy minus no moves | -2.1 | 2.7 | 2.2 | fails as before |
+
+  Checked by drawing player seasons with a known spread on the same lineups: true 0.69 and 1.06,
+  the old way 1.99 and 3.30, this way 0.66 and 1.10.
+* No pass line moves. This makes questions 1 and 5 easier to pass, and it was changed before any
+  2026 league was read.
+* So this plan was wrong to say that one season can't show helper minus the real manager unless
+  the gap is about 9.5 points: about 3.4 is enough. It stays reported only. The "not proven" label
+  still comes off only if its range is above 0, which now takes a lead of about 2.4.
+* More leagues still don't help much: with 1,000, most of the spread is the players'.
+* Questions 2 to 4 are unchanged: they average a difference per trade, which has no such fault.

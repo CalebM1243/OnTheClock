@@ -13,6 +13,7 @@ import numpy as np
 from ontheclock.backtest.in_season import ranges as rg
 from ontheclock.backtest.in_season.inputs import PAGE, VERDICT
 from ontheclock.backtest.in_season.jobs import floor_arm
+from ontheclock.domain.enums import Position
 from ontheclock.trades.analysis import CONFIDENCE_MIN_WEEKS, CONFIDENCE_SLOPE, SHOWN_SCALE
 from ontheclock.trades.backtest import CLEAR_WINNER
 from ontheclock.waivers.backtest import SeatResult, WaiverBacktestConfig, WaiverReport
@@ -67,12 +68,28 @@ def waiver_report(
             continue
         for seat in seats:
             if seat[group]:
-                seasons = {
-                    name: SeatSeason(name, (0.0,), 0.0, 0.0, False, 0, 0, started)
-                    for name, started in seat["arms"].items()
-                }
-                results.append(SeatResult(row["league"], seat["seat"], seasons, True))
+                results.append(_seat_result(row["league"], seat))
     return WaiverReport(WaiverBacktestConfig(), (), results)
+
+
+def _seat_result(league: str, seat: Mapping[str, Any]) -> SeatResult:
+    """A saved seat as the backtest's own. ``arms`` holds points a week, so they are
+    multiplied back into the season's; the points of each week weren't saved."""
+    weeks = seat["weeks"]
+    seasons = {
+        name: SeatSeason(
+            name,
+            (0.0,) * weeks,
+            0.0,
+            0.0,
+            False,
+            started={player: points * weeks for player, points in started.items()},
+            starts=seat["starts"][name],
+        )
+        for name, started in seat["arms"].items()
+    }
+    positions = {player: Position(value) for player, value in seat["positions"].items()}
+    return SeatResult(league, seat["seat"], seasons, True, positions)
 
 
 def _difference(report: WaiverReport, first: str, second: str) -> rg.Estimate:

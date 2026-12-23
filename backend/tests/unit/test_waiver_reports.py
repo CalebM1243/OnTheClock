@@ -535,22 +535,108 @@ def test_the_report_adds_a_table_for_active_managers() -> None:
 # ----------------------------------------------- leagues and players resampled
 
 
-def _one_star(leagues: int) -> WaiverReport:
-    """Every league's difference is the same one player's 10 points a week; 50 others
-    start for both sides."""
-    both = {f"p{i}": 20.0 for i in range(50)}
-    first = SeatSeason("a", (1.0, 1.0), 0, 0, False, started={**both, "star": 20.0})
-    second = SeatSeason("b", (1.0, 1.0), 0, 0, False, started=both)
-    results = [SeatResult(str(i), 1, {"a": first, "b": second}) for i in range(leagues)]
+def _seat(name: str, started: Mapping[str, float], weeks: int = 1) -> SeatSeason:
+    """Everybody in ``started`` started every week."""
+    return SeatSeason(
+        name, (0.0,) * weeks, 0, 0, False, started=started, starts=dict.fromkeys(started, weeks)
+    )
+
+
+def _one_star(leagues: int, weeks: int = 1) -> WaiverReport:
+    """Every league's difference is one player's 30 points a week in place of another's 10;
+    50 others start for both sides, at another position."""
+    both = {f"p{i}": 20.0 * weeks for i in range(50)}
+    positions = {**dict.fromkeys(both, Position.WR), "star": Position.RB, "other": Position.RB}
+    first = _seat("a", {**both, "star": 30.0 * weeks}, weeks)
+    second = _seat("b", {**both, "other": 10.0 * weeks}, weeks)
+    results = [
+        SeatResult(str(i), 1, {"a": first, "b": second}, positions=positions)
+        for i in range(leagues)
+    ]
     return WaiverReport(WaiverBacktestConfig(), ("a", "b"), results)
 
 
 def test_one_player_deciding_every_league_gives_a_wide_interval() -> None:
-    report = _one_star(200)
+    mean, low, high = _one_star(200).points_difference("a", "b")
+    assert mean == pytest.approx(20.0)
+    # 10 above an average back and 10 below: draws without both, and with them three times
+    assert low == pytest.approx(0.0)
+    assert high >= 45.0
+
+
+def test_the_range_is_in_points_a_week() -> None:
+    """The same gain every week for 14 weeks has the mean and the range of one week."""
+    once = _one_star(20).points_difference("a", "b")
+    assert _one_star(20, weeks=14).points_difference("a", "b") == pytest.approx(once)
+
+
+def _swaps(leagues: int, names: int) -> WaiverReport:
+    """Each league starts one average back for the other side's average back all year: a
+    different pair of ``names`` each time, all of them equally good."""
+    positions = {f"r{i}": Position.RB for i in range(names)}
+    results = []
+    for i in range(leagues):
+        mine, theirs = f"r{i % names}", f"r{(i + 1 + i // names) % names}"
+        seasons = {n: _seat(n, {p: 140.0}, 14) for n, p in (("a", mine), ("b", theirs))}
+        results.append(SeatResult(str(i), 1, seasons, positions=positions))
+    return WaiverReport(WaiverBacktestConfig(), ("a", "b"), results)
+
+
+def test_swapping_average_starters_is_no_luck() -> None:
+    """The old way counted a player drawn out as nobody at all, so these swaps, which
+    change nothing whoever the players are, had a range of several points."""
+    assert _swaps(60, 20).points_difference("a", "b") == pytest.approx((0.0, 0.0, 0.0))
+
+
+def test_a_better_position_is_not_resampled_away() -> None:
+    """A back for a tight end every week: both average, so the gain is the positions'."""
+    positions = {"back": Position.RB, "end": Position.TE}
+    seasons = {"a": _seat("a", {"back": 12.0}), "b": _seat("b", {"end": 8.0})}
+    results = [SeatResult(str(i), 1, seasons, positions=positions) for i in range(9)]
+    report = WaiverReport(WaiverBacktestConfig(), ("a", "b"), results)
+    assert report.points_difference("a", "b") == pytest.approx((4.0, 4.0, 4.0))
+
+
+def test_the_average_start_is_the_leagues_own_over_every_strategy() -> None:
+    positions = {"x": Position.RB, "y": Position.RB}
+
+    def league(name: str, x: float, y: float, third: float) -> SeatResult:
+        seasons = {
+            "a": _seat("a", {"x": x}),
+            "b": _seat("b", {"y": y}),
+            "c": _seat("c", {"x": third}),
+        }
+        return SeatResult(name, 1, seasons, positions=positions)
+
+    report = WaiverReport(
+        WaiverBacktestConfig(), ("a", "b", "c"), [league("l1", 6, 9, 3), league("l2", 60, 90, 30)]
+    )
+    assert report._average_starts() == {("l1", Position.RB): 6.0, ("l2", Position.RB): 60.0}
+
+
+def test_a_start_without_points_counts_as_a_start() -> None:
+    """A starter who scored nothing is a start 10 below the average of 10; 50 others
+    start for both sides, at another position."""
+    both = {f"p{i}": 20.0 for i in range(50)}
+    positions = {**dict.fromkeys(both, Position.WR), "x": Position.RB, "y": Position.RB}
+    zero = SeatSeason("b", (0.0,), 0, 0, False, started=both, starts=dict.fromkeys([*both, "y"], 1))
+    seasons = {"a": _seat("a", {**both, "x": 20.0}), "b": zero}
+    results = [SeatResult(str(i), 1, seasons, positions=positions) for i in range(200)]
+    report = WaiverReport(WaiverBacktestConfig(), ("a", "b"), results)
+    assert report._average_starts()["0", Position.RB] == 10.0
     mean, low, high = report.points_difference("a", "b")
-    assert mean == pytest.approx(10.0)
-    assert low == 0.0  # draws without him
-    assert high >= 25.0  # and draws that count him three times
+    assert mean == pytest.approx(20.0)
+    assert low == pytest.approx(0.0)  # as if both had been average backs
+    assert high >= 45.0
+
+
+def test_points_without_a_number_of_starts_are_refused() -> None:
+    old = SeatSeason("a", (1.0,), 0, 0, False, started={"x": 5.0})
+    report = WaiverReport(
+        WaiverBacktestConfig(), ("a",), [SeatResult("l", 1, {"a": old, "b": old})]
+    )
+    with pytest.raises(ValueError, match="1 starters without a number of starts"):
+        report.points_difference("a", "b")
 
 
 def test_points_difference_with_nothing_to_compare() -> None:
@@ -567,6 +653,36 @@ def test_each_starters_points_add_up_to_the_total() -> None:
     for season in (replay(league, 1, Helper(), Knowledge(stats)), real_season(league, 1)):
         assert season.started
         assert sum(season.started.values()) == pytest.approx(season.total)
+        assert season.started.keys() <= season.starts.keys()
+        assert max(season.starts.values()) <= len(season.points)
+
+
+def _quiet_back() -> SeasonStats:
+    """The stats with nothing for r1 in any week, though he plays."""
+    stats = make_stats()
+    return replace(stats, points=tuple({**week, "r1": 0.0} for week in stats.points))
+
+
+def test_a_starter_who_never_scored_is_counted() -> None:
+    league = ReplayLeague.build(make_season(_quiet_back()), _quiet_back())
+    known = Knowledge(make_stats())  # expects his usual points, so he starts every week
+    for season in (replay(league, 1, DoNothing(), known), real_season(league, 1)):
+        assert "r1" not in season.started
+        assert season.starts["r1"] == WEEKS
+        assert sum(season.starts.values()) == 4 * WEEKS  # QB, RB, WR and FLEX every week
+
+
+def test_a_seat_knows_the_position_of_everybody_who_started() -> None:
+    stats = _quiet_back()
+    report = run_waiver_backtest(
+        [make_season(stats)], lambda _: stats, [DoNothing(), Helper()], WaiverBacktestConfig()
+    )
+    assert report.results
+    for seat in report.results:
+        starters = {p for season in seat.seasons.values() for p in season.starts}
+        assert seat.positions == {p: POSITIONS[p] for p in starters}
+    first = next(seat for seat in report.results if seat.seat == 1)
+    assert "r1" in first.positions  # started, never scored
 
 
 # -------------------------------------------------------------- known answers
@@ -650,7 +766,7 @@ def test_the_fit_is_ridge_penalised() -> None:
 
 def test_a_draw_is_divided_by_its_own_leagues_seats() -> None:
     def seat(league: str, number: int) -> SeatResult:
-        first = SeatSeason("a", (1.0,), 0, 0, False, started={"star": 10.0})
+        first = _seat("a", {"star": 10.0})
         second = SeatSeason("b", (1.0,), 0, 0, False)
         return SeatResult(league, number, {"a": first, "b": second})
 
