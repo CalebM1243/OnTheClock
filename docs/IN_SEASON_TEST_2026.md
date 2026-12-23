@@ -299,7 +299,19 @@ report. It checks every input (each row of the right season and kind) and runs 2
 of 2025 through every stage before it reads anything sealed; it stops if a stage gets fewer
 than 20 leagues or nothing out of them. Rows are saved league by league in `--out`. A run that
 dies is started again with the same command and goes on, unless the code or an input file has
-changed since. No verdict is printed before all five are done. The job queue has no entry for
+changed since.
+Every input that is given is read and checked first, before the rehearsal and before any
+sealed league is asked for (and in the data checks, which print one line for each: found, and
+the weeks it covers; nothing is compared). Question 6's prices and question 7's weekly
+numbers, lines and forecast stop the run if they can't be read, naming the file. The
+nflverse injury and roster tables must reach week 17: `ontheclock nflverse fetch` keeps a
+file that is already there, so one fetched in December can stop at week 15; the run then says
+to fetch again with `--force`. Question 6 is guarded like question 7: if it fails, the run
+prints "6. DID NOT RUN: ..." and goes on with question 7 and the reported-only rows (with
+`--only-props` it still stops). A stage that has saved no row may be started again with other
+files, and its manifest (`run-props.json`, `run-q7.json`, `run-sunday.json`, `run-espn.json`)
+is replaced; with a saved row a changed file is still refused. Input files must not be
+changed while a run is under way. No verdict is printed before all five are done. The job queue has no entry for
 it, so it can't be opened by a queued job.
 
 Question 6 is added to either run with four more, and writes `props.txt` after `report.txt`:
