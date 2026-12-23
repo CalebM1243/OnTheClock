@@ -819,6 +819,26 @@ describe("LeagueReader for the background (known team, no page)", () => {
     expect(sent).toEqual([]);
   });
 
+  it("still reads in the last scoring period (only a later one is over)", async () => {
+    const league = { ...LEAGUE, scoringPeriodId: 18, status: { finalScoringPeriod: 18 } };
+    const { r, sent } = background({ league });
+    expect((await r.readNow(PAGE)).kind).toBe("sent");
+    expect(sent.length).toBeGreaterThan(0);
+  });
+
+  it("marks only a page's first read of a league as a visit", async () => {
+    const { r, sent, tick } = reader("https://fantasy.espn.com/football/team?leagueId=1249989");
+    await r.check();
+    tick(REFRESH_MS + 1);
+    await r.check();
+    const waivers = sent.filter((m) => m.route === undefined);
+    expect(waivers.map((m) => m.visit)).toEqual([true, undefined]);
+    // and the background reader never marks one
+    const bg = background();
+    await bg.r.readNow(PAGE);
+    expect(bg.sent.every((m) => m.visit === undefined)).toBe(true);
+  });
+
   it("is a failure when the server does not take the snapshot", async () => {
     const { r } = background({ sendResult: "waivers: the server answered 500" });
     expect((await r.readNow(PAGE)).kind).toBe("failed");

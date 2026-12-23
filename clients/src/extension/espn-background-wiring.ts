@@ -1,0 +1,121 @@
+/**
+ * The small decisions the worker (`background.ts`) makes around `BackgroundLeagues`,
+ * kept here with their dependencies passed in so they can be tested without `chrome`.
+ */
+import type { BackgroundLeagues } from "./espn-background";
+import {
+  HISTORY_SENT,
+  LeagueReader,
+  WAIVERS_SENT,
+  type PostFetch,
+  sendSnapshot,
+  type SnapshotMessage,
+} from "./espn-league";
+import type { RememberedLeague } from "./espn-background-state";
+import { BACKGROUND_ALARM, WAKE_MINUTES } from "./espn-background";
+import type { ReadReport } from "./espn-league";
+
+/** Create the wake-up alarm only when it isn't there: creating an alarm again starts its
+ * period over, and a development build's worker restarts every half minute, so an alarm
+ * created at each start would never ring. */
+export async function ensureAlarm(alarms: {
+  get: (name: string) => Promise<unknown>;
+  create: (name: string, info: { periodInMinutes: number }) => unknown;
+}): Promise<boolean> {
+  if ((await alarms.get(BACKGROUND_ALARM)) !== undefined) return false;
+  await alarms.create(BACKGROUND_ALARM, { periodInMinutes: WAKE_MINUTES });
+  return true;
+}
+
+/** A change in `chrome.storage`: signing out (the token emptied) forgets the leagues. */
+export function onStorageChange(
+  changes: Record<string, { newValue?: unknown }>,
+  area: string,
+  background: Pick<BackgroundLeagues, "clear">,
+): boolean {
+  if (area !== "local" || !("token" in changes) || changes.token?.newValue) return false;
+  void background.clear();
+  return true;
+}
+
+/** A league page's send reached the server (or not): keep the league for the background
+ * reads only when the server took its waivers. */
+export async function rememberFromSend(
+  background: Pick<BackgroundLeagues, "visited" | "historySentFromTab">,
+  message: SnapshotMessage,
+  result: string,
+): Promise<void> {
+  const route = message.route ?? "waivers";
+  if (route === "transactions" && result === HISTORY_SENT) {
+    await background.historySentFromTab(message.leagueId);
+    return;
+  }
+  if (route !== "waivers" || result !== WAIVERS_SENT) return;
+  const { season, teamId } = message.snapshot as { season?: unknown; teamId?: unknown };
+  if (!Number.isInteger(season) || !Number.isInteger(teamId)) return;
+  await background.visited(
+    { leagueId: message.leagueId, season: season as number, teamId: teamId as number },
+    message.visit === true,
+  );
+}
+
+/** Whether a draft page is open: a connected link, or a tab (which a build without the
+ * `tabs` permission can't see: the query then says nothing). */
+export async function draftIsOpen(
+  links: number,
+  tabs: () => Promise<readonly unknown[]>,
+): Promise<boolean> {
+  if (links > 0) return true;
+  try {
+    return (await tabs()).length > 0;
+  } catch {
+    return false;
+  }
+}
+
+/** Whether a development build must hold off reloading itself: a draft page, or a read
+ * of an ESPN league in the background (for 3 minutes at most). */
+export async function reloadBusy(
+  links: number,
+  tabs: () => Promise<readonly unknown[]>,
+  background: Pick<BackgroundLeagues, "isBusy">,
+): Promise<boolean> {
+  return links > 0 || (await tabs()).length > 0 || (await background.isBusy());
+}
+
+export interface ReadWiring {
+  readonly server: () => Promise<
+    { ok: true; url: string; token: string } | { ok: false; problem: string }
+  >;
+  /** Before each request to ESPN (see `BackgroundLeagues.progress`). */
+  readonly progress: () => Promise<void>;
+  readonly espnFetch: (
+    url: string,
+    init: { credentials: "include"; headers: Record<string, string>; signal: AbortSignal },
+  ) => Promise<{ ok: boolean; status: number; json(): Promise<unknown> }>;
+  readonly post: PostFetch;
+}
+
+/** One background read of a league with the shared reader. */
+export async function readInBackground(
+  wiring: ReadWiring,
+  league: RememberedLeague,
+  withHistory: boolean,
+): Promise<ReadReport> {
+  const server = await wiring.server();
+  return new LeagueReader({
+    href: () => "",
+    cookies: () => "",
+    fetch: async (url, init) => {
+      await wiring.progress();
+      return wiring.espnFetch(url, init);
+    },
+    send: (message: SnapshotMessage) => sendSnapshot(server, message, wiring.post),
+    setTimeout: (callback, ms) => setTimeout(callback, ms),
+    clearTimeout: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
+    setInterval: () => undefined,
+    now: () => Date.now(),
+    history: withHistory,
+    knownTeam: league.teamId,
+  }).readNow({ leagueId: league.leagueId, season: league.season });
+}

@@ -99,14 +99,20 @@ describe("when to read", () => {
   it("reads every 30 minutes, but not before", async () => {
     const t = setup();
     await t.visit();
+    // a first visit: the tab is still reading it, nothing is read now, history included
     expect(await t.bg.wake()).toBe("done");
-    expect(t.reads).toEqual([{ id: "111", history: true }]); // history never sent yet
+    expect(t.reads).toEqual([]);
+    t.advance(29 * MIN);
+    await t.bg.wake();
+    expect(t.reads).toHaveLength(0);
+    t.advance(1 * MIN);
+    await t.bg.wake();
+    expect(t.reads).toEqual([{ id: "111", history: true }]); // its history was never sent
     t.advance(29 * MIN);
     await t.bg.wake();
     expect(t.reads).toHaveLength(1);
     t.advance(1 * MIN);
     await t.bg.wake();
-    expect(t.reads).toHaveLength(2);
     expect(t.reads[1]).toEqual({ id: "111", history: false });
   });
 
@@ -139,6 +145,14 @@ describe("when to read", () => {
     await t.visit(); // the tab's send is the visit
     t.advance(10 * MIN);
     await t.bg.historySentFromTab("111");
+    await t.bg.wake();
+    expect(t.reads).toEqual([]);
+  });
+
+  it("asks for no history in the minutes after a tab sent the league", async () => {
+    const t = setup();
+    await t.visit();
+    t.advance(10 * MIN);
     await t.bg.wake();
     expect(t.reads).toEqual([]);
   });
@@ -212,6 +226,93 @@ describe("when to read", () => {
     const [a, b] = await Promise.all([t.bg.wake(), t.bg.wake()]);
     expect([a, b]).toEqual(["done", "done"]);
     expect(t.reads).toHaveLength(1);
+  });
+});
+
+describe("a person's stop, the switch and signing out during a wake", () => {
+  async function threeDue() {
+    const t = setup();
+    for (const id of ["1", "2", "3"]) await t.visit(id);
+    t.advance(31 * MIN);
+    return t;
+  }
+
+  it("a Stop pressed while another league is read ends that league's read", async () => {
+    const t = await threeDue();
+    t.answer(async (id) => {
+      if (id === "3") {
+        const all = t.stored();
+        await t.local.set({
+          [LEAGUES_KEY]: all.map((l) =>
+            l.leagueId === "1" ? { ...l, problem: STOPPED_BY_PERSON } : l,
+          ),
+        });
+      }
+      return report("sent", false);
+    });
+    await t.bg.wake();
+    expect(t.reads.map((r) => r.id)).toEqual(["3", "2"]);
+  });
+
+  it("the switch turned off while a league is read ends the wake", async () => {
+    const t = await threeDue();
+    t.answer(async (id) => {
+      if (id === "3") await t.local.set({ [ENABLED_KEY]: false });
+      return report("sent", false);
+    });
+    expect(await t.bg.wake()).toBe("off");
+    expect(t.reads.map((r) => r.id)).toEqual(["3"]);
+  });
+
+  it("signing out while a league is read ends the wake", async () => {
+    const t = await threeDue();
+    t.answer(() => {
+      t.signOut();
+      return report("sent", false);
+    });
+    expect(await t.bg.wake()).toBe("signed-out");
+    expect(t.reads).toHaveLength(1);
+  });
+});
+
+describe("a stop that lasts, and old seasons", () => {
+  it("keeps Stopped by you over a repeat send of the same open page", async () => {
+    const t = setup();
+    await t.visit();
+    const [league] = t.stored();
+    await t.local.set({ [LEAGUES_KEY]: [{ ...league, problem: STOPPED_BY_PERSON }] });
+    t.advance(31 * MIN);
+    await t.bg.visited({ leagueId: "111", season: 2026, teamId: 3 }, false);
+    expect(t.stored()[0]?.problem).toBe(STOPPED_BY_PERSON);
+    expect(t.stored()[0]?.lastSentAt).toBe(t.now());
+    // opening the league again is a new visit and ends the stop
+    await t.bg.visited({ leagueId: "111", season: 2026, teamId: 3 }, true);
+    expect(t.stored()[0]?.problem).toBeNull();
+  });
+
+  it("any send that works ends another stop, such as a refused login", async () => {
+    const t = setup();
+    await t.visit();
+    const [league] = t.stored();
+    await t.local.set({
+      [LEAGUES_KEY]: [{ ...league, problem: "ESPN did not accept the login." }],
+    });
+    await t.bg.visited({ leagueId: "111", season: 2026, teamId: 3 }, false);
+    expect(t.stored()[0]?.problem).toBeNull();
+  });
+
+  it("a look at an old season does not replace this year's league", async () => {
+    const t = setup();
+    await t.visit("111", 3, 2026);
+    const before = t.stored();
+    await t.bg.visited({ leagueId: "111", season: 2024, teamId: 9 });
+    expect(t.stored()).toEqual(before);
+    // nor a league whose season is over, with no entry yet
+    await t.bg.visited({ leagueId: "222", season: 2025, teamId: 1 });
+    expect(t.stored().map((l) => l.leagueId)).toEqual(["111"]);
+    // a later season does replace it
+    await t.bg.visited({ leagueId: "111", season: 2027, teamId: 3 });
+    expect(t.stored()[0]?.season).toBe(2027);
   });
 });
 

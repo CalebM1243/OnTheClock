@@ -15,6 +15,11 @@ export const LEAGUES_KEY = "espnBackgroundLeagues";
 export const ENABLED_KEY = "espnBackgroundOn";
 export const MAX_LEAGUES = 10;
 
+/** When a season's data stops mattering: the 1st of March after it. */
+export function seasonEnd(season: number): number {
+  return Date.UTC(season + 1, 2, 1);
+}
+
 export interface RememberedLeague {
   readonly leagueId: string;
   readonly season: number;
@@ -61,23 +66,33 @@ export function readLeagues(raw: unknown): RememberedLeague[] {
   return out.slice(-MAX_LEAGUES);
 }
 
-/** `leagues` after a visit sent this league's waivers at `now`: it moves to the end of
- * the list (the newest visit), its problem is cleared, and the oldest is dropped past
- * {@link MAX_LEAGUES}. A season's history is not carried into the next season. */
+/** `leagues` after a league page's waivers were sent at `now`: the league moves to the
+ * end of the list (the newest visit) and the oldest is dropped past {@link MAX_LEAGUES}.
+ * A season's history is not carried into the next season.
+ *
+ * Left as it is: a page of a season that is already over, or older than the one kept (a
+ * look at last year's league must not replace this year's). A stop the person pressed
+ * stays over the repeat sends of a page that is still open; only `newVisit` (the page's
+ * first send after it loaded or moved to the league) ends it. Any other problem ends on
+ * a send that worked. */
 export function afterVisit(
   leagues: readonly RememberedLeague[],
   visit: { leagueId: string; season: number; teamId: number },
   now: number,
+  newVisit = true,
 ): RememberedLeague[] {
   const before = leagues.find((entry) => entry.leagueId === visit.leagueId);
+  if (now >= seasonEnd(visit.season)) return [...leagues];
+  if (before !== undefined && visit.season < before.season) return [...leagues];
   const sameSeason = before !== undefined && before.season === visit.season;
+  const stays = !newVisit && sameSeason && before.problem === STOPPED_BY_PERSON;
   const entry: RememberedLeague = {
     leagueId: visit.leagueId,
     season: visit.season,
     teamId: visit.teamId,
     lastSentAt: now,
     lastHistoryAt: sameSeason ? before.lastHistoryAt : null,
-    problem: null,
+    problem: stays ? STOPPED_BY_PERSON : null,
   };
   return [...leagues.filter((e) => e.leagueId !== visit.leagueId), entry].slice(-MAX_LEAGUES);
 }

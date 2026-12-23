@@ -23,6 +23,7 @@ import {
   LEAGUES_KEY,
   afterVisit,
   readLeagues,
+  seasonEnd,
   withLeague,
   type RememberedLeague,
 } from "./espn-background-state";
@@ -42,6 +43,7 @@ export function backoff(fails: number): number {
 }
 /** A read holds a reload of the extension for at most this long. */
 export const MAX_BUSY_MS = 3 * 60_000;
+export { seasonEnd };
 export const WAITS_KEY = "espnBackgroundWaits";
 export const BUSY_KEY = "espnBackgroundBusyUntil";
 
@@ -56,11 +58,6 @@ export function isPeak(now: number): boolean {
   const day = parts.find((part) => part.type === "weekday")?.value ?? "";
   const hour = Number(parts.find((part) => part.type === "hour")?.value ?? "-1");
   return ["Thu", "Sat", "Sun", "Mon"].includes(day) && hour >= 9 && hour < 21;
-}
-
-/** When a season's data stops mattering: the 1st of March after it. */
-export function seasonEnd(season: number): number {
-  return Date.UTC(season + 1, 2, 1);
 }
 
 interface Wait {
@@ -156,9 +153,12 @@ export class BackgroundLeagues {
 
   /** A league page was read and the server took its waivers snapshot. Nothing is kept
    * while the switch is off. */
-  async visited(visit: { leagueId: string; season: number; teamId: number }): Promise<void> {
+  async visited(
+    visit: { leagueId: string; season: number; teamId: number },
+    newVisit = true,
+  ): Promise<void> {
     if (!(await this.enabled())) return;
-    await this.update((leagues) => afterVisit(leagues, visit, this.deps.now()));
+    await this.update((leagues) => afterVisit(leagues, visit, this.deps.now(), newVisit));
     await this.clearWait(visit.leagueId);
   }
 
@@ -208,22 +208,26 @@ export class BackgroundLeagues {
 
   private async pass(): Promise<WakeOutcome> {
     let historyDone = false;
-    // The newest visit first.
-    for (const league of [...(await this.leagues())].reverse()) {
+    // The newest visit first. Each league is looked up again just before it is read, so
+    // a Stop, the switch or a sign-out during the wake ends it at the next league.
+    const ids = [...(await this.leagues())].reverse().map((league) => league.leagueId);
+    for (const id of ids) {
+      if (!(await this.enabled())) return "off";
+      if (!(await this.deps.signedIn())) return "signed-out";
       if (await this.deps.draftOpen()) return "draft";
+      const league = (await this.leagues()).find((entry) => entry.leagueId === id);
+      if (league === undefined || league.problem !== null) continue;
       const now = this.deps.now();
-      if (league.problem !== null) continue;
       if (now >= seasonEnd(league.season)) {
-        await this.update((all) => withLeague(all, league.leagueId, { problem: "Season over." }));
+        await this.update((all) => withLeague(all, id, { problem: "Season over." }));
         continue;
       }
       const due = await this.dueFor(league, now, historyDone);
       if (due === null) continue;
-      const historyDue = due === "history";
-      if (historyDue) historyDone = true;
+      if (due === "history") historyDone = true;
       await this.progress();
-      const report = await this.deps.read(league, historyDue);
-      await this.finish(league, report, historyDue);
+      const report = await this.deps.read(league, due === "history");
+      await this.finish(league, report, due === "history");
     }
     return "done";
   }
@@ -237,13 +241,14 @@ export class BackgroundLeagues {
     const wait = (await this.waits())[league.leagueId];
     if ((wait?.until ?? 0) > now) return null;
     const interval = isPeak(now) ? PEAK_MS : NORMAL_MS;
+    // The history is read together with the waivers, so only when those are due too:
+    // never in the middle of the minutes after a tab sent the league.
+    if (league.lastSentAt !== null && now - league.lastSentAt < interval) return null;
     const historyDue =
       !historyDone &&
       (league.lastHistoryAt === null || now - league.lastHistoryAt >= HISTORY_MS) &&
       (wait?.historyUntil ?? 0) <= now;
-    if (historyDue) return "history";
-    const waiversDue = league.lastSentAt === null || now - league.lastSentAt >= interval;
-    return waiversDue ? "waivers" : null;
+    return historyDue ? "history" : "waivers";
   }
 
   private async finish(

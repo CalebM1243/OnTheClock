@@ -92,6 +92,10 @@ export interface SnapshotMessage {
   /** Where the server gets it: the waiver helper (default), the report card, the
    * Rivalries tab, practice drafts or the scouting report. */
   readonly route?: "waivers" | "transactions" | "rivalries" | "practice" | "scouting";
+  /** The page's first read of this league since it loaded or moved to it: a person
+   * opened it (a later send from the same open page is not a new visit). Only on the
+   * waivers send. */
+  readonly visit?: true;
 }
 
 /** What the worker says when the server took a league for practice drafts. */
@@ -264,6 +268,7 @@ export class LeagueReader {
     this.historyOutcome = "";
     // Counted as read even if it fails, so a failing league is tried again only
     // after REFRESH_MS, not every minute.
+    const newVisit = this.last === null || this.last.leagueId !== page.leagueId;
     this.last = { leagueId: page.leagueId, at: this.deps.now() };
     const league = await this.json(leagueViewsUrl(page), {});
     if (league === null) return this.noLeague();
@@ -287,22 +292,31 @@ export class LeagueReader {
         kind: LEAGUE_MESSAGE,
         leagueId: page.leagueId,
         snapshot: made.snapshot,
+        ...(newVisit && this.deps.knownTeam === undefined ? { visit: true as const } : {}),
       });
     } catch {
       return "waivers: the extension's worker didn't answer";
     }
     if (result === WAIVERS_SENT) this.kind = "sent";
     if (this.deps.history === true) {
-      this.deps.log?.(result); // the waivers read is done: say so before the slower history
-      this.loggedEarly = true;
-      this.historyOutcome = await this.readHistory(page, league, period as number, schedule);
-      this.deps.log?.(this.historyOutcome);
-      this.rivalriesOutcome = await this.readRivalries(page, league, team, schedule);
-      this.deps.log?.(this.rivalriesOutcome);
-      this.scoutingOutcome = await this.readPastDrafts(page);
-      this.deps.log?.(this.scoutingOutcome);
+      await this.readSeason(page, { league, period: period as number, schedule, team, result });
     }
     return result;
+  }
+
+  /** The slower reads after the waivers: history, rivalries and past drafts. */
+  private async readSeason(
+    page: LeaguePage,
+    got: { league: unknown; period: number; schedule: unknown; team: number; result: string },
+  ): Promise<void> {
+    this.deps.log?.(got.result); // the waivers read is done: say so before the slower history
+    this.loggedEarly = true;
+    this.historyOutcome = await this.readHistory(page, got.league, got.period, got.schedule);
+    this.deps.log?.(this.historyOutcome);
+    this.rivalriesOutcome = await this.readRivalries(page, got.league, got.team, got.schedule);
+    this.deps.log?.(this.rivalriesOutcome);
+    this.scoutingOutcome = await this.readPastDrafts(page);
+    this.deps.log?.(this.scoutingOutcome);
   }
 
   /** This period's free agents; the shorter list when ESPN doesn't give the long one. */
@@ -531,6 +545,7 @@ export function snapshotMessage(message: unknown): SnapshotMessage | null {
     "scouting",
   ];
   if (!routes.includes(value.route)) return null;
+  if (value.visit !== undefined && value.visit !== true) return null;
   return value as unknown as SnapshotMessage;
 }
 
