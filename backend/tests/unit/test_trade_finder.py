@@ -600,8 +600,8 @@ def test_the_quick_rule_at_its_limits(
 
 
 def test_the_best_sixty_go_to_the_analyzer(monkeypatch: pytest.MonkeyPatch) -> None:
-    # 8 against 8: 64 one-for-one and twice 224 two-player trades, so far more than 60
-    assert len(_shortlisted(monkeypatch, 1.0, 0.0)) == 60
+    ideas, ran = _analyzed(monkeypatch, [("2", 0.0, 0.0)] * 60 + [("3", 9.0, 0.0)])
+    assert (ideas, ran) == ([], 60)
 
 
 @pytest.mark.parametrize(("theirs", "kept"), [(7, False), (8, True)])
@@ -642,7 +642,7 @@ def _analyzed(
         n = int(next(iter(give)).removeprefix("give"))
         _, gain, theirs = values[n]
         return (
-            SimpleNamespace(value=gain * weeks, gives=tuple(give), gets=tuple(get)),
+            SimpleNamespace(value=gain * weeks, gives=tuple(give), gets=tuple(get), dropped=()),
             SimpleNamespace(value=theirs * weeks),
         )
 
@@ -651,6 +651,80 @@ def _analyzed(
     monkeypatch.setattr(finder, "_shortlist", lambda *a: shortlist)
     monkeypatch.setattr(finder, "trade_sides", sides)
     return finder.find_trades(league, "1", model=_any_model()), len(ran)
+
+
+_Trade = tuple[tuple[str, ...], tuple[str, ...]]
+
+
+def _dropping(
+    monkeypatch: pytest.MonkeyPatch,
+    shortlist: list[_Trade],
+    dropped: dict[_Trade, tuple[str, ...]],
+) -> tuple[list[_Trade], list[_Trade]]:
+    """The ideas, and the trades the analyzer ran on, when each trade in ``dropped``
+    makes the person drop those players."""
+    league, _ = season_league(week=6)
+    weeks = PlayerPoints(league).window()
+    other = league.team("2")
+    assert other is not None
+    found = [finder._Quick(0.0, other, gives, gets) for gives, gets in shortlist]
+    ran: list[_Trade] = []
+
+    def sides(lineups: Any, a: Any, b: Any, give: frozenset[str], get: frozenset[str]) -> Any:
+        trade = (tuple(sorted(give)), tuple(sorted(get)))
+        ran.append(trade)
+        mine = SimpleNamespace(
+            value=1.0 * weeks, gives=trade[0], gets=trade[1], dropped=dropped.get(trade, ())
+        )
+        return mine, SimpleNamespace(value=0.0)
+
+    table = _quick_table(8, {"2": 8})
+    monkeypatch.setattr(finder, "_table", lambda *a: table)
+    monkeypatch.setattr(finder, "_shortlist", lambda *a: found)
+    monkeypatch.setattr(finder, "trade_sides", sides)
+    ideas = finder.find_trades(league, "1", model=_any_model())
+    return [(i.gives, i.gets) for i in ideas], ran
+
+
+_TWO: _Trade = (("a",), ("x", "y"))
+_ONE: _Trade = (("a",), ("x",))
+
+
+def test_a_trade_that_drops_a_received_player_becomes_the_one_without_them(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    ideas, ran = _dropping(monkeypatch, [_TWO, _ONE], {_TWO: ("y",)})
+    assert ideas == [_ONE]
+    assert ran == [_TWO, _ONE]  # not run a second time when its own turn comes
+
+
+def test_the_simpler_trade_is_found_beyond_the_best_sixty(monkeypatch: pytest.MonkeyPatch) -> None:
+    others: list[_Trade] = [(("a",), (f"z{n}", "w")) for n in range(59)]
+    dropped: dict[_Trade, tuple[str, ...]] = {trade: ("w",) for trade in others}
+    dropped[_TWO] = ("y",)
+    ideas, _ = _dropping(monkeypatch, [_TWO, *others, _ONE], dropped)
+    assert ideas == [_ONE]
+
+
+@pytest.mark.parametrize(
+    ("shortlist", "dropped"),
+    [
+        ([_TWO], {_TWO: ("y",)}),  # the simpler trade didn't clear the quick rules
+        ([_TWO], {_TWO: ("x", "y")}),  # nothing of theirs would be kept
+        ([_TWO, _ONE], {_TWO: ("y",), _ONE: ("x",)}),  # it drops its player too
+        ([_ONE], {_ONE: ("x",)}),
+    ],
+)
+def test_no_idea_drops_a_player_it_receives(
+    monkeypatch: pytest.MonkeyPatch,
+    shortlist: list[_Trade],
+    dropped: dict[_Trade, tuple[str, ...]],
+) -> None:
+    assert _dropping(monkeypatch, shortlist, dropped)[0] == []
+
+
+def test_dropping_one_of_your_own_players_is_still_offered(monkeypatch: pytest.MonkeyPatch) -> None:
+    assert _dropping(monkeypatch, [_TWO], {_TWO: ("bench",)})[0] == [_TWO]
 
 
 @pytest.mark.parametrize(
