@@ -402,7 +402,7 @@ function SideView(props: { readonly side: TradeSideOut }): JSX.Element {
 function TradePanel(props: TabProps): JSX.Element {
   const leagueId = useChosenLeague(props);
   if (leagueId === undefined || leagueId === null) {
-    return <NoLeague leagueId={leagueId} platform={props.platform} />;
+    return <NoLeague leagueId={leagueId} platform={props.platform} storage={props.storage} />;
   }
   const { serverUrl, fetch, token, platform, storage } = props;
   const username = platform === "sleeper" ? (loadChoice(storage)?.username ?? null) : null;

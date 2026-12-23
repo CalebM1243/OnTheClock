@@ -320,4 +320,13 @@ describe("the league page's playoff odds tab", () => {
     fireEvent.click(screen.getByRole("button", { name: "Playoff odds" }));
     await screen.findByText("No ESPN league yet: open your league on ESPN with the extension.");
   });
+
+  it("says the visit is old when a league was known before", async () => {
+    const store = new Store();
+    savePlatform(store, "espn");
+    store.setItem("ontheclock.league.espn.seen.v1", "1");
+    app(store, () => Promise.resolve(answer(200, [])));
+    fireEvent.click(screen.getByRole("button", { name: "Playoff odds" }));
+    await screen.findByText(/Your last ESPN visit is more than a week old/);
+  });
 });

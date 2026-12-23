@@ -68,7 +68,7 @@ from ontheclock.waivers.matchup import GameLines, WeekLines, started_players
 from ontheclock.waivers.news import CALM_SECONDS, news_window, refresh_seconds
 from ontheclock.waivers.replay import NOT_ROSTER, ReplayError, lineup_seats
 from ontheclock.waivers.rules import position_limits
-from ontheclock.waivers.season_end import final_week, sleeper_season
+from ontheclock.waivers.season_end import final_week, sleeper_over, sleeper_season
 from ontheclock.waivers.sleeper_average import SleeperAverage
 from ontheclock.waivers.small_moves import WednesdayOutlook, Window, week_window
 from ontheclock.waivers.stand_in import (
@@ -150,6 +150,15 @@ class _Numbers:
     @property
     def read_at(self) -> datetime | None:
         return self.this_week.read_at if self.stand_in is None else self.stand_in.read_at
+
+
+def _settings_unless_over(league: Mapping[str, Any], week: int, teams: int) -> dict[str, float]:
+    """The league's numeric settings; a Sleeper league (not a guillotine one) past its
+    last week gets one plain answer instead (issue #813)."""
+    settings = finite_numbers(league.get("settings"))
+    if not is_guillotine(league) and (over := sleeper_over(settings, week, teams)):
+        raise LeagueNotReadyError(over)
+    return settings
 
 
 class WaiverService:
@@ -321,10 +330,10 @@ class WaiverService:
             raise UnexpectedPayloadError(f"not a season: {season!r}")
         if not isinstance(rosters, list):
             raise UnexpectedPayloadError("rosters are not a list")
+        settings = _settings_unless_over(league, week, len(rosters))
         user = await self._client.get_user(username)
         team = _team_of(rosters, user.user_id)
         lineup = _lineup(league)
-        settings = finite_numbers(league.get("settings"))
         run_day = settings.get("waiver_day_of_week")
         window = news_window(
             self._clock(),

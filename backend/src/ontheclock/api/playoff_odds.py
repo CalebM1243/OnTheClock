@@ -26,6 +26,7 @@ from ontheclock.adapters.errors import (
 from ontheclock.api.security import limit_client, require_token
 from ontheclock.api.waivers import _caller_key, league_place
 from ontheclock.domain.models import DomainModel
+from ontheclock.keep_seconds import WEEK_SECONDS
 from ontheclock.league_copies import Kind, restored
 from ontheclock.playoffodds.convert import NotASeasonError
 from ontheclock.playoffodds.espn import EspnGame, EspnPairing, espn_games
@@ -180,10 +181,11 @@ def keep_espn_odds(
     season: int,
     report: OddsReport | None,
     age: float = 0.0,
+    keep: float = WEEK_SECONDS,
 ) -> None:
     """Keep the odds worked out from a history the extension just sent."""
     if report is not None:
-        get_odds_store_of(app).put(caller, league_id, season, report, age=age)
+        get_odds_store_of(app).put(caller, league_id, season, report, age=age, keep=keep)
 
 
 @router.get(

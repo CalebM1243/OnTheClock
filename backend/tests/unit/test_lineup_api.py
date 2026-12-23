@@ -338,3 +338,16 @@ def test_a_player_says_when_his_game_starts_until_it_has(hours: int, told: bool)
     assert {None if k is None else datetime.fromisoformat(k) for k in said} == (
         {kickoff} if told else {None}
     )
+
+
+def test_the_lineup_route_says_so_after_the_last_week(league: FakeSleeperAPI) -> None:
+    """One round of playoffs from week 15 (two rosters): week 16 is past the last week."""
+    from ontheclock.waivers.season_end import season_over_text
+
+    body = league.responses[f"/league/{LEAGUE}"]
+    body["settings"] = {**body["settings"], "playoff_week_start": 15, "playoff_teams": 2}
+    league.responses["/state/nfl"] = {"season": "2026", "season_type": "regular", "week": 16}
+    with _api() as api:
+        answer = api.get(f"{ROUTE}/lineup", params={"user": "me_user"})
+    assert answer.status_code == 409
+    assert season_over_text(15) in answer.text

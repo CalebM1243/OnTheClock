@@ -11,9 +11,9 @@ from fastapi.testclient import TestClient
 
 from ontheclock.alerts_push.espn import EspnWaiverReader
 from ontheclock.alerts_push.store import League
-from ontheclock.api.waivers import season_over_text
 from ontheclock.waivers.espn import season_ended
 from ontheclock.waivers.espn_news import PAST_SEASON, EspnNews
+from ontheclock.waivers.season_end import season_over_text
 from tests.unit.test_alerts_espn import NOW, SCHEDULE, kept, news
 from tests.unit.test_alerts_espn import read as espn_read
 from tests.unit.test_espn_injury_news import SNAPSHOT, WEEK
@@ -48,6 +48,7 @@ def test_the_nfl_week_now_is_past_any_league_after_the_season() -> None:
     class State(EspnNews):
         def __init__(self, state: tuple[str, str, int]) -> None:
             self._answer = state
+            self._read_seconds = 5.0
 
         async def _nfl_state(self) -> tuple[str, str, int]:
             return self._answer

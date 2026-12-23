@@ -11,12 +11,14 @@ from typing import Any
 
 from ontheclock.adapters.errors import NotFoundError, UnexpectedPayloadError
 from ontheclock.adapters.sleeper.seasons import obj
+from ontheclock.inseason.seasons import finite_numbers
 from ontheclock.lineups.espn import GUILLOTINE, KNOCKED_OUT
 from ontheclock.lineups.league import EMPTY, Knockout, LineupTeam, LineupWeek
 from ontheclock.trades.league import TradeLeague, TradeTeam
 from ontheclock.trades.sleeper import sleeper_league
 from ontheclock.waivers.elimination_sleeper import elimination_state, is_guillotine
 from ontheclock.waivers.live import MAX_SEATS, LivePlayer
+from ontheclock.waivers.season_end import sleeper_over
 from ontheclock.waivers.service import MAX_WEEK, LeagueNotReadyError, WaiverService
 
 NO_OPPONENT = "No opponent this week."
@@ -38,6 +40,10 @@ class LineupService:
             raise LeagueNotReadyError("lineup advice is for the regular season")
         if str(state.get("season")) != season or not 1 <= week <= MAX_WEEK:
             raise LeagueNotReadyError("this league is not playing this season")
+        if isinstance(rosters, list) and not is_guillotine(league):
+            settings = finite_numbers(league.get("settings"))
+            if over := sleeper_over(settings, week, len(rosters)):
+                raise LeagueNotReadyError(over)
         user_id = (await client.get_user(username)).user_id
         matchups = await client.get_raw(f"/league/{league_id}/matchups/{week}")
         players, read_at, _, _, source = await self._waivers.league_players(

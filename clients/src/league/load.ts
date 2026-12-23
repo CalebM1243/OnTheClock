@@ -113,6 +113,39 @@ function isNeedsKey(value: unknown): boolean {
   return (value as { kind?: unknown }).kind === "needs-key";
 }
 
+const ESPN_SEEN_KEY = "ontheclock.league.espn.seen.v1";
+
+/** Note that ESPN leagues have been listed here, and say whether this answer is the
+ * empty one after such a time: a league was known and its read has expired (issue #813),
+ * which isn't "no ESPN league yet". */
+export function rememberEspnLeagues(
+  store: { getItem(key: string): string | null; setItem(key: string, value: string): void },
+  result: LoadedLeagues,
+): boolean {
+  if (result.kind !== "ok") return false;
+  try {
+    if (result.leagues.length > 0) {
+      store.setItem(ESPN_SEEN_KEY, "1");
+      return false;
+    }
+    return store.getItem(ESPN_SEEN_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+/** Whether a league was listed here before (so an empty list means its read expired). */
+export function espnLeagueWasKnown(store: { getItem(key: string): string | null }): boolean {
+  try {
+    return store.getItem(ESPN_SEEN_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+export const EXPIRED_VISIT =
+  "Your last ESPN visit is more than a week old. Open your league on ESPN with the extension.";
+
 /** The ESPN leagues the extension sent for this person. Never throws. */
 export function loadEspnLeagues(
   fetchFn: LeagueFetch,

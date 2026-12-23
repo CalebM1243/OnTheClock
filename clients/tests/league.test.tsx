@@ -671,6 +671,22 @@ describe("ESPN leagues", () => {
     expect(screen.queryByLabelText("ESPN league")).toBeNull();
   });
 
+  it("says the visit is more than a week old when a league was known and its read is gone", async () => {
+    const store = new Store();
+    store.setItem("ontheclock.league.espn.seen.v1", "1");
+    const { fetch } = espnServer([]);
+    espnApp(store, fetch);
+    await waitFor(() => screen.getByText("Your last ESPN visit is more than a week old"));
+    expect(screen.queryByText("No ESPN league yet")).toBeNull();
+  });
+
+  it("remembers that a league was listed, for the day its read expires", async () => {
+    const store = new Store();
+    espnApp(store, espnServer().fetch);
+    await waitFor(() => screen.getByText("Week 6 waiver moves"));
+    expect(store.getItem("ontheclock.league.espn.seen.v1")).toBe("1");
+  });
+
   it("asks for the key, and refuses a list of the wrong shape", async () => {
     const store = new Store();
     render(

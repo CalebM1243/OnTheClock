@@ -68,6 +68,7 @@ from ontheclock.waivers.live import LiveAdvice, LiveMove, LivePlayer, LockHold
 from ontheclock.waivers.matchup import Candidate, GameLines, WeekLines, picks
 from ontheclock.waivers.news import news_window, refresh_seconds
 from ontheclock.waivers.resting import LAST_WEEK, settled_notes
+from ontheclock.waivers.season_end import season_over_text
 from ontheclock.waivers.service import LeagueNotReadyError, WaiverService
 from ontheclock.waivers.sleeper_average import SleeperAverage
 
@@ -833,10 +834,6 @@ REOPEN = (
 )
 
 
-def season_over_text(final: int) -> str:
-    return f"This league's season ended after week {final}. The look-back tabs still work."
-
-
 async def _check_season_over(app: FastAPI, kept: Kept) -> None:
     """409 for a league whose last scoring period has passed (no moves, lineup or odds
     for a week that doesn't exist); one that doesn't say is as it was."""
@@ -937,10 +934,13 @@ async def current_league(
     once per news refresh (:mod:`ontheclock.waivers.news`); the trade analyzer's and the
     Lineup tab's copies with it. ``None``: no league. Once the NFL week has passed the one
     it was read in, 409 if ``this_week_only`` (last week's moves and lineup are never
-    shown), else the league as it was read. Also 409 once the league's last scoring period
-    has passed (issue #813)."""
+    shown), else the league as it was read. Also 409 once the
+    league's last scoring period has passed (issue #813)."""
     return await _current_of(
-        request.app, _caller_key(request), league_id, this_week_only=this_week_only
+        request.app,
+        _caller_key(request),
+        league_id,
+        this_week_only=this_week_only,
     )
 
 

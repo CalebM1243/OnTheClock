@@ -23,6 +23,7 @@ class KeptWeeks:
     season: int
     read_at: datetime
     at: float
+    keep: float = KEEP_SECONDS
 
 
 class PowerStore:
@@ -38,10 +39,11 @@ class PowerStore:
         league: LeagueWeeks,
         read_at: datetime,
         age: float = 0.0,
+        keep: float = KEEP_SECONDS,
     ) -> None:
         leagues = self._by_caller.setdefault(caller, OrderedDict())
         self._by_caller.move_to_end(caller)
-        leagues[league_id] = KeptWeeks(league, season, read_at, self._monotonic() - age)
+        leagues[league_id] = KeptWeeks(league, season, read_at, self._monotonic() - age, keep)
         leagues.move_to_end(league_id)
         while len(leagues) > MAX_LEAGUES_PER_CALLER:
             leagues.popitem(last=False)
@@ -53,7 +55,7 @@ class PowerStore:
         if leagues is None:
             return None
         kept = leagues.get(league_id)
-        if kept is not None and self._monotonic() - kept.at >= KEEP_SECONDS:
+        if kept is not None and self._monotonic() - kept.at >= kept.keep:
             del leagues[league_id]
             if not leagues:
                 del self._by_caller[caller]

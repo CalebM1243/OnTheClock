@@ -147,8 +147,8 @@ class EspnNews:
         """The NFL week it is now in ``season``: past any league's last week once the
         playoffs are on or a later season has begun; ``None`` when Sleeper can't say."""
         try:
-            now_season, kind, week = await self._nfl_state()
-        except Exception:  # an extra: it must never fail the page
+            now_season, kind, week = await asyncio.wait_for(self._nfl_state(), self._read_seconds)
+        except Exception:  # an extra: it must never fail the page (a slow read too)
             return None
         if now_season.isdecimal() and int(now_season) > season:
             return PAST_SEASON
