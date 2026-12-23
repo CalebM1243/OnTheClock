@@ -547,3 +547,135 @@ def test_a_small_step_the_others_need_stays_listed() -> None:
     gains = {s.start: s.points for s in advice.changes}
     assert gains["new"] == pytest.approx(0.1)
     assert set(gains) == {"new", "r1", "r2"}
+
+
+def test_a_total_of_a_point_survives_float_sums() -> None:
+    assert 4.1 - 3.1 < 1.0  # what the rounding is for
+    advice = advise(week((RosterSlot.WR,), wrs(3.1, 4.1), ["w0"]))
+    assert not advice.fine
+    assert pairs(advice.changes) == [("w1", "w0")]
+
+
+def test_every_small_swap_is_a_close_call_largest_first() -> None:
+    seats = (RosterSlot.WR,) * 6
+    old = [10.0] * 6
+    new = [10.01 + x for x in (0.05, 0.15, 0.1, 0.2, 0.08, 0.12)]
+    advice = advise(week(seats, wrs(*old, *new), [f"w{i}" for i in range(6)]))
+    assert advice.fine
+    gains = [s.points for s in advice.close_calls]
+    assert len(gains) == 6  # more than the usual four
+    assert gains == sorted(gains, reverse=True)
+
+
+def test_random_lineups_keep_the_rules_about_small_changes(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    rng = random.Random(662)  # noqa: S311 - made-up rosters
+    slots = [
+        RosterSlot.QB, RosterSlot.RB, RosterSlot.RB, RosterSlot.WR, RosterSlot.WR,
+        RosterSlot.TE, RosterSlot.FLEX, RosterSlot.SUPER_FLEX, RosterSlot.REC_FLEX,
+    ]  # fmt: skip
+    limits = "ontheclock.lineups.advice."
+    seen: set[str] = set()
+    # A tiny rise counts here, so the riskier pick turns up often enough to be checked.
+    monkeypatch.setattr(limits + "MIN_GAIN", 0.0001)
+    for _ in range(600):
+        seats = tuple(rng.sample(slots, rng.randint(2, 7)))
+        spread = rng.choice([1, 6])
+        mine = [
+            pl(f"p{i}", rng.choice([QB, RB, WR, TE]), round(10 + rng.uniform(-spread, spread), 2))
+            for i in range(rng.randint(4, 14))
+        ]
+        used: list[str] = []
+        for seat in seats:
+            fit = [p.player_id for p in mine if p.position in seat.eligible]
+            fit = [p for p in fit if p not in used]
+            used.append(rng.choice(fit) if fit and rng.random() > 0.05 else "0")
+        theirs = rng.choice([2.0, 10.0, 20.0])
+        rivals = [pl(f"o{i}", WR, theirs) for i in range(len(seats))]
+        made_up = week(seats, mine, used, rivals)
+        a = advise(made_up)
+        with monkeypatch.context() as patch:
+            patch.setattr(limits + "WORTH_CHANGING", 0.0)
+            patch.setattr(limits + "SMALL_CHANGE", 0.0)
+            b = advise(made_up)
+        assert (a.best, a.points_best, a.odds_best, a.odds_set, a.holes) == (
+            b.best, b.points_best, b.odds_best, b.odds_set, b.holes
+        )  # fmt: skip
+        listed, every = set(pairs(a.changes)), set(pairs(b.changes))
+        aside = every - listed
+        assert listed <= every
+        assert aside <= set(pairs(a.close_calls))
+        gain = sum(s.points for s in b.changes)
+        if a.fine:
+            assert gain < 1
+            assert not a.changes
+            assert not a.holes
+            seen.add("fine")
+        elif b.changes and not a.holes:
+            assert gain >= 1 - 1e-6
+            assert a.changes
+        # Who starts once the holes are filled and the listed changes made.
+        after = {p for p in used if p != "0"}
+        after |= {h.fix.start for h in a.holes if h.fix is not None and h.fix.start}
+        for change in a.changes:
+            after = (after - {change.sit}) | {change.start or ""}
+        for call in a.close_calls:
+            assert call.sit in after
+            if (call.start, call.sit) not in aside:
+                assert call.start not in after
+        if a.upside is not None:
+            assert a.upside.swap.sit in after
+            assert a.upside.swap.start not in after
+            seen.add("upside")
+        if aside and a.changes:
+            seen.add("some aside")
+    assert seen == {"fine", "upside", "some aside"}
+
+
+def test_a_hole_counts_toward_the_total_but_never_makes_it_fine() -> None:
+    seats = (RosterSlot.QB, RosterSlot.WR)
+    mine = [pl("q0", QB, 15), pl("q1", QB, 15.6), *wrs(0.3), pl("out", WR, 9.0, "Out")]
+    advice = advise(week(seats, mine, ["q0", "out"]))  # 0.9 in all, with the hole
+    assert not advice.fine
+    assert len(advice.holes) == 1
+    assert pairs(advice.changes) == [("q1", "q0")]
+
+
+def test_close_calls_are_measured_from_the_lineup_that_stays() -> None:
+    advice = advise(week((RosterSlot.WR,), wrs(10.0, 10.4, 8.0), ["w0"]))
+    assert advice.fine
+    assert pairs(advice.close_calls) == [("w1", "w0"), ("w2", "w0")]
+    assert [c.points for c in advice.close_calls] == pytest.approx([0.4, -2.0])
+
+
+def test_the_riskier_pick_is_measured_from_the_lineup_that_stays() -> None:
+    # The quarterback projects 0.1 more, so he is in the best lineup, but the tight end is
+    # set: a favorite is not told to start the player already starting.
+    mine = [pl("w", WR, 10), pl("te", TE, 8.0), pl("qb", QB, 8.1)]
+    advice = advise(week(SEATS, mine, ["w", "te"], [pl("o1", WR, 1.5), pl("o2", WR, 1.5)]))
+    assert advice.fine
+    assert advice.upside is None
+
+
+def test_the_riskier_pick_is_priced_from_the_lineup_that_stays() -> None:
+    seats = (*SEATS, RosterSlot.K)
+    mine = [pl("w", WR, 10), pl("te", TE, 8.1), pl("qb", QB, 8.0), pl("r0", Position.K, 10)]
+    theirs = [pl(f"o{i}", WR, 16.5) for i in range(3)]
+    set_to = ["w", "te", "r0"]
+    alone = advise(week(seats, mine, set_to, theirs)).upside
+    beside = advise(week(seats, [*mine, pl("r1", Position.K, 10.4)], set_to, theirs))
+    assert beside.fine
+    assert alone is not None
+    assert beside.upside is not None
+    assert beside.upside.swap.odds == pytest.approx(alone.swap.odds)
+
+
+def test_a_small_swap_beside_a_hole_is_a_close_call() -> None:
+    seats = (RosterSlot.QB, RosterSlot.WR)
+    mine = [pl("q0", QB, 15), pl("q1", QB, 15.4), *wrs(3.0), pl("out", WR, 9.0, "Out")]
+    advice = advise(week(seats, mine, ["q0", "out"]))
+    assert not advice.fine
+    assert len(advice.holes) == 1
+    assert advice.changes == ()
+    assert pairs(advice.close_calls)[0] == ("q1", "q0")
