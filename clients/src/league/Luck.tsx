@@ -7,6 +7,7 @@ import type { JSX } from "preact";
 import type { LuckOut, LuckTeamOut } from "../core/api.gen";
 import { ChartBox, LineLegend, niceTicks, tickText } from "./chartkit";
 import { DivergingBars } from "./DivergingBars";
+import { teamLabel } from "./names";
 import { MEDIAN_NOTE } from "./whatif-standings";
 
 /** Why the Luck tab is empty: no finished head-to-head games, or an extension too old to
@@ -29,7 +30,7 @@ export function LuckPanel(props: {
 
 type Label = (team: number) => string;
 
-const plain: Label = (team) => `Team ${team}`;
+const plain: Label = (team) => teamLabel(undefined, team);
 
 export const STANDINGS_NOTE =
   "Your league's standings don't match its weekly scores, which happens when scoring settings " +

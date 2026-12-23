@@ -221,6 +221,23 @@ describe("Overlay", () => {
     expect(port.said).toHaveLength(2);
   });
 
+  it("tells the worker when the browser says the network is gone, until stopped", async () => {
+    const r = rig();
+    r.overlay.offline(); // not started: no port
+    await r.start();
+    const port = r.port;
+    r.overlay.offline();
+    expect(port.said.at(-1)).toEqual({ kind: "offline" });
+    window.dispatchEvent(new Event("offline"));
+    expect(port.said.at(-1)).toEqual({ kind: "offline" });
+    expect(port.said.filter((m) => (m as { kind: string }).kind === "offline")).toHaveLength(2);
+    r.overlay.stop();
+    const said = port.said.length;
+    window.dispatchEvent(new Event("offline"));
+    r.overlay.offline();
+    expect(port.said).toHaveLength(said);
+  });
+
   it("hears the browser say the network is back by itself, on any draft page, until stopped", async () => {
     // ESPN's draft room had no one listening: its panel waited out the whole back-off.
     const r = rig();
@@ -373,7 +390,7 @@ describe("Overlay", () => {
     r.port.send(null);
     await settle();
     (await r.button("Settings")).click();
-    (await r.button("Try again")).click();
+    (await r.button("Try now")).click();
     expect(r.port.said.slice(1)).toEqual([{ kind: "openSettings" }, { kind: "retry" }]);
   });
 
@@ -432,8 +449,9 @@ describe("Overlay", () => {
       status: { phase: "waiting", attempt: 1, retryInMs: 2000, why: "", code: 1006 },
     });
     await settle();
-    await r.see("Lost the connection");
-    await r.button("Copy diagnostics");
+    await r.see("Connection lost");
+    // Over a board, a blip needs no bug report: the button comes after 30 s of trouble.
+    expect(r.text).not.toContain("Copy diagnostics");
   });
 
   it("says when the copy didn't work", async () => {
@@ -455,7 +473,7 @@ describe("Overlay", () => {
     r.feed();
     r.port.drop();
     await settle();
-    await r.see("Lost the connection. Trying again in 1 s");
+    await r.see("Trying again in 1 s");
     r.timers.advance(1000);
     expect(r.ports).toHaveLength(2);
     expect(r.port.said).toEqual([{ kind: "watch", draftId: "123", slot: 7 }]);
@@ -476,8 +494,8 @@ describe("Overlay", () => {
     await r.start();
     r.feed();
     r.port.drop();
-    await r.see("Lost the connection. Trying again in 1 s");
-    (await r.button("Try again")).click();
+    await r.see("Trying again in 1 s");
+    (await r.button("Try now")).click();
     expect(r.ports).toHaveLength(2);
     // The wait that was cancelled does not open a second one as well; that one would
     // leave the first open to the worker, with a live channel nothing reads.

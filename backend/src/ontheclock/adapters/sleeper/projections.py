@@ -48,6 +48,17 @@ leagues that pay for them would rank players by the error, so both are replaced 
 rates (:func:`scorable_stats`). The same function drops a placeholder for defenses and
 fills in the stats that are only a sum or difference of projected ones.
 
+Weekly defense rows project punt return yards (``def_pr_yd``) at 38 to 61 a game
+(111 to 115 in December 2026) against 13 to 17 real ones, 2020 to 2025: the number is punt
+and kick returns added together (``pr_yd`` + ``def_kr_yd``, every projected row). A league that
+pays for them read a defense at up to three times its worth. The row's own ``pr_yd``
+(11 to 15 a game) averages what happened: within 10% of the real mean in five of the six
+seasons, 33% under in 2023 (it is a forecast, not the result). It is paid
+instead, or :data:`DEFENSE_PUNT_RETURN_YARDS` where the row has none. Kick return yards
+(``def_kr_yd``) are left as they are: they track the season before (24 to 46 projected
+against 25 to 99 real, 2023 to 2025: the kickoff rules changed twice), and 96 to 100
+projected against 100 to 108 real in 2026.
+
 What this cannot do is named in the result instead of guessed: a league rule for a
 stat no projection has (a bonus for a 100-yard game, points per sack taken, points
 allowed) moves nobody's points. Rules for individual defensive players (``idp_*``)
@@ -374,6 +385,11 @@ FIRST_DOWNS_PER_REC_YARD: Mapping[Position, float] = MappingProxyType(
     {Position.RB: 0.0402, Position.WR: 0.0418, Position.TE: 0.0441}
 )
 
+DEFENSE_PUNT_RETURN_YARDS = 15.2
+"""A defense's punt return yards in a game when its projection row has no ``pr_yd``:
+the mean of real results, every defense and week of 2020 to 2024 (13.4, 14.2, 15.5,
+17.2, 15.8 a game by season)."""
+
 RECEPTION_BANDS = ("rec_0_4", "rec_5_9", "rec_10_19", "rec_20_29", "rec_30_39", "rec_40p")
 RECEPTION_SHARES: Mapping[Position, tuple[float, ...]] = MappingProxyType(
     {
@@ -405,6 +421,14 @@ def scorable_stats(row: SleeperStatRow) -> Mapping[str, float]:
     if row.week is None:
         stats.pop("pts_allow_0", None)  # the same placeholder, in season payloads
     position = position_of(row)
+    if position is Position.DEF and row.week is not None:
+        # ``def_pr_yd`` is punt plus kick returns added together (``pr_yd`` +
+        # ``def_kr_yd``, every projected row 2020 to 2025): four times a defense's real
+        # punt return yards. ``pr_yd`` is the punt part, and is a player's key, not a
+        # defense's, so it is taken off the row: a league paying both keys would pay twice.
+        punt = stats.pop("pr_yd", DEFENSE_PUNT_RETURN_YARDS)
+        if "def_pr_yd" in stats:
+            stats["def_pr_yd"] = punt
     if "pass_fd" in stats:
         stats["pass_fd"] = FIRST_DOWNS_PER_PASS_YARD * stats.get("pass_yd", 0.0)
     if "rush_fd" in stats:

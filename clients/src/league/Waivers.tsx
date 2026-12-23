@@ -13,7 +13,7 @@ import type {
   WaiverStream,
   WaiverTrend,
 } from "../core/api.gen";
-import { Counted } from "./counted";
+import { Counted, shownPoints } from "./counted";
 import { GuillotineSection } from "./Guillotine";
 import {
   ageText,
@@ -361,6 +361,11 @@ function Body(props: {
   );
 }
 
+/** The defense swaps on the page: none from a server from before the stream. */
+function streamed(advice: WaiverAdvice): readonly WaiverStream[] {
+  return advice.linesAt ? advice.streams : [];
+}
+
 /** This week's claims, with the injured reserve notices that block them. */
 function MovesSection(props: {
   readonly advice: WaiverAdvice;
@@ -397,7 +402,13 @@ function MovesSection(props: {
       <IrNotices returns={advice.irReturns} />
       <LockNote hold={advice.lockHold} />
       {advice.moves.length === 0 ? (
-        !advice.lockHold && <p>No add beats your roster by enough to be worth a claim this week.</p>
+        !advice.lockHold && (
+          <p>
+            {streamed(advice).length > 0
+              ? "No other pickup is worth a claim. The defense below is worth a look."
+              : "No add beats your roster by enough to be worth a claim this week."}
+          </p>
+        )
       ) : (
         <ol class="otl-moves">
           {advice.moves.map((move) => (
@@ -481,7 +492,6 @@ export function AdviceView(props: {
   readonly seen?: SeenStore | undefined;
 }): JSX.Element {
   const { advice } = props;
-  const starters = new Set(advice.starters);
   // A knocked-out team has nothing to claim: no moves card, no news about its players.
   const out = advice.guillotine?.youAreOut === true;
   const guillotine = advice.guillotine ?? null;
@@ -513,22 +523,21 @@ export function AdviceView(props: {
               <th scope="col">Player</th>
               <th scope="col">Pos</th>
               <th scope="col">Projected</th>
-              <th scope="col">Lineup</th>
             </tr>
           </thead>
           <tbody>
             {advice.roster.map((player) => (
               <tr key={player.playerId}>
                 <td>
-                  <PlayerName player={player} />
+                  <PlayerName player={player} inTable />
                 </td>
                 <td>{player.position ?? "?"}</td>
-                <td class="num">{player.projected.toFixed(1)}</td>
-                <td>{starters.has(player.playerId) ? "Start" : "Bench"}</td>
+                <td class="num">{shownPoints(player).toFixed(1)}</td>
               </tr>
             ))}
           </tbody>
         </table>
+        <p class="otl-note">Who to start: see the Lineup tab.</p>
       </section>
     </>
   );
@@ -589,6 +598,10 @@ function StreamItem(props: { readonly stream: WaiverStream }): JSX.Element {
 function TrendingSection(props: { readonly advice: WaiverAdvice; readonly now: number }) {
   const { advice } = props;
   if (advice.trendingAt === null) return null;
+  const suggested = new Set([
+    ...advice.moves.map((move) => move.add.playerId),
+    ...streamed(advice).map((stream) => stream.add.playerId),
+  ]);
   const age = ageText(advice.trendingAt, props.now);
   return (
     <section class="ots-card" aria-labelledby="otl-trend-title">
@@ -598,7 +611,12 @@ function TrendingSection(props: { readonly advice: WaiverAdvice; readonly now: n
       ) : (
         <ol class="otl-moves">
           {advice.trending.map((trend) => (
-            <TrendItem key={trend.player.playerId} trend={trend} now={props.now} />
+            <TrendItem
+              key={trend.player.playerId}
+              trend={trend}
+              now={props.now}
+              suggested={suggested.has(trend.player.playerId)}
+            />
           ))}
         </ol>
       )}
@@ -622,7 +640,12 @@ export function trendWorth(trend: WaiverTrend): string {
   return trend.worthClaim ? points : `${points}: not worth a claim yet`;
 }
 
-function TrendItem(props: { readonly trend: WaiverTrend; readonly now: number }): JSX.Element {
+function TrendItem(props: {
+  readonly trend: WaiverTrend;
+  readonly now: number;
+  /** Already suggested in a move or a defense card above. */
+  readonly suggested: boolean;
+}): JSX.Element {
   const { trend } = props;
   return (
     <li class="otl-move">
@@ -631,8 +654,8 @@ function TrendItem(props: { readonly trend: WaiverTrend; readonly now: number })
       </strong>
       <span class="otl-gain">{trend.adds.toLocaleString("en-US")} adds</span>
       <span class="otl-why">
-        {trendWorth(trend)}
-        {trend.worthClaim ? howToAdd(trend.addable, trend.player.name) : ""}
+        {props.suggested ? "Suggested above" : trendWorth(trend)}
+        {!props.suggested && trend.worthClaim ? howToAdd(trend.addable, trend.player.name) : ""}
       </span>
       <LimitNote limit={trend.overLimit} player={trend.player} />
       <NewsAge player={trend.player} now={props.now} />
@@ -752,13 +775,17 @@ function NewsAge(props: { readonly player: WaiverPlayer; readonly now: number })
   return <span class="otl-news">Sleeper's projection for him: {age}</span>;
 }
 
-function PlayerName(props: { readonly player: WaiverPlayer }): JSX.Element {
+/** `inTable`: the roster table prints the counted number in its own column. */
+function PlayerName(props: {
+  readonly player: WaiverPlayer;
+  readonly inTable?: boolean;
+}): JSX.Element {
   const { player } = props;
   return (
     <>
       {playerLabel(player)}
       {player.injury !== null && <span class="otl-hurt"> ({player.injury})</span>}
-      <Counted player={player} tag={player.injury === null} />
+      <Counted player={player} tag={player.injury === null} main={props.inTable !== true} />
       {player.statusChanged && (
         <span class="otl-hurt">
           {player.injury === null ? " (cleared since your ESPN read)" : " new since your ESPN read"}

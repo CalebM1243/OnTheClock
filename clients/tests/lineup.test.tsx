@@ -101,8 +101,10 @@ describe("the Lineup tab's words", () => {
         { start: p("Sure", 12), sit: hurt, pointsChange: 3.2, oddsChange: null, moves: [] },
       ],
     });
-    expect(text.match(/\(14\.0, counted as 8\.8: Questionable\)/g)).toHaveLength(2);
-    expect(view(QUIET)).not.toContain("counted as");
+    expect(text.match(/\(Questionable, 14\.0 if he plays\)/g)).toHaveLength(1);
+    expect(text.match(/8\.8/g)).toHaveLength(2);
+    expect(text.match(/14\.0/g)).toHaveLength(2);
+    expect(view(QUIET)).not.toContain("if he plays");
   });
 
   it("never calls a chance certain", () => {

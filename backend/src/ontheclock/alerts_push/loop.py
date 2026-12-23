@@ -25,6 +25,7 @@ from ontheclock.alerts_push.decide import (
     LAST_MINUTES,
     UNCHECKED_MINUTES,
     alert_for,
+    told_keys,
 )
 from ontheclock.alerts_push.store import League, PushStore, Told
 from ontheclock.alerts_push.sunday import (
@@ -58,6 +59,13 @@ MAX_AGE_SECONDS = 300.0
 """How old this week's projections and injury news may be."""
 STALE = timedelta(minutes=10)
 """A read older than this means Sleeper can't be read now."""
+SENT_SPAN = timedelta(hours=2)
+"""A swap already sent for a kickoff still ahead and at most this far away isn't sent
+again for another (one still ahead but within the last 10 minutes isn't due, and a swap
+is only named from 45 minutes before)."""
+SAID = "said"
+"""In a Sunday waiver alert's record: "open your league on ESPN" was sent, and the moves
+are still owed once ESPN has been read again."""
 MAX_LINES = 12
 PLATFORMS = {"sleeper": "Sleeper", "espn": "ESPN"}
 WAIVER_MARK = 0.5
@@ -197,6 +205,8 @@ class _Due:
     before: Told
     warned: bool = False
     """The once-a-week "open it on ESPN", to take back if it doesn't get out."""
+    reminder: bool = False
+    """Only a reminder."""
 
 
 def _nfl_teams(week: LineupWeek) -> tuple[str, ...]:
@@ -229,9 +239,11 @@ class AlertLoop:
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
         waiver_readers: dict[str, WaiverReader] | None = None,
         late_readers: dict[str, WaiverReader] | None = None,
+        reminders: bool = True,
     ) -> None:
         """``active``: whether the account may still use the server. ``late_readers``: the
-        reads for the late Sunday and Monday looks (Sleeper only)."""
+        reads for the late Sunday and Monday looks (Sleeper only). ``reminders``: the one
+        reminder for a change not made (Sleeper only, docs/ALERTS.md)."""
         self.store = store
         self.sender = sender
         self.lines = lines
@@ -240,6 +252,7 @@ class AlertLoop:
         self.late_readers = late_readers or {}
         self.active = active
         self.clock = clock
+        self.reminders = reminders
 
     async def tick(self) -> None:
         now = self.clock()
@@ -298,6 +311,8 @@ class AlertLoop:
                 if lines and read.note:
                     lines.append(read.note)
                 if read.say:
+                    if SAID in told.out:
+                        continue  # "open your league" was sent; wait for the fresh read
                     lines = [read.say]
             except Exception:
                 log.exception("phone alerts: a league's waiver check failed")
@@ -306,7 +321,8 @@ class AlertLoop:
                 if kickoff - self.clock() > timedelta(minutes=WAIVERS_UNCHECKED_MINUTES):
                     continue
                 lines = [UNCHECKED]
-            done = Told(1, checked=True)
+            # "Open your league" doesn't use up the alert: once he has, the moves follow.
+            done = Told(0, frozenset({SAID}), True) if read.say else Told(1, checked=True)
             if lines:
                 due.append(_Due(league, kickoff, tuple(lines), done, told))
             else:
@@ -366,7 +382,7 @@ class AlertLoop:
                 "title": "Waivers before kickoff" if look is None else look.title,
                 "body": "\n".join(lines),
                 "url": _link(due[0].league, "waivers"),
-                "tag": f"waivers-{int(kickoff.timestamp())}",
+                "tag": f"waivers-{int(kickoff.timestamp())}-{int(self.clock().timestamp())}",
             },
             kickoff,
             mark,
@@ -385,14 +401,35 @@ class AlertLoop:
         week = live_week(read.week, _games(slate, now), now)
         advice = await asyncio.to_thread(advise, week)
         out: list[_Due] = []
-        for kickoff in due_kickoffs(slate, now):
+        due = due_kickoffs(slate, now)
+        # What was already sent for a nearby kickoff (4:05 and 4:25 PM, say): a swap that
+        # spans both can only be made before the first, so it is pushed once, not each.
+        sent: frozenset[str] = frozenset()
+        for near in sorted(set(slate.kickoffs.values())):
+            if not timedelta(0) < near - now <= SENT_SPAN:
+                continue
+            before = await asyncio.to_thread(self.store.told, account, league, near.timestamp())
+            sent |= told_keys(before)
+        for kickoff in due:
             at = kickoff.timestamp()
             told = await asyncio.to_thread(self.store.told, account, league, at)
             minutes = (kickoff - now).total_seconds() / 60.0
-            alert = alert_for(week, advice, slate.kickoffs, kickoff, minutes, told)
+            alert = alert_for(
+                week,
+                advice,
+                slate.kickoffs,
+                kickoff,
+                minutes,
+                told,
+                sent,
+                remind=self.reminders and league.platform == "sleeper",
+            )
             if alert is not None:
+                sent |= told_keys(alert.told)
                 lines = (*alert.lines, read.note) if read.note else alert.lines
-                out.append(_Due(league, kickoff, lines, alert.told, told))
+                out.append(
+                    _Due(league, kickoff, lines, alert.told, told, reminder=alert.reminder_only)
+                )
             elif not told.checked:
                 seen = replace(told, checked=True)
                 await asyncio.to_thread(self.store.tell, account, league, at, seen)
@@ -450,10 +487,14 @@ class AlertLoop:
             account,
             due,
             {
-                "title": f"Kickoff in {minutes} min",
+                "title": (
+                    f"Reminder, kickoff in {minutes} min"
+                    if all(item.reminder for item in due)
+                    else f"Kickoff in {minutes} min"
+                ),
                 "body": "\n".join(lines),
                 "url": _link(first.league, "lineup"),
-                "tag": f"kickoff-{int(first.kickoff.timestamp())}-{first.told.count}",
+                "tag": f"kickoff-{int(first.kickoff.timestamp())}-{int(now.timestamp())}",
             },
             first.kickoff,
         )

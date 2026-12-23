@@ -89,11 +89,36 @@ changes.
 * The last read before the week's first kickoff wins (nflverse's schedule). If the
   schedule can't be read, the first copy is kept, with `firstKickoff` null: check
   `takenAt` against the schedule before using it.
-* At most 3 MB an account and 20 MB in all, and nothing is written below the captures' free-disk floor. A
+* At most 5 MB an account and 20 MB in all, and nothing is written below the captures' free-disk floor. A
   failed write never fails the League page. Deleted with the account.
 * `GET /api/v1/admin/espn-numbers` lists the files with their SHA-256, and
   `.../file?path=<file>` downloads one (admin or models token). There is no hash chain:
   files are replaced within a week and deleted with accounts.
+
+## ESPN's draft day numbers
+
+ESPN overwrites its draft list, average draft positions, average auction prices and
+whole-season projections after draft day, and for past seasons keeps them in some years
+only (issue #761). So when an ESPN draft room opens, the server keeps a dated copy of
+what the extension read, to settle two 2027 questions: how far pick odds in an ESPN
+room should follow ESPN's own order, and whether averaging Sleeper's and ESPN's
+projections drafts better. Nothing is asked of ESPN beyond the rankings read the
+extension already makes (its filter now also asks for the season projection); the
+numbers are never shown and no advice, odds or page changes.
+
+* `/data/espn-numbers/<account number>/<season>/draft-lists/2027-08-27.json.gz`, in the
+  weekly copies' store (same limits, listing, download and deletion with the account),
+  for signed-in accounts only. One file per account, season and UTC day: the last read
+  of the day wins. Saved after the draft's response, so a failed or slow save never
+  touches the draft.
+* Written only before the season's first kickoff (nflverse's week 1; if the schedule
+  can't be read the file is kept with `firstKickoff` null: check `takenAt`), and only
+  when at least 200 players have a rank. At most 40 files an account.
+* Per player (best 700 by rank): ESPN id, position, ranks by kind, auction values by
+  kind, average draft position, average auction price and the season projection (total
+  and stat line). **No league, team, owner or player name.** An average draft position of
+  170.0 for everyone is ESPN's "no data" and is stored as null; an extension built
+  before sends ranks only and the rest is null.
 
 ## Proof of when
 
@@ -126,7 +151,7 @@ from 1 August to 15 February, of which later weeks are about 65 MB. Player lines
 about 18 KB a copy (1,000 lines, December 2026) and about 20 MB a season, about
 170 MB in all. Older seasons stay
 until removed, so before a second full season, copy them off or raise the limit. The store refuses to save past
-`ONTHECLOCK_CAPTURES_MAX_MB` (200) or when the disk has less than
+`ONTHECLOCK_CAPTURES_MAX_MB` (300) or when the disk has less than
 `ONTHECLOCK_CAPTURES_MIN_FREE_MB` (100) left, so it can never fill the volume the
 accounts and models live on. The files are Sleeper's (from its stats supplier): they
 stay on the volume or in the git-ignored `data/` folder and are never committed.
@@ -154,11 +179,22 @@ calendar hasn't been read for 36 hours, this week's projections are more than 30
 old, player status more than 50 hours old, or any regular-season week since captures
 began has no projections at all ("missed week 5"). It is `full` at 95% of the size
 limit. From April to July it is `late` when the coming season's projections have not
-been saved for 9 days (counted from 1 April), and `ok` otherwise.
+been saved for 9 days (counted from 1 April), and `ok` otherwise. From 1 August
+until the calendar says `regular` for this year it is `late` when this year's season
+projections are more than 50 hours old (on 1 to 3 August the weekly spring copy, 9
+days, still counts), when the calendar has not been read in 36 hours (after 3 August),
+and, once the calendar has said `pre` or `regular` for this year, when player status is
+more than 50 hours old. It is also `full` when the disk has less than 1.2 times the
+free-space floor left (120 MB), since the floor can stop saving before the size limit does.
 
-`.github/workflows/captures-health.yml` checks it every morning from April to July and
-from September to
-January and fails on `late`, `full`, or no answer. A failed scheduled run emails the
+**August.** From 1 August to 7 September, while Sleeper's calendar has not yet
+turned to this year's `pre` or `regular` (or can't be read), this calendar year's season
+projections are saved daily, whatever the calendar says, as in spring. The 2027 tests
+stand on these copies. The default limit is 300 MB (the volume is 500 MB): a second
+season's files count too, and at 200 MB the store would thin its player lines from
+mid-November 2027.
+
+`.github/workflows/captures-health.yml` checks it every morning from April to January and fails on `late`, `full`, or no answer. A failed scheduled run emails the
 repository's owner.
 
 ### When the alert fires

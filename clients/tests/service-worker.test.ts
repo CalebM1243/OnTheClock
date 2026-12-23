@@ -54,6 +54,16 @@ describe("the service worker", () => {
     expect(w.self.skipWaiting).toHaveBeenCalled();
   });
 
+  it("shows each push under its own tag, so two alerts both stay on the phone", async () => {
+    const w = worker();
+    for (const tag of ["kickoff-1-100", "kickoff-1-200"]) {
+      await w.fire("push", data({ title: "T", body: tag, url: "/app/league/#lineup", tag }));
+    }
+    const shown = w.shown.mock.calls as unknown as [string, { tag: string; body: string }][];
+    expect(shown.map((call) => call[1].tag)).toEqual(["kickoff-1-100", "kickoff-1-200"]);
+    expect(new Set(shown.map((call) => call[1].tag)).size).toBe(2);
+  });
+
   it("always shows something, and never links to another site", async () => {
     const w = worker();
     const broken = {

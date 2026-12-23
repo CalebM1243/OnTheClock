@@ -18,7 +18,11 @@ player lines, and keep each in the :class:`~ontheclock.inseason.store.CaptureSto
   :data:`LATER_WEEKS_THIN_SHARE` of the store's limit only every :attr:`Gaps.lines`, and
   none from :data:`LINES_STOP_SHARE`, so they can't fill it. The endpoint is
   unpublished: a failure or a new shape is logged and nothing else is affected;
-* anything else (``post``, ``off``): only the calendar itself.
+* anything else (``post``, ``off``): only the calendar itself, except from 1 August to
+  7 September (:data:`PRESEASON_WINDOW`) while the calendar has not yet turned to this
+  year's ``pre`` or ``regular``: then this calendar year's season projections are saved
+  daily as in spring, and a calendar that can't be read does not stop that. The 2027
+  tests stand on the August copies, which can't be fetched later.
 
 **Spring** (1 April to 31 July, :data:`SPRING_WINDOW`): dynasty drafts are held then,
 so the coming season's projections are saved once a week, whatever Sleeper's calendar
@@ -57,6 +61,9 @@ from ontheclock.inseason.store import CaptureError, CaptureStore, Kind, utc
 DEFAULT_WINDOW = ("08-01", "02-15")
 SPRING_WINDOW = ("04-01", "07-31")
 """When the coming season's projections are saved weekly, for dynasty drafts."""
+PRESEASON_WINDOW = ("08-01", "09-07")
+"""Until Sleeper's calendar says ``pre`` or ``regular`` for this year, this year's season
+projections are saved daily, whatever the calendar says (:func:`capture_once`)."""
 DYNASTY_LISTS = ("adp_dynasty_ppr", "adp_dynasty_2qb")
 UNLISTED = 999
 """Sleeper's place for a player who is not on a draft list."""
@@ -593,12 +600,24 @@ async def capture_once(
             # calendar still says, so it is not asked.
             job = _spring_job(reader, str(start.year), gaps.spring_season)
             return [await _run(job, store, clock, timeout_seconds)]
+        preseason = in_window(start.date(), PRESEASON_WINDOW)
         try:
             raw = await asyncio.wait_for(reader.get_raw_nfl_state(), timeout_seconds)
             state, checked = check_state(raw)
         except Exception as exc:
-            return [Outcome("state", "nfl", "failed", _reason(exc, timeout_seconds))]
+            failure = Outcome("state", "nfl", "failed", _reason(exc, timeout_seconds))
+            if not preseason:
+                return [failure]
+            # The calendar is not needed for this year's projections: save them anyway.
+            job = _spring_job(reader, str(start.year), gaps.season)
+            return [failure, await _run(job, store, clock, timeout_seconds)]
         outcomes = [await asyncio.to_thread(_keep_state, store, checked, clock, gaps)]
+        if preseason and not (
+            state.season == str(start.year) and state.season_type in ("pre", "regular")
+        ):
+            job = _spring_job(reader, str(start.year), gaps.season)
+            outcomes.append(await _run(job, store, clock, timeout_seconds))
+            return outcomes
         for job in jobs_for(state, reader, gaps):
             outcomes.append(await _run(job, store, clock, timeout_seconds))
         try:

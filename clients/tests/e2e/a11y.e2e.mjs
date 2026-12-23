@@ -32,6 +32,7 @@ const STATES = [
     "offline",
     "noadvice",
     "stale",
+    "lost",
     "auction",
     "auctionbuy",
     "noorder",
@@ -356,6 +357,20 @@ const dynastyShown = {
         await page.getByRole("button", { name: /Ja'Marr Chase/ }).click();
         await page.getByRole("button", { name: "Check the trade" }).click();
         await page.getByText(/About even/).waitFor();
+        // On a phone no table may be wider than its card, so every value is in view.
+        const wide = await page.evaluate(() =>
+            globalThis.innerWidth > 520
+                ? []
+                : [...document.querySelectorAll("table")]
+                      .filter((t) => t.scrollWidth > t.clientWidth + 1)
+                      .map(
+                          (t) =>
+                              `${t.getAttribute("aria-label")}: ${t.scrollWidth} > ${t.clientWidth}`,
+                      ),
+        );
+        if (wide.length > 0)
+            throw new Error(`dynasty tables too wide on a phone: ${wide.join("; ")}`);
+        await page.getByText("Player values").first().waitFor();
     },
 };
 
@@ -649,6 +664,21 @@ async function main() {
                     problems.push(`dashboard ${path} ${name}: ${line}`);
                 screens += 1;
             }
+        // The phone menu opened: the links are in view, each finger-sized, nothing scrolls sideways.
+        for (const [name, device] of [
+            ["phone", PHONE],
+            ["small phone", SMALL_PHONE],
+        ])
+            for (const path of ["/", "/league/", "/stats/"]) {
+                const url = `http://127.0.0.1:${dashboard.address().port}${path}`;
+                const open = async (page) => {
+                    await page.getByRole("button", { name: "Menu" }).click();
+                    await page.waitForTimeout(100);
+                };
+                for (const line of await audit(browser, url, device, null, null, open))
+                    problems.push(`dashboard ${path} menu open ${name}: ${line}`);
+                screens += 1;
+            }
         // The waiver page with a league's moves, roster and trending players on it.
         for (const [name, device] of [
             ["desktop", DESKTOP],
@@ -673,6 +703,7 @@ async function main() {
         for (const [name, device] of [
             ["desktop", DESKTOP],
             ["phone", PHONE],
+            ["360px", SMALL_PHONE],
         ]) {
             const url = `http://127.0.0.1:${dashboard.address().port}/dynasty/`;
             const { prepare, act } = dynastyShown;
