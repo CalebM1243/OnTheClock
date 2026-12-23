@@ -241,7 +241,10 @@ says "This week: average of Sleeper's and ESPN's projections." when it was used.
 `adapters/espn/projections.py` (the read), `waivers/sleeper_average.py` (the average).
 Waivers and trades keep Sleeper's number (not tested); kickers and defenses never change;
 the stand-in forecast (Sleeper down) is left alone; the Questionable mark-down (#739) is
-applied once, after the average. The 2026 league test reads its own numbers and does not
+applied once, after the average. In an ESPN league whose last visit was before the
+inactive lists, a Sleeper read from after them settles a Questionable player: a number
+above 0 means no mark-down, a row without one means he is out (a hole). Details:
+docs/WAIVERS.md, "Questionable players" (#759). The 2026 league test reads its own numbers and does not
 use this.
 
 * **ESPN's read.** One shared read for every league of the week's public projections
