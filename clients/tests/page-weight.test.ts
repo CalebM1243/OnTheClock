@@ -1,7 +1,9 @@
 /** The page-weight check (scripts/page-weight.mjs) and the guide's lazy pictures. */
+import { randomBytes } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { gzipSync } from "node:zlib";
 
 import { describe, expect, it } from "vitest";
 
@@ -30,21 +32,21 @@ describe("pageWeights", () => {
     const dist = mkdtempSync(join(tmpdir(), "weight-"));
     mkdirSync(join(dist, "assets"));
     mkdirSync(join(dist, "p"));
-    writeFileSync(join(dist, "assets", "shared.js"), "x".repeat(5000));
-    writeFileSync(join(dist, "assets", "lazy.js"), "y".repeat(5000));
-    writeFileSync(
-      join(dist, "assets", "main.js"),
-      `import"./shared.js";const l=()=>import("./lazy.js");`,
-    );
-    writeFileSync(
-      join(dist, "p", "index.html"),
-      `<script type="module" src="../assets/main.js"></script><link rel="modulepreload" href="../assets/shared.js">`,
-    );
-    const once = pageWeights(dist).p as number;
-    expect(once).toBeGreaterThan(0);
-    // The shared file is listed twice (import and preload) but counted once, and the lazy
-    // file never: the page weighs far less than the three files together.
-    expect(once).toBeLessThan(400);
+    // Random bytes do not shrink when gzipped, so every file has a different, known size.
+    const noise = (n: number): string => randomBytes(n).toString("hex");
+    const files = {
+      shared: `/*${noise(3000)}*/`,
+      lazy: `/*${noise(5000)}*/`,
+      main: `import"./shared.js";const l=()=>import("./lazy.js");/*${noise(1000)}*/`,
+      html: `<script type="module" src="../assets/main.js"></script><link rel="modulepreload" href="../assets/shared.js">`,
+    };
+    writeFileSync(join(dist, "assets", "shared.js"), files.shared);
+    writeFileSync(join(dist, "assets", "lazy.js"), files.lazy);
+    writeFileSync(join(dist, "assets", "main.js"), files.main);
+    writeFileSync(join(dist, "p", "index.html"), files.html);
+    const size = (text: string): number => gzipSync(text).length;
+    // The page, main.js and shared.js (listed twice, counted once); never lazy.js.
+    expect(pageWeights(dist).p).toBe(size(files.html) + size(files.main) + size(files.shared));
   });
 });
 
