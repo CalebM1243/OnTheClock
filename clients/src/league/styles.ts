@@ -1,6 +1,8 @@
 /** The League page's shared styles (each tab adds its own, see tabs.ts), over the
  * shared site look (site/base.ts). The keeper and cheat sheet pages reuse the form,
  * table and button rules here. */
+import { NEWS_CSS } from "./news.styles";
+
 export const LEAGUE_CSS = `
 #app { height: auto; display: block; }
 .otb-links { display: flex; gap: var(--ot-space-4); }
@@ -80,4 +82,4 @@ export const LEAGUE_CSS = `
 .ots-frame .otl-menu button { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; min-height: var(--ot-control); padding: var(--ot-space-2) 0; box-sizing: border-box; border: 0; border-bottom: 1px solid var(--ot-line); border-radius: 0; white-space: normal; background: transparent; color: var(--ot-text); font: inherit; text-align: left; cursor: pointer; }
 .otl-menu button span { overflow-wrap: anywhere; color: var(--ot-muted); font-size: var(--ot-text-sm); }
 .otl-back { align-self: flex-start; }
-`;
+${NEWS_CSS}`;

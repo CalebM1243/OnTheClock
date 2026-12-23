@@ -22,6 +22,7 @@ import { Counted, RainNote, shownPoints } from "./counted";
 import { LINEUP_CSS } from "./lineup.styles";
 import { coverTexts } from "./cover";
 import { LINEUP_409, loadLineup, type LoadedLineup } from "./lineup-load";
+import { WhatChanged, useNews, whatChanged } from "./what-changed";
 import { Freshness, useLiveRead } from "./keep-current";
 import {
   ageText,
@@ -101,6 +102,7 @@ export function Lineup(props: LineupProps): JSX.Element {
     replaces: (answer) => answer.kind !== "problem" || answer.message === LINEUP_409,
   });
   const { loaded, ask, refresh: again } = read;
+  const news = useNews(loaded?.kind === "ok" ? loaded.lineup : null, read.arrivedAt, whatChanged);
   const pickups = usePickups(props, loaded);
   // The rain forecast was still being read: ask once more, by itself, in a few seconds.
   const [asked, setAsked] = useState(false);
@@ -148,6 +150,7 @@ export function Lineup(props: LineupProps): JSX.Element {
         onRefresh={again}
         rainAsked={asked}
         notice={<Freshness read={read} what="a newer lineup" />}
+        news={<WhatChanged news={news.news} onDismiss={news.dismiss} />}
       />
     </PickupContext.Provider>
   );
@@ -551,7 +554,9 @@ function ToDo(props: { readonly lineup: LineupOut }): JSX.Element {
           class={goal === "survival" ? "ots-card otl-danger" : "ots-card"}
           aria-labelledby="otl-lineup-holes"
         >
-          <h2 id="otl-lineup-holes">Fix first</h2>
+          <h2 id="otl-lineup-holes" tabIndex={-1}>
+            Fix first
+          </h2>
           {goal === "survival" && (
             <p class="otl-warning">A starter who can't score can end your season.</p>
           )}
@@ -564,7 +569,9 @@ function ToDo(props: { readonly lineup: LineupOut }): JSX.Element {
       )}
       {changes.length > 0 && (
         <section class="ots-card" aria-labelledby="otl-lineup-changes">
-          <h2 id="otl-lineup-changes">Changes to make</h2>
+          <h2 id="otl-lineup-changes" tabIndex={-1}>
+            Changes to make
+          </h2>
           {changes.length > 1 && changes.some((swap) => swap.moves.length > 0) && (
             <p class="otl-note">
               Each change is worked out on its own. The lineup below shows where everyone ends up.
@@ -642,6 +649,8 @@ export function LineupView(props: {
   /** The page has already asked once more for the rain forecast. */
   readonly rainAsked?: boolean;
   readonly notice?: JSX.Element | null;
+  /** The line saying what is new since the last read (`WhatChanged`). */
+  readonly news?: JSX.Element | null;
 }): JSX.Element {
   const { lineup } = props;
   return (
@@ -649,6 +658,7 @@ export function LineupView(props: {
       <Summary {...props} />
       {/* No seats: a knocked-out team, with nothing to set. The summary says why. */}
       {lineup.best.length > 0 && <Advised lineup={lineup} />}
+      {props.news}
     </div>
   );
 }
