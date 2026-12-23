@@ -7,7 +7,7 @@ import { useEffect, useState } from "preact/hooks";
 
 import type { Strategies } from "../core/api.gen";
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
-import { KeyForm } from "../stats/StatsApp";
+import { KeyForm } from "../site/KeyForm";
 import type { Loaded, StatsFetch } from "../stats/load";
 import { loadStrategies } from "./load";
 import { StrategiesPage } from "./StrategiesPage";
@@ -45,7 +45,7 @@ export function StrategiesApp(props: StrategiesAppProps): JSX.Element {
 
   return (
     <div class="ots-frame">
-      <PageHeader page="strategies" title="strategies" />
+      <PageHeader page="strategies" />
       <Body loaded={loaded} onKey={useKey} onRetry={() => setAttempt((n) => n + 1)} />
       <SiteFooter />
     </div>

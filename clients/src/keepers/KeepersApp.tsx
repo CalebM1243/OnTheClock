@@ -30,6 +30,7 @@ import {
   type KeepersFetch,
 } from "./load";
 import { PageHeader } from "../site/PageHeader";
+import { KeyForm } from "../site/KeyForm";
 import { SiteFooter } from "../ui/SiteNav";
 
 export interface KeepersAppProps {
@@ -60,7 +61,7 @@ export function KeepersApp(props: KeepersAppProps): JSX.Element {
   useLinkedKeepers(props, token, setCandidates);
   return (
     <div class="ots-frame">
-      <PageHeader page="keepers" title="keepers" />
+      <PageHeader page="keepers" />
       <section class="ots-card" aria-labelledby="otk-intro">
         <h2 id="otk-intro">Which players are worth keeping?</h2>
         <p>
@@ -685,46 +686,6 @@ export function readSummary(read: LeagueReadOut, candidates: readonly Candidate[
       ? ` ${blank} weren't drafted then (waiver pickups): give them your league's cost.`
       : "";
   return `Read ${candidates.length} of your players. ${from}${undrafted}`;
-}
-
-function KeyForm(props: {
-  readonly wrongKey: boolean;
-  readonly onKey: (key: string) => void;
-}): JSX.Element {
-  const [value, setValue] = useState("");
-  // It sits far from some of the buttons that need it, so bring it into view.
-  const form = useRef<HTMLFormElement>(null);
-  useEffect(() => form.current?.scrollIntoView?.({ block: "center" }), []);
-  return (
-    <form
-      ref={form}
-      class="otd-setup"
-      onSubmit={(event) => {
-        event.preventDefault();
-        const key = value.trim();
-        if (key !== "") props.onKey(key);
-      }}
-    >
-      <p>The keeper calculator is open to invited users. Enter your access key.</p>
-      <label>
-        Access key
-        <input
-          type="password"
-          autocomplete="off"
-          maxLength={512}
-          value={value}
-          onInput={(event) => setValue((event.target as HTMLInputElement).value)}
-        />
-      </label>
-      {props.wrongKey && (
-        <p class="otd-problem" role="alert">
-          That key didn't work. Check you copied all of it (it starts with otc_), or ask the person
-          who invited you for a new one.
-        </p>
-      )}
-      <button type="submit">Use this key</button>
-    </form>
-  );
 }
 
 export { DEFAULT_FORMAT };

@@ -37,6 +37,7 @@ import {
 import { SettingsForm } from "./SettingsForm";
 import { loadSettings, saveSettings } from "./settings";
 import { PageHeader } from "../site/PageHeader";
+import { KeyForm } from "../site/KeyForm";
 import { SiteFooter } from "../ui/SiteNav";
 
 export interface CheatSheetProps {
@@ -115,7 +116,7 @@ export function CheatSheetApp(props: CheatSheetProps): JSX.Element {
   };
   return (
     <div class="ots-frame cs-frame">
-      <PageHeader page="cheatsheet" title="cheat sheet" class="cs-noprint" />
+      <PageHeader page="cheatsheet" class="cs-noprint" />
       <StepView
         step={step}
         text={text}
@@ -294,35 +295,6 @@ function TeamPicker(props: {
         </select>
       </label>
       <button type="submit">Make my sheet</button>
-    </form>
-  );
-}
-
-function KeyForm(props: {
-  readonly wrongKey: boolean;
-  readonly onKey: (key: string) => void;
-}): JSX.Element {
-  const [value, setValue] = useState("");
-  return (
-    <form
-      class="otl-form"
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (value.trim() !== "") props.onKey(value.trim());
-      }}
-    >
-      <label>
-        Access key
-        <input
-          type="password"
-          autocomplete="off"
-          maxLength={512}
-          value={value}
-          onInput={(e) => setValue((e.target as HTMLInputElement).value)}
-        />
-      </label>
-      <button type="submit">Save key</button>
-      {props.wrongKey && <p role="alert">That key wasn't accepted.</p>}
     </form>
   );
 }
