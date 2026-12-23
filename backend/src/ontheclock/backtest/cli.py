@@ -206,6 +206,7 @@ def add_parser(platforms: argparse._SubParsersAction[argparse.ArgumentParser]) -
     trades_cli.add_ideas_parser(commands)
     in_season_cli.add_parser(commands)
     in_season_cli.add_lines_parser(commands)
+    in_season_cli.add_quotes_parser(commands)
     add_dynasty_parser(commands)
     rewind_cli.add_pack_parser(commands)
 
@@ -471,6 +472,8 @@ def run(args: argparse.Namespace) -> int:
         return in_season_cli.run_command(args)
     if args.command == "in-season-lines":
         return in_season_cli.run_lines(args)
+    if args.command == "props-quotes":
+        return in_season_cli.run_quotes(args)
     if args.command == "chance-fit":
         return waivers_cli.run_chance_fit(args)
     if args.command == "reserve-fit":
