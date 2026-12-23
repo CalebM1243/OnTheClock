@@ -181,7 +181,7 @@ class WaiverAlert(DomainModel):
     """``injury``: his game this week has started."""
     inactives_out: bool = False
     """``injury``, Questionable: the inactive list is out and his number is counted in full
-    (the alert doesn't ask to check the inactives)."""
+    (the alert doesn't ask to check the inactives); not set for a number of 0."""
 
 
 class WaiverStream(DomainModel):

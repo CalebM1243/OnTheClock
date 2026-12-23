@@ -1410,13 +1410,16 @@ what the server made of it.
 
   **After his kickoff** (issue #893). The same read settles the doubt once his game has
   started, so his number, and his win odds, don't drop back to ESPN's at kickoff: the
-  inactive list is long out, and Sleeper keeps projecting a player whose game is under way
-  or over (week 15's finished games still have their numbers), so a missing number then
-  means he was scratched. No change was seen between a read just before and just after
+  inactive list is long out, and Sleeper keeps projecting a player whose game is under way:
+  in saved copies of its 2026 projections (weeks 14 and 15) every QB, RB, WR and TE with 5+
+  points before kickoff still had his number in all 786 readings within 3 hours after it,
+  and the one number withdrawn later went 27 hours after kickoff, for a player tagged Out.
+  So a missing number then means he was scratched. No change was seen between a read just before and just after
   kickoff, for ESPN at 0 or above 0 (a fresh visit during the game too: he has points
   left, not "final"). Sleeper leagues already counted a read after kickoff in full. The
-  news alert for a Questionable player whose doubt is settled (`inactivesOut`) says "The
-  inactives are out and Sleeper still projects him." and doesn't ask to check them.
+  news alert for a Questionable player whose doubt is settled with a number above 0
+  (`inactivesOut`) says "The inactives are out and he is still projected to play." and
+  doesn't ask to check them; a number of 0 keeps the old wording.
 
   **ESPN at 0** (issue #809). ESPN sometimes projects 0 for a Questionable player who
   plays (4 of 34 among the 400 most owned, Sleeper above 10). When the read above settles

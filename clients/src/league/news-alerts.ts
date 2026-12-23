@@ -129,11 +129,11 @@ function watchText(
     if (inSet === null) return "See the Lineup tab.";
     return "Bench player: no change needed.";
   }
-  // The inactive list is out and Sleeper still projects him: nothing left to check.
+  // The inactive list is out and he is still projected to play: nothing left to check.
   if (inactivesOut === true) {
     return benched
-      ? "The inactives are out and Sleeper still projects him."
-      : "He still starts. The inactives are out and Sleeper still projects him.";
+      ? "The inactives are out and he is still projected to play."
+      : "He still starts. The inactives are out and he is still projected to play.";
   }
   return benched
     ? `He is left out of your best lineup while in doubt. ${BEFORE_KICKOFF}: if he is cleared, he may be worth starting.`

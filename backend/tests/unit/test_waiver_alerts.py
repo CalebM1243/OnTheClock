@@ -351,3 +351,17 @@ def test_a_sleeper_number_read_after_kickoff_is_not_marked_down_either() -> None
     assert (before.share, before.doubt_settled) == (after.share, after.doubt_settled) == (1.0, True)
     early = with_doubt(player, kickoff, kickoff - timedelta(hours=3))
     assert (early.share, early.doubt_settled) == (QUESTIONABLE_SHARE, False)
+
+
+@pytest.mark.parametrize("number", [0.0, 12.0])
+def test_a_number_of_0_after_the_inactives_never_says_he_is_projected(number: float) -> None:
+    """Sleeper can show 0 before its tag moves (and ESPN may have no Sleeper match): the
+    alert keeps asking to check, whatever platform the number came from."""
+    from datetime import timedelta
+
+    from ontheclock.waivers.live import with_doubt
+
+    kickoff = AT + timedelta(hours=1)
+    player = _player("r1", Position.RB, number, 14.0, "Questionable")
+    settled = with_doubt(player, kickoff, kickoff - timedelta(minutes=30))
+    assert settled.doubt_settled is (number > 0)

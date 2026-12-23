@@ -157,13 +157,13 @@ describe("alert wording", () => {
     expect(
       actionText({ ...OUT_ALERT, action: "watch", inLineup: false }, playerLabel, true),
     ).toMatch(/no change/);
-    // Once the inactive list is out and Sleeper still projects him (issue #893): no "check".
+    // Once the inactive list is out and he is still projected to play (issue #893): no "check".
     const settled = { ...OUT_ALERT, action: "watch" as const, inactivesOut: true };
     expect(actionText(settled, playerLabel)).toBe(
-      "He still starts. The inactives are out and Sleeper still projects him.",
+      "He still starts. The inactives are out and he is still projected to play.",
     );
     expect(actionText(settled, playerLabel, true)).toBe(
-      "The inactives are out and Sleeper still projects him.",
+      "The inactives are out and he is still projected to play.",
     );
     expect(actionText(settled, playerLabel)).not.toMatch(/Check the inactives/);
     // A server from before the field was sent keeps the old wording.
