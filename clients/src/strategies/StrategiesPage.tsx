@@ -84,7 +84,7 @@ function StrategyBody({ strategy }: { readonly strategy: Strategy }): JSX.Elemen
   const odds = strategy.withOdds.length > 0;
   return (
     <div class="otg-body">
-      <span class={`otg-verdict otg-${strategy.verdict}`}>{VERDICT_TEXT[strategy.verdict]}</span>
+      <span class={`otg-verdict otg-${seen(strategy)}`}>{SEEN_TEXT[seen(strategy)]}</span>
       <p class="otg-rule">{strategy.rule}</p>
       <p class="ots-meaning">{strategy.finding}</p>
       {strategy.evidence !== null && <p class="otg-evidence">{strategy.evidence}</p>}
@@ -130,9 +130,7 @@ export function StrategyCard(props: {
         <span class="otg-name">{strategy.name}</span>
         <span class="otg-effects">{effects(strategy)}</span>
         {props.tag === true && (
-          <span class={`otg-verdict otg-${strategy.verdict}`}>
-            {VERDICT_TEXT[strategy.verdict]}
-          </span>
+          <span class={`otg-verdict otg-${seen(strategy)}`}>{SEEN_TEXT[seen(strategy)]}</span>
         )}
       </summary>
       <StrategyBody strategy={strategy} />
@@ -140,17 +138,46 @@ export function StrategyCard(props: {
   );
 }
 
+/** Season luck: all the drafts of a season share the same player results, so a
+ * strategy's gap moves by about 30 points (2026, 13 weeks) to 55 (2025) from luck alone
+ *. Two seasons can't tell a smaller gap from that. */
+export const CLEAR_POINTS = 25;
+
+/** The verdict the page shows. The data file's `helps` / `hurts` only say the interval
+ * cleared zero in both seasons; the page calls it "clearly" only when the smaller season's
+ * gap is also bigger than `CLEAR_POINTS`, and "maybe" otherwise. */
+export type Seen = Verdict | "maybe-helps" | "maybe-hurts";
+
+export const SEEN_TEXT: Record<Seen, string> = {
+  ...VERDICT_TEXT,
+  helps: "Clearly helps",
+  hurts: "Clearly hurts",
+  "maybe-helps": "Maybe helps",
+  "maybe-hurts": "Maybe hurts",
+};
+
+export function seen(strategy: Strategy): Seen {
+  if (strategy.verdict !== "helps" && strategy.verdict !== "hurts") return strategy.verdict;
+  const smallest = Math.min(...shown(strategy).map((r) => Math.abs(r.points.value)));
+  if (smallest >= CLEAR_POINTS) return strategy.verdict;
+  return strategy.verdict === "helps" ? "maybe-helps" : "maybe-hurts";
+}
+
 export interface Group {
   readonly key: string;
   readonly title: string;
-  readonly verdicts: readonly Verdict[];
+  readonly verdicts: readonly Seen[];
 }
 
-/** The groups, in the order the page shows them. Every verdict is in exactly one. */
+/** The groups, in the order the page shows them. Every shown verdict is in exactly one. */
 export const GROUPS: readonly Group[] = [
-  { key: "helps", title: "Helps", verdicts: ["helps"] },
-  { key: "hurts", title: "Hurts", verdicts: ["hurts"] },
-  { key: "mixed", title: "Mixed or leaning", verdicts: ["leans-helps", "leans-hurts", "mixed"] },
+  { key: "helps", title: "Clearly helps", verdicts: ["helps"] },
+  { key: "hurts", title: "Clearly hurts", verdicts: ["hurts"] },
+  {
+    key: "mixed",
+    title: "Maybe: small against season luck, or mixed",
+    verdicts: ["maybe-helps", "maybe-hurts", "leans-helps", "leans-hurts", "mixed"],
+  },
   { key: "none", title: "No clear effect", verdicts: ["noise", "too-small"] },
   { key: "pending", title: "Waiting on data", verdicts: ["pending"] },
 ];
@@ -158,35 +185,53 @@ export const GROUPS: readonly Group[] = [
 export function grouped(list: readonly Strategy[]): { group: Group; items: Strategy[] }[] {
   return GROUPS.map((group) => ({
     group,
-    items: list.filter((s) => group.verdicts.includes(s.verdict)),
+    items: list.filter((s) => group.verdicts.includes(seen(s))),
   })).filter((g) => g.items.length > 0);
 }
 
 const WORDS = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten"];
 
-/** The answer, worked out from the data: how many strategies beat the advice in both
- * seasons (verdict `helps`). */
-export function headline(list: readonly Strategy[]): string {
-  const n = list.filter((s) => s.verdict === "helps").length;
-  const word = WORDS[n] ?? String(n);
-  return `${word} popular ${n === 1 ? "strategy" : "strategies"} beat the advice in every season tested`;
+/** "2025 and 2026": the seasons the strategies were measured on. */
+export function seasonsTested(list: readonly Strategy[]): string {
+  const seasons = [
+    ...new Set(list.flatMap((s) => [...s.results, ...s.withOdds].map((r) => r.season))),
+  ].toSorted();
+  return seasons.length <= 1
+    ? (seasons[0] ?? "no season")
+    : `${seasons.slice(0, -1).join(", ")} and ${seasons.at(-1)}`;
 }
 
-/** Under the headline: how the rest came out. */
+const lower = (word: string): string => word.toLowerCase();
+
+/** The answer, worked out from the data: how many strategies clearly beat the advice
+ * (verdict `helps` and a gap bigger than season luck in both seasons), and how many
+ * maybe did. Says plainly that it is two seasons. */
+export function headline(list: readonly Strategy[]): string {
+  const n = list.filter((s) => seen(s) === "helps").length;
+  const maybe = list.filter((s) => seen(s) === "maybe-helps").length;
+  const tested = `in the ${seasonsTested(list)} seasons tested`;
+  if (n > 0) {
+    const word = WORDS[n] ?? String(n);
+    return `${word} ${n === 1 ? "strategy" : "strategies"} clearly beat the advice ${tested}`;
+  }
+  const tail = maybe === 0 ? "" : `; ${lower(WORDS[maybe] ?? String(maybe))} maybe did`;
+  return `No strategy clearly beat the advice ${tested}${tail}`;
+}
+
+/** Under the headline: how the rest came out, and why "clearly" is a high bar. */
 export function breakdown(list: readonly Strategy[]): string {
-  const of = (verdict: Verdict): number => list.filter((s) => s.verdict === verdict).length;
-  const hurt = of("hurts");
+  const of = (...kinds: Seen[]): number => list.filter((s) => kinds.includes(seen(s))).length;
   const parts = [
-    `${hurt} did worse than the advice in both seasons`,
-    `${list.filter((s) => GROUPS[3]?.verdicts.includes(s.verdict)).length} showed no clear effect`,
+    `${of("hurts")} clearly did worse`,
+    `${of("noise", "too-small")} showed no clear effect`,
   ];
-  const other =
-    list.length -
-    of("helps") -
-    hurt -
-    list.filter((s) => GROUPS[3]?.verdicts.includes(s.verdict)).length;
-  if (other > 0) parts.push(`${other} are mixed, leaning or waiting on data`);
-  return `Of ${count(list.length)} strategies tested: ${parts.join("; ")}.`;
+  const other = list.length - of("helps") - of("hurts") - of("noise", "too-small");
+  if (other > 0) parts.push(`${other} are maybe, mixed or waiting on data`);
+  return (
+    `Of ${count(list.length)} strategies tested: ${parts.join("; ")}. ` +
+    `Two seasons can't tell a small gap from season luck (about 30 to 55 points a season), ` +
+    `so "clearly" needs a gap over ${CLEAR_POINTS} points in both.`
+  );
 }
 
 export function StrategiesPage({ page }: { readonly page: Strategies }): JSX.Element {

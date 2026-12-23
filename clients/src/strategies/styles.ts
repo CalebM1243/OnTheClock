@@ -11,7 +11,7 @@ export const STRATEGIES_CSS = `
 .otg-verdict { font-size: var(--ot-text-xs); font-weight: 700; padding: 2px 10px; border-radius: var(--ot-radius-pill); border: 1px solid currentColor; white-space: nowrap; }
 .otg-helps, .otg-leans-helps { color: var(--ot-good); }
 .otg-hurts, .otg-leans-hurts { color: var(--ot-bad); }
-.otg-mixed, .otg-noise, .otg-too-small { color: var(--ot-muted); }
+.otg-mixed, .otg-maybe-helps, .otg-maybe-hurts, .otg-noise, .otg-too-small { color: var(--ot-muted); }
 .otg-evidence { margin: var(--ot-space-1) 0 0; color: var(--ot-faint); font-size: var(--ot-text-sm); }
 .otg-pending { color: var(--ot-link); }
 .otg-caption { caption-side: top; text-align: left; color: var(--ot-muted); font-size: var(--ot-text-sm); padding-bottom: var(--ot-space-1); }

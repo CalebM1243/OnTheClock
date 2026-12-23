@@ -19,6 +19,8 @@ import {
   shown,
   StrategiesPage,
   tenth,
+  seen,
+  SEEN_TEXT,
   VERDICT_TEXT,
 } from "../src/strategies/StrategiesPage";
 
@@ -145,38 +147,64 @@ function pageOf(...list: Strategy[]): Strategies {
   return { ...PAGE, strategies: list };
 }
 
+const BIG = [40, 30];
+
 describe("the headline", () => {
-  it("counts the strategies that helped, none, one and several", () => {
-    const none = [strategy("a", "hurts"), strategy("b", "noise")];
-    expect(headline(none)).toBe("No popular strategies beat the advice in every season tested");
-    expect(headline([...none, strategy("c", "helps")])).toBe(
-      "One popular strategy beat the advice in every season tested",
+  it("says it is two seasons and counts what clearly helped: none, one, several", () => {
+    const none = [strategy("a", "hurts", BIG), strategy("b", "noise")];
+    expect(headline(none)).toBe(
+      "No strategy clearly beat the advice in the 2025 and 2026 seasons tested",
     );
-    const three = ["c", "d", "e"].map((id) => strategy(id, "helps"));
+    expect(headline([...none, strategy("c", "helps", BIG)])).toBe(
+      "One strategy clearly beat the advice in the 2025 and 2026 seasons tested",
+    );
+    const three = ["c", "d", "e"].map((id) => strategy(id, "helps", BIG));
     expect(headline([...none, ...three])).toBe(
-      "Three popular strategies beat the advice in every season tested",
+      "Three strategies clearly beat the advice in the 2025 and 2026 seasons tested",
     );
-    const many = Array.from({ length: 12 }, (_, i) => strategy(`m${i}`, "helps"));
-    expect(headline(many)).toBe("12 popular strategies beat the advice in every season tested");
+    const many = Array.from({ length: 12 }, (_, i) => strategy(`m${i}`, "helps", BIG));
+    expect(headline(many)).toBe(
+      "12 strategies clearly beat the advice in the 2025 and 2026 seasons tested",
+    );
   });
 
-  it("matches the real data", () => {
-    const helping = PAGE.strategies.filter((s) => s.verdict === "helps").length;
+  it("calls a small gap 'maybe', not 'clearly', however clean its interval", () => {
+    const small = strategy("a", "helps", [19, 12]);
+    expect(seen(small)).toBe("maybe-helps");
+    expect(seen(strategy("b", "hurts", [-5, -1]))).toBe("maybe-hurts");
+    expect(seen(strategy("c", "hurts", [-100, -26]))).toBe("hurts");
+    expect(seen(strategy("d", "hurts", [-100, -24.9]))).toBe("maybe-hurts");
+    expect(seen(strategy("e", "helps", [30, 25]))).toBe("helps");
+    expect(seen(strategy("f", "noise", [90, 90]))).toBe("noise");
+    expect(headline([small])).toBe(
+      "No strategy clearly beat the advice in the 2025 and 2026 seasons tested; one maybe did",
+    );
+  });
+
+  it("matches the real data: Robust RB is a maybe; Zero RB and early QB clearly hurt", () => {
     render(<StrategiesPage page={PAGE} />);
     expect(screen.getByRole("heading", { level: 2 }).textContent).toBe(headline(PAGE.strategies));
-    expect(helping).toBeGreaterThan(0);
+    expect(headline(PAGE.strategies)).toContain("2025 and 2026");
+    const verdictOf = (id: string): string =>
+      seen(PAGE.strategies.find((s) => s.id === id) as Strategy);
+    expect(verdictOf("robust-rb")).toBe("maybe-helps");
+    expect(verdictOf("zero-rb")).toBe("hurts");
+    expect(verdictOf("early-qb")).toBe("hurts");
+    expect(verdictOf("bench-rb")).toBe("maybe-hurts");
+    expect(verdictOf("handcuff")).toBe("maybe-hurts");
   });
 
-  it("breaks down the rest", () => {
+  it("breaks down the rest and says why 'clearly' is a high bar", () => {
     const list = [
-      strategy("a", "helps"),
-      strategy("b", "hurts"),
+      strategy("a", "helps", BIG),
+      strategy("b", "hurts", BIG),
       strategy("c", "noise"),
       strategy("d", "leans-hurts"),
       strategy("e", "pending", []),
+      strategy("f", "helps"),
     ];
     expect(breakdown(list)).toBe(
-      "Of 5 strategies tested: 1 did worse than the advice in both seasons; 1 showed no clear effect; 2 are mixed, leaning or waiting on data.",
+      'Of 6 strategies tested: 1 clearly did worse; 1 showed no clear effect; 3 are maybe, mixed or waiting on data. Two seasons can\'t tell a small gap from season luck (about 30 to 55 points a season), so "clearly" needs a gap over 25 points in both.',
     );
   });
 });
@@ -192,7 +220,7 @@ describe("the page", () => {
       expect(text).toContain(s.rule);
       expect(text).toContain(s.finding);
       if (typeof s.evidence === "string") expect(text).toContain(s.evidence);
-      expect(text).toContain(VERDICT_TEXT[s.verdict]);
+      expect(text).toContain(SEEN_TEXT[seen(s)]);
       for (const r of [...s.results, ...s.withOdds]) {
         expect(text).toContain(interval(r.points));
         expect(text).toContain(interval(r.playoffs));
@@ -214,23 +242,26 @@ describe("the page", () => {
     }
     const all = [...verdictsIn.values()].flat();
     expect(all.toSorted()).toEqual(PAGE.strategies.map((s) => `otg-${s.id}`).toSorted());
-    const helps = PAGE.strategies.filter((s) => s.verdict === "helps").map((s) => `otg-${s.id}`);
-    expect(verdictsIn.get("Helps 1")).toEqual(helps);
+    const hurts = PAGE.strategies.filter((s) => seen(s) === "hurts").map((s) => `otg-${s.id}`);
+    expect(verdictsIn.get(`Clearly hurts ${hurts.length}`)).toEqual(hurts);
+    expect(hurts).toEqual(
+      ["otg-early-qb", "otg-zero-rb"].sort((x, y) => hurts.indexOf(x) - hurts.indexOf(y)),
+    );
   });
 
   it("shows the answer and each strategy's effect, with the details closed", () => {
-    render(<StrategiesPage page={pageOf(strategy("a", "helps", [19.2, 12.4]))} />);
-    expect(screen.getByText("+19 and +12 points a season")).toBeTruthy();
+    render(<StrategiesPage page={pageOf(strategy("a", "helps", [39.2, 32.4]))} />);
+    expect(screen.getByText("+39 and +32 points a season")).toBeTruthy();
     for (const details of document.querySelectorAll("details")) {
       expect(details.open).toBe(false);
     }
   });
 
   it("leaves out an empty group", () => {
-    render(<StrategiesPage page={pageOf(strategy("a", "hurts"))} />);
-    expect(screen.getByRole("heading", { name: /^Hurts/ })).toBeTruthy();
-    expect(screen.queryByRole("heading", { name: /^Helps/ })).toBeNull();
-    expect(headline([strategy("a", "hurts")])).toMatch(/^No popular strategies/);
+    render(<StrategiesPage page={pageOf(strategy("a", "hurts", [-40, -30]))} />);
+    expect(screen.getByRole("heading", { name: /^Clearly hurts/ })).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: /^Clearly helps/ })).toBeNull();
+    expect(headline([strategy("a", "hurts", BIG)])).toMatch(/^No strategy clearly/);
   });
 
   it("shows the verdict word on a row in the mixed group", () => {
@@ -267,7 +298,7 @@ describe("the page", () => {
   it("groups cover every verdict exactly once", () => {
     const verdicts = GROUPS.flatMap((g) => g.verdicts);
     expect(new Set(verdicts).size).toBe(verdicts.length);
-    expect(verdicts.toSorted()).toEqual(Object.keys(VERDICT_TEXT).toSorted());
+    expect(verdicts.toSorted()).toEqual(Object.keys(SEEN_TEXT).toSorted());
   });
 });
 
