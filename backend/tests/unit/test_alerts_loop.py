@@ -82,6 +82,8 @@ class World:
         self.sent: list[dict[str, Any]] = []
         self.ttls: list[int] = []
         self.outcome = Delivery.SENT
+        self.outcomes: dict[str, Delivery] = {}
+        """Per push address, where it differs from ``outcome``."""
         self.asked = 0
         self.store = store
         self.disabled: set[int] = set()
@@ -96,10 +98,11 @@ class World:
 
         class Sender:
             async def send(self, device: Subscription, payload: bytes, *, ttl: int) -> Delivery:
-                if world.outcome is Delivery.SENT:
+                outcome = world.outcomes.get(device.endpoint, world.outcome)
+                if outcome is Delivery.SENT:
                     world.sent.append(json.loads(payload))
                     world.ttls.append(ttl)
-                return world.outcome
+                return outcome
 
         async def read(league: League, _: Slate) -> Read:
             world.asked += 1

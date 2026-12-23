@@ -226,6 +226,17 @@ class PushStore:
         """Keep ``league`` (or what was last read of it). ``False``: the account has
         :data:`MAX_LEAGUES` others already."""
         tag = self._league_key(league.platform, league.league_id)
+        sealed = self._sealed_league(account, tag, league)
+        with self._writing() as db:
+            others = db.execute(
+                "SELECT COUNT(*) FROM leagues WHERE account = ? AND league != ?", (account, tag)
+            ).fetchone()[0]
+            if others >= MAX_LEAGUES:
+                return False
+            db.execute("INSERT OR REPLACE INTO leagues VALUES (?, ?, ?)", (account, tag, sealed))
+        return True
+
+    def _sealed_league(self, account: int, tag: str, league: League) -> bytes:
         data = json.dumps(
             {
                 "platform": league.platform,
@@ -235,28 +246,18 @@ class PushStore:
                 "week": league.week,
             }
         ).encode()
-        with self._writing() as db:
-            others = db.execute(
-                "SELECT COUNT(*) FROM leagues WHERE account = ? AND league != ?", (account, tag)
-            ).fetchone()[0]
-            if others >= MAX_LEAGUES:
-                return False
-            db.execute(
-                "INSERT OR REPLACE INTO leagues VALUES (?, ?, ?)",
-                (account, tag, self._key.seal_bytes(data, self._league_context(account, tag))),
-            )
-        return True
+        return self._key.seal_bytes(data, self._league_context(account, tag))
 
     def remember(self, account: int, league: League) -> None:
         """Save what was read of a league, only if it is still asked for (the person
         may have turned it off while it was being read)."""
         tag = self._league_key(league.platform, league.league_id)
-        with self._lock:
-            found = self._db.execute(
-                "SELECT 1 FROM leagues WHERE account = ? AND league = ?", (account, tag)
-            ).fetchone()
-        if found is not None:
-            self.watch(account, league)
+        sealed = self._sealed_league(account, tag, league)
+        with self._writing() as db:
+            db.execute(
+                "UPDATE leagues SET data = ? WHERE account = ? AND league = ?",
+                (sealed, account, tag),
+            )
 
     def unwatch(self, account: int, platform: str, league_id: str) -> None:
         tag = self._league_key(platform, league_id)
