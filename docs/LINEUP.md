@@ -11,11 +11,12 @@ player when that really raises the chance. Read-only: it never changes a lineup.
 3. **Changes to make**: from your set lineup to the one with the most projected points,
    as start/sit pairs that can each be seated, keeping positions together. When a starter
    has to move to another slot to make room, the step says so. A change worth under 0.05
-   points is not suggested.
+   points is not suggested, and small ones are left to "Close calls" (below).
 4. **More upside / safer**: the one swap that raises the win chance most, only when it
    raises it by at least 0.5 points of percent and the player coming in projects no more
    than the one going out. Usually there is none.
 5. **Close calls**: up to four swaps that would cost the least, with each player's range.
+   The changes too small to act on come first there.
 6. The best lineup.
 
 A player in an IR slot who is projected to play (and whose game hasn't started) is named
@@ -23,6 +24,21 @@ in a note: he is left out of these lineups until he is moved off IR (the Waivers
 him as coming back).
 
 Once games start, see "During the games" below.
+
+## Changes too small to act on
+
+* When all the changes together promise **under 1 point** and no starter is empty, out or on
+  a bye, the tab says "Your lineup is fine" and lists those swaps under "Close calls".
+* When they promise 1 point or more, a single change under 0.5 points goes to "Close calls",
+  unless the others can't be seated without it. If that would hide every change, all are
+  listed.
+* A hole is always shown, whatever filling it is worth. Guillotine leagues use the same
+  limits, on points.
+* The best lineup, the points and every chance are worked out as before. The riskier pick
+  and the other close calls are measured from the lineup you'll have after the listed changes.
+* No lineup set, or one that can't be seated as sent, is never called fine.
+
+The measurements behind this are in "Small changes" below.
 
 ## Guillotine leagues
 
@@ -116,6 +132,30 @@ left, taken as 195 minutes from kickoff, and the page calls the odds rough.
   of the waivers upload when the server has a data key.
 
 ## How good it is (measured)
+
+### Small changes
+
+With swaps made in kickoff order, as they can be in real life, and only those worth more than
+1 point, the lineup by Sleeper's number gained **+0.53 points a week [+0.14, +0.96]** on
+competitive managers (2022-2025, tune part, issue #690). A later run on held-out leagues did
+not confirm it (+0.39, range -0.74 to +1.04), so no gain is proven. Swaps under 1 point were
+worth nothing (-0.05).
+
+The limit of 1 point was read off this table (2025 redraft leagues, tune part, 367 leagues,
+41,407 weeks of teams that stayed active, weeks 1 to 13; the most points by Sleeper's number
+at kickoff against the lineup the manager set):
+
+| Points the whole set of changes promises | Team-weeks | Real gain |
+|---|---|---|
+| under 1 | 8,227 | -0.10 |
+| 1 to 2 | 5,983 | +0.59 |
+| 2 to 4 | 5,805 | +1.47 |
+| 4 to 8 | 2,697 | +4.51 |
+| 8 or more | 1,383 | +10.94 |
+
+Limits: one season, tune part, Sleeper leagues, and the whole lineup picked at once from final
+numbers (so a 1 p.m. choice knew about later scratches), which flatters every row. The 0.5
+points for a single change inside a bigger set was not measured on its own.
 
 ### Picking by Sleeper's number against real managers
 

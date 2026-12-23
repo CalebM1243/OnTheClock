@@ -9,7 +9,7 @@ import time
 import pytest
 
 from ontheclock.domain.enums import Position, RosterSlot
-from ontheclock.lineups.advice import MIN_GAIN, advise
+from ontheclock.lineups.advice import MIN_GAIN, Swap, advise
 from ontheclock.lineups.league import LineupTeam, LineupWeek
 from ontheclock.lineups.odds import (
     SPREAD,
@@ -420,7 +420,10 @@ def _check_steps(week_: LineupWeek) -> None:
     assert sum(points(p) for p in end) == pytest.approx(advice.points_best)
 
 
-def test_all_the_steps_add_up_to_the_best_lineup() -> None:
+def test_all_the_steps_add_up_to_the_best_lineup(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Every step listed, however small (the limits have their own tests below).
+    monkeypatch.setattr("ontheclock.lineups.advice.WORTH_CHANGING", 0.0)
+    monkeypatch.setattr("ontheclock.lineups.advice.SMALL_CHANGE", 0.0)
     rng = random.Random(4)  # noqa: S311 - made-up rosters
     slots = [
         RosterSlot.QB, RosterSlot.RB, RosterSlot.RB, RosterSlot.WR, RosterSlot.WR,
@@ -441,3 +444,106 @@ def test_all_the_steps_add_up_to_the_best_lineup() -> None:
             empty = not fit or rng.random() < 0.15
             set_to.append("0" if empty else rng.choice(fit).player_id)
         _check_steps(week(seats, mine, set_to))
+
+
+# ------------------------------------------------ changes too small to act on (issue 662)
+
+
+def wrs(*points: float) -> list[LivePlayer]:
+    return [pl(f"w{i}", WR, p) for i, p in enumerate(points)]
+
+
+def pairs(swaps: tuple[Swap, ...]) -> list[tuple[str | None, str | None]]:
+    return [(s.start, s.sit) for s in swaps]
+
+
+@pytest.mark.parametrize(
+    ("better", "fine"),
+    [(10.99, True), (11.0, False)],
+)
+def test_under_a_point_in_all_the_lineup_is_fine(better: float, fine: bool) -> None:
+    advice = advise(week((RosterSlot.WR,), wrs(10.0, better), ["w0"], wrs(10.0, better)))
+    assert advice.fine is fine
+    listed, close = pairs(advice.changes), pairs(advice.close_calls)
+    assert listed == ([] if fine else [("w1", "w0")])
+    if fine:
+        assert close == [("w1", "w0")]
+        assert advice.close_calls[0].points == pytest.approx(0.99)
+    # The best lineup and the odds are the same either way.
+    assert advice.best == (("WR", "w1"),)
+    assert advice.points_best == pytest.approx(better)
+    assert advice.odds_best is not None
+    assert advice.odds_set is not None
+    assert advice.odds_best > advice.odds_set
+
+
+def test_small_changes_count_together() -> None:
+    seats = (RosterSlot.WR, RosterSlot.WR)
+    advice = advise(week(seats, wrs(10.0, 10.0, 10.6, 10.6), ["w0", "w1"]))
+    assert not advice.fine
+    assert len(advice.changes) == 2
+
+
+def test_a_small_change_beside_a_big_one_is_a_close_call() -> None:
+    seats = (RosterSlot.QB, RosterSlot.WR)
+    mine = [pl("q0", QB, 15), pl("q1", QB, 20), *wrs(10.0, 10.4)]
+    advice = advise(week(seats, mine, ["q0", "w0"]))
+    assert not advice.fine
+    assert pairs(advice.changes) == [("q1", "q0")]
+    assert pairs(advice.close_calls)[0] == ("w1", "w0")
+    # Nothing else is measured against a player who isn't being started.
+    assert all(sit != "w1" for _, sit in pairs(advice.close_calls))
+    assert dict(advice.best)["WR"] == "w1"
+
+
+def test_a_change_of_half_a_point_is_listed() -> None:
+    seats = (RosterSlot.QB, RosterSlot.WR)
+    mine = [pl("q0", QB, 15), pl("q1", QB, 20), *wrs(10.0, 10.5)]
+    advice = advise(week(seats, mine, ["q0", "w0"]))
+    assert pairs(advice.changes) == [("q1", "q0"), ("w1", "w0")]
+
+
+def test_changes_that_are_only_worth_it_together_are_not_all_hidden() -> None:
+    seats = (RosterSlot.WR, RosterSlot.WR, RosterSlot.WR)
+    mine = wrs(10.0, 10.0, 10.0, 10.4, 10.4, 10.4)
+    advice = advise(week(seats, mine, ["w0", "w1", "w2"]))
+    assert not advice.fine
+    assert len(advice.changes) == 3
+
+
+def test_a_hole_is_shown_however_little_it_is_worth() -> None:
+    seats = (RosterSlot.QB, RosterSlot.WR)
+    mine = [pl("q", QB, 20), pl("r", RB, 9), *wrs(0.3), pl("w1", WR, 0.0)]
+    advice = advise(week(seats, mine, ["q", "w1"]))
+    assert not advice.fine
+    (hole,) = advice.holes
+    assert hole.fix is not None
+    assert hole.fix.start == "w0"
+    assert hole.fix.points == pytest.approx(0.3)
+
+
+def test_no_lineup_set_is_never_called_fine() -> None:
+    advice = advise(week((RosterSlot.WR,), wrs(10.0, 10.4), None))
+    assert not advice.fine
+    assert advice.changes == ()
+
+
+def test_a_set_lineup_that_cannot_be_seated_is_not_called_fine() -> None:
+    mine = [pl("r", RB, 10), *wrs(10.4)]
+    advice = advise(week((RosterSlot.WR,), mine, ["r"]))
+    assert not advice.fine
+
+
+def test_a_small_step_the_others_need_stays_listed() -> None:
+    # Both running backs take the two super flex seats, so the quarterback has to sit: the
+    # receiver who replaces him adds only 0.1, but the lineup doesn't fit without him.
+    flex, sflex = RosterSlot.REC_FLEX, RosterSlot.SUPER_FLEX
+    seats = (flex, sflex, RosterSlot.WR, flex, sflex)
+    set_to = [
+        pl("t1", TE, 28), pl("t2", TE, 2), pl("w", WR, 9), pl("t3", TE, 1), pl("qb", QB, 4)
+    ]  # fmt: skip
+    bench = [pl("new", WR, 4.1), pl("r1", RB, 29), pl("r2", RB, 10)]
+    advice = advise(week(seats, [*set_to, *bench], [p.player_id for p in set_to]))
+    gains = {s.start: s.points for s in advice.changes}
+    assert gains["new"] == pytest.approx(0.1)
+    assert set(gains) == {"new", "r1", "r2"}

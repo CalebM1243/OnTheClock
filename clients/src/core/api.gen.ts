@@ -776,6 +776,7 @@ export interface LineupOut {
   readonly best: readonly LineupSeatOut[];
   readonly changes: readonly LineupSwapOut[];
   readonly closeCalls: readonly LineupSwapOut[];
+  readonly fine: boolean;
   readonly holes: readonly LineupHoleOut[];
   readonly live: LineupLiveOut | null;
   readonly noOdds: string | null;
