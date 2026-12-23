@@ -248,7 +248,13 @@ Each step waits for the one before it.
    then the crawl, alone. The 2025 crawl died when other jobs filled the memory. By then week
    18 is over and most stat corrections are in. The job file is
    `c-seasons-2026.json`, in the project files under `/mnt/project-files/pc-jobs/waivers/`;
-   `ontheclock jobs check` accepts it.
+   `ontheclock jobs check` accepts it. If the crawl runs in several pieces (a cloud command
+   lasts about 2 hours, the crawl about 5), every piece uses **one salt file and one
+   folder**, one piece after another, and from the second piece on `--need-salt`: it stops if
+   the salt file is missing instead of making a new one. A folder keeps `salt-check.txt` (a
+   fingerprint of its salt, nothing more); a piece with another salt is refused before any
+   call, since it would keep the same leagues twice under other names, and could put a sealed
+   league in the open part. A folder made before the check existed only gets a warning.
 5. **Data checks on the open part**, no comparison: our scoring matches Sleeper's points on at
    least 97% of player-weeks (2025: 98.4%), which week a waiver run comes before, weeks
    present, leagues by kind and size, and at least 1,900 sealed leagues with a redraft trade

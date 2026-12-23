@@ -216,6 +216,14 @@ class UserHasher:
             fh.write(salt.hex() + "\n")
         return cls(salt)
 
+    SALT_CHECK_TEXT = "ontheclock-salt-check"
+
+    def salt_check(self) -> str:
+        """A short fingerprint of the salt (the hash of a fixed text). It is kept beside a
+        folder of hashed ids to tell whether a later run uses the same salt; it gives
+        nothing away about the salt itself."""
+        return hmac.new(self._salt, self.SALT_CHECK_TEXT.encode(), hashlib.sha256).hexdigest()[:16]
+
     def __call__(self, raw_id: str | None) -> str | None:
         if raw_id is None or not raw_id.strip():
             return None
