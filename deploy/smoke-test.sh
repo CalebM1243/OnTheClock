@@ -96,6 +96,16 @@ health() {  # health FIELD: one field of /healthz
     curl -fsS -m 5 "$base/healthz" | python3 -c "import json,sys; print(json.load(sys.stdin)['$1'])"
 }
 
+echo "--- a damaged side file does not stop the server (#860)"
+stop
+docker run --rm -u root -v "$data:/data" --entrypoint sh "$image" \
+    -c 'head -c 8000 /dev/urandom >/data/notes.sqlite3' || fail "could not damage the notes file"
+start -v "$data:/data" -e ONTHECLOCK_ACCOUNTS_DB=/data/accounts.sqlite3
+[ "$(health data)" = damaged ] || fail "a junk notes file should be moved aside and reported"
+[ "$(health accounts)" = present ] || fail "the accounts must survive a damaged notes file"
+docker exec api sh -c 'ls /data | grep -q "^notes.sqlite3.damaged-"' \
+    || fail "the damaged notes file was not kept aside"
+
 echo "--- past drafts are on without a deployed exclusion list (the volume's own)"
 start -v "$data:/data"
 [ "$(health history)" = on ] || fail "past drafts should be on by default"

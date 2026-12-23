@@ -65,6 +65,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Literal
 
+from ontheclock.damaged import verify
 from ontheclock.sealing import DataKey, SealError, is_sealed
 from ontheclock.sqlite_erase import erase_deleted, erase_earlier, erase_log
 
@@ -286,8 +287,11 @@ class AccountStore:
         now: Callable[[], datetime] | None = None,
         always_allowed: frozenset[str] = frozenset(),
         key: DataKey | None = None,
+        first_number: int = 0,
     ) -> None:
-        """``always_allowed``: emails that may sign in without being on the allowlist
+        """``first_number``: for a new file, the highest account number already used in
+        files beside it; numbering starts above it (#860).
+        ``always_allowed``: emails that may sign in without being on the allowlist
         (the operator's own, ``ONTHECLOCK_ADMIN_EMAILS``), in lower case. ``key``: seal
         emails and Google ids (and seal plain ones written before it was set)."""
         self.path = path
@@ -298,6 +302,7 @@ class AccountStore:
         path.parent.mkdir(parents=True, exist_ok=True)
         self._db = sqlite3.connect(path, check_same_thread=False, isolation_level=None)
         try:
+            verify(self._db)  # junk or a cut-short file raises sqlite3.DatabaseError here
             self._db.execute("PRAGMA journal_mode=WAL")
             erase_deleted(self._db)  # a deleted account leaves no bytes behind
             self._db.execute(f"PRAGMA busy_timeout={BUSY_TIMEOUT_MS}")
@@ -309,6 +314,7 @@ class AccountStore:
                 )
             self._db.executescript(_SCHEMA)
             self._migrate()
+            self._start_numbers_at(first_number)
             erase_earlier(self._db)
         except BaseException:
             self._db.close()
@@ -347,6 +353,27 @@ class AccountStore:
                     if statement.strip():
                         self._db.execute(statement)
             self._db.execute(f"PRAGMA user_version={SCHEMA_VERSION}")
+        except BaseException:
+            self._db.execute("ROLLBACK")
+            raise
+        self._db.execute("COMMIT")
+
+    def _start_numbers_at(self, floor: int) -> None:
+        """Make the next new account's number higher than ``floor`` (never lowers it)."""
+        if floor <= 0:
+            return
+        self._db.execute("BEGIN IMMEDIATE")
+        try:
+            held = self._db.execute("SELECT seq FROM sqlite_sequence WHERE name='accounts'")
+            row = held.fetchone()
+            if row is None:
+                self._db.execute(
+                    "INSERT INTO sqlite_sequence (name, seq) VALUES ('accounts', ?)", (floor,)
+                )
+            elif row[0] < floor:
+                self._db.execute(
+                    "UPDATE sqlite_sequence SET seq = ? WHERE name='accounts'", (floor,)
+                )
         except BaseException:
             self._db.execute("ROLLBACK")
             raise
