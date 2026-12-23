@@ -176,7 +176,7 @@ export function RankLine(props: {
  * extension last sent. */
 function PowerPanel(props: TabProps): JSX.Element {
   const leagueId = useChosenLeague(props);
-  if (leagueId === undefined || leagueId === null) {
+  if (typeof leagueId !== "string") {
     return (
       <NoLeague
         leagueId={leagueId}
