@@ -113,6 +113,17 @@ def problems_in(body: dict[str, Any] | None) -> list[str]:
             "Weekly files late: the Wednesday forecast's files and Sleeper's weekly "
             "stand-in were not refreshed in over 36 hours (docs/MONITORING.md)."
         )
+    if body.get("data") == "damaged":
+        found.append(
+            "Data damaged: a side file on the server's volume was damaged and moved aside "
+            "(or a store is off because its file can't be opened); the server started "
+            "without it (docs/DEPLOY.md, 'If something goes wrong')."
+        )
+    if body.get("accounts") == "none":
+        found.append(
+            "No accounts: the accounts file holds no account, so every key is refused "
+            "(docs/DEPLOY.md, 'If something goes wrong')."
+        )
     alerts = body.get("alerts")
     if isinstance(alerts, list):
         for alert in alerts:
