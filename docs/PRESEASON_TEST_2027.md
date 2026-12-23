@@ -469,7 +469,7 @@ existed. The four versions, the measures and the pass rules don't change.
   about 4 to 5 times (worked out from the range above, not simulated).
 
 **Ideas counted so far.** This plan has two tests with a verdict and two registered extras without
-one: paid prices (amendment 3) and TOP5. TOP5 was the best of 15 situations and 5 whole-draft rules
+one: paid prices (amendment 3) and TOP5 (amendment 6 adds two more: advice against an ADP drafter, and half ADP). TOP5 was the best of 15 situations and 5 whole-draft rules
 tried, so its past numbers flatter it. The extras don't change the main tests' error rates, because
 nothing they show can switch anything on. Anyone who wants a verdict for one of them has to say so
 by amendment before 30 June 2027, and the 2.5% error rate of the preseason test is then split among
@@ -494,7 +494,7 @@ four versions and the weekly test don't change. The preseason test's level does 
 - **Inputs, all dated by the late-August cutoff:**
   - Ranks: the position pages of the redraft consensus (`ecr_type` `rp`) in DynastyProcess's file, newest
     scrape on or before 27 August.
-  - Status: the last daily player status copy before the cutoff.
+  - Status: the last daily player status copy before the cutoff, at most 3 days older than it (an older copy stops the run).
   - Paid prices: Underdog's Best Ball Mania picks of 21 to 27 August, first round of the contest only.
     They are read from the file Underdog releases afterwards "for research and transparency
     purposes" (its page for 2025 is dated 12 September), with every result column dropped on reading.
@@ -570,5 +570,75 @@ its own switch (#670), plus the status cut, which didn't show a draft gain (#408
 released file, whose picks carry their own times. So it isn't sealed with the others, and #695 needs no reader of
 Underdog's site.
 
-**Still open until 30 June 2027,** all in #871: the scoring script and its SHA-256, and the preseason test's
-2.0% level in `news score-2027`, which still uses 2.5%.
+**Built (#871).** `ontheclock news score-2027 combined` scores this number and
+`ontheclock news combined-prices` makes its price files ([PROJECTIONS.md](PROJECTIONS.md)). The preseason
+test's level in `news score-2027` is now 2.0%; the weekly test keeps 2.5%. The script runs only
+with the packaged coefficients file whose SHA-256 is named above. Run on the study's table rebuilt
+from public files for 2020 to 2024 only, `combined-fit` gives the error cuts 28.4 (prices alone), 8.8
+(status alone) and 37.9 (both), and its refit gives back +6.366, 17.72% and 52.05%.
+
+**Fixed by review of the script (#871).** The verdict is made for exactly 2027 and 2028 pooled and for
+no other pair of seasons; one season is reported without a verdict. A status copy more than 3 days
+older than the cutoff stops the run. A name that fits several players in the status copy takes the one
+on that position's expert list, else one with a team, else the first, and the report names such cases.
+The script uses `load_week` of `news/score2027.py` and `parquet_rows` and `MAX_AGE` of `news/ranks.py` as
+they are, so the hashes of all three files are named below and each report prints them.
+
+**Script hashes (#871),** filled in after review, last. A test fails if any of these files changes
+without a new amendment (the two others are used by other work too):
+
+- `news/combined2027.py`: `827f053605cda8a2b2135f8bc648404ce4644afbccdfe6c0d04b2d4d66fca8ec`
+- `news/score2027.py`: `9a8b7d1d54db5f2638878e49f5d562bcf8c979cbe199eda14a05afd58f82deb9`
+- `news/ranks.py`: `ab0cd39e5568e2c3e70fbdb582d3c945c1c77983148110b83434504f84e9cc0e`
+
+**6. 23 December 2026: our draft against an ADP drafter, and a half-ADP version, as side results
+(#891).** No 2027 data existed. The four versions, the measures, the pass rules and amendment 5
+don't change, and neither row below can switch anything on.
+
+- **Why:** the owner's goal for the draft is to beat a drafter who follows average draft position
+  (ADP) season after season, and the plan had no row for it. A replay of seven past seasons (2019 to
+  2025, private research files) had the advice ahead of a careful ADP drafter in 5 of 7 seasons on
+  expert ranks, by 20 points a season [-15, +56], and in 5 of 5 on one site's points mixed with 25%
+  expert ranks (+56 [+21, +91]). Only one of those seasons used Sleeper's real preseason points, so
+  2027 is the first clean new season. A version valuing players half by the experts and half by ADP
+  was steadier: ahead in 6 of 7 seasons and +14 over the experts' version [0, +28]. That is a lead,
+  not proof.
+- **Scored once, in January 2028,** in the same draft replay as amendment 4: the same seats, the
+  same inputs from the sealed late-August files, the same points measure (points a week of the
+  drafted roster over the regular season, 14 weeks at most, free agents filling holes) and the same
+  95% range (leagues resampled, whole player seasons dealt among neighbours at a position). Nothing
+  extra has to be saved before the season. No verdict is given for either row.
+
+**Row 1: advice minus the ADP drafter.** The existing strategies `advice` and `adp` of
+`ontheclock backtest run` ([BACKTEST.md](BACKTEST.md)), each on the `sleeper` and the
+`sleeper-ranks` numbers. The main row is on `sleeper-ranks`.
+
+**Row 2: half ADP.** The same advice on a version of `sleeper-ranks` in which each quarterback, back,
+receiver and tight end counts the mean of two numbers:
+
+1. his own `sleeper-ranks` season points; and
+2. the `sleeper-ranks` season points of the k-th player at his position, where k is his place at the
+   position by `adp_ppr` in the same sealed file: k is 1 plus the number of players at his position
+   with a smaller `adp_ppr` (equal averages: the lower player id first), and "the k-th player" is the
+   one with the k-th highest `sleeper-ranks` points at the position (equal points: the lower player
+   id first).
+
+Kickers and defenses stay as they are. A player with no average, or one above 300, keeps his own
+points and takes no place in k. Row 2 is compared with `advice` on `sleeper-ranks` (does the
+half-ADP version beat the plain one?) and with `adp` (does it beat the ADP drafter?). The arm's code
+is written with the January 2028 scoring, next to TOP5; this paragraph is the whole rule.
+
+**Read these rows with care:**
+
+- **ADP is a weaker opponent than competitive managers.** A good result here is not an edge over
+  them, and the plan's tests against competitive managers are unchanged.
+- **One season can't settle it.** Player luck alone moves the lead over ADP by about 58 points a
+  season (one standard deviation), so a true lead of 20 wins about 63% of seasons and one of 60 about
+  85%. "Ahead in 2027" and "behind in 2027" both say little.
+- **Row 2 is the only steadier version tried in that replay.** A close relative (half ADP mixed in,
+  other seasons and inputs) had failed its own rule before, at +1.07 points a week [-1.20, +3.34].
+  Its past numbers flatter it.
+- **The count of registered extras goes up by two,** from two (paid prices, TOP5) to four. They can't
+  switch anything on, so the main tests' error rates stay as they are. Anyone who wants a verdict for
+  either row has to say so by amendment before 30 June 2027, and the preseason test's error rate is
+  then split among everything that gets one, as "Ideas counted so far" says.
