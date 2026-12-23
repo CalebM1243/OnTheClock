@@ -41,11 +41,43 @@ def test_sleepers_number_counts_after_the_inactives() -> None:
     assert advice.best[0][1] == "1"
 
 
-def test_before_the_inactives_he_stays_0_and_the_reason_names_both() -> None:
+def test_before_the_inactives_he_counts_at_63_percent_of_sleepers_number() -> None:
+    """Issue #932: the same rule as every Questionable player, instead of 0 (a hole)."""
     week = _zero(KICKOFF - timedelta(minutes=91))
-    assert _counted(week) == 0.0
-    [hole] = advise(week).holes
-    assert hole.reason == "Questionable: ESPN projects 0, Sleeper 16.7"
+    assert _counted(week) == pytest.approx(16.7 * 0.63)
+    assert advise(week).holes == ()
+    assert week.players["1"].sleeper_number == 16.7  # both numbers stay in view
+    assert week.players["1"].plays == pytest.approx(0.72)
+
+
+def test_the_lineup_tab_names_both_numbers_beside_him() -> None:
+    from ontheclock.api.lineup import lineup_out
+
+    out = lineup_out(_zero(KICKOFF - timedelta(minutes=91)), None)
+    [note] = [n for n in out.notes if "ESPN projects 0" in n]
+    assert note == (
+        "Player 1: Questionable, ESPN projects 0, Sleeper 16.7. "
+        "Counted at 63% of Sleeper's number until the inactives are out."
+    )
+    settled = lineup_out(_zero(KICKOFF - timedelta(minutes=89)), None)
+    assert not [n for n in settled.notes if "ESPN projects 0" in n]
+
+
+@pytest.mark.parametrize(("cover", "gain"), [(12.9, 12.9 - 17.9 * 0.63), (11.9, None), (9.9, None)])
+def test_a_cover_is_worth_what_it_adds_to_his_63_percent(cover: float, gain: float | None) -> None:
+    """Issue #932 table: Sleeper 17.9 there, 17.9 here; the same sums."""
+    news = _news(17.9, "Questionable", read=KICKOFF - timedelta(minutes=91))
+    news.rows["s1"].stats["rec_yd"] = 179.0
+    players = [_player(1, 0.0, "QUESTIONABLE"), _player(2, cover), _player(3, 10.0)]
+    week = _week(news, **(ZERO | {"players": players}))
+    advice = advise(week)
+    assert advice.holes == ()
+    if gain is None:
+        assert advice.changes == ()
+    else:
+        [change] = advice.changes
+        assert (change.start, change.sit) == ("2", "1")
+        assert change.points == pytest.approx(gain)
 
 
 def test_exactly_at_the_edge_and_after_kickoff() -> None:
@@ -78,18 +110,19 @@ def test_without_scoring_rules_he_stays_0() -> None:
     assert _counted(week) == 0.0
 
 
-def test_the_alert_names_both_numbers() -> None:
+def test_no_alert_to_bench_him_before_the_inactives_either() -> None:
+    """Counted 10.5, he is worth more than the 2.4 on the bench: nothing to say."""
     from ontheclock.adapters.espn.mapping import nfl_team
     from ontheclock.alerts_push.decide import alert_for
     from ontheclock.alerts_push.store import Told
 
     week = _zero(KICKOFF - timedelta(minutes=91))
-    advice = advise(week)
     team = nfl_team(1)
     assert team
-    alert = alert_for(week, advice, {team: KICKOFF}, KICKOFF, 70, Told(0, frozenset(), False))
-    assert alert is not None
-    assert "ESPN projects 0, Sleeper 16.7" in alert.lines[0]
+    assert (
+        alert_for(week, advise(week), {team: KICKOFF}, KICKOFF, 70, Told(0, frozenset(), False))
+        is None
+    )
 
 
 def test_no_alert_to_bench_him_once_sleeper_settles_it() -> None:
@@ -149,19 +182,3 @@ def test_only_questionable_gets_the_both_numbers_wording(status: str) -> None:
     alert = alert_for(week, advice, {team: KICKOFF}, KICKOFF, 70, Told(0, frozenset(), False))
     assert alert is not None
     assert "ESPN projects 0, Sleeper" not in alert.lines[0]
-
-
-def test_the_alert_line_is_exact() -> None:
-    from ontheclock.adapters.espn.mapping import nfl_team
-    from ontheclock.alerts_push.decide import alert_for
-    from ontheclock.alerts_push.store import Told
-
-    week = _zero(KICKOFF - timedelta(minutes=91))
-    team = nfl_team(1)
-    assert team
-    alert = alert_for(week, advise(week), {team: KICKOFF}, KICKOFF, 70, Told(0, frozenset(), False))
-    assert alert is not None
-    assert (
-        alert.lines[0]
-        == "Player 1 is questionable: ESPN projects 0, Sleeper 16.7. Start Player 2 (+2.4)."
-    )
