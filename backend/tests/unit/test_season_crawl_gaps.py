@@ -322,10 +322,10 @@ def test_a_draft_keeps_the_minute_it_started() -> None:
         assert got is not None
         assert got.start_min == ms // 60_000
     # neither: None
-    for extra in ({}, {"start_time": None, "created": None}, {"start_time": -5}):
-        got = draft_from(base | extra, picks, problems)
-        assert got is not None
-        assert got.start_min is None
+    for nothing in ({}, {"start_time": None, "created": None}, {"start_time": -5}):
+        none_got = draft_from(base | nothing, picks, problems)
+        assert none_got is not None
+        assert none_got.start_min is None
     # seconds instead of milliseconds are believed as given, like the other times
     sec = draft_from(base | {"start_time": ms // 1000}, picks, problems)
     assert sec is not None
