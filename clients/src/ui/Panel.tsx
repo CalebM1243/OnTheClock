@@ -543,6 +543,7 @@ function AdviceTab({ advice, mine }: { readonly advice: AdviceView; readonly min
             <span>team value</span>
           </div>
         </div>
+        {best.tossUp === null ? null : <p class="otc-tossup">{best.tossUp}</p>}
         <ul class="otc-reasons">
           {best.reasons.map((reason) => (
             <li key={reason}>
@@ -550,6 +551,11 @@ function AdviceTab({ advice, mine }: { readonly advice: AdviceView; readonly min
             </li>
           ))}
         </ul>
+        {best.changedFrom === null ? null : (
+          <p class="otc-was" role="status">
+            Was {best.changedFrom} a moment ago.
+          </p>
+        )}
         <RowFindings findings={best.findings} named />
       </section>
       <OptionRows rows={advice.others} label={advice.oddsLabel} />
@@ -1200,6 +1206,15 @@ function TeamFooter(props: {
   );
 }
 
+/** "You're up: NAME" for the folded panel on the person's turn, once the advice is for
+ * the board on screen (an auction's sheet has no one pick, so it stays as it was). */
+function youAreUp(view: PanelView): string | null {
+  const { clock, advice } = view;
+  if (clock?.mode !== "mine" || advice.status !== "ready" || !advice.fresh) return null;
+  if (advice.auction !== null || advice.best === null) return null;
+  return `You're up: ${advice.best.name}`;
+}
+
 /** The collapsed panel: a small button that says whose turn it is. */
 export function Pill(props: {
   readonly view: PanelView;
@@ -1217,9 +1232,10 @@ export function Pill(props: {
         : boardBehind
           ? "Board may be behind"
           : null;
+  const up = youAreUp(props.view);
   const text = ready
     ? "Draft report ready"
-    : (trouble ?? (clock === null ? connection.label : clock.headline));
+    : (trouble ?? up ?? (clock === null ? connection.label : clock.headline));
   return (
     <button
       type="button"
