@@ -978,6 +978,14 @@ roster is valued as before. ESPN's kept answer is worked out again when more gam
 started since. When the schedule can't be read, answers are as before. The news alerts
 use the same numbers.
 
+**Moved games.** The NFL moves games late in the season, and the schedule file can trail
+the announcement, so for weeks with a game from a week back to two ahead the kickoff
+times are taken from Sleeper's scores feed (`api.sleeper.com/scores/nfl/regular/...`,
+unpublished; `waivers/kickoff_times.py`), read every 3 hours. Everything that asks
+whether a game has started goes by these times: phone alerts, locks, the defense
+suggestion and the captures. If the feed can't be read (or fewer than half a week's games
+in it can), the times last read stand for 12 hours, else the file's.
+
 **News freshness.** Acting on news a week late cost the helper about 1.3 points a
 week in the backtest, so the server reads this week's projections (which carry Sleeper's
 injury status) more often when news moves fast (`waivers/news.py`, US Eastern time):
@@ -986,7 +994,8 @@ injury status) more often when news moves fast (`waivers/news.py`, US Eastern ti
   league's `waiver_day_of_week`, Monday = 0; on 40 crawled 2025 leagues 80% of claims ran
   Wednesday 3 AM, and day-1 leagues ran Tuesday 3 AM), plus the six hours before each
   3 AM run in leagues with daily waivers;
-* game days: Thursday and Monday 5-9 PM, Sunday 8 AM-9 PM.
+* game days: Thursday, Friday and Saturday 11 AM-9 PM, Sunday 8 AM-9 PM, Monday 5-9 PM.
+  The Lineup and Trades tabs read at this pace too.
 
 In a window this week's projections are read again after 5 minutes (else 30), the
 answer says which window it is (`newsWindow`, `refreshSeconds`), and the page asks

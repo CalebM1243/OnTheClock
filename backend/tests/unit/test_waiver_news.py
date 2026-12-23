@@ -32,11 +32,14 @@ def _et(day: int, hour: int, minute: int = 0) -> datetime:
         (_et(15, 20, 0), RUN),
         (_et(16, 3, 0), RUN),  # the run itself
         (_et(16, 3, 1), None),  # just after: next week's run is far off
-        (_et(17, 16, 59), None),  # Thursday before the evening news
-        (_et(17, 17, 0), GAME),
+        (_et(17, 10, 59), None),  # Thursday morning
+        (_et(17, 11, 0), GAME),  # Thanksgiving's games start at 12:30
         (_et(17, 20, 59), GAME),
         (_et(17, 21, 0), None),
-        (_et(18, 12, 0), None),  # Friday
+        (_et(18, 12, 0), GAME),  # Friday: Christmas and Thanksgiving Friday games
+        (_et(18, 21, 0), None),
+        (_et(19, 12, 0), GAME),  # Saturday, late in the season
+        (_et(16, 12, 0), None),  # Wednesday
         (_et(20, 7, 59), None),  # Sunday morning, before the reports
         (_et(20, 8, 0), GAME),
         (_et(20, 20, 59), GAME),
@@ -63,9 +66,9 @@ def test_daily_waivers_open_every_evening() -> None:
     friday = _et(18, 21, 0)  # six hours before Saturday's 3 AM run
     assert news_window(friday) is None
     assert news_window(friday, daily=True) is RUN
-    assert news_window(_et(18, 20, 59), daily=True) is None
+    assert news_window(_et(18, 20, 59), daily=True) is GAME
     assert news_window(_et(19, 3, 0), daily=True) is RUN
-    assert news_window(_et(19, 3, 1), daily=True) is None
+    assert news_window(_et(19, 3, 1), daily=True) is None  # before Saturday's span
 
 
 def test_any_time_zone_and_daylight_saving() -> None:

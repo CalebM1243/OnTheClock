@@ -59,6 +59,7 @@ from ontheclock.waivers.espn_news import (
 )
 from ontheclock.waivers.espn_numbers import EspnNumbers
 from ontheclock.waivers.espn_store import EspnWaiverStore, Kept, LeagueShape
+from ontheclock.waivers.kickoff_times import Matchup, sleeper_kickoffs
 from ontheclock.waivers.live import LiveAdvice, LiveMove, LivePlayer
 from ontheclock.waivers.matchup import Candidate, GameLines, WeekLines, picks
 from ontheclock.waivers.news import news_window, refresh_seconds
@@ -430,7 +431,12 @@ def _player(p: LivePlayer) -> WaiverPlayer:
 def game_lines_of(app: FastAPI) -> GameLines:
     lines: GameLines | None = getattr(app.state, "game_lines", None)
     if lines is None:
-        lines = GameLines()
+        # The client is looked up at each read: the capture loop asks for the lines
+        # while the server is starting, before there is one.
+        async def times(season: int, week: int) -> Mapping[Matchup, datetime]:
+            return await sleeper_kickoffs(app.state.sleeper_client)(season, week)
+
+        lines = GameLines(times=times)
         app.state.game_lines = lines
     return lines
 
