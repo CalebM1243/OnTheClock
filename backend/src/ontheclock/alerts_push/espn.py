@@ -108,7 +108,6 @@ class EspnReader:
             return Read(missing=True, outdated=True)
         return Read(week, note=read_note(kept.read_at, league.zone), read_at=kept.read_at)
 
-
     @staticmethod
     def _over(kept: Kept, week: int) -> bool:
         """Whether the kept read says the league's season ended before ``week``; a read

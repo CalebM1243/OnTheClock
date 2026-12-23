@@ -540,4 +540,4 @@ def test_a_read_from_another_season_or_one_that_cannot_be_read_is_as_before() ->
     for keeper in (old_season, broken):
         reader = EspnReader(keeper, reporter, week_of, clock=lambda: NOW)
         found = asyncio.run(reader(1, League("espn", "1"), replace(SCHEDULE, week=18)))
-        assert found.missing or found.failed
+        assert found.missing
