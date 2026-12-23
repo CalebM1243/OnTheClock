@@ -17,7 +17,13 @@ from ontheclock.trades.league import TradeLeague, TradeTeam
 from ontheclock.trades.sleeper import sleeper_league
 from ontheclock.waivers.elimination_sleeper import elimination_state, is_guillotine
 from ontheclock.waivers.live import MAX_SEATS, LivePlayer
-from ontheclock.waivers.service import MAX_WEEK, LeagueNotReadyError, WaiverService
+from ontheclock.waivers.service import (
+    MAX_WEEK,
+    LeagueNotReadyError,
+    WaiverService,
+    settled,
+    value,
+)
 
 NO_OPPONENT = "No opponent this week."
 
@@ -28,21 +34,29 @@ class LineupService:
 
     async def week(self, league_id: str, username: str, *, owner: bool = False) -> LineupWeek:
         client = self._waivers.client
-        league = obj(await client.get_raw(f"/league/{league_id}"))
-        rosters = await client.get_raw(f"/league/{league_id}/rosters")
-        users = await client.get_raw(f"/league/{league_id}/users")
-        state = obj(await client.get_raw_nfl_state())
+        # Side by side; their errors are raised in the order the reads used to run.
+        league_r, rosters_r, users_r, state_r, who_r = await settled(
+            client.get_raw(f"/league/{league_id}"),
+            client.get_raw(f"/league/{league_id}/rosters"),
+            client.get_raw(f"/league/{league_id}/users"),
+            client.get_raw_nfl_state(),
+            client.get_user(username),
+        )
+        league, rosters = obj(value(league_r)), value(rosters_r)
+        users, state = value(users_r), obj(value(state_r))
         week = state.get("week")
         season = str(league.get("season") or "")
         if state.get("season_type") != "regular" or not isinstance(week, int):
             raise LeagueNotReadyError("lineup advice is for the regular season")
         if str(state.get("season")) != season or not 1 <= week <= MAX_WEEK:
             raise LeagueNotReadyError("this league is not playing this season")
-        user_id = (await client.get_user(username)).user_id
-        matchups = await client.get_raw(f"/league/{league_id}/matchups/{week}")
-        players, read_at, _, _, source = await self._waivers.league_players(
-            league, season, week, rosters, owner=owner, average=True
+        user_id = value(who_r).user_id
+        matchups_r, players_r = await settled(
+            client.get_raw(f"/league/{league_id}/matchups/{week}"),
+            self._waivers.league_players(league, season, week, rosters, owner=owner, average=True),
         )
+        matchups = value(matchups_r)
+        players, read_at, _, _, source = value(players_r)
         made = sleeper_week(
             league=league, rosters=rosters, users=users, matchups=matchups, week=week,
             players=players, projections_at=read_at, user_id=user_id,

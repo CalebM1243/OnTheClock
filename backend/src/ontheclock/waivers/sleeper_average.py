@@ -129,6 +129,14 @@ class SleeperAverage:
         self._players = players
         self._wait = wait_seconds
 
+    async def warm(self, season: str, week: int) -> None:
+        """Read ESPN's week ahead of the first page that averages it in. Never raises."""
+        try:
+            if season.isdecimal():
+                await self._espn.week(int(season), week)
+        except Exception as exc:  # an extra
+            _log.info("ESPN's week could not be warmed (%s)", type(exc).__name__)
+
     async def apply(
         self,
         players: dict[str, LivePlayer],
