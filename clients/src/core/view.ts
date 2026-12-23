@@ -41,7 +41,7 @@ import { teamSheet, type TeamSheet } from "./my-team";
 import { injuryLookup, type InjuryLookup, type InjuryView } from "./injury";
 import type { LiveMessage, NewsFlag } from "./messages";
 import { reportView, type ReportView } from "./report-view";
-import { aheadOfSleeper, pickIds, type DraftState } from "./state";
+import { aheadOfSleeper, pickIds, planIsPending, type DraftState } from "./state";
 import { unappliedNote } from "./unapplied";
 
 export type Tone = "live" | "busy" | "problem" | "ended";
@@ -287,6 +287,9 @@ export interface AdviceView {
   /** Between turns in a snake or linear draft with odds: the short list to work down,
    * which stands in for the best-pick card, and what `others` then holds is the rest. */
   readonly plan: PlanView | null;
+  /** On the clock, while the server's whole-draft check is still running: the first
+   * player shown is today's answer and the check may replace him. */
+  readonly checking: boolean;
   /** "Drake Maye is gone (Team 7, 6.04). He was first on your list."; else null. */
   readonly gone: string | null;
 }
@@ -1047,6 +1050,7 @@ function noAdvice(
     dynasty: null,
     plan: null,
     gone: null,
+    checking: false,
   };
 }
 
@@ -1588,6 +1592,9 @@ function otherRows(
   }));
 }
 
+/** The card's label while the whole-draft check runs. */
+export const CHECKING = "Checking the rest of the draft…";
+
 /** The advice card's title; while the connection is down it says how old the advice
  * is (counted from when the trouble began), since picks may have been made since. */
 export function adviceTitle(
@@ -1595,8 +1602,10 @@ export function adviceTitle(
   mine: string | null,
   lostFor: number | null,
   yourTurn = false,
+  checking = false,
 ): string {
   const asOf = lostFor === null ? "" : `, as of ${agoWords(lostFor)}`;
+  if (onTheClock && !yourTurn && checking && lostFor === null) return CHECKING;
   if (onTheClock && !yourTurn) {
     return lostFor === null ? "Best pick now" : `Best pick as of ${agoWords(lostFor)}`;
   }
@@ -1708,6 +1717,50 @@ function noOptionsLeft(draft: ServedAdvice["advice"], notes: readonly string[]):
   return noAdvice("none", reason, notes);
 }
 
+/** The server's whole-draft check is running for the answer on the clock. */
+function isChecking(served: ServedAdvice, current: boolean): boolean {
+  return current && served.advice.onTheClock && planIsPending(served);
+}
+
+/** What `cardWords` needs besides the advice and its options. */
+interface CardMoment {
+  readonly fresh: boolean;
+  readonly yourTurn: boolean;
+  readonly hasOdds: boolean;
+  readonly following: string | null;
+  readonly mine: string | null;
+}
+
+/** The toss-up badge and the reasons of the best-pick card. On the person's turn with
+ * advice for an earlier board only the reason about the slot is given, since "x% to be
+ * there" would be about another pick. */
+function cardWords(
+  served: ServedAdvice,
+  options: readonly Option[],
+  at: CardMoment,
+): { tossUp: string | null; reasons: string[] } {
+  const draft = served.advice;
+  const first = options[0] as Option;
+  const planned = draft.advice.orderedBy === "planner";
+  const onTheClock = draft.onTheClock;
+  const tossUp =
+    onTheClock && at.fresh && (served.dynasty ?? null) === null
+      ? tossUpWith(options, planned)
+      : null;
+  if (at.yourTurn) return { tossUp, reasons: [roleReason(first, draft.advice.openSlots)] };
+  const reasons = reasonsFor(
+    first,
+    options[1],
+    onTheClock,
+    at.hasOdds ? at.following : null,
+    at.mine,
+    draft.advice.openSlots,
+    planned,
+    { rest: options.slice(1, 5), tossUp: tossUp !== null },
+  );
+  return { tossUp, reasons };
+}
+
 function snakeAdvice(
   state: DraftState,
   snapshot: DraftSnapshot,
@@ -1733,22 +1786,15 @@ function snakeAdvice(
   const lostFor = secondsSince(state.troubleSince, moment.nowMs);
   // It is the person's turn, but these options were worked out for an earlier board:
   // "x% to be there at your pick" would be about the pick that is now.
-  const planned = draft.advice.orderedBy === "planner";
-  const tossUp =
-    onTheClock && fresh && (served.dynasty ?? null) === null ? tossUpWith(options, planned) : null;
-  const slotOnly = [roleReason(first, draft.advice.openSlots)];
-  const reasons = yourTurn
-    ? slotOnly
-    : reasonsFor(
-        first,
-        options[1],
-        onTheClock,
-        hasOdds ? following : null,
-        mine,
-        draft.advice.openSlots,
-        planned,
-        { rest: options.slice(1, 5), tossUp: tossUp !== null },
-      );
+  // Only a server that says so is waiting for a check; an older one never does.
+  const checking = isChecking(served, fresh && !yourTurn);
+  const { tossUp, reasons } = cardWords(served, options, {
+    fresh,
+    yourTurn,
+    hasOdds,
+    following,
+    mine,
+  });
   // Between turns with odds in an ordinary draft: the short list stands in for the card
   // (on your turn with old advice there are no odds, so no list).
   const betweenTurns = !onTheClock && mine !== null;
@@ -1766,16 +1812,17 @@ function snakeAdvice(
     openSlots: draft.advice.openSlots,
     reasons,
     tossUp,
-    changedFrom: changedFrom(state, draft, first, snapshot),
+    changedFrom: checking ? null : changedFrom(state, draft, first, snapshot),
   });
   return {
     status: "ready",
     reason: null,
     fresh,
-    title: adviceTitle(onTheClock, mine, lostFor, yourTurn),
+    title: adviceTitle(onTheClock, mine, lostFor, yourTurn, checking),
     connectionLost: lostFor !== null,
     best,
     ...listParts(state, snapshot, served, rows, betweenTurns),
+    checking,
     oddsLabel: yourTurn ? null : oddsLabelFor(onTheClock, hasOdds, mine, following),
     notes,
     auction: null,

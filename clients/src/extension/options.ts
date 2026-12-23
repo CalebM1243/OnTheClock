@@ -18,6 +18,7 @@ import {
   readLeagues,
   withLeague,
 } from "./espn-background-state";
+import { ATTENTION_KEY, CHECK_MESSAGE, type Attention } from "./freshness";
 import { hintText, PAGE_HINT_KEY, readHint } from "./page-hint";
 import { DEFAULT_SERVER_URL, loadServerSettings } from "./settings";
 
@@ -264,3 +265,23 @@ chrome.storage.onChanged.addListener((_changes, area) => {
   if (area === "local") void showEspnLeagues();
 });
 void showEspnLeagues();
+
+/** The line at the top saying what needs doing (from freshness.ts); empty when all is well. */
+async function showAttention(): Promise<void> {
+  const kept = await chrome.storage.local.get([ATTENTION_KEY]);
+  const lines = Array.isArray(kept[ATTENTION_KEY]) ? (kept[ATTENTION_KEY] as Attention[]) : [];
+  element("attention", HTMLElement).hidden = lines.length === 0;
+  element("attention-lines", HTMLDivElement).replaceChildren(
+    ...lines.map((line) => {
+      const paragraph = document.createElement("p");
+      paragraph.textContent = line.text;
+      return paragraph;
+    }),
+  );
+}
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === "local" && ATTENTION_KEY in changes) void showAttention();
+});
+void showAttention();
+// A look at the server now, as the page opens; the line appears when the worker has written it.
+void chrome.runtime.sendMessage({ kind: CHECK_MESSAGE }).catch(() => undefined);

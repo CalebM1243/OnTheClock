@@ -151,6 +151,10 @@ runs (docs/WAIVERS.md, "Kept up to date by itself"), so these alerts see fresh d
 an ESPN tab; if ESPN won't answer the extension's own request, an alert still needs the
 league opened as before.
 
+If the extension needs something from the person (a league to open again, signing in, an
+out-of-date copy), its toolbar button shows a "!" and its settings page says what to do
+(docs/WAIVERS.md, "Says when it needs something").
+
 "Open your league on ESPN" doesn't use up the alert: once the league has been opened
 (a fresh read) before the kickoff's window ends, the moves are sent once, and the
 open-it line is never sent twice. Every alert, lineup or waiver, has its own tag (the

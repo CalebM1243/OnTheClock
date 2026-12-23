@@ -11,6 +11,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import UTC, datetime
 from typing import Annotated
 
@@ -24,6 +25,7 @@ from ontheclock.adapters.errors import (
     UnexpectedPayloadError,
 )
 from ontheclock.api.espn import _body, _parse
+from ontheclock.api.league_names import team_names_of_league
 from ontheclock.api.security import limit_client, require_token
 from ontheclock.api.waivers import _caller_account, _caller_key, league_place
 from ontheclock.domain.models import DomainModel
@@ -156,6 +158,15 @@ def get_rivalry_store(request: Request) -> RivalryStore:
     return get_rivalry_store_of(request.app)
 
 
+def _named(request: Request, league_id: str, value: LeagueRivalries) -> LeagueRivalries:
+    """The rivalries with ESPN's team names from the person's other reads of this league
+    (issue #812); as they were when there are none."""
+    if value.team_names:
+        return value
+    names = team_names_of_league(request.app, _caller_key(request), league_id)
+    return replace(value, team_names={t: n for t, n in names.items() if t in value.teams})
+
+
 @router.post("/espn/leagues/{league_id}/rivalries", response_model=RivalriesOut)
 async def espn_rivalries_from_games(
     request: Request,
@@ -172,13 +183,13 @@ async def espn_rivalries_from_games(
     store.put(_caller_key(request), league_id, value, read_at)
     await keep_copy(request, league_id, Kind.RIVALRIES, raw, read_at)
     await forget_if_deleted(request.app, _caller_account(request))
-    return RivalriesOut.of(value, read_at)
+    return RivalriesOut.of(_named(request, league_id, value), read_at)
 
 
 @router.get(
     "/espn/leagues/{league_id}/rivalries",
     response_model=RivalriesOut,
-    dependencies=[restored(Kind.RIVALRIES)],
+    dependencies=[restored(Kind.RIVALRIES, Kind.HISTORY, Kind.WAIVERS)],
 )
 def espn_rivalries_kept(
     request: Request,
@@ -191,7 +202,7 @@ def espn_rivalries_kept(
             status_code=404,
             detail="No ESPN read of this league's games yet: open it on ESPN with the extension.",
         )
-    return RivalriesOut.of(kept.value, kept.read_at)
+    return RivalriesOut.of(_named(request, league_id, kept.value), kept.read_at)
 
 
 async def restore_rivalries(app: FastAPI, caller: str, copy: Copy, age: float) -> Apply:

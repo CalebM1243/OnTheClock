@@ -39,3 +39,20 @@ def sleeper_season(settings: Mapping[str, float], teams: int) -> tuple[int, int,
         min(playoff_teams, teams) or 2, int(settings.get("playoff_round_type", 0))
     )
     return regular, playoff_teams, weeks
+
+
+def season_over_text(final: int) -> str:
+    return f"This league's season ended after week {final}. The look-back tabs still work."
+
+
+def sleeper_over(settings: Mapping[str, float], week: int, teams: int) -> str | None:
+    """The plain message for a Sleeper league (not a guillotine one) whose last week is
+    behind ``week`` (issue #813), else ``None``. A league that doesn't say where its
+    playoffs start or how big they are, or one without playoffs (start 0), is never judged over."""
+    if "playoff_teams" not in settings and "playoff_week_start" not in settings:
+        return None
+    if settings.get("playoff_week_start") == 0:  # Sleeper's "no playoffs": it plays on
+        return None
+    regular, _, playoffs = sleeper_season(settings, teams)
+    final = final_week(regular, playoffs)
+    return season_over_text(final) if week > final else None

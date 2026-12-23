@@ -83,3 +83,23 @@ jobs:
               echo "::error::The server reports captures '$status' (expected ok, off, late or full)."
               exit 1 ;;
           esac
+          # BEGIN copy check
+          # The PC's copy of what exists nowhere else (ESPN's numbers, the Wednesday files)
+          # must not go stale (#862, docs/CAPTURES.md). August to January only; a server
+          # that has never been copied is late 14 days after it first looked.
+          today="${OTC_TODAY:-$(date -u +%F)}"
+          month="$(date -u -d "$today" +%-m)"
+          copied="$(printf '%s' "$body" | jq -r '.capturesCopiedAt // ""')"
+          since="$(printf '%s' "$body" | jq -r '.capturesWatchedSince // ""')"
+          echo "PC last finished copying the server's files: ${copied:-never}"
+          if [ "$month" -ge 8 ] || [ "$month" -le 1 ]; then
+            mark="${copied:-$since}"
+            if [ -n "$mark" ]; then
+              age_days=$(( ($(date -u -d "$today" +%s) - $(date -u -d "$mark" +%s)) / 86400 ))
+              if [ "$age_days" -gt 14 ]; then
+                echo "::error::The PC has not finished copying the server's ESPN numbers and Wednesday files for over 14 days (last: ${copied:-never}). Turn on the PC for an hour, or run deploy\\captures-task.ps1 -Action RunNow."
+                exit 1
+              fi
+            fi
+          fi
+          # END copy check

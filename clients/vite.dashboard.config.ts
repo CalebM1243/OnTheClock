@@ -3,6 +3,8 @@ import { resolve } from "node:path";
 import preact from "@preact/preset-vite";
 import { defineConfig } from "vite";
 
+import { buildIdPlugin } from "./scripts/build-id-plugin.mjs";
+
 // The dashboard page, built into dist/dashboard: static files for the backend to
 // serve from its own origin. Fifteen pages: the draft panel (index.html, at /app/), the
 // stats page (stats/index.html, at /app/stats/), the strategies page
@@ -23,7 +25,7 @@ const root = resolve(import.meta.dirname, "src/dashboard");
 export default defineConfig({
   root,
   base: "./",
-  plugins: [preact()],
+  plugins: [preact(), buildIdPlugin(import.meta.dirname)],
   build: {
     outDir: "../../dist/dashboard",
     emptyOutDir: true,

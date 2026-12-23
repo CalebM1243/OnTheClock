@@ -524,6 +524,7 @@ export interface EspnLeagueKept {
   readonly leagueId: string;
   readonly readAt: string;
   readonly season: number;
+  readonly seasonOver: boolean;
   readonly slots: Readonly<Partial<Record<RosterSlot, number>>>;
   readonly teams: number | null;
 }
@@ -1652,6 +1653,7 @@ export interface ServedAdvice {
   readonly dynasty: DynastyView | null;
   readonly injuries: Readonly<Partial<Record<string, string>>>;
   readonly noOddsBecause: string | null;
+  readonly planPending: boolean;
   readonly projections: ProjectionsUsed;
   readonly research: ResearchUsed | null;
 }

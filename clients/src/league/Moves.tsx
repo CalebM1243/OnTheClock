@@ -4,7 +4,14 @@ import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
 import { DraftVsReality } from "./DraftVsReality";
-import { loadChoice, loadEspnLeagues, type Platform } from "./load";
+import {
+  EXPIRED_VISIT,
+  espnLeagueWasKnown,
+  loadChoice,
+  loadEspnLeagues,
+  rememberEspnLeagues,
+  type Platform,
+} from "./load";
 import { PROFILES_CSS } from "./profiles.styles";
 import { RECAP_CSS } from "./recap.styles";
 import { Transactions } from "./Transactions";
@@ -23,6 +30,7 @@ export function useChosenLeague(props: TabProps): string | null | undefined {
     let live = true;
     void loadEspnLeagues(fetch, serverUrl, token).then((result) => {
       if (!live) return;
+      rememberEspnLeagues(storage, result, token);
       const known = result.kind === "ok" ? result.leagues : [];
       const kept = storage.getItem(ESPN_CHOICE_KEY);
       setEspnId((known.find((k) => k.leagueId === kept) ?? known[0])?.leagueId ?? null);
@@ -38,6 +46,8 @@ export function useChosenLeague(props: TabProps): string | null | undefined {
 export function NoLeague(props: {
   readonly leagueId: null | undefined;
   readonly platform: Platform;
+  readonly storage?: { getItem(key: string): string | null };
+  readonly token?: string;
 }): JSX.Element {
   if (props.leagueId === undefined) {
     return <Loading>Looking for your ESPN leagues…</Loading>;
@@ -46,7 +56,11 @@ export function NoLeague(props: {
     <p class="ots-status">
       {props.platform === "sleeper"
         ? "Choose your league above."
-        : "No ESPN league yet: open your league on ESPN with the extension."}
+        : props.storage !== undefined &&
+            props.token !== undefined &&
+            espnLeagueWasKnown(props.storage, props.token)
+          ? EXPIRED_VISIT
+          : "No ESPN league yet: open your league on ESPN with the extension."}
     </p>
   );
 }
@@ -62,7 +76,14 @@ export function MovesPanel(
   const { serverUrl, fetch, token, platform } = props;
   const leagueId = useChosenLeague(props);
   if (leagueId === undefined || leagueId === null) {
-    return <NoLeague leagueId={leagueId} platform={platform} />;
+    return (
+      <NoLeague
+        leagueId={leagueId}
+        platform={platform}
+        storage={props.storage}
+        token={props.token}
+      />
+    );
   }
   const shared = { serverUrl, fetch, token, platform, leagueId, onKey: props.onKey };
   if (props.as === "draft") return <DraftVsReality {...shared} />;

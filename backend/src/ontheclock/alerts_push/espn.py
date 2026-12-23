@@ -19,7 +19,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from ontheclock.alerts_push.store import League
 from ontheclock.api.waivers import WaiverAdvice
 from ontheclock.lineups.league import LineupWeek
-from ontheclock.waivers.espn import EspnWaiverSnapshot
+from ontheclock.waivers.espn import EspnWaiverSnapshot, season_ended
 from ontheclock.waivers.espn_news import News
 from ontheclock.waivers.espn_store import Kept
 from ontheclock.waivers.matchup import Slate
@@ -89,6 +89,8 @@ class EspnReader:
         if not kept.upload:
             return Read(missing=True)
         snapshot = EspnWaiverSnapshot.model_validate_json(kept.sent())
+        if season_ended(snapshot, slate.week):
+            return Read()  # the league is over: nothing to alert about
         news = await self._news(snapshot.season, snapshot.period, MAX_AGE_SECONDS)
         if news is not None and news.moved_on:
             return Read(missing=True)
@@ -120,6 +122,11 @@ class EspnWaiverReader:
         if found is None:
             return WaiverRead(say=OPEN_ESPN)
         advice, kept = found
+        snapshot = kept.snapshot
+        if snapshot is None and kept.upload:
+            snapshot = EspnWaiverSnapshot.model_validate_json(kept.sent())
+        if snapshot is not None and season_ended(snapshot, slate.week):
+            return WaiverRead()
         now = self._clock()
         this_week = (kept.season, kept.period) == (slate.season, slate.week)
         if not this_week or now - kept.read_at > TOO_OLD_FOR_WAIVERS:

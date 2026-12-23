@@ -527,6 +527,10 @@ class ServedAdvice(DomainModel):
     dynasty: DynastyView | None = None
     """In a dynasty draft: which one (startup or rookie draft), and the options' ages
     and points over the next seasons. ``None`` in any other draft."""
+    plan_pending: bool = False
+    """True only while a whole-draft check (:mod:`.planning`) is really under way for
+    this board: these options are today's order, and the planner's may replace it. It
+    clears (and the watchers are told) however the check ends."""
 
     def top(self, options: int) -> ServedAdvice:
         """This advice with its best ``options`` options only (in an auction, the

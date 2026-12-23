@@ -60,6 +60,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+from ontheclock.damaged import verify
 from ontheclock.prediction.corpus import CorpusDraft, UserHasher
 from ontheclock.sealing import DataKey, SealError, is_sealed
 from ontheclock.sqlite_erase import erase_deleted, erase_earlier, erase_log
@@ -145,6 +146,7 @@ class ImportStore:
         path.parent.mkdir(parents=True, exist_ok=True)
         self._db = sqlite3.connect(path, check_same_thread=False, isolation_level=None)
         try:
+            verify(self._db)  # junk or a cut-short file raises sqlite3.DatabaseError here
             self._db.execute("PRAGMA journal_mode=WAL")
             erase_deleted(self._db)  # deleted drafts leave no bytes behind
             self._db.execute(f"PRAGMA busy_timeout={BUSY_TIMEOUT_MS}")
