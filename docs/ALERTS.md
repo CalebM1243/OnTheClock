@@ -44,7 +44,7 @@ Once a week, 65 to 30 minutes before the day's first kickoff at or after 12:30 P
 such a game has no alert). It names what the Waivers tab's own answer says can still be
 done: up to 2 moves and 1 defense swap for players who can be added now (docs/WAIVERS.md,
 "Who can be added now"), never one "from next week". One that can't be told is named with
-"Check that he isn't on waivers". "Waivers before kickoff: Add Player A, drop Player B
+"Check that Player A isn't on waivers". "Waivers before kickoff: Add Player A, drop Player B
 (+7.4 over the next weeks)." A tap opens that league's Waivers tab.
 
 Nothing to do means no notification. A league still unreadable 35 minutes before gets

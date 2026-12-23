@@ -24,7 +24,8 @@ UNCHECKED_MINUTES = 35
 last check in the window)."""
 MOVES_NAMED = 2
 """The confirmed gain is from the first moves; more wouldn't fit a notification."""
-CHECK = " Check that he isn't on waivers."
+CHECK = " Check that {name} isn't on waivers."
+"""After a move or swap whose added player can't be told: the line names a drop too."""
 UNCHECKED = "Couldn't check your waivers. Look before kickoff."
 
 
@@ -74,10 +75,12 @@ def waiver_lines(advice: WaiverAdvice) -> list[str]:
         # Each move assumes those above it, so stop at the first that can't be made.
         if move.addable not in open_ or move.from_next_week:
             break
-        lines.append(_move(move) + (CHECK if move.addable == "unknown" else ""))
+        caution = CHECK.format(name=move.add.name) if move.addable == "unknown" else ""
+        lines.append(_move(move) + caution)
     swap = next((s for s in advice.streams if s.addable in open_), None)
     if swap is not None:
-        lines.append(_stream(swap) + (CHECK if swap.addable == "unknown" else ""))
+        caution = CHECK.format(name=swap.add.name) if swap.addable == "unknown" else ""
+        lines.append(_stream(swap) + caution)
     if lines and advice.ir_returns:
         lines.insert(0, f"First move {advice.ir_returns[0].player.name} out of IR.")
     return lines

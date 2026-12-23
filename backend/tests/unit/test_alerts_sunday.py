@@ -144,7 +144,7 @@ def test_an_unknown_one_is_named_with_a_caution(store: PushStore) -> None:
     world.run_to(EARLY)
     [body] = world.bodies
     assert body.startswith(LINE)
-    assert body.endswith(CHECK)
+    assert body.endswith(CHECK.format(name="Player N"))
 
 
 def test_off_unless_asked(store: PushStore) -> None:
