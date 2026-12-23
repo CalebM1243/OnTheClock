@@ -424,3 +424,17 @@ result was opened. `news score-2027` ([PROJECTIONS.md](PROJECTIONS.md)) fixes th
   Sleeper copy used. The command doesn't compute the own forecast (#620), rest-of-season values
   (#472) or in-season news (#428).
 
+**3. 23 December 2026: paid drafters' prices, as an optional side result (#695).** No 2027 data
+existed. The four versions, the measures and the pass rules don't change.
+
+- **What:** `sleeper-news-paid` is `sleeper-news-ranks` with the expert rank replaced by the order
+  of paid drafters' average picks (Underdog) in the 7 days up to the late-August cutoff. It is
+  sealed with the others, and only if those picks can be read legitimately and for free then.
+- **Why:** in 2020 to 2024, players those drafters ranked above the experts scored 6 points per 17
+  games more for each step of spread in the gap [2.7, 9.6]. Using their prices in draft replays
+  gained 11 points a season [-10, +31], which is not proven.
+- **Why no verdict:** against `sleeper-news-ranks` one season finds a difference of the size seen
+  about 3 times in 100. A second main version with its own verdict would have to split the 2.5%
+  error rate, which lowers the main version's chance by 4 to 11 points (worked out from the power
+  table above, not simulated). It can't be the main version and it rescues nothing.
+

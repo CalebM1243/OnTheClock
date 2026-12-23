@@ -939,20 +939,21 @@ def _score_main(
     verdict = judge_preseason(data, main, draws)
     for line in verdict.lines(("teams",)):
         say(line)
-    arms = [a for a in MAIN_ORDER if all(a in p.points for p in data.pools)]
+    # every other sealed version, the ones the plan added as side results included
+    common = set.intersection(*(set(p.points) for p in data.pools)) - {"sleeper", main}
+    arms = sorted(common, key=lambda a: (a not in MAIN_ORDER, a))
     halves = {}
     say("side results, never a win:")
     change, low, high, count = per_game(data, main, draws)
     say(f"  {main}, points per game x 17: {change:+.2f} [{low:+.2f}, {high:+.2f}] ({count})")
     for arm in arms:
-        if arm == main:
-            continue
         side = judge_preseason(data, arm, draws)
         (low, high) = side.ranges[0]
         say(f"  {arm}, season points: {side.change:+.2f} [{low:+.2f}, {high:+.2f}]")
         change, low, high, count = per_game(data, arm, draws)
         say(f"  {arm}, points per game x 17: {change:+.2f} [{low:+.2f}, {high:+.2f}] ({count})")
-        halves[arm] = side.change
+        if arm in MAIN_ORDER:
+            halves[arm] = side.change
     moved = error_change(data.arm("sleeper"), data.arm(main), data.y)
     for position in POSITIONS:
         inside = np.concatenate([[q == position for q in p.positions] for p in data.pools])

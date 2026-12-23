@@ -998,6 +998,7 @@ class Sealer:
             "sleeper-news": NEWS | {"200": 200.0},
             "sleeper-ranks": swapped(BASE),
             "sleeper-news-ranks": swapped(NEWS),
+            "sleeper-news-paid": BASE,
         }
         if cutoff == CUTOFFS[0]:
             points["sleeper"] = BASE | {"200": 300.0}
@@ -1079,6 +1080,20 @@ def test_the_preseason_test_end_to_end(sealer: Sealer, capsys: pytest.CaptureFix
         assert side in out
     assert sealer.run() == 0
     assert capsys.readouterr().out == out
+
+
+def test_an_extra_sealed_version_is_a_side_result_only(
+    sealer: Sealer, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert sealer.seal(CUTOFFS[-1], (*FULL, "sleeper-news-paid")) == 0
+    sealer.season()
+    capsys.readouterr()
+    assert sealer.run() == 0
+    out = capsys.readouterr().out
+    assert "main version: sleeper-news-ranks" in out
+    assert "sleeper-news-paid, season points:" in out
+    assert "sleeper-news-paid, points per game x 17:" in out
+    assert "Left out" not in out  # it is no half of the main version
 
 
 def test_preseason_check_opens_no_results_file(
