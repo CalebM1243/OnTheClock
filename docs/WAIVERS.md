@@ -915,6 +915,27 @@ position, if that move still adds the helper's floor. If none does, the move is
 shown with "Your league allows N at QB. Check that this fits." It is a warning, not a
 block: teams in Sleeper's data did sometimes go over (issue 540). ESPN limits aren't read.
 
+## A pickup that only makes sense after another (issue #941)
+
+The helper values each move on the roster the ones above it leave. The Waivers tab and the
+evening and Sunday phone messages used to show them as separate choices, so a later move
+could tell you to drop your starting quarterback for a kicker with nothing saying that
+the first pickup has to come first.
+
+Each move after the first is now also valued on **today's** roster (the same add and the
+same drop alone, by the same number and floor, `Helper.depends_on`). One that falls below
+its floor alone gets `after`: the players added by the fewest earlier moves that make it
+hold (the earliest ones when sizes tie, since the first is the bigger gain; all of them if no smaller set does). `drop_starts`
+is set when the player dropped is in this week's best lineup. Which moves are listed, their
+order, points and bids do not change, and the check adds about 1% to the answer's time.
+
+* Page: under the move, in the warning colour, "Only after you get C.J. Stroud." and, when
+  `drop_starts`, ": until then you need Sam Darnold." An answer without the fields (an
+  older server) shows no line.
+* Phone messages: the same words at the end of the move's line. A dependent move whose
+  earlier move is not named in the same message is left out, never sent bare.
+* Late guillotine bids keep their own text.
+
 ## The waiver page
 
 `/app/league/` on the dashboard (works on a phone): type your Sleeper username and pick
