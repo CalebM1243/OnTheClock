@@ -16,6 +16,11 @@
  *   ended the capture until the page was reloaded;
  * - a feed the server has ended (404) is started again, with every line so far, at
  *   most `maxRestarts` times;
+ * - a feed the server ended because a newer page of the same account started its own
+ *   (409, `movedTo`) is not started again: this page follows the newer feed, keeps the
+ *   room's lines, and asks the old feed id every `HEARTBEAT_MS` with an empty batch.
+ *   Only when that answers 404 (the newer page closed, or went quiet) does it start a
+ *   feed of its own, with every line;
  * - the lines kept per page are capped at `MAX_LINES`.
  */
 import { isUrgent, MAX_LINE_CHARS } from "../core/espn";
@@ -150,6 +155,13 @@ interface Capture {
   /** What to go back to if the server refuses `start`. */
   earlier: Capture["start"];
   feed: { feedId: string; writeKey: string } | null;
+  /** Our own ESPN team's draft slot, from the last feed this page started. */
+  slot: number | null;
+  /** The feed id the page was last told. */
+  told: string | null;
+  /** While a newer page leads: the feed it started. `feed` is then this page's old one,
+   * only asked after, never fed or told goodbye. */
+  following: string | null;
   /** Every line so far (the oldest dropped past `MAX_LINES`). */
   lines: string[];
   /** Lines of `lines` the current feed has been sent. */
@@ -247,6 +259,9 @@ export class EspnRelay {
       good: null,
       earlier: null,
       feed: null,
+      slot: null,
+      told: null,
+      following: null,
       lines: [],
       sent: 0,
       busy: false,
@@ -270,7 +285,8 @@ export class EspnRelay {
     this.clearTimer(capture);
     // The draft tab's connection closed (the tab, or the computer, went away): the
     // server hears it now rather than after its quiet time.
-    if (capture.feed !== null) void this.sayGoodbye(capture.feed);
+    // A page that follows has no feed of its own to say goodbye for.
+    if (capture.feed !== null && capture.following === null) void this.sayGoodbye(capture.feed);
   }
 
   /** Tell the server once, best effort, that the tab is gone. An older server answers
@@ -296,6 +312,7 @@ export class EspnRelay {
     for (const [port, capture] of this.pages) {
       if (capture.start === null) continue;
       capture.feed = null;
+      capture.following = null;
       capture.failures = 0;
       capture.troubleSince = null;
       capture.restarts = 0;
@@ -328,6 +345,7 @@ export class EspnRelay {
         capture.earlier = capture.good ?? capture.start;
         capture.start = message;
         capture.feed = null;
+        capture.following = null;
         capture.failures = 0;
         capture.troubleSince = null;
         capture.restarts = 0;
@@ -450,6 +468,9 @@ export class EspnRelay {
       }
       capture.good = start;
       capture.feed = { feedId: started.feedId, writeKey: started.writeKey };
+      capture.following = null;
+      capture.slot = started.slot;
+      capture.told = started.feedId;
       capture.sent = 0;
       capture.holdUntil = 0;
       capture.failures = 0;
@@ -493,13 +514,16 @@ export class EspnRelay {
       capture.busy = false;
       return;
     }
-    const batch = capture.lines.slice(capture.sent, capture.sent + BATCH);
+    // A following page sends nothing: an empty batch only asks whether the newer feed
+    // still leads.
+    const batch =
+      capture.following === null ? capture.lines.slice(capture.sent, capture.sent + BATCH) : [];
     capture.postedAt = this.deps.timers.now();
     const reply = await this.post(
       server,
       `/api/v1/espn/feeds/${feed.feedId}/frames`,
       { writeKey: feed.writeKey, lines: batch },
-      false,
+      true,
     );
     if (this.gone(port, capture, generation)) return;
     capture.busy = false;
@@ -516,6 +540,7 @@ export class EspnRelay {
     const status = reply?.status;
     switch (status) {
       case 200: {
+        capture.following = null;
         capture.sent = Math.min(capture.lines.length, capture.sent + count);
         capture.failures = 0;
         capture.troubleSince = null;
@@ -523,10 +548,14 @@ export class EspnRelay {
         this.scheduleRest(port, capture);
         return;
       }
+      case 409:
+        this.follow(port, capture, reply);
+        return;
       case 404:
       case 403:
-        // The feed was ended (the server restarted, or it was quiet too long): start
-        // a new one and send it everything again.
+        // The feed was ended (the server restarted, or it was quiet too long, or the
+        // newer page that led has closed): start a new one and send it everything again.
+        capture.following = null;
         this.restart(port, capture);
         return;
       case 413:
@@ -542,6 +571,26 @@ export class EspnRelay {
       default:
         this.failed(port, capture, reply, () => void this.flush(port, capture));
     }
+  }
+
+  /** The server ended this page's feed for a newer page's: follow that one. */
+  private follow(port: CapturePort, capture: Capture, reply: Answer | null): void {
+    const body = reply?.json as { movedTo?: unknown } | null | undefined;
+    const movedTo = typeof body === "object" && body !== null ? body.movedTo : undefined;
+    if (typeof movedTo !== "string" || !FEED_ID.test(movedTo)) {
+      // Not an answer we know how to follow: back off like any other failure.
+      this.failed(port, capture, reply, () => void this.flush(port, capture));
+      return;
+    }
+    capture.following = movedTo;
+    capture.failures = 0;
+    capture.troubleSince = null;
+    capture.restarts = 0;
+    if (capture.told !== movedTo) {
+      capture.told = movedTo;
+      this.tell(port, { kind: "espnFeed", feedId: movedTo, slot: capture.slot });
+    }
+    this.schedule(port, capture, HEARTBEAT_MS);
   }
 
   /** A new feed for the same page, which is sent every line again; past
@@ -601,6 +650,8 @@ export class EspnRelay {
    * wait for company. A send already due sooner is left alone: put off by each new
    * line, a room that talked without a pause would never be sent. */
   private linesArrived(port: CapturePort, capture: Capture, urgent: boolean): void {
+    // Following: the lines are kept (for a take-over); the heartbeat asks, nothing else.
+    if (capture.following !== null) return;
     const now = this.deps.timers.now();
     const gap = capture.postedAt === null ? 0 : capture.postedAt + MIN_BATCH_GAP_MS - now;
     const ms = Math.max(urgent ? 0 : FLUSH_DELAY_MS, gap, capture.holdUntil - now);

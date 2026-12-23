@@ -979,4 +979,173 @@ describe("EspnRelay", () => {
     await rig.tick(60_000);
     expect(rig.calls.filter((c) => c.url.endsWith("/api/v1/espn/feeds"))).toHaveLength(2);
   });
+
+  describe("two pages of one league", () => {
+    const GRACE_MS = 3_000;
+
+    /** A server that behaves like the real one for one account and one league: a new
+     * feed ends the account's open one, an ended feed's batch gets a 409 naming the
+     * newest feed while that one leads, and a 404 once it was told goodbye (past the
+     * grace) or never existed. */
+    class Server {
+      private open: string | null = null;
+      private readonly moved = new Map<string, string>();
+      private byeAt: number | null = null;
+      private next = 0;
+      private answered = 0;
+      started = 0;
+      readonly lines = new Map<string, string[]>();
+
+      constructor(private readonly rig: Rig) {}
+
+      private id(): string {
+        this.next += 1;
+        return `espn-${this.next.toString(16).padStart(32, "0")}`;
+      }
+
+      private leader(of: string): string | null {
+        let latest = of;
+        while (this.moved.has(latest)) latest = this.moved.get(latest) as string;
+        if (latest === of || latest !== this.open) return null;
+        const gone = this.byeAt !== null && this.rig.timers.now() - this.byeAt >= GRACE_MS;
+        return gone ? null : latest;
+      }
+
+      /** Forget everything, as a restart does. */
+      restart(): void {
+        this.open = null;
+        this.moved.clear();
+        this.byeAt = null;
+      }
+
+      /** Answer every request that has come in since the last call. */
+      async pump(): Promise<void> {
+        while (this.answered < this.rig.calls.length) {
+          const call = this.rig.calls[this.answered] as Call;
+          this.answered += 1;
+          const path = call.url.replace("https://otc.example.test/api/v1/espn/feeds", "");
+          if (path === "") {
+            const feedId = this.id();
+            if (this.open !== null) this.moved.set(this.open, feedId);
+            this.open = feedId;
+            this.byeAt = null;
+            this.started += 1;
+            this.lines.set(feedId, []);
+            call.answer(201, started(feedId));
+          } else if (path.endsWith("/goodbye")) {
+            if (path.slice(1, -"/goodbye".length) === this.open) this.byeAt = this.rig.timers.now();
+            call.answer(204);
+          } else {
+            const feedId = path.slice(1, -"/frames".length);
+            if (feedId === this.open) {
+              this.byeAt = null;
+              this.lines.get(feedId)?.push(...(call.body.lines as string[]));
+              call.answer(200, { lines: 0 });
+            } else {
+              const leader = this.leader(feedId);
+              if (leader !== null) call.answer(409, { movedTo: leader });
+              else call.answer(404, { detail: "no such feed" });
+            }
+          }
+          await settle();
+        }
+      }
+    }
+
+    async function run(rig: Rig, server: Server, ms: number, step = 1_000): Promise<void> {
+      for (let t = 0; t < ms; t += step) {
+        await rig.tick(step);
+        await server.pump();
+      }
+    }
+
+    async function twoPages(): Promise<{ rig: Rig; server: Server; a: Port; b: Port }> {
+      const rig = new Rig();
+      const server = new Server(rig);
+      const a = new Port();
+      rig.relay.connected(a);
+      rig.relay.received(a, START);
+      await settle();
+      await server.pump();
+      rig.lines(a, ["A1", "A2"]);
+      const b = new Port();
+      rig.relay.connected(b);
+      rig.relay.received(b, START);
+      await settle();
+      await server.pump();
+      rig.lines(b, ["A1", "A2"]);
+      return { rig, server, a, b };
+    }
+
+    it("starts no more than two feeds in ten minutes, and both pages hold the same one", async () => {
+      const { rig, server, a, b } = await twoPages();
+      await run(rig, server, 600_000);
+      expect(server.started).toBe(2);
+      const newest = [...server.lines.keys()].at(-1);
+      expect(a.last).toEqual({ kind: "espnFeed", feedId: newest, slot: 3 });
+      expect(b.last).toEqual({ kind: "espnFeed", feedId: newest, slot: 3 });
+      expect(server.lines.get(newest as string)).toEqual(["A1", "A2"]);
+      // The follower sends nothing but an empty batch every heartbeat.
+      const asked = rig.calls.filter((c) => c.url.includes(`/${[...server.lines.keys()][0]}/`));
+      expect(asked.length).toBeGreaterThan(10);
+      expect(asked.slice(1).every((c) => (c.body.lines as unknown[]).length === 0)).toBe(true);
+    });
+
+    it("keeps a following page's lines, and sends them to its own feed when it takes over", async () => {
+      const { rig, server, a, b } = await twoPages();
+      await run(rig, server, 30_000);
+      rig.lines(a, ["A3"]);
+      rig.lines(b, ["A3"]);
+      await run(rig, server, 5_000);
+      const newest = [...server.lines.keys()].at(-1) as string;
+      expect(server.lines.get(newest)).toEqual(["A1", "A2", "A3"]);
+      // The leader's tab closes: the follower starts its own feed within a heartbeat
+      // plus the grace, with every line.
+      rig.relay.disconnected(b);
+      await run(rig, server, HEARTBEAT_MS + GRACE_MS + 2_000);
+      expect(server.started).toBe(3);
+      const mine = [...server.lines.keys()].at(-1) as string;
+      expect(mine).not.toBe(newest);
+      expect(server.lines.get(mine)).toEqual(["A1", "A2", "A3"]);
+      expect(a.last).toEqual({ kind: "espnFeed", feedId: mine, slot: 3 });
+      await run(rig, server, 120_000);
+      expect(server.started).toBe(3);
+    });
+
+    it("settles on one feed after a server restart with two pages open", async () => {
+      const { rig, server, a, b } = await twoPages();
+      await run(rig, server, 30_000);
+      server.restart();
+      await run(rig, server, 300_000);
+      // Each page may start one feed (the second ends the first), never more.
+      expect(server.started).toBeLessThanOrEqual(4);
+      const newest = [...server.lines.keys()].at(-1);
+      expect(a.last).toMatchObject({ kind: "espnFeed", feedId: newest });
+      expect(b.last).toMatchObject({ kind: "espnFeed", feedId: newest });
+      expect(server.lines.get(newest as string)).toEqual(["A1", "A2"]);
+    });
+
+    it("says no goodbye for another page's feed when a following page closes", async () => {
+      const { rig, server, a } = await twoPages();
+      await run(rig, server, 30_000);
+      const before = rig.calls.length;
+      rig.relay.disconnected(a);
+      await settle();
+      expect(rig.calls.slice(before).filter((c) => c.url.endsWith("/goodbye"))).toEqual([]);
+    });
+
+    it("backs off, and starts no feed, for a 409 it can't follow", async () => {
+      const rig = new Rig();
+      const port = await rig.page();
+      await rig.startFeed(port);
+      await rig.tick(HEARTBEAT_MS);
+      rig.call.answer(409, { movedTo: "../etc" });
+      await settle();
+      const asked = rig.calls.length;
+      await rig.tick(2_000);
+      expect(rig.calls.length).toBe(asked + 1);
+      expect(rig.calls.at(-1)?.url).toMatch(/\/frames$/);
+      expect(rig.calls.filter((c) => c.url.endsWith("/api/v1/espn/feeds"))).toHaveLength(1);
+    });
+  });
 });

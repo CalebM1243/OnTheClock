@@ -451,6 +451,21 @@ class EspnDraftSource:
             self._goodbye_at = self._monotonic()
         self._wake.set()
 
+    def leading(self) -> bool:
+        """True while a page is plainly feeding this source: it has not ended, was not
+        told goodbye for longer than the grace, and was heard within ``quiet_seconds``.
+        Another page of the same account follows a feed only while this holds; past it,
+        that page takes over with a feed of its own."""
+        if self._closed:
+            return False
+        now = self._monotonic()
+        if (
+            self._goodbye_at is not None
+            and now - self._goodbye_at >= self.limits.goodbye_grace_seconds
+        ):
+            return False
+        return now - self.last_push < self.limits.quiet_seconds
+
     def rematch(self, index: SleeperIndex) -> None:
         """Match the board's players again, now that Sleeper's player list is here."""
         if self._closed:
