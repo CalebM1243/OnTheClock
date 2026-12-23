@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import gzip
 import json
+from collections.abc import Callable
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -39,7 +41,9 @@ class Fake:
         return 200, body
 
 
-def run(store, fake, now=NOW, **kw):
+def run(
+    store: ffc.Store, fake: ffc.Fetch, now: datetime = NOW, **kw: Any
+) -> tuple[list[ffc.Result], list[float]]:
     pauses: list[float] = []
     out = ffc.take_snapshots(store, "2027", now, fetch=fake, pause=pauses.append, **kw)
     return out, pauses
@@ -151,8 +155,10 @@ def test_http_error_without_body_fails(tmp_path: Path) -> None:
     assert "503" in results[0].detail
 
 
-def test_a_stop_halfway_leaves_no_half_file(tmp_path: Path, monkeypatch) -> None:
-    def broken(target, raw):
+def test_a_stop_halfway_leaves_no_half_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def broken(target: Path, raw: Any) -> None:
         target.parent.mkdir(parents=True, exist_ok=True)
         target.with_name(target.name + ".part").write_bytes(b"half")
         raise OSError("disk full")
@@ -237,7 +243,9 @@ def test_list_marks_unclean_windows(tmp_path: Path) -> None:
     assert not ffc.describe(store.entries())[0].endswith("]")
 
 
-def test_cli_end_to_end(tmp_path: Path, monkeypatch, capsys) -> None:
+def test_cli_end_to_end(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
     monkeypatch.setattr(ffc_cli, "_now", lambda: NOW)
     monkeypatch.setattr(ffc, "http_fetch", Fake())
     monkeypatch.setattr(ffc, "take_snapshots", _with(ffc.take_snapshots))
@@ -252,19 +260,21 @@ def test_cli_end_to_end(tmp_path: Path, monkeypatch, capsys) -> None:
     assert "[NOT CLEAN]" in capsys.readouterr().out
 
 
-def _with(real):
-    def wrapper(store, season, now, **kw):
+def _with(real: Callable[..., Any]) -> Callable[..., Any]:
+    def wrapper(store: ffc.Store, season: str, now: datetime, **kw: Any) -> Any:
         kw.update(fetch=Fake(), pause=lambda s: None)
         return real(store, season, now, **kw)
 
     return wrapper
 
 
-def test_cli_not_open_yet_exit_codes(tmp_path: Path, monkeypatch, capsys) -> None:
+def test_cli_not_open_yet_exit_codes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
     fake = Fake({f: INVALID for f in ffc.FORMATS})
     real = ffc.take_snapshots
 
-    def wrapper(store, season, now, **kw):
+    def wrapper(store: ffc.Store, season: str, now: datetime, **kw: Any) -> Any:
         return real(store, season, now, fetch=fake, pause=lambda s: None, **kw)
 
     monkeypatch.setattr(ffc, "take_snapshots", wrapper)
@@ -275,7 +285,7 @@ def test_cli_not_open_yet_exit_codes(tmp_path: Path, monkeypatch, capsys) -> Non
     assert main(["ffc", "snapshot", "--out", str(tmp_path), "--season", "2027"]) == 1
 
 
-def test_http_fetch_caps_and_names_client(monkeypatch) -> None:
+def test_http_fetch_caps_and_names_client(monkeypatch: pytest.MonkeyPatch) -> None:
     import httpx
 
     seen = {}
