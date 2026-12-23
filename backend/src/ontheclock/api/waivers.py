@@ -31,6 +31,7 @@ from ontheclock.adapters.espn.mapping import LINEUP_SLOTS
 from ontheclock.adapters.sleeper.seasons import obj
 from ontheclock.api.espn import _body, _parse
 from ontheclock.api.security import Caller, limit_client, require_token
+from ontheclock.api.turns import TooManyWaiting, turns_of
 from ontheclock.domain.enums import RosterSlot
 from ontheclock.domain.models import DomainModel
 from ontheclock.league_copies import Apply, Copy, Kind, keep_copy, restored
@@ -54,6 +55,7 @@ from ontheclock.waivers.espn_store import EspnWaiverStore, Kept, LeagueShape
 from ontheclock.waivers.live import LiveAdvice, LiveMove, LivePlayer
 from ontheclock.waivers.matchup import Candidate, GameLines, picks
 from ontheclock.waivers.news import news_window, refresh_seconds
+from ontheclock.waivers.resting import LAST_WEEK, settled_notes
 from ontheclock.waivers.service import LeagueNotReadyError, WaiverService
 
 router = APIRouter(
@@ -247,6 +249,9 @@ class WaiverAdvice(DomainModel):
     lines_at: datetime | None = None
     """When the betting lines (from nflverse) were read; ``None`` when there are none
     to go by, or the league starts no DEF."""
+    resting: list[str] = Field(default_factory=list)
+    """In week 18: a line for each club, of a player here or suggested, whose seed is
+    settled."""
     has_defenders: bool = False
     """The league starts, or the team holds, individual defensive players."""
     guillotine: Guillotine | None = None
@@ -310,7 +315,7 @@ async def _streamed(
 ) -> WaiverAdvice:
     """The answer with this week's defense swaps, picked as it is asked for (a game
     may have started since the league was read)."""
-    out = WaiverAdvice.of(advice, view)
+    out = await _rested(WaiverAdvice.of(advice, view), advice.season, lines)
     pool = advice.stream_pool
     if pool is None or not pool.spots or advice.season is None:
         return out
@@ -342,6 +347,17 @@ async def _streamed(
         if s.add not in moving and s.drop not in moving
     ]
     return out.model_copy(update={"streams": streams, "lines_at": week.read_at})
+
+
+async def _rested(out: WaiverAdvice, season: int | None, lines: GameLines) -> WaiverAdvice:
+    """The answer with the clubs that may rest their starters, in week 18."""
+    if season is None or out.week != LAST_WEEK:
+        return out
+    clubs = await lines.settled_clubs(season)
+    if clubs is None:
+        return out
+    teams = {p.team for p in (*out.roster, *(m.add for m in out.moves))}
+    return out.model_copy(update={"resting": settled_notes(clubs, teams)})
 
 
 def _move(m: LiveMove) -> WaiverMove:
@@ -534,8 +550,16 @@ async def espn_waivers_from_snapshot(
     games = await lines.week(snapshot.season, snapshot.period)
     byes = await lines.byes(snapshot.season)
     now = lines.now()
-    advice = await asyncio.to_thread(
-        league_advice, snapshot, read_at, games, now, statuses, corrected, byes
+    advice = await turns_of(request.app).run(
+        _caller_key(request),
+        league_advice,
+        snapshot,
+        read_at,
+        games,
+        now,
+        statuses,
+        corrected,
+        byes,
     )
     advice = replace(advice, injuries_at=news_at)
     started, _ = kickoffs(snapshot, games, now)
@@ -623,8 +647,8 @@ async def restore_waivers(app: FastAPI, caller: str, copy: Copy, age: float) -> 
     snapshot = EspnWaiverSnapshot.model_validate_json(copy.payload)
     corrected = await _corrected(app, snapshot)
     byes = await _game_lines(app).byes(snapshot.season)
-    advice = await asyncio.to_thread(
-        league_advice, snapshot, copy.read_at, byes=byes, corrected=corrected
+    advice = await turns_of(app).run(
+        caller, league_advice, snapshot, copy.read_at, byes=byes, corrected=corrected
     )
     return lambda: _keep_waivers(
         app,
@@ -750,16 +774,20 @@ async def _with_late_values(
         games = await lines.week(kept.season, kept.period)
         byes = await lines.byes(kept.season)
         now = lines.now()
-        advice = await asyncio.to_thread(
-            league_advice,
-            kept.snapshot,
-            kept.read_at,
-            games,
-            now,
-            kept.statuses,
-            corrected,
-            byes,
-        )
+        try:
+            advice = await turns_of(app).run(
+                caller,
+                league_advice,
+                kept.snapshot,
+                kept.read_at,
+                games,
+                now,
+                kept.statuses,
+                corrected,
+                byes,
+            )
+        except TooManyWaiting:
+            return kept  # the next look asks again
         started, _ = kickoffs(kept.snapshot, games, now)
         advice = replace(advice, injuries_at=kept.advice.injuries_at)
         store.refreshed(caller, kept, advice, started, corrected)
@@ -792,9 +820,20 @@ async def _refreshed(
     games = await lines.week(snapshot.season, snapshot.period)
     now = lines.now()
     byes = await lines.byes(snapshot.season)
-    advice = await asyncio.to_thread(
-        league_advice, snapshot, kept.read_at, games, now, statuses, kept.corrected, byes
-    )
+    try:
+        advice = await turns_of(app).run(
+            caller,
+            league_advice,
+            snapshot,
+            kept.read_at,
+            games,
+            now,
+            statuses,
+            kept.corrected,
+            byes,
+        )
+    except TooManyWaiting:
+        return kept  # as when Sleeper is slow
     started, _ = kickoffs(snapshot, games, now)
     advice = replace(advice, injuries_at=news_at)
     new = store.update(caller, kept, advice, statuses, started)
@@ -837,7 +876,8 @@ async def espn_waivers_kept(
         started, _ = kickoffs(kept.snapshot, games, now)
         if games is not None and started != kept.started:
             byes = await lines.byes(kept.season)
-            worked = await asyncio.to_thread(
+            worked = await turns_of(request.app).run(
+                _caller_key(request),
                 league_advice,
                 kept.snapshot,
                 kept.read_at,

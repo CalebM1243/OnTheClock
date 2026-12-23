@@ -13,6 +13,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from ontheclock.adapters.espn.players import SleeperIndex, SleeperPlayer
+from ontheclock.api.turns import TooManyWaiting, turns_of
 from ontheclock.api.waivers import restore_waivers
 from ontheclock.config import Settings
 from ontheclock.domain.enums import Position
@@ -474,3 +475,23 @@ async def test_a_restored_read_is_worked_out_with_the_values() -> None:
     kept = app.state.espn_waivers.get("me", "1234567")
     assert kept is not None
     assert [m.add.player_id for m in kept.advice.moves] == [str(FREE_WR)]
+
+
+def test_a_full_queue_leaves_the_kept_answer_for_the_next_look(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    app = _app()
+    with TestClient(app) as client:
+        app.state.espn_form = Values(None, CORRECTED)
+        body = _snapshot(MINE, [BETTER_WR]).model_dump(by_alias=True, mode="json")
+        client.post(ROUTE, content=json.dumps(body))
+
+        async def full(*args: Any, **kwargs: Any) -> Any:
+            raise TooManyWaiting
+
+        with monkeypatch.context() as patched:
+            patched.setattr(turns_of(app), "run", full)
+            looked = client.get(ROUTE)
+        assert looked.status_code == 200
+        assert looked.json()["moves"] == []
+        assert _adds(client.get(ROUTE).json()) == [str(FREE_WR)]
