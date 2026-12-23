@@ -7,6 +7,7 @@ import pytest
 from ontheclock.adapters.sleeper.projections import (
     SleeperStatRow,
     league_points,
+    league_table,
     scorable_stats,
     season_baselines,
 )
@@ -121,3 +122,57 @@ def test_the_shutout_placeholder_goes_from_season_rows_only() -> None:
     board = season_baselines([season], ScoringSettings(raw={"pts_allow_0": 5.0}))
     assert board.baselines[0].points == 100.0
     assert "pts_allow_0" in board.rules_not_applied
+
+
+def defense(
+    stats: dict[str, float], category: str = "proj", week: int | None = 5
+) -> SleeperStatRow:
+    data: dict[str, Any] = {
+        "player_id": "LAR",
+        "stats": {"pts_std": 7.0, **stats},
+        "player": {"position": "DEF", "fantasy_positions": ["DEF"]},
+        "category": category,
+        "week": week,
+    }
+    return SleeperStatRow.model_validate(data)
+
+
+def test_projected_defense_is_paid_its_own_punt_return_yards() -> None:
+    stats = scorable_stats(defense({"def_pr_yd": 113.0, "pr_yd": 15.0, "def_kr_yd": 98.0}))
+    assert stats["def_pr_yd"] == 15.0
+    assert stats["def_kr_yd"] == 98.0  # kick returns are left as projected
+
+
+def test_projected_defense_without_pr_yd_gets_the_fitted_mean() -> None:
+    stats = scorable_stats(defense({"def_pr_yd": 113.0}))
+    assert stats["def_pr_yd"] == pytest.approx(15.2)
+
+
+def test_projected_defense_without_def_pr_yd_gets_none_added() -> None:
+    assert "def_pr_yd" not in scorable_stats(defense({"pr_yd": 15.0, "sack": 2.0}))
+
+
+def test_defense_result_is_paid_for_what_happened() -> None:
+    result = defense({"def_pr_yd": 21.0, "pr_yd": 3.0}, category="stat")
+    assert scorable_stats(result)["def_pr_yd"] == 21.0
+
+
+def test_season_defense_and_other_positions_are_not_touched() -> None:
+    season = defense({"def_pr_yd": 900.0, "pr_yd": 250.0}, week=None)
+    assert scorable_stats(season)["def_pr_yd"] == 900.0
+    player = row("WR", {"def_pr_yd": 113.0, "pr_yd": 15.0, "rec": 4.0})
+    assert scorable_stats(player)["def_pr_yd"] == 113.0
+
+
+def test_league_paying_return_yards_reads_a_defense_at_its_real_worth() -> None:
+    scoring = ScoringSettings(raw={"def_pr_yd": 0.05, "sack": 1.0})
+    projected = defense({"def_pr_yd": 113.0, "pr_yd": 15.0, "sack": 2.0})
+    # standard 7.0 + 0.05 x 15 yards, not 0.05 x 113.
+    assert league_points(projected, league_table(scoring)) == pytest.approx(7.75)
+
+
+def test_league_not_paying_return_yards_gets_the_same_numbers() -> None:
+    table = league_table(ScoringSettings(raw={"sack": 1.0}))
+    corrected = defense({"def_pr_yd": 113.0, "pr_yd": 15.0, "sack": 2.0})
+    untouched = defense({"def_pr_yd": 7.0, "pr_yd": 99.0, "sack": 2.0})
+    assert league_points(corrected, table) == league_points(untouched, table)
