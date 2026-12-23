@@ -109,7 +109,9 @@ def test_a_sleeper_record_counts_a_tie_as_half_a_win_and_half_a_loss() -> None:
         user_id=None,
     )
     mine = league.teams[0]
-    assert (mine.record, mine.points_for, mine.mine) == ("6-4", 901.25, False)
+    assert (mine.wins, mine.losses) == (6.0, 4.0)
+    # Shown as Sleeper writes it; the halves above are what the odds use.
+    assert (mine.record, mine.points_for, mine.mine) == ("5-3-2", 901.25, False)
 
 
 def test_a_row_without_points_does_not_give_his_team_a_game() -> None:
