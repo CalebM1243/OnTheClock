@@ -312,7 +312,7 @@ describe("transactions", () => {
 
   it("is a tab of the league page, using the league picked on the waivers tab", async () => {
     const store = new Store();
-    saveChoice(store, { leagueId: LEAGUE, username: "someone" });
+    saveChoice(store, { leagueId: LEAGUE, username: "someone", name: "Some league" });
     const urls: string[] = [];
     const fetch: LeagueFetch = (url) => {
       urls.push(url);
@@ -337,7 +337,7 @@ describe("transactions", () => {
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: "Trades and pickups" }));
-    expect(screen.getByText(/Pick your Sleeper league/)).toBeTruthy();
+    expect(screen.getByLabelText("Your Sleeper username")).toBeTruthy(); // the chooser, in place
   });
 });
 

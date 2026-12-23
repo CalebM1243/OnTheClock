@@ -19,7 +19,7 @@ function OddsPanel(props: TabProps): JSX.Element {
     return (
       <p class="ots-status">
         {platform === "sleeper"
-          ? "Pick your Sleeper league on the Waivers tab first."
+          ? "Choose your league above."
           : "No ESPN league yet: open your league on ESPN with the extension."}
       </p>
     );

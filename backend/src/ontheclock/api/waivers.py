@@ -29,7 +29,7 @@ from ontheclock.adapters.errors import (
 )
 from ontheclock.adapters.espn.mapping import LINEUP_SLOTS
 from ontheclock.adapters.espn.projections import EspnProjections
-from ontheclock.adapters.sleeper.seasons import obj
+from ontheclock.adapters.sleeper.seasons import GUILLOTINE_TYPE, obj
 from ontheclock.api.espn import _body, _parse
 from ontheclock.api.security import Caller, is_owner, limit_client, require_token
 from ontheclock.api.turns import TooManyWaiting, places_of, turns_of
@@ -578,6 +578,52 @@ async def sleeper_league_format(
     except PlatformUnavailableError as exc:
         raise HTTPException(status_code=503, detail="Sleeper is unavailable") from exc
     return SleeperLeagueFormat(guillotine=is_sleeper_guillotine(league))
+
+
+MAX_LISTED_LEAGUES = 50
+MAX_LEAGUE_NAME = 100
+
+
+class SleeperUserLeague(DomainModel):
+    league_id: str
+    name: str
+    """Other people's text: cut to :data:`MAX_LEAGUE_NAME` characters, never logged."""
+    teams: int | None
+    guillotine: bool
+
+
+@router.get("/sleeper/users/{username}/leagues", response_model=list[SleeperUserLeague])
+async def sleeper_user_leagues(
+    username: Annotated[str, Path(pattern=r"^[A-Za-z0-9_]{1,40}$", description="Sleeper username")],
+    service: Annotated[WaiverService, Depends(get_waivers)],
+) -> list[SleeperUserLeague]:
+    """The NFL leagues this Sleeper user is in this season, so the League page can offer
+    a list instead of asking for a league link. This season is Sleeper's own
+    ``league_season``, not a constant; at most :data:`MAX_LISTED_LEAGUES`."""
+    client = service.client
+    try:
+        state = obj(await client.get_raw_nfl_state())
+        season = state.get("league_season") or state.get("season")
+        if not isinstance(season, str | int) or not str(season).isdecimal():
+            raise UnexpectedPayloadError("no season in Sleeper's state")
+        user = await client.get_user(username)
+        found = await client.get_user_leagues(user.user_id, str(season))
+    except NotFoundError as exc:
+        raise HTTPException(status_code=404, detail="No Sleeper user by that name.") from exc
+    except UnexpectedPayloadError as exc:
+        raise HTTPException(status_code=502, detail="Unexpected data from Sleeper") from exc
+    except PlatformUnavailableError as exc:
+        raise HTTPException(status_code=503, detail="Sleeper is unavailable") from exc
+    return [
+        SleeperUserLeague(
+            league_id=league.league_id,
+            name=(league.name or "").strip()[:MAX_LEAGUE_NAME] or "Sleeper league",
+            teams=league.total_rosters or league.settings.num_teams,
+            guillotine=league.settings.type == GUILLOTINE_TYPE,
+        )
+        for league in found
+        if league.sport in (None, "nfl")
+    ][:MAX_LISTED_LEAGUES]
 
 
 # ---------------------------------------------------------------------------- ESPN

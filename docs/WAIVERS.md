@@ -917,9 +917,14 @@ block: teams in Sleeper's data did sometimes go over (issue 540). ESPN limits ar
 
 ## The waiver page
 
-`/app/league/` on the dashboard (works on a phone): paste a Sleeper league link or ID
-and your Sleeper username; the page remembers both in this browser and uses the
-dashboard's access key. It shows this week's best moves from the helper above (add,
+`/app/league/` on the dashboard (works on a phone): type your Sleeper username and pick
+your league from the list (`GET /api/v1/sleeper/users/{username}/leagues`: this season's
+leagues by Sleeper's `league_season`, at most 50, names cut to 100 characters and never
+logged), or paste a league link or ID. The page remembers the league (and its name) and the
+username in this browser, shows the league's name above the tabs on every tab with
+"Switch league", and uses the dashboard's access key (a tab that needs one shows the key
+form itself). The open tab is kept in the browser's history: Back goes to the previous tab
+and a reload stays on the tab; a fresh visit opens the first. It shows this week's best moves from the helper above (add,
 drop, FAAB bid in FAAB leagues, points gained over the next four weeks, see below), the roster
 with this week's projected points and expected lineup, players' injury status, and
 how old the projections are (with a Refresh button). It is read-only: it never makes

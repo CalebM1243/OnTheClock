@@ -4,6 +4,7 @@ import type { JSX } from "preact";
 import type { TextStore } from "../dashboard/remembered";
 import type { LeagueFetch, Platform } from "./load";
 import type { PushBrowser } from "./phone-alerts";
+import type { TabHistory } from "./tab-history";
 
 export interface LeagueAppProps {
   readonly serverUrl: string;
@@ -15,6 +16,9 @@ export interface LeagueAppProps {
   readonly links?: (open: (hash: string) => void) => () => void;
   /** What this browser can do about phone alerts; absent where there is none. */
   readonly push?: PushBrowser;
+  /** Where the open tab is kept so Back and a reload work (`tab-history.ts`); absent
+   * where there is no browser history. */
+  readonly tabHistory?: TabHistory;
 }
 
 /** What every tab's panel is given. */

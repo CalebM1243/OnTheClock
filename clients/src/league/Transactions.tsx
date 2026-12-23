@@ -19,6 +19,7 @@ import { Recap } from "./Recap";
 import { RegretPanel } from "./Regret";
 import { WhatIf } from "./WhatIf";
 import { loadTransactions, type LeagueFetch, type LoadedCard, type Platform } from "./load";
+import { NeedsKey } from "./NeedsKey";
 
 export interface TransactionsProps {
   readonly serverUrl: string;
@@ -56,11 +57,7 @@ export function Transactions(props: TransactionsProps): JSX.Element {
   }, [fetch, serverUrl, token, platform, leagueId, attempt]);
   if (loaded === null) return <p class="ots-status">Grading your league's moves…</p>;
   if (loaded.kind === "needs-key") {
-    return (
-      <p class="otd-problem" role="alert">
-        Enter your access key on the Waivers tab first.
-      </p>
-    );
+    return <NeedsKey wrongKey={loaded.wrongKey} />;
   }
   if (loaded.kind === "problem") {
     return (
