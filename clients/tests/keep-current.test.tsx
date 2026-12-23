@@ -364,3 +364,103 @@ describe("the Waivers tab keeps current too (#1001)", () => {
     expect(screen.getByText("Week 16 waiver moves")).toBeTruthy();
   });
 });
+
+describe("the edges of the rules (#1001)", () => {
+  const lineupReads = (urls: string[]): number => urls.filter((u) => u.includes("/lineup")).length;
+
+  it("wakes at the 2-minute line: 1 min 59 s sends nothing, 2 min 1 s sends one", async () => {
+    const { state, fetch } = server();
+    open(fetch);
+    await time(0);
+    visibility("hidden");
+    await time(119_000);
+    visibility("visible");
+    await time(0);
+    expect(lineupReads(state.urls)).toBe(1);
+    visibility("hidden");
+    await time(2_000); // 2 min 1 s since the answer arrived
+    visibility("visible");
+    await time(0);
+    expect(lineupReads(state.urls)).toBe(2);
+  });
+
+  it("tries again at 5 s, then 15 s, then at the 5-minute pace", async () => {
+    const { state, fetch } = server();
+    open(fetch);
+    await time(0);
+    visibility("hidden");
+    await time(10 * MIN);
+    state.refuse = 3;
+    visibility("visible");
+    await time(0);
+    expect(lineupReads(state.urls)).toBe(2); // wake read, refused
+    await time(4_900);
+    expect(lineupReads(state.urls)).toBe(2);
+    await time(200);
+    expect(lineupReads(state.urls)).toBe(3); // at 5 s, refused
+    await time(14_800);
+    expect(lineupReads(state.urls)).toBe(3);
+    await time(300);
+    expect(lineupReads(state.urls)).toBe(4); // at 15 s later, refused
+    await time(5 * MIN - 1_000);
+    expect(lineupReads(state.urls)).toBe(4);
+    await time(2_000);
+    expect(lineupReads(state.urls)).toBe(5); // then the 5-minute pace, answered
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("hiding the page does not read, even with an old answer", async () => {
+    const { state, fetch } = server();
+    open(fetch);
+    await time(0);
+    vi.setSystemTime(START + 10 * MIN); // the answer is old; no timer has run yet
+    visibility("hidden");
+    await time(0);
+    expect(lineupReads(state.urls)).toBe(1);
+  });
+
+  for (const event of ["pageshow", "online"]) {
+    it(`${event} on its own reads once when the answer is old`, async () => {
+      const { state, fetch } = server();
+      open(fetch);
+      await time(0);
+      vi.setSystemTime(START + 10 * MIN);
+      await act(() => {
+        window.dispatchEvent(new Event(event));
+      });
+      await time(0);
+      expect(lineupReads(state.urls)).toBe(2);
+    });
+  }
+
+  it("a quiet 5-minute read says nothing; waking and Refresh say 'Checking'", async () => {
+    let calls = 0;
+    let release: (a: ReturnType<typeof answer>) => void = () => undefined;
+    const fetch: LeagueFetch = (url) => {
+      if (url.includes("/waivers")) return Promise.resolve(answer(404));
+      calls += 1;
+      return calls >= 2
+        ? new Promise((resolve) => (release = resolve))
+        : Promise.resolve(answer(200, BASE));
+    };
+    open(fetch);
+    await time(0);
+    await time(5 * MIN + 100); // the poll's read is on its way
+    expect(calls).toBe(2);
+    expect(screen.queryByRole("status")).toBeNull();
+    await act(() => release(answer(200, BASE)));
+    await time(0);
+    fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+    await time(0);
+    expect(screen.getByRole("status").textContent).toContain("Checking for newer news");
+  });
+
+  it("a first read that fails shows the problem, not the 'newer lineup' line", async () => {
+    const { state, fetch } = server();
+    state.refuse = 1;
+    open(fetch);
+    await time(0);
+    expect(screen.getByRole("alert").textContent).toContain("Couldn't reach the server");
+    expect(screen.queryByText(/Couldn't get a newer lineup/)).toBeNull();
+  });
+});

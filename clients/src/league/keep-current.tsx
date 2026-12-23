@@ -181,6 +181,8 @@ export function useLiveRead<R extends { readonly kind: string }>(
   }, [key, ask]);
 
   // Waking: the page comes back after a sleep; read again when what is shown is old.
+  // Two guards stop double requests: `busy` (one read at a time) and the same-wake check
+  // (the three events come together). Each covers the other in tests; keep both.
   useWakeEvents(() => {
     repaint();
     const now = opts.current.now();

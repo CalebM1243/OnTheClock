@@ -111,15 +111,16 @@ export function Lineup(props: LineupProps): JSX.Element {
     const timer = setTimeout(() => {
       // Quietly: the lineup stays on the screen, and only a good answer replaces it.
       // "Asked" is set once the answer is in, so a slow answer isn't thrown away.
-      void ask().then(() => {
-        if (live) setAsked(true);
+      void ask().then((result) => {
+        // "skipped": another read was already under way; its answer carries the rain too.
+        if (live && result !== "skipped") setAsked(true);
       });
     }, props.rainRetryMs ?? RAIN_RETRY_MS);
     return () => {
       live = false;
       clearTimeout(timer);
     };
-  }, [pending, asked, props.rainRetryMs, ask]);
+  }, [pending, asked, props.rainRetryMs, ask, loaded]);
   if (loaded === null) return <Loading>Working out your lineup…</Loading>;
   if (loaded.kind === "needs-key") return <NeedsKey wrongKey={loaded.wrongKey} />;
   if (loaded.kind === "stale") return <Stale message={loaded.message} onAgain={again} />;
