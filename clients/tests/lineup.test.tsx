@@ -580,7 +580,11 @@ describe("the rain forecast still being read", () => {
     );
     await waitFor(() => screen.getByRole("heading", { name: "Week 9 lineup" }));
     await waitFor(() => expect(calls).toBe(2));
-    await waitFor(() => screen.getByText("The rain forecast wasn't ready. Refresh to include it."));
+    await waitFor(() =>
+      screen.getByText(
+        "The rain forecast isn't in yet, so this lineup leaves it out. Reload in a minute.",
+      ),
+    );
     expect(screen.getByRole("heading", { name: "Week 9 lineup" })).toBeTruthy();
     expect(screen.queryByRole("alert")).toBeNull();
     expect(screen.queryByText("Working out your lineup…")).toBeNull();

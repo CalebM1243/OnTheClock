@@ -481,3 +481,18 @@ def test_the_schedule_files_venue_columns_reach_the_alert_slate() -> None:
 
     games = _games(slate, when)
     assert {t: g.venue for t, g in games.games.items() if g.venue is not None} == dict(slate.venues)
+
+
+def test_a_roof_written_with_capitals_still_reaches_the_slate_as_outdoors() -> None:
+    from ontheclock.waivers.matchup import next_slate
+
+    row = {
+        "season": "2026", "week": "17", "game_type": "REG", "gameday": "2026-12-27",
+        "gametime": "13:00", "away_team": "MIA", "home_team": "CHI",
+        "stadium_id": " CHI98 ", "stadium": "Soldier Field", "roof": "Outdoors", "location": "Home",
+    }  # fmt: skip
+    slate = next_slate([row], datetime(2026, 12, 20, tzinfo=UTC))
+    assert slate is not None
+    assert slate.venues["CHI"].roof == "outdoors"
+    assert stadium_of(game(slate.venues["CHI"])) == "CHI98"
+    assert slate.venues["MIA"] == slate.venues["CHI"]

@@ -385,7 +385,7 @@ function Summary(props: {
       {lineup.rainPending && (
         <p class="otl-note">
           {props.rainAsked === true
-            ? "The rain forecast wasn't ready. Refresh to include it."
+            ? "The rain forecast isn't in yet, so this lineup leaves it out. Reload in a minute."
             : "Still reading the rain forecast. This page will update."}
         </p>
       )}
