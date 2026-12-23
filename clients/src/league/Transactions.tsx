@@ -201,9 +201,13 @@ function TradesSection(props: {
         </ShowAll>
       )}
       <p class="otl-note">
-        Graded on {card.weeksGraded} played weeks. A trade is judged by each team's best starting
-        lineup with the trade against the same roster without it, so three bad players for one star
-        favors the star's team. Open spots count as a replacement-level pickup.
+        Graded on {card.weeksGraded} played weeks. A trade is judged by the starting lineup a
+        manager could have set, with the trade against the same roster without it: starters are
+        picked by their average over the weeks they played this season, then paid what they really
+        scored that week. A bench player's one huge week doesn't count for a lineup nobody would
+        have set, and the roster without the trade is cut to the real roster's size. Three bad
+        players for one star still favors the star's team. Open spots count as a replacement-level
+        pickup.
       </p>
     </section>
   );
