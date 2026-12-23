@@ -17,6 +17,7 @@ from ontheclock.lineups.advice import advise
 from ontheclock.main import create_app
 from ontheclock.waivers.espn import EspnWaiverSnapshot
 from ontheclock.waivers.live import Trending
+from ontheclock.waivers.service import SEASON_IS_OVER, not_in_season
 from tests.unit.test_lineup_api import _week
 from tests.unit.test_waiver_alerts import AT, _advise, _player, _team
 from tests.unit.test_waiver_espn import LEAGUE as ESPN_LEAGUE
@@ -88,3 +89,32 @@ def test_an_espn_league_is_called_undrafted_only_before_the_season(
     empty: str, period: int, drafted: bool | None
 ) -> None:
     assert _drafted_after_post(empty=empty, period=period) is drafted
+
+
+@pytest.mark.parametrize(
+    ("state", "season", "week", "said"),
+    [
+        ({"season": "2026", "season_type": "regular"}, "2026", 9, None),
+        ({"season": "2026", "season_type": "pre"}, "2026", 0, "before"),
+        ({"season": "2026", "season_type": "off"}, "2026", 0, "before"),
+        ({"season": "2026", "season_type": "post"}, "2026", 1, "over"),  # the NFL playoffs
+        ({"season": "2027", "season_type": "pre"}, "2026", 0, "over"),  # a later season
+        ({"season": "2027", "season_type": "regular"}, "2026", 3, "over"),
+        ({"season": "2026", "season_type": "pre"}, "2027", 0, "before"),  # not begun
+        ({"season": "2026", "season_type": "regular"}, "2027", 3, "not playing"),
+        ({"season": "2026", "season_type": "regular"}, "2026", 19, "not playing"),
+        ({"season": "2026", "season_type": "regular"}, "2026", None, "before"),
+        ({"season": "x", "season_type": "post"}, "2026", 1, "before"),
+    ],
+)
+def test_a_league_past_its_season_is_not_one_that_hasnt_started(
+    state: dict[str, str], season: str, week: int | None, said: str | None
+) -> None:
+    why = not_in_season(state, season, week, "advice is for the regular season")
+    expected = {
+        None: None,
+        "before": "advice is for the regular season",
+        "over": SEASON_IS_OVER,
+        "not playing": "this league is not playing this season",
+    }[said]
+    assert why == expected

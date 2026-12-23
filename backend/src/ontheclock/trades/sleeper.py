@@ -36,6 +36,7 @@ from ontheclock.waivers.service import (
     MAX_WEEK,
     LeagueNotReadyError,
     WaiverService,
+    not_in_season,
     settled,
     value,
 )
@@ -73,10 +74,9 @@ class TradeService:
         users, state = value(users_r), obj(value(state_r))
         week = state.get("week")
         season = str(league.get("season") or "")
-        if state.get("season_type") != "regular" or not isinstance(week, int):
-            raise LeagueNotReadyError("trades are analyzed in the regular season")
-        if str(state.get("season")) != season or not 1 <= week <= MAX_WEEK:
-            raise LeagueNotReadyError("this league is not playing this season")
+        if why := not_in_season(state, season, week, "trades are analyzed in the regular season"):
+            raise LeagueNotReadyError(why)
+        assert isinstance(week, int)  # not_in_season has refused any other
         if isinstance(rosters, list) and not is_guillotine(league):
             settings = finite_numbers(league.get("settings"))
             if over := sleeper_over(settings, week, len(rosters)):

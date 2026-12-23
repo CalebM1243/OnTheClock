@@ -39,6 +39,9 @@ export const LOAD_TIMEOUT_MS = 30_000;
 /** What a page says of a drafted league the server calls not ready (before week 1). */
 export const BEFORE_WEEK_ONE = "Your season starts with week 1. This page opens then.";
 
+/** What a page says of a league whose season Sleeper's state has moved past. */
+export const SEASON_OVER_TEXT = "This season is over. The look-back pages under More still work.";
+
 /** What the server says (as `detail`) of a league that is drafted but not yet playing. */
 const BEFORE_SEASON_DETAILS = new Set([
   "waiver advice is for the regular season",
@@ -56,7 +59,9 @@ export function notReady(json: unknown): { message: string; waiting: boolean } {
   if (typeof text !== "string" || text === "" || text.length > 300) {
     return { message: "The server says this isn't ready yet. Try again soon.", waiting: false };
   }
-  if (BEFORE_SEASON_DETAILS.has(text.trim().toLowerCase())) {
+  const said = text.trim().toLowerCase();
+  if (said === "this league's season is over") return { message: SEASON_OVER_TEXT, waiting: true };
+  if (BEFORE_SEASON_DETAILS.has(said)) {
     return { message: BEFORE_WEEK_ONE, waiting: true };
   }
   return { message: text, waiting: /season ended/i.test(text) };

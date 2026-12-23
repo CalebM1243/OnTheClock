@@ -365,3 +365,33 @@ describe("a slow ESPN league list", () => {
     }
   });
 });
+
+describe("a real answer's body", () => {
+  // A stand-in answer can be read twice; a real Response cannot, so this finds a second read.
+  const real = (status: number, body: unknown) =>
+    Promise.resolve(
+      new Response(JSON.stringify(body), { status }) as unknown as {
+        status: number;
+        json(): Promise<unknown>;
+      },
+    );
+
+  it.each(["lineup", "waivers", "trade"])("is read once on %s", async (tab) => {
+    const fetch: LeagueFetch = (url) =>
+      url.endsWith("/format")
+        ? real(200, { status: "in_season", draftId: "1" })
+        : real(409, { detail: "this league's season is over" });
+    open(tab, sleeperStore(), fetch);
+    await screen.findByText(/This season is over\./);
+    expect(screen.queryByText(/isn't ready yet/)).toBeNull();
+  });
+
+  it("still says week 1 for the server's before-season words", async () => {
+    const fetch: LeagueFetch = (url) =>
+      url.endsWith("/format")
+        ? real(200, { status: "in_season" })
+        : real(409, { detail: "lineup advice is for the regular season" });
+    open("lineup", sleeperStore(), fetch);
+    await screen.findByText(/starts with week 1/);
+  });
+});

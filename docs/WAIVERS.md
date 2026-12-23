@@ -1876,3 +1876,6 @@ asks first where the league is and shows a card instead of the tab (`DraftGate`)
   A league chosen on the League page that hasn't finished drafting is offered by name above the box.
 - "Update the extension to compare them." is only said for ESPN, and the rising-player alerts
   suggest no claims to a team with no players.
+- Sleeper's 409 for a league past its season (the NFL postseason, or a later season) now says
+  "this league's season is over" (`not_in_season` in `waivers/service.py`, used by Lineup, Waivers and
+  Trades), shown as "This season is over." and not as "starts with week 1".
