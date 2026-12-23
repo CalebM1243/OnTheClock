@@ -23,6 +23,7 @@ class KeptWeeks:
     season: int
     read_at: datetime
     at: float
+    keep: float = KEEP_SECONDS
 
 
 class PowerStore:
@@ -38,10 +39,11 @@ class PowerStore:
         league: LeagueWeeks,
         read_at: datetime,
         age: float = 0.0,
+        keep: float = KEEP_SECONDS,
     ) -> None:
         leagues = self._by_caller.setdefault(caller, OrderedDict())
         self._by_caller.move_to_end(caller)
-        leagues[league_id] = KeptWeeks(league, season, read_at, self._monotonic() - age)
+        leagues[league_id] = KeptWeeks(league, season, read_at, self._monotonic() - age, keep)
         leagues.move_to_end(league_id)
         while len(leagues) > MAX_LEAGUES_PER_CALLER:
             leagues.popitem(last=False)
@@ -53,12 +55,22 @@ class PowerStore:
         if leagues is None:
             return None
         kept = leagues.get(league_id)
-        if kept is not None and self._monotonic() - kept.at >= KEEP_SECONDS:
+        if kept is not None and self._monotonic() - kept.at >= kept.keep:
             del leagues[league_id]
             if not leagues:
                 del self._by_caller[caller]
             return None
         return kept
+
+    def finished(self, caller: str) -> list[tuple[str, KeptWeeks]]:
+        """The caller's leagues whose whole season is in the history kept (issue #813),
+        most recently read first."""
+        found = [
+            (league_id, kept)
+            for league_id in list(self._by_caller.get(caller, {}))
+            if (kept := self.get(caller, league_id)) is not None and kept.keep > KEEP_SECONDS
+        ]
+        return sorted(found, key=lambda pair: pair[1].read_at, reverse=True)
 
     def count(self, caller: str) -> int:
         return len(self._by_caller.get(caller, {}))

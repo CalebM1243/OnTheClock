@@ -19,7 +19,9 @@ from fastapi import FastAPI, Request
 from ontheclock import __version__
 from ontheclock.account_data import AccountDataHolders, caller_key
 from ontheclock.accounts import AccountStore
+from ontheclock.adapters.espn.projections import EspnProjections
 from ontheclock.adapters.espn.source import EspnFeed, EspnFeeds, FeedLimits
+from ontheclock.adapters.hrrr import Hrrr
 from ontheclock.adapters.ratelimit import (
     MAX_ALLOWED_PER_MINUTE,
     SHARED_BURST,
@@ -29,6 +31,7 @@ from ontheclock.adapters.ratelimit import (
     RateLimiter,
     WhileQuiet,
 )
+from ontheclock.adapters.read_status import NOT_TRIED
 from ontheclock.adapters.sleeper import SleeperClient, SleeperDraftSource
 from ontheclock.adapters.sleeper.client import redacting_logs
 from ontheclock.adapters.sleeper.source import PollingConfig
@@ -42,8 +45,10 @@ from ontheclock.api import (
     account,
     admin,
     admin_captures,
+    admin_copied,
     admin_espn_numbers,
     admin_models,
+    admin_wednesday,
     alerts,
     auth,
     board,
@@ -97,6 +102,7 @@ from ontheclock.domain.enums import Platform
 from ontheclock.domain.models import DraftContext
 from ontheclock.imports import IMPORTS_FILE, ImportStore
 from ontheclock.inseason import service as captures
+from ontheclock.inseason.copied import CopyMarker
 from ontheclock.inseason.schedule import kickoffs_from
 from ontheclock.inseason.store import CaptureStore
 from ontheclock.league_copies import COPIES_FILE, Kind, Restorer, opened_copies
@@ -185,6 +191,40 @@ async def _warming(app: FastAPI, settings: Settings) -> AsyncIterator[None]:
             await asyncio.gather(task, return_exceptions=True)
 
 
+PROBE_DELAY_SECONDS = 20.0
+"""How long after a start the server waits before it tries its outside reads once."""
+
+
+@asynccontextmanager
+async def _probing(app: FastAPI, settings: Settings) -> AsyncIterator[None]:
+    """Soon after a start, try once the two outside reads that fail without a sign
+    (NOAA's rain forecast, one small field; ESPN's projections for Sleeper lineups, in
+    season), so ``/healthz`` can say whether they work (``rain``, ``espnProjections``).
+    Never raises, never holds the start up, one after the other, and ends with the server."""
+
+    async def probe() -> None:
+        try:
+            await asyncio.sleep(PROBE_DELAY_SECONDS)
+            forecast = hrrr_of(app)
+            if forecast is not None:
+                await forecast.probe()
+            if settings.sleeper_projection_average:
+                waivers.get_waivers_of(app)  # makes the ESPN read (app.state.espn_projections)
+                slate = await waivers.game_lines_of(app).upcoming()
+                espn: EspnProjections | None = getattr(app.state, "espn_projections", None)
+                if slate is not None and espn is not None:
+                    await espn.week(slate.season, slate.week)
+        except Exception as exc:  # an extra
+            log.info("the start-up check of outside reads stopped (%s)", type(exc).__name__)
+
+    task = asyncio.create_task(probe(), name="outside-reads-probe")
+    try:
+        yield
+    finally:
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+
+
 def _page_limits(limiter: RateLimiter, background: RateLimiter, drafts: list[DraftHub]) -> Limiter:
     """The limiter for League pages and lookups. They take the lookups' share
     (``background``) only while the server follows a Sleeper draft itself
@@ -271,6 +311,7 @@ def create_app(
                     _phone_alerts(app, settings),
                     serving(app),
                     _warming(app, settings),
+                    _probing(app, settings),
                     _alert_loop(app),
                 ):
                     yield
@@ -1034,6 +1075,9 @@ def _add_healthz(app: FastAPI, settings: Settings) -> None:
             # can't be opened, and whether any account exists (#860). No names or counts.
             "data": _data_status(request.app, settings),
             "accounts": _accounts_status(request.app),
+            # Whether the server's own outside reads last worked (off, ok, failed, or
+            # not tried yet) and when they last did. They fail without a sign otherwise.
+            **_outside_reads(request.app, settings),
         }
 
 
@@ -1049,6 +1093,26 @@ def _accounts_status(app: FastAPI) -> str:
     """``none``: an accounts file with no account in it, so every key is refused."""
     accounts: AccountStore | None = getattr(app.state, "accounts", None)
     return "none" if accounts is not None and len(accounts) == 0 else "present"
+
+
+def _outside_reads(app: FastAPI, settings: Settings) -> dict[str, str]:
+    """``rain`` (NOAA's forecast, docs/LINEUP.md "Rain") and ``espnProjections`` (ESPN's
+    numbers for Sleeper lineups) with ``...LastOk``.
+    Shown with the other details of ``/healthz``; it names no one."""
+    forecast: Hrrr | None = getattr(app.state, "hrrr", None)
+    espn: EspnProjections | None = getattr(app.state, "espn_projections", None)
+    out: dict[str, str] = {}
+    for name, on, status in (
+        ("rain", settings.rain, None if forecast is None else forecast.status),
+        (
+            "espnProjections",
+            settings.sleeper_projection_average,
+            None if espn is None else espn.status,
+        ),
+    ):
+        out[name] = "off" if not on else NOT_TRIED if status is None else status.state
+        out[f"{name}LastOk"] = "" if status is None else status.last_ok
+    return out
 
 
 def _weekly_files(app: FastAPI) -> str:
@@ -1103,10 +1167,19 @@ def _captures_health(app: FastAPI) -> dict[str, str]:
     (.github/workflows/captures-health.yml). Public: it names no one."""
     loop: captures.CaptureLoop | None = app.state.captures
     if loop is None:
-        return dict.fromkeys(("capturesNote", "capturesHead", "capturesLinesAt"), "") | {
-            "captures": "disabled"
-        }
+        return dict.fromkeys(
+            (
+                "capturesNote",
+                "capturesHead",
+                "capturesLinesAt",
+                "capturesCopiedAt",
+                "capturesWatchedSince",
+            ),
+            "",
+        ) | {"captures": "disabled"}
     found = loop.health()
+    marker: CopyMarker | None = getattr(app.state, "copy_marker", None)
+    since, copied = ("", "") if marker is None else marker.read()
     # The record's chain head (a hash; it names no one): the workflow logs it daily, so
     # the record up to each logged head can't be rebuilt unnoticed (docs/CAPTURES.md).
     return {
@@ -1114,6 +1187,10 @@ def _captures_health(app: FastAPI) -> dict[str, str]:
         "capturesNote": found.note,
         "capturesHead": loop.head,
         "capturesLinesAt": loop.lines_at,
+        # When the operator's PC last finished copying the server's irreplaceable files,
+        # and since when the server has been looking (#862).
+        "capturesWatchedSince": since,
+        "capturesCopiedAt": copied,
     }
 
 
@@ -1270,6 +1347,9 @@ def _uploads_on(settings: Settings) -> bool:
 
 def _include_admin(app: FastAPI, settings: Settings) -> None:
     """The operator's routes, each only when its token is set."""
+    app.state.copy_marker = (
+        None if settings.captures_dir is None else CopyMarker(settings.captures_dir.parent)
+    )
     if settings.admin_token is not None:
         app.include_router(admin.router)
     if _uploads_on(settings):
@@ -1282,10 +1362,15 @@ def _include_admin(app: FastAPI, settings: Settings) -> None:
         settings.admin_token is not None or settings.models_token is not None
     ):
         app.include_router(admin_captures.router)
+        app.include_router(admin_copied.router)
     if settings.accounts_db is not None and (
         settings.admin_token is not None or settings.models_token is not None
     ):
         app.include_router(admin_espn_numbers.router)
+    if settings.own_week_dir is not None and (
+        settings.admin_token is not None or settings.models_token is not None
+    ):
+        app.include_router(admin_wednesday.router)
     # Set once the server has started.
     app.state.captures = None
     # Set once the server has started (the models' store exists only then).

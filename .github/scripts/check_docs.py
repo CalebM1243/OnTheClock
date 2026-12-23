@@ -313,7 +313,7 @@ def _app() -> object:
     tmp = Path(tempfile.mkdtemp(prefix="docs-check-"))
     (tmp / "dash").mkdir()
     (tmp / "dash/index.html").write_text("<!doctype html>", encoding="utf-8")
-    for d in ("models", "captures"):
+    for d in ("models", "captures", "own_week"):
         (tmp / d).mkdir()
     os.environ.update(
         {
@@ -323,6 +323,7 @@ def _app() -> object:
             "ONTHECLOCK_MODEL_UPLOADS": "true",
             "ONTHECLOCK_MODELS_DIR": str(tmp / "models"),
             "ONTHECLOCK_CAPTURES_DIR": str(tmp / "captures"),
+            "ONTHECLOCK_OWN_WEEK_DIR": str(tmp / "own_week"),
             "ONTHECLOCK_DASHBOARD_DIR": str(tmp / "dash"),
         }
     )
