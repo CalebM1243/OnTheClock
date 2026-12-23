@@ -66,7 +66,10 @@ const SCREEN_WORDS: ReadonlyArray<readonly [string, string]> = [
   ["Send a test alert", "src/league/PhoneAlerts.tsx"],
   ["Alert me for all my leagues", "src/league/PhoneAlerts.tsx"],
   ["Alert me before kickoff for this league", "src/league/PhoneAlerts.tsx"],
-  ["Also tell me about waiver moves on Sunday and Monday night", "src/league/PhoneAlerts.tsx"],
+  [
+    "Also waiver moves: the evening before claims run, Sunday and Monday night",
+    "src/league/PhoneAlerts.tsx",
+  ],
   ["Not my team?", "src/ui/MyTeam.tsx"],
   ["Likely still there", "src/ui/Panel.tsx"],
   ["Copy diagnostics", "src/ui/Panel.tsx"],
