@@ -218,10 +218,29 @@ def _paid(league: TradeLeague, past: Past, idea: Idea) -> dict[str, Any]:
 # ------------------------------------------------------------- real trades
 
 
+ODD_POINTS = 300.0
+"""A real manager averaging more points a week than this plays in a league with odd
+scoring, which would outweigh hundreds of others: its league is left out of every
+question (the waiver questions by the real arm's points, the trade questions by the
+team's weekly points)."""
+
+
+def odd_scoring(league: LeagueSeason) -> bool:
+    """Whether some team averaged over :data:`ODD_POINTS` a week before the playoffs."""
+    regular = int(league.settings.get("playoff_week_start", 15)) - 1
+    totals: dict[int, list[float]] = {}
+    for week in league.weeks:
+        if week.week <= regular:
+            for team in week.teams:
+                if team.points is not None:
+                    totals.setdefault(team.roster_id, []).append(team.points)
+    return any(sum(x) / len(x) > ODD_POINTS for x in totals.values())
+
+
 def trade_rows(league: LeagueSeason, season: Season, stats: _StatsCache) -> dict[str, Any]:
     """Each completed trade: the gaps between its two sides, forecast and real."""
     scored = stats(league)
-    out: dict[str, Any] = {"kind": str(league.kind)}
+    out: dict[str, Any] = {"kind": str(league.kind), "odd": odd_scoring(league)}
     for weights, table in WEIGHTS.items():
         found = TradeBacktest()
         try:
@@ -249,4 +268,4 @@ def _trade(trade: TradeCheck) -> dict[str, Any]:
     }
 
 
-__all__ = ["PAGE", "REAL", "VERDICT", "idea_rows", "trade_rows", "waiver_rows"]
+__all__ = ["ODD_POINTS", "PAGE", "REAL", "VERDICT", "idea_rows", "trade_rows", "waiver_rows"]

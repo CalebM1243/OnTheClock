@@ -136,7 +136,8 @@ luck, so about 1 in 6 (seven questions) that at least one does.
   lineups set by the estimate known before each week, see the change of 23 December below)
   on the gap forecast **before** any scaling. Redraft trades without draft picks, at least two weeks left. 1 means
   the points come true in full.
-- **Pass:** the range is below 1 and includes 0.65 (#601).
+- **Pass:** the range is below 1, above 0 and includes the code's `SHOWN_SCALE` (0.71; 0.65
+  was the first figure, #601 and the 23 December change below).
 - **Fail:** if it includes 1, the scale is taken out. If it is below 1 but misses 0.65, the
   scale becomes the average of the two seasons' slopes.
 - **Dummy:** forecasts shuffled between trades. Slope near 0, so the range misses 0.65.
@@ -148,9 +149,10 @@ luck, so about 1 in 6 (seven questions) that at least one does.
   number: how much the shown formula's strength (0.1466, docs/TRADES.md) must be multiplied
   by to fit 2026 best. 1
   is honest, below 1 is too sure.
-- **Pass:** the range is above 0.5 and includes 1. The line is 0.5, not 0, because
-  shuffled gap sizes still score 0.49: that dummy has the average rate right and knows nothing
-  about size.
+- **Pass:** the range includes 1 and the range of the multiplier less the mean multiplier of
+  10 shuffles of the gap sizes (the same redraws) is above 0. The yardstick is shuffled gap
+  sizes, not a fixed line: with the lineup change as forecast they score 0.60 to 0.66; the
+  dummy has the average rate right and knows nothing about size.
 - **Fail:** the page shows the average winner rate of both seasons instead of a rate per trade.
 - Reported beside it: how often the favoured side won (2025: 61%).
 
@@ -360,7 +362,8 @@ number above. Trades use the 2025 tune rows of the trade and trade idea studies.
 
 ## Changes before step 5
 
-**23 December 2026, issue #758, made before any 2026 league was crawled or compared.**
+**23 December 2026, issue #758 (PR 786), made after reading only 2022 to 2025 results (the
+held-out rows of the trade study included) and before any 2026 league was crawled or compared.**
 
 * The trade page's number is now the lineup change alone (it was lineup change + 0.25 x the
   players' points), and trades are judged by `payoff` (`trades/payoff.py`: each week both
@@ -368,11 +371,22 @@ number above. Trades use the 2025 tune rows of the trade and trade idea studies.
   seats filled from the wire) instead of the report card's hindsight lineups, which read
   about 2 points a week too hard on the side giving more players (docs/TRADES.md, "Honest
   points in uneven trades").
-* Question 3 therefore takes its "real" from `payoff` (`SideCheck.real`; the report card's
-  figure is kept as `card` and reported). Question 4 takes its forecast from the lineup
-  change (the old blend is still recorded as `blend` and the reported-only lines compare
-  with it). Pass and fail lines are unchanged; the 2025 reference numbers are rerun at the
-  freeze anyway. The finder (question 2) still chooses by the old blend.
+* Question 3 takes its "real" from `payoff` (`SideCheck.real`). Pass: the range is below 1,
+  **above 0** (a slope of nothing must not pass) and includes the code's `SHOWN_SCALE` (0.71),
+  not the 0.65 written above. On 2022 to 2025 rows the slope is 0.69 [0.30, 0.99] (2025
+  tune) and 0.54 [0.06, 0.84] (held-out).
+* Question 4 takes its forecast from the lineup change. Shuffled gap sizes now score 0.60 to
+  0.66, not 0.49, so "above 0.5" no longer rules out knowing nothing. Pass: the range of the
+  multiplier includes 1 **and** the range of (multiplier less the mean multiplier of 10
+  shuffled gap-size draws, same redraws) is above 0. Fail: as before. On 2025 that
+  difference is +0.70 [+0.20, +1.16] (tune) and +0.59 [+0.28, +0.88] (held-out).
+* The odd-scoring rule (a team averaging over 300 points a week before the playoffs leaves
+  its league out) now applies to questions 3 and 4 as well (`odd` in each saved trade row);
+  one 2025 league with 2 trades moved the held-out slope from 0.54 to 0.65.
+* Reported only: the old report card's hindsight `real` is saved as `card` and printed as the
+  winner rate of the page's number judged by it; `trade value minus adding up points` and the
+  all-trades rate use the lineup change.
+* The finder (question 2) still chooses by the old blend.
 
 **22 December 2026, when the command was built (no 2026 league had been crawled).**
 

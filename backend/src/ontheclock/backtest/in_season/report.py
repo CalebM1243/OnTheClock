@@ -12,7 +12,7 @@ import numpy as np
 
 from ontheclock.backtest.in_season import ranges as rg
 from ontheclock.backtest.in_season.inputs import PAGE, VERDICT
-from ontheclock.backtest.in_season.jobs import floor_arm
+from ontheclock.backtest.in_season.jobs import ODD_POINTS, floor_arm
 from ontheclock.domain.enums import Position
 from ontheclock.trades.analysis import CONFIDENCE_MIN_WEEKS, CONFIDENCE_SLOPE, SHOWN_SCALE
 from ontheclock.trades.backtest import CLEAR_WINNER
@@ -20,11 +20,9 @@ from ontheclock.waivers.backtest import SeatResult, WaiverBacktestConfig, Waiver
 from ontheclock.waivers.helper import Helper
 from ontheclock.waivers.replay import SeatSeason
 
-ODD_POINTS = 300.0
-"""A real manager averaging more points a week than this plays in a league with odd
-scoring, which would outweigh hundreds of others: its league is left out."""
-CONFIDENCE_LINE = 0.5
-"""Question 4's pass line: shuffled gap sizes score 0.49."""
+SHUFFLES = 10
+"""Shuffles of the gap sizes whose mean multiplier is question 4's yardstick for knowing
+nothing: with the lineup change as the forecast they score 0.6 to 0.66, not 0.49."""
 TWO_CONDITIONS = 0.95
 """Chance a range around the truth holds it, for the questions with a second condition."""
 
@@ -232,6 +230,8 @@ class Trades:
     """The players' points added up."""
     blend: rg.Floats
     real: rg.Floats
+    card: rg.Floats
+    """The old report card's real gap (hindsight lineups); reported only."""
 
     def only(self, keep: np.ndarray[Any, np.dtype[np.bool_]]) -> Trades:
         index = np.flatnonzero(keep)
@@ -240,7 +240,15 @@ class Trades:
             [self.players[i] for i in index],
             *(
                 x[index]
-                for x in (self.weeks, self.size, self.lineup, self.total, self.blend, self.real)
+                for x in (
+                    self.weeks,
+                    self.size,
+                    self.lineup,
+                    self.total,
+                    self.blend,
+                    self.real,
+                    self.card,
+                )
             ),
         )
 
@@ -251,7 +259,7 @@ def trades_of(rows: Iterable[Mapping[str, Any]], weights: str, *, every: bool = 
     players: list[tuple[str, str]] = []
     numbers: list[list[float]] = []
     for row in rows:
-        if not every and row.get("kind") != "redraft":
+        if row.get("odd") or (not every and row.get("kind") != "redraft"):
             continue
         for t in row.get(weights, ()):
             if every or not t["picks"]:
@@ -259,8 +267,9 @@ def trades_of(rows: Iterable[Mapping[str, Any]], weights: str, *, every: bool = 
                 players.append((t["a"], t["b"]))
                 numbers.append(
                     [t[k] for k in ("weeks", "players", "lineup", "sum", "blend", "real")]
+                    + [t.get("card", t["real"])]
                 )
-    columns = np.array(numbers, dtype=float).reshape(-1, 6).T
+    columns = np.array(numbers, dtype=float).reshape(-1, 7).T
     return Trades(leagues, players, *columns)
 
 
@@ -279,22 +288,55 @@ def _slope(trades: Trades, *, shuffled: bool = False) -> rg.Estimate:
     return rg.resampled(trades.leagues, trades.players, rg.slope(forecast, real))
 
 
-def _strength(trades: Trades, *, shuffled: bool = False) -> rg.Estimate:
+def _strength_inputs(trades: Trades) -> tuple[Trades, rg.Floats, rg.Floats]:
     clear = _clear(trades)
     spread = np.maximum(clear.weeks, CONFIDENCE_MIN_WEEKS) * np.sqrt(np.maximum(clear.size, 1))
     z = CONFIDENCE_SLOPE * np.abs(clear.lineup) / spread
-    if shuffled:
-        z = _shuffled(z)
     right = (clear.lineup * clear.real > 0).astype(float)
-    return rg.resampled(clear.leagues, clear.players, rg.strength(z, right))
+    return clear, z, right
+
+
+def _strength(trades: Trades, *, shuffled: bool = False) -> rg.Estimate:
+    """The multiplier; ``shuffled``: of gap sizes shuffled between trades, the mean of
+    :data:`SHUFFLES` shuffles in every draw."""
+    clear, z, right = _strength_inputs(trades)
+    if not shuffled:
+        return rg.resampled(clear.leagues, clear.players, rg.strength(z, right))
+    fits = [rg.strength(x, right) for x in _shuffles(z)]
+    return rg.resampled(
+        clear.leagues, clear.players, lambda w: float(np.nanmean([fit(w) for fit in fits]))
+    )
+
+
+def _over_shuffled(trades: Trades, *, dummy: bool = False) -> rg.Estimate:
+    """The multiplier less that of shuffled gap sizes, on the same draws. ``dummy``: the
+    multiplier of one more shuffle in place of the real one, which has to fail."""
+    clear, z, right = _strength_inputs(trades)
+    if dummy:
+        z = np.random.default_rng(rg.SEED + 1).permutation(z)
+    real = rg.strength(z, right)
+    fits = [rg.strength(x, right) for x in _shuffles(z)]
+    return rg.resampled(
+        clear.leagues,
+        clear.players,
+        lambda w: real(w) - float(np.nanmean([fit(w) for fit in fits])),
+    )
+
+
+def _shuffles(values: rg.Floats) -> list[rg.Floats]:
+    rng = np.random.default_rng(rg.SEED)
+    return [rng.permutation(values) for _ in range(SHUFFLES)]
 
 
 def _scale_passes(e: rg.Estimate) -> bool:
-    return e.high < 1 and e.low <= SHOWN_SCALE <= e.high
+    """Below 1, above 0 (a slope of nothing must not pass) and holding the code's scale."""
+    return e.high < 1 and e.low > 0 and e.low <= SHOWN_SCALE <= e.high
 
 
-def _honest(e: rg.Estimate) -> bool:
-    return e.low > CONFIDENCE_LINE and e.low <= 1 <= e.high
+def _honest(e: rg.Estimate, over_shuffled: rg.Estimate) -> bool:
+    """The multiplier's range holds 1, and it beats shuffled gap sizes (the same draws,
+    the mean of :data:`SHUFFLES` shuffles): the range of the difference is above 0."""
+    return e.low <= 1 <= e.high and over_shuffled.low > 0
 
 
 def question_3(rows: Sequence[Mapping[str, Any]]) -> Question:
@@ -331,25 +373,30 @@ def question_4(rows: Sequence[Mapping[str, Any]]) -> Question:
     trades, page = trades_of(rows, VERDICT), trades_of(rows, PAGE)
     result, shown = _strength(trades), _strength(page)
     dummy = _strength(trades, shuffled=True)
+    over, page_over = _over_shuffled(trades), _over_shuffled(page)
+    dummy_over = _over_shuffled(trades, dummy=True)
     clear = _clear(trades)
     right = (clear.lineup * clear.real > 0).astype(float)
     favoured = rg.resampled(clear.leagues, clear.players, rg.mean(right))
-    passed = _honest(result)
+    passed = _honest(result, over)
     return Question(
         4,
         "Is the trade confidence honest?",
         result,
         shown,
         passed,
-        _honest(shown),
+        _honest(shown, page_over),
         "the confidence shown stays"
         if passed
         else "the page shows the average winner rate of both seasons instead of a rate per trade",
         f"best multiplier of the confidence formula's strength ({len(clear.leagues)} clear trades)",
-        result.chance_above(CONFIDENCE_LINE) * TWO_CONDITIONS,
+        over.chance_above(0.0) * TWO_CONDITIONS,
         dummy,
-        _honest(dummy),
-        (f"the favoured side won {favoured.value:.1%} [{favoured.low:.1%}, {favoured.high:.1%}]",),
+        _honest(dummy, dummy_over),
+        (
+            f"multiplier less shuffled gap sizes: {over.text()}",
+            f"the favoured side won {favoured.value:.1%} [{favoured.low:.1%}, {favoured.high:.1%}]",
+        ),
     )
 
 
@@ -378,6 +425,14 @@ def reported(
     total = (clear.total * clear.real > 0).astype(float)
     gap = rg.resampled(clear.leagues, clear.players, rg.mean((value - total) * 100))
     found.append(f"trade value minus adding up points, winner rate points: {gap.text(1)}")
+    hindsight = trades_of(trade_rows, VERDICT)
+    hindsight = hindsight.only(np.abs(hindsight.card) >= CLEAR_WINNER)
+    old = (hindsight.lineup * hindsight.card > 0).astype(float)
+    judged = rg.resampled(hindsight.leagues, hindsight.players, rg.mean(old * 100))
+    found.append(
+        f"trade value's winner rate judged by the old report card's hindsight lineups "
+        f"(percent, {len(hindsight.leagues)} trades; lower than by `real`): {judged.text(1)}"
+    )
     everything = _clear(trades_of(trade_rows, VERDICT, every=True))
     rate = (everything.lineup * everything.real > 0).astype(float)
     wide = rg.resampled(everything.leagues, everything.players, rg.mean(rate * 100))
