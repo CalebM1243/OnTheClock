@@ -76,6 +76,7 @@ DAILY = (
     Scheduled("captures-health.yml", 14, 23, months=frozenset({4, 5, 6, 7, 9, 10, 11, 12, 1})),
     Scheduled("audit.yml", 13, 17, weekday=0),
     Scheduled("sleeper-mock.yml", 9, 47),
+    Scheduled("sleeper-leagues.yml", 16, 23, months=frozenset({9, 10, 11, 12, 1})),
 )
 LATE = timedelta(minutes=45)
 """How late a run may start before it is started by hand (cron is often a few minutes
