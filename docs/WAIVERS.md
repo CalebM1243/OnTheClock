@@ -503,14 +503,21 @@ players: the replay's own printed intervals are wider):
 
 | Managers | Helper less real, before | Helper less real, after | Helper after less before | Second look less none, before | Second look less none, after |
 |---|---|---|---|---|---|
-| Competitive (472 seats, 106 leagues) | -6.42 [-6.99, -5.86] | -6.42 [-6.99, -5.86] | -0.00 [-0.06, +0.04] | +1.29 [+1.04, +1.54] | +1.27 [+0.99, +1.53] |
-| Active, 10+ adds (1,065 seats) | -4.74 [-5.13, -4.34] | -4.76 [-5.14, -4.35] | -0.01 [-0.05, +0.02] | +1.22 [+1.06, +1.40] | +1.23 [+1.06, +1.41] |
-| All (1,307 seats, 117 leagues) | -3.24 [-3.85, -2.62] | -3.26 [-3.87, -2.63] | -0.01 [-0.04, +0.01] | +1.18 [+1.04, +1.34] | +1.20 [+1.05, +1.36] |
+| Competitive (472 seats, 106 leagues) | -6.42 | -6.42 | -0.00 [-0.06, +0.04] | +1.29 | +1.27 |
+| Active, 10+ adds (1,065 seats) | -4.74 | -4.76 | -0.01 [-0.05, +0.02] | +1.22 | +1.23 |
+| All (1,307 seats, 117 leagues) | -3.24 | -3.26 | -0.01 [-0.04, +0.01] | +1.18 | +1.20 |
+
+Ranges are given only for "after less before", where players cancel out; the other
+columns are means with no range, because resampling leagues alone (all this file's
+script did) would make them far too narrow. The level also differs from the -1.85 and
++0.06 above: those are `--news reports --second-look` with Sleeper's weekly number
+(`--week-projections`), these are our own estimate and no second look in the "less real"
+columns, on 120 tune leagues.
 
 "Competitive" is the cut written down before any result
 (`backtest/whole_attention.py`). The fix changes no published number by more than 0.03
-points a week: the helper stays about 6 points a week behind competitive managers, and
-the second look's +1.3 stays. Nothing here is an edge. **Do not quote the -6.4 as the
+points a week, whatever the helper's level against real managers is (this run puts it
+behind competitive managers, but with no range and without Sleeper's number). Nothing here is an edge. **Do not quote the -6.4 as the
 app's gap:** this command ran `--news reports` without `--week-projections`, so lineups
 and claims use our own estimate, not Sleeper's weekly number saved at kickoff that the
 live pages read (the section above shows the helper level with real managers once it
