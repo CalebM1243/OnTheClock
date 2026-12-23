@@ -886,3 +886,15 @@ def test_espn_ignores_rostered_and_free_agent_dates_and_old_weeks() -> None:
     assert old_news.read is not None
     assert old_news.read.failed
     assert old_news.read.say == ""
+
+
+def test_a_failed_espn_read_is_tried_again_not_settled_for_the_night() -> None:
+    from ontheclock.alerts_push.espn import EspnWaiverReader
+
+    async def broken(account: int, league_id: str) -> Any:
+        raise RuntimeError("league 11 of someone")
+
+    espn = EspnWaiverReader(broken)
+    found = asyncio.run(espn.evening(7, League("espn", "11"), Slate(2027, 4, {}), at(TUE, "20:10")))
+    assert found.failed
+    assert found.read is None
