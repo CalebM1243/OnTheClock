@@ -7,8 +7,8 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { Option } from "../src/core/api.gen";
 import type { ChannelMessage } from "../src/core/messages";
 import { EMPTY_STATE, reduce, type DraftState } from "../src/core/state";
-import { TOSS_UP_POINTS, buildView, reasonsFor, tossUpWith } from "../src/core/view";
-import { demoMessages } from "../src/demo/scenario";
+import { TOSS_UP_POINTS, adviceTitle, buildView, reasonsFor, tossUpWith } from "../src/core/view";
+import { demoDynasty, demoMessages } from "../src/demo/scenario";
 import { Panel, Pill } from "../src/ui/Panel";
 import { NOW, auctionState, demo, demoState } from "./helpers";
 
@@ -111,6 +111,52 @@ describe("toss-ups", () => {
       />,
     );
     expect(screen.getByText("Toss-up with Kyren Williams (0.9 points a season)")).toBeTruthy();
+  });
+});
+
+describe("two turns in a row: the advice was for the first one", () => {
+  /** On the clock again, the advice still the on-the-clock answer for the pick before. */
+  function again(): DraftState {
+    const state = demoState({ picksMade: 30 });
+    const live = structuredClone(state.live!) as any;
+    live.snapshot.version += 1;
+    return reduce(state, { kind: "message", message: live });
+  }
+
+  it("is called 'Your pick', not 'Best pick now', and says nothing about the next pick", () => {
+    const advice = buildView(again(), 7, NOW).advice;
+    expect(advice.fresh).toBe(false);
+    expect(advice.title).toBe("Your pick");
+    expect(adviceTitle(true, "3.07", null, true)).toBe("Your pick");
+    expect(adviceTitle(true, "3.07", null)).toBe("Best pick now");
+    expect(advice.best?.reasons).toHaveLength(1);
+  });
+
+  it("drops the odds column and its old chances while the advice is old", () => {
+    const advice = buildView(again(), 7, NOW).advice;
+    expect(advice.oddsLabel).toBeNull();
+    expect(advice.others.every((row) => row.chance === null)).toBe(true);
+    const fresh = buildView(demoState({ picksMade: 30 }), 7, NOW).advice;
+    expect(fresh.oddsLabel).not.toBeNull();
+  });
+
+  it("drops the odds column when the advice for the pick before is the plan", () => {
+    const [live] = demoMessages(demo({ picksMade: 30 }));
+    const state = reduce(demoState({ picksMade: 29 }), { kind: "message", message: live });
+    const advice = buildView(state, 7, NOW).advice;
+    expect(advice.oddsLabel).toBeNull();
+    expect(advice.others.every((row) => row.chance === null)).toBe(true);
+  });
+
+  it("gives no toss-up badge on a dynasty card", () => {
+    const state = reduce(demoState({ picksMade: 30 }), {
+      kind: "message",
+      message: demoDynasty(
+        adviceWith((m) => (m.advice.advice.options[1].behindBest = 0.2)),
+        "startup",
+      ),
+    });
+    expect(buildView(state, 7, NOW).advice.best?.tossUp).toBeNull();
   });
 });
 

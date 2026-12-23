@@ -1464,7 +1464,7 @@ export function adviceTitle(
   yourTurn = false,
 ): string {
   const asOf = lostFor === null ? "" : `, as of ${agoWords(lostFor)}`;
-  if (onTheClock) {
+  if (onTheClock && !yourTurn) {
     return lostFor === null ? "Best pick now" : `Best pick as of ${agoWords(lostFor)}`;
   }
   const base = yourTurn
@@ -1562,15 +1562,19 @@ function snakeAdvice(
       draft.pickNo === null ? "You have no picks left." : "No players left to choose from.";
     return noAdvice("none", reason, notes);
   }
-  const chance = (option: Option): number | null =>
-    onTheClock ? (hasOdds ? option.stays : null) : option.pHere;
+  // Odds worked out for an earlier board say nothing about the pick that is now.
+  const yourTurn = moment.myTurn && !fresh;
+  const chance = (option: Option): number | null => {
+    if (yourTurn) return null;
+    return onTheClock ? (hasOdds ? option.stays : null) : option.pHere;
+  };
   const injury = injuryLookup(served);
   const lostFor = secondsSince(state.troubleSince, moment.nowMs);
   // It is the person's turn, but these options were worked out for an earlier board:
   // "x% to be there at your pick" would be about the pick that is now.
-  const yourTurn = moment.myTurn && !fresh;
   const planned = draft.advice.orderedBy === "planner";
-  const tossUp = onTheClock && fresh ? tossUpWith(options, planned) : null;
+  const tossUp =
+    onTheClock && fresh && (served.dynasty ?? null) === null ? tossUpWith(options, planned) : null;
   const slotOnly = [roleReason(first, draft.advice.openSlots)];
   const reasons = yourTurn
     ? slotOnly
@@ -1606,7 +1610,7 @@ function snakeAdvice(
       state.news,
       injury,
     ),
-    oddsLabel: oddsLabelFor(onTheClock, hasOdds, mine, following),
+    oddsLabel: yourTurn ? null : oddsLabelFor(onTheClock, hasOdds, mine, following),
     notes,
     auction: null,
     dynasty: dynastyBanner(served.dynasty),
