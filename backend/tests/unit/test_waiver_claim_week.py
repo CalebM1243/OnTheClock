@@ -6,6 +6,7 @@ from datetime import UTC, date, datetime
 
 import pytest
 
+from ontheclock.inseason.seasons import Transaction
 from ontheclock.waivers.checks import leg_offset_check
 from ontheclock.waivers.claim_week import first_thursday, place, week_of
 from ontheclock.waivers.knowledge import Knowledge
@@ -59,7 +60,7 @@ def test_the_clock_change_moves_the_day_with_it() -> None:
     assert week_of(2025, minutes(2025, 10, 28, 4, 30)) == (9, False)
 
 
-def _move(week: int, when: int | None, player: str = "w9"):
+def _move(week: int, when: int | None, player: str = "w9") -> Transaction:
     return claim(week, player, 2, 5).model_copy(update={"processed_min": when})
 
 
