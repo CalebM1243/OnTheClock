@@ -11,6 +11,7 @@ import {
   rememberEspnLeagues,
   type Platform,
 } from "./load";
+import { GetExtension } from "../ui/GetExtension";
 import { ODDS_CSS } from "./odds.styles";
 import { PlayoffOdds } from "./PlayoffOdds";
 import type { LeagueTab, TabProps } from "./types";
@@ -26,11 +27,16 @@ function OddsPanel(props: TabProps): JSX.Element {
   if (leagueId === null) {
     return (
       <p class="ots-status">
-        {platform === "sleeper"
-          ? "Choose your league above."
-          : espnLeagueWasKnown(storage, token)
-            ? EXPIRED_VISIT
-            : "No ESPN league yet: open your league on ESPN with the extension."}
+        {platform === "sleeper" ? (
+          "Choose your league above."
+        ) : espnLeagueWasKnown(storage, token) ? (
+          EXPIRED_VISIT
+        ) : (
+          <>
+            No ESPN league yet: open your league on ESPN with the extension.
+            <GetExtension />
+          </>
+        )}
       </p>
     );
   }

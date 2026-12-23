@@ -28,7 +28,7 @@ import {
   type KeepRunningDeps,
 } from "./keep-running";
 import { hintText, PAGE_HINT_KEY, readHint } from "./page-hint";
-import { DEFAULT_SERVER_URL, loadServerSettings } from "./settings";
+import { DEFAULT_SERVER_URL, loadServerSettings, serverFor } from "./settings";
 
 // See background.ts: the worker closes the saved settings to content scripts when it
 // starts. Doing it here as well means it has been done before a token is first saved.
@@ -305,9 +305,23 @@ async function showAttention(): Promise<void> {
     ...lines.map((line) => {
       const paragraph = document.createElement("p");
       paragraph.textContent = line.text;
+      if (line.link === "extension") void addExtensionLink(paragraph);
       return paragraph;
     }),
   );
+}
+
+/** " Get it here." after a line that says a newer copy is ready: the server's page. */
+async function addExtensionLink(paragraph: HTMLElement): Promise<void> {
+  const settings = await loadServerSettings(chrome.storage.local);
+  const checked = serverFor(settings);
+  if (!checked.ok) return;
+  const link = document.createElement("a");
+  link.href = `${checked.url}/app/extension/`;
+  link.target = "_blank";
+  link.rel = "noopener";
+  link.textContent = "Get it here.";
+  paragraph.append(" ", link);
 }
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area === "local" && ATTENTION_KEY in changes) void showAttention();

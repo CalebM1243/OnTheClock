@@ -3,6 +3,7 @@
 import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
+import { GetExtension } from "../ui/GetExtension";
 import { DraftVsReality } from "./DraftVsReality";
 import {
   EXPIRED_VISIT,
@@ -54,13 +55,18 @@ export function NoLeague(props: {
   }
   return (
     <p class="ots-status">
-      {props.platform === "sleeper"
-        ? "Choose your league above."
-        : props.storage !== undefined &&
-            props.token !== undefined &&
-            espnLeagueWasKnown(props.storage, props.token)
-          ? EXPIRED_VISIT
-          : "No ESPN league yet: open your league on ESPN with the extension."}
+      {props.platform === "sleeper" ? (
+        "Choose your league above."
+      ) : props.storage !== undefined &&
+        props.token !== undefined &&
+        espnLeagueWasKnown(props.storage, props.token) ? (
+        EXPIRED_VISIT
+      ) : (
+        <>
+          No ESPN league yet: open your league on ESPN with the extension.
+          <GetExtension />
+        </>
+      )}
     </p>
   );
 }

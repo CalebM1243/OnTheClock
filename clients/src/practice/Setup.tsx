@@ -2,6 +2,8 @@
 import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
+import { GetExtension } from "../ui/GetExtension";
+
 import {
   DEFAULT_SETTINGS,
   espnLeagues,
@@ -272,6 +274,7 @@ function EspnFields(props: {
         No ESPN league yet. Open your league on fantasy.espn.com in the browser where the OnTheClock
         extension is on. It sends the league's settings and teams here (not your login). Then come
         back and choose it.
+        <GetExtension />
       </p>
     );
   }

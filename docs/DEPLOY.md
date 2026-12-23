@@ -474,9 +474,18 @@ its own address from Railway (`RAILWAY_PUBLIC_DOMAIN`); set
   **Sign in with Google**.
 * **Phone**: open `https://<your domain>/app/` and press **Sign in with Google**.
 * **Giving someone the extension** (only once the steps in `docs/SECURITY.md` "Before
-  anyone else gets access" are done): add their email to the invite list, then run
-  `npm run package:extension` in `clients/` and send them
-  `clients/dist/ontheclock-extension-<version>.zip`. It holds `HOW-TO-INSTALL.txt`; the
+  anyone else gets access" are done): add their email to the invite list, then send them
+  `https://<your domain>/app/extension/`. The image builds the hand-install zip itself
+  (`backend/Dockerfile`: `npm run package:extension` then `clients/scripts/publish-extension.mjs`,
+  which fails the build if the zip is missing) and serves it, with `extension.json` (version,
+  size, SHA-256), from that page; it is the same file `npm run package:extension` makes
+  from the same source, and never the web store one. The page is open to anyone (the source is
+  public; the server still lets in invited people only). A copy installed by hand is never
+  updated by Chrome, so it carries the fingerprint of the extension's own code
+  (`scripts/extension-fingerprint.mjs`; `extension` in `/app/build-id.json`): after 24 hours
+  of difference its toolbar button shows "!" and the settings page says to download the new
+  zip. A change only to dashboard pages does not change that fingerprint. The zip holds
+  `HOW-TO-INSTALL.txt`; the
   settings page opens on install and walks them through signing in and checking their
   setup. Point them at `https://<your domain>/app/guide/` for how to read the panel.
 

@@ -12,6 +12,7 @@ import { useEffect, useState } from "preact/hooks";
 import type { AccountDataOut, DeletedOut, ImportedLeagueOut } from "../core/api.gen";
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
 import { PageHeader } from "../site/PageHeader";
+import { GetExtension } from "../ui/GetExtension";
 import { SiteFooter } from "../ui/SiteNav";
 import {
   confirms,
@@ -242,6 +243,7 @@ function SharedDrafts(props: {
         <p>
           None. To share an ESPN league's past drafts, open the league on ESPN with the extension
           and press "Share past drafts".
+          <GetExtension />
         </p>
       )}
       {loaded?.kind === "ok" && loaded.leagues.length > 0 && (

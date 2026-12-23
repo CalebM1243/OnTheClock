@@ -24,6 +24,7 @@ import {
   type Platform,
 } from "./load";
 import { KeyForm } from "../site/KeyForm";
+import { GetExtension } from "../ui/GetExtension";
 
 export interface ChooserProps {
   readonly serverUrl: string;
@@ -287,6 +288,7 @@ function EspnChooser(props: ChooserProps): JSX.Element {
         <p class="ots-status">
           No ESPN league yet: open your league on ESPN in a browser where the OnTheClock extension
           is signed in.
+          <GetExtension />
         </p>
         <button type="button" class="ot-btn" onClick={() => setAttempt((n) => n + 1)}>
           Look again
