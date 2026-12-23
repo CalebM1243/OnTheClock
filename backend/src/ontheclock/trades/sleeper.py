@@ -7,18 +7,25 @@ names. Read-only.
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from datetime import datetime
 from typing import Any
 
-from ontheclock.adapters.errors import UnexpectedPayloadError
+from ontheclock.adapters.errors import (
+    NotFoundError,
+    PlatformUnavailableError,
+    UnexpectedPayloadError,
+)
 from ontheclock.adapters.sleeper.projections import SleeperStatRow
 from ontheclock.adapters.sleeper.seasons import obj
 from ontheclock.adapters.sleeper.team_names import owner_team_names
+from ontheclock.adapters.sleeper.weeks import read_week
 from ontheclock.domain.enums import Position, RosterSlot
 from ontheclock.inseason.seasons import finite_numbers
 from ontheclock.trades.league import TradeLeague, TradeTeam
+from ontheclock.trades.tendency import FIRST_WEEK, sleeper_events, tendencies
 from ontheclock.waivers.elimination_sleeper import is_guillotine
 from ontheclock.waivers.knowledge import Outlook
 from ontheclock.waivers.live import LivePlayer
@@ -34,6 +41,9 @@ from ontheclock.waivers.service import (
 )
 
 MAX_TEAMS = 32
+TENDENCY_SECONDS = 3.0
+"""How long the page waits for the weeks that say who tends to trade; then it shows no
+labels (they only add text)."""
 
 
 class TradeService:
@@ -83,7 +93,37 @@ class TradeService:
         superflex = sum(s in (RosterSlot.QB, RosterSlot.SUPER_FLEX) for s in read.seats) > 1
         rows = await self._waivers.season_rows(season, owner=owner)
         adp = adp_of(rows, ppr=scoring.get("rec", 0.0), superflex=superflex)
-        return replace(read, adp=adp, weekly_source=source)
+        tendency = await self._tendency(league_id, league, state, read)
+        return replace(read, adp=adp, weekly_source=source, tendency=tendency)
+
+    async def _tendency(
+        self,
+        league_id: str,
+        league: Mapping[str, Any],
+        state: Mapping[str, Any],
+        read: TradeLeague,
+    ) -> Mapping[str, str]:
+        """Who tends to trade, from the league's transactions of the weeks before this
+        one (:mod:`ontheclock.trades.tendency`). Nothing when they can't be read: the
+        page then shows no label, and everything else is as it was."""
+        if read.week < FIRST_WEEK:
+            return {}
+        numbers = range(1, read.week)
+        try:
+            async with asyncio.timeout(TENDENCY_SECONDS):
+                answers = await settled(
+                    *(
+                        read_week(
+                            self._waivers.client, league_id, "transactions", number,
+                            league=league, state=state,
+                        )
+                        for number in numbers
+                    )
+                )  # fmt: skip
+            weeks = dict(zip(numbers, (value(a) for a in answers), strict=True))
+        except (NotFoundError, UnexpectedPayloadError, PlatformUnavailableError, TimeoutError):
+            return {}
+        return tendencies([t.team_id for t in read.teams], sleeper_events(weeks), read.week)
 
     async def board(
         self,

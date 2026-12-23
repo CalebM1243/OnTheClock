@@ -27,7 +27,7 @@ import {
   turnOn,
   type KeepRunningDeps,
 } from "./keep-running";
-import { hintText, PAGE_HINT_KEY, readHint } from "./page-hint";
+import { hintText, PAGE_HINT_KEY, PAGE_READ_KEY, readHint } from "./page-hint";
 import { DEFAULT_SERVER_URL, loadServerSettings, serverFor } from "./settings";
 
 // See background.ts: the worker closes the saved settings to content scripts when it
@@ -147,14 +147,15 @@ async function refresh(show: { fields: boolean }): Promise<void> {
 async function showHint(): Promise<void> {
   let kept: Record<string, unknown>;
   try {
-    kept = await chrome.storage.session.get(PAGE_HINT_KEY);
-    await chrome.storage.session.remove(PAGE_HINT_KEY);
+    kept = await chrome.storage.session.get([PAGE_HINT_KEY, PAGE_READ_KEY]);
+    await chrome.storage.session.remove([PAGE_HINT_KEY, PAGE_READ_KEY]);
   } catch {
     return;
   }
   const hint = readHint(kept[PAGE_HINT_KEY]);
   if (hint === null) return;
-  const text = hintText(hint);
+  const read = kept[PAGE_READ_KEY];
+  const text = hintText(hint, typeof read === "number" ? read : "never");
   element("hint-title", HTMLHeadingElement).textContent = text.title;
   const lines = element("hint-lines", HTMLDivElement);
   lines.replaceChildren(

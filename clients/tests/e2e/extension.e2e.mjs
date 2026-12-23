@@ -275,6 +275,35 @@ async function main() {
         await panel.see("Team 1");
         check(true, "the three views show");
 
+        // The player finder: what is typed into it stays in the panel. The page's own
+        // listeners (Sleeper has keyboard shortcuts) hear no key at all.
+        await panel.click('[role="tab"]', { text: "Advice" });
+        await page.evaluate(() => {
+            globalThis.keysHeard = 0;
+            globalThis.keyLog = [];
+            for (const target of [globalThis, document, document.body]) {
+                for (const type of ["keydown", "keypress", "keyup", "input"]) {
+                    target.addEventListener(type, () => {
+                        globalThis.keysHeard += 1;
+                        globalThis.keyLog.push(type);
+                    });
+                }
+            }
+        });
+        await panel.click(".otc-find-input");
+        await page.keyboard.type("play", { delay: 20 });
+        await panel.see("Matches");
+        const typed = await panel.value(".otc-find-input");
+        const heard = await page.evaluate(() => globalThis.keysHeard);
+        check(typed === "play", `the finder holds what was typed (${typed})`);
+        check(
+            heard === 0,
+            `the page's own listeners hear none of the keys (${heard}: ${await page.evaluate(() => globalThis.keyLog.join())})`,
+        );
+        await page.keyboard.press("Escape");
+        check((await panel.value(".otc-find-input")) === "", "Escape clears the finder");
+        await panel.click('[role="tab"]', { text: "Opponents" });
+
         // The token is nowhere in the page.
         const html = await page.content();
         const shown = await panel.text();

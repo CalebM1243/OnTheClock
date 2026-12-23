@@ -288,6 +288,15 @@ class Planning:
             self.ready = None
         self.plans = 0
         """How many were started (for tests and logs)."""
+        self.finished = self.late = self.failed = self.dropped = 0
+        """How every started plan ended, since the server started: a plan in time, one
+        over its limit, one that raised, one whose board moved on (or that was cancelled
+        at shutdown). Each started plan ends in exactly one of them."""
+        self.skipped_busy = self.skipped_memory = 0
+        """Boards that got no plan because too many waited, or memory was high."""
+        self.last_seconds: float | None = None
+        self.slowest_seconds: float | None = None
+        """Time of the latest and the slowest plan that finished in time."""
 
     def _warm(self) -> None:
         """Load the compiled planner before any draft needs it."""
@@ -305,6 +314,35 @@ class Planning:
             time.monotonic() - started,
             "compiled code from the cache" if cached else "compiled now",
         )
+
+    def health(self) -> dict[str, str | int]:
+        """What ``/healthz`` shows (docs/MONITORING.md): counts and times only, nothing
+        about a draft, a league or a person; the text of ``_broken`` can hold a path, so
+        only the state says it."""
+        if self._pool is None:
+            state = "off"
+        elif self._broken is not None:
+            state = "broken"
+        elif self.ready is None or not self.ready.done():
+            state = "loading"
+        else:
+            state = "ok"
+
+        def seconds(value: float | None) -> str:
+            return "" if value is None else f"{value:.2f}"
+
+        return {
+            "planner": state,
+            "plannerStarted": self.plans,
+            "plannerFinished": self.finished,
+            "plannerLate": self.late,
+            "plannerFailed": self.failed,
+            "plannerDropped": self.dropped,
+            "plannerSkippedBusy": self.skipped_busy,
+            "plannerSkippedMemory": self.skipped_memory,
+            "plannerLastSeconds": seconds(self.last_seconds),
+            "plannerSlowestSeconds": seconds(self.slowest_seconds),
+        }
 
     @property
     def pending(self) -> int:
@@ -374,14 +412,23 @@ class Planning:
                 self._states.popitem(last=False)[1].stop.set()
             if why is None and len(self._waiting) >= MAX_WAITING:
                 why = "too many plans waiting"
+                self.skipped_busy += 1
             if why is None and (memory_share() or 0.0) > MEMORY_CEILING:
                 why = "the server's memory is high"
+                self.skipped_memory += 1
             if why is not None:
                 log.info("no plan for draft %s, version %d: %s", key[0], version, why)
                 return served
             assert known is not None  # noqa: S101 - why is None
             assert report is not None  # noqa: S101
-            self._start(state, request(known, report))
+            try:
+                work = request(known, report)
+            except Exception:
+                # Asked for but never made: started and failed, so it shows in /healthz.
+                self.plans += 1
+                self.failed += 1
+                raise
+            self._start(state, work)
             return self._marked(state, served)
         self._states.move_to_end(key)
         if state.plan is None:
@@ -434,10 +481,12 @@ class Planning:
         state.running = False
         draft_id = state.session.draft_id
         if done.cancelled():
+            self.dropped += 1
             return
         error = done.exception()
         took = self._clock() - asked
         if state.stop.is_set() or state.session.engine.version != state.version:
+            self.dropped += 1
             log.info("plan for draft %s dropped: the board moved on", draft_id)
             return
         stopped = error is not None and (
@@ -445,6 +494,7 @@ class Planning:
             or type(error).__name__ == "PlanStopped"
         )
         if stopped or (error is None and took > self.seconds):
+            self.late += 1
             log.warning(
                 "no plan for draft %s, version %d: over the time limit (%.2f s)",
                 draft_id,
@@ -455,6 +505,7 @@ class Planning:
                 state.session.notify()  # "checking" is over: whoever watches asks again
             return
         if error is not None:
+            self.failed += 1
             log.warning(
                 "no plan for draft %s, version %d: it failed (%s)",
                 draft_id,
@@ -466,6 +517,11 @@ class Planning:
                 state.session.notify()
             return
         state.plan = done.result()
+        self.finished += 1
+        self.last_seconds = took
+        self.slowest_seconds = (
+            took if self.slowest_seconds is None else max(self.slowest_seconds, took)
+        )
         log.info("plan for draft %s, version %d: %.2f s", draft_id, state.version, took)
         state.session.notify()  # whoever is watching asks again and gets it
 

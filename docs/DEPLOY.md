@@ -303,8 +303,12 @@ or rolls back opens a `deploy-alert` issue, which GitHub emails
    merges come faster than the checks run, each run still deploys the newest ready
    commit, so the server never falls more than one round of checks behind (before
    12-16 each run left it to the next, and production sat on one commit for over an
-   hour). The run's summary says which commit it deployed and why. The server health
-   check's own checks (`monitor:`) aren't waited for;
+   hour). The run's summary says which commit it deployed and why. Only the checks the
+   push itself started count: a scheduled check (the Sleeper league pages, the mock
+   drafts, captures health, the weekly audit) attaches to whatever commit is newest on
+   main, and a Sleeper or ESPN that misbehaves must not hold back a finished fix; each
+   of those reports its own failure (#981). The server health check's own checks
+   (`monitor:`) aren't waited for either;
 2. it waits while a draft is under way: `/healthz` says how many running (or paused)
    drafts someone follows (`"liveDrafts"`), and a deploy restarts the server, which with
    a volume means a short outage and everyone's board and advice gone until it is back.

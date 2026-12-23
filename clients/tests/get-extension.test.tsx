@@ -30,7 +30,10 @@ import { isPhone, readInfo, shareLink, sizeText } from "../src/getext/load";
 afterEach(cleanup);
 
 const root = resolve(".");
-const INFO = { version: "0.1.0", size: 140_421, sha256: "a".repeat(64) };
+const VERSION = (
+  JSON.parse(readFileSync(join(root, "package.json"), "utf8")) as { version: string }
+).version;
+const INFO = { version: VERSION, size: 140_421, sha256: "a".repeat(64) };
 const fetchInfo = () => Promise.resolve({ ok: true, json: () => Promise.resolve(INFO) });
 
 describe("the extension page", () => {
@@ -41,9 +44,9 @@ describe("the extension page", () => {
     expect(link.hasAttribute("download")).toBe(true);
     await screen.findByText(/Version 0\.1\.0, 140 KB/);
     const steps = [...document.querySelectorAll(".ote-steps li")].map((li) => li.textContent);
-    expect(steps).toEqual(installList("OnTheClock-0.1.0"));
+    expect(steps).toEqual(installList(`OnTheClock-${VERSION}`));
     // The text file in the zip carries the same steps (wrapped).
-    const flat = installSteps("0.1.0", "OnTheClock-0.1.0").replace(/\r\n\s*/g, " ");
+    const flat = installSteps(VERSION, `OnTheClock-${VERSION}`).replace(/\r\n\s*/g, " ");
     for (const step of steps) expect(flat).toContain(step);
     expect(screen.getByText("Check it worked")).toBeTruthy();
     expect(screen.getByText("Updating it")).toBeTruthy();
@@ -210,14 +213,14 @@ describe("the zip the image serves", () => {
       stdio: "ignore",
       timeout: 170_000,
     });
-    const made = readFileSync(join(dist, "ontheclock-extension-0.1.0.zip"));
+    const made = readFileSync(join(dist, `ontheclock-extension-${VERSION}.zip`));
     const work = mkdtempSync(join(tmpdir(), "otc-publish-"));
     try {
       // A throwaway "dist": the zip and a built dashboard page, as the image has them.
       mkdirSync(join(work, "dashboard", "extension"), { recursive: true });
       writeFileSync(join(work, "dashboard", "extension", "index.html"), "<html></html>");
       expect(() => publishExtension(root, work)).toThrow(/package:extension first/);
-      writeFileSync(join(work, "ontheclock-extension-0.1.0.zip"), made);
+      writeFileSync(join(work, `ontheclock-extension-${VERSION}.zip`), made);
       const info = publishExtension(root, work);
       const served = readFileSync(join(work, "dashboard", "extension", "ontheclock-extension.zip"));
       expect(served.equals(made)).toBe(true);
@@ -230,7 +233,7 @@ describe("the zip the image serves", () => {
       // The hand-install build: it has its key (Google sign-in) and the fingerprint, and it
       // is not the web store zip.
       const text = made.toString("latin1");
-      expect(text).toContain("OnTheClock-0.1.0/manifest.json");
+      expect(text).toContain(`OnTheClock-${VERSION}/manifest.json`);
       // The folder the zip was made from: the pinned key, and the extension's fingerprint.
       const packaged = join(dist, "package", "extension");
       expect(JSON.parse(readFileSync(join(packaged, "manifest.json"), "utf8")).key).toMatch(
@@ -244,7 +247,9 @@ describe("the zip the image serves", () => {
         stdio: "ignore",
         timeout: 170_000,
       });
-      expect(readFileSync(join(dist, "ontheclock-extension-0.1.0.zip")).equals(made)).toBe(true);
+      expect(readFileSync(join(dist, `ontheclock-extension-${VERSION}.zip`)).equals(made)).toBe(
+        true,
+      );
     } finally {
       rmSync(work, { recursive: true, force: true });
     }

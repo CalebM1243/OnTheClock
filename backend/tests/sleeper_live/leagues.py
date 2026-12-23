@@ -41,8 +41,10 @@ import ontheclock
 import ontheclock.main as server
 from ontheclock.adapters.ratelimit import Limiter
 from ontheclock.adapters.sleeper.client import SleeperClient
+from ontheclock.adapters.sleeper.seasons import GUILLOTINE_TYPE
 from ontheclock.config import Settings
 from ontheclock.domain.enums import RosterSlot
+from ontheclock.waivers.season_end import sleeper_over
 
 API = "https://api.sleeper.app/v1"
 TOKEN = "league-check-token-made-up"
@@ -52,6 +54,9 @@ DOC_DRAFTS = ("289646328508579840", "257270643320426496")
 DOC_LEAGUES = ("289646328504385536",)
 """The finished 2018 draft and league Sleeper's own API documentation uses as examples."""
 
+LAST_CHECKED_WEEK = 17
+"""From this week on, finding no league still playing is no fault: they end in week 16 or
+17 (docs/SLEEPER_MOCK_TEST.md)."""
 MAX_CALLS = 450
 """Most real calls to Sleeper in one run; a usual run makes about 350."""
 DISCOVERY_CALLS = 60
@@ -277,11 +282,26 @@ def kinds_of(league: Mapping[str, Any]) -> tuple[str, ...]:
     return tuple(kinds)
 
 
-def usable(league: Mapping[str, Any], season: str) -> bool:
+def finished(league: Mapping[str, Any], week: int | None) -> bool:
+    """Whether the server itself says this league's season is behind ``week`` (it answers
+    409 on the lineup, waiver and trade routes then, issue #813). The server's own rule,
+    not a copy: a guillotine league and one with no playoffs play on."""
+    settings = {
+        k: float(v)
+        for k, v in _dict(league.get("settings")).items()
+        if isinstance(v, int | float) and not isinstance(v, bool)
+    }
+    if week is None or settings.get("type") == GUILLOTINE_TYPE:
+        return False
+    return sleeper_over(settings, week, _int(league.get("total_rosters"))) is not None
+
+
+def usable(league: Mapping[str, Any], season: str, week: int | None = None) -> bool:
     settings = _dict(league.get("settings"))
     positions = _ids(league.get("roster_positions"))
     return (
-        league.get("season") == season
+        not finished(league, week)
+        and league.get("season") == season
         and league.get("status") in ("in_season", "post_season")
         and league.get("sport", "nfl") == "nfl"
         and 8 <= _int(league.get("total_rosters")) <= 18
@@ -305,7 +325,11 @@ def pick(candidates: Sequence[League], count: int = LEAGUES) -> list[League]:
 
 
 async def discover(
-    read: Callable[[str], Any], recorder: Recorder, season: str, seeds: Sequence[str]
+    read: Callable[[str], Any],
+    recorder: Recorder,
+    season: str,
+    seeds: Sequence[str],
+    week: int | None = None,
 ) -> list[League]:
     queue: list[str] = []
     known: set[str] = set()
@@ -332,7 +356,7 @@ async def discover(
         user = queue[at]
         at += 1
         leagues = _dicts(await read(f"/user/{user}/leagues/nfl/{season}"))
-        current = [lg for lg in leagues if usable(lg, season)]
+        current = [lg for lg in leagues if usable(lg, season, week)]
         for league in current[:4]:
             league_id = str(league["league_id"])
             candidates.setdefault(league_id, League(league_id, user, kinds_of(league), league))
@@ -821,8 +845,11 @@ async def check(report: Report, recorder: Recorder, seeds: Sequence[str], paced:
         if not re.fullmatch(r"20\d{2}", season):
             report.problem("no-season-year")
             return
-        leagues = await discover(read, recorder, season, seeds)
+        leagues = await discover(read, recorder, season, seeds, week)
         if not leagues:
+            if week >= LAST_CHECKED_WEEK:  # the last weeks: the leagues found may all be over
+                report.note("no-league-still-playing", detail=f"week {week}")
+                return
             report.problem("no-leagues-found")
             return
         # One league keeps its past seasons, for the tabs that read them.
