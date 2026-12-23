@@ -64,7 +64,9 @@ export function Lineup(props: LineupProps): JSX.Element {
       </div>
     );
   }
-  return <LineupView lineup={loaded.lineup} now={props.now()} onRefresh={again} />;
+  return (
+    <LineupView lineup={loaded.lineup} platform={platform} now={props.now()} onRefresh={again} />
+  );
 }
 
 /** "58%", never rounding a chance to a certain 0 or 100. */
@@ -141,6 +143,34 @@ function Swap(props: {
   );
 }
 
+/** "Sun 12:00 PM" in the reader's time zone, "" when unreadable. */
+function dayAndTime(at: string): string {
+  const when = new Date(at);
+  if (Number.isNaN(when.getTime())) return "";
+  const day = when.toLocaleDateString("en-US", { weekday: "short" });
+  const time = when.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+  return `${day} ${time}`;
+}
+
+/** The first kickoff that locks one of these players, so the change must be made by then. */
+export function deadline(players: readonly (LineupPlayerOut | null)[]): string | null {
+  let first: string | null = null;
+  for (const at of players.map((p) => p?.kickoff)) {
+    if (typeof at !== "string" || dayAndTime(at) === "") continue;
+    if (first === null || Date.parse(at) < Date.parse(first)) first = at;
+  }
+  return first;
+}
+
+function By(props: { readonly players: readonly (LineupPlayerOut | null)[] }): JSX.Element | null {
+  const at = deadline(props.players);
+  return at === null ? null : <p class="otl-window">Do this before {dayAndTime(at)}.</p>;
+}
+
+function swapPlayers(swap: LineupSwapOut): (LineupPlayerOut | null)[] {
+  return [swap.start, swap.sit, ...swap.moves.map((move) => move.player)];
+}
+
 function HoleItem(props: { readonly hole: LineupHoleOut; readonly goal: Goal }): JSX.Element {
   const { hole } = props;
   const what =
@@ -155,7 +185,10 @@ function HoleItem(props: { readonly hole: LineupHoleOut; readonly goal: Goal }):
       {hole.fix === null ? (
         <p class="otl-effect">No one on your bench to start there.</p>
       ) : (
-        <Swap swap={{ ...hole.fix, sit: null }} goal={props.goal} />
+        <>
+          <Swap swap={{ ...hole.fix, sit: null }} goal={props.goal} />
+          <By players={[hole.player, ...swapPlayers(hole.fix)]} />
+        </>
       )}
     </li>
   );
@@ -194,8 +227,26 @@ function Scoreboard(props: { readonly live: LineupLiveOut }): JSX.Element {
   );
 }
 
+/** ESPN's lineup is only as new as the extension's last read; `projectionsAt` is its time.
+ * Without the set lineup (an old extension), no lineup was read to speak of. */
+function ReadAt(props: {
+  readonly lineup: LineupOut;
+  readonly platform: Platform | undefined;
+}): JSX.Element | null {
+  const { startersKnown, projectionsAt } = props.lineup;
+  if (props.platform !== "espn" || !startersKnown || !projectionsAt) return null;
+  const read = dayAndTime(projectionsAt);
+  if (read === "") return null;
+  return (
+    <p class="otl-note">
+      Your ESPN lineup as read {read}. Changed it since? Open the league on ESPN on your computer.
+    </p>
+  );
+}
+
 function Summary(props: {
   readonly lineup: LineupOut;
+  readonly platform?: Platform;
   readonly now: number;
   readonly onRefresh: () => void;
 }): JSX.Element {
@@ -203,9 +254,11 @@ function Summary(props: {
   const todo = lineup.holes.length + lineup.changes.length > 0;
   const age = ageText(lineup.projectionsAt, props.now);
   const sourceLine = weeklySourceText(lineup.weeklySource);
+  // ESPN's lineup is only as new as the extension's last read; its time is this one.
   return (
     <section class="ots-card" aria-labelledby="otl-lineup-title">
       <h2 id="otl-lineup-title">Week {lineup.week} lineup</h2>
+      <ReadAt lineup={lineup} platform={props.platform} />
       {lineup.live && <Scoreboard live={lineup.live} />}
       {lineup.survive ? (
         <SurvivalSummary lineup={lineup} survive={lineup.survive} todo={todo} />
@@ -352,6 +405,7 @@ function ToDo(props: { readonly lineup: LineupOut }): JSX.Element {
             {changes.map((swap) => (
               <li key={`${swap.start?.playerId}-${swap.sit?.playerId}`} class="otl-swap">
                 <Swap swap={swap} goal={goal} />
+                <By players={swapPlayers(swap)} />
               </li>
             ))}
           </ul>
@@ -413,6 +467,7 @@ function Risk(props: { readonly lineup: LineupOut }): JSX.Element | null {
 
 export function LineupView(props: {
   readonly lineup: LineupOut;
+  readonly platform?: Platform;
   readonly now: number;
   readonly onRefresh: () => void;
 }): JSX.Element {

@@ -175,7 +175,7 @@ def test_a_read_without_the_set_lineup_checked_nothing() -> None:
     teams = [{k: v for k, v in t.items() if k != "starters"} for t in SNAPSHOT["teams"]]
     body = {**SNAPSHOT, "teams": teams}
     body.pop("lineup", None)
-    assert read(kept(body=body), news()) == Read(missing=True)
+    assert read(kept(body=body), news()) == Read(missing=True, outdated=True)
 
 
 @pytest.mark.parametrize("told", [None, news(age=timedelta(hours=1))])
@@ -231,6 +231,16 @@ def test_no_read_is_told_once_a_week_before_the_first_kickoff_that_matters(
     world.now = SUNDAY - timedelta(minutes=80)
     world.run_to(SUNDAY)
     assert len(world.sent) == 1
+
+
+def test_an_old_extension_is_told_to_update_not_just_to_open(store: PushStore) -> None:
+    world = _world(store, Read(missing=True, outdated=True))
+    world.now = SUNDAY - timedelta(minutes=80)
+    world.run_to(SUNDAY)
+    assert world.bodies == [
+        "Couldn't check your ESPN lineup. Update the OnTheClock extension, "
+        "then open the league on ESPN."
+    ]
 
 
 def test_a_league_never_read_is_told_at_the_weeks_first_kickoff(store: PushStore) -> None:
@@ -349,6 +359,9 @@ def test_an_alert_is_worked_out_as_the_lineup_tab_does_it(tmp_path: Path) -> Non
         )
     assert found.week is not None
     mine = lineup_out(found.week).model_dump(mode="json", by_alias=True)
+    for change in tab["changes"]:  # the tab also says when each man's game starts
+        for side in ("start", "sit"):
+            (change[side] or {}).pop("kickoff", None)
     assert mine["changes"] == tab["changes"]
     assert mine["holes"] == tab["holes"]
     # The choice turns on Sleeper's number: ESPN's alone would not start him.

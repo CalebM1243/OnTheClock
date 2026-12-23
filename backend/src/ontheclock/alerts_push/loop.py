@@ -59,6 +59,9 @@ class Read:
     """``False`` with no week: there is nothing to alert about (season over, team gone)."""
     missing: bool = False
     """ESPN: no read of this NFL week to look at, so the person is told."""
+    outdated: bool = False
+    """With ``missing``: the extension sent this week's league without the set lineup, so
+    opening the league again won't help until it is updated."""
     note: str = ""
     """A last line for any alert from this read (how old an ESPN read is)."""
 
@@ -181,7 +184,7 @@ class AlertLoop:
 
     async def _league(self, account: int, league: League, read: Read, slate: Slate) -> list[_Due]:
         if read.missing:
-            return self._missing(league, slate)
+            return self._missing(league, slate, read.outdated)
         if read.week is None:
             return await self._unread(account, league, slate) if read.failed else []
         now = self.clock()
@@ -205,7 +208,7 @@ class AlertLoop:
                 await asyncio.to_thread(self.store.tell, account, league, at, seen)
         return out
 
-    def _missing(self, league: League, slate: Slate) -> list[_Due]:
+    def _missing(self, league: League, slate: Slate, outdated: bool) -> list[_Due]:
         """Once a week, before the first kickoff that matters: nothing was checked."""
         stamp = slate.season * 100 + slate.week
         if league.warned == stamp:
@@ -216,6 +219,11 @@ class AlertLoop:
                 continue
             name = PLATFORMS.get(league.platform, league.platform)
             line = f"Couldn't check your {name} lineup, open the league on {name}."
+            if outdated:
+                line = (
+                    f"Couldn't check your {name} lineup. Update the OnTheClock extension, "
+                    f"then open the league on {name}."
+                )
             told = Told()
             return [_Due(replace(league, warned=stamp), kickoff, (line,), told, told, warned=True)]
         return []
