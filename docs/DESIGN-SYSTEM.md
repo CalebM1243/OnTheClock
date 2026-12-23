@@ -44,6 +44,10 @@ and words what the Lineup and Waivers answers already say (holes, changes, at mo
 the defense to stream), leaves out a pickup that would drop a player a lineup change starts,
 and each row opens the tab it came from.
 
+Lineup, Waivers and This week each end their list with a link to the league's team page on
+ESPN or Sleeper (`GoLink.tsx`, address in `platform-link.ts`, from the league id only). The pages
+for adding players could not be confirmed from a public source, so both links use the team page.
+
 ## Rules for a new page or tab
 
 - Start with `<div class="ots-frame"><PageHeader page="..." title="..." />`, then cards, and end the
