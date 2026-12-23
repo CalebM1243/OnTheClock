@@ -80,6 +80,8 @@ class World:
         self.schedule: Slate | None = kickoffs
         self.reads: dict[str, Read] = {}
         self.sent: list[dict[str, Any]] = []
+        self.raw: list[bytes] = []
+        """What went to the push service, as bytes."""
         self.ttls: list[int] = []
         self.outcome = Delivery.SENT
         self.outcomes: dict[str, Delivery] = {}
@@ -103,6 +105,7 @@ class World:
             async def send(self, device: Subscription, payload: bytes, *, ttl: int) -> Delivery:
                 outcome = world.outcomes.get(device.endpoint, world.outcome)
                 if outcome is Delivery.SENT:
+                    world.raw.append(payload)
                     world.sent.append(json.loads(payload))
                     world.ttls.append(ttl)
                 return outcome

@@ -210,6 +210,8 @@ class _Due:
     """Only a reminder."""
 
 
+JOINER = "\u200d"
+"""Joins the parts of one emoji (a family, a flag); kept, though it is a control-like mark."""
 TITLE_CHARS = 40
 """A league's name is other people's text: this many characters at most."""
 
@@ -218,7 +220,8 @@ def clean_title(raw: str) -> str:
     """A league name safe to put in a notification: no line breaks or control characters,
     spaces collapsed, cut at :data:`TITLE_CHARS`."""
     kept = "".join(
-        " " if unicodedata.category(c).startswith("C") or c.isspace() else c for c in raw
+        " " if (unicodedata.category(c).startswith("C") and c != JOINER) or c.isspace() else c
+        for c in raw
     )
     return " ".join(kept.split())[:TITLE_CHARS].strip()
 
@@ -347,11 +350,21 @@ class AlertLoop:
             league.title or f"{PLATFORMS.get(league.platform, league.platform)} league"
             for league in leagues
         ]
+        taken = {name for name in base if base.count(name) == 1}
         places: dict[str, int] = {}
         names: dict[tuple[str, str], str] = {}
         for league, name in zip(leagues, base, strict=True):
-            places[name] = places.get(name, 0) + 1
-            names[_key(league)] = f"{name} {places[name]}" if base.count(name) > 1 else name
+            if base.count(name) == 1:
+                names[_key(league)] = name
+                continue
+            # Equal names get their place, skipping a number that is another league's name.
+            while True:
+                places[name] = places.get(name, 0) + 1
+                numbered = f"{name} {places[name]}"
+                if numbered not in taken:
+                    break
+            taken.add(numbered)
+            names[_key(league)] = numbered
         return names
 
     async def _waivers(self, account: int, slate: Slate) -> None:
@@ -582,7 +595,7 @@ class AlertLoop:
     ) -> None:
         """Send what was saved as said; it lives on the push service until ``until``.
         When nothing gets through it is left due again."""
-        payload = json.dumps(message).encode()
+        payload = json.dumps(message, ensure_ascii=False).encode()
         ttl = max(60, int((until - self.clock()).total_seconds()))
         outcomes = []
         for device in await asyncio.to_thread(self.store.devices, account):

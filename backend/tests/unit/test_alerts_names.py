@@ -9,8 +9,9 @@ from datetime import timedelta
 
 import pytest
 
-from ontheclock.alerts_push.loop import TITLE_CHARS, Read, clean_title
-from ontheclock.alerts_push.store import League, PushStore
+from ontheclock.alerts_push.loop import MAX_LINES, TITLE_CHARS, Read, _compose, _Due, clean_title
+from ontheclock.alerts_push.store import League, PushStore, Told
+from ontheclock.alerts_push.webpush import MAX_PAYLOAD
 from tests.unit.test_alerts_loop import (
     SUNDAY,
     World,
@@ -90,6 +91,12 @@ def test_the_name_is_kept_from_the_last_good_read(store: PushStore) -> None:  # 
         ("Bad\x00\x1b[31mname\u202e", "Bad [31mname"),
         ("Gridiron \U0001f3c8 Gang", "Gridiron \U0001f3c8 Gang"),
         ("   ", ""),
+        ("x" * 39 + " yyy", "x" * 39),
+        (
+            "Fam \U0001f468\u200d\U0001f469\u200d\U0001f467",
+            "Fam \U0001f468\u200d\U0001f469\u200d\U0001f467",
+        ),
+        ("a\u202eb\u202ac", "a b c"),
         ("", ""),
     ],
 )
@@ -194,3 +201,107 @@ def test_an_espn_league_is_called_by_the_persons_team(store: PushStore) -> None:
     world.run_to(SUNDAY)
     note = "As of your ESPN visit Sun 9:00 AM."
     assert world.bodies == [f"Team Rocket:\n{OUT}\n{note}\nAlpha:\n{OUT}"]
+
+
+def _due(name: str, *lines: str) -> _Due:
+    from datetime import UTC, datetime
+
+    return _Due(League("sleeper", name), datetime(2027, 1, 1, tzinfo=UTC), lines, Told(), Told())
+
+
+def _names_of(*ids: str) -> dict[tuple[str, str], str]:
+    return {("sleeper", i): f"N{i}" for i in ids}
+
+
+def test_exactly_twelve_rows_stay_whole() -> None:
+    body = _compose(
+        [_due("1", *map(str, range(5))), _due("2", *map(str, range(5, 10)))],
+        _names_of("1", "2"),
+        "More",
+    )
+    assert len(body) == MAX_LINES
+    assert "More" not in body
+
+
+def test_a_name_in_row_eleven_with_more_to_come_is_dropped() -> None:
+    first = [str(i) for i in range(9)]
+    body = _compose([_due("1", *first), _due("2", "a", "b")], _names_of("1", "2"), "More")
+    assert body == ["N1:", *first, "More"]
+
+
+def test_the_same_line_twice_in_one_league_is_said_once() -> None:
+    body = _compose([_due("1", "x", "x"), _due("1", "x", "y")], _names_of("1", "2"), "More")
+    assert body == ["N1:", "x", "y"]
+
+
+def test_a_league_not_read_by_the_loop_isnt_counted(store: PushStore) -> None:  # noqa: F811
+    world = world_of(store)
+    world.watch("1", named("Alpha"))
+    store.watch(1, League("yahoo", "y1", "someone"))
+    world.run_to(SUNDAY)
+    assert world.bodies == [OUT]
+
+
+def test_a_good_read_with_no_name_keeps_the_last_and_a_new_name_is_saved(
+    store: PushStore,  # noqa: F811
+) -> None:
+    world = world_of(store, minutes=90)
+    world.watch("1", named("Alpha", fine()))
+    world.watch("2", named("Beta", fine()))
+    world.run_to(SUNDAY - timedelta(minutes=80))
+    world.reads["1"] = named("", fine())
+    world.reads["2"] = named("Gamma", fine())
+    world.run_to(SUNDAY - timedelta(minutes=70))
+    assert {lg.league_id: lg.title for lg in store.leagues(1)} == {"1": "Alpha", "2": "Gamma"}
+    # An empty name with other teams on the roster is saved too, without losing the name.
+    world.reads["1"] = named("", [player("B", "MIA", 5.0)], ["B"])
+    world.run_to(SUNDAY - timedelta(minutes=60))
+    [one] = [lg for lg in store.leagues(1) if lg.league_id == "1"]
+    assert (one.title, one.teams) == ("Alpha", ("MIA",))
+
+
+def test_equal_names_skip_a_number_that_is_another_leagues_name(
+    store: PushStore,  # noqa: F811
+) -> None:
+    world = world_of(store)
+    for lid, name in (("1", "Same"), ("2", "Same"), ("3", "Same 1")):
+        world.watch(lid, named(name))
+    world.run_to(SUNDAY)
+    heads = [line for line in world.bodies[0].split("\n") if line.endswith(":")]
+    assert heads == ["Same 2:", "Same 3:", "Same 1:"]
+
+
+def test_switching_a_setting_keeps_the_name_last_read(store: PushStore) -> None:  # noqa: F811
+    league = League("sleeper", "1", "someone", title="Alpha")
+    store.add(1, device("p"))
+    store.watch(1, league)
+    store.watch(1, replace(league, title="", waivers=True))
+    [kept] = store.leagues(1)
+    assert (kept.title, kept.waivers) == ("Alpha", True)
+    store.watch(1, replace(league, title="Beta"))
+    assert store.leagues(1)[0].title == "Beta"
+
+
+def test_a_long_message_with_emoji_names_fits_the_push(store: PushStore) -> None:  # noqa: F811
+    world = world_of(store)
+    for i in range(6):
+        world.watch(
+            str(i), named("\U0001f3c8" * 40, [player(f"X{i}", "BUF", 1.0, "Out")], [f"X{i}"])
+        )
+    world.run_to(SUNDAY)
+    assert len(world.raw[0]) < MAX_PAYLOAD
+    assert "\\u" not in world.raw[0].decode()  # emoji sent as themselves, 4 bytes each
+
+
+def test_the_real_sleeper_reader_passes_the_leagues_name() -> None:
+    from tests.unit.test_sleeper_average import _lineup, _service
+
+    service, _ = _service()
+    original = service.client.get_raw
+
+    async def named_league(path: str):  # type: ignore[no-untyped-def]
+        found = await original(path)
+        return {**found, "name": "The Name"} if path == "/league/1" else found
+
+    service.client.get_raw = named_league  # type: ignore[method-assign]
+    assert _lineup(service).league_name == "The Name"
