@@ -239,3 +239,11 @@ async def test_with_no_upcoming_week_espn_is_not_asked(monkeypatch: pytest.Monke
     async with main._probing(app, settings):
         await asyncio.sleep(0.05)
     assert asked == []
+
+
+def test_the_reader_on_app_state_is_the_one_the_sleeper_average_uses() -> None:
+    with TestClient(create_app(Settings(sleeper_projection_average=True))) as client:
+        app = client.app
+        waivers.get_waivers_of(app)  # type: ignore[arg-type]
+        average = app.state.waivers._average  # type: ignore[attr-defined]
+        assert app.state.espn_projections is average._espn  # type: ignore[attr-defined]
