@@ -989,7 +989,7 @@ describe("the history in the reader and the worker", () => {
     it.each([17, 18, 16])(
       "sends the history with every week up to the last period (%i) and nothing else",
       async (final) => {
-        const { reader, sent, reads } = run(false, { league: over(final), knownTeam: 1 });
+        const { reader, sent, reads } = run(true, { league: over(final), knownTeam: 1 });
         const report = await reader.readNow(PAGE);
         expect(report).toMatchObject({ kind: "season-over", historySent: true });
         expect(weeksSent(sent)).toEqual(Array.from({ length: final }, (_, i) => i + 1));
@@ -1000,13 +1000,13 @@ describe("the history in the reader and the worker", () => {
     );
 
     it("says the history was not sent when a week can't be read, or the server refuses", async () => {
-      const failing = run(false, { league: over(17), knownTeam: 1, failWeeks: () => true });
+      const failing = run(true, { league: over(17), knownTeam: 1, failWeeks: () => true });
       expect(await failing.reader.readNow(PAGE)).toMatchObject({
         kind: "season-over",
         historySent: false,
       });
       expect(failing.sent).toEqual([]);
-      const refused = run(false, {
+      const refused = run(true, {
         league: over(17),
         knownTeam: 1,
         reply: () => "history: the server answered 500",
@@ -1015,6 +1015,17 @@ describe("the history in the reader and the worker", () => {
         kind: "season-over",
         historySent: false,
       });
+    });
+
+    it("leaves the final alone when it was not asked for a history round", async () => {
+      const { reader, sent, reads } = run(false, { league: over(17), knownTeam: 1 });
+      expect(await reader.readNow(PAGE)).toMatchObject({
+        kind: "season-over",
+        historySent: false,
+        deferred: true,
+      });
+      expect(sent).toEqual([]);
+      expect(reads()).toBe(0);
     });
 
     it("still reads a league in its last period as before (waivers and history)", async () => {

@@ -470,7 +470,13 @@ async def sleeper_transactions(
 EspnLeagueId = Annotated[str, Path(pattern=r"^\d{1,12}$")]
 
 
-@router.post("/espn/leagues/{league_id}/transactions", response_model=TransactionCard)
+@router.post(
+    "/espn/leagues/{league_id}/transactions",
+    response_model=TransactionCard,
+    # The saved history comes back first (after a restart), so that a shorter read is
+    # compared with it. Before the route takes the grading slot, which the restore uses.
+    dependencies=[restored(Kind.HISTORY)],
+)
 async def espn_transactions_from_history(
     request: Request,
     league_id: EspnLeagueId,

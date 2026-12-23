@@ -247,8 +247,18 @@ export class BackgroundLeagues {
       if (due === null) continue;
       if (due === "history") historyDone = true;
       await this.progress();
-      const report = await this.deps.read(league, due === "history");
-      await this.finish(league, report, due === "history");
+      let askedHistory = due === "history";
+      let report = await this.deps.read(league, askedHistory);
+      if (report.deferred === true && !historyDone) {
+        // A finished league: its final is this wake's history. Read it now.
+        historyDone = true;
+        askedHistory = true;
+        await this.progress();
+        report = await this.deps.read(league, true);
+      }
+      // A finished league left for the next wake (one history per wake): no change.
+      if (report.deferred === true) continue;
+      await this.finish(league, report, askedHistory);
     }
     return "done";
   }

@@ -216,3 +216,53 @@ def test_a_shorter_read_never_replaces_a_fuller_one_of_the_same_season(
     # a longer one still replaces it
     with server(tmp_path) as api:
         assert api.post(ROUTES + "transactions", json=_history(17), headers=jake).status_code == 200
+
+
+def _power(api: Any, jake: dict[str, str]) -> Any:
+    return api.get(ROUTES + "power", headers=jake).json()
+
+
+def test_a_shorter_read_after_a_restart_does_not_replace_the_saved_fuller_one(
+    tmp_path: Path, accounts: dict[str, dict[str, str]]
+) -> None:
+    jake = accounts["jake"]
+    with server(tmp_path) as api:
+        assert api.post(ROUTES + "transactions", json=_history(17), headers=jake).status_code == 200
+        full = _power(api, jake)
+    with server(tmp_path) as api:  # a deploy: memory is empty, the file has the full one
+        assert api.post(ROUTES + "transactions", json=_history(15), headers=jake).status_code == 200
+        assert _power(api, jake) == full
+    rows = sqlite3.connect(tmp_path / COPIES_FILE)
+    assert rows.execute("SELECT kind FROM copies").fetchall() == [("history_over",)]
+    rows.close()
+
+
+def test_a_read_with_the_same_weeks_replaces_the_old_one(
+    tmp_path: Path, accounts: dict[str, dict[str, str]]
+) -> None:
+    jake = accounts["jake"]
+    with server(tmp_path) as api:
+        first = api.post(ROUTES + "transactions", json=_history(17), headers=jake).json()
+        again = api.post(ROUTES + "transactions", json=_history(17), headers=jake).json()
+        assert first["readAt"] != again["readAt"]
+        kept = api.get(ROUTES + "transactions", headers=jake).json()
+        assert kept["readAt"] == again["readAt"]
+
+
+def test_a_new_seasons_first_weeks_replace_last_seasons_full_history(
+    tmp_path: Path, accounts: dict[str, dict[str, str]]
+) -> None:
+    jake = accounts["jake"]
+    with server(tmp_path) as api:
+        assert api.post(ROUTES + "transactions", json=_history(17), headers=jake).status_code == 200
+        new = _history(14, season=2027)
+        short = {**new, "weeks": new["weeks"][:3]}
+        said = api.post(ROUTES + "transactions", json=short, headers=jake)
+        assert said.status_code == 200, said.text
+        kept = api.get(ROUTES + "transactions", headers=jake).json()
+        assert kept["readAt"] == said.json()["readAt"]
+
+
+def test_a_short_history_read_from_12_january_is_kept_for_the_winter() -> None:
+    assert not _winter(_history(10), datetime(2027, 1, 11, tzinfo=UTC))
+    assert _winter(_history(10), datetime(2027, 1, 12, tzinfo=UTC))

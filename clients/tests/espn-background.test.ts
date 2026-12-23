@@ -458,13 +458,39 @@ describe("when not to read", () => {
     });
     await t.bg.wake();
     expect(t.stored()[0]?.problem).toBeNull(); // not marked: the final is not on the server
-    t.advance(31 * MIN);
+    t.advance(5 * MIN);
+    await t.bg.wake();
+    expect(t.reads).toHaveLength(1); // waits for the back-off, not the next wake
+    t.advance(26 * MIN);
     await t.bg.wake();
     expect(t.reads).toHaveLength(2);
     expect(t.stored()[0]?.problem).toBe("Season over.");
     t.advance(HOUR_MS * 3);
     await t.bg.wake();
     expect(t.reads).toHaveLength(2);
+  });
+
+  it("reads one finished league's final per wake, the next in the next wake", async () => {
+    const t = setup();
+    for (const id of ["111", "222", "333"]) await t.visit(id);
+    t.advance(31 * MIN);
+    t.answer((_id, history) => ({
+      ...report("season-over", history),
+      ...(history ? {} : { deferred: true as const }),
+    }));
+    const marked = () => t.stored().filter((l) => l.problem === "Season over.").length;
+    await t.bg.wake();
+    expect(t.reads.filter((r) => r.history)).toHaveLength(1);
+    expect(marked()).toBe(1);
+    expect((await t.session.get([WAITS_KEY]))[WAITS_KEY]).toEqual({}); // a deferral is no failure
+    await t.bg.wake();
+    expect(t.reads.filter((r) => r.history)).toHaveLength(2);
+    expect(marked()).toBe(2);
+    await t.bg.wake();
+    expect(marked()).toBe(3);
+    const reads = t.reads.length;
+    await t.bg.wake();
+    expect(t.reads).toHaveLength(reads);
   });
 
   it("gives up on the final's history a week after the last send", async () => {

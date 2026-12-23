@@ -135,6 +135,9 @@ export interface ReadReport {
   readonly text: string;
   /** The server took the season's history (the report card, rivalries, past drafts). */
   readonly historySent: boolean;
+  /** A finished league whose final was not read now because this wake may not read a
+   * history (the reader was not asked for one): nothing was sent and nothing failed. */
+  readonly deferred?: true;
 }
 
 /** ESPN's account id from the page's cookies (`SWID={GUID}`), or null. */
@@ -170,6 +173,7 @@ export class LeagueReader {
   /** How the last read ended, and the status of the last ESPN request that failed
    * (0: no answer at all). */
   private kind: ReadKind = "failed";
+  private finalDeferred = false;
   private failedStatus = 0;
   /** What happened on the last read, for the tests and the console. */
   outcome = "";
@@ -220,7 +224,12 @@ export class LeagueReader {
     } finally {
       this.busy = false;
     }
-    return { kind: this.kind, text, historySent: this.historyOutcome === HISTORY_SENT };
+    return {
+      kind: this.kind,
+      text,
+      historySent: this.historyOutcome === HISTORY_SENT,
+      ...(this.finalDeferred ? { deferred: true as const } : {}),
+    };
   }
 
   private end(kind: ReadKind, text: string): string {
@@ -269,6 +278,13 @@ export class LeagueReader {
    * including the last one (the final is only in ESPN once the period has moved on, so
    * this is the one read that can send it). No waiver, lineup or other read follows. */
   private async readFinal(page: LeaguePage, league: unknown, last: number): Promise<string> {
+    // One history per wake (the background reader's limit): when this read was not
+    // asked for a history, say so and let the worker choose the wake that reads it.
+    if (this.deps.history !== true) {
+      this.finalDeferred = true;
+      this.kind = "season-over";
+      return "waivers: this league's season is over; its final is read in a history round";
+    }
     this.deps.log?.("history: this league's season is over, reading the final");
     const schedule = await this.json(scheduleUrl(page), {});
     this.historyOutcome = await this.readHistory(page, league, last + 1, schedule);
@@ -278,6 +294,7 @@ export class LeagueReader {
 
   private async read(page: LeaguePage): Promise<string> {
     this.kind = "failed";
+    this.finalDeferred = false;
     this.failedStatus = 0;
     this.historyOutcome = "";
     // Counted as read even if it fails, so a failing league is tried again only
