@@ -13,6 +13,8 @@ import {
   breakdown,
   chartRows,
   effects,
+  partSeasons,
+  plain,
   GROUPS,
   headline,
   interval,
@@ -173,8 +175,9 @@ describe("the headline", () => {
     expect(seen(small)).toBe("maybe-helps");
     expect(seen(strategy("b", "hurts", [-5, -1]))).toBe("maybe-hurts");
     expect(seen(strategy("c", "hurts", [-100, -26]))).toBe("hurts");
+    expect(seen(strategy("g", "hurts", [-100, -25]))).toBe("maybe-hurts");
     expect(seen(strategy("d", "hurts", [-100, -24.9]))).toBe("maybe-hurts");
-    expect(seen(strategy("e", "helps", [30, 25]))).toBe("helps");
+    expect(seen(strategy("e", "helps", [30, 26]))).toBe("helps");
     expect(seen(strategy("f", "noise", [90, 90]))).toBe("noise");
     expect(headline([small])).toBe(
       "No strategy clearly beat the advice in the 2025 and 2026 seasons tested; one maybe did",
@@ -194,9 +197,26 @@ describe("the headline", () => {
     expect(verdictOf("handcuff")).toBe("maybe-hurts");
   });
 
+  it("rounds a gap of nothing to a plain 0, with no sign", () => {
+    expect(plain(0.1)).toBe("0");
+    expect(plain(-0.4)).toBe("0");
+    expect(plain(-0.6)).toBe("−1");
+    expect(effects(strategy("z", "noise", [-0.4, 0.1]))).toBe("0 and 0 points a season");
+    expect(effects(strategy("z", "noise", [-1.2, 0.2]))).toBe("−1 and 0 points a season");
+  });
+
+  it("says 2026 is not a whole season", () => {
+    expect(partSeasons(PAGE.strategies)).toBe("2026 has 13 weeks so far");
+    expect(breakdown(PAGE.strategies)).toContain("2026 has 13 weeks so far");
+  });
+
   it("breaks down the rest and says why 'clearly' is a high bar", () => {
+    const first = strategy("a", "helps", BIG);
     const list = [
-      strategy("a", "helps", BIG),
+      {
+        ...first,
+        results: first.results.map((r) => (r.season === "2026" ? { ...r, weeks: 13 } : r)),
+      },
       strategy("b", "hurts", BIG),
       strategy("c", "noise"),
       strategy("d", "leans-hurts"),
@@ -204,7 +224,7 @@ describe("the headline", () => {
       strategy("f", "helps"),
     ];
     expect(breakdown(list)).toBe(
-      'Of 6 strategies tested: 1 clearly did worse; 1 showed no clear effect; 3 are maybe, mixed or waiting on data. Two seasons can\'t tell a small gap from season luck (about 30 to 55 points a season), so "clearly" needs a gap over 25 points in both.',
+      "Of 6 strategies tested: 1 clearly did worse; 1 showed no clear effect; 3 are maybe, mixed or waiting on data. Clearly means more than 25 points in each season. We drew that line by hand: two seasons are too few to be sure of smaller gaps. Points are per season; 2026 has 13 weeks so far.",
     );
   });
 });

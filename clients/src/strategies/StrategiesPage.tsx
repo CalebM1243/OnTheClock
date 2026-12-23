@@ -106,12 +106,15 @@ function StrategyBody({ strategy }: { readonly strategy: Strategy }): JSX.Elemen
   );
 }
 
+/** A rounded effect with its sign; a gap that rounds to nothing is a plain 0. */
+export const plain = (value: number): string => (Math.round(value) === 0 ? "0" : signed(value));
+
 /** "+19 and +12 points a season": each measured season's effect, in season order. */
 export function effects(strategy: Strategy): string {
   const results = shown(strategy);
   if (results.length === 0)
     return strategy.verdict === "pending" ? "Waiting on data" : "Not measured here";
-  const numbers = results.map((r) => signed(r.points.value));
+  const numbers = results.map((r) => plain(r.points.value));
   const last = numbers.pop() as string;
   const list = numbers.length === 0 ? last : `${numbers.join(", ")} and ${last}`;
   return `${list} points a season`;
@@ -138,14 +141,14 @@ export function StrategyCard(props: {
   );
 }
 
-/** Season luck: all the drafts of a season share the same player results, so a
- * strategy's gap moves by about 30 points (2026, 13 weeks) to 55 (2025) from luck alone
- *. Two seasons can't tell a smaller gap from that. */
+/** What "clearly" means on this page: more than this many points a season, in each
+ * season. The line was drawn by hand, looking at these results; two seasons are too few
+ * to be sure of smaller gaps. */
 export const CLEAR_POINTS = 25;
 
 /** The verdict the page shows. The data file's `helps` / `hurts` only say the interval
  * cleared zero in both seasons; the page calls it "clearly" only when the smaller season's
- * gap is also bigger than `CLEAR_POINTS`, and "maybe" otherwise. */
+ * gap is also more than `CLEAR_POINTS`, and "maybe" otherwise. */
 export type Seen = Verdict | "maybe-helps" | "maybe-hurts";
 
 export const SEEN_TEXT: Record<Seen, string> = {
@@ -159,7 +162,7 @@ export const SEEN_TEXT: Record<Seen, string> = {
 export function seen(strategy: Strategy): Seen {
   if (strategy.verdict !== "helps" && strategy.verdict !== "hurts") return strategy.verdict;
   const smallest = Math.min(...shown(strategy).map((r) => Math.abs(r.points.value)));
-  if (smallest >= CLEAR_POINTS) return strategy.verdict;
+  if (smallest > CLEAR_POINTS) return strategy.verdict;
   return strategy.verdict === "helps" ? "maybe-helps" : "maybe-hurts";
 }
 
@@ -175,7 +178,7 @@ export const GROUPS: readonly Group[] = [
   { key: "hurts", title: "Clearly hurts", verdicts: ["hurts"] },
   {
     key: "mixed",
-    title: "Maybe: small against season luck, or mixed",
+    title: "Maybe: smaller gaps, or mixed",
     verdicts: ["maybe-helps", "maybe-hurts", "leans-helps", "leans-hurts", "mixed"],
   },
   { key: "none", title: "No clear effect", verdicts: ["noise", "too-small"] },
@@ -218,7 +221,16 @@ export function headline(list: readonly Strategy[]): string {
   return `No strategy clearly beat the advice ${tested}${tail}`;
 }
 
-/** Under the headline: how the rest came out, and why "clearly" is a high bar. */
+/** Which seasons are not whole yet, e.g. "2026 has 13 weeks so far". */
+export function partSeasons(list: readonly Strategy[]): string {
+  const weeks = new Map<string, number>();
+  for (const r of list.flatMap((s) => [...s.results, ...s.withOdds]))
+    weeks.set(r.season, Math.min(weeks.get(r.season) ?? r.weeks, r.weeks));
+  const part = [...weeks].filter(([, n]) => n < 17).toSorted(([x], [y]) => x.localeCompare(y));
+  return part.map(([season, n]) => `${season} has ${n} weeks so far`).join("; ");
+}
+
+/** Under the headline: how the rest came out, what "clearly" means, and what a season is. */
 export function breakdown(list: readonly Strategy[]): string {
   const of = (...kinds: Seen[]): number => list.filter((s) => kinds.includes(seen(s))).length;
   const parts = [
@@ -227,10 +239,12 @@ export function breakdown(list: readonly Strategy[]): string {
   ];
   const other = list.length - of("helps") - of("hurts") - of("noise", "too-small");
   if (other > 0) parts.push(`${other} are maybe, mixed or waiting on data`);
+  const short = partSeasons(list);
   return (
     `Of ${count(list.length)} strategies tested: ${parts.join("; ")}. ` +
-    `Two seasons can't tell a small gap from season luck (about 30 to 55 points a season), ` +
-    `so "clearly" needs a gap over ${CLEAR_POINTS} points in both.`
+    `Clearly means more than ${CLEAR_POINTS} points in each season. We drew that line by hand: ` +
+    `two seasons are too few to be sure of smaller gaps.` +
+    (short === "" ? "" : ` Points are per season; ${short}.`)
   );
 }
 
