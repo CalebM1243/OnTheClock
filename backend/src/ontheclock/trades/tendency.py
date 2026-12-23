@@ -4,8 +4,9 @@ Completed trades show who is likely to make one: managers who traded and made mo
 (waiver claims, adds, drops: Sleeper's tried or done, ESPN's only done) in the weeks
 before this one trade more later on. The likeliest third of a league made 1.40x the
 trades of the average team in the 2022 to 2024 seasons (not used in the fit), the least
-likely third 0.66x. That says who to ask, not who will say yes: refusals are in no data we have, and ranking offers by it
-gave no gain, so nothing here changes which ideas are shown or their order.
+likely third 0.66x. That says who to ask, not who will say yes: refusals are in no data
+we have, and ranking offers by it gave no gain, so nothing here changes which ideas are
+shown or their order.
 
 Only counts per team number are read: no manager or account name, nothing is stored.
 """
