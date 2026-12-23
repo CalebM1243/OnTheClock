@@ -248,6 +248,23 @@ log cleaner and the CI changes.
 * **Forgotten with the account.** The league numbers and player lists remembered for a
   reload are now dropped when the account is deleted (they were in memory until a restart).
 
+### Rechecked that evening
+
+The 49 merges since then (through PR 654) were read, and the new ESPN routes were tried on a
+local server with two accounts, before and after a restart.
+
+* **Saved ESPN league reads.** One account gets nothing of another's, on any League page tab
+  or after a restart. The file shows no team name or league id, and deleting the account
+  removes its rows and its weekly copies of ESPN's numbers.
+* **The weekly copies** are listed and served only with the admin or models token, and by
+  exact file name.
+* **Fed Sleeper picks** are used only while their sender is the draft's one viewer.
+* **Turns.** ESPN waiver advice is worked out for one league at a time per account and two
+  at a time in all, and an account with six running or waiting gets a 429
+  (`api/turns.py`). The size limits of the weekly copies count replaced files too.
+* **Dependencies and secrets.** `npm audit` finds nothing, build tools included, no Python
+  package changed, and the secret scan of every commit is clean.
+
 ## Live news checks between picks (money)
 
 When the owner turns them on (`ONTHECLOCK_LIVE_NEWS`, docs/ARCHITECTURE.md "Live news
