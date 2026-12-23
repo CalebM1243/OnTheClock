@@ -18,6 +18,7 @@ from fastapi import FastAPI, Request
 from ontheclock import __version__
 from ontheclock.account_data import AccountDataHolders, caller_key
 from ontheclock.accounts import AccountStore
+from ontheclock.adapters.espn import rankers as espn_rankers
 from ontheclock.adapters.espn.source import EspnFeed, EspnFeeds, FeedLimits
 from ontheclock.adapters.ratelimit import (
     MAX_ALLOWED_PER_MINUTE,
@@ -1022,9 +1023,9 @@ def _captures_health(app: FastAPI) -> dict[str, str]:
     (.github/workflows/captures-health.yml). Public: it names no one."""
     loop: captures.CaptureLoop | None = app.state.captures
     if loop is None:
-        return dict.fromkeys(("capturesNote", "capturesHead", "capturesLinesAt"), "") | {
-            "captures": "disabled"
-        }
+        return dict.fromkeys(
+            ("capturesNote", "capturesHead", "capturesLinesAt", "capturesRankersAt"), ""
+        ) | {"captures": "disabled"}
     found = loop.health()
     # The record's chain head (a hash; it names no one): the workflow logs it daily, so
     # the record up to each logged head can't be rebuilt unnoticed (docs/CAPTURES.md).
@@ -1033,6 +1034,7 @@ def _captures_health(app: FastAPI) -> dict[str, str]:
         "capturesNote": found.note,
         "capturesHead": loop.head,
         "capturesLinesAt": loop.lines_at,
+        "capturesRankersAt": loop.rankers_at,
     }
 
 
@@ -1227,6 +1229,7 @@ def _capture_loop(
         store,
         busy=lambda: _drafts_under_way(app),
         kickoffs=kickoffs_from(waivers.game_lines_of(app)),
+        rankers=espn_rankers.http_fetch(),
     )
     app.state.captures = loop
     return loop

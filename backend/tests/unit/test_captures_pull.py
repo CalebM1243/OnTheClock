@@ -186,6 +186,24 @@ def test_the_command_copies_the_real_server_and_then_only_what_is_new(
     assert_same(out, server_store)
 
 
+def test_an_analyst_ranks_capture_is_copied_like_the_others(
+    live: tuple[str, list[str]],
+    server_store: CaptureStore,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    ranks = [{"id": 1, "pos": 2, "ranks": [{"rankType": "PPR", "slotId": 2, "rankSourceId": 3}]}]
+    server_store.record("espn-rankers", "2027", ranks, WHEN + timedelta(days=1), rows=1)
+    monkeypatch.setenv("ONTHECLOCK_MODELS_TOKEN", TOKEN)
+    out = tmp_path / "copy"
+    args = ["admin", "captures", "pull", "--out", str(out), "--server", live[0]]
+    assert cli.main(args) == 0
+    assert_same(out, server_store)
+    copy = CaptureStore(out)
+    got = copy.as_of("espn-rankers", "2027", WHEN + timedelta(days=2))
+    assert got is not None and copy.load(got) == ranks
+
+
 def test_a_wrong_token_is_refused_and_never_printed(
     live: tuple[str, list[str]],
     tmp_path: Path,
