@@ -629,16 +629,32 @@ def rehearse(options: Options) -> None:
     shutil.rmtree(folder)
 
 
-def run(options: Options) -> str:
-    """The text to print. The reports are also written into ``--out``."""
-    shut = options.year in ONE_LOOK_SEASONS
-    commit = None
+def _check_only(options: Options) -> None:
     if options.only_props and options.props is None:
         raise SystemExit("--only-props needs --props")
     if options.only_version and options.version is None:
         raise SystemExit("--only-question-7 needs question 7's files")
     if options.only_props and options.only_version:
         raise SystemExit("--only-props and --only-question-7: choose one")
+
+
+def _unfinished(options: Options) -> bool:
+    """A run that wrote the five and died in question 6 or 7, or ran without its
+    files, goes on; nothing else does."""
+    wanted = {
+        PROPS_REPORT: options.props is not None and not options.only_version,
+        VERSION_REPORT: options.version is not None and not options.only_props,
+        SUNDAY_REPORT: options.props is not None and options.version is not None,
+        ESPN_REPORT: options.version is not None and not options.only_props,
+    }
+    return any(want and not (options.out / name).exists() for name, want in wanted.items())
+
+
+def run(options: Options) -> str:
+    """The text to print. The reports are also written into ``--out``."""
+    shut = options.year in ONE_LOOK_SEASONS
+    commit = None
+    _check_only(options)
     only = options.only_props or options.only_version
     sixth_wanted = options.props is not None and not options.only_version
     seventh_wanted = options.version is not None and not options.only_props
@@ -649,13 +665,7 @@ def run(options: Options) -> str:
             raise SystemExit(f"--open-seal is only for the one look at {sorted(ONE_LOOK_SEASONS)}")
         if options.freeze is None:
             raise SystemExit("--open-seal needs --freeze <commit>")
-        # A run that wrote the five and died in question 6 or 7, or ran without its
-        # files, goes on; nothing else does.
-        unfinished = (sixth_wanted and not (options.out / PROPS_REPORT).exists()) or (
-            seventh_wanted and not (options.out / VERSION_REPORT).exists()
-        )
-        unfinished = unfinished or (row_wanted and not (options.out / SUNDAY_REPORT).exists())
-        unfinished = unfinished or (espn_wanted and not (options.out / ESPN_REPORT).exists())
+        unfinished = _unfinished(options)
         reports = (REPORT, PROPS_REPORT, VERSION_REPORT, SUNDAY_REPORT, ESPN_REPORT)
         written = [(options.out / n).exists() for n in reports]
         if any(written) and not unfinished:
