@@ -393,11 +393,11 @@ async def streamed(
     """The answer with this week's defense swaps, picked as it is asked for (a game
     may have started since the league was read)."""
     out = await _rested(WaiverAdvice.of(advice, view), advice.season, lines)
-    out = out.model_copy(update={"look_again": look_again(lines.now())})
+    week = None if advice.season is None else await lines.week(advice.season, advice.week)
+    out = out.model_copy(update={"look_again": look_again(lines.now(), week)})
     pool = advice.stream_pool
     if pool is None or not pool.spots or advice.season is None:
         return out
-    week = await lines.week(advice.season, advice.week)
     if week is None:
         return out
     players = {p.player_id: p for p in (*pool.mine, *pool.free)}
