@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import AsyncIterator, Mapping
+from contextlib import nullcontext
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from typing import Annotated, Literal
@@ -29,6 +30,7 @@ from ontheclock.adapters.errors import (
 )
 from ontheclock.adapters.espn.mapping import LINEUP_SLOTS
 from ontheclock.adapters.espn.projections import EspnProjections
+from ontheclock.adapters.sleeper import reading_fresh
 from ontheclock.adapters.sleeper.seasons import GUILLOTINE_TYPE, obj
 from ontheclock.api.espn import _body, _parse
 from ontheclock.api.security import Caller, is_owner, limit_client, require_token
@@ -595,9 +597,11 @@ async def league_waivers(
     ] = False,
 ) -> WaiverAdvice:
     try:
-        advice = await service.advice(
-            league_id, user, refresh=refresh, lines=lines, owner=is_owner(request)
-        )
+        # Refresh reads Sleeper again rather than from what other people's pages kept.
+        with reading_fresh() if refresh else nullcontext():
+            advice = await service.advice(
+                league_id, user, refresh=refresh, lines=lines, owner=is_owner(request)
+            )
         return await streamed(advice, lines, advice.guillotine)
     except NotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc

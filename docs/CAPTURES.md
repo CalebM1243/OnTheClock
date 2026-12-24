@@ -261,13 +261,12 @@ the old copy left byte for byte as it was. Since #1023 the refusal no longer end
 the ESPN numbers and the Wednesday files are still copied, but the server is not told
 "copied" (so the 14-day alarm keeps counting).
 
-**Better, while the new server is still empty: put the old copy back.** Before anything
-records on the new server, copy the PC's `data\server-captures` onto its volume:
-`manifest.jsonl` and the capture folders (not `task.log` or `before-*`) into
-`/data/captures`, `espn-numbers\` into `/data/espn-numbers`, and the files of `wednesday\`
-into `/data/own_week`. The chain then goes on where it stopped and the next pull sees a
-record that continues the held one (tried 23 December 2026: it worked). Once the new
-server has recorded something of its own, this no longer fits; use the option below.
+**Better: put the old copy back.** Follow [Server back with an empty
+disk](DEPLOY.md#server-back-with-an-empty-disk), which has the whole order. The old files
+replace the new server's own, so it does not matter that the new server has recorded
+something by now (what it recorded is lost). The chain then goes on where it stopped and
+the next pull sees a record that continues the held one (tried on one machine 24 December
+2026: it worked). If the old files can't be put back, use the option below.
 
 **Otherwise, `--new-record`, by hand, only if the server is known to have lost its disk:**
 
@@ -311,10 +310,10 @@ and the routes need the admin or models token.
   not in it is removed. Nothing is removed when the server names none of the accounts held
   here (a rebuilt accounts file): the copies are then what is left.
 * An older server without the routes is skipped with one line; the exit code stays 0.
-* **To put the files back** after losing the volume: copy `espn-numbers\` to
-  `/data/espn-numbers` and the files of `wednesday\` to `/data/own_week` (a store opened
-  on the copy reads the same files; `test_store_copies.py` checks it). The captures come
-  back the way the section above describes.
+* **To put the files back** after losing the volume: follow [Server back with an empty
+  disk](DEPLOY.md#server-back-with-an-empty-disk) (`espn-numbers\` goes to
+  `/data/espn-numbers`, the files of `wednesday\` to `/data/own_week`; a store opened on
+  the copy reads the same files, and `test_store_copies.py` checks it).
 
 At the end of a complete pull the command posts `POST /api/v1/admin/captures/copied` (the
 admin or models token, no body). The server keeps only that time, in `captures-copied.json`

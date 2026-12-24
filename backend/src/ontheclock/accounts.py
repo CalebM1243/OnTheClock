@@ -367,8 +367,8 @@ class AccountStore:
         max_accounts: int = DEFAULT_MAX_ACCOUNTS,
         new_per_day: int = DEFAULT_NEW_PER_DAY,
     ) -> None:
-        """``first_number``: for a new file, the highest account number already used in
-        files beside it; numbering starts above it (#860).
+        """``first_number``: the highest account number already used in files beside this
+        one; new accounts are numbered above it, never below what the file gave (#860).
         ``always_allowed``: emails that may sign in without being on the allowlist
         (the operator's own, ``ONTHECLOCK_ADMIN_EMAILS``), in lower case. ``key``: seal
         emails and Google ids (and seal plain ones written before it was set).

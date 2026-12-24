@@ -579,3 +579,24 @@ def test_an_accounts_file_from_before_gets_an_id(tmp_path: Path) -> None:
         assert [a.name for a in store.accounts()] == ["jake"]
     with AccountStore(tmp_path / ACCOUNTS_FILE) as again:
         assert again.file_id == made
+
+
+def test_numbers_go_on_above_files_put_back_on_a_new_server(tmp_path: Path) -> None:
+    """A lost disk: the server starts empty, the saved files come back, then it restarts."""
+    settings = Settings(
+        environment="test",
+        accounts_db=tmp_path / ACCOUNTS_FILE,
+        admin_token=SecretStr("x" * 44),
+    )
+    with TestClient(create_app(settings)) as api:
+        assert api.get("/healthz").json()["accounts"] == "none"
+    for account in ("1", "2"):
+        (tmp_path / "espn-numbers" / account / "2026").mkdir(parents=True)
+    with TestClient(create_app(settings)) as api:
+        made = api.post(
+            "/api/v1/admin/accounts",
+            json={"name": "jake"},
+            headers={"Authorization": f"Bearer {'x' * 44}"},
+        )
+        assert made.status_code in (200, 201), made.text
+        assert [a.id for a in api.app.state.accounts.accounts()] == [3]  # type: ignore[attr-defined]
