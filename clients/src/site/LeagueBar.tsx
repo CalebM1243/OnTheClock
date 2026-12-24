@@ -10,6 +10,7 @@ import { useEffect, useState } from "preact/hooks";
 
 import type { TextStore } from "../dashboard/remembered";
 import { leagueIdFrom, readLeague, type KeepersFetch } from "../keepers/load";
+import { IDP_NOTICE } from "../core/idp";
 import { sendLeagueToLeaguePage } from "./league-link";
 import { rememberFacts } from "./ready";
 import { loadChoice, type LeagueFetch } from "../league/load";
@@ -585,6 +586,11 @@ export function LeagueBar(props: LeagueBarProps): JSX.Element {
         </p>
       )}
       {props.note === undefined ? null : <p class="ots-league-note">{props.note}</p>}
+      {setup.defenders > 0 ? (
+        <p class="ots-league-note" role="note">
+          {IDP_NOTICE}
+        </p>
+      ) : null}
       <UnreadNote {...props} set={set} onForm={() => setOpen(true)} />
       <EspnWatch {...props} set={set} />
       {open ? (

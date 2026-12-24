@@ -31,6 +31,7 @@ from ontheclock.adapters.sleeper.schemas import (
     SleeperRoster,
 )
 from ontheclock.domain.models import DomainModel
+from ontheclock.prediction.dataset import defender_spots
 from ontheclock.recommend.keepers import MAX_KEEPERS
 
 MAX_LEAGUE_HOPS = 2
@@ -54,6 +55,8 @@ class LeagueFormat(DomainModel):
     flex: int
     te_premium: float
     kicker: bool
+    defenders: int = 0
+    """Starting spots for individual defenders (DL, LB, DB, IDP flex); we don't rate them."""
     draft_type: Kind
     reversal_round: int = 0
     slot: int | None = None
@@ -139,6 +142,7 @@ def format_of(
         flex=flex,
         te_premium=te_premium,
         kicker=kicker,
+        defenders=min(defender_spots(league.roster_positions), 20),
         draft_type=draft_type,
         reversal_round=reversal,
         slot=slot if slot is not None and 1 <= slot <= teams else None,

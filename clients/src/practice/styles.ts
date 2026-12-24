@@ -78,6 +78,8 @@ export const PRACTICE_CSS = `
 .otp-undo .otp-secondary:disabled { opacity: .55; cursor: default; }
 .otp-confirm { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .otp-confirm span { flex: 1 1 100%; }
+.otp-idp { display: flex; flex-direction: column; gap: 8px; }
+.otp-idp p { margin: 0; }
 .otp-confirm button, .otp-restart .otp-quiet { min-height: 44px; border-radius: 12px; border: 1px solid var(--ot-line-strong); background: var(--ot-surface); color: var(--ot-text); font: inherit; font-weight: 600; cursor: pointer; padding: 0 14px; }
 .otp-undo { display: flex; flex-wrap: wrap; gap: 8px; }
 .otp-undo .otp-secondary { flex: 1 1 auto; width: auto; }
