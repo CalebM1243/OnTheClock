@@ -23,7 +23,7 @@ import {
   type SheetFetch,
 } from "./load";
 import {
-  myPickNumbers,
+  picksToCome,
   rowsOf,
   targetsMissing,
   targetsOut,
@@ -650,8 +650,7 @@ export function Sheet(props: {
   const rows = rowsOf(served, board);
   const auction = served.advice.auction;
   const groups = tiersByPosition(rows, context, served.projections.standsInFor !== null);
-  const upcoming = myPickNumbers(context, slot).filter((p) => p.pickNo > snapshot.picksMade);
-  const windows = windowsOf(upcoming, rows, report, context.settings.teams);
+  const windows = windowsOf(picksToCome(snapshot, slot), rows, report, context.settings.teams);
   const standsIn = served.projections.standsInFor !== null;
   // Only what is printed counts for the marks, the key and "isn't on this sheet".
   const printed = [

@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/pr
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type {
+  DraftSnapshot,
   AvailabilityReport,
   DraftContext,
   ServedAdvice,
@@ -28,6 +29,7 @@ import {
 import {
   adpChance,
   myPickNumbers,
+  picksToCome,
   rowsOf,
   shownPerPosition,
   tiersByPosition,
@@ -103,6 +105,35 @@ describe("pick numbers", () => {
   });
   it("reports round and place in the round", () => {
     expect(myPickNumbers(context(), 2)[1]).toEqual({ pickNo: 7, round: 2, roundPick: 3 });
+  });
+});
+
+describe("picks still to come", () => {
+  // Four teams, one keeper each in round 4: picks 13 to 16 are on the board already.
+  const keptAt = [13, 14, 15, 16].map((pickNo) => ({ pickNo }));
+  const board = (extra: Record<string, unknown>) =>
+    ({
+      context: context(),
+      picks: keptAt,
+      picksMade: 4,
+      onTheClock: { pickNo: 1 },
+      ...extra,
+    }) as unknown as DraftSnapshot;
+  const numbers = (extra: Record<string, unknown> = {}) =>
+    picksToCome(board(extra), 1).map((p) => p.pickNo);
+
+  it("keeps the first pick and drops the one a keeper used", () => {
+    expect(numbers()).toEqual([1, 8, 9]);
+  });
+
+  it("drops picks before the one on the clock and picks already made", () => {
+    const made = [1, 2, 3, 4, 5].map((pickNo) => ({ pickNo }));
+    expect(numbers({ picks: made, picksMade: 5, onTheClock: { pickNo: 6 } })).toEqual([8, 9, 16]);
+  });
+
+  it("has every pick before anything is read, and none once the draft is over", () => {
+    expect(numbers({ picks: undefined, onTheClock: null })).toEqual([1, 8, 9, 16]);
+    expect(numbers({ onTheClock: null, status: "complete" })).toEqual([]);
   });
 });
 
