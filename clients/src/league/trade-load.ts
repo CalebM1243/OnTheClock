@@ -6,7 +6,8 @@
  * No browser globals here: the page passes its own `fetch`.
  */
 import { readableDetail } from "../site/problem-words";
-import { hostAnswered, SERVER_OFF } from "../core/host-answer";
+import { ask, noAnswerProblem, unanswered } from "../core/ask";
+import { NEEDS_HTTPS } from "../core/words";
 import type {
   OfferIn,
   OffersOut,
@@ -15,8 +16,6 @@ import type {
   TradeLeagueOut,
   TradeRequest,
 } from "../core/api.gen";
-import { checkServerUrl } from "../core/server-url";
-import { NEEDS_HTTPS } from "../stats/load";
 import {
   ESPN_404,
   ESPN_EXPIRED,
@@ -40,7 +39,6 @@ export type LoadedTradeIdeas = { readonly kind: "ok"; readonly found: TradeIdeas
 export type LoadedTrade = { readonly kind: "ok"; readonly analysis: TradeAnalysisOut } | Problem;
 
 const UNEXPECTED = "The server's answer wasn't what this page expects.";
-const UNREACHABLE = "Couldn't reach the server. Try again in a moment.";
 
 async function call(
   fetchFn: LeagueFetch,
@@ -51,35 +49,27 @@ async function call(
   timeoutMs: number,
   method?: "PUT" | "DELETE",
 ): Promise<{ status: number; json: unknown; sent: string } | Problem> {
-  const secure = checkServerUrl(baseUrl).ok;
-  const headers: Record<string, string> = { Accept: "application/json" };
-  if (token !== "" && secure) headers.Authorization = `Bearer ${token}`;
-  if (body !== null) headers["Content-Type"] = "application/json";
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    const answer = await fetchFn(`${baseUrl}${path}`, {
-      headers,
-      signal: controller.signal,
-      credentials: "same-origin",
-      ...(method !== undefined
-        ? { method, ...(body === null ? {} : { body }) }
-        : body === null
-          ? {}
-          : { method: "POST" as const, body }),
-    });
-    if (answer.status === 401 && !secure) return { kind: "problem", message: NEEDS_HTTPS };
-    if (await hostAnswered(answer)) return { kind: "problem", message: SERVER_OFF };
-    const json =
-      answer.status === 200 || answer.status === 422 || answer.status === 409
-        ? await answer.json().catch(() => null)
-        : null;
-    return { status: answer.status, json, sent: secure ? token : "" };
-  } catch {
-    return { kind: "problem", message: UNREACHABLE };
-  } finally {
-    clearTimeout(timer);
-  }
+  const got = await ask(
+    fetchFn,
+    baseUrl,
+    token,
+    path,
+    {
+      ...(method !== undefined ? { method } : body === null ? {} : { method: "POST" }),
+      ...(body === null ? {} : { body }),
+    },
+    timeoutMs,
+    async (answer, { secure, sent }) => {
+      if (answer.status === 401 && !secure)
+        return { kind: "problem", message: NEEDS_HTTPS } as const;
+      const json =
+        answer.status === 200 || answer.status === 422 || answer.status === 409
+          ? await answer.json().catch(() => null)
+          : null;
+      return { status: answer.status, json, sent };
+    },
+  );
+  return unanswered(got) ? noAnswerProblem(got) : got;
 }
 
 function failure(status: number, sent: string, json: unknown, platform: Platform): Problem {

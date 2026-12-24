@@ -4,10 +4,9 @@
  * No browser globals here: the page passes its own `fetch`.
  */
 import { readableDetail } from "../site/problem-words";
-import { hostAnswered, SERVER_OFF } from "../core/host-answer";
+import { ask, noAnswerProblem, unanswered } from "../core/ask";
+import { NEEDS_HTTPS } from "../core/words";
 import type { DraftRewindOut, RewindDraftOut } from "../core/api.gen";
-import { checkServerUrl } from "../core/server-url";
-import { NEEDS_HTTPS } from "../stats/load";
 
 export type RewindFetch = (
   url: string,
@@ -44,28 +43,22 @@ async function request<R>(
   read: (answer: Answer) => Promise<R | Failure>,
   timeoutMs: number,
 ): Promise<R | Failure> {
-  const secure = checkServerUrl(baseUrl).ok;
-  const headers: Record<string, string> = { Accept: "application/json" };
-  if (token !== "" && secure) headers.Authorization = `Bearer ${token}`;
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    const answer = await fetchFn(`${baseUrl}${path}`, {
-      headers,
-      signal: controller.signal,
-      credentials: "same-origin",
-    });
-    if (await hostAnswered(answer)) return { kind: "problem", message: SERVER_OFF };
-    if (answer.status === 401) {
-      if (!secure) return { kind: "problem", message: NEEDS_HTTPS };
-      return { kind: "needs-key", wrongKey: token !== "" };
-    }
-    return await read(answer);
-  } catch {
-    return { kind: "problem", message: "Couldn't reach the server. Try again in a moment." };
-  } finally {
-    clearTimeout(timer);
-  }
+  const got = await ask(
+    fetchFn,
+    baseUrl,
+    token,
+    path,
+    {},
+    timeoutMs,
+    async (answer, { secure }): Promise<R | Failure> => {
+      if (answer.status === 401) {
+        if (!secure) return { kind: "problem", message: NEEDS_HTTPS };
+        return { kind: "needs-key", wrongKey: token !== "" };
+      }
+      return await read(answer);
+    },
+  );
+  return unanswered(got) ? noAnswerProblem(got) : got;
 }
 
 /** The server's own words for a refusal (they are written for people), or a plain

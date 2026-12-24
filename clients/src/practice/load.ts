@@ -4,7 +4,8 @@
  * `timeoutMs`.
  */
 import { OUR_SIDE, readableDetail } from "../site/problem-words";
-import { hostAnswered, SERVER_OFF } from "../core/host-answer";
+import { ask, unanswered } from "../core/ask";
+import { SERVER_OFF } from "../core/host-answer";
 import type {
   EspnPracticeLeague,
   PracticePlayer,
@@ -14,7 +15,7 @@ import type {
 } from "../core/api.gen";
 import { checkServerUrl } from "../core/server-url";
 import { leagueIdFromInput } from "../league/load";
-import { NEEDS_HTTPS } from "../stats/load";
+import { NEEDS_HTTPS, UNREACHABLE } from "../core/words";
 
 export { leagueIdFromInput };
 
@@ -115,38 +116,33 @@ export async function call<T>(
   method: "GET" | "POST" | "DELETE" = "GET",
   body?: unknown,
 ): Promise<Answer<T>> {
-  const secure = checkServerUrl(client.baseUrl).ok;
-  if (!secure) return { ok: false, status: 0, message: NEEDS_HTTPS };
-  const headers: Record<string, string> = { Accept: "application/json" };
-  if (client.token !== "") headers.Authorization = `Bearer ${client.token}`;
-  if (body !== undefined) headers["Content-Type"] = "application/json";
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), client.timeoutMs ?? TIMEOUT_MS);
-  try {
-    const answer = await client.fetch(`${client.baseUrl}${PRACTICE}${path}`, {
-      method,
-      headers,
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-      signal: controller.signal,
-      credentials: "same-origin",
-    });
-    // Status 503, not the host's 404: the page reads a 404 as "this draft is gone" (and
-    // lets a by-hand board go), and a 503 is asked again by itself.
-    if (await hostAnswered(answer)) return { ok: false, status: 503, message: SERVER_OFF };
-    if (answer.status >= 200 && answer.status < 300) {
-      const value = answer.status === 204 ? null : await answer.json();
-      return { ok: true, value: value as T };
-    }
-    return {
-      ok: false,
-      status: answer.status,
-      message: problemFor(answer.status, await detailOf(answer)),
-    };
-  } catch {
-    return { ok: false, status: 0, message: "Couldn't reach the server. Try again in a moment." };
-  } finally {
-    clearTimeout(timer);
-  }
+  // Without a safe address nothing is sent at all.
+  if (!checkServerUrl(client.baseUrl).ok) return { ok: false, status: 0, message: NEEDS_HTTPS };
+  const got = await ask(
+    client.fetch,
+    client.baseUrl,
+    client.token,
+    `${PRACTICE}${path}`,
+    { method, ...(body === undefined ? {} : { body: JSON.stringify(body) }) },
+    client.timeoutMs ?? TIMEOUT_MS,
+    async (answer): Promise<Answer<T>> => {
+      if (answer.status >= 200 && answer.status < 300) {
+        const value = answer.status === 204 ? null : await answer.json();
+        return { ok: true, value: value as T };
+      }
+      return {
+        ok: false,
+        status: answer.status,
+        message: problemFor(answer.status, await detailOf(answer)),
+      };
+    },
+  );
+  if (!unanswered(got)) return got;
+  // Status 503, not the host's 404: the page reads a 404 as "this draft is gone" (and
+  // lets a by-hand board go), and a 503 is asked again by itself.
+  return got.noAnswer === "off"
+    ? { ok: false, status: 503, message: SERVER_OFF }
+    : { ok: false, status: 0, message: UNREACHABLE };
 }
 
 export function startPractice(

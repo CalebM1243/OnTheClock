@@ -4,10 +4,11 @@
  * globals here: the page passes its own `fetch`.
  */
 import { readableDetail } from "../site/problem-words";
+import type { KeptOut } from "../core/api.gen";
+import { ask, noAnswerProblem, unanswered } from "../core/ask";
 import { isHostAnswer, SERVER_OFF } from "../core/host-answer";
-import type { AccountDataOut, DeletedOut, ImportedLeagueOut, KeptOut } from "../core/api.gen";
-import { checkServerUrl } from "../core/server-url";
-import { NEEDS_HTTPS } from "../stats/load";
+import { NEEDS_HTTPS } from "../core/words";
+import type { AccountDataOut, DeletedOut, ImportedLeagueOut } from "../core/api.gen";
 
 export const ACCOUNT_PATH = "/api/v1/account";
 export const IMPORTS_PATH = "/api/v1/imports";
@@ -35,8 +36,6 @@ type Failure =
 export type LoadedAccount = { readonly kind: "ok"; readonly data: AccountDataOut } | Failure;
 export type DeleteResult = { readonly kind: "deleted"; readonly result: DeletedOut } | Failure;
 
-const UNREACHABLE = "Couldn't reach the server. Try again in a moment.";
-
 async function call<R>(
   fetchFn: AccountFetch,
   baseUrl: string,
@@ -46,39 +45,26 @@ async function call<R>(
   timeoutMs: number,
   path: string = ACCOUNT_PATH,
 ): Promise<R | Failure> {
-  // The key goes only to a server the dashboard would send it to; a signed-in
-  // browser's cookie goes along on its own (same origin only).
-  const secure = checkServerUrl(baseUrl).ok;
-  const headers: Record<string, string> = { Accept: "application/json" };
-  if (token !== "" && secure) headers.Authorization = `Bearer ${token}`;
-  if (init.body !== undefined) headers["Content-Type"] = "application/json";
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    const answer = await fetchFn(`${baseUrl}${path}`, {
-      ...init,
-      headers,
-      signal: controller.signal,
-      credentials: "same-origin",
-    });
-    let body: unknown = null;
-    try {
-      body = await answer.json();
-    } catch {
-      body = null;
-    }
-    // The host's own answer (server switched off) is not "already gone" or any refusal.
-    if (isHostAnswer(answer.status, body ?? undefined))
-      return { kind: "problem", message: SERVER_OFF };
-    const result = read(answer.status, body, headers.Authorization !== undefined);
-    if (isFailure(result) && result.kind === "needs-key" && !secure)
-      return { kind: "problem", message: NEEDS_HTTPS };
-    return result;
-  } catch {
-    return { kind: "problem", message: UNREACHABLE };
-  } finally {
-    clearTimeout(timer);
-  }
+  const got = await ask(
+    fetchFn,
+    baseUrl,
+    token,
+    path,
+    // Every answer's body is read, a refusal too, so the host's is told apart here.
+    { ...init, ownAnswer: () => true },
+    timeoutMs,
+    async (answer, { secure, sent }): Promise<R | Failure> => {
+      const body: unknown = await answer.json().catch(() => null);
+      // The host's own answer (server switched off) is not "already gone" or any refusal.
+      if (isHostAnswer(answer.status, body ?? undefined))
+        return { kind: "problem", message: SERVER_OFF };
+      const result = read(answer.status, body, sent !== "");
+      if (isFailure(result) && result.kind === "needs-key" && !secure)
+        return { kind: "problem", message: NEEDS_HTTPS };
+      return result;
+    },
+  );
+  return unanswered(got) ? noAnswerProblem(got) : got;
 }
 
 function isFailure(value: unknown): value is Failure {

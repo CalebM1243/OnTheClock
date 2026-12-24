@@ -3,6 +3,9 @@
  * (`GET /api/v1/sleeper/leagues/{league}/waivers?user=`) and what each answer means
  * for the page. No browser globals here: the page passes its own `fetch`.
  */
+import { ask, noAnswerProblem, unanswered } from "../core/ask";
+import type { HostCheckable } from "../core/host-answer";
+import { NEEDS_HTTPS, UNREACHABLE } from "../core/words";
 import type {
   EspnLeagueKept,
   RivalriesOut,
@@ -10,9 +13,6 @@ import type {
   TransactionCard,
   WaiverAdvice,
 } from "../core/api.gen";
-import { hostAnswered, SERVER_OFF, type HostCheckable } from "../core/host-answer";
-import { checkServerUrl } from "../core/server-url";
-import { NEEDS_HTTPS } from "../stats/load";
 import { seasonOverOf, seasonOverSentence, startsOnceOf } from "./season-over";
 
 export type LeagueFetch = (
@@ -90,8 +90,8 @@ export function notReady(json: unknown): NotReady {
   if (said.startsWith(WEEK_ONE_DATED)) return { message: text, mode: "waiting" };
   return { message: text, mode: "again" };
 }
-export const LOST_REQUEST = "Couldn't reach the server. Try again in a moment.";
-const TOO_MANY = "Too many tries from here. Wait a minute.";
+export const LOST_REQUEST = UNREACHABLE;
+export const TOO_MANY = "Too many tries from here. Wait a minute.";
 const LEAGUE_ID = /^\d{6,25}$/;
 const LEAGUE_IN_LINK = /\/leagues\/(\d{6,25})(?:[/?#]|$)/;
 const USERNAME = /^[A-Za-z0-9_]{1,40}$/;
@@ -121,26 +121,19 @@ export async function request<R>(
   read: (answer: Answer, sentToken: string) => Promise<R | Failure>,
   timeoutMs: number,
 ): Promise<R | Failure> {
-  const secure = checkServerUrl(baseUrl).ok;
-  const headers: Record<string, string> = { Accept: "application/json" };
-  if (token !== "" && secure) headers.Authorization = `Bearer ${token}`;
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    const answer = await fetchFn(`${baseUrl}${path}`, {
-      headers,
-      signal: controller.signal,
-      credentials: "same-origin",
-    });
-    // The host's own answer (the server is switched off): not "your league wasn't found".
-    if (await hostAnswered(answer)) return { kind: "problem", message: SERVER_OFF };
-    const loaded = await read(answer, secure ? token : "");
-    return isNeedsKey(loaded) && !secure ? { kind: "problem", message: NEEDS_HTTPS } : loaded;
-  } catch {
-    return { kind: "problem", message: LOST_REQUEST };
-  } finally {
-    clearTimeout(timer);
-  }
+  const got = await ask(
+    fetchFn,
+    baseUrl,
+    token,
+    path,
+    {},
+    timeoutMs,
+    async (answer, { secure, sent }): Promise<R | Failure> => {
+      const loaded = await read(answer, sent);
+      return isNeedsKey(loaded) && !secure ? { kind: "problem", message: NEEDS_HTTPS } : loaded;
+    },
+  );
+  return unanswered(got) ? noAnswerProblem(got) : got;
 }
 
 /** A Sleeper league's advice, read by the server. Never throws. */

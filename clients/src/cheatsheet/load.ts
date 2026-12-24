@@ -4,10 +4,9 @@
  * (`/availability`). No browser globals: the page passes its own `fetch` and `sleep`.
  */
 import { readableDetail } from "../site/problem-words";
-import { hostAnswered, SERVER_OFF } from "../core/host-answer";
+import { ask, noAnswerProblem, unanswered } from "../core/ask";
+import { NEEDS_HTTPS } from "../core/words";
 import type { DraftSnapshot, Sheet, SheetSettings } from "../core/api.gen";
-import { checkServerUrl } from "../core/server-url";
-import { NEEDS_HTTPS } from "../stats/load";
 
 export type SheetFetch = (
   url: string,
@@ -55,32 +54,24 @@ async function once(
   path: string,
   post?: unknown,
 ): Promise<{ status: number; body: unknown; retryMs: number } | Failure> {
-  const secure = checkServerUrl(server.baseUrl).ok;
-  const headers: Record<string, string> = { Accept: "application/json" };
-  if (server.token !== "" && secure) headers.Authorization = `Bearer ${server.token}`;
-  if (post !== undefined) headers["Content-Type"] = "application/json";
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), server.timeoutMs ?? CALL_TIMEOUT_MS);
-  try {
-    const answer = await server.fetch(`${server.baseUrl}${path}`, {
-      headers,
-      signal: controller.signal,
-      credentials: "same-origin",
-      ...(post === undefined ? {} : { method: "POST" as const, body: JSON.stringify(post) }),
-    });
-    if (await hostAnswered(answer)) return { kind: "problem", message: SERVER_OFF };
-    if (answer.status === 401 || answer.status === 403) {
-      return secure || server.token === ""
-        ? { kind: "needs-key", wrongKey: server.token !== "" }
-        : { kind: "problem", message: NEEDS_HTTPS };
-    }
-    const body: unknown = await answer.json().catch(() => null);
-    return { status: answer.status, body, retryMs: wait(answer.headers?.get("Retry-After")) };
-  } catch {
-    return { kind: "problem", message: "Couldn't reach the server. Try again in a moment." };
-  } finally {
-    clearTimeout(timer);
-  }
+  const got = await ask(
+    server.fetch,
+    server.baseUrl,
+    server.token,
+    path,
+    post === undefined ? {} : { method: "POST", body: JSON.stringify(post) },
+    server.timeoutMs ?? CALL_TIMEOUT_MS,
+    async (answer, { secure }) => {
+      if (answer.status === 401 || answer.status === 403) {
+        return secure || server.token === ""
+          ? ({ kind: "needs-key", wrongKey: server.token !== "" } as const)
+          : ({ kind: "problem", message: NEEDS_HTTPS } as const);
+      }
+      const body: unknown = await answer.json().catch(() => null);
+      return { status: answer.status, body, retryMs: wait(answer.headers?.get("Retry-After")) };
+    },
+  );
+  return unanswered(got) ? noAnswerProblem(got) : got;
 }
 
 function detail(body: unknown): string | null {

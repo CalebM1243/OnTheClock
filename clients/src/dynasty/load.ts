@@ -4,10 +4,9 @@
  * (`POST /api/v1/dynasty/trade-check`). No browser globals here: the page passes its
  * own `fetch`. Neither ever throws, and each gives up after a timeout.
  */
-import { hostAnswered, SERVER_OFF } from "../core/host-answer";
+import { ask, noAnswerProblem, unanswered } from "../core/ask";
+import { NEEDS_HTTPS } from "../core/words";
 import type { TradeFormat, DynastyTradeOut, DynastyTradeValues } from "../core/api.gen";
-import { checkServerUrl } from "../core/server-url";
-import { NEEDS_HTTPS } from "../stats/load";
 
 export type DynastyFetch = (
   url: string,
@@ -55,31 +54,21 @@ async function call<R>(
   read: (body: unknown) => R | null,
   timeoutMs: number,
 ): Promise<R | Failure> {
-  const secure = checkServerUrl(baseUrl).ok;
-  const headers: Record<string, string> = { Accept: "application/json" };
-  if (token !== "" && secure) headers.Authorization = `Bearer ${token}`;
-  if (body !== undefined) headers["Content-Type"] = "application/json";
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    const init: Parameters<DynastyFetch>[1] = {
-      method: body === undefined ? "GET" : "POST",
-      headers,
-      signal: controller.signal,
-      credentials: "same-origin",
-    };
-    if (body !== undefined) init.body = JSON.stringify(body);
-    const answer = await fetchFn(baseUrl + path, init);
-    if (await hostAnswered(answer)) return { kind: "problem", message: SERVER_OFF };
-    const result = await readAnswer(answer, secure ? token : "", read);
-    return isFailure(result) && result.kind === "needs-key" && !secure
-      ? { kind: "problem", message: NEEDS_HTTPS }
-      : result;
-  } catch {
-    return { kind: "problem", message: "Couldn't reach the server. Try again in a moment." };
-  } finally {
-    clearTimeout(timer);
-  }
+  const got = await ask(
+    fetchFn,
+    baseUrl,
+    token,
+    path,
+    body === undefined ? { method: "GET" } : { method: "POST", body: JSON.stringify(body) },
+    timeoutMs,
+    async (answer, { secure, sent }): Promise<R | Failure> => {
+      const result = await readAnswer(answer, sent, read);
+      return isFailure(result) && result.kind === "needs-key" && !secure
+        ? { kind: "problem", message: NEEDS_HTTPS }
+        : result;
+    },
+  );
+  return unanswered(got) ? noAnswerProblem(got) : got;
 }
 
 function isFailure(value: unknown): value is Failure {
