@@ -171,9 +171,9 @@ const TITLE_CSS = `
 .ots-empty p { margin: 0; max-width: 34ch; color: var(--ot-text-2); }
 .ots-empty a { display: inline-block; padding: 4px 0; }
 .ots-empty-art { display: grid; gap: 8px; width: min(240px, 100%); }
-.ots-empty-art i { height: 36px; border-radius: 10px; border: 1.5px dashed var(--ot-line-strong); background: radial-gradient(circle at 20px 50%, var(--ot-line-strong) 9px, transparent 9.5px), linear-gradient(var(--ot-line-strong), var(--ot-line-strong)) 40px 50% / 46% 6px no-repeat; }
+.ots-empty-art i { height: 36px; border-radius: var(--ot-radius-md); border: 1.5px dashed var(--ot-line-strong); background: radial-gradient(circle at 20px 50%, var(--ot-line-strong) 9px, transparent 9.5px), linear-gradient(var(--ot-line-strong), var(--ot-line-strong)) 40px 50% / 46% 6px no-repeat; }
 .ots-empty-art i:nth-child(2) { opacity: .7; } .ots-empty-art i:nth-child(3) { opacity: .4; }
-.ots-skel { display: grid; gap: var(--ot-space-2); } .ots-skel i { height: 64px; border-radius: 12px; background: var(--ot-surface); }
+.ots-skel { display: grid; gap: var(--ot-space-2); } .ots-skel i { height: 64px; border-radius: var(--ot-radius-md); background: var(--ot-surface); }
 @media (prefers-reduced-motion: no-preference) { .ots-skel i { animation: ots-wait 1.4s ease-in-out infinite alternate; } .ots-skel i:nth-child(even) { animation-delay: .2s; } }
 @keyframes ots-wait { from { opacity: .45; } }
 `;

@@ -90,7 +90,7 @@ export const LEAGUE_CSS = `
 .otl-menu ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
 .ots-frame .otl-menu button { display: flex; flex-direction: row; align-items: center; gap: var(--ot-space-3); width: 100%; min-height: var(--ot-control); padding: var(--ot-space-2) 0; box-sizing: border-box; border: 0; border-bottom: 1px solid var(--ot-line); border-radius: 0; white-space: normal; background: transparent; color: var(--ot-text); font: inherit; text-align: left; cursor: pointer; }
 .otl-menu-text { display: flex; flex-direction: column; flex: 1 1 auto; min-width: 0; gap: 2px; }
-.otl-menu-tile { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; width: 40px; height: 40px; border-radius: 10px; background: var(--ot-inset); color: var(--ot-accent); }
+.otl-menu-tile { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; width: 40px; height: 40px; border-radius: var(--ot-radius-md); background: var(--ot-inset); color: var(--ot-accent); }
 .otl-menu-go { display: inline-flex; flex: 0 0 auto; color: var(--ot-muted); }
 .otl-menu-text span { overflow-wrap: anywhere; color: var(--ot-muted); font-size: var(--ot-text-sm); }
 .otl-back { align-self: flex-start; display: inline-flex; align-items: center; gap: var(--ot-space-1); }
