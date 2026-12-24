@@ -222,14 +222,6 @@
                 width: 1px;
                 background: #3a4553;
             }
-            .site-fold nav a.site-account {
-                margin: 6px 0 0;
-                border-top: 1px solid #2a323d;
-                border-radius: 0 0 8px 8px;
-            }
-            .site-fold {
-                display: none;
-            }
             @media (max-width: 559px) {
                 .site-bar {
                     padding: 0 12px;
@@ -240,40 +232,69 @@
                 .site-line {
                     padding-bottom: 8px;
                 }
+            }
+            .site-tabs,
+            .site-foot a.site-phone {
+                display: none;
+            }
+            @media (max-width: 720px), (max-height: 450px) and (pointer: coarse) {
                 .site-row {
                     display: none;
                 }
-                .site-fold {
-                    display: block;
+                .site-foot a.site-phone {
+                    display: inline-flex;
                 }
-                .site-fold[open] {
-                    flex: 1 1 100%;
-                }
-                .site-fold summary {
-                    display: flex;
-                    width: fit-content;
-                    margin-left: auto;
-                    align-items: center;
-                    min-height: 44px;
+                .site-tabs {
+                    display: grid;
+                    grid-template-columns: repeat(5, minmax(0, 1fr));
+                    position: fixed;
+                    left: 0;
+                    right: 0;
+                    bottom: 0;
+                    height: calc(68px + env(safe-area-inset-bottom, 0px));
+                    padding-bottom: env(safe-area-inset-bottom, 0px);
                     box-sizing: border-box;
-                    padding: 0 14px;
-                    border: 1px solid var(--ot-line-strong);
-                    border-radius: 10px;
-                    background: var(--ot-raised);
-                    font-weight: 600;
-                    cursor: pointer;
+                    z-index: 20;
+                    background: var(--ot-bg);
+                    border-top: 1px solid var(--ot-line);
                 }
-                .site-fold nav {
+                .site-tabs a {
                     display: flex;
                     flex-direction: column;
+                    align-items: center;
+                    justify-content: center;
+                    gap: 4px;
+                    min-width: 0;
+                    border-top: 3px solid transparent;
+                    color: var(--ot-muted);
+                    font-size: max(12px, 0.75rem);
+                    line-height: 1.2;
+                    text-decoration: none;
+                    white-space: nowrap;
                 }
-                .site-fold nav a {
-                    min-height: 44px;
+                body {
+                    padding-bottom: calc(68px + env(safe-area-inset-bottom, 0px));
+                }
+                html {
+                    scroll-padding-bottom: calc(76px + env(safe-area-inset-bottom, 0px));
+                }
+            }
+            @media (max-height: 450px) and (pointer: coarse) {
+                .site-tabs {
+                    height: calc(48px + env(safe-area-inset-bottom, 0px));
+                }
+                .site-tabs a {
+                    flex-direction: row;
+                    gap: 6px;
+                }
+                body {
+                    padding-bottom: calc(48px + env(safe-area-inset-bottom, 0px));
                 }
             }
             @media print {
                 .site-bar,
-                .site-foot {
+                .site-foot,
+                .site-tabs {
                     display: none;
                 }
             }
@@ -354,17 +375,6 @@
                     <a href="/app/guide/" aria-current="page">Guide</a>
                     <a class="site-account" href="/app/account/">Account</a>
                 </nav>
-                <details class="site-fold">
-                    <summary>Menu</summary>
-                    <nav aria-label="Handcuff pages">
-                        <a href="/app/league/">League</a>
-                        <a href="/app/">Draft</a>
-                        <a href="/app/board/">Prep</a>
-                        <a href="/app/stats/">Results</a>
-                        <a href="/app/guide/" aria-current="page">Guide</a>
-                        <a class="site-account" href="/app/account/">Account</a>
-                    </nav>
-                </details>
             </div>
         </header>
         <main>
@@ -1092,7 +1102,112 @@
                 <a href="../fonts/OFL.txt">SIL Open Font License</a>.
             </p>
         </main>
+        <nav class="site-tabs" aria-label="Handcuff places">
+            <a href="/app/league/"
+                ><svg
+                    width="23"
+                    height="23"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                >
+                    <path d="m13 19 6-6" />
+                    <path
+                        d="M14.5 17.5 3.586 6.586A2 2 0 0 1 3 5.172V3h2.172a2 2 0 0 1 1.414.586L17.5 14.5"
+                    />
+                    <path
+                        d="m14.828 6.172 2.586-2.586A2 2 0 0 1 18.828 3H21v2.172a2 2 0 0 1-.586 1.414l-2.586 2.586"
+                    />
+                    <path d="m16 16 4 4" />
+                    <path d="m19 21 2-2" />
+                    <path d="m5 14 4 4" />
+                    <path d="m5 21-2-2" />
+                    <path d="M7.5 16.5 4 20" /></svg
+                >League</a
+            >
+            <a href="/app/"
+                ><svg
+                    width="23"
+                    height="23"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                >
+                    <path d="M11 5h10" />
+                    <path d="M11 12h10" />
+                    <path d="M11 19h10" />
+                    <path d="M4 4h1v5" />
+                    <path d="M4 9h2" />
+                    <path d="M6.5 20H3.4c0-1 2.6-1.925 2.6-3.5a1.5 1.5 0 0 0-2.6-1.02" /></svg
+                >Draft</a
+            >
+            <a href="/app/board/"
+                ><svg
+                    width="23"
+                    height="23"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                >
+                    <rect width="8" height="4" x="8" y="2" rx="1" ry="1" />
+                    <path
+                        d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"
+                    />
+                    <path d="M12 11h4" />
+                    <path d="M12 16h4" />
+                    <path d="M8 11h.01" />
+                    <path d="M8 16h.01" /></svg
+                >Prep</a
+            >
+            <a href="/app/stats/"
+                ><svg
+                    width="23"
+                    height="23"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                >
+                    <path d="M16 7h6v6" />
+                    <path d="m22 7-8.5 8.5-5-5L2 17" /></svg
+                >Results</a
+            >
+            <a href="/app/account/"
+                ><svg
+                    width="23"
+                    height="23"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                >
+                    <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+                    <path d="M16 3.128a4 4 0 0 1 0 7.744" />
+                    <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
+                    <circle cx="9" cy="7" r="4" /></svg
+                >Account</a
+            >
+        </nav>
         <footer class="site-foot" aria-label="More Handcuff pages">
+            <a class="site-phone" href="/app/guide/" aria-current="page">Guide</a>
             <a href="/app/dynasty/">Dynasty trades</a>
             <a href="/app/privacy/">Privacy</a>
             <a href="/app/terms/">Terms</a>
