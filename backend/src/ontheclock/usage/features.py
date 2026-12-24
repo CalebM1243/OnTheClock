@@ -94,6 +94,7 @@ COUNTED: Mapping[tuple[str, str], Feature] = {
         Feature.PRACTICE,
         "POST /practice",
         "POST /practice/from-draft",
+        "POST /practice/from-try",
         "GET /practice/leagues/{league_id}",
         "GET /practice/{draft_id}",
         "GET /practice/{draft_id}/players",
@@ -204,6 +205,11 @@ NOT_COUNTED: Mapping[tuple[str, str], str] = {
         "POST /alerts/devices",
         "POST /alerts/devices/remove",
         "POST /alerts/test",
+    ),
+    **_not(
+        "the try without an account: its totals are issue #1188",
+        "GET /try",
+        "GET /try/{pack}/{path}",
     ),
     **_not(
         "about the app, not a part of it",
