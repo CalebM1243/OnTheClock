@@ -327,7 +327,7 @@ describe("the practice page", () => {
       />,
     );
     await screen.findByText(
-      "Practice uses 20 bench spots (yours has 25); 2 RB, 2 WR, 1 TE and 1 DEF to start, whatever your league starts; 4-point passing touchdowns.",
+      "Practice uses 20 bench spots (yours has 25).",
     );
     view.unmount();
     render(

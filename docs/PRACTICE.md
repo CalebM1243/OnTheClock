@@ -165,11 +165,14 @@ one left open (`PracticeLimits.active_seconds`, `by_hand_active_seconds`).
 - A league in the address is for that visit and can be left: "Your league's settings" practices with
   the bar's numbers instead (an unsent ESPN league or an unreadable Sleeper one never blocks the
   page), and choosing another league in the bar replaces the address's.
-- The practice route takes a bench up to 20, up to 3 flex spots, a budget from $50 to $1000 and
-  a TE premium up to 2 (`PracticeSettings`; `clients/src/practice/fit.ts`, kept equal by a test).
-  "Your league" can hold more, so the settings are brought inside those limits and a line says
-  so. The budget is sent for an auction only. The route always starts 2 RB, 2 WR, 1 TE and
-  1 DEF and counts 4-point passing touchdowns; a line says so when the league differs.
+- The practice route takes the league's own lineup and bench slot by slot (`slots`, the names
+  "Your league" uses) and its passing touchdown value (`passTd`, 4 or 6). Limits
+  (`PracticeSettings`; `clients/src/practice/fit.ts`, kept equal by a test): 1 to 20 starting
+  slots, at most 10 of one, a bench up to 20, 36 starting and bench slots together, a budget
+  from $50 to $1000 and a TE premium up to 2. "Your league" can hold more, so the settings are
+  brought inside those limits and a line says so. The budget is sent for an auction only.
+  Without `slots` the route starts the usual lineup built from `lineup`, `flex`, `bench` and
+  `kicker`.
 - By hand ("I enter every pick") needs the draft spot: with it unknown the page says to set it in
   "Your league", since by hand it is a fact about the real room.
 

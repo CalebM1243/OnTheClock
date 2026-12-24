@@ -3,6 +3,7 @@
  * page passes its own `fetch`. Every call answers, never throws, and gives up after
  * `timeoutMs`.
  */
+import type { Slots } from "../cheatsheet/settings";
 import { hostAnswered, SERVER_OFF } from "../core/host-answer";
 import type {
   EspnPracticeLeague,
@@ -36,6 +37,10 @@ export interface PracticeSettings {
   readonly flex: number;
   readonly kicker: boolean;
   readonly tePremium: number;
+  /** Points for a passing touchdown (4 when not sent). */
+  readonly passTd?: 4 | 6;
+  /** The league's own lineup and bench; with it, lineup, flex, bench and kicker say nothing. */
+  readonly slots?: Slots;
   /** null: drawn at random. */
   readonly slot: number | null;
   readonly sleeperLeague?: string;
