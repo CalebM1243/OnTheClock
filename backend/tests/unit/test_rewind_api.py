@@ -42,6 +42,7 @@ from ontheclock.rewind.data import (
     install_pack,
     leaks,
     load_season,
+    ready_seasons,
     rewind_tables,
     week_file,
     zip_pack,
@@ -449,6 +450,61 @@ def test_a_season_without_its_files_is_not_ready(tmp_path: Path) -> None:
     packed(tmp_path)
     with pytest.raises(SeasonNotReadyError, match="hasn't been read"):
         load_season(tmp_path, "2025")
+
+
+def _season_files(root: Path, season: str, *, book: bool, rows: bool) -> None:
+    folder = root / season
+    folder.mkdir(parents=True, exist_ok=True)
+    if book:
+        (folder / "pack").mkdir(exist_ok=True)
+        (folder / "pack" / "adp-book.json").write_text("{}")
+    if rows:
+        (folder / "projections.json").write_text("[]")
+        (folder / "stats.json").write_text("[]")
+
+
+def test_the_seasons_ready_to_replay_are_listed(tmp_path: Path) -> None:
+    assert ready_seasons(None) == []
+    assert ready_seasons(tmp_path) == []
+    _season_files(tmp_path, "2025", book=True, rows=False)  # no season rows yet
+    _season_files(tmp_path, "2026", book=False, rows=True)  # no draft positions yet
+    assert ready_seasons(tmp_path) == []
+    _season_files(tmp_path, "2025", book=True, rows=True)
+    assert ready_seasons(tmp_path) == ["2025"]
+    _season_files(tmp_path, "2026", book=True, rows=True)
+    assert ready_seasons(tmp_path) == ["2025", "2026"]
+
+
+def test_the_seasons_route_answers_none_one_or_both(tmp_path: Path) -> None:
+    with _api(tmp_path) as api:
+        assert api.get("/api/v1/rewind").json() == []
+        _season_files(tmp_path, "2025", book=True, rows=True)
+        assert api.get("/api/v1/rewind").json() == ["2025"]
+        _season_files(tmp_path, "2026", book=True, rows=True)
+        assert api.get("/api/v1/rewind").json() == ["2025", "2026"]
+
+
+def test_the_seasons_route_is_empty_where_rewinds_are_not_set_up() -> None:
+    with TestClient(create_app(Settings(environment="test", rewind_dir=None))) as api:
+        response = api.get("/api/v1/rewind")
+    assert response.status_code == 200
+    assert response.json() == []
+
+
+def test_the_seasons_route_asks_for_the_same_key_as_the_other_rewind_routes(
+    tmp_path: Path,
+) -> None:
+    settings = Settings(
+        environment="test",
+        api_token=SecretStr("s3cret-token"),
+        api_requests_per_minute=100_000,
+        rewind_dir=tmp_path,
+    )
+    with TestClient(create_app(settings)) as api:
+        assert api.get("/api/v1/rewind").status_code == 401
+        assert api.get("/api/v1/rewind/sleeper/drafts", params={"user": "x"}).status_code == 401
+        auth = {"Authorization": "Bearer s3cret-token"}
+        assert api.get("/api/v1/rewind", headers=auth).json() == []
 
 
 # --------------------------------------------------------------------- the pack

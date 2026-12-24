@@ -767,6 +767,29 @@
     "title": "AuctionRow",
     "type": "object"
    },
+   "AutoSubOut": {
+    "additionalProperties": false,
+    "properties": {
+     "before": {
+      "format": "date-time",
+      "title": "Before",
+      "type": "string"
+     },
+     "starter": {
+      "$ref": "#/components/schemas/LineupPlayerOut"
+     },
+     "sub": {
+      "$ref": "#/components/schemas/LineupPlayerOut"
+     }
+    },
+    "required": [
+     "starter",
+     "sub",
+     "before"
+    ],
+    "title": "AutoSubOut",
+    "type": "object"
+   },
    "AvailabilityReport": {
     "additionalProperties": false,
     "properties": {
@@ -1242,6 +1265,169 @@
      "label"
     ],
     "title": "BoardPlayer",
+    "type": "object"
+   },
+   "BracketOut": {
+    "additionalProperties": false,
+    "description": "Who is still in once the playoffs have started, and each team's chance at the title\nfrom where the bracket stands (``weeks``, ``playoffs`` and ``title`` above keep their\nmeaning: the chances after each regular-season week).",
+    "properties": {
+     "basis": {
+      "enum": [
+       "points",
+       "lineup"
+      ],
+      "title": "Basis",
+      "type": "string"
+     },
+     "caveats": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Caveats",
+      "type": "array"
+     },
+     "note": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Note"
+     },
+     "readAt": {
+      "format": "date-time",
+      "title": "Readat",
+      "type": "string"
+     },
+     "round": {
+      "title": "Round",
+      "type": "string"
+     },
+     "teams": {
+      "items": {
+       "$ref": "#/components/schemas/BracketTeamOut"
+      },
+      "title": "Teams",
+      "type": "array"
+     },
+     "twoWeek": {
+      "default": false,
+      "title": "Twoweek",
+      "type": "boolean"
+     },
+     "week": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Week"
+     }
+    },
+    "required": [
+     "round",
+     "basis",
+     "readAt",
+     "teams"
+    ],
+    "title": "BracketOut",
+    "type": "object"
+   },
+   "BracketTeamOut": {
+    "additionalProperties": false,
+    "properties": {
+     "holes": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Holes",
+      "type": "array"
+     },
+     "opponent": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Opponent"
+     },
+     "outRound": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Outround"
+     },
+     "projected": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Projected"
+     },
+     "state": {
+      "enum": [
+       "in",
+       "out",
+       "champion"
+      ],
+      "title": "State",
+      "type": "string"
+     },
+     "team": {
+      "title": "Team",
+      "type": "integer"
+     },
+     "title": {
+      "title": "Title",
+      "type": "number"
+     },
+     "titleIfFilled": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Titleiffilled"
+     },
+     "winThis": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Winthis"
+     }
+    },
+    "required": [
+     "team",
+     "title",
+     "state"
+    ],
+    "title": "BracketTeamOut",
     "type": "object"
    },
    "CardMoveOut": {
@@ -2862,9 +3048,34 @@
     "title": "EdgeRow",
     "type": "object"
    },
+   "EndedByHand": {
+    "additionalProperties": false,
+    "properties": {
+     "ended": {
+      "title": "Ended",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "ended"
+    ],
+    "title": "EndedByHand",
+    "type": "object"
+   },
    "EspnLeagueKept": {
     "additionalProperties": false,
     "properties": {
+     "drafted": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Drafted"
+     },
      "guillotine": {
       "default": false,
       "title": "Guillotine",
@@ -4588,6 +4799,13 @@
    "LineupOut": {
     "additionalProperties": false,
     "properties": {
+     "autoSubs": {
+      "items": {
+       "$ref": "#/components/schemas/AutoSubOut"
+      },
+      "title": "Autosubs",
+      "type": "array"
+     },
      "best": {
       "items": {
        "$ref": "#/components/schemas/LineupSeatOut"
@@ -6409,6 +6627,16 @@
    "PlayoffOdds": {
     "additionalProperties": false,
     "properties": {
+     "bracket": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/BracketOut"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
      "inSeason": {
       "title": "Inseason",
       "type": "boolean"
@@ -6706,6 +6934,16 @@
        }
       ]
      },
+     "byHand": {
+      "default": false,
+      "title": "Byhand",
+      "type": "boolean"
+     },
+     "canUndo": {
+      "default": false,
+      "title": "Canundo",
+      "type": "boolean"
+     },
      "clock": {
       "anyOf": [
        {
@@ -6734,6 +6972,14 @@
      "draftId": {
       "title": "Draftid",
       "type": "string"
+     },
+     "entered": {
+      "default": [],
+      "items": {
+       "type": "string"
+      },
+      "title": "Entered",
+      "type": "array"
      },
      "leaguemates": {
       "items": {
@@ -9139,9 +9385,64 @@
    "SleeperLeagueFormat": {
     "additionalProperties": false,
     "properties": {
+     "draftId": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Draftid"
+     },
+     "draftSlot": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Draftslot"
+     },
      "guillotine": {
       "title": "Guillotine",
       "type": "boolean"
+     },
+     "hasPlayers": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Hasplayers"
+     },
+     "name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Name"
+     },
+     "status": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Status"
      }
     },
     "required": [
@@ -9153,6 +9454,17 @@
    "SleeperUserLeague": {
     "additionalProperties": false,
     "properties": {
+     "draftId": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Draftid"
+     },
      "guillotine": {
       "title": "Guillotine",
       "type": "boolean"
@@ -9164,6 +9476,17 @@
      "name": {
       "title": "Name",
       "type": "string"
+     },
+     "status": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Status"
      },
      "teams": {
       "anyOf": [
@@ -12232,6 +12555,9 @@
      "404": {
       "description": "No such feed, or it has ended: start a new one."
      },
+     "409": {
+      "description": "A newer page of the same account leads this draft: the body is `{\"movedTo\": <feed id>}`; follow that feed, don't start another."
+     },
      "413": {
       "description": "The body is too large."
      },
@@ -13549,6 +13875,28 @@
     ]
    }
   },
+  "/api/v1/practice/by-hand": {
+   "delete": {
+    "description": "Ends this client's drafts entered by hand, so a practice draft can start (the\nperson confirmed: it can't be undone).",
+    "operationId": "practice_end_by_hand_api_v1_practice_by_hand_delete",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/EndedByHand"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Practice End By Hand",
+    "tags": [
+     "practice"
+    ]
+   }
+  },
   "/api/v1/practice/espn-leagues": {
    "get": {
     "description": "The ESPN leagues this person's extension sent from league pages, most recent\nfirst (kept in memory for two weeks).",
@@ -13570,6 +13918,28 @@
      }
     },
     "summary": "Espn Practice Leagues",
+    "tags": [
+     "practice"
+    ]
+   }
+  },
+  "/api/v1/practice/from-draft": {
+   "post": {
+    "description": "Go on by hand from a draft being followed (the live feed died): a new by-hand\ndraft with its settings, teams and picks so far. The followed draft keeps running.",
+    "operationId": "practice_from_draft_api_v1_practice_from_draft_post",
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PracticeState"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Practice From Draft",
     "tags": [
      "practice"
     ]
@@ -13909,6 +14279,76 @@
     "summary": "Practice Players",
     "tags": [
      "practice"
+    ]
+   }
+  },
+  "/api/v1/practice/{draft_id}/undo": {
+   "post": {
+    "description": "A draft entered by hand: take the last pick back. Other drafts refuse.",
+    "operationId": "practice_undo_api_v1_practice__draft_id__undo_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "draft_id",
+      "required": true,
+      "schema": {
+       "pattern": "^practice-[0-9a-f]{32}$",
+       "title": "Draft Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PracticeState"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Practice Undo",
+    "tags": [
+     "practice"
+    ]
+   }
+  },
+  "/api/v1/rewind": {
+   "get": {
+    "description": "The seasons a draft can be rewound in right now; empty until the owner has put a\nseason's files on the server.",
+    "operationId": "rewind_seasons_api_v1_rewind_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "type": "string"
+         },
+         "title": "Response Rewind Seasons Api V1 Rewind Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Rewind Seasons",
+    "tags": [
+     "rewind"
     ]
    }
   },
@@ -14803,7 +15243,7 @@
   },
   "/api/v1/sleeper/leagues/{league_id}/format": {
    "get": {
-    "description": "What kind of league this is, for the League page's tabs.",
+    "description": "What kind of league this is, for the League page's tabs. With ``user``, also that\nuser's draft seat (``draftSlot``), so the draft panel can skip \"Which team is yours?\".",
     "operationId": "sleeper_league_format_api_v1_sleeper_leagues__league_id__format_get",
     "parameters": [
      {
@@ -14814,6 +15254,25 @@
        "pattern": "^\\d{1,25}$",
        "title": "League Id",
        "type": "string"
+      }
+     },
+     {
+      "description": "Sleeper username, to find your seat in the league's draft",
+      "in": "query",
+      "name": "user",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "pattern": "^[A-Za-z0-9_]{1,40}$",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Sleeper username, to find your seat in the league's draft",
+       "title": "User"
       }
      }
     ],

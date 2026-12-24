@@ -137,6 +137,10 @@ class Advice:
     fine: bool = False
     """The set lineup is worth keeping: the best one adds too few points to act on, and
     its swaps are among the close calls."""
+    after: tuple[tuple[str, str | None], ...] = ()
+    """Slot and player of the lineup the page tells the manager to have: the set seats,
+    with the hole fixes and the listed changes made (``best`` also has the swaps too small
+    to list, seated afresh). Empty when there is no lineup to set."""
 
 
 class _Roster:
@@ -478,6 +482,39 @@ def _set_aside(
     return listed, small, after
 
 
+def _after_seats(
+    roster: _Roster,
+    by_seat: Sequence[str],
+    after: set[str],
+    found: Sequence[Hole],
+    listed: Sequence[Swap],
+) -> list[str | None]:
+    """Who sits in each of ``roster``'s seats once the fixes and the listed changes are
+    made: everybody who stays keeps the seat he is set in, and each player brought in
+    takes the seat of the one he replaces (or the nearest he can reach)."""
+    placed: list[str | None] = [p if p in after else None for p in by_seat]
+    index = {p: i for i, p in enumerate(by_seat) if p != EMPTY}
+    seats = roster.week.seats
+    wants: list[tuple[str, int | None]] = []
+    for hole in found:
+        if hole.fix is None or hole.fix.start is None:
+            continue
+        if hole.player is not None:
+            target = index.get(hole.player)
+        else:
+            target = next(
+                (i for i, p in enumerate(by_seat) if p == EMPTY and seats[i].value == hole.slot),
+                None,
+            )
+        wants.append((hole.fix.start, target))
+    wants += [(s.start, index.get(s.sit or "")) for s in listed if s.start is not None]
+    wants += [(p, None) for p in sorted(after)]
+    for player, target in wants:
+        if player in after and player not in placed:
+            roster.place(placed, player, target)
+    return placed
+
+
 def _single_swaps(
     planner: _Planner, lineup: set[str], active: Sequence[str]
 ) -> list[tuple[str, str]]:
@@ -593,10 +630,11 @@ def _mine(full: _Roster, notes: list[str]) -> _Mine:
             roster, replace(team, active=tuple(active)), team.starters
         )
         return _Mine(roster, current, by_seat, holes, active, best, locked)
-    notes.append(
-        "Your set lineup wasn't sent, so only the best lineup is shown. "
-        "Update the extension to compare them."
-    )
+    if not team.in_slot_order:  # only ESPN's read comes through the extension
+        notes.append(
+            "Your set lineup wasn't sent, so only the best lineup is shown. "
+            "Update the extension to compare them."
+        )
     by_seat = [p or EMPTY for _, p in roster.seating(best)]
     return _Mine(roster, sorted(best), by_seat, [], active, best, locked)
 
@@ -698,6 +736,7 @@ def advise(week: LineupWeek) -> Advice:
     wins = None if week.knockout is not None else planner
     theirs, known = against.theirs, week.mine.starters is not None
     open_seats = iter(roster.seating(lineup))
+    open_after = iter(_after_seats(roster, mine.by_seat, after, found, listed))
     return Advice(
         starters_known=known,
         best=tuple(
@@ -722,6 +761,10 @@ def advise(week: LineupWeek) -> Advice:
         survive=survive,
         scoreboard=_scoreboard(full, then_in, theirs) if known else None,
         fine=bool(small) and not listed and not found,
+        after=tuple(
+            (seat.value, locked[i]) if i in locked else (seat.value, next(open_after))
+            for i, seat in enumerate(week.seats)
+        ),
     )
 
 
@@ -824,8 +867,65 @@ __all__: Sequence[str] = [
     "Hole",
     "Risk",
     "Scoreboard",
+    "SetPoints",
     "Survive",
     "Swap",
     "Upside",
     "advise",
+    "lineup_worth",
+    "set_lineup_points",
 ]
+
+
+@dataclass(frozen=True)
+class SetPoints:
+    """The lineup a team has set for the week, as the Lineup tab reads it."""
+
+    mean: float
+    """Points the set lineup is expected to score."""
+    filled: float
+    """The same with every hole filled from the bench."""
+    holes: tuple[str, ...]
+    """Each empty or scoreless spot, in words (``no K set``, ``Name (Out)``)."""
+    left: float = 1.0
+    """The share of the week's uncertainty still to play: 1 before the first kickoff,
+    0 once every game of the lineup is over."""
+
+
+def set_lineup_points(week: LineupWeek) -> SetPoints:
+    """What ``week.mine``'s set lineup is expected to score: the same numbers the Lineup
+    tab shows for a team's set lineup, and what filling its holes would add."""
+    full = _Roster(week)
+    mine = _mine(full, [])
+    lineup = [*mine.locked.values(), *mine.current]
+    holes = []
+    fills: list[str] = []
+    taken = set(lineup)
+    for seat, player in mine.holes:
+        slot = week.seats[seat].value
+        known = None if player == EMPTY else week.players.get(player)
+        holes.append(f"no {slot} set" if known is None else f"{known.name} ({_reason(known)})")
+        bench = [p for p in mine.active if p not in taken and full.eligible(p, seat)]
+        best = max(bench, key=lambda p: (full.points(p), p), default=None)
+        if best is not None and full.points(best) > 0.0:
+            fills.append(best)
+            taken.add(best)
+    now = full.spread(lineup)
+    whole = _Roster(replace(week, live=None)).spread(lineup).variance
+    return SetPoints(
+        mean=now.mean,
+        filled=full.spread([*lineup, *fills]).mean,
+        holes=tuple(holes),
+        left=1.0 if whole <= 0.0 else min(1.0, max(0.0, now.variance / whole)),
+    )
+
+
+def lineup_worth(week: LineupWeek, worth: Mapping[str, float]) -> float:
+    """The most ``week.mine``'s players can score in a lineup, given each one's expected
+    points in ``worth`` (players left out of it count for nothing)."""
+    full = _Roster(week)
+    # A player on reserve can be moved into the lineup before a later week.
+    team = week.mine
+    active = sorted(dict.fromkeys([*team.active, *team.ir]))[: 2 * MAX_PLAYERS_SHOWN]
+    chosen = best_lineup(week.seats, active, full.positions, {p: worth.get(p, 0.0) for p in active})
+    return float(sum(worth.get(p, 0.0) for p in chosen))

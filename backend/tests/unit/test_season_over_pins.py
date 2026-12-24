@@ -101,3 +101,12 @@ def test_the_alert_reader_also_goes_quiet_when_the_nfl_has_moved_past_the_last_w
     league = League("espn", "11111111", zone="America/Chicago")
     found = asyncio.run(EspnReader(keeper, reporter, week_of, clock=lambda: NOW)(1, league, over))
     assert found == Read()
+
+
+def test_the_start_of_the_season_over_sentence_is_what_the_pages_match() -> None:
+    """The web pages (clients/src/league/season-over.ts) recognise the sentence by its
+    start; changing it here breaks Lineup, Waivers and Trades of finished leagues (#961)."""
+    from ontheclock.waivers.season_end import season_over_text
+
+    assert season_over_text(17).startswith("This league's season ended after week")
+    assert season_over_text(18).startswith("This league's season ended after week")

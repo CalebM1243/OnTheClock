@@ -14,7 +14,7 @@
  * picks, and checks them against Sleeper itself every minute).
  */
 import { SLEEPER_API } from "./auction-block";
-import { DRAFT_ID } from "./channel";
+import { DRAFT_ID } from "./ids";
 
 /** Picks are sent this often even when nothing changed: the server counts a feed as
  * live for 30 s after its last one. */
@@ -25,6 +25,8 @@ export const DRAFT_EVERY_MS = 30_000;
 export const AUCTION_EVERY_MS = 2_500;
 /** After a pick the draft page heard, read again after these waits if it isn't there. */
 export const FOLLOW_UP_MS = [600, 1_200] as const;
+/** The least time between two early reads for a block change (one inside it is deferred to its end, not dropped). */
+export const BLOCK_MIN_GAP_MS = 500;
 /** The longest a read or a post may take. */
 export const FEED_TIMEOUT_MS = 8_000;
 /** The most of one Sleeper answer that is passed on (the server takes 1 MB). */
@@ -71,9 +73,20 @@ export class SleeperFeeder {
   private auction = false;
   private followUps: number[] = [];
   private lastCount = -1;
+  /** Who Sleeper's draft said was up for bids at its last read. */
+  private nominated: unknown = undefined;
+  /** After the page heard a new player: who the draft named before; the draft is read
+   * on every try until it names someone else, or the follow-ups run out. */
+  private blockWatch: { readonly was: unknown } | null = null;
+  private lastBlockReadAt = -Infinity;
+  private blockDeferred = false;
   private problem = "no try yet";
   private sleeperProblem = "Sleeper's picks were not a list";
   private serverProblem = "the server did not take the picks";
+  /** The try in hand failed on Sleeper's side (not the server's). */
+  private sleeperFailed = false;
+  /** The server was told in this run of failures that Sleeper cannot be read from here. */
+  private toldUnreadable = false;
 
   constructor(
     private readonly deps: FeedDeps,
@@ -121,6 +134,31 @@ export class SleeperFeeder {
     this.kick();
   }
 
+  /** The page's socket heard a different player come up for bids (or the block
+   * empty): read the picks and the draft now, and again shortly if the draft still
+   * names the old player. At most two such reads a second (BLOCK_MIN_GAP_MS), none while backing off. */
+  blockSeen(): void {
+    if (this.stopped || this.failures > 0) return;
+    const now = this.deps.now();
+    const wait = BLOCK_MIN_GAP_MS - (now - this.lastBlockReadAt);
+    if (wait > 0) {
+      // Too soon after the last early read (a sale's empty block, then the next player
+      // a moment later): read once when the gap is over, whoever is up by then.
+      if (!this.blockDeferred) {
+        this.blockDeferred = true;
+        this.deps.setTimeout(() => {
+          this.blockDeferred = false;
+          this.blockSeen();
+        }, wait);
+      }
+      return;
+    }
+    this.lastBlockReadAt = now;
+    this.blockWatch = { was: this.nominated };
+    this.followUps = [...FOLLOW_UP_MS];
+    this.kick();
+  }
+
   private kick(): void {
     if (this.busy) {
       this.again = true;
@@ -161,28 +199,24 @@ export class SleeperFeeder {
   private async cycle(): Promise<boolean> {
     if (this.busy) return false;
     this.busy = true;
+    this.sleeperFailed = false;
     try {
       const picks = await this.readSleeper(`/draft/${this.draftId}/picks`);
-      if (!Array.isArray(picks)) return this.fail(this.sleeperProblem);
-      const now = this.deps.now();
-      let draft: unknown = undefined;
-      const every = this.auction ? AUCTION_EVERY_MS : DRAFT_EVERY_MS;
-      // An auction's sale: the server looks for it when the draft says one happened,
-      // so the draft goes with these picks, not at its own next turn.
-      const sold = this.auction && this.lastCount >= 0 && picks.length > this.lastCount;
-      if (sold || now - this.lastDraftAt >= every - 100) {
-        const read = await this.readSleeper(`/draft/${this.draftId}`);
-        if (isRecord(read)) {
-          draft = read;
-          this.lastDraftAt = now;
-          this.auction = read.type === "auction";
-        }
+      if (!Array.isArray(picks)) {
+        this.sleeperFailed = true; // JSON that is no list (null, an error body) is no read
+        return this.fail(this.sleeperProblem);
       }
-      if (picks.length > this.lastCount) this.followUps = []; // the pick is in
+      const draft = await this.readDraftIfDue(picks);
+      if (this.blockWatch !== null && this.followUps.length === 0) this.blockWatch = null;
+      // The pick is in. (Not while a new player is awaited: a sale in the picks does not
+      // show that the draft already names him.)
+      if (picks.length > this.lastCount && this.blockWatch === null) this.followUps = [];
       this.lastCount = picks.length;
+      this.sleeperFailed = false; // the picks were read; what fails now is the server
       const taken = await this.post(picks, draft);
       if (taken) {
         this.failures = 0;
+        this.toldUnreadable = false;
         this.lastProblem = "ok";
       } else {
         this.failures = Math.min(this.failures + 1, 5);
@@ -196,14 +230,79 @@ export class SleeperFeeder {
     }
   }
 
+  /** The draft itself, when it is due (or a sale or a new player on the block asks for
+   * it): it goes with the picks. Undefined when not read or not an object. */
+  private async readDraftIfDue(picks: unknown[]): Promise<unknown> {
+    const now = this.deps.now();
+    const every = this.auction ? AUCTION_EVERY_MS : DRAFT_EVERY_MS;
+    // An auction's sale: the server looks for it when the draft says one happened,
+    // so the draft goes with these picks, not at its own next turn.
+    const sold = this.auction && this.lastCount >= 0 && picks.length > this.lastCount;
+    if (!sold && this.blockWatch === null && now - this.lastDraftAt < every - 100) return undefined;
+    const read = await this.readSleeper(`/draft/${this.draftId}`);
+    if (!isRecord(read)) return undefined;
+    this.lastDraftAt = now;
+    this.auction = read.type === "auction";
+    this.noteBlock(read);
+    return read;
+  }
+
+  /** Remember who the draft names, and end the watch for a new player once it names
+   * someone else or the follow-ups are used up. */
+  private noteBlock(draft: Json): void {
+    const meta = draft.metadata;
+    const now = isRecord(meta) ? meta.nominated_player_id : undefined;
+    const watch = this.blockWatch;
+    this.nominated = now;
+    if (watch === null) return;
+    if (now !== watch.was) {
+      this.followUps = []; // it has come
+      this.blockWatch = null;
+    } else if (this.followUps.length === 0) {
+      this.blockWatch = null;
+    }
+  }
+
   private fail(problem: string): boolean {
     this.failures = Math.min(this.failures + 1, 5);
     this.lastProblem = problem;
+    if (this.sleeperFailed) this.tellUnreadable();
     return false;
+  }
+
+  /** Sleeper could not be read from here, so the server should not go on trusting the
+   * last feed for its full 30 s: it reads Sleeper itself now. Once per run of failures,
+   * best effort; an older server refuses the body, which changes nothing. */
+  private tellUnreadable(): void {
+    if (this.toldUnreadable || this.stopped) return;
+    this.toldUnreadable = true;
+    void this.deps
+      .fetch(this.feedUrl(), {
+        method: "POST",
+        headers: this.feedHeaders(),
+        body: JSON.stringify({ unreadable: true }),
+        signal: AbortSignal.timeout(FEED_TIMEOUT_MS),
+      })
+      .then(
+        (reply) => reply.text().catch(() => ""),
+        () => "",
+      );
+  }
+
+  private feedUrl(): string {
+    return `${this.deps.baseUrl}/api/v1/sleeper/drafts/${encodeURIComponent(this.draftId)}/feed`;
+  }
+
+  private feedHeaders(): Record<string, string> {
+    return {
+      "Content-Type": "application/json",
+      ...(this.deps.token === "" ? {} : { Authorization: `Bearer ${this.deps.token}` }),
+    };
   }
 
   private async readSleeper(path: string): Promise<unknown> {
     const signal = AbortSignal.timeout(FEED_TIMEOUT_MS);
+    this.sleeperFailed = true; // until this read is known to have worked
     const reply = await this.deps.fetch(`${SLEEPER_API}${path}?_=${this.deps.now()}`, {
       method: "GET",
       signal,
@@ -218,7 +317,9 @@ export class SleeperFeeder {
       return null;
     }
     try {
-      return JSON.parse(text) as unknown;
+      const parsed = JSON.parse(text) as unknown;
+      this.sleeperFailed = false;
+      return parsed;
     } catch {
       this.sleeperProblem = "Sleeper's answer was not JSON";
       return null;
@@ -228,18 +329,12 @@ export class SleeperFeeder {
   private async post(picks: unknown[], draft: unknown): Promise<boolean> {
     const body = JSON.stringify(draft === undefined ? { picks } : { picks, draft });
     if (body.length > MAX_FEED_CHARS) return false;
-    const reply = await this.deps.fetch(
-      `${this.deps.baseUrl}/api/v1/sleeper/drafts/${encodeURIComponent(this.draftId)}/feed`,
-      {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          ...(this.deps.token === "" ? {} : { Authorization: `Bearer ${this.deps.token}` }),
-        },
-        body,
-        signal: AbortSignal.timeout(FEED_TIMEOUT_MS),
-      },
-    );
+    const reply = await this.deps.fetch(this.feedUrl(), {
+      method: "POST",
+      headers: this.feedHeaders(),
+      body,
+      signal: AbortSignal.timeout(FEED_TIMEOUT_MS),
+    });
     if (!reply.ok) {
       this.serverProblem = `the server answered ${reply.status} to the feed`;
       return false;

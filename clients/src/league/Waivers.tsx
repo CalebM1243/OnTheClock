@@ -3,6 +3,7 @@
  * extension sent), then see this week's best adds (with the drop and a FAAB bid), your
  * expected lineup, and how old the projections behind it are. Read-only.
  */
+import { GoLink, type Go } from "./GoLink";
 import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
@@ -13,16 +14,17 @@ import type {
   WaiverStream,
   WaiverTrend,
 } from "../core/api.gen";
+import { GetExtension } from "../ui/GetExtension";
 import { Counted, shownPoints } from "./counted";
 import { GuillotineSection } from "./Guillotine";
 import {
   ageText,
   weeklySourceText,
-  ESPN_CHOICE_KEY,
   loadAdvice,
   loadChoice,
   loadEspnAdvice,
   espnLeagueWasKnown,
+  dropEspnListRead,
   loadEspnLeagues,
   rememberEspnLeagues,
   newsWindowText,
@@ -35,6 +37,9 @@ import { limitText } from "./news-alerts";
 import { KeyForm } from "../site/KeyForm";
 import type { LeagueAppProps, LeagueTab } from "./types";
 import { Loading } from "./Loading";
+import { chosenEspnLeague } from "./espn-choice";
+import { WhatChanged, useNews, waiverItemHolds, whatChangedWaivers } from "./what-changed";
+import { Freshness, useLiveRead, type Fresh } from "./keep-current";
 import { orderText } from "./order";
 import { Stale } from "./Stale";
 import { HowSure } from "./HowSure";
@@ -50,56 +55,35 @@ export function SleeperPanel(props: PanelProps): JSX.Element {
   // The league is chosen in the bar above the tabs (LeagueChooser): changing it shows
   // this panel again from the start.
   const choice = loadChoice(storage);
-  const [loaded, setLoaded] = useState<Loaded | null>(null);
-  const [attempt, setAttempt] = useState({ n: 0, refresh: false });
-  const [waited, setWaited] = useState(0);
-
-  useEffect(() => {
-    if (choice === null) return undefined;
-    let live = true;
-    setLoaded(null);
-    const { leagueId, username } = choice;
-    void loadAdvice(fetch, serverUrl, token, leagueId, username, undefined, attempt.refresh).then(
-      (result) => {
-        if (live) setLoaded(result);
-      },
-    );
-    return () => {
-      live = false;
-    };
-  }, [fetch, serverUrl, token, choice?.leagueId, choice?.username, attempt]);
-
-  // In a news window, ask again once the server's news may have moved on: quietly
-  // (what is shown stays if the new answer fails) and not while the page is hidden.
-  const every = loaded?.kind === "ok" ? autoRefreshMs(loaded.advice) : null;
-  useEffect(() => {
-    if (choice === null || every === null) return undefined;
-    let live = true;
-    const timer = setTimeout(() => {
-      if (typeof document !== "undefined" && document.visibilityState === "hidden") {
-        setWaited((n) => n + 1); // look again after another wait
-        return;
-      }
-      void loadAdvice(fetch, serverUrl, token, choice.leagueId, choice.username).then((result) => {
-        if (!live) return;
-        if (result.kind === "ok") setLoaded(result);
-        else setWaited((n) => n + 1);
-      });
-    }, every);
-    return () => {
-      live = false;
-      clearTimeout(timer);
-    };
-  }, [fetch, serverUrl, token, choice?.leagueId, choice?.username, every, loaded, waited]);
-
-  const retry = (): void => setAttempt((a) => ({ n: a.n + 1, refresh: true }));
+  const read = useLiveRead<Loaded>({
+    key:
+      choice === null ? null : [serverUrl, token, choice.leagueId, choice.username].join("\u0000"),
+    read: (refresh) =>
+      choice === null
+        ? Promise.resolve<Loaded>({ kind: "problem", message: "" })
+        : loadAdvice(fetch, serverUrl, token, choice.leagueId, choice.username, undefined, refresh),
+    now,
+    // In a news window the server says how soon its news may have moved on.
+    pace: (shown) => (shown.kind === "ok" ? autoRefreshMs(shown.advice) : null),
+  });
+  const retry = read.refresh;
+  const news = useNews(
+    read.loaded?.kind === "ok" ? read.loaded.advice : null,
+    read.arrivedAt,
+    whatChangedWaivers,
+    waiverItemHolds,
+  );
   if (choice === null) return <></>;
   return (
     <Body
-      loaded={loaded}
+      loaded={read.loaded}
+      fresh={read}
+      news={<WhatChanged news={news.news} now={now()} onDismiss={news.dismiss} />}
       now={now()}
       onKey={props.onKey}
       onRetry={retry}
+      go={{ platform: "sleeper", leagueId: choice.leagueId }}
+      onAgain={read.restart}
       seen={{ storage, key: `sleeper:${choice.leagueId}:${choice.username.toLowerCase()}` }}
     />
   );
@@ -114,7 +98,7 @@ export function autoRefreshMs(advice: WaiverAdvice): number | null {
 
 export { ESPN_CHOICE_KEY } from "./load";
 
-const EXPIRED_VISIT_TITLE = "Your last ESPN visit is more than a week old";
+const EXPIRED_VISIT_TITLE = "The last ESPN read has expired";
 
 function NoEspnLeague(props: {
   readonly onRetry: () => void;
@@ -135,6 +119,7 @@ function NoEspnLeague(props: {
         refreshes it; the extension also tries to keep it current in the background while Chrome
         runs (not yet seen working with real ESPN). If it ever needs something from you, the
         extension's toolbar button shows a "!" and its settings page says what to do.
+        <GetExtension />
       </p>
       <p>
         Sign in with your own account on both the extension and this page: with a shared access key,
@@ -151,11 +136,7 @@ export function EspnPanel(props: PanelProps): JSX.Element {
   const { serverUrl, storage, fetch, now, token } = props;
   const [leagues, setLeagues] = useState<LoadedLeagues | null>(null);
   // Chosen in the bar above the tabs (LeagueChooser), which shows this panel anew.
-  const chosen = ((): string | null => {
-    const kept = storage.getItem(ESPN_CHOICE_KEY);
-    return kept !== null && /^\d{1,12}$/.test(kept) ? kept : null;
-  })();
-  const [loaded, setLoaded] = useState<Loaded | null>(null);
+  const chosen = chosenEspnLeague(storage);
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
@@ -174,24 +155,32 @@ export function EspnPanel(props: PanelProps): JSX.Element {
   const known = leagues?.kind === "ok" ? leagues.leagues : [];
   const league = known.find((k) => k.leagueId === chosen) ?? known[0] ?? null;
   const leagueId = league?.leagueId ?? null;
-  useEffect(() => {
-    if (leagueId === null) return undefined;
-    let live = true;
-    setLoaded(null);
-    void loadEspnAdvice(fetch, serverUrl, token, leagueId).then((result) => {
-      if (live) setLoaded(result);
-    });
-    return () => {
-      live = false;
-    };
-  }, [fetch, serverUrl, token, leagueId, attempt]);
+  const read = useLiveRead<Loaded>({
+    key: leagueId === null ? null : [serverUrl, token, leagueId].join("\u0000"),
+    read: () =>
+      leagueId === null
+        ? Promise.resolve<Loaded>({ kind: "problem", message: "" })
+        : loadEspnAdvice(fetch, serverUrl, token, leagueId),
+    now,
+  });
+  const { loaded } = read;
+  const news = useNews(
+    loaded?.kind === "ok" ? loaded.advice : null,
+    read.arrivedAt,
+    whatChangedWaivers,
+    waiverItemHolds,
+  );
 
-  const retry = (): void => setAttempt((n) => n + 1);
-  if (leagues === null) return <Loading>Looking for your ESPN leagues…</Loading>;
+  const retryList = (): void => {
+    dropEspnListRead(fetch);
+    setAttempt((n) => n + 1);
+  };
+  if (leagues === null)
+    return <Loading onAgain={retryList}>Looking for your ESPN leagues…</Loading>;
   if (leagues.kind !== "ok") {
-    return <Body loaded={leagues} now={now()} onKey={props.onKey} onRetry={retry} />;
+    return <Body loaded={leagues} now={now()} onKey={props.onKey} onRetry={retryList} />;
   }
-  if (league === null) return <NoEspnLeague onRetry={retry} storage={storage} token={token} />;
+  if (league === null) return <NoEspnLeague onRetry={retryList} storage={storage} token={token} />;
   return (
     <>
       <p class="otl-note">
@@ -204,9 +193,13 @@ export function EspnPanel(props: PanelProps): JSX.Element {
       <AveragedNote loaded={loaded} />
       <Body
         loaded={loaded}
+        fresh={read}
+        news={<WhatChanged news={news.news} now={now()} onDismiss={news.dismiss} />}
         now={now()}
         onKey={props.onKey}
-        onRetry={retry}
+        onRetry={read.refresh}
+        go={{ platform: "espn", leagueId: league.leagueId }}
+        onAgain={read.restart}
         seen={{ storage, key: `espn:${league.leagueId}` }}
       />
     </>
@@ -251,13 +244,20 @@ export function espnSourceLine(
 
 function Body(props: {
   readonly loaded: Loaded | null;
+  /** The live read behind `loaded`, when the page keeps it current. */
+  readonly fresh?: Fresh | undefined;
+  /** The line saying what is new since the last read (`WhatChanged`). */
+  readonly news?: JSX.Element | undefined;
   readonly seen?: SeenStore | undefined;
+  readonly go?: Go;
   readonly now: number;
   readonly onKey: (key: string) => void;
   readonly onRetry: () => void;
+  /** Gives up on the read under way and sends a new one (the waiting line's button). */
+  readonly onAgain?: (() => void) | undefined;
 }): JSX.Element {
   const { loaded } = props;
-  if (loaded === null) return <Loading>Reading your league…</Loading>;
+  if (loaded === null) return <Loading onAgain={props.onAgain}>Reading your league…</Loading>;
   if (loaded.kind === "ok")
     return (
       <AdviceView
@@ -265,11 +265,20 @@ function Body(props: {
         now={props.now}
         onRefresh={props.onRetry}
         seen={props.seen}
+        fresh={props.fresh}
+        news={props.news}
+        {...(props.go ? { go: props.go } : {})}
       />
     );
   if (loaded.kind === "needs-key")
     return <KeyForm wrongKey={loaded.wrongKey} onKey={props.onKey} />;
-  if (loaded.kind === "stale") return <Stale message={loaded.message} onAgain={props.onRetry} />;
+  if (loaded.kind === "stale")
+    return (
+      <Stale
+        message={loaded.message}
+        onAgain={loaded.over === true || loaded.waiting === true ? undefined : props.onRetry}
+      />
+    );
   return (
     <div class="ots-status">
       <p class="otd-problem" role="alert">
@@ -292,14 +301,20 @@ function MovesSection(props: {
   readonly advice: WaiverAdvice;
   readonly now: number;
   readonly onRefresh: () => void;
+  /** The last read failed: "checked every N min" would not be true. */
+  readonly readFailed?: boolean;
+  readonly go?: Go;
 }): JSX.Element {
   const { advice } = props;
   const age = ageText(advice.projectionsAt, props.now);
-  const newsLine = newsWindowText(advice.newsWindow, advice.refreshSeconds);
+  const newsLine =
+    props.readFailed === true ? "" : newsWindowText(advice.newsWindow, advice.refreshSeconds);
   const sourceLine = weeklySourceText(advice.weeklySource);
   return (
     <section class="ots-card" aria-labelledby="otl-moves-title">
-      <h2 id="otl-moves-title">Week {advice.week} waiver moves</h2>
+      <h2 id="otl-moves-title" tabIndex={-1}>
+        Week {advice.week} waiver moves
+      </h2>
       <p class="otl-age">
         {age === "" ? "Projection age unknown." : `Projections ${age}.`}
         {advice.budgetLeft !== null && ` FAAB left: $${advice.budgetLeft}.`}{" "}
@@ -342,6 +357,7 @@ function MovesSection(props: {
           ))}
         </ol>
       )}
+      {advice.moves.length > 0 && <GoLink go={props.go} what="move" />}
       {advice.lookAgain && <p class="otl-window">{lookAgainText(advice.lookAgain)}</p>}
       <MovesNote moves={advice.moves} small={advice.smallMoves} />
       {advice.hasDefenders && (
@@ -399,7 +415,7 @@ function MovesNote(props: {
       <More label="How these are worked out">
         <p class="otl-note">
           {late
-            ? "Moves come from projected points over all the weeks left, and each one assumes you win those above it. A bid is a quarter of the money you'd have left for a player who adds 2 or more points a week, else $1."
+            ? "Moves come from projected points over the weeks left (only the next four while more than six teams are in), and each one assumes you win those above it. A bid is a quarter of the money you'd have left for a player who adds 2 or more points a week, else $1."
             : props.small
               ? "Moves come from projected points over the next few weeks. Small gains are listed too. These moves have not been shown to beat the most active managers' own."
               : "Moves come from projected points over the next few weeks. They are still being tested against real managers' waiver moves."}
@@ -418,6 +434,11 @@ export function AdviceView(props: {
   readonly now: number;
   readonly onRefresh: () => void;
   readonly seen?: SeenStore | undefined;
+  /** The live read behind `advice`: says when it may be older than it looks. */
+  readonly fresh?: Fresh | undefined;
+  readonly news?: JSX.Element | undefined;
+  /** Where the moves are made, for the link under them. */
+  readonly go?: Go;
 }): JSX.Element {
   const { advice } = props;
   // A knocked-out team has nothing to claim: no moves card, no news about its players.
@@ -427,6 +448,7 @@ export function AdviceView(props: {
   const guillotineFirst = out || guillotine?.over === true;
   return (
     <>
+      {props.fresh !== undefined && <Freshness read={props.fresh} what="newer moves" />}
       {guillotine !== null && guillotineFirst && <GuillotineSection league={guillotine} />}
       {!out && (
         <>
@@ -437,7 +459,13 @@ export function AdviceView(props: {
             now={props.now}
             label={playerLabel}
           />
-          <MovesSection advice={advice} now={props.now} onRefresh={props.onRefresh} />
+          <MovesSection
+            advice={advice}
+            now={props.now}
+            onRefresh={props.onRefresh}
+            readFailed={props.fresh?.failed === true}
+            {...(props.go ? { go: props.go } : {})}
+          />
           <StreamSection advice={advice} now={props.now} />
         </>
       )}
@@ -472,6 +500,7 @@ export function AdviceView(props: {
         </table>
         <p class="otl-note">Who to start: see the Lineup tab.</p>
       </section>
+      {props.news}
     </>
   );
 }
@@ -598,7 +627,7 @@ function TrendItem(props: {
 
 /** ESPN locks a roster spot once that player's game starts: say so when it is why
  * there is no move. */
-function LockNote(props: { hold: WaiverAdvice["lockHold"] }) {
+export function LockNote(props: { hold: WaiverAdvice["lockHold"] }) {
   if (props.hold === "ir") {
     return (
       <p>

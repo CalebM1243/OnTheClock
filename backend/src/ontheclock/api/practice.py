@@ -7,6 +7,9 @@
    has: the board, the odds, the advice and (once the draft is over) the draft report.
 3. ``POST .../pick`` is the person's pick; the computer seats then run to their next
    turn. ``GET .../players`` lists who is left (name search, position filter).
+4. A draft started with ``mode: "byHand"`` has no computer seats: ``POST .../pick`` is
+   the pick of whichever team is on the clock, and ``POST .../undo`` takes the last
+   one back.
 
 Only the account that started a practice draft may see or change it. A practice draft
 lives in the server's memory only, ends when it is finished and left alone for a while
@@ -36,27 +39,34 @@ from ontheclock.api.security import (
     websocket_session,
 )
 from ontheclock.domain.enums import RosterSlot
-from ontheclock.domain.models import DomainModel
+from ontheclock.domain.models import MAX_TEAMS, DomainModel
 from ontheclock.engine import UpcomingPick
 from ontheclock.league_copies import Apply, Copy, Kind, keep_copy, restored
 from ontheclock.practice.auction import AuctionTurnError, AuctionView
 from ontheclock.practice.drafts import (
     PRACTICE_ID_PATTERN,
+    DraftFullError,
+    HandDraftsOpenError,
     HeldDraft,
+    NothingToUndoError,
     NotYourTurnError,
     PlayerUnavailableError,
     PracticeDrafts,
     PracticeError,
     PracticeView,
+    StaleBoardError,
     TooManyPracticeDraftsError,
 )
 from ontheclock.practice.espn import EspnPracticeSnapshot, KeptLeague, espn_facts
 from ontheclock.practice.league import PracticeSettings
 from ontheclock.prediction.live import PredictionUnavailableError
+from ontheclock.sessions.hub import DraftSession
 
 log = logging.getLogger(__name__)
 
 MAX_BODY_BYTES = 4_096
+MAX_START_BYTES = 40_000
+"""A by-hand draft started again from the page's own copy of up to 600 picks."""
 PracticeId = Annotated[str, Path(pattern=PRACTICE_ID_PATTERN)]
 SleeperLeagueId = Annotated[str, Path(pattern=r"^\d{1,25}$")]
 EspnLeagueId = Annotated[str, Path(pattern=r"^\d{1,12}$")]
@@ -147,6 +157,13 @@ class PracticeState(DomainModel):
     """What the computer seats were started from (past drafts, or the average)."""
     auction: AuctionOut | None = None
     """Auction only: the money and who is up."""
+    by_hand: bool = False
+    """The person enters every team's pick (no computer seats)."""
+    entered: list[str] = Field(default=[])
+    """By hand only: every player on the board, in pick order (the page keeps a copy, to
+    start again from if the server loses the draft)."""
+    can_undo: bool = False
+    """By hand only: there is a pick to take back."""
 
 
 class PracticePlayer(DomainModel):
@@ -163,6 +180,22 @@ class PracticePlayers(DomainModel):
 
 class PracticePick(DomainModel):
     player_id: str = Field(min_length=1, max_length=40)
+    """By hand: ``unlisted`` is someone the list doesn't have."""
+    pick_no: int | None = Field(default=None, ge=1)
+    """By hand: the pick the page believes is next; if the board has moved on (another tab,
+    a lost answer) nothing changes and the answer is 409."""
+
+
+class FromDraft(DomainModel):
+    """The draft being followed to carry over, and which team in it is the person's."""
+
+    draft_id: str = Field(pattern=r"^(\d{1,25}|espn-[0-9a-f]{32})$")
+    slot: int = Field(ge=1, le=MAX_TEAMS)
+
+
+class PracticeUndo(DomainModel):
+    last_pick_no: int | None = Field(default=None, ge=1)
+    """The pick the page believes is the last; if it isn't, nothing changes (409)."""
 
 
 class PracticeNominate(DomainModel):
@@ -289,6 +322,9 @@ def _state(view: PracticeView) -> PracticeState:
         ],
         notes=list(view.notes),
         auction=_auction(view.auction),
+        by_hand=view.by_hand,
+        entered=list(view.entered),
+        can_undo=view.can_undo,
     )
 
 
@@ -336,10 +372,39 @@ def _mine(request: Request, drafts: PracticeDrafts, draft_id: str) -> HeldDraft:
     return draft
 
 
+def _followed(request: Request, draft_id: str, caller: Caller | None) -> DraftSession:
+    """The session following ``draft_id`` (a Sleeper draft, or an ESPN feed), if the caller
+    may read it; else the same 404 either way (as the live channel answers)."""
+    state = request.app.state
+    gone = HTTPException(status_code=404, detail="that draft is not open on the server")
+    if draft_id.startswith("espn-"):
+        hub, feeds = getattr(state, "espn_hub", None), getattr(state, "espn_feeds", None)
+        owner = None if feeds is None else feeds.owner_of(draft_id)
+        if caller is not None and not may_read_owned(owner, caller):
+            raise gone
+    else:
+        hub = getattr(state, "draft_hub", None)
+    found: DraftSession | None = None if hub is None else hub.get(draft_id)
+    if found is None:
+        raise gone
+    if caller is not None:
+        found.watched_by(caller.key)
+    return found
+
+
 def _refused(exc: Exception) -> HTTPException:
     if isinstance(exc, TooManyPracticeDraftsError):
         return HTTPException(status_code=503, detail=str(exc), headers={"Retry-After": "60"})
-    if isinstance(exc, NotYourTurnError | PlayerUnavailableError | AuctionTurnError):
+    if isinstance(
+        exc,
+        NotYourTurnError
+        | PlayerUnavailableError
+        | AuctionTurnError
+        | DraftFullError
+        | NothingToUndoError
+        | HandDraftsOpenError
+        | StaleBoardError,
+    ):
         return HTTPException(status_code=409, detail=str(exc))
     if isinstance(exc, PredictionUnavailableError):
         return HTTPException(status_code=422, detail=str(exc))
@@ -353,11 +418,42 @@ def _refused(exc: Exception) -> HTTPException:
 )
 async def start_practice(request: Request, drafts: Drafts) -> PracticeState:
     """Start a practice draft; the answer is its state at the person's first turn."""
-    settings = await _parse(request, PracticeSettings)
+    settings = _validate(await _body(request, MAX_START_BYTES), PracticeSettings)
     caller = getattr(request.state, "caller", None)
     try:
         draft = await drafts.create(
             settings,
+            owner=caller if isinstance(caller, Caller) else None,
+            client=client_address(request),
+        )
+    except (PracticeError, PredictionUnavailableError, AdapterError) as exc:
+        raise _refused(exc) from exc
+    return _state(await draft.view())
+
+
+@router.post(
+    "/from-draft",
+    response_model=PracticeState,
+    status_code=201,
+    dependencies=[restored(Kind.PRACTICE)],
+)
+async def practice_from_draft(request: Request, drafts: Drafts) -> PracticeState:
+    """Go on by hand from a draft being followed (the live feed died): a new by-hand
+    draft with its settings, teams and picks so far. The followed draft keeps running."""
+    body = _validate(await _body(request, 1_000), FromDraft)
+    caller = getattr(request.state, "caller", None)
+    session = _followed(request, body.draft_id, caller if isinstance(caller, Caller) else None)
+    if not session.is_ready:
+        raise HTTPException(status_code=409, detail="that draft has not been read yet")
+    engine = session.engine
+    team = engine.context.slot_to_manager_id.get(body.slot)
+    if team is None:
+        raise HTTPException(status_code=422, detail=f"no team in slot {body.slot} of that draft")
+    try:
+        draft = await drafts.from_board(
+            engine.context,
+            engine.picks,
+            team,
             owner=caller if isinstance(caller, Caller) else None,
             client=client_address(request),
         )
@@ -423,7 +519,18 @@ async def practice_pick(request: Request, draft_id: PracticeId, drafts: Drafts) 
     body = await _parse(request, PracticePick)
     draft = _mine(request, drafts, draft_id)
     try:
-        return _state(await draft.pick(body.player_id))
+        return _state(await draft.pick(body.player_id, expected=body.pick_no))
+    except PracticeError as exc:
+        raise _refused(exc) from exc
+
+
+@router.post("/{draft_id}/undo", response_model=PracticeState)
+async def practice_undo(request: Request, draft_id: PracticeId, drafts: Drafts) -> PracticeState:
+    """A draft entered by hand: take the last pick back. Other drafts refuse."""
+    body = _validate((await _body(request)) or b"{}", PracticeUndo)
+    draft = _mine(request, drafts, draft_id)
+    try:
+        return _state(await draft.undo(expected=body.last_pick_no))
     except PracticeError as exc:
         raise _refused(exc) from exc
 
@@ -453,6 +560,17 @@ async def practice_bid(request: Request, draft_id: PracticeId, drafts: Drafts) -
         return _state(await draft.bid(body.max_bid))
     except (PracticeError, AuctionTurnError) as exc:
         raise _refused(exc) from exc
+
+
+class EndedByHand(DomainModel):
+    ended: int
+
+
+@router.delete("/by-hand", response_model=EndedByHand)
+async def practice_end_by_hand(request: Request, drafts: Drafts) -> EndedByHand:
+    """Ends this client's drafts entered by hand, so a practice draft can start (the
+    person confirmed: it can't be undone)."""
+    return EndedByHand(ended=drafts.end_by_hand(client_address(request)))
 
 
 @router.delete("/{draft_id}", status_code=204)

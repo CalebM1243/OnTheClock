@@ -135,6 +135,12 @@ export interface AuctionRow {
   readonly title: SeasonRate;
 }
 
+export interface AutoSubOut {
+  readonly before: string;
+  readonly starter: LineupPlayerOut;
+  readonly sub: LineupPlayerOut;
+}
+
 export interface AvailabilityReport {
   readonly adpKey: string;
   readonly afterPickNo: number | null;
@@ -201,6 +207,34 @@ export interface BoardPlayer {
   readonly team: string | null;
   readonly value: number;
   readonly valueRank: number;
+}
+
+/**
+ * Who is still in once the playoffs have started, and each team's chance at the title
+ * from where the bracket stands (`weeks`, `playoffs` and `title` above keep their
+ * meaning: the chances after each regular-season week).
+ */
+export interface BracketOut {
+  readonly basis: "points" | "lineup";
+  readonly caveats: readonly string[];
+  readonly note: string | null;
+  readonly readAt: string;
+  readonly round: string;
+  readonly teams: readonly BracketTeamOut[];
+  readonly twoWeek: boolean;
+  readonly week: number | null;
+}
+
+export interface BracketTeamOut {
+  readonly holes: readonly string[];
+  readonly opponent: number | null;
+  readonly outRound: string | null;
+  readonly projected: number | null;
+  readonly state: "in" | "out" | "champion";
+  readonly team: number;
+  readonly title: number;
+  readonly titleIfFilled: number | null;
+  readonly winThis: number | null;
 }
 
 export interface CardMoveOut {
@@ -521,7 +555,12 @@ export interface EdgeRow {
   readonly withoutOddsAnySeason: Interval;
 }
 
+export interface EndedByHand {
+  readonly ended: number;
+}
+
 export interface EspnLeagueKept {
+  readonly drafted: boolean | null;
   readonly guillotine: boolean;
   readonly leagueId: string;
   readonly readAt: string;
@@ -852,6 +891,7 @@ export interface LineupMoveOut {
 }
 
 export interface LineupOut {
+  readonly autoSubs: readonly AutoSubOut[];
   readonly best: readonly LineupSeatOut[];
   readonly changes: readonly LineupSwapOut[];
   readonly closeCalls: readonly LineupSwapOut[];
@@ -1186,6 +1226,7 @@ export interface PlayerRef {
 }
 
 export interface PlayoffOdds {
+  readonly bracket: BracketOut | null;
   readonly inSeason: boolean;
   readonly mine: number | null;
   readonly playoffTeams: number;
@@ -1242,10 +1283,13 @@ export interface PracticePlayers {
 
 export interface PracticeState {
   readonly auction: AuctionOut | null;
+  readonly byHand: boolean;
+  readonly canUndo: boolean;
   readonly clock: ClockOut | null;
   readonly clockTeam: string | null;
   readonly complete: boolean;
   readonly draftId: string;
+  readonly entered: readonly string[];
   readonly leaguemates: readonly LeaguemateOut[];
   readonly managerId: string;
   readonly mine: readonly RecentPickOut[];
@@ -1733,13 +1777,20 @@ export interface ShownHabit {
 }
 
 export interface SleeperLeagueFormat {
+  readonly draftId: string | null;
+  readonly draftSlot: number | null;
   readonly guillotine: boolean;
+  readonly hasPlayers: boolean | null;
+  readonly name: string | null;
+  readonly status: string | null;
 }
 
 export interface SleeperUserLeague {
+  readonly draftId: string | null;
   readonly guillotine: boolean;
   readonly leagueId: string;
   readonly name: string;
+  readonly status: string | null;
   readonly teams: number | null;
 }
 

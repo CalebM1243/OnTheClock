@@ -1,66 +1,85 @@
 /** The Trades and pickups, Season recap and Managers tabs: all read the graded moves of
  * the league chosen on the Waivers tab (Sleeper) or the ESPN league the extension sent. */
 import type { JSX } from "preact";
-import { useEffect, useState } from "preact/hooks";
 
+import { GetExtension } from "../ui/GetExtension";
 import { DraftVsReality } from "./DraftVsReality";
-import {
-  EXPIRED_VISIT,
-  espnLeagueWasKnown,
-  loadChoice,
-  loadEspnLeagues,
-  rememberEspnLeagues,
-  type Platform,
-} from "./load";
+import { EXPIRED_VISIT, espnLeagueWasKnown, loadChoice, type Failure, type Platform } from "./load";
 import { PROFILES_CSS } from "./profiles.styles";
 import { RECAP_CSS } from "./recap.styles";
 import { Transactions } from "./Transactions";
 import { TRADES_CSS } from "./trades.styles";
 import type { LeagueTab, TabProps } from "./types";
-import { ESPN_CHOICE_KEY, type PanelProps } from "./Waivers";
+import type { PanelProps } from "./Waivers";
 import { Loading } from "./Loading";
+import { NeedsKey } from "./NeedsKey";
+import { useEspnChoice } from "./espn-choice";
+
+/** What a tab is told about its league: an id; `undefined` while ESPN leagues load; `null`
+ * for none; or the failed read of the ESPN league list, with the way to try it again. */
+export interface LeagueTrouble {
+  readonly failure: Failure;
+  readonly retry: () => void;
+}
+export type ChosenLeague = string | null | undefined | LeagueTrouble;
 
 /** The league the tabs read: the one chosen on the Waivers tab (Sleeper) or the ESPN
- * league the extension last sent. `undefined` while ESPN leagues load; `null`: none. */
-export function useChosenLeague(props: TabProps): string | null | undefined {
-  const { serverUrl, storage, fetch, token, platform } = props;
-  const [espnId, setEspnId] = useState<string | null | undefined>(undefined);
-  useEffect(() => {
-    if (platform !== "espn") return undefined;
-    let live = true;
-    void loadEspnLeagues(fetch, serverUrl, token).then((result) => {
-      if (!live) return;
-      rememberEspnLeagues(storage, result, token);
-      const known = result.kind === "ok" ? result.leagues : [];
-      const kept = storage.getItem(ESPN_CHOICE_KEY);
-      setEspnId((known.find((k) => k.leagueId === kept) ?? known[0])?.leagueId ?? null);
-    });
-    return () => {
-      live = false;
-    };
-  }, [fetch, serverUrl, token, platform, storage]);
-  return platform === "sleeper" ? (loadChoice(storage)?.leagueId ?? null) : espnId;
+ * league the extension last sent (or this browser chose, when the list can't be read). */
+export function useChosenLeague(props: TabProps): ChosenLeague {
+  const espn = useEspnChoice(props);
+  if (props.platform === "sleeper") return loadChoice(props.storage)?.leagueId ?? null;
+  switch (espn.kind) {
+    case "looking":
+      return undefined;
+    case "none":
+      return null;
+    case "league":
+      return espn.leagueId;
+    default:
+      return { failure: espn.failure, retry: espn.retry };
+  }
 }
 
 /** What a tab shows while there is no league to read yet. */
 export function NoLeague(props: {
-  readonly leagueId: null | undefined;
+  readonly leagueId: Exclude<ChosenLeague, string>;
   readonly platform: Platform;
   readonly storage?: { getItem(key: string): string | null };
   readonly token?: string;
 }): JSX.Element {
-  if (props.leagueId === undefined) {
+  const { leagueId } = props;
+  if (leagueId === undefined) {
     return <Loading>Looking for your ESPN leagues…</Loading>;
+  }
+  if (leagueId !== null) {
+    if (leagueId.failure.kind === "needs-key") {
+      return <NeedsKey wrongKey={leagueId.failure.wrongKey} />;
+    }
+    return (
+      <div class="ots-status">
+        <p class="otd-problem" role="alert">
+          {leagueId.failure.message}
+        </p>
+        <button type="button" class="ot-btn" onClick={leagueId.retry}>
+          Try again
+        </button>
+      </div>
+    );
   }
   return (
     <p class="ots-status">
-      {props.platform === "sleeper"
-        ? "Choose your league above."
-        : props.storage !== undefined &&
-            props.token !== undefined &&
-            espnLeagueWasKnown(props.storage, props.token)
-          ? EXPIRED_VISIT
-          : "No ESPN league yet: open your league on ESPN with the extension."}
+      {props.platform === "sleeper" ? (
+        "Choose your league above."
+      ) : props.storage !== undefined &&
+        props.token !== undefined &&
+        espnLeagueWasKnown(props.storage, props.token) ? (
+        EXPIRED_VISIT
+      ) : (
+        <>
+          No ESPN league yet: open your league on ESPN with the extension.
+          <GetExtension />
+        </>
+      )}
     </p>
   );
 }
@@ -75,7 +94,7 @@ export function MovesPanel(
 ): JSX.Element {
   const { serverUrl, fetch, token, platform } = props;
   const leagueId = useChosenLeague(props);
-  if (leagueId === undefined || leagueId === null) {
+  if (typeof leagueId !== "string") {
     return (
       <NoLeague
         leagueId={leagueId}

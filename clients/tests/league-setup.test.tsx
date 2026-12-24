@@ -11,6 +11,7 @@ import { KeepersApp } from "../src/keepers/KeepersApp";
 import { ScoutingApp } from "../src/scouting/ScoutingApp";
 import { ESPN_CHOICE_KEY, loadChoice, loadPlatform } from "../src/league/load";
 import { LeagueBar } from "../src/site/LeagueBar";
+import { rememberSleeper } from "../src/site/league-link";
 import {
   DEFAULT_SETUP,
   SETUP_KEY,
@@ -613,6 +614,136 @@ describe("the Your league bar", () => {
     expect(loadPlatform(store)).toBe("espn");
   });
 
+  const READ_12 = {
+    league: {
+      teams: 12, lineup: "1qb", scoring: "ppr", bench: 6, flex: 1, tePremium: 0, kicker: true,
+      draftType: "snake", slot: null, budget: 200, reversalRound: 0, maxKeepers: 2,
+    },
+    players: [], costSeason: null, roundsEarlier: 0,
+  }; // prettier-ignore
+
+  it("reads a league chosen on the League page by itself, with the name it was chosen with", async () => {
+    const store = new Memory();
+    // The League page's own chooser: its choice, written into the record.
+    rememberSleeper(store, { leagueId: "1180000000000000001", username: "me" });
+    expect(loadSetup(store).settingsRead).toBe(false);
+    const asked: string[] = [];
+    const fetch = ((url: string) => {
+      asked.push(url);
+      return ok(url.includes("/keepers/sleeper/") ? READ_12 : []);
+    }) as never;
+    render(<BoardApp serverUrl="https://otc.example" storage={store} fetch={fetch} />);
+    await waitFor(() => expect(loadSetup(store).settingsRead).toBe(true));
+    expect(loadSetup(store).teams).toBe(12);
+    expect(asked.some((u) => u.includes("/keepers/sleeper/1180000000000000001?user=me"))).toBe(
+      true,
+    );
+    expect(screen.getByText(/12 teams · PPR/)).toBeTruthy();
+  });
+
+  it("keeps what is typed while the automatic read is still running", async () => {
+    for (const status of [200, 503]) {
+      cleanup();
+      const store = new Memory();
+      rememberSleeper(store, { leagueId: "1180000000000000001", username: "me" });
+      const slow = ((url: string) =>
+        new Promise((resolve) =>
+          setTimeout(() => {
+            const keepers = url.includes("/keepers/sleeper/");
+            resolve({
+              status: keepers ? status : 200,
+              json: () => Promise.resolve(keepers ? READ_12 : []),
+            });
+          }, 60),
+        )) as never;
+      let current = loadSetup(store);
+      function Held(): JSX.Element {
+        const [setup, setSetup] = useState(current);
+        return (
+          <LeagueBar
+            setup={setup}
+            onChange={(next) => {
+              current = next;
+              setSetup(next);
+            }}
+            storage={store}
+            serverUrl="https://otc.example"
+            token=""
+            fetch={slow}
+          />
+        );
+      }
+      render(<Held />);
+      fireEvent.click(screen.getByRole("button", { name: "Change" }));
+      fireEvent.input(screen.getByLabelText("Teams"), { target: { value: "8" } });
+      fireEvent.input(screen.getByLabelText("Your draft spot"), { target: { value: "7" } });
+      await new Promise((r) => setTimeout(r, 200));
+      expect(current).toMatchObject({ teams: 8, slot: 7, settingsRead: true });
+      // The answer is not used, and says nothing.
+      expect(screen.queryByText(/Filled in from your Sleeper league/)).toBeNull();
+      expect(screen.queryByText(/couldn't|server answered|Try again/i)).toBeNull();
+    }
+  });
+
+  it("ignores an automatic read that lands after another league was picked", async () => {
+    const store = new Memory();
+    rememberSleeper(store, { leagueId: "1180000000000000001", username: "me" });
+    const slow = ((url: string) =>
+      new Promise((resolve) =>
+        setTimeout(
+          () =>
+            resolve({
+              status: 200,
+              json: () => Promise.resolve(url.includes("/keepers/sleeper/") ? READ_12 : []),
+            }),
+          60,
+        ),
+      )) as never;
+    let current = loadSetup(store);
+    function Held(): JSX.Element {
+      const [setup, setSetup] = useState(current);
+      return (
+        <LeagueBar
+          setup={setup}
+          onChange={(next) => {
+            current = next;
+            setSetup(next);
+          }}
+          storage={store}
+          serverUrl="https://otc.example"
+          token=""
+          fetch={slow}
+        />
+      );
+    }
+    render(<Held />);
+    // Meanwhile another league is named on the League page.
+    rememberSleeper(store, { leagueId: "1180000000000000009", username: "me" });
+    await new Promise((r) => setTimeout(r, 200));
+    expect(loadSetup(store)).toMatchObject({
+      source: { kind: "sleeper", id: "1180000000000000009" },
+      settingsRead: false,
+      teams: 10,
+    });
+  });
+
+  it("fills in with a username typed in the form when none is known", async () => {
+    const { now } = bar(
+      { source: { kind: "sleeper", id: "1180000000000000001" }, settingsRead: false },
+      ((url: string) => ok(url.includes("/keepers/sleeper/") ? READ_12 : [])) as never,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Fill in from this league" }));
+    await screen.findByText(/Type your Sleeper username below/);
+    // The form's link box already holds the league.
+    expect(screen.getByLabelText<HTMLInputElement>("Sleeper league link").value).toBe(
+      "1180000000000000001",
+    );
+    fireEvent.input(screen.getByLabelText("Your Sleeper username"), { target: { value: "me" } });
+    fireEvent.click(screen.getByRole("button", { name: "Fill in from Sleeper" }));
+    await waitFor(() => expect(now().settingsRead).toBe(true));
+    expect(now().teams).toBe(12);
+  });
+
   it("takes an edit as the person's own settings", () => {
     const { now } = bar({
       source: { kind: "sleeper", id: "1180000000000000001" },
@@ -801,11 +932,15 @@ describe("a Sleeper league's lineup read over a saved setup", () => {
       asks.push(url);
       return reply(url.includes("/keepers/sleeper/") ? { detail: "no" } : [], 500);
     }) as never;
-    // A setup whose settings were never read waits for its own fill button.
-    const first = bar({ ...old, settingsRead: false }, failing, user);
-    await new Promise((r) => setTimeout(r, 20));
-    expect(asks.some((u) => u.includes("/keepers/sleeper/"))).toBe(false);
-    expect(first.now().formatRead).toBe(false);
+    // A setup whose settings were never read is filled by its own read once, not twice.
+    const okAsks: string[] = [];
+    const filling = ((url: string) => {
+      okAsks.push(url);
+      return reply(url.includes("/keepers/sleeper/") ? body(L) : []);
+    }) as never;
+    bar({ ...old, settingsRead: false }, filling, user);
+    await new Promise((r) => setTimeout(r, 40));
+    expect(okAsks.filter((u) => u.includes("/keepers/sleeper/")).length).toBeLessThanOrEqual(1);
     cleanup();
     // A server problem changes nothing, and the next visit tries again.
     const second = bar(old, failing, user);

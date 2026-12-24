@@ -26,7 +26,8 @@ from ontheclock.adapters.errors import (
     UnexpectedPayloadError,
 )
 from ontheclock.api.espn import _body, _parse
-from ontheclock.api.playoff_odds import espn_report, keep_espn_odds
+from ontheclock.api.look_back import history_is_current
+from ontheclock.api.playoff_odds import espn_report_and_inputs, keep_espn_odds
 from ontheclock.api.powerrank import get_store_of as get_power_store_of
 from ontheclock.api.security import limit_client, require_token
 from ontheclock.api.waivers import _caller_account, _caller_key, league_place
@@ -34,6 +35,7 @@ from ontheclock.domain.models import DomainModel
 from ontheclock.keep_seconds import SEASON_OVER_SECONDS, WEEK_SECONDS
 from ontheclock.league_copies import Apply, Copy, Kind, keep_copy, restored
 from ontheclock.luck.compute import LuckTable, luck_of
+from ontheclock.playoffodds.espn_title import EspnTitleInputs
 from ontheclock.playoffodds.service import OddsReport
 from ontheclock.powerrank.espn import weeks_from_espn
 from ontheclock.powerrank.service import LeagueWeeks
@@ -47,7 +49,9 @@ from ontheclock.transactions.espn import (
     espn_input,
     espn_photo,
     espn_schedule,
-    season_is_over,
+    kept_for_the_winter,
+    last_week_in,
+    league_last_week,
     team_names,
     tendency_events,
 )
@@ -473,7 +477,13 @@ async def sleeper_transactions(
 EspnLeagueId = Annotated[str, Path(pattern=r"^\d{1,12}$")]
 
 
-@router.post("/espn/leagues/{league_id}/transactions", response_model=TransactionCard)
+@router.post(
+    "/espn/leagues/{league_id}/transactions",
+    response_model=TransactionCard,
+    # The saved history comes back first (after a restart), so that a shorter read is
+    # compared with it. Before the route takes the grading slot, which the restore uses.
+    dependencies=[restored(Kind.HISTORY)],
+)
 async def espn_transactions_from_history(
     request: Request,
     league_id: EspnLeagueId,
@@ -499,6 +509,9 @@ async def espn_transactions_from_history(
         graded = await _grade(snapshot, read_at)
     finally:
         slot.release()
+    if _shorter_than_kept(request.app, _caller_key(request), league_id, graded):
+        # A read with fewer weeks never replaces a fuller one of the same season (#960).
+        return TransactionCard.of(graded.card, read_at)
     _keep_history_reads(request.app, _caller_key(request), league_id, graded, read_at)
     kind = Kind.HISTORY_OVER if graded.over else Kind.HISTORY
     await keep_copy(request, league_id, kind, raw, read_at)
@@ -514,9 +527,15 @@ class _Graded:
     weeks: LeagueWeeks
     odds: OddsReport | None
     over: bool = False
-    """The league's whole season is in the history: it is kept for months."""
+    """Every week but the league's last is in the history: it is kept for months."""
     events: Sequence[Event] = ()
     """Trades and moves by team number (who tends to trade)."""
+    last_week: int = 0
+    """The newest week in the history."""
+    final_week: int = 0
+    """The league's own last week (what "season ended after week N" says)."""
+    odds_inputs: EspnTitleInputs | None = None
+    """What the title odds need to be worked out again on this week's lineups."""
 
 
 async def _grade(snapshot: EspnHistorySnapshot, read_at: datetime) -> _Graded:
@@ -550,16 +569,24 @@ async def _grade(snapshot: EspnHistorySnapshot, read_at: datetime) -> _Graded:
         luck=luck_of(schedule),
         regret=regret,
     )
-    odds = await asyncio.to_thread(espn_report, snapshot, read_at)
+    odds, odds_inputs = await asyncio.to_thread(espn_report_and_inputs, snapshot, read_at)
     return _Graded(
         snapshot.season,
         card,
         drafted,
         weeks_from_espn(snapshot),
         odds,
-        season_is_over(snapshot, read_at),
+        kept_for_the_winter(snapshot, read_at),
+        odds_inputs=odds_inputs,
         events=tendency_events(snapshot),
+        last_week=last_week_in(snapshot),
+        final_week=league_last_week(snapshot),
     )
+
+
+def _shorter_than_kept(app: FastAPI, caller: str, league_id: str, graded: _Graded) -> bool:
+    kept = get_card_store_of(app).get(caller, league_id)
+    return kept is not None and kept.season == graded.season and kept.last_week > graded.last_week
 
 
 def _keep_history_reads(
@@ -572,13 +599,31 @@ def _keep_history_reads(
 ) -> None:
     keep = SEASON_OVER_SECONDS if graded.over else WEEK_SECONDS
     get_card_store_of(app).put(
-        caller, league_id, graded.season, graded.card, read_at, graded.drafted, age=age, keep=keep
+        caller,
+        league_id,
+        graded.season,
+        graded.card,
+        read_at,
+        graded.drafted,
+        age=age,
+        keep=keep,
+        last_week=graded.last_week,
     )
     # The power rankings tab reads the same upload (only team points per week are kept).
     get_power_store_of(app).put(
-        caller, league_id, graded.season, graded.weeks, read_at, age=age, keep=keep
+        caller,
+        league_id,
+        graded.season,
+        graded.weeks,
+        read_at,
+        age=age,
+        keep=keep,
+        final_week=graded.final_week,
     )
-    keep_espn_odds(app, caller, league_id, graded.season, graded.odds, age=age, keep=keep)
+    keep_espn_odds(
+        app, caller, league_id, graded.season, graded.odds, age=age, keep=keep,
+        inputs=graded.odds_inputs,
+    )  # fmt: skip
     get_trade_store_of(app).keep_events(caller, league_id, graded.season, graded.events, age=age)
 
 
@@ -592,7 +637,7 @@ async def restore_history(app: FastAPI, caller: str, copy: Copy, age: float) -> 
 @router.get(
     "/espn/leagues/{league_id}/transactions",
     response_model=TransactionCard,
-    dependencies=[restored(Kind.HISTORY)],
+    dependencies=[restored(Kind.HISTORY, Kind.WAIVERS)],
 )
 def espn_transactions_kept(
     request: Request,
@@ -600,6 +645,8 @@ def espn_transactions_kept(
     store: Annotated[CardStore, Depends(get_card_store)],
 ) -> TransactionCard:
     kept = store.get(_caller_key(request), league_id)
+    if not history_is_current(request, league_id, None if kept is None else kept.season):
+        kept = None
     if kept is None:
         raise HTTPException(
             status_code=404,

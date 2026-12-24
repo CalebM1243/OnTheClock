@@ -28,6 +28,8 @@ class KeptCard:
     draft: DraftCard | None = None
     keep: float = KEEP_SECONDS
     """How long it lives: longer for a season that is over (issue #813)."""
+    last_week: int = 0
+    """The newest week in the history it came from (0: not known)."""
 
 
 class CardStore:
@@ -45,11 +47,12 @@ class CardStore:
         draft: DraftCard | None = None,
         age: float = 0.0,
         keep: float = KEEP_SECONDS,
+        last_week: int = 0,
     ) -> None:
         leagues = self._by_caller.setdefault(caller, OrderedDict())
         self._by_caller.move_to_end(caller)
         leagues[league_id] = KeptCard(
-            league_id, season, card, read_at, self._monotonic() - age, draft, keep
+            league_id, season, card, read_at, self._monotonic() - age, draft, keep, last_week
         )
         leagues.move_to_end(league_id)
         while len(leagues) > MAX_LEAGUES_PER_CALLER:

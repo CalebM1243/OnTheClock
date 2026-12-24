@@ -65,9 +65,7 @@ class TradeLeagueStore(CallerLeagues[TradeLeague]):
 
     def __init__(self, monotonic: Callable[[], float] = time.monotonic) -> None:
         super().__init__(monotonic)
-        self._events: OrderedDict[tuple[str, str], tuple[int, tuple[Event, ...], float]] = (
-            OrderedDict()
-        )
+        self._events: CallerLeagues[tuple[int, tuple[Event, ...]]] = CallerLeagues(monotonic)
 
     def keep_events(
         self,
@@ -79,13 +77,10 @@ class TradeLeagueStore(CallerLeagues[TradeLeague]):
     ) -> None:
         """Keep a history read of ``season``. An older season's history (the person looked
         at last year) never replaces a newer one that is still kept."""
-        kept = self._events.get((caller, league_id))
-        if kept is not None and kept[0] > season and self._monotonic() - kept[2] < KEEP_SECONDS:
+        kept = self._events.get(caller, league_id)
+        if kept is not None and kept[0] > season:
             return
-        self._events[(caller, league_id)] = (season, tuple(events), self._monotonic() - age)
-        self._events.move_to_end((caller, league_id))
-        while len(self._events) > MAX_CALLERS:
-            self._events.popitem(last=False)
+        self._events.put(caller, league_id, (season, tuple(events)), age)
 
     def get(self, caller: str, league_id: str) -> TradeLeague | None:
         league = super().get(caller, league_id)
@@ -93,16 +88,15 @@ class TradeLeagueStore(CallerLeagues[TradeLeague]):
 
     def labelled(self, caller: str, league_id: str, league: TradeLeague) -> TradeLeague:
         """``league`` with who tends to trade, when the league's history was read."""
-        kept = self._events.get((caller, league_id))
-        if kept is None or self._monotonic() - kept[2] >= KEEP_SECONDS or kept[0] != league.season:
+        kept = self._events.get(caller, league_id)
+        if kept is None or kept[0] != league.season:
             return league  # no history of this season: no label
         teams = [t.team_id for t in league.teams]
         return replace(league, tendency=tendencies(teams, kept[1], league.week))
 
     def forget(self, caller: str) -> int:
         """Drop everything kept for ``caller`` (their account was deleted)."""
-        for key in [k for k in self._events if k[0] == caller]:
-            del self._events[key]
+        self._events.forget(caller)
         return super().forget(caller)
 
 

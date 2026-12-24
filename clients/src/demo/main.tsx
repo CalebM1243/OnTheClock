@@ -41,7 +41,7 @@ const now = frozen ? () => FROZEN_NOW : Date.now;
 
 const store = new DraftStore();
 let slot: number | null = state === "picker" || state === "noorder" ? null : 7;
-let picksMade = state === "waiting" ? 26 : state === "gone" ? 27 : 30;
+let picksMade = state === "waiting" || state === "firstlook" ? 26 : state === "gone" ? 27 : 30;
 let collapsed = false;
 
 /** The quick answer put one player first; the whole-draft check then put the other
@@ -50,10 +50,69 @@ function feedTossUp(advice: ReturnType<typeof demoMessages>[2]): void {
   store.dispatch({ kind: "message", message: advice });
   const [first, second, ...rest] = advice.advice.advice.options;
   if (first === undefined || second === undefined) return;
-  const options = [{ ...second, behindBest: 0 }, { ...first, behindBest: 0.6 }, ...rest];
+  // A third within the whole-draft check's line (3 points a season): two names.
+  const [third, ...others] = rest;
+  const options = [
+    { ...second, behindBest: 0 },
+    { ...first, behindBest: 0.6 },
+    ...(third === undefined ? [] : [{ ...third, behindBest: 2.4 }]),
+    ...others,
+  ];
   const inner = { ...advice.advice.advice, options, orderedBy: "planner" as const };
   const planned = { ...advice, advice: { ...advice.advice, advice: inner } };
   store.dispatch({ kind: "message", message: planned });
+}
+
+/** Between turns, none of the first three likely to last and a later one who is: the
+ * list shows him apart ("If those three are gone…"). */
+function feedFirstLook(advice: ReturnType<typeof demoMessages>[2]): void {
+  // `?chances=30,40,90`: the chances (percent) to be there at the person's pick.
+  const given = (params.get("chances") ?? "")
+    .split(",")
+    .map((text) => Number.parseInt(text, 10) / 100)
+    .filter((chance) => Number.isFinite(chance));
+  const chances = given.length > 0 ? given : [0.3, 0.4, 0.5, 0.6, 0.45, 0.85];
+  const options = advice.advice.advice.options.map((option, index) => ({
+    ...option,
+    pHere: chances[index] ?? 0.2,
+  }));
+  const inner = { ...advice.advice.advice, options };
+  store.dispatch({
+    kind: "message",
+    message: { ...advice, advice: { ...advice.advice, advice: inner } },
+  });
+}
+
+/** Late in the draft with a WR spot still open and a bench player the best pick: the
+ * card says why the open spot is passed over. */
+function feedOpenSpot(
+  live: ReturnType<typeof demoMessages>[0],
+  availability: ReturnType<typeof demoMessages>[1],
+  advice: ReturnType<typeof demoMessages>[2],
+): void {
+  const mine = advice.advice.managerId;
+  const teams = live.snapshot.teams.map((team) =>
+    team.managerId === mine
+      ? {
+          ...team,
+          openSlots: { WR: 1, BN: 1 },
+          entries: Array.from(
+            { length: 14 },
+            (_, at) => team.entries[at % team.entries.length] as (typeof team.entries)[number],
+          ),
+        }
+      : team,
+  );
+  store.dispatch({ kind: "message", message: { ...live, snapshot: { ...live.snapshot, teams } } });
+  store.dispatch({ kind: "message", message: availability });
+  const [first, ...rest] = advice.advice.advice.options;
+  if (first === undefined) return;
+  const bench = { ...first, role: "bench" as const, slot: null, replaces: null, depth: 2 };
+  const inner = { ...advice.advice.advice, options: [bench, ...rest], openSlots: ["WR" as const] };
+  store.dispatch({
+    kind: "message",
+    message: { ...advice, advice: { ...advice.advice, advice: inner } },
+  });
 }
 
 /** The player first on the list for pick 6.08 is taken by the next pick: the list is
@@ -160,11 +219,29 @@ function feedAuction(options: Parameters<typeof demoMessages>[0]): void {
   store.dispatch({ kind: "block", news: demoAuctionBlock(messages[1], now()) });
 }
 
+/** Our pick (31) was just made: the board has it, the answer is still the one for it. */
+function feedTook(options: Parameters<typeof demoMessages>[0]): void {
+  const [live, availability, advice] = demoMessages(options);
+  const [after] = demoMessages({ ...options, picksMade: 31 });
+  for (const message of [live, availability, advice, after]) {
+    store.dispatch({ kind: "message", message });
+  }
+}
+
+const OWN_FEEDS: Record<
+  string,
+  ((options: Parameters<typeof demoMessages>[0]) => void) | undefined
+> = {
+  gone: (options) => feedGone({ ...options, picksMade }),
+  took: feedTook,
+};
+
 function feed(): void {
   const lastPickAt = new Date(now() - 38_000).toISOString();
   const options = { picksMade, slot: slot ?? 7, lastPickAt };
-  if (state === "gone") {
-    feedGone({ ...options, picksMade });
+  const own = OWN_FEEDS[state];
+  if (own !== undefined) {
+    own(options);
     return;
   }
   if (AUCTION_STATES.has(state)) {
@@ -177,9 +254,17 @@ function feed(): void {
     special(live, options);
     return;
   }
+  if (state === "openspot") {
+    feedOpenSpot(live, availability, advice);
+    return;
+  }
   store.dispatch({ kind: "message", message: live });
   if (slot === null) return;
   store.dispatch({ kind: "message", message: availability });
+  if (state === "firstlook") {
+    feedFirstLook(advice);
+    return;
+  }
   if (state === "tossup") {
     feedTossUp(advice);
     return;

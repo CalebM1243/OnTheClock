@@ -18,7 +18,11 @@ at 6.2 s from the saved copy of its projections.
    and trying it that early is only a rehearsal.
 2. Print the cheat sheet (`/app/cheatsheet/` on the server). It works on paper whatever
    happens to any server.
-3. **No merges on draft day.** A merge to main deploys automatically (the server is
+3. Save your notes: on the Prep page, My notes, press **Save my notes to a file** and keep
+   the file (on an iPhone, Save to Files). The tags and notes you typed by hand are the one
+   thing on the server that can't be made again if its disk is lost. After a loss, make a new
+   account, open My notes and press **Load notes from a file**.
+4. **No merges on draft day.** A merge to main deploys automatically (the server is
    restarted and drafts under way are waited for, but don't test it). On GitHub:
    Actions, "deploy", the **...** menu, Disable workflow. Enable it again afterwards.
 
@@ -37,6 +41,39 @@ at 6.2 s from the saved copy of its projections.
 
 The PC server listens on this PC only (`127.0.0.1`): nothing outside it can reach it. It
 runs without accounts, keys or any secret.
+
+## If the panel can't read the room
+
+The server can be fine while the draft room can't be read (ESPN changed how its room sends
+picks, or the draft is held in person). The advice then stops, and nothing on the PC fixes it.
+Enter the picks yourself:
+
+1. Open `/app/practice/` (on the PC server: `http://127.0.0.1:8000/app/practice/`).
+2. Choose **I enter every pick**, then your league (Settings, a Sleeper league, or an ESPN league
+   the extension sent) and your draft spot. Start. It is for snake drafts only.
+3. For every pick, in the real draft's order: type part of the name and press **Enter**. The line
+   under the box says who Enter will take before you press it; the line above says whose pick it
+   is ("4.07, Team 6"). To catch up from the start, it is the same box, over and over. On a phone,
+   tap the player instead.
+4. A wrong pick: **Undo** takes back the last one (repeat to go further back). Someone the list
+   doesn't have: **Someone not on this list** fills the pick. If the page and the server disagree
+   about the board (a second tab, a lost answer), the pick is refused and the board is shown as
+   the server has it.
+5. The panel beside the box is the live one (advice, who lasts, opponents), on the board you
+   make. The advice equals what the live draft gives for the same picks.
+
+If the panel stays **Behind** for 20 seconds, it offers **Go on by hand** (phone page and
+extension; snake drafts without keepers). It opens the Practice page in a new tab with the board
+the server already has, every pick so far included, so only the next picks are typed. The live
+draft keeps running in the first tab, so nothing is lost if the feed comes back. The picks
+entered after going on are not kept in the browser (the page says so): after a server restart,
+press the button again. Pressing it twice makes a second copy of the board as it was.
+
+A league whose draft order isn't set yet is refused (use Settings and your draft spot), and traded
+picks and keepers are not read: the pick on the clock may then belong to another team than shown.
+
+The browser keeps your picks until you drop them (it asks first). If the server restarts or
+forgets the draft, the page offers **Start again from your N picks** at once, or after a reload. Starting a practice draft never ends a draft you are entering by hand.
 
 ## What the PC server can't do
 

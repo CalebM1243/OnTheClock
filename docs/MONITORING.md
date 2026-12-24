@@ -114,7 +114,10 @@ should show "All Activity", or "Custom" with Issues ticked.
 ## When an alert fires
 
 1. **Down.** Open the Railway dashboard (project "ontheclock", service "OnTheClock")
-   and look at Deployments and Logs. Railway restarts a server that crashed. If the
+   and look at Deployments and Logs. If this is not a deploy, first check whether the
+   plan or trial has ended (Railway stops the service then): choose a plan, then run
+   Actions > deploy > Run workflow. If the disk came back empty, see "Server back with
+   an empty disk" in [DEPLOY.md](DEPLOY.md). Railway restarts a server that crashed. If the
    last deploy is the cause, roll back from the Deployments tab, or run the deploy
    workflow by hand once a fix is on main.
 2. **Errors.** Read the logs around the time in the issue: on Railway's Logs tab,

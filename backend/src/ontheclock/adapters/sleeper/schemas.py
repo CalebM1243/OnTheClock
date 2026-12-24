@@ -153,7 +153,7 @@ class SleeperLeague(SleeperModel):
     league_id: SleeperId
     name: str | None = None
     season: str
-    status: str | None = None
+    status: LenientText = None
     sport: str | None = None
     total_rosters: LooseInt = None
     draft_id: OptionalSleeperId = None

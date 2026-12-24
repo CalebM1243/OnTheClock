@@ -69,8 +69,8 @@ function fromPractice(raw: unknown): EspnKnown | null {
 const fromKept = (k: EspnLeagueKept): EspnKnown => ({
   leagueId: k.leagueId,
   name: null,
-  teams: k.teams,
-  slots: k.slots,
+  teams: typeof k.teams === "number" ? k.teams : null,
+  slots: isRecord(k.slots) ? k.slots : {},
   draftSlot: null,
   scoring: null,
   tePremium: null,
@@ -121,12 +121,27 @@ export function mergeKnown(
     .map(spotWithinSize);
 }
 
+/** The leagues read, and whether the server wanted a key (so the page can offer sign-in). */
+export interface KnownRead {
+  readonly leagues: readonly EspnKnown[];
+  readonly needsKey: boolean;
+}
+
 /** Every ESPN league the extension has read for this person. Never throws. */
 export async function loadKnownEspn(
   fetchFn: LeagueFetch,
   baseUrl: string,
   token: string,
 ): Promise<readonly EspnKnown[]> {
+  return (await loadKnownRead(fetchFn, baseUrl, token)).leagues;
+}
+
+/** As `loadKnownEspn`, and says when the waivers list wanted a key. */
+export async function loadKnownRead(
+  fetchFn: LeagueFetch,
+  baseUrl: string,
+  token: string,
+): Promise<KnownRead> {
   const [kept, practice] = await Promise.all([
     loadEspnLeagues(fetchFn, baseUrl, token, LOAD_MS),
     // The practice read: anything but a list is "nothing read" (`mergeKnown` checks it).
@@ -139,7 +154,10 @@ export async function loadKnownEspn(
       LOAD_MS,
     ),
   ]);
-  return mergeKnown(kept.kind === "ok" ? kept.leagues : [], practice);
+  return {
+    leagues: mergeKnown(kept.kind === "ok" ? kept.leagues : [], practice),
+    needsKey: kept.kind === "needs-key",
+  };
 }
 
 export const NO_ORDER = "Draft spot not set on ESPN yet. If you know yours, set it under Change.";

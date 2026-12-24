@@ -150,12 +150,9 @@ describe("transactions", () => {
     expect(await read(409)).toMatchObject({ kind: "problem", message: /played yet/ });
     expect(await read(404)).toMatchObject({ kind: "problem" });
     const espn404 = await loadTransactions(give(404), base, TOKEN, "espn", "555");
-    expect(espn404).toMatchObject({
-      kind: "problem",
-      message: expect.stringMatching(/npm run build:extension.*/),
-    });
+    expect(espn404).toMatchObject({ kind: "problem" });
     expect((espn404 as { message: string }).message).toContain("after the server restarts");
-    expect((espn404 as { message: string }).message).toContain("built the extension yourself");
+    expect((espn404 as { message: string }).message).not.toContain("npm");
     expect(await read(200, { moves: 1 })).toMatchObject({ kind: "problem" });
     const offline: LeagueFetch = () => Promise.reject(new Error("offline"));
     expect(await loadTransactions(offline, base, TOKEN, "sleeper", LEAGUE)).toMatchObject({
@@ -187,6 +184,27 @@ describe("transactions", () => {
     expect(screen.getByText("Best trader")).toBeTruthy();
     expect(screen.getByText(/Ranked by points above replacement/)).toBeTruthy();
     expect(screen.getAllByRole("list", { name: /Net starting/ }).length).toBe(1);
+  });
+
+  it("says '1 played week' after one week and '2 played weeks' after two", async () => {
+    for (const [weeksGraded, text] of [
+      [1, /Graded on 1 played week\./],
+      [2, /Graded on 2 played weeks\./],
+    ] as const) {
+      const fetch: LeagueFetch = () => Promise.resolve(answer(200, { ...CARD, weeksGraded }));
+      render(
+        <Transactions
+          serverUrl="https://example.test"
+          fetch={fetch}
+          token={TOKEN}
+          platform="sleeper"
+          leagueId={LEAGUE}
+          onKey={() => undefined}
+        />,
+      );
+      expect(await screen.findByText(text)).toBeTruthy();
+      cleanup();
+    }
   });
 
   it("shows a picture when there is one and letters when it fails", async () => {

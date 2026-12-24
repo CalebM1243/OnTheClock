@@ -3,6 +3,7 @@
  * rate, recent weeks weighted more), with the move since last week, a one-line note
  * built from its numbers, and its rank week by week.
  */
+import { Stale } from "./Stale";
 import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
@@ -40,6 +41,7 @@ export function PowerRankings(props: PowerRankingsProps): JSX.Element {
   if (loaded.kind === "needs-key") {
     return <NeedsKey wrongKey={loaded.wrongKey} />;
   }
+  if (loaded.kind === "stale") return <Stale message={loaded.message} />;
   if (loaded.kind !== "ok") {
     return (
       <div class="ots-status">
@@ -128,8 +130,8 @@ function PowerRow(props: { readonly team: PowerTeamOut; readonly teams: number }
         </strong>
         <span class="otl-power-blurb">{team.blurb}</span>
         <span class="otl-power-stats">
-          All-play {allPlayRecord(team)} · {team.averagePoints.toFixed(1)} pts a game · last 3:{" "}
-          {team.recentPoints.toFixed(1)}
+          All-play {allPlayRecord(team)} · {team.averagePoints.toFixed(1)} pts a game
+          {team.history.length >= 3 ? ` · last 3: ${team.recentPoints.toFixed(1)}` : ""}
         </span>
       </div>
       <RankLine history={team.history} teams={teams} />
@@ -176,7 +178,7 @@ export function RankLine(props: {
  * extension last sent. */
 function PowerPanel(props: TabProps): JSX.Element {
   const leagueId = useChosenLeague(props);
-  if (leagueId === undefined || leagueId === null) {
+  if (typeof leagueId !== "string") {
     return (
       <NoLeague
         leagueId={leagueId}
