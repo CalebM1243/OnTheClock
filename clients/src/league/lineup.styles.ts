@@ -26,7 +26,7 @@ export const LINEUP_CSS = `
 .otl-swaps:last-child > .otl-swap:last-child, .otl-lone > .otl-swap { padding-bottom: 0; }
 .otl-swap + .otl-swap { border-top: 1px solid var(--ot-line); }
 .otl-hole .otl-effect + .ot-btn { margin-top: var(--ot-space-2); }
-.ots-card.otl-danger { border: 2px solid var(--ot-bad); }
+section.otl-danger { border: 2px solid var(--ot-bad); }
 .ots-card .otl-warning { margin: 0 0 var(--ot-space-3); color: var(--ot-bad); font-weight: 700; }
 .otl-mine td { font-weight: 700; }
 .ots-card .otl-line { margin: 0 0 var(--ot-space-1); overflow-wrap: anywhere; }

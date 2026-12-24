@@ -16,7 +16,6 @@ import {
   leagueIdFromInput,
   loadEspnLeagues,
   loadEspnNames,
-  loadSleeperKind,
   loadUserLeagues,
   oldReadText,
   validUsername,
@@ -411,7 +410,6 @@ export function LeagueBar(
     };
   }, [fetch, serverUrl, token, storage, platform, props.epoch]);
   const names = useEspnNames(props, platform === "espn" && espn !== null);
-  const defenders = useDefenders(props);
   const button = useRef<HTMLButtonElement>(null);
   const wasOpen = useRef(false);
   useEffect(() => {

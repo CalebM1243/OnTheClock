@@ -95,7 +95,9 @@ describe("the shared pieces", () => {
         // smallest an iPhone does not zoom in on (#1222).
         .filter(
           (value) =>
-            !/^(var\(--ot-text-[a-z]+\)|max\(16px, 1em\)|inherit|\$\{|calc\(var\(--d\))/.test(value),
+            !/^(var\(--ot-text-[a-z]+\)|max\(16px, 1em\)|inherit|\$\{|calc\(var\(--d\))/.test(
+              value,
+            ),
         )
         .map((value) => `${name}: ${value}`),
     );
@@ -111,6 +113,8 @@ describe("the shared pieces", () => {
           .filter(({ selector }) =>
             selector
               .split(",")
+              // A ::before or ::after is a drawing, not a field.
+              .filter((one) => !one.includes("::"))
               .some((one) =>
                 /(^|\s|\()(input|select|textarea)\b[^\s]*$|-(input|select)$/.test(one.trim()),
               ),
@@ -141,7 +145,9 @@ describe("the shared pieces", () => {
 describe("small movements (#1236)", () => {
   it("last 200 ms at most and stop when the device asks for less motion", () => {
     const times = [...SITE_CSS.matchAll(/(?:transition|animation):([^;}]*)/g)].map((m) => m[1]!);
-    expect(times.filter((value) => /\d(ms|s)\b/.test(value))).toEqual([]);
+    // The loading shapes breathe for as long as the wait lasts.
+    const moves = times.filter((value) => !value.trim().startsWith("ots-wait "));
+    expect(moves.filter((value) => /\d(ms|s)\b/.test(value))).toEqual([]);
     expect(SITE_CSS).toContain("--ot-fast: 120ms; --ot-slow: 200ms;");
     expect(SITE_CSS).toContain("animation: none !important; transition: none !important;");
   });
