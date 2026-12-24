@@ -273,10 +273,12 @@ describe("transactions", () => {
     );
     expect(await screen.findByRole("heading", { name: "Team 3" })).toBeTruthy();
     expect(screen.getByText("Trade shark")).toBeTruthy();
+    expect(screen.getByText("Trades added the most lineup points.")).toBeTruthy();
     expect(screen.queryByText("mystery_code")).toBeNull();
-    expect(screen.getByText("1, +28.0 pts net")).toBeTruthy();
-    expect(screen.getByText("2, 1 added points (50%)")).toBeTruthy();
-    expect(screen.getByText("93% of the best lineup, 55 pts left on the bench")).toBeTruthy();
+    const facts = document.querySelector(".otl-stats")?.textContent ?? "";
+    expect(facts).toMatch(/1\s*\+28\.0 pts net/);
+    expect(facts).toMatch(/2\s*1 added points \(50%\)/);
+    expect(facts).toMatch(/93%\s*of the best lineup, 55 pts left on the bench/);
     expect(screen.getByText("Dropped Dan, 41 pts for others")).toBeTruthy();
     expect(screen.getByText("Not known")).toBeTruthy();
   });

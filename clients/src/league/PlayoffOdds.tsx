@@ -11,7 +11,11 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import type { PlayoffOdds as Odds, OddsSwingOut } from "../core/api.gen";
 import type { TextStore } from "../dashboard/remembered";
 import type { LeagueFetch, Platform } from "./load";
-import { teamLabelFor } from "./names";
+import { TeamDisc, teamLetters } from "../site/TeamDisc";
+import { ChartBox } from "./chartkit";
+import { More } from "./More";
+import { teamLabel, teamLabelFor } from "./names";
+import { Figure, TeamRow } from "./TeamRow";
 import { loadPlayoffOdds, type LoadedOdds } from "./oddsLoad";
 import {
   CHART,
@@ -27,6 +31,7 @@ import {
   xAt,
   yAt,
   type Metric,
+  type OwnChance as Own,
 } from "./oddsChart";
 import { Loading } from "./Loading";
 import { NeedsKey } from "./NeedsKey";
@@ -116,53 +121,91 @@ function OddsView(props: {
     setPickedState(team);
   };
   const label = metric === "title" ? "Title chances" : "Playoff chances";
+  const own = ownChance(odds, metric, picked);
   return (
-    <section class="ots-card" aria-labelledby="otl-odds-title">
-      <h2 id="otl-odds-title" data-page-heading>
-        {odds.bracket ? "Your title chance" : `${label}, week by week`}
-      </h2>
-      <OwnChance odds={odds} metric={metric} picked={picked} />
-      <BracketList odds={odds} picked={picked} />
-      {odds.bracket ? <h3 class="otl-before">Before the playoffs started, week by week</h3> : null}
-      <div class="otl-platforms" role="group" aria-label="Chances to show">
-        {(["playoffs", "title"] as const).map((name) => (
-          <button
-            key={name}
-            type="button"
-            aria-pressed={metric === name}
-            onClick={() => setMetric(name)}
-          >
-            {name === "playoffs" ? "Playoffs" : "Title"}
-          </button>
-        ))}
+    <div class="otl-page" data-cols="">
+      <section class="ots-card otl-leadcard otl-wide" aria-labelledby="otl-odds-title">
+        <h2 id="otl-odds-title" data-page-heading>
+          {odds.bracket ? "Your title chance" : `${label}, week by week`}
+        </h2>
+        <OwnChance odds={odds} own={own} bar={own === null ? null : chanceOf(odds, metric, own)} />
+        <BracketList odds={odds} picked={picked} />
+      </section>
+      <div class="otl-col">
+        <section class="ots-card" aria-labelledby="otl-oddsline-title">
+          <div class="otl-headline">
+            <h2 id="otl-oddsline-title">
+              {odds.bracket ? "Before the playoffs started, week by week" : "After each week"}
+            </h2>
+            <MetricSwitch metric={metric} onPick={setMetric} />
+          </div>
+          <Chart odds={odds} metric={metric} picked={picked} />
+          <Swings odds={odds} />
+          <OddsTable odds={odds} metric={metric} />
+          <More label="How the odds work">
+            <p class="otl-note">
+              Each point is what the odds were after that week, using only the games played by then
+              and the schedule ahead. {odds.playoffTeams} of {odds.teams.length} teams make the
+              playoffs
+              {odds.inSeason ? "; the season is still going" : ""}.
+            </p>
+          </More>
+        </section>
       </div>
-      <Scroller>
-        <Chart odds={odds} metric={metric} picked={picked} />
-      </Scroller>
-      <p class="otl-note">
-        Each point is what the odds were after that week, using only the games played by then and
-        the schedule ahead. {odds.playoffTeams} of {odds.teams.length} teams make the playoffs
-        {odds.inSeason ? "; the season is still going" : ""}.
-      </p>
-      <Legend odds={odds} picked={picked} onPick={setPicked} />
-      <Swings odds={odds} />
-      <OddsTable odds={odds} metric={metric} />
-    </section>
+      <TeamPicker odds={odds} metric={metric} picked={picked} onPick={setPicked} />
+    </div>
   );
+}
+
+function MetricSwitch(props: {
+  readonly metric: Metric;
+  readonly onPick: (metric: Metric) => void;
+}): JSX.Element {
+  return (
+    <div class="otl-platforms" role="group" aria-label="Chances to show">
+      {(["playoffs", "title"] as const).map((name) => (
+        <button
+          key={name}
+          type="button"
+          aria-pressed={props.metric === name}
+          onClick={() => props.onPick(name)}
+        >
+          {name === "playoffs" ? "Playoffs" : "Title"}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** The chance behind the big text, from 0 to 1, for its bar; null when there is none to
+ * draw (a team that is out, or the title already won). */
+function chanceOf(odds: Odds, metric: Metric, own: Own): number | null {
+  if (odds.bracket) {
+    const row = odds.bracket.teams.find((t) => t.team === own.team);
+    return row?.state === "in" ? row.title : null;
+  }
+  const team = odds.teams.find((t) => t.team === own.team);
+  return team === undefined ? null : (curveOf(team, metric).at(-1) ?? null);
 }
 
 /** The chance this page is about, first: yours (or the picked team's), in words. */
 function OwnChance(props: {
   readonly odds: Odds;
-  readonly metric: Metric;
-  readonly picked: number | null;
+  readonly own: Own | null;
+  readonly bar: number | null;
 }): JSX.Element {
-  const own = ownChance(props.odds, props.metric, props.picked);
+  const { own, bar, odds } = props;
   if (own === null) {
     return <p class="otl-now-none">Pick your team below to see its chance.</p>;
   }
   return (
     <div class="otl-now" role="group" aria-label={own.spoken}>
+      <TeamDisc
+        team={own.team}
+        name={teamLabel(odds.teamNames, own.team)}
+        mine={own.isMine}
+        size="l"
+      />
       <div class="otl-now-num" aria-hidden="true">
         {own.big}
       </div>
@@ -170,6 +213,11 @@ function OwnChance(props: {
         <div class="otl-now-about">{own.about}</div>
         <div class="otl-now-detail">{own.detail}</div>
       </div>
+      {bar !== null && (
+        <span class="otl-chance otl-now-bar" aria-hidden="true">
+          <span class="otl-chance-now" style={{ width: `${(bar * 100).toFixed(1)}%` }} />
+        </span>
+      )}
     </div>
   );
 }
@@ -195,7 +243,10 @@ function BracketList(props: {
   return (
     <div class="otl-bk">
       {stillIn.length > 0 && (
-        <ul class="otl-bk-list" aria-label="Teams still in the playoffs, best chance first">
+        <ul
+          class="otl-teams otl-bk-list"
+          aria-label="Teams still in the playoffs, best chance first"
+        >
           {stillIn.map((t) => (
             <li
               key={t.team}
@@ -203,15 +254,22 @@ function BracketList(props: {
                 t.team === odds.mine || t.team === picked ? "otl-bk-row otl-bk-mine" : "otl-bk-row"
               }
             >
-              <span class="otl-bk-team">{name(t.team)}</span>
-              <span class="otl-bk-chance">
-                {t.state === "champion" ? "Champion" : chanceWords(t.title, false)}
-              </span>
-              {t.state === "in" && (
-                <span class="otl-bk-vs">
-                  {t.opponent === null ? "bye" : `vs ${name(t.opponent)}`}
-                </span>
-              )}
+              <TeamRow
+                team={t.team}
+                name={name(t.team)}
+                mine={t.team === odds.mine}
+                right={
+                  <Figure>
+                    {t.state === "champion" ? "Champion" : chanceWords(t.title, false)}
+                  </Figure>
+                }
+              >
+                {t.state === "in" && (
+                  <span class="otl-team-sub">
+                    {t.opponent === null ? "bye" : `vs ${name(t.opponent)}`}
+                  </span>
+                )}
+              </TeamRow>
             </li>
           ))}
         </ul>
@@ -269,6 +327,7 @@ function Scroller(props: { readonly children: ComponentChildren }): JSX.Element 
 
 const TICKS = [0, 0.25, 0.5, 0.75, 1] as const;
 
+/** Drawn at the width the screen gives it: the whole season fits a phone. */
 function Chart(props: {
   readonly odds: Odds;
   readonly metric: Metric;
@@ -276,26 +335,46 @@ function Chart(props: {
 }): JSX.Element {
   const { odds, metric, picked } = props;
   const labels = labelRows(odds.teams, metric);
-  const count = odds.weeks.length;
-  const swung = new Set(odds.swings.map((s) => `${s.team}:${s.week}`));
+  const kindOf = (team: number): "mine" | "picked" | "other" =>
+    team === odds.mine ? "mine" : team === picked ? "picked" : "other";
   const order = [...odds.teams].sort(
-    (a, b) =>
-      Number(a.team === odds.mine || a.team === picked) -
-      Number(b.team === odds.mine || b.team === picked),
+    (a, b) => Number(kindOf(a.team) !== "other") - Number(kindOf(b.team) !== "other"),
   );
   return (
-    <svg
-      class="otl-chart"
-      viewBox={`0 0 ${CHART.width} ${CHART.height}`}
-      role="img"
-      aria-label={chartSummary(odds, metric)}
-    >
+    <ChartBox height={CHART.height} label={chartSummary(odds, metric)}>
+      {(width) => (
+        <>
+          <Grid weeks={odds.weeks} width={width} />
+          {order.map((team) => (
+            <TeamLine
+              key={team.team}
+              odds={odds}
+              curve={curveOf(team, metric)}
+              team={team.team}
+              kind={kindOf(team.team)}
+              rings={metric === "playoffs"}
+              width={width}
+              labelY={labels.get(team.team) ?? 0}
+            />
+          ))}
+        </>
+      )}
+    </ChartBox>
+  );
+}
+
+/** Lines across at each quarter, and the weeks under them: as many as have room. */
+function Grid(props: { readonly weeks: readonly number[]; readonly width: number }): JSX.Element {
+  const { weeks, width } = props;
+  const step = Math.max(1, Math.ceil(weeks.length / Math.max(2, Math.floor(width / 40))));
+  return (
+    <>
       {TICKS.map((tick) => (
         <g key={tick}>
           <line
             class="otl-grid"
             x1={CHART.left}
-            x2={CHART.width - CHART.right}
+            x2={width - CHART.right}
             y1={yAt(tick)}
             y2={yAt(tick)}
           />
@@ -304,43 +383,50 @@ function Chart(props: {
           </text>
         </g>
       ))}
-      {odds.weeks.map((week, i) => (
-        <text
-          key={week}
-          class="otl-axis"
-          x={xAt(i, count)}
-          y={CHART.height - 12}
-          text-anchor="middle"
-        >
-          {week}
-        </text>
-      ))}
-      {order.map((team) => {
-        const curve = curveOf(team, metric);
-        const kind = team.team === odds.mine ? "mine" : team.team === picked ? "picked" : "other";
-        return (
-          <g key={team.team} class={`otl-line otl-${kind}`}>
-            <title>{teamLabelFor(odds.teamNames, team.team, odds.mine)}</title>
-            <path d={pathOf(curve)} fill="none" />
-            {kind !== "other" &&
-              curve.map((v, i) => <Marker key={i} kind={kind} x={xAt(i, count)} y={yAt(v)} />)}
-            {metric === "playoffs" &&
-              curve.map((v, i) =>
-                swung.has(`${team.team}:${odds.weeks[i]}`) ? (
-                  <circle key={`s${i}`} class="otl-swing" cx={xAt(i, count)} cy={yAt(v)} r={9} />
-                ) : null,
-              )}
-            <text
-              class="otl-end"
-              x={CHART.width - CHART.right + 6}
-              y={(labels.get(team.team) ?? 0) + 4}
-            >
-              T{team.team}
-            </text>
-          </g>
-        );
-      })}
-    </svg>
+      {weeks.map((week, i) =>
+        (weeks.length - 1 - i) % step === 0 ? (
+          <text
+            key={week}
+            class="otl-axis"
+            x={xAt(i, weeks.length, width)}
+            y={CHART.height - 10}
+            text-anchor="middle"
+          >
+            {week}
+          </text>
+        ) : null,
+      )}
+    </>
+  );
+}
+
+function TeamLine(props: {
+  readonly odds: Odds;
+  readonly curve: readonly number[];
+  readonly team: number;
+  readonly kind: "mine" | "picked" | "other";
+  readonly rings: boolean;
+  readonly width: number;
+  readonly labelY: number;
+}): JSX.Element {
+  const { odds, curve, team, kind, width } = props;
+  const swung = new Set(odds.swings.filter((s) => s.team === team).map((s) => s.week));
+  const x = (i: number): number => xAt(i, odds.weeks.length, width);
+  return (
+    <g class={`otl-line otl-${kind}`}>
+      <title>{teamLabelFor(odds.teamNames, team, odds.mine)}</title>
+      <path d={pathOf(curve, width)} fill="none" />
+      {kind !== "other" && curve.map((v, i) => <Marker key={i} kind={kind} x={x(i)} y={yAt(v)} />)}
+      {props.rings &&
+        curve.map((v, i) =>
+          swung.has(odds.weeks[i] ?? -1) ? (
+            <circle key={`s${i}`} class="otl-swing" cx={x(i)} cy={yAt(v)} r={7} />
+          ) : null,
+        )}
+      <text class="otl-end" x={width - CHART.right + 10} y={props.labelY + 4}>
+        {teamLetters(teamLabel(odds.teamNames, team))}
+      </text>
+    </g>
   );
 }
 
@@ -357,25 +443,48 @@ function Marker(props: {
   );
 }
 
-function Legend(props: {
+/** Every team with its chance now, best first. Tapping one draws its line thick. */
+function TeamPicker(props: {
   readonly odds: Odds;
+  readonly metric: Metric;
   readonly picked: number | null;
   readonly onPick: (team: number | null) => void;
 }): JSX.Element {
-  const { odds, picked, onPick } = props;
+  const { odds, metric, picked, onPick } = props;
+  const now = (team: Odds["teams"][number]): number => curveOf(team, metric).at(-1) ?? 0;
+  const teams = [...odds.teams].sort((a, b) => now(b) - now(a));
+  const settled = !odds.inSeason && metric === "playoffs";
   return (
-    <div class="otl-legend" role="group" aria-label="Highlight a team">
-      {odds.teams.map((team) => (
-        <button
-          key={team.team}
-          type="button"
-          aria-pressed={picked === team.team}
-          onClick={() => onPick(picked === team.team ? null : team.team)}
-        >
-          {teamLabelFor(odds.teamNames, team.team, odds.mine)}
-        </button>
-      ))}
-    </div>
+    <section class="ots-card" aria-labelledby="otl-oddsteams-title">
+      <h2 id="otl-oddsteams-title">Every team, after week {odds.weeks.at(-1)}</h2>
+      <p class="otl-team-sub">Tap a team to see its line on the chart.</p>
+      <div class="otl-legend" role="group" aria-label="Highlight a team">
+        {teams.map((team) => {
+          const name = teamLabelFor(odds.teamNames, team.team, odds.mine);
+          const mine = team.team === odds.mine;
+          return (
+            <button
+              key={team.team}
+              type="button"
+              aria-pressed={picked === team.team}
+              onClick={() => onPick(picked === team.team ? null : team.team)}
+            >
+              <TeamRow
+                team={team.team}
+                name={name}
+                mine={mine}
+                size="s"
+                right={<span class="otl-fig-num">{percent(now(team), settled)}</span>}
+              >
+                <span class="otl-meter" data-mine={mine ? "" : undefined}>
+                  <span style={{ width: `${(now(team) * 100).toFixed(1)}%` }} />
+                </span>
+              </TeamRow>
+            </button>
+          );
+        })}
+      </div>
+    </section>
   );
 }
 
@@ -383,14 +492,22 @@ function Swings(props: { readonly odds: Odds }): JSX.Element | null {
   const { odds } = props;
   if (odds.swings.length === 0) return null;
   return (
-    <div>
-      <h3 class="otl-sub">Swing weeks (ringed on the chart)</h3>
+    <>
+      <h3 class="otl-group">Swing weeks (ringed on the chart)</h3>
       <ul class="otl-swings">
         {odds.swings.map((swing: OddsSwingOut) => (
-          <li key={`${swing.team}-${swing.week}`}>{swingText(odds, swing)}</li>
+          <li key={`${swing.team}-${swing.week}`}>
+            <TeamDisc
+              team={swing.team}
+              name={teamLabel(odds.teamNames, swing.team)}
+              mine={swing.team === odds.mine}
+              size="s"
+            />
+            <span>{swingText(odds, swing)}</span>
+          </li>
         ))}
       </ul>
-    </div>
+    </>
   );
 }
 
