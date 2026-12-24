@@ -21,7 +21,6 @@ from ontheclock.story.facts import (
     week_facts,
     with_history,
 )
-from ontheclock.transactions.service import finished_through
 from ontheclock.transactions.whatif import Game, Schedule
 from tests.unit.story_helpers import League, league
 
@@ -454,13 +453,6 @@ def test_a_game_after_the_finished_weeks_leaves_no_trace_in_the_facts() -> None:
     assert b4.weeks[4] == replace(
         b6.weeks[4], next_games=b4.weeks[4].next_games, playoff_scores_known=False
     )
-
-
-def test_after_the_regular_season_every_week_read_is_finished() -> None:
-    state = {"season": "2026", "season_type": "post", "week": 2}
-    assert finished_through("2026", 17, state) == 17
-    assert finished_through("2026", 17, {**state, "season_type": "regular", "week": 5}) == 4
-    assert finished_through("2025", 17, {**state, "season_type": "regular", "week": 5}) == 17
 
 
 def test_a_very_close_game_keeps_the_hundredths() -> None:

@@ -28,7 +28,12 @@ answer. For what locks at that kickoff:
 * open changes, with the man to start or to sit playing then, worth 1 point or more
   together (from 45 minutes before, when the inactive lists are out).
 
-"Kickoff in 50 min: Player A is out. Start Player B (+8.4)." A tap opens that league's
+"Kickoff at 1:00 PM: Player A is out. Start Player B (+8.4)." The title names the
+kickoff time, never the minutes left: the push service holds a message for a phone with
+no signal until kickoff, so a count of minutes would be wrong when it arrives late. The
+time is in the time zone kept with the league's alert settings (the first league's, when
+leagues share a message); with none, or an unknown one, it is Eastern with "ET" ("1:00 PM
+ET"). A tap opens that league's
 Lineup tab. All leagues due at the same moment share one notification. The same alert is
 not sent twice, even across a restart; a second one for a kickoff only when another
 starter is out, never a third. A swap that spans two nearby kickoffs (a 4:05 and a
@@ -53,9 +58,17 @@ league, so a league that can't be read is still named. With none known it is "Sl
 league" or "ESPN league", and equal names get their place in the list ("ESPN league 2").
 A name is other people's text: line breaks and control characters are removed and it is
 cut at 40 characters. It is never logged. Equal lines are merged only inside one league.
-The 12-line limit counts the name lines, and the list never ends on a name before "More in
-your lineup.". This holds for lineup alerts, the reminder, the Sunday waiver alert and
-the late looks.
+The 12-line limit counts the name lines, and the list never ends on a name. When all the
+lines fit, that is the message. When they don't, the leagues come most important first (a
+league goes by its most important line) and each is cut to its most important lines before
+any league is left out: a starter who is out with a cover first, then swaps by gain,
+largest first, then the rest ("couldn't check", "open your league"), and "No one on your
+bench can fill in" last. An ESPN league that is shown keeps its "As of your ESPN visit"
+line. The last line names the leagues left out, "Also check: Alpha, Beta, Gamma and 2 more."
+(after "More in your lineup." when lines were cut as well). This holds for lineup alerts,
+the reminder, the Saturday and Sunday messages, and the late looks, through one helper.
+This also applies to a single named league with more than 12 lines: before this change
+its lines were cut by their order, now they are cut by importance like any other league.
 
 ### Rain
 
@@ -74,7 +87,7 @@ Someone who sets the lineup once and follows every alert keeps 97% of what looki
 every kickoff adds (+0.63 [+0.37, +0.91] points a week on 2022-2025 Sleeper leagues), but
 every alert missed costs about 5 points, and a quarter missed leaves +0.07 [-0.22, +0.37].
 So **one reminder** is sent for a kickoff, at the first check from 25 to 10 minutes
-before it, when all of these hold ("Reminder, kickoff in 25 min"):
+before it, when all of these hold ("Reminder, kickoff at 1:00 PM"):
 
 * the last message for this kickoff was sent at least 15 minutes ago (a first alert at
   20 minutes gets none);

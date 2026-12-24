@@ -238,6 +238,31 @@ waits while a draft is under way (the server's `/healthz` `liveDrafts`): the req
 stays and the next run tries again. What happened goes to
 `data\promote\done\<id>.json` and `data\promote\task.log`.
 
+**A server that lost its models.** If the server ever starts on an empty disk, its
+`/healthz` says `models: missing` and predictions get weaker until models are put back.
+After each send that worked the task remembers the folder and its hash
+(`data\promote\state\last-sent.json`). Once an hour it then runs
+`ontheclock admin models resend`, which sends that folder again if, and only if:
+`/healthz` says exactly `missing` (no answer, `unknown` or an older server: nothing is
+sent), no draft is under way, the folder still exists with the same hash (a changed or
+half-deleted folder is never sent; the log says so), no try was made today (one a day,
+whether it worked or not), and the server has not turned this very folder down (it is
+then not sent again). Each run logs one line in `data\promote\task.log`. Between those
+hourly runs the 15-minute runs start no Python. The first time after this was added
+nothing is remembered: the log says so once a day and names what to do once, which is
+to write a request for the folder the server uses now (the next run sees it is already
+live and remembers it):
+
+```powershell
+Set-Content "data\promote\again.json" '{"id": "again", "models": "models-<name>"}'
+```
+
+If the server has other models than the remembered ones (a rollback, or a send from
+elsewhere), the hourly run follows the server: it remembers the `models-*` folder here
+with the server's hash, or forgets the memory when there is none. A send that went
+through also clears an earlier "turned down" note.
+Copying the PC's `data\server-captures` back is a separate matter ([CAPTURES.md](CAPTURES.md)).
+
 It uses its own token, `ONTHECLOCK_MODELS_TOKEN`, which can replace models and nothing
 else. **Set it up once**, from your repository folder (the one linked to Railway):
 
@@ -310,7 +335,8 @@ or rolls back opens a `deploy-alert` issue, which GitHub emails
    of those reports its own failure (#981). The server health check's own checks
    (`monitor:`) aren't waited for either;
 2. it waits while a draft is under way: `/healthz` says how many running (or paused)
-   drafts someone follows (`"liveDrafts"`), and a deploy restarts the server, which with
+   drafts someone follows (`"liveDrafts"`; a practice draft used in the last 10 minutes
+   and a by-hand board used in the last 30 count too), and a deploy restarts the server, which with
    a volume means a short outage and everyone's board and advice gone until it is back.
    It looks every minute, for four hours at most (then deploys anyway, so a tab left
    open on a paused draft can't hold deploys back for ever). To deploy mid-draft on
@@ -353,6 +379,17 @@ If the domain or the service's name ever changes, set the repository *variables*
 
 To turn automatic deploys off, delete the `RAILWAY_TOKEN` environment secret (or, in Railway,
 delete the token). New models still go up the usual way: step 7 with `-Models`.
+
+**Server back with an empty disk** (the trial or plan ended and the server stopped, and
+the volume came back empty): Actions > deploy > Run workflow brings it back. When nothing
+answered `/healthz` before the deploy (it asks six times over about a minute) and the new
+server is healthy on the right commit, the deploy accepts it without models, prints a
+warning, and does not roll back. A live server that had models, or that answered without
+saying, followed by one without still rolls back. Then, once:
+1. From the PC: `deploy\railway-deploy.ps1 -Models <folder>` to load the models.
+2. Sign in again (accounts are not copied anywhere).
+3. Turn phone alerts on again on each phone.
+4. Open each ESPN league once so its page is filled again.
 
 **Roll back by hand**: in Railway, the service's **Deployments**, an earlier one, the
 **...** menu, **Rollback** (or **Redeploy**). The next merge deploys `main` again; to
@@ -565,7 +602,12 @@ session. The database keeps only hashes of sessions, like keys. Details:
   token: `.\deploy\model-promote-task.ps1 -Action Register -NewToken`.
 * **New models are wrong**: `ontheclock admin models rollback` (above) puts the previous
   folder back; a deploy from the PC with `-Models` replaces them too.
-* **Lost the volume**: every account is gone; create them again (new keys).
+* **Lost the volume**: every account is gone; create them again (new keys). Models come
+  back by themselves from the PC's model task within the hour (`models: missing`, see
+  "A server that lost its models" above). The PC's copy of the in-season records stops
+  with "fewer than ... known here" until you either put the copy back on the new, still
+  empty server or run `captures-task.ps1 -Action RunNow -NewRecord` once: see
+  [CAPTURES.md](CAPTURES.md), "After the server lost its disk".
 * **Roll back**: in the service's **Deployments**, pick an earlier one, **Rollback**
   (or **Redeploy**).
 * **The deploy workflow failed**: open the run in **Actions**. "a check did not pass":
@@ -601,7 +643,8 @@ models or does not answer, leaves alone an old server Railway kept running, and 
 on bad settings before uploading.
 
 `deploy/tests/model-promote-task.tests.ps1` runs the promote task with stand-ins: it
-starts Python only when a request waits, hands the token to it through the environment
+starts Python only when a request waits or, once an hour, when a send is remembered,
+hands the token to it through the environment
 only (never a command line or the log), and stops a run that hangs; the token reaches
 Railway through stdin. `backend/tests/unit/test_model_upload.py` covers the server side
 (zip checks, load check before the swap, rollback, which token opens which route) and

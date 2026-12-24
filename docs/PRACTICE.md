@@ -104,3 +104,7 @@ oldest), ended after 3 h idle or 12 h in all; one draft's work runs under its ow
 a run of computer picks longer than 20 s finishes on best-by-ADP. Memory only: nothing
 is written, and deleting the account ends its drafts. A league's id and names never
 leave the person's own draft.
+
+A restart ends every practice draft, so an automatic deploy waits for them: `/healthz`
+`liveDrafts` counts a draft used in the last 10 minutes (30 for a by-hand board), not
+one left open (`PracticeLimits.active_seconds`, `by_hand_active_seconds`).

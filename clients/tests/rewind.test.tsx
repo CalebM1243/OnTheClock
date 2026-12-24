@@ -195,7 +195,9 @@ describe("loading", () => {
       kind: "needs-key",
       wrongKey: true,
     });
-    const slow = answering({ [path]: { status: 504, body: {} } });
+    const slow = answering({
+      [path]: { status: 504, body: { detail: "The rewind took too long and was stopped." } },
+    });
     const loaded = await loadRewind(slow, SERVER, "", DRAFT, "c");
     expect(loaded.kind === "problem" && loaded.message).toContain("took too long");
     expect((await loadRewind(slow, SERVER, "", "../x", "c")).kind).toBe("problem");

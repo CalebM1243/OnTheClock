@@ -129,7 +129,7 @@ def test_service_refuses_bad_season_and_bad_rosters() -> None:
     bad = _service(_Client({"season": "abc"}))
     with pytest.raises(UnexpectedPayloadError):
         asyncio.run(bad.report("1"))
-    rosters = _service(_Client({"season": "2026"}))
+    rosters = _service(_Client({"season": "2026"}, week=2))
     with pytest.raises(UnexpectedPayloadError):
         asyncio.run(rosters.report("1"))
 
@@ -189,7 +189,7 @@ def test_player_names_are_read_again_for_a_new_season() -> None:
 
 class _Answers(_Client):
     def __init__(self, answers: dict[str, object]) -> None:
-        super().__init__(None)
+        super().__init__(None, week=2)
         self.answers = answers
 
     async def get_raw(self, path: str) -> object:

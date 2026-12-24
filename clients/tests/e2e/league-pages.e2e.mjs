@@ -214,6 +214,29 @@ async function leagueBarShowsWhole(page) {
     if (button === null || button.height < 40) throw new Error("Switch league is cut");
 }
 
+/** On a phone the trade analyzer has no box that scrolls inside the page, a player's
+ * "find" button shows only once he is ticked, and "Analyze trade" is in view with what is
+ * picked once each side has a player (#946). */
+async function phoneTradeFits(page) {
+    const boxes = await page
+        .locator(".otl-trade-players")
+        .evaluateAll((lists) => lists.map((el) => [el.clientHeight, el.scrollHeight]));
+    for (const [client, scroll] of boxes)
+        if (client < scroll)
+            throw new Error(`a player list scrolls inside: ${client} of ${scroll}`);
+    const shown = await page
+        .locator(".otl-trade-players li:not(.otl-ticked) .otl-find-offers")
+        .evaluateAll(
+            (buttons) => buttons.filter((b) => b.getBoundingClientRect().height > 0).length,
+        );
+    if (shown > 0) throw new Error("a find button shows for a player nobody ticked");
+    const bar = await page.locator(".otl-analyze-bar").boundingBox();
+    const height = page.viewportSize()?.height ?? 0;
+    if (bar === null || bar.y + bar.height > height + 1 || bar.y < 0)
+        throw new Error("the Analyze trade bar is not in view");
+    await page.getByText(/^You give .*, get /).waitFor();
+}
+
 /** A platform picked in the chooser the league bar opens. */
 async function switchTo(page, platform) {
     await leagueBarShowsWhole(page);
@@ -296,12 +319,24 @@ function screens() {
                 act: async (page) => {
                     await openTab(page, label);
                     if (id === "trade") {
-                        // One player from each side, then the analysis.
+                        // One tap from the top to the analyzer, then one player from each
+                        // side, then the analysis.
                         await page.locator(".otl-trade-players input").first().waitFor();
-                        for (const team of await page.locator(".otl-trade-team").all())
+                        await page.getByRole("button", { name: "Got an offer? Check it" }).click();
+                        const phone = (page.viewportSize()?.width ?? 1000) <= 640;
+                        for (const team of await page.locator(".otl-trade-team").all()) {
                             await team.locator(".otl-trade-players input").first().check();
+                            // The last player of a long list can be reached under the bar.
+                            await team.locator(".otl-trade-players input").last().check();
+                            await team.locator(".otl-trade-players input").last().uncheck();
+                        }
+                        if (phone) await phoneTradeFits(page);
                         await page.getByRole("button", { name: "Analyze trade" }).click();
                         await page.getByRole("heading", { name: shown }).waitFor();
+                        await page
+                            .getByText(/^(Good for you|Costs you|About even for you)/)
+                            .first()
+                            .waitFor();
                         // A suggested trade fills both sides of the analyzer.
                         await page.locator(".otl-ideas button").first().click();
                         await page.getByRole("button", { name: "Analyze trade" }).click();
@@ -379,6 +414,16 @@ function screens() {
                         : json(route, tradeIdeas(extremes)),
                 );
                 await openTab(page, "Trade analyzer");
+                // (On a phone the button shows once the player is ticked.)
+                const theirs = page.locator(".otl-trade-team").nth(1).locator("input");
+                for (let k = 0; k < 12; k += 1) {
+                    if (
+                        (await page.getByRole("button", { name: /^Find offers for him/ }).count()) >
+                        0
+                    )
+                        break;
+                    await theirs.nth(k).check();
+                }
                 await page
                     .getByRole("button", { name: /^Find offers for him/ })
                     .first()
@@ -466,6 +511,54 @@ function screens() {
             act: async (page) => {
                 await page.getByRole("button", { name: "Lineup", exact: true }).click();
                 await page.getByRole("heading", { name: "Who could go out" }).waitFor();
+            },
+        });
+    // The hosting is off: its own 404 (and a 502 page) on every call. No page may blame the
+    // league, the Sleeper name or ESPN; each says the server is switched off.
+    for (const [tab, platform, host] of [
+        ["Lineup", "Sleeper", "404"],
+        ["Power rankings", "Sleeper", "404"],
+        ["Playoff odds", "Sleeper", "502"],
+        ["Lineup", "ESPN", "404"],
+    ])
+        list.push({
+            name: `league-server-off-${tab.toLowerCase().replace(" ", "-")}-${platform.toLowerCase()}-${host}`,
+            path: "/league/",
+            extremes: false,
+            act: async (page) => {
+                await page.route("**/api/v1/**", (route) =>
+                    host === "404"
+                        ? route.fulfill({
+                              status: 404,
+                              contentType: "application/json",
+                              headers: { "x-railway-fallback": "true" },
+                              body: JSON.stringify({
+                                  status: "error",
+                                  code: 404,
+                                  message: "Application not found",
+                              }),
+                          })
+                        : route.fulfill({
+                              status: 502,
+                              contentType: "text/html",
+                              body: "<html><body>Bad Gateway</body></html>",
+                          }),
+                );
+                if (platform === "ESPN") await switchTo(page, "ESPN");
+                await openTab(page, tab);
+                await page.getByText("switched off or restarting").first().waitFor();
+            },
+            verify: async (page) => {
+                const text = await page.locator("body").innerText();
+                return [
+                    "wasn't found",
+                    "Open the league on ESPN",
+                    "No ESPN read",
+                    "No Sleeper user",
+                    "No season history from ESPN",
+                ]
+                    .filter((wrong) => text.includes(wrong))
+                    .map((wrong) => `the page says "${wrong}" when the server is off`);
             },
         });
     for (const extremes of [false, true])
