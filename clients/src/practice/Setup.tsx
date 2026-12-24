@@ -186,9 +186,11 @@ function KindFields(props: {
 
 function LeagueFields(props: {
   readonly api: Client;
+  /** A league to read as soon as the form opens (from the page's address). */
+  readonly initial?: string | null;
   readonly onChoose: (league: string | null, team: string | null) => void;
 }): JSX.Element {
-  const [link, setLink] = useState("");
+  const [link, setLink] = useState(props.initial ?? "");
   const [teams, setTeams] = useState<readonly Team[] | null>(null);
   const [team, setTeam] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -213,6 +215,9 @@ function LeagueFields(props: {
     setTeam(null);
     props.onChoose(league, null);
   };
+  useEffect(() => {
+    if (props.initial) void find();
+  }, [props.api, props.initial]);
   return (
     <div class="otp-league">
       <label>
@@ -381,6 +386,7 @@ function SetupBody(props: {
   readonly espn: string | null;
   readonly onEspn: (league: string | null) => void;
   readonly onLeague: (league: string | null, team: string | null) => void;
+  readonly initialLeague: string | null;
 }): JSX.Element {
   const { mode, byHand, settings } = props;
   return (
@@ -406,7 +412,7 @@ function SetupBody(props: {
           <SettingsFields settings={settings} byHand={byHand} onChange={props.onSettings} />
         </>
       ) : mode === "league" ? (
-        <LeagueFields api={props.api} onChoose={props.onLeague} />
+        <LeagueFields api={props.api} initial={props.initialLeague} onChoose={props.onLeague} />
       ) : (
         <EspnFields api={props.api} chosen={props.espn} onChoose={props.onEspn} />
       )}
@@ -443,8 +449,11 @@ export function SetupForm(props: {
   /** Picks this browser kept of an unfinished by-hand draft (a new by-hand draft would
    * replace them, so it asks first). */
   readonly keptPicks?: number;
+  /** A league named by the page's address: opens on it and reads it. */
+  readonly league?: string | null;
 }): JSX.Element {
-  const [mode, setMode] = useState<Mode>("settings");
+  const named = props.league ? leagueIdFromInput(props.league) : null;
+  const [mode, setMode] = useState<Mode>(named === null ? "settings" : "league");
   const [settings, setSettings] = useState<PracticeSettings>(DEFAULT_SETTINGS);
   const [league, setLeague] = useState<{ league: string | null; team: string | null }>({
     league: null,
@@ -502,6 +511,7 @@ export function SetupForm(props: {
         espn={espn}
         onEspn={setEspn}
         onLeague={(l, team) => setLeague({ league: l, team })}
+        initialLeague={named}
       />
       {problem === null ? null : (
         <div class="otd-problem" role="alert">

@@ -21,7 +21,7 @@ import type {
 import { Counted, RainNote, shownPoints } from "./counted";
 import { LINEUP_CSS } from "./lineup.styles";
 import { coverTexts } from "./cover";
-import { LINEUP_409, loadLineup, type LoadedLineup } from "./lineup-load";
+import { loadLineup, type LoadedLineup } from "./lineup-load";
 import { WhatChanged, useNews, whatChanged } from "./what-changed";
 import { Freshness, useLiveRead } from "./keep-current";
 import {
@@ -98,8 +98,8 @@ export function Lineup(props: LineupProps): JSX.Element {
     key: [serverUrl, token, platform, leagueId, username ?? ""].join("\u0000"),
     read: () => loadLineup(fetch, serverUrl, token, platform, leagueId, username),
     now,
-    // The Sleeper-only "regular season" answer is a state, not a lost read.
-    replaces: (answer) => answer.kind !== "problem" || answer.message === LINEUP_409,
+    // A "not in season" answer is a state (stale), not a lost read.
+    replaces: (answer) => answer.kind !== "problem",
   });
   const { loaded, ask, refresh: again } = read;
   const news = useNews(loaded?.kind === "ok" ? loaded.lineup : null, read.arrivedAt, whatChanged);
@@ -126,7 +126,12 @@ export function Lineup(props: LineupProps): JSX.Element {
   if (loaded === null) return <Loading>Working out your lineup…</Loading>;
   if (loaded.kind === "needs-key") return <NeedsKey wrongKey={loaded.wrongKey} />;
   if (loaded.kind === "stale")
-    return <Stale message={loaded.message} onAgain={loaded.over === true ? undefined : again} />;
+    return (
+      <Stale
+        message={loaded.message}
+        onAgain={loaded.over === true || loaded.waiting === true ? undefined : again}
+      />
+    );
   if (loaded.kind !== "ok") {
     return (
       <div class="ots-status">
