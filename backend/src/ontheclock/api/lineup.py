@@ -42,6 +42,7 @@ from ontheclock.lineups.live import live_week
 from ontheclock.lineups.odds import Spread, player_spread, spread_range
 from ontheclock.lineups.rain import PLACES, rained
 from ontheclock.lineups.sleeper import LineupService
+from ontheclock.lineups.subs import auto_subs
 from ontheclock.waivers.matchup import GameLines
 from ontheclock.waivers.resting import LAST_WEEK, settled_notes
 from ontheclock.waivers.service import LeagueNotReadyError
@@ -118,6 +119,13 @@ class LineupRiskOut(DomainModel):
     chance_out: float
     """Chance this team has the week's lowest score."""
     mine: bool
+
+
+class AutoSubOut(DomainModel):
+    starter: LineupPlayerOut
+    sub: LineupPlayerOut
+    before: datetime
+    """The starter's kickoff: name the sub in Sleeper's app before it."""
 
 
 class LineupSurviveOut(DomainModel):
@@ -201,6 +209,9 @@ class LineupOut(DomainModel):
     """Guillotine leagues with my team still in; left out of every other answer."""
     live: LineupLiveOut | None = Field(default=None, exclude_if=lambda v: v is None)
     """Once games have started and their scores are counted."""
+    auto_subs: list[AutoSubOut] = Field(default_factory=list, exclude_if=lambda v: not v)
+    """Sleeper leagues with auto-subs on: whom to name for a Questionable starter; left out
+    when there is no one to name and in every other league."""
     rain_pending: bool = Field(default=False, exclude_if=lambda v: not v)
     """The rain forecast was still being read, so this answer has no rain in it; ask again
     in a few seconds."""
@@ -296,7 +307,13 @@ def lineup_out(week: LineupWeek, kickoffs: Mapping[str, datetime] | None = None)
             known=at.known,
             as_of=at.as_of,
         )
+    pairs = []
+    for pair in auto_subs(week, advice.after, kickoffs or {}):
+        starter, sub = player(pair.starter), player(pair.sub)
+        if starter is not None and sub is not None:
+            pairs.append(AutoSubOut(starter=starter, sub=sub, before=pair.before))
     return LineupOut(
+        auto_subs=pairs,
         live=board,
         survive=survive,
         week=week.week,

@@ -85,6 +85,7 @@ const LINEUP: LineupOut = {
   projectionsAt: "2026-12-15T12:00:00Z",
   survive: null,
   live: null,
+  autoSubs: [],
   rainPending: false,
 };
 
@@ -106,6 +107,41 @@ function view(lineup: LineupOut): string {
   const { container } = render(<LineupView lineup={lineup} now={NOW} onRefresh={() => {}} />);
   return container.textContent ?? "";
 }
+
+describe("the Auto-subs block", () => {
+  const before = "2026-12-15T18:00:00Z";
+  const pair = { starter: p("Starter", 12, "Questionable"), sub: p("Backup", 9), before };
+
+  it("names the sub for each Questionable starter and where to set it", () => {
+    const text = view({ ...LINEUP, autoSubs: [pair] });
+    expect(text).toContain("Auto-subs");
+    expect(text).toContain("Name Backup for Starter (Questionable).");
+    expect(text).toContain("If he's ruled out, Backup goes in by himself.");
+    expect(text).toContain("Set this in Sleeper's phone app before ");
+    expect(text).toContain("We can't see which subs you've already named.");
+  });
+
+  it("shows nothing when the list is empty or left out, as in leagues without auto-subs", () => {
+    expect(view(LINEUP)).not.toContain("Auto-subs");
+    const { autoSubs: _left, ...without } = LINEUP;
+    expect(view(without as LineupOut)).not.toContain("Auto-subs");
+  });
+
+  it("is one card with one line a pair, and the earliest kickoff for the deadline", () => {
+    const later = {
+      ...pair,
+      starter: p("Second", 12, "Questionable"),
+      before: "2026-12-15T21:00:00Z",
+    };
+    const { container } = render(
+      <LineupView lineup={{ ...LINEUP, autoSubs: [later, pair] }} now={NOW} onRefresh={() => {}} />,
+    );
+    const card = container.querySelector("[aria-labelledby='otl-lineup-subs']");
+    expect(card?.querySelectorAll("li")).toHaveLength(2);
+    expect(card?.querySelectorAll(".otl-window")).toHaveLength(1);
+    expect(card?.textContent).toContain("Starter");
+  });
+});
 
 describe("the Lineup tab's words", () => {
   it("says what a doubtful player counts for, beside the number shown", () => {
