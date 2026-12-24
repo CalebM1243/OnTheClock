@@ -2,12 +2,21 @@
  * The stats page's headline: the draft edge over ALL measured seasons together, with
  * the range for any season, never one good season alone (docs/CLAIMS.md).
  *
- * The estimate is the seat-weighted mean of the seasons' points. Each season's
- * "in any season" range (its player results shared by every draft of the season) is
- * combined as if the seasons were independent, which is the same rough rule the
- * scoreboard notes use; with one season it is that season's own range.
+ * Every season is first scaled to a full season (17 weeks): a season measured over 13
+ * weeks is worth 13/17 of one. The estimate is the seat-weighted mean of those scaled
+ * points. Each season's "in any season" range (its player results shared by every draft
+ * of the season) is scaled the same way and combined as if the seasons were independent,
+ * which is the same rough rule the scoreboard notes use. It is the range of the AVERAGE
+ * of these seasons: one season alone can fall well outside it, even below zero. With one
+ * season it is that season's own range.
  */
 import type { Edge, Seasons } from "../core/api.gen";
+
+/** Weeks in a full fantasy season, the length every season is scaled to. */
+export const FULL_SEASON = 17;
+
+/** What a row's points are worth over a full season (a 13-week row counts 17/13 of it). */
+const toFull = (row: Edge["rows"][number]): number => FULL_SEASON / Math.max(1, row.weeks);
 
 export interface PooledEdge {
   readonly value: number;
@@ -32,10 +41,10 @@ export function pooledEdge(edge: Edge): PooledEdge | null {
   const rows = edge.rows;
   if (rows.length === 0) return null;
   const seats = rows.reduce((sum, row) => sum + row.seats, 0);
-  const value = mean(rows, (row) => row.withOdds.value);
+  const value = mean(rows, (row) => row.withOdds.value * toFull(row));
   const reach = (side: "low" | "high"): number => {
     const squares = rows.map((row) => {
-      const gap = Math.abs(row.withOddsAnySeason[side] - row.withOddsAnySeason.value);
+      const gap = Math.abs(row.withOddsAnySeason[side] - row.withOddsAnySeason.value) * toFull(row);
       return (gap * row.seats) / seats;
     });
     return Math.sqrt(squares.reduce((sum, gap) => sum + gap * gap, 0));
@@ -85,4 +94,16 @@ export function headToHead(seasons: Seasons | null): HeadToHead | null {
     titles,
     titleLift: titles.advice / titles.manager - 1,
   };
+}
+
+/** The season whose full-season points are most of the pooled lead, when it is more than
+ * half of the sum of the positive leads; else null. Worked out from the rows. */
+export function leadingSeason(edge: Edge): string | null {
+  const leads = edge.rows.map((row) => ({
+    season: row.season,
+    lead: Math.max(0, row.withOdds.value * toFull(row)),
+  }));
+  const total = leads.reduce((sum, row) => sum + row.lead, 0);
+  const top = leads.toSorted((a, b) => b.lead - a.lead)[0];
+  return top !== undefined && leads.length > 1 && top.lead > total / 2 ? top.season : null;
 }

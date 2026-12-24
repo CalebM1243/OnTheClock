@@ -29,6 +29,17 @@ const ALLOWED = [
   /will it win me my league\?/g,
 ];
 
+/** The words a reader sees: tags, block-quote marks at line starts and entities taken
+ * out, one space between words, so a phrase can't hide in a line break or a tag. */
+export function readable(raw: string): string {
+  return raw
+    .replace(/<[^>]*>/g, "")
+    .replace(/^[ \t]*(>[ \t]*)+/gm, "")
+    .replace(/&nbsp;|&#160;|\u00a0/g, " ")
+    .replace(/\s+/g, " ")
+    .toLowerCase();
+}
+
 function walk(dir: string, keep: (name: string) => boolean): string[] {
   return readdirSync(dir).flatMap((name) => {
     const path = join(dir, name);
@@ -40,6 +51,7 @@ function walk(dir: string, keep: (name: string) => boolean): string[] {
 
 const FILES = [
   ...walk(join(ROOT, "clients/src"), (n) => n.endsWith(".html") || n.endsWith(".tsx")),
+  join(ROOT, "clients/src/extension/manifest.json"),
   join(ROOT, "docs/STORE_LISTING.md"),
   join(ROOT, "README.md"),
   join(ROOT, "backend/src/ontheclock/showcase/scoreboard.json"),
@@ -55,7 +67,7 @@ describe("public claims", () => {
   it.each(FILES.map((f) => [f.slice(ROOT.length + 1), f]))(
     "%s has no banned phrase",
     (_n, file) => {
-      const text = readFileSync(file, "utf8").replace(/\s+/g, " ").toLowerCase();
+      const text = readable(readFileSync(file, "utf8"));
       const checked = ALLOWED.reduce((t, ok) => t.replace(ok, ""), text);
       for (const phrase of BANNED) expect(checked, `"${phrase}" in ${_n}`).not.toContain(phrase);
     },
@@ -68,6 +80,25 @@ describe("public claims", () => {
       expect(guide).toContain(figure);
       expect(claims).toContain(figure);
     }
+  });
+});
+
+describe("the reader of a file", () => {
+  it("sees through line breaks, block quotes and tags", () => {
+    expect(readable("win your\n> league")).toBe("win your league");
+    expect(readable("> win\n>   your\n> league")).toBe("win your league");
+    expect(readable("win <strong>your</strong> league")).toBe("win your league");
+    expect(readable("win&nbsp;your league")).toBe("win your league");
+  });
+
+  it("then finds the banned phrase in each hidden form", () => {
+    for (const hidden of ["win your\n> league", "win <strong>your</strong> league"]) {
+      expect(readable(hidden)).toContain("win your league");
+    }
+  });
+
+  it("reads the store's own manifest", () => {
+    expect(FILES.some((f) => f.endsWith("extension/manifest.json"))).toBe(true);
   });
 });
 

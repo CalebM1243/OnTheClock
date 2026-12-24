@@ -320,6 +320,17 @@ async function main() {
                 (await page.evaluate(() => document.documentElement.scrollHeight)) <= 2600,
             "the strategies page uses the remembered key, shows every strategy, fits a phone and is short",
         );
+        // The "How we tested" link opens at its section, which is drawn after the numbers.
+        await page.goto(`${serverUrl}/stats/index.html#how-we-tested`);
+        await page.locator("#how-we-tested").waitFor();
+        await page.waitForFunction(() => {
+            const top = document.getElementById("how-we-tested")?.getBoundingClientRect().top;
+            return top !== undefined && top >= -5 && top < innerHeight / 2;
+        });
+        check(
+            await page.evaluate(() => document.activeElement?.id === "how-we-tested"),
+            "the How we tested link scrolls to its section and moves focus there",
+        );
         await page.goto(`${serverUrl}/?draft=123`);
         await page.getByText("You're on the clock").waitFor();
 

@@ -77,7 +77,7 @@ is published: no rebuild on anyone's computer.
 >
 > Its numbers are suggestions, and what we claim is limited to what past leagues showed
 > (see the guide's "Which numbers are tested"): lineup checks before kickoff gained about
-> 0.9 points a week on past Sleeper leagues (about half that on ESPN), and the draft
+> 0.9 points a week on past Sleeper leagues (about half that with ESPN's lineup spots), and the draft
 > advice is compared with real managers of any skill. Waiver and trade moves are not
 > shown to beat active managers.
 >

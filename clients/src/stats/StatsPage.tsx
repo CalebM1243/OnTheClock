@@ -5,6 +5,7 @@
  * page never holds a number of its own.
  */
 import type { ComponentChildren, JSX } from "preact";
+import { useEffect, useRef } from "preact/hooks";
 
 import type {
   Auction,
@@ -98,7 +99,7 @@ function Hero(props: {
       </p>
       <h2 id="ots-hero-title">
         <span class="ots-big">{signed(pooled.value)}</span>
-        <span class="ots-big-unit">points a season, in any season between</span>
+        <span class="ots-big-unit">points per 17 weeks on average, likely between</span>
         <span class="ots-big">
           {signed(pooled.low)} and {signed(pooled.high)}
         </span>
@@ -108,9 +109,12 @@ function Hero(props: {
         draft advice beats the most active managers.
       </p>
       <p class="ots-sub">
-        {many ? "All measured seasons pooled; no single season is the headline. " : ""}
-        {count(pooled.drafts)} real Sleeper drafts, {count(pooled.seats)} seats. The range is wide
-        because every draft of a season shares the same player results.
+        {many
+          ? "All measured seasons pooled, each scaled to 17 weeks; no single season is the headline. "
+          : ""}
+        {count(pooled.drafts)} real Sleeper drafts, {count(pooled.seats)} seats. The range is for
+        the average: one season alone could end below zero, because every draft of a season shares
+        the same player results.
       </p>
       <div class="ots-tiles">
         <Tile value={pct(pooled.betterSeat)} label="of seats did better with the advice" />
@@ -138,6 +142,9 @@ function Hero(props: {
           />
         ))}
       </div>
+      <p class="ots-sub">
+        <a href="#how-we-tested">How we tested</a>: the complete small print for every number here.
+      </p>
     </section>
   );
 }
@@ -171,7 +178,7 @@ function edgeRows(edge: Edge): IntervalRow[] {
 function edgeHeadline(edge: Edge): string {
   const pooled = pooledEdge(edge);
   if (pooled === null) return "";
-  return `Advice finished ${signed(pooled.value)} points a season ahead of the real manager over ${seasonList(pooled.seasons)}, range ${signed(pooled.low)} to ${signed(pooled.high)}`;
+  return `Advice finished ${signed(pooled.value)} points per 17 weeks ahead of the real manager on average over ${seasonList(pooled.seasons)}, likely between ${signed(pooled.low)} and ${signed(pooled.high)}`;
 }
 
 function EdgeSection({ edge }: { readonly edge: Edge }): JSX.Element {
@@ -626,12 +633,38 @@ function Highlights({ items }: { readonly items: readonly Highlight[] }): JSX.El
 /** The complete small print for every claim made elsewhere in short form (ads, the front
  * page, the store): who the comparison was with, what was and was not included, and the
  * numbers we keep out of headlines. Linked as "How we tested" (docs/CLAIMS.md). */
+/** The season holding more than half of the summed title leads, worked out from the rows. */
+function titleLeader(rows: readonly Seasons["rows"][number][]): string | null {
+  const leads = rows.map((row) => ({
+    season: row.season,
+    lead: Math.max(0, row.title.advice - row.title.manager),
+  }));
+  const total = leads.reduce((sum, row) => sum + row.lead, 0);
+  const top = leads.toSorted((a, b) => b.lead - a.lead)[0];
+  return top !== undefined && leads.length > 1 && top.lead > total / 2 ? top.season : null;
+}
+
 function HowWeTested(props: { readonly board: Scoreboard }): JSX.Element {
   const { seasons } = props.board;
   const head = headToHead(seasons);
   const rows = seasons?.rows.filter((row) => row.scope.startsWith("test part")) ?? [];
+  const target = useRef<HTMLElement>(null);
+  // The section is drawn only after the numbers arrive, so the browser cannot jump to
+  // `#how-we-tested` itself: scroll to it, and move focus, once it exists.
+  useEffect(() => {
+    if (globalThis.location?.hash === "#how-we-tested") {
+      target.current?.scrollIntoView();
+      target.current?.focus({ preventScroll: true });
+    }
+  }, []);
   return (
-    <section class="ots-card" id="how-we-tested" aria-labelledby="ots-how">
+    <section
+      class="ots-card"
+      id="how-we-tested"
+      aria-labelledby="ots-how"
+      tabIndex={-1}
+      ref={target}
+    >
       <Head
         id="ots-how"
         kicker="How we tested"
@@ -650,17 +683,21 @@ function HowWeTested(props: { readonly board: Scoreboard }): JSX.Element {
           <li key={`${row.season} ${row.scope}`}>
             {row.season}: {count(row.drafts)} drafts, made the playoffs {pct(row.playoffs.advice)}{" "}
             vs {pct(row.playoffs.manager)}, won the title {pct(row.title.advice, 1)} vs{" "}
-            {pct(row.title.manager, 1)} ({row.regularWeeks + row.playoffWeeks} weeks).
+            {pct(row.title.manager, 1)}. Scored on {row.regularWeeks + row.playoffWeeks} weeks, with
+            weeks {row.regularWeeks + 1} to {row.regularWeeks + row.playoffWeeks} as the playoffs.
           </li>
         ))}
         {head !== null && (
           <li>
-            Championships, both seasons together: {pct(head.titles.advice, 1)} vs{" "}
-            {pct(head.titles.manager, 1)}, {pct(head.titleLift)} more than the real managers, over{" "}
-            {count(head.drafts)} drafts. 2025 did most of it, and 2026 was scored on 13 weeks, with
-            weeks 11 to 13 as the playoffs. Titles swing with one hot player, so no single season is
-            a headline. This was measured on the version at commit {props.board.commit.slice(0, 7)},
-            dated {props.board.updated}.
+            Championships,{" "}
+            {rows.length > 1
+              ? `${seasonList(rows.map((r) => r.season))} together`
+              : "all measured seasons"}
+            : {pct(head.titles.advice, 1)} vs {pct(head.titles.manager, 1)}, {pct(head.titleLift)}{" "}
+            more than the real managers, over {count(head.drafts)} drafts.
+            {titleLeader(rows) !== null && ` ${titleLeader(rows)} did most of it.`} Titles swing
+            with one hot player, so no single season is a headline. This was measured on the version
+            at commit {props.board.commit.slice(0, 7)}, dated {props.board.updated}.
           </li>
         )}
         <li>

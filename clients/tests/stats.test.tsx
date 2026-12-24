@@ -419,3 +419,110 @@ describe("How we tested", () => {
     }
   });
 });
+
+describe("seasons of different lengths and sizes", () => {
+  const row = (
+    season: string,
+    weeks: number,
+    seats: number,
+    value: number,
+    low: number,
+    high: number,
+  ) => ({
+    ...BOARD.edge.rows[0]!,
+    season,
+    weeks,
+    seats,
+    drafts: seats,
+    withOdds: { value, low: value - 5, high: value + 5 },
+    withOddsAnySeason: { value, low, high },
+  });
+
+  it("scales a 13-week season to 17 weeks before pooling, value and range", () => {
+    const edge = {
+      ...BOARD.edge,
+      rows: [row("2025", 17, 1000, 100, 0, 200), row("2026", 13, 1000, 52, -13, 117)],
+    };
+    const pooled = pooledEdge(edge)!;
+    expect(pooled.value).toBeCloseTo((100 + (52 * 17) / 13) / 2, 6);
+    // each half-range scaled: 100 and 65 * 17/13, halved, added in quadrature
+    const expected = Math.sqrt(50 ** 2 + ((65 * 17) / 13 / 2) ** 2);
+    expect(pooled.high - pooled.value).toBeCloseTo(expected, 6);
+    expect(pooled.value - pooled.low).toBeCloseTo(expected, 6);
+  });
+
+  it("matches the published figure on the real scoreboard (+79 [+11, +147] per 17 weeks)", () => {
+    const pooled = pooledEdge(BOARD.edge)!;
+    expect([pooled.value, pooled.low, pooled.high].map(Math.round)).toEqual([79, 11, 147]);
+  });
+
+  it("weights seasons by their seats", () => {
+    const edge = {
+      ...BOARD.edge,
+      rows: [row("2025", 17, 3000, 100, 0, 200), row("2026", 17, 1000, 20, -80, 120)],
+    };
+    expect(pooledEdge(edge)!.value).toBe(80);
+  });
+
+  it("says per 17 weeks and that one season could end below zero", async () => {
+    render(
+      <StatsApp serverUrl="https://x.test" storage={new Store()} fetch={server(true).fetch} />,
+    );
+    await screen.findByText("Who the other managers take");
+    const hero = document.querySelector(".ots-hero")?.textContent ?? "";
+    expect(hero).toContain("points per 17 weeks on average, likely between");
+    expect(hero).toContain("one season alone could end below zero");
+    expect(hero).not.toContain("in any season between");
+  });
+});
+
+describe("the How we tested link", () => {
+  it("is in the hero and the page scrolls to the section after it is drawn", async () => {
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll;
+    history.replaceState(null, "", "/#how-we-tested");
+    try {
+      render(
+        <StatsApp serverUrl="https://x.test" storage={new Store()} fetch={server(true).fetch} />,
+      );
+      await screen.findByText("Who the other managers take");
+      await waitFor(() => expect(scroll).toHaveBeenCalled());
+      expect(document.activeElement?.id).toBe("how-we-tested");
+      const link = document.querySelector('.ots-hero a[href="#how-we-tested"]');
+      expect(link?.textContent).toContain("How we tested");
+    } finally {
+      history.replaceState(null, "", "/");
+    }
+  });
+
+  it("works its sentences out from the rows", async () => {
+    render(
+      <StatsApp serverUrl="https://x.test" storage={new Store()} fetch={server(true).fetch} />,
+    );
+    await screen.findByText("Who the other managers take");
+    const text = document.getElementById("how-we-tested")?.textContent ?? "";
+    expect(text).toContain("Scored on 13 weeks, with weeks 11 to 13 as the playoffs");
+    expect(text).toContain("2025 did most of it");
+    const seventeen = {
+      ...BOARD,
+      seasons: {
+        ...BOARD.seasons!,
+        rows: BOARD.seasons!.rows.map((r) =>
+          r.season === "2026" ? { ...r, regularWeeks: 14, playoffWeeks: 3 } : r,
+        ),
+      },
+    };
+    cleanup();
+    render(
+      <StatsApp
+        serverUrl="https://x.test"
+        storage={new Store()}
+        fetch={() => Promise.resolve(answer(200, seventeen))}
+      />,
+    );
+    await screen.findByText("Who the other managers take");
+    const later = document.getElementById("how-we-tested")?.textContent ?? "";
+    expect(later).not.toContain("weeks 11 to 13");
+    expect(later).toContain("weeks 15 to 17 as the playoffs");
+  });
+});
