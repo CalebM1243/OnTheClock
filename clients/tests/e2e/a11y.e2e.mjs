@@ -300,6 +300,7 @@ const REWIND = {
 };
 const rewindShown = {
     prepare: async (page) => {
+        await page.route("**/api/v1/rewind", (route) => route.fulfill(json(["2025"])));
         await page.route("**/api/v1/rewind/sleeper/drafts**", (route) =>
             route.fulfill(
                 json([
@@ -327,6 +328,33 @@ const rewindShown = {
         await page.reload();
         await page.getByRole("button", { name: /Sunday Night League/ }).click();
         await page.getByText("Where the advice differed").waitFor();
+    },
+};
+/** The rewind page before any season's files are on the server: one plain line. */
+const rewindNone = {
+    prepare: async (page) => {
+        await page.route("**/api/v1/rewind", (route) => route.fulfill(json([])));
+    },
+    act: async (page) => {
+        await page.getByText("No past season is ready to replay yet.").waitFor();
+    },
+};
+/** The strategies page with a row and both folds open. */
+const strategiesOpen = {
+    prepare: async (page) => {
+        const body = readFileSync(
+            join(root, "../backend/src/ontheclock/showcase/strategies.json"),
+            "utf8",
+        );
+        await page.route("**/api/v1/strategies", (route) =>
+            route.fulfill({ status: 200, contentType: "application/json", body }),
+        );
+    },
+    act: async (page) => {
+        await page.locator(".otg-row > summary").first().click();
+        await page.locator(".otg-fold > summary").first().click();
+        await page.locator(".otg-fold > summary").nth(1).click();
+        await page.waitForTimeout(150);
     },
 };
 /** The dynasty trade page with its chart and a checked trade. */
@@ -769,6 +797,28 @@ async function main() {
             const { prepare, act } = rewindShown;
             for (const line of await audit(browser, url, device, null, prepare, act))
                 problems.push(`dashboard /rewind/ with a draft ${name}: ${line}`);
+            screens += 1;
+        }
+        for (const [name, device] of [
+            ["desktop", DESKTOP],
+            ["phone", PHONE],
+        ]) {
+            const url = `http://127.0.0.1:${dashboard.address().port}/rewind/`;
+            const none = rewindNone;
+            for (const line of await audit(browser, url, device, null, none.prepare, none.act))
+                problems.push(`dashboard /rewind/ with no season ${name}: ${line}`);
+            screens += 1;
+            const open = strategiesOpen;
+            const strategies = `http://127.0.0.1:${dashboard.address().port}/strategies/`;
+            for (const line of await audit(
+                browser,
+                strategies,
+                device,
+                null,
+                open.prepare,
+                open.act,
+            ))
+                problems.push(`dashboard /strategies/ opened ${name}: ${line}`);
             screens += 1;
         }
         // The scouting page with every leaguemate's card and predicted picks.
