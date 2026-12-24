@@ -11,6 +11,7 @@ import asyncio
 import contextlib
 import logging
 from collections.abc import AsyncIterator, Callable
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from fastapi import FastAPI
@@ -21,6 +22,7 @@ from ontheclock.accounts import Account, AccountStore
 from ontheclock.api.security import CONNECTOR_SCOPE_KEY, Caller, ConnectorGrant
 from ontheclock.config import Settings
 from ontheclock.damaged import opened_or_replaced
+from ontheclock.usage import telling
 from ontheclock.usage.features import PLATFORMS, Feature, features_of
 from ontheclock.usage.store import USAGE_FILE, UsageStore
 
@@ -214,3 +216,61 @@ async def counting(app: FastAPI, settings: Settings) -> AsyncIterator[None]:
         await write()
         app.state.usage = None
         store.close()
+
+
+def owners(app: Any) -> list[int]:
+    """The operator's account numbers."""
+    accounts: AccountStore | None = app.state.accounts
+    if accounts is None:
+        return []
+    admins: frozenset[str] = app.state.settings.admin_email_set
+    return [a.id for a in accounts.accounts() if a.email in admins and not a.disabled]
+
+
+async def _tick(app: FastAPI, store: UsageStore) -> datetime | None:
+    accounts: AccountStore = app.state.accounts
+    alerts = getattr(app.state, "alerts", None)
+    stats = await asyncio.to_thread(accounts.signup_stats)
+    return await telling.tick(
+        store,
+        None if alerts is None else alerts.store,
+        None if alerts is None else alerts.sender,
+        await asyncio.to_thread(owners, app),
+        (stats.accounts, stats.max_accounts),
+        datetime.now(UTC),
+    )
+
+
+@contextlib.asynccontextmanager
+async def telling_the_owner(app: FastAPI) -> AsyncIterator[None]:
+    """The phone message about sign-ups, while the server runs. Entered after phone
+    alerts have started; sleeps until something is due."""
+    store = _store(app)
+    if store is None:
+        yield
+        return
+    wake = asyncio.Event()
+    running = asyncio.get_running_loop()
+    store.on_signup = lambda: running.call_soon_threadsafe(wake.set)
+
+    async def loop() -> None:
+        while True:
+            wake.clear()
+            try:
+                due = await _tick(app, store)
+            except Exception as exc:  # an extra: try again later
+                _warn(exc)
+                due = datetime.now(UTC) + telling.APART
+            seconds = None
+            if due is not None:
+                seconds = max((due - datetime.now(UTC)) / timedelta(seconds=1), 1.0)
+            with contextlib.suppress(TimeoutError):
+                await asyncio.wait_for(wake.wait(), seconds)
+
+    task = asyncio.create_task(loop(), name="signup-message")
+    try:
+        yield
+    finally:
+        store.on_signup = None
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
