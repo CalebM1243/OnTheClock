@@ -11,6 +11,10 @@ import { Logo } from "../ui/common";
 import { PageTitle } from "./PageTitle";
 import { ALL_PAGES, SiteNav, sectionOf, type SitePage } from "../ui/SiteNav";
 
+/** The preparation pages' redesign owns how their title looks. Until then their `h1` is
+ * there for screen readers only, so the players stay within the first screen. */
+const TITLE_UNSEEN: readonly (SitePage | null)[] = ["board", "cheatsheet", "keepers", "scouting"];
+
 export function PageHeader(props: {
   /** Which page this is (null: none, as on the account page). */
   readonly page: SitePage | null;
@@ -43,7 +47,13 @@ export function PageHeader(props: {
         </p>
         <SiteNav current={props.page} />
       </header>
-      {heading !== null && heading !== "" && <PageTitle line={props.line}>{heading}</PageTitle>}
+      {heading !== null &&
+        heading !== "" &&
+        (TITLE_UNSEEN.includes(props.page) ? (
+          <h1 class="ot-sr">{heading}</h1>
+        ) : (
+          <PageTitle line={props.line}>{heading}</PageTitle>
+        ))}
       {grouped && links !== undefined && (
         <nav class={`ots-pages${extra}`} aria-label={`${section.label} pages`}>
           {links.map((p) => (

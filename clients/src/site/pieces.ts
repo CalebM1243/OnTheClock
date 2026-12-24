@@ -2,7 +2,7 @@
  * (`Skeleton`) and the empty page (`Empty`). Only tokens from tokens.ts; nothing here
  * restyles a shared class. */
 export const PIECES_CSS = `
-.ots-title { margin: var(--ot-space-3) 0 var(--ot-space-4); }
+.ots-title { margin: 0; }
 .ots-title h1 { margin: 0; font-family: var(--ot-font); font-size: 32px; line-height: 1.1; font-weight: 700; letter-spacing: -0.01em; color: var(--ot-text); overflow-wrap: anywhere; }
 .ots-title p { margin: var(--ot-space-1) 0 0; color: var(--ot-muted); font-size: var(--ot-text-base); }
 .ots-skel { display: flex; flex-direction: column; gap: var(--ot-space-3); width: 100%; box-sizing: border-box; }
@@ -30,5 +30,6 @@ export const PIECES_CSS = `
 .ots-empty { display: flex; flex-direction: column; align-items: center; gap: var(--ot-space-3); text-align: center; padding: var(--ot-space-6) var(--ot-space-4); }
 .ots-empty svg { width: 128px; height: auto; color: var(--ot-muted); }
 .ots-empty h2 { margin: var(--ot-space-2) 0 0; font-size: var(--ot-text-lg); font-weight: 700; }
+.ots-empty > a:not(.ot-btn) { display: inline-flex; align-items: center; min-height: 44px; padding: 0 var(--ot-space-3); }
 .ots-empty p { margin: 0; color: var(--ot-muted); max-width: 36ch; }
 `;
