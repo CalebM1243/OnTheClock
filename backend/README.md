@@ -381,8 +381,8 @@ what waits.
   that needs one is skipped (and logged) until `deploy\model-promote-task.ps1 -Action
   Register` has been run once. It never touches its own task.
 - *Queues waiting jobs*: a new file in `deploy/pc-jobs` is queued once, by the same allowlist
-  check as `home-setup.ps1`, never when it was already queued, run or refused, and not while
-  `data\jobs\STOP` exists.
+  check as `home-setup.ps1`, never when it was already queued, run, refused or moved to
+  `data\jobs\superseded`, and not while `data\jobs\STOP` exists.
 - *Runs the daily news and Sleeper snapshot tasks from the runner copy's backend* (always
   current main), or from your clone's `backend\.venv` when the runner copy's `ontheclock`
   does not start; their `task.log` says which. The output folders did not move.
