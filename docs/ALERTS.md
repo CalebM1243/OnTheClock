@@ -330,8 +330,9 @@ nothing to go by: one warning a day in the log, and `/healthz` shows `schedule: 
 
 | Piece | Where |
 |---|---|
-| Home-screen app | `clients/src/dashboard/public/manifest.webmanifest`, icons drawn by `clients/scripts/icons.mjs` |
-| Service worker: shows a push, opens its link. No cache, answers no request | `clients/src/dashboard/public/sw.js` |
+| Home-screen app | `clients/src/dashboard/public/manifest.webmanifest`, icons and iPhone opening pictures drawn by `clients/scripts/icons.mjs`, the head of every page from `clients/scripts/app-head-plugin.mjs` |
+| Service worker: shows a push, opens its link, and shows the "No signal" screen | `clients/src/dashboard/public/sw.js` |
+| The "No signal" screen | `clients/src/dashboard/public/offline.html`, `offline.js` |
 | The card | `clients/src/league/PhoneAlerts.tsx`, `phone-alerts.ts`; the link a tap opens in `deep-link.ts` |
 | Whether to alert, and the words | `backend/src/ontheclock/alerts_push/decide.py` |
 | The Sunday waiver alert's time and words | `backend/src/ontheclock/alerts_push/sunday.py` |
@@ -351,6 +352,22 @@ key makes a new signing key, and each phone has to turn alerts on again.
 The encryption is written on `cryptography` and `httpx`, which the server already had,
 and checked byte for byte against the RFC 8291 example; `pywebpush` would have added
 `aiohttp`, `requests` and more to the image.
+
+## No signal
+
+The app opened from the home screen registers the worker (`boot-guard.js` loads
+`app-mode.js`); in a browser tab it comes only with **Turn on alerts**. When a page can't
+be fetched (no network, 12 seconds of silence, or a 502, 503 or 504 during a deploy) the
+worker shows `offline.html`, which reloads by itself when the phone is back online. Pages
+are always asked of the network first and are never cached, so a deploy still reaches
+phones at once. Only `offline.html` and `offline.js` are kept.
+
+**To switch it off** (the worker is what a broken screen would break): ship `sw.js` without
+its `fetch` listener. The file is served with `no-cache` and is fetched again on each
+opening, so phones pick the change up by themselves. Push alerts are unaffected.
+
+**Changing the screen:** `sw.js` names its cache after a hash of the two files, and
+`tests/offline.test.ts` fails until the name is updated.
 
 ## All my leagues
 

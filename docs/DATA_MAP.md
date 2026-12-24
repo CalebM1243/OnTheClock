@@ -124,6 +124,12 @@ Shared, not per account (public data, or counters):
 | Sleeper API | league, draft and user ids the person asks about | Sleeper league pages and drafts (read by the server) |
 | Fantasy Football Calculator API | nothing about a person: public ADP lists, read by the `ffc snapshot` command | daily July to mid-September, run by the owner or a scheduled job, never by the server |
 
+## In the browser (the web app's cache)
+
+The service worker (`clients/src/dashboard/public/sw.js`) keeps two files of ours in the
+browser's cache, `offline.html` and `offline.js`, the "No signal" screen. Never a league,
+a lineup, an API answer or a normal page.
+
 ## In the browser (extension storage)
 
 Settings, the sign-in (or access key), the panel's layout, and for the ESPN leagues kept
