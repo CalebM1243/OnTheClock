@@ -302,6 +302,9 @@ function OnYourDevices(props: {
       <p class="ota-more">
         <a href={EXTENSION_PAGE}>Get the Chrome extension</a>
       </p>
+      <p class="ota-more">
+        <a href="/app/guide/#add-to-phone">Put it on your phone</a>
+      </p>
       {props.onOthers !== null && (
         <SignOutOthers onOthers={props.onOthers} onDone={() => setAlone(true)} />
       )}
