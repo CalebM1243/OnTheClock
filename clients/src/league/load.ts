@@ -53,6 +53,11 @@ export const BEFORE_WEEK_ONE = "Your season starts with week 1. This page opens 
 /** What a page says of a league whose season Sleeper's state has moved past. */
 export const SEASON_OVER_TEXT = "This season is over. The look-back pages under More still work.";
 
+/** The start of what the server says of a drafted league before week 1 when it knows the
+ * day of the first game ("Your season starts with week 1. The first game is Thursday,
+ * September 9."): shown as it is. */
+const WEEK_ONE_DATED = "your season starts with week 1.";
+
 /** What the server says (as `detail`) of a league that is drafted but not yet playing. */
 const BEFORE_SEASON_DETAILS = new Set([
   "waiver advice is for the regular season",
@@ -82,6 +87,7 @@ export function notReady(json: unknown): NotReady {
   const said = text.trim().toLowerCase();
   if (said === "this league's season is over") return { message: SEASON_OVER_TEXT, mode: "over" };
   if (BEFORE_SEASON_DETAILS.has(said)) return { message: BEFORE_WEEK_ONE, mode: "waiting" };
+  if (said.startsWith(WEEK_ONE_DATED)) return { message: text, mode: "waiting" };
   return { message: text, mode: "again" };
 }
 const LEAGUE_ID = /^\d{6,25}$/;

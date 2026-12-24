@@ -11,7 +11,7 @@ import asyncio
 from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from datetime import datetime
-from typing import Any, cast
+from typing import Any
 
 from ontheclock.adapters.errors import (
     NotFoundError,
@@ -36,7 +36,6 @@ from ontheclock.waivers.service import (
     MAX_WEEK,
     LeagueNotReadyError,
     WaiverService,
-    not_in_season,
     settled,
     value,
 )
@@ -74,9 +73,9 @@ class TradeService:
         users, state = value(users_r), obj(value(state_r))
         week = state.get("week")
         season = str(league.get("season") or "")
-        if why := not_in_season(state, season, week, "trades are analyzed in the regular season"):
-            raise LeagueNotReadyError(why)
-        week = cast(int, week)  # not_in_season has refused any other
+        week = await self._waivers.week_for(
+            state, league, rosters, "trades are analyzed in the regular season", lines=self._lines
+        )
         if isinstance(rosters, list) and not is_guillotine(league):
             settings = finite_numbers(league.get("settings"))
             if over := sleeper_over(settings, week, len(rosters)):

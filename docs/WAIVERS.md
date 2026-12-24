@@ -1758,8 +1758,9 @@ constants were fitted on seasons through 2024 and the test was run once.
 | Weekly expert ranks (Friday) | 41.63 | 43.27 |
 | This forecast | 41.12 | 42.53 |
 
-**It has not been compared with Sleeper's own weekly number**: no dated copy of that
-exists before week 15 of 2026.
+**Compared with Sleeper's own weekly number (#620), the two were level** on 2025 and 2026
+(squared error 41.79 against 41.75), so ours stands in when Sleeper's can't be read and adds
+nothing on top.
 
 **The port.** Run from the downloaded files over 2025 weeks 2-17 (3,597 player-weeks, with
 the game weather the research saw), 98.8% of players come within 0.05 points of the
@@ -1922,3 +1923,27 @@ asks first where the league is and shows a card instead of the tab (`DraftGate`)
 - Sleeper's 409 for a league past its season (the NFL postseason, or a later season) now says
   "this league's season is over" (`not_in_season` in `waivers/service.py`, used by Lineup, Waivers and
   Trades), shown as "This season is over." and not as "starts with week 1".
+- **Week 1 before Sleeper's calendar turns (#1040).** `week_to_advise` in `waivers/service.py`
+  (which `not_in_season` now wraps) is the one place that picks a Sleeper league's week; Lineup,
+  Waivers, Trades, This week and the alerts all go through `WaiverService.week_for`. When the
+  state says `pre`, its season is the league's, the league's `status` is `in_season` (drafted)
+  and week 1's first kickoff is at most 21 days away (`EARLY_DAYS`), the week is 1. Otherwise
+  nothing changes, undrafted leagues included, and from `regular` on the answer is the state's
+  own week. The first kickoff is the schedule's (`GameLines.week(season, 1)`), else
+  `season_start_date` from Sleeper's `/state/nfl` (a day, taken as the start of that day,
+  Eastern). It is read only for a drafted league in `pre`.
+  **Numbers:** Sleeper's week 1 and week 2 projections must read, and at least half of the
+  league's rostered QB, RB, WR and TE must have points in week 1 (`pts_std` above 0). If not,
+  nothing is advised and nothing is treated as a 0: the page gets its old sentence plus the day,
+  "Your season starts with week 1. The first game is Thursday, September 9.", and with no day
+  anywhere the sentence is the old one. The client (`notReady` in `clients/src/league/load.ts`)
+  shows the dated sentence as it is, calm, no button.
+  **Alerts:** the evening-before-the-run message works for such a league (its slate is week 1,
+  the first run before the opener); the kickoff messages can't fire since no kickoff is near.
+  Week 1's page reads no weekly stats (those are weeks 1 to the week before, none yet), and the
+  stats it ever reads are regular-season rows only, so no preseason game counts in a news alert.
+  If there is no schedule file or copy, the fallback slate (`current` in `api/waivers.py`) also
+  calls the days before the opener week 1 (`opener_near`).
+  **Untested on real data:** no backtest of ours covers these days, so the advice before week 1
+  is untested; the day Sleeper's calendar turns, and whether Sleeper serves week 1 projections
+  in `pre`, are checks in #244. If Sleeper serves none, the pages keep today's sentence.
