@@ -88,10 +88,6 @@ const FIRST_STEP = {
         await page.getByLabel("Sleeper draft link or ID").fill("1180208371531350016");
         await page.getByRole("button", { name: "Find the teams" }).click();
     },
-    "/app/rewind/": async (page) => {
-        await page.getByLabel("Sleeper username").fill("me_1");
-        await page.getByRole("button", { name: "Find my drafts" }).click();
-    },
 };
 
 /** Open the page and get to where it asks for a sign-in. */
