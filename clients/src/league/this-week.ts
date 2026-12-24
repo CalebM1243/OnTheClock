@@ -6,6 +6,7 @@
  * Order: lineup holes, then lineup changes, then at most 3 waiver moves, then the defense
  * to stream. Within a group the server's order is kept.
  */
+import { DEFENDER_HOLE, DEFENDER_SLOTS } from "../core/idp";
 import { coverTexts } from "./cover";
 import { orderText } from "./order";
 import type {
@@ -70,6 +71,9 @@ function holeJob(hole: LineupHoleOut, i: number, cover: string): Job {
     hole.player === null
       ? `${hole.slot} is empty`
       : `${hole.slot}: ${hole.player.name} (${hole.reason})`;
+  if (hole.fix === null && DEFENDER_SLOTS.includes(hole.slot)) {
+    return { key, text: `${who}. ${DEFENDER_HOLE}`, points: null, by: null, from: "lineup" };
+  }
   if (hole.fix === null) {
     return {
       key,

@@ -22,6 +22,7 @@ import type {
 } from "../core/api.gen";
 import { Counted, RainNote, shownPoints } from "./counted";
 import { LINEUP_CSS } from "./lineup.styles";
+import { DEFENDER_HOLE, DEFENDER_SLOTS } from "../core/idp";
 import { coverTexts } from "./cover";
 import { loadLineup, type LoadedLineup } from "./lineup-load";
 import { WhatChanged, lineupItemHolds, useNews, whatChanged } from "./what-changed";
@@ -338,12 +339,15 @@ function HoleItem(props: {
     hole.player === null
       ? `${hole.slot} is empty`
       : `${hole.slot}: ${hole.player.name} (${hole.reason})`;
+  const defender = DEFENDER_SLOTS.includes(hole.slot);
   return (
     <li class="otl-swap otl-hole">
       <p class="otl-line">
         <strong>{what}</strong>
       </p>
-      {hole.fix === null ? (
+      {hole.fix === null && defender ? (
+        <p class="otl-effect">{DEFENDER_HOLE}</p>
+      ) : hole.fix === null ? (
         <>
           <p class="otl-effect">
             No one on your bench to start there.{cover !== "" && ` ${cover}`}
@@ -798,29 +802,31 @@ function Advised(props: { readonly lineup: LineupOut; readonly go?: Go }): JSX.E
             </tr>
           </thead>
           <tbody>
-            {lineup.best.map((seat, i) => (
-              <tr key={`${seat.slot}-${i}`}>
-                <td>
-                  <span class="otl-slot">{seat.slot.replace("_", " ")}</span>{" "}
-                  {seat.player === null ? "No one to start" : seat.player.name}
-                  {seat.player?.locked === true && (
-                    <span class="otl-locked">
-                      {typeof seat.player.scored === "number"
-                        ? ` locked, ${seat.player.scored.toFixed(1)} so far`
-                        : " locked"}
-                    </span>
-                  )}
-                  {(seat.player?.injury ?? null) !== null && (
-                    <span class="otl-hurt"> {seat.player?.injury}</span>
-                  )}
-                  {seat.player !== null && <Counted player={seat.player} tag={false} />}
-                </td>
-                <td class="num">{seat.player === null ? "–" : range(seat.player)}</td>
-                <td class="num">
-                  {seat.player === null ? "–" : shownPoints(seat.player).toFixed(1)}
-                </td>
-              </tr>
-            ))}
+            {lineup.best
+              .filter((seat) => seat.player !== null || !DEFENDER_SLOTS.includes(seat.slot))
+              .map((seat, i) => (
+                <tr key={`${seat.slot}-${i}`}>
+                  <td>
+                    <span class="otl-slot">{seat.slot.replace("_", " ")}</span>{" "}
+                    {seat.player === null ? "No one to start" : seat.player.name}
+                    {seat.player?.locked === true && (
+                      <span class="otl-locked">
+                        {typeof seat.player.scored === "number"
+                          ? ` locked, ${seat.player.scored.toFixed(1)} so far`
+                          : " locked"}
+                      </span>
+                    )}
+                    {(seat.player?.injury ?? null) !== null && (
+                      <span class="otl-hurt"> {seat.player?.injury}</span>
+                    )}
+                    {seat.player !== null && <Counted player={seat.player} tag={false} />}
+                  </td>
+                  <td class="num">{seat.player === null ? "–" : range(seat.player)}</td>
+                  <td class="num">
+                    {seat.player === null ? "–" : shownPoints(seat.player).toFixed(1)}
+                  </td>
+                </tr>
+              ))}
           </tbody>
         </table>
         <p class="otl-note">
