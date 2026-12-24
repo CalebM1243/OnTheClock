@@ -10,7 +10,7 @@ import { useEffect, useState } from "preact/hooks";
 
 import { GetExtension } from "../ui/GetExtension";
 
-import { ESPN_FEED_ID } from "../core/channel";
+import { ESPN_FEED_ID } from "../core/ids";
 import { checkServerUrl } from "../core/server-url";
 
 export const LOOK_EVERY_MS = 15_000;

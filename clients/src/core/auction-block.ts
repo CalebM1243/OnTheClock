@@ -14,7 +14,7 @@
  * anything unexpected reads as "nothing known" rather than as a wrong number.
  */
 import type { AuctionBlockNow } from "./api.gen";
-import { DRAFT_ID } from "./channel";
+import { DRAFT_ID } from "./ids";
 import { socketText } from "./sleeper";
 
 export interface AuctionBlock {

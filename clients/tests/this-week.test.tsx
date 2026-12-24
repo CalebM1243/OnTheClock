@@ -57,6 +57,7 @@ function swap(start: string, sit: string | null, pointsChange: number): LineupSw
 const LINEUP: LineupOut = {
   week: 16,
   team: "Little Lambs",
+  autoSubs: [],
   opponent: "Rams",
   noOdds: null,
   notes: [],

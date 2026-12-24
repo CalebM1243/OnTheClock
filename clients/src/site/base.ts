@@ -53,6 +53,15 @@ html, body { margin: 0; min-height: 100%; background: var(--ot-bg); color: var(-
 
 :where(.ots-frame) :where(details) { font-size: var(--ot-text-sm); }
 :where(.ots-frame) :where(summary) { cursor: pointer; color: var(--ot-text-2); min-height: 32px; display: list-item; line-height: 32px; }
+/* Only pages inside .ots-frame get this. The static Guide, Terms and Privacy pages, the extension
+   options page and the draft overlay's news fold (.otc-news) keep their own marks on purpose. */
+/* One mark for everything that opens: a chevron that turns when open. It is a ::before so it
+   survives a page giving its own summary display:flex, which hides the browser's marker. */
+.ots-frame summary { list-style: none; }
+.ots-frame summary::-webkit-details-marker { display: none; }
+.ots-frame summary::before { content: ""; display: inline-block; flex: none; box-sizing: border-box; width: 7px; height: 7px; margin: 0 10px 2px 3px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(-45deg); transition: transform .12s; }
+.ots-frame details[open] > summary::before { transform: rotate(45deg); margin-bottom: 4px; }
+@media (prefers-reduced-motion: reduce) { .ots-frame summary::before { transition: none; } }
 :where(.ots-frame) :where(table) { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; font-size: var(--ot-text-sm); }
 :where(.ots-frame) :where(th, td) { text-align: left; padding: var(--ot-space-2) var(--ot-space-3) var(--ot-space-2) 0; border-bottom: 1px solid var(--ot-line); vertical-align: top; }
 :where(.ots-frame) :where(thead th, th[scope="col"]) { color: var(--ot-muted); font-weight: 600; font-size: var(--ot-text-xs); text-transform: uppercase; letter-spacing: .05em; vertical-align: bottom; }

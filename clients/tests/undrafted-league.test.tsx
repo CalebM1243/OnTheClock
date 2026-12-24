@@ -390,13 +390,13 @@ describe("a slow ESPN league list", () => {
         );
       };
       open("lineup", store, fetch);
-      expect(await screen.findByText("Reading the league…")).toBeTruthy();
-      await vi.advanceTimersByTimeAsync(STATE_TIMEOUT_MS + 100);
+      // A league this browser chose is read beside the list (#1008): the tab is up at once.
       await vi.advanceTimersByTimeAsync(100);
-      // The gate gave up: the tab itself is on screen, asking the list again.
       expect(screen.queryByText("Reading the league…")).toBeNull();
-      expect(screen.getByText(/No ESPN league yet/)).toBeTruthy();
-      expect(urls.length).toBeGreaterThan(1);
+      expect(urls.some((u) => u.includes("/lineup"))).toBe(true);
+      // The gate giving up changes nothing on screen.
+      await vi.advanceTimersByTimeAsync(STATE_TIMEOUT_MS + 100);
+      expect(screen.queryByText("Reading the league…")).toBeNull();
     } finally {
       vi.useRealTimers();
     }

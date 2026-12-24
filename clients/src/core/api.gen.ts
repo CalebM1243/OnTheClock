@@ -135,6 +135,12 @@ export interface AuctionRow {
   readonly title: SeasonRate;
 }
 
+export interface AutoSubOut {
+  readonly before: string;
+  readonly starter: LineupPlayerOut;
+  readonly sub: LineupPlayerOut;
+}
+
 export interface AvailabilityReport {
   readonly adpKey: string;
   readonly afterPickNo: number | null;
@@ -879,6 +885,7 @@ export interface LineupMoveOut {
 }
 
 export interface LineupOut {
+  readonly autoSubs: readonly AutoSubOut[];
   readonly best: readonly LineupSeatOut[];
   readonly changes: readonly LineupSwapOut[];
   readonly closeCalls: readonly LineupSwapOut[];
