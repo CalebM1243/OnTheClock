@@ -1502,3 +1502,81 @@ def test_the_feed_endpoint_takes_traded_picks_and_bounds_them(
         assert api.post(url, json={"picks": [], "tradedPicks": many}).status_code == 422
         notice = {"unreadable": True, "tradedPicks": []}
         assert api.post(url, json=notice).status_code == 422
+
+
+async def test_the_same_claim_is_looked_into_once_in_a_while(
+    driver: Driver, sleeper_client: SleeperClient, all_picks: list[dict[str, Any]]
+) -> None:
+    driver.fake.responses[PICKS] = all_picks[:10]
+    source = driver.source(sleeper_client)
+
+    def claim(_f: FakeSleeperAPI) -> None:
+        source.accept_feed(all_picks[:10], None, [A_TRADE])
+
+    for at in range(1, 26):
+        driver.at(at, claim)
+    reads: list[int] = []
+    driver.at(28.0, lambda _f: reads.append(count(driver, TRADED)))
+    driver.at(40.0, set_status("complete"))
+    await collect(source)
+    assert reads == [2]  # the load, and the one look into the claim
+
+
+async def test_trades_that_move_nothing_this_season_are_no_news(
+    driver: Driver, sleeper_client: SleeperClient, all_picks: list[dict[str, Any]]
+) -> None:
+    driver.fake.responses[PICKS] = all_picks[:10]
+    source = driver.source(sleeper_client)
+    idle = [{**A_TRADE, "season": "2028"}, {**A_TRADE, "owner_id": A_TRADE["roster_id"]}]
+
+    def claim(fake: FakeSleeperAPI) -> None:
+        source.accept_feed(all_picks[:10], None, [*current_trades(fake), *idle])
+
+    driver.at(5.0, claim)
+    reads: list[int] = []
+    driver.at(20.0, lambda _f: reads.append(count(driver, TRADED)))
+    driver.at(40.0, set_status("complete"))
+    await collect(source)
+    assert reads == [1]
+
+
+async def test_a_claim_needs_the_allowance_for_both_its_calls(
+    driver: Driver, sleeper_client: SleeperClient, all_picks: list[dict[str, Any]]
+) -> None:
+    driver.fake.responses[PICKS] = all_picks[:10]
+    source = driver.source(sleeper_client)
+    asked: list[bool] = []
+
+    def claim(tokens: float) -> Change:
+        def apply(_f: FakeSleeperAPI) -> None:
+            source._tokens, source._tokens_at = tokens, driver.now
+            source.accept_feed(all_picks[:10], None, [A_TRADE])
+            asked.append(source._doubted)
+
+        return apply
+
+    driver.at(5.0, claim(1.0))
+    driver.at(10.0, claim(2.0))
+    driver.at(40.0, set_status("complete"))
+    await collect(source)
+    assert asked == [False, True]
+
+
+async def test_a_claim_whose_read_failed_is_tried_again(
+    driver: Driver, sleeper_client: SleeperClient, all_picks: list[dict[str, Any]]
+) -> None:
+    driver.fake.responses[PICKS] = all_picks[:10]
+    source = driver.source(sleeper_client)
+
+    def claim(fake: FakeSleeperAPI) -> None:
+        trade(fake)
+        source.accept_feed(all_picks[:10], None, current_trades(fake))
+        fake.failures.extend([503] * 3)  # every attempt of the next read
+
+    driver.at(5.0, claim)
+    driver.at(40.0, set_status("complete"))
+    events = await timed(source, driver)
+
+    contexts = [at for at, e in events if isinstance(e, ContextLoaded)]
+    assert len(contexts) >= 2
+    assert contexts[1] < 25  # not left to the regular read

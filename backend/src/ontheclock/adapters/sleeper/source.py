@@ -560,13 +560,14 @@ class SleeperDraftSource:
         self._known = (draft, None if traded is None else _trades(traded, draft.season))
         try:
             return self._build(draft, league_data, traded)
-        except (ValueError, KeyError) as exc:
+        except (UnexpectedPayloadError, ValueError, KeyError) as exc:
             if older is not None and older is not league_data:
                 # What the league says now can't be used: a draft never loses its
                 # board for that.
                 log.warning("draft %s: new league settings can't be used (%s)", self.draft_id, exc)
                 self._league_data = older
-                with suppress(ValueError, KeyError):
+                self._league_stale = True  # read again at the next refresh
+                with suppress(UnexpectedPayloadError, ValueError, KeyError):
                     return self._build(draft, older, traded)
             raise UnexpectedPayloadError(
                 f"draft {self._draft_id} has settings we can't use: {exc}"

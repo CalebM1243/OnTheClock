@@ -201,3 +201,40 @@ async def test_a_short_auction_shows_the_right_spots_and_top_bid(
         if bought == 12:
             assert team.max_bid == budget - 12
     assert engine.is_complete()
+
+
+async def test_a_pick_undone_before_the_list_arrives_is_not_sent_again(
+    fake_sleeper: FakeSleeperAPI, sleeper_client: SleeperClient
+) -> None:
+    fake_sleeper.load_scenario("league_snake_3rr")
+    draft_id = load_sleeper("league_snake_3rr", "draft")["draft_id"]
+    path = f"/draft/{draft_id}"
+    picks = load_sleeper("league_snake_3rr", "picks")[:10]
+    picks[9]["metadata"]["position"] = "DB"
+    fake_sleeper.responses[f"{path}/picks"] = picks
+    held: list[dict[str, Listed] | None] = [None]
+    reads = 0
+
+    async def sleep(_: float) -> None:
+        nonlocal reads
+        reads += 1
+        if reads == 3:
+            fake_sleeper.responses[f"{path}/picks"] = picks[:9]
+        if reads == 8:
+            held[0] = {picks[9]["player_id"]: Listed(Position.WR)}
+        if reads == 25:
+            draft = fake_sleeper.responses[path]
+            fake_sleeper.responses[path] = draft | {"status": "complete"}
+
+    source = SleeperDraftSource(
+        sleeper_client,
+        draft_id,
+        clock=lambda: FIXED_NOW,
+        monotonic=lambda: reads * 2.0,
+        sleep=sleep,
+        players=lambda: held[0],
+    )
+    events = [event async for event in source.events()]
+
+    made = [e for e in events if isinstance(e, PickMade) and e.pick.pick_no == 10]
+    assert len(made) == 1

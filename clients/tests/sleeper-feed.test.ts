@@ -556,6 +556,13 @@ describe("the draft itself, between picks (#1213)", () => {
     }
   });
 
+  it("leaves out trades that are not a list", async () => {
+    const { feeder, state, calls } = rig();
+    state.traded = { error: "no" } as unknown as unknown[];
+    await feeder.prime();
+    expect(bodies(calls)[0]).not.toHaveProperty("tradedPicks");
+  });
+
   it("reads the draft and its trades at once when the page says the draft changed", async () => {
     const { feeder, timers, calls } = rig();
     await feeder.prime();

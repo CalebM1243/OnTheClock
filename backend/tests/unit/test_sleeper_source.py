@@ -1471,3 +1471,63 @@ async def test_an_auction_sale_given_to_another_team_at_another_price(
     assert [e.from_pick_no for e in events if isinstance(e, PicksInvalidated)] == [4]
     last = [e.pick for e in events if isinstance(e, PickMade) and e.pick.pick_no == 4][-1]
     assert (last.manager.platform_id, last.auction_amount) == ("5", 17)
+
+
+class Wakeable(Driver):
+    """Time passes a second at a time, so a wake in the middle of a wait is heard."""
+
+    async def sleep(self, seconds: float) -> None:
+        end = self.now + seconds
+        while self.now < end:
+            self.now = min(self.now + 1.0, end)
+            while self._schedule and self._schedule[0][0] <= self.now:
+                self._schedule.pop(0)[1](self.fake)
+            for _ in range(3):
+                await asyncio.sleep(0)
+
+
+async def test_a_paused_stream_woken_often_reads_the_picks_at_the_idle_pace(
+    fake_sleeper: FakeSleeperAPI, sleeper_client: SleeperClient
+) -> None:
+    fake_sleeper.load_scenario(SCENARIO)
+    driver = Wakeable(fake_sleeper)
+    source = driver.source(sleeper_client)
+    driver.at(5, set_status("paused"))
+
+    def wake(_fake: FakeSleeperAPI) -> None:
+        source.look_now()
+
+    for at in range(40, 100):
+        driver.at(at, wake)
+    reads: list[int] = []
+    # (The pause is seen at the regular read, by t=35.)
+    driver.at(40, lambda f: reads.append(f.calls.count(PICKS)))
+    driver.at(100, lambda f: reads.append(f.calls.count(PICKS)))
+    driver.at(110, set_status("complete"))
+    await collect(source)
+    assert reads[1] - reads[0] <= 5  # a minute of 15 s turns
+
+
+async def test_league_settings_that_cannot_be_used_leave_the_old_ones_and_are_read_again(
+    driver: Driver, sleeper_client: SleeperClient
+) -> None:
+    pre_draft(driver)
+    good = driver.fake.responses[LEAGUE]
+
+    def spoil(fake: FakeSleeperAPI) -> None:
+        fake.responses[LEAGUE] = good | {"roster_positions": ["QB"] * 500}
+
+    def mend(fake: FakeSleeperAPI) -> None:
+        fake.responses[LEAGUE] = good | {
+            "scoring_settings": good["scoring_settings"] | {"rec": 0.0}
+        }
+
+    driver.at(20, spoil)
+    driver.at(30, set_status("drafting"))
+    driver.at(100, mend)
+    driver.at(170, set_status("complete"))
+    events = await collect(driver.source(sleeper_client))
+
+    assert not [e for e in events if isinstance(e, SourceDegraded)]
+    assert any(isinstance(e, StatusChanged) for e in events)
+    assert contexts(events)[-1].scoring.points_per_reception == 0.0
