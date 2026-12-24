@@ -10,6 +10,7 @@ import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/rem
 import { loadStats, type Loaded, type StatsFetch } from "./load";
 import { StatsPage } from "./StatsPage";
 import { PageHeader } from "../site/PageHeader";
+import { LoadingShapes } from "../site/PageTitle";
 import { useRewindLinked } from "../rewind/ready";
 import { KeyForm } from "../site/KeyForm";
 import { SiteFooter } from "../ui/SiteNav";
@@ -59,7 +60,7 @@ function Body(props: {
   readonly onRetry: () => void;
 }): JSX.Element {
   const { loaded } = props;
-  if (loaded === null) return <p class="ots-status">Loading the numbers…</p>;
+  if (loaded === null) return <LoadingShapes>Loading the numbers…</LoadingShapes>;
   if (loaded.kind === "ok") return <StatsPage board={loaded.board} />;
   if (loaded.kind === "needs-key")
     return <KeyForm wrongKey={loaded.wrongKey} onKey={props.onKey} />;
