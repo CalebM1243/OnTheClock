@@ -1,17 +1,122 @@
 # Capacity: how many drafts one server handles
 
+> **Set `ONTHECLOCK_MAX_ACCOUNTS` (added by PR 1118, default 200) to at most 200 for accounts that may all open Lineup and Waivers in the same five minutes on this plan (with shared reads, 200 is clean; 400 refuses 4%), and `ONTHECLOCK_MAX_ADVISED_DRAFTS` to 20 per CPU of advice, because on a Sunday morning our Sleeper call queue breaks first and on a draft evening the CPU does.** The account cap counts all accounts, not the ones awake at once, so it is a guide.
+
 Measured 2026-12-15 with the load test (`backend/tests/load/run.py`) against a server
 process of its own, never production. The server ran as it does on Railway (the same app
 and uvicorn options), pinned to **one CPU** like Railway's free plan, with the real
 2025 models (`models-train2025-*`). Each simulated draft had one person following it on
 the live channel with advice on, and made a pick every 30 seconds.
 
+## Busy times (issue #1108, measured 2026-12-24)
+
+Local server only, never production, no real Sleeper or ESPN: the server as on Railway
+(`tests.chaos.serve`), real 2025 models, the planner on, the stand-ins on this machine.
+Raw JSON: `/mnt/project-files/capacity-1108/raw/` (project files; one file per run).
+The machine has 4 cores, so the generator and the server share them: the server is
+pinned with `taskset`, the generator takes the rest.
+
+### A late-August evening: many snake drafts at once
+
+Half ESPN, half Sleeper (`--fed`, the extension posts the picks), a pick every 45 s, 5
+or 6 picks each (the first run per row has 6). **Advice p50 / p90 / max, seconds**, snake
+rows (Sleeper) then ESPN rows; "never" is picks that got no advice in 60 s.
+
+| Drafts | 1 CPU | 2 CPUs | 4 CPUs (shared with the generator) |
+|---|---|---|---|
+| 15 | 0.57 / 0.93 / 1.1 (ESPN 0.37 / 0.55 / 1.0), 0.48 cores | not run | not run |
+| 30 | 0.96 / **6.1** / 46 (ESPN 0.78 / 2.4 / 10) | 0.35 / 0.84 / 1.4 (ESPN 0.27 / 0.38 / 0.76) | not run |
+| 60 | 3.1 / **48** / 158 (ESPN 3.2 / 13 / 202) | 0.54 / 1.1 / 2.4 (ESPN 0.35 / 1.7 / 7.8) | 0.40 / 0.99 / 1.8 (ESPN 0.23 / 0.43 / 1.3) |
+| 100 | 26 / **148** / 275, 16 picks never advised | 0.88 / **33** / 118 (ESPN 0.57 / 1.5 / 117) | 0.48 / **37** / 102 (ESPN 0.25 / 1.3 / 42) |
+
+Read: **one CPU holds about 20 drafts** with advice in a second or so (15 measured
+clean, 30 already has a slow tenth); **two CPUs hold about 60**; four CPUs also did 60
+cleanly and fail at 100 (run on the same four cores as the generator, so that cell is
+a floor). Server memory peaked at 409 to 475 MB on one CPU, 653 to 734 MB on two and
+791 to 854 MB on four (each advice worker holds the season's rows, about 80 MB).
+Sleeper calls were 1.3 to 1.4 per draft per minute in every run (fed drafts).
+**Not run:** 8 CPUs (the machine has 4), 15 drafts on 2 and 4 CPUs, 30 on 4 CPUs.
+Auctions were not re-run (nearly free in CPU, see above).
+
+### A Sunday morning in season
+
+`python -m tests.load.run --sunday N`: N accounts, each with a made-up 12-team Sleeper
+league of its own whose first team starts its worst players (so Lineup has swaps to
+show and the alert has something to say), open Lineup then Waivers at a random moment
+within **5 minutes** (the issue asks for 10: five is the harsher case, and a run must
+fit one foreground command), half with phone alerts on. The stand-in Sleeper answers in
+about 60 ms (log-normal), counts every call, and the push service is a stand-in too.
+One CPU, the server's real Sleeper budget (600 a minute, 30% for pages while drafts run).
+
+| Accounts | Refused | Lineup p50 / p90 / max (s) | Waivers p50 / p90 / max (s) | Sleeper calls per account | Alerts: first / last sent (s after start), accounts reached |
+|---|---|---|---|---|---|
+| 25 | 0 | 0.20 / 0.34 / 2.1 | 0.27 / 0.36 / 0.8 | 20 (max 29) | 28 / 35, 12 of 12 |
+| 50 | 0 | 0.24 / 2.7 / 3.6 | 0.28 / 1.8 / 3.9 | 20 (max 29) | 33 / 53, 25 of 25 |
+| 100 | 2 of 200 page requests (1%) "Sleeper is unavailable" | 0.27 / **5.4** / 6.4 | 0.32 / **5.2** / 6.4 | 20 (max 31) | 61 / **343**, 50 of 50 |
+| 200 | **82 of 334 (25%)** "Sleeper is unavailable" | 6.7 / 7.4 / 7.7 | 6.5 / 7.5 / 7.9 | 14 (fewer: refused ones read nothing) | 76 / 230, 87 of 100 |
+
+Read: **up to 50 accounts in five minutes is clean; at 100 the slowest tenth waits
+5 s and the last alert goes out about 5.5 minutes in (the second check), at 200 a
+quarter of the pages are refused.** The server's CPU is not the limit (about 0.1 of a
+core averaged over the run); the limit is our own Sleeper queue (a call that would wait
+more than `sleeper_max_wait_seconds`, 5 s, for its turn fails), which is why it is
+under 100; the fix (reading each league in the person's browser, as live drafts do) is
+issue #1123, not part of this change. This stand-in league has no history, so a first
+read here costs 20 calls, not the 35 to 110 of a real league with every tab opened;
+the real number of accounts that fit is therefore lower than this table for people who
+open more than Lineup and Waivers.
+**Not run:** the 10-minute window, more than one CPU, real league histories, the
+Wednesday forecast job and the other tabs.
+
+### Sunday again, with shared reads (issue #1123, measured 2026-12-24)
+
+The season pages and alerts now keep a few answers and share one call between requests
+for the same thing (`adapters/sleeper/shared.py`: the week 60 s, a username's id 1 h,
+league members 1 day, league, rosters, matchups, transactions and a user's league list
+20 s; a person's Refresh skips them; `ONTHECLOCK_SLEEPER_SHARE_READS=false` is the "before"
+switch). Calls for the pages also take turns between accounts (`adapters/fair.py`), and
+the server's own calls (phone alerts) take every second turn and may wait 30 s; kept answers are dropped once past their time and held to 8 MB of JSON; an account that asks for 20 league numbers Sleeper doesn't know in 10 minutes is refused
+more first reads of leagues for a while. Same run as above (5-minute window, one CPU,
+600 calls a minute), raw JSON in `/mnt/project-files/capacity-1123/raw/`.
+
+| Accounts | Refused | Lineup p50 / p90 / max (s) | Waivers p50 / p90 / max (s) | Sleeper calls per account | Alerts: first / last sent (s), accounts reached |
+|---|---|---|---|---|---|
+| 50 | 0 | 0.19 / 0.29 / 2.2 | 0.12 / 0.22 / 0.45 | 13.0 (max 19) | 29 / 33, 25 of 25 |
+| 100 | 0 (was 1%) | 0.21 / **0.36** / 1.9 | 0.13 / 0.31 / 0.67 | 13.0 (max 19) | 36 / **47**, 50 of 50 (was 343 s) |
+| 200 | 0 (was 25%) | 0.22 / 1.4 / 2.2 | 0.14 / 0.76 / 1.9 | 13.9 (max 21) | 60 / 115, 100 of 100 |
+| 400 | **50 of 1,161 (4%)**, "Sleeper is unavailable" | 4.7 / 6.5 / 7.1 | 2.6 / 3.5 / 4.3 | 12.5 | 150 / 455, 200 of 200 |
+
+These four rows were measured before alert work got its own turns (the stand-in accounts pause between pages, so the difference is not expected to show); they were not rerun. Calls by kind at 100 accounts, before (2,021 calls) and after (1,302): the week 497 to 6,
+username lookups 495 to 50 (one per account that alerts), league members 198 to 100,
+league 350 to 245, rosters 349 to 245, matchups 197 to 242, transactions 282 to 284,
+user leagues 150 to 136 (matchups and transactions went up a little: more pages
+finished, none refused). **Refusals now start between 200 and 400 accounts** in this
+window. The issue's aim of 10 calls an account was not reached (13): the rest are
+reads of the person's own league, each read once or twice, and Lineup and Waivers
+are usually opened more than 20 s apart, so a longer keep would be the only way to
+share them, and it would put an alert on an older roster. This stand-in league has no
+history (see above), so the real number is lower for people who open more tabs.
+**Not run:** the 10-minute window, more than one CPU, real histories.
+
+### Refusing kindly: `ONTHECLOCK_MAX_ADVISED_DRAFTS`
+
+A draft takes a **place** the first time someone following it asks for advice and keeps
+it until the draft ends, through reloads, a second device or a restart (the places are
+kept in `advice-places.json` beside the other kept files; one nobody asks for in two
+hours lets go). A draft that finds every place taken keeps its board and predictions
+and gets `{"type": "busy"}`: the panel says "Busy right now: the board works, advice is
+waiting for a free place" and asks again every 30 s. Auctions need no place. Default
+when the setting is not set: **20 per advice worker, at most 60** (the table's "advice
+in about a second" rows); `0` means no limit. A server with a few users never reaches
+it, so it behaves exactly as before. With the defaults (15 followed drafts, `ONTHECLOCK_MAX_LIVE_DRAFTS`, against 20 places) the limit only bites once `ONTHECLOCK_MAX_LIVE_DRAFTS` is raised, and a place is also held by a draft whose advice then fails for another reason, until the draft ends or two hours pass.
+
+
 ## The short answer
 
 | What | Limit on the free plan (1 vCPU, 0.5 GB) | Why |
 |---|---|---|
 | Snake drafts drafting at once, Sleeper and ESPN together | **about 15** with advice in about 2 s (p90); 20 is too many | CPU: each pick costs about 2 CPU seconds (pick odds about 1.2 s, advice about 0.7 s) |
-| Sleeper drafts drafting at once (snake or auction) | **no limit of their own while the extension feeds them** and one person watches each (15 measured, then the CPU limit above). A draft nobody feeds, or that two people watch, is read by the server: **7** of those at once, the 8th is told "already reading 7 drafts from the platform" | Sleeper's call limit: 600 calls a minute, 70% for live drafts, 54 a minute per polled draft. A fed draft with one viewer costs the server about 1.4 calls a minute |
+| Sleeper drafts drafting at once (snake or auction) | **Two limits, apart.** Drafts the server reads itself (nobody feeds them, or two people watch): **7** at once on the default budget, the 8th is told "already reading 7 drafts from the platform"; a draft that has not started is read once a minute and takes no one of those places. Drafts an extension feeds: their own limit, `ONTHECLOCK_MAX_FED_DRAFTS` (default 100), because each costs the server about 1.4 calls a minute. When a limit is full, the account holding most of its places gives up its least recently used one that only it holds, for an account holding fewer (at least two, and more than the asker holds plus one: nobody is pushed out of their only draft; a draft in its draft goes last, after paused or ended ones). Drafts that have not started take no place, so a pile of them can start together and pass the limit: then the same give-way is tried, and if nothing can go every draft the server reads is read less often by the share it is over (picks, hint reads and the draft itself), which keeps the calls inside the live share — the Sleeper call limiter is the second guard, not the only one). Earlier text here said fed drafts had no limit of their own; they were counted in the 15 of `ONTHECLOCK_MAX_LIVE_DRAFTS`, which was wrong | Sleeper's call limit: 600 calls a minute, 70% for live drafts, 54 a minute per polled draft |
 | ESPN drafts | no limit of their own below the CPU one (200 feeds) | the extension sends the board; no Sleeper calls |
 | Auctions | nearly free in CPU (no pick odds); count toward the 7 on Sleeper | |
 | Memory | **fits the 512 MB of the small plan** (12-23, #1020). On `--memory 512m --memory-swap 512m --cpus 1` with four people opening every page and six alert accounts for 11.5 minutes (made-up leagues, a local stand-in for every outside service, no ESPN copies): before the change the kernel killed the server 72 s after the start (the weekly files and the Wednesday forecast peak at 494 MB, then 483 MB at rest); after it, two runs with no kill, peaks of 452 and 438 MB, 390 to 397 MB at rest. About 1 MB more per draft | the odds kept per draft are dropped once nobody has asked about it for `live_idle_seconds` (5 minutes), so they grow with drafts followed now, not with every draft seen since the server started. What did it: `MALLOC_TRIM_THRESHOLD_` and `MALLOC_MMAP_THRESHOLD_` in the image (freed memory goes back to the system) and one shared record of given fields per distinct combination for the parsed projection rows (`share_field_sets`: about 89,000 sets, 43 MB). `/healthz` shows `memoryLimitMb`, `memoryUsedMb` and `memoryPeakMb`; the peak is the system's own and counts file pages, so it can sit at the limit with nothing near a kill: read the used number |

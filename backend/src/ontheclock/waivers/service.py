@@ -113,9 +113,6 @@ NFL_STATE_SECONDS = 5 * 60.0
 MAX_WEEK = 18
 TRANSACTIONS_TTL_SECONDS = 60.0
 TRANSACTIONS_KEPT = 32
-USERS_TTL_SECONDS = 24 * 3600.0
-"""Team names (for the guillotine card) don't change within a week, so a day is fine."""
-USERS_KEPT = 200
 _log = logging.getLogger(__name__)
 _SEASON = re.compile(r"\d{4}")
 
@@ -319,7 +316,6 @@ class WaiverService:
         self._trending: tuple[Trending, float] | None = None
         self._trending_lock = asyncio.Lock()
         self._trending_failed: float | None = None
-        self._users: OrderedDict[str, tuple[object, float]] = OrderedDict()
         self._moves_kept: OrderedDict[tuple[str, int], tuple[list[object], float]] = OrderedDict()
         self._weekly = WeeklyStatsStore(client, monotonic=monotonic) if in_season_form else None
         self._weekly_failed: float | None = None
@@ -706,20 +702,12 @@ class WaiverService:
         )
 
     async def _league_users(self, league_id: str) -> object:
-        """The league's members, kept a day; ``None`` (not kept) when unreadable: only
-        the team names come from it, never worth failing the page for."""
-        kept = self._users.get(league_id)
-        if kept is not None and self._monotonic() - kept[1] < USERS_TTL_SECONDS:
-            return kept[0]
+        """The league's members (the client keeps them a day); ``None`` when unreadable:
+        only the team names come from it, never worth failing the page for."""
         try:
-            users: object = await self._client.get_raw(f"/league/{league_id}/users")
+            return await self._client.get_raw(f"/league/{league_id}/users")
         except AdapterError:
             return None
-        self._users[league_id] = (users, self._monotonic())
-        self._users.move_to_end(league_id)
-        while len(self._users) > USERS_KEPT:
-            self._users.popitem(last=False)
-        return users
 
     async def _small_moves(
         self,

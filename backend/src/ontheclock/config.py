@@ -59,6 +59,10 @@ class Settings(BaseSettings):
     """Wait before the first retry of a failed Sleeper call; it doubles per retry."""
     sleeper_max_wait_seconds: float = Field(default=5.0, ge=0)
     """A Sleeper call that would wait longer than this for its turn fails instead."""
+    sleeper_share_reads: bool = True
+    """The season pages and alerts keep Sleeper's answers for a few seconds and share
+    them (``adapters/sleeper/shared.py``). Off: every page asks Sleeper itself (the load
+    measurement's "before" runs, and a way back if sharing is ever suspect)."""
     sleeper_background_share: float = Field(default=0.3, gt=0, lt=1)
     """The part of the budget that everything except following live drafts may use
     (one-off lookups, reading past drafts). The rest is kept for live polling, so a
@@ -66,6 +70,11 @@ class Settings(BaseSettings):
     max_live_drafts: int = Field(default=15, ge=1, le=100)
     """Drafts followed at once. The limit actually used is :attr:`live_drafts_limit`,
     which is lower if the Sleeper budget can't pay for this many."""
+    max_fed_drafts: int = Field(default=100, ge=1, le=500)
+    """``ONTHECLOCK_MAX_FED_DRAFTS``: drafts followed at once that a client feeds (the
+    extension reads the platform and posts the picks). They cost the server next to no
+    platform calls, so they have a limit of their own, apart from ``max_live_drafts``
+    (the drafts the server reads itself, 7 on the default budget)."""
     live_idle_seconds: float = Field(default=300.0, ge=10, le=3600)
     """A followed draft nobody has asked about for this long is dropped."""
     live_ready_timeout_seconds: float = Field(default=15.0, gt=0, le=60)
@@ -126,6 +135,14 @@ class Settings(BaseSettings):
     lets advice use more than one core (each process holds the season's rows and costs
     about 80 MB). Default 1, so a deploy changes nothing until this is raised. 0: one per
     core this process may run on, at most 4."""
+    max_advised_drafts: int | None = Field(default=None, ge=0, le=10000)
+    """``ONTHECLOCK_MAX_ADVISED_DRAFTS``: how many snake drafts get advice at once. A
+    draft takes a place when someone following it first asks for advice and keeps it
+    until it ends (through reloads and restarts); a draft that finds none keeps its
+    board, is told "Busy right now" and asks again every 30 s, so the drafts that have
+    a place stay fast. 0: no limit. Auctions need no place. Not set: 20 for each
+    advice worker (the CPUs advice runs on), at most 60: what docs/CAPACITY.md
+    measured with advice in about a second."""
     planner_seconds: float = Field(default=12.0, ge=0, le=30)
     """``ONTHECLOCK_PLANNER_SECONDS``: how long the whole-draft planner may take to
     reorder the advice for a pick on the clock (snake redrafts). 0 turns it off."""

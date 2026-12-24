@@ -321,7 +321,9 @@ async def feed_draft(request: Request, draft_id: SleeperIdPath, hub: Hub) -> Fee
         if refused is not None:
             raise HTTPException(status_code=429, detail=refused, headers={"Retry-After": "60"})
     try:
-        session = await hub.open(draft_id, fed=True)
+        session = await hub.open(
+            draft_id, fed=True, owner=caller.key if isinstance(caller, Caller) else None
+        )
         if isinstance(caller, Caller):
             session.watched_by(caller.key)  # before the feed: it may make the draft shared
         return FeedTaken(taken=session.feed(feed.picks, feed.draft))
