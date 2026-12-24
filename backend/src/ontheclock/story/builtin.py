@@ -15,11 +15,13 @@ the group chat copy and the tests follow.
 from __future__ import annotations
 
 import re
-from collections.abc import Sequence
+from collections import Counter
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
 from ontheclock.story.facts import (
     Award,
+    AwardEntry,
     GameFacts,
     NextGame,
     Record,
@@ -94,7 +96,7 @@ WORDINGS: dict[str, tuple[tuple[str, str], ...]] = {
         ),
         (
             "Bench regrets at {l}",
-            "{w} edge {l}, {wp} to {lp}, and {l} can point to {into} ({intop}) sitting while {out} ({outp}) played.",
+            "{w} beat {l}, {wp} to {lp}, and {l} can point to {into} ({intop}) sitting while {out} ({outp}) played.",
         ),
     ),
     "bench_cost": (
@@ -110,7 +112,10 @@ WORDINGS: dict[str, tuple[tuple[str, str], ...]] = {
             "{w} win a game {l} could have won",
             "{l} lost by {m}, with {left} points left on the bench.",
         ),
-        ("Too many points on {l}'s bench", "{w} won {wp} to {lp}. {l}'s bench held {left} points."),
+        (
+            "Too many points on {l}'s bench",
+            "{w} won {wp} to {lp}. {l} left {left} points on the bench.",
+        ),
         (
             "{l} sat the difference",
             "{wp} to {lp}: {l} left {left} points on the bench and lost by {m}.",
@@ -179,10 +184,10 @@ WORDINGS: dict[str, tuple[tuple[str, str], ...]] = {
         ),
         ("{w} rout {l}", "{wp} to {lp}. {star} scored {starp} for {w}."),
         ("No contest: {w} over {l}", "{w} won by {m}, {wp} to {lp}, with {starp} from {star}."),
-        ("{l} never in it against {w}", "{w} {wp}, {l} {lp}. {star} led with {starp}."),
+        ("{w} far ahead of {l}", "{w} {wp}, {l} {lp}. {star} led with {starp}."),
         ("{w} take {l} apart", "{wp} to {lp} is a margin of {m}. {star} scored {starp}."),
         ("{w} pile it on", "{w} beat {l} by {m}. {star} had {starp} of the {wp}."),
-        ("A big one for {w}", "{w} won {wp} to {lp}. {l} were never close; {star} had {starp}."),
+        ("A big one for {w}", "{w} won {wp} to {lp}, by {m}; {star} had {starp}."),
     ),
     "plain": (
         ("{w} beat {l}", "{w} won {wp} to {lp}. {star} led the way with {starp}."),
@@ -233,7 +238,9 @@ def _record(r: Record | None) -> str:
 
 
 def _pts(value: float) -> str:
-    return f"{value:.1f}"
+    """Points as the platforms show them: one decimal, two when the second is not a 0."""
+    text = f"{value:.2f}"
+    return text[:-1] if text.endswith("0") else text
 
 
 NAME_LIMIT = 18
@@ -242,14 +249,33 @@ headline with a 90-character name does not fit a phone."""
 
 
 def _clean(name: str) -> str:
-    """A team name as plain text on one line: names are typed by other people."""
-    return re.sub(r"\s+", " ", re.sub(r"[<>\x00-\x1f]", " ", name)).strip() or "Team"
+    """A name as plain text on one line: names are typed by other people. Direction
+    marks (they turn a line around in a chat) and runs of dashes (the AI copy's markers
+    are made of them) are taken out."""
+    text = re.sub(r"[\u200e\u200f\u202a-\u202e\u2066-\u2069]", "", name)
+    text = re.sub(r"-{3,}", "-", re.sub(r"[<>\x00-\x1f]", " ", text))
+    return re.sub(r"\s+", " ", text).strip() or "Team"
 
 
 def _plain(name: str) -> str:
     """A team name for a sentence: cleaned, and cut when long."""
     text = _clean(name)
     return text if len(text) <= NAME_LIMIT else text[: NAME_LIMIT - 1].rstrip() + "…"
+
+
+def short_names(facts: WeekFacts) -> dict[int, str]:
+    """Each team's name for a sentence. Two teams whose cut names (or whole names) match
+    are told apart by their team number."""
+    plain = {t.team: _plain(t.name) for t in facts.table}
+    count = Counter(plain.values())
+    out: dict[int, str] = {}
+    for t in facts.table:
+        text = plain[t.team]
+        if count[text] > 1:
+            stem = text if not text.endswith("…") else text[: NAME_LIMIT - 5].rstrip() + "…"
+            text = f"{stem} #{t.team}"
+        out[t.team] = text
+    return out
 
 
 def situation_of(g: GameFacts, awards: Sequence[Award], week_scores: Sequence[float]) -> str:
@@ -276,17 +302,17 @@ def situation_of(g: GameFacts, awards: Sequence[Award], week_scores: Sequence[fl
     return "plain"
 
 
-def _fields(g: GameFacts) -> dict[str, str]:
+def _fields(g: GameFacts, names: Mapping[int, str]) -> dict[str, str]:
     w, lo = g.first, g.second
     star = w.starters[0] if w.starters else None
     swap = lo.swap
     out: dict[str, str] = {
-        "w": _plain(w.name),
-        "l": _plain(lo.name),
+        "w": names.get(w.team) or _plain(w.name),
+        "l": names.get(lo.team) or _plain(lo.name),
         "wp": _pts(w.points),
         "lp": _pts(lo.points),
         "m": _pts(g.margin),
-        "star": star.name if star else "",
+        "star": _clean(star.name) if star else "",
         "starp": _pts(star.points) if star else "",
         "run": str(g.series.ended_run) if g.series else "",
         "left": _pts(lo.left_on_bench or 0.0),
@@ -295,9 +321,9 @@ def _fields(g: GameFacts) -> dict[str, str]:
     }
     if swap is not None:
         out |= {
-            "out": swap.out.name,
+            "out": _clean(swap.out.name),
             "outp": _pts(swap.out.points),
-            "into": swap.into.name,
+            "into": _clean(swap.into.name),
             "intop": _pts(swap.into.points),
             "gain": _pts(swap.gain),
         }
@@ -327,6 +353,7 @@ def game_texts(facts: WeekFacts) -> tuple[GameText, ...]:
     the same wording."""
     scores = [t.points for t in facts.table if t.points is not None]
     used: dict[str, int] = {}
+    names = short_names(facts)
     base = (facts.season * 31 + facts.week * 17) % len(WORDINGS["plain"])
     out: list[tuple[int, int, GameText]] = []
     for i, g in enumerate(facts.games):
@@ -335,7 +362,7 @@ def game_texts(facts: WeekFacts) -> tuple[GameText, ...]:
         n = used.get(s, 0)
         used[s] = n + 1
         headline, text = table[(base + n) % len(table)]
-        f = _fields(g)
+        f = _fields(g, names)
         rank = ORDER.index(s) if s in ORDER else (-1 if s == "tie" else len(ORDER))
         out.append((rank, i, GameText(i, s, headline.format_map(f), text.format_map(f))))
     out.sort(key=lambda r: (r[0], r[1]))
@@ -352,11 +379,17 @@ AWARD_LINES = {
 }
 
 
-def award_lines(facts: WeekFacts) -> tuple[str, ...]:
+def award_lines(facts: WeekFacts, *, whole: bool = False) -> tuple[str, ...]:
+    """One line per award. ``whole``: the teams' whole (cleaned) names, for the AI copy."""
     out: list[str] = []
+    short = short_names(facts)
+
+    def team(e: AwardEntry) -> str:
+        return _clean(e.name) if whole else short.get(e.team) or _plain(e.name)
+
     for a in facts.awards:
         names = " and ".join(
-            (f"{e.player} ({_plain(e.name)})" if e.player else _plain(e.name)) for e in a.entries
+            (f"{e.player} ({team(e)})" if e.player else team(e)) for e in a.entries
         )
         out.append(AWARD_LINES[a.kind].format(names=names, pts=_pts(a.entries[0].points)))
     return tuple(out)
@@ -377,7 +410,9 @@ def watch_line(facts: WeekFacts) -> str | None:
         return None
     line = {t.team: t for t in facts.table}
     n = min(facts.next_games, key=lambda n: _watch_key(n, line))
-    a, b = _plain(n.first_name), _plain(n.second_name)
+    short = short_names(facts)
+    a = short.get(n.first) or _plain(n.first_name)
+    b = short.get(n.second) or _plain(n.second_name)
     ra, rb = _record(n.first_record), _record(n.second_record)
     text = (
         f"Next week to watch: {a}"
@@ -403,10 +438,15 @@ def watch_line(facts: WeekFacts) -> str | None:
 def chat_copy(facts: WeekFacts, games: Sequence[GameText], awards: Sequence[str]) -> str:
     """Plain text for the league's group chat, under :data:`CHAT_LIMIT` characters: the
     week, one line per game, then the awards, as many as fit."""
+    names = short_names(facts)
     lines = [f"WEEK {facts.week}"]
-    lines += [
-        g.headline + "." if not g.headline.endswith((".", "!")) else g.headline for g in games
-    ]
+    for g in games:
+        game = facts.games[g.game]
+        a, b = game.first, game.second
+        lines.append(
+            f"{g.headline}: {names.get(a.team) or _plain(a.name)} {_pts(a.points)}, "
+            f"{names.get(b.team) or _plain(b.name)} {_pts(b.points)}"
+        )
     lines += list(awards[:2])
     while len("\n".join(lines)) > CHAT_LIMIT and len(lines) > 2:
         lines.pop()
@@ -414,8 +454,8 @@ def chat_copy(facts: WeekFacts, games: Sequence[GameText], awards: Sequence[str]
 
 
 def _side_line(s: SideFacts) -> str:
-    start = ", ".join(f"{p.name} {_pts(p.points)}" for p in s.starters[:4])
-    bench = ", ".join(f"{p.name} {_pts(p.points)}" for p in s.bench[:3])
+    start = ", ".join(f"{_clean(p.name)} {_pts(p.points)}" for p in s.starters[:4])
+    bench = ", ".join(f"{_clean(p.name)} {_pts(p.points)}" for p in s.bench[:3])
     rec = _record(s.record)
     return (
         f"{_clean(s.name)}: {_pts(s.points)}"
@@ -450,9 +490,9 @@ def ai_copy(facts: WeekFacts) -> str:
         if g.second.swap is not None and g.second.swap.flips:
             sw = g.second.swap
             rows.append(
-                f"  A swap would have won it: {sw.into.name} ({_pts(sw.into.points)}) for {sw.out.name} ({_pts(sw.out.points)})."
+                f"  A swap would have won it: {_clean(sw.into.name)} ({_pts(sw.into.points)}) for {_clean(sw.out.name)} ({_pts(sw.out.points)})."
             )
-    rows += [f"Award: {line}" for line in award_lines(facts)]
+    rows += [f"Award: {line}" for line in award_lines(facts, whole=True)]
     if not facts.games:
         rows += [
             f"Score: {_clean(t.name)} {_pts(t.points)}" for t in facts.table if t.points is not None

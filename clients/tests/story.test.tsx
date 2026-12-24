@@ -5,7 +5,7 @@ import type { WeekStory } from "../src/core/api.gen";
 import type { TextStore } from "../src/dashboard/remembered";
 import { LeagueApp } from "../src/league/LeagueApp";
 import { saveChoice, type LeagueFetch } from "../src/league/load";
-import { Story, scoreLine } from "../src/league/Story";
+import { Story, pts, scoreLine } from "../src/league/Story";
 import { NOTHING_YET, loadStory, looksLikeStory } from "../src/league/story-load";
 import fixture from "./fixtures/story-week.json";
 
@@ -62,6 +62,36 @@ describe("the Week recap page", () => {
     expect(urls[0]).toMatch(/\/sleeper\/leagues\/\d+\/story$/);
     fireEvent.change(select, { target: { value: "2" } });
     await waitFor(() => expect(urls.at(-1)).toMatch(/story\?week=2$/));
+  });
+
+  it("keeps the week picker on the page while a week loads, and when it fails", async () => {
+    let fail = false;
+    let release: () => void = () => undefined;
+    const fetch: LeagueFetch = () =>
+      fail
+        ? new Promise((resolve) => {
+            release = () => resolve(answer(409));
+          })
+        : Promise.resolve(answer(200, STORY));
+    render(<Story {...props(fetch)} />);
+    const select = await screen.findByRole<HTMLSelectElement>("combobox");
+    select.focus();
+    fail = true;
+    fireEvent.change(select, { target: { value: "2" } });
+    expect(await screen.findByText(/Reading last week/)).toBeTruthy();
+    expect(screen.getByRole("combobox")).toBe(select);
+    expect(select.value).toBe("2");
+    release();
+    expect(await screen.findByText(NOTHING_YET)).toBeTruthy();
+    expect(screen.getByRole("combobox")).toBe(select);
+    expect(document.activeElement).toBe(select);
+  });
+
+  it("shows two decimals when the second is not a zero", () => {
+    expect(pts(115.72)).toBe("115.72");
+    expect(pts(115.7)).toBe("115.7");
+    expect(pts(115)).toBe("115.0");
+    expect(pts(0.04)).toBe("0.04");
   });
 
   it("copies the group chat version and the version for your own AI, and says what goes", async () => {

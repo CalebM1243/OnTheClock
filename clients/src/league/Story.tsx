@@ -29,16 +29,44 @@ export function Story(props: StoryProps): JSX.Element {
   const [week, setWeek] = useState<number | null>(null);
   const [loaded, setLoaded] = useState<LoadedStory | null>(null);
   const [attempt, setAttempt] = useState(0);
+  // The weeks the league has told so far and the one shown last: the picker stays on the
+  // page (and keeps its keyboard focus) while another week loads or fails.
+  const [weeks, setWeeks] = useState<readonly number[]>([]);
+  const [shown, setShown] = useState<number | null>(null);
   useEffect(() => {
     let live = true;
     setLoaded(null);
     void loadStory(fetch, serverUrl, token, platform, leagueId, week).then((result) => {
-      if (live) setLoaded(result);
+      if (!live) return;
+      if (result.kind === "ok") {
+        setWeeks(result.story.finishedWeeks);
+        setShown(result.story.week);
+      }
+      setLoaded(result);
     });
     return () => {
       live = false;
     };
   }, [fetch, serverUrl, token, platform, leagueId, week, attempt]);
+  return (
+    <>
+      {weeks.length > 1 && (
+        <WeekPicker
+          weeks={weeks}
+          value={week ?? shown ?? weeks[weeks.length - 1]}
+          onWeek={setWeek}
+        />
+      )}
+      <StoryBody loaded={loaded} onRetry={() => setAttempt((n) => n + 1)} />
+    </>
+  );
+}
+
+function StoryBody(props: {
+  readonly loaded: LoadedStory | null;
+  readonly onRetry: () => void;
+}): JSX.Element {
+  const { loaded, onRetry } = props;
   if (loaded === null) return <Loading>Reading last week's games…</Loading>;
   if (loaded.kind === "needs-key") return <NeedsKey wrongKey={loaded.wrongKey} />;
   if (loaded.kind === "none") return <p class="ots-status">{loaded.message}</p>;
@@ -48,46 +76,62 @@ export function Story(props: StoryProps): JSX.Element {
         <p class="otd-problem" role="alert">
           {loaded.message}
         </p>
-        <button type="button" onClick={() => setAttempt((n) => n + 1)}>
+        <button type="button" onClick={onRetry}>
           Try again
         </button>
       </div>
     );
   }
-  return <StoryView story={loaded.story} onWeek={setWeek} />;
+  return <StoryView story={loaded.story} />;
 }
 
-/** "115.7 – 115.5", the winner's score first. */
-export function scoreLine(g: StoryGameOut): string {
-  return `${g.first.name} ${g.first.points.toFixed(1)}, ${g.second.name} ${g.second.points.toFixed(1)}`;
-}
-
-function StoryView(props: {
-  readonly story: WeekStory;
+function WeekPicker(props: {
+  readonly weeks: readonly number[];
+  readonly value: number | undefined;
   readonly onWeek: (week: number) => void;
 }): JSX.Element {
-  const { story, onWeek } = props;
+  return (
+    <div class="otw-pick">
+      <label>
+        Week{" "}
+        <select
+          value={String(props.value)}
+          onChange={(e) => props.onWeek(Number(e.currentTarget.value))}
+        >
+          {[...props.weeks].reverse().map((w) => (
+            <option key={w} value={String(w)}>
+              Week {w}
+            </option>
+          ))}
+        </select>
+      </label>
+    </div>
+  );
+}
+
+/** Points as the platforms show them: one decimal, two when the second is not a 0. */
+export function pts(value: number): string {
+  const text = value.toFixed(2);
+  return text.endsWith("0") ? text.slice(0, -1) : text;
+}
+
+/** "Team A 115.72, Team B 115.68", the winner's score first. */
+export function scoreLine(g: StoryGameOut): string {
+  return `${g.first.name} ${pts(g.first.points)}, ${g.second.name} ${pts(g.second.points)}`;
+}
+
+function StoryView(props: { readonly story: WeekStory }): JSX.Element {
+  const { story } = props;
   const [lead, ...rest] = story.recap.games;
   return (
     <>
       <section class="ots-card otw-lead" aria-labelledby="otw-title">
         <h2 id="otw-title">Week {story.week} recap</h2>
-        <div class="otw-pick">
-          <label>
-            Week{" "}
-            <select
-              value={String(story.week)}
-              onChange={(e) => onWeek(Number(e.currentTarget.value))}
-            >
-              {[...story.finishedWeeks].reverse().map((w) => (
-                <option key={w} value={String(w)}>
-                  Week {w}
-                </option>
-              ))}
-            </select>
-          </label>
-          {story.playoff && <span class="otw-tag">Playoff week</span>}
-        </div>
+        {story.playoff && (
+          <p>
+            <span class="otw-tag">Playoff week</span>
+          </p>
+        )}
         {lead === undefined ? (
           <p>{story.recap.headline}</p>
         ) : (

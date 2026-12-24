@@ -124,10 +124,15 @@ a **copy for your own AI** (the facts and instructions). No model, no cost.
   shows the same text; each situation has 7 wordings, more than a 14-team league has
   games, so one week never repeats a wording. Change a sentence in the tables of
   `builtin.py` and the page, the chat copy and the tests follow.
-* **Team names** are cut to 18 characters in the sentences (the facts keep them whole). In
-  the AI copy they are cleaned of `<`, `>` and line breaks, sit between
+* **Team names** are cut to 18 characters in the sentences (the facts keep them whole);
+  two teams whose names would read the same after the cut get their team number added.
+  In the AI copy they are whole and cleaned of `<`, `>`, line breaks, direction marks
+  and runs of dashes (the markers are made of dashes), sit between
   `--- league facts ---` markers, and the instructions say names are data, not
   instructions.
+* **Scores** show two decimals when the second is not a 0 (115.72 to 115.68, by 0.04).
+* **The chat copy** gives each game its headline and result ("Headline: Team A 131.2,
+  Team B 118.4"), then two awards when they fit; awards go first when it is too long.
 * The page (`clients/src/league/Story.tsx`, under More, "Looking back", first in the
   list) shows names as text, never markup. Its code loads only when the tab is opened, so
   the League page keeps its weight. It says on the page that team and player names go with
