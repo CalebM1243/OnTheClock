@@ -836,6 +836,7 @@ describe("a Sleeper league's lineup read over a saved setup", () => {
     teams: 12, lineup: "1qb", scoring: "ppr", bench: 6, flex: 2, tePremium: 0, kicker: false,
     draftType: "snake", slot: null, budget: 200, reversalRound: 0, maxKeepers: 2,
     slots: { QB: 1, RB: 2, WR: 3, TE: 1, FLEX: 1, WRRB_FLEX: 1, BN: 6 }, passTd: 6,
+    draftDate: null, drafted: false,
   } as const; // prettier-ignore
   const body = (league: unknown) => ({ league, players: [], costSeason: null, roundsEarlier: 0 });
   const old: LeagueSetup = {

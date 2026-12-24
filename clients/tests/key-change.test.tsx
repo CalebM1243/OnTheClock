@@ -9,6 +9,7 @@ import { LeagueApp } from "../src/league/LeagueApp";
 import { loadChoice, saveChoice } from "../src/league/load";
 import { ScoutingApp } from "../src/scouting/ScoutingApp";
 import { DEFAULT_SETUP, loadSetup, saveSetup } from "../src/site/league-setup";
+import { loadReady, rememberFacts } from "../src/site/ready";
 
 class Memory {
   data = new Map<string, string>();
@@ -54,6 +55,20 @@ describe("a different key typed on an open page", () => {
     await typeKey();
     await waitFor(() => expect(document.body.textContent).not.toContain("pick 7"));
     expect(loadSetup(store).slot).toBe(0);
+  });
+
+  it("Board's Get ready list starts clean", async () => {
+    const store = saved();
+    rememberFacts(store, "espn:424242", {
+      dateMs: Date.now() + 5 * 86_400_000,
+      readAt: Date.now(),
+      drafted: false,
+    });
+    render(<BoardApp serverUrl={SERVER} storage={store} fetch={denied} />);
+    expect(document.body.textContent).toContain("Your draft: ");
+    await typeKey();
+    await waitFor(() => expect(document.body.textContent).not.toContain("Your draft: "));
+    expect(loadReady(store).facts).toEqual({});
   });
 
   it("Cheat sheet starts clean", async () => {

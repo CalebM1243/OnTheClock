@@ -3144,6 +3144,17 @@
       ],
       "title": "Budget"
      },
+     "draftDate": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Draftdate"
+     },
      "draftSlot": {
       "anyOf": [
        {
@@ -3158,6 +3169,11 @@
      "draftType": {
       "title": "Drafttype",
       "type": "string"
+     },
+     "drafted": {
+      "default": false,
+      "title": "Drafted",
+      "type": "boolean"
      },
      "leagueId": {
       "title": "Leagueid",
@@ -3181,6 +3197,11 @@
        }
       ],
       "title": "Passtd"
+     },
+     "readAgeSeconds": {
+      "default": 0,
+      "title": "Readageseconds",
+      "type": "integer"
      },
      "scoring": {
       "anyOf": [
@@ -4223,6 +4244,17 @@
       "title": "Budget",
       "type": "integer"
      },
+     "draftDate": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Draftdate"
+     },
      "draftType": {
       "enum": [
        "snake",
@@ -4231,6 +4263,11 @@
       ],
       "title": "Drafttype",
       "type": "string"
+     },
+     "drafted": {
+      "default": false,
+      "title": "Drafted",
+      "type": "boolean"
      },
      "flex": {
       "title": "Flex",
