@@ -269,7 +269,7 @@ describe("the practice page", () => {
       />,
     );
     await screen.findByLabelText("Which team is yours?");
-    fireEvent.click(screen.getByRole("radio", { name: "Its settings only" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Your league's settings" }));
     expect(screen.queryByLabelText("Which team is yours?")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Start the practice draft" }));
     await screen.findByText("You're on the clock.");
@@ -314,6 +314,39 @@ describe("the practice page", () => {
       budget: 300,
     });
     expect(body.slot).toBeNull();
+  });
+
+  it("says what a practice draft changes about the settings it sends, and only then", async () => {
+    const { fetch } = teamsServer();
+    const slots = { QB: 1, RB: 2, WR: 3, TE: 1, FLEX: 1, DEF: 1, BN: 25 };
+    const view = render(
+      <PracticeApp
+        serverUrl={BASE}
+        storage={memory(record({ slots, passTd: 6 } as never))}
+        fetch={fetch}
+        createClient={quiet}
+      />,
+    );
+    await screen.findByText(
+      "Practice uses 20 bench spots (yours has 25); 2 RB, 2 WR, 1 TE and 1 DEF to start, whatever your league starts; 4-point passing touchdowns.",
+    );
+    view.unmount();
+    render(
+      <PracticeApp
+        serverUrl={BASE}
+        storage={memory(
+          record({
+            slots,
+            passTd: 6,
+            source: { kind: "sleeper", id: "1180000000000000001" },
+          } as never),
+        )}
+        fetch={fetch}
+        createClient={quiet}
+      />,
+    );
+    await screen.findByLabelText("Which team is yours?");
+    expect(screen.queryByText(/Practice uses/)).toBeNull();
   });
 
   it("practices in the league named in the address, reading its teams by itself", async () => {
@@ -607,7 +640,7 @@ describe("practicing an ESPN league", () => {
     const { fetch, seen } = espnServer();
     setupPage(fetch, barSetup("22", { teams: 8, slot: 2 }));
     await screen.findByText(/ESPN league Family/);
-    fireEvent.click(screen.getByRole("radio", { name: "Its settings only" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Your league's settings" }));
     expect(screen.queryByText(/ESPN league Family/)).toBeNull();
     fireEvent.click(startButton());
     await screen.findByText("You're on the clock.");
@@ -626,7 +659,48 @@ describe("practicing an ESPN league", () => {
     await screen.findByText(/Sleeper league 1180208371531350016/);
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(screen.queryByText(/ESPN league Family/)).toBeNull();
-    expect(screen.queryByRole("radio", { name: "This league's managers" })).toBeNull();
+    // The address league can be left for the bar's league's settings.
+    expect(screen.getByRole("radio", { name: "Your league's settings" })).toBeTruthy();
+  });
+
+  it("lets a league in the address be left: for the league's settings, or for another league in the bar", async () => {
+    const { fetch, seen } = espnServer();
+    setupPage(fetch, {}, "99");
+    await screen.findByText(/Open this league on ESPN on your computer once/);
+    expect(startButton().disabled).toBe(true);
+    fireEvent.click(screen.getByRole("radio", { name: "Your league's settings" }));
+    expect(screen.queryByText(/Open this league on ESPN/)).toBeNull();
+    expect(startButton().disabled).toBe(false);
+    fireEvent.click(startButton());
+    await screen.findByText("You're on the clock.");
+    expect(posted(seen).espnLeague).toBeUndefined();
+  });
+
+  it("drops the league in the address once another league is chosen in the bar", async () => {
+    const read = {
+      league: {
+        teams: 12, lineup: "1qb", scoring: "ppr", bench: 6, flex: 1, tePremium: 0, kicker: true,
+        draftType: "snake", slot: null, budget: 200, reversalRound: 0, maxKeepers: 2,
+      },
+      players: [], costSeason: null, roundsEarlier: 0,
+    }; // prettier-ignore
+    const { fetch } = server((one) => {
+      if (one.url.includes("/keepers/sleeper/")) return { status: 200, body: read };
+      if (one.url.endsWith("/espn-leagues")) return { status: 200, body: TWO_ESPN };
+      return { status: 200, body: { teams: [] } };
+    });
+    setupPage(fetch, {}, "99");
+    await screen.findByText(/Open this league on ESPN on your computer once/);
+    fireEvent.click(screen.getByRole("button", { name: "Change" }));
+    fireEvent.input(screen.getByLabelText("Sleeper league link"), {
+      target: { value: "1180208371531350016" },
+    });
+    fireEvent.input(screen.getAllByLabelText("Your Sleeper username")[0] as HTMLElement, {
+      target: { value: "me_1" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Fill in from Sleeper" }));
+    await screen.findAllByText(/Sleeper league 1180208371531350016/);
+    expect(screen.queryByText(/Open this league on ESPN/)).toBeNull();
   });
 
   it("says to open the league on ESPN, with the extension's link, when none is kept at all", async () => {

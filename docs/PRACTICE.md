@@ -7,8 +7,8 @@
   own): its settings (4 to 16 teams, the lineup, bench, scoring, TE premium, snake or
   auction and its budget, and the draft spot, which can stay unknown and is then drawn at
   random), or, with a Sleeper league chosen there, that league read by its id: its draft
-  settings and its teams, with the person choosing which team is theirs. "Its settings
-  only" practices with the league's numbers without its managers. Snake drafts and auctions (a
+  settings and its teams, with the person choosing which team is theirs. "Your league's
+  settings" practices with the league's numbers without its managers. Snake drafts and auctions (a
   league's own draft says which); dynasty and linear drafts are refused with a reason.
 - **The computer seats** draft as the pick model expects people to: each pick is one draw
   from the simulation the availability odds come from (one run, one pick), with each
@@ -162,6 +162,14 @@ one left open (`PracticeLimits.active_seconds`, `by_hand_active_seconds`).
   An ESPN league the extension has not sent is not swapped for another: the page says so and
   practices with that league's settings as "Your league" holds them. Until the list of ESPN
   leagues is read, Start waits.
+- A league in the address is for that visit and can be left: "Your league's settings" practices with
+  the bar's numbers instead (an unsent ESPN league or an unreadable Sleeper one never blocks the
+  page), and choosing another league in the bar replaces the address's.
+- The practice route takes a bench up to 20, up to 3 flex spots, a budget from $50 to $1000 and
+  a TE premium up to 2 (`PracticeSettings`; `clients/src/practice/fit.ts`, kept equal by a test).
+  "Your league" can hold more, so the settings are brought inside those limits and a line says
+  so. The budget is sent for an auction only. The route always starts 2 RB, 2 WR, 1 TE and
+  1 DEF and counts 4-point passing touchdowns; a line says so when the league differs.
 - By hand ("I enter every pick") needs the draft spot: with it unknown the page says to set it in
   "Your league", since by hand it is a fact about the real room.
 
