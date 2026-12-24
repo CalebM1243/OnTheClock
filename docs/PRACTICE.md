@@ -89,7 +89,10 @@ real first-round draft spot (`draftSlot`: `null` until ESPN has set a whole orde
 always `null` for an auction, never the practice draft's random one), the scoring
 (`ppr`, `half` or `std`, only when the league scores exactly that per reception; else
 `null`: "check this"), the tight end bonus, passing touchdown (4 or 6), the lineup and
-bench in the cheat sheet's slots and an auction's budget (`practice/espn.py:espn_facts`,
+bench in the cheat sheet's slots, an auction's budget, when ESPN says the draft starts
+(`draftDate`, epoch milliseconds, `null` when none is set) and how long ago the extension
+sent the league (`readAgeSeconds`) and whether ESPN says the draft has started (`drafted`; all three feed the Prep board's "Get ready" list, #998)
+(`practice/espn.py:espn_facts`,
 which maps the league with the same code a practice draft uses). "Your league"
 (`clients/src/site/espn-known.ts`) merges this with the waivers read
 (`GET /api/v1/espn/leagues`) by league id and fills the setup from it, so Board, Cheat

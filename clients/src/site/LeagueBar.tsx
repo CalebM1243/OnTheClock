@@ -13,6 +13,7 @@ import { leagueIdFrom, readLeague, type KeepersFetch } from "../keepers/load";
 import { currentPath, googleStartHref, useAccountProbe } from "./account-probe";
 import { sendLeagueToLeaguePage } from "./league-link";
 import { loadChoice, type LeagueFetch } from "../league/load";
+import { rememberFacts } from "./ready";
 import {
   syncWithEspn,
   loadKnownEspn,
@@ -63,6 +64,9 @@ export interface LeagueBarProps {
   readonly fetch: BarFetch;
   /** One line about a setting this page can't use ("This page has no 2-QB list."). */
   readonly note?: string;
+  /** Told after the bar kept what a read said of a league's draft date (the Get ready list
+   * on the Board looks again). The bar keeps it itself, so every prep page does. */
+  readonly onFacts?: () => void;
 }
 
 function useSetup(props: LeagueBarProps): (patch: Partial<LeagueSetup>) => void {
@@ -303,6 +307,13 @@ async function readSleeperInto(
     // The username is only a convenience.
   }
   set(setupFromSleeper(answer.value.league, id));
+  const league = answer.value.league;
+  rememberFacts(props.storage, `sleeper:${id}`, {
+    dateMs: league.draftDate,
+    readAt: Date.now(),
+    drafted: league.drafted,
+  });
+  props.onFacts?.();
   return `${sizeNote(answer.value.league.teams)}${SLEEPER_FILLED}`;
 }
 
@@ -401,6 +412,16 @@ function EspnWatch(props: LeagueBarProps & Setter) {
   }, [props.fetch, props.serverUrl, props.token]);
   useEffect(() => {
     if (known === null) return;
+    for (const l of known) {
+      if (l.read) {
+        rememberFacts(storage, `espn:${l.leagueId}`, {
+          dateMs: l.draftDate,
+          readAt: l.readAt,
+          drafted: l.drafted,
+        });
+      }
+    }
+    props.onFacts?.();
     const only = onlyLeague(known, setup);
     // Asked when the read is in, not when the page opened: anything the person set meanwhile
     // is saved and stands.

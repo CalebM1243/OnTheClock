@@ -18,6 +18,7 @@ import { useTags } from "../dashboard/useTags";
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
 import { LivePanel } from "../ui/LivePanel";
 import { PageHeader } from "../site/PageHeader";
+import { leagueOfPractice, rememberPracticeDone, rememberPracticeStart } from "../site/ready";
 import { SiteFooter } from "../ui/SiteNav";
 import {
   carryOverAsk,
@@ -368,6 +369,10 @@ export function PracticeApp(props: PracticeAppProps): JSX.Element {
   );
   const [gone, endedId] = useGone(props.storage, draft, setLost, setDraft);
   const sender = useSender(api, setDraft, gone);
+  const finishedId = draft?.complete === true ? draft.draftId : null;
+  useEffect(() => {
+    if (finishedId !== null) rememberPracticeDone(props.storage, finishedId, Date.now());
+  }, [finishedId]);
   useEffect(() => {
     // The browser's copy follows every change of a by-hand board.
     if (draft === null || !draft.byHand || setup === null) return;
@@ -377,6 +382,10 @@ export function PracticeApp(props: PracticeAppProps): JSX.Element {
   const show = (next: PracticeState | null, settings?: PracticeSettings): void => {
     remember(props.storage, next?.draftId ?? null);
     if (settings !== undefined) setSetup({ draftId: next?.draftId ?? null, settings });
+    // Started for a league: finishing it counts for that league (the Get ready list).
+    const league = settings === undefined ? null : leagueOfPractice(settings);
+    if (next !== null && league !== null)
+      rememberPracticeStart(props.storage, next.draftId, league);
     setLost(null);
     setDraft(next);
   };
