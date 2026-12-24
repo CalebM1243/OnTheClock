@@ -14,6 +14,7 @@ import {
   type StatsFetch,
 } from "../src/stats/load";
 import { StatsApp } from "../src/stats/StatsApp";
+import { pooledEdge } from "../src/stats/pooled";
 import { count, pct, points, rival, seconds, signed } from "../src/stats/StatsPage";
 import type { TextStore } from "../src/dashboard/remembered";
 
@@ -191,11 +192,9 @@ describe("StatsApp", () => {
     const store = new Store();
     store.setItem(KEY, JSON.stringify({ token: TOKEN, draftId: null, slots: {} }));
     render(<StatsApp serverUrl="https://x.test" storage={store} fetch={server().fetch} />);
-    const main = BOARD.edge.rows[0];
-    expect((await screen.findAllByText(signed(main!.withOdds.value))).length).toBeGreaterThan(1);
-    expect(document.body.textContent).toContain(
-      `95% interval ${signed(main!.withOdds.low)} to ${signed(main!.withOdds.high)}`,
-    );
+    const pooled = pooledEdge(BOARD.edge)!;
+    expect((await screen.findAllByText(signed(pooled.value))).length).toBeGreaterThan(0);
+    expect(document.body.textContent).toContain(`${signed(pooled.low)} and ${signed(pooled.high)}`);
     for (const item of BOARD.highlights) expect(screen.getByText(item.title)).toBeTruthy();
     expect(screen.getAllByText(/^Source: /).length).toBeGreaterThanOrEqual(3);
     expect(document.querySelectorAll("svg.ots-chart").length).toBe(5 + 2 + 1);
@@ -320,10 +319,11 @@ describe("answers first, in plain words", () => {
 
   it("writes counts with thousands separators", async () => {
     await shownBoard();
-    const main = BOARD.edge.rows[0]!;
+    const drafts = BOARD.edge.rows.reduce((sum, row) => sum + row.drafts, 0);
+    const seats = BOARD.edge.rows.reduce((sum, row) => sum + row.seats, 0);
     const sub = document.querySelector(".ots-hero")?.textContent ?? "";
-    expect(sub).toContain(`${main.drafts.toLocaleString("en-US")} real Sleeper drafts`);
-    expect(sub).toContain(`${main.seats.toLocaleString("en-US")} seats`);
+    expect(sub).toContain(`${drafts.toLocaleString("en-US")} real Sleeper drafts`);
+    expect(sub).toContain(`${seats.toLocaleString("en-US")} seats`);
     expect(count(1500)).toBe("1,500");
     expect(count(12)).toBe("12");
   });
@@ -349,5 +349,49 @@ describe("answers first, in plain words", () => {
       expect(screen.getAllByText("Your past draft").length).toBeGreaterThan(0);
       unmount();
     }
+  });
+});
+
+describe("the headline is every season together", () => {
+  const row = (season: string, value: number, low: number, high: number) => ({
+    ...BOARD.edge.rows[0]!,
+    season,
+    withOdds: { value, low: value - 10, high: value + 10 },
+    withOddsAnySeason: { value, low, high },
+  });
+
+  it("with one good and one bad season shows the joint result and range, not the good one", async () => {
+    const edge = { ...BOARD.edge, rows: [row("2025", 100, 0, 200), row("2026", -20, -120, 80)] };
+    const pooled = pooledEdge(edge)!;
+    expect(pooled.value).toBe(40);
+    expect(pooled.low).toBeLessThan(0);
+    expect(pooled.high).toBeGreaterThan(40);
+    expect(pooled.seasons).toEqual(["2025", "2026"]);
+    const fetch: StatsFetch = () => Promise.resolve(answer(200, { ...BOARD, edge }));
+    render(<StatsApp serverUrl="https://x.test" storage={new Store()} fetch={fetch} />);
+    await screen.findByText("Who the other managers take");
+    const hero = document.querySelector(".ots-hero")!;
+    expect(hero.querySelector("h2")?.textContent).toContain(`+40`);
+    expect(hero.querySelector("h2")?.textContent).not.toContain("+100");
+    expect(hero.querySelector("h2")?.textContent).toContain(
+      `${signed(pooled.low)} and ${signed(pooled.high)}`,
+    );
+    expect(hero.querySelector(".ots-kicker")?.textContent).toContain("2025 and 2026 together");
+  });
+
+  it("with one season uses that season's own range, and with none shows nothing", () => {
+    const one = pooledEdge({ ...BOARD.edge, rows: [row("2025", 89, -12, 190)] })!;
+    expect([one.value, one.low, one.high]).toEqual([89, -12, 190]);
+    expect(pooledEdge({ ...BOARD.edge, rows: [] })).toBeNull();
+  });
+
+  it("the range is as prominent as the number", async () => {
+    await (async () => {
+      render(
+        <StatsApp serverUrl="https://x.test" storage={new Store()} fetch={server(true).fetch} />,
+      );
+      await screen.findByText("Who the other managers take");
+    })();
+    expect(document.querySelectorAll(".ots-hero h2 .ots-big").length).toBe(2);
   });
 });

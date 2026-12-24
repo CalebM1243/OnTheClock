@@ -48,7 +48,7 @@ is published: no rebuild on anyone's computer.
 
 **Language:** English (United States)
 
-**Description:**
+**Description** (every claim in it must match [CLAIMS.md](CLAIMS.md)):
 
 > OnTheClock sits next to your fantasy football draft board on Sleeper and ESPN and
 > answers the two questions that matter when you're on the clock:
@@ -73,6 +73,12 @@ is published: no rebuild on anyone's computer.
 > a report card for every trade and pickup, a trade analyzer, power rankings,
 > playoff odds, rivalries and a luck score
 > • A phone page for drafting away from your computer
+>
+> Its numbers are suggestions, and what we claim is limited to what past leagues showed
+> (see the guide's "Which numbers are tested"): lineup checks before kickoff gained about
+> 0.9 points a week on past Sleeper leagues (about half that on ESPN), and the draft
+> advice is compared with real managers of any skill. Waiver and trade moves are not
+> shown to beat active managers.
 >
 > It only reads. It never makes a pick, a bid or any other change in your league, and
 > it never sees your Sleeper or ESPN password.

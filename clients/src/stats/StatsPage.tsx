@@ -17,6 +17,7 @@ import type {
   Speed,
 } from "../core/api.gen";
 import { IntervalChart, Legend, PairedBars, Sized, type IntervalRow } from "./charts";
+import { pooledEdge, seasonList } from "./pooled";
 
 export const REPO_URL = "https://github.com/CalebM1243/OnTheClock/blob/main/";
 
@@ -85,50 +86,64 @@ function Hero(props: {
   readonly edge: Edge;
   readonly seasons: Seasons | null;
 }): JSX.Element | null {
-  const [main, ...others] = props.edge.rows;
-  if (main === undefined) return null;
-  const titles = props.seasons?.rows.find((row) => row.season === main.season);
+  const pooled = pooledEdge(props.edge);
+  if (pooled === null) return null;
+  const many = pooled.seasons.length > 1;
+  const titles = titleShares(props.seasons);
   return (
     <section class="ots-hero" aria-labelledby="ots-hero-title">
-      <p class="ots-kicker">Draft advice vs the real managers, {main.season} season</p>
+      <p class="ots-kicker">
+        Draft advice vs the real managers, {seasonList(pooled.seasons)}
+        {many ? " together" : ""}
+      </p>
       <h2 id="ots-hero-title">
-        <span class="ots-big">{signed(main.withOdds.value)}</span>
-        <span class="ots-big-unit">points a season</span>
+        <span class="ots-big">{signed(pooled.value)}</span>
+        <span class="ots-big-unit">points a season, in any season between</span>
+        <span class="ots-big">
+          {signed(pooled.low)} and {signed(pooled.high)}
+        </span>
       </h2>
       <p class="ots-sub ots-who">
         The real manager is whoever drafted that seat, of any skill. We have not shown that the
         draft advice beats the most active managers.
       </p>
       <p class="ots-sub">
-        95% interval {signed(main.withOdds.low)} to {signed(main.withOdds.high)} ·{" "}
-        {count(main.drafts)} real Sleeper drafts, {count(main.seats)} seats
-      </p>
-      <p class="ots-sub">
-        In any season, with its own breakouts and busts: {signed(main.withOddsAnySeason.low)} to{" "}
-        {signed(main.withOddsAnySeason.high)}
+        {many ? "All measured seasons pooled; no single season is the headline. " : ""}
+        {count(pooled.drafts)} real Sleeper drafts, {count(pooled.seats)} seats. The range is wide
+        because every draft of a season shares the same player results.
       </p>
       <div class="ots-tiles">
-        <Tile value={pct(main.betterSeat)} label="of seats did better with the advice" />
+        <Tile value={pct(pooled.betterSeat)} label="of seats did better with the advice" />
         <Tile
-          value={`${pct(main.firstPlaceAdvice, 1)} vs ${pct(main.firstPlaceManager, 1)}`}
+          value={`${pct(pooled.firstPlaceAdvice, 1)} vs ${pct(pooled.firstPlaceManager, 1)}`}
           label="finished first: advice vs the real manager"
         />
-        {titles !== undefined && (
+        {titles !== null && (
           <Tile
-            value={`${pct(titles.title.advice, 1)} vs ${pct(titles.title.manager, 1)}`}
+            value={`${pct(titles.advice, 1)} vs ${pct(titles.manager, 1)}`}
             label="won the league title: advice vs the real manager"
           />
         )}
-        {others.map((row) => (
+        {props.edge.rows.map((row) => (
           <Tile
-            key={row.season}
+            key={`${row.season} ${row.scope}`}
             value={signed(row.withOdds.value)}
-            label={`in ${row.season}, out of sample (${row.weeks} weeks so far)`}
+            label={`in ${row.season} alone (${row.weeks} weeks)`}
           />
         ))}
       </div>
     </section>
   );
+}
+
+/** Title shares of the seasons' "test part" rows, seat-weighted, or null with none. */
+export function titleShares(seasons: Seasons | null): { advice: number; manager: number } | null {
+  const rows = seasons?.rows.filter((row) => row.scope.startsWith("test part")) ?? [];
+  const seats = rows.reduce((sum, row) => sum + row.seats, 0);
+  if (seats === 0) return null;
+  const share = (pick: (row: (typeof rows)[number]) => number): number =>
+    rows.reduce((sum, row) => sum + pick(row) * row.seats, 0) / seats;
+  return { advice: share((row) => row.title.advice), manager: share((row) => row.title.manager) };
 }
 
 function Tile(props: { readonly value: string; readonly label: string }): JSX.Element {
@@ -158,9 +173,9 @@ function edgeRows(edge: Edge): IntervalRow[] {
 }
 
 function edgeHeadline(edge: Edge): string {
-  const row = edge.rows[0];
-  if (row === undefined) return "";
-  return `Advice finished ${signed(row.withOdds.value)} points ahead of the real manager in ${row.season}`;
+  const pooled = pooledEdge(edge);
+  if (pooled === null) return "";
+  return `Advice finished ${signed(pooled.value)} points a season ahead of the real manager over ${seasonList(pooled.seasons)}, range ${signed(pooled.low)} to ${signed(pooled.high)}`;
 }
 
 function EdgeSection({ edge }: { readonly edge: Edge }): JSX.Element {

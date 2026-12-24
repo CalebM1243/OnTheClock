@@ -57,6 +57,7 @@ Not checked yet in a real draft room: keepers, and a draft in a private ESPN lea
 | [`clients/`](clients/) | TypeScript: the browser extension (the panel in a Sleeper or ESPN draft room) and the dashboard pages. Setup and commands in [`clients/README.md`](clients/README.md). |
 | [`deploy/`](deploy/) | Deploying to Railway, and the PC's scheduled tasks (job runner, model promote, projections snapshot). |
 | [`docs/`](docs/README.md) | The developer docs, indexed in [`docs/README.md`](docs/README.md). Start with [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md). |
+| [`docs/CLAIMS.md`](docs/CLAIMS.md) | What public pages may claim about the numbers. |
 | [`docs/SCOREBOARD.md`](docs/SCOREBOARD.md) | The current numbers: advice edge per season, pick prediction accuracy, advice speed. |
 
 ## Quick start
