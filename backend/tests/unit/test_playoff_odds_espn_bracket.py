@@ -513,3 +513,13 @@ def test_the_forecast_of_a_long_round_counts_the_weeks_still_to_play() -> None:
     mean_one, variance_one = first(4, 1)
     assert variance_one == pytest.approx(sigma2)
     assert mean_one == pytest.approx(150.0 + mean / 2)
+
+
+def test_the_loser_of_a_decided_game_is_out_in_its_round_while_others_are_open() -> None:
+    bracket = _report(_snapshot(4, 4, [], [_b(4, 4, 1, W), _b(4, 3, 2)]))
+    by = _by_team(bracket)
+    assert bracket.round == "semifinals"
+    assert by[1].state == "out"
+    assert by[1].out_round == "semifinals"
+    assert by[4].win_this == 1.0
+    assert by[3].state == by[2].state == "in"

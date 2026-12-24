@@ -70,15 +70,15 @@ def field_from_espn(
     games = _first_round(by_week[weeks[0]], seed, seeded, need, rounds)
     out: dict[int, int] = {}
     for r in range(rounds):
-        if any(g.a is not None and g.b is not None and g.winner is None for g in games):
-            return Parsed(Field(tuple(games), r, rounds, seed, reseed, counts), None, out)
         winners: list[int | None] = []
         for g in games:
             won = g.winner if g.winner is not None else (g.b if g.a is None else g.a)
             winners.append(won)
             loser = g.b if won == g.a else g.a
-            if g.a is not None and g.b is not None and loser is not None:
-                out[loser] = r
+            if g.winner is not None and g.a is not None and g.b is not None and loser is not None:
+                out[loser] = r  # a decided game: its loser is out even if others are not
+        if any(g.a is not None and g.b is not None and g.winner is None for g in games):
+            return Parsed(Field(tuple(games), r, rounds, seed, reseed, counts), None, out)
         alive = [w for w in winners if w is not None]
         if len(alive) <= 1:
             return Parsed(None, alive[0] if alive else None, out)
