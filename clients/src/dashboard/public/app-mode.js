@@ -1,17 +1,44 @@
-/* global window, navigator */
-// Loaded by boot-guard.js when the app is opened from the home screen (or a worker already
-// looks after it). Registers the service worker (sw.js), so that with no signal the app
-// shows its own screen instead of the browser's error. It sits beside sw.js.
+/* global window, navigator, location, caches, Response */
+// Loaded by boot-guard.js when the app is opened from the home screen, or when the service
+// worker (sw.js) already looks after the page. From the home screen it registers the worker
+// (so that with no signal the app shows its own screen), and the League page notes that the
+// app is installed. It tells the worker which windows are the app, so a tapped alert opens
+// there, and takes the number off the icon when the app comes to the front. It sits
+// beside sw.js.
 (function () {
   var workers = navigator.serviceWorker;
   var me = document.currentScript;
   if (!workers || !me) return;
   var standalone =
     navigator.standalone === true || window.matchMedia("(display-mode: standalone)").matches;
+  var root = new URL(".", me.src).href;
+  var quiet = function () {
+    // Refused (a private window, no storage): the app works without it.
+  };
+
+  workers.addEventListener("message", function (event) {
+    var data = event.data;
+    if (!data || data.type !== "ontheclock-mode" || !event.ports[0]) return;
+    event.ports[0].postMessage(standalone ? "standalone" : "browser");
+  });
+  workers.startMessages();
+
+  function front() {
+    if (document.visibilityState === "visible" && navigator.clearAppBadge) {
+      navigator.clearAppBadge().catch(quiet);
+    }
+  }
+  document.addEventListener("visibilitychange", front);
+  front();
+
   if (!standalone) return; // In a browser tab the worker comes only with phone alerts.
-  workers
-    .register(new URL("sw.js", me.src).href, { scope: new URL(".", me.src).href })
-    .catch(function () {
-      // Refused (a private window): the app works without it.
-    });
+  workers.register(new URL("sw.js", me.src).href, { scope: root }).catch(quiet);
+  if (location.href.indexOf(new URL("league/", root).href) === 0 && window.caches) {
+    caches
+      .open("otc-installed")
+      .then(function (cache) {
+        return cache.put(new URL("installed", root).href, new Response("installed"));
+      })
+      .catch(quiet);
+  }
 })();

@@ -1,6 +1,6 @@
 /* global fetch */
 // No signal (#1190) in a real Chromium with the real service worker: the app opened from
-// the home screen keeps two files, shows its own screen when the server can't be reached,
+// the home screen keeps two files (and the word "installed"), shows its own screen when the server can't be reached,
 // and carries on by itself when it can.
 //
 //   npm run build:dashboard && node tests/e2e/offline.e2e.mjs [screenshot-dir]
@@ -125,8 +125,8 @@ try {
         await started(page);
         check(
             JSON.stringify(await saved(page)) ===
-                JSON.stringify(["/app/offline.html", "/app/offline.js"]),
-            `the phone keeps the screen and its script, nothing else (${await saved(page)})`,
+                JSON.stringify(["/app/installed", "/app/offline.html", "/app/offline.js"]),
+            `the phone keeps the screen, its script and "installed", nothing else (${await saved(page)})`,
         );
 
         // No signal, then an alert's link. (From another document: a new #part alone would
