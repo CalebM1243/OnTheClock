@@ -36,6 +36,7 @@ from ontheclock.backtest.run import (
     LINEUPS,
     MAX_WORKERS,
     OPTIONAL_STRATEGIES,
+    PREDICTING,
     SEASON_WORLDS,
     STRATEGIES,
     BacktestConfig,
@@ -397,7 +398,7 @@ def _run(args: argparse.Namespace) -> int:
                 f"{args.models / 'report.json'} does not say which drafts the model was "
                 "trained on, so its odds can't be tested fairly"
             ) from exc
-    elif "advice" in strategies or "advice-planned" in strategies:
+    elif set(PREDICTING) & set(strategies):
         print("No --models: the advice runs without pick odds only.", file=sys.stderr)
     data = SeasonData(
         season=args.season,
@@ -483,8 +484,6 @@ def _adp_check(args: argparse.Namespace) -> int:
 def run(args: argparse.Namespace) -> int:
     if args.command == "run":
         return _run(args)
-    if args.command == "pool":
-        return _run_pool(args)
     if args.command == "season":
         return whole_cli.run(args)
     if args.command == "waivers":
@@ -509,6 +508,5 @@ def run(args: argparse.Namespace) -> int:
         return waivers_cli.run_projections(args)
     if args.command == "dynasty":
         return run_dynasty_command(args)
-    if args.command == "rewind-pack":
-        return rewind_cli.run_pack(args)
-    return _adp_check(args)
+    last = {"rewind-pack": rewind_cli.run_pack, "pool": _run_pool}
+    return last.get(args.command, _adp_check)(args)
