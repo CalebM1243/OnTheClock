@@ -421,7 +421,7 @@ function Summary(props: {
         what={{
           tab: "lineup",
           platform: props.platform,
-          guillotine: lineup.survive !== null,
+          guillotine: Boolean(lineup.survive),
           weeklySource: lineup.weeklySource,
         }}
       />
