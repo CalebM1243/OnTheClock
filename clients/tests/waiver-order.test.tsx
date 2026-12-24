@@ -51,6 +51,7 @@ const SECOND = move(GAY, DARNOLD, { gain: 4.7, after: [STROUD], dropStarts: true
 const ADVICE: WaiverAdvice = {
   played: [],
   week: 16,
+  season: 2026,
   budgetLeft: null,
   projectionsAt: null,
   starters: [],

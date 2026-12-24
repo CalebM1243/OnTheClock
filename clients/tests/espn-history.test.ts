@@ -876,6 +876,22 @@ describe("the history in the reader and the worker", () => {
 
   const HALF_HOUR = 30 * 60_000;
 
+  it("reads this season's page at once after last season's, everything again", async () => {
+    let href = "https://fantasy.espn.com/football/team?leagueId=1111&seasonId=2025";
+    const { reader, sent } = run(true, { href: () => href });
+    await reader.check();
+    const before = sent.length;
+    href = "https://fantasy.espn.com/football/team?leagueId=1111&seasonId=2026";
+    await reader.check();
+    const second = sent
+      .slice(before)
+      .map((m) => [m.route ?? "waivers", (m.snapshot as { season?: number }).season]);
+    // Not sent again from what was kept for last season: waivers, history and games.
+    expect(second).toContainEqual(["waivers", 2026]);
+    expect(second).toContainEqual(["transactions", 2026]);
+    expect(second.map((s) => s[0])).toContain("rivalries");
+  });
+
   it("asks the activity feed with the page's filter and uses its trades", async () => {
     const msg = (from: number, to: number, player: number) => ({
       messageTypeId: 244,

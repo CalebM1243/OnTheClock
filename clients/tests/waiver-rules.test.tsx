@@ -25,6 +25,7 @@ const NOTE = "Your league allows 2 at QB. Check that this fits.";
 const ADVICE: WaiverAdvice = {
   played: [],
   week: 4,
+  season: 2026,
   budgetLeft: null,
   projectionsAt: null,
   starters: [],

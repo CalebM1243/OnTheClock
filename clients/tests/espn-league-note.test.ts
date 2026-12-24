@@ -22,7 +22,12 @@ import {
   type NoteKind,
   type NoteRequest,
 } from "../src/extension/espn-league-note";
-import { LeagueReader, WAIVERS_SENT, type ReaderFetch } from "../src/extension/espn-league";
+import {
+  LeagueReader,
+  WAIVERS_LAST_SEASON,
+  WAIVERS_SENT,
+  type ReaderFetch,
+} from "../src/extension/espn-league";
 import { SharePanel } from "../src/extension/espn-share-panel";
 import { SIGN_IN_FIRST } from "../src/extension/settings";
 import { hintForPage, hintText } from "../src/extension/page-hint";
@@ -48,6 +53,12 @@ describe("what a read says", () => {
   it("leaves an answer that isn't the worker's alone", () => {
     expect(classifySend("sent")).toBeNull();
     expect(classifySend("")).toBeNull();
+  });
+
+  it("says a page of an older season is last season's", () => {
+    expect(classifySend(WAIVERS_LAST_SEASON)).toBe("last-season");
+    expect(noteView("last-season").lines).toEqual(["We keep showing this season."]);
+    expect(retryable("last-season")).toBe(false);
   });
 
   it.each<[string, NoteKind]>([

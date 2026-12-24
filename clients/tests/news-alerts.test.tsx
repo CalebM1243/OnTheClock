@@ -92,6 +92,7 @@ const RISING: WaiverAlert = {
 
 function advice(extra: Partial<WaiverAdvice> = {}): WaiverAdvice {
   return {
+    season: 2026,
     week: 9,
     played: [],
     lookAgain: null,

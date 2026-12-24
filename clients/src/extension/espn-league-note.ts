@@ -15,7 +15,8 @@
 import { SERVER_OFF, SERVER_OFF_RESULT } from "../core/host-answer";
 import { SIGN_IN_FIRST, type KeyValueStore } from "./settings";
 
-export type NoteKind = "sent" | "signin" | "espn" | "not-yours" | "unreachable" | "off";
+export type NoteKind =
+  "sent" | "last-season" | "signin" | "espn" | "not-yours" | "unreachable" | "off";
 
 /** What the worker's answer to the waivers send means for the person: null when there is
  * nothing to say (not one of the worker's own answers, a finished season's 409, a 413, 422
@@ -24,6 +25,7 @@ export type NoteKind = "sent" | "signin" | "espn" | "not-yours" | "unreachable" 
 export function classifySend(result: string): NoteKind | null {
   if (!result.startsWith("waivers: ")) return null;
   if (result.startsWith("waivers: sent ")) return "sent";
+  if (result.endsWith("this is last season's page")) return "last-season";
   if (result.includes(SIGN_IN_FIRST) || /server answered 40[13]$/.test(result)) return "signin";
   if (result.endsWith(SERVER_OFF_RESULT)) return "off";
   if (result.endsWith("couldn't reach the server") || /server answered 50[234]$/.test(result)) {
@@ -50,6 +52,11 @@ export const NOTE_TEXT: Record<NoteKind, Omit<NoteView, "kind">> = {
   sent: {
     title: "OnTheClock has this league",
     lines: ["Read just now. It stays up to date while Chrome is open."],
+    action: { label: "See this week's lineup", run: "league" },
+  },
+  "last-season": {
+    title: "This is last season's page",
+    lines: ["We keep showing this season."],
     action: { label: "See this week's lineup", run: "league" },
   },
   signin: {

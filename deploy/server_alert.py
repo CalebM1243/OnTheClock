@@ -128,10 +128,44 @@ def problems_in(body: dict[str, Any] | None) -> list[str]:
             "(docs/DEPLOY.md, 'If something goes wrong')."
         )
     found.extend(_signup_alerts(body))
+    found.extend(_store_alerts(body))
     alerts = body.get("alerts")
     if isinstance(alerts, list):
         for alert in alerts:
             found.append(ALERTS.get(str(alert), f"Alert: {str(alert)[:40]}."))
+    return found
+
+
+_STORE_NAMES = {
+    "leagueCopies": "Saved ESPN league pages",
+    "espnUploads": "ESPN uploads kept in memory",
+    "espnNumbers": "ESPN's dated numbers",
+    "sharedDrafts": "Shared past drafts",
+}
+LOW_DISK_MB = 200
+"""Free space under which the server alerts: the stores stop saving at 100 MB."""
+
+
+def _store_alerts(body: dict[str, Any]) -> list[str]:
+    """A store holding 80% or more of its total (docs/CAPACITY.md)."""
+    found: list[str] = []
+    free = body.get("diskFreeMb")
+    if isinstance(free, int) and not isinstance(free, bool) and free < LOW_DISK_MB:
+        found.append(
+            f"Disk nearly full: {free} MB free (below {LOW_DISK_MB}). Saving stops at 100 MB "
+            "(docs/CAPACITY.md, 'Saved ESPN data')."
+        )
+    use = body.get("storeUse")
+    if not isinstance(use, dict):
+        return found
+    for key, name in _STORE_NAMES.items():
+        entry = use.get(key)
+        share = entry.get("share") if isinstance(entry, dict) else None
+        if isinstance(share, (int, float)) and not isinstance(share, bool) and share >= 0.8:
+            found.append(
+                f"{name} are {share:.0%} full. Raise its total or the volume "
+                "(docs/CAPACITY.md, 'Saved ESPN data')."
+            )
     return found
 
 

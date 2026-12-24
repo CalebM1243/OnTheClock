@@ -95,6 +95,9 @@ class ScoutingReport(DomainModel):
     read_at: datetime | None = None
     """When the extension sent the league (ESPN only: Sleeper reports are made on
     request)."""
+    season: int | None = None
+    """The season of the league page it was sent from (ESPN only; ``None``: an older
+    read)."""
 
 
 @dataclass(frozen=True)

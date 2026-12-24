@@ -130,6 +130,7 @@ const ADVICE: WaiverAdvice = {
   played: [],
   lookAgain: null,
   guillotine: null,
+  season: 2026,
   week: 16,
   budgetLeft: null,
   projectionsAt: "2026-12-27T12:00:00Z",
