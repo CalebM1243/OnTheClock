@@ -343,8 +343,8 @@ def _followed(request: Request, draft_id: str, caller: Caller | None) -> DraftSe
     gone = HTTPException(status_code=404, detail="that draft is not open on the server")
     if draft_id.startswith("espn-"):
         hub, feeds = getattr(state, "espn_hub", None), getattr(state, "espn_feeds", None)
-        feed = None if feeds is None else feeds.get(draft_id) or feeds.moved_to(draft_id)
-        if feed is not None and caller is not None and not may_read_owned(feed.owner, caller):
+        owner = None if feeds is None else feeds.owner_of(draft_id)
+        if caller is not None and not may_read_owned(owner, caller):
             raise gone
     else:
         hub = getattr(state, "draft_hub", None)

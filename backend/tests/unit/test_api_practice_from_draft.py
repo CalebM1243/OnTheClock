@@ -186,3 +186,23 @@ def test_the_draft_id_is_checked(
 ) -> None:
     with practice_api(tmp_path) as api:
         assert api.post(FROM, json={"draftId": draft_id, "slot": 1}).status_code == 422
+
+
+def test_an_ended_feed_is_still_its_accounts_and_nobody_elses_to_carry_over(
+    fake_sleeper: FakeSleeperAPI, tmp_path: Path
+) -> None:
+    fake_sleeper.responses["/players/nfl"] = sleeper_players_payload()
+    path = tmp_path / "accounts.sqlite3"
+    with AccountStore(path) as store:
+        owner_key, other_key = (store.create(name)[1] for name in ("owner", "other"))
+    owner = {"Authorization": f"Bearer {owner_key}"}
+    other = {"Authorization": f"Bearer {other_key}"}
+    with practice_api(tmp_path, accounts_db=path) as api:
+        feed = espn_board(api, owner)["feedId"]
+        api.app.state.espn_feeds.end(feed)  # type: ignore[attr-defined]
+        body = {"draftId": feed, "slot": 1}
+        never = api.post(FROM, json={**body, "draftId": f"espn-{'0' * 32}"}, headers=other)
+        refused = api.post(FROM, json=body, headers=other)
+        assert refused.status_code == never.status_code == 404
+        assert refused.json() == never.json()
+        assert api.post(FROM, json=body, headers=owner).status_code == 201
