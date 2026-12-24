@@ -977,7 +977,7 @@ describe("keyboard focus while a change saves", () => {
   });
 
   it("a refused save puts the box back, says why and keeps focus", async () => {
-    const g = gated({ "/leagues": [502, { detail: "Too many." }] });
+    const g = gated({ "/leagues": [409, { detail: "Too many." }] });
     card(g.fetch, phone(DEVICE));
     const box = await screen.findByRole<HTMLInputElement>("checkbox", { name: /before kickoff/ });
     box.focus();
@@ -988,5 +988,38 @@ describe("keyboard focus while a change saves", () => {
     expect(box.checked).toBe(false);
     expect(document.activeElement).toBe(box);
     expect(screen.queryByText("Saved.")).toBeNull();
+  });
+});
+
+describe("alerts card next to the 'server switched off' message", () => {
+  it("a 503 without a reason says the server is off; a 502 or 504 is read back instead", async () => {
+    const { SERVER_OFF } = await import("../src/core/host-answer");
+    const off = server(ON, { "/leagues": [503, null] });
+    card(off.fetch, phone(DEVICE));
+    fireEvent.click(await screen.findByRole("checkbox", { name: /before kickoff/ }));
+    await screen.findByText(SERVER_OFF);
+    cleanup();
+    for (const code of [502, 504]) {
+      const s = weak();
+      s.held.all = false;
+      const inner = s.fetch;
+      let cut = true;
+      const fetch: LeagueFetch = async (url, init) => {
+        const answer = await inner(url, init);
+        if (cut && url.endsWith("/leagues")) {
+          cut = false;
+          return { status: code, json: () => Promise.resolve(null) };
+        }
+        return answer;
+      };
+      card(fetch, phone(DEVICE));
+      const box = await screen.findByRole<HTMLInputElement>("checkbox", {
+        name: /before kickoff/,
+      });
+      fireEvent.click(box);
+      await waitFor(() => expect(box.checked).toBe(true));
+      expect(screen.queryByText(SERVER_OFF)).toBeNull();
+      cleanup();
+    }
   });
 });

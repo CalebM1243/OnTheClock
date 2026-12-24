@@ -465,6 +465,54 @@ function screens() {
                 await page.getByRole("heading", { name: "Who could go out" }).waitFor();
             },
         });
+    // The hosting is off: its own 404 (and a 502 page) on every call. No page may blame the
+    // league, the Sleeper name or ESPN; each says the server is switched off.
+    for (const [tab, platform, host] of [
+        ["Lineup", "Sleeper", "404"],
+        ["Power rankings", "Sleeper", "404"],
+        ["Playoff odds", "Sleeper", "502"],
+        ["Lineup", "ESPN", "404"],
+    ])
+        list.push({
+            name: `league-server-off-${tab.toLowerCase().replace(" ", "-")}-${platform.toLowerCase()}-${host}`,
+            path: "/league/",
+            extremes: false,
+            act: async (page) => {
+                await page.route("**/api/v1/**", (route) =>
+                    host === "404"
+                        ? route.fulfill({
+                              status: 404,
+                              contentType: "application/json",
+                              headers: { "x-railway-fallback": "true" },
+                              body: JSON.stringify({
+                                  status: "error",
+                                  code: 404,
+                                  message: "Application not found",
+                              }),
+                          })
+                        : route.fulfill({
+                              status: 502,
+                              contentType: "text/html",
+                              body: "<html><body>Bad Gateway</body></html>",
+                          }),
+                );
+                if (platform === "ESPN") await switchTo(page, "ESPN");
+                await openTab(page, tab);
+                await page.getByText("switched off or restarting").first().waitFor();
+            },
+            verify: async (page) => {
+                const text = await page.locator("body").innerText();
+                return [
+                    "wasn't found",
+                    "Open the league on ESPN",
+                    "No ESPN read",
+                    "No Sleeper user",
+                    "No season history from ESPN",
+                ]
+                    .filter((wrong) => text.includes(wrong))
+                    .map((wrong) => `the page says "${wrong}" when the server is off`);
+            },
+        });
     for (const extremes of [false, true])
         list.push({
             name: `keepers${extremes ? "-extremes" : ""}`,
@@ -538,6 +586,68 @@ async function wakeReadsAgain(browser, base) {
     }
 }
 
+/** A starter ruled out while the page is open and scrolled to "Best lineup" (#1015): the
+ * re-read says so in a line that is on screen, "Show me" brings "Fix first" into view with
+ * focus on its heading, and the page still passes the accessibility checks with it showing. */
+async function newLineShown(browser, base, device) {
+    const settings = { ...device, viewport: { width: device.viewport.width, height: 664 } };
+    const page = await browser.newPage(settings);
+    page.setDefaultTimeout(WAIT);
+    try {
+        await page.clock.install({ time: new Date("2026-12-27T15:50:00Z") });
+        await answerAll(page, false);
+        let ruledOut = false;
+        await page.route("**/sleeper/leagues/*/lineup*", (route) =>
+            json(route, lineupAdvice(false, false, !ruledOut)),
+        );
+        await page.goto(`${base}/league/`);
+        await remember(page);
+        await openTab(page, "Lineup");
+        const best = page.getByRole("heading", { name: "Best lineup" });
+        await best.waitFor();
+        await best.scrollIntoViewIfNeeded();
+        ruledOut = true;
+        await page.clock.fastForward("05:05");
+        const line = page.getByRole("status").filter({ hasText: "New since" });
+        await line.waitFor();
+        const inView = (locator) =>
+            locator.evaluate((el) => {
+                const box = el.getBoundingClientRect();
+                return box.top >= -1 && box.bottom <= globalThis.innerHeight;
+            });
+        check(await inView(line), `${settings.viewport.width} px: the new line is on screen`);
+        const sizes = await page
+            .getByRole("button", { name: /Show me|Dismiss/ })
+            .evaluateAll((els) => els.map((el) => el.getBoundingClientRect().height));
+        check(
+            sizes.every((h) => h >= 44),
+            "Show me and Dismiss are at least 44 px high",
+        );
+        const problems = await pageProblems(page, null, settings);
+        check(
+            problems.length === 0,
+            `the page with the line passes the checks: ${problems.join("; ")}`,
+        );
+        await page.getByRole("button", { name: "Show me" }).click();
+        const fix = page.getByRole("heading", { name: "Fix first" });
+        // The scroll may be smooth: give it a moment, and say where the heading was if it fails.
+        let where = null;
+        for (let i = 0; i < 20 && !(await inView(fix)); i += 1) {
+            await page.waitForTimeout(100);
+            where = await fix.evaluate((el) => JSON.stringify(el.getBoundingClientRect()));
+        }
+        check(await inView(fix), `Show me brings Fix first into view ${where ?? ""}`);
+        check(
+            await fix.evaluate((el) => document.activeElement === el),
+            "and puts the focus on its heading",
+        );
+        await page.getByRole("button", { name: "Dismiss" }).click();
+        check((await page.getByText("New since").count()) === 0, "Dismiss removes the line");
+    } finally {
+        await page.close();
+    }
+}
+
 async function main() {
     check(existsSync(join(root, "dist/dashboard/index.html")), "the dashboard has been built");
     if (SHOTS !== null) mkdirSync(SHOTS, { recursive: true });
@@ -584,6 +694,8 @@ async function main() {
             "on a phone held sideways the practice panel's advice still scrolls",
         );
         await wakeReadsAgain(browser, base);
+        await newLineShown(browser, base, PHONE);
+        await newLineShown(browser, base, SMALL_PHONE);
         check(
             problems.length === 0,
             `${count} screens with data pass WCAG 2.1 AA, the target sizes, the screen's width and the chart labels${problems.length ? `:\n  ${problems.join("\n  ")}` : ""}`,

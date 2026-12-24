@@ -91,7 +91,7 @@ describe("keyboard focus on the League page", () => {
 
   it("a page opened from the list takes focus on its heading, '‹ More' on More's", async () => {
     const scroll = vi.fn();
-    globalThis.scrollTo = scroll as unknown as typeof globalThis.scrollTo;
+    globalThis.scrollTo = scroll;
     open("more");
     await screen.findByRole("heading", { name: "More" });
     press("Playoff odds");

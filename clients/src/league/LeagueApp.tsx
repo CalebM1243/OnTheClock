@@ -114,6 +114,19 @@ function usePageFocus(view: string, frame: { readonly current: HTMLElement | nul
   };
 }
 
+/** The page's title and focus: the frame to put a ref on, and how a page opens from inside
+ * the page (More, "‹ More", a jump), which takes focus; the tab buttons keep it. */
+function usePageBehaviour(view: string, open: (id: string) => void) {
+  const frame = useRef<HTMLDivElement>(null);
+  const arm = usePageFocus(view, frame);
+  useTabTitle(view);
+  const openPage = (id: string): void => {
+    if (id !== view) arm();
+    open(id);
+  };
+  return { frame, openPage };
+}
+
 /** The access key, kept in the browser as it is set. */
 function useRememberedKey(storage: TextStore): [string, (key: string) => void] {
   const [token, setToken] = useState(() => loadRemembered(storage).token);
@@ -175,15 +188,7 @@ export function LeagueApp(props: LeagueAppProps): JSX.Element {
   const [choice, setChoice] = useState<LeagueChoice | null>(() => loadChoice(storage));
   const [switching, setSwitching] = useState(false);
   const { view, open, show } = useOpenTab(tabHistory);
-  const frame = useRef<HTMLDivElement>(null);
-  const arm = usePageFocus(view, frame);
-  useTabTitle(view);
-  // A page opened from inside the page (More, "‹ More", a jump) takes focus; the tab
-  // buttons keep it on the button.
-  const openPage = (id: string): void => {
-    if (id !== view) arm();
-    open(id);
-  };
+  const { frame, openPage } = usePageBehaviour(view, open);
   // Counts league changes and tapped alerts: a tab already open reads the league again.
   const [epoch, setEpoch] = useState(0);
   const changed = (): void => {

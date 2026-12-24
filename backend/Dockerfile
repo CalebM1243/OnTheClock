@@ -49,8 +49,12 @@ ENV PATH="/app/.venv/bin:$PATH" \
     ONTHECLOCK_CLIENT_IP_HEADER=X-Real-IP \
     NUMBA_CACHE_DIR=/app/numba-cache \
     NUMBA_CPU_NAME=generic \
-    MALLOC_ARENA_MAX=2
+    MALLOC_ARENA_MAX=2 \
+    MALLOC_TRIM_THRESHOLD_=131072 \
+    MALLOC_MMAP_THRESHOLD_=131072
 # MALLOC_ARENA_MAX: fewer of glibc's per-thread memory pools, for the small plan.
+# The two thresholds (the trailing underscore is part of glibc's names) hand freed memory
+# back to the system sooner: 466 MB peak instead of 506 with four people on 512 MB.
 # The whole-draft planner is compiled here, so that no draft waits for the compiler
 # (about 5 s). "generic": code for any x86-64 or arm64 processor, since the machine that
 # builds need not be the one that runs. The server's user owns the folder because numba

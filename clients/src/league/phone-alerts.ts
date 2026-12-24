@@ -3,6 +3,7 @@
  * and the server's calls (`/api/v1/alerts`). The browser is handed in, so tests can
  * stand in for it.
  */
+import { hostAnswered, SERVER_OFF } from "../core/host-answer";
 import type { AlertsOut } from "../core/api.gen";
 import { failure, LOAD_TIMEOUT_MS, request, UNEXPECTED, type LeagueFetch } from "./load";
 
@@ -179,10 +180,14 @@ export async function sendAlerts(
           credentials: "same-origin",
         });
         if (answer.status === 200) return null;
+        // A proxy cutting the connection behind it (502, 504): the change may well have been
+        // saved, so it counts as no answer and the status is read back. Checked before the
+        // host test, which reads a copy of the body.
+        const cut = answer.status === 502 || answer.status === 504;
+        if (!cut && (await hostAnswered(answer))) return SERVER_OFF;
         const told = (await answer.json().catch(() => null)) as { detail?: unknown } | null;
         if (typeof told?.detail === "string") return told.detail;
-        // A proxy cutting the connection behind it: the change may well have been saved.
-        return answer.status === 502 || answer.status === 504 ? LOST : UNEXPECTED;
+        return cut ? LOST : UNEXPECTED;
       })(),
       timeoutMs,
     );
