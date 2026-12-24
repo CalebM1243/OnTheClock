@@ -61,7 +61,7 @@ function sentence(parts: readonly string[]): string {
 
 const by = (players: readonly (LineupPlayerOut | null)[]): string | null => {
   const at = deadline(players);
-  return at === null ? null : `Before ${dayAndTime(at)}`;
+  return at === null ? null : `Before ${dayAndTime(at, Date.now())}`;
 };
 
 function holeJob(hole: LineupHoleOut, i: number, cover: string): Job {
