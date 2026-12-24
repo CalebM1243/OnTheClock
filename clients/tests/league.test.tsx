@@ -146,7 +146,7 @@ function server(status = 200) {
     const auth = init.headers.Authorization;
     calls.push({ url, auth });
     if (auth !== `Bearer ${TOKEN}`) return Promise.resolve(answer(401));
-    return Promise.resolve(answer(status, ADVICE));
+    return Promise.resolve(answer(status, status === 200 ? ADVICE : { detail: "no" }));
   };
   return { calls, fetch };
 }
@@ -236,14 +236,15 @@ describe("loadAdvice", () => {
 
   it.each([
     [404, "wasn't found"],
-    [409, "regular season"],
+    [409, "no"],
     [429, "Too many"],
     [503, "503"],
   ])("explains a %i", async (status, text) => {
     const { fetch } = server(status);
     const loaded = await loadAdvice(fetch, "https://x.test", TOKEN, LEAGUE, "me");
-    expect(loaded.kind).toBe("problem");
-    expect(loaded.kind === "problem" && loaded.message).toContain(text);
+    // A 409 is not a failure: calm, with a way to look again.
+    expect(loaded.kind).toBe(status === 409 ? "stale" : "problem");
+    expect(loaded.kind !== "ok" && loaded.kind !== "needs-key" && loaded.message).toContain(text);
   });
 
   it("refuses an answer of the wrong shape", async () => {
@@ -328,7 +329,7 @@ describe("LeagueApp", () => {
     app(new Store(), fetch);
     const bar = screen.getByRole("group", { name: "Section" });
     const names = [...bar.querySelectorAll("button")].map((b) => b.textContent);
-    expect(names).toEqual(["Lineup", "Waivers", "Trades", "More"]);
+    expect(names).toEqual(["This week", "Lineup", "Waivers", "Trades", "More"]);
     Object.defineProperty(bar, "clientWidth", { value: 360, configurable: true });
     Object.defineProperty(bar, "scrollWidth", { value: 1300, configurable: true });
     for (const [left, more] of [
@@ -411,7 +412,8 @@ describe("LeagueApp", () => {
     app(store, fetch);
     await waitFor(() => screen.getByText(/wasn't found/));
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
-    await waitFor(() => expect(calls.length).toBe(2));
+    // The league's state is asked once (the draft gate); the advice is asked twice.
+    await waitFor(() => expect(calls.filter((c) => !c.url.endsWith("/format")).length).toBe(2));
   });
 });
 
@@ -614,7 +616,7 @@ describe("news windows", () => {
     const urls: string[] = [];
     let status = 200;
     const fetch: LeagueFetch = (url) => {
-      urls.push(url);
+      if (!url.endsWith("/format")) urls.push(url); // the draft gate's own read isn't counted
       return Promise.resolve(answer(status, WINDOW));
     };
     render(
@@ -647,7 +649,7 @@ describe("news windows", () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     const urls: string[] = [];
     const fetch: LeagueFetch = (url) => {
-      urls.push(url);
+      if (!url.endsWith("/format")) urls.push(url); // the draft gate's own read isn't counted
       return Promise.resolve(answer(200, ADVICE));
     };
     render(
@@ -731,7 +733,7 @@ describe("ESPN leagues", () => {
     expect(screen.queryByText(/open the league on ESPN on your computer/)).toBeNull();
     expect(screen.queryByRole("button", { name: "Look again" })).toBeNull();
     expect(screen.queryByText("No ESPN league yet")).toBeNull();
-    expect(screen.queryByText("Your last ESPN visit is more than a week old")).toBeNull();
+    expect(screen.queryByText("The last ESPN read has expired")).toBeNull();
   });
 
   it("explains how to send a league when there is none", async () => {
@@ -741,12 +743,12 @@ describe("ESPN leagues", () => {
     expect(screen.queryByRole("list", { name: "Your ESPN leagues" })).toBeNull();
   });
 
-  it("says the visit is more than a week old when a league was known and its read is gone", async () => {
+  it("says the read has expired when a league was known and its read is gone", async () => {
     const store = new Store();
     markSeen(store, TOKEN);
     const { fetch } = espnServer([]);
     espnApp(store, fetch);
-    await waitFor(() => screen.getByText("Your last ESPN visit is more than a week old"));
+    await waitFor(() => screen.getByText("The last ESPN read has expired"));
     expect(screen.queryByText("No ESPN league yet")).toBeNull();
   });
 
@@ -764,7 +766,7 @@ describe("ESPN leagues", () => {
     const { fetch } = espnServer([]);
     espnApp(store, fetch);
     await waitFor(() => screen.getByText("No ESPN league yet"));
-    expect(screen.queryByText("Your last ESPN visit is more than a week old")).toBeNull();
+    expect(screen.queryByText("The last ESPN read has expired")).toBeNull();
   });
 
   it("asks for the key, and refuses a list of the wrong shape", async () => {

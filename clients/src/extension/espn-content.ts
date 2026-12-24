@@ -64,6 +64,7 @@ if (window.top === window) {
       clearInterval: (handle) => clearInterval(handle as ReturnType<typeof setInterval>),
       ...timers,
       draftId: () => capture.feedId,
+      moved: (feedId, slot) => capture.adopt(feedId, slot),
       notice: () => capture.notice,
       defaultSlot: () => capture.slot,
       ownTeam: () => capture.room?.teamId?.toString() ?? null,

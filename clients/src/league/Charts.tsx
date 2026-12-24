@@ -5,6 +5,7 @@ import type { TransactionCard } from "../core/api.gen";
 import { ChartBox, LineLegend, niceTicks, tickText } from "./chartkit";
 import { DivergingBars } from "./DivergingBars";
 import { teamLabel } from "./names";
+import { plural } from "./plural";
 import { lastWeek, teamSeries } from "./insights";
 
 const GAIN = "var(--ot-gain)";
@@ -151,7 +152,7 @@ function Race(props: { readonly card: TransactionCard }): JSX.Element | null {
   const lo = Math.min(0, ...all, ...ticks);
   const hi = Math.max(1, ...all, ...ticks);
   const colourOf = (i: number): string => LINES[i % LINES.length] ?? GAIN;
-  const summary = `Running total of points gained from moves, over ${weeks} weeks. ${shown
+  const summary = `Running total of points gained from moves, over ${plural(weeks, "week")}. ${shown
     .map((s) => `${label(card.teamNames, s.team)} ends at ${endOf(s).toFixed(1)}`)
     .join(", ")}.`;
   return (

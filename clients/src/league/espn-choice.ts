@@ -37,7 +37,11 @@ export function useEspnChoice(props: {
   readonly platform: string;
 }): EspnChoice {
   const { serverUrl, storage, fetch, token, platform } = props;
-  const [choice, setChoice] = useState<EspnChoice>({ kind: "looking" });
+  // A league this browser already chose is asked for at once, beside the list (issue #1008).
+  const [choice, setChoice] = useState<EspnChoice>(() => {
+    const kept = platform === "espn" ? chosenEspnLeague(storage) : null;
+    return kept === null ? { kind: "looking" } : { kind: "league", leagueId: kept };
+  });
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     if (platform !== "espn") return undefined;

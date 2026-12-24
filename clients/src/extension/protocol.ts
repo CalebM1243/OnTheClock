@@ -22,10 +22,16 @@ export type ToWorker =
   | { readonly kind: "watch"; readonly draftId: string; readonly slot: number | null }
   | { readonly kind: "retry" }
   | { readonly kind: "openSettings" }
+  /** Opens the Practice page in a new tab, going on by hand from the draft being
+   * followed (its Sleeper draft id or ESPN feed id) for the team in `slot`. */
+  | { readonly kind: "openPractice"; readonly draftId: string; readonly slot: number }
   /** Keeps the worker awake while a draft page is open; needs no answer. */
   | { readonly kind: "ping" }
   /** The page has just heard a pick: the server may read the picks now. */
   | { readonly kind: "pickSeen" }
+  /** The page heard a different player come up for bids in a Sleeper auction (or the
+   * block empty): the feeder may read the draft now. Goes to the feeder only. */
+  | { readonly kind: "blockSeen" }
   /** The browser says the network is back: try to connect now, not after the wait. */
   | { readonly kind: "online" }
   /** The browser says the network is gone: drop the connection now and show it. */
@@ -56,10 +62,14 @@ export function readToWorker(value: unknown): ToWorker | null {
       return { kind: "retry" };
     case "openSettings":
       return { kind: "openSettings" };
+    case "openPractice":
+      return readOpenPractice(message);
     case "ping":
       return { kind: "ping" };
     case "pickSeen":
       return { kind: "pickSeen" };
+    case "blockSeen":
+      return { kind: "blockSeen" };
     case "online":
       return { kind: "online" };
     case "offline":
@@ -73,6 +83,14 @@ export function readToWorker(value: unknown): ToWorker | null {
 
 function isSlot(value: unknown): value is number {
   return Number.isInteger(value) && (value as number) >= 1 && (value as number) <= 64;
+}
+
+const PRACTICE_FROM = /^(\d{1,25}|espn-[0-9a-f]{32})$/;
+
+function readOpenPractice(message: Record<string, unknown>): ToWorker | null {
+  const { draftId, slot } = message;
+  if (typeof draftId !== "string" || !PRACTICE_FROM.test(draftId) || !isSlot(slot)) return null;
+  return { kind: "openPractice", draftId, slot };
 }
 
 function readWatch(message: Record<string, unknown>): ToWorker | null {

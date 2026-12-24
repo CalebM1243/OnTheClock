@@ -555,3 +555,44 @@ describe("entering picks by hand", () => {
     );
   });
 });
+
+describe("when the server is switched off", () => {
+  const HOST_404 = JSON.stringify({ status: "error", code: 404, message: "Application not found" });
+  const host = (): Promise<Response> => Promise.resolve(new Response(HOST_404, { status: 404 }));
+
+  it("keeps a by-hand board while a name is looked up, and goes on when the server is back", async () => {
+    const settings = { teams: 12, slot: 7, mode: "byHand" as const, draftType: "snake" as const };
+    const storage = memory({
+      "ontheclock.practice.v1": DRAFT,
+      [HAND_KEY]: JSON.stringify({ draftId: DRAFT, settings, entered: ["9509"] }),
+    });
+    const base = room({ started: AFTER_ONE });
+    let off = true;
+    const fetch: PracticeFetch = (url, init) =>
+      off && url.includes("/players") && url.includes("q=ch") ? host() : base.fetch(url, init);
+    open(storage, fetch);
+    const box = await screen.findByLabelText<HTMLInputElement>("Player picked");
+    fireEvent.input(box, { target: { value: "ch" } });
+    await screen.findByText(/switched off or restarting/);
+    // The board stays, nothing offers to start again, and the picks are still kept.
+    expect(screen.queryByRole("button", { name: /Start again/ })).toBeNull();
+    expect(screen.getByLabelText("Player picked")).toBeTruthy();
+    expect(storage.data[HAND_KEY]).toContain("9509");
+    off = false;
+    await screen.findByText("Ja'Marr Chase (WR, CIN)", {}, { timeout: 4000 });
+  });
+
+  it("keeps a remembered practice draft when the page is opened while the server is off", async () => {
+    const storage = memory({ "ontheclock.practice.v1": DRAFT });
+    const base = room({ started: state({ byHand: false }) });
+    let off = true;
+    const fetch: PracticeFetch = (url, init) =>
+      off && init.method === "GET" ? host() : base.fetch(url, init);
+    open(storage, fetch);
+    await screen.findByText(/switched off or restarting/);
+    expect(storage.data["ontheclock.practice.v1"]).toBe(DRAFT);
+    off = false;
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await screen.findByRole("region", { name: "Practice draft" });
+  });
+});

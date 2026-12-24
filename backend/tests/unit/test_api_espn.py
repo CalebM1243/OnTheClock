@@ -393,12 +393,15 @@ def test_reloading_the_draft_room_replaces_the_feed(
         allowance = api.app.state.draft_allowance  # type: ignore[attr-defined]
         caller = next(iter(allowance._drafts))
         assert list(allowance._drafts[caller]) == [ids[-1]]
-        # Another league is a second draft; the old feed is gone for good.
+        # Another league is a second draft; the replaced feeds are gone for good (an
+        # older page is told to follow the newest one instead: see the 409 tests).
         other = {**start_body(), "leagueId": "515151"}
         assert api.post(FEEDS, json=other, headers=headers).status_code == 201
         assert len(api.app.state.espn_feeds) == 2  # type: ignore[attr-defined]
         old = {"writeKey": "x" * 64, "lines": []}
-        assert api.post(f"{FEEDS}/{ids[0]}/frames", json=old, headers=headers).status_code == 404
+        gone = api.post(f"{FEEDS}/{ids[0]}/frames", json=old, headers=headers)
+        assert gone.status_code == 409
+        assert gone.json() == {"movedTo": ids[-1]}
 
 
 def test_only_the_account_that_started_a_feed_reads_it(
@@ -692,3 +695,122 @@ def test_a_reload_after_the_order_changed_keeps_the_team(
                 "draftId": new["feedId"],
                 "slot": turned.index(own) + 1,
             }
+
+
+def _frames(api: TestClient, feed: dict[str, Any], headers: dict[str, str] | None = None) -> Any:
+    body = {"writeKey": feed["writeKey"], "lines": []}
+    return api.post(f"{FEEDS}/{feed['feedId']}/frames", json=body, headers=headers or {})
+
+
+def test_an_older_page_is_told_which_feed_leads(
+    fake_sleeper: FakeSleeperAPI, tmp_path: Path
+) -> None:
+    """Two tabs for one league: the older page's batch gets a 409 naming the newer feed
+    (never its write key); the newer feed is untouched; a stranger gets a 404."""
+    path = tmp_path / "accounts.sqlite3"
+    mine, theirs = account_headers(path, "ann", "bob")
+    with espn_api(accounts_db=path) as api:
+        old = api.post(FEEDS, json=start_body(), headers=mine).json()
+        new = api.post(FEEDS, json=start_body(), headers=mine).json()
+        answer = _frames(api, old, mine)
+        assert answer.status_code == 409
+        assert answer.json() == {"movedTo": new["feedId"]}
+        assert new["writeKey"] not in answer.text
+        # Asking again, and again, changes nothing for the newer feed.
+        for _ in range(3):
+            assert _frames(api, old, mine).status_code == 409
+        assert _frames(api, new, mine).status_code == 200
+        feeds = api.app.state.espn_feeds  # type: ignore[attr-defined]
+        assert [f.feed_id for f in feeds.open_feeds()] == [new["feedId"]]
+        # Another account in the same league never hears of this one.
+        assert _frames(api, old, theirs).status_code == 404
+        # A third page leads: the first one is told of it through the chain.
+        newest = api.post(FEEDS, json=start_body(), headers=mine).json()
+        assert _frames(api, old, mine).json() == {"movedTo": newest["feedId"]}
+
+
+def test_two_accounts_in_one_league_never_get_a_409_about_each_other(
+    fake_sleeper: FakeSleeperAPI, tmp_path: Path
+) -> None:
+    path = tmp_path / "accounts.sqlite3"
+    mine, theirs = account_headers(path, "ann", "bob")
+    with espn_api(accounts_db=path) as api:
+        first = api.post(FEEDS, json=start_body(), headers=mine).json()
+        second = api.post(FEEDS, json=start_body(), headers=theirs).json()
+        assert _frames(api, first, mine).status_code == 200
+        assert _frames(api, second, theirs).status_code == 200
+
+
+def test_the_older_page_gets_a_404_once_the_newer_feed_is_gone(
+    fake_sleeper: FakeSleeperAPI, tmp_path: Path
+) -> None:
+    """The newer feed was told goodbye and its grace is over, or went quiet: the older
+    page takes over (404, as before). After a restart neither feed exists: also 404."""
+    path = tmp_path / "accounts.sqlite3"
+    (mine,) = account_headers(path, "ann")
+    with espn_api(accounts_db=path) as api:
+        old = api.post(FEEDS, json=start_body(), headers=mine).json()
+        new = api.post(FEEDS, json=start_body(), headers=mine).json()
+        assert _frames(api, old, mine).status_code == 409
+        feed = api.app.state.espn_feeds.get(new["feedId"])  # type: ignore[attr-defined]
+        clock = feed.source._monotonic
+        shift = 0.0
+        feed.source._monotonic = lambda: clock() + shift
+        # Goodbye, within the grace: still leading.
+        said = api.post(
+            f"{FEEDS}/{new['feedId']}/goodbye", json={"writeKey": new["writeKey"]}, headers=mine
+        )
+        assert said.status_code == 204
+        assert _frames(api, old, mine).status_code == 409
+        shift = feed.source.limits.goodbye_grace_seconds + 1
+        assert _frames(api, old, mine).status_code == 404
+        # A quiet feed (no batch for the quiet time) is not led either.
+        shift = 0.0
+        feed.source._goodbye_at = None
+        assert _frames(api, old, mine).status_code == 409
+        shift = feed.source.limits.quiet_seconds + 1
+        assert _frames(api, old, mine).status_code == 404
+    # A server restart: a fresh app knows neither feed.
+    with espn_api(accounts_db=path) as fresh:
+        assert _frames(fresh, old, mine).status_code == 404
+        assert _frames(fresh, new, mine).status_code == 404
+
+
+def _send(api: TestClient, feed: dict[str, Any], headers: dict[str, str], lines: list[str]) -> Any:
+    body = {"writeKey": feed["writeKey"], "lines": lines}
+    return api.post(f"{FEEDS}/{feed['feedId']}/frames", json=body, headers=headers)
+
+
+def test_the_lead_changes_only_when_the_leader_has_no_lines_and_the_follower_hears_one(
+    fake_sleeper: FakeSleeperAPI, tmp_path: Path
+) -> None:
+    """A newest page whose room connection died still beats every 10 s: that must not
+    freeze the older page that hears every pick. Two live tabs and a paused room (no
+    lines anywhere) change nothing; a dead leader is replaced by a follower's line."""
+    path = tmp_path / "accounts.sqlite3"
+    (mine,) = account_headers(path, "ann")
+    quiet = 0.0
+    with espn_api(accounts_db=path) as api:
+        old = api.post(FEEDS, json=start_body(), headers=mine).json()
+        new = api.post(FEEDS, json=start_body(), headers=mine).json()
+        feed = api.app.state.espn_feeds.get(new["feedId"])  # type: ignore[attr-defined]
+        real = feed.source._monotonic
+        feed.source._monotonic = lambda: real() + quiet
+        limit = feed.source.limits.quiet_seconds
+
+        # Two live tabs: the leader has lines, the follower asks with lines: 409.
+        quiet = limit - 5
+        assert _send(api, new, mine, ["STATE 1"]).status_code == 200
+        quiet = limit + 20
+        assert _send(api, old, mine, ["STATE 1"]).status_code == 409
+        # A paused room: nobody has lines, the follower's ask is empty: 409, as ever.
+        quiet = limit * 3
+        assert _send(api, new, mine, []).status_code == 200  # heartbeat only
+        assert _send(api, old, mine, []).status_code == 409
+        # A dead leader (heartbeats, no lines for the quiet time): an empty ask keeps
+        # following, a line it just heard takes over, and is never applied to the leader.
+        picks = feed.source.lines_read
+        taken = _send(api, old, mine, ["STATE 1"])
+        assert taken.status_code == 404
+        assert feed.source.lines_read == picks
+        assert "movedTo" not in taken.text

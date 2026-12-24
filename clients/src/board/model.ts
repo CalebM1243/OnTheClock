@@ -3,7 +3,8 @@
  * search filters, the sleepers and overvalued lists, the ADP movers. Plain functions,
  * no browser: the page only draws what these return.
  */
-import type { BoardPlayer } from "../core/api.gen";
+import type { BoardPlayer, NoteOut } from "../core/api.gen";
+import { bareId } from "../core/player-id";
 
 export const POSITIONS = ["QB", "RB", "WR", "TE", "K", "DEF"] as const;
 export type PositionFilter = "all" | (typeof POSITIONS)[number];
@@ -141,3 +142,33 @@ export const TAG_LABEL: Readonly<Record<Tag, string>> = {
   sleeper: "My sleeper",
   watch: "Watch",
 };
+
+export interface HurtTargets {
+  /** How many players the person has tagged Target, on the board or not. */
+  readonly targets: number;
+  /** The targets listed out, injured reserve or PUP (not tiered), best value first. */
+  readonly out: readonly BoardPlayer[];
+}
+
+/** Which of the person's targets are hurt. Questionable and doubtful don't count, and an
+ * injured player who isn't a target never does. Tags only select: nothing is reordered. */
+export function hurtTargets(
+  players: readonly BoardPlayer[],
+  notes: ReadonlyMap<string, NoteOut>,
+): HurtTargets {
+  const targets = [...notes.values()].filter((n) => n.tag === "target");
+  const byBare = new Map(players.map((p) => [bareId(p.playerId), p]));
+  const out = targets
+    .map((n) => byBare.get(bareId(n.playerId)))
+    .filter((p): p is BoardPlayer => p !== undefined && isUnavailable(p))
+    .sort((a, b) => a.valueRank - b.valueRank);
+  return { targets: targets.length, out };
+}
+
+/** "1 of your 6 targets is out: A (IR).", or "" when none is. */
+export function hurtTargetsText(hurt: HurtTargets): string {
+  if (hurt.out.length === 0) return "";
+  const n = hurt.out.length;
+  const names = hurt.out.map((p) => `${p.name}${p.injury ? ` (${p.injury})` : ""}`).join(", ");
+  return `${n} of your ${hurt.targets} target${hurt.targets === 1 ? "" : "s"} ${n === 1 ? "is" : "are"} out: ${names}.`;
+}

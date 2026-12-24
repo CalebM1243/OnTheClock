@@ -26,7 +26,11 @@ interface Rig extends OptionsDeps {
 }
 
 /** A server whose health page answers `health` and whose key check answers `access`. */
-function rig(health: number | Error, access: number | Error = 200, body: unknown = {}): Rig {
+function rig(
+  health: number | Error,
+  access: number | Error = 200,
+  body: unknown = { detail: "refused" },
+): Rig {
   const calls: Rig["calls"] = [];
   return {
     calls,

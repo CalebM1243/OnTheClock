@@ -150,6 +150,7 @@ def _both(
     monkeypatch: pytest.MonkeyPatch,
     *,
     runs: int = 300,
+    offsets: dict[int, np.ndarray] | None = None,
 ) -> None:
     def run(mixture: Callable[..., None], compiled: bool | None) -> tuple[Any, ...]:
         with monkeypatch.context() as m:
@@ -162,7 +163,13 @@ def _both(
                 pickkernel.disable()
             count = min(4, len(upcoming))
             room = simulate_room(
-                model, universe, state, upcoming, runs=runs, rng=np.random.default_rng(5)
+                model,
+                universe,
+                state,
+                upcoming,
+                runs=runs,
+                rng=np.random.default_rng(5),
+                offsets=offsets,
             )
             avail = simulate_availability(
                 model,
@@ -172,6 +179,7 @@ def _both(
                 runs=runs,
                 rng=np.random.default_rng(6),
                 chunk=120,
+                offsets=offsets,
                 checkpoints=[0, len(upcoming)],
                 count_picks=count,
             )
@@ -199,6 +207,17 @@ def test_the_fast_odds_equal_the_old_ones(
     universe = _universe(listed=kind in {"autopick", "switching"})
     state, upcoming = _board(universe, SPECS[spec], taken=5, keepers=spec == "limits")
     _both(_model(kind), universe, state, upcoming, monkeypatch)
+
+
+@pytest.mark.parametrize("kind", ["cross", "stacks", "autopick"])
+def test_the_fast_odds_equal_the_old_ones_with_own_guys_offsets(
+    kind: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    universe = _universe(listed=kind == "autopick")
+    state, upcoming = _board(universe, SPECS["plain"], taken=5, keepers=False)
+    g = np.random.default_rng(11)
+    offsets = {t: g.normal(scale=1.0, size=universe.size).astype(np.float32) for t in (0, 2)}
+    _both(_model(kind), universe, state, upcoming, monkeypatch, offsets=offsets)
 
 
 def test_the_fast_odds_equal_the_old_ones_in_superflex_with_keepers(

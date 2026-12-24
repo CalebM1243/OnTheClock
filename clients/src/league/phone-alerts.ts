@@ -3,8 +3,9 @@
  * and the server's calls (`/api/v1/alerts`). The browser is handed in, so tests can
  * stand in for it.
  */
+import { hostAnswered, SERVER_OFF } from "../core/host-answer";
 import type { AlertsOut } from "../core/api.gen";
-import { LOAD_TIMEOUT_MS, request, UNEXPECTED, type LeagueFetch } from "./load";
+import { failure, LOAD_TIMEOUT_MS, request, UNEXPECTED, type LeagueFetch } from "./load";
 
 /** A browser's push subscription as the server takes it. */
 export interface Device {
@@ -139,7 +140,9 @@ export function loadAlerts(
     baseUrl,
     token,
     "/api/v1/alerts",
-    async (answer) => {
+    async (answer, sentToken) => {
+      // Signed out is "needs-key" (the card stays away); any other failure says so.
+      if (answer.status === 401) return failure(401, sentToken, UNEXPECTED);
       const body = answer.status === 200 ? await answer.json() : null;
       if (typeof body !== "object" || body === null || !("available" in body)) {
         return { kind: "problem", message: UNEXPECTED };
@@ -149,6 +152,9 @@ export function loadAlerts(
     timeoutMs,
   );
 }
+
+/** What `sendAlerts` says when no answer came: the change may or may not have been saved. */
+export const LOST = "Couldn't reach the server. Try again in a moment.";
 
 /** A change on the server. `null`: done; else why not, in words. Never throws. */
 export async function sendAlerts(
@@ -174,12 +180,18 @@ export async function sendAlerts(
           credentials: "same-origin",
         });
         if (answer.status === 200) return null;
+        // A proxy cutting the connection behind it (502, 504): the change may well have been
+        // saved, so it counts as no answer and the status is read back. Checked before the
+        // host test, which reads a copy of the body.
+        const cut = answer.status === 502 || answer.status === 504;
+        if (!cut && (await hostAnswered(answer))) return SERVER_OFF;
         const told = (await answer.json().catch(() => null)) as { detail?: unknown } | null;
-        return typeof told?.detail === "string" ? told.detail : UNEXPECTED;
+        if (typeof told?.detail === "string") return told.detail;
+        return cut ? LOST : UNEXPECTED;
       })(),
       timeoutMs,
     );
   } catch {
-    return "Couldn't reach the server. Try again in a moment.";
+    return LOST;
   }
 }

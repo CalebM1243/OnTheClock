@@ -25,6 +25,7 @@ if (host !== null) {
       fetch={(url, init) => fetch(url, init)}
       now={() => Date.now()}
       links={links}
+      startHash={location.hash}
       push={push}
       tabHistory={browserTabHistory(window)}
     />,

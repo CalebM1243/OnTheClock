@@ -628,6 +628,31 @@ describe("Overlay", () => {
     expect(r.overlay.panel?.textContent).not.toContain("Still reading");
   });
 
+  it("moves to the feed another tab took the draft over with, before the old channel's close shows (ESPN)", async () => {
+    const OLD = `espn-${"0a".repeat(16)}`;
+    const NEW = `espn-${"0b".repeat(16)}`;
+    let feed = OLD;
+    extraDeps = {
+      draftId: () => feed,
+      defaultSlot: () => 4,
+      moved: (id) => {
+        feed = id;
+      },
+    };
+    const r = rig();
+    await r.start();
+    const old = r.port;
+    expect(old.said).toEqual([{ kind: "watch", draftId: OLD, slot: 4 }]);
+    old.send({ kind: "status", status: { phase: "open" } });
+    old.send({ kind: "message", message: { type: "moved", draftId: NEW, slot: 4 } });
+    // The old channel's close, as the server sends it right after.
+    old.send({ kind: "status", status: { phase: "stopped", reason: "notFound", detail: "" } });
+    await settle();
+    expect(old.closed).toBe(true);
+    expect(r.port.said).toEqual([{ kind: "watch", draftId: NEW, slot: 4 }]);
+    expect(r.overlay.panel?.textContent ?? "").not.toContain("Not found");
+  });
+
   it("prefers the remembered team over the given one", async () => {
     const FEED = `espn-${"0a".repeat(16)}`;
     extraDeps = { draftId: () => FEED, defaultSlot: () => 4 };
@@ -679,6 +704,26 @@ describe("Overlay: the player on the block in a Sleeper auction", () => {
     expect(card(r)).toContain("High bid $2 by");
     r.overlay.block("123", { block: null, at: 11 });
     await waitFor(() => expect(card(r)).toBeNull());
+  });
+
+  it("tells the worker only when the player on the block changes", async () => {
+    const r = rig();
+    r.storage.data = { slots: { "123": 7 } };
+    await r.start();
+    const port = r.port;
+    const blockSeen = () => port.said.filter((m) => m.kind === "blockSeen").length;
+    r.overlay.block("123", up("1"));
+    expect(blockSeen()).toBe(1);
+    for (let i = 0; i < 20; i += 1) r.overlay.block("123", up("1")); // a bidding war
+    expect(blockSeen()).toBe(1);
+    r.overlay.block("123", up("2"));
+    expect(blockSeen()).toBe(2);
+    r.overlay.block("123", { block: null, at: 11 }); // sold
+    expect(blockSeen()).toBe(3);
+    r.overlay.block("123", { block: null, at: 12 }); // still nobody up
+    expect(blockSeen()).toBe(3);
+    r.overlay.block("999", up("5")); // another draft
+    expect(blockSeen()).toBe(3);
   });
 
   it("leaves out a late answer about the last draft's block", async () => {

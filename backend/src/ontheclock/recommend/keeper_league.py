@@ -30,6 +30,7 @@ from ontheclock.adapters.sleeper.schemas import (
     SleeperPick,
     SleeperRoster,
 )
+from ontheclock.domain.enums import RosterSlot
 from ontheclock.domain.models import DomainModel
 from ontheclock.recommend.keepers import MAX_KEEPERS
 
@@ -39,6 +40,25 @@ Lineup = Literal["1qb", "sf", "2qb"]
 Scoring = Literal["ppr", "half", "std"]
 Kind = Literal["snake", "linear", "auction"]
 COMPLETE = "complete"
+MAX_PER_SLOT = 10
+"""The most the pages take of one starting spot (a larger count would be dropped)."""
+MAX_BENCH = 30
+SETUP_SLOTS = (
+    RosterSlot.QB,
+    RosterSlot.RB,
+    RosterSlot.WR,
+    RosterSlot.TE,
+    RosterSlot.FLEX,
+    RosterSlot.WRRB_FLEX,
+    RosterSlot.REC_FLEX,
+    RosterSlot.SUPER_FLEX,
+    RosterSlot.K,
+    RosterSlot.DEF,
+    RosterSlot.BENCH,
+)
+STARTED = frozenset({"drafting", "paused", COMPLETE})
+_MIN_DATE_MS = 1_577_836_800_000  # 2020-01-01
+_MAX_DATE_MS = 4_102_444_800_000  # 2100-01-01
 
 
 class LeagueFormat(DomainModel):
@@ -51,11 +71,21 @@ class LeagueFormat(DomainModel):
     flex: int
     te_premium: float
     kicker: bool
+    slots: dict[RosterSlot, int] = Field(default_factory=dict)
+    """Starting spots (and the bench) by kind, as Sleeper lists them: every flex kind and
+    D/ST has its own count. Positions the pages don't hold (defenders) are left out."""
+    pass_td: float | None = None
+    """Points for a passing touchdown (``None``: Sleeper didn't say)."""
     draft_type: Kind
     reversal_round: int = 0
     slot: int | None = None
     budget: int = 200
     max_keepers: int | None = None
+    draft_date: int | None = None
+    """When Sleeper says the draft starts, epoch milliseconds; ``None`` when no date is set."""
+    drafted: bool = False
+    """True once one of the league's drafts has started (drafting, paused or complete).
+    A league with no draft at all has not drafted."""
 
 
 class ReadCandidate(DomainModel):
@@ -92,6 +122,24 @@ def lineup_of(positions: Sequence[str]) -> tuple[Lineup, int, int, bool]:
     return lineup, count["BN"], min(flex, 3), count["K"] > 0
 
 
+def slots_of(positions: Sequence[str]) -> dict[RosterSlot, int]:
+    """Spots by kind from Sleeper's ``roster_positions`` (kinds the pages don't hold, such
+    as defenders, are left out)."""
+    count = Counter(positions)
+    return {
+        slot: min(count[slot.value], MAX_BENCH if slot is RosterSlot.BENCH else MAX_PER_SLOT)
+        for slot in SETUP_SLOTS
+        if count[slot.value] > 0
+    }
+
+
+def pass_td_of(scoring: dict[str, float]) -> float | None:
+    """Points per passing touchdown; Sleeper leaves a zero out, and a league that pays
+    nothing for one is not read as one (``None``)."""
+    points = scoring.get("pass_td", 0.0)
+    return points if 0 < points <= 20 else None
+
+
 def scoring_of(scoring: dict[str, float]) -> tuple[Scoring, float]:
     """``(scoring, te_premium)``: points per reception bucketed as the page offers it."""
     ppr = scoring.get("rec", 0.0)
@@ -99,7 +147,13 @@ def scoring_of(scoring: dict[str, float]) -> tuple[Scoring, float]:
     return label, max(0.0, min(2.0, scoring.get("bonus_rec_te", 0.0)))
 
 
-def format_of(league: SleeperLeague, upcoming: SleeperDraft | None, user_id: str) -> LeagueFormat:
+def format_of(
+    league: SleeperLeague,
+    upcoming: SleeperDraft | None,
+    user_id: str,
+    *,
+    drafted: bool = False,
+) -> LeagueFormat:
     lineup, bench, flex, kicker = lineup_of(league.roster_positions)
     scoring, te_premium = scoring_of(league.scoring_settings)
     teams = league.total_rosters or league.settings.num_teams or 12
@@ -107,7 +161,10 @@ def format_of(league: SleeperLeague, upcoming: SleeperDraft | None, user_id: str
     reversal = 0
     slot = None
     budget = 200
+    draft_date = None
     if upcoming is not None:
+        start = upcoming.start_time
+        draft_date = start if start is not None and _MIN_DATE_MS <= start <= _MAX_DATE_MS else None
         kinds: dict[str, Kind] = {"snake": "snake", "linear": "linear", "auction": "auction"}
         draft_type = kinds.get(upcoming.type, "snake")
         reversal = upcoming.settings.reversal_round or 0
@@ -122,10 +179,14 @@ def format_of(league: SleeperLeague, upcoming: SleeperDraft | None, user_id: str
         flex=flex,
         te_premium=te_premium,
         kicker=kicker,
+        slots=slots_of(league.roster_positions),
+        pass_td=pass_td_of(league.scoring_settings),
         draft_type=draft_type,
         reversal_round=reversal,
         slot=slot if slot is not None and 1 <= slot <= teams else None,
         budget=max(1, min(1000, budget)),
+        draft_date=draft_date,
+        drafted=drafted,
         max_keepers=(
             max(1, min(MAX_KEEPERS, league.settings.max_keepers))
             if league.settings.max_keepers
@@ -172,6 +233,15 @@ def _newest(drafts: Iterable[SleeperDraft], *, complete: bool) -> SleeperDraft |
     return max(chosen, key=lambda d: (d.season, d.start_time or 0), default=None)
 
 
+def _has_drafted(upcoming: SleeperDraft | None, drafts: Sequence[SleeperDraft]) -> bool:
+    """Whether the draft the person is waiting for has started. A draft still to come
+    (a rookie draft after a finished startup draft) means not yet; with none to come, a
+    finished draft means it is over, and no draft at all means it hasn't happened."""
+    if upcoming is not None:
+        return upcoming.status in STARTED
+    return any(d.status == COMPLETE for d in drafts)
+
+
 async def _last_complete(
     client: SleeperClient, league: SleeperLeague, drafts: Sequence[SleeperDraft]
 ) -> SleeperDraft | None:
@@ -200,7 +270,7 @@ async def read_league(
     drafts = await client.get_league_drafts(league_id)
     roster = roster_of(await client.get_league_rosters(league_id), user.user_id)
     upcoming = _newest(drafts, complete=False)
-    fmt = format_of(league, upcoming, user.user_id)
+    fmt = format_of(league, upcoming, user.user_id, drafted=_has_drafted(upcoming, drafts))
     last = await _last_complete(client, league, drafts)
     picks = await client.get_draft_picks(last.draft_id) if last is not None else []
     auction = (last.type if last is not None else fmt.draft_type) == "auction"
