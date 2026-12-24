@@ -164,24 +164,7 @@ def test_the_title_counts_to_the_earliest_kickoff(store: PushStore) -> None:  # 
     world.watch("1", Read(week(later, ["C"])))
     world.watch("2", Read(week([player("A", "BUF", 12.0, "Out"), fine()[1]], ["A"])))
     world.run_to(world.now)
-    assert [s["title"] for s in world.sent] == ["Kickoff at 1:00 PM ET"]
-
-
-def test_the_title_never_says_no_minutes(
-    store: PushStore,  # noqa: F811
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    world = World(store, both_sunday(), SUNDAY - HALF_HOUR)
-    world.watch("1", Read(week(a_out(), ["A"])))
-    tell = store.tell
-
-    def slow(account: int, league: League, kickoff: float, told: Told) -> None:
-        tell(account, league, kickoff, told)
-        world.now = SUNDAY
-
-    monkeypatch.setattr(store, "tell", slow)
-    world.run_to(SUNDAY - HALF_HOUR)
-    assert [s["title"] for s in world.sent] == ["Kickoff at 1:00 PM ET"]
+    assert [s["title"] for s in world.sent] == ["Kickoff at 1:00 PM ET @30"]
 
 
 def test_the_same_line_in_two_leagues_is_said_once(store: PushStore) -> None:  # noqa: F811

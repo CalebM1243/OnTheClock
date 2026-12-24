@@ -3,6 +3,7 @@ the push service for a phone with no signal arrives late, and "in 65 min" would 
 
 from __future__ import annotations
 
+import json
 import re
 from datetime import UTC, datetime, timedelta
 
@@ -14,6 +15,8 @@ from tests.unit.test_alerts_loop import (
     a_out,
     at,
     both_sunday,
+    player,
+    slate,
     store,  # noqa: F401 - the fixture
     week,
 )
@@ -49,15 +52,28 @@ def test_the_title_and_body_hold_no_count_of_minutes(store: PushStore) -> None: 
     world = World(store, both_sunday(), SUNDAY - timedelta(minutes=90))
     world.watch("1", Read(week(a_out(), ["A"])))
     world.run_to(SUNDAY)
-    assert world.sent
-    for sent in world.sent:
-        assert not re.search(r"\d+ ?min", sent["title"] + sent["body"])
-    assert world.sent[0]["title"] == "Kickoff at 1:00 PM ET"
+    assert world.raw
+    for payload in world.raw:  # the real messages, not the test-recorded titles
+        message = json.loads(payload)
+        assert not re.search(r"\d+ ?min", message["title"] + message["body"])
+    assert json.loads(world.raw[0])["title"] == "Kickoff at 1:00 PM ET"
 
 
-def test_a_league_zone_is_used_and_the_first_leagues_zone_wins(store: PushStore) -> None:  # noqa: F811
+def test_a_league_zone_is_used(store: PushStore) -> None:  # noqa: F811
     world = World(store, both_sunday(), SUNDAY - timedelta(minutes=90))
     world.watch("1", Read(week(a_out(), ["A"])))
     store.watch(1, League("sleeper", "1", "someone", zone="America/Chicago"))
     world.run_to(SUNDAY)
-    assert world.sent[0]["title"] == "Kickoff at 12:00 PM"
+    assert json.loads(world.raw[0])["title"] == "Kickoff at 12:00 PM"
+
+
+def test_two_leagues_due_together_use_the_first_leagues_zone(store: PushStore) -> None:  # noqa: F811
+    """One message for two leagues kept with other zones: the first league's (Central)."""
+    world = World(store, slate(BUF=SUNDAY, MIA=SUNDAY), SUNDAY - timedelta(minutes=90))
+    for league_id, zone in (("1", "America/Chicago"), ("2", "America/Los_Angeles")):
+        squad = [player("A", "BUF", 12.0, "Out"), player("B", "BUF", 9.0)]
+        world.watch(league_id, Read(week(squad, ["A"])))
+        store.watch(1, League("sleeper", league_id, "someone", zone=zone))
+    world.run_to(SUNDAY)
+    assert len(world.raw) == 1
+    assert json.loads(world.raw[0])["title"] == "Kickoff at 12:00 PM"

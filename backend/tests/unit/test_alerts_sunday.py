@@ -223,7 +223,10 @@ def test_apart_from_the_lineup_alert_and_its_limit(store: PushStore) -> None:
     world.want("1", one_move())
     world.reads["1"] = Read(week(a_out(), ["A"]))
     world.run_to(EARLY)
-    assert [s["title"] for s in world.sent] == ["Kickoff at 1:00 PM ET", "Waivers before kickoff"]
+    assert [s["title"] for s in world.sent] == [
+        "Kickoff at 1:00 PM ET @65",
+        "Waivers before kickoff",
+    ]
 
 
 @pytest.mark.parametrize(

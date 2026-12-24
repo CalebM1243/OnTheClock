@@ -111,7 +111,7 @@ def test_the_change_not_made_still_gets_todays_alert_at_its_kickoff(
     assert [s["title"] for s in world.sent] == [TITLE]
     world.now = SUNDAY - timedelta(minutes=90)
     world.run_to(SUNDAY)
-    assert [s["title"] for s in world.sent] == [TITLE, "Kickoff at 1:00 PM ET"]
+    assert [s["title"] for s in world.sent] == [TITLE, "Kickoff at 1:00 PM ET @45"]
     assert world.bodies[0] == world.bodies[1]
 
 
@@ -162,7 +162,7 @@ def test_a_saturday_game_and_the_message_in_the_same_check_name_a_change_once(
     world.watch("1", Read(week(squad, ["A"])))
     world.run_to(SATURDAY + timedelta(hours=3))
     assert world.bodies == ["Player A is out. Start Player B (+8.4)."]
-    assert [s["title"] for s in world.sent] == ["Kickoff at 8:15 PM ET"]
+    assert [s["title"] for s in world.sent] == ["Kickoff at 8:15 PM ET @15"]
 
 
 def test_a_saturday_game_alert_sent_before_the_window_does_not_stop_the_message(
@@ -173,7 +173,7 @@ def test_a_saturday_game_alert_sent_before_the_window_does_not_stop_the_message(
     world = World(store, slate(BUF=night, MIA=SUNDAY), SATURDAY - timedelta(minutes=30))
     world.watch("1", Read(week(squad, ["A"])))
     world.run_to(SATURDAY + timedelta(hours=3))
-    assert [s["title"] for s in world.sent] == ["Kickoff at 8:15 PM ET", TITLE]
+    assert [s["title"] for s in world.sent] == ["Kickoff at 8:15 PM ET @45", TITLE]
 
 
 def test_a_week_with_nothing_on_sunday_has_no_message(store: PushStore) -> None:  # noqa: F811
@@ -284,7 +284,7 @@ def test_a_hole_nobody_can_fill_does_not_go_out_alone_once_the_kickoff_alert_too
     world = World(store, slate(BUF=night, MIA=SUNDAY), SATURDAY)
     world.watch("1", Read(week(squad, ["A", "E"])))
     world.run_to(SATURDAY + timedelta(hours=3))
-    assert [s["title"] for s in world.sent] == ["Kickoff at 8:15 PM ET"]
+    assert [s["title"] for s in world.sent] == ["Kickoff at 8:15 PM ET @15"]
 
 
 def test_a_line_said_for_one_league_does_not_silence_another(
@@ -295,7 +295,7 @@ def test_a_line_said_for_one_league_does_not_silence_another(
     world.watch("1", Read(week([player("A", "MIA", 12.0, "Out"), player("B", "MIA", 8.4)], ["A"])))
     world.watch("2", Read(week([player("A", "BUF", 12.0, "Out"), player("B", "MIA", 8.4)], ["A"])))
     world.run_to(SATURDAY + timedelta(hours=3))
-    assert [s["title"] for s in world.sent] == ["Kickoff at 8:15 PM ET", TITLE]
+    assert [s["title"] for s in world.sent] == ["Kickoff at 8:15 PM ET @15", TITLE]
     line = "Player A is out. Start Player B (+8.4)."
     assert world.bodies[1] == f"Sleeper league 1:\n{line}"
 

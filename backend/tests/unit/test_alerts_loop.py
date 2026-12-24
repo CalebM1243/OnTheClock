@@ -103,6 +103,23 @@ class World:
         """The forecast read for the rain rule (``None``: off), see test_rain_alerts.py."""
         self.loop = self.restart()
 
+    def recorded(self, message: dict[str, Any]) -> dict[str, Any]:
+        """A kickoff message as the tests read it: the real title is a time, so the minutes
+        left to the next kickoff when it went out are kept after it, "Kickoff at 1:00 PM ET
+        @80". The real title says no minutes (a message held for a phone with no signal
+        arrives late), but when the loop sends is part of what these tests pin."""
+        title = message.get("title", "")
+        if title.startswith(("Kickoff at", "Reminder, kickoff at")):
+            clock = title.split(" at ", 1)[1]
+            named = [
+                k
+                for k in (self.schedule.kickoffs.values() if self.schedule else [])
+                if eastern_clock(k) == clock
+            ]
+            left = max(1, round((min(named) - self.now).total_seconds() / 60.0)) if named else 1
+            message = {**message, "title": f"{title} @{left}"}
+        return message
+
     def restart(self) -> AlertLoop:
         world = self
 
@@ -115,7 +132,7 @@ class World:
                 outcome = world.outcomes.get(device.endpoint, world.outcome)
                 if outcome is Delivery.SENT:
                     world.raw.append(payload)
-                    world.sent.append(json.loads(payload))
+                    world.sent.append(world.recorded(json.loads(payload)))
                     world.ttls.append(ttl)
                 return outcome
 
@@ -212,8 +229,8 @@ def test_a_full_game_day_sends_exactly_these_messages(store: PushStore) -> None:
     news("19:00", K="Questionable")  # not out: no alert
     world.run_to(at("2027-10-03", "23:00"))
     assert [(s["title"], s["body"]) for s in world.sent] == [
-        ("Kickoff at 1:00 PM ET", "Player A is out. Start Player B (+8.0)."),
-        ("Kickoff at 4:25 PM ET", "Player C is out. Start Player D (+7.0)."),
+        ("Kickoff at 1:00 PM ET @80", "Player A is out. Start Player B (+8.0)."),
+        ("Kickoff at 4:25 PM ET @80", "Player C is out. Start Player D (+7.0)."),
     ]
 
 
@@ -227,7 +244,7 @@ def test_nothing_to_do_sends_nothing(store: PushStore) -> None:
 
 
 @pytest.mark.parametrize(
-    ("ruled_out", "title"), [(85, "Kickoff at 1:00 PM ET"), (20, "Kickoff at 1:00 PM ET")]
+    ("ruled_out", "title"), [(85, "Kickoff at 1:00 PM ET @80"), (20, "Kickoff at 1:00 PM ET @20")]
 )
 def test_a_starter_ruled_out_is_alerted_once(store: PushStore, ruled_out: int, title: str) -> None:
     world = World(store, both_sunday(), SUNDAY - timedelta(minutes=90))
@@ -260,7 +277,7 @@ def test_a_swap_needs_a_point_and_waits_for_the_inactives(
     assert len(world.sent) == sent
     if sent:
         assert world.bodies == ["Start Player B over Player A (+1.0)."]
-        assert world.sent[0]["title"] == "Kickoff at 1:00 PM ET"
+        assert world.sent[0]["title"] == "Kickoff at 1:00 PM ET @45"
 
 
 def test_a_swap_for_a_later_kickoff_waits_for_it(store: PushStore) -> None:
@@ -402,7 +419,7 @@ def test_every_day_and_time_of_a_week(store: PushStore, kickoff: datetime) -> No
     world = World(store, slate(BUF=kickoff, MIA=kickoff), kickoff - timedelta(minutes=120))
     world.watch("1", Read(week(a_out(), ["A"])))
     world.run_to(kickoff)
-    assert [s["title"] for s in world.sent] == [f"Kickoff at {eastern_clock(kickoff)}"]
+    assert [s["title"] for s in world.sent] == [f"Kickoff at {eastern_clock(kickoff)} @80"]
 
 
 def test_a_player_already_playing_is_left_alone(store: PushStore) -> None:
@@ -428,7 +445,7 @@ def test_sleeper_down_for_the_whole_window_says_so_once(store: PushStore) -> Non
     assert world.sent == []
     world.run_to(SUNDAY)
     assert world.bodies == ["Couldn't check your Sleeper lineup. Look before kickoff."]
-    assert world.sent[0]["title"] == "Kickoff at 1:00 PM ET"
+    assert world.sent[0]["title"] == "Kickoff at 1:00 PM ET @20"
 
 
 def test_sleeper_down_for_one_check_says_nothing(store: PushStore) -> None:
@@ -590,9 +607,9 @@ def test_one_leagues_first_and_second_alert_and_reminder_have_different_tags(
     world.reads["1"] = Read(week(hurt, ["A", "C"]))
     world.run_to(SUNDAY)
     assert [s["title"] for s in world.sent] == [
-        "Kickoff at 1:00 PM ET",
-        "Kickoff at 1:00 PM ET",
-        "Reminder, kickoff at 1:00 PM ET",
+        "Kickoff at 1:00 PM ET @80",
+        "Kickoff at 1:00 PM ET @55",
+        "Reminder, kickoff at 1:00 PM ET @25",
     ]
     assert len(set(tags(world))) == 3
 

@@ -1031,15 +1031,30 @@ class AlertLoop:
             await asyncio.sleep(max(1.0, INTERVAL_SECONDS - (loop.time() - started)))
 
 
+EASTERN_ZONE = "America/New_York"
+"""Where a time is told when the person's zone isn't known."""
+
+
+def in_zone(when: datetime, zone: str) -> tuple[datetime, str]:
+    """``when`` in the person's time zone and the label to put after the time: none for a
+    known zone; Eastern with " ET" when none is kept or it is unknown."""
+    try:
+        return when.astimezone(ZoneInfo(zone)), ""
+    except (ZoneInfoNotFoundError, ValueError, KeyError, OSError):
+        return when.astimezone(ZoneInfo(EASTERN_ZONE)), " ET"
+
+
+def clock_text(local: datetime) -> str:
+    """ "12:00 PM", "3:05 PM"."""
+    return f"{local.hour % 12 or 12}:{local:%M} {'AM' if local.hour < 12 else 'PM'}"
+
+
 def kickoff_clock(kickoff: datetime, zone: str) -> str:
     """ "12:00 PM" in the person's time zone; "12:00 PM ET" (Eastern) when none is kept or
     it is unknown. The title names the time, not the minutes left, because a message held
     by the push service for a phone out of signal arrives late and minutes would be stale."""
-    try:
-        local, label = kickoff.astimezone(ZoneInfo(zone)), ""
-    except (ZoneInfoNotFoundError, ValueError, KeyError, OSError):
-        local, label = kickoff.astimezone(ZoneInfo("America/New_York")), " ET"
-    return f"{local.hour % 12 or 12}:{local.minute:02d} {'AM' if local.hour < 12 else 'PM'}{label}"
+    local, label = in_zone(kickoff, zone)
+    return f"{clock_text(local)}{label}"
 
 
 def _evening_words(
