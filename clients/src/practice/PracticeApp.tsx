@@ -13,6 +13,8 @@ import { useEffect, useMemo, useState } from "preact/hooks";
 
 import { ChannelClient, type ChannelOptions } from "../core/channel";
 import { DraftStore } from "../core/state";
+import type { PlayerTag } from "../core/tags";
+import { useTags } from "../dashboard/useTags";
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
 import { LivePanel } from "../ui/LivePanel";
 import { PageHeader } from "../site/PageHeader";
@@ -51,6 +53,8 @@ export interface PracticeAppProps {
   /** An ESPN league named in the address (`?espn=`): the form opens on "ESPN league" with
    * it chosen. Anything that is not digits is ignored. */
   readonly espnFromAddress?: string | null;
+  /** Reads the person's prep-board tags (badges in the panel); without it, none. */
+  readonly loadTags?: (token: string) => Promise<readonly PlayerTag[] | null>;
   /** The live channel; a real one by default. Tests pass their own. */
   readonly createClient?: (options: ChannelOptions) => {
     start(): void;
@@ -96,7 +100,8 @@ function Advice(props: {
   const { draftId, slot } = props.draft;
   const store = useMemo(() => new DraftStore(), [draftId]);
   const [client, setClient] = useState<{ retry(): void } | null>(null);
-  const { serverUrl, createClient } = props.props;
+  const { serverUrl, createClient, loadTags } = props.props;
+  const tags = useTags(loadTags, props.token);
   useEffect(() => {
     const options: ChannelOptions = {
       baseUrl: serverUrl,
@@ -114,6 +119,7 @@ function Advice(props: {
     <LivePanel
       store={store}
       slot={slot}
+      tags={tags}
       onChooseSlot={() => undefined}
       onRetry={() => client?.retry()}
       below={(view, state) => (
