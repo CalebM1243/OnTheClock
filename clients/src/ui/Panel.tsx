@@ -610,6 +610,15 @@ const MINUS = "\u2212";
 
 /** Which dynasty draft this is, and, until the numbers are calibrated, that they
  * are a first estimate. */
+function FillDefenders({ text }: { readonly text: string | null }) {
+  if (text === null) return null;
+  return (
+    <section class="otc-dynasty otc-fill" aria-label="Defenders">
+      <span class="otc-dynasty-title">{text}</span>
+    </section>
+  );
+}
+
 function Dynasty({ banner }: { readonly banner: DynastyBanner | null }) {
   if (banner === null) return null;
   return (
@@ -711,6 +720,7 @@ function AdviceTab(props: {
   if (advice.status === "ready" && advice.auction !== null) {
     return (
       <>
+        <FillDefenders text={advice.fillDefenders} />
         <Dynasty banner={advice.dynasty} />
         <AuctionSheet sheet={advice.auction} notes={advice.notes} finder={finder} />
       </>
@@ -729,6 +739,7 @@ function AdviceTab(props: {
   const plan = advice.plan;
   return (
     <div class="otc-fade">
+      <FillDefenders text={advice.fillDefenders} />
       <Dynasty banner={advice.dynasty} />
       {plan === null ? (
         <BestCard advice={advice} mine={mine} finder={finder} />
