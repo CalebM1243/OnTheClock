@@ -175,12 +175,36 @@ def test_form_clause_follows_the_sign_of_the_gap() -> None:
     )
     assert "12.0 points a week below average" in cold
     assert "right at the league average" in level
-    one_week = blurb(_team(history=(5,)), _ranking(_team()))
-    assert one_week.endswith("over last week.")
+    one_week = blurb(_team(history=(5,), recent_points=110.0), _ranking(_team()))
+    assert one_week == "100.0 points, 10.0 above the league average in week 1."
     rising_cold = blurb(_team(rank=2, previous_rank=6, recent_points=90.0), _ranking(_team()))
     assert rising_cold.startswith("Up 4 spots this week despite 10.0 points a week below")
     falling_hot = blurb(_team(rank=6, previous_rank=5, recent_points=110.0), _ranking(_team()))
     assert falling_hot.startswith("Slips 1 spot despite 10.0 points a week above")
+
+
+def test_one_played_week_has_its_own_sentences() -> None:
+    def one(**kw: Any) -> str:
+        team = _team(history=(kw.get("rank", 5),), **kw)
+        return blurb(team, _ranking(team))
+
+    assert one(rank=1, previous_rank=1, average_points=162.5, recent_points=162.5) == (
+        "First at 162.5 points, 62.5 above the league average in week 1."
+    )
+    assert one(rank=10, average_points=70.0, recent_points=70.0) == (
+        "Last at 70.0 points, 30.0 below the league average in week 1."
+    )
+    assert one(rank=4, average_points=100.2, recent_points=100.2) == (
+        "100.2 points, right at the league average in week 1."
+    )
+    for text in (one(rank=1), one(rank=10), one(rank=4, recent_points=120.0)):
+        assert not any(word in text for word in ("Still", "Holds", "last week"))
+
+
+def test_two_played_weeks_keep_the_usual_sentences() -> None:
+    first = _team(rank=1, previous_rank=1, history=(1, 1))
+    assert blurb(first, _ranking(first)).startswith("Still on top")
+    assert blurb(_team(history=(5, 5)), _ranking(_team())).endswith("over the last 2 weeks.")
 
 
 def test_blurbs_are_never_blank_or_contradictory_on_random_seasons() -> None:

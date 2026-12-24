@@ -128,8 +128,8 @@ function PowerRow(props: { readonly team: PowerTeamOut; readonly teams: number }
         </strong>
         <span class="otl-power-blurb">{team.blurb}</span>
         <span class="otl-power-stats">
-          All-play {allPlayRecord(team)} · {team.averagePoints.toFixed(1)} pts a game · last 3:{" "}
-          {team.recentPoints.toFixed(1)}
+          All-play {allPlayRecord(team)} · {team.averagePoints.toFixed(1)} pts a game
+          {team.history.length >= 3 ? ` · last 3: ${team.recentPoints.toFixed(1)}` : ""}
         </span>
       </div>
       <RankLine history={team.history} teams={teams} />

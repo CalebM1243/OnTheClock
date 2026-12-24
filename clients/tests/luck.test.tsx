@@ -188,3 +188,31 @@ describe("schedule luck", () => {
     expect(urls.some((u) => u.endsWith("/espn/leagues/555/transactions"))).toBe(true);
   });
 });
+
+describe("empty Luck and What if pages by platform", () => {
+  const sleeper = {
+    ...props(serving({ ...CARD, luck: null, whatif: null })),
+    platform: "sleeper" as const,
+  };
+
+  it("never mentions ESPN, the extension or npm in a Sleeper league", async () => {
+    for (const as of ["luck", "whatif"] as const) {
+      const { container } = render(<Transactions {...sleeper} as={as} />);
+      await screen.findByText(/No (finished games|what-if standings)/);
+      expect(container.textContent).not.toMatch(/ESPN|extension|npm/i);
+      cleanup();
+    }
+  });
+
+  it("keeps the extension hint for ESPN, without a build command", async () => {
+    for (const as of ["luck", "whatif"] as const) {
+      const { container } = render(
+        <Transactions {...props(serving({ ...CARD, luck: null, whatif: null }))} as={as} />,
+      );
+      await screen.findByText(/No (finished games|what-if standings)/);
+      expect(container.textContent).toMatch(/extension/);
+      expect(container.textContent).not.toMatch(/npm/);
+      cleanup();
+    }
+  });
+});
