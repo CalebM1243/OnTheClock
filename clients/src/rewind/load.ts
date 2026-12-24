@@ -3,6 +3,7 @@
  * `GET /api/v1/rewind/sleeper/{draft}?user=`), and what each answer means for the page.
  * No browser globals here: the page passes its own `fetch`.
  */
+import { hostAnswered, SERVER_OFF } from "../core/host-answer";
 import type { DraftRewindOut, RewindDraftOut } from "../core/api.gen";
 import { checkServerUrl } from "../core/server-url";
 import { NEEDS_HTTPS } from "../stats/load";
@@ -52,6 +53,7 @@ async function request<R>(
       signal: controller.signal,
       credentials: "same-origin",
     });
+    if (await hostAnswered(answer)) return { kind: "problem", message: SERVER_OFF };
     if (answer.status === 401) {
       if (!secure) return { kind: "problem", message: NEEDS_HTTPS };
       return { kind: "needs-key", wrongKey: token !== "" };

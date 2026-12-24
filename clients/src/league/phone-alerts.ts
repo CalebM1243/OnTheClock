@@ -3,6 +3,7 @@
  * and the server's calls (`/api/v1/alerts`). The browser is handed in, so tests can
  * stand in for it.
  */
+import { hostAnswered, SERVER_OFF } from "../core/host-answer";
 import type { AlertsOut } from "../core/api.gen";
 import { failure, LOAD_TIMEOUT_MS, request, UNEXPECTED, type LeagueFetch } from "./load";
 
@@ -179,6 +180,7 @@ export async function sendAlerts(
           credentials: "same-origin",
         });
         if (answer.status === 200) return null;
+        if (await hostAnswered(answer)) return SERVER_OFF;
         const told = (await answer.json().catch(() => null)) as { detail?: unknown } | null;
         if (typeof told?.detail === "string") return told.detail;
         // A proxy cutting the connection behind it: the change may well have been saved.
