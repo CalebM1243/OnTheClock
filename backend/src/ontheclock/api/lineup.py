@@ -307,7 +307,7 @@ def lineup_out(week: LineupWeek, kickoffs: Mapping[str, datetime] | None = None)
             as_of=at.as_of,
         )
     pairs = []
-    for pair in auto_subs(week, advice.best, kickoffs or {}):
+    for pair in auto_subs(week, advice.after, kickoffs or {}):
         starter, sub = player(pair.starter), player(pair.sub)
         if starter is not None and sub is not None:
             pairs.append(AutoSubOut(starter=starter, sub=sub, before=pair.before))

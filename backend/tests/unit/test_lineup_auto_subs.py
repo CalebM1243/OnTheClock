@@ -11,7 +11,7 @@ import pytest
 from ontheclock.api.lineup import lineup_out
 from ontheclock.domain.enums import Position, RosterSlot
 from ontheclock.lineups.advice import advise
-from ontheclock.lineups.league import LineupTeam, LineupWeek, Live
+from ontheclock.lineups.league import Knockout, LineupTeam, LineupWeek, Live
 from ontheclock.lineups.subs import auto_subs, valid_max_subs
 from ontheclock.waivers.live import QUESTIONABLE_SHARE, LivePlayer
 from tests.conftest import FakeSleeperAPI
@@ -67,7 +67,7 @@ def _week(
 
 
 def _pairs(week: LineupWeek, kickoffs: dict[str, datetime] = KICKOFFS) -> list[tuple[str, str]]:
-    best = advise(week).best
+    best = advise(week).after
     return [(a.starter, a.sub) for a in auto_subs(week, best, kickoffs)]
 
 
@@ -76,7 +76,7 @@ WR2 = (RosterSlot.WR, RosterSlot.WR)
 
 def test_one_pair_is_named_with_the_starters_kickoff() -> None:
     week = _week([_q("a"), _p("b", "LAT", 9), _p("c", "LAT", 12)], ("a", "c"), ("b",), WR2)
-    found = auto_subs(week, advise(week).best, KICKOFFS)
+    found = auto_subs(week, advise(week).after, KICKOFFS)
     assert [(s.starter, s.sub, s.before) for s in found] == [("a", "b", EARLY)]
 
 
@@ -181,7 +181,7 @@ def test_a_player_the_changes_bring_in_is_never_a_sub() -> None:
         [_q("a"), _p("c", "LAT", 9), _p("d", "LAT", 3)],
         ("a", "0"), ("c", "d"), WR2,
     )  # fmt: skip
-    best = advise(week).best
+    best = advise(week).after
     assert {p for _, p in best} >= {"a", "c"}
     assert [(s.starter, s.sub) for s in auto_subs(week, best, KICKOFFS)] == [("a", "d")]
 
@@ -264,3 +264,107 @@ def test_only_a_plain_sleeper_league_gets_a_limit() -> None:
     assert _max_subs({"settings": {"max_subs": 0}}) is None
     assert _max_subs({"settings": "oops"}) is None
     assert _max_subs({}) is None
+
+
+FLEX_SEATS = (RosterSlot.WR, RosterSlot.FLEX)
+
+
+def test_a_small_swap_the_page_does_not_list_is_not_in_the_lineup_it_names_subs_for() -> None:
+    # The set starter is healthy and a Questionable bench player is a little better: the
+    # page says the lineup is fine, and he isn't starting, so no one is covered.
+    week = _week(
+        [_p("Healthy", "LAT", 12.0), _q("BenchQ", "EAR", 20.0), _p("Third", "LAT", 5)],
+        ("Healthy",), ("BenchQ", "Third"), (RosterSlot.WR,),
+    )  # fmt: skip
+    assert advise(week).fine
+    assert _pairs(week) == []
+    assert lineup_out(week, KICKOFFS).auto_subs == []
+
+
+def test_a_questionable_set_starter_is_covered_when_a_small_swap_is_not_listed() -> None:
+    week = _week(
+        [_q("StartQ", "EAR", 20.0), _p("BenchH", "LAT", 12.9), _p("Third", "LAT", 5)],
+        ("StartQ",), ("BenchH", "Third"), (RosterSlot.WR,),
+    )  # fmt: skip
+    assert advise(week).fine
+    assert _pairs(week) == [("StartQ", "BenchH")]
+
+
+@pytest.mark.parametrize("healthy", [13.0, 12.0])
+def test_the_slot_is_where_the_starter_is_set_not_a_fresh_seating(healthy: float) -> None:
+    # Q is set at FLEX, H at WR; a running back fits FLEX.
+    week = _week(
+        [_p("H", "LAT", healthy), _q("Q", "EAR", 22.0), _p("RB", "LAT", 8, Position.RB)],
+        ("H", "Q"), ("RB",), FLEX_SEATS,
+    )  # fmt: skip
+    assert _pairs(week) == [("Q", "RB")]
+
+
+def test_a_sub_who_does_not_fit_the_slot_the_starter_is_set_in_is_not_named() -> None:
+    # Q is set at WR (a fresh seating would put him at FLEX): a running back can't go there.
+    week = _week(
+        [_q("Q", "EAR", 20.0), _p("H", "LAT", 13), _p("RB", "LAT", 8, Position.RB)],
+        ("Q", "H"), ("RB",), FLEX_SEATS,
+    )  # fmt: skip
+    assert _pairs(week) == []
+
+
+def test_the_seat_of_a_player_a_change_brings_in_is_the_one_he_replaces() -> None:
+    # The change starts WR2 for the Out starter, in his seat; a running back set at FLEX is
+    # Questionable and the bench running back fits only FLEX.
+    week = _week(
+        [
+            _p("Gone", "EAR", 10.0, injury="Out"),
+            _q("Q", "EAR", 20.0, Position.RB),
+            _p("WR2", "LAT", 9.0),
+            _p("RB", "LAT", 8, Position.RB),
+        ],
+        ("Gone", "Q"), ("WR2", "RB"), FLEX_SEATS,
+    )  # fmt: skip
+    assert advise(week).changes or advise(week).holes
+    assert _pairs(week) == [("Q", "RB")]
+
+
+@pytest.mark.parametrize(
+    "starter",
+    [
+        # Not Questionable, though counted for less (rain).
+        _p("a", "EAR", 20.0, share=0.9),
+        # Questionable, the inactive list is out (so the number is no longer marked down).
+        replace(_q("a"), doubt_settled=True),
+        # Questionable and counted in full.
+        _p("a", "EAR", 20.0, injury="Questionable", share=1.0),
+        # Questionable, doubt settled, and still counted for less (e.g. rain).
+        replace(_q("a"), doubt_settled=True, share=0.5),
+    ],
+)
+def test_only_an_open_doubt_gets_a_sub(starter: LivePlayer) -> None:
+    week = _week([starter, _p("b", "LAT", 9)], ("a",), ("b",), (RosterSlot.WR,))
+    assert _pairs(week) == []
+
+
+def test_no_one_is_named_for_a_team_that_is_out_or_in_a_guillotine_league() -> None:
+    week = _week([_q("a"), _p("b", "LAT", 9)], ("a",), ("b",), (RosterSlot.WR,))
+    best = advise(week).after
+    assert auto_subs(week, best, KICKOFFS)
+    assert auto_subs(replace(week, out=True), best, KICKOFFS) == []
+    assert auto_subs(replace(week, knockout=Knockout(())), best, KICKOFFS) == []
+
+
+def test_the_earlier_kickoff_goes_first_not_the_smaller_id() -> None:
+    # One sub for two starters of equal worth: the earlier game's starter gets him, though
+    # his id sorts later.
+    week = _week(
+        [_q("a", "LAT"), _q("b", "EAR"), _p("x", "NGT", 9), _p("y", "NGT", 9)],
+        ("a", "b"), ("x", "y"), WR2, max_subs=1,
+    )  # fmt: skip
+    assert _pairs(week) == [("b", "x")]
+    two = replace(week, max_subs=2)
+    assert _pairs(two) == [("b", "x"), ("a", "y")]
+
+
+def test_the_answer_carries_the_starters_kickoff() -> None:
+    week = _week([_q("a"), _p("b", "LAT", 9)], ("a",), ("b",), (RosterSlot.WR,))
+    dumped = lineup_out(week, KICKOFFS).model_dump(mode="json", by_alias=True)
+    assert datetime.fromisoformat(dumped["autoSubs"][0]["before"]) == EARLY
+    assert dumped["autoSubs"][0]["starter"]["kickoff"] is not None

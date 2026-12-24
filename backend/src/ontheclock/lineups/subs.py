@@ -55,18 +55,18 @@ def _kickoff(player: LivePlayer | None, kickoffs: Mapping[str, datetime]) -> dat
 
 def auto_subs(
     week: LineupWeek,
-    best: Sequence[tuple[str, str | None]],
+    lineup_seats: Sequence[tuple[str, str | None]],
     kickoffs: Mapping[str, datetime],
 ) -> list[AutoSub]:
-    """The pairs to name, earliest starter first. ``best``: slot and player of the lineup
-    after the listed changes (:attr:`Advice.best`); ``kickoffs``: games still to start,
-    by NFL team."""
+    """The pairs to name, earliest starter first. ``lineup_seats``: slot and player of the
+    lineup the page tells the manager to have, seat by seat (:attr:`Advice.after`);
+    ``kickoffs``: games still to start, by NFL team."""
     cap = week.max_subs
-    if cap is None or week.out or week.knockout is not None or len(best) != len(week.seats):
+    if cap is None or week.out or week.knockout is not None or len(lineup_seats) != len(week.seats):
         return []
     started = frozenset() if week.live is None else week.live.started
-    lineup = {p for _, p in best if p is not None}
-    seats = {p: week.seats[i].eligible for i, (_, p) in enumerate(best) if p is not None}
+    lineup = {p for _, p in lineup_seats if p is not None}
+    seats = {p: week.seats[i].eligible for i, (_, p) in enumerate(lineup_seats) if p is not None}
     starters: dict[str, datetime] = {}
     for starter in lineup:
         known = week.players.get(starter)
@@ -122,6 +122,11 @@ def _match(
     owner: dict[str, str] = {}  # right -> left
 
     def place(item: str, seen: set[str]) -> bool:
+        # A free one first, so nobody already paired is moved when he needn't be.
+        for other in right:
+            if other not in owner and other not in seen and fits(item, other):
+                owner[other] = item
+                return True
         for other in right:
             if other in seen or not fits(item, other):
                 continue

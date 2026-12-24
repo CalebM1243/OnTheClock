@@ -335,7 +335,9 @@ ruled out, B goes in by himself." then once "Set this in Sleeper's phone app bef
 <earliest kickoff>. We can't see which subs you've already named." No points figure.
 `LineupOut.auto_subs` carries `{starter, sub, before}` and is left out when empty.
 
-The rule (`lineups/subs.py`), on the lineup after the listed changes:
+The rule (`lineups/subs.py`), on the lineup the page tells the manager to have: the set
+seats with the hole fixes and the listed changes made (`Advice.after`; not the best lineup,
+which also has swaps too small to list), so a starter's slot is where he is set:
 
 * **Starter:** Questionable, still marked down (`QUESTIONABLE_SHARE` applies, so the
   inactive list isn't out), his game not started, his kickoff known. An Out starter is a
