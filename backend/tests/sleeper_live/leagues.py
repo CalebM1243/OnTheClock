@@ -393,7 +393,12 @@ def league_routes(openapi: Mapping[str, Any]) -> list[tuple[str, str, str, bool]
         if path.endswith("/trade-offers") or "/trade-offers/" in path:
             continue  # kept per signed-in account (issue #780), not a read of the league
         for method, operation in operations.items():
-            user = any(p["name"] == "user" for p in operation.get("parameters", []))
+            parameters = operation.get("parameters", [])
+            if any(
+                p.get("required") and p["in"] == "query" and p["name"] != "user" for p in parameters
+            ):
+                continue  # a question about named players (swap, player), not a page read
+            user = any(p["name"] == "user" for p in parameters)
             routes.append((route_name(path), method, path, user))
     # The analysis takes its players from the trade league.
     return sorted(routes, key=lambda r: r[0] == "trade-analysis")

@@ -192,6 +192,23 @@ def _settings_unless_over(league: Mapping[str, Any], week: int, teams: int) -> d
     return settings
 
 
+@dataclass(frozen=True)
+class AdviceInputs:
+    """A Sleeper league as :meth:`WaiverService.advice_inputs` read it."""
+
+    inputs: dict[str, Any]
+    """The arguments of :func:`~ontheclock.waivers.live.advise`."""
+    chop: SleeperElimination | None
+    league: Mapping[str, Any]
+    rosters: Sequence[Any]
+    team: Mapping[str, Any]
+    window: NewsWindow | None
+    fresh: int
+    source: Source
+    helper: Helper | None
+    forecast: WednesdayOutlook | None
+
+
 class WaiverService:
     def __init__(
         self,
@@ -385,6 +402,37 @@ class WaiverService:
         """``owner``: as for :meth:`league_players`. ``refresh``: the person asked for the
         newest news (Refresh), so this week's projections are read again if a minute old.
         ``leave_out``: positions nobody is added from (:func:`~ontheclock.waivers.live.advise`)."""
+        read = await self.advice_inputs(
+            league_id, username, refresh=refresh, lines=lines, owner=owner, leave_out=leave_out
+        )
+        # Off the event loop: the lineup search takes a fair part of a second in big leagues.
+        advice = await asyncio.to_thread(advise, **read.inputs)
+        if read.chop is not None:
+            advice = await self._chopped(
+                advice, read.chop, league_id, read.league, read.rosters, read.team
+            )
+        return replace(
+            advice,
+            news_window=None if read.window is None else read.window.value,
+            refresh_seconds=read.fresh,
+            weekly_source=read.source,
+            small_moves=read.helper is not None,
+            wednesday_forecast=read.forecast is not None,
+        )
+
+    async def advice_inputs(
+        self,
+        league_id: str,
+        username: str,
+        *,
+        refresh: bool = False,
+        lines: GameLines | None = None,
+        owner: bool = False,
+        leave_out: frozenset[Position] = frozenset(),
+    ) -> AdviceInputs:
+        """Everything :meth:`advice` reads, as the arguments of
+        :func:`~ontheclock.waivers.live.advise` (the swap and player answers value a
+        roster on the same ones), with the league as read."""
         # Side by side; their errors are raised in the order the reads used to run.
         client = self._client
         league_r, rosters_r, state_r, user_r, trending_r = await settled(
@@ -459,9 +507,7 @@ class WaiverService:
         addable, sunday = await self._addable(
             lines, league_id, int(season), week, players, rostered, rosters, settings
         )
-        # Off the event loop: the lineup search takes a fair part of a second in big leagues.
-        advice = await asyncio.to_thread(
-            advise,
+        inputs: dict[str, Any] = dict(
             week=week,
             roster_positions=lineup,
             roster=roster,
@@ -490,15 +536,8 @@ class WaiverService:
             set_lineup=frozenset(str(p) for p in _list(team.get("starters")) if str(p) != "0")
             or None,
         )
-        if chop is not None:
-            advice = await self._chopped(advice, chop, league_id, league, rosters, team)
-        return replace(
-            advice,
-            news_window=None if window is None else window.value,
-            refresh_seconds=fresh,
-            weekly_source=numbers.source,
-            small_moves=helper is not None,
-            wednesday_forecast=forecast is not None,
+        return AdviceInputs(
+            inputs, chop, league, rosters, team, window, fresh, numbers.source, helper, forecast
         )
 
     async def _chopped(
@@ -532,6 +571,10 @@ class WaiverService:
             budget_left=None,
             stream_pool=None,
         )
+
+    async def league_users(self, league_id: str) -> object:
+        """:meth:`_league_users`, for the swap and player answers' team names."""
+        return await self._league_users(league_id)
 
     async def _league_users(self, league_id: str) -> object:
         """The league's members, kept a day; ``None`` (not kept) when unreadable: only

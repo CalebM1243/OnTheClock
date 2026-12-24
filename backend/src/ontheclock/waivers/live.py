@@ -15,7 +15,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
-from typing import TYPE_CHECKING, Literal, Protocol
+from typing import TYPE_CHECKING, Any, Literal, Protocol
 
 from ontheclock.adapters.sleeper.projections import (
     SleeperStatRow,
@@ -497,6 +497,124 @@ def with_unlisted(
     }
 
 
+@dataclass(frozen=True)
+class Prepared:
+    """What :func:`advise` works out first, before it picks any move: the seat view the
+    helper values moves on, and the inputs it was built from. Shared with the swap and
+    player answers (:mod:`ontheclock.waivers.swap`), so they value a roster the way the
+    waiver page does."""
+
+    addable: Mapping[str, Add]
+    seats: tuple[RosterSlot, ...]
+    unlisted: Mapping[str, LivePlayer]
+    players: Mapping[str, LivePlayer]
+    knowledge: LiveOutlook
+    helper: Helper
+    started: frozenset[str]
+    locked: Mapping[str, RosterSlot]
+    positions: Mapping[str, Position]
+    view: SeatView
+    ir_returns: tuple[IrReturn, ...]
+    movable: Sequence[str]
+    stash: Sequence[str]
+    ahead: frozenset[str]
+    before: SeatView
+    """The view before players moved out of IR were activated."""
+
+
+def prepare(
+    *,
+    week: int,
+    roster_positions: Sequence[str],
+    roster: Sequence[str],
+    rostered: frozenset[str],
+    players: Mapping[str, LivePlayer],
+    budget_left: int | None,
+    knowledge: LiveOutlook | None = None,
+    helper: Helper | None = None,
+    season_end: int = DEFAULT_FINAL_WEEK,
+    position_limits: Mapping[Position, int] | None = None,
+    returning: Sequence[str] = (),
+    stash: Sequence[str] = (),
+    open_ir: int = 0,
+    budget_total: int | None = None,
+    started: frozenset[str] = frozenset(),
+    locked: Mapping[str, RosterSlot] | None = None,
+    addable: Mapping[str, Add] | None = None,
+    add_now_first: bool = False,
+    frozen: frozenset[str] = frozenset(),
+    leave_out: frozenset[Position] = frozenset(),
+    unlisted: Mapping[str, LivePlayer] | None = None,
+) -> Prepared:
+    """The first part of :func:`advise` (same arguments, same meaning)."""
+    addable = dict(addable or {})
+    seats = lineup_seats(roster_positions)
+    unlisted = unlisted or {}
+    players = with_unlisted(players, unlisted, [*roster, *returning])
+    if knowledge is None:
+        knowledge = LiveKnowledge(week, players)
+    if helper is None:
+        helper = PLAIN_HELPER if isinstance(knowledge, LiveKnowledge) else HELPER
+    waiting = frozenset(p for p, state in addable.items() if state in (Add.CLAIM, Add.NO))
+    if add_now_first:
+        # A claim runs after today's games, so it is worth nothing this week.
+        started = started | (waiting - frozenset(roster))
+    before_kickoff = knowledge
+    if started:
+        knowledge = AfterKickoff(knowledge, week, started)
+    locked = dict(locked or {})
+    positions = {p: pl.position for p, pl in players.items() if pl.position is not None}
+    cap = sum(1 for p in roster_positions if p not in NOT_ROSTER)
+    view = SeatView(
+        week=week,
+        # Every week left: moves count only the first ``horizon`` of them, but what a
+        # player is worth to hold (a star who is hurt or on a bye) counts them all.
+        remaining=tuple(range(week, season_end + 1)),
+        roster=frozenset(roster),
+        free=frozenset(p for p, pl in players.items() if pl.position not in leave_out) - rostered,
+        budget=budget_left,
+        roster_cap=cap,
+        seats=seats,
+        positions=positions,
+        knowledge=knowledge,
+        position_limits=position_limits or {},
+        budget_total=budget_total,
+        locked=locked,
+        frozen=frozen,
+    )
+    if started:
+        # A free agent who has played scores nothing more this week, so ranking by
+        # this week would never look at him; the best of them may still be a claim.
+        gone = replace(view, free=view.free & started, knowledge=before_kickoff)
+        view = replace(view, played=tuple(top_free(gone, helper.candidates_per_position)))
+    # A locked player can't be moved, in or out of injured reserve.
+    movable = [p for p in returning if p not in frozen]
+    stash = [p for p in stash if p not in frozen]
+    before = view
+    view, ir_returns = _activate(view, movable, stash, open_ir, players, helper)
+    ahead = waiting if add_now_first else frozenset[str]()
+    return Prepared(
+        addable, seats, unlisted, players, knowledge, helper, started, locked, positions,
+        view, ir_returns, movable, stash, ahead, before,
+    )  # fmt: skip
+
+
+PREPARE_KEYS = frozenset(
+    {
+        "week", "roster_positions", "roster", "rostered", "players", "budget_left", "knowledge",
+        "helper", "season_end", "position_limits", "returning", "stash", "open_ir",
+        "budget_total", "started", "locked", "addable", "add_now_first", "frozen", "leave_out",
+        "unlisted",
+    }
+)  # fmt: skip
+"""The arguments of :func:`advise` that :func:`prepare` takes."""
+
+
+def prepare_from(inputs: Mapping[str, Any]) -> Prepared:
+    """:func:`prepare` on the arguments one would give :func:`advise`."""
+    return prepare(**{k: v for k, v in inputs.items() if k in PREPARE_KEYS})
+
+
 def advise(
     *,
     week: int,
@@ -552,51 +670,33 @@ def advise(
     injury alert. ``leave_out``: positions nobody is added from, left out of the free players before
     any move is picked (the late Sunday and Monday looks leave out kickers and
     defenses); a player already on the team is unaffected."""
-    addable = dict(addable or {})
-    seats = lineup_seats(roster_positions)
-    unlisted = unlisted or {}
-    players = with_unlisted(players, unlisted, [*roster, *returning])
-    if knowledge is None:
-        knowledge = LiveKnowledge(week, players)
-    if helper is None:
-        helper = PLAIN_HELPER if isinstance(knowledge, LiveKnowledge) else HELPER
-    waiting = frozenset(p for p, state in addable.items() if state in (Add.CLAIM, Add.NO))
-    if add_now_first:
-        # A claim runs after today's games, so it is worth nothing this week.
-        started = started | (waiting - frozenset(roster))
-    before_kickoff = knowledge
-    if started:
-        knowledge = AfterKickoff(knowledge, week, started)
-    locked = dict(locked or {})
-    positions = {p: pl.position for p, pl in players.items() if pl.position is not None}
-    cap = sum(1 for p in roster_positions if p not in NOT_ROSTER)
-    view = SeatView(
+    prep = prepare(
         week=week,
-        # Every week left: moves count only the first ``horizon`` of them, but what a
-        # player is worth to hold (a star who is hurt or on a bye) counts them all.
-        remaining=tuple(range(week, season_end + 1)),
-        roster=frozenset(roster),
-        free=frozenset(p for p, pl in players.items() if pl.position not in leave_out) - rostered,
-        budget=budget_left,
-        roster_cap=cap,
-        seats=seats,
-        positions=positions,
+        roster_positions=roster_positions,
+        roster=roster,
+        rostered=rostered,
+        players=players,
+        budget_left=budget_left,
         knowledge=knowledge,
-        position_limits=position_limits or {},
+        helper=helper,
+        season_end=season_end,
+        position_limits=position_limits,
+        returning=returning,
+        stash=stash,
+        open_ir=open_ir,
         budget_total=budget_total,
+        started=started,
         locked=locked,
+        addable=addable,
+        add_now_first=add_now_first,
         frozen=frozen,
+        leave_out=leave_out,
+        unlisted=unlisted,
     )
-    if started:
-        # A free agent who has played scores nothing more this week, so ranking by
-        # this week would never look at him; the best of them may still be a claim.
-        gone = replace(view, free=view.free & started, knowledge=before_kickoff)
-        view = replace(view, played=tuple(top_free(gone, helper.candidates_per_position)))
-    # A locked player can't be moved, in or out of injured reserve.
-    movable = [p for p in returning if p not in frozen]
-    stash = [p for p in stash if p not in frozen]
-    view, ir_returns = _activate(view, movable, stash, open_ir, players, helper)
-    ahead = waiting if add_now_first else frozenset[str]()
+    addable, seats, unlisted, players = prep.addable, prep.seats, prep.unlisted, prep.players
+    knowledge, helper, started, locked = prep.knowledge, prep.helper, prep.started, prep.locked
+    positions, view, ir_returns, movable = prep.positions, prep.view, prep.ir_returns, prep.movable
+    stash, ahead = prep.stash, prep.ahead
     moves = _moves(view, players, budget_left, helper, started, ahead)
     stuck = len(movable) < len(returning)
     lock_hold: LockHold = ""

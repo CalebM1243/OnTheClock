@@ -498,6 +498,10 @@ def _player(p: LivePlayer) -> WaiverPlayer:
     )
 
 
+waiver_player = _player
+"""A player as the waiver page shows him (for the swap and player answers)."""
+
+
 def game_lines_of(app: FastAPI) -> GameLines:
     lines: GameLines | None = getattr(app.state, "game_lines", None)
     if lines is None:
