@@ -61,6 +61,41 @@ describe("the message line", () => {
     expect(line().textContent).not.toMatch(/\d:\d\d/); // no seconds
   });
 
+  it("stays the same element through unfolding and folding again", async () => {
+    render(<Folding store={storeAt(30)} startFolded />);
+    const first = line();
+    fireEvent.click(screen.getByRole("button", { name: /Open panel/ }));
+    const fold = await screen.findByRole("button", { name: "Collapse panel" });
+    expect(line()).toBe(first);
+    fireEvent.click(fold);
+    await screen.findByRole("button", { name: /Open panel/ });
+    expect(line()).toBe(first);
+    expect(screen.getAllByTestId("otc-live")).toHaveLength(1);
+  });
+
+  it.each([
+    ["preDraft", "Draft hasn't started"],
+    ["paused", "Draft paused"],
+    ["complete", "Draft complete"],
+    ["noPicksLeft", "You have no picks left"],
+    ["noOrder", "Draft paused"],
+  ] as const)("still says a %s clock's words", (mode, headline) => {
+    const view = buildView(demoState({ picksMade: 20 }), 7, NOW);
+    const clock = { mode, headline, sub: "", secondsLeft: null };
+    expect(spokenLine({ ...view, clock })).toBe(headline);
+  });
+
+  it("does not say who else is picking or nominating", () => {
+    const view = buildView(demoState({ picksMade: 20 }), 7, NOW);
+    for (const [mode, headline] of [
+      ["waiting", "Ann is picking"],
+      ["noOrder", "Ann is nominating"],
+    ] as const) {
+      const clock = { mode, headline, sub: "", secondsLeft: null };
+      expect(spokenLine({ ...view, clock })).toBe("");
+    }
+  });
+
   it("says the turn exactly once when the panel is open", () => {
     render(<Folding store={storeAt(30)} startFolded={false} />);
     const heard = screen

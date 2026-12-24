@@ -196,7 +196,7 @@ async function main() {
         for (let waited = 0; hellos.length < 2 && waited < WAIT; waited += 50) {
             await page.waitForTimeout(50);
         }
-        await page.getByTestId("otc-panel").getByText("You're on the clock").waitFor();
+        await page.locator(".otc-clock-head", { hasText: "You're on the clock" }).waitFor();
         await page.getByLabel("Best pick now").waitFor();
         const second = hellos.at(-1)?.hello;
         check(
@@ -287,7 +287,7 @@ async function main() {
 
         // A link that names the draft goes straight to it, for the remembered team.
         await page.goto(`${serverUrl}/?draft=123`);
-        await page.getByTestId("otc-panel").getByText("You're on the clock").waitFor();
+        await page.locator(".otc-clock-head", { hasText: "You're on the clock" }).waitFor();
         check(
             hellos.length === 4 && hellos[3].hello.slot === 2 && hellos[3].hello.token === TOKEN,
             "a link that names the draft follows it at once, as the remembered team",
@@ -333,7 +333,7 @@ async function main() {
             "the strategies page uses the remembered key, shows every strategy, fits a phone and is short",
         );
         await page.goto(`${serverUrl}/?draft=123`);
-        await page.getByTestId("otc-panel").getByText("You're on the clock").waitFor();
+        await page.locator(".otc-clock-head", { hasText: "You're on the clock" }).waitFor();
 
         // The settings button goes back to the form.
         await page.getByRole("button", { name: "Settings" }).tap();
