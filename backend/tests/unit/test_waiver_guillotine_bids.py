@@ -24,6 +24,7 @@ from ontheclock.domain.enums import Position
 from ontheclock.main import create_app
 from ontheclock.waivers.elimination import elimination_state, league_advice
 from ontheclock.waivers.espn import EspnWaiverSnapshot, SleeperStatus, espn_advice
+from ontheclock.waivers.espn_inputs import NOTHING
 from ontheclock.waivers.guillotine_bids import (
     Resting,
     _likely_to_sit,
@@ -509,7 +510,7 @@ def test_late_kicker_values_keep_sleepers_numbers(monkeypatch: pytest.MonkeyPatc
         read = datetime.now(UTC)
         store.put(
             "me", "1", 2026, league_advice(snapshot, read), read,
-            snapshot=snapshot, sleeper={900: 12.0},
+            snapshot=snapshot, inputs=replace(NOTHING, sleeper={900: 12.0}),
         )  # fmt: skip
         asyncio.run(waiver_api._with_late_values(app, "me", "1", _Seeds()))
     assert given == [{900: 12.0}]
@@ -533,7 +534,7 @@ def test_new_seeds_keep_the_kicker_values_already_had(monkeypatch: pytest.Monkey
         read = datetime.now(UTC)
         store.put(
             "me", "1", 2026, league_advice(snapshot, read), read,
-            snapshot=snapshot, corrected={"5": 3.0},
+            snapshot=snapshot, inputs=replace(NOTHING, corrected={"5": 3.0}),
         )  # fmt: skip
         lines = _Seeds()
         lines.known = frozenset({club})
