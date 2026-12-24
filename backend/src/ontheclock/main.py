@@ -388,6 +388,7 @@ def create_app(
                 advice=advice,
                 reports=reports,
                 drafts=app.state.draft_allowance,
+                admin_emails=settings.admin_email_set,
             )
             app.state.live_channels = channels
             # ESPN drafts: fed by the extension in the draft room, so they cost no
@@ -412,9 +413,12 @@ def create_app(
                 # Before the clients close: a feed must not poll with a closed client.
                 await hub.close()
 
-    if problem := settings.api_token_problem or settings.signup_problem:
-        # Refuse to start with a token that could be guessed or sign-up open without
-        # the data key; the message has no secret.
+    if problem := (
+        settings.api_token_problem or settings.signup_problem or settings.consensus_problem
+    ):
+        # Refuse to start with a token that could be guessed, sign-up open without the
+        # data key, or the expert ranks for everyone on an open server; the message has
+        # no secret.
         raise RuntimeError(problem)
     production = settings.environment == "production"
     # The interactive docs and the schema are for development; a deployed server keeps
@@ -1865,6 +1869,7 @@ def _advice_service(
         planner_seconds=settings.planner_seconds,
         experts=_expert_mix(settings) if projections is not None else None,
         places=AdvicePlaces(advised_drafts_limit(settings), settings.kept_dir),
+        experts_for="all" if settings.advice_consensus == "all" else "owner",
     )
 
 
@@ -1879,7 +1884,7 @@ def advised_drafts_limit(settings: Settings) -> int:
 def _expert_mix(settings: Settings) -> ExpertMix | None:
     """FantasyPros' expert ranks mixed into draft advice, only when switched on (they
     are for personal, non-commercial use)."""
-    if not settings.advice_consensus:
+    if settings.advice_consensus == "off":
         return None
     return ExpertMix(ConsensusSource(http_fetch()), settings.advice_consensus_weight)
 
@@ -2004,6 +2009,7 @@ def espn_parts(
         drafts=drafts,
         may_read=may_read,
         moved_to=moved_to,
+        admin_emails=settings.admin_email_set,
     )
     return feeds, hub, channels, advice.players
 
@@ -2104,6 +2110,7 @@ def practice_parts(
         advice=advice,
         reports=reports,
         may_read=may_read,
+        admin_emails=settings.admin_email_set,
     )
     return drafts, hub, channels
 
