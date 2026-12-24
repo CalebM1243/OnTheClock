@@ -80,7 +80,11 @@ export function Mark(props: { readonly size: number }): JSX.Element {
  * Replays of past seasons, not what users got; the page says so beside the numbers and the
  * full method is on the Stats page, which the link leads to. */
 export const RESULT = {
-  championships: { value: "69%", label: "more championships", rates: "14.3% v 8.5%" },
+  championships: {
+    value: "69%",
+    label: "more championships",
+    rates: "Won the title 14.3% of the time, vs 8.5%",
+  },
   playoffs: {
     title: "More trips to the playoffs",
     with: { value: "63%", label: "with Handcuff's picks" },
@@ -159,7 +163,7 @@ export const COVERS: readonly {
   {
     icon: "blade",
     title: "Guillotine leagues",
-    text: "Your chance of surviving the week, on Sleeper and ESPN. Bid advice only in ESPN leagues that bid with FAAB money.",
+    text: "Your chance of surviving the week, on Sleeper and ESPN. Bid advice only in ESPN leagues that bid with waiver money (FAAB).",
   },
   {
     icon: "chart",
