@@ -1002,6 +1002,25 @@ Give `--events` the `events.json` of every extraction run of the season: a run r
 what earlier runs did not. Leave out `--snapshots` if that task was never registered. Then
 commit the block `seal` printed, before the deadline.
 
+## The expert ranks for the owner's drafts only
+
+`ONTHECLOCK_ADVICE_CONSENSUS` takes `off` (default), `owner` or `all` (`true` and `false`
+still mean `all` and `off`). With `owner`, `AdviceService.inputs` mixes the ranks only when
+the caller says it is the operator (`owner=True`, from `is_owner` in `api/security.py`: the
+shared token, or an account signed in with an admin email, the rule the stand-in forecast
+uses). Every way in passes it: the live channel (Sleeper, ESPN and practice drafts),
+`/advice`, the sheet and the auction sheet, the planner (it runs on the advice's own
+numbers), the draft report and the printed cheat sheet. The mixed rows carry a stamp of
+their own, and the advice, planner and report compare it before reusing anything, so
+nobody gets the other kind. They keep one version at a time per draft and team (the
+report per draft), whichever kind was asked for last: an owner and another viewer on the
+same team's slot make the server work the advice out again on each turn. A caller who is
+not the operator gets exactly the unmixed advice, with no `expertRanks`.
+`tests/unit/test_expert_ranks_owner.py` walks the routes and the channel, and reads the
+API code so a new way in that forgets the caller fails. To turn it on for your own draft
+see [DEPLOY.md](DEPLOY.md#expert-ranks-on-a-server-others-use). The server refuses to
+start with `all` while `ONTHECLOCK_SIGNUP=open`.
+
 ## Scoring the 2027 tests (`ontheclock news score-2027`)
 
 Written before any 2027 result (#653), as [PRESEASON_TEST_2027.md](PRESEASON_TEST_2027.md) lays

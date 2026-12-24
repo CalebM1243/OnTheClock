@@ -26,6 +26,7 @@ from ontheclock.api.security import (
     Caller,
     DraftAllowance,
     client_address,
+    is_owner,
     limit_client,
     require_token,
 )
@@ -321,7 +322,9 @@ async def feed_draft(request: Request, draft_id: SleeperIdPath, hub: Hub) -> Fee
         if refused is not None:
             raise HTTPException(status_code=429, detail=refused, headers={"Retry-After": "60"})
     try:
-        session = await hub.open(draft_id, fed=True)
+        session = await hub.open(
+            draft_id, fed=True, owner=caller.key if isinstance(caller, Caller) else None
+        )
         if isinstance(caller, Caller):
             session.watched_by(caller.key)  # before the feed: it may make the draft shared
         return FeedTaken(taken=session.feed(feed.picks, feed.draft))
@@ -424,14 +427,15 @@ def say_presence(
     predictions: PredictionService,
     slot: int,
     presence: Presence,
+    client: str | None = None,
 ) -> SaidPresence:
-    """Record the word on the team in ``slot`` and answer with what now holds (shared
-    by the Sleeper and ESPN routes)."""
+    """Record the word on the team in ``slot`` for the caller's account (``client``) and
+    answer with what now holds for it (shared by the Sleeper and ESPN routes)."""
     slots = engine.context.slot_to_manager_id
     manager_id = slots.get(slot)
     if manager_id is None:
         raise HTTPException(status_code=404, detail=f"no team in slot {slot} of this draft")
-    said = predictions.set_presence(session, manager_id, presence)
+    said = predictions.set_presence(session, manager_id, presence, client)
     return SaidPresence(
         teams=[
             TeamPresence(slot=team, presence=said[manager])
@@ -455,11 +459,12 @@ async def draft_presence(
 ) -> SaidPresence:
     """Tell the predictions who is making a team's picks, over what they read from the
     picks themselves: a seat you can see is on autopick, or a manager you know is
-    there. It holds for everyone watching this draft until it is set back to ``auto``;
-    the next ``/availability`` and ``/advice`` (and the channel, by itself) reflect it.
+    there. It holds for the caller's own account only, until it is set back to ``auto``:
+    nobody else's odds or advice change. The next ``/availability`` and ``/advice`` (and
+    the channel, by itself) reflect it.
     """
     session, engine = await followed(request, hub, draft_id)
-    return say_presence(session, engine, predictions, slot, body.presence)
+    return say_presence(session, engine, predictions, slot, body.presence, client_address(request))
 
 
 # ----------------------------------------------------------------------- advice
@@ -501,7 +506,9 @@ async def draft_advice(
     if since == engine.version:
         return Response(status_code=204)
     try:
-        served = await advice.advice(session, manager_id, client=client_address(request))
+        served = await advice.advice(
+            session, manager_id, client=client_address(request), owner=is_owner(request)
+        )
     except AdviceNotSetUpError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     except AdviceUnavailableError as exc:
@@ -543,7 +550,7 @@ async def draft_report(
         raise HTTPException(status_code=503, detail="draft reports are not set up on this server")
     session, _engine = await followed(request, hub, draft_id)
     try:
-        return await reports.report(session)
+        return await reports.report(session, owner=is_owner(request))
     except AdviceNotSetUpError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     except AdviceUnavailableError as exc:

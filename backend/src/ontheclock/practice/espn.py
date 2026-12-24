@@ -26,6 +26,7 @@ from typing import Literal
 from ontheclock.adapters.errors import UnexpectedPayloadError
 from ontheclock.adapters.espn.mapping import build_context
 from ontheclock.adapters.espn.schemas import EspnLeague
+from ontheclock.config import MAX_ACCOUNTS_LIMIT
 from ontheclock.domain.enums import DraftStatus, DraftType, LeagueKind, Platform, RosterSlot
 from ontheclock.domain.models import DraftContext, ExtensionModel
 from ontheclock.practice.league import MIN_TEAMS, ORDER_NOT_SET, YOU, LeagueNotUsableError
@@ -33,7 +34,7 @@ from ontheclock.sessions.sheet import SHEET_SLOTS
 
 KEEP_SECONDS = 14 * 24 * 3600.0
 MAX_LEAGUES_PER_CALLER = 10
-MAX_CALLERS = 1000
+MAX_CALLERS = MAX_ACCOUNTS_LIMIT
 
 
 class EspnPracticeSnapshot(ExtensionModel):
@@ -99,6 +100,16 @@ class EspnPracticeLeagues:
 
     def forget(self, caller: str) -> int:
         return len(self._by_caller.pop(caller, OrderedDict()))
+
+    def drop_league(self, caller: str, league_id: str) -> bool:
+        """Let one league go from memory (it comes back from its saved copy). Whether it
+        was kept."""
+        leagues = self._by_caller.get(caller)
+        if leagues is None or leagues.pop(league_id, None) is None:
+            return False
+        if not leagues:
+            del self._by_caller[caller]
+        return True
 
     def _expire(self, caller: str) -> None:
         leagues = self._by_caller.get(caller)

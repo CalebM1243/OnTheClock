@@ -10,11 +10,12 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 
+from ontheclock.config import MAX_ACCOUNTS_LIMIT
 from ontheclock.rivalry.service import LeagueRivalries
 
 KEEP_SECONDS = 7 * 24 * 3600.0
 MAX_LEAGUES_PER_CALLER = 10
-MAX_CALLERS = 1000
+MAX_CALLERS = MAX_ACCOUNTS_LIMIT
 
 
 @dataclass(frozen=True)
@@ -59,6 +60,16 @@ class RivalryStore:
 
     def forget(self, caller: str) -> int:
         return len(self._by_caller.pop(caller, {}))
+
+    def drop_league(self, caller: str, league_id: str) -> bool:
+        """Let one league go from memory (it comes back from its saved copy). Whether it
+        was kept."""
+        leagues = self._by_caller.get(caller)
+        if leagues is None or leagues.pop(league_id, None) is None:
+            return False
+        if not leagues:
+            del self._by_caller[caller]
+        return True
 
     def _expire(self, caller: str) -> None:
         leagues = self._by_caller.get(caller)

@@ -92,7 +92,7 @@ from concurrent.futures.process import BrokenProcessPool
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime
 from pathlib import Path
-from typing import NamedTuple, Protocol
+from typing import Literal, NamedTuple, Protocol
 
 from pydantic import Field
 
@@ -129,8 +129,9 @@ from ontheclock.sessions.findings import FindingsSource, Researched, ResearchUse
 from ontheclock.sessions.hub import DraftSession
 from ontheclock.sessions.kept import KeptCopies
 from ontheclock.sessions.news import NewsChecks
+from ontheclock.sessions.places import AdvicePlaces
 from ontheclock.sessions.planning import Planning, PlanRequest
-from ontheclock.sessions.predictions import PlanningBasis, PredictionService
+from ontheclock.sessions.predictions import PlanningBasis, PredictionService, Words
 from ontheclock.sessions.tasks import looked_at, stop_tasks
 
 log = logging.getLogger(__name__)
@@ -145,6 +146,10 @@ class AdviceNotSetUpError(AdviceUnavailableError):
 
 class ProjectionsUnavailableError(Exception):
     """The projections could not be read and none are held. Ask again later."""
+
+
+class AdviceFullError(Exception):
+    """Every place for advice is taken (:mod:`.places`): this draft is asked to wait."""
 
 
 class AdviceBusyError(Exception):
@@ -871,8 +876,12 @@ class AdviceService:
         news: NewsChecks | None = None,
         planner_seconds: float = 0.0,
         experts: ExpertMix | None = None,
+        places: AdvicePlaces | None = None,
+        experts_for: Literal["owner", "all"] = "all",
     ) -> None:
         """``projections=None``: advice is not set up; every request says so.
+        ``places``: how many drafts may be advised on the live channel at once (none
+        without it: no limit).
         ``espn_places``: ESPN's own ranking for an ESPN draft, which prices its auction
         (see :func:`auction_list`); the ESPN feeds are made after this service, so it
         can be set later (``service.espn_places``).
@@ -883,15 +892,19 @@ class AdviceService:
         ``timed``: told how many seconds people waited for advice on a new board
         (:meth:`waited`; the server's monitor, ``ontheclock.monitor``).
         ``experts``: FantasyPros' expert ranks, mixed into the projections a draft is
-        advised on (:meth:`inputs`), never into the store's.
+        advised on (:meth:`inputs`), never into the store's. ``experts_for``: whom they
+        are mixed for: ``"all"``, or ``"owner"`` (only a caller that says it is the
+        operator; everyone else gets the store's numbers and no ``expert_ranks``).
         ``news``: the live news checks between picks (:mod:`.news`), which the live
         channel starts from the advice it sends and closed with this service. They
         never hold the advice up.
         ``planner_seconds``: how long the whole-draft planner may take to reorder the
         advice for a pick on the clock (:mod:`.planning`); 0: no planner."""
         self.planning = Planning(planner_seconds)
+        self.places = places if places is not None else AdvicePlaces(0)
         self.news = news
         self.experts = experts
+        self.experts_for = experts_for
         """Expert ranks to mix into what a draft is advised on (none without it)."""
         self.limits = limits or (projections.limits if projections else AdviceLimits())
         self._today = today if today is not None else _today
@@ -912,11 +925,11 @@ class AdviceService:
             else ThreadPoolExecutor(max_workers=self.limits.workers, thread_name_prefix="advice")
         )
         self._processes = _ProcessWorkers(self.limits.workers) if in_processes else None
-        self._kept: OrderedDict[tuple[str, str], _Kept] = OrderedDict()
-        self._running: dict[tuple[str, str], _Job] = {}
+        self._kept: OrderedDict[tuple[str, str, Words], _Kept] = OrderedDict()
+        self._running: dict[tuple[str, str, Words], _Job] = {}
         self._jobs: set[_Job] = set()
         self._by_client: Counter[str] = Counter()
-        self._refreshing: dict[tuple[str, str], asyncio.Task[AvailabilityReport]] = {}
+        self._refreshing: dict[tuple[str, str, Words], asyncio.Task[AvailabilityReport]] = {}
         self._closed = False
         self._timed = timed
         self.calculations = 0
@@ -939,9 +952,15 @@ class AdviceService:
         return self._today()
 
     async def advice(
-        self, session: DraftSession, manager_id: str, *, client: str | None = None
+        self,
+        session: DraftSession,
+        manager_id: str,
+        *,
+        client: str | None = None,
+        owner: bool = False,
     ) -> ServedAdvice:
         """Advice for ``manager_id`` in the session's draft as it stands now.
+        ``owner``: the caller is the server's operator (see ``experts_for``).
 
         Raises :class:`AdviceUnavailableError` (no advice for this draft, with the
         reason; :class:`AdviceNotSetUpError` when it is the server that has none),
@@ -952,18 +971,19 @@ class AdviceService:
         self._check(context)
         if manager_id not in context.slot_to_manager_id.values():
             raise KeyError(f"no manager {manager_id!r} in draft {session.draft_id}")
-        _store, payload, researched = await self.inputs(session, live=True)
+        _store, payload, researched = await self.inputs(session, live=True, owner=owner)
         births = self._birth_dates() if context.dynasty_kind is not None else None
         places = self._espn_places(context)
-        report = self._predictions.recent(session, manager_id)
+        words = self._predictions.words(session, client)
+        report = self._predictions.recent(session, manager_id, client)
         no_odds_because: str | None = None
         if report is None:
             report, no_odds_because = await self._odds(session, manager_id, client)
-        elif not self._predictions.is_current(session, report):
+        elif not self._predictions.is_current(session, report, client):
             # From an older board, or from before the past drafts were read or the
-            # user said who is picking for a team: good to advise on now, and the
+            # account said who is picking for a team: good to advise on now, and the
             # report that replaces it is started.
-            self._refresh(session, manager_id, client)
+            self._refresh(session, manager_id, client, words)
         if self._closed:
             raise AdviceBusyError("the server is shutting down")
         # The board as it is now, after the waits above.
@@ -977,11 +997,25 @@ class AdviceService:
             researched.stamp if researched is not None else 0,
             self._births_read if births else 0,
         )
-        key = (session.draft_id, manager_id)
+        key = (session.draft_id, manager_id, words)
         kept = self._kept.get(key)
+        if kept is None:
+            # Advice the account's earlier marks (or none) got on this very report is
+            # as good for it: odds that stand in until its own are worked out are not
+            # advised on a second time.
+            kept = next(
+                (
+                    other
+                    for other_key, other in self._kept.items()
+                    if other_key[:2] == key[:2] and other.report is report and report is not None
+                ),
+                None,
+            )
 
         def planned(served: ServedAdvice) -> ServedAdvice:
-            return self._planned(session, manager_id, served, payload, researched, report, stamp)
+            return self._planned(
+                session, manager_id, served, payload, researched, report, stamp, client, words
+            )
 
         if (
             kept is not None
@@ -989,7 +1023,8 @@ class AdviceService:
             and (kept.version, kept.stamp) == (version, stamp)
             and kept.report is report
         ):
-            self._kept.move_to_end(key)
+            if key in self._kept:
+                self._kept.move_to_end(key)
             return planned(kept.served)
         job = self._running.get(key)
         # A job that has just finished stays listed, and its result is not kept yet,
@@ -1009,6 +1044,7 @@ class AdviceService:
                 report,
                 no_odds_because,
                 client,
+                words,
                 births,
                 places,
             )
@@ -1035,6 +1071,8 @@ class AdviceService:
         researched: Researched | None,
         report: AvailabilityReport | None,
         stamp: tuple[int, int, int],
+        client: str | None,
+        words: Words,
     ) -> ServedAdvice:
         """``served`` in the whole-draft planner's order, once that is in (see
         :mod:`.planning`): never waited for."""
@@ -1059,7 +1097,8 @@ class AdviceService:
             manager_id,
             served,
             stamp=stamp,
-            basis=lambda: self._predictions.planning_basis(session),
+            basis=lambda: self._predictions.planning_basis(session, client),
+            words=words,
             request=request,
             report=report,
         )
@@ -1107,14 +1146,19 @@ class AdviceService:
         self._check_season(season)
         return await self._inputs_of(season)
 
-    async def inputs(self, session: DraftSession, *, live: bool = False) -> Inputs:
+    async def inputs(
+        self, session: DraftSession, *, live: bool = False, owner: bool = False
+    ) -> Inputs:
         """What advice on the session's draft is worked out from: the projections (and
         the store that scores them in a league's scoring) and the research on top, after
-        the same checks as :meth:`advice`. The draft report uses the same numbers."""
+        the same checks as :meth:`advice`. The draft report uses the same numbers.
+        ``owner``: whether the caller is the operator; with ``experts_for="owner"`` only
+        then are the expert ranks mixed in. The mixed rows carry a stamp of their own, so
+        what is kept or shared by stamp never serves one kind to the other."""
         context = session.engine.context
         self._check(context)
         inputs = await self._inputs_of(context.season, live=live)
-        if self.experts is None:
+        if self.experts is None or (self.experts_for == "owner" and not owner):
             return inputs
         payload = inputs.payload
         mixed = await self.experts.mixed(
@@ -1174,11 +1218,13 @@ class AdviceService:
             )
         return Inputs(store, payload, researched)
 
-    def _refresh(self, session: DraftSession, manager_id: str, client: str | None) -> None:
+    def _refresh(
+        self, session: DraftSession, manager_id: str, client: str | None, words: Words
+    ) -> None:
         """Start the report for the board as it is now, without waiting for it (one at a
         time per draft and team; the prediction service shares the simulation with
         anyone else asking for it)."""
-        key = (session.draft_id, manager_id)
+        key = (session.draft_id, manager_id, words)
         running = self._refreshing.get(key)
         if running is not None and not running.done():
             return
@@ -1216,6 +1262,7 @@ class AdviceService:
         report: AvailabilityReport | None,
         no_odds_because: str | None,
         client: str | None,
+        words: Words,
         births: Mapping[str, date] | None = None,
         places: Mapping[str, float] | None = None,
     ) -> _Job:
@@ -1229,7 +1276,7 @@ class AdviceService:
         assert store is not None  # noqa: S101 - advice() checked
         # The copy is the worker's alone; the feed keeps updating the original.
         engine = session.engine.copy()
-        key = (session.draft_id, manager_id)
+        key = (session.draft_id, manager_id, words)
         pool: ProcessPoolExecutor | None = None
         if self._processes is not None:
             work, pool = self._processes.submit(
@@ -1273,7 +1320,7 @@ class AdviceService:
         task.add_done_callback(lambda _done: self._finished(session, key, job))
         return job
 
-    def _finished(self, session: DraftSession, key: tuple[str, str], job: _Job) -> None:
+    def _finished(self, session: DraftSession, key: tuple[str, str, Words], job: _Job) -> None:
         if self._running.get(key) is job:
             del self._running[key]
         self._jobs.discard(job)

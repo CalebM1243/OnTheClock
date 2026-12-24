@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import AsyncIterator, Mapping
+from contextlib import nullcontext
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from typing import Annotated, Literal
@@ -29,13 +30,15 @@ from ontheclock.adapters.errors import (
 )
 from ontheclock.adapters.espn.mapping import LINEUP_SLOTS
 from ontheclock.adapters.espn.projections import EspnProjections
+from ontheclock.adapters.sleeper import reading_fresh
 from ontheclock.adapters.sleeper.seasons import GUILLOTINE_TYPE, obj
 from ontheclock.api.espn import _body, _parse
-from ontheclock.api.security import Caller, is_owner, limit_client, require_token
+from ontheclock.api.security import Caller, limit_client, require_token
 from ontheclock.api.turns import TooManyWaiting, places_of, turns_of
 from ontheclock.config import Settings
 from ontheclock.domain.enums import RosterSlot
 from ontheclock.domain.models import DomainModel
+from ontheclock.features import STAND_IN, feature_on
 from ontheclock.keep_seconds import keep_for
 from ontheclock.league_copies import (
     Apply,
@@ -43,6 +46,7 @@ from ontheclock.league_copies import (
     Kind,
     keep_copy,
     read_ran_out,
+    restore_each,
     restore_kinds,
     restored,
 )
@@ -595,9 +599,11 @@ async def league_waivers(
     ] = False,
 ) -> WaiverAdvice:
     try:
-        advice = await service.advice(
-            league_id, user, refresh=refresh, lines=lines, owner=is_owner(request)
-        )
+        # Refresh reads Sleeper again rather than from what other people's pages kept.
+        with reading_fresh() if refresh else nullcontext():
+            advice = await service.advice(
+                league_id, user, refresh=refresh, lines=lines, owner=feature_on(request, STAND_IN)
+            )
         return await streamed(advice, lines, advice.guillotine)
     except NotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
@@ -1313,26 +1319,45 @@ async def _refreshed(
     return new
 
 
-@router.get(
-    "/espn/leagues", response_model=list[EspnLeagueKept], dependencies=[restored(Kind.WAIVERS)]
-)
+@router.get("/espn/leagues", response_model=list[EspnLeagueKept])
 async def espn_leagues_kept(
     request: Request, store: Annotated[EspnWaiverStore, Depends(get_espn_store)]
 ) -> list[EspnLeagueKept]:
     """The ESPN leagues the extension sent for this person, most recent first, then those
     whose season is over and only the look-back history is kept (issue #813)."""
     caller = _caller_key(request)
-    found = [EspnLeagueKept.of(k) for k in store.leagues(caller)]
+    kept = [(k.at, EspnLeagueKept.of(k)) for k in store.leagues(caller)]
+    # The leagues only on the file are looked at one at a time and let go of again: a list
+    # needs a few fields, so only those are kept, never the unpacked league.
+
+    def look(league_id: str) -> None:
+        one = store.get(caller, league_id)
+        if one is not None:
+            kept.append((one.at, EspnLeagueKept.of(one)))
+
+    # (Not exact: a league read before its draft is kept as its own kind.)
+    await restore_each(request, Kind.WAIVERS, look, exact=False)
+    kept.sort(key=lambda pair: pair[0], reverse=True)
+    found = [one for _, one in kept]
     # After a restart the finished leagues' history copies are still on disk, whether or not
     # a live league was found (the live ones' histories are not needed to list them).
-    await restore_kinds(request, None, Kind.HISTORY_OVER, exact=True)
-    listed = {k.league_id for k in found}
     store_of_weeks = _power_store(request.app)
+    finished = [
+        (kept_weeks.read_at, league_id, kept_weeks.season)
+        for league_id, kept_weeks in store_of_weeks.finished(caller)
+    ]
+
+    def look_back(league_id: str) -> None:
+        kept_weeks = store_of_weeks.get(caller, league_id)
+        if kept_weeks is not None and kept_weeks.keep > KEEP_SECONDS:
+            finished.append((kept_weeks.read_at, league_id, kept_weeks.season))
+
+    await restore_each(request, Kind.HISTORY_OVER, look_back)
+    listed = {k.league_id for k in found}
+    finished.sort(key=lambda row: row[0], reverse=True)
     found += [
-        EspnLeagueKept(
-            league_id=league_id, season=kept.season, read_at=kept.read_at, season_over=True
-        )
-        for league_id, kept in store_of_weeks.finished(caller)
+        EspnLeagueKept(league_id=league_id, season=season, read_at=read_at, season_over=True)
+        for read_at, league_id, season in finished
         if league_id not in listed
     ]
     return found

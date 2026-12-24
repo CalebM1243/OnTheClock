@@ -185,6 +185,10 @@ function Account(props: {
           ))}
         </dl>
         <p class="ots-meaning">
+          Apps connected to your account, such as Claude, can be seen and disconnected on the{" "}
+          <a href="/oauth/connections">connected apps page</a>.
+        </p>
+        <p class="ots-meaning">
           Your access key and sign-in cookies are never stored, only a fingerprint of them. The{" "}
           <a href="../privacy/">privacy policy</a> says what else is kept and why.
         </p>

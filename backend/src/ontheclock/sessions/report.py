@@ -97,7 +97,7 @@ class ReportService:
     def _running(self) -> int:
         return sum(not kept.task.done() for kept in self._kept.values())
 
-    async def report(self, session: DraftSession) -> ServedReport:
+    async def report(self, session: DraftSession, *, owner: bool = False) -> ServedReport:
         """The report on the session's draft, once it is over.
 
         Raises :class:`AdviceUnavailableError` (no report for this draft, or not yet:
@@ -108,7 +108,7 @@ class ReportService:
         engine = session.engine
         if not engine.is_complete():
             raise ReportUnavailableError("the draft is not over yet")
-        inputs = await self._advice.inputs(session)
+        inputs = await self._advice.inputs(session, owner=owner)
         if self._closed:
             raise AdviceBusyError("the server is shutting down")
         version = session.engine.version

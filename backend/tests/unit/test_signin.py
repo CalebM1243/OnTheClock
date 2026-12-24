@@ -645,8 +645,15 @@ def test_an_invited_browser_signs_in_and_uses_the_api_with_its_cookie(
     api: TestClient, google: FakeGoogle
 ) -> None:
     assert api.get(CONTEXT).status_code == 401
-    assert api.get("/auth/me").json() == {"signedIn": False, "google": True, "email": None,
-                                          "name": None, "admin": False}  # fmt: skip
+    assert api.get("/auth/me").json() == {
+        "signedIn": False,
+        "google": True,
+        "email": None,
+        "name": None,
+        "admin": False,
+        "signup": "invite",
+        "features": [],
+    }
     accounts(api).allow_email(FRIEND)
     done = browser_sign_in(api, google, "/app/?draft=1180000000000000101")
     assert done.status_code == 303

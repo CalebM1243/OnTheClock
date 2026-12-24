@@ -403,9 +403,23 @@
                     account that started it.
                 </li>
                 <li>
+                    When you mark a team in a draft as on autopick or as there, the server keeps
+                    which teams you marked, by team number and draft, in its memory until it
+                    restarts (for at most eight drafts). It changes only your own odds and advice,
+                    nobody else's, and deleting your account removes it.
+                </li>
+                <li>
                     A practice draft started from an ESPN league page sends the league's settings
                     and its teams' names, which the server keeps for up to 14 days so the practice
                     draft can use them, for the person's account only, and deletes with the account.
+                </li>
+                <li>
+                    If the server's owner connects Claude to it, the server keeps a list of the apps
+                    connected to the account (the app's name, when it connected and when it was last
+                    used) and a hash of each sign-in token, never the token itself, and a Sleeper
+                    username if the owner typed one on the connect page, encrypted. The account page
+                    lists the connected apps and can disconnect each; deleting the account deletes
+                    all of it.
                 </li>
                 <li>
                     The trade analyzer uses the same read of your league, plus each team's record
@@ -491,7 +505,16 @@
                     per game, and the league's scoring rules. No team, roster, owner, league name or
                     league id is in it; your leagues are told apart by a scrambled code. It is filed
                     under your account number, not shown to anyone, and kept until you delete your
-                    account.
+                    account. While this server is open for anyone to sign up, it saves no new copies
+                    for you: only the server owner's own account has them. Copies made before
+                    sign-up was opened stay until you delete your account.
+                </li>
+                <li>
+                    If sign-up is open, the server keeps a count of how many accounts it made each
+                    day (a date and a number, for a week). To let one person use only one of the
+                    day's places, it also holds a scrambled code made from your Google id in its
+                    memory until the end of that day (00:00 UTC), also after you delete your
+                    account. It is never written to disk or logged, and a server restart clears it.
                 </li>
                 <li>
                     Notes and tags you put on players on the prep board are kept on the server's

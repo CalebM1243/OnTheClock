@@ -13,8 +13,9 @@ What you end up with:
   from your PC brought;
 * automatic deploys of `main` after every merge whose checks all pass, once you add one
   GitHub secret (see [Automatic deploys](#automatic-deploys)).
-* **invite-only accounts**: nobody can sign up. Only someone you give a key to gets in.
-  At first that is only you.
+* **invite-only accounts** (until you open sign-up, see
+  [Opening sign-up](#opening-sign-up-to-anyone)): only someone you give a key to, or
+  invite, gets in. At first that is only you.
 
 ## After time away: one command
 
@@ -126,7 +127,12 @@ ONTHECLOCK_ADVICE_PROJECTIONS=sleeper
 ONTHECLOCK_PREDICTION_WORKERS=1
 ```
 
-Leave `ONTHECLOCK_API_TOKEN` unset: accounts replace it on the server. The image already
+Leave `ONTHECLOCK_API_TOKEN` unset: accounts replace it on the server.
+
+The Claude connector (docs/CONNECTOR.md) needs no variable: it turns on by itself for the
+owner once Sign in with Google (steps 10 and 11), `ONTHECLOCK_PUBLIC_URL` and
+`ONTHECLOCK_ADMIN_EMAILS` are set. To turn it off, set `ONTHECLOCK_CONNECTOR=off`; the
+kill switch needs no deploy beyond the restart that follows a variable change. The image already
 sets `ONTHECLOCK_ENVIRONMENT=production` and serves the dashboard.
 
 Optional, for predictions that use managers' past drafts: deploy with `-Exclusions`
@@ -468,6 +474,32 @@ a minute, 3 live drafts followed at once, 6 open live connections, and its own s
 the simulation and advice queues. The whole server follows at most 15 drafts at once
 (Sleeper's rate limit is per server).
 
+## Feature switches (turn a feature on for you, chosen accounts or everyone)
+
+A finished feature that is not public yet is a *listed feature* (`backend/src/ontheclock/
+features.py`, `FEATURES`): a name, a one-line description, the **widest** it may ever be
+opened to (`owner`, `chosen` or `all`) and a default (normally `off`).
+
+* **Turn one on.** Set `ONTHECLOCK_FEATURES` to `name=level` pairs, for example
+  `ONTHECLOCK_FEATURES=stand_in=off`, and restart. Levels: `off`, `owner`
+  (you: the shared token, or an account signed in with an admin email), `chosen` (you and the
+  accounts you tick) and `all`. A feature not named keeps its default. A wrong name or level,
+  or a level wider than the feature's `widest`, stops the server from starting and says why.
+* **Chosen accounts.** With a feature at `chosen`, open `/admin`: each account has a button
+  per such feature (`name: off` / `name: on`). The tick applies from that account's very next
+  request; no sign-out, no restart. Deleting an account (by you or by the person) removes its
+  ticks, and a new account never inherits any.
+* **Ticks stay stored** while a feature is `off` or `owner`; `/admin` doesn't show them then,
+  and they count again when it goes back to `chosen`.
+* **Kill switch.** Set the feature to `off` and restart. `off` beats ticks and the owner.
+* **Delete the flag** when the feature is public for good: remove its `FEATURES` entry and
+  the `feature_on` calls, then drop it from the variable (a name that is no longer listed
+  stops the server from starting, which is how a stale setting is noticed).
+
+The server's check protects a feature (`feature_on(request, name)` in routes,
+`feature_on_for(features, account_id, name)` in background work). `GET /auth/me` lists the
+features that are on for the caller (`features`) only so a page can show or hide things.
+
 ## Sign in with Google (replaces handing out keys)
 
 Once this is set up, nobody types a server address or a key: the extension already knows
@@ -504,6 +536,63 @@ In Railway, open the service **OnTheClock** > **Variables** > **New Variable**, 
 Deploy the change Railway offers; the server restarts. It works out
 its own address from Railway (`RAILWAY_PUBLIC_DOMAIN`); set
 `ONTHECLOCK_PUBLIC_URL=https://<your domain>` only for a custom domain.
+
+### Opening sign-up to anyone
+
+The server ships **closed** (`ONTHECLOCK_SIGNUP=invite`): only your emails and your
+invite list can sign in. To let anyone with a Google account in, in Railway **Variables**
+set:
+
+| Name | Value |
+| --- | --- |
+| `ONTHECLOCK_SIGNUP` | `open` (or `invite` to close it again) |
+| `ONTHECLOCK_MAX_ACCOUNTS` | accounts in all after which new people are told it is full (default 200, at most 5000) |
+| `ONTHECLOCK_NEW_ACCOUNTS_PER_DAY` | new accounts per UTC day (default 50) |
+| `ONTHECLOCK_ESPN_LEAGUES_IN_MEMORY` / `ONTHECLOCK_ESPN_LEAGUES_MEMORY_MB` | how many ESPN leagues, and how much memory in all (defaults 150 and 120 MB), stay in memory; the league unused for longest leaves it and comes back from `espn_leagues.sqlite3` on the next page or alert ([CAPACITY.md](CAPACITY.md#espn-leagues-in-memory-issue-1122-2026-12-24)). Needs the data key; without it nothing leaves |
+| `ONTHECLOCK_LEAGUE_COPIES_TOTAL_MB` / `ONTHECLOCK_ESPN_UPLOADS_TOTAL_MB` / `ONTHECLOCK_ESPN_NUMBERS_TOTAL_MB` | the totals of the three saved-ESPN stores (defaults 50, 40, 20; the league pages are 20 on a volume of 1 GB or less; sizes in [CAPACITY.md](CAPACITY.md#saved-espn-data-accounts-against-disk-and-memory-issue-1109-2026-12-24)). While sign-up is open the dated numbers are kept for the operator's account only |
+| `ONTHECLOCK_IMPORTS_ACCOUNT_MB` / `ONTHECLOCK_IMPORTS_TOTAL_MB` / `ONTHECLOCK_IMPORTS_MIN_FREE_MB` | size limits for the shared past drafts: one account (default 10, or 3 on a volume of 1 GB or less), all accounts (100, or 20), and the free disk below which nothing new is saved (100). Not set, the server picks from its volume's size when it starts. A draft is at most 32 teams, 60 rounds and 2,000 picks |
+
+and deploy what Railway offers. In production the server **refuses to start** with
+`open` unless `ONTHECLOCK_DATA_KEY` is set: strangers' emails would otherwise be stored
+unsealed. Do this only after the security recheck in [SECURITY.md](SECURITY.md).
+
+* **The day's count** is accounts made since 00:00 UTC, kept as a date and a number, so an account made and deleted still counts. One person can use only one of the day's places: someone whose account was deleted that day (by them or by you) is told "Your account was deleted today. You can sign up again tomorrow." (a keyed hash of their Google id is held in memory until 00:00 UTC, never on disk, and a restart clears it). Your own emails and invited people aren't counted or held to this.
+* **Raising the cap**: change `ONTHECLOCK_MAX_ACCOUNTS` and deploy. Nobody is signed out.
+* **Closing**: set `ONTHECLOCK_SIGNUP=invite`. Nobody is signed out, and everyone who is in
+  can still sign in again, because the open door puts each new person on the invite list (marked, and hidden on `/admin`).
+  New people are refused until you open it again.
+* **Who skips the caps**: your own emails and everyone on the invite list. An account that
+  exists already always gets in (unless turned off).
+* **The page**: when open and at a cap, a new person is told "OnTheClock is full right now".
+  At the day cap it adds "Try again tomorrow"; at the account cap it says check back later. There is no waiting list and no email is kept for them.
+* **Watching it**: `/admin` shows accounts used, new today, seen in the last 7 days and
+  the caps, and lists accounts 100 at a time. The server alert warns at 80% of the cap,
+  at 100% and when the day's cap is reached ([MONITORING.md](MONITORING.md)).
+* **Before opening**: **Turn off** every account that must stay out. Removing someone from
+  the invite list only signs them out; while sign-up is open they can sign in again
+  (and anyone you removed earlier can too). The open door's own entries are marked
+  and are not shown in the invite list on `/admin`, which lists only the people you
+  invited.
+* **Banning**: turn an account off on `/admin`. A turned-off account can't sign in, use its
+  key, or delete itself, and signing in again finds the same account, so a new one can't be
+  made to escape it.
+* A person who deletes their own account comes off the invite list; while sign-up is open
+  they may come straight back with a new account.
+
+### Expert ranks on a server others use
+
+`ONTHECLOCK_ADVICE_CONSENSUS` decides who is advised on the expert-rank mix
+([PROJECTIONS.md](PROJECTIONS.md#the-expert-ranks-for-the-owners-drafts-only)):
+
+| Value | Who gets the mix |
+| --- | --- |
+| `off` (default) | nobody |
+| `owner` | only you: the shared token, or an account signed in with one of your `ONTHECLOCK_ADMIN_EMAILS`; every other account gets Sleeper's numbers and no `expertRanks` |
+| `all` | every account (`true` means this). With `ONTHECLOCK_SIGNUP=open` the server **refuses to start** |
+
+For your own draft on the server the public uses, set `ONTHECLOCK_ADVICE_CONSENSUS=owner`
+and deploy (in July, before the rehearsal), then sign in with your admin email. To check:
+the advice you get has `projections.expertRanks`; a second account's does not.
 
 ### 12. Use it
 
