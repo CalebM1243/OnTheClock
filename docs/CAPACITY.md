@@ -75,7 +75,7 @@ for the same thing (`adapters/sleeper/shared.py`: the week 60 s, a username's id
 league members 1 day, league, rosters, matchups, transactions and a user's league list
 20 s; a person's Refresh skips them; `ONTHECLOCK_SLEEPER_SHARE_READS=false` is the "before"
 switch). Calls for the pages also take turns between accounts (`adapters/fair.py`), and
-the server's own calls (phone alerts) take every second turn and may wait 30 s; kept answers are dropped once past their time and held to 20 MB of JSON; an account that asks for 20 league numbers Sleeper doesn't know in 10 minutes is refused
+the server's own calls (phone alerts) take every second turn and may wait 30 s; kept answers are dropped once past their time and held to 8 MB of JSON; an account that asks for 20 league numbers Sleeper doesn't know in 10 minutes is refused
 more first reads of leagues for a while. Same run as above (5-minute window, one CPU,
 600 calls a minute), raw JSON in `/mnt/project-files/capacity-1123/raw/`.
 
@@ -86,7 +86,7 @@ more first reads of leagues for a while. Same run as above (5-minute window, one
 | 200 | 0 (was 25%) | 0.22 / 1.4 / 2.2 | 0.14 / 0.76 / 1.9 | 13.9 (max 21) | 60 / 115, 100 of 100 |
 | 400 | **50 of 1,161 (4%)**, "Sleeper is unavailable" | 4.7 / 6.5 / 7.1 | 2.6 / 3.5 / 4.3 | 12.5 | 150 / 455, 200 of 200 |
 
-Calls by kind at 100 accounts, before (2,021 calls) and after (1,302): the week 497 to 6,
+These four rows were measured before alert work got its own turns (the stand-in accounts pause between pages, so the difference is not expected to show); they were not rerun. Calls by kind at 100 accounts, before (2,021 calls) and after (1,302): the week 497 to 6,
 username lookups 495 to 50 (one per account that alerts), league members 198 to 100,
 league 350 to 245, rosters 349 to 245, matchups 197 to 242, transactions 282 to 284,
 user leagues 150 to 136 (matchups and transactions went up a little: more pages

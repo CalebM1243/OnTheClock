@@ -9,10 +9,10 @@ import httpx
 import pytest
 import respx
 
-from ontheclock.adapters.errors import PlatformUnavailableError
+from ontheclock.adapters.errors import NotFoundError, PlatformUnavailableError
 from ontheclock.adapters.sleeper import SharedSleeperClient, SleeperClient, reading_fresh
 from ontheclock.adapters.sleeper.client import DEFAULT_BASE_URL
-from ontheclock.adapters.sleeper.shared import rule_for
+from ontheclock.adapters.sleeper.shared import UNKNOWN_LEAGUES, rule_for
 
 BASE = DEFAULT_BASE_URL
 LEAGUE = "1180000000000000001"
@@ -253,3 +253,39 @@ async def test_an_empty_list_of_members_is_not_kept(router: respx.MockRouter) ->
         assert await client.get_raw(f"/league/{LEAGUE}/users") == [{"user_id": "1"}]
         assert await client.get_raw(f"/league/{LEAGUE}/users") == [{"user_id": "1"}]
     assert route.call_count == 2
+
+
+async def test_an_answers_age_counts_from_when_the_call_was_sent_not_asked(
+    router: respx.MockRouter,
+) -> None:
+    clock = Clock()
+
+    class Slow:
+        async def acquire(self) -> None:
+            clock.now += 30  # a long wait for a turn
+
+    router.get(f"{BASE}/league/{LEAGUE}/rosters").mock(
+        return_value=httpx.Response(200, json=[{"roster_id": 1}])
+    )
+    async with _client(clock, limiter=Slow()) as client:
+        await client.get_raw(f"/league/{LEAGUE}/rosters")
+        await client.get_raw(f"/league/{LEAGUE}/rosters")
+        assert len(router.calls) == 1  # kept although asked 30 s before it landed
+        clock.now += 21
+        await client.get_raw(f"/league/{LEAGUE}/rosters")
+        assert len(router.calls) == 2
+
+
+async def test_an_alerts_missing_leagues_do_not_count_against_it(
+    router: respx.MockRouter,
+) -> None:
+    from ontheclock.adapters.fair import alert_turn
+
+    router.get(url__regex=rf"{BASE}/league/\d+$").mock(
+        return_value=httpx.Response(200, content=b"null")
+    )
+    async with _client(Clock()) as client:
+        with alert_turn(7):
+            for n in range(UNKNOWN_LEAGUES + 5):
+                with pytest.raises(NotFoundError):
+                    await client.get_raw(f"/league/{n}")

@@ -26,7 +26,8 @@ from dataclasses import dataclass
 from typing import Any
 
 from ontheclock.adapters.errors import NotFoundError, RequestBudgetExceededError
-from ontheclock.adapters.fair import current_account
+from ontheclock.adapters.fair import ALERT, current_account
+from ontheclock.adapters.ratelimit import Limiter
 from ontheclock.adapters.sleeper.client import SleeperClient
 
 STATE_SECONDS = 60.0
@@ -92,6 +93,25 @@ def rule_for(path: str) -> Rule | None:
     return None
 
 
+_SENT: ContextVar[list[float] | None] = ContextVar("ontheclock_shared_read_sent", default=None)
+
+
+class _Stamping:
+    """Wraps the client's limiter: once a call has had its turn (so it is about to be
+    sent), the time is written into the box of the flight it belongs to. An answer's age
+    counts from then, not from when it was asked: a call may wait for its turn."""
+
+    def __init__(self, inner: Limiter, clock: Callable[[], float]) -> None:
+        self._inner = inner
+        self._clock = clock
+
+    async def acquire(self) -> None:
+        await self._inner.acquire()
+        box = _SENT.get()
+        if box is not None:
+            box[0] = self._clock()
+
+
 class SharedSleeperClient(SleeperClient):
     """A :class:`SleeperClient` that shares the answers in :data:`RULES`.
 
@@ -112,6 +132,8 @@ class SharedSleeperClient(SleeperClient):
     ) -> None:
         super().__init__(*args, **kwargs)
         self._clock = clock
+        if self._limiter is not None:
+            self._limiter = _Stamping(self._limiter, clock)
         self._max_kept = max_kept
         self._max_bytes = max_kept_bytes
         self._bytes = 0
@@ -156,12 +178,17 @@ class SharedSleeperClient(SleeperClient):
         """A league read: an account that keeps asking for league numbers Sleeper doesn't
         know has its further first reads refused for a while."""
         account = current_account()
-        if account is not None and key not in self._kept and self._over_limit(account):
+        if (
+            account is not None
+            and not account.startswith(ALERT)  # the limit is for people's pages
+            and key not in self._kept
+            and self._over_limit(account)
+        ):
             raise RequestBudgetExceededError("too many unknown leagues asked for; try later")
         try:
             return await self._shared(key, rule, call)
         except NotFoundError:
-            if account is not None:
+            if account is not None and not account.startswith(ALERT):
                 self._unknown.setdefault(account, deque()).append(self._clock())
             raise
 
@@ -196,16 +223,18 @@ class SharedSleeperClient(SleeperClient):
         if flight is None:
             self._count(self.calls, rule.kind)
             self._seq += 1
-            seq, started = self._seq, self._clock()
+            seq, started = self._seq, [self._clock()]
             self._latest[key] = seq
+            _SENT.set(started)  # the flight's task copies this box; the limiter fills it
             flight = asyncio.ensure_future(call())
+            _SENT.set(None)
             self._flights[key] = flight
             flight.add_done_callback(lambda done: self._landed(key, rule, done, seq, started))
         # Shielded: a caller that leaves must not cancel the call the others wait on.
         return await asyncio.shield(flight)
 
     def _landed(
-        self, key: str, rule: Rule, flight_of: asyncio.Future[Any], seq: int, started: float
+        self, key: str, rule: Rule, flight_of: asyncio.Future[Any], seq: int, sent: list[float]
     ) -> None:
         if self._flights.get(key) is flight_of:
             del self._flights[key]
@@ -218,6 +247,7 @@ class SharedSleeperClient(SleeperClient):
         # Kept only if no later call for this key has started or been kept (a slow older
         # call must not overwrite what a Refresh just read), and not for longer than its
         # age counted from when it was asked.
+        started = sent[0]
         if not newest or seq < self._seqs.get(key, 0) or self._clock() >= started + rule.seconds:
             return
         if rule.kind == "members" and not value:
