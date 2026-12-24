@@ -286,6 +286,7 @@ def test_tied_award_teams_are_joined_with_and_and_names_are_cut_at_the_limit() -
 def test_a_bench_is_never_called_the_points_it_held_and_a_big_win_is_not_an_edge() -> None:
     text = " ".join(h + " " + s for rows in WORDINGS.values() for h, s in rows)
     assert "bench held {left}" not in text
+    assert "had {left} points on the bench" not in text
     assert "never in it" not in text
     assert "never close" not in text
     narrow = {h + s for h, s in WORDINGS["narrow"]}
