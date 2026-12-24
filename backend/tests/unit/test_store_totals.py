@@ -501,14 +501,13 @@ def test_dated_numbers_re_weigh_an_account_after_each_file_taken(tmp_path: Path)
     sizes: dict[int, list[int]] = {1: [], 2: []}
     for kept in store.files():
         sizes[int(kept.file.split("/")[0])].append(kept.size)
-    a, b = max(sizes[1]), max(sizes[2])
+    a = max(sizes[1])
     assert sum(sizes[1]) > sum(sizes[2])
     assert sum(sizes[1]) - a < sum(sizes[2]), "A drops one, then B is the heaviest"
     oldest_a = min(sizes[1])
     store.max_bytes = store.used_bytes() - oldest_a - 1  # one file and a little more must go
     assert store.keep(3, LEAGUE, parsed(), BEFORE, LINES)
     assert (store.count(1), store.count(2)) == (4, 4)
-    assert a and b
 
 
 def test_healthz_reads_the_upload_count_on_the_event_loop(
