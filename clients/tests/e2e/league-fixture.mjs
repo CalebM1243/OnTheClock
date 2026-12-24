@@ -858,6 +858,14 @@ export function lineupAdvice(extremes = false, guillotine = false, fine = false)
             player: slot === "DEF" ? null : player(`Player ${i + 1}`, "WR", 18 - i),
         })),
         projectionsAt: "2026-12-15T12:00:00Z",
+        // A Questionable starter and the bench player to name for him (Sleeper auto-subs).
+        autoSubs: [
+            {
+                starter: player("Marcus Vane", "WR", 12.4, "Questionable"),
+                sub: player("Reid Calloway", "WR", 8.2),
+                before: "2026-12-20T18:00:00Z",
+            },
+        ],
     };
     // Games under way: the score so far, and a starter who is locked.
     if (extremes) {
