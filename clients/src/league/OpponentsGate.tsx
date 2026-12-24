@@ -5,6 +5,7 @@ import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
 import { loadChoice, loadEspnLeagues, loadSleeperGuillotine } from "./load";
+import { DRAFT_GATED, DraftGate } from "./DraftGate";
 import type { LeagueTab, TabProps } from "./types";
 import { ESPN_CHOICE_KEY } from "./Waivers";
 
@@ -45,6 +46,9 @@ export function OpponentsGate(
         doesn't apply.
       </p>
     );
+  }
+  if (tab !== undefined && DRAFT_GATED.has(tab.id)) {
+    return <DraftGate {...shared}>{() => tab.panel(shared)}</DraftGate>;
   }
   return <>{tab?.panel(shared)}</>;
 }

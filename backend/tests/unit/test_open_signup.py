@@ -17,7 +17,7 @@ import pytest
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
-from ontheclock.accounts import AccountStore, SignInRefusedError
+from ontheclock.accounts import AccountError, AccountStore, SignInRefusedError
 from ontheclock.config import Settings
 from ontheclock.main import create_app
 from ontheclock.sealing import DataKey
@@ -306,7 +306,8 @@ def test_past_the_cap_the_browser_and_the_extension_are_told_it_is_full(
     google.email, google.subject = "late@example.com", "late-sub"
     page = browser_sign_in(open_api, google)
     assert page.status_code == 503
-    assert "full right now. Try again tomorrow" in page.text
+    assert "full right now" in page.text
+    assert "Try again tomorrow" not in page.text  # that fits only the day cap
     assert "late@example.com" not in page.text  # nothing about them is shown or kept
     assert "set-cookie" not in {key.lower() for key in page.headers} or (
         "ots_" not in page.headers.get("set-cookie", "")
@@ -362,7 +363,7 @@ def test_the_admin_page_shows_the_counts_and_pages_the_list(
     assert page.status_code == 200
     assert "Sign-up is <strong>open</strong>" in page.text
     assert "131 of 2 places used" in page.text
-    assert "1 of 5 new today" in page.text
+    assert "0 of 5 new today" in page.text
     assert page.text.count("<tr><td>person") == 100  # 100 per page
     assert "Page 1 of 2" in page.text
     second = open_api.get("/admin", params={"page": 1})
@@ -510,3 +511,122 @@ def test_the_owner_deleting_an_account_drops_the_open_doors_entry_but_not_their_
         friend = store.admit_google("f", FRIEND)
         store.delete(friend.name)
         assert store.sign_in_check("f", FRIEND) == "allowed"  # the owner's invite stays
+
+
+def test_one_person_making_and_deleting_uses_one_place_and_cannot_use_up_the_day(
+    tmp_path: Path, clock: Clock
+) -> None:
+    with make_store(tmp_path, clock, signup_open=True, new_per_day=3) as store:
+        store.delete_own(store.admit_google(*stranger(1)).id)
+        for _ in range(20):  # make, delete, make again, in a loop
+            with pytest.raises(SignInRefusedError) as refused:
+                store.admit_google(*stranger(1))
+            assert refused.value.reason == "made_today"
+        assert store.signup_stats().new_today == 1  # one place, not twenty-one
+        assert len(store) == 0
+        assert store.sign_in_check(*stranger(2)) == "allowed"  # a new person still gets in
+        store.admit_google(*stranger(2))
+        store.admit_google(*stranger(3))
+        assert store.sign_in_check(*stranger(4)) == "full_today"  # three people, three places
+    with make_store(tmp_path, clock, signup_open=True, new_per_day=3) as store:  # a restart
+        assert store.signup_stats().new_today == 3  # the tally lasts
+        assert store.sign_in_check(*stranger(4)) == "full_today"
+        # The set of who was made today is only in memory: a restart lets that one back.
+        assert store.sign_in_check(*stranger(1)) == "full_today"
+        clock.advance(timedelta(hours=13))  # past 00:00 UTC
+        assert store.sign_in_check(*stranger(4)) == "allowed"
+
+
+def test_the_same_person_is_let_in_again_after_midnight_utc(tmp_path: Path, clock: Clock) -> None:
+    with make_store(tmp_path, clock, signup_open=True) as store:
+        store.delete_own(store.admit_google(*stranger(1)).id)
+        assert store.sign_in_check(*stranger(1)) == "made_today"
+        clock.advance(timedelta(hours=11, minutes=59))
+        assert store.sign_in_check(*stranger(1)) == "made_today"
+        clock.advance(timedelta(minutes=2))
+        assert store.admit_google(*stranger(1)).email == stranger(1)[1]
+
+
+def test_the_operator_and_invited_people_are_not_held_to_it_and_do_not_use_places(
+    tmp_path: Path, clock: Clock
+) -> None:
+    with make_store(tmp_path, clock, signup_open=True, new_per_day=1) as store:
+        store.allow_email(FRIEND)
+        for _ in range(3):  # the operator makes and deletes the same day
+            store.delete_own(store.admit_google("op", ADMIN_EMAIL).id)
+        friend = store.admit_google("f", FRIEND)
+        assert store.signup_stats().new_today == 0
+        store.delete_own(friend.id)  # deleting takes the invite off, as always
+        store.allow_email(FRIEND)  # the owner invites again
+        assert store.admit_google("f", FRIEND).email == FRIEND  # back the same day
+        assert store.sign_in_check(*stranger(1)) == "allowed"  # the day is still free
+        assert store.signup_stats().new_today == 0
+
+
+def test_nothing_about_who_was_made_today_is_in_the_database_file(
+    tmp_path: Path, clock: Clock
+) -> None:
+    store = make_store(tmp_path, clock, signup_open=True)
+    store.delete_own(store.admit_google("a-very-recognisable-google-id", "x@example.com").id)
+    store.close()
+    raw = b"".join(
+        path.read_bytes() for path in tmp_path.iterdir() if path.name.startswith("accounts")
+    )
+    assert b"a-very-recognisable-google-id" not in raw
+    assert b"x@example.com" not in raw
+
+
+def test_an_existing_person_still_gets_in_when_the_day_is_full_and_old_days_are_dropped(
+    tmp_path: Path, clock: Clock
+) -> None:
+    import sqlite3
+    from contextlib import closing
+
+    with make_store(tmp_path, clock, signup_open=True, new_per_day=1) as store:
+        person = store.admit_google(*stranger(1))
+        assert store.sign_in_check(*stranger(2)) == "full_today"
+        assert store.admit_google(*stranger(1)).id == person.id
+        clock.advance(timedelta(days=8))
+        store.admit_google(*stranger(3))
+    with closing(sqlite3.connect(tmp_path / "accounts.sqlite3")) as db:
+        rows = db.execute("SELECT day, made FROM signup_days").fetchall()
+    assert rows == [("2027-08-09", 1)]  # only a date and a number, and only recent days
+
+
+def test_someone_who_deleted_their_account_today_is_told_so_on_the_web_and_in_the_extension(
+    open_api: TestClient, google: FakeGoogle
+) -> None:
+    open_api.app.state.accounts.new_per_day = 50  # type: ignore[attr-defined]
+    done = browser_sign_in(open_api, google)
+    assert done.status_code == 303
+    store = store_of(open_api)
+    store.delete_own(store.accounts()[0].id)
+    open_api.cookies.clear()
+    page = browser_sign_in(open_api, google)
+    assert page.status_code == 403
+    assert "Your account was deleted today. You can sign up again tomorrow." in page.text
+    assert extension_sign_in(open_api, google)["error"] == ["made_today"]
+    assert len(store) == 0
+
+
+def test_a_failed_write_does_not_use_up_the_persons_place_for_the_day(
+    tmp_path: Path, clock: Clock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with make_store(tmp_path, clock, signup_open=True) as store:
+        real = AccountStore._add_to_invite_list
+        calls = {"n": 0}
+
+        def fail_once(self: AccountStore, db: object, email: str) -> None:
+            calls["n"] += 1
+            if calls["n"] == 1:
+                raise AccountError("this server's invite list is full")
+            real(self, db, email)  # type: ignore[arg-type]
+
+        monkeypatch.setattr(AccountStore, "_add_to_invite_list", fail_once)
+        with pytest.raises(AccountError, match="invite list is full"):
+            store.admit_google(*stranger(1))
+        assert len(store) == 0  # nothing was made, and the day's tally was rolled back too
+        assert store.signup_stats().new_today == 0
+        assert store.sign_in_check(*stranger(1)) == "allowed"  # not "deleted today"
+        assert store.admit_google(*stranger(1)).email == stranger(1)[1]  # the second try gets in
+        assert store.signup_stats().new_today == 1

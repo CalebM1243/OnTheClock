@@ -93,6 +93,9 @@ def problems_in(body: dict[str, Any] | None) -> list[str]:
     if body is None:
         return [
             "Down: the server did not answer /healthz (three tries over two minutes). "
+            "If this is not a deploy, first look in Railway whether the plan or trial has "
+            "ended; after choosing a plan, run Actions > deploy > Run workflow "
+            "(docs/MONITORING.md). "
             "On draft night your PC can take over: docs/DRAFT_DAY.md."
         ]
     found: list[str] = []

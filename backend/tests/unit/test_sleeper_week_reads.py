@@ -107,9 +107,10 @@ def test_every_tab_answers_the_same_with_shared_weeks(
     }  # fmt: skip
     assert shared == alone
     assert len(calls) < len(calls_before) - 8
-    # The week being played is asked for by every tab that wants it, as before.
+    # The week being played is asked for by every tab that wants it, as before (the report
+    # card, power rankings and rivalries grade only weeks that are over, so they skip it).
     live = f"/league/{LEAGUE}/matchups/{WEEK}"
-    assert calls.count(live) == calls_before.count(live) >= 2
+    assert calls.count(live) == calls_before.count(live) >= 1
     if order == TABS:  # the report card reads first: later tabs reuse its weeks
         for week in range(1, WEEK):
             assert calls.count(f"/league/{LEAGUE}/matchups/{week}") == 1

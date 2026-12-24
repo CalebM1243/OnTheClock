@@ -1,6 +1,8 @@
 """Draft rewind (docs/REWIND.md): a past draft replayed with the advice in the person's
 seat, scored on the real season.
 
+* ``GET /api/v1/rewind``: the seasons whose files are in place (an empty list when none
+  are, which is how the pages know to leave rewinds out).
 * ``GET /api/v1/rewind/sleeper/drafts?user=``: the person's finished Sleeper drafts of
   the seasons rewinds cover.
 * ``GET /api/v1/rewind/{platform}/{draft_id}?user=`` (or ``&seat=``): the rewind.
@@ -32,7 +34,12 @@ from ontheclock.backtest.rewind import CLEAN_SEASONS, RewindRefusedError
 from ontheclock.domain.enums import Position
 from ontheclock.domain.models import DomainModel
 from ontheclock.model_upload import UploadRejectedError
-from ontheclock.rewind.data import MAX_PACK_BYTES, SeasonNotReadyError, install_pack
+from ontheclock.rewind.data import (
+    MAX_PACK_BYTES,
+    SeasonNotReadyError,
+    install_pack,
+    ready_seasons,
+)
 from ontheclock.rewind.service import (
     RewindBusyError,
     RewindNoMemoryError,
@@ -196,6 +203,14 @@ _HANDLED = (
     UnexpectedPayloadError,
     PlatformUnavailableError,
 )
+
+
+@router.get("", response_model=list[str])
+async def rewind_seasons(request: Request) -> list[str]:
+    """The seasons a draft can be rewound in right now; empty until the owner has put a
+    season's files on the server."""
+    root = request.app.state.settings.rewind_dir
+    return await asyncio.to_thread(ready_seasons, root)
 
 
 @router.get("/sleeper/drafts", response_model=list[RewindDraftOut])

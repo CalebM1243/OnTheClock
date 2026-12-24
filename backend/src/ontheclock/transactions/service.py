@@ -16,7 +16,7 @@ from ontheclock.adapters.errors import (
     UnexpectedPayloadError,
 )
 from ontheclock.adapters.sleeper import SleeperClient
-from ontheclock.adapters.sleeper.seasons import last_week, obj, to_league_season
+from ontheclock.adapters.sleeper.seasons import finished_week, obj, to_league_season
 from ontheclock.adapters.sleeper.team_names import read_team_names
 from ontheclock.adapters.sleeper.weeks import read_week
 from ontheclock.domain.enums import Position
@@ -142,10 +142,9 @@ class TransactionService:
         if not _SEASON.fullmatch(season):
             raise UnexpectedPayloadError(f"not a season: {season!r}")
         state = obj(await self._client.get_raw_nfl_state())
-        week = state.get("week")
-        upto = last_week(league, max_week=MAX_WEEK)
-        if str(state.get("season")) == season and isinstance(week, int):
-            upto = min(upto, week) if state.get("season_type") == "regular" else upto
+        upto = finished_week(league, state, max_week=MAX_WEEK)
+        if upto < 1:  # nothing to grade yet: don't read a week that nobody has played
+            raise TransactionsNotReadyError("no week has been played yet")
         rosters = await self._client.get_raw(f"/league/{league_id}/rosters")
         if not isinstance(rosters, list):
             raise UnexpectedPayloadError("rosters are not a list")

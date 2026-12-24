@@ -45,9 +45,16 @@ transaction that makes the account, so two people can't both take the last place
    email) always gets in, unless it is disabled (the caller refuses that);
 2. the operator's emails and the invite list, which skip both caps;
 3. in an open store, anyone else, while there are fewer than ``max_accounts`` accounts
-   (``full``) and fewer than ``new_per_day`` made since 00:00 UTC (``full_today``, counted
-   from ``created_at``, so a restart doesn't reset it);
+   (``full``) and fewer than ``new_per_day`` made by the open door since 00:00 UTC
+   (``full_today``, counted from ``signup_days``, a date and a number kept in the file,
+   which also counts accounts since deleted; a restart doesn't reset it);
 4. otherwise ``not_invited``.
+
+(``made_today`` comes between 2 and 3: the open door already made an account for this
+Google user today, and it is gone. A keyed hash of their Google id is held in memory
+only until 00:00 UTC, so one person uses one of the day's places however often they
+delete and come back. The operator's emails and invitees are not held to it and are not
+counted.)
 
 Someone let in by the open door is put on the invite list too, so closing sign-up again
 signs nobody out; deleting the account takes the entry off, as for anyone invited.
@@ -70,6 +77,7 @@ from __future__ import annotations
 
 import contextlib
 import hashlib
+import hmac
 import logging
 import re
 import secrets
@@ -129,6 +137,10 @@ SEEN_WRITE_TIMEOUT_MS = 50
 best-effort: a key is never refused because it couldn't be written."""
 
 _SCHEMA = """
+CREATE TABLE IF NOT EXISTS signup_days (
+    day TEXT PRIMARY KEY,
+    made INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS accounts (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     name TEXT NOT NULL UNIQUE COLLATE NOCASE,
@@ -168,7 +180,7 @@ class AccountError(ValueError):
     """A request to change accounts that can't be done; the message says why."""
 
 
-SignInCheck = Literal["allowed", "not_invited", "full", "full_today"]
+SignInCheck = Literal["allowed", "not_invited", "full", "full_today", "made_today"]
 """Whether an email may sign in now; see :meth:`AccountStore.sign_in_check`."""
 
 
@@ -359,6 +371,9 @@ class AccountStore:
         ``signup_open``, ``max_accounts``, ``new_per_day``: the open door and its caps."""
         self.path = path
         self.signup_open = signup_open
+        self._made_key = secrets.token_bytes(32)
+        self._made: set[bytes] = set()
+        self._made_day = ""
         self.max_accounts = min(max_accounts, MAX_ACCOUNTS)
         self.new_per_day = new_per_day
         self._key = key
@@ -852,9 +867,44 @@ class AccountStore:
                 found = holder
         return found
 
+    def _day(self) -> str:
+        return self._now().astimezone(UTC).date().isoformat()
+
     def _new_today(self) -> int:
-        start = self._now().astimezone(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
-        return sum(1 for account in self._by_id.values() if account.created_at >= start)
+        """Accounts the open door made since 00:00 UTC, counting ones since deleted
+        (``signup_days``: a date and a number, nothing personal), so deleting and
+        signing up again doesn't dodge the day cap. The operator's own emails, the
+        invite list and the operator's own accounts are not counted."""
+        row = self._db.execute(
+            "SELECT made FROM signup_days WHERE day = ?", (self._day(),)
+        ).fetchone()
+        return int(row[0]) if row else 0
+
+    def _person_hash(self, subject: str) -> bytes:
+        return hmac.new(self._made_key, subject.encode(), "sha256").digest()
+
+    def _made_here_today(self, subject: str) -> bool:
+        """Whether the open door already made an account for this Google user today.
+        Kept in memory only (a keyed hash of Google's id, the key made at start-up), emptied
+        at 00:00 UTC, never written or logged: so one person can use only one of the
+        day's places, however often they delete the account. A restart empties it."""
+        if self._made_day != self._day():
+            self._made_day, self._made = self._day(), set()
+        return self._person_hash(subject) in self._made
+
+    def _tally_new_account(self, db: sqlite3.Connection, subject: str) -> None:
+        """One more account made by the open door today. Inside a write (the person's
+        hash joins the day's set only after the write is committed, in
+        :meth:`admit_google`, so a failed write doesn't lock them out). Days older than a
+        week go."""
+        today = self._new_today() + 1
+        db.execute(
+            "INSERT INTO signup_days (day, made) VALUES (?, ?) "
+            "ON CONFLICT(day) DO UPDATE SET made = excluded.made",
+            (self._day(), today),
+        )
+        old = (self._now().astimezone(UTC) - timedelta(days=7)).date().isoformat()
+        db.execute("DELETE FROM signup_days WHERE day < ?", (old,))
 
     def _check(self, subject: str, email: str) -> SignInCheck:
         """:meth:`sign_in_check` for a normal email. Holds the lock, memory fresh."""
@@ -864,6 +914,8 @@ class AccountStore:
             return "allowed"
         if not self.signup_open:
             return "not_invited"
+        if self._made_here_today(subject):
+            return "made_today"
         if len(self._by_id) >= self.max_accounts:
             return "full"
         if self._new_today() >= self.new_per_day:
@@ -922,6 +974,7 @@ class AccountStore:
         email = normal_email(email)
         if not subject or len(subject) > 255:
             raise AccountError("Google sent no usable user id")
+        made_by_open_door = False
         with self._writing() as db:
             self._require_readable()
             verdict = self._check(subject, email)
@@ -929,7 +982,9 @@ class AccountStore:
                 raise SignInRefusedError(verdict)
             existing = self._existing_id(subject, email)
             old_email = self._by_id[existing].email if existing in self._by_id else None
-            account_id = self._google_account(db, subject, email)
+            by_open_door = self.signup_open and not self._may_sign_in(email)
+            account_id = self._google_account(db, subject, email, open_door=by_open_door)
+            made_by_open_door = by_open_door and existing is None
             if old_email is not None and old_email != email:
                 self._drop_open_door_entry(db, old_email)  # they moved to another address
             disabled = db.execute(
@@ -939,6 +994,10 @@ class AccountStore:
             # owner removed it: signing in again must not undo that.
             if self.signup_open and not self._may_sign_in(email) and disabled[0] is None:
                 self._add_to_invite_list(db, email)
+        if made_by_open_door:  # committed: now this person has used their place today
+            with self._lock:
+                self._made_here_today(subject)  # starts the day's set
+                self._made.add(self._person_hash(subject))
         with self._lock:
             return self._by_id[account_id]
 
@@ -1024,7 +1083,9 @@ class AccountStore:
         with self._lock:
             return self._by_id[account_id]
 
-    def _google_account(self, db: sqlite3.Connection, subject: str, email: str) -> int:
+    def _google_account(
+        self, db: sqlite3.Connection, subject: str, email: str, *, open_door: bool = False
+    ) -> int:
         """The id of this Google user's account, made if there is none. Inside a write."""
         found = self._existing_id(subject, email)
         if found is not None:
@@ -1033,9 +1094,11 @@ class AccountStore:
             self._let_go_of(db, email, keep=found)
             self._set_google(db, found, subject, email)
             return found
-        return self._insert_google_account(db, subject, email)
+        return self._insert_google_account(db, subject, email, open_door=open_door)
 
-    def _insert_google_account(self, db: sqlite3.Connection, subject: str, email: str) -> int:
+    def _insert_google_account(
+        self, db: sqlite3.Connection, subject: str, email: str, *, open_door: bool = False
+    ) -> int:
         (count,) = db.execute("SELECT COUNT(*) FROM accounts").fetchone()
         if count >= MAX_ACCOUNTS:
             raise AccountError(f"this server already has {MAX_ACCOUNTS} accounts")
@@ -1051,6 +1114,8 @@ class AccountStore:
             (name, key_hash(new_key()), GOOGLE_KEY_HINT, _text(self._now())),
         )
         account_id = int(cursor.lastrowid or 0)
+        if open_door:
+            self._tally_new_account(db, subject)
         # Sealed after the insert: each value is bound to the account's id.
         self._set_google(db, account_id, subject, email)
         return account_id

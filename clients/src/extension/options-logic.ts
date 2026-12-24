@@ -1,4 +1,5 @@
 /** What the settings page does, without `chrome` or a page around it. */
+import { hostAnswered, SERVER_OFF } from "../core/host-answer";
 import {
   checkServerUrl,
   DEFAULT_SERVER_URL,
@@ -127,6 +128,7 @@ function reachServer(deps: OptionsDeps, url: string): Promise<Outcome> {
   return timed(async (signal) => {
     const response = await deps.fetch(`${url}/healthz`, { signal });
     if (response.ok) return { kind: "good", text: "The server answered." };
+    if (await hostAnswered(response)) return { kind: "bad", text: SERVER_OFF };
     return {
       kind: "bad",
       text: `The server is having trouble (error ${response.status}). Try again in a few minutes.`,
@@ -171,6 +173,7 @@ export async function checkSetup(
   const answer = await timed(async (signal) => {
     const headers: Record<string, string> = key === "" ? {} : { Authorization: `Bearer ${key}` };
     const response = await deps.fetch(`${checked.url}/api/v1/access`, { signal, headers });
+    if (!response.ok && (await hostAnswered(response))) return { kind: "bad", text: SERVER_OFF };
     return accessOutcome(response.status, response.ok ? await readAccount(response) : null);
   }, UNREACHABLE);
   if (answer.kind === "good") return { ...answer, ready: true };
@@ -268,8 +271,9 @@ function base64url(bytes: Uint8Array): string {
 const REFUSALS: Readonly<Record<string, string>> = {
   not_invited:
     "That Google account is not on the invite list. Ask the person who runs OnTheClock to add your email.",
-  full: "OnTheClock is full right now. Try again tomorrow.",
+  full: "OnTheClock is full right now and not taking new people. Check back later.",
   full_today: "OnTheClock is full right now. Try again tomorrow.",
+  made_today: "Your account was deleted today. You can sign up again tomorrow.",
   disabled: "That account has been turned off.",
   cancelled: "Sign-in was cancelled.",
 };
@@ -314,6 +318,7 @@ export async function signIn(deps: SignInDeps): Promise<Outcome> {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ code: answer.code, verifier }),
     });
+    if (!response.ok && (await hostAnswered(response))) return { kind: "bad", text: SERVER_OFF };
     if (!response.ok) return { kind: "bad", text: "The server refused the sign-in. Try again." };
     const body = (await response.json()) as { token?: unknown; email?: unknown };
     if (typeof body.token !== "string" || typeof body.email !== "string") {

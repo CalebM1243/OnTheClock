@@ -2,6 +2,36 @@
 // Plain text with Windows line endings, so Notepad shows it right too.
 
 /**
+ * The install steps, one string each: the one source for this file's text and for the
+ * page /app/extension/ (clients/vite.dashboard.config.ts puts them in the page).
+ * @param {string} folder the folder in the zip that holds the extension
+ * @returns {string[]}
+ */
+export function installList(folder) {
+    return [
+        `Unzip the file you downloaded. Keep the "${folder}" folder somewhere it will stay, such as Documents. Chrome runs the extension from that folder, so don't delete it.`,
+        "In Chrome, go to chrome://extensions (type it in the address bar).",
+        'Switch on "Developer mode" (top right).',
+        `Click "Load unpacked" and choose the "${folder}" folder (the one with manifest.json in it).`,
+        'OnTheClock\'s settings page opens by itself. Sign in with the Google account you were invited with (or enter the access key you were given), then click "Check my setup". It should say "Ready".',
+        "Optional: click the puzzle piece next to the address bar and pin OnTheClock, so its button is always there.",
+    ];
+}
+
+/** `text` wrapped at 86 columns, the lines after the first indented. */
+function wrap(text, indent) {
+    const lines = [];
+    let line = "";
+    for (const word of text.split(" ")) {
+        if (line !== "" && line.length + 1 + word.length > 86) {
+            lines.push(line);
+            line = indent + word;
+        } else line = line === "" ? word : `${line} ${word}`;
+    }
+    return [...lines, line].join("\n");
+}
+
+/**
  * @param {string} version the extension's version
  * @param {string} folder the folder in the zip that holds the extension
  * @returns {string}
@@ -15,17 +45,9 @@ Google Chrome (or Microsoft Edge, Brave and other Chrome-based browsers) on a co
 
 Install (about two minutes)
 ---------------------------
-1. Unzip this file. Keep the "${folder}" folder somewhere it will stay, such as
-   Documents. Chrome runs the extension from that folder, so don't delete it.
-2. In Chrome, go to chrome://extensions (type it in the address bar).
-3. Switch on "Developer mode" (top right).
-4. Click "Load unpacked" and choose the "${folder}" folder (the one with
-   manifest.json in it).
-5. OnTheClock's settings page opens by itself. Sign in with the Google account you
-   were invited with (or enter the access key you were given), then click
-   "Check my setup". It should say "Ready".
-6. Optional: click the puzzle piece next to the address bar and pin OnTheClock, so
-   its button is always there.
+${installList(folder)
+    .map((step, i) => wrap(`${i + 1}. ${step}`, "   "))
+    .join("\n")}
 
 Use it
 ------
