@@ -39,6 +39,7 @@ Lineup = Literal["1qb", "sf", "2qb"]
 Scoring = Literal["ppr", "half", "std"]
 Kind = Literal["snake", "linear", "auction"]
 COMPLETE = "complete"
+STARTED = frozenset({"drafting", "paused", COMPLETE})
 _MIN_DATE_MS = 1_577_836_800_000  # 2020-01-01
 _MAX_DATE_MS = 4_102_444_800_000  # 2100-01-01
 
@@ -60,6 +61,9 @@ class LeagueFormat(DomainModel):
     max_keepers: int | None = None
     draft_date: int | None = None
     """When Sleeper says the draft starts, epoch milliseconds; ``None`` when no date is set."""
+    drafted: bool = False
+    """True once one of the league's drafts has started (drafting, paused or complete).
+    A league with no draft at all has not drafted."""
 
 
 class ReadCandidate(DomainModel):
@@ -103,7 +107,13 @@ def scoring_of(scoring: dict[str, float]) -> tuple[Scoring, float]:
     return label, max(0.0, min(2.0, scoring.get("bonus_rec_te", 0.0)))
 
 
-def format_of(league: SleeperLeague, upcoming: SleeperDraft | None, user_id: str) -> LeagueFormat:
+def format_of(
+    league: SleeperLeague,
+    upcoming: SleeperDraft | None,
+    user_id: str,
+    *,
+    drafted: bool = False,
+) -> LeagueFormat:
     lineup, bench, flex, kicker = lineup_of(league.roster_positions)
     scoring, te_premium = scoring_of(league.scoring_settings)
     teams = league.total_rosters or league.settings.num_teams or 12
@@ -134,6 +144,7 @@ def format_of(league: SleeperLeague, upcoming: SleeperDraft | None, user_id: str
         slot=slot if slot is not None and 1 <= slot <= teams else None,
         budget=max(1, min(1000, budget)),
         draft_date=draft_date,
+        drafted=drafted,
         max_keepers=(
             max(1, min(MAX_KEEPERS, league.settings.max_keepers))
             if league.settings.max_keepers
@@ -208,7 +219,9 @@ async def read_league(
     drafts = await client.get_league_drafts(league_id)
     roster = roster_of(await client.get_league_rosters(league_id), user.user_id)
     upcoming = _newest(drafts, complete=False)
-    fmt = format_of(league, upcoming, user.user_id)
+    fmt = format_of(
+        league, upcoming, user.user_id, drafted=any(d.status in STARTED for d in drafts)
+    )
     last = await _last_complete(client, league, drafts)
     picks = await client.get_draft_picks(last.draft_id) if last is not None else []
     auction = (last.type if last is not None else fmt.draft_type) == "auction"

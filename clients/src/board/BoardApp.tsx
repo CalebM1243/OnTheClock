@@ -18,7 +18,7 @@ import { PageHeader } from "../site/PageHeader";
 import { KeyForm } from "../site/KeyForm";
 import { LeagueBar } from "../site/LeagueBar";
 import { GetReady } from "../site/GetReady";
-import { loadReady, rememberFacts, type Facts } from "../site/ready";
+import { loadReady } from "../site/ready";
 import { boardFormat, lineupOf, loadSetup, type LeagueSetup } from "../site/league-setup";
 import { SiteFooter } from "../ui/SiteNav";
 
@@ -47,8 +47,7 @@ export function BoardApp(props: BoardAppProps): JSX.Element {
     [wanted.scoring, wanted.superflex, wanted.teams, wanted.passTd],
   );
   const [ready, setReady] = useState(() => loadReady(storage));
-  const keepFacts = (key: string, facts: Facts): void =>
-    setReady(rememberFacts(storage, key, facts));
+  const lookAgain = (): void => setReady(loadReady(storage));
   const [view, setView] = useState<View>("tiers");
   const [attempt, setAttempt] = useState(0);
   const [board, setBoard] = useState<Result<BoardOut> | null>(null);
@@ -79,7 +78,7 @@ export function BoardApp(props: BoardAppProps): JSX.Element {
         serverUrl={serverUrl}
         token={token}
         fetch={fetch}
-        onFacts={keepFacts}
+        onFacts={lookAgain}
         {...(lineupOf(setup.slots) === "2qb"
           ? { note: "This page has no 2-QB list: it shows the superflex one." }
           : {})}

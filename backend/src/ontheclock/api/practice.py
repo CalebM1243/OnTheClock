@@ -214,6 +214,8 @@ class EspnPracticeLeague(DomainModel):
     """When ESPN says the draft starts, epoch milliseconds; ``None`` when no date is set."""
     read_age_seconds: int = 0
     """How long ago the extension sent this league."""
+    drafted: bool = False
+    """True once ESPN says the draft has started or is over."""
 
 
 MAX_ESPN_NAME = 60
@@ -238,6 +240,7 @@ def _espn_out(kept: KeptLeague, age: float = 0.0) -> EspnPracticeLeague:
         budget=facts.budget,
         draft_date=espn_draft_date(kept),
         read_age_seconds=max(0, int(age)),
+        drafted=kept.league.draft_detail.drafted or kept.league.draft_detail.in_progress,
     )
 
 

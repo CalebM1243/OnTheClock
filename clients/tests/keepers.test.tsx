@@ -404,7 +404,7 @@ describe("the page", () => {
 const READ: LeagueReadOut = {
   league: {
     teams: 10, lineup: "sf", scoring: "half", bench: 7, flex: 2, tePremium: 0.5, kicker: false,
-    draftType: "snake", reversalRound: 3, slot: 4, budget: 200, maxKeepers: 2, draftDate: null,
+    draftType: "snake", reversalRound: 3, slot: 4, budget: 200, maxKeepers: 2, draftDate: null, drafted: false,
   },
   players: [
     { playerId: "1", name: "Ann Back", position: "RB", team: "KC", points: 250, round: 5, price: null, drafted: true },

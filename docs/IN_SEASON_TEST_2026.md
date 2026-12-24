@@ -16,10 +16,10 @@ The spread (one standard deviation) of a waiver difference is the same with 600 
 with 4,000:
 
 | Difference, points a week (active managers) | 2025 | Spread, 600 leagues | 1,000 | 4,000 | If only leagues varied (1,000) |
-|---|---|---|---|---|---|
-| Helper minus no moves | +5.4 | 1.98 | 1.93 | 1.92 | 0.23 |
-| Helper minus the real manager | -4.5 | 3.49 | 3.42 | 3.43 | 0.23 |
-| Second look before Sunday | +1.0 | 0.52 | 0.51 | 0.48 | 0.06 |
+| ------------------------------------------- | ---- | ------------------- | ----- | ----- | ------------------------------ |
+| Helper minus no moves                       | +5.4 | 1.98                | 1.93  | 1.92  | 0.23                           |
+| Helper minus the real manager               | -4.5 | 3.49                | 3.42  | 3.43  | 0.23                           |
+| Second look before Sunday                   | +1.0 | 0.52                | 0.51  | 0.48  | 0.06                           |
 
 **A sealed part is not an independent check.** Two parts of one season share about 99% of
 their error on waivers and about 90% on trades. The two halves of these leagues gave -4.5 and
@@ -38,10 +38,10 @@ Two things follow:
 
 By a hash of the league, in `backend/src/ontheclock/sealed.py`, set before the crawl:
 
-| Part | Share | Use before the run | After the run |
-|---|---|---|---|
-| Open (the tune part) | 30% | Data checks only (step 5) | Anything |
-| Sealed | 70% | Nothing | Read once by the run, then like any used season |
+| Part                 | Share | Use before the run        | After the run                                   |
+| -------------------- | ----- | ------------------------- | ----------------------------------------------- |
+| Open (the tune part) | 30%   | Data checks only (step 5) | Anything                                        |
+| Sealed               | 70%   | Nothing                   | Read once by the run, then like any used season |
 
 The parts of 2025 and 2026 have nothing to do with each other. A league that plays on gets a
 new Sleeper id, so a 2025 tune league may well be sealed in 2026.
@@ -53,12 +53,12 @@ don't write one.
 
 ## What isn't clean
 
-| Already seen | What it touches |
-|---|---|
-| The form estimate's weights were chosen on weekly results of 2025 and 2026 (to week 13) together | Every question. So the verdicts use weights fitted on 2025 only (below) |
-| Made-up leagues on 2026 results (to week 13) were used for the claim floor (#506) and for whom to drop (PR 546) | Question 1 a little: it tests the helper with the floor #506 picks |
-| Trade ideas were scored on 2026 rosters as drafted: +1.7 points a week | Question 2 is partly a repeat. New are the real mid-season rosters |
-| The author (Claude Opus 5.6, knowledge to October 2026) may know the first weeks | The questions, not the replays, which use no model |
+| Already seen                                                                                                    | What it touches                                                         |
+| --------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| The form estimate's weights were chosen on weekly results of 2025 and 2026 (to week 13) together                | Every question. So the verdicts use weights fitted on 2025 only (below) |
+| Made-up leagues on 2026 results (to week 13) were used for the claim floor (#506) and for whom to drop (PR 546) | Question 1 a little: it tests the helper with the floor #506 picks      |
+| Trade ideas were scored on 2026 rosters as drafted: +1.7 points a week                                          | Question 2 is partly a repeat. New are the real mid-season rosters      |
+| The author (Claude Opus 5.6, knowledge to October 2026) may know the first weeks                                | The questions, not the replays, which use no model                      |
 
 Never seen: any 2026 league's lineups, claims or trades, and results from week 14 on (one of
 our own ESPN leagues apart). The chance-to-play model was fitted on 2020 to 2024.
@@ -67,11 +67,11 @@ our own ESPN leagues apart). The chance-to-play model was fitted on 2020 to 2024
 for the cross-check in docs/WAIVERS.md, and are fixed here:
 
 | Position | Games the projection counts for | Weight per week of age | Real points' share | Projection times |
-|---|---|---|---|---|
-| QB | 1.5 | 0.8 | 0.25 | 1.1 |
-| RB | 1.5 | 0.75 | 0 | 1.2 |
-| WR | 3 | 0.85 | 0.75 | 1.0 |
-| TE | 4 | 0.95 | 0 | 1.2 |
+| -------- | ------------------------------- | ---------------------- | ------------------ | ---------------- |
+| QB       | 1.5                             | 0.8                    | 0.25               | 1.1              |
+| RB       | 1.5                             | 0.75                   | 0                  | 1.2              |
+| WR       | 3                               | 0.85                   | 0.75               | 1.0              |
+| TE       | 4                               | 0.95                   | 0                  | 1.2              |
 
 The run repeats all five questions with the weights the page uses and prints them beside the
 verdicts. They can't turn a fail into a pass. If a question passes on the 2025-only weights and
@@ -89,13 +89,13 @@ would show four times in five, at 95%. "Chance to pass" assumes 2026 is like 202
 flatters it a little. All of it is as of 8779a57 and with the page's own weights; the freeze
 writes the same columns for the version tested. The pass lines don't move with them.
 
-| | Question | 2025 | Spread | Smallest effect | Chance to pass |
-|---|---|---|---|---|---|
-| 1 | Do the helper's moves beat making none? | +5.4 a week | 1.93 | 5.4 | 80% |
-| 2 | Do the suggested trades help you? | +1.55 a week | 0.53 | 1.5 | 83% |
-| 3 | Are shown trade points too big, and is 0.71 the right scale? (old yardstick: report card; 2022-2025 on `payoff`: 0.69 [0.30, 0.99] tune, 0.54 [0.06, 0.84] held-out, so far less sure; rerun at the freeze) | 0.65 | 0.08 | 0.23 from 1 | 94% (old) |
-| 4 | Is the trade confidence honest? (old yardstick: report card, line 0.5; the line is now shuffled gap sizes, rerun at the freeze) | 0.93 | 0.14 | 0.38 above 0.5 | 89% (old) |
-| 5 | Is a second look before Sunday worth it? | +1.0 a week | 0.50 | 1.4 | 50% |
+|     | Question                                                                                                                                                                                                    | 2025         | Spread | Smallest effect | Chance to pass |
+| --- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------ | ------ | --------------- | -------------- |
+| 1   | Do the helper's moves beat making none?                                                                                                                                                                     | +5.4 a week  | 1.93   | 5.4             | 80%            |
+| 2   | Do the suggested trades help you?                                                                                                                                                                           | +1.55 a week | 0.53   | 1.5             | 83%            |
+| 3   | Are shown trade points too big, and is 0.71 the right scale? (old yardstick: report card; 2022-2025 on `payoff`: 0.69 [0.30, 0.99] tune, 0.54 [0.06, 0.84] held-out, so far less sure; rerun at the freeze) | 0.65         | 0.08   | 0.23 from 1     | 94% (old)      |
+| 4   | Is the trade confidence honest? (old yardstick: report card, line 0.5; the line is now shuffled gap sizes, rerun at the freeze)                                                                             | 0.93         | 0.14   | 0.38 above 0.5  | 89% (old)      |
+| 5   | Is a second look before Sunday worth it?                                                                                                                                                                    | +1.0 a week  | 0.50   | 1.4             | 50%            |
 
 **Rules for all.** Settings are the ones in the code at the freeze commit (step 3). Ranges are
 95%, from 2,000 draws that resample leagues and, separately, players (for a trade, the best
@@ -206,26 +206,26 @@ Added 23 December 2026, before any 2026 price file was opened (#715).
 These numbers are printed in the same run and change nothing by themselves, because one
 season can't show them. Each has a better place to be settled.
 
-| Question | 2025 | Smallest effect one season shows | Where it is settled |
-|---|---|---|---|
-| Does the helper beat active managers? | -4.5 a week | 9.5 | More seasons (#487). The "not proven" label comes off only if the range is above 0, which needs a lead of about 7 points |
-| Lower claim floor (#506) | +1.3 | 3.5 to 5 | Made-up leagues on several seasons |
-| Kicker and defense fix (#605) | 0.0 | 3.6 | Weekly results of 2020 to 2024 |
-| Defense stream | +0.6 | 2.8 | 13 seasons of betting lines (docs/WAIVERS.md) |
-| Whom to drop (PR 546) | +0.5 | 1.4 | It fixed an arbitrary choice and stays |
-| Trade value against adding up points | +1.0 points of winner rate | 3.3 | #487; the blend stays |
-| ESPN waiver package against today's ESPN advice (#795) | +0.80 on teams it was found on | 1.0 to 1.9 | Pooled with 2027, under a rule written before 2027 is read. It is closed and not built |
+| Question                                               | 2025                           | Smallest effect one season shows | Where it is settled                                                                                                      |
+| ------------------------------------------------------ | ------------------------------ | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| Does the helper beat active managers?                  | -4.5 a week                    | 9.5                              | More seasons (#487). The "not proven" label comes off only if the range is above 0, which needs a lead of about 7 points |
+| Lower claim floor (#506)                               | +1.3                           | 3.5 to 5                         | Made-up leagues on several seasons                                                                                       |
+| Kicker and defense fix (#605)                          | 0.0                            | 3.6                              | Weekly results of 2020 to 2024                                                                                           |
+| Defense stream                                         | +0.6                           | 2.8                              | 13 seasons of betting lines (docs/WAIVERS.md)                                                                            |
+| Whom to drop (PR 546)                                  | +0.5                           | 1.4                              | It fixed an arbitrary choice and stays                                                                                   |
+| Trade value against adding up points                   | +1.0 points of winner rate     | 3.3                              | #487; the blend stays                                                                                                    |
+| ESPN waiver package against today's ESPN advice (#795) | +0.80 on teams it was found on | 1.0 to 1.9                       | Pooled with 2027, under a rule written before 2027 is read. It is closed and not built                                   |
 
 With #487's three older seasons the helper-against-managers spread would fall from 3.4 to
 about 1.7, which shows a gap of about 5 points.
 
 ## How many leagues
 
-| Questions | Sealed leagues used | Crawled leagues that takes |
-|---|---|---|
-| 1 and 5 | 1,000 usable, the first by hash, 2 seats each (600 give the same range) | about 1,500 |
-| 2 | about 2,000 redraft leagues with a suggestion | about 3,600 |
-| 3 and 4 | about 2,000 leagues with a redraft trade (64% of leagues have one) | about 4,500 |
+| Questions | Sealed leagues used                                                     | Crawled leagues that takes |
+| --------- | ----------------------------------------------------------------------- | -------------------------- |
+| 1 and 5   | 1,000 usable, the first by hash, 2 seats each (600 give the same range) | about 1,500                |
+| 2         | about 2,000 redraft leagues with a suggestion                           | about 3,600                |
+| 3 and 4   | about 2,000 leagues with a redraft trade (64% of leagues have one)      | about 4,500                |
 
 So the crawl stops at **4,500 leagues**, not the 10,500 of 2025. At 2025's pace that is about
 5 hours instead of 12. Doubling it would narrow question 3 and 4's ranges by about a seventh
@@ -263,7 +263,7 @@ Each step waits for the one before it.
    present, leagues by kind and size, and at least 1,900 sealed leagues with a redraft trade
    expected from the open part's share. If a check fails, the reader is fixed and the checks
    repeated. If leagues are short, the crawl goes on in the same folder.
-5b. **A pass for errors** (`--smoke`, 2026 only, without `--open-seal`): every stage over the
+   5b. **A pass for errors** (`--smoke`, 2026 only, without `--open-seal`): every stage over the
    open part, in a temporary folder that is always deleted. It prints only, for each stage, how
    many leagues finished and failed and each error's type and place (file and line), never a
    message, a point, a comparison or a report; logs from the workers get the same treatment.
@@ -362,10 +362,10 @@ after the others:
   --live-forecast <the same forecast with the page's weights, CSV>
 ```
 
-* The lines come from `ontheclock backtest in-season-lines --nfldata <clone of
-  nflverse/nfldata> --season 2026 --out <file>`: each week's copy of `games.csv` as it stood
+- The lines come from `ontheclock backtest in-season-lines --nfldata <clone of
+nflverse/nfldata> --season 2026 --out <file>`: each week's copy of `games.csv` as it stood
   before the Wednesday look and before the Sunday look.
-* The two forecasts hold the expert ranks' effect and are private. `panel_q7.py` builds the
+- The two forecasts hold the expert ranks' effect and are private. `panel_q7.py` builds the
   panel (`FORM=fit2025` for the verdict) and `forecast_q7.py` fits and writes the CSV
   (`player,week,ahead,app,new`), both in the project files under `swarm-1222/q7/`. The fit
   sorts its rows first, so it gives the same file every time, and the report prints the
@@ -373,12 +373,12 @@ after the others:
   `panel_q7.py` `05e22f20d26e24156ed4b1d0be8983bf49c464333e351e995c0d78d4d30307e2` (changed
   23 December 2026, see "Changes before step 5"),
   `forecast_q7.py` `6941e56064496086283d00ef80eeb4d93da324ff0c1c7aa1cc3e5ff93a9ce990`.
-* Add `--own-numbers` if the leak check hasn't called weeks 15 to 17 `time-safe` by the freeze.
-* With `--open-seal` add `--rehearsal-lines <2025 lines>` and `--rehearsal-forecast <2025
-  forecast, fitted without 2025>`. If its files are not ready for the one run, or its part
+- Add `--own-numbers` if the leak check hasn't called weeks 15 to 17 `time-safe` by the freeze.
+- With `--open-seal` add `--rehearsal-lines <2025 lines>` and `--rehearsal-forecast <2025
+forecast, fitted without 2025>`. If its files are not ready for the one run, or its part
   fails, the other questions are unaffected: give the files with `--only-question-7` later, to
   the same `--out`.
-* About 2 seconds a seat for each version replayed: several hours for 1,000 leagues with 3
+- About 2 seconds a seat for each version replayed: several hours for 1,000 leagues with 3
   workers.
 
 **Reported only, #731** (props choosing the Sunday pickup too). A run given question 6's files
@@ -407,14 +407,14 @@ number above. Trades use the 2025 tune rows of the trade and trade idea studies.
 **23 December 2026, issue #849 (no 2026 league had been read; the test's owner agreed to all of
 this the same day).**
 
-* **Scoring check.** The 97% counts QB, RB, WR, TE, K and DEF only. On 2025 the old all-player
+- **Scoring check.** The 97% counts QB, RB, WR, TE, K and DEF only. On 2025 the old all-player
   check gave 91.3% (30 leagues) and 94.7% (130 leagues) on good data: the misses are leagues
   that start individual defensive players, whose points we don't match. On the six positions
   alone it is 98.3%. Each position is printed on its own line; individual defensive players are
   printed with their share and number of leagues, outside the verdict; a position under 90%
   prints "explain in #247 before the seal is opened".
-* **A pass for errors** on the open part, `--smoke` (step 5b), described under "Order of work".
-* **A league that raises an error in the sealed run** is saved as failed (league hash, type, code
+- **A pass for errors** on the open part, `--smoke` (step 5b), described under "Order of work".
+- **A league that raises an error in the sealed run** is saved as failed (league hash, type, code
   line) and left out of that stage for every version; no other league takes its place, and a
   restart doesn't try it again. The run stops when more than 1% of a stage's leagues failed,
   judged from the 200th league tried on and again at the stage's end; if it stops, no verdict has
@@ -422,12 +422,12 @@ this the same day).**
   header of `report.txt`; in the other reports when there were any). Stuck workers, memory
   failures and missing files still stop the run at once. The same rule holds for the 2025
   reference run; in the rehearsal any failure stops it.
-* After the pass for errors a fix may only stop a crash; rows of leagues that already worked must
+- After the pass for errors a fix may only stop a crash; rows of leagues that already worked must
   stay identical on 2025, and the new commit goes into #247.
-* **After a stop in the sealed run** (agreed by the test's owner on 23 December): the fix may only
+- **After a stop in the sealed run** (agreed by the test's owner on 23 December): the fix may only
   stop a crash, rows of leagues that already worked must stay identical on 2025, and the new
   commit goes into #247. The run is repeated into a **new `--out`**, with `--repeat-of <the first
-  --out>`; the first `--out` is kept and named in the report. `--repeat-of` refuses a folder that already holds the report of the question repeated, or whose season, seal or input hashes differ from this run's, so it can't be used for a second look at a finished result. The stop wrote no report, but the
+--out>`; the first `--out` is kept and named in the report. `--repeat-of` refuses a folder that already holds the report of the question repeated, or whose season, seal or input hashes differ from this run's, so it can't be used for a second look at a finished result. The stop wrote no report, but the
   saved rows hold sealed results, so nobody opens or summarises the rows of the first `--out`:
   the fault is found from the error type and code line, and tried on 2025 or open 2026 leagues;
   if it only shows on a sealed league, that one league may be run to reproduce the crash,
@@ -440,74 +440,73 @@ this the same day).**
   repeated for that question alone (`--only-props` or `--only-question-7`), also into a new
   `--out` if the code changed; questions 1 to 5 are not run again and their report stands as
   printed (a stop in question 6 or 7 does not touch them).
-* Question 7's forecast: `panel_q7.py` now has the SHA-256
+- Question 7's forecast: `panel_q7.py` now has the SHA-256
   `05e22f20d26e24156ed4b1d0be8983bf49c464333e351e995c0d78d4d30307e2` (the old one,
   `fcd4a4f4a1674436739a67cacc8378ba2d79a8716b41cce88e50fa22db4083e9`, is out of the pinned list).
   It reads 2026's ranks, fits 2026's rank curve on 2020 to 2025 only, stops when 2026 lacks ranks
   in any week 2 to 17, and doesn't print 2026's mean result. The private builder had dropped every
-  rank after 15 January 2026 without a word, so question 7's forecast had no expert ranks for
-  2026. All rows of 2020 to 2025 came out the same as before.
-* Known and left alone: Sleeper's own points in the saved results of 2024 and 2025 are 1 too low
+  rank after 15 January 2026 without a word, so question 7's forecast had no expert ranks for 2026. All rows of 2020 to 2025 came out the same as before.
+- Known and left alone: Sleeper's own points in the saved results of 2024 and 2025 are 1 too low
   for a defense that allowed 14 to 20 points (148 of 149 such games in 2024, 128 of 129 in 2025,
   none of 87 in 2026). 2025's reference carries it, alike in every version.
 
 **23 December 2026, issue #758 (PR 786), made after reading only 2022 to 2025 results (the
 held-out rows of the trade study included) and before any 2026 league was crawled or compared.**
 
-* The trade page's number is now the lineup change alone (it was lineup change + 0.25 x the
+- The trade page's number is now the lineup change alone (it was lineup change + 0.25 x the
   players' points), and trades are judged by `payoff` (`trades/payoff.py`: each week both
   rosters start the lineup the estimate known before that week would set, real points, open
   seats filled from the wire) instead of the report card's hindsight lineups, which read
   about 2 points a week too hard on the side giving more players (docs/TRADES.md, "Honest
   points in uneven trades").
-* Question 3 takes its "real" from `payoff` (`SideCheck.real`). Pass: the range is below 1,
+- Question 3 takes its "real" from `payoff` (`SideCheck.real`). Pass: the range is below 1,
   **above 0** (a slope of nothing must not pass) and includes the code's `SHOWN_SCALE` (0.71),
   not the 0.65 written above. The fail lines changed because the new yardstick's range is
   wider (it can hold both 1 and 0.71); decided on 2022 to 2025 rows, before any 2026 league was
   read. On 2022 to 2025 rows the slope is 0.69 [0.30, 0.99] (2025
   tune) and 0.54 [0.06, 0.84] (held-out).
-* Question 4 takes its forecast from the lineup change. Shuffled gap sizes now score 0.60 to
+- Question 4 takes its forecast from the lineup change. Shuffled gap sizes now score 0.60 to
   0.66, not 0.49, so "above 0.5" no longer rules out knowing nothing. Pass: the range of the
   multiplier includes 1 **and** the range of (multiplier less the mean multiplier of 10
   shuffled gap-size draws, same redraws) is above 0. Fail: as before. On 2025 that
   difference is +0.70 [+0.20, +1.16] (tune) and +0.59 [+0.28, +0.88] (held-out).
-* The odd-scoring rule (a team averaging over 300 points a week before the playoffs leaves
+- The odd-scoring rule (a team averaging over 300 points a week before the playoffs leaves
   its league out) now applies to questions 3 and 4 as well (`odd` in each saved trade row);
   one 2025 league with 2 trades moved the held-out slope from 0.54 to 0.65.
-* Reported only: the old report card's hindsight `real` is saved as `card` and printed as the
+- Reported only: the old report card's hindsight `real` is saved as `card` and printed as the
   winner rate of the page's number judged by it; `trade value minus adding up points` and the
   all-trades rate use the lineup change.
-* The finder (question 2) still chooses by the old blend.
+- The finder (question 2) still chooses by the old blend.
 
 **23 December 2026 (no 2026 league had been read): defenses in leagues that pay return yards.** Sleeper projects about four times the punt return yards a defense really gets. Its number is punt and kick returns added together. A projected weekly defense row is now paid its own `pr_yd` (the punt part), or 15.2 without one (mean of 2020 to 2024), and `pr_yd`, a player's key, is taken off the row, so a league paying `pr_yd` (players only) reads a changed defense number too. In the saved 2025 leagues with a DEF slot, 251 of 6,275 pay `def_pr_yd`, 246 pay `pr_yd` and 104 pay both: about 2% to 4% of leagues. All versions compared in the test read the same corrected number, and results are scored as before. The season averages of 2026 (11 to 18 real yards a game) had been seen, but didn't set the size.
 
 **22 December 2026, when the command was built (no 2026 league had been crawled).**
 
-* "News is `reports`" holds for questions 1 and 5. The trade questions (2 to 4) are replayed on
+- "News is `reports`" holds for questions 1 and 5. The trade questions (2 to 4) are replayed on
   results news, as they always were measured: the trade replays have no injury reports.
-* A league where a real manager averaged over 300 points a week is left out of questions 1
+- A league where a real manager averaged over 300 points a week is left out of questions 1
   and 5: odd scoring there would outweigh hundreds of leagues (4 of the 300 sizing leagues).
-* "The first by hash" counts usable leagues (not best ball), and each league draws its two
+- "The first by hash" counts usable leagues (not best ball), and each league draws its two
   seats from its own seed made from seed 0 and its hash.
-* "Best player on each side" is the one expected to score most, as known at the trade.
-* Issue #601 is merged: question 3 asks about the code's own scale, `SHOWN_SCALE` (0.71),
+- "Best player on each side" is the one expected to score most, as known at the trade.
+- Issue #601 is merged: question 3 asks about the code's own scale, `SHOWN_SCALE` (0.71),
   and not the 0.65 written above. The slope is still taken on the unscaled gap.
-* Issues #506 and #605 are merged (claim floor 6, kicker and defense correction). The
+- Issues #506 and #605 are merged (claim floor 6, kicker and defense correction). The
   reported-only list compares the floor with the old 10 and the correction with none (in the
   claims only).
-* Added to the reported-only list: questions 1 and 5's seats (the 2 sampled a league) whose
+- Added to the reported-only list: questions 1 and 5's seats (the 2 sampled a league) whose
   manager is competitive by `backtest/whole_attention.py` as of commit d25a7df, `COMPETITIVE`:
   over weeks 1 to 11 (moves scaled if the regular season is shorter), 0 dead starts (a starting
   slot empty, or filled by a player on a bye, on a reserve list, or Out or Doubtful), a waiver
   claim (won or lost), add or drop in at least 9 weeks, and a kicker or defense drafted only in
   the last 4 rounds (a team that drafted neither doesn't count). Helper minus their own moves
   and helper minus no moves, weights fitted on 2025.
-  * Bias: they are picked by what they did in weeks that are also scored, and "no dead starts"
+  - Bias: they are picked by what they did in weeks that are also scored, and "no dead starts"
     picks seats whose own lineups went well, so helper minus their own moves leans against the
     helper. The mean over weeks 12 on, which has no such overlap, is printed too.
-  * It changes no question and no pass line, and can't take the "not proven" label off: only
+  - It changes no question and no pass line, and can't take the "not proven" label off: only
     the active managers' range in the table above can.
-  * The number of seats and the smallest effect are printed. In #247, 2025's result and
+  - The number of seats and the smallest effect are printed. In #247, 2025's result and
     smallest effect from the reference run at the freeze go beside them: the group is smaller
     than the active managers, where one season only shows gaps of 9.5 points a week.
 
@@ -526,29 +525,30 @@ the quote file prints how many games that happens to.
 
 **23 December 2026 (no 2026 league had been crawled): ranges of the waiver questions corrected.**
 
-* The ranges of questions 1 and 5, their dummies and the reported-only waiver rows were about two
+- The ranges of questions 1 and 5, their dummies and the reported-only waiver rows were about two
   to three times too wide. A player drawn out of a resample counted as 0 points, though somebody
   else would have started for him. Now each start counts as what it scored above an average start
   at that position in that league, and the average start itself isn't resampled, as in
   `backtest/whole_report.py`. The means don't change.
-* On the 300 sizing leagues of 2025, active managers (floor 10, commit 8779a57):
+- On the 300 sizing leagues of 2025, active managers (floor 10, commit 8779a57):
 
-  | Points a week | Result | Spread before | Spread now | Smallest effect now |
-  |---|---|---|---|---|
-  | Helper minus no moves | +5.4 | 2.1 | 0.9 | 2.6 |
-  | Second look | +1.0 | 0.6 | 0.4 | 1.1 |
-  | Helper minus the real manager | -4.5 | 3.6 | 1.2 | 3.4 |
-  | Dummy minus no moves | -2.1 | 2.7 | 2.2 | fails as before |
+  | Points a week                 | Result | Spread before | Spread now | Smallest effect now |
+  | ----------------------------- | ------ | ------------- | ---------- | ------------------- |
+  | Helper minus no moves         | +5.4   | 2.1           | 0.9        | 2.6                 |
+  | Second look                   | +1.0   | 0.6           | 0.4        | 1.1                 |
+  | Helper minus the real manager | -4.5   | 3.6           | 1.2        | 3.4                 |
+  | Dummy minus no moves          | -2.1   | 2.7           | 2.2        | fails as before     |
 
   Checked by drawing player seasons with a known spread on the same lineups: true 0.69 and 1.06,
   the old way 1.99 and 3.30, this way 0.66 and 1.10.
-* No pass line moves. This makes questions 1 and 5 easier to pass, and it was changed before any
+
+- No pass line moves. This makes questions 1 and 5 easier to pass, and it was changed before any
   2026 league was read.
-* So this plan was wrong to say that one season can't show helper minus the real manager unless
+- So this plan was wrong to say that one season can't show helper minus the real manager unless
   the gap is about 9.5 points: about 3.4 is enough. It stays reported only. The "not proven" label
   still comes off only if its range is above 0, which now takes a lead of about 2.4.
-* More leagues still don't help much: with 1,000, most of the spread is the players'.
-* Questions 2 to 4 are unchanged: they average a difference per trade, which has no such fault.
+- More leagues still don't help much: with 1,000, most of the spread is the players'.
+- Questions 2 to 4 are unchanged: they average a difference per trade, which has no such fault.
 
 **23 December 2026 (no 2026 league had been crawled), issue #834: a small lean in the replay.** The replay leaves players the real manager added between Wednesday and Sunday open to our side. On the explored leagues of 2022 to 2025 that is worth about 0.15 a week to question 7's first step (at most 0.3) and about 0.05 to the second. The replay stays as it is, and the lines move instead: the first step passes only if its range is above +0.3, the second only above +0.1, and an issue about the real manager is filed only if that range is above +0.3. All were 0 before.
 
@@ -562,25 +562,25 @@ points, up to 2 moves. What they decide applies to those pages only. This one te
 his Sleeper leagues use (issues #719, #723, #724): moves on Wednesday and again on Sunday at noon
 Eastern, a floor of 2, up to 4 moves a look, and the Wednesday forecast.
 
-* **Measure:** points a week over the regular season, the version (`SUN+both`) minus the floor of 6
+- **Measure:** points a week over the regular season, the version (`SUN+both`) minus the floor of 6
   read on Wednesday only (`WED`), by the frozen code in `swarm-1222/waiver-why/` in the project
   files. Seats: every competitive manager (`backtest/whole_attention.py`, `COMPETITIVE`) in the
   first 1,000 sealed leagues by hash that the frozen code can replay. Range: 95%, leagues and
   players resampled, each start above an average start at the position, as above.
-* **Pass:** the range is above +0.3 (`FIRST_STEP_ABOVE`, the most the replay's lean was worth, #834). The docs may then say that the whole version held in a season it
+- **Pass:** the range is above +0.3 (`FIRST_STEP_ABOVE`, the most the replay's lean was worth, #834). The docs may then say that the whole version held in a season it
   wasn't built on. That says nothing about ESPN leagues, one part of it alone, or managers.
-* **Miss:** "not shown in 2026", and the word "confirmed" comes out of the docs and the page. The
+- **Miss:** "not shown in 2026", and the word "confirmed" comes out of the docs and the page. The
   version stays on until 2027's check (#646), unless the top of the range is below +1.6, half of
   what it showed before. Then those leagues go back to the floor of 6, 2 moves and no forecast.
-* **Second step, read only after a pass:** the version minus the plain Sunday look (`SUN`), same
+- **Second step, read only after a pass:** the version minus the plain Sunday look (`SUN`), same
   range. Above +0.1 (`SECOND_STEP_ABOVE`): the lower floor and the forecast held too. Otherwise that is "not shown" and
   nothing changes.
-* **Reported beside it, deciding nothing:** the version minus the real manager, minus `SUN` if the
+- **Reported beside it, deciding nothing:** the version minus the real manager, minus `SUN` if the
   first step missed, minus no moves, and without any Sleeper number. The first can't take "not
   proven" off. If its whole range is above +0.3 (`REAL_MANAGER_ABOVE`), an issue is filed.
-* **Dummy:** the version with each player's numbers swapped among the six nearest at his position.
+- **Dummy:** the version with each player's numbers swapped among the six nearest at his position.
   It must not pass.
-* **Size:** from the 2022 to 2025 range, one season's spread is about 0.8 for the first step
+- **Size:** from the 2022 to 2025 range, one season's spread is about 0.8 for the first step
   (smallest effect 2.3; chance to pass 98% at the average of the four seasons, about 77% at the
   weakest) and about 0.7 for the second (1.9; 46%). Against the manager it is about 1.1 (3.0).
   The freeze replaces these.
@@ -589,16 +589,16 @@ Eastern, a floor of 2, up to 4 moves a look, and the Wednesday forecast.
 2020 and 2021. The floor was chosen on 2022 to 2025. One input isn't clean: the app's own number,
 which the forecast corrects, uses the form weights that have seen 2026 to week 13. So:
 
-* The verdict uses the 2025-only form weights in every arm, and a forecast fitted again on 2020 to
+- The verdict uses the 2025-only form weights in every arm, and a forecast fitted again on 2020 to
   2025 with those weights in its inputs, same code and settings. Its SHA-256 goes into #247 at the
   freeze. The live forecast with the page's weights is printed beside it and decides nothing.
-* Sleeper's stored weekly numbers for 2026 may have been changed after the games. If
+- Sleeper's stored weekly numbers for 2026 may have been changed after the games. If
   `ontheclock sleeper leak-check` (docs/CAPTURES.md) hasn't called weeks 15 to 17 `time-safe` by the
   freeze, the first step uses the version without any
   Sleeper number (2022 to 2025: +2.43), and the second step is only reported.
-* Betting lines are each week's last copy before Wednesday 07:00 UTC, from the public history of
+- Betting lines are each week's last copy before Wednesday 07:00 UTC, from the public history of
   nflverse's `games.csv`; expert ranks are dated copies. Both built by the frozen rules.
-* Before the freeze these inputs are built and checked for gaps, but no 2026 forecast is compared
+- Before the freeze these inputs are built and checked for gaps, but no 2026 forecast is compared
   with results and no 2026 league is read.
 
 **It can't hold up questions 1 to 5.** Like question 6 it is a part of its own: if its inputs
@@ -610,20 +610,20 @@ only after a pass. No question's range is widened for it: each decides its own t
 
 **23 December 2026 (no 2026 league had been crawled): a reported-only row for an ESPN waiver version.**
 
-* The row compares one waiver version under ESPN's stock rules (floor 2 with 4 moves, question 7's
+- The row compares one waiver version under ESPN's stock rules (floor 2 with 4 moves, question 7's
   Wednesday forecast, backup claims, and a drop price of 4 points times the share of leagues that
   roster the player) with today's ESPN advice, and each of the two with competitive managers' real
   rosters.
-* Known then: the version was found after about 12 rows (+0.88 points a week [+0.19, +1.59]), then
+- Known then: the version was found after about 12 rows (+0.88 points a week [+0.19, +1.59]), then
   missed its one check on teams it was not found on (+0.65 [-0.04, +1.43]). It is closed and not
   built. Against managers it was level: +0.17 [-0.94, +1.22] with the replay's final rules, which
   include the teams it was found on. The two gains over today's advice were measured before two pool
   rules were made stricter on the same day; that moves them little (+0.88 to +0.80 [+0.15, +1.53] on
   the 1,525 teams in leagues with a kicker and a defense).
-* One season is not expected to settle it. From 2022 to 2025, one season's spread is about 0.4 to 0.7
+- One season is not expected to settle it. From 2022 to 2025, one season's spread is about 0.4 to 0.7
   for the version minus today's advice (smallest effect 1.0 to 1.9) and about 0.7 to 1.5 against
   managers' rosters (2.0 to 4.2).
-* It decides nothing. No 2026 result builds or reopens the version by itself. It counts only pooled
+- It decides nothing. No 2026 result builds or reopens the version by itself. It counts only pooled
   with 2027, under a rule written before 2027 is read.
 
 **How the replay is built** (`backtest/in_season/version/espn_replay.py`, `espn_package.py`). Leagues:
@@ -634,20 +634,20 @@ started can't be dropped, by the helper or the defense stream. A claim is lost o
 stands ahead of us (worst record first, points as the tie-break); after a claim of ours went through
 in a week we are last for the rest of it.
 
-* Rule A: the manager's completed trades happen on both sides at their minute, if we still hold
+- Rule A: the manager's completed trades happen on both sides at their minute, if we still hold
   everyone he gave; otherwise the trade is skipped.
-* Rule B: a player the manager picked up in an earlier week may still be in the pool. For each week
+- Rule B: a player the manager picked up in an earlier week may still be in the pool. For each week
   since he is taken by someone with the chance that busy leagues of the same size (drafts under 150
   picks, 150 to 169, 170 or more; all sizes together when fewer than 15 leagues) where he was free
   added him that week (a hash draw, the same in every arm). Busy: moves per team at or above the
   season's median.
-* Rule C: a player the manager added between the Wednesday and the Sunday look is taken out of our
+- Rule C: a player the manager added between the Wednesday and the Sunday look is taken out of our
   Sunday pool with the chance that busy leagues of that size where he was free on Wednesday noon had
   added him by Sunday noon.
-* The chances of B and C see later adds, so they shape the pool only and never reach the advice. The
+- The chances of B and C see later adds, so they shape the pool only and never reach the advice. The
   share of leagues that roster a player is counted for each week from the leagues holding him when
   the week opened (240 minutes after the last kickoff of the week before; week 1: after the draft).
-* Rows, points a week, competitive seats: the package minus today's advice; each minus the
+- Rows, points a week, competitive seats: the package minus today's advice; each minus the
   manager's real roster played with our lineup rule, only in leagues with a kicker and a defense;
   and the dummy (the package with the shares dealt among the same week's players) minus today's
   advice, then the package minus the dummy. The dummy is not a zero check: it keeps the floor of

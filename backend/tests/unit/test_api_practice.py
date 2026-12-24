@@ -353,6 +353,22 @@ def test_the_espn_leagues_list_has_the_draft_date_and_how_old_the_read_is(
         assert listed["draftDate"] == 1_819_324_800_000
 
 
+def test_the_espn_leagues_list_says_whether_the_draft_has_started(
+    fake_sleeper: FakeSleeperAPI, tmp_path: Path
+) -> None:
+    with practice_api(tmp_path) as api:
+        for detail, expected in (
+            ({}, False),
+            ({"drafted": False, "inProgress": True}, True),
+            ({"drafted": True, "inProgress": False}, True),
+        ):
+            snapshot = espn_snapshot()
+            snapshot["league"]["draftDetail"] = detail
+            api.post("/api/v1/espn/leagues/424242/practice", json=snapshot)
+            (listed,) = api.get(f"{PRACTICE}/espn-leagues").json()
+            assert listed["drafted"] is expected
+
+
 def test_the_read_age_counts_from_when_the_league_was_sent() -> None:
     from ontheclock.practice.espn import EspnPracticeLeagues, EspnPracticeSnapshot
 

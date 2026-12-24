@@ -39,6 +39,8 @@ export interface EspnKnown {
   readonly draftDate: number | null;
   /** When the extension sent this league (epoch ms), or null when it isn't known. */
   readonly readAt: number | null;
+  /** True once ESPN says the draft has started or is over. */
+  readonly drafted: boolean;
 }
 
 const LOAD_MS = 15_000;
@@ -68,6 +70,7 @@ function fromPractice(raw: unknown): EspnKnown | null {
     auction: typeof raw.draftType === "string" ? raw.draftType === "auction" : null,
     read: true,
     draftDate: orNull(raw.draftDate, isNumber),
+    drafted: raw.drafted === true,
     readAt: isNumber(raw.readAgeSeconds)
       ? Date.now() - Math.max(0, raw.readAgeSeconds) * 1000
       : null,
@@ -88,6 +91,7 @@ const fromKept = (k: EspnLeagueKept): EspnKnown => ({
   read: false,
   draftDate: null,
   readAt: null,
+  drafted: false,
 });
 
 /** A draft spot past the size the pages use (an 18-team league's 18th) is "not known": the

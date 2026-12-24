@@ -2959,6 +2959,11 @@
       "title": "Drafttype",
       "type": "string"
      },
+     "drafted": {
+      "default": false,
+      "title": "Drafted",
+      "type": "boolean"
+     },
      "leagueId": {
       "title": "Leagueid",
       "type": "string"
@@ -4047,6 +4052,11 @@
       ],
       "title": "Drafttype",
       "type": "string"
+     },
+     "drafted": {
+      "default": false,
+      "title": "Drafted",
+      "type": "boolean"
      },
      "flex": {
       "title": "Flex",

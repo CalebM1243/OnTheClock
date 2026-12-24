@@ -33,7 +33,7 @@ import { PageHeader } from "../site/PageHeader";
 import { KeyForm } from "../site/KeyForm";
 import { LeagueBar, type LeagueBarProps } from "../site/LeagueBar";
 import { loadSetup, saveSetup, type LeagueSetup } from "../site/league-setup";
-import { leagueKey, loadReady, printedNow, rememberPrinted } from "../site/ready";
+import { leagueKey, loadReady, printedFor, rememberPrinted, type Printed } from "../site/ready";
 import { SiteFooter } from "../ui/SiteNav";
 
 export interface CheatSheetProps {
@@ -48,6 +48,8 @@ interface Made {
   readonly slot: number;
   /** True when the draft spot was not known and the sheet shows pick 1: it says so. */
   readonly spotNotKnown?: boolean;
+  /** What this sheet is for, as of when it was made (the Get ready list keeps it at Print). */
+  readonly for?: { readonly key: string; readonly printed: Printed };
 }
 
 type Step =
@@ -119,14 +121,7 @@ export function CheatSheetApp(props: CheatSheetProps): JSX.Element {
       setStep(answer);
       return;
     }
-    setStep({
-      kind: "sheet",
-      made: {
-        sheet: answer.value,
-        slot: settings.slot,
-        spotNotKnown: setup.slot === 0 && !setup.auction,
-      },
-    });
+    setStep({ kind: "sheet", made: madeFrom(answer.value, settings, setup, storage) });
   };
   return (
     <div class="ots-frame cs-frame">
@@ -152,6 +147,23 @@ export function CheatSheetApp(props: CheatSheetProps): JSX.Element {
       <SiteFooter />
     </div>
   );
+}
+
+/** A sheet made from the settings, with what it is for (the Get ready list keeps that when
+ * it is printed): the settings sent and the league's date as they were at this moment. */
+function madeFrom(
+  sheet: SheetBody,
+  settings: SheetSettings,
+  setup: LeagueSetup,
+  storage: TextStore,
+): Made {
+  const key = leagueKey(setup.source);
+  const spotNotKnown = setup.slot === 0 && !setup.auction;
+  const base = { sheet, slot: settings.slot, spotNotKnown };
+  if (key === null) return base;
+  const facts = loadReady(storage).facts[key];
+  const spot = spotNotKnown ? 0 : settings.slot;
+  return { ...base, for: { key, printed: printedFor(settings, spot, facts, 0) } };
 }
 
 async function build(server: Server, draftId: string, slot: number): Promise<Step> {
@@ -194,15 +206,12 @@ function ModeSwitch(props: { readonly mode: Mode; readonly onMode: (mode: Mode) 
 function StepView(props: StepProps): JSX.Element {
   const { step } = props;
   if (step.kind === "sheet") {
-    const { setup, storage } = props;
-    const key = leagueKey(setup.source);
+    const { storage } = props;
+    const made = step.made.for;
     // Printed for a league's settings (not for a Sleeper draft picked by link).
     const onPrint =
-      props.mode === "settings" && key !== null
-        ? () => {
-            const facts = loadReady(storage).facts[key];
-            rememberPrinted(storage, key, printedNow(setup, facts, Date.now()));
-          }
+      props.mode === "settings" && made !== undefined
+        ? () => rememberPrinted(storage, made.key, { ...made.printed, at: Date.now() })
         : undefined;
     return (
       <Sheet

@@ -138,3 +138,33 @@ def test_format_of_gives_the_drafts_start_only_when_it_is_a_real_date() -> None:
         draft = SleeperDraft.model_validate({**raw, "start_time": start})
         assert format_of(league, draft, ME).draft_date == expected
     assert format_of(league, None, ME).draft_date is None
+
+
+@pytest.mark.parametrize(
+    ("statuses", "drafted"),
+    [
+        ([], False),  # no draft at all is not "drafted"
+        (["pre_draft"], False),
+        (["drafting"], True),
+        (["paused"], True),
+        (["complete"], True),
+        (["pre_draft", "complete"], True),
+    ],
+)
+async def test_read_league_says_whether_a_draft_has_started(
+    fake_sleeper: FakeSleeperAPI,
+    sleeper_client: SleeperClient,
+    statuses: list[str],
+    drafted: bool,
+) -> None:
+    fake_sleeper.load_scenario(SCENARIO)
+    raw = load_sleeper(SCENARIO, "draft")
+    fake_sleeper.responses[f"/league/{LEAGUE_ID}/drafts"] = [
+        {**raw, "draft_id": f"d{n}", "status": status} for n, status in enumerate(statuses)
+    ]
+    for n in range(len(statuses)):
+        fake_sleeper.responses[f"/draft/d{n}/picks"] = []
+    fake_sleeper.responses[f"/league/{LEAGUE_ID}/rosters"] = load_sleeper(SCENARIO, "rosters")
+    fake_sleeper.responses["/user/tacotuesday"] = {"user_id": ME, "username": "tacotuesday"}
+    read = await read_league(sleeper_client, LEAGUE_ID, "tacotuesday")
+    assert read.format.drafted is drafted

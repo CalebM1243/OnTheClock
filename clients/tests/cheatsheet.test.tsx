@@ -803,6 +803,8 @@ describe("the page from league settings", () => {
       spot: 7,
       teams: 12,
       scoring: "half",
+      auction: false,
+      lineup: "1qb",
     });
     vi.unstubAllGlobals();
   });

@@ -539,6 +539,7 @@ export interface EspnPracticeLeague {
   readonly draftDate: number | null;
   readonly draftSlot: number | null;
   readonly draftType: string;
+  readonly drafted: boolean;
   readonly leagueId: string;
   readonly name: string;
   readonly passTd: 4 | 6 | null;
@@ -752,6 +753,7 @@ export interface LeagueFormat {
   readonly budget: number;
   readonly draftDate: number | null;
   readonly draftType: "snake" | "linear" | "auction";
+  readonly drafted: boolean;
   readonly flex: number;
   readonly kicker: boolean;
   readonly lineup: "1qb" | "sf" | "2qb";

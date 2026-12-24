@@ -69,10 +69,12 @@ export function GetReady(props: GetReadyProps): JSX.Element | null {
           setChosen(!open);
         }}
       >
-        <strong>Get ready</strong>
-        <span>
-          {list.done ? "✓ All set · " : left === 1 ? "1 thing left · " : `${left} things left · `}
-          {list.date}
+        <span class="ots-ready-head">
+          <strong>Get ready</strong>
+          <span>
+            {list.done ? "✓ All set · " : left === 1 ? "1 thing left · " : `${left} things left · `}
+            {list.date}
+          </span>
         </span>
       </summary>
       <ul>
@@ -86,5 +88,31 @@ export function GetReady(props: GetReadyProps): JSX.Element | null {
           : "On draft night, open the Draft page and paste your Sleeper draft link."}
       </p>
     </details>
+  );
+}
+
+/** One line for the Draft page, where people land: how much is left, linking to the list on
+ * the Prep board. Nothing for a league that was only typed, or one that has drafted. */
+export function GetReadyLine(props: GetReadyProps): JSX.Element | null {
+  const key = leagueKey(props.setup.source);
+  if (key === null) return null;
+  const list = readyList({
+    setup: props.setup,
+    facts: props.ready.facts[key],
+    printed: props.ready.printed[key],
+    practicedAt: props.ready.practiced[key],
+    now: props.now ?? Date.now(),
+    ...(props.timeZone === undefined ? {} : { timeZone: props.timeZone }),
+  });
+  if (!list.show) return null;
+  const left = list.items.filter((i) => i.mark !== "done").length;
+  return (
+    <p class="ots-ready-line">
+      <a href="/app/board/">
+        Get ready: {list.done ? "all set ✓" : left === 1 ? "1 thing left" : `${left} things left`}
+      </a>
+      {" · "}
+      {list.date}
+    </p>
   );
 }

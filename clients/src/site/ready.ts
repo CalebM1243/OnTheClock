@@ -8,11 +8,23 @@
  * or Sleeper for it. What can't be known is never ticked: the line says what to do.
  */
 import type { TextStore } from "../dashboard/remembered";
-import { scoringWords, type LeagueSetup, type Scoring, type Source } from "./league-setup";
+import {
+  lineupOf,
+  scoringWords,
+  type Lineup,
+  type LeagueSetup,
+  type Scoring,
+  type Source,
+} from "./league-setup";
 
 export const READY_KEY = "ontheclock.ready.v1";
 const MAX_LEAGUES = 10;
+const MAX_PRACTICING = 5;
 const DAY = 86_400_000;
+/** A practice draft or printed sheet older than this is last season's: not counted. */
+const STALE_DAYS = 60;
+/** A printed sheet this old is printed again: the player numbers in it move. */
+const REPRINT_DAYS = 7;
 /** A read older than this is called old (the extension reads again whenever ESPN is opened). */
 const OLD_READ_DAYS = 7;
 
@@ -20,6 +32,8 @@ const OLD_READ_DAYS = 7;
 export interface Facts {
   readonly dateMs: number | null;
   readonly readAt: number | null;
+  /** True once the league's draft has started or is over (the list is not shown then). */
+  readonly drafted: boolean;
 }
 
 /** What a printed sheet was made for. */
@@ -29,6 +43,8 @@ export interface Printed {
   readonly teams: number;
   readonly scoring: Scoring;
   readonly dateMs: number | null;
+  readonly auction: boolean;
+  readonly lineup: Lineup;
 }
 
 export interface ReadyStore {
@@ -54,36 +70,63 @@ const KEY_FORM = /^(espn|sleeper):\d{1,25}$/;
 const isScoring = (v: unknown): v is Scoring => v === "ppr" || v === "half" || v === "std";
 
 function factsOf(v: unknown): Facts | null {
-  return isRecord(v) ? { dateMs: timeOrNull(v.dateMs), readAt: timeOrNull(v.readAt) } : null;
+  return isRecord(v)
+    ? { dateMs: timeOrNull(v.dateMs), readAt: timeOrNull(v.readAt), drafted: v.drafted === true }
+    : null;
 }
 
 function printedOf(v: unknown): Printed | null {
   if (!isRecord(v) || !isTime(v.at) || !isScoring(v.scoring)) return null;
   const { spot, teams } = v;
   if (typeof spot !== "number" || typeof teams !== "number") return null;
-  return { at: v.at, spot, teams, scoring: v.scoring, dateMs: timeOrNull(v.dateMs) };
+  const lineup = v.lineup === "sf" || v.lineup === "2qb" ? v.lineup : "1qb";
+  return {
+    at: v.at,
+    spot,
+    teams,
+    scoring: v.scoring,
+    dateMs: timeOrNull(v.dateMs),
+    auction: v.auction === true,
+    lineup,
+  };
 }
 
-/** The good entries of `raw`, keyed by league, at most ten. */
+/** `map` with `key` set as the newest entry (last), and only the newest `max` kept: the
+ * oldest go first, so the league in use is never the one dropped. */
+function putNewest<T>(
+  map: Readonly<Record<string, T>>,
+  key: string,
+  value: T,
+  max: number,
+): Record<string, T> {
+  const entries: [string, T][] = Object.entries(map).filter(([k]) => k !== key);
+  entries.push([key, value]);
+  return Object.fromEntries(entries.slice(-max));
+}
+
+/** The good entries of `raw`, keyed by league: the newest ten (they were written oldest
+ * first). */
 function mapOf<T>(raw: unknown, take: (v: unknown) => T | null): Record<string, T> {
-  const out: Record<string, T> = {};
-  if (!isRecord(raw)) return out;
-  for (const [key, value] of Object.entries(raw).slice(0, MAX_LEAGUES * 2)) {
-    const got = KEY_FORM.test(key) ? take(value) : null;
-    if (got !== null && Object.keys(out).length < MAX_LEAGUES) out[key] = got;
+  const good: [string, T][] = [];
+  if (isRecord(raw)) {
+    for (const [key, value] of Object.entries(raw)) {
+      const got = KEY_FORM.test(key) ? take(value) : null;
+      if (got !== null) good.push([key, got]);
+    }
   }
-  return out;
+  return Object.fromEntries(good.slice(-MAX_LEAGUES));
 }
 
 function practicingOf(raw: unknown): Record<string, string> {
-  const out: Record<string, string> = {};
-  if (!isRecord(raw)) return out;
-  for (const [draft, key] of Object.entries(raw).slice(0, 5)) {
-    if (/^practice-[0-9a-f]{32}$/.test(draft) && typeof key === "string" && KEY_FORM.test(key)) {
-      out[draft] = key;
+  const good: [string, string][] = [];
+  if (isRecord(raw)) {
+    for (const [draft, key] of Object.entries(raw)) {
+      if (/^practice-[0-9a-f]{32}$/.test(draft) && typeof key === "string" && KEY_FORM.test(key)) {
+        good.push([draft, key]);
+      }
     }
   }
-  return out;
+  return Object.fromEntries(good.slice(-MAX_PRACTICING));
 }
 
 /** What this browser kept, checked field by field (a bad entry is left out). */
@@ -113,18 +156,18 @@ function save(store: TextStore, next: ReadyStore): ReadyStore {
 
 export function rememberFacts(store: TextStore, key: string, facts: Facts): ReadyStore {
   const was = loadReady(store);
-  return save(store, { ...was, facts: { ...was.facts, [key]: facts } });
+  return save(store, { ...was, facts: putNewest(was.facts, key, facts, MAX_LEAGUES) });
 }
 
 export function rememberPrinted(store: TextStore, key: string, printed: Printed): ReadyStore {
   const was = loadReady(store);
-  return save(store, { ...was, printed: { ...was.printed, [key]: printed } });
+  return save(store, { ...was, printed: putNewest(was.printed, key, printed, MAX_LEAGUES) });
 }
 
 /** A practice draft was started for a league (so finishing it can be told). */
 export function rememberPracticeStart(store: TextStore, draftId: string, key: string): void {
   const was = loadReady(store);
-  save(store, { ...was, practicing: { ...was.practicing, [draftId]: key } });
+  save(store, { ...was, practicing: putNewest(was.practicing, draftId, key, MAX_PRACTICING) });
 }
 
 /** A practice draft finished: the league it was for has had its practice. */
@@ -133,17 +176,34 @@ export function rememberPracticeDone(store: TextStore, draftId: string, now: num
   const key = was.practicing[draftId];
   if (key === undefined) return;
   const { [draftId]: _gone, ...rest } = was.practicing;
-  save(store, { ...was, practiced: { ...was.practiced, [key]: now }, practicing: rest });
+  save(store, {
+    ...was,
+    practiced: putNewest(was.practiced, key, now, MAX_LEAGUES),
+    practicing: rest,
+  });
 }
 
-/** What a sheet printed now is made for. */
-export function printedNow(setup: LeagueSetup, facts: Facts | undefined, now: number): Printed {
+/** What a sheet made from `settings` is for. `spot` is 0 when the sheet had to assume pick 1.
+ * Taken from the sheet that was made, not from the setup at the moment Print is pressed. */
+export function printedFor(
+  settings: {
+    readonly teams: number;
+    readonly scoring: Scoring;
+    readonly lineup: Lineup;
+    readonly auction: boolean;
+  },
+  spot: number,
+  facts: Facts | undefined,
+  now: number,
+): Printed {
   return {
     at: now,
-    spot: setup.slot,
-    teams: setup.teams,
-    scoring: setup.scoring,
+    spot,
+    teams: settings.teams,
+    scoring: settings.scoring,
     dateMs: facts?.dateMs ?? null,
+    auction: settings.auction,
+    lineup: settings.lineup,
   };
 }
 
@@ -164,7 +224,7 @@ export interface Ready {
   readonly items: readonly Item[];
   /** Nothing is left to do: the list is shown folded up. */
   readonly done: boolean;
-  /** False once the draft is past: the list is no longer shown. */
+  /** False once the draft has started or its date is past: the list is no longer shown. */
   readonly show: boolean;
 }
 
@@ -182,9 +242,26 @@ const PRACTICE = { href: "/app/practice/", label: "Practice" };
 const SHEET = { href: "/app/cheatsheet/", label: "Make the sheet" };
 const SHEET_AGAIN = { href: "/app/cheatsheet/", label: "Print again" };
 
-/** "today", "yesterday", "3 days ago". */
-export function ago(then: number, now: number): string {
-  const days = Math.floor((now - then) / DAY);
+/** The calendar day of `ms` in the reader's time zone, as a day count. */
+function dayOf(ms: number, timeZone?: string): number {
+  const text = new Intl.DateTimeFormat("en-CA", {
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    ...(timeZone === undefined ? {} : { timeZone }),
+  }).format(new Date(ms));
+  const [y, m, d] = text.split("-").map(Number);
+  return Math.round(Date.UTC(y ?? 1970, (m ?? 1) - 1, d ?? 1) / DAY);
+}
+
+/** Whole calendar days from `from` to `to` in the reader's time zone (negative: before). */
+export function daysBetween(from: number, to: number, timeZone?: string): number {
+  return dayOf(to, timeZone) - dayOf(from, timeZone);
+}
+
+/** "today", "yesterday", "3 days ago": calendar days, not blocks of 24 hours. */
+export function ago(then: number, now: number, timeZone?: string): string {
+  const days = daysBetween(then, now, timeZone);
   if (days <= 0) return "today";
   return days === 1 ? "yesterday" : `${days} days ago`;
 }
@@ -212,12 +289,13 @@ function dateLine(input: ReadyInput): string {
   if (ms === null) return `No date set on ${who} yet`;
   const text = dateWords(ms, timeZone);
   if (now > ms) return `The draft date on ${who}, ${text}, has passed`;
-  const days = Math.ceil((ms - now) / DAY);
-  return `Your draft: ${text} (${days <= 1 ? "within a day" : `in ${days} days`})`;
+  const days = daysBetween(now, ms, timeZone);
+  const when = days <= 0 ? "today" : days === 1 ? "tomorrow" : `in ${days} days`;
+  return `Your draft: ${text} (${when})`;
 }
 
 function readItem(input: ReadyInput): Item {
-  const { setup, facts, now } = input;
+  const { setup, facts, now, timeZone } = input;
   const who = platformName(setup);
   if (!setup.settingsRead) {
     return {
@@ -231,20 +309,20 @@ function readItem(input: ReadyInput): Item {
       text:
         who === "ESPN"
           ? "No read of this league from ESPN yet: open it on ESPN in Chrome with OnTheClock on."
-          : "This league wasn't filled in from Sleeper: use Change, then Fill in from Sleeper.",
+          : "How old the read of this league is isn't known, and neither is its draft date: use Change, then Fill in from Sleeper.",
     };
   }
   const old = now - facts.readAt > OLD_READ_DAYS * DAY;
   return old
     ? {
         mark: "warn",
-        text: `League last read from ${who} ${ago(facts.readAt, now)}: ${
+        text: `League last read from ${who} ${ago(facts.readAt, now, timeZone)}: ${
           who === "ESPN"
             ? "open it on ESPN to read it again."
             : "use Change, then Fill in from Sleeper, to read it again."
         }`,
       }
-    : { mark: "done", text: `League read from ${who} ${ago(facts.readAt, now)}` };
+    : { mark: "done", text: `League read from ${who} ${ago(facts.readAt, now, timeZone)}` };
 }
 
 function settingsItems(input: ReadyInput): readonly Item[] {
@@ -267,6 +345,9 @@ function settingsItems(input: ReadyInput): readonly Item[] {
   return out;
 }
 
+const KIND = ["a snake draft", "an auction"] as const;
+const LINEUP: Record<Lineup, string> = { "1qb": "1 QB", sf: "superflex", "2qb": "2 QB" };
+
 /** What changed since the sheet was printed ("draft spot was 5, now 10"), or "". */
 export function changedSince(input: ReadyInput, printed: Printed): string {
   const { setup, facts } = input;
@@ -275,6 +356,13 @@ export function changedSince(input: ReadyInput, printed: Printed): string {
     parts.push(`draft spot was ${printed.spot || "not known"}, now ${setup.slot || "not known"}`);
   }
   if (printed.teams !== setup.teams) parts.push(`teams were ${printed.teams}, now ${setup.teams}`);
+  if (printed.auction !== setup.auction) {
+    parts.push(`draft type was ${KIND[+printed.auction]}, now ${KIND[+setup.auction]}`);
+  }
+  const lineup = lineupOf(setup.slots);
+  if (printed.lineup !== lineup) {
+    parts.push(`lineup was ${LINEUP[printed.lineup]}, now ${LINEUP[lineup]}`);
+  }
   if (printed.scoring !== setup.scoring) {
     parts.push(`scoring was ${scoringWords(printed.scoring)}, now ${scoringWords(setup.scoring)}`);
   }
@@ -288,25 +376,36 @@ export function changedSince(input: ReadyInput, printed: Printed): string {
 }
 
 function sheetItem(input: ReadyInput): Item {
-  const { printed, now } = input;
-  if (printed === undefined) {
+  const { now, timeZone } = input;
+  const printed = input.printed;
+  // A sheet from last season is not this season's.
+  if (printed === undefined || now - printed.at > STALE_DAYS * DAY) {
     return { mark: "todo", text: "Cheat sheet not printed yet.", link: SHEET };
   }
+  const when = ago(printed.at, now, timeZone);
   const changed = changedSince(input, printed);
   if (changed !== "") {
     return {
       mark: "warn",
-      text: `Changed since you printed the sheet ${ago(printed.at, now)}: ${changed}.`,
+      text: `Changed since you printed the sheet ${when}: ${changed}.`,
       link: SHEET_AGAIN,
     };
   }
-  return { mark: "done", text: `Cheat sheet printed ${ago(printed.at, now)}` };
+  if (daysBetween(printed.at, now, timeZone) >= REPRINT_DAYS) {
+    return {
+      mark: "warn",
+      text: `Cheat sheet printed ${when}: the player numbers move, so print it again close to the draft.`,
+      link: SHEET_AGAIN,
+    };
+  }
+  return { mark: "done", text: `Cheat sheet printed ${when}` };
 }
 
 function practiceItem(input: ReadyInput): Item {
-  const { practicedAt, now, setup } = input;
-  if (practicedAt !== undefined) {
-    return { mark: "done", text: `Practice draft finished ${ago(practicedAt, now)}` };
+  const { practicedAt, now, setup, timeZone } = input;
+  // A practice draft from last season doesn't count for this one.
+  if (practicedAt !== undefined && now - practicedAt <= STALE_DAYS * DAY) {
+    return { mark: "done", text: `Practice draft finished ${ago(practicedAt, now, timeZone)}` };
   }
   const from = setup.auction || setup.slot === 0 ? "" : ` from pick ${setup.slot}`;
   return { mark: "todo", text: `No finished practice draft yet${from}.`, link: PRACTICE };
@@ -317,11 +416,12 @@ export function readyList(input: ReadyInput): Ready {
   const date = dateLine(input);
   const ms = input.facts?.dateMs ?? null;
   const past = ms !== null && input.now > ms + DAY;
+  const drafted = input.facts?.drafted === true;
   const items = [readItem(input), ...settingsItems(input), practiceItem(input), sheetItem(input)];
   return {
     date,
     items,
     done: items.every((i) => i.mark === "done"),
-    show: !past,
+    show: !past && !drafted,
   };
 }

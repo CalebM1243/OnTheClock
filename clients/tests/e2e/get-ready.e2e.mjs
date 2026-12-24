@@ -66,6 +66,7 @@ const league = (over) => ({
     budget: null,
     draftDate: DRAFT,
     readAgeSeconds: 3600,
+    drafted: false,
     ...over,
 });
 
@@ -97,6 +98,15 @@ async function visit(browser, base, device, today, store) {
     await page.locator(".otb-row").first().waitFor({ timeout: WAIT });
     await page.locator(".ots-ready").waitFor({ timeout: WAIT });
     return { context, page };
+}
+
+async function first_summary(browser, base, device) {
+    const v = await visit(browser, base, device, "2027-08-11T15:00:00Z");
+    const display = await v.page
+        .locator(".ots-ready summary")
+        .evaluate((e) => getComputedStyle(e).display);
+    await v.context.close();
+    return display;
 }
 
 const rowTop = (page) =>
@@ -158,14 +168,16 @@ try {
 
         // Practiced and printed (what the Practice and Sheet pages keep when they finish).
         const ready = JSON.parse(store["ontheclock.ready.v1"]);
-        ready.practiced = { "espn:111": Date.UTC(2027, 7, 12, 15) };
+        ready.practiced = { "espn:111": Date.UTC(2027, 7, 24, 15) };
         ready.printed = {
             "espn:111": {
-                at: Date.UTC(2027, 7, 12, 16),
+                at: Date.UTC(2027, 7, 24, 16),
                 spot: 5,
                 teams: 12,
                 scoring: "half",
                 dateMs: DRAFT,
+                auction: false,
+                lineup: "1qb",
             },
         };
         const done = { ...store, "ontheclock.ready.v1": JSON.stringify(ready) };
@@ -223,6 +235,32 @@ try {
                 path: `${process.env.OTC_SHOTS}/moved-${device.viewport.width}.png`,
             });
         await moved.context.close();
+
+        // The line has an arrow: a summary that is a flex box has none.
+        const shown = await first_summary(browser, base, device);
+        check(shown === "list-item", `${name}: the folded line keeps its arrow (display ${shown})`);
+
+        // Once ESPN says the draft has started the list is gone.
+        state.read = [league({ drafted: true })];
+        const gone = await browser.newContext({ ...device, timezoneId: "America/Chicago" });
+        const gp = await gone.newPage();
+        await gp.route("**/api/v1/**", (route) => {
+            const url = route.request().url();
+            if (url.includes("/board?")) return route.fulfill({ json: BOARD });
+            if (url.endsWith("/practice/espn-leagues")) return route.fulfill({ json: state.read });
+            return route.fulfill({ json: [] });
+        });
+        await gp.addInitScript((saved) => {
+            for (const [k, v] of Object.entries(saved)) globalThis.localStorage.setItem(k, v);
+        }, done);
+        await gp.goto(`${base}/board/`, { waitUntil: "load" });
+        await gp.locator(".otb-row").first().waitFor({ timeout: WAIT });
+        await gp.waitForTimeout(300);
+        check(
+            (await gp.locator(".ots-ready").count()) === 0,
+            `${name}: a league that has drafted has no list`,
+        );
+        await gone.close();
 
         // No date set on ESPN.
         state.read = [league({ draftDate: null })];

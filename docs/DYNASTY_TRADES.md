@@ -15,16 +15,16 @@ depth is worth about nothing and a three-for-one isn't won by piling up bench pl
 
 ## Where the numbers come from
 
-* **Order: the market.** Players are placed by Sleeper's current dynasty draft list
+- **Order: the market.** Players are placed by Sleeper's current dynasty draft list
   (`adp_dynasty_ppr` for 1QB, `adp_dynasty_2qb` for superflex), which comes with the
   season projections the server already reads. Earlier work (docs/BACKTEST.md, "Dynasty
   drafts") found nothing that beats the market's order for dynasty value (age curves
   double-count youth), so the chart doesn't try.
-* **Spacing: measured.** For the crawl's startup ADP tables of 2021-2024 (about 40,000
+- **Spacing: measured.** For the crawl's startup ADP tables of 2021-2024 (about 40,000
   startups), the players at each place were followed through three seasons and
   `scale x exp(-place / decay)` was fitted to what they really scored above the bar
   (2026 stretched from 13 weeks to 17).
-* **Rookie picks.** The same three seasons for the rookies taken at each place of the
+- **Rookie picks.** The same three seasons for the rookies taken at each place of the
   2021-2024 rookie-draft ADP tables (about 50,000 rookie drafts), fitted with a sum of two
   decays. An unknown slot is the round's average. Picks a year or two away are not
   discounted (no trade data to measure a discount on).
@@ -40,12 +40,12 @@ fit. With startups from 2021, that leaves **2024** as the only season that can b
 (fit on the 2021 startups); 2023 can't be checked fairly yet. The shipped lead rows come
 from this check.
 
-| 2024, fit on 2021 startups | 1QB | Superflex |
-|---|---|---|
-| Player error (chart vs one flat value) | 100.4 vs 128.2 | 111.0 vs 145.5 |
-| Made-up trades (1-2 players for 1-3) where the chart and a straight-line chart disagree: chart's side really scored more | 57.0% of 1,425 | 54.6% of 1,273 |
-| Favored side really scored more, lead 10%+ / 25%+ / 50%+ | 75.7% / 78.3% / 83.0% | 78.1% / 80.5% / 85.9% |
-| Lead under 10% | 54% (coin-like: shown as "about even") | 52% |
+| 2024, fit on 2021 startups                                                                                               | 1QB                                    | Superflex             |
+| ------------------------------------------------------------------------------------------------------------------------ | -------------------------------------- | --------------------- |
+| Player error (chart vs one flat value)                                                                                   | 100.4 vs 128.2                         | 111.0 vs 145.5        |
+| Made-up trades (1-2 players for 1-3) where the chart and a straight-line chart disagree: chart's side really scored more | 57.0% of 1,425                         | 54.6% of 1,273        |
+| Favored side really scored more, lead 10%+ / 25%+ / 50%+                                                                 | 75.7% / 78.3% / 83.0%                  | 78.1% / 80.5% / 85.9% |
+| Lead under 10%                                                                                                           | 54% (coin-like: shown as "about even") | 52%                   |
 
 (An earlier version also trained on drafts whose seasons overlapped the test, which let
 2023 be "checked"; the 2024 numbers barely moved when that was removed.)
@@ -69,9 +69,9 @@ exponential on held-out seasons).
 
 ## What is not validated
 
-* **Real trades.** The crawl holds drafts, not trades, so the chart has not been checked
+- **Real trades.** The crawl holds drafts, not trades, so the chart has not been checked
   against what real dynasty managers accept. Sleeper league transactions could give that
   (a PC crawl job); not built.
-* Seasons past the third count nothing (for young players and picks alike).
-* League size: curves are for 12 teams; picks in other sizes are read by overall rookie
+- Seasons past the third count nothing (for young players and picks alike).
+- League size: curves are for 12 teams; picks in other sizes are read by overall rookie
   place. Half/standard scoring uses the PPR curves.

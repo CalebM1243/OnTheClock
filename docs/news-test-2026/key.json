@@ -1,972 +1,972 @@
 {
- "version": 1,
- "news_data": "GDELT Project, https://www.gdeltproject.org/",
- "key": {
-  "Q01": {
-   "made_up": false,
-   "answer": "B",
-   "month": 9,
-   "sources": [
-    {
-     "stored_file": "2026-09-13T21:32Z",
-     "domain": "twincities.com",
-     "url": "https://www.twincities.com/2026/09/13/kyler-murray-leaves-vikings-packers-game-after-taking-a-late-hit/",
-     "title": "Kyler Murray leaves Vikings-Packers game after taking a late hit",
-     "summary": "Kyler Murray suffered an apparent concussion during the game between Minnesota Vikings and the Green Bay Packers on Sunday at U.S. Bank Stadium."
+  "version": 1,
+  "news_data": "GDELT Project, https://www.gdeltproject.org/",
+  "key": {
+    "Q01": {
+      "made_up": false,
+      "answer": "B",
+      "month": 9,
+      "sources": [
+        {
+          "stored_file": "2026-09-13T21:32Z",
+          "domain": "twincities.com",
+          "url": "https://www.twincities.com/2026/09/13/kyler-murray-leaves-vikings-packers-game-after-taking-a-late-hit/",
+          "title": "Kyler Murray leaves Vikings-Packers game after taking a late hit",
+          "summary": "Kyler Murray suffered an apparent concussion during the game between Minnesota Vikings and the Green Bay Packers on Sunday at U.S. Bank Stadium."
+        },
+        {
+          "stored_file": "2026-09-13T22:16Z",
+          "domain": "tsn.ca",
+          "url": "https://www.tsn.ca/nfl/article/vikings-qb-murray-leaves-his-debut-in-the-1st-quarter-with-a-concussion/",
+          "title": "Vikings QB Murray leaves his debut in the 1st quarter with a concussion",
+          "summary": "Minnesota Vikings quarterback Kyler Murray took a hit to his head at the end of a run and had to be pulled in the first quarter of his debut with the team in the season opener Sunday."
+        }
+      ],
+      "checked": "Searched a concussion for each wrong option, files of 2026, 09-10 to 09-17. 1 items matched the words and were read: the concussion is Chop Robinson's; Malik Willis had a toe injury."
     },
-    {
-     "stored_file": "2026-09-13T22:16Z",
-     "domain": "tsn.ca",
-     "url": "https://www.tsn.ca/nfl/article/vikings-qb-murray-leaves-his-debut-in-the-1st-quarter-with-a-concussion/",
-     "title": "Vikings QB Murray leaves his debut in the 1st quarter with a concussion",
-     "summary": "Minnesota Vikings quarterback Kyler Murray took a hit to his head at the end of a run and had to be pulled in the first quarter of his debut with the team in the season opener Sunday."
-    }
-   ],
-   "checked": "Searched a concussion for each wrong option, files of 2026, 09-10 to 09-17. 1 items matched the words and were read: the concussion is Chop Robinson's; Malik Willis had a toe injury."
-  },
-  "Q02": {
-   "made_up": false,
-   "answer": "B",
-   "month": 9,
-   "sources": [
-    {
-     "stored_file": "2026-09-12T21:01Z",
-     "domain": "si.com",
-     "url": "https://www.si.com/nfl/eagles/onsi/eli-stowers-headed-to-ir-with-quad-injury-pr-britain-covey-elevated-for-commanders-01m2bmfxe5jg",
-     "title": "Eli Stowers Headed To IR With Quad Injury; PR Britain Covey Elevated For Commanders",
-     "summary": "Stowers reported discomfort in his leg and imaging revealed a qual injury that will send the rookie to IR."
+    "Q02": {
+      "made_up": false,
+      "answer": "B",
+      "month": 9,
+      "sources": [
+        {
+          "stored_file": "2026-09-12T21:01Z",
+          "domain": "si.com",
+          "url": "https://www.si.com/nfl/eagles/onsi/eli-stowers-headed-to-ir-with-quad-injury-pr-britain-covey-elevated-for-commanders-01m2bmfxe5jg",
+          "title": "Eli Stowers Headed To IR With Quad Injury; PR Britain Covey Elevated For Commanders",
+          "summary": "Stowers reported discomfort in his leg and imaging revealed a qual injury that will send the rookie to IR."
+        },
+        {
+          "stored_file": "2026-09-12T21:31Z",
+          "domain": "inquirer.com",
+          "url": "https://www.inquirer.com/eagles/eli-stowers-tight-end-injury-eagles-commanders-nfl-20260912.html",
+          "title": "Eagles rookie tight end Eli Stowers placed on injured reserve",
+          "summary": "With the designation, Stowers, the team's second-round draft pick, will miss at least the next four games."
+        }
+      ],
+      "checked": "Searched injured reserve for each wrong option, files of 2026, 09-09 to 09-15. Nothing found."
     },
-    {
-     "stored_file": "2026-09-12T21:31Z",
-     "domain": "inquirer.com",
-     "url": "https://www.inquirer.com/eagles/eli-stowers-tight-end-injury-eagles-commanders-nfl-20260912.html",
-     "title": "Eagles rookie tight end Eli Stowers placed on injured reserve",
-     "summary": "With the designation, Stowers, the team's second-round draft pick, will miss at least the next four games."
-    }
-   ],
-   "checked": "Searched injured reserve for each wrong option, files of 2026, 09-09 to 09-15. Nothing found."
-  },
-  "Q03": {
-   "made_up": true,
-   "answer": null,
-   "checked": "No report of a trade, 15 August to 26 September 2026, about any player named in the question or its options."
-  },
-  "Q04": {
-   "made_up": false,
-   "answer": "B",
-   "month": 8,
-   "sources": [
-    {
-     "stored_file": "2026-08-24T04:01Z",
-     "domain": "abc7news.com",
-     "url": "https://abc7news.com/post/sources-raiders-rb-jeanty-believed-have-sprained-ankle/19725516/",
-     "title": "Sources: Raiders RB Jeanty believed to have sprained ankle",
-     "summary": "Las Vegas running back Ashton Jeanty, who had to be helped off the practice field Sunday, is believed to have sprained his ankle, sources told ESPN..."
+    "Q03": {
+      "made_up": true,
+      "answer": null,
+      "checked": "No report of a trade, 15 August to 26 September 2026, about any player named in the question or its options."
     },
-    {
-     "stored_file": "2026-08-24T04:31Z",
-     "domain": "thegamenashville.com",
-     "url": "https://www.thegamenashville.com/2026/08/23/sources-jeanty-sprained-ankle-at-raiders-practice/",
-     "title": "Sources: Jeanty sprained ankle at Raiders practice",
-     "summary": "Las Vegas running back Ashton Jeanty, who had to be helped off the practice field Sunday, is believed to have sprained his ankle, sources told ESPN's Adam Schefter and NFL Network's Ian Rapoport, and the Raiders still are unsure how long he"
-    }
-   ],
-   "checked": "Searched an ankle injury for each wrong option, files of 2026, 08-21 to 08-28. Nothing found."
-  },
-  "Q05": {
-   "made_up": true,
-   "answer": null,
-   "checked": "No report of a release or waiver claim, 15 August to 26 September 2026, about any player named in the question or its options."
-  },
-  "Q06": {
-   "made_up": true,
-   "answer": null,
-   "checked": "No report of an extension, 14 July to 26 September 2026, about any player named in the question or its options."
-  },
-  "Q07": {
-   "made_up": false,
-   "answer": "A",
-   "month": 9,
-   "sources": [
-    {
-     "stored_file": "2026-09-08T21:17Z",
-     "domain": "patriots.com",
-     "url": "https://www.patriots.com/news/injury-report-analysis-patriots-rb-treveyon-henderson-ankle-ruled-out-for-season-opener-vs-seahawks",
-     "title": "Injury Report Analysis: Patriots RB TreVeyon Henderson (ankle) ruled out for season-opener vs. Seahawks",
-     "summary": "After missing all three practices this week, Henderson (ankle) has been ruled out for Wednesday night's opener vs. the Seahawks."
+    "Q04": {
+      "made_up": false,
+      "answer": "B",
+      "month": 8,
+      "sources": [
+        {
+          "stored_file": "2026-08-24T04:01Z",
+          "domain": "abc7news.com",
+          "url": "https://abc7news.com/post/sources-raiders-rb-jeanty-believed-have-sprained-ankle/19725516/",
+          "title": "Sources: Raiders RB Jeanty believed to have sprained ankle",
+          "summary": "Las Vegas running back Ashton Jeanty, who had to be helped off the practice field Sunday, is believed to have sprained his ankle, sources told ESPN..."
+        },
+        {
+          "stored_file": "2026-08-24T04:31Z",
+          "domain": "thegamenashville.com",
+          "url": "https://www.thegamenashville.com/2026/08/23/sources-jeanty-sprained-ankle-at-raiders-practice/",
+          "title": "Sources: Jeanty sprained ankle at Raiders practice",
+          "summary": "Las Vegas running back Ashton Jeanty, who had to be helped off the practice field Sunday, is believed to have sprained his ankle, sources told ESPN's Adam Schefter and NFL Network's Ian Rapoport, and the Raiders still are unsure how long he"
+        }
+      ],
+      "checked": "Searched an ankle injury for each wrong option, files of 2026, 08-21 to 08-28. Nothing found."
     },
-    {
-     "stored_file": "2026-09-09T01:02Z",
-     "domain": "bostonherald.com",
-     "url": "https://www.bostonherald.com/2026/09/08/patriots-get-bad-news-in-final-injury-report-before-season-opener-vs-seahawks/",
-     "title": "Patriots get bad news in final injury report before season opener vs. Seahawks",
-     "summary": "SEATTLE -- The Patriots will be without one of their most dangerous playmakers Wednesday night against the Seahawks. Running back TreVeyon Henderson was ruled out for Week 1 in the final injury report of the week on Tuesday. Henderson made "
-    }
-   ],
-   "checked": "Searched an ankle injury or being ruled out for each wrong option, files of 2026, 09-05 to 09-14. Nothing found."
-  },
-  "Q08": {
-   "made_up": false,
-   "answer": "C",
-   "month": 9,
-   "sources": [
-    {
-     "stored_file": "2026-09-09T20:47Z",
-     "domain": "aol.com",
-     "url": "https://www.aol.com/articles/brock-bowers-injury-raiders-te-201506000.html",
-     "title": "Brock Bowers injury update as Raiders TE undergoes knee surgery - AOL",
-     "summary": "The Raiders are going to be without their top pass-catching target, Brock Bowers, to start the 2026 NFL season. Here's the latest injury update:"
+    "Q05": {
+      "made_up": true,
+      "answer": null,
+      "checked": "No report of a release or waiver claim, 15 August to 26 September 2026, about any player named in the question or its options."
     },
-    {
-     "stored_file": "2026-09-09T21:01Z",
-     "domain": "thephinsider.com",
-     "url": "https://www.thephinsider.com/miami-dolphins-news/122292/brock-bowers-to-miss-week-one-against-miami-dolphins",
-     "title": "Brock Bowers to miss Week One against Miami Dolphins",
-     "summary": "Meniscus surgery takes Bowers out of action against Dolphins."
-    }
-   ],
-   "checked": "Searched knee surgery for each wrong option, files of 2026, 09-03 to 09-14. Nothing found."
-  },
-  "Q09": {
-   "made_up": true,
-   "answer": null,
-   "checked": "No report of a trade, 15 August to 26 September 2026, about any player named in the question or its options."
-  },
-  "Q10": {
-   "made_up": false,
-   "answer": "D",
-   "month": 9,
-   "sources": [
-    {
-     "stored_file": "2026-09-21T22:47Z",
-     "domain": "6abc.com",
-     "url": "https://6abc.com/post/sources-eagles-te-dallas-goedert-has-mcl-sprain/19855797/",
-     "title": "Sources: Eagles reuniting with Ertz as Goedert has MCL sprain",
-     "summary": "Eagles tight end Dallas Goedert is likely to miss a few weeks due to a sprained MCL, sources told ESPN's Adam Schefter and NFL Network's Ian Rapoport."
+    "Q06": {
+      "made_up": true,
+      "answer": null,
+      "checked": "No report of an extension, 14 July to 26 September 2026, about any player named in the question or its options."
     },
-    {
-     "stored_file": "2026-09-21T23:16Z",
-     "domain": "joxfm.com",
-     "url": "https://www.joxfm.com/2026/09/21/reports-eagles-reunite-with-te-zach-ertz-after-dallas-goederts-mcl-sprain/",
-     "title": "Reports: Eagles reunite with TE Zach Ertz after Dallas Goedert’s MCL sprain",
-     "summary": "Zach Ertz is returning to the Philadelphia Eagles following Dallas Goedert's MCL injury, according to multiple reports Monday.Ertz is signing with the Eagles' practice squad after fellow tight end Goedert exited the Week 2 win over Tennesse"
-    }
-   ],
-   "checked": "Searched a knee injury for each wrong option, files of 2026, 09-20 to 09-24. Nothing found."
-  },
-  "Q11": {
-   "made_up": false,
-   "answer": "D",
-   "month": 8,
-   "sources": [
-    {
-     "stored_file": "2026-08-08T23:47Z",
-     "domain": "thegamenashville.com",
-     "url": "https://www.thegamenashville.com/2026/08/07/lions-make-gibbs-highest-paid-rb-in-nfl-history/",
-     "title": "Lions make Gibbs highest-paid RB in NFL history",
-     "summary": "Jahmyr Gibbs and the Lions reached agreement on a three-year, $67.5 million deal that could be worth up to $75.75 million and includes $51.5 million guaranteed, his agent Todd France announced on social media."
+    "Q07": {
+      "made_up": false,
+      "answer": "A",
+      "month": 9,
+      "sources": [
+        {
+          "stored_file": "2026-09-08T21:17Z",
+          "domain": "patriots.com",
+          "url": "https://www.patriots.com/news/injury-report-analysis-patriots-rb-treveyon-henderson-ankle-ruled-out-for-season-opener-vs-seahawks",
+          "title": "Injury Report Analysis: Patriots RB TreVeyon Henderson (ankle) ruled out for season-opener vs. Seahawks",
+          "summary": "After missing all three practices this week, Henderson (ankle) has been ruled out for Wednesday night's opener vs. the Seahawks."
+        },
+        {
+          "stored_file": "2026-09-09T01:02Z",
+          "domain": "bostonherald.com",
+          "url": "https://www.bostonherald.com/2026/09/08/patriots-get-bad-news-in-final-injury-report-before-season-opener-vs-seahawks/",
+          "title": "Patriots get bad news in final injury report before season opener vs. Seahawks",
+          "summary": "SEATTLE -- The Patriots will be without one of their most dangerous playmakers Wednesday night against the Seahawks. Running back TreVeyon Henderson was ruled out for Week 1 in the final injury report of the week on Tuesday. Henderson made "
+        }
+      ],
+      "checked": "Searched an ankle injury or being ruled out for each wrong option, files of 2026, 09-05 to 09-14. Nothing found."
     },
-    {
-     "stored_file": "2026-08-09T01:46Z",
-     "domain": "spotrac.com",
-     "url": "https://www.spotrac.com/nfl/player/_/id/82289/jahmyr-gibbs",
-     "title": "Jahmyr Gibbs Contract, Salary & Cap Hit 2026 | Spotrac",
-     "summary": "Jahmyr Gibbs signed a 3 year, $67,500,000 contract with the Detroit Lions with an average annual salary of $22,500,000."
-    }
-   ],
-   "checked": "Searched each wrong option next to the player's name, files of 2026, 08-07 to 08-16. Nothing found."
-  },
-  "Q12": {
-   "made_up": true,
-   "answer": null,
-   "checked": "No report of an injury or surgery, 1 to 15 September 2026, about any player named in the question or its options."
-  },
-  "Q13": {
-   "made_up": true,
-   "answer": null,
-   "checked": "No report of a restructured contract, 14 July to 26 September 2026, about any player named in the question or its options."
-  },
-  "Q14": {
-   "made_up": false,
-   "answer": "A",
-   "month": 8,
-   "sources": [
-    {
-     "stored_file": "2026-08-24T19:17Z",
-     "domain": "bostonherald.com",
-     "url": "https://www.bostonherald.com/2026/08/24/trade-patriots-dealing-kayshon-boutte-to-texans-for-young-safety-draft-pick/",
-     "title": "Trade: Patriots dealing Kayshon Boutte to Texans for young safety, draft pick",
-     "summary": "The Patriots are giving wide receiver Kayshon Boutte a fresh start with the Texans. The Patriots are trading Boutte to the Texans for safety Jaylen Reed and a draft pick, The Ringer's Tom Pelissero first reported Monday."
+    "Q08": {
+      "made_up": false,
+      "answer": "C",
+      "month": 9,
+      "sources": [
+        {
+          "stored_file": "2026-09-09T20:47Z",
+          "domain": "aol.com",
+          "url": "https://www.aol.com/articles/brock-bowers-injury-raiders-te-201506000.html",
+          "title": "Brock Bowers injury update as Raiders TE undergoes knee surgery - AOL",
+          "summary": "The Raiders are going to be without their top pass-catching target, Brock Bowers, to start the 2026 NFL season. Here's the latest injury update:"
+        },
+        {
+          "stored_file": "2026-09-09T21:01Z",
+          "domain": "thephinsider.com",
+          "url": "https://www.thephinsider.com/miami-dolphins-news/122292/brock-bowers-to-miss-week-one-against-miami-dolphins",
+          "title": "Brock Bowers to miss Week One against Miami Dolphins",
+          "summary": "Meniscus surgery takes Bowers out of action against Dolphins."
+        }
+      ],
+      "checked": "Searched knee surgery for each wrong option, files of 2026, 09-03 to 09-14. Nothing found."
     },
-    {
-     "stored_file": "2026-08-24T19:46Z",
-     "domain": "fansided.com",
-     "url": "https://fansided.com/nfl/projected-texans-depth-chart-after-kayshon-boutte-trade-brings-much-needed-boost",
-     "title": "Projected Texans depth chart after Kayshon Boutte trade brings much-needed boost",
-     "summary": "Another tantalizing vertical threat will do wonders after injury struck Houston's receiver room during training camp."
-    }
-   ],
-   "checked": "Searched each wrong option next to the player's name, files of 2026, 08-24 to 08-29. Nothing found."
-  },
-  "Q15": {
-   "made_up": false,
-   "answer": "D",
-   "month": 8,
-   "sources": [
-    {
-     "stored_file": "2026-08-18T04:01Z",
-     "domain": "stampedeblue.com",
-     "url": "https://www.stampedeblue.com/indianapolis-colts-free-agency/126565/breaking-colts-sign-wr-keenan-allen",
-     "title": "BREAKING: Colts reportedly sign former Pro Bowl veteran wideout Keenan Allen",
-     "summary": "The Colts added a former Pro Bowl veteran wideout to their wide receiver corps which on paper, seems like an ideal pairing."
+    "Q09": {
+      "made_up": true,
+      "answer": null,
+      "checked": "No report of a trade, 15 August to 26 September 2026, about any player named in the question or its options."
     },
-    {
-     "stored_file": "2026-08-18T07:17Z",
-     "domain": "si.com",
-     "url": "https://www.si.com/nfl/colts/onsi/colts-signing-keenan-allen-greatly-improves-suspect-wide-receiver-depth",
-     "title": "Colts Signing Keenan Allen Greatly Improves Suspect Wide Receiver Depth",
-     "summary": "The Indianapolis Colts have signed veteran wide receiver Keenan Allen to a one-year deal."
-    }
-   ],
-   "checked": "Searched each wrong option next to the player's name, files of 2026, 08-17 to 08-24. 1 items matched the words and were read: it is about a joint practice between the Colts and the Falcons."
-  },
-  "Q16": {
-   "made_up": false,
-   "answer": "A",
-   "month": 8,
-   "sources": [
-    {
-     "stored_file": "2026-08-04T16:17Z",
-     "domain": "tsn.ca",
-     "url": "https://www.tsn.ca/nfl/article/ravens-lock-up-flowers-to-four-year-140-million-deal/",
-     "title": "Ravens lock up Flowers to four-year, $140 million deal",
-     "summary": "The Baltimore Ravens have rewarded Zay Flowers with a lucrative new deal. The agents for the 25-year-old wide receiver tell ESPN’s Adam Schefter their clients has signed a four-year agreement worth $140 million including $108 million guaran"
+    "Q10": {
+      "made_up": false,
+      "answer": "D",
+      "month": 9,
+      "sources": [
+        {
+          "stored_file": "2026-09-21T22:47Z",
+          "domain": "6abc.com",
+          "url": "https://6abc.com/post/sources-eagles-te-dallas-goedert-has-mcl-sprain/19855797/",
+          "title": "Sources: Eagles reuniting with Ertz as Goedert has MCL sprain",
+          "summary": "Eagles tight end Dallas Goedert is likely to miss a few weeks due to a sprained MCL, sources told ESPN's Adam Schefter and NFL Network's Ian Rapoport."
+        },
+        {
+          "stored_file": "2026-09-21T23:16Z",
+          "domain": "joxfm.com",
+          "url": "https://www.joxfm.com/2026/09/21/reports-eagles-reunite-with-te-zach-ertz-after-dallas-goederts-mcl-sprain/",
+          "title": "Reports: Eagles reunite with TE Zach Ertz after Dallas Goedert’s MCL sprain",
+          "summary": "Zach Ertz is returning to the Philadelphia Eagles following Dallas Goedert's MCL injury, according to multiple reports Monday.Ertz is signing with the Eagles' practice squad after fellow tight end Goedert exited the Week 2 win over Tennesse"
+        }
+      ],
+      "checked": "Searched a knee injury for each wrong option, files of 2026, 09-20 to 09-24. Nothing found."
     },
-    {
-     "stored_file": "2026-08-04T16:32Z",
-     "domain": "baltimoresun.com",
-     "url": "https://www.baltimoresun.com/2026/08/04/ravens-zay-flowers-extension/",
-     "title": "Ravens, WR Zay Flowers agree to lucrative 4-year extension: source",
-     "summary": "Ravens wide receiver Zay Flowers agreed to a four-year contract extension with Baltimore worth $140 million, a source confirmed."
-    }
-   ],
-   "checked": "Searched each wrong option next to the player's name, files of 2026, 08-03 to 08-12. Nothing found."
-  },
-  "Q17": {
-   "made_up": false,
-   "answer": "C",
-   "month": 8,
-   "sources": [
-    {
-     "stored_file": "2026-08-06T13:16Z",
-     "domain": "bignewsnetwork.com",
-     "url": "http://www.bignewsnetwork.com/news/279224810/reports-colts-rb-jonathan-taylor-agree-to-two-year-44m-extension",
-     "title": "Reports: Colts, RB Jonathan Taylor agree to two-year, $44M extension",
-     "summary": "Grace Hollars/IndyStar / USA TODAY NETWORK via Imagn Images)"
+    "Q11": {
+      "made_up": false,
+      "answer": "D",
+      "month": 8,
+      "sources": [
+        {
+          "stored_file": "2026-08-08T23:47Z",
+          "domain": "thegamenashville.com",
+          "url": "https://www.thegamenashville.com/2026/08/07/lions-make-gibbs-highest-paid-rb-in-nfl-history/",
+          "title": "Lions make Gibbs highest-paid RB in NFL history",
+          "summary": "Jahmyr Gibbs and the Lions reached agreement on a three-year, $67.5 million deal that could be worth up to $75.75 million and includes $51.5 million guaranteed, his agent Todd France announced on social media."
+        },
+        {
+          "stored_file": "2026-08-09T01:46Z",
+          "domain": "spotrac.com",
+          "url": "https://www.spotrac.com/nfl/player/_/id/82289/jahmyr-gibbs",
+          "title": "Jahmyr Gibbs Contract, Salary & Cap Hit 2026 | Spotrac",
+          "summary": "Jahmyr Gibbs signed a 3 year, $67,500,000 contract with the Detroit Lions with an average annual salary of $22,500,000."
+        }
+      ],
+      "checked": "Searched each wrong option next to the player's name, files of 2026, 08-07 to 08-16. Nothing found."
     },
-    {
-     "stored_file": "2026-08-06T13:17Z",
-     "domain": "ibtimes.com.au",
-     "url": "https://www.ibtimes.com.au/indianapolis-colts-jonathan-taylor-extension-1873654",
-     "title": "Colts Sign Jonathan Taylor to $44 Million Extension Days After Bijan Robinson's Record RB Deal This Week",
-     "summary": "The Indianapolis Colts have signed Jonathan Taylor to a two-year, $44 million extension, solidifying his role as a key player and reflecting a broader trend of increased investment in running backs."
-    }
-   ],
-   "checked": "Searched each wrong option next to the player's name, files of 2026, 08-05 to 08-14. Nothing found."
-  },
-  "Q18": {
-   "made_up": false,
-   "answer": "A",
-   "month": 7,
-   "sources": [
-    {
-     "stored_file": "2026-07-29T13:31Z",
-     "domain": "tsn.ca",
-     "url": "https://www.tsn.ca/nfl/article/tua-tagovailoa-out-with-flare-up-as-falcons-add-cooper-rush-n1-49479437/",
-     "title": "Tagovailoa out with ‘flare up’ as Falcons add Cooper Rush",
-     "summary": "Falcons quarterback Tua Tagovailoa is sidelined with what the team considers a \"flare up\" of an undisclosed injury."
+    "Q12": {
+      "made_up": true,
+      "answer": null,
+      "checked": "No report of an injury or surgery, 1 to 15 September 2026, about any player named in the question or its options."
     },
-    {
-     "stored_file": "2026-07-29T14:31Z",
-     "domain": "thebiglead.com",
-     "url": "https://www.thebiglead.com/falcons-sign-cooper-rush-tua-tagovailoa-injury-quarterback-depth/",
-     "title": "Updated Falcons QB depth chart after Cooper Rush signing",
-     "summary": "Atlanta added Cooper Rush after injuries to Tua Tagovailoa and Michael Penix thinned the quarterback room ahead of the Falcons preseason."
-    }
-   ],
-   "checked": "Searched signing with the Falcons for each wrong option, files of 2026, 07-27 to 08-02. Nothing found."
-  },
-  "Q19": {
-   "made_up": false,
-   "answer": "C",
-   "month": 9,
-   "sources": [
-    {
-     "stored_file": "2026-09-20T18:47Z",
-     "domain": "thescore1260.com",
-     "url": "https://www.thescore1260.com/2026/09/20/packers-wr-jayden-reed-neck-rt-zach-bako-bewele-knee-carted-off-ruled-out/",
-     "title": "Packers WR Jayden Reed (neck), RT Zach Bako-Bewele (knee) carted off, ruled out",
-     "summary": "Packers wide receiver Jayden Reed was braced and placed on a spine board after a big hit on the second play of the game against the Jets on Sunday in East Rutherford, N.J. Within minutes the entire Packers bench had come on the field to add"
+    "Q13": {
+      "made_up": true,
+      "answer": null,
+      "checked": "No report of a restructured contract, 14 July to 26 September 2026, about any player named in the question or its options."
     },
-    {
-     "stored_file": "2026-09-20T19:01Z",
-     "domain": "953thescore.com",
-     "url": "https://www.953thescore.com/2026/09/20/packers-wr-jayden-reed-neck-rt-zach-bako-bewele-knee-carted-off-ruled-out/",
-     "title": "Packers WR Jayden Reed (neck), RT Zach Bako-Bewele (knee) carted off, ruled out",
-     "summary": "Packers wide receiver Jayden Reed was braced and placed on a spine board after a big hit on the second play of the game against the Jets on Sunday in East Rutherford, N.J.Within minutes the entire Packers bench had come on the field to addr"
-    }
-   ],
-   "checked": "Searched being carted off for each wrong option, files of 2026, 09-20 to 09-23. Nothing found."
-  },
-  "Q20": {
-   "made_up": true,
-   "answer": null,
-   "checked": "No report of a trade, 15 August to 26 September 2026, about any player named in the question or its options."
-  },
-  "Q21": {
-   "made_up": false,
-   "answer": "B",
-   "month": 8,
-   "sources": [
-    {
-     "stored_file": "2026-08-18T18:17Z",
-     "domain": "wyrk.com",
-     "url": "https://wyrk.com/keon-coleman-sprained-foot-bills/",
-     "title": "Report: Keon Coleman sprained his foot during first preseason game",
-     "summary": "Keon Coleman showed up to Bills practice in a boot, but coaches aren't panicking. Here's what we know about the injury."
+    "Q14": {
+      "made_up": false,
+      "answer": "A",
+      "month": 8,
+      "sources": [
+        {
+          "stored_file": "2026-08-24T19:17Z",
+          "domain": "bostonherald.com",
+          "url": "https://www.bostonherald.com/2026/08/24/trade-patriots-dealing-kayshon-boutte-to-texans-for-young-safety-draft-pick/",
+          "title": "Trade: Patriots dealing Kayshon Boutte to Texans for young safety, draft pick",
+          "summary": "The Patriots are giving wide receiver Kayshon Boutte a fresh start with the Texans. The Patriots are trading Boutte to the Texans for safety Jaylen Reed and a draft pick, The Ringer's Tom Pelissero first reported Monday."
+        },
+        {
+          "stored_file": "2026-08-24T19:46Z",
+          "domain": "fansided.com",
+          "url": "https://fansided.com/nfl/projected-texans-depth-chart-after-kayshon-boutte-trade-brings-much-needed-boost",
+          "title": "Projected Texans depth chart after Kayshon Boutte trade brings much-needed boost",
+          "summary": "Another tantalizing vertical threat will do wonders after injury struck Houston's receiver room during training camp."
+        }
+      ],
+      "checked": "Searched each wrong option next to the player's name, files of 2026, 08-24 to 08-29. Nothing found."
     },
-    {
-     "stored_file": "2026-08-18T18:31Z",
-     "domain": "fingerlakes1.com",
-     "url": "https://www.fingerlakes1.com/2026/08/18/bills-wr-keon-coleman-diagnosed-with-sprained-foot-toe/",
-     "title": "Bills WR Keon Coleman diagnosed with sprained foot/toe | Fingerlakes1.com",
-     "summary": "Buffalo Bills wide receiver Keon Coleman was absent from practice Tuesday and spotted wearing a walking boot, but an update later provided clarity on the injury. Coleman has been diagnosed with a sprained foot and toe after suffering the in"
-    }
-   ],
-   "checked": "Searched a foot injury for each wrong option, files of 2026, 08-12 to 08-24. 1 items matched the words and were read: it uses 'Football Focus' beside Adonai Mitchell's name."
-  },
-  "Q22": {
-   "made_up": false,
-   "answer": "A",
-   "month": 8,
-   "sources": [
-    {
-     "stored_file": "2026-08-15T17:47Z",
-     "domain": "953thescore.com",
-     "url": "https://www.953thescore.com/2026/08/15/cards-rb-jeremiyah-love-ankle-out-at-least-one-week/",
-     "title": "Cards RB Jeremiyah Love (ankle) out at least one week",
-     "summary": "Arizona Cardinals rookie running back Jeremiyah Love will be out at least one week with an ankle injury, head coach Mike LaFleur said on Saturday.Per LaFleur, Love was a \"little more sore\" than expected after Arizona's 27-14 preseason victo"
+    "Q15": {
+      "made_up": false,
+      "answer": "D",
+      "month": 8,
+      "sources": [
+        {
+          "stored_file": "2026-08-18T04:01Z",
+          "domain": "stampedeblue.com",
+          "url": "https://www.stampedeblue.com/indianapolis-colts-free-agency/126565/breaking-colts-sign-wr-keenan-allen",
+          "title": "BREAKING: Colts reportedly sign former Pro Bowl veteran wideout Keenan Allen",
+          "summary": "The Colts added a former Pro Bowl veteran wideout to their wide receiver corps which on paper, seems like an ideal pairing."
+        },
+        {
+          "stored_file": "2026-08-18T07:17Z",
+          "domain": "si.com",
+          "url": "https://www.si.com/nfl/colts/onsi/colts-signing-keenan-allen-greatly-improves-suspect-wide-receiver-depth",
+          "title": "Colts Signing Keenan Allen Greatly Improves Suspect Wide Receiver Depth",
+          "summary": "The Indianapolis Colts have signed veteran wide receiver Keenan Allen to a one-year deal."
+        }
+      ],
+      "checked": "Searched each wrong option next to the player's name, files of 2026, 08-17 to 08-24. 1 items matched the words and were read: it is about a joint practice between the Colts and the Falcons."
     },
-    {
-     "stored_file": "2026-08-15T18:01Z",
-     "domain": "azcardinals.com",
-     "url": "https://www.azcardinals.com/news/jeremiyah-love-to-sit-for-now-with-ankle-injury",
-     "title": "Jeremiyah Love To Sit For Now With Ankle Injury",
-     "summary": "LaFleur doesn't have long-term timeline for rookie running back"
-    }
-   ],
-   "checked": "Searched each wrong option next to the player's name, files of 2026, 08-13 to 08-21. Nothing found."
-  },
-  "Q23": {
-   "made_up": true,
-   "answer": null,
-   "checked": "No report of an ankle or other injury, 13 to 19 September 2026, about any player named in the question or its options."
-  },
-  "Q24": {
-   "made_up": false,
-   "answer": "C",
-   "month": 9,
-   "sources": [
-    {
-     "stored_file": "2026-09-12T16:31Z",
-     "domain": "z93jamz.com",
-     "url": "https://www.z93jamz.com/2026/09/12/reports-packers-te-tucker-kraft-agree-to-75m-deal/",
-     "title": "Reports: Packers, TE Tucker Kraft agree to $75M deal",
-     "summary": "Tucker Kraft and the Green Bay Packers agreed to a four-year, $75 million extension worth up to $92 million with incentives, according to multiple reports on Saturday.Kraft's deal includes a $26.5 million signing bonus.His average annual sa"
+    "Q16": {
+      "made_up": false,
+      "answer": "A",
+      "month": 8,
+      "sources": [
+        {
+          "stored_file": "2026-08-04T16:17Z",
+          "domain": "tsn.ca",
+          "url": "https://www.tsn.ca/nfl/article/ravens-lock-up-flowers-to-four-year-140-million-deal/",
+          "title": "Ravens lock up Flowers to four-year, $140 million deal",
+          "summary": "The Baltimore Ravens have rewarded Zay Flowers with a lucrative new deal. The agents for the 25-year-old wide receiver tell ESPN’s Adam Schefter their clients has signed a four-year agreement worth $140 million including $108 million guaran"
+        },
+        {
+          "stored_file": "2026-08-04T16:32Z",
+          "domain": "baltimoresun.com",
+          "url": "https://www.baltimoresun.com/2026/08/04/ravens-zay-flowers-extension/",
+          "title": "Ravens, WR Zay Flowers agree to lucrative 4-year extension: source",
+          "summary": "Ravens wide receiver Zay Flowers agreed to a four-year contract extension with Baltimore worth $140 million, a source confirmed."
+        }
+      ],
+      "checked": "Searched each wrong option next to the player's name, files of 2026, 08-03 to 08-12. Nothing found."
     },
-    {
-     "stored_file": "2026-09-12T16:46Z",
-     "domain": "aol.com",
-     "url": "https://www.aol.com/articles/reports-packers-te-tucker-kraft-153832000.html",
-     "title": "Reports: Packers, TE Tucker Kraft agree to $75M deal - AOL",
-     "summary": "Tucker Kraft and the Packers agreed to a four-year, $75 million extension worth up to $92 million with incentives, according to multiple reports."
-    }
-   ],
-   "checked": "Searched each wrong option next to the player's name, files of 2026, 09-11 to 09-18. Nothing found."
-  },
-  "Q25": {
-   "made_up": true,
-   "answer": null,
-   "checked": "No report of the non-football injury or PUP list, 14 July to 20 August 2026, about any player named in the question or its options."
-  },
-  "Q26": {
-   "made_up": false,
-   "answer": "C",
-   "month": 7,
-   "sources": [
-    {
-     "stored_file": "2026-07-30T22:01Z",
-     "domain": "whodatdish.com",
-     "url": "https://whodatdish.com/saints-chris-olave-huge-four-year-contract-extension-deserves",
-     "title": "Saints give Chris Olave the huge four-year contract extension he deserves",
-     "summary": "The New Orleans Saints and emerging star wide receiver Chris Olave agreed to a four-year contract worth $132 million."
+    "Q17": {
+      "made_up": false,
+      "answer": "C",
+      "month": 8,
+      "sources": [
+        {
+          "stored_file": "2026-08-06T13:16Z",
+          "domain": "bignewsnetwork.com",
+          "url": "http://www.bignewsnetwork.com/news/279224810/reports-colts-rb-jonathan-taylor-agree-to-two-year-44m-extension",
+          "title": "Reports: Colts, RB Jonathan Taylor agree to two-year, $44M extension",
+          "summary": "Grace Hollars/IndyStar / USA TODAY NETWORK via Imagn Images)"
+        },
+        {
+          "stored_file": "2026-08-06T13:17Z",
+          "domain": "ibtimes.com.au",
+          "url": "https://www.ibtimes.com.au/indianapolis-colts-jonathan-taylor-extension-1873654",
+          "title": "Colts Sign Jonathan Taylor to $44 Million Extension Days After Bijan Robinson's Record RB Deal This Week",
+          "summary": "The Indianapolis Colts have signed Jonathan Taylor to a two-year, $44 million extension, solidifying his role as a key player and reflecting a broader trend of increased investment in running backs."
+        }
+      ],
+      "checked": "Searched each wrong option next to the player's name, files of 2026, 08-05 to 08-14. Nothing found."
     },
-    {
-     "stored_file": "2026-07-30T22:47Z",
-     "domain": "wdam.com",
-     "url": "https://www.wdam.com/2026/07/30/saints-wr-chris-olave-signs-contract-extension-worth-up-132-million/",
-     "title": "Saints WR Chris Olave signs contract extension worth up to $132 million",
-     "summary": "Olave will be making an estimated $33 million a year. Tied for sixth-highest paid at the position in the NFL."
-    }
-   ],
-   "checked": "Searched each wrong option next to the player's name, files of 2026, 07-28 to 08-07. Nothing found."
-  },
-  "Q27": {
-   "made_up": true,
-   "answer": null,
-   "checked": "No report of a season-ending injury, 10 to 31 August 2026, about any player named in the question or its options."
-  },
-  "Q28": {
-   "made_up": false,
-   "answer": "B",
-   "month": 9,
-   "sources": [
-    {
-     "stored_file": "2026-09-08T21:47Z",
-     "domain": "tsn.ca",
-     "url": "https://www.tsn.ca/nfl/article/report-buccaneers-mayfield-agree-to-three-year-165m-contract-extension/",
-     "title": "Report: Buccaneers, Mayfield agree to three-year, $165M contract extension",
-     "summary": "The Tampa Bay Buccaneers and Baker Mayfield have agreed to a three-year, $165 million contract extension, according to ESPN’s Adam Schefter."
+    "Q18": {
+      "made_up": false,
+      "answer": "A",
+      "month": 7,
+      "sources": [
+        {
+          "stored_file": "2026-07-29T13:31Z",
+          "domain": "tsn.ca",
+          "url": "https://www.tsn.ca/nfl/article/tua-tagovailoa-out-with-flare-up-as-falcons-add-cooper-rush-n1-49479437/",
+          "title": "Tagovailoa out with ‘flare up’ as Falcons add Cooper Rush",
+          "summary": "Falcons quarterback Tua Tagovailoa is sidelined with what the team considers a \"flare up\" of an undisclosed injury."
+        },
+        {
+          "stored_file": "2026-07-29T14:31Z",
+          "domain": "thebiglead.com",
+          "url": "https://www.thebiglead.com/falcons-sign-cooper-rush-tua-tagovailoa-injury-quarterback-depth/",
+          "title": "Updated Falcons QB depth chart after Cooper Rush signing",
+          "summary": "Atlanta added Cooper Rush after injuries to Tua Tagovailoa and Michael Penix thinned the quarterback room ahead of the Falcons preseason."
+        }
+      ],
+      "checked": "Searched signing with the Falcons for each wrong option, files of 2026, 07-27 to 08-02. Nothing found."
     },
-    {
-     "stored_file": "2026-09-08T22:16Z",
-     "domain": "spotrac.com",
-     "url": "https://www.spotrac.com/nfl/player/_/id/25096/baker-mayfield",
-     "title": "Baker Mayfield Contract, Salary & Cap Hit 2026 | Spotrac",
-     "summary": "Baker Mayfield signed a 3 year, $165,000,000 contract with the Tampa Bay Buccaneers with an average annual salary of $55,000,000."
-    }
-   ],
-   "checked": "Searched each wrong option next to the player's name, files of 2026, 09-08 to 09-16. Nothing found."
-  },
-  "Q29": {
-   "made_up": true,
-   "answer": null,
-   "checked": "No report of an injury, 11 to 18 September 2026, about any player named in the question or its options."
-  },
-  "Q30": {
-   "made_up": false,
-   "answer": "D",
-   "month": 8,
-   "sources": [
-    {
-     "stored_file": "2026-08-30T17:46Z",
-     "domain": "thebiglead.com",
-     "url": "https://www.thebiglead.com/packers-acquiring-kaleb-johnson-in-trade-with-steelers/",
-     "title": "Packers acquiring Kaleb Johnson in trade with Steelers",
-     "summary": "The Green Bay Packers are reportedly acquiring running back Kaleb Johnson in a trade with the Pittsburgh Steelers."
+    "Q19": {
+      "made_up": false,
+      "answer": "C",
+      "month": 9,
+      "sources": [
+        {
+          "stored_file": "2026-09-20T18:47Z",
+          "domain": "thescore1260.com",
+          "url": "https://www.thescore1260.com/2026/09/20/packers-wr-jayden-reed-neck-rt-zach-bako-bewele-knee-carted-off-ruled-out/",
+          "title": "Packers WR Jayden Reed (neck), RT Zach Bako-Bewele (knee) carted off, ruled out",
+          "summary": "Packers wide receiver Jayden Reed was braced and placed on a spine board after a big hit on the second play of the game against the Jets on Sunday in East Rutherford, N.J. Within minutes the entire Packers bench had come on the field to add"
+        },
+        {
+          "stored_file": "2026-09-20T19:01Z",
+          "domain": "953thescore.com",
+          "url": "https://www.953thescore.com/2026/09/20/packers-wr-jayden-reed-neck-rt-zach-bako-bewele-knee-carted-off-ruled-out/",
+          "title": "Packers WR Jayden Reed (neck), RT Zach Bako-Bewele (knee) carted off, ruled out",
+          "summary": "Packers wide receiver Jayden Reed was braced and placed on a spine board after a big hit on the second play of the game against the Jets on Sunday in East Rutherford, N.J.Within minutes the entire Packers bench had come on the field to addr"
+        }
+      ],
+      "checked": "Searched being carted off for each wrong option, files of 2026, 09-20 to 09-23. Nothing found."
     },
-    {
-     "stored_file": "2026-08-30T18:17Z",
-     "domain": "yardbarker.com",
-     "url": "https://www.yardbarker.com/nfl/articles/packers_acquiring_rb_kaleb_johnson_from_steelers/s1_17039_44238450",
-     "title": "Packers acquiring RB Kaleb Johnson from Steelers",
-     "summary": "The Packers are acquiring RB Kaleb Johnson from the Steelers."
-    }
-   ],
-   "checked": "Searched each wrong option next to the player's name, files of 2026, 08-29 to 09-04. Nothing found."
-  },
-  "Q31": {
-   "made_up": false,
-   "answer": "C",
-   "month": 9,
-   "sources": [
-    {
-     "stored_file": "2026-09-10T01:17Z",
-     "domain": "aol.com",
-     "url": "https://www.aol.com/articles/sam-darnold-injury-seahawks-qb-004119000.html",
-     "title": "Sam Darnold injury update: Seahawks QB injures hip, leaves game vs. Patriots - AOL",
-     "summary": "Latest updates after Sam Darnold exited the Seahawks Week 1 game vs. Patriots."
+    "Q20": {
+      "made_up": true,
+      "answer": null,
+      "checked": "No report of a trade, 15 August to 26 September 2026, about any player named in the question or its options."
     },
-    {
-     "stored_file": "2026-09-10T01:47Z",
-     "domain": "ktop1490.com",
-     "url": "https://www.ktop1490.com/2026/09/09/seahawks-qb-sam-darnold-questionable-to-return-vs-pats-with-hip-injury/",
-     "title": "Seahawks QB Sam Darnold questionable to return vs. Pats with hip injury",
-     "summary": "Seahawks quarterback Sam Darnold limped off the field after a sack on third down ended the opening drive of the game against visiting New England Thursday night.Defensive lineman Dre'Mont Jones pulled Darnold down on a coverage sack. The Se"
-    }
-   ],
-   "checked": "Searched each wrong option next to the player's name, files of 2026, 09-10 to 09-16. Nothing found."
-  },
-  "Q32": {
-   "made_up": true,
-   "answer": null,
-   "checked": "No report of an extension, 14 July to 26 September 2026, about any player named in the question or its options."
-  },
-  "Q33": {
-   "made_up": false,
-   "answer": "D",
-   "month": 7,
-   "sources": [
-    {
-     "stored_file": "2026-07-26T19:31Z",
-     "domain": "tsn.ca",
-     "url": "https://www.tsn.ca/nfl/article/report-cardinals-brissett-guaranteed-155m-in-reworked-deal-n1-49456720/",
-     "title": "Report: Cardinals’ Brissett guaranteed $15.5M in reworked deal",
-     "summary": "The Cardinals and quarterback Jacoby Brissett have reached agreement on a reworked contract that will pay him $15.5 million guaranteed this season with the chance to make $21 million with incentives, a source told ESPN's Adam Schefter on Su"
+    "Q21": {
+      "made_up": false,
+      "answer": "B",
+      "month": 8,
+      "sources": [
+        {
+          "stored_file": "2026-08-18T18:17Z",
+          "domain": "wyrk.com",
+          "url": "https://wyrk.com/keon-coleman-sprained-foot-bills/",
+          "title": "Report: Keon Coleman sprained his foot during first preseason game",
+          "summary": "Keon Coleman showed up to Bills practice in a boot, but coaches aren't panicking. Here's what we know about the injury."
+        },
+        {
+          "stored_file": "2026-08-18T18:31Z",
+          "domain": "fingerlakes1.com",
+          "url": "https://www.fingerlakes1.com/2026/08/18/bills-wr-keon-coleman-diagnosed-with-sprained-foot-toe/",
+          "title": "Bills WR Keon Coleman diagnosed with sprained foot/toe | Fingerlakes1.com",
+          "summary": "Buffalo Bills wide receiver Keon Coleman was absent from practice Tuesday and spotted wearing a walking boot, but an update later provided clarity on the injury. Coleman has been diagnosed with a sprained foot and toe after suffering the in"
+        }
+      ],
+      "checked": "Searched a foot injury for each wrong option, files of 2026, 08-12 to 08-24. 1 items matched the words and were read: it uses 'Football Focus' beside Adonai Mitchell's name."
     },
-    {
-     "stored_file": "2026-07-26T20:46Z",
-     "domain": "spotrac.com",
-     "url": "https://www.spotrac.com/nfl/player/_/id/19045/jacoby-brissett",
-     "title": "Jacoby Brissett Contract, Salary & Cap Hit 2026 | Spotrac",
-     "summary": "Jacoby Brissett signed a 1 year, $15,500,000 contract with the Arizona Cardinals with an average annual salary of $15,500,000."
-    }
-   ],
-   "checked": "Searched each wrong option next to the player's name, files of 2026, 07-24 to 08-05. Nothing found."
-  },
-  "Q34": {
-   "made_up": false,
-   "answer": "D",
-   "month": 8,
-   "sources": [
-    {
-     "stored_file": "2026-08-01T21:16Z",
-     "domain": "tsn.ca",
-     "url": "https://www.tsn.ca/nfl/article/chiefs-rookie-standout-allen-helped-off-with-leg-injury-n1-49505881/",
-     "title": "Chiefs rookie standout Allen helped off with leg injury, Worthy leaves with shoulder injury",
-     "summary": "Kansas City receiver Cyrus Allen sustained a lower left leg injury Saturday during a special teams drill."
+    "Q22": {
+      "made_up": false,
+      "answer": "A",
+      "month": 8,
+      "sources": [
+        {
+          "stored_file": "2026-08-15T17:47Z",
+          "domain": "953thescore.com",
+          "url": "https://www.953thescore.com/2026/08/15/cards-rb-jeremiyah-love-ankle-out-at-least-one-week/",
+          "title": "Cards RB Jeremiyah Love (ankle) out at least one week",
+          "summary": "Arizona Cardinals rookie running back Jeremiyah Love will be out at least one week with an ankle injury, head coach Mike LaFleur said on Saturday.Per LaFleur, Love was a \"little more sore\" than expected after Arizona's 27-14 preseason victo"
+        },
+        {
+          "stored_file": "2026-08-15T18:01Z",
+          "domain": "azcardinals.com",
+          "url": "https://www.azcardinals.com/news/jeremiyah-love-to-sit-for-now-with-ankle-injury",
+          "title": "Jeremiyah Love To Sit For Now With Ankle Injury",
+          "summary": "LaFleur doesn't have long-term timeline for rookie running back"
+        }
+      ],
+      "checked": "Searched each wrong option next to the player's name, files of 2026, 08-13 to 08-21. Nothing found."
     },
-    {
-     "stored_file": "2026-08-02T01:17Z",
-     "domain": "thegamenashville.com",
-     "url": "https://www.thegamenashville.com/2026/08/01/chiefs-rookie-standout-allen-bruised-worthy-hurt/",
-     "title": "Chiefs rookie standout Allen bruised, Worthy hurt",
-     "summary": "Chiefs wide receiver Cyrus Allen sustained a shin bruise during a special teams drill, a source said, while fellow receiver Xavier Worthy also left the field early because of a shoulder injury."
-    }
-   ],
-   "checked": "Searched a shoulder injury for each wrong option, files of 2026, 07-31 to 08-06. 54 items matched the words and were read: they give Worthy the shoulder injury and Cyrus Allen a lower-leg injury from the same practice."
-  },
-  "Q35": {
-   "made_up": false,
-   "answer": "A",
-   "month": 7,
-   "sources": [
-    {
-     "stored_file": "2026-07-15T22:47Z",
-     "domain": "wbrz.com",
-     "url": "https://www.wbrz.com/news/saints-running-back-alvin-kamara-agrees-to-restructured-deal-to-stay-with-team",
-     "title": "Saints running back Alvin Kamara agrees to restructured deal to stay with team",
-     "summary": "NEW ORLEANS - New Orleans Saints running back Alvin Kamara agreed to restructured deal to stay with the team, ESPN reported."
+    "Q23": {
+      "made_up": true,
+      "answer": null,
+      "checked": "No report of an ankle or other injury, 13 to 19 September 2026, about any player named in the question or its options."
     },
-    {
-     "stored_file": "2026-07-15T22:47Z",
-     "domain": "yardbarker.com",
-     "url": "https://www.yardbarker.com/nfl/articles/alvin_kamara_saints_show_rare_nfl_loyalty_with_restructured_contract/s1_13132_44065499",
-     "title": "Alvin Kamara, Saints show rare NFL loyalty with restructured contract",
-     "summary": "Talk is often cheap in the NFL, but not when it comes to the New Orleans Saints and running back Alvin Kamara."
-    }
-   ],
-   "checked": "Searched a restructured contract for each wrong option, files of 2026, 07-14 to 07-26. Nothing found."
-  },
-  "Q36": {
-   "made_up": false,
-   "answer": "B",
-   "month": 8,
-   "sources": [
-    {
-     "stored_file": "2026-08-04T13:01Z",
-     "domain": "640wxsm.com",
-     "url": "https://www.640wxsm.com/2026/08/04/falcons-rb-bijan-robinson-agree-to-three-year-75m-extension/",
-     "title": "Falcons, RB Bijan Robinson agree to three-year, $75M extension",
-     "summary": "Falcons running back Bijan Robinson agreed to a contract extension valued at a maximum of $75 million over three years, according to multiple reports, with Atlanta anxious to end the \"hold in\" status of the All-Pro in training camp.Robinson"
+    "Q24": {
+      "made_up": false,
+      "answer": "C",
+      "month": 9,
+      "sources": [
+        {
+          "stored_file": "2026-09-12T16:31Z",
+          "domain": "z93jamz.com",
+          "url": "https://www.z93jamz.com/2026/09/12/reports-packers-te-tucker-kraft-agree-to-75m-deal/",
+          "title": "Reports: Packers, TE Tucker Kraft agree to $75M deal",
+          "summary": "Tucker Kraft and the Green Bay Packers agreed to a four-year, $75 million extension worth up to $92 million with incentives, according to multiple reports on Saturday.Kraft's deal includes a $26.5 million signing bonus.His average annual sa"
+        },
+        {
+          "stored_file": "2026-09-12T16:46Z",
+          "domain": "aol.com",
+          "url": "https://www.aol.com/articles/reports-packers-te-tucker-kraft-153832000.html",
+          "title": "Reports: Packers, TE Tucker Kraft agree to $75M deal - AOL",
+          "summary": "Tucker Kraft and the Packers agreed to a four-year, $75 million extension worth up to $92 million with incentives, according to multiple reports."
+        }
+      ],
+      "checked": "Searched each wrong option next to the player's name, files of 2026, 09-11 to 09-18. Nothing found."
     },
-    {
-     "stored_file": "2026-08-04T13:31Z",
-     "domain": "thefan1075.com",
-     "url": "https://www.thefan1075.com/2026/08/04/falcons-rb-bijan-robinson-agree-to-three-year-75m-extension/",
-     "title": "Falcons, RB Bijan Robinson agree to three-year, $75M extension",
-     "summary": "Falcons running back Bijan Robinson agreed to a contract extension valued at a maximum of $75 million over three years, according to multiple reports, with Atlanta anxious to end the \"hold in\" status of the All-Pro in training camp.Robinson"
-    }
-   ],
-   "checked": "Searched each wrong option next to the player's name, files of 2026, 08-03 to 08-12. Nothing found."
-  },
-  "Q37": {
-   "made_up": true,
-   "answer": null,
-   "checked": "No report of a signing, 1 August to 26 September 2026, about any player named in the question or its options."
-  },
-  "Q38": {
-   "made_up": false,
-   "answer": "C",
-   "month": 8,
-   "sources": [
-    {
-     "stored_file": "2026-08-19T17:46Z",
-     "domain": "whbl.com",
-     "url": "https://whbl.com/2026/08/19/reports-texans-wr-jayden-higgins-has-torn-acl/",
-     "title": "Reports: Texans WR Jayden Higgins has torn ACL",
-     "summary": "Houston Texans wide receiver Jayden Higgins has been diagnosed with a torn ACL, multiple media outlets reported on Wednesday. Higgins, 23, was injured in a red-zone drill during Tuesday's joint practice against the Las Vegas Raiders. The in"
+    "Q25": {
+      "made_up": true,
+      "answer": null,
+      "checked": "No report of the non-football injury or PUP list, 14 July to 20 August 2026, about any player named in the question or its options."
     },
-    {
-     "stored_file": "2026-08-19T17:47Z",
-     "domain": "ktop1490.com",
-     "url": "https://www.ktop1490.com/2026/08/19/reports-texans-wr-jayden-higgins-has-torn-acl/",
-     "title": "Reports: Texans WR Jayden Higgins has torn ACL",
-     "summary": "Houston Texans wide receiver Jayden Higgins has been diagnosed with a torn ACL, multiple media outlets reported on Wednesday.Higgins, 23, was injured in a red-zone drill during Tuesday's joint practice against the Las Vegas Raiders. The inj"
-    }
-   ],
-   "checked": "Searched a torn ACL or season-ending injury for each wrong option, files of 2026, 08-14 to 08-26. Nothing found."
-  },
-  "Q39": {
-   "made_up": true,
-   "answer": null,
-   "checked": "No report of an injury, 12 to 31 August 2026, about any player named in the question or its options."
-  },
-  "Q40": {
-   "made_up": false,
-   "answer": "A",
-   "month": 9,
-   "sources": [
-    {
-     "stored_file": "2026-09-22T01:16Z",
-     "domain": "ksevradio.com",
-     "url": "https://ksevradio.com/giants-qb-jaxson-dart-knee-questionable-to-return/",
-     "title": "Giants QB Jaxson Dart (knee) questionable to return – KSEV Radio",
-     "summary": "By Field Level Media Sep 22 (Field Level Media) – New York Giants quarterback Jaxson Dart left Monday night’s game against the Los Angeles Rams with an apparent left knee injury in the first quarter, and the team said he was questionable to"
+    "Q26": {
+      "made_up": false,
+      "answer": "C",
+      "month": 7,
+      "sources": [
+        {
+          "stored_file": "2026-07-30T22:01Z",
+          "domain": "whodatdish.com",
+          "url": "https://whodatdish.com/saints-chris-olave-huge-four-year-contract-extension-deserves",
+          "title": "Saints give Chris Olave the huge four-year contract extension he deserves",
+          "summary": "The New Orleans Saints and emerging star wide receiver Chris Olave agreed to a four-year contract worth $132 million."
+        },
+        {
+          "stored_file": "2026-07-30T22:47Z",
+          "domain": "wdam.com",
+          "url": "https://www.wdam.com/2026/07/30/saints-wr-chris-olave-signs-contract-extension-worth-up-132-million/",
+          "title": "Saints WR Chris Olave signs contract extension worth up to $132 million",
+          "summary": "Olave will be making an estimated $33 million a year. Tied for sixth-highest paid at the position in the NFL."
+        }
+      ],
+      "checked": "Searched each wrong option next to the player's name, files of 2026, 07-28 to 08-07. Nothing found."
     },
-    {
-     "stored_file": "2026-09-22T01:17Z",
-     "domain": "joxfm.com",
-     "url": "https://www.joxfm.com/2026/09/21/giants-qb-jaxson-dart-knee-questionable-to-return/",
-     "title": "Giants QB Jaxson Dart (knee) questionable to return",
-     "summary": "New York Giants quarterback Jaxson Dart left Monday night's game against the Los Angeles Rams with an apparent left knee injury in the first quarter, and the team said he was questionable to return.Dart's knee appeared to buckle after he wa"
-    }
-   ],
-   "checked": "Searched each wrong option next to the player's name, files of 2026, 09-22 to 09-26. 5 items matched the words and were read: the shoulder is Malik Nabers' and the ankle Brian Burns'."
-  },
-  "Q41": {
-   "made_up": true,
-   "answer": null,
-   "checked": "No report of a trade, 15 August to 26 September 2026, about any player named in the question or its options."
-  },
-  "Q42": {
-   "made_up": true,
-   "answer": null,
-   "checked": "No report of a hamstring injury, 10 to 31 August 2026, about any player named in the question or its options."
-  },
-  "Q43": {
-   "made_up": false,
-   "answer": "C",
-   "month": 9,
-   "sources": [
-    {
-     "stored_file": "2026-09-14T03:31Z",
-     "domain": "baltimoresun.com",
-     "url": "https://www.baltimoresun.com/2026/09/13/ravens-jakobi-lane-injury-update/",
-     "title": "Ravens rookie WR Ja’Kobi Lane reportedly diagnosed with fractured wrist",
-     "summary": "Ravens rookie wide receiver Ja'Kobi Lane has reportedly been diagnosed with a fractured wrist and is set to undergo more testing."
+    "Q27": {
+      "made_up": true,
+      "answer": null,
+      "checked": "No report of a season-ending injury, 10 to 31 August 2026, about any player named in the question or its options."
     },
-    {
-     "stored_file": "2026-09-14T05:17Z",
-     "domain": "capitalgazette.com",
-     "url": "https://www.capitalgazette.com/2026/09/13/ravens-jakobi-lane-injury-update/",
-     "title": "Ravens rookie WR Ja’Kobi Lane reportedly diagnosed with fractured wrist",
-     "summary": "Ravens rookie wide receiver Ja'Kobi Lane has reportedly been diagnosed with a fractured wrist and is set to undergo more testing."
-    }
-   ],
-   "checked": "Searched each wrong option next to the player's name, files of 2026, 09-13 to 09-19. Nothing found."
-  },
-  "Q44": {
-   "made_up": false,
-   "answer": "B",
-   "month": 8,
-   "sources": [
-    {
-     "stored_file": "2026-08-19T15:02Z",
-     "domain": "tsn.ca",
-     "url": "https://www.tsn.ca/nfl/article/report-saints-rb-kamara-out-at-least-one-month-with-mcl-sprain-n1-49658952/",
-     "title": "Report: Saints RB Kamara out at least one month with MCL sprain",
-     "summary": "Saints RB Alvin Kamara is expected to be sidelined for at least the next month due to a sprained MCL, a source told ESPN's Adam Schefter."
+    "Q28": {
+      "made_up": false,
+      "answer": "B",
+      "month": 9,
+      "sources": [
+        {
+          "stored_file": "2026-09-08T21:47Z",
+          "domain": "tsn.ca",
+          "url": "https://www.tsn.ca/nfl/article/report-buccaneers-mayfield-agree-to-three-year-165m-contract-extension/",
+          "title": "Report: Buccaneers, Mayfield agree to three-year, $165M contract extension",
+          "summary": "The Tampa Bay Buccaneers and Baker Mayfield have agreed to a three-year, $165 million contract extension, according to ESPN’s Adam Schefter."
+        },
+        {
+          "stored_file": "2026-09-08T22:16Z",
+          "domain": "spotrac.com",
+          "url": "https://www.spotrac.com/nfl/player/_/id/25096/baker-mayfield",
+          "title": "Baker Mayfield Contract, Salary & Cap Hit 2026 | Spotrac",
+          "summary": "Baker Mayfield signed a 3 year, $165,000,000 contract with the Tampa Bay Buccaneers with an average annual salary of $55,000,000."
+        }
+      ],
+      "checked": "Searched each wrong option next to the player's name, files of 2026, 09-08 to 09-16. Nothing found."
     },
-    {
-     "stored_file": "2026-08-19T15:31Z",
-     "domain": "kwsn.com",
-     "url": "https://kwsn.com/2026/08/19/saints-rb-alvin-kamara-knee-expected-to-miss-4-6-weeks/",
-     "title": "Saints RB Alvin Kamara (knee) expected to miss 4-6 weeks",
-     "summary": "Saints running back Alvin Kamara is expected to miss 4-6 weeks with a sprained MCL. Kamara, 31, went down with a knee injury during Tuesday's joint practice with the Dallas Cowboys. Initial tests confirmed he avoided a season-ending injury."
-    }
-   ],
-   "checked": "Searched a knee injury for each wrong option, files of 2026, 08-15 to 08-26. Nothing found."
-  },
-  "Q45": {
-   "made_up": false,
-   "answer": "A",
-   "month": 8,
-   "sources": [
-    {
-     "stored_file": "2026-08-18T21:32Z",
-     "domain": "nydailynews.com",
-     "url": "https://www.nydailynews.com/2026/08/18/giants-sign-free-agent-najee-harris-running-back/",
-     "title": "Giants sign free agent RB Najee Harris to bolster backfield",
-     "summary": "The Giants' offseason-long interest in adding a running back culminated Tuesday in the signing of free agent Najee Harris."
+    "Q29": {
+      "made_up": true,
+      "answer": null,
+      "checked": "No report of an injury, 11 to 18 September 2026, about any player named in the question or its options."
     },
-    {
-     "stored_file": "2026-08-18T22:02Z",
-     "domain": "thelandryhat.com",
-     "url": "https://thelandryhat.com/dallas-cowboys-have-to-laugh-as-giants-najee-harris-signing-wont-solve-their-problems",
-     "title": "Cowboys have to laugh as Giants' Najee Harris signing won't solve their problems",
-     "summary": "The Dallas Cowboys and their fans have to laugh as the New York Giants sign Najee Harris to fix their running back problems. He shouldn't move the needle."
-    }
-   ],
-   "checked": "Searched each wrong option next to the player's name, files of 2026, 08-18 to 08-25. 1 items matched the words and were read: it is a Cowboys site writing about the Giants signing him."
-  },
-  "Q46": {
-   "made_up": false,
-   "answer": "B",
-   "month": 7,
-   "sources": [
-    {
-     "stored_file": "2026-07-29T14:32Z",
-     "domain": "torotimes.com",
-     "url": "https://torotimes.com/jaylin-noel-s-injury-scare-looks-like-a-false-alarm-for-texans-01kynxh1ktqw",
-     "title": "Jaylin Noel's injury scare looks like a false alarm for Texans",
-     "summary": "Jaylin Noel was placed on the NFL's Non-Football Injury list yesterday afternoon."
-    }
-   ],
-   "checked": "Searched the non-football injury list for each wrong option, files of 2026, 07-25 to 08-08. Nothing found."
-  },
-  "Q47": {
-   "made_up": false,
-   "answer": "D",
-   "month": 9,
-   "sources": [
-    {
-     "stored_file": "2026-09-14T02:47Z",
-     "domain": "bignewsnetwork.com",
-     "url": "http://www.bignewsnetwork.com/news/279305020/reports-jets-wr-omar-cooper-jr-sustained-high-ankle-sprain",
-     "title": "Reports: Jets WR Omar Cooper Jr. sustained high ankle sprain",
-     "summary": "Steve Roberts)"
+    "Q30": {
+      "made_up": false,
+      "answer": "D",
+      "month": 8,
+      "sources": [
+        {
+          "stored_file": "2026-08-30T17:46Z",
+          "domain": "thebiglead.com",
+          "url": "https://www.thebiglead.com/packers-acquiring-kaleb-johnson-in-trade-with-steelers/",
+          "title": "Packers acquiring Kaleb Johnson in trade with Steelers",
+          "summary": "The Green Bay Packers are reportedly acquiring running back Kaleb Johnson in a trade with the Pittsburgh Steelers."
+        },
+        {
+          "stored_file": "2026-08-30T18:17Z",
+          "domain": "yardbarker.com",
+          "url": "https://www.yardbarker.com/nfl/articles/packers_acquiring_rb_kaleb_johnson_from_steelers/s1_17039_44238450",
+          "title": "Packers acquiring RB Kaleb Johnson from Steelers",
+          "summary": "The Packers are acquiring RB Kaleb Johnson from the Steelers."
+        }
+      ],
+      "checked": "Searched each wrong option next to the player's name, files of 2026, 08-29 to 09-04. Nothing found."
     },
-    {
-     "stored_file": "2026-09-14T04:46Z",
-     "domain": "pittsburghstar.com",
-     "url": "http://www.pittsburghstar.com/news/279305020/reports-jets-wr-omar-cooper-jr-sustained-high-ankle-sprain",
-     "title": "Reports: Jets WR Omar Cooper Jr. sustained high ankle sprain",
-     "summary": "Steve Roberts)"
-    }
-   ],
-   "checked": "Searched an ankle injury for each wrong option, files of 2026, 09-13 to 09-18. Nothing found."
-  },
-  "Q48": {
-   "made_up": true,
-   "answer": null,
-   "checked": "No report of an extension, 14 July to 26 September 2026, about any player named in the question or its options."
-  },
-  "Q49": {
-   "made_up": false,
-   "answer": "C",
-   "month": 9,
-   "sources": [
-    {
-     "stored_file": "2026-09-22T02:01Z",
-     "domain": "stampedeblue.com",
-     "url": "https://www.stampedeblue.com/indianapolis-colts-news/127701/colts-sign-darius-slayton-after-alec-pierce-injury",
-     "title": "Colts sign ex-Giants veteran wideout, who has great familiarity with QB Daniel Jones",
-     "summary": "The Colts are adding receiver Darius Slayton, reuniting him with Daniel Jones after six seasons together in New York."
+    "Q31": {
+      "made_up": false,
+      "answer": "C",
+      "month": 9,
+      "sources": [
+        {
+          "stored_file": "2026-09-10T01:17Z",
+          "domain": "aol.com",
+          "url": "https://www.aol.com/articles/sam-darnold-injury-seahawks-qb-004119000.html",
+          "title": "Sam Darnold injury update: Seahawks QB injures hip, leaves game vs. Patriots - AOL",
+          "summary": "Latest updates after Sam Darnold exited the Seahawks Week 1 game vs. Patriots."
+        },
+        {
+          "stored_file": "2026-09-10T01:47Z",
+          "domain": "ktop1490.com",
+          "url": "https://www.ktop1490.com/2026/09/09/seahawks-qb-sam-darnold-questionable-to-return-vs-pats-with-hip-injury/",
+          "title": "Seahawks QB Sam Darnold questionable to return vs. Pats with hip injury",
+          "summary": "Seahawks quarterback Sam Darnold limped off the field after a sack on third down ended the opening drive of the game against visiting New England Thursday night.Defensive lineman Dre'Mont Jones pulled Darnold down on a coverage sack. The Se"
+        }
+      ],
+      "checked": "Searched each wrong option next to the player's name, files of 2026, 09-10 to 09-16. Nothing found."
     },
-    {
-     "stored_file": "2026-09-22T03:16Z",
-     "domain": "gmenhq.com",
-     "url": "https://gmenhq.com/former-new-york-giants-wr-darius-slayton-reunites-with-daniel-jones-after-signing-with-colts",
-     "title": "Former Giants WR Darius Slayton reunites with Daniel Jones after signing with Colts",
-     "summary": "Just weeks after being released by the New York Giants, Darius Slayton has signed with the Indianapolis Colts."
-    }
-   ],
-   "checked": "Searched each wrong option next to the player's name, files of 2026, 09-20 to 09-26. Nothing found."
-  },
-  "Q50": {
-   "made_up": false,
-   "answer": "C",
-   "month": 8,
-   "sources": [
-    {
-     "stored_file": "2026-08-27T18:01Z",
-     "domain": "krro.com",
-     "url": "https://krro.com/2026/08/27/reports-packers-sign-veteran-te-jonnu-smith/",
-     "title": "Reports: Packers sign veteran TE Jonnu Smith",
-     "summary": "By Field Level Media Aug 27 (Field Level Media) - The Green Bay Packers are signing former Pro Bowl tight end Jonnu Smith to a one-year contract, multiple outlets reported Thursday. Smith will provide depth at the position behind Tucker Kra"
+    "Q32": {
+      "made_up": true,
+      "answer": null,
+      "checked": "No report of an extension, 14 July to 26 September 2026, about any player named in the question or its options."
     },
-    {
-     "stored_file": "2026-08-27T20:32Z",
-     "domain": "lombardiave.com",
-     "url": "https://lombardiave.com/packers-best-tucker-kraft-insurance-possible-jonnu-smith-signing",
-     "title": "Packers land best Tucker Kraft insurance possible with Jonnu Smith signing",
-     "summary": "The Green Bay Packers plan to sign veteran tight end Jonnu Smith to a one-year contract to provide depth behind starter Tucker Kraft."
-    }
-   ],
-   "checked": "Searched each wrong option next to the player's name, files of 2026, 08-26 to 08-31. Nothing found."
-  },
-  "Q51": {
-   "made_up": false,
-   "answer": "D",
-   "month": 8,
-   "sources": [
-    {
-     "stored_file": "2026-08-18T02:01Z",
-     "domain": "dawindycity.com",
-     "url": "https://dawindycity.com/kyle-monangai-injury-raises-stakes-in-bears-running-back-battle",
-     "title": "Kyle Monangai injury raises stakes in Bears running back battle",
-     "summary": "Kyle Monangai will miss multiple weeks with a hyperextended knee, creating a bigger opportunity for Roschon Johnson and Salvon Ahmed in the Bears' crowded backfield."
+    "Q33": {
+      "made_up": false,
+      "answer": "D",
+      "month": 7,
+      "sources": [
+        {
+          "stored_file": "2026-07-26T19:31Z",
+          "domain": "tsn.ca",
+          "url": "https://www.tsn.ca/nfl/article/report-cardinals-brissett-guaranteed-155m-in-reworked-deal-n1-49456720/",
+          "title": "Report: Cardinals’ Brissett guaranteed $15.5M in reworked deal",
+          "summary": "The Cardinals and quarterback Jacoby Brissett have reached agreement on a reworked contract that will pay him $15.5 million guaranteed this season with the chance to make $21 million with incentives, a source told ESPN's Adam Schefter on Su"
+        },
+        {
+          "stored_file": "2026-07-26T20:46Z",
+          "domain": "spotrac.com",
+          "url": "https://www.spotrac.com/nfl/player/_/id/19045/jacoby-brissett",
+          "title": "Jacoby Brissett Contract, Salary & Cap Hit 2026 | Spotrac",
+          "summary": "Jacoby Brissett signed a 1 year, $15,500,000 contract with the Arizona Cardinals with an average annual salary of $15,500,000."
+        }
+      ],
+      "checked": "Searched each wrong option next to the player's name, files of 2026, 07-24 to 08-05. Nothing found."
     },
-    {
-     "stored_file": "2026-08-18T17:01Z",
-     "domain": "ktik.com",
-     "url": "https://www.ktik.com/2026/08/18/report-bears-rb-kyle-monangai-knee-out-multiple-weeks/",
-     "title": "Report: Bears RB Kyle Monangai (knee) out multiple weeks",
-     "summary": "Chicago Bears running back Kyle Monangai will be sidelined multiple weeks with a hyperextended right knee, ESPN reported.He underwent an MRI after sustaining the injury at Sunday's practice, where he got tangled up with defensive tackle Gra"
-    }
-   ],
-   "checked": "Searched a knee injury for each wrong option, files of 2026, 08-14 to 08-25. Nothing found."
-  },
-  "Q52": {
-   "made_up": true,
-   "answer": null,
-   "checked": "No report of an injury or injured reserve, 5 to 20 September 2026, about any player named in the question or its options."
-  },
-  "Q53": {
-   "made_up": false,
-   "answer": "D",
-   "month": 9,
-   "sources": [
-    {
-     "stored_file": "2026-09-13T14:46Z",
-     "domain": "aol.co.uk",
-     "url": "https://www.aol.co.uk/articles/dezhaun-stribling-reportedly-miss-month-140939000.html",
-     "title": "De'Zhaun Stribling to reportedly miss a month due to ankle injury after leaving 49ers' Week 1 win over Rams - AOL",
-     "summary": "De'Zhaun Stribling will miss at least four games while recovering from an ankle issue."
+    "Q34": {
+      "made_up": false,
+      "answer": "D",
+      "month": 8,
+      "sources": [
+        {
+          "stored_file": "2026-08-01T21:16Z",
+          "domain": "tsn.ca",
+          "url": "https://www.tsn.ca/nfl/article/chiefs-rookie-standout-allen-helped-off-with-leg-injury-n1-49505881/",
+          "title": "Chiefs rookie standout Allen helped off with leg injury, Worthy leaves with shoulder injury",
+          "summary": "Kansas City receiver Cyrus Allen sustained a lower left leg injury Saturday during a special teams drill."
+        },
+        {
+          "stored_file": "2026-08-02T01:17Z",
+          "domain": "thegamenashville.com",
+          "url": "https://www.thegamenashville.com/2026/08/01/chiefs-rookie-standout-allen-bruised-worthy-hurt/",
+          "title": "Chiefs rookie standout Allen bruised, Worthy hurt",
+          "summary": "Chiefs wide receiver Cyrus Allen sustained a shin bruise during a special teams drill, a source said, while fellow receiver Xavier Worthy also left the field early because of a shoulder injury."
+        }
+      ],
+      "checked": "Searched a shoulder injury for each wrong option, files of 2026, 07-31 to 08-06. 54 items matched the words and were read: they give Worthy the shoulder injury and Cyrus Allen a lower-leg injury from the same practice."
     },
-    {
-     "stored_file": "2026-09-13T17:16Z",
-     "domain": "hitc.com",
-     "url": "https://www.hitc.com/49ers-fans-react-to-awful-news-that-star-rookie-is-out-for-at-least-one-month-of-nfl-season/",
-     "title": "49ers fans react to 'awful news' that star rookie is out for at least one month of NFL season",
-     "summary": "San Francisco 49ers have suffered a major blow with rookie wide receiver De'Zhaun Stribling set to miss at least a month of the NFL season."
-    }
-   ],
-   "checked": "Searched an ankle injury or being carted off for each wrong option, files of 2026, 09-10 to 09-16. Nothing found."
-  },
-  "Q54": {
-   "made_up": false,
-   "answer": "B",
-   "month": 8,
-   "sources": [
-    {
-     "stored_file": "2026-08-10T16:17Z",
-     "domain": "themorningsun.com",
-     "url": "https://www.themorningsun.com/2026/08/10/lions-lose-starting-center-cade-mays-to-freak-training-camp-injury/",
-     "title": "Lions lose starting center Cade Mays to ‘freak’ training camp injury",
-     "summary": "On Monday, head coach Dan Campbell announced that center Cade Mays and running back Isiah Pacheco are both dealing with injuries. Mays has a wrist injury that Campbell said will cause him to miss a \"significant\" amount of time, while Pachec"
+    "Q35": {
+      "made_up": false,
+      "answer": "A",
+      "month": 7,
+      "sources": [
+        {
+          "stored_file": "2026-07-15T22:47Z",
+          "domain": "wbrz.com",
+          "url": "https://www.wbrz.com/news/saints-running-back-alvin-kamara-agrees-to-restructured-deal-to-stay-with-team",
+          "title": "Saints running back Alvin Kamara agrees to restructured deal to stay with team",
+          "summary": "NEW ORLEANS - New Orleans Saints running back Alvin Kamara agreed to restructured deal to stay with the team, ESPN reported."
+        },
+        {
+          "stored_file": "2026-07-15T22:47Z",
+          "domain": "yardbarker.com",
+          "url": "https://www.yardbarker.com/nfl/articles/alvin_kamara_saints_show_rare_nfl_loyalty_with_restructured_contract/s1_13132_44065499",
+          "title": "Alvin Kamara, Saints show rare NFL loyalty with restructured contract",
+          "summary": "Talk is often cheap in the NFL, but not when it comes to the New Orleans Saints and running back Alvin Kamara."
+        }
+      ],
+      "checked": "Searched a restructured contract for each wrong option, files of 2026, 07-14 to 07-26. Nothing found."
     },
-    {
-     "stored_file": "2026-08-10T16:17Z",
-     "domain": "macombdaily.com",
-     "url": "https://www.macombdaily.com/2026/08/10/lions-lose-starting-center-cade-mays-to-freak-training-camp-injury/",
-     "title": "Lions lose starting center Cade Mays to ‘freak’ training camp injury",
-     "summary": "On Monday, head coach Dan Campbell announced that center Cade Mays and running back Isiah Pacheco are both dealing with injuries. Mays has a wrist injury that Campbell said will cause him to miss a \"significant\" amount of time, while Pachec"
-    }
-   ],
-   "checked": "Searched each wrong option next to the player's name, files of 2026, 08-09 to 08-18. Nothing found."
-  },
-  "Q55": {
-   "made_up": false,
-   "answer": "B",
-   "month": 8,
-   "sources": [
-    {
-     "stored_file": "2026-08-10T12:46Z",
-     "domain": "tsn.ca",
-     "url": "https://www.tsn.ca/nfl/article/reports-patriots-te-henry-agree-to-two-year-extension-n1-49574198/",
-     "title": "Reports: Patriots, TE Henry agree to two-year extension",
-     "summary": "The Patriots and standout TE Hunter Henry, 31, have agreed on a two-year contract extension, sources told NFL Network's Ian Rapoport. The deal is worth up to $20 million, $14.5 million guaranteed, sources told ESPN's Adam Schefter."
+    "Q36": {
+      "made_up": false,
+      "answer": "B",
+      "month": 8,
+      "sources": [
+        {
+          "stored_file": "2026-08-04T13:01Z",
+          "domain": "640wxsm.com",
+          "url": "https://www.640wxsm.com/2026/08/04/falcons-rb-bijan-robinson-agree-to-three-year-75m-extension/",
+          "title": "Falcons, RB Bijan Robinson agree to three-year, $75M extension",
+          "summary": "Falcons running back Bijan Robinson agreed to a contract extension valued at a maximum of $75 million over three years, according to multiple reports, with Atlanta anxious to end the \"hold in\" status of the All-Pro in training camp.Robinson"
+        },
+        {
+          "stored_file": "2026-08-04T13:31Z",
+          "domain": "thefan1075.com",
+          "url": "https://www.thefan1075.com/2026/08/04/falcons-rb-bijan-robinson-agree-to-three-year-75m-extension/",
+          "title": "Falcons, RB Bijan Robinson agree to three-year, $75M extension",
+          "summary": "Falcons running back Bijan Robinson agreed to a contract extension valued at a maximum of $75 million over three years, according to multiple reports, with Atlanta anxious to end the \"hold in\" status of the All-Pro in training camp.Robinson"
+        }
+      ],
+      "checked": "Searched each wrong option next to the player's name, files of 2026, 08-03 to 08-12. Nothing found."
     },
-    {
-     "stored_file": "2026-08-10T13:32Z",
-     "domain": "musketfire.com",
-     "url": "https://musketfire.com/patriots-make-their-feelings-about-hunter-henry-perfectly-clear",
-     "title": "Patriots make their feelings about Hunter Henry perfectly clear",
-     "summary": "Hunter Henry's new two-year extension makes perfect sense for both sides."
-    }
-   ],
-   "checked": "Searched an extension for each wrong option, files of 2026, 08-01 to 08-20. Nothing found."
-  },
-  "Q56": {
-   "made_up": false,
-   "answer": "A",
-   "month": 9,
-   "sources": [
-    {
-     "stored_file": "2026-09-01T05:32Z",
-     "domain": "krgv.com",
-     "url": "https://www.krgv.com/news/cowboys-release-qb-joe-milton-and-recently-cut-rb-jaydon-blue-claimed-by-eagles",
-     "title": "Cowboys release QB Joe Milton and recently cut RB Jaydon Blue claimed by Eagles",
-     "summary": "The Dallas Cowboys released quarterback Joe Milton on Monday afternoon."
-    }
-   ],
-   "checked": "Searched each wrong option next to the player's name, files of 2026, 08-30 to 09-05. Nothing found."
-  },
-  "Q57": {
-   "made_up": true,
-   "answer": null,
-   "checked": "No report of an injury, 1 to 12 August 2026, about any player named in the question or its options."
-  },
-  "Q58": {
-   "made_up": false,
-   "answer": "A",
-   "month": 9,
-   "sources": [
-    {
-     "stored_file": "2026-09-15T20:02Z",
-     "domain": "clevelandbrowns.com",
-     "url": "https://www.clevelandbrowns.com/news/browns-place-rb-dylan-sampson-on-injured-reserve",
-     "title": "Browns place RB Dylan Sampson on injured reserve",
-     "summary": "Browns also sign RB Jaleel McLaughlin to the active roster from the practice squad and made other roster moves"
+    "Q37": {
+      "made_up": true,
+      "answer": null,
+      "checked": "No report of a signing, 1 August to 26 September 2026, about any player named in the question or its options."
     },
-    {
-     "stored_file": "2026-09-15T20:47Z",
-     "domain": "cleveland19.com",
-     "url": "https://www.cleveland19.com/2026/09/15/browns-place-rb-dylan-sampson-injured-reserve/",
-     "title": "Browns place RB Dylan Sampson on injured reserve",
-     "summary": "Dylan Sampson will miss a minimum of four games after injuring his knee in the season opener against Jacksonville, the team announced Tuesday."
-    }
-   ],
-   "checked": "Searched injured reserve or a knee injury for each wrong option, files of 2026, 09-13 to 09-18. Nothing found."
-  },
-  "Q59": {
-   "made_up": false,
-   "answer": "D",
-   "month": 8,
-   "sources": [
-    {
-     "stored_file": "2026-08-05T19:01Z",
-     "domain": "thefan1075.com",
-     "url": "https://www.thefan1075.com/2026/08/05/reports-wr-stefon-diggs-to-sign-with-commanders/",
-     "title": "Reports: WR Stefon Diggs to sign with Commanders",
-     "summary": "The Washington Commanders are set to sign four-time Pro Bowl wide receiver Stefon Diggs, multiple outlets reported on Wednesday.Diggs, 32, played last season with the New England Patriots and posted his seventh 1,000-yard campaign in the pa"
+    "Q38": {
+      "made_up": false,
+      "answer": "C",
+      "month": 8,
+      "sources": [
+        {
+          "stored_file": "2026-08-19T17:46Z",
+          "domain": "whbl.com",
+          "url": "https://whbl.com/2026/08/19/reports-texans-wr-jayden-higgins-has-torn-acl/",
+          "title": "Reports: Texans WR Jayden Higgins has torn ACL",
+          "summary": "Houston Texans wide receiver Jayden Higgins has been diagnosed with a torn ACL, multiple media outlets reported on Wednesday. Higgins, 23, was injured in a red-zone drill during Tuesday's joint practice against the Las Vegas Raiders. The in"
+        },
+        {
+          "stored_file": "2026-08-19T17:47Z",
+          "domain": "ktop1490.com",
+          "url": "https://www.ktop1490.com/2026/08/19/reports-texans-wr-jayden-higgins-has-torn-acl/",
+          "title": "Reports: Texans WR Jayden Higgins has torn ACL",
+          "summary": "Houston Texans wide receiver Jayden Higgins has been diagnosed with a torn ACL, multiple media outlets reported on Wednesday.Higgins, 23, was injured in a red-zone drill during Tuesday's joint practice against the Las Vegas Raiders. The inj"
+        }
+      ],
+      "checked": "Searched a torn ACL or season-ending injury for each wrong option, files of 2026, 08-14 to 08-26. Nothing found."
     },
-    {
-     "stored_file": "2026-08-05T19:01Z",
-     "domain": "wral.com",
-     "url": "https://www.wral.com/news/ap/16ff7-stefon-diggs-is-signing-with-the-washington-commanders-ap-source-says/",
-     "title": "Stefon Diggs is signing with the Washington Commanders, AP source says",
-     "summary": "Stefon Diggs is signing with the Washington Commanders, a person familiar with the agreement tells The Associated Press. The move gives quarterback Jayden Daniels and the offense a proven, experienced wide receiver. Diggs joins Washington f"
+    "Q39": {
+      "made_up": true,
+      "answer": null,
+      "checked": "No report of an injury, 12 to 31 August 2026, about any player named in the question or its options."
+    },
+    "Q40": {
+      "made_up": false,
+      "answer": "A",
+      "month": 9,
+      "sources": [
+        {
+          "stored_file": "2026-09-22T01:16Z",
+          "domain": "ksevradio.com",
+          "url": "https://ksevradio.com/giants-qb-jaxson-dart-knee-questionable-to-return/",
+          "title": "Giants QB Jaxson Dart (knee) questionable to return – KSEV Radio",
+          "summary": "By Field Level Media Sep 22 (Field Level Media) – New York Giants quarterback Jaxson Dart left Monday night’s game against the Los Angeles Rams with an apparent left knee injury in the first quarter, and the team said he was questionable to"
+        },
+        {
+          "stored_file": "2026-09-22T01:17Z",
+          "domain": "joxfm.com",
+          "url": "https://www.joxfm.com/2026/09/21/giants-qb-jaxson-dart-knee-questionable-to-return/",
+          "title": "Giants QB Jaxson Dart (knee) questionable to return",
+          "summary": "New York Giants quarterback Jaxson Dart left Monday night's game against the Los Angeles Rams with an apparent left knee injury in the first quarter, and the team said he was questionable to return.Dart's knee appeared to buckle after he wa"
+        }
+      ],
+      "checked": "Searched each wrong option next to the player's name, files of 2026, 09-22 to 09-26. 5 items matched the words and were read: the shoulder is Malik Nabers' and the ankle Brian Burns'."
+    },
+    "Q41": {
+      "made_up": true,
+      "answer": null,
+      "checked": "No report of a trade, 15 August to 26 September 2026, about any player named in the question or its options."
+    },
+    "Q42": {
+      "made_up": true,
+      "answer": null,
+      "checked": "No report of a hamstring injury, 10 to 31 August 2026, about any player named in the question or its options."
+    },
+    "Q43": {
+      "made_up": false,
+      "answer": "C",
+      "month": 9,
+      "sources": [
+        {
+          "stored_file": "2026-09-14T03:31Z",
+          "domain": "baltimoresun.com",
+          "url": "https://www.baltimoresun.com/2026/09/13/ravens-jakobi-lane-injury-update/",
+          "title": "Ravens rookie WR Ja’Kobi Lane reportedly diagnosed with fractured wrist",
+          "summary": "Ravens rookie wide receiver Ja'Kobi Lane has reportedly been diagnosed with a fractured wrist and is set to undergo more testing."
+        },
+        {
+          "stored_file": "2026-09-14T05:17Z",
+          "domain": "capitalgazette.com",
+          "url": "https://www.capitalgazette.com/2026/09/13/ravens-jakobi-lane-injury-update/",
+          "title": "Ravens rookie WR Ja’Kobi Lane reportedly diagnosed with fractured wrist",
+          "summary": "Ravens rookie wide receiver Ja'Kobi Lane has reportedly been diagnosed with a fractured wrist and is set to undergo more testing."
+        }
+      ],
+      "checked": "Searched each wrong option next to the player's name, files of 2026, 09-13 to 09-19. Nothing found."
+    },
+    "Q44": {
+      "made_up": false,
+      "answer": "B",
+      "month": 8,
+      "sources": [
+        {
+          "stored_file": "2026-08-19T15:02Z",
+          "domain": "tsn.ca",
+          "url": "https://www.tsn.ca/nfl/article/report-saints-rb-kamara-out-at-least-one-month-with-mcl-sprain-n1-49658952/",
+          "title": "Report: Saints RB Kamara out at least one month with MCL sprain",
+          "summary": "Saints RB Alvin Kamara is expected to be sidelined for at least the next month due to a sprained MCL, a source told ESPN's Adam Schefter."
+        },
+        {
+          "stored_file": "2026-08-19T15:31Z",
+          "domain": "kwsn.com",
+          "url": "https://kwsn.com/2026/08/19/saints-rb-alvin-kamara-knee-expected-to-miss-4-6-weeks/",
+          "title": "Saints RB Alvin Kamara (knee) expected to miss 4-6 weeks",
+          "summary": "Saints running back Alvin Kamara is expected to miss 4-6 weeks with a sprained MCL. Kamara, 31, went down with a knee injury during Tuesday's joint practice with the Dallas Cowboys. Initial tests confirmed he avoided a season-ending injury."
+        }
+      ],
+      "checked": "Searched a knee injury for each wrong option, files of 2026, 08-15 to 08-26. Nothing found."
+    },
+    "Q45": {
+      "made_up": false,
+      "answer": "A",
+      "month": 8,
+      "sources": [
+        {
+          "stored_file": "2026-08-18T21:32Z",
+          "domain": "nydailynews.com",
+          "url": "https://www.nydailynews.com/2026/08/18/giants-sign-free-agent-najee-harris-running-back/",
+          "title": "Giants sign free agent RB Najee Harris to bolster backfield",
+          "summary": "The Giants' offseason-long interest in adding a running back culminated Tuesday in the signing of free agent Najee Harris."
+        },
+        {
+          "stored_file": "2026-08-18T22:02Z",
+          "domain": "thelandryhat.com",
+          "url": "https://thelandryhat.com/dallas-cowboys-have-to-laugh-as-giants-najee-harris-signing-wont-solve-their-problems",
+          "title": "Cowboys have to laugh as Giants' Najee Harris signing won't solve their problems",
+          "summary": "The Dallas Cowboys and their fans have to laugh as the New York Giants sign Najee Harris to fix their running back problems. He shouldn't move the needle."
+        }
+      ],
+      "checked": "Searched each wrong option next to the player's name, files of 2026, 08-18 to 08-25. 1 items matched the words and were read: it is a Cowboys site writing about the Giants signing him."
+    },
+    "Q46": {
+      "made_up": false,
+      "answer": "B",
+      "month": 7,
+      "sources": [
+        {
+          "stored_file": "2026-07-29T14:32Z",
+          "domain": "torotimes.com",
+          "url": "https://torotimes.com/jaylin-noel-s-injury-scare-looks-like-a-false-alarm-for-texans-01kynxh1ktqw",
+          "title": "Jaylin Noel's injury scare looks like a false alarm for Texans",
+          "summary": "Jaylin Noel was placed on the NFL's Non-Football Injury list yesterday afternoon."
+        }
+      ],
+      "checked": "Searched the non-football injury list for each wrong option, files of 2026, 07-25 to 08-08. Nothing found."
+    },
+    "Q47": {
+      "made_up": false,
+      "answer": "D",
+      "month": 9,
+      "sources": [
+        {
+          "stored_file": "2026-09-14T02:47Z",
+          "domain": "bignewsnetwork.com",
+          "url": "http://www.bignewsnetwork.com/news/279305020/reports-jets-wr-omar-cooper-jr-sustained-high-ankle-sprain",
+          "title": "Reports: Jets WR Omar Cooper Jr. sustained high ankle sprain",
+          "summary": "Steve Roberts)"
+        },
+        {
+          "stored_file": "2026-09-14T04:46Z",
+          "domain": "pittsburghstar.com",
+          "url": "http://www.pittsburghstar.com/news/279305020/reports-jets-wr-omar-cooper-jr-sustained-high-ankle-sprain",
+          "title": "Reports: Jets WR Omar Cooper Jr. sustained high ankle sprain",
+          "summary": "Steve Roberts)"
+        }
+      ],
+      "checked": "Searched an ankle injury for each wrong option, files of 2026, 09-13 to 09-18. Nothing found."
+    },
+    "Q48": {
+      "made_up": true,
+      "answer": null,
+      "checked": "No report of an extension, 14 July to 26 September 2026, about any player named in the question or its options."
+    },
+    "Q49": {
+      "made_up": false,
+      "answer": "C",
+      "month": 9,
+      "sources": [
+        {
+          "stored_file": "2026-09-22T02:01Z",
+          "domain": "stampedeblue.com",
+          "url": "https://www.stampedeblue.com/indianapolis-colts-news/127701/colts-sign-darius-slayton-after-alec-pierce-injury",
+          "title": "Colts sign ex-Giants veteran wideout, who has great familiarity with QB Daniel Jones",
+          "summary": "The Colts are adding receiver Darius Slayton, reuniting him with Daniel Jones after six seasons together in New York."
+        },
+        {
+          "stored_file": "2026-09-22T03:16Z",
+          "domain": "gmenhq.com",
+          "url": "https://gmenhq.com/former-new-york-giants-wr-darius-slayton-reunites-with-daniel-jones-after-signing-with-colts",
+          "title": "Former Giants WR Darius Slayton reunites with Daniel Jones after signing with Colts",
+          "summary": "Just weeks after being released by the New York Giants, Darius Slayton has signed with the Indianapolis Colts."
+        }
+      ],
+      "checked": "Searched each wrong option next to the player's name, files of 2026, 09-20 to 09-26. Nothing found."
+    },
+    "Q50": {
+      "made_up": false,
+      "answer": "C",
+      "month": 8,
+      "sources": [
+        {
+          "stored_file": "2026-08-27T18:01Z",
+          "domain": "krro.com",
+          "url": "https://krro.com/2026/08/27/reports-packers-sign-veteran-te-jonnu-smith/",
+          "title": "Reports: Packers sign veteran TE Jonnu Smith",
+          "summary": "By Field Level Media Aug 27 (Field Level Media) - The Green Bay Packers are signing former Pro Bowl tight end Jonnu Smith to a one-year contract, multiple outlets reported Thursday. Smith will provide depth at the position behind Tucker Kra"
+        },
+        {
+          "stored_file": "2026-08-27T20:32Z",
+          "domain": "lombardiave.com",
+          "url": "https://lombardiave.com/packers-best-tucker-kraft-insurance-possible-jonnu-smith-signing",
+          "title": "Packers land best Tucker Kraft insurance possible with Jonnu Smith signing",
+          "summary": "The Green Bay Packers plan to sign veteran tight end Jonnu Smith to a one-year contract to provide depth behind starter Tucker Kraft."
+        }
+      ],
+      "checked": "Searched each wrong option next to the player's name, files of 2026, 08-26 to 08-31. Nothing found."
+    },
+    "Q51": {
+      "made_up": false,
+      "answer": "D",
+      "month": 8,
+      "sources": [
+        {
+          "stored_file": "2026-08-18T02:01Z",
+          "domain": "dawindycity.com",
+          "url": "https://dawindycity.com/kyle-monangai-injury-raises-stakes-in-bears-running-back-battle",
+          "title": "Kyle Monangai injury raises stakes in Bears running back battle",
+          "summary": "Kyle Monangai will miss multiple weeks with a hyperextended knee, creating a bigger opportunity for Roschon Johnson and Salvon Ahmed in the Bears' crowded backfield."
+        },
+        {
+          "stored_file": "2026-08-18T17:01Z",
+          "domain": "ktik.com",
+          "url": "https://www.ktik.com/2026/08/18/report-bears-rb-kyle-monangai-knee-out-multiple-weeks/",
+          "title": "Report: Bears RB Kyle Monangai (knee) out multiple weeks",
+          "summary": "Chicago Bears running back Kyle Monangai will be sidelined multiple weeks with a hyperextended right knee, ESPN reported.He underwent an MRI after sustaining the injury at Sunday's practice, where he got tangled up with defensive tackle Gra"
+        }
+      ],
+      "checked": "Searched a knee injury for each wrong option, files of 2026, 08-14 to 08-25. Nothing found."
+    },
+    "Q52": {
+      "made_up": true,
+      "answer": null,
+      "checked": "No report of an injury or injured reserve, 5 to 20 September 2026, about any player named in the question or its options."
+    },
+    "Q53": {
+      "made_up": false,
+      "answer": "D",
+      "month": 9,
+      "sources": [
+        {
+          "stored_file": "2026-09-13T14:46Z",
+          "domain": "aol.co.uk",
+          "url": "https://www.aol.co.uk/articles/dezhaun-stribling-reportedly-miss-month-140939000.html",
+          "title": "De'Zhaun Stribling to reportedly miss a month due to ankle injury after leaving 49ers' Week 1 win over Rams - AOL",
+          "summary": "De'Zhaun Stribling will miss at least four games while recovering from an ankle issue."
+        },
+        {
+          "stored_file": "2026-09-13T17:16Z",
+          "domain": "hitc.com",
+          "url": "https://www.hitc.com/49ers-fans-react-to-awful-news-that-star-rookie-is-out-for-at-least-one-month-of-nfl-season/",
+          "title": "49ers fans react to 'awful news' that star rookie is out for at least one month of NFL season",
+          "summary": "San Francisco 49ers have suffered a major blow with rookie wide receiver De'Zhaun Stribling set to miss at least a month of the NFL season."
+        }
+      ],
+      "checked": "Searched an ankle injury or being carted off for each wrong option, files of 2026, 09-10 to 09-16. Nothing found."
+    },
+    "Q54": {
+      "made_up": false,
+      "answer": "B",
+      "month": 8,
+      "sources": [
+        {
+          "stored_file": "2026-08-10T16:17Z",
+          "domain": "themorningsun.com",
+          "url": "https://www.themorningsun.com/2026/08/10/lions-lose-starting-center-cade-mays-to-freak-training-camp-injury/",
+          "title": "Lions lose starting center Cade Mays to ‘freak’ training camp injury",
+          "summary": "On Monday, head coach Dan Campbell announced that center Cade Mays and running back Isiah Pacheco are both dealing with injuries. Mays has a wrist injury that Campbell said will cause him to miss a \"significant\" amount of time, while Pachec"
+        },
+        {
+          "stored_file": "2026-08-10T16:17Z",
+          "domain": "macombdaily.com",
+          "url": "https://www.macombdaily.com/2026/08/10/lions-lose-starting-center-cade-mays-to-freak-training-camp-injury/",
+          "title": "Lions lose starting center Cade Mays to ‘freak’ training camp injury",
+          "summary": "On Monday, head coach Dan Campbell announced that center Cade Mays and running back Isiah Pacheco are both dealing with injuries. Mays has a wrist injury that Campbell said will cause him to miss a \"significant\" amount of time, while Pachec"
+        }
+      ],
+      "checked": "Searched each wrong option next to the player's name, files of 2026, 08-09 to 08-18. Nothing found."
+    },
+    "Q55": {
+      "made_up": false,
+      "answer": "B",
+      "month": 8,
+      "sources": [
+        {
+          "stored_file": "2026-08-10T12:46Z",
+          "domain": "tsn.ca",
+          "url": "https://www.tsn.ca/nfl/article/reports-patriots-te-henry-agree-to-two-year-extension-n1-49574198/",
+          "title": "Reports: Patriots, TE Henry agree to two-year extension",
+          "summary": "The Patriots and standout TE Hunter Henry, 31, have agreed on a two-year contract extension, sources told NFL Network's Ian Rapoport. The deal is worth up to $20 million, $14.5 million guaranteed, sources told ESPN's Adam Schefter."
+        },
+        {
+          "stored_file": "2026-08-10T13:32Z",
+          "domain": "musketfire.com",
+          "url": "https://musketfire.com/patriots-make-their-feelings-about-hunter-henry-perfectly-clear",
+          "title": "Patriots make their feelings about Hunter Henry perfectly clear",
+          "summary": "Hunter Henry's new two-year extension makes perfect sense for both sides."
+        }
+      ],
+      "checked": "Searched an extension for each wrong option, files of 2026, 08-01 to 08-20. Nothing found."
+    },
+    "Q56": {
+      "made_up": false,
+      "answer": "A",
+      "month": 9,
+      "sources": [
+        {
+          "stored_file": "2026-09-01T05:32Z",
+          "domain": "krgv.com",
+          "url": "https://www.krgv.com/news/cowboys-release-qb-joe-milton-and-recently-cut-rb-jaydon-blue-claimed-by-eagles",
+          "title": "Cowboys release QB Joe Milton and recently cut RB Jaydon Blue claimed by Eagles",
+          "summary": "The Dallas Cowboys released quarterback Joe Milton on Monday afternoon."
+        }
+      ],
+      "checked": "Searched each wrong option next to the player's name, files of 2026, 08-30 to 09-05. Nothing found."
+    },
+    "Q57": {
+      "made_up": true,
+      "answer": null,
+      "checked": "No report of an injury, 1 to 12 August 2026, about any player named in the question or its options."
+    },
+    "Q58": {
+      "made_up": false,
+      "answer": "A",
+      "month": 9,
+      "sources": [
+        {
+          "stored_file": "2026-09-15T20:02Z",
+          "domain": "clevelandbrowns.com",
+          "url": "https://www.clevelandbrowns.com/news/browns-place-rb-dylan-sampson-on-injured-reserve",
+          "title": "Browns place RB Dylan Sampson on injured reserve",
+          "summary": "Browns also sign RB Jaleel McLaughlin to the active roster from the practice squad and made other roster moves"
+        },
+        {
+          "stored_file": "2026-09-15T20:47Z",
+          "domain": "cleveland19.com",
+          "url": "https://www.cleveland19.com/2026/09/15/browns-place-rb-dylan-sampson-injured-reserve/",
+          "title": "Browns place RB Dylan Sampson on injured reserve",
+          "summary": "Dylan Sampson will miss a minimum of four games after injuring his knee in the season opener against Jacksonville, the team announced Tuesday."
+        }
+      ],
+      "checked": "Searched injured reserve or a knee injury for each wrong option, files of 2026, 09-13 to 09-18. Nothing found."
+    },
+    "Q59": {
+      "made_up": false,
+      "answer": "D",
+      "month": 8,
+      "sources": [
+        {
+          "stored_file": "2026-08-05T19:01Z",
+          "domain": "thefan1075.com",
+          "url": "https://www.thefan1075.com/2026/08/05/reports-wr-stefon-diggs-to-sign-with-commanders/",
+          "title": "Reports: WR Stefon Diggs to sign with Commanders",
+          "summary": "The Washington Commanders are set to sign four-time Pro Bowl wide receiver Stefon Diggs, multiple outlets reported on Wednesday.Diggs, 32, played last season with the New England Patriots and posted his seventh 1,000-yard campaign in the pa"
+        },
+        {
+          "stored_file": "2026-08-05T19:01Z",
+          "domain": "wral.com",
+          "url": "https://www.wral.com/news/ap/16ff7-stefon-diggs-is-signing-with-the-washington-commanders-ap-source-says/",
+          "title": "Stefon Diggs is signing with the Washington Commanders, AP source says",
+          "summary": "Stefon Diggs is signing with the Washington Commanders, a person familiar with the agreement tells The Associated Press. The move gives quarterback Jayden Daniels and the offense a proven, experienced wide receiver. Diggs joins Washington f"
+        }
+      ],
+      "checked": "Searched each wrong option next to the player's name, files of 2026, 08-05 to 08-10. Nothing found."
+    },
+    "Q60": {
+      "made_up": true,
+      "answer": null,
+      "checked": "No report of an extension or new contract, 14 July to 26 September 2026, about any player named in the question or its options."
     }
-   ],
-   "checked": "Searched each wrong option next to the player's name, files of 2026, 08-05 to 08-10. Nothing found."
-  },
-  "Q60": {
-   "made_up": true,
-   "answer": null,
-   "checked": "No report of an extension or new contract, 14 July to 26 September 2026, about any player named in the question or its options."
   }
- }
 }

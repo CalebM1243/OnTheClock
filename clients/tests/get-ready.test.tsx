@@ -3,15 +3,17 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/pr
 import { afterEach, describe, expect, it } from "vitest";
 
 import { BoardApp } from "../src/board/BoardApp";
+import { App } from "../src/dashboard/app";
+import { KeepersApp } from "../src/keepers/KeepersApp";
 import { GetReady } from "../src/site/GetReady";
-import { DEFAULT_SETUP, saveSetup, type LeagueSetup } from "../src/site/league-setup";
+import { DEFAULT_SETUP, lineupOf, saveSetup, type LeagueSetup } from "../src/site/league-setup";
 import {
   READY_KEY,
   changedSince,
   dateWords,
   leagueKey,
   loadReady,
-  printedNow,
+  printedFor,
   readyList,
   rememberFacts,
   rememberPracticeDone,
@@ -49,8 +51,22 @@ const espn: LeagueSetup = {
 const facts = (over: Partial<Facts> = {}): Facts => ({
   dateMs: DRAFT,
   readAt: NOW - 2 * DAY,
+  drafted: false,
   ...over,
 });
+/** A sheet printed `at` for `setup`, as the sheet page records it. */
+const printedNow = (setup: LeagueSetup, f: Facts | undefined, at: number) =>
+  printedFor(
+    {
+      teams: setup.teams,
+      scoring: setup.scoring,
+      lineup: lineupOf(setup.slots),
+      auction: setup.auction,
+    },
+    setup.slot,
+    f,
+    at,
+  );
 
 function input(over: Partial<ReadyInput> = {}): ReadyInput {
   return {
@@ -83,7 +99,7 @@ describe("the list", () => {
       "todo:No finished practice draft yet from pick 10.",
       "todo:Cheat sheet not printed yet.",
     ]);
-    expect(readyList(input()).date).toBe("Your draft: Fri, Aug 27, 7:00 PM CDT (in 8 days)");
+    expect(readyList(input()).date).toBe("Your draft: Fri, Aug 27, 7:00 PM CDT (in 7 days)");
   });
 
   it("is done when the league was read, the spot known, a practice finished and the sheet printed", () => {
@@ -172,6 +188,60 @@ describe("the list", () => {
   });
 });
 
+describe("the reviewed cases", () => {
+  it("hides the list once the draft has started, with or without a date (M1)", () => {
+    expect(readyList(input({ facts: facts({ drafted: true }) })).show).toBe(false);
+    expect(readyList(input({ facts: facts({ drafted: true, dateMs: null }) })).show).toBe(false);
+    // No date and not drafted (a league with no draft yet) still shows.
+    expect(readyList(input({ facts: facts({ dateMs: null }) })).show).toBe(true);
+  });
+
+  it("counts calendar days in the reader's time zone, and says today and tomorrow (L3)", () => {
+    const thursday9am = Date.UTC(2027, 7, 26, 14, 0); // Thu 26 Aug, 9 AM CDT
+    expect(readyList(input({ now: thursday9am })).date).toMatch(/\(tomorrow\)$/);
+    expect(readyList(input({ now: DRAFT - 3_600_000 })).date).toMatch(/\(today\)$/);
+    expect(readyList(input({ now: Date.UTC(2027, 7, 25, 14, 0) })).date).toMatch(/\(in 2 days\)$/);
+    const printedLastNight = printedNow(espn, facts(), Date.UTC(2027, 7, 26, 3, 0)); // 10 PM CDT
+    const sheet = readyList(input({ now: thursday9am, printed: printedLastNight })).items.at(-1);
+    expect(sheet?.text).toBe("Cheat sheet printed yesterday");
+  });
+
+  it("does not count last season's practice or sheet, and wants an old sheet again (L2)", () => {
+    const year = NOW - 360 * DAY;
+    const old = readyList(
+      input({ printed: printedNow(espn, facts(), year), practicedAt: year }),
+    ).items;
+    expect(old.at(-1)?.text).toBe("Cheat sheet not printed yet.");
+    expect(old.at(-2)?.mark).toBe("todo");
+    const week = readyList(
+      input({ printed: printedNow(espn, facts(), NOW - 7 * DAY), practicedAt: NOW }),
+    );
+    expect(week.items.at(-1)).toMatchObject({ mark: "warn", link: { label: "Print again" } });
+    expect(week.items.at(-1)?.text).toMatch(/printed 7 days ago: the player numbers move/);
+    const six = readyList(
+      input({ printed: printedNow(espn, facts(), NOW - 6 * DAY), practicedAt: NOW }),
+    );
+    expect(six.done).toBe(true);
+  });
+
+  it("names a draft type or lineup that changed since the sheet was printed (L4)", () => {
+    const printed = printedNow(espn, facts(), NOW - DAY);
+    const auction = { ...espn, auction: true };
+    expect(changedSince(input({ setup: auction }), printed)).toBe(
+      "draft type was a snake draft, now an auction",
+    );
+    const sf = { ...espn, slots: { ...espn.slots, SUPER_FLEX: 1 } };
+    expect(changedSince(input({ setup: sf }), printed)).toBe("lineup was 1 QB, now superflex");
+  });
+
+  it("says a Sleeper league saved before dates were kept doesn't know them (M2)", () => {
+    const sleeper: LeagueSetup = { ...espn, source: { kind: "sleeper", id: "9" } };
+    const [read] = readyList(input({ setup: sleeper, facts: undefined })).items;
+    expect(read).toMatchObject({ mark: "todo" });
+    expect(read?.text).toMatch(/isn't known.*Fill in from Sleeper/);
+  });
+});
+
 describe("what is kept", () => {
   it("round-trips, keys leagues apart, and ignores damaged data", () => {
     const store = new Memory();
@@ -191,12 +261,20 @@ describe("what is kept", () => {
       }),
     );
     const bad = loadReady(store);
-    expect(bad.facts["espn:1"]).toEqual({ dateMs: null, readAt: null });
+    expect(bad.facts["espn:1"]).toEqual({ dateMs: null, readAt: null, drafted: false });
     expect(Object.keys(bad.facts)).toEqual(["espn:1"]);
     expect(bad.printed).toEqual({});
     expect(bad.practiced).toEqual({});
     store.setItem(READY_KEY, "{not json");
     expect(loadReady(store).facts).toEqual({});
+  });
+
+  it("counts a practice draft that finishes after five were given up (M3)", () => {
+    const store = new Memory();
+    const id = (n: number) => `practice-${String(n).repeat(32)}`;
+    for (let n = 1; n <= 6; n += 1) rememberPracticeStart(store, id(n), "espn:111");
+    rememberPracticeDone(store, id(6), NOW);
+    expect(loadReady(store).practiced).toEqual({ "espn:111": NOW });
   });
 
   it("counts a practice draft for the league it was started for, once it finishes", () => {
@@ -211,10 +289,16 @@ describe("what is kept", () => {
     expect(loadReady(store).practicing).toEqual({});
   });
 
-  it("keeps at most ten leagues and a typed league has no key", () => {
+  it("keeps the newest ten leagues, so the one in use is never the one dropped (L1)", () => {
     const store = new Memory();
     for (let n = 1; n <= 14; n += 1) rememberFacts(store, `espn:${n}`, facts());
-    expect(Object.keys(loadReady(store).facts)).toHaveLength(10);
+    expect(Object.keys(loadReady(store).facts)).toEqual(
+      Array.from({ length: 10 }, (_, i) => `espn:${i + 5}`),
+    );
+    rememberFacts(store, "espn:5", facts({ dateMs: null })); // used again: now the newest
+    rememberFacts(store, "espn:15", facts());
+    expect(Object.keys(loadReady(store).facts)).toContain("espn:5");
+    expect(Object.keys(loadReady(store).facts)).not.toContain("espn:6");
     expect(leagueKey({ kind: "typed" })).toBeNull();
     expect(leagueKey({ kind: "sleeper", id: "5" })).toBe("sleeper:5");
   });
@@ -349,5 +433,80 @@ describe("on the Prep board", () => {
     fireEvent.click(await screen.findByRole("button", { name: /Fill in from this league/ }));
     await waitFor(() => expect(loadReady(store).facts["sleeper:55"]?.dateMs).toBe(fill));
     expect(screen.getByText(/League read from Sleeper today/)).toBeTruthy();
+  });
+});
+
+describe("on the other pages", () => {
+  const json = (body: unknown) =>
+    Promise.resolve({ status: 200, json: () => Promise.resolve(body) });
+  const read = {
+    leagueId: "111",
+    name: "Sunday League",
+    season: 2027,
+    teams: 12,
+    draftType: "snake",
+    yourTeam: "Me",
+    draftSlot: 10,
+    scoring: "half",
+    tePremium: 0,
+    passTd: 4,
+    slots: { QB: 1, RB: 2, WR: 2, TE: 1, FLEX: 1, BN: 6 },
+    budget: null,
+    draftDate: Date.now() + 8 * DAY,
+    readAgeSeconds: 60,
+    drafted: false,
+  };
+
+  it("keeps the facts of an ESPN read on any page that has the league bar (M2)", async () => {
+    const store = new Memory();
+    saveSetup(store, { ...espn, slot: 10 });
+    const fetch = ((url: string) =>
+      json(url.endsWith("/practice/espn-leagues") ? [read] : [])) as never;
+    render(<KeepersApp serverUrl="https://otc.example" storage={store} fetch={fetch} />);
+    await waitFor(() => expect(loadReady(store).facts["espn:111"]?.dateMs).toBe(read.draftDate));
+    expect(loadReady(store).facts["espn:111"]?.drafted).toBe(false);
+  });
+
+  it("says how much is left on the Draft page, linking to the list", () => {
+    const store = new Memory();
+    saveSetup(store, espn);
+    rememberFacts(store, "espn:111", {
+      dateMs: Date.now() + 8 * DAY,
+      readAt: Date.now(),
+      drafted: false,
+    });
+    render(
+      <App
+        serverUrl="https://draft.example"
+        storage={store}
+        loadAccount={() => Promise.resolve({ google: false, signedIn: false, email: null })}
+      />,
+    );
+    const link = screen.getByRole("link", { name: /Get ready: 2 things left/ });
+    expect(link.getAttribute("href")).toBe("/app/board/");
+  });
+
+  it("leaves the Draft page as it was with no league chosen, or once it has drafted", () => {
+    const typed = new Memory();
+    const { unmount } = render(
+      <App
+        serverUrl="https://draft.example"
+        storage={typed}
+        loadAccount={() => Promise.resolve({ google: false, signedIn: false, email: null })}
+      />,
+    );
+    expect(screen.queryByText(/Get ready:/)).toBeNull();
+    unmount();
+    const done = new Memory();
+    saveSetup(done, espn);
+    rememberFacts(done, "espn:111", { dateMs: null, readAt: Date.now(), drafted: true });
+    render(
+      <App
+        serverUrl="https://draft.example"
+        storage={done}
+        loadAccount={() => Promise.resolve({ google: false, signedIn: false, email: null })}
+      />,
+    );
+    expect(screen.queryByText(/Get ready:/)).toBeNull();
   });
 });
