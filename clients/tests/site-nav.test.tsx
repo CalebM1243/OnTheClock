@@ -37,7 +37,7 @@ describe("SiteNav", () => {
     expect(new Set(hrefs).size).toBe(hrefs.length);
     expect(hrefs.every((h) => h.startsWith("/app/") && h.endsWith("/"))).toBe(true);
     // Every footer page is a page of the site and in no section; the rest are in one.
-    for (const f of SITE_FOOTER.filter((f) => !/account|privacy|terms/.test(f.href)))
+    for (const f of SITE_FOOTER.filter((f) => !/account|privacy|terms|problem/.test(f.href)))
       expect(ALL_PAGES.find((p) => p.href === f.href)).toBeDefined();
     expect(SITE_PAGES.find((s) => s.label === "Prep")?.pages.map((p) => p.label)).toEqual([
       "Board",

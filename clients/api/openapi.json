@@ -7235,6 +7235,116 @@
     "title": "Presence",
     "type": "string"
    },
+   "ProblemIn": {
+    "additionalProperties": false,
+    "description": "What the report page sends: the same object its list \"Sent with your report\"\nis drawn from.",
+    "properties": {
+     "browser": {
+      "title": "Browser",
+      "type": "string"
+     },
+     "browserVersion": {
+      "maximum": 9999.0,
+      "minimum": 0.0,
+      "title": "Browserversion",
+      "type": "integer"
+     },
+     "extension": {
+      "default": "",
+      "maxLength": 16,
+      "pattern": "^[0-9A-Za-z.]*$",
+      "title": "Extension",
+      "type": "string"
+     },
+     "from": {
+      "title": "From",
+      "type": "string"
+     },
+     "height": {
+      "maximum": 20000.0,
+      "minimum": 0.0,
+      "title": "Height",
+      "type": "integer"
+     },
+     "kind": {
+      "title": "Kind",
+      "type": "string"
+     },
+     "mayEmail": {
+      "title": "Mayemail",
+      "type": "boolean"
+     },
+     "system": {
+      "title": "System",
+      "type": "string"
+     },
+     "text": {
+      "maxLength": 4000,
+      "title": "Text",
+      "type": "string"
+     },
+     "version": {
+      "maxLength": 16,
+      "minLength": 1,
+      "pattern": "^[0-9A-Za-z.]+$",
+      "title": "Version",
+      "type": "string"
+     },
+     "width": {
+      "maximum": 20000.0,
+      "minimum": 0.0,
+      "title": "Width",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "kind",
+     "text",
+     "from",
+     "mayEmail",
+     "version",
+     "browser",
+     "browserVersion",
+     "system",
+     "width",
+     "height"
+    ],
+    "title": "ProblemIn",
+    "type": "object"
+   },
+   "ProblemSent": {
+    "additionalProperties": false,
+    "properties": {
+     "sent": {
+      "title": "Sent",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "sent"
+    ],
+    "title": "ProblemSent",
+    "type": "object"
+   },
+   "ProblemsAbout": {
+    "additionalProperties": false,
+    "properties": {
+     "on": {
+      "title": "On",
+      "type": "boolean"
+     },
+     "version": {
+      "title": "Version",
+      "type": "string"
+     }
+    },
+    "required": [
+     "version",
+     "on"
+    ],
+    "title": "ProblemsAbout",
+    "type": "object"
+   },
    "ProjectionsUsed": {
     "additionalProperties": false,
     "description": "Where the baselines behind an advice came from.",
@@ -14347,6 +14457,68 @@
     "summary": "Practice Undo",
     "tags": [
      "practice"
+    ]
+   }
+  },
+  "/api/v1/problems": {
+   "post": {
+    "operationId": "send_api_v1_problems_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ProblemIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemSent"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Send",
+    "tags": [
+     "problems"
+    ]
+   }
+  },
+  "/api/v1/problems/about": {
+   "get": {
+    "operationId": "about_api_v1_problems_about_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemsAbout"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "About",
+    "tags": [
+     "problems"
     ]
    }
   },

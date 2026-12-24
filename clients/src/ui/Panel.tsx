@@ -70,6 +70,9 @@ export interface PanelProps {
   readonly onRetry: () => void;
   /** Copies the text for a bug report; true if it worked. Left out: no button. */
   readonly onCopyDiagnostics?: () => Promise<boolean>;
+  /** Opens the "Report a problem" page in a new tab, so the draft stays open. Left out: no
+   * link. The panel never holds a text box (the page it sits on could read it). */
+  readonly onReportProblem?: () => void;
   readonly onCollapse?: () => void;
   readonly onOpenSettings?: () => void;
   /** Where "Go on by hand" leads, offered while the board is behind in a draft that can be
@@ -1223,6 +1226,7 @@ export function Panel(props: PanelProps): JSX.Element {
         view={view}
         onRetry={props.onRetry}
         onCopy={props.onCopyDiagnostics}
+        onReport={props.onReportProblem}
         onOpenSettings={props.onOpenSettings}
       />
       <KeeperHint query={view.keepers} page={props.keepersPage} />
@@ -1250,8 +1254,10 @@ export function Panel(props: PanelProps): JSX.Element {
             onRetry={props.onRetry}
             onOpenSettings={props.onOpenSettings}
             onCopy={props.onCopyDiagnostics}
+            onReport={props.onReportProblem}
           />
         )}
+        {view.hasBoard ? <ReportLink onReport={props.onReportProblem} /> : null}
       </div>
 
       {view.me !== null && sheet.open ? (
@@ -1444,6 +1450,7 @@ function Notices(props: {
   readonly view: PanelView;
   readonly onRetry: () => void;
   readonly onCopy: (() => Promise<boolean>) | undefined;
+  readonly onReport?: (() => void) | undefined;
   readonly onOpenSettings?: (() => void) | undefined;
 }) {
   const { connection, hasBoard, notices } = props.view;
@@ -1478,6 +1485,7 @@ function Notices(props: {
           {(connection.lostFor ?? 0) >= DIAGNOSTICS_AFTER_SECONDS ? (
             <div class="otc-notice-extra">
               <CopyDiagnostics onCopy={props.onCopy} />
+              <ReportButton onReport={props.onReport} />
             </div>
           ) : null}
         </div>
@@ -1554,6 +1562,7 @@ function Start(props: {
   readonly onRetry: () => void;
   readonly onOpenSettings: (() => void) | undefined;
   readonly onCopy: (() => Promise<boolean>) | undefined;
+  readonly onReport?: (() => void) | undefined;
 }) {
   const { connection } = props;
   if (connection.tone !== "problem" && connection.tone !== "ended") {
@@ -1561,7 +1570,7 @@ function Start(props: {
   }
   const settings = connection.needsSettings && props.onOpenSettings;
   const actions =
-    connection.canRetry || settings || props.onCopy ? (
+    connection.canRetry || settings || props.onCopy || props.onReport ? (
       <div class="otc-empty-actions">
         {connection.canRetry ? (
           <button type="button" class="otc-btn" data-primary="true" onClick={props.onRetry}>
@@ -1574,9 +1583,34 @@ function Start(props: {
           </button>
         ) : null}
         <CopyDiagnostics onCopy={props.onCopy} />
+        <ReportButton onReport={props.onReport} />
       </div>
     ) : null;
   return <Empty actions={actions}>{connection.detail ?? connection.label}</Empty>;
+}
+
+/** Beside "Copy diagnostics" when the connection has failed: the same words as the link. */
+function ReportButton(props: { readonly onReport: (() => void) | undefined }) {
+  if (props.onReport === undefined) return null;
+  return (
+    <button type="button" class="otc-btn" onClick={props.onReport}>
+      Report a problem
+    </button>
+  );
+}
+
+/** One quiet line at the end of every tab's scrolling part. It opens the report page in a
+ * new tab. */
+function ReportLink(props: { readonly onReport: (() => void) | undefined }) {
+  if (props.onReport === undefined) return null;
+  return (
+    <p class="otc-report">
+      <button type="button" class="otc-linkbtn" onClick={props.onReport}>
+        Report a problem
+        <span class="otc-sr"> (opens in a new tab)</span>
+      </button>
+    </p>
+  );
 }
 
 /** A button that copies the connection's diagnostics (never the key) and says so. */

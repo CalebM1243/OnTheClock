@@ -1346,6 +1346,33 @@ export const Presence_VALUES = ["auto", "autopick", "present"] as const;
 export type Presence = (typeof Presence_VALUES)[number];
 
 /**
+ * What the report page sends: the same object its list "Sent with your report"
+ * is drawn from.
+ */
+export interface ProblemIn {
+  readonly browser: string;
+  readonly browserVersion: number;
+  readonly extension: string;
+  readonly from: string;
+  readonly height: number;
+  readonly kind: string;
+  readonly mayEmail: boolean;
+  readonly system: string;
+  readonly text: string;
+  readonly version: string;
+  readonly width: number;
+}
+
+export interface ProblemSent {
+  readonly sent: boolean;
+}
+
+export interface ProblemsAbout {
+  readonly on: boolean;
+  readonly version: string;
+}
+
+/**
  * Where the baselines behind an advice came from.
  */
 export interface ProjectionsUsed {

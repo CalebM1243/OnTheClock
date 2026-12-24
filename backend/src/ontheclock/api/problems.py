@@ -100,14 +100,14 @@ class ProblemIn(DomainModel):
     height: Annotated[StrictInt, Field(ge=0, le=20000)]
 
 
-class About(DomainModel):
+class ProblemsAbout(DomainModel):
     version: str
     """The server's version: the first 7 characters of its commit, else its package version."""
     on: bool
     """Whether reports are switched on here."""
 
 
-class Sent(DomainModel):
+class ProblemSent(DomainModel):
     sent: bool
 
 
@@ -144,23 +144,25 @@ def _version(request: Request) -> str:
     return commit[:7] if commit else __version__
 
 
-@router.get("/about", response_model=About)
-def about(request: Request) -> About:
+@router.get("/about", response_model=ProblemsAbout)
+def about(request: Request) -> ProblemsAbout:
     store = _store(request)
-    return About(version=_version(request), on=store is not None and store.on)
+    return ProblemsAbout(version=_version(request), on=store is not None and store.on)
 
 
 def _account_of(request: Request) -> Account | None:
     """Who is signed in (cookie or key), without counting a wrong key against anyone."""
     accounts: AccountStore | None = request.app.state.accounts
-    sent = bearer(request) or request.cookies.get(SESSION_COOKIE)
-    if accounts is None or not sent or len(sent) > 512:
+    if accounts is None:
         return None
-    return accounts.authenticate(sent)
+    for sent in (bearer(request), request.cookies.get(SESSION_COOKIE)):
+        if sent and len(sent) <= 512 and (found := accounts.authenticate(sent)) is not None:
+            return found
+    return None
 
 
-@router.post("", response_model=Sent, status_code=201)
-async def send(body: ProblemIn, request: Request) -> Sent:
+@router.post("", response_model=ProblemSent, status_code=201)
+async def send(body: ProblemIn, request: Request) -> ProblemSent:
     if not same_origin(request):
         raise HTTPException(status_code=403, detail="Cross-site request refused.")
     store = _store(request)
@@ -197,4 +199,4 @@ async def send(body: ProblemIn, request: Request) -> Sent:
         limit.record(address)
     # An account deleted while this was being stored takes the report with it.
     await forget_if_deleted(request.app, account)
-    return Sent(sent=True)
+    return ProblemSent(sent=True)

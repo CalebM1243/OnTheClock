@@ -1072,3 +1072,32 @@ describe("Overlay: the person's own team (ESPN)", () => {
     expect(best()).toBeNull();
   });
 });
+
+describe("Report a problem in the panel", () => {
+  it.each([
+    ["https://fantasy.espn.com/football/draft?leagueId=1", "espn"],
+    ["https://sleeper.com/draft/nfl/123", "sleeper"],
+  ])("asks the worker to open the report page for %s, naming only the site", async (href, site) => {
+    const r = rig({ draftId: () => "123" });
+    r.href = href;
+    await r.start();
+    r.feed();
+    await settle();
+    (await r.button("Report a problem")).click();
+    expect(r.port.said.at(-1)).toEqual({ kind: "openProblem", site });
+    expect(JSON.stringify(r.port.said.at(-1))).not.toContain("123");
+  });
+
+  it("is left out on a page that is neither site", async () => {
+    const r = rig({ draftId: () => "123" });
+    r.href = "https://example.test/draft";
+    await r.start();
+    r.port.send({
+      kind: "status",
+      status: { phase: "stopped", reason: "notFound", detail: "" },
+    });
+    await settle();
+    await r.button("Copy diagnostics");
+    expect(r.text).not.toContain("Report a problem");
+  });
+});

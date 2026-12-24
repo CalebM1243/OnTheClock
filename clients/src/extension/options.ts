@@ -29,6 +29,7 @@ import {
 } from "./keep-running";
 import { hintText, PAGE_HINT_KEY, PAGE_READ_KEY, readHint } from "./page-hint";
 import { DEFAULT_SERVER_URL, loadServerSettings, serverFor } from "./settings";
+import { problemPath } from "../site/problem-path";
 
 // See background.ts: the worker closes the saved settings to content scripts when it
 // starts. Doing it here as well means it has been done before a token is first saved.
@@ -135,6 +136,10 @@ async function refresh(show: { fields: boolean }): Promise<void> {
   element("guide", HTMLAnchorElement).href = serverPageHref(settings.serverUrl, "/app/guide/");
   element("account", HTMLAnchorElement).href = serverPageHref(settings.serverUrl, "/app/account/");
   element("terms", HTMLAnchorElement).href = serverPageHref(settings.serverUrl, "/app/terms/");
+  element("problem", HTMLAnchorElement).href = serverPageHref(
+    settings.serverUrl,
+    problemPath("extension-settings", chrome.runtime.getManifest().version),
+  );
   element("phone", HTMLAnchorElement).href = serverPageHref(settings.serverUrl, "/app/");
   if (!show.fields) return;
   serverUrl.value = settings.serverUrl === DEFAULT_SERVER_URL ? "" : settings.serverUrl;
