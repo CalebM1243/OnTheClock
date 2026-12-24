@@ -25,7 +25,7 @@ export const LEAGUE_CSS = `
 .otl-moves { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--ot-space-2); }
 .otl-move { display: grid; grid-template-columns: 1fr auto; gap: var(--ot-space-1) var(--ot-space-3); padding: var(--ot-space-3) var(--ot-space-4); border-radius: var(--ot-radius-md); background: var(--ot-inset); border: 1px solid var(--ot-line); }
 .otl-move strong { font-size: var(--ot-text-base); }
-.otl-gain { color: var(--ot-accent); font-weight: 700; font-variant-numeric: tabular-nums; text-align: right; }
+.otl-gain { color: var(--ot-text); font-weight: 700; font-variant-numeric: tabular-nums; text-align: right; }
 .otl-why { color: var(--ot-muted); font-size: var(--ot-text-sm); grid-column: 1 / -1; }
 .otl-news { color: var(--ot-muted); font-size: var(--ot-text-sm); grid-column: 1 / -1; }
 .ots-card .otl-window { color: var(--ot-accent-text); font-size: var(--ot-text-sm); margin: var(--ot-space-2) 0 var(--ot-space-3); }
@@ -93,12 +93,12 @@ export const LEAGUE_CSS = `
 .otl-jobs { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--ot-space-2); }
 .ots-frame .otl-job { display: grid; grid-template-columns: 1fr auto; gap: 2px var(--ot-space-3); align-items: baseline; width: 100%; min-height: 48px; padding: var(--ot-space-2) var(--ot-space-4); box-sizing: border-box; border-radius: var(--ot-radius-md); border: 1px solid var(--ot-line-strong); background: var(--ot-inset); color: var(--ot-text); font: inherit; text-align: left; white-space: normal; cursor: pointer; }
 .otl-job-text { font-weight: 600; overflow-wrap: anywhere; }
-.otl-job-pts { color: var(--ot-accent); font-weight: 600; white-space: nowrap; }
+.otl-job-pts { color: var(--ot-text); font-weight: 600; white-space: nowrap; }
 .otl-job-by { grid-column: 1 / -1; color: var(--ot-muted); font-size: var(--ot-text-sm); }
 .otl-odds-line { color: var(--ot-muted); }
 .otl-odds-line strong { color: var(--ot-text); font-size: var(--ot-text-base); }
 .otl-week-nothing { font-weight: 600; }
-.otl-go { margin: var(--ot-space-3, 0.75rem) 0 0; }
-.otl-go a { display: inline-block; text-decoration: none; }
+.ots-frame .otl-go { margin: var(--ot-space-3) 0; }
+@media (max-width: 480px) { .otl-go .ot-btn { width: 100%; } }
 .otl-missing { display: flex; flex-direction: column; gap: var(--ot-space-2); align-items: flex-start; }
 ${NEWS_CSS}`;

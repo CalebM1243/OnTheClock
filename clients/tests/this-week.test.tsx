@@ -767,6 +767,8 @@ describe.each([
     expect(a?.getAttribute("href")).toBe(href);
     expect(a?.getAttribute("target")).toBe("_blank");
     expect(a?.getAttribute("rel")).toBe("noopener noreferrer");
+    expect(a?.getAttribute("data-kind")).toBe("primary");
+    expect(document.querySelectorAll('a.ot-btn[data-kind="primary"]')).toHaveLength(1);
     const list = document.querySelector(".otl-jobs");
     expect(list?.compareDocumentPosition(a as Node)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   });
@@ -803,5 +805,18 @@ describe.each([
     openTab("Waivers");
     await screen.findByRole("heading", { name: /waiver moves/ });
     expect(link(`Make the move on ${site}`)).toBeNull();
+  });
+});
+
+describe("how points look on This week", () => {
+  it("makes a gain green and leaves a plain projection in the text color", async () => {
+    app(ok(), "sleeper");
+    await waitFor(() => expect(rows().length).toBeGreaterThan(2));
+    const points = [...document.querySelectorAll(".otl-job-pts")];
+    expect(points.length).toBeGreaterThan(0);
+    for (const el of points) {
+      const text = el.textContent ?? "";
+      expect(el.classList.contains("ot-up")).toBe(text.startsWith("+"));
+    }
   });
 });

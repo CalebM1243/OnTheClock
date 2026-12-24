@@ -44,6 +44,11 @@ and words what the Lineup and Waivers answers already say (holes, changes, at mo
 the defense to stream), leaves out a pickup that would drop a player a lineup change starts,
 and each row opens the tab it came from.
 
+Amber is for the one next action: the link to ESPN or Sleeper is the page's only amber button
+(`data-kind="primary"`). Gains are green with a plus sign (`ot-up`); plain projections and counts
+use the text color. The build leaves comments out of `styles.ts` and `base.ts`
+(`scripts/css-comments-plugin.mjs`), so they cost nothing on a phone.
+
 Lineup, Waivers and This week each end their list with a link to the league's team page on
 ESPN or Sleeper (`GoLink.tsx`, address in `platform-link.ts`, from the league id only). The pages
 for adding players could not be confirmed from a public source, so both links use the team page.

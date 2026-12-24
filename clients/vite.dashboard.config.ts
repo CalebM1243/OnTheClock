@@ -4,6 +4,7 @@ import preact from "@preact/preset-vite";
 import { defineConfig } from "vite";
 
 import { bootGuardPlugin } from "./scripts/boot-guard-plugin.mjs";
+import { cssCommentsPlugin } from "./scripts/css-comments-plugin.mjs";
 import { buildIdPlugin } from "./scripts/build-id-plugin.mjs";
 
 // The dashboard page, built into dist/dashboard: static files for the backend to
@@ -26,7 +27,7 @@ const root = resolve(import.meta.dirname, "src/dashboard");
 export default defineConfig({
   root,
   base: "./",
-  plugins: [preact(), buildIdPlugin(import.meta.dirname), bootGuardPlugin()],
+  plugins: [cssCommentsPlugin(), preact(), buildIdPlugin(import.meta.dirname), bootGuardPlugin()],
   build: {
     outDir: "../../dist/dashboard",
     emptyOutDir: true,

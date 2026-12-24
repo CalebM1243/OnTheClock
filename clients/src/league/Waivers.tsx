@@ -702,7 +702,7 @@ function MoveItem(props: {
       <strong>
         Add <PlayerName player={move.add} />
       </strong>
-      <span class="otl-gain">
+      <span class="otl-gain ot-up">
         +{move.gain.toFixed(1)} pts{overWeeks(move.weeksLeft)}
         {props.small && " · small gain"}
       </span>
