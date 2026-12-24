@@ -28,7 +28,12 @@ answer. For what locks at that kickoff:
 * open changes, with the man to start or to sit playing then, worth 1 point or more
   together (from 45 minutes before, when the inactive lists are out).
 
-"Kickoff in 50 min: Player A is out. Start Player B (+8.4)." A tap opens that league's
+"Kickoff at 1:00 PM: Player A is out. Start Player B (+8.4)." The title names the
+kickoff time, never the minutes left: the push service holds a message for a phone with
+no signal until kickoff, so a count of minutes would be wrong when it arrives late. The
+time is in the time zone kept with the league's alert settings (the first league's, when
+leagues share a message); with none, or an unknown one, it is Eastern with "ET" ("1:00 PM
+ET"). A tap opens that league's
 Lineup tab. All leagues due at the same moment share one notification. The same alert is
 not sent twice, even across a restart; a second one for a kickoff only when another
 starter is out, never a third. A swap that spans two nearby kickoffs (a 4:05 and a
@@ -82,7 +87,7 @@ Someone who sets the lineup once and follows every alert keeps 97% of what looki
 every kickoff adds (+0.63 [+0.37, +0.91] points a week on 2022-2025 Sleeper leagues), but
 every alert missed costs about 5 points, and a quarter missed leaves +0.07 [-0.22, +0.37].
 So **one reminder** is sent for a kickoff, at the first check from 25 to 10 minutes
-before it, when all of these hold ("Reminder, kickoff in 25 min"):
+before it, when all of these hold ("Reminder, kickoff at 1:00 PM"):
 
 * the last message for this kickoff was sent at least 15 minutes ago (a first alert at
   20 minutes gets none);
