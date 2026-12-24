@@ -115,6 +115,8 @@ export class Overlay {
   /** Counts mounts, so a slow storage read for an earlier page is dropped. */
   private generation = 0;
   private dead = false;
+  /** Who the page's socket last said was up for bids (null: nobody). */
+  private blockPlayer: string | null = null;
   private facts: WorkerFacts | null = null;
   private tags: ReadonlyMap<string, PlayerTag> = new Map();
   private readonly onResize = (): void => this.layout();
@@ -174,6 +176,13 @@ export class Overlay {
    * `sleeper-tap.ts`). Ignored for any draft but the one shown. */
   block(draftId: string, news: BlockNews): void {
     if (this.dead || draftId !== this.draftId) return;
+    // A different player up (or the block empty) is worth a read of the draft now; a
+    // bid on the same player is not, so a bidding war adds no reads.
+    const player = news.block?.playerId ?? null;
+    if (player !== this.blockPlayer) {
+      this.blockPlayer = player;
+      if (this.port !== null) this.say({ kind: "blockSeen" });
+    }
     this.store.dispatch({ kind: "block", news, heardAt: (this.deps.now ?? Date.now)() });
   }
 

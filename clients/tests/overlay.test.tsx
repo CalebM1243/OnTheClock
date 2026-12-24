@@ -706,6 +706,26 @@ describe("Overlay: the player on the block in a Sleeper auction", () => {
     await waitFor(() => expect(card(r)).toBeNull());
   });
 
+  it("tells the worker only when the player on the block changes", async () => {
+    const r = rig();
+    r.storage.data = { slots: { "123": 7 } };
+    await r.start();
+    const port = r.port;
+    const blockSeen = () => port.said.filter((m) => m.kind === "blockSeen").length;
+    r.overlay.block("123", up("1"));
+    expect(blockSeen()).toBe(1);
+    for (let i = 0; i < 20; i += 1) r.overlay.block("123", up("1")); // a bidding war
+    expect(blockSeen()).toBe(1);
+    r.overlay.block("123", up("2"));
+    expect(blockSeen()).toBe(2);
+    r.overlay.block("123", { block: null, at: 11 }); // sold
+    expect(blockSeen()).toBe(3);
+    r.overlay.block("123", { block: null, at: 12 }); // still nobody up
+    expect(blockSeen()).toBe(3);
+    r.overlay.block("999", up("5")); // another draft
+    expect(blockSeen()).toBe(3);
+  });
+
   it("leaves out a late answer about the last draft's block", async () => {
     const answers = new Map<string, (draft: unknown) => void>();
     extraDeps = {
