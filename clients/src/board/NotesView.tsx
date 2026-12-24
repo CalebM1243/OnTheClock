@@ -3,7 +3,7 @@ import type { JSX } from "preact";
 
 import type { BoardOut, BoardPlayer } from "../core/api.gen";
 import { TAG_LABEL, TAGS, type Tag } from "./model";
-import { PlayerRow, type NoteActions } from "./views";
+import { HurtTargetsNotice, PlayerRow, type NoteActions } from "./views";
 
 export function NotesView(props: {
   readonly board: BoardOut;
@@ -31,6 +31,7 @@ export function NotesView(props: {
   return (
     <section class="ots-card otb-section" aria-labelledby="otb-mine-title">
       <h2 id="otb-mine-title">My notes</h2>
+      <HurtTargetsNotice board={board} notes={notes} />
       {groups.map(({ tag, label }) => {
         const rows = noted
           .filter((n) => n.tag === tag)

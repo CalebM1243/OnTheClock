@@ -5,6 +5,7 @@
  * Pure functions, no browser globals: the page prints what they return.
  */
 import { bareId } from "../core/player-id";
+import { tagOf, type PlayerTag } from "../core/tags";
 import type {
   AvailabilityReport,
   DraftContext,
@@ -40,6 +41,17 @@ export function isUnavailable(row: Row): boolean {
     row.injury !== null &&
     UNAVAILABLE.has(row.injury.trim().toUpperCase())
   );
+}
+
+/** The person's targets who are listed out (injured reserve, out, PUP), best value
+ * first: the sheet names them in one line. Tags only select; nothing else changes. */
+export function targetsOut(
+  rows: readonly Row[],
+  tags: ReadonlyMap<string, PlayerTag>,
+): readonly Row[] {
+  return rows
+    .filter((r) => isUnavailable(r) && tagOf(tags, r.id)?.tag === "target")
+    .sort((a, b) => b.value - a.value);
 }
 
 export interface Tier {

@@ -56,6 +56,8 @@ export const BOARD_CSS = `
 .otb-badge { font-size: var(--ot-text-xs); font-weight: 650; padding: 1px 7px; border-radius: var(--ot-radius-pill); border: 1px solid currentColor; }
 .otb-sleeper, .otb-rise { color: var(--ot-pos-rb); background: var(--ot-good-bg); }
 .otb-overvalued, .otb-fall { color: var(--ot-bad); background: var(--ot-bad-bg); }
+.otb-hurt { margin: var(--ot-space-2) 0; padding: var(--ot-space-2) var(--ot-space-3); border-left: 3px solid var(--ot-bad); background: var(--ot-bad-bg); color: var(--ot-text); font-weight: 600; }
+.otb-link { background: none; border: 0; padding: 0; min-height: 0; color: var(--ot-link); text-decoration: underline; cursor: pointer; font: inherit; }
 .otb-tag-target { color: var(--ot-accent); background: var(--ot-accent-bg); }
 .otb-tag-avoid { color: var(--ot-bad); background: var(--ot-bad-bg); }
 .otb-tag-sleeper { color: var(--ot-pos-teal); background: var(--ot-good-bg); }
