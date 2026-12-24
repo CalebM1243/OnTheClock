@@ -11,12 +11,13 @@ from dataclasses import replace
 
 from fastapi import FastAPI
 
+from ontheclock.config import MAX_ACCOUNTS_LIMIT
 from ontheclock.trades.league import TradeLeague
 from ontheclock.trades.tendency import Event, tendencies
 
 KEEP_SECONDS = 7 * 24 * 3600.0
 MAX_LEAGUES_PER_CALLER = 10
-MAX_CALLERS = 1000
+MAX_CALLERS = MAX_ACCOUNTS_LIMIT
 
 
 class CallerLeagues[L]:
