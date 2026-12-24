@@ -33,14 +33,14 @@ UNKNOWN_PLAYER = "Unknown player"
 Race = Literal["in", "out"]
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class PlayerLine:
     name: str
     position: str | None
     points: float
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class Swap:
     """The one change of a lineup that would have gained most, slots respected."""
 
@@ -51,14 +51,14 @@ class Swap:
     """The side lost (or tied) and this change alone makes it win."""
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class Record:
     wins: int
     losses: int
     ties: int
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class SideFacts:
     team: int
     name: str
@@ -77,7 +77,7 @@ class SideFacts:
     """In a league that plays the weekly median: the score beat it."""
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class Series:
     """Regular-season meetings of the two teams, counted after this game (from ``first``).
 
@@ -93,7 +93,7 @@ class Series:
     """Meetings in a row the loser had won before this game ended it (0: none)."""
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class GameFacts:
     week: int
     playoff: bool
@@ -106,7 +106,7 @@ class GameFacts:
     series: Series | None = None
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class AwardEntry:
     team: int
     name: str
@@ -117,7 +117,7 @@ class AwardEntry:
     loss: how many other teams scored less (it would have beaten)."""
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class Award:
     kind: Literal[
         "high_score", "low_score", "left_on_bench", "luckiest_win", "toughest_loss", "top_starter"
@@ -126,7 +126,7 @@ class Award:
     """Every team tied for it."""
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class TeamLine:
     team: int
     name: str
@@ -143,7 +143,7 @@ class TeamLine:
     """"in" / "out": the playoffs are certain / out of reach on wins alone."""
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class NextGame:
     first: int
     second: int
@@ -154,7 +154,7 @@ class NextGame:
     series: Series | None = None
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class WeekFacts:
     season: int
     week: int
@@ -615,7 +615,7 @@ def _next_series(n: NextGame, history: Sequence[HistoryGame], facts: WeekFacts) 
 # ---------------------------------------------------------------- the whole season
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class StoryBook:
     """The facts of every finished week of one league's season."""
 

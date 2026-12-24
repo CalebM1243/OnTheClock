@@ -79,6 +79,7 @@ broken, or an `ontheclock` command in a doc doesn't match the real command line.
 | [LUCK.md](LUCK.md) | Schedule luck |
 | [PLAYOFF_ODDS.md](PLAYOFF_ODDS.md) | Playoff and title odds week by week |
 | [POWER_RANKINGS.md](POWER_RANKINGS.md) | Weekly power rankings |
+| [STORY.md](STORY.md) | The checked facts of one finished week, the base of the weekly recap |
 
 Adding a doc: put it in this folder, add a line here in the same pull request, and link
 it from the part of [ARCHITECTURE.md](ARCHITECTURE.md) it belongs to.

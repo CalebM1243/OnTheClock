@@ -175,6 +175,24 @@ def kept_for_the_winter(snapshot: EspnHistorySnapshot, read_at: datetime) -> boo
     return season_is_over(snapshot, read_at)
 
 
+def espn_finished_through(snapshot: EspnHistorySnapshot) -> int:
+    """The last week of the history that is over: the extension reads the weeks before
+    ESPN's current one (``period - 1``), so every week in it is finished."""
+    return last_week_in(snapshot)
+
+
+def espn_pairings(snapshot: EspnHistorySnapshot) -> dict[int, list[tuple[int, int]]]:
+    """Who plays whom, by week: the games read (the newest week's are still to finish)
+    and the regular weeks not started."""
+    out: dict[int, list[tuple[int, int]]] = {}
+    for p in (*snapshot.games, *snapshot.pairings):
+        pair = (p.home, p.away)
+        week = out.setdefault(p.week, [])
+        if pair not in week and p.home != p.away:
+            week.append(pair)
+    return out
+
+
 def espn_photo(player: str) -> str:
     """ESPN's headshot for a player ("" for a defense, whose ids are negative)."""
     return (

@@ -1,0 +1,246 @@
+"""The facts of one finished week of a league (docs/STORY.md). Read-only.
+
+* ``GET /api/v1/sleeper/leagues/{league_id}/story?week=N``: a Sleeper league, read by the
+  server (the same read as the report card).
+* ``GET /api/v1/espn/leagues/{league_id}/story?week=N``: an ESPN league from the history
+  the extension last sent (the report card's upload).
+
+Only a finished week gets an answer. Teams are named by the name their manager gave them
+("Team N" without one), never by an account or member name.
+"""
+
+from __future__ import annotations
+
+import dataclasses
+from datetime import UTC, datetime
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request
+
+from ontheclock.adapters.errors import (
+    NotFoundError,
+    PlatformUnavailableError,
+    UnexpectedPayloadError,
+)
+from ontheclock.api import rivalries, transactions
+from ontheclock.api.security import limit_client, require_token
+from ontheclock.api.waivers import _caller_key, league_place
+from ontheclock.domain.models import DomainModel
+from ontheclock.league_copies import Kind, restored
+from ontheclock.rivalry.compute import Game
+from ontheclock.rivalry.service import RivalriesNotReadyError, RivalryService
+from ontheclock.story.facts import StoryBook, WeekFacts, with_history
+from ontheclock.transactions.report import Card
+from ontheclock.transactions.service import TransactionService, TransactionsNotReadyError
+from ontheclock.transactions.store import CardStore
+
+router = APIRouter(
+    prefix="/api/v1",
+    tags=["week story"],
+    dependencies=[Depends(require_token), Depends(limit_client)],
+)
+
+
+class PlayerLineOut(DomainModel):
+    name: str
+    position: str | None
+    points: float
+
+
+class SwapOut(DomainModel):
+    out: PlayerLineOut
+    into: PlayerLineOut
+    gain: float
+    flips: bool
+    """The side lost (or tied) and this change alone makes it win."""
+
+
+class RecordOut(DomainModel):
+    wins: int
+    losses: int
+    ties: int
+
+
+class SideOut(DomainModel):
+    team: int
+    name: str
+    points: float
+    record: RecordOut | None
+    """After the week, regular season only (a weekly median game included)."""
+    starters: list[PlayerLineOut]
+    bench: list[PlayerLineOut]
+    best_points: float | None
+    """The best legal lineup from the roster, in hindsight; absent: no lineup known."""
+    left_on_bench: float | None
+    best_lineup_wins: bool
+    swap: SwapOut | None
+    above_median: bool | None = None
+
+
+class SeriesOut(DomainModel):
+    first_wins: int
+    second_wins: int
+    ties: int
+    run_before: int
+    """Meetings in a row the first side had won (positive) or lost (negative) going in."""
+    run_after: int
+    ended_run: int
+    """Meetings in a row the loser had won before this game ended it."""
+
+
+class GameOut(DomainModel):
+    week: int
+    playoff: bool
+    first: SideOut
+    """The winner; with a tie, the lower-numbered team."""
+    second: SideOut
+    winner: int | None
+    margin: float
+    series: SeriesOut | None = None
+
+
+class AwardEntryOut(DomainModel):
+    team: int
+    name: str
+    points: float
+    player: str | None = None
+    count: int | None = None
+
+
+class AwardOut(DomainModel):
+    kind: str
+    entries: list[AwardEntryOut]
+    """Every team tied for the award."""
+
+
+class TeamLineOut(DomainModel):
+    team: int
+    name: str
+    points: float | None
+    record: RecordOut | None
+    points_for: float | None
+    expected_wins: float | None
+    luck: float | None
+    rank: int | None
+    previous_rank: int | None
+    race: str | None
+    """"in" / "out": the playoffs are certain / out of reach on wins alone."""
+
+
+class NextGameOut(DomainModel):
+    first: int
+    second: int
+    first_name: str
+    second_name: str
+    first_record: RecordOut | None
+    second_record: RecordOut | None
+    series: SeriesOut | None = None
+
+
+class WeekStory(DomainModel):
+    season: int
+    week: int
+    finished_weeks: list[int]
+    playoff: bool
+    regular_weeks: int
+    games: list[GameOut]
+    """Closest game first."""
+    idle: list[int]
+    awards: list[AwardOut]
+    table: list[TeamLineOut]
+    """Every team, best power rank first."""
+    median: float | None
+    next_games: list[NextGameOut]
+    playoff_teams: int | None
+    playoff_scores_known: bool
+    guillotine: bool
+    read_at: datetime | None = None
+
+    @classmethod
+    def of(cls, facts: WeekFacts, book: StoryBook, read_at: datetime | None) -> WeekStory:
+        return cls.model_validate(
+            {**dataclasses.asdict(facts), "finished_weeks": book.finished, "read_at": read_at}
+        )
+
+
+def choose(card: Card, week: int | None, history: list[Game] | None = None) -> WeekFacts:
+    """The facts of ``week`` (the last finished one by default), or a 409 saying why
+    there are none: a week is never half told."""
+    book = card.story
+    if book is None or not book.weeks:
+        raise HTTPException(status_code=409, detail="no week of this league has finished yet")
+    wanted = week if week is not None else max(book.weeks)
+    facts = book.weeks.get(wanted)
+    if facts is None:
+        raise HTTPException(
+            status_code=409,
+            detail=f"week {wanted} has no recap: it is not finished, or nothing was scored in it",
+        )
+    return facts
+
+
+def _story(
+    card: Card, week: int | None, history: list[Game], read_at: datetime | None
+) -> WeekStory:
+    facts = choose(card, week)
+    assert card.story is not None  # choose() raised otherwise  # noqa: S101
+    return WeekStory.of(with_history(facts, history), card.story, read_at)
+
+
+@router.get(
+    "/sleeper/leagues/{league_id}/story",
+    response_model=WeekStory,
+    dependencies=[Depends(league_place)],
+)
+async def sleeper_story(
+    league_id: Annotated[str, Path(pattern=r"^\d{1,25}$")],
+    service: Annotated[TransactionService, Depends(transactions.get_service)],
+    rivals: Annotated[RivalryService, Depends(rivalries.get_service)],
+    week: Annotated[int | None, Query(ge=1, le=22)] = None,
+) -> WeekStory:
+    try:
+        card = await service.report(league_id)
+        facts = choose(card, week)  # a week not finished is told before any history is read
+        history: list[Game] = []
+        if facts.games or facts.next_games:
+            try:
+                history = list((await rivals.report(league_id)).games)
+            except (
+                RivalriesNotReadyError,
+                NotFoundError,
+                UnexpectedPayloadError,
+                PlatformUnavailableError,
+            ):
+                history = []  # no head-to-head lines: the rest is still true
+        return _story(card, week, history, datetime.now(UTC))
+    except NotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except TransactionsNotReadyError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except UnexpectedPayloadError as exc:
+        raise HTTPException(status_code=502, detail="Unexpected data from Sleeper") from exc
+    except PlatformUnavailableError as exc:
+        raise HTTPException(status_code=503, detail="Sleeper is unavailable") from exc
+
+
+@router.get(
+    "/espn/leagues/{league_id}/story",
+    response_model=WeekStory,
+    dependencies=[restored(Kind.HISTORY, Kind.RIVALRIES)],
+)
+def espn_story(
+    request: Request,
+    league_id: Annotated[str, Path(pattern=r"^\d{1,12}$")],
+    store: Annotated[CardStore, Depends(transactions.get_card_store)],
+    week: Annotated[int | None, Query(ge=1, le=22)] = None,
+) -> WeekStory:
+    caller = _caller_key(request)
+    kept = store.get(caller, league_id)
+    if kept is None:
+        raise HTTPException(
+            status_code=404,
+            detail="No ESPN read of this league yet: open it on ESPN with the extension.",
+        )
+    seen = rivalries.get_rivalry_store_of(request.app).get(caller, league_id)
+    history = list(seen.value.games) if seen is not None else []
+    return _story(kept.card, week, history, kept.read_at)

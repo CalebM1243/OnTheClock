@@ -99,6 +99,19 @@ def _move(t: Transaction) -> Move | None:
     return Move(kind, t.week, sides, t.traded_draft_picks)
 
 
+def sleeper_pairings(season: LeagueSeason) -> dict[int, list[tuple[int, int]]]:
+    """Each read week's pairings (teams sharing a matchup id), played or not: the week
+    after the last finished one is the games still to come."""
+    out: dict[int, list[tuple[int, int]]] = {}
+    for w in season.weeks:
+        by_id: dict[int, list[int]] = defaultdict(list)
+        for t in w.teams:
+            if t.matchup_id is not None:
+                by_id[t.matchup_id].append(t.roster_id)
+        out[w.week] = [(ids[0], ids[1]) for ids in map(sorted, by_id.values()) if len(ids) == 2]
+    return out
+
+
 def sleeper_schedule(season: LeagueSeason) -> Schedule:
     """The games of a Sleeper season (teams sharing a matchup id), split into regular
     season and playoffs by the league's ``playoff_week_start``. 0 is a league without

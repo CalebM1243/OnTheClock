@@ -66,4 +66,5 @@ def espn_rivalries(snapshot: EspnRivalrySnapshot) -> LeagueRivalries:
         len({s.season for s in snapshot.seasons if s.games}),
         snapshot.left_out,
         mine,
+        games=tuple(games),
     )
