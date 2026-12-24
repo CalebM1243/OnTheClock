@@ -10,6 +10,7 @@ import {
   deadline,
   standingText,
 } from "../src/league/Lineup";
+import { PicturesFrom } from "../src/league/pics";
 import type { LeagueFetch } from "../src/league/load";
 import { loadLineup, looksLikeLineup } from "../src/league/lineup-load";
 
@@ -102,6 +103,41 @@ function view(lineup: LineupOut): string {
   const { container } = render(<LineupView lineup={lineup} now={NOW} onRefresh={() => {}} />);
   return container.textContent ?? "";
 }
+
+describe("player pictures on the Lineup tab", () => {
+  it("puts a picture before each player in a change, a hole, and the best lineup", () => {
+    const { container } = render(<LineupView lineup={LINEUP} now={NOW} onRefresh={() => {}} />);
+    expect(container.querySelectorAll(".otl-swapline .op-pic").length).toBeGreaterThanOrEqual(4);
+    expect(container.querySelector(".otl-hole .op-pic")).not.toBeNull();
+    expect(container.querySelector(".otl-table .op-pic")).not.toBeNull();
+    for (const pic of container.querySelectorAll(".op-pic")) {
+      expect(pic.getAttribute("aria-hidden")).toBe("true");
+    }
+  });
+
+  it("uses ESPN's small pictures in an ESPN league", () => {
+    const { container } = render(
+      <PicturesFrom platform="espn">
+        <LineupView lineup={LINEUP} now={NOW} onRefresh={() => {}} />
+      </PicturesFrom>,
+    );
+    expect(container.querySelector(".op-head")).toBeNull(); // test ids are names, not numbers
+    expect(container.querySelector(".op-letters")).not.toBeNull();
+    cleanup();
+    const numbered = {
+      ...LINEUP,
+      best: [{ slot: "WR", player: { ...p("Num One"), playerId: "4262921" } }],
+    };
+    const espn = render(
+      <PicturesFrom platform="espn">
+        <LineupView lineup={numbered as LineupOut} now={NOW} onRefresh={() => {}} />
+      </PicturesFrom>,
+    );
+    expect(espn.container.querySelector(".otl-table .op-head")?.getAttribute("src")).toContain(
+      "espncdn.com/combiner/i?img=/i/headshots/nfl/players/full/4262921.png",
+    );
+  });
+});
 
 describe("the Auto-subs block", () => {
   const before = "2026-12-15T18:00:00Z";
@@ -305,7 +341,7 @@ describe("the Lineup tab's words", () => {
     expect(text).toContain("Players still to finish: 1 of yours, 2 of theirs.");
     expect(text).toContain("these odds are rough");
     expect(text).toContain("You trail by 24.0 with 1 of your players left.");
-    expect(text).toContain("locked, 14.2 so far");
+    expect(text).toContain("played");
     expect(text).toContain("final");
   });
 

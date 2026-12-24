@@ -245,13 +245,20 @@ export interface CardMoveOut {
   readonly winner: number | null;
 }
 
+export interface CardPlayerOut {
+  readonly name: string;
+  readonly playerId: string;
+  readonly position: string | null;
+  readonly team: string | null;
+}
+
 export interface CardSideOut {
   readonly firstWeek: number | null;
   readonly gain: number;
   readonly gets: readonly string[];
-  readonly getsPhotos: readonly string[];
+  readonly getsPlayers: readonly CardPlayerOut[];
   readonly gives: readonly string[];
-  readonly givesPhotos: readonly string[];
+  readonly givesPlayers: readonly CardPlayerOut[];
   readonly team: number;
   readonly trail: readonly number[];
   readonly trailWeeks: readonly number[];
@@ -1428,6 +1435,7 @@ export interface RegretBlunderOut {
  * Each team's real starting lineup against its best lineup in hindsight.
  */
 export interface RegretOut {
+  readonly bestBall?: boolean;
   readonly blunders: readonly RegretBlunderOut[];
   readonly opponentsKnown: boolean;
   readonly teams: readonly RegretTeamOut[];
@@ -2070,6 +2078,7 @@ export type Verdict = (typeof Verdict_VALUES)[number];
 
 export interface WaiverAdvice {
   readonly alerts: readonly WaiverAlert[];
+  readonly bestBall?: boolean;
   readonly budgetLeft: number | null;
   readonly guillotine: Guillotine | null;
   readonly hasDefenders: boolean;
@@ -2101,6 +2110,7 @@ export interface WaiverAdvice {
 export interface WaiverAlert {
   readonly action: "sit" | "replace" | "watch" | "claim" | "played";
   readonly adds: number | null;
+  readonly bestBall?: boolean;
   readonly inLineup: boolean;
   readonly inSetLineup: boolean | null;
   readonly inactivesOut: boolean;

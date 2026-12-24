@@ -23,8 +23,10 @@ import type {
 import { BestLineupTable, range } from "./BestLineup";
 import { MatchupCard } from "./MatchupCard";
 import { Sure } from "./Sure";
+import { Pic, PicturesFrom } from "./pics";
 import { Counted, RainNote, shownPoints } from "./counted";
 import { LINEUP_CSS } from "./lineup.styles";
+import { DEFENDER_HOLE, DEFENDER_SLOTS } from "../core/idp";
 import { coverTexts } from "./cover";
 import { loadLineup, type LoadedLineup } from "./lineup-load";
 import { WhatChanged, lineupItemHolds, useNews, whatChanged } from "./what-changed";
@@ -249,6 +251,7 @@ function Swap(props: {
     <p class="otl-line otl-swapline">
       <span class="otl-verb">{label}</span>{" "}
       <span>
+        <Pic player={player} size={props.ranges === true ? "s" : "m"} />
         <strong>{who(player)}</strong>{" "}
         <span class="otl-proj">{shownPoints(player).toFixed(1)}</span>
         <Counted player={player} />
@@ -268,6 +271,7 @@ function Swap(props: {
         <p key={move.player.playerId} class="otl-line otl-swapline">
           <span class="otl-verb">Move</span>{" "}
           <span>
+            <Pic player={move.player} size="s" />
             {move.player.name} to {move.slot.replace("_", " ")}
           </span>
         </p>
@@ -335,12 +339,16 @@ function HoleItem(props: {
     hole.player === null
       ? `${hole.slot} is empty`
       : `${hole.slot}: ${hole.player.name} (${hole.reason})`;
+  const defender = DEFENDER_SLOTS.includes(hole.slot);
   return (
     <li class="otl-swap otl-hole">
       <p class="otl-line">
+        {hole.player !== null && <Pic player={hole.player} />}
         <strong>{what}</strong>
       </p>
-      {hole.fix === null ? (
+      {hole.fix === null && defender ? (
+        <p class="otl-effect">{DEFENDER_HOLE}</p>
+      ) : hole.fix === null ? (
         <>
           <p class="otl-effect">
             No one on your bench to start there.{cover !== "" && ` ${cover}`}
@@ -667,6 +675,7 @@ function AutoSubs(props: { readonly lineup: LineupOut }): JSX.Element | null {
         {pairs.map((pair) => (
           <li key={`${pair.starter.playerId}-${pair.sub.playerId}`} class="otl-swap">
             <p class="otl-line">
+              <Pic player={pair.sub} size="s" />
               Name <strong>{pair.sub.name}</strong> for <strong>{pair.starter.name}</strong>{" "}
               (Questionable). If he's ruled out, {pair.sub.name} goes in by himself.
             </p>
@@ -883,6 +892,10 @@ function LineupPanel(props: TabProps): JSX.Element {
 export const lineupTab: LeagueTab = {
   id: "lineup",
   label: "Lineup",
-  panel: (props) => <LineupPanel {...props} />,
+  panel: (props) => (
+    <PicturesFrom platform={props.platform}>
+      <LineupPanel {...props} />
+    </PicturesFrom>
+  ),
   css: LINEUP_CSS,
 };

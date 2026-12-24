@@ -10,6 +10,7 @@ import { useEffect, useState } from "preact/hooks";
 
 import type { LineupOut, WaiverAdvice } from "../core/api.gen";
 import { BestLineupTable } from "./BestLineup";
+import { PicturesFrom } from "./pics";
 import { MatchupCard } from "./MatchupCard";
 import { RAIN_RETRY_MS, ReadAt } from "./Lineup";
 import { loadLineup, type LoadedLineup } from "./lineup-load";
@@ -389,5 +390,9 @@ function WeekLoaded(props: TabProps & { readonly leagueId: string }): JSX.Elemen
 export const thisWeekTab: LeagueTab = {
   id: "week",
   label: "This week",
-  panel: (props) => <ThisWeekPanel {...props} />,
+  panel: (props) => (
+    <PicturesFrom platform={props.platform}>
+      <ThisWeekPanel {...props} />
+    </PicturesFrom>
+  ),
 };

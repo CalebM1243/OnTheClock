@@ -39,7 +39,7 @@ const plain: Label = (team) => teamLabel(undefined, team);
 
 export const STANDINGS_NOTE =
   "Your league's standings don't match its weekly scores, which happens when scoring settings " +
-  "change during the season. Records, points and luck here follow the standings. All-play and " +
+  "change during the season. Records, points and luck here follow the standings. The record against everyone and " +
   "expected wins use the weekly scores as Sleeper shows them now, so there is no week-by-week chart.";
 
 /** "+1.2" / "-0.8" / "0.0": a signed one-decimal number. */
@@ -109,7 +109,7 @@ function LuckView(props: { readonly luck: LuckOut; readonly label: Label }): JSX
               <tr>
                 <th scope="col">Team</th>
                 <th scope="col">Record</th>
-                <th scope="col">All-play</th>
+                <th scope="col">vs everyone</th>
                 <th scope="col">Expected wins</th>
                 <th scope="col">Luck</th>
                 <th scope="col">Points for</th>
@@ -134,7 +134,7 @@ function LuckView(props: { readonly luck: LuckOut; readonly label: Label }): JSX
           </table>
         </div>
         <p class="otl-note">
-          All-play is the record if each team played all the others every week. Over{" "}
+          "Vs everyone" is the record if each team played all the others every week. Over{" "}
           {luck.weeks.length} regular-season {luck.weeks.length === 1 ? "week" : "weeks"}.
         </p>
       </section>

@@ -3,6 +3,7 @@
  * extension sent), then see this week's best adds (with the drop and a FAAB bid), your
  * expected lineup, and how old the projections behind it are. Read-only.
  */
+import { Pic, PicturesFrom } from "./pics";
 import { GoLink, type Go } from "./GoLink";
 import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
@@ -317,7 +318,7 @@ function MovesSection(props: {
       </h2>
       <p class="otl-age">
         {age === "" ? "Projection age unknown." : `Projections ${age}.`}
-        {advice.budgetLeft !== null && ` FAAB left: $${advice.budgetLeft}.`}{" "}
+        {advice.budgetLeft !== null && `Waiver money (FAAB) left: $${advice.budgetLeft}.`}{" "}
         <button type="button" class="otl-refresh" onClick={props.onRefresh}>
           Refresh
         </button>
@@ -546,7 +547,7 @@ function StreamSection(props: { readonly advice: WaiverAdvice; readonly now: num
   const age = ageText(advice.linesAt, props.now);
   return (
     <section class="ots-card" aria-labelledby="otl-stream-title">
-      <h2 id="otl-stream-title">Defense to stream in week {advice.week}</h2>
+      <h2 id="otl-stream-title">A defense for week {advice.week}</h2>
       {streams.length === 0 ? (
         <p>No defense swap to make this week beyond any move above.</p>
       ) : (
@@ -783,6 +784,7 @@ function PlayerName(props: {
   const { player } = props;
   return (
     <>
+      <Pic player={player} size={props.inTable === true ? "s" : "m"} />
       {playerLabel(player)}
       {player.injury !== null && <span class="otl-hurt"> ({player.injury})</span>}
       <Counted player={player} tag={player.injury === null} main={props.inTable !== true} />
@@ -804,6 +806,9 @@ export const waiversTab: LeagueTab = {
   id: "waivers",
   label: "Waivers",
   css: ALERTS_CSS,
-  panel: (props) =>
-    props.platform === "sleeper" ? <SleeperPanel {...props} /> : <EspnPanel {...props} />,
+  panel: (props) => (
+    <PicturesFrom platform={props.platform}>
+      {props.platform === "sleeper" ? <SleeperPanel {...props} /> : <EspnPanel {...props} />}
+    </PicturesFrom>
+  ),
 };
