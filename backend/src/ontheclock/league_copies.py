@@ -427,9 +427,10 @@ RECENT_SECONDS = 600.0
 """A league used (sent, or a page read it) in this long is never let go of."""
 PROTECTED_PER_ACCOUNT = 2
 """Of the leagues an account used in that time, only its two latest are held back."""
-MEMORY_PER_PAYLOAD_BYTE = 8
-"""What a league takes in memory for each byte its reads were sent with (measured on a real
-12-team league, 5.5 to 7.5, and on the largest a read may be, about 7 to 8; docs/CAPACITY.md)."""
+MEMORY_PER_PAYLOAD_BYTE = 10
+"""What a league takes in memory for each byte its reads were sent with. Measured: about 6.5
+for a real 12-team league and 7 to 11 for the largest a read may be (a league that has come
+and gone leaves the process some of its pages); docs/CAPACITY.md."""
 BACKGROUND_GRACE_SECONDS = 30.0
 """A league only the server itself read (a phone alert, the daily look over everyone's
 leagues) is kept this long, so the read that asked for it finds it."""

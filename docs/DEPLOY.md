@@ -481,7 +481,7 @@ set:
 | `ONTHECLOCK_MAX_ACCOUNTS` | accounts in all after which new people are told it is full (default 200, at most 5000) |
 | `ONTHECLOCK_NEW_ACCOUNTS_PER_DAY` | new accounts per UTC day (default 50) |
 | `ONTHECLOCK_LEAGUE_COPIES_TOTAL_MB` / `ONTHECLOCK_ESPN_UPLOADS_TOTAL_MB` / `ONTHECLOCK_ESPN_NUMBERS_TOTAL_MB` | the totals of the three saved-ESPN stores (defaults 50, 40, 20; sizes in [CAPACITY.md](CAPACITY.md#saved-espn-data-accounts-against-disk-and-memory-issue-1109-2026-12-24)). While sign-up is open the dated numbers are kept for the operator's account only |
-| `ONTHECLOCK_ESPN_LEAGUES_IN_MEMORY` / `ONTHECLOCK_ESPN_LEAGUES_MEMORY_MB` | how many ESPN leagues, and how much memory in all (defaults 150 and 300 MB), stay in memory; the league unused for longest leaves it and comes back from `espn_leagues.sqlite3` on the next page or alert ([CAPACITY.md](CAPACITY.md#espn-leagues-in-memory-issue-1122-2026-12-24)). Needs the data key; without it nothing leaves |
+| `ONTHECLOCK_ESPN_LEAGUES_IN_MEMORY` / `ONTHECLOCK_ESPN_LEAGUES_MEMORY_MB` | how many ESPN leagues, and how much memory in all (defaults 150 and 250 MB), stay in memory; the league unused for longest leaves it and comes back from `espn_leagues.sqlite3` on the next page or alert ([CAPACITY.md](CAPACITY.md#espn-leagues-in-memory-issue-1122-2026-12-24)). Needs the data key; without it nothing leaves |
 | `ONTHECLOCK_IMPORTS_ACCOUNT_MB` / `ONTHECLOCK_IMPORTS_TOTAL_MB` / `ONTHECLOCK_IMPORTS_MIN_FREE_MB` | size limits for the shared past drafts: one account (default 10), all accounts (100), and the free disk below which nothing new is saved (100). A draft is at most 32 teams, 60 rounds and 2,000 picks |
 
 and deploy what Railway offers. In production the server **refuses to start** with

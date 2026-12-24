@@ -83,8 +83,9 @@ of ten, so the 5,000 account limit is reached first for the usual one or two lea
 **Memory is the limit, not disk.** The leagues of accounts that sent something in the last
 7 days stay in memory: 200 accounts of two leagues is about 650 MB on top of the server's
 own 350 to 450 MB. On the 1 GB server that is the number to watch (`/healthz`
-`memoryUsedMb`), well before any of the three totals. The memory stores are never
-trimmed by account count; only the 7-day timer and 10 leagues an account bound them.
+`memoryUsedMb`), well before any of the three totals. The memory stores
+are bound by the 7-day timer, 10 leagues an account, and since issue #1122 the count and
+size above (the next section).
 
 **Shared past drafts** (`imports.py`): size limits of a draft (32 teams, 60 rounds, 2,000 picks), 10 MB an account and 100 MB in all (`ONTHECLOCK_IMPORTS_ACCOUNT_MB`, `ONTHECLOCK_IMPORTS_TOTAL_MB`), nothing new with under 100 MB free (`ONTHECLOCK_IMPORTS_MIN_FREE_MB`). A real 10-team, 16-round league of 5 seasons is about 0.3 MB stored. A save that makes a season smaller is always allowed, and a reserve file the size of one account's share is given back when a delete finds the disk full. `storeUse.sharedDrafts` and `diskFreeMb` are in `/healthz`.
 
@@ -95,6 +96,59 @@ Nobody loses their only league to someone else's saves, and an account at its ow
 cannot push out another's. If nothing else can be given up, the new read is the one not
 kept (a league sent again that no longer fits keeps its older copy). `/healthz` shows each store's `storeUse` (`usedMb`, `share`), and the server alert
 (`deploy/server_alert.py`) opens an issue when one reaches 80%.
+
+## ESPN leagues in memory (issue #1122, 2026-12-24)
+
+The leagues of accounts that sent something in the last 7 days used to stay in memory all
+that time. Now a league is held to a count (`ONTHECLOCK_ESPN_LEAGUES_IN_MEMORY`, default 150)
+and a size (`ONTHECLOCK_ESPN_LEAGUES_MEMORY_MB`, default 250), whichever is reached first. The
+size is worked out from what was sent: 10 bytes of memory for each byte of the reads (a real
+12-team league sends about 250 KB and counts about 2.5 MB; the largest a read may be, about
+540 KB, counts about 5.4 MB). Past either, the league **unused for longest** leaves every
+per-page store at once and comes back from its saved copy (`espn_leagues.sqlite3`) on the
+next page or phone alert that needs it.
+
+- **Used** is: sent, or read by a page. A phone alert and the daily look over everyone's
+  leagues count as the server's own reads: they bring a league back and keep it for 30 seconds,
+  and those leagues are the first to go again, so they never push out a league someone has open.
+- **Held back**: a league used in the last 10 minutes stays, but only an account's latest two;
+  its other leagues can go. The limits are held back by those, not broken: if every league is
+  in use, memory goes past the limit until one is not.
+- **Only with copies on disk.** A league leaves only if every read of it is on the file as it
+  is in memory. With no data key, a full file, or a copy the file dropped for its own total,
+  it stays in memory as before. A read past its keep time (7 days) stops counting.
+- **What a restart loses today, and so what leaving loses**: the time of the last background
+  check, the players whose games have started, Sleeper's injury statuses and projections the
+  lineup was last checked with, and newer injury corrections. They are worked out again when
+  the page is next opened; nothing a person typed is kept in these stores. Trade offers and
+  practice drafts in progress are not in them and stay.
+- `/healthz` details: `espnLeaguesInMemory`, `espnLeaguesLimit`, `espnLeaguesMemoryMb`
+  (worked out) and `espnLeaguesMemoryLimitMb`, `espnLeaguesReleased` and `espnReadsRestored`
+  since the start.
+
+**Measured** (one 1-CPU cloud machine, the real app, the real 12-team test league sent
+through the extension's routes, one account a league, memory is the process's RSS after the
+sends; the process starts at about 415 MB here, 340 to 450 on the server):
+
+| Leagues sent (accounts of two) | Before: all stay | After: process | Leagues in memory after |
+|---|---|---|---|
+| 200 (100) | 737 MB | 612 MB | 118 |
+| 400 (200) | 1,062 MB | 612 MB | 118 |
+| 1,000 (500) | about 2,050 MB (worked out: 1.64 MB a league) | 613 MB | 118 |
+
+| Largest leagues the extension may send (2,000 players, 540 KB), 150 of them | Before | After |
+|---|---|---|
+| Process | about 1,300 MB (worked out) | 708 MB, 48 leagues in memory |
+
+**First open after a league left**: the first League page that needs the history read takes
+about 0.6 s (grading it again), the waiver page about 0.05 to 0.14 s, once; the next ask is 5
+to 30 ms, as before.
+
+The disk is now what holds everyone's leagues: keep the 5 GB volume advice for
+`ONTHECLOCK_LEAGUE_COPIES_TOTAL_MB` below. Memory stays about level past the limit; only the
+count of reads brought back from disk grows with use. The largest-league run is 150 accounts
+of one league each: how a single account's own leagues are held back is tested in
+`tests/unit/test_league_memory.py`.
 
 ## Faster pick odds (issue 827, 2026-12-23)
 

@@ -50,7 +50,10 @@ rewrites it whole (`erase_earlier`) and marks it as done.
 ## In the server's memory
 
 Gone on a restart, except that the ESPN league page rows come back from
-`espn-league-copies` above when the server has a data key.
+`espn-league-copies` above when the server has a data key. The same copies bring a league
+back when the server let go of it earlier to keep memory in bounds (the league unused for
+longest leaves memory first, only while its copies are on disk; `ONTHECLOCK_ESPN_LEAGUES_IN_MEMORY`
+and `ONTHECLOCK_ESPN_LEAGUES_MEMORY_MB`). Nothing is kept longer or sent anywhere by that.
 
 Per account (account-data holders):
 
