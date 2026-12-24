@@ -1018,14 +1018,14 @@ describe("your targets and players to avoid on the sheet", () => {
     adp: null,
     ...(injury === undefined ? {} : { injury }),
   });
-  const made = (board: unknown[]) =>
+  const made = (board: unknown[], projections: Record<string, unknown> = {}) =>
     ({
       slot: 1,
       sheet: {
         snapshot,
         advice: {
           advice: { auction: null, advice: { options: [] }, rosterWithoutProjection: [] },
-          projections: {},
+          projections: { standsInFor: null, ...projections },
         },
         availability: null,
         noOddsBecause: null,
@@ -1120,6 +1120,27 @@ describe("your targets and players to avoid on the sheet", () => {
     cleanup();
     render(<Sheet made={made(BOARD)} tags={tags(tag("sleeper:999", "watch"))} />);
     expect(screen.queryByText(/isn't on this sheet/)).toBeNull();
+  });
+
+  it("calls nobody out while another season's numbers stand in", () => {
+    render(
+      <Sheet made={made(BOARD, { standsInFor: "2027" })} tags={tags(tag("sleeper:3", "target"))} />,
+    );
+    expect(screen.queryByText(/Your targets who are out/)).toBeNull();
+    // He stays in his tier, marked, and is not "missing" either.
+    expect(screen.getAllByRole("img", { name: "target" })).toHaveLength(1);
+    expect(screen.queryByText(/isn't on this sheet/)).toBeNull();
+  });
+
+  it("counts a target who is not printed (cut by the per-position limit) as missing", () => {
+    const qbs = Array.from({ length: 40 }, (_, i) =>
+      boardRow(`sleeper:${300 + i}`, `Arm ${i}`, "QB", 100 - i * 2),
+    );
+    render(<Sheet made={made([...BOARD, ...qbs])} tags={tags(tag("sleeper:339", "target"))} />);
+    expect(screen.queryByRole("img", { name: "target" })).toBeNull();
+    expect(screen.getByText(/1 of your targets isn't on this sheet/)).toBeTruthy();
+    // And the key never explains a star that isn't there.
+    expect(screen.queryByText(/Key:/)).toBeNull();
   });
 
   it("lists every target who is out, even past the five shown per position", () => {

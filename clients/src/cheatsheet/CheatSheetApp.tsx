@@ -475,13 +475,16 @@ export function readAtLine(readAt: string | null | undefined, timeZone?: string)
 
 /** The sheet's marks: the key (only for marks that appear) and the targets who are out. */
 function MarksNote(props: {
-  readonly rows: readonly Row[];
+  /** The players whose names are printed on the sheet (not all the server sent). */
+  readonly printed: readonly Row[];
+  /** Targets listed out, named in their own line; none while another season stands in. */
+  readonly out: readonly Row[];
   readonly tags: ReadonlyMap<string, PlayerTag>;
   readonly taken: ReadonlySet<string>;
 }): JSX.Element | null {
-  const missing = targetsMissing(props.rows, props.tags, props.taken);
-  const marks = new Set(props.rows.map((r) => markOf(props.tags, r)));
-  const out = targetsOut(props.rows, props.tags);
+  const { out } = props;
+  const missing = targetsMissing([...props.printed, ...out], props.tags, props.taken);
+  const marks = new Set(props.printed.map((r) => markOf(props.tags, r)));
   if (!marks.has("target") && !marks.has("avoid") && out.length === 0 && missing === 0) return null;
   const key = [marks.has("target") && "★ your target", marks.has("avoid") && "✕ player to avoid"]
     .filter((x) => x !== false)
@@ -521,6 +524,14 @@ export function Sheet(props: {
   const groups = tiersByPosition(rows, context, served.projections.standsInFor !== null);
   const upcoming = myPickNumbers(context, slot).filter((p) => p.pickNo > snapshot.picksMade);
   const windows = windowsOf(upcoming, rows, report, context.settings.teams);
+  const standsIn = served.projections.standsInFor !== null;
+  // Only what is printed counts for the marks, the key and "isn't on this sheet".
+  const printed = [
+    ...groups.flatMap((g) => [...g.tiers.flatMap((t) => t.rows), ...g.out]),
+    ...windows.flatMap((w) => [...w.targets, ...w.ifFalls]),
+  ];
+  // Injury statuses of a season that is over are not shown as out (as in the tiers).
+  const out = standsIn ? [] : targetsOut(rows, tags);
   return (
     <article class="cs-sheet" aria-label="Backup draft cheat sheet">
       <header class="cs-head">
@@ -542,7 +553,7 @@ export function Sheet(props: {
           Print
         </button>
       </header>
-      <MarksNote rows={rows} tags={tags} taken={takenIds(snapshot)} />
+      <MarksNote printed={printed} out={out} tags={tags} taken={takenIds(snapshot)} />
       <div class="cs-grid">
         {groups.map((g) => (
           <PositionCard key={g.position} group={g} auction={auction !== null} tags={tags} />
