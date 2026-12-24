@@ -7,7 +7,7 @@ import { hostAnswered, SERVER_OFF } from "../core/host-answer";
 import type { FoundPlayer, KeeperPlanOut, LeagueReadOut } from "../core/api.gen";
 import { checkServerUrl } from "../core/server-url";
 import { NEEDS_HTTPS } from "../stats/load";
-import { benchOf, flexOf, hasKicker, lineupOf, type LeagueSetup } from "../site/league-setup";
+import { allFlexOf, benchOf, hasKicker, lineupOf, type LeagueSetup } from "../site/league-setup";
 
 export type KeepersFetch = (
   url: string,
@@ -411,7 +411,7 @@ export function formatFromSetup(setup: LeagueSetup, extras: KeeperExtras): Forma
     lineup: lineupOf(setup.slots),
     scoring: setup.scoring,
     bench: benchOf(setup.slots),
-    flex: flexOf(setup.slots),
+    flex: allFlexOf(setup.slots),
     tePremium: setup.tePremium,
     kicker: hasKicker(setup.slots),
     draftType: auction ? "auction" : extras.linear ? "linear" : "snake",

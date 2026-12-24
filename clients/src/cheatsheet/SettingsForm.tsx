@@ -55,7 +55,11 @@ export function SettingsForm(props: {
               max={slot === "BN" ? 30 : 10}
               value={slots[slot] ?? 0}
               onInput={(e) =>
-                onSetup({ ...setup, slots: { ...slots, [slot]: Number(e.currentTarget.value) } })
+                onSetup({
+                  ...setup,
+                  formatRead: true,
+                  slots: { ...slots, [slot]: Number(e.currentTarget.value) },
+                })
               }
             />
           </label>

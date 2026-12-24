@@ -6,7 +6,7 @@
  * until the person has looked at it.
  */
 import type { JSX } from "preact";
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 
 import type { TextStore } from "../dashboard/remembered";
 import { leagueIdFrom, readLeague, type KeepersFetch } from "../keepers/load";
@@ -26,6 +26,8 @@ import {
 import {
   MAX_TEAMS,
   setupFromSleeper,
+  sleeperFillNote,
+  sleeperFormat,
   sizeNote,
   MIN_TEAMS,
   benchOf,
@@ -72,7 +74,12 @@ export interface LeagueBarProps {
 function useSetup(props: LeagueBarProps): (patch: Partial<LeagueSetup>) => void {
   return (patch) => {
     // Any fill or edit says the settings are the person's (they were read or typed).
-    const merged = cleanSetup({ ...props.setup, settingsRead: true, ...patch }, props.setup);
+    // An edit of the lineup or passing touchdown is the person's: it is not read again.
+    const edited = "slots" in patch || "passTd" in patch ? { formatRead: true } : {};
+    const merged = cleanSetup(
+      { ...props.setup, settingsRead: true, ...edited, ...patch },
+      props.setup,
+    );
     saveSetup(props.storage, merged);
     // A league filled in is the League page's league too.
     if ("source" in patch) sendLeagueToLeaguePage(props.storage);
@@ -279,9 +286,6 @@ function savedUser(storage: LeagueBarProps["storage"]): string {
 
 type SetupSetter = (patch: Partial<LeagueSetup>) => void;
 
-const SLEEPER_FILLED =
-  "Filled in from your Sleeper league. Sleeper doesn't say how many RB, WR and TE start or what a passing touchdown pays: check those (4 points and the usual 2 RB, 2 WR, 1 TE are used).";
-
 /** Read a Sleeper league into the setup; the words to show afterwards. */
 async function readSleeperInto(
   props: LeagueBarProps,
@@ -314,10 +318,56 @@ async function readSleeperInto(
     drafted: league.drafted,
   });
   props.onFacts?.();
-  return `${sizeNote(answer.value.league.teams)}${SLEEPER_FILLED}`;
+  return `${sizeNote(answer.value.league.teams)}${sleeperFillNote(answer.value.league)}`;
 }
 
 const USERNAME = /^[A-Za-z0-9_]{1,40}$/;
+
+/** A Sleeper league saved before its lineup and passing touchdown were read gets them
+ * once, from the league (what the person already changed on the page stays). A failed
+ * read changes nothing and is tried again next time. */
+function SleeperRefresh(props: LeagueBarProps & Setter) {
+  const { setup, set, storage } = props;
+  const [said, setSaid] = useState("");
+  const { source } = setup;
+  // What the read answers into is the newest setup and `set`, not the ones it started with.
+  const latest = useRef({ setup, set });
+  latest.current = { setup, set };
+  useEffect(() => {
+    const user = savedUser(storage).trim();
+    if (source.kind !== "sleeper" || !setup.settingsRead || setup.formatRead) return;
+    if (!USERNAME.test(user)) return;
+    let live = true;
+    void readLeague(
+      props.fetch as KeepersFetch,
+      props.serverUrl,
+      props.token,
+      source.id,
+      user,
+      0,
+    ).then((answer) => {
+      if (!live || answer.kind !== "ok") return;
+      const now = latest.current;
+      // Edited while the read ran: it is the person's now.
+      if (now.setup.formatRead) return;
+      now.set(sleeperFormat(answer.value.league));
+      const notes = sleeperFillNote(answer.value.league).replace(
+        "Filled in from your Sleeper league.",
+        "Your Sleeper league's lineup and passing touchdown were read.",
+      );
+      setSaid(notes);
+    });
+    return () => {
+      live = false;
+    };
+    // Once per page visit (the fill itself changes `setup`).
+  }, [source.kind === "sleeper" ? source.id : "", setup.formatRead]);
+  return said === "" ? null : (
+    <p class="ots-league-note" role="status">
+      {said}
+    </p>
+  );
+}
 
 function SleeperFill(
   props: LeagueBarProps & Setter & { readonly onKeyNote: (on: boolean) => void },
@@ -612,6 +662,7 @@ export function LeagueBar(props: LeagueBarProps): JSX.Element {
       {props.note === undefined ? null : <p class="ots-league-note">{props.note}</p>}
       <UnreadNote {...props} set={set} onForm={() => setOpen(true)} />
       <EspnWatch {...props} set={set} />
+      <SleeperRefresh {...props} set={set} />
       {open ? (
         <>
           {setup.scoringChecked ? null : (
