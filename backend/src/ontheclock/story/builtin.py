@@ -106,7 +106,7 @@ WORDINGS: dict[str, tuple[tuple[str, str], ...]] = {
         ),
         (
             "{l}'s best lineup beats {w}",
-            "{wp} to {lp} for {w}, but {l} had {left} points on the bench.",
+            "{wp} to {lp} for {w}, but {l} left {left} points on the bench.",
         ),
         (
             "{w} win a game {l} could have won",
