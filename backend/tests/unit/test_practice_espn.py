@@ -6,7 +6,7 @@ import random
 
 import pytest
 
-from ontheclock.domain.enums import DraftType, Platform
+from ontheclock.domain.enums import DraftType, Platform, RosterSlot
 from ontheclock.practice.espn import (
     KEEP_SECONDS,
     MAX_LEAGUES_PER_CALLER,
@@ -142,15 +142,15 @@ def test_settings_name_one_league_at_a_time() -> None:
 
 
 def scored(stat_id: int, points: float) -> list[dict[str, object]]:
-    return [{**i, "points": points} if i["statId"] == stat_id else i for i in PPR_SCORING]  # type: ignore[misc]
+    return [{**i, "points": points} if i["statId"] == stat_id else i for i in PPR_SCORING]
 
 
 def test_the_facts_are_the_persons_spot_scoring_and_lineup() -> None:
     facts = espn_facts(kept(team=3))
     assert facts.draft_slot == PICK_ORDER.index(3) + 1
     assert (facts.scoring, facts.pass_td, facts.te_premium) == ("ppr", 4, 0.0)
-    assert facts.slots["QB"] == 1
-    assert facts.slots["BN"] == 7
+    assert facts.slots[RosterSlot.QB] == 1
+    assert facts.slots[RosterSlot.BENCH] == 7
     assert facts.budget is None
 
 
