@@ -511,7 +511,16 @@
                     per game, and the league's scoring rules. No team, roster, owner, league name or
                     league id is in it; your leagues are told apart by a scrambled code. It is filed
                     under your account number, not shown to anyone, and kept until you delete your
-                    account.
+                    account. While this server is open for anyone to sign up, it saves no new copies
+                    for you: only the server owner's own account has them. Copies made before
+                    sign-up was opened stay until you delete your account.
+                </li>
+                <li>
+                    If sign-up is open, the server keeps a count of how many accounts it made each
+                    day (a date and a number, for a week). To let one person use only one of the
+                    day's places, it also holds a scrambled code made from your Google id in its
+                    memory until the end of that day (00:00 UTC), also after you delete your
+                    account. It is never written to disk or logged, and a server restart clears it.
                 </li>
                 <li>
                     Notes and tags you put on players on the prep board are kept on the server's

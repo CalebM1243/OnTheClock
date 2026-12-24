@@ -13,8 +13,10 @@ upload holds past drafts, which are saved only with the person's consent
   compressed and sealed with it, bound to its row; the league id is a keyed hash, so the
   file shows no league, team or player.
 * Kept as long as the memory copy would be, at most :data:`MAX_LEAGUES` leagues and
-  :data:`MAX_ACCOUNT_BYTES` per account and :data:`MAX_TOTAL_BYTES` in all (the oldest
-  reads go first).
+  :data:`MAX_ACCOUNT_BYTES` per account (an account's oldest reads go first) and
+  :data:`MAX_TOTAL_BYTES` in all (``league_copies_total_mb``). When the total is full the
+  account that uses the most gives up its oldest read, never the oldest of anyone's;
+  every account keeps the league it saved last, up to a fair size.
 * It is a cache: a damaged file is removed, and any failure to read or write it is
   logged without ids and leaves the server working from memory. Deleting is the
   exception: it raises, so an account is never deleted with its reads left behind.
@@ -24,6 +26,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import heapq
 import json
 import logging
 import sqlite3
@@ -48,6 +51,9 @@ log = logging.getLogger(__name__)
 COPIES_FILE = "espn_leagues.sqlite3"
 MAX_LEAGUES = 10
 MAX_ACCOUNT_BYTES = 8_000_000
+PROTECTED_LEAGUE_BYTES = 500_000
+"""An account's newest league is kept when the total is full only up to this size (a real
+league is about 40 KB); a larger one can give way like any other read."""
 MAX_TOTAL_BYTES = 50_000_000
 """The volume is small, and the in-season captures on it can't be taken again: this cache
 stays far under what they leave free (about 1,000 leagues)."""
@@ -130,6 +136,10 @@ GONE_SECONDS = 365 * DAY
 """How long that is remembered."""
 
 
+class _NoRoomError(Exception):
+    """A save does not fit and nothing of anyone else's may give way."""
+
+
 @dataclass(frozen=True)
 class Copy:
     kind: Kind
@@ -143,9 +153,15 @@ class LeagueCopies:
     read, but what an earlier run saved can still be deleted."""
 
     def __init__(
-        self, path: Path, *, key: DataKey | None, clock: Callable[[], float] = time.time
+        self,
+        path: Path,
+        *,
+        key: DataKey | None,
+        clock: Callable[[], float] = time.time,
+        max_total_bytes: int | None = None,
     ) -> None:
         self.path = path
+        self._max_total = max_total_bytes
         self._key = key
         self._clock = clock
         self._lock = threading.Lock()
@@ -257,6 +273,8 @@ class LeagueCopies:
                 self._trim(db, account)
             # A replaced or dropped read leaves no older copy in the log.
             self._erase()
+        except _NoRoomError:
+            log.warning("espn league copies: not saved (the file is full)")
         except (sqlite3.Error, OSError) as exc:
             log.warning("espn league copies: not saved (%s)", type(exc).__name__)
 
@@ -268,17 +286,55 @@ class LeagueCopies:
             "WHERE account = ? GROUP BY league ORDER BY MAX(saved) DESC LIMIT ?)",
             (account, account, MAX_LEAGUES),
         )
-        for where, args, most in (
-            (" WHERE account = ?", (account,), MAX_ACCOUNT_BYTES),
-            ("", (), MAX_TOTAL_BYTES),
-        ):
-            db.execute(
-                "DELETE FROM copies WHERE rowid IN (SELECT rowid FROM (SELECT rowid, "  # noqa: S608
-                "SUM(LENGTH(data)) OVER (ORDER BY saved DESC, rowid DESC) AS total "
-                f"FROM copies{where}) WHERE total > ?)",
-                (*args, most),
-            )
+        db.execute(
+            "DELETE FROM copies WHERE rowid IN (SELECT rowid FROM (SELECT rowid, "
+            "SUM(LENGTH(data)) OVER (ORDER BY saved DESC, rowid DESC) AS total "
+            "FROM copies WHERE account = ?) WHERE total > ?)",
+            (account, MAX_ACCOUNT_BYTES),
+        )
+        self._trim_total(db, account)
         return db.total_changes - before
+
+    def _trim_total(self, db: sqlite3.Connection, saver: int) -> None:
+        """While the file holds more than the total: the account that uses the most gives
+        up its oldest read. Every account keeps the league it saved last (all its kinds
+        of page), so no one is emptied by others' saves. Raises :class:`_NoRoomError` when
+        nothing else can go: the save is then undone, so a refresh that does not fit
+        leaves the older copy of that league. One sum when it all fits, otherwise the
+        rows are read once and everything to drop is chosen in one pass."""
+        most = MAX_TOTAL_BYTES if self._max_total is None else self._max_total
+        total = db.execute("SELECT COALESCE(SUM(LENGTH(data)), 0) FROM copies").fetchone()[0]
+        if total <= most:
+            return
+        rows = db.execute("SELECT rowid, account, league, saved, LENGTH(data) FROM copies")
+        used: dict[int, int] = {}
+        latest: dict[int, tuple[float, int, str]] = {}
+        by_account: dict[int, list[tuple[float, int, str, int]]] = {}
+        for rowid, account, league, saved, size in rows:
+            used[account] = used.get(account, 0) + size
+            by_account.setdefault(account, []).append((saved, rowid, league, size))
+            if account not in latest or (saved, rowid) > latest[account][:2]:
+                latest[account] = (saved, rowid, league)
+        spare = {}
+        for account, items in by_account.items():
+            newest = latest[account][2]
+            league_size = sum(r[3] for r in items if r[2] == newest)
+            small = league_size <= PROTECTED_LEAGUE_BYTES
+            spare[account] = sorted(r for r in items if r[2] != newest or not small)
+        heap = [(-used[a], a) for a in used if spare[a]]
+        heapq.heapify(heap)
+        drop: list[int] = []
+        while total > most:
+            if not heap:
+                raise _NoRoomError
+            _, account = heapq.heappop(heap)
+            _, rowid, _, size = spare[account].pop(0)
+            drop.append(rowid)
+            used[account] -= size
+            total -= size
+            if spare[account]:
+                heapq.heappush(heap, (-used[account], account))
+        db.executemany("DELETE FROM copies WHERE rowid = ?", [(r,) for r in drop])
 
     def tag(self, league_id: str) -> str | None:
         """How the file names a league (``None``: no key, so nothing can be read)."""
@@ -349,6 +405,17 @@ class LeagueCopies:
         except sqlite3.Error as exc:
             log.warning("espn league copies: not dropped (%s)", type(exc).__name__)
 
+    def used_bytes(self) -> int:
+        """What the file's reads hold now, in all."""
+        with self._lock:
+            return int(
+                self._db.execute("SELECT COALESCE(SUM(LENGTH(data)), 0) FROM copies").fetchone()[0]
+            )
+
+    @property
+    def max_total_bytes(self) -> int:
+        return MAX_TOTAL_BYTES if self._max_total is None else self._max_total
+
     def count(self, account: int) -> int:
         self.purge()
         with self._lock:
@@ -388,13 +455,15 @@ class LeagueCopies:
 
 
 @contextlib.contextmanager
-def opened_copies(path: Path | None, key: DataKey | None) -> Iterator[LeagueCopies | None]:
+def opened_copies(
+    path: Path | None, key: DataKey | None, *, max_total_bytes: int | None = None
+) -> Iterator[LeagueCopies | None]:
     """The store for the server's life. ``None``: nothing is kept on disk. A damaged
     file is removed (everything in it comes back from ESPN) and replaced next start."""
     store = None
     if path is not None and (key is not None or path.exists()):
         try:
-            store = LeagueCopies(path, key=key)
+            store = LeagueCopies(path, key=key, max_total_bytes=max_total_bytes)
         except (sqlite3.OperationalError, OSError) as exc:
             log.warning("espn league copies: unavailable (%s)", type(exc).__name__)
         except sqlite3.DatabaseError as exc:
