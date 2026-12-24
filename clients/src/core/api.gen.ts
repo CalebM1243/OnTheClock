@@ -564,10 +564,16 @@ export interface EspnLeagueKept {
  * An ESPN league the person's extension sent, to practice in.
  */
 export interface EspnPracticeLeague {
+  readonly budget: number | null;
+  readonly draftSlot: number | null;
   readonly draftType: string;
   readonly leagueId: string;
   readonly name: string;
+  readonly passTd: 4 | 6 | null;
+  readonly scoring: "ppr" | "half" | "std" | null;
   readonly season: number;
+  readonly slots: Readonly<Partial<Record<RosterSlot, number>>>;
+  readonly tePremium: number | null;
   readonly teams: number;
   readonly yourTeam: string | null;
 }

@@ -32,6 +32,7 @@ export function ScoutingApp(props: ScoutingAppProps): JSX.Element {
   const [setup, setSetup] = useState(() => loadSetupWithLeague(storage));
   const useKey = (key: string): void => {
     saveRemembered(storage, { ...loadRemembered(storage), token: key });
+    setSetup(loadSetupWithLeague(storage));
     setToken(key);
   };
   const { source } = setup;

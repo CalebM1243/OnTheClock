@@ -343,6 +343,16 @@ def test_an_espn_league_sent_by_the_extension_can_be_practiced(
         assert listed["teams"] == 10
         assert listed["draftType"] == "snake"
         assert listed["yourTeam"]
+        # What the prep pages take from the same read: the real spot, never a made-up one.
+        assert listed["draftSlot"] == 6
+        assert (listed["scoring"], listed["passTd"], listed["tePremium"]) == ("ppr", 4, 0.0)
+        assert listed["slots"]["QB"] == 1
+        assert listed["budget"] is None
+        sent_again = api.post(
+            "/api/v1/espn/leagues/424242/practice", json=espn_snapshot(pick_order=[])
+        )
+        assert sent_again.json()["draftSlot"] is None
+        api.post("/api/v1/espn/leagues/424242/practice", json=espn_snapshot())
         started = api.post(PRACTICE, json={"espnLeague": "424242"})
         assert started.status_code == 201, started.text
         state = started.json()

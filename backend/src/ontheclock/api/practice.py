@@ -38,6 +38,7 @@ from ontheclock.api.security import (
     require_token,
     websocket_session,
 )
+from ontheclock.domain.enums import RosterSlot
 from ontheclock.domain.models import DomainModel
 from ontheclock.engine import UpcomingPick
 from ontheclock.league_copies import Apply, Copy, Kind, keep_copy, restored
@@ -55,7 +56,7 @@ from ontheclock.practice.drafts import (
     StaleBoardError,
     TooManyPracticeDraftsError,
 )
-from ontheclock.practice.espn import EspnPracticeSnapshot
+from ontheclock.practice.espn import EspnPracticeSnapshot, KeptLeague, espn_facts
 from ontheclock.practice.league import PracticeSettings
 from ontheclock.prediction.live import PredictionUnavailableError
 
@@ -217,6 +218,40 @@ class EspnPracticeLeague(DomainModel):
     teams: int
     draft_type: str
     your_team: str | None
+    draft_slot: int | None = None
+    """The person's first-round spot in ESPN's order; ``None`` until ESPN sets a whole one
+    (and for an auction)."""
+    scoring: Literal["ppr", "half", "std"] | None = None
+    """Only when the league scores exactly that many points a reception; ``None``: check."""
+    te_premium: float | None = None
+    pass_td: Literal[4, 6] | None = None
+    slots: dict[RosterSlot, int] = Field(default_factory=dict)
+    """The lineup and bench in the cheat sheet's slots (empty: not readable)."""
+    budget: int | None = None
+    """An auction's budget."""
+
+
+MAX_ESPN_NAME = 60
+
+
+def _espn_out(kept: KeptLeague) -> EspnPracticeLeague:
+    """A kept ESPN league as the pages read it (what ESPN left unset is ``None``)."""
+    mine = next((t for t in kept.league.teams if t.id == kept.team_id), None)
+    facts = espn_facts(kept)
+    return EspnPracticeLeague(
+        league_id=kept.league_id,
+        name=kept.name[:MAX_ESPN_NAME],
+        season=kept.season,
+        teams=len(kept.league.teams),
+        draft_type=(kept.league.settings.draft_settings.type or "SNAKE").lower(),
+        your_team=None if mine is None else mine.display_name,
+        draft_slot=facts.draft_slot,
+        scoring=facts.scoring,
+        te_premium=facts.te_premium,
+        pass_td=facts.pass_td,
+        slots=facts.slots,
+        budget=facts.budget,
+    )
 
 
 def _clock(pick: UpcomingPick | None) -> ClockOut | None:
@@ -382,20 +417,7 @@ async def practice_league(league_id: SleeperLeagueId, drafts: Drafts) -> Practic
 async def espn_practice_leagues(request: Request, drafts: Drafts) -> list[EspnPracticeLeague]:
     """The ESPN leagues this person's extension sent from league pages, most recent
     first (kept in memory for two weeks)."""
-    out = []
-    for kept in drafts.espn_leagues.leagues(client_address(request)):
-        mine = next((t for t in kept.league.teams if t.id == kept.team_id), None)
-        out.append(
-            EspnPracticeLeague(
-                league_id=kept.league_id,
-                name=kept.name,
-                season=kept.season,
-                teams=len(kept.league.teams),
-                draft_type=(kept.league.settings.draft_settings.type or "SNAKE").lower(),
-                your_team=None if mine is None else mine.display_name,
-            )
-        )
-    return out
+    return [_espn_out(kept) for kept in drafts.espn_leagues.leagues(client_address(request))]
 
 
 @router.get("/{draft_id}", response_model=PracticeState)
@@ -508,15 +530,7 @@ async def espn_practice_snapshot(
     if await forget_if_deleted(request.app, caller.account if isinstance(caller, Caller) else None):
         # Deleted while this was sent (issue #226): the snapshot is dropped again.
         raise HTTPException(status_code=401, detail="This account no longer exists.")
-    mine = next(t for t in kept.league.teams if t.id == kept.team_id)
-    return EspnPracticeLeague(
-        league_id=league_id,
-        name=kept.name,
-        season=kept.season,
-        teams=len(kept.league.teams),
-        draft_type=(kept.league.settings.draft_settings.type or "SNAKE").lower(),
-        your_team=mine.display_name,
-    )
+    return _espn_out(kept)
 
 
 # The channel takes its token in its first message, so it is not under the router's
