@@ -6,13 +6,14 @@ import asyncio
 import contextlib
 import logging
 import secrets
+import shutil
 import sqlite3
 from collections.abc import AsyncIterator, Callable, Iterator, Mapping, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, TypedDict
 
 import httpx
 from fastapi import FastAPI, Request
@@ -1114,6 +1115,7 @@ def _add_healthz(app: FastAPI, settings: Settings) -> None:
             # Numbers for the owner's alert (accounts near the cap, the day's cap
             # reached): counts only, and only for readers of the details.
             **_signup_health(request.app),
+            **_disk_health(settings),
             # How full the ESPN stores are against their totals (docs/CAPACITY.md).
             # The uploads are read here, on the event loop that changes them; the two
             # stores on disk are read in a thread.
@@ -1167,6 +1169,9 @@ def _store_use(app: FastAPI, *, memory: bool) -> dict[str, dict[str, float]]:
     uploads: EspnWaiverStore | None = getattr(app.state, "espn_waivers", None)
     if uploads is not None and memory:
         parts["espnUploads"] = lambda: (uploads.upload_bytes(), uploads.max_upload_bytes)
+    imports: ImportStore | None = getattr(app.state, "imports", None)
+    if imports is not None and imports.readable and not memory:
+        parts["sharedDrafts"] = lambda: (imports.used_bytes(), imports.max_total_bytes)
     numbers: EspnNumbers | None = getattr(app.state, "espn_numbers", None)
     if numbers is not None and not memory:
         parts["espnNumbers"] = lambda: (numbers.used_bytes(), numbers.max_bytes)
@@ -1178,6 +1183,18 @@ def _store_use(app: FastAPI, *, memory: bool) -> dict[str, dict[str, float]]:
             continue
         use[name] = {"usedMb": round(used / 1e6, 2), "share": round(used / most, 3)}
     return use
+
+
+def _disk_health(settings: Settings) -> dict[str, int]:
+    """Free space on the volume the accounts file is on (``diskFreeMb``), for the alert
+    that fires before the stores' floors stop saving."""
+    if settings.accounts_db is None:
+        return {}
+    try:
+        return {"diskFreeMb": shutil.disk_usage(settings.accounts_db.parent).free // 1_000_000}
+    except OSError as exc:
+        log.warning("disk space not read (%s)", type(exc).__name__)
+        return {}
 
 
 def _signup_health(app: FastAPI) -> dict[str, str | int]:
@@ -1395,28 +1412,45 @@ def _import_store(
     ]
     if settings.environment == "production" and missing:
         log.warning("imported league drafts are not kept: %s not set", " and ".join(missing))
-        return _imports_for_deletion(path, salt)
+        return _imports_for_deletion(path, salt, settings)
     try:
         found = opened_or_replaced(
-            lambda: ImportStore(path, salt=salt, key=_data_key(settings)),
+            lambda: ImportStore(
+                path, salt=salt, key=_data_key(settings), **_import_limits(settings)
+            ),
             path,
             "imports",
             health,
         )
     except SealError as exc:
         log.error("imported league drafts are not kept: %s", exc)
-        return _imports_for_deletion(path, salt)
+        return _imports_for_deletion(path, salt, settings)
     return contextlib.nullcontext() if found is None else found
 
 
+class _ImportLimits(TypedDict):
+    max_account_bytes: int
+    max_total_bytes: int
+    min_free_bytes: int
+
+
+def _import_limits(settings: Settings) -> _ImportLimits:
+    """The size limits of the shared past drafts (``imports_*_mb``)."""
+    return {
+        "max_account_bytes": settings.imports_account_mb * 1_000_000,
+        "max_total_bytes": settings.imports_total_mb * 1_000_000,
+        "min_free_bytes": settings.imports_min_free_mb * 1_000_000,
+    }
+
+
 def _imports_for_deletion(
-    path: Path, salt: bytes | None
+    path: Path, salt: bytes | None, settings: Settings
 ) -> contextlib.AbstractContextManager[ImportStore | None]:
     """What is stored stays deletable while imports are off. No file: nothing to do."""
     if not path.exists():
         return contextlib.nullcontext()
     try:
-        return ImportStore.for_deletion(path, salt=salt)
+        return ImportStore.for_deletion(path, salt=salt, **_import_limits(settings))
     except (sqlite3.Error, RuntimeError) as exc:
         log.error("imported league drafts can't even be deleted (%s)", type(exc).__name__)
         return contextlib.nullcontext()
