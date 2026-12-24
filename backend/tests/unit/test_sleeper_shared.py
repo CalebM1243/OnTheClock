@@ -219,3 +219,37 @@ async def test_answers_past_their_time_are_dropped_and_the_total_by_size_holds(
             assert len(client._kept) <= len(live) + 5  # at most a second's worth past time
         assert len(client._kept) < 100
         assert client._bytes == sum(kept[2] for kept in client._kept.values())
+
+
+async def test_a_slow_older_call_does_not_overwrite_what_refresh_read(
+    router: respx.MockRouter,
+) -> None:
+    release = asyncio.Event()
+    answers = iter(["old", "new"])
+
+    async def reply(_: httpx.Request) -> httpx.Response:
+        mine = next(answers)
+        if mine == "old":
+            await release.wait()
+        return httpx.Response(200, json={"v": mine})
+
+    router.get(f"{BASE}/league/{LEAGUE}/rosters").mock(side_effect=reply)
+    async with _client(Clock()) as client:
+        slow = asyncio.create_task(client.get_raw(f"/league/{LEAGUE}/rosters"))
+        await asyncio.sleep(0.01)
+        with reading_fresh():
+            assert await client.get_raw(f"/league/{LEAGUE}/rosters") == {"v": "new"}
+        release.set()
+        assert await slow == {"v": "old"}  # the caller who asked first still gets its own
+        assert await client.get_raw(f"/league/{LEAGUE}/rosters") == {"v": "new"}
+
+
+async def test_an_empty_list_of_members_is_not_kept(router: respx.MockRouter) -> None:
+    route = router.get(f"{BASE}/league/{LEAGUE}/users").mock(
+        side_effect=[httpx.Response(200, json=[]), httpx.Response(200, json=[{"user_id": "1"}])]
+    )
+    async with _client(Clock()) as client:
+        assert await client.get_raw(f"/league/{LEAGUE}/users") == []
+        assert await client.get_raw(f"/league/{LEAGUE}/users") == [{"user_id": "1"}]
+        assert await client.get_raw(f"/league/{LEAGUE}/users") == [{"user_id": "1"}]
+    assert route.call_count == 2

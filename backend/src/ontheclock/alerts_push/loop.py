@@ -21,6 +21,7 @@ from datetime import UTC, datetime, timedelta
 from urllib.parse import quote
 
 from ontheclock.adapters.errors import NotFoundError
+from ontheclock.adapters.fair import alert_turn, for_alerts
 from ontheclock.adapters.hrrr import Hrrr
 from ontheclock.alerts_push.all_leagues import Finder, refresh
 from ontheclock.alerts_push.decide import (
@@ -184,6 +185,7 @@ class SleeperWaiverReader:
         self._lines = lines
         self._owner = owner
 
+    @for_alerts
     async def __call__(self, account: int, league: League, slate: Slate) -> WaiverRead:
         return await self._read(account, league, slate, frozenset())
 
@@ -218,6 +220,7 @@ class SleeperWaiverReader:
             return WaiverRead(failed=True)
         return WaiverRead(advice)
 
+    @for_alerts
     async def evening(
         self, account: int, league: League, slate: Slate, now: datetime
     ) -> EveningLook:
@@ -240,6 +243,7 @@ class SleeperWaiverReader:
         read = await self._read(account, league, slate, frozenset(), previous=True)
         return EveningLook(run, read=read)
 
+    @for_alerts
     async def late(self, account: int, league: League, slate: Slate) -> WaiverRead:
         """The answer for a late look: only where the tab uses the lower floor, with no
         kicker or defense added (left out before the moves are picked) and no defense
@@ -264,6 +268,7 @@ class SleeperReader:
         self._lineups = lineups
         self._clock = clock
 
+    @for_alerts
     async def __call__(self, account: int, league: League, slate: Slate) -> Read:
         try:
             async with asyncio.timeout(READ_SECONDS):
@@ -478,7 +483,8 @@ class AlertLoop:
             async with slot:
                 try:
                     if self.active(account):
-                        await refresh(self.store, finder, account, stamp)
+                        with alert_turn(account):
+                            await refresh(self.store, finder, account, stamp)
                 except Exception:
                     log.exception("phone alerts: an account's leagues weren't looked up")
 

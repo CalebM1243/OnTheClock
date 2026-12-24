@@ -352,7 +352,11 @@ def test_unreadable_team_names_do_not_fail_the_page(live: FakeSleeperAPI) -> Non
     assert [t["name"] for t in body["guillotine"]["teams"]] == ["Team 1", "Team 2"]
 
 
-def test_team_names_are_read_once_a_day(live: FakeSleeperAPI) -> None:
+def test_team_names_are_read_once_a_day(
+    live: FakeSleeperAPI, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The day's keep is the shared Sleeper reader's (adapters/sleeper/shared.py)."""
+    monkeypatch.setenv("ONTHECLOCK_SLEEPER_SHARE_READS", "true")
     with _api() as api:
         _advice(api, "me_user")
         _advice(api, "me_user")

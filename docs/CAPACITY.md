@@ -1,6 +1,6 @@
 # Capacity: how many drafts one server handles
 
-> **Set `ONTHECLOCK_MAX_ACCOUNTS` (added by PR 1118, default 200) to at most 200 for accounts that may all open Lineup and Waivers in the same five minutes on this plan (with shared reads, 200 is clean; 400 refuses 7%), and `ONTHECLOCK_MAX_ADVISED_DRAFTS` to 20 per CPU of advice, because on a Sunday morning our Sleeper call queue breaks first and on a draft evening the CPU does.** The account cap counts all accounts, not the ones awake at once, so it is a guide.
+> **Set `ONTHECLOCK_MAX_ACCOUNTS` (added by PR 1118, default 200) to at most 200 for accounts that may all open Lineup and Waivers in the same five minutes on this plan (with shared reads, 200 is clean; 400 refuses 4%), and `ONTHECLOCK_MAX_ADVISED_DRAFTS` to 20 per CPU of advice, because on a Sunday morning our Sleeper call queue breaks first and on a draft evening the CPU does.** The account cap counts all accounts, not the ones awake at once, so it is a guide.
 
 Measured 2026-12-15 with the load test (`backend/tests/load/run.py`) against a server
 process of its own, never production. The server ran as it does on Railway (the same app

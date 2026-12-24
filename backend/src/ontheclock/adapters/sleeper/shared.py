@@ -44,8 +44,9 @@ UNKNOWN_WINDOW_SECONDS = 600.0
 """An account that asks for this many league numbers Sleeper doesn't know within this
 long is refused further reads of leagues it hasn't asked about before, until the oldest
 miss is out of the window. A person who mistypes a few numbers never gets near it."""
-MAX_KEPT_BYTES = 20_000_000
-"""The JSON of all kept answers, as received, at most; the oldest go first."""
+MAX_KEPT_BYTES = 8_000_000
+"""The JSON of all kept answers, as received, at most; the oldest go first. Parsed, they
+weigh several times that (about 6 to 8, measured), so this is some 50 to 60 MB."""
 SWEEP_SECONDS = 1.0
 MAX_KEPT = 4000
 """Answers held at most; the oldest go first."""
@@ -115,6 +116,9 @@ class SharedSleeperClient(SleeperClient):
         self._max_bytes = max_kept_bytes
         self._bytes = 0
         self._swept = clock()
+        self._seq = 0
+        self._latest: dict[str, int] = {}
+        self._seqs: dict[str, int] = {}
         self._kept: OrderedDict[str, tuple[float, Any, int]] = OrderedDict()
         self._flights: dict[str, asyncio.Task[Any]] = {}
         self._unknown: dict[str, deque[float]] = {}
@@ -191,21 +195,37 @@ class SharedSleeperClient(SleeperClient):
         flight = self._flights.get(key) if join else None
         if flight is None:
             self._count(self.calls, rule.kind)
+            self._seq += 1
+            seq, started = self._seq, self._clock()
+            self._latest[key] = seq
             flight = asyncio.ensure_future(call())
             self._flights[key] = flight
-            flight.add_done_callback(lambda done: self._landed(key, rule, flight_of=done))
+            flight.add_done_callback(lambda done: self._landed(key, rule, done, seq, started))
         # Shielded: a caller that leaves must not cancel the call the others wait on.
         return await asyncio.shield(flight)
 
-    def _landed(self, key: str, rule: Rule, *, flight_of: asyncio.Future[Any]) -> None:
+    def _landed(
+        self, key: str, rule: Rule, flight_of: asyncio.Future[Any], seq: int, started: float
+    ) -> None:
         if self._flights.get(key) is flight_of:
             del self._flights[key]
+        newest = self._latest.get(key) == seq
+        if newest:
+            del self._latest[key]
         if flight_of.cancelled() or flight_of.exception() is not None:
             return  # never kept; the exception is read here so it is not left unread
         value = flight_of.result()
+        # Kept only if no later call for this key has started or been kept (a slow older
+        # call must not overwrite what a Refresh just read), and not for longer than its
+        # age counted from when it was asked.
+        if not newest or seq < self._seqs.get(key, 0) or self._clock() >= started + rule.seconds:
+            return
+        if rule.kind == "members" and not value:
+            return  # an empty list of members is more likely a bad answer than the truth
         size = len(json.dumps(value, separators=(",", ":")))
         self._drop(key)
-        self._kept[key] = (self._clock() + rule.seconds, value, size)
+        self._seqs[key] = seq
+        self._kept[key] = (started + rule.seconds, value, size)
         self._bytes += size
         self._sweep()
         while self._kept and (len(self._kept) > self._max_kept or self._bytes > self._max_bytes):
@@ -215,6 +235,7 @@ class SharedSleeperClient(SleeperClient):
         gone = self._kept.pop(key, None)
         if gone is not None:
             self._bytes -= gone[2]
+            self._seqs.pop(key, None)
 
     def _sweep(self) -> None:
         """Forget answers past their time (at most once a second: it looks at all)."""

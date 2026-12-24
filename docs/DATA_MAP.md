@@ -74,7 +74,7 @@ Shared, not per account (public data, or counters):
 | What | Kept for | Why it isn't deleted with an account |
 |---|---|---|
 | Sleeper drafts being followed (board, Sleeper display names), fed by the server or by the extension's picks | while followed | public draft rooms shared by everyone watching |
-| Sleeper league reads for the report card, draft report, playoff odds, waivers (`?user=` username) | 10 minutes, 50 leagues; usernames-to-ids 1,000 | public Sleeper data, not tied to the account that asked |
+| Sleeper league reads for the report card, draft report, playoff odds, waivers (`?user=` username) | 10 minutes, 50 leagues; usernames-to-ids 1,000; the shared Sleeper reader keeps the week 60 s, a username's id 1 hour, league members 1 day and league, rosters, matchups and transactions 20 s, at most 8 MB of JSON | public Sleeper data, not tied to the account that asked |
 | Who is picking for a team in a Sleeper draft ("on autopick", "back"), as someone watching said | while the draft is followed | about the draft room, not the account; shared by everyone watching it |
 | Draft allowance: which drafts an account follows | the idle time of a draft (minutes) | counter for per-account limits; holds ids only |
 | Live news per-draft flags | the last 200 drafts | keyed by draft, holds player news only |

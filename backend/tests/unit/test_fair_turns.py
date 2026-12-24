@@ -162,7 +162,7 @@ async def test_the_servers_own_calls_get_every_second_turn_and_wait_longer() -> 
         async def acquire(self) -> None:
             await asyncio.sleep(0.01)
 
-    turns = FairTurns(Inner(), max_wait_seconds=0.05, system_wait_seconds=5, who=lambda: who["now"])
+    turns = FairTurns(Inner(), max_wait_seconds=0.05, alert_wait_seconds=5, who=lambda: who["now"])
 
     async def ask(name: str | None) -> None:
         who["now"] = name
@@ -195,3 +195,39 @@ def test_a_request_nobody_named_is_not_the_servers_own_call() -> None:
         return seen[0]
 
     assert asyncio.run(run()) == UNNAMED
+
+
+async def test_each_accounts_alerts_take_their_own_turn_among_busy_accounts() -> None:
+    from ontheclock.adapters.fair import _ACCOUNT, alert_turn
+
+    def note_account_here(key: str) -> None:
+        _ACCOUNT.set([key])
+
+    inner = RateLimiter(600, burst=1)  # 0.1 s a call
+    turns = FairTurns(inner, max_wait_seconds=5, alert_wait_seconds=30)
+    refused = 0
+    done = 0
+
+    async def busy(n: int) -> None:
+        note_account_here(f"account:{n}")  # one call always waiting, a page of account n
+        while True:
+            await turns.acquire()
+
+    async def alert(n: int) -> None:
+        nonlocal refused, done
+        with alert_turn(n):
+            try:
+                await turns.acquire()
+                done += 1
+            except RequestBudgetExceededError:
+                refused += 1
+
+    flooders = [asyncio.create_task(busy(n)) for n in range(20)]
+    try:
+        await asyncio.sleep(0.5)
+        await asyncio.gather(*(alert(n) for n in range(10)))
+    finally:
+        for task in flooders:
+            task.cancel()
+        await asyncio.gather(*flooders, return_exceptions=True)
+    assert (done, refused) == (10, 0)
