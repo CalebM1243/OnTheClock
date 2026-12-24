@@ -16,7 +16,6 @@ import type {
   Seasons,
   Speed,
 } from "../core/api.gen";
-import { PageTitle } from "../site/PageTitle";
 import { IntervalChart, Legend, PairedBars, Sized, type IntervalRow } from "./charts";
 
 export const REPO_URL = "https://github.com/CalebM1243/OnTheClock/blob/main/";
@@ -107,10 +106,10 @@ function Hero(props: {
       <div class="ots-hero-main">
         <div>
           <p class="ots-kicker">Draft advice vs the real managers, {main.season} season</p>
-          <h3 id="ots-hero-title">
+          <h2 id="ots-hero-title">
             <span class="ots-big">{signed(main.withOdds.value)}</span>
             <span class="ots-big-unit">points a season</span>
-          </h3>
+          </h2>
           <p class="ots-sub ots-who">
             The real manager is whoever drafted that seat, of any skill. We have not shown that the
             draft advice beats the most active managers.
@@ -651,9 +650,6 @@ function Highlights({ items }: { readonly items: readonly Highlight[] }): JSX.El
 export function StatsPage({ board }: { readonly board: Scoreboard }): JSX.Element {
   return (
     <div class="ots-page">
-      <PageTitle title="How it did">
-        What the advice would have done in past drafts, and how that was measured.
-      </PageTitle>
       <Hero edge={board.edge} seasons={board.seasons} />
       <div class="ots-two">
         <EdgeSection edge={board.edge} />

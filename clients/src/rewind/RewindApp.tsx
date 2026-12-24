@@ -30,8 +30,9 @@ import {
 } from "./load";
 import { noSeasons, useSeasons } from "./ready";
 import { PageHeader } from "../site/PageHeader";
+import { Loading } from "../league/Loading";
 import { KeyForm } from "../site/KeyForm";
-import { LoadingShapes, PageTitle } from "../site/PageTitle";
+import { PageTitle } from "../site/PageTitle";
 import { PlayerCell } from "../ui/PlayerPic";
 import { SiteFooter } from "../ui/SiteNav";
 
@@ -78,9 +79,9 @@ export function RewindApp(props: RewindAppProps): JSX.Element {
   };
   return (
     <div class="ots-frame">
-      <PageHeader page="rewind" />
+      <PageHeader page="rewind" heading={null} />
       <Intro />
-      {seasons === null && <LoadingShapes>Checking which seasons are ready…</LoadingShapes>}
+      {seasons === null && <Loading shape="card">Checking which seasons are ready…</Loading>}
       {seasons?.kind === "needs-key" && <KeyForm wrongKey={seasons.wrongKey} onKey={useKey} />}
       {chosen === null && <Start seasons={seasons} user={user} onChoose={choose} />}
       {!none && seasons?.kind !== "needs-key" && user !== "" && chosen === null && (
@@ -108,10 +109,8 @@ export function RewindApp(props: RewindAppProps): JSX.Element {
 
 function Intro(): JSX.Element {
   return (
-    <PageTitle title="Your past draft">
-      Replay one of your past drafts with Handcuff in your seat. Everyone else keeps their real
-      picks, the advice knows only what was known on draft day, and both teams are scored on how the
-      season really went.
+    <PageTitle line="Replay one of your past drafts with Handcuff in your seat. Everyone else keeps their real picks, the advice knows only what was known on draft day, and both teams are scored on how the season really went.">
+      Your past draft
     </PageTitle>
   );
 }
@@ -223,7 +222,7 @@ function DraftsBody(props: {
   readonly onPick: (draft: RewindDraftOut) => void;
 }): JSX.Element {
   const { loaded } = props;
-  if (loaded === null) return <LoadingShapes>Looking for your drafts…</LoadingShapes>;
+  if (loaded === null) return <Loading shape="rows">Looking for your drafts…</Loading>;
   if (loaded.kind === "needs-key")
     return <KeyForm wrongKey={loaded.wrongKey} onKey={props.onKey} />;
   if (loaded.kind === "problem")
@@ -299,9 +298,9 @@ function RewindPanel(props: {
         ← All my drafts
       </button>
       {loaded === null ? (
-        <LoadingShapes>
-          Replaying {draftName(draft)} with the advice… this takes a few seconds.
-        </LoadingShapes>
+        <Loading>
+          {`Replaying ${draftName(draft)} with the advice… this takes a few seconds.`}
+        </Loading>
       ) : loaded.kind === "needs-key" ? (
         <KeyForm wrongKey={loaded.wrongKey} onKey={props.onKey} />
       ) : loaded.kind === "problem" ? (

@@ -108,10 +108,10 @@ export function GetExtensionApp(props: GetExtensionProps): JSX.Element {
   const folder = (props.folderFor ?? folderOf)(info?.version ?? "x.y.z");
   return (
     <div class="ots-frame">
-      <PageHeader page={null} title="extension" />
+      <PageHeader page={null} heading={null} />
       <section class="ote-top" aria-label="What it is for">
         <div class="ote-get">
-          <PageTitle title="Get the Chrome extension" />
+          <PageTitle>Get the Chrome extension</PageTitle>
           <p>
             Handcuff's Chrome extension reads your ESPN draft room and your ESPN league, which ESPN
             shares no other way. Sleeper leagues need no extension.

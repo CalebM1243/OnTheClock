@@ -13,6 +13,7 @@ import type { AccountDataOut, DeletedOut, ImportedLeagueOut } from "../core/api.
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
 import { useAccountProbe } from "../site/account-probe";
 import { PageHeader } from "../site/PageHeader";
+import { Loading } from "../league/Loading";
 import { clearSavedLeague } from "../site/saved-league";
 import { GetExtension } from "../ui/GetExtension";
 import { SiteFooter } from "../ui/SiteNav";
@@ -70,7 +71,7 @@ export function AccountApp(props: AccountAppProps): JSX.Element {
 
   return (
     <div class="ots-frame">
-      <PageHeader page={null} title="account" />
+      <PageHeader page={null} heading="Account" />
       {deleted !== null ? (
         <Deleted result={deleted} />
       ) : (
@@ -108,7 +109,7 @@ function Body(props: {
   readonly shared: JSX.Element;
 }): JSX.Element {
   const { loaded } = props;
-  if (loaded === null) return <p class="ots-status">Loading your account…</p>;
+  if (loaded === null) return <Loading shape="card">Loading your account…</Loading>;
   if (loaded.kind === "ok")
     return (
       <Account
@@ -152,6 +153,8 @@ function Account(props: {
 }): JSX.Element {
   const { data } = props;
   const signedIn = data.sessions.length;
+  // Things we hold none of are one line at the end, not a row of zeros each.
+  const empty = data.kept.filter((kept) => kept.count === 0).map((kept) => kept.what);
   return (
     <div class="ots-page">
       <section class="ots-card" aria-labelledby="ota-kept">
@@ -177,13 +180,16 @@ function Account(props: {
               ? "no browser or extension"
               : `${signedIn} ${signedIn === 1 ? "browser or extension" : "browsers and extensions"}`}
           </dd>
-          {data.kept.map((kept) => (
-            <Fragment key={kept.what}>
-              <dt>{kept.what}</dt>
-              <dd>{kept.count < 0 ? "couldn't be counted just now" : kept.count}</dd>
-            </Fragment>
-          ))}
+          {data.kept
+            .filter((kept) => kept.count !== 0)
+            .map((kept) => (
+              <Fragment key={kept.what}>
+                <dt>{kept.what}</dt>
+                <dd>{kept.count < 0 ? "couldn't be counted just now" : kept.count}</dd>
+              </Fragment>
+            ))}
         </dl>
+        {empty.length > 0 && <p class="ots-meaning">Nothing stored for: {empty.join(", ")}.</p>}
         <p class="ots-meaning">
           Your access key and sign-in cookies are never stored, only a fingerprint of them. The{" "}
           <a href="../privacy/">privacy policy</a> says what else is kept and why.

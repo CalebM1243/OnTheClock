@@ -126,9 +126,9 @@ describe("SiteNav", () => {
 });
 
 describe("PageHeader", () => {
-  it("names a page of a group by the group and shows the row with its page marked", () => {
+  it("titles a page with its own name and shows the row with its page marked", () => {
     render(<PageHeader page="keepers" />);
-    expect(screen.getByRole("heading", { level: 1 }).textContent).toContain("prep");
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Keepers");
     const row = screen.getByRole("navigation", { name: "Prep pages" });
     const links = [...row.querySelectorAll("a")];
     expect(links.map((a) => a.textContent)).toEqual([
@@ -149,14 +149,14 @@ describe("PageHeader", () => {
 
   it("does the same for Results, including the past-draft page", () => {
     render(<PageHeader page="rewind" />);
-    expect(screen.getByRole("heading", { level: 1 }).textContent).toContain("results");
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Your past draft");
     const row = screen.getByRole("navigation", { name: "Results pages" });
     expect(row.querySelector('[aria-current="page"]')?.textContent).toBe("Your past draft");
   });
 
   it("has no row for a single-page section or a footer page, and uses its own title", () => {
-    render(<PageHeader page="dynasty" title="dynasty" />);
-    expect(screen.getByRole("heading", { level: 1 }).textContent).toContain("dynasty");
+    render(<PageHeader page="dynasty" heading="Dynasty trades" />);
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Dynasty trades");
     expect(screen.queryByRole("navigation", { name: /pages$/ })?.getAttribute("aria-label")).toBe(
       "Handcuff pages",
     );

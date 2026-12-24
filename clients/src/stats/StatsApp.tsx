@@ -10,7 +10,7 @@ import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/rem
 import { loadStats, type Loaded, type StatsFetch } from "./load";
 import { StatsPage } from "./StatsPage";
 import { PageHeader } from "../site/PageHeader";
-import { LoadingShapes } from "../site/PageTitle";
+import { Loading } from "../league/Loading";
 import { useRewindLinked } from "../rewind/ready";
 import { KeyForm } from "../site/KeyForm";
 import { SiteFooter } from "../ui/SiteNav";
@@ -47,7 +47,7 @@ export function StatsApp(props: StatsAppProps): JSX.Element {
 
   return (
     <div class="ots-frame">
-      <PageHeader page="stats" hide={rewindLinked ? [] : ["rewind"]} />
+      <PageHeader page="stats" line="What the advice would have done in past drafts, and how that was measured." hide={rewindLinked ? [] : ["rewind"]} />
       <Body loaded={loaded} onKey={useKey} onRetry={() => setAttempt((n) => n + 1)} />
       <SiteFooter />
     </div>
@@ -60,7 +60,7 @@ function Body(props: {
   readonly onRetry: () => void;
 }): JSX.Element {
   const { loaded } = props;
-  if (loaded === null) return <LoadingShapes>Loading the numbers…</LoadingShapes>;
+  if (loaded === null) return <Loading>Loading the numbers…</Loading>;
   if (loaded.kind === "ok") return <StatsPage board={loaded.board} />;
   if (loaded.kind === "needs-key")
     return <KeyForm wrongKey={loaded.wrongKey} onKey={props.onKey} />;

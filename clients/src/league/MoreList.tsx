@@ -6,11 +6,12 @@ import { Icon } from "../site/Icon";
 import { MORE_GROUPS } from "./tabs";
 
 export const MORE_ID = "more";
+/** The id of the page title while More is open: the list is named by it. */
+export const MORE_TITLE_ID = "otl-more-title";
 
 export function MoreList(props: { readonly onPick: (id: string) => void }): JSX.Element {
   return (
-    <section class="ots-card otl-menu" aria-labelledby="otl-more-title">
-      <h2 id="otl-more-title">More</h2>
+    <section class="ots-card otl-menu" aria-labelledby={MORE_TITLE_ID}>
       {MORE_GROUPS.map((group) => (
         <div key={group.title} class="otl-menu-group">
           <h3>{group.title}</h3>

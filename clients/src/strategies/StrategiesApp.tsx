@@ -12,7 +12,7 @@ import type { Loaded, StatsFetch } from "../stats/load";
 import { loadStrategies } from "./load";
 import { StrategiesPage } from "./StrategiesPage";
 import { PageHeader } from "../site/PageHeader";
-import { LoadingShapes } from "../site/PageTitle";
+import { Loading } from "../league/Loading";
 import { useRewindLinked } from "../rewind/ready";
 import { SiteFooter } from "../ui/SiteNav";
 
@@ -48,7 +48,7 @@ export function StrategiesApp(props: StrategiesAppProps): JSX.Element {
 
   return (
     <div class="ots-frame">
-      <PageHeader page="strategies" hide={rewindLinked ? [] : ["rewind"]} />
+      <PageHeader page="strategies" heading="Draft strategies" line="Well-known plans, tested against the advice." hide={rewindLinked ? [] : ["rewind"]} />
       <Body loaded={loaded} onKey={useKey} onRetry={() => setAttempt((n) => n + 1)} />
       <SiteFooter />
     </div>
@@ -61,7 +61,7 @@ function Body(props: {
   readonly onRetry: () => void;
 }): JSX.Element {
   const { loaded } = props;
-  if (loaded === null) return <LoadingShapes>Loading the strategies…</LoadingShapes>;
+  if (loaded === null) return <Loading shape="rows">Loading the strategies…</Loading>;
   if (loaded.kind === "ok") return <StrategiesPage page={loaded.board} />;
   if (loaded.kind === "needs-key")
     return <KeyForm wrongKey={loaded.wrongKey} onKey={props.onKey} />;

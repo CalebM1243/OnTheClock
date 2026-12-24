@@ -3,7 +3,7 @@
 export const STATS_CSS = `
 .ots-hero { display: flex; flex-direction: column; gap: var(--ot-space-5); padding: var(--ot-space-5); border-radius: var(--ot-radius-lg); background: linear-gradient(150deg, color-mix(in srgb, var(--ot-accent) 20%, var(--ot-surface)), var(--ot-surface) 58%); }
 .ots-hero-main { display: grid; gap: var(--ot-space-5); }
-.ots-hero h3 { margin: var(--ot-space-3) 0 var(--ot-space-4); display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--ot-space-2) var(--ot-space-3); font-weight: 600; }
+.ots-hero h2 { margin: var(--ot-space-3) 0 var(--ot-space-4); display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--ot-space-2) var(--ot-space-3); font-weight: 600; }
 .ots-big { font: 700 var(--ot-text-hero)/.9 var(--ot-font-head); color: var(--ot-text); font-variant-numeric: tabular-nums; }
 .ots-big-unit { font-size: var(--ot-text-lg); color: var(--ot-text-2); font-weight: 500; }
 .ots-sub { margin: 0 0 var(--ot-space-2); color: var(--ot-text-2); font-size: var(--ot-text-sm); max-width: 62ch; }

@@ -34,7 +34,6 @@ import {
   type Window,
 } from "./sheet";
 import { SettingsForm } from "./SettingsForm";
-import { PageTitle } from "../site/PageTitle";
 import { PageHeader } from "../site/PageHeader";
 import { KeyForm } from "../site/KeyForm";
 import { LeagueBar, type LeagueBarProps } from "../site/LeagueBar";
@@ -137,7 +136,7 @@ export function CheatSheetApp(props: CheatSheetProps): JSX.Element {
   };
   return (
     <div class="ots-frame cs-frame">
-      <PageHeader page="cheatsheet" class="cs-noprint" />
+      <PageHeader page="cheatsheet" heading="Cheat sheet" class="cs-noprint" />
       <StepView
         step={step}
         text={text}
@@ -238,10 +237,14 @@ function StepView(props: StepProps): JSX.Element {
   }
   return (
     <div class="cs-setup cs-noprint">
-      <PageTitle title="Print a backup sheet">
-        One page to print and keep next to you in case the screen or the connection fails: tiers per
-        position, who should still be there at each of your picks, and in an auction what to pay.
-      </PageTitle>
+      <div class="ots-title">
+        <h2>Print a backup sheet</h2>
+        <p>
+          One page to print and keep next to you in case the screen or the connection fails: tiers
+          per position, who should still be there at each of your picks, and in an auction what to
+          pay.
+        </p>
+      </div>
       <PaperPreview />
       <section class="ots-card" aria-label="Make the sheet">
         <ModeSwitch mode={props.mode} onMode={props.onMode} />

@@ -642,7 +642,7 @@ function SetupScreen(props: {
 }): JSX.Element {
   return (
     <div class="ots-frame">
-      <PageHeader page="practice" />
+      <PageHeader page="practice" heading={null} />
       <div class="otp-setup-wrap">
         {props.children}
         {props.hideForm === true ? null : (
