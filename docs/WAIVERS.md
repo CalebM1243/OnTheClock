@@ -1868,3 +1868,34 @@ ESPN league was ever read. Past drafts and the league's shape don't change befor
 - A waivers or scouting read that was kept and has run out leaves a marker without data; the
   routes then answer **410** ("expired"), not 404 ("never read"). The marker lasts a year and
   goes with the account.
+
+## A league that hasn't drafted (issue #954)
+
+Lineup, Waivers and Trades have nothing to read before a league's draft, so the League page
+asks first where the league is and shows a card instead of the tab (`DraftGate`):
+
+- **Sleeper:** `GET /api/v1/sleeper/leagues/{id}/format` also answers `name`, `status`
+  (`pre_draft`, `drafting`, `in_season`, `complete`, else null), `draftId` (digits only, else
+  null) and, only before or during the draft, `hasPlayers` (any roster lists a player, so a
+  dynasty league's rookie draft keeps its tabs; null when Sleeper can't say). The list at
+  `/sleeper/users/{name}/leagues` carries `status` and `draftId` too. A league that can't be
+  read gets its tabs as before: nothing is guessed.
+- **ESPN:** `/espn/leagues` has `drafted`: true when any team had a player, false only when none
+  did in scoring period 1 (before the season), else null (an empty read in season says nothing).
+  Only `false` shows the card, without a follow link.
+- The state read has a 3 second limit; if it fails or is slow the tab loads as before.
+- Before the draft: "Your draft hasn't happened yet" with "Follow this league's draft"
+  (`/app/?draft=<id>`, left out with no draft id) and "Practice in this league"
+  (`/app/practice/?league=<id>`). While drafting: "Your draft is on now", follow only. After the
+  season (`complete`): "This season is over" and a button to the season recap.
+- A 409 shows the server's own words (season ended, an ESPN read a week behind) with a way to look
+  again; only the server's before-the-season words ("... is for the regular season", "not playing
+  this season") become the calm "Your season starts with week 1. This page opens then.", no button.
+- The Draft page takes a league's link or number: a link to a Sleeper league, or a long number
+  Sleeper knows as a league, follows that league's draft; any other number is a draft as before.
+  A league chosen on the League page that hasn't finished drafting is offered by name above the box.
+- "Update the extension to compare them." is only said for ESPN, and the rising-player alerts
+  suggest no claims to a team with no players.
+- Sleeper's 409 for a league past its season (the NFL postseason, or a later season) now says
+  "this league's season is over" (`not_in_season` in `waivers/service.py`, used by Lineup, Waivers and
+  Trades), shown as "This season is over." and not as "starts with week 1".

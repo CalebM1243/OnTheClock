@@ -550,6 +550,7 @@ export interface EdgeRow {
 }
 
 export interface EspnLeagueKept {
+  readonly drafted: boolean | null;
   readonly guillotine: boolean;
   readonly leagueId: string;
   readonly readAt: string;
@@ -1263,10 +1264,13 @@ export interface PracticePlayers {
 
 export interface PracticeState {
   readonly auction: AuctionOut | null;
+  readonly byHand: boolean;
+  readonly canUndo: boolean;
   readonly clock: ClockOut | null;
   readonly clockTeam: string | null;
   readonly complete: boolean;
   readonly draftId: string;
+  readonly entered: readonly string[];
   readonly leaguemates: readonly LeaguemateOut[];
   readonly managerId: string;
   readonly mine: readonly RecentPickOut[];
@@ -1754,13 +1758,19 @@ export interface ShownHabit {
 }
 
 export interface SleeperLeagueFormat {
+  readonly draftId: string | null;
   readonly guillotine: boolean;
+  readonly hasPlayers: boolean | null;
+  readonly name: string | null;
+  readonly status: string | null;
 }
 
 export interface SleeperUserLeague {
+  readonly draftId: string | null;
   readonly guillotine: boolean;
   readonly leagueId: string;
   readonly name: string;
+  readonly status: string | null;
   readonly teams: number | null;
 }
 

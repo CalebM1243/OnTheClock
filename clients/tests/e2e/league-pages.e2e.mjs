@@ -91,13 +91,14 @@ const userLeagues = (extremes) => [
 ];
 
 /** Answers every API call the pages make, from the fixtures. */
-async function answerAll(page, extremes, guillotine = false, fine = false) {
+async function answerAll(page, extremes, guillotine = false, fine = false, state = null) {
     await page.route("https://sleepercdn.com/**", (route) =>
         route.fulfill({ status: 200, contentType: "image/svg+xml", body: SILHOUETTE }),
     );
     await page.route("**/api/v1/**", (route) => {
         const url = new URL(route.request().url());
         const path = url.pathname;
+        if (state !== null && path.endsWith("/format")) return json(route, state);
         if (path.includes("/sleeper/leagues/")) {
             if (path.endsWith("/lineup"))
                 return json(route, lineupAdvice(extremes, guillotine, fine));
@@ -512,6 +513,45 @@ function screens() {
                 await page.waitForTimeout(150);
             },
         });
+    // A league that hasn't drafted (#954): each tab leads to the draft, in one tap.
+    for (const [id, label] of [
+        ["lineup", "Lineup"],
+        ["waivers", "Waivers"],
+        ["trade", "Trade analyzer"],
+    ])
+        for (const [kind, status, title] of [
+            ["pre", "pre_draft", "Your draft hasn't happened yet"],
+            ["on", "drafting", "Your draft is on now"],
+            ["over", "complete", "This season is over"],
+        ])
+            list.push({
+                name: `league-${id}-${kind}-draft`,
+                path: "/league/",
+                extremes: false,
+                state: {
+                    guillotine: false,
+                    name: "Office",
+                    status,
+                    draftId: "9001",
+                    hasPlayers: false,
+                },
+                act: async (page) => {
+                    await openTab(page, label);
+                    await page.getByRole("heading", { name: title }).waitFor();
+                    if (status !== "complete") {
+                        const link = page.getByRole("link", { name: "Follow this league's draft" });
+                        check(
+                            (await link.getAttribute("href")) === "/app/?draft=9001",
+                            "follow link",
+                        );
+                    }
+                    check((await page.getByRole("alert").count()) === 0, `${id} ${kind}: no alert`);
+                    check(
+                        (await page.getByRole("button", { name: "Try again" }).count()) === 0,
+                        `${id} ${kind}: no Try again`,
+                    );
+                },
+            });
     list.push({
         name: "practice",
         path: "/practice/",
@@ -526,6 +566,49 @@ function screens() {
             act: (page) => page.locator(".ots-frame h2").first().waitFor(),
         });
     return list;
+}
+
+/** A Lineup page left open on a phone that sleeps for an hour (#1001): back on the page it
+ * reads again by itself, and a starter ruled out meanwhile is under "Fix first" with no tap. */
+async function wakeReadsAgain(browser, base) {
+    const page = await browser.newPage(PHONE);
+    page.setDefaultTimeout(WAIT);
+    try {
+        await page.clock.install({ time: new Date("2026-12-27T15:50:00Z") });
+        await answerAll(page, false);
+        let reads = 0;
+        let ruledOut = false;
+        await page.route("**/sleeper/leagues/*/lineup*", (route) => {
+            reads += 1;
+            // The lineup as it was at 9:50 AM, then the one with the starter ruled out.
+            return json(route, lineupAdvice(false, false, !ruledOut));
+        });
+        await page.goto(`${base}/league/`);
+        await remember(page);
+        await openTab(page, "Lineup");
+        await page.getByRole("heading", { name: "Best lineup" }).waitFor();
+        check(
+            (await page.getByRole("heading", { name: "Fix first" }).count()) === 0,
+            "at 9:50 nobody needs fixing",
+        );
+        const setVisibility = (state) =>
+            page.evaluate((value) => {
+                Object.defineProperty(document, "visibilityState", {
+                    configurable: true,
+                    get: () => value,
+                });
+                document.dispatchEvent(new Event("visibilitychange"));
+            }, state);
+        await setVisibility("hidden");
+        ruledOut = true;
+        await page.clock.fastForward("01:05:00");
+        check(reads === 1, "a hidden Lineup page sends no request");
+        await setVisibility("visible");
+        await page.getByRole("heading", { name: "Fix first" }).waitFor();
+        check(reads === 2, "waking after 65 minutes asks once, and the starter is under Fix first");
+    } finally {
+        await page.close();
+    }
 }
 
 async function main() {
@@ -545,7 +628,13 @@ async function main() {
                 const errors = [];
                 page.on("pageerror", (error) => errors.push(`page error: ${error.message}`));
                 try {
-                    await answerAll(page, screen.extremes, screen.guillotine, screen.fine);
+                    await answerAll(
+                        page,
+                        screen.extremes,
+                        screen.guillotine,
+                        screen.fine,
+                        screen.state ?? null,
+                    );
                     await page.goto(`${base}${screen.path}`);
                     await remember(page);
                     await screen.act(page);
@@ -573,6 +662,7 @@ async function main() {
             await practiceSideways(browser, base),
             "on a phone held sideways the practice panel's advice still scrolls",
         );
+        await wakeReadsAgain(browser, base);
         check(
             problems.length === 0,
             `${count} screens with data pass WCAG 2.1 AA, the target sizes, the screen's width and the chart labels${problems.length ? `:\n  ${problems.join("\n  ")}` : ""}`,

@@ -63,6 +63,9 @@ function state(extra: Partial<PracticeState> = {}): PracticeState {
     leaguemates: [],
     notes: ["Every computer seat starts from the average drafter."],
     auction: null,
+    byHand: false,
+    entered: [],
+    canUndo: false,
     ...extra,
   };
 }
@@ -247,6 +250,42 @@ describe("the practice page", () => {
     await screen.findByText("You're on the clock.");
     const body = JSON.parse(seen.find((s) => s.method === "POST")?.body ?? "{}");
     expect(body).toMatchObject({ sleeperLeague: "1180000000000000001", team: "4" });
+  });
+
+  it("opens on the league named in the address and reads its teams by itself", async () => {
+    const { fetch, seen } = server((one) =>
+      one.url.includes("/leagues/")
+        ? { status: 200, body: { teams: [{ teamId: "4", name: "Gridiron Gurus" }] } }
+        : { status: 201, body: state() },
+    );
+    render(
+      <PracticeApp
+        serverUrl={BASE}
+        storage={memory()}
+        fetch={fetch}
+        leagueFromAddress="1180000000000000001"
+      />,
+    );
+    expect((await screen.findByLabelText<HTMLInputElement>(/Sleeper league link/)).value).toBe(
+      "1180000000000000001",
+    );
+    expect(screen.getByRole("radio", { name: "Sleeper league" }).getAttribute("aria-checked")).toBe(
+      "true",
+    );
+    await screen.findByLabelText("Which team is yours?");
+    expect(seen.filter((s) => s.url.includes("/leagues/1180000000000000001"))).toHaveLength(1);
+  });
+
+  it("ignores an address that isn't a league's number", async () => {
+    const { fetch, seen } = server(() => ({ status: 201, body: state() }));
+    render(
+      <PracticeApp serverUrl={BASE} storage={memory()} fetch={fetch} leagueFromAddress="../etc" />,
+    );
+    await screen.findByRole("button", { name: "Start the practice draft" });
+    expect(screen.getByRole("radio", { name: "Settings" }).getAttribute("aria-checked")).toBe(
+      "true",
+    );
+    expect(seen).toEqual([]);
   });
 });
 

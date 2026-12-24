@@ -326,7 +326,8 @@ describe("review fixes", () => {
     for (const f of fake.hashchange) f();
     await waitFor(() => expect(screen.queryByText("Office League")).toBeNull());
     expect(await screen.findByText("Chopped 🏈")).toBeTruthy();
-    expect(urls.some((u) => u.includes(`/leagues/${TWO}/waivers`))).toBe(true);
+    // (The draft gate reads the league's state first, so the advice follows a moment later.)
+    await waitFor(() => expect(urls.some((u) => u.includes(`/leagues/${TWO}/waivers`))).toBe(true));
   });
 
   it("goes on with the search once a key is typed into the chooser", async () => {

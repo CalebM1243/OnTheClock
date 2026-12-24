@@ -15,15 +15,14 @@ import type {
 } from "../core/api.gen";
 import { checkServerUrl } from "../core/server-url";
 import { NEEDS_HTTPS } from "../stats/load";
-import { seasonOverSentence } from "./season-over";
-import { ESPN_404, LOAD_TIMEOUT_MS, type LeagueFetch, type Platform } from "./load";
+import { ESPN_404, LOAD_TIMEOUT_MS, notReady, type LeagueFetch, type Platform } from "./load";
 
 /** The server gives up looking for ideas after 30 seconds; wait a little longer. */
 export const IDEAS_TIMEOUT_MS = 40_000;
 
 type Problem =
   | { readonly kind: "needs-key"; readonly wrongKey: boolean }
-  | { readonly kind: "problem"; readonly message: string }
+  | { readonly kind: "problem"; readonly message: string; readonly waiting?: true }
   /** Not a failure: the league's season is over (the server's own sentence). */
   | { readonly kind: "over"; readonly message: string };
 
@@ -63,7 +62,7 @@ async function call(
     if (answer.status === 401 && !secure) return { kind: "problem", message: NEEDS_HTTPS };
     const json =
       answer.status === 200 || answer.status === 422 || answer.status === 409
-        ? await answer.json()
+        ? await answer.json().catch(() => null)
         : null;
     return { status: answer.status, json, sent: secure ? token : "" };
   } catch {
@@ -82,12 +81,8 @@ function failure(status: number, sent: string, json: unknown, platform: Platform
         kind: "problem",
         message: platform === "espn" ? ESPN_404 : "That league, or your team in it, wasn't found.",
       };
-    case 409: {
-      const over = seasonOverSentence(json);
-      return over !== null
-        ? { kind: "over", message: over }
-        : { kind: "problem", message: "Trades are analyzed during the regular season." };
-    }
+    case 409:
+      return notReadyProblem(json);
     case 422:
       return { kind: "problem", message: detail(json) ?? "That trade can't be analyzed." };
     case 429:
@@ -95,6 +90,14 @@ function failure(status: number, sent: string, json: unknown, platform: Platform
     default:
       return { kind: "problem", message: `The server answered ${status}. Try again soon.` };
   }
+}
+
+function notReadyProblem(json: unknown): Problem {
+  const said = notReady(json);
+  if (said.mode === "over") return { kind: "over", message: said.message };
+  return said.mode === "waiting"
+    ? { kind: "problem", message: said.message, waiting: true }
+    : { kind: "problem", message: said.message };
 }
 
 /** The server's reason for refusing a trade, when it is a plain sentence. */

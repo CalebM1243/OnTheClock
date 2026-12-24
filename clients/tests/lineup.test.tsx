@@ -11,7 +11,7 @@ import {
   standingText,
 } from "../src/league/Lineup";
 import type { LeagueFetch } from "../src/league/load";
-import { LINEUP_409, loadLineup, looksLikeLineup } from "../src/league/lineup-load";
+import { loadLineup, looksLikeLineup } from "../src/league/lineup-load";
 
 afterEach(cleanup);
 
@@ -464,7 +464,7 @@ describe("the Lineup tab's data", () => {
   it.each([
     [401, "needs-key"],
     [404, "problem"],
-    [409, "problem"],
+    [409, "stale"],
     [503, "problem"],
     [200, "problem"],
   ])("reads a %i answer it cannot show as %s", async (status, kind) => {
@@ -477,7 +477,6 @@ describe("the Lineup tab's data", () => {
       "me",
     );
     expect(got.kind).toBe(kind);
-    if (status === 409) expect(got).toMatchObject({ message: LINEUP_409 });
   });
 
   it("knows a lineup answer", () => {
@@ -597,7 +596,8 @@ describe("the rain forecast still being read", () => {
       ),
     );
     expect(screen.getByRole("heading", { name: "Week 9 lineup" })).toBeTruthy();
-    expect(screen.queryByRole("alert")).toBeNull();
+    // The lost read is said out loud, with the time of the lineup that is still shown.
+    expect(screen.getByRole("alert").textContent).toContain("Couldn't get a newer lineup.");
     expect(screen.queryByText("Working out your lineup…")).toBeNull();
   });
 

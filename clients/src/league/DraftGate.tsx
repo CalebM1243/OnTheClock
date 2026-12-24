@@ -1,0 +1,148 @@
+/**
+ * Lineup, Waivers and Trades for a league that is not in its season: before its draft a
+ * card leads to the draft; after the season it says so. A league in season, or one whose
+ * state can't be read, gets the tab as before.
+ */
+import type { JSX } from "preact";
+import { useEffect, useState } from "preact/hooks";
+
+import { espnState, loadSleeperState, STATE_TIMEOUT_MS, type LeagueState } from "./draft-state";
+import { ESPN_CHOICE_KEY, loadChoice, loadEspnLeagues, type LeagueFetch } from "./load";
+import type { TabProps } from "./types";
+
+/** The tabs this stands in front of. */
+export const DRAFT_GATED = new Set(["lineup", "waivers", "trade"]);
+
+export const SEASON_OVER = "This season is over";
+
+interface Known {
+  readonly league: string;
+  readonly state: LeagueState | null;
+  readonly name: string | null;
+}
+
+/** Answers kept for a short while per page, so moving between tabs doesn't ask again. */
+const KEPT_MS = 20_000;
+const kept = new WeakMap<LeagueFetch, Map<string, { at: number; known: Known }>>();
+
+function recall(fetchFn: LeagueFetch, key: string, now: number): Known | null {
+  const found = kept.get(fetchFn)?.get(key);
+  return found !== undefined && now - found.at < KEPT_MS ? found.known : null;
+}
+
+function remember(fetchFn: LeagueFetch, key: string, now: number, known: Known): void {
+  const map = kept.get(fetchFn) ?? new Map<string, { at: number; known: Known }>();
+  map.set(key, { at: now, known });
+  kept.set(fetchFn, map);
+}
+
+function useLeagueState(props: TabProps): Known | null {
+  const { serverUrl, storage, fetch, token, platform, now } = props;
+  const sleeperId = platform === "sleeper" ? (loadChoice(storage)?.leagueId ?? null) : null;
+  const league = platform === "sleeper" ? `sleeper:${sleeperId}` : "espn";
+  const key = `${serverUrl}|${league}|${platform === "espn" ? storage.getItem(ESPN_CHOICE_KEY) : ""}`;
+  const [known, setKnown] = useState<Known | null>(() => recall(fetch, key, now()));
+  useEffect(() => {
+    let live = true;
+    const cached = recall(fetch, key, now());
+    if (cached !== null) {
+      setKnown(cached);
+      return undefined;
+    }
+    setKnown(null);
+    const done = (next: Known): void => {
+      remember(fetch, key, now(), next);
+      if (live) setKnown(next);
+    };
+    if (platform === "sleeper") {
+      if (sleeperId === null) {
+        done({ league, state: null, name: null });
+      } else {
+        void loadSleeperState(fetch, serverUrl, token, sleeperId).then((read) =>
+          done({ league, state: read?.state ?? null, name: read?.name ?? null }),
+        );
+      }
+    } else {
+      void loadEspnLeagues(fetch, serverUrl, token, STATE_TIMEOUT_MS).then((result) => {
+        const chosen = storage.getItem(ESPN_CHOICE_KEY);
+        const shown =
+          result.kind === "ok"
+            ? (result.leagues.find((k) => k.leagueId === chosen) ?? result.leagues[0])
+            : undefined;
+        done({ league, state: espnState(shown), name: null });
+      });
+    }
+    return () => {
+      live = false;
+    };
+  }, [key, token, fetch, serverUrl]);
+  return known !== null && known.league === league ? known : null;
+}
+
+function SeasonOver(props: { readonly onOpen?: ((id: string) => void) | undefined }): JSX.Element {
+  return (
+    <section class="ots-card" aria-labelledby="otl-draft-title">
+      <h2 id="otl-draft-title">{SEASON_OVER}</h2>
+      <p>This league's games are all played.</p>
+      {props.onOpen === undefined ? null : (
+        <button type="button" class="ot-btn" onClick={() => props.onOpen?.("recap")}>
+          See the season recap
+        </button>
+      )}
+    </section>
+  );
+}
+
+/** What a league that hasn't played week 1 gets in place of the tab. */
+function BeforeDraft(props: {
+  readonly state: Extract<LeagueState, { kind: "pre-draft" | "drafting" }>;
+  readonly platform: TabProps["platform"];
+  readonly leagueId: string | null;
+}): JSX.Element {
+  const { state } = props;
+  const drafting = state.kind === "drafting";
+  const follow =
+    state.draftId === null ? null : `/app/?${new URLSearchParams({ draft: state.draftId })}`;
+  const practice =
+    props.leagueId === null
+      ? "/app/practice/"
+      : `/app/practice/?${new URLSearchParams({ league: props.leagueId })}`;
+  return (
+    <section class="ots-card" aria-labelledby="otl-draft-title">
+      <h2 id="otl-draft-title">
+        {drafting ? "Your draft is on now" : "Your draft hasn't happened yet"}
+      </h2>
+      <p>
+        {drafting
+          ? "This page starts with week 1. OnTheClock can help with the draft while it runs."
+          : "This page starts with week 1. Until then OnTheClock helps you draft."}
+      </p>
+      {props.platform === "espn" ? (
+        <p>Open the draft room on your computer with the extension on.</p>
+      ) : follow === null ? null : (
+        <a class="ot-btn" href={follow}>
+          Follow this league's draft
+        </a>
+      )}
+      {drafting ? null : (
+        <p>
+          <a class="ot-btn" href={practice}>
+            Practice in this league
+          </a>
+        </p>
+      )}
+    </section>
+  );
+}
+
+export function DraftGate(props: TabProps & { readonly children: () => JSX.Element }): JSX.Element {
+  const { children, ...shared } = props;
+  const known = useLeagueState(shared);
+  if (known === null) return <p class="ots-status">Reading the league…</p>;
+  const { state } = known;
+  if (state === null || state.kind === "drafted") return children();
+  if (state.kind === "over") return <SeasonOver onOpen={shared.onOpenTab} />;
+  const leagueId =
+    shared.platform === "sleeper" ? (loadChoice(shared.storage)?.leagueId ?? null) : null;
+  return <BeforeDraft state={state} platform={shared.platform} leagueId={leagueId} />;
+}
