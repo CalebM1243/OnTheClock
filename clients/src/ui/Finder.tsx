@@ -25,6 +25,9 @@ export interface FinderProps {
   /** Told when the box gains or loses the cursor, so that it is not taken away from
    * under the person (see `useFinder`). */
   readonly onFocusChange?: (has: boolean) => void;
+  /** Given when the box is drawn above the best pick, away from the Find button: a way
+   * to close it from here. */
+  readonly onClose?: (() => void) | undefined;
 }
 
 /** The small "Find" button in a card's top row: the finder takes no room until it is
@@ -54,6 +57,37 @@ export function FindToggle(props: {
 
 const stop = (event: Event): void => event.stopPropagation();
 
+function PositionButtons(props: {
+  readonly state: FinderState;
+  readonly onChange: (state: FinderState) => void;
+  readonly positions: readonly Position[];
+}): JSX.Element | null {
+  const { state, onChange, positions } = props;
+  return positions.length > 1 ? (
+    <div class="otc-find-pos" role="group" aria-label="Position">
+      <button
+        type="button"
+        class="otc-find-btn"
+        aria-pressed={state.position === null ? "true" : "false"}
+        onClick={() => onChange({ ...state, position: null })}
+      >
+        All
+      </button>
+      {positions.map((position) => (
+        <button
+          type="button"
+          class="otc-find-btn"
+          key={position}
+          aria-pressed={state.position === position ? "true" : "false"}
+          onClick={() => onChange({ ...state, position })}
+        >
+          {position}
+        </button>
+      ))}
+    </div>
+  ) : null;
+}
+
 export function Finder({
   state,
   onChange,
@@ -62,6 +96,7 @@ export function Finder({
   focusOnOpen = false,
   id,
   onFocusChange,
+  onClose,
 }: FinderProps): JSX.Element {
   const box = useRef<HTMLInputElement>(null);
   useEffect(() => {
@@ -105,30 +140,13 @@ export function Finder({
             Clear
           </button>
         ) : null}
-      </div>
-      {positions.length > 1 ? (
-        <div class="otc-find-pos" role="group" aria-label="Position">
-          <button
-            type="button"
-            class="otc-find-btn"
-            aria-pressed={state.position === null ? "true" : "false"}
-            onClick={() => onChange({ ...state, position: null })}
-          >
-            All
+        {onClose === undefined ? null : (
+          <button type="button" class="otc-btn otc-find-clear" onClick={onClose}>
+            Close
           </button>
-          {positions.map((position) => (
-            <button
-              type="button"
-              class="otc-find-btn"
-              key={position}
-              aria-pressed={state.position === position ? "true" : "false"}
-              onClick={() => onChange({ ...state, position })}
-            >
-              {position}
-            </button>
-          ))}
-        </div>
-      ) : null}
+        )}
+      </div>
+      <PositionButtons state={state} onChange={onChange} positions={positions} />
     </section>
   );
 }

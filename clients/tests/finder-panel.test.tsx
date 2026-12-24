@@ -461,3 +461,53 @@ describe("the Find button", () => {
     expect(screen.queryByRole("searchbox")).toBeNull();
   });
 });
+
+describe("on a phone-width screen (#1221)", () => {
+  const narrow = (matches: boolean) =>
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches, media: query }));
+  afterEach(() => vi.unstubAllGlobals());
+  const position = (a: Element, b: Element) =>
+    a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING;
+
+  it("draws the box and its matches above the best pick, so Tab follows what is seen", () => {
+    narrow(true);
+    render(draw(onClock()));
+    type("a");
+    const box = screen.getByRole("searchbox");
+    const card = document.querySelector(".otc-card") as Element;
+    expect(position(box, card)).toBeTruthy();
+    const found = screen.getByRole("table", { name: /Matches/ });
+    expect(position(found, card)).toBeTruthy();
+    expect(position(box, found)).toBeTruthy();
+  });
+
+  it("closes from the box itself, and the best pick is back at the top", () => {
+    narrow(true);
+    render(draw(onClock()));
+    open();
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(screen.queryByRole("searchbox")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Close" })).toBeNull();
+  });
+
+  it("keeps the order on a laptop: box below the best pick, no Close button", () => {
+    narrow(false);
+    render(draw(onClock()));
+    type("a");
+    const box = screen.getByRole("searchbox");
+    const card = document.querySelector(".otc-card") as Element;
+    expect(position(card, box)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Close" })).toBeNull();
+  });
+
+  it("keeps the cursor in the box while typing", () => {
+    narrow(true);
+    render(draw(onClock()));
+    open();
+    const box = screen.getByRole("searchbox");
+    expect(document.activeElement).toBe(box);
+    fireEvent.input(box, { target: { value: "ab" } });
+    expect(screen.getByRole("searchbox")).toBe(box);
+    expect(document.activeElement).toBe(box);
+  });
+});

@@ -107,6 +107,9 @@ interface FinderCtx {
   readonly expanded: boolean;
   /** It was opened with a tap just now: the cursor goes into the box (once). */
   readonly focusNow: boolean;
+  /** On a phone-width screen the box and its results are drawn above the best pick, so
+   * the keyboard cannot hide them. Decided as the box opens, never while it is open. */
+  readonly above: boolean;
   readonly toggle: () => void;
   /** The box tells whether it has the cursor. */
   readonly hasCursor: (has: boolean) => void;
@@ -754,35 +757,44 @@ function AdviceTab(props: {
   // One shape whatever the card is (best pick or the plan), so that the finder keeps its
   // place, its text and its focus when the advice changes under it.
   const plan = advice.plan;
+  const finderBox = finder.expanded ? (
+    <Finder
+      key="finder"
+      id={ADVICE_FINDER_ID}
+      state={finder.state}
+      onChange={finder.set}
+      positions={positionsIn(advice.listed)}
+      what="the options"
+      focusOnOpen={finder.focusNow}
+      onFocusChange={finder.hasCursor}
+      onClose={finder.above ? finder.toggle : undefined}
+    />
+  ) : null;
+  const found = isFinding(finder.state) ? (
+    <AdviceFound key="found" advice={advice} odds={props.odds} finder={finder} />
+  ) : null;
+  const card =
+    plan === null ? (
+      <BestCard key="card" advice={advice} mine={mine} finder={finder} />
+    ) : (
+      <PlanCard key="card" advice={advice} plan={plan} finder={finder} />
+    );
   return (
     <div class="otc-fade">
       <FillDefenders text={advice.fillDefenders} />
       <Dynasty banner={advice.dynasty} />
-      {plan === null ? (
-        <BestCard advice={advice} mine={mine} finder={finder} />
-      ) : (
-        <PlanCard advice={advice} plan={plan} finder={finder} />
-      )}
-      {finder.expanded ? (
-        <Finder
-          id={ADVICE_FINDER_ID}
-          state={finder.state}
-          onChange={finder.set}
-          positions={positionsIn(advice.listed)}
-          what="the options"
-          focusOnOpen={finder.focusNow}
-          onFocusChange={finder.hasCursor}
-        />
-      ) : null}
-      {isFinding(finder.state) ? (
-        <AdviceFound advice={advice} odds={props.odds} finder={finder} />
-      ) : (
+      {finder.above ? finderBox : null}
+      {finder.above ? found : null}
+      {card}
+      {finder.above ? null : finderBox}
+      {finder.above ? null : found}
+      {found === null ? (
         <OptionRows
           rows={advice.others}
           label={advice.oddsLabel}
           title={plan === null ? undefined : plan.afterLabel}
         />
-      )}
+      ) : null}
       <Notes notes={advice.notes} />
     </div>
   );
@@ -1199,6 +1211,13 @@ function useTab(view: PanelView, initial: TabId | undefined): [TabId, (tab: TabI
   return [chosen, setTab];
 }
 
+/** A phone-width screen: the keyboard leaves it too little room for anything below the box. */
+const NARROW_SCREEN = "(max-width: 600px)";
+
+function isNarrowScreen(): boolean {
+  return typeof matchMedia === "function" && matchMedia(NARROW_SCREEN).matches;
+}
+
 /** The finder's state, kept here (not in a tab) so it survives the advice changing under
  * it and a change of tab, and cleared when a new pick puts the person on the clock: an
  * old filter must not hide the advice. It stays while other teams pick. */
@@ -1206,6 +1225,7 @@ function useFinder(board: FinderBoard, initial: FinderState | undefined): Finder
   const [state, set] = useState<FinderState>(initial ?? NO_FINDER);
   const [asked, setAsked] = useState(false);
   const [focusNow, setFocusNow] = useState(false);
+  const [above, setAbove] = useState(() => isFinding(initial ?? NO_FINDER) && isNarrowScreen());
   const cursor = useRef(false);
   const seen = useRef(board.mineKey);
   useEffect(() => {
@@ -1227,13 +1247,15 @@ function useFinder(board: FinderBoard, initial: FinderState | undefined): Finder
   const expanded = asked || isFinding(state);
   const toggle = () => {
     if (expanded) set(NO_FINDER);
+    // Where the box goes is settled before it is drawn: moving it later closes a keyboard.
+    if (!expanded) setAbove(isNarrowScreen());
     setAsked(!expanded);
     setFocusNow(!expanded);
   };
   const hasCursor = (has: boolean) => {
     cursor.current = has;
   };
-  return { state, set, board, expanded, focusNow, toggle, hasCursor };
+  return { state, set, board, expanded, focusNow, above: expanded && above, toggle, hasCursor };
 }
 
 /** What the panel shows, from the view and the tab the person chose. */
