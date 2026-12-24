@@ -290,6 +290,17 @@ describe("what a 409 says", () => {
     expect(screen.queryByRole("button", { name: /Look again|Try again/ })).toBeNull();
   });
 
+  it.each(["lineup", "waivers", "trade"])(
+    "shows the dated week 1 sentence as the server says it on %s, calmly",
+    async (tab) => {
+      const dated = "Your season starts with week 1. The first game is Thursday, September 9.";
+      open(tab, sleeperStore(), detailed(dated));
+      await screen.findByText(dated);
+      expect(screen.queryByText(BEFORE)).toBeNull();
+      expect(screen.queryByRole("button", { name: /Look again|Try again/ })).toBeNull();
+    },
+  );
+
   it("ignores a detail over 300 characters", async () => {
     const long = "x".repeat(301);
     open("waivers", sleeperStore(), detailed(long));

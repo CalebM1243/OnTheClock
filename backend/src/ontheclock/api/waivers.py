@@ -72,7 +72,7 @@ from ontheclock.waivers.matchup import Candidate, GameLines, WeekLines, picks
 from ontheclock.waivers.news import news_window, refresh_seconds
 from ontheclock.waivers.resting import LAST_WEEK, settled_notes
 from ontheclock.waivers.season_end import season_over_text
-from ontheclock.waivers.service import LeagueNotReadyError, WaiverService
+from ontheclock.waivers.service import LeagueNotReadyError, WaiverService, opener_near
 from ontheclock.waivers.sleeper_average import SleeperAverage
 
 router = APIRouter(
@@ -508,7 +508,9 @@ def game_lines_of(app: FastAPI) -> GameLines:
         async def current() -> tuple[int, int] | None:
             state = obj(await app.state.sleeper_client.get_raw_nfl_state())
             season, week = state.get("season"), state.get("week")
-            if state.get("season_type") != "regular" or not isinstance(week, int):
+            if state.get("season_type") == "pre" and opener_near(state, datetime.now(UTC)):
+                week = 1  # the days before week 1 (see waivers.service.week_to_advise)
+            elif state.get("season_type") != "regular" or not isinstance(week, int):
                 return None
             return (int(str(season)), week) if str(season).isdecimal() else None
 
