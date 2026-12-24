@@ -12,7 +12,7 @@ import type {
 } from "../core/api.gen";
 import { checkServerUrl } from "../core/server-url";
 import { NEEDS_HTTPS } from "../stats/load";
-import { seasonOverOf, seasonOverSentence } from "./season-over";
+import { seasonOverOf, seasonOverSentence, startsOnceOf } from "./season-over";
 
 export type LeagueFetch = (
   url: string,
@@ -165,7 +165,8 @@ export function loadEspnAdvice(
 }
 
 export type LoadedUserLeagues =
-  { readonly kind: "ok"; readonly leagues: readonly SleeperUserLeague[] } | Failure;
+  | { readonly kind: "ok"; readonly leagues: readonly SleeperUserLeague[] }
+  | Failure;
 
 export const NO_SLEEPER_USER = "No Sleeper user by that name. Check the username.";
 export const SLEEPER_DOWN =
@@ -210,7 +211,8 @@ function looksLikeUserLeague(value: unknown): value is SleeperUserLeague {
 }
 
 export type LoadedLeagues =
-  { readonly kind: "ok"; readonly leagues: readonly EspnLeagueKept[] } | Failure;
+  | { readonly kind: "ok"; readonly leagues: readonly EspnLeagueKept[] }
+  | Failure;
 
 function isNeedsKey(value: unknown): boolean {
   return (value as { kind?: unknown }).kind === "needs-key";
@@ -489,7 +491,8 @@ export function savePlatform(
 }
 
 export type LoadedCard =
-  { readonly kind: "ok"; readonly card: TransactionCard } | Exclude<Loaded, { kind: "ok" }>;
+  | { readonly kind: "ok"; readonly card: TransactionCard }
+  | Exclude<Loaded, { kind: "ok" }>;
 
 /** The season's trades and pickups, graded. Sleeper: read by the server; ESPN: as the
  * server kept it from the extension's last read. Never throws. */
@@ -510,6 +513,8 @@ export function loadTransactions(
     path,
     async (answer, sent) => {
       if (answer.status === 409) {
+        const starts = await startsOnceOf(answer);
+        if (starts !== null) return { kind: "stale", message: starts, waiting: true };
         return { kind: "problem", message: "No week of this league has been played yet." };
       }
       if (answer.status !== 200) return failure(answer.status, sent, notFound);
@@ -533,7 +538,8 @@ export function looksLikeCard(body: unknown): body is TransactionCard {
 }
 
 export type LoadedRivalries =
-  { readonly kind: "ok"; readonly rivalries: RivalriesOut } | Exclude<Loaded, { kind: "ok" }>;
+  | { readonly kind: "ok"; readonly rivalries: RivalriesOut }
+  | Exclude<Loaded, { kind: "ok" }>;
 
 /** Head-to-head records of a league. Sleeper: read by the server; ESPN: as the server
  * kept it from the extension's last read. Never throws. */
@@ -554,6 +560,8 @@ export function loadRivalries(
     path,
     async (answer, sent) => {
       if (answer.status === 409) {
+        const starts = await startsOnceOf(answer);
+        if (starts !== null) return { kind: "stale", message: starts, waiting: true };
         return { kind: "problem", message: "No game of this league has been played yet." };
       }
       if (answer.status !== 200) return failure(answer.status, sent, notFound);

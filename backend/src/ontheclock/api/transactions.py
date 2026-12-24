@@ -26,6 +26,7 @@ from ontheclock.adapters.errors import (
     UnexpectedPayloadError,
 )
 from ontheclock.api.espn import _body, _parse
+from ontheclock.api.look_back import history_is_current
 from ontheclock.api.playoff_odds import espn_report, keep_espn_odds
 from ontheclock.api.powerrank import get_store_of as get_power_store_of
 from ontheclock.api.security import limit_client, require_token
@@ -629,7 +630,7 @@ async def restore_history(app: FastAPI, caller: str, copy: Copy, age: float) -> 
 @router.get(
     "/espn/leagues/{league_id}/transactions",
     response_model=TransactionCard,
-    dependencies=[restored(Kind.HISTORY)],
+    dependencies=[restored(Kind.HISTORY, Kind.WAIVERS)],
 )
 def espn_transactions_kept(
     request: Request,
@@ -637,6 +638,8 @@ def espn_transactions_kept(
     store: Annotated[CardStore, Depends(get_card_store)],
 ) -> TransactionCard:
     kept = store.get(_caller_key(request), league_id)
+    if not history_is_current(request, league_id, None if kept is None else kept.season):
+        kept = None
     if kept is None:
         raise HTTPException(
             status_code=404,

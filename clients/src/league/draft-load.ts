@@ -4,6 +4,7 @@
  * Never throws.
  */
 import type { SeasonDraftReport } from "../core/api.gen";
+import { startsOnceOf } from "./season-over";
 import {
   ESPN_HISTORY_404,
   failure,
@@ -17,7 +18,8 @@ import {
 } from "./load";
 
 export type LoadedDraft =
-  { readonly kind: "ok"; readonly report: SeasonDraftReport } | Exclude<Loaded, { kind: "ok" }>;
+  | { readonly kind: "ok"; readonly report: SeasonDraftReport }
+  | Exclude<Loaded, { kind: "ok" }>;
 
 export const NO_DRAFT =
   "This league has no finished draft to grade (or the draft isn't on the platform's record).";
@@ -38,7 +40,11 @@ export function loadDraftReport(
     token,
     path,
     async (answer, sent) => {
-      if (answer.status === 409) return { kind: "problem", message: NO_DRAFT };
+      if (answer.status === 409) {
+        const starts = await startsOnceOf(answer);
+        if (starts !== null) return { kind: "stale", message: starts, waiting: true };
+        return { kind: "problem", message: NO_DRAFT };
+      }
       if (answer.status !== 200) return failure(answer.status, sent, notFound);
       const body = await answer.json();
       return looksLikeDraft(body)

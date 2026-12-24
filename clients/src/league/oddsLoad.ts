@@ -1,6 +1,7 @@
 /** Fetching a league's weekly playoff odds (`GET /api/v1/{platform}/leagues/{id}/playoff-odds`).
  * Sleeper: read by the server. ESPN: worked out from the extension's last read. */
 import type { PlayoffOdds } from "../core/api.gen";
+import { startsOnceOf } from "./season-over";
 import {
   failure,
   LOAD_TIMEOUT_MS,
@@ -59,6 +60,8 @@ export function loadPlayoffOdds(
     path,
     async (answer, sent) => {
       if (answer.status === 409) {
+        const starts = await startsOnceOf(answer);
+        if (starts !== null) return { kind: "stale", message: starts, waiting: true };
         return {
           kind: "problem",
           message: "No regular-season week of this league has been played yet.",
