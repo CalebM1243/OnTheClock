@@ -6,6 +6,9 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { BoardApp } from "../src/board/BoardApp";
 import { CheatSheetApp } from "../src/cheatsheet/CheatSheetApp";
+import { KeepersApp } from "../src/keepers/KeepersApp";
+import { ScoutingApp } from "../src/scouting/ScoutingApp";
+import { ESPN_CHOICE_KEY, loadChoice, loadPlatform } from "../src/league/load";
 import { LeagueBar } from "../src/site/LeagueBar";
 import {
   DEFAULT_SETUP,
@@ -34,6 +37,18 @@ class Memory {
 const ok = (body: unknown) => Promise.resolve({ status: 200, json: () => Promise.resolve(body) });
 
 describe("the saved setup", () => {
+  it("keeps a draft spot that isn't known, and reads an old save that left it blank", () => {
+    expect(DEFAULT_SETUP.slot).toBe(0);
+    const store = new Memory();
+    store.setItem("ontheclock.keepers.format.v1", JSON.stringify({ teams: 10, slot: 0 }));
+    expect(loadSetup(store).slot).toBe(0);
+    saveSetup(store, { ...DEFAULT_SETUP, slot: 0 });
+    expect(loadSetup(store).slot).toBe(0);
+    // The cheat sheet needs a spot: 1 when it is not known.
+    expect(sheetSettings({ ...DEFAULT_SETUP, slot: 0 }).slot).toBe(1);
+    expect(sheetSettings({ ...DEFAULT_SETUP, slot: 6 }).slot).toBe(6);
+  });
+
   it("starts from ESPN's usual league when nothing was saved", () => {
     expect(loadSetup(new Memory())).toEqual(DEFAULT_SETUP);
     expect(describeSetup(DEFAULT_SETUP)).toBe("10 teams · PPR · 1 QB · snake");
@@ -446,6 +461,104 @@ describe("the Your league bar", () => {
     expect(now().slots.DEF).toBe(1);
   });
 
+  it("says a league named without its settings, and fills them in from it", async () => {
+    const read = {
+      league: {
+        teams: 12,
+        lineup: "sf",
+        scoring: "half",
+        bench: 5,
+        flex: 2,
+        tePremium: 0,
+        kicker: true,
+        draftType: "snake",
+        slot: 3,
+        budget: 200,
+        reversalRound: 0,
+        maxKeepers: 2,
+      },
+      players: [],
+      costSeason: null,
+      roundsEarlier: 0,
+    };
+    const { now, store } = bar(
+      { source: { kind: "sleeper", id: "1180000000000000001" }, settingsRead: false },
+      ((url: string) => ok(url.includes("/espn/leagues") ? [] : read)) as never,
+    );
+    expect(screen.getByText(/settings: check these/)).toBeTruthy();
+    expect(screen.getByText(/settings were not read/)).toBeTruthy();
+    // No username is known yet: the form opens to ask for it.
+    fireEvent.click(screen.getByRole("button", { name: "Fill in from this league" }));
+    await screen.findByText(/Type your Sleeper username below/);
+    store.setItem("ontheclock.keepers.sleeperUser.v1", "someone");
+    fireEvent.click(screen.getByRole("button", { name: "Fill in from this league" }));
+    await waitFor(() => expect(now().settingsRead).toBe(true));
+    expect(now()).toMatchObject({ teams: 12, scoring: "half", slot: 3 });
+    expect(screen.queryByText(/settings were not read/)).toBeNull();
+  });
+
+  it("makes a league filled in the League page's league too", async () => {
+    const read = {
+      league: {
+        teams: 10, lineup: "1qb", scoring: "ppr", bench: 6, flex: 1, tePremium: 0, kicker: true,
+        draftType: "snake", slot: null, budget: 200, reversalRound: 0, maxKeepers: 2,
+      },
+      players: [], costSeason: null, roundsEarlier: 0,
+    }; // prettier-ignore
+    const espn = [
+      { leagueId: "123456", season: 2027, readAt: "2027-08-01T00:00:00Z", teams: 8, slots: {} },
+    ];
+    const { store } = bar({}, ((url: string) =>
+      ok(url.includes("/espn/leagues") ? espn : read)) as never);
+    fireEvent.click(screen.getByRole("button", { name: "Change" }));
+    fireEvent.input(screen.getByLabelText("Sleeper league link"), {
+      target: { value: "1180000000000000001" },
+    });
+    fireEvent.input(screen.getByLabelText("Your Sleeper username"), {
+      target: { value: "someone" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Fill in from Sleeper" }));
+    await waitFor(() => expect(loadChoice(store)?.leagueId).toBe("1180000000000000001"));
+    expect(loadChoice(store)?.username).toBe("someone");
+    fireEvent.click(await screen.findByRole("button", { name: /Use ESPN league 123456/ }));
+    expect(store.getItem(ESPN_CHOICE_KEY)).toBe("123456");
+    expect(loadPlatform(store)).toBe("espn");
+  });
+
+  it("takes an edit as the person's own settings", () => {
+    const { now } = bar({
+      source: { kind: "sleeper", id: "1180000000000000001" },
+      settingsRead: false,
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Change" }));
+    fireEvent.input(screen.getByLabelText("Teams"), { target: { value: "12" } });
+    expect(now().settingsRead).toBe(true);
+  });
+
+  it("fills an ESPN league named without its settings from what the extension read", async () => {
+    const espn = [
+      { leagueId: "123456", season: 2027, readAt: "2027-08-01T00:00:00Z", teams: 8, slots: {} },
+    ];
+    const { now } = bar({ source: { kind: "espn", id: "123456" }, settingsRead: false }, ((
+      url: string,
+    ) => ok(url.includes("/espn/leagues") ? espn : {})) as never);
+    fireEvent.click(screen.getByRole("button", { name: "Fill in from this league" }));
+    await waitFor(() => expect(now().settingsRead).toBe(true));
+    expect(now().teams).toBe(8);
+  });
+
+  it("leaves the draft spot empty when it isn't known", () => {
+    const { now } = bar();
+    fireEvent.click(screen.getByRole("button", { name: "Change" }));
+    const spot = screen.getByLabelText<HTMLInputElement>("Your draft spot");
+    expect(spot.value).toBe("");
+    fireEvent.input(spot, { target: { value: "4" } });
+    expect(now().slot).toBe(4);
+    fireEvent.input(spot, { target: { value: "" } });
+    expect(now().slot).toBe(0);
+    expect(spot.value).toBe("");
+  });
+
   it("says when a Sleeper link isn't one", async () => {
     bar();
     fireEvent.click(screen.getByRole("button", { name: "Change" }));
@@ -472,6 +585,29 @@ describe("one setup for the prep pages", () => {
     );
     cleanup();
     render(<CheatSheetApp serverUrl="https://otc.example" storage={store} fetch={fetch} />);
+    expect(screen.getByText("8 teams · PPR · superflex · snake")).toBeTruthy();
+    // The keeper page asks the server about the same league.
+    cleanup();
+    const bodies: string[] = [];
+    const keepers = ((url: string, init: { body?: string }) => {
+      if (init.body !== undefined) bodies.push(init.body);
+      return ok(url.includes("/keepers/players") ? [] : {});
+    }) as never;
+    render(
+      <KeepersApp
+        serverUrl="https://otc.example"
+        storage={store}
+        fetch={keepers}
+        search={`?k=${encodeURIComponent("5|Ann Back|1")}`}
+      />,
+    );
+    expect(screen.getByText("8 teams · PPR · superflex · snake")).toBeTruthy();
+    fireEvent.click(await screen.findByRole("button", { name: "Compare my keepers" }));
+    await waitFor(() => expect(bodies).toHaveLength(1));
+    expect(JSON.parse(bodies[0] ?? "{}").league).toMatchObject({ teams: 8, lineup: "sf" });
+    // And the scouting page shows it too, with no league form of its own.
+    cleanup();
+    render(<ScoutingApp serverUrl="https://otc.example" storage={store} fetch={fetch} />);
     expect(screen.getByText("8 teams · PPR · superflex · snake")).toBeTruthy();
   });
 });
