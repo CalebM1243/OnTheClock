@@ -36,6 +36,7 @@ const BASE = {
   projectionsAt: "2026-12-27T15:50:00Z",
   survive: null,
   live: null,
+  autoSubs: [],
   rainPending: false,
 } as LineupOut;
 

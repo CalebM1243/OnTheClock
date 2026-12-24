@@ -14,6 +14,7 @@ from ontheclock.adapters.sleeper.seasons import obj
 from ontheclock.inseason.seasons import finite_numbers
 from ontheclock.lineups.espn import GUILLOTINE, KNOCKED_OUT
 from ontheclock.lineups.league import EMPTY, Knockout, LineupTeam, LineupWeek
+from ontheclock.lineups.subs import valid_max_subs
 from ontheclock.trades.league import TradeLeague, TradeTeam
 from ontheclock.trades.sleeper import sleeper_league
 from ontheclock.waivers.elimination_sleeper import elimination_state, is_guillotine
@@ -195,7 +196,16 @@ def sleeper_week(
         knockout=knockout,
         season=_season(league),
         scored=_scored(entries, own, None if opponent is None else opponent.team_id),
+        max_subs=_max_subs(league),
     )
+
+
+def _max_subs(league: Mapping[str, Any]) -> int | None:
+    """Auto-subs, where the league has them on: never a guillotine or best ball league."""
+    settings = league.get("settings")
+    if is_guillotine(league) or not isinstance(settings, Mapping) or settings.get("best_ball"):
+        return None
+    return valid_max_subs(settings)
 
 
 def _season(league: Mapping[str, Any]) -> int:

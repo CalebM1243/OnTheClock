@@ -324,6 +324,42 @@ use this.
   above, or search the logs for "ESPN's projections could not be read". If ESPN refuses
   the server, the page stays as it was and the note never shows.
 
+## Auto-subs (Sleeper, #1036)
+
+Sleeper's AutoSubs let a manager name a bench player for a starter; if the starter is
+inactive the sub goes in by himself. It is set in Sleeper's phone app only. In a Sleeper
+league with `settings.max_subs` a whole number of 1 or more (missing, 0, negative, a
+fraction or text: nothing is shown; never ESPN, best ball or guillotine), the tab adds an
+"Auto-subs" block under the changes, one line a pair: "Name B for A (Questionable). If he's
+ruled out, B goes in by himself." then once "Set this in Sleeper's phone app before
+<earliest kickoff>. We can't see which subs you've already named." No points figure.
+`LineupOut.auto_subs` carries `{starter, sub, before}` and is left out when empty.
+
+The rule (`lineups/subs.py`), on the lineup after the listed changes:
+
+* **Starter:** Questionable, still marked down (`QUESTIONABLE_SHARE` applies, so the
+  inactive list isn't out), his game not started, his kickoff known. An Out starter is a
+  hole and keeps "Fix first".
+* **Sub:** on the bench of that lineup, not on IR, not started, counted above 0 this week
+  (a Questionable sub counts at his marked-down number), his position fits the starter's
+  slot, and his kickoff is the same time or later. The kickoff rule is always applied,
+  whatever `sub_start_time_eligibility` says: Sleeper's help page doesn't say what happens
+  to a sub who already played. A player the listed changes bring in is in the lineup, so
+  never a sub.
+* **Pairs:** one sub per starter, one starter per sub, at most `max_subs`, the set with the
+  largest sum of the subs' counted numbers (greedy over the best sub first is exact here:
+  the subs that can be paired form a matroid). Ties: the earlier starter kickoff first, then
+  player id.
+* **No schedule, no advice:** if either kickoff isn't known the pair is left out.
+
+Measured on 2019-2022 and 2025 leagues, competitive managers' rosters (held-back seasons):
+someone who sets the lineup once on Sunday morning gains **+0.26 points a week** from named
+subs, about 9 points each time a sub comes in (3 in 100 team-weeks); a manager who looks at
+Sunday noon Central gains +0.08, one who looks before every kickoff 0. Which bench player is
+named matters little (+0.03 over a random one who fits): naming one is what counts. It is
+a safety net, not an edge. Not built: starting Questionable players more boldly because a
+sub is named, subs who play before the starter.
+
 ## Rain
 
 At an open-air game with rain forecast, a quarterback, receiver or tight end counts for

@@ -10,6 +10,7 @@ import { createContext } from "preact";
 import { useContext, useEffect, useState } from "preact/hooks";
 
 import type {
+  AutoSubOut,
   LineupHoleOut,
   LineupLiveOut,
   LineupOut,
@@ -629,6 +630,7 @@ function ToDo(props: { readonly lineup: LineupOut }): JSX.Element {
           </ul>
         </section>
       )}
+      <AutoSubs lineup={props.lineup} />
       {startersKnown && holes.length === 0 && changes.length === 0 && (
         <p class="ots-card">
           {props.lineup.fine
@@ -637,6 +639,33 @@ function ToDo(props: { readonly lineup: LineupOut }): JSX.Element {
         </p>
       )}
     </>
+  );
+}
+
+/** Sleeper leagues with auto-subs on: whom to name for a Questionable starter. The server
+ * leaves the list out when there is no one to name, so it may be missing. */
+function AutoSubs(props: { readonly lineup: LineupOut }): JSX.Element | null {
+  const pairs: readonly AutoSubOut[] | undefined = props.lineup.autoSubs;
+  if (pairs === undefined || pairs.length === 0) return null;
+  const first = deadline(pairs.map((pair) => ({ ...pair.starter, kickoff: pair.before })));
+  return (
+    <section class="ots-card" aria-labelledby="otl-lineup-subs">
+      <h2 id="otl-lineup-subs">Auto-subs</h2>
+      <ul class="otl-swaps">
+        {pairs.map((pair) => (
+          <li key={`${pair.starter.playerId}-${pair.sub.playerId}`} class="otl-swap">
+            <p class="otl-line">
+              Name <strong>{pair.sub.name}</strong> for <strong>{pair.starter.name}</strong>{" "}
+              (Questionable). If he's ruled out, {pair.sub.name} goes in by himself.
+            </p>
+          </li>
+        ))}
+      </ul>
+      <p class="otl-window">
+        Set this in Sleeper's phone app{first === null ? "" : ` before ${dayAndTime(first)}`}. We
+        can't see which subs you've already named.
+      </p>
+    </section>
   );
 }
 

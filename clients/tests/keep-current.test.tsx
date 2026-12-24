@@ -60,6 +60,7 @@ const BASE: LineupOut = {
   projectionsAt: new Date(START).toISOString(),
   survive: null,
   live: null,
+  autoSubs: [],
   rainPending: false,
 };
 const RULED_OUT: LineupOut = {

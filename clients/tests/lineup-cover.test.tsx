@@ -129,6 +129,7 @@ function lineup(slot: string, fixed = false): LineupOut {
     projectionsAt: "2026-12-15T12:00:00Z",
     survive: null,
     live: null,
+    autoSubs: [],
     rainPending: false,
   };
 }
