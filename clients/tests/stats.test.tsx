@@ -104,7 +104,11 @@ describe("loadStats", () => {
     [503, "isn't open yet"],
     [500, "answered 500"],
   ])("explains a %i", async (status, words) => {
-    const loaded = await loadStats(() => Promise.resolve(answer(status)), "https://x.test", "");
+    const loaded = await loadStats(
+      () => Promise.resolve(answer(status, { detail: "x" })),
+      "https://x.test",
+      "",
+    );
     expect(loaded.kind === "problem" && loaded.message).toContain(words);
   });
 

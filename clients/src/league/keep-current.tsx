@@ -14,6 +14,8 @@
 import type { JSX } from "preact";
 import { useCallback, useEffect, useRef, useState } from "preact/hooks";
 
+import { SERVER_OFF } from "../core/host-answer";
+
 /** An answer this old (or older) is read again when the page wakes. */
 export const STALE_AFTER_MS = 2 * 60_000;
 /** The pace of reading again while the page is open and visible. */
@@ -32,6 +34,8 @@ export interface Fresh {
   readonly arrivedAt: number | null;
   readonly checking: boolean;
   readonly failed: boolean;
+  /** The last failed read met the host's own answer: the server is switched off. */
+  readonly off?: boolean;
   readonly refresh: () => void;
 }
 
@@ -58,6 +62,18 @@ type Mode = "first" | "quiet" | "loud" | "manual";
 
 function hidden(): boolean {
   return typeof document !== "undefined" && document.visibilityState === "hidden";
+}
+
+/** Whether a wake should read again: something is shown, it is old, and no read began
+ * a moment ago (the wake events come together). */
+function wakeReads(
+  shown: boolean,
+  arrived: number | null,
+  startedAt: number,
+  now: number,
+): boolean {
+  if (!shown || arrived === null) return false;
+  return now - arrived >= STALE_AFTER_MS && now - startedAt >= SAME_WAKE_MS;
 }
 
 function notFailure(answer: { readonly kind: string }): boolean {
@@ -123,14 +139,20 @@ function useRereads<R extends { readonly kind: string }>(plan: {
   }, [loaded, failures, arrivedAt, rounds]);
 }
 
+const EMPTY = { loaded: null, arrivedAt: null };
+const CLEAR = { failures: 0, off: false };
+
 export function useLiveRead<R extends { readonly kind: string }>(
   options: LiveReadOptions<R>,
 ): LiveRead<R> {
-  const [loaded, setLoaded] = useState<R | null>(null);
-  const [arrivedAt, setArrivedAt] = useState<number | null>(null);
+  const [view, setView] = useState<{ loaded: R | null; arrivedAt: number | null }>(EMPTY);
+  const { loaded, arrivedAt } = view;
   const [checking, setChecking] = useState(false);
-  const [failures, setFailures] = useState(0);
+  // Failed reads in a row, and whether the last one met the host's "server is off".
+  const [trouble, setTrouble] = useState(CLEAR);
+  const { failures } = trouble;
   const [, setBeat] = useState(0);
+  const repaint = useCallback((): void => setBeat((n) => n + 1), []);
   const opts = useRef(options);
   opts.current = options;
   const shown = useRef<R | null>(null);
@@ -138,7 +160,6 @@ export function useLiveRead<R extends { readonly kind: string }>(
   const busy = useRef(false);
   const generation = useRef(0);
   const startedAt = useRef(Number.NEGATIVE_INFINITY);
-  const repaint = useCallback((): void => setBeat((n) => n + 1), []);
 
   const ask = useCallback(async (mode: Mode): Promise<Asked> => {
     if (busy.current) return "skipped";
@@ -153,14 +174,14 @@ export function useLiveRead<R extends { readonly kind: string }>(
     setChecking(false);
     // A good answer on screen is replaced only by a real answer, never by a lost read.
     if (shown.current?.kind === "ok" && !(o.replaces ?? notFailure)(answer)) {
-      setFailures((n) => n + 1);
+      const off = (answer as { message?: unknown }).message === SERVER_OFF;
+      setTrouble((t) => ({ failures: t.failures + 1, off }));
       return "failed";
     }
     shown.current = answer;
     arrived.current = o.now();
-    setLoaded(answer);
-    setArrivedAt(arrived.current);
-    setFailures(0);
+    setView({ loaded: answer, arrivedAt: arrived.current });
+    setTrouble(CLEAR);
     return "done";
   }, []);
 
@@ -170,10 +191,9 @@ export function useLiveRead<R extends { readonly kind: string }>(
     busy.current = false;
     shown.current = null;
     arrived.current = null;
-    setLoaded(null);
-    setArrivedAt(null);
+    setView(EMPTY);
     setChecking(false);
-    setFailures(0);
+    setTrouble(CLEAR);
     if (key !== null) void ask("first");
     return () => {
       generation.current += 1;
@@ -186,9 +206,8 @@ export function useLiveRead<R extends { readonly kind: string }>(
   useWakeEvents(() => {
     repaint();
     const now = opts.current.now();
-    if (shown.current === null || arrived.current === null) return;
-    if (now - arrived.current < STALE_AFTER_MS || now - startedAt.current < SAME_WAKE_MS) return;
-    void ask("loud");
+    if (wakeReads(shown.current !== null, arrived.current, startedAt.current, now))
+      void ask("loud");
   });
   useMinuteTick(repaint);
 
@@ -198,7 +217,7 @@ export function useLiveRead<R extends { readonly kind: string }>(
     if (busy.current) return;
     if (shown.current !== null && shown.current.kind !== "ok") {
       shown.current = null;
-      setLoaded(null);
+      setView(EMPTY);
     }
     void ask("manual");
   }, [ask]);
@@ -208,6 +227,7 @@ export function useLiveRead<R extends { readonly kind: string }>(
     arrivedAt,
     checking,
     failed: failures > 0 && loaded?.kind === "ok",
+    off: failures > 0 && trouble.off,
     refresh,
     ask: quiet,
   };
@@ -224,7 +244,7 @@ export function Freshness(props: {
   /** What could not be had: "a newer lineup" or "newer moves". */
   readonly what: string;
 }): JSX.Element | null {
-  const { arrivedAt, checking, failed, refresh } = props.read;
+  const { arrivedAt, checking, failed, refresh, off } = props.read;
   if (arrivedAt === null || (!checking && !failed)) return null;
   const from = clockText(arrivedAt);
   if (checking) {
@@ -237,7 +257,9 @@ export function Freshness(props: {
   return (
     <div class="otl-note otl-freshness" role="alert">
       <p>
-        Couldn't get {props.what}. This one is from {from}.
+        {off === true
+          ? `${SERVER_OFF} This one is from ${from}.`
+          : `Couldn't get ${props.what}. This one is from ${from}.`}
       </p>
       <button type="button" class="ot-btn" onClick={refresh}>
         Try again
