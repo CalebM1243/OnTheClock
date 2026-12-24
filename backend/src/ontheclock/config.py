@@ -118,6 +118,9 @@ class Settings(BaseSettings):
     Waivers or Lineup page would (this and next week's projections, the season's, this
     season's weekly stats, the schedule, ESPN's week), so the first page after a deploy
     doesn't wait for them. Off: the first page reads them itself."""
+    usage_counts: bool = True
+    """Note which parts of the app each account used on which day, for totals only
+    (:mod:`ontheclock.usage`; needs ``accounts_db``). Off: nothing new is noted."""
     espn_waiver_form: bool = True
     """ESPN waiver pages: corrected kicker and defense values from Sleeper's weekly stats,
     and the lower claim floor (docs/WAIVERS.md, "ESPN leagues"). Off: ESPN's own numbers

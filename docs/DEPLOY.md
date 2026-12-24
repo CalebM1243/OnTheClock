@@ -686,6 +686,14 @@ server's own pages; the extension gets a one-use code at its own
 session. The database keeps only hashes of sessions, like keys. Details:
 `backend/src/ontheclock/signin.py` and `api/auth.py`.
 
+## Usage counts
+
+The server notes which parts of the app each account used on which day, for totals only
+(`usage.sqlite3` beside the accounts file; docs/DATA_MAP.md says what is kept and for how
+long). Days are Central time. Your own account and the shared token are not counted, nor
+are the extension's uploads. `ONTHECLOCK_USAGE_COUNTS=off` stops noting without a
+deploy; what is already kept is still deleted on time and with its account.
+
 ## If something goes wrong
 
 * **502 from the domain while the deploy is healthy**: the domain's target port is
