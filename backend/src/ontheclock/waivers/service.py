@@ -475,7 +475,8 @@ class WaiverService:
         Questionable mark-down; the Lineup tab and the kickoff alert ask for it, and only
         when the average is switched on. A stand-in forecast is left as it is."""
         # Inactives are out 90 minutes before kickoff: the Lineup tab can't wait long.
-        max_age = refresh_seconds(news_window(self._clock()))
+        kickoffs = await self._week_times(lines or self._lines, int(season), week)
+        max_age = refresh_seconds(news_window(self._clock(), kickoffs=kickoffs))
         numbers = await self._numbers(season, week, owner=owner, max_age=max_age)
         season_rows = numbers.season
         scoring = finite_numbers(league.get("scoring_settings"))
@@ -528,15 +529,21 @@ class WaiverService:
         saved = await stand_in.kept_season_rows(season)
         return None if saved is None else _Kept(saved, self._clock(), self._monotonic())
 
+    async def _week_times(
+        self, lines: GameLines | None, season: int, week: int
+    ) -> list[datetime] | None:
+        """The week's kickoffs, or ``None`` when there is no schedule."""
+        games = None if lines is None else await lines.week(season, week)
+        return None if games is None else [g.kickoff for g in games.games.values()]
+
     async def _news_window(
         self, settings: Mapping[str, Any], lines: GameLines | None, season: int, week: int
     ) -> NewsWindow | None:
         """The league's news window now; a game day needs a kickoff of this week near."""
         run_day = settings.get("waiver_day_of_week")
-        games = None if lines is None else await lines.week(season, week)
         return news_window(
             self._clock(),
-            kickoffs=None if games is None else [g.kickoff for g in games.games.values()],
+            kickoffs=await self._week_times(lines, season, week),
             run_day=None if run_day is None else int(run_day),
             daily=bool(settings.get("daily_waivers")),
         )

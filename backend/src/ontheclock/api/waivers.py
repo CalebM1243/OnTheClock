@@ -1094,11 +1094,18 @@ async def _corrected(
     return await form.read(caller, snapshot, seconds)
 
 
+async def _news_seconds(lines: GameLines, season: int, week: int) -> int:
+    """How old Sleeper's injury news may get for an ESPN league this week."""
+    games = await lines.week(season, week)
+    kickoffs = None if games is None else [g.kickoff for g in games.games.values()]
+    return refresh_seconds(news_window(lines.now(), kickoffs=kickoffs))
+
+
 async def _read_news(app: FastAPI, season: int, period: int) -> News | None:
     service = get_espn_news(app)
     if service is None:
         return None
-    max_age = refresh_seconds(news_window(datetime.now(UTC)))
+    max_age = await _news_seconds(game_lines_of(app), season, period)
     return await service.read(season, period, max_age)
 
 
@@ -1268,8 +1275,10 @@ async def _refreshed(
 ) -> Kept | None:
     store = get_espn_store_of(app)
     kept = store.get(caller, league_id)  # a newer read may have landed meanwhile
-    seconds = refresh_seconds(news_window(datetime.now(UTC)))
-    if kept is None or not kept.upload or not store.due(kept, seconds):
+    if kept is None or not kept.upload:
+        return kept
+    seconds = await _news_seconds(lines, kept.season, kept.period)
+    if not store.due(kept, seconds):
         return kept
     snapshot = EspnWaiverSnapshot.model_validate_json(kept.sent())
     sleeper = _from_sleeper(app, snapshot, news, kept.read_at)
