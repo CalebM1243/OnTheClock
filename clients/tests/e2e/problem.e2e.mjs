@@ -46,6 +46,26 @@ async function answer(page, { account = false } = {}) {
                 : { signedIn: false, google: true, email: null },
         }),
     );
+    await page.route("**/api/v1/problems/mine", (route) =>
+        route.fulfill({
+            json: {
+                reports: [
+                    {
+                        at: "2027-01-11T15:00:00Z",
+                        kind: "wrong",
+                        text: "The waiver list showed a player twice.",
+                        handledAt: null,
+                    },
+                    {
+                        at: "2027-01-02T15:00:00Z",
+                        kind: "idea",
+                        text: "A wider list on the trades page would help me compare both sides of an offer without scro…",
+                        handledAt: "2027-01-12T15:00:00Z",
+                    },
+                ],
+            },
+        }),
+    );
     await page.route("**/api/v1/problems", (route) => {
         if (route.request().method() !== "POST") return route.fallback();
         sent.push(route.request().postDataJSON());
@@ -92,6 +112,7 @@ try {
                         .getByLabel("What happened?")
                         .fill("The waiver list showed a player twice.");
                     await page.getByLabel(/You may email me/).waitFor();
+                    await page.getByRole("region", { name: "Your reports" }).waitFor();
                 },
             ],
         ]) {

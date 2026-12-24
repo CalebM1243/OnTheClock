@@ -12,6 +12,8 @@ person who can't sign in has the most to tell), so it is built tightly:
   :mod:`ontheclock.problems.store`; per address they live in memory only.
 * Nothing is logged but the fact that a report came in: never the text.
 
+``GET /api/v1/problems/mine`` lists a signed-in person's own reports (issue #1362).
+
 ``GET /api/v1/problems/about`` gives the page the server's version and whether reports
 are switched on, nothing else (``/healthz`` keeps hiding the version).
 """
@@ -21,9 +23,10 @@ from __future__ import annotations
 import asyncio
 import re
 from collections.abc import Callable, Coroutine
+from datetime import datetime
 from typing import Annotated, Any
 
-from fastapi import APIRouter, HTTPException, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.routing import APIRoute
@@ -32,7 +35,14 @@ from pydantic import AfterValidator, Field, StrictBool, StrictInt, StringConstra
 from ontheclock import __version__
 from ontheclock.account_data import forget_if_deleted
 from ontheclock.accounts import Account, AccountStore
-from ontheclock.api.security import bearer, request_address, same_origin
+from ontheclock.api.security import (
+    Caller,
+    bearer,
+    limit_client,
+    request_address,
+    require_token,
+    same_origin,
+)
 from ontheclock.domain.models import DomainModel
 from ontheclock.problems.names import BROWSERS, KINDS, PAGES, SYSTEMS
 from ontheclock.problems.store import (
@@ -111,6 +121,19 @@ class ProblemSent(DomainModel):
     sent: bool
 
 
+class MyReport(DomainModel):
+    at: datetime
+    kind: str
+    text: str
+    """The first 120 characters of what was written."""
+    handled_at: datetime | None
+    """When it was dealt with; null while it is open."""
+
+
+class MyReports(DomainModel):
+    reports: list[MyReport]
+
+
 class _QuietRoute(APIRoute):
     """A refused body is answered without the input FastAPI would echo back (the text of
     a report is never put in a message)."""
@@ -148,6 +171,25 @@ def _version(request: Request) -> str:
 def about(request: Request) -> ProblemsAbout:
     store = _store(request)
     return ProblemsAbout(version=_version(request), on=store is not None and store.on)
+
+
+@router.get(
+    "/mine", response_model=MyReports, dependencies=[Depends(require_token), Depends(limit_client)]
+)
+async def mine(request: Request, response: Response) -> MyReports:
+    """The signed-in account's own reports. The account comes from the sign-in only,
+    never from the request. The operator's shared token has none."""
+    response.headers["Cache-Control"] = "no-store"
+    caller: Caller = request.state.caller
+    store = _store(request)
+    if caller.account is None or store is None:
+        return MyReports(reports=[])
+    found = await asyncio.to_thread(store.mine, caller.account.id)
+    return MyReports(
+        reports=[
+            MyReport(at=r.at, kind=r.kind, text=r.text, handled_at=r.handled_at) for r in found
+        ]
+    )
 
 
 def _account_of(request: Request) -> Account | None:

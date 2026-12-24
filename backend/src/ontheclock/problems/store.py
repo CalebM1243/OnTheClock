@@ -52,6 +52,8 @@ PER_ACCOUNT_DAY = 5
 SIGNED_OUT_DAY = 30
 PER_ADDRESS_HOUR = 3
 KEEP_DAYS = 180
+MINE_SHOWN = 20
+MINE_CHARS = 120
 HANDLED_DAYS = 30
 PRUNE_EVERY = timedelta(days=1)
 
@@ -123,6 +125,16 @@ class Report:
     height: int
     account: int | None
     may_email: bool
+    handled_at: datetime | None
+
+
+@dataclass(frozen=True)
+class OwnReport:
+    """What a person is shown of a report they sent."""
+
+    at: datetime
+    kind: str
+    text: str
     handled_at: datetime | None
 
 
@@ -346,6 +358,31 @@ class ProblemStore:
             self.expire()
 
     # ---------------------------------------------------------------- reading
+
+    def mine(self, account: int) -> list[OwnReport]:
+        """The account's own reports, newest first, at most :data:`MINE_SHOWN`. Empty
+        without the data key; a report the key can't open is left out."""
+        if self._key is None:
+            return []
+        self.expire_if_due()
+        with self._lock:
+            rows = self._db.execute(
+                "SELECT number, at, kind, body, handled_at FROM reports "
+                "WHERE account = ? ORDER BY number DESC LIMIT ?",
+                (account, MINE_SHOWN),
+            ).fetchall()
+        found = []
+        for number, at, kind, body, handled_at in rows:
+            try:
+                text = self._key.open(str(body), self._context(int(number)))
+            except SealError:
+                log.warning("a report could not be opened with this key")
+                continue
+            if len(text) > MINE_CHARS:
+                text = text[:MINE_CHARS].rstrip() + "…"
+            done = None if handled_at is None else _moment(str(handled_at))
+            found.append(OwnReport(_moment(str(at)), str(kind), text, done))
+        return found
 
     def count(self, account: int) -> int:
         with self._lock:

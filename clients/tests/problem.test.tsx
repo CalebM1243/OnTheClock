@@ -29,6 +29,7 @@ function server(options: {
   accessName?: string;
   me?: unknown;
   post?: { status: number; body: unknown } | "down";
+  mine?: { status: number; body: unknown } | "down";
 }): Server {
   const sent: Server["sent"] = [];
   const calls: string[] = [];
@@ -47,6 +48,12 @@ function server(options: {
       return answer(options.access ?? 401, { account: options.accessName ?? null, version: "x" });
     if (path === "/auth/me")
       return answer(200, options.me ?? { signedIn: false, google: true, email: null });
+    if (path === "/api/v1/problems/mine") {
+      const mine = options.mine ?? { status: 200, body: { reports: [] } };
+      return mine === "down"
+        ? Promise.reject(new Error("offline"))
+        : answer(mine.status, mine.body);
+    }
     if (path === "/api/v1/problems" && init.method === "POST") {
       sent.push({ body: JSON.parse(init.body ?? "{}") as ProblemIn, headers: init.headers });
       const post = options.post ?? { status: 201, body: { sent: true } };
@@ -231,7 +238,7 @@ describe("who is signed in", () => {
     fireEvent.click(tick);
     write("it broke");
     send();
-    await screen.findByText("Thank you. Your report was sent.");
+    await screen.findByText(/Thank you\. Your report was sent\./);
     expect(fake.sent[0]?.body.mayEmail).toBe(true);
     expect(fake.sent[0]?.headers.Authorization).toBe("Bearer otc_key");
   });
@@ -380,5 +387,72 @@ describe("after sending", () => {
     await screen.findByText("Thank you. Your report was sent.");
     expect(screen.queryByText("Back to where you were")).toBeNull();
     expect(screen.getByText("You can close this tab.")).toBeTruthy();
+  });
+});
+
+describe("your reports", () => {
+  const mine = {
+    reports: [
+      { at: "2027-01-11T15:00:00Z", kind: "wrong", text: "<b>twice</b>", handledAt: null },
+      {
+        at: "2027-01-02T15:00:00Z",
+        kind: "idea",
+        text: "A wider list",
+        handledAt: "2027-01-12T15:00:00Z",
+      },
+    ],
+  };
+  const signedIn = { access: 200, accessName: "jake" };
+  const card = () => screen.queryByRole("region", { name: "Your reports" });
+
+  it("lists them with their state, as plain text", async () => {
+    page(server({ ...signedIn, mine: { status: 200, body: mine } }));
+    await waitFor(() => expect(card()).not.toBeNull());
+    const rows = within(card() as HTMLElement).getAllByRole("listitem");
+    expect(rows.map((row) => row.textContent)).toEqual([
+      "Jan 11Sent<b>twice</b>",
+      "Jan 2Done on Jan 12A wider list",
+    ]);
+    expect((card() as HTMLElement).querySelector("b")).toBeNull();
+  });
+
+  it("is not asked for when signed out", async () => {
+    const fake = server({ mine: { status: 200, body: mine } });
+    page(fake);
+    await ready();
+    expect(card()).toBeNull();
+    expect(fake.calls).not.toContain("GET /api/v1/problems/mine");
+  });
+
+  it.each([
+    ["none", { status: 200, body: { reports: [] } }],
+    ["a refusal", { status: 503, body: { detail: "no" } }],
+    ["junk", { status: 200, body: { reports: [{ at: "soon" }, 7] } }],
+    ["no connection", "down" as const],
+  ])("shows no card and no error with %s", async (_name, answer) => {
+    const fake = server({ ...signedIn, mine: answer });
+    page(fake);
+    await ready();
+    await waitFor(() => expect(fake.calls).toContain("GET /api/v1/problems/mine"));
+    expect(card()).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByRole("button", { name: "Send report" })).not.toBeNull();
+  });
+
+  it("is read again after a report is sent, and the thanks line says to look here", async () => {
+    const fake = server({ ...signedIn, mine: { status: 200, body: { reports: [] } } });
+    page(fake);
+    await ready();
+    await waitFor(() => expect(fake.calls).toContain("GET /api/v1/problems/mine"));
+    fireEvent.input(screen.getByLabelText("What happened?"), { target: { value: "Broken" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send report" }));
+    await waitFor(() =>
+      expect(screen.getAllByRole("status")[0]?.textContent).toBe(
+        "Thank you. Your report was sent. You can see here when it's done.",
+      ),
+    );
+    await waitFor(() =>
+      expect(fake.calls.filter((c) => c === "GET /api/v1/problems/mine").length).toBe(2),
+    );
   });
 });

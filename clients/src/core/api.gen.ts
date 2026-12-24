@@ -1174,6 +1174,17 @@ export interface MyFeeds {
   readonly feeds: readonly MyFeed[];
 }
 
+export interface MyReport {
+  readonly at: string;
+  readonly handledAt: string | null;
+  readonly kind: string;
+  readonly text: string;
+}
+
+export interface MyReports {
+  readonly reports: readonly MyReport[];
+}
+
 export interface NoteIn {
   readonly note: string;
   readonly tag: "target" | "avoid" | "sleeper" | "watch" | null;

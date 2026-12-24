@@ -668,3 +668,107 @@ def test_the_page_says_when_reports_are_off(tmp_path: Path) -> None:
         assert page.status_code == 200
         assert "switched off" in page.text
         assert "Problem reports:" not in api.get("/admin").text
+
+
+# ------------------------------------------------------- a person's own reports
+
+MINE = URL + "/mine"
+
+
+def mine(api: TestClient, headers: dict[str, str] | None = None) -> list[dict[str, Any]]:
+    answer = api.get(MINE, headers=headers or {})
+    assert answer.status_code == 200, answer.text
+    assert answer.headers["cache-control"] == "no-store"
+    found: list[dict[str, Any]] = answer.json()["reports"]
+    return found
+
+
+def test_your_reports_are_only_your_own_newest_first(api: TestClient) -> None:
+    jake, dana = key_for(api, "jake"), key_for(api, "dana")
+    assert send(api, jake, text="first of jake").status_code == 201
+    assert send(api, dana, text="one of dana").status_code == 201
+    assert send(api, jake, text="second of jake", kind="idea").status_code == 201
+    assert send(api, text="signed out").status_code == 201
+
+    found = mine(api, jake)
+    assert [r["text"] for r in found] == ["second of jake", "first of jake"]
+    assert sorted(found[0]) == ["at", "handledAt", "kind", "text"]
+    assert (found[0]["kind"], found[0]["handledAt"]) == ("idea", None)
+    assert [r["text"] for r in mine(api, dana)] == ["one of dana"]
+
+
+def test_your_reports_work_with_the_session_cookie(api: TestClient) -> None:
+    admin_session(api, FRIEND)
+    assert send(api, text="by cookie").status_code == 201
+    assert [r["text"] for r in mine(api)] == ["by cookie"]
+
+
+def test_a_report_dealt_with_says_when(api: TestClient) -> None:
+    jake = key_for(api, "jake")
+    assert send(api, jake).status_code == 201
+    reports(api).set_handled(1, True)
+    assert mine(api, jake)[0]["handledAt"] is not None
+    reports(api).set_handled(1, False)
+    assert mine(api, jake)[0]["handledAt"] is None
+
+
+def test_a_long_report_is_cut_to_its_first_120_characters(api: TestClient) -> None:
+    jake = key_for(api, "jake")
+    assert send(api, jake, text="a" * 120).status_code == 201
+    assert send(api, jake, text="b" * 121).status_code == 201
+    long, short = mine(api, jake)
+    assert long["text"] == "b" * 120 + "…"
+    assert short["text"] == "a" * 120
+
+
+def test_at_most_twenty_are_listed(api: TestClient) -> None:
+    jake = key_for(api, "jake")
+    account = accounts(api).authenticate(jake["Authorization"].removeprefix("Bearer "))
+    assert account is not None
+    start = datetime(2026, 12, 1, tzinfo=UTC)
+    store = reports(api)
+    for n in range(25):
+        store._now = lambda n=n: start + timedelta(days=n)  # type: ignore[misc]
+        store.add(report(f"number {n}"), account.id)
+    found = mine(api, jake)
+    assert len(found) == 20
+    assert found[0]["text"] == "number 24"
+    assert found[-1]["text"] == "number 5"
+
+
+def test_signed_out_and_wrong_keys_see_nothing(api: TestClient) -> None:
+    assert send(api).status_code == 201
+    assert api.get(MINE).status_code == 401
+    assert api.get(MINE, headers={"Authorization": "Bearer otc_wrong"}).status_code == 401
+
+
+def test_the_shared_token_has_no_reports_of_its_own(tmp_path: Path) -> None:
+    app = create_app(settings(tmp_path, api_token=SecretStr("shared-token-" + "x" * 30)))
+    with TestClient(app, base_url=ORIGIN) as api:
+        assert send(api).status_code == 201
+        assert mine(api, {"Authorization": "Bearer shared-token-" + "x" * 30}) == []
+
+
+def test_without_a_data_key_your_list_is_empty(tmp_path: Path) -> None:
+    with TestClient(create_app(settings(tmp_path, data_key=None)), base_url=ORIGIN) as api:
+        assert mine(api, key_for(api, "jake")) == []
+
+
+def test_a_report_the_key_cannot_open_is_left_out(api: TestClient) -> None:
+    jake = key_for(api, "jake")
+    assert send(api, jake).status_code == 201
+    store = reports(api)
+    store._db.execute("UPDATE reports SET body = 'not sealed'")
+    assert mine(api, jake) == []
+
+
+def test_deleting_the_account_takes_its_list_with_it(api: TestClient) -> None:
+    jake = key_for(api, "jake")
+    assert send(api, jake).status_code == 201
+    account = reports(api).page(1)[0].account
+    assert account is not None
+    assert reports(api).mine(account) != []
+    gone = api.request("DELETE", "/api/v1/account", headers=jake, json={"confirm": "jake"})
+    assert gone.status_code == 200, gone.text
+    assert reports(api).mine(account) == []
+    assert api.get(MINE, headers=jake).status_code == 401

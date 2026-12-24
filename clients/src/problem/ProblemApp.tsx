@@ -10,7 +10,7 @@
 import { useEffect, useMemo, useState } from "preact/hooks";
 import type { JSX } from "preact";
 
-import type { ProblemsAbout } from "../core/api.gen";
+import type { MyReport, ProblemsAbout } from "../core/api.gen";
 import { loadRemembered, type TextStore } from "../dashboard/remembered";
 import { PageHeader } from "../site/PageHeader";
 import { backPath, clientFacts, problemFrom } from "../site/problem-from";
@@ -19,10 +19,12 @@ import {
   buildReport,
   KINDS,
   loadAbout,
+  loadMine,
   loadWho,
   MAX_TEXT,
   sendReport,
   sentRows,
+  shortDay,
   type Context,
   type Draft,
   type Kind,
@@ -127,6 +129,44 @@ function useServer(
   return { about, who };
 }
 
+/** The person's own reports, read once it is known they are signed in (after the form is
+ * already up), and again after one is sent. */
+function useMine(props: ProblemProps, who: Who, token: string, sent: boolean): readonly MyReport[] {
+  const [mine, setMine] = useState<readonly MyReport[]>([]);
+  useEffect(() => {
+    if (!who.account) return undefined;
+    let live = true;
+    void loadMine(props.fetch, props.serverUrl, who.useKey ? token : null).then((found) => {
+      if (live) setMine(found);
+    });
+    return () => {
+      live = false;
+    };
+  }, [props.fetch, props.serverUrl, who, token, sent]);
+  return mine;
+}
+
+function YourReports(props: { readonly reports: readonly MyReport[] }): JSX.Element {
+  return (
+    <section class="ots-card" aria-labelledby="otp-mine-title">
+      <h2 id="otp-mine-title">Your reports</h2>
+      <ul class="otp-mine">
+        {props.reports.map((report) => (
+          <li>
+            <p class="otp-mine-state">
+              <span>{shortDay(report.at)}</span>
+              <span data-done={report.handledAt !== null}>
+                {report.handledAt === null ? "Sent" : `Done on ${shortDay(report.handledAt)}`}
+              </span>
+            </p>
+            <p class="otp-mine-text">{report.text}</p>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 /** The extension's version from `?ext=`, if it looks like one. */
 function extensionOf(query: URLSearchParams): string {
   const found = query.get("ext") ?? "";
@@ -194,11 +234,16 @@ function ProblemForm(props: FormProps): JSX.Element {
   );
 }
 
-function Thanks(props: { readonly sent: boolean; readonly back: string | null }): JSX.Element {
+function Thanks(props: {
+  readonly sent: boolean;
+  readonly signedIn: boolean;
+  readonly back: string | null;
+}): JSX.Element {
   return (
     <>
       <p class="otp-thanks" role="status" aria-live="polite">
         {props.sent ? "Thank you. Your report was sent." : ""}
+        {props.sent && props.signedIn ? " You can see here when it's done." : ""}
       </p>
       {props.sent && (
         <p class="otp-actions">
@@ -232,6 +277,7 @@ export function ProblemApp(props: ProblemProps): JSX.Element {
   const report = buildReport(draft, context, who.email);
   const off = about !== undefined && about !== null && !about.on;
   const sent = phase.kind === "sent";
+  const mine = useMine(props, who, token, sent);
   const canSend = phase.kind !== "sending" && report.text !== "" && !off;
 
   const submit = (event: Event): void => {
@@ -257,7 +303,7 @@ export function ProblemApp(props: ProblemProps): JSX.Element {
             the app reads it.
           </p>
         )}
-        <Thanks sent={sent} back={backPath(from)} />
+        <Thanks sent={sent} signedIn={who.account} back={backPath(from)} />
         {off && <p role="status">Reports are switched off on this server.</p>}
         {!sent && !off && (
           <ProblemForm
@@ -271,6 +317,7 @@ export function ProblemApp(props: ProblemProps): JSX.Element {
           />
         )}
       </section>
+      {mine.length > 0 && <YourReports reports={mine} />}
       <SiteFooter current="/app/problem/" />
     </div>
   );

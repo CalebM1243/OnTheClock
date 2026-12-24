@@ -6359,6 +6359,61 @@
     "title": "MyFeeds",
     "type": "object"
    },
+   "MyReport": {
+    "additionalProperties": false,
+    "properties": {
+     "at": {
+      "format": "date-time",
+      "title": "At",
+      "type": "string"
+     },
+     "handledAt": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Handledat"
+     },
+     "kind": {
+      "title": "Kind",
+      "type": "string"
+     },
+     "text": {
+      "title": "Text",
+      "type": "string"
+     }
+    },
+    "required": [
+     "at",
+     "kind",
+     "text",
+     "handledAt"
+    ],
+    "title": "MyReport",
+    "type": "object"
+   },
+   "MyReports": {
+    "additionalProperties": false,
+    "properties": {
+     "reports": {
+      "items": {
+       "$ref": "#/components/schemas/MyReport"
+      },
+      "title": "Reports",
+      "type": "array"
+     }
+    },
+    "required": [
+     "reports"
+    ],
+    "title": "MyReports",
+    "type": "object"
+   },
    "NoteIn": {
     "additionalProperties": false,
     "properties": {
@@ -15139,6 +15194,28 @@
      }
     },
     "summary": "About",
+    "tags": [
+     "problems"
+    ]
+   }
+  },
+  "/api/v1/problems/mine": {
+   "get": {
+    "description": "The signed-in account's own reports. The account comes from the sign-in only,\nnever from the request. The operator's shared token has none.",
+    "operationId": "mine_api_v1_problems_mine_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/MyReports"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Mine",
     "tags": [
      "problems"
     ]

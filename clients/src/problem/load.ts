@@ -3,7 +3,8 @@
  * the list "Sent with your report" drawn from that same object, and the three calls
  * (does the server take reports, who is signed in, send). The page passes its own `fetch`.
  */
-import type { ProblemIn, ProblemsAbout } from "../core/api.gen";
+import { UNREACHABLE } from "../core/words";
+import type { MyReport, ProblemIn, ProblemsAbout } from "../core/api.gen";
 import { isHostAnswer, SERVER_OFF } from "../core/host-answer";
 import { checkServerUrl } from "../core/server-url";
 import {
@@ -162,6 +163,39 @@ export async function loadAbout(
   if (typeof body.version !== "string" || typeof body.on !== "boolean") return null;
   if (!/^[0-9A-Za-z.]{1,16}$/.test(body.version)) return null;
   return { version: body.version, on: body.on };
+}
+
+function ownReport(value: unknown): MyReport | null {
+  const found = record(value);
+  if (found === null) return null;
+  const { at, kind, text, handledAt } = found;
+  if (typeof at !== "string" || Number.isNaN(Date.parse(at))) return null;
+  if (typeof kind !== "string" || typeof text !== "string") return null;
+  if (handledAt !== null && (typeof handledAt !== "string" || Number.isNaN(Date.parse(handledAt))))
+    return null;
+  return { at, kind, text, handledAt };
+}
+
+/** The signed-in person's own reports, newest first; none when it can't be read (the list
+ * is extra: it never puts an error over the form). `token`: the saved key, when it is the
+ * way in. */
+export async function loadMine(
+  fetchFn: ProblemFetch,
+  baseUrl: string,
+  token: string | null,
+): Promise<readonly MyReport[]> {
+  const answer = await call(fetchFn, `${baseUrl}${PROBLEMS_PATH}/mine`, {
+    method: "GET",
+    headers: headers(token, baseUrl, false),
+  });
+  const list = record(answer?.body)?.reports;
+  if (answer?.status !== 200 || !Array.isArray(list)) return [];
+  return list.map(ownReport).filter((found) => found !== null);
+}
+
+/** "Jan 12", in the reader's own time zone. */
+export function shortDay(stamp: string): string {
+  return new Date(stamp).toLocaleDateString("en-US", { month: "short", day: "numeric" });
 }
 
 export interface Who {

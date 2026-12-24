@@ -6,7 +6,8 @@ export const PROBLEM_CSS = `
 .otp-kind { display: flex; flex-direction: column; gap: var(--ot-space-2); border: 0; padding: 0; margin: 0; min-width: 0; }
 .otp-kind legend { padding: 0; font-weight: 600; color: var(--ot-text-2); font-size: var(--ot-text-sm); margin-bottom: var(--ot-space-1); }
 .otp-text { min-height: 9em; padding: var(--ot-space-3); resize: vertical; width: 100%; line-height: 1.45; }
-:where(.ots-frame) textarea.otp-text { padding: var(--ot-space-3); }
+.ots-frame .otp-form textarea.otp-text { padding: var(--ot-space-3); }
+:is(#app, .ots-frame) .otp-form textarea.otp-text { max-width: 100%; }
 .otp-hint { display: flex; justify-content: space-between; gap: var(--ot-space-3); flex-wrap: wrap; color: var(--ot-muted); font-size: var(--ot-text-sm); margin: 0; }
 .otp-count { font-variant-numeric: tabular-nums; }
 .otp-tick { flex-direction: row !important; align-items: flex-start; gap: var(--ot-space-3) !important; font-weight: 400 !important; color: var(--ot-text-2); min-height: 44px; align-items: center; }
@@ -19,5 +20,12 @@ export const PROBLEM_CSS = `
 .otp-problem { color: var(--ot-bad); margin: 0; }
 .otp-thanks { margin: 0; }
 .otp-thanks:empty { display: none; }
+.otp-mine { list-style: none; margin: 0; padding: 0; }
+.otp-mine li { padding: var(--ot-space-3) 0; border-top: 1px solid var(--ot-line); }
+.otp-mine li:first-child { border-top: 0; padding-top: 0; }
+.otp-mine li:last-child { padding-bottom: 0; }
+.otp-mine-state { display: flex; justify-content: space-between; gap: var(--ot-space-3); margin: 0 0 var(--ot-space-1); color: var(--ot-muted); font-size: var(--ot-text-sm); font-variant-numeric: tabular-nums; }
+.otp-mine-state [data-done="true"] { color: var(--ot-good); font-weight: 600; }
+.otp-mine-text { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
 .otp-actions { display: flex; gap: var(--ot-space-3); align-items: center; flex-wrap: wrap; }
 `;
