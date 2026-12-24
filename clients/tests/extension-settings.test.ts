@@ -99,13 +99,14 @@ describe("where the extension connects", () => {
 describe("what is remembered", () => {
   it("round-trips the server settings and reads nonsense as empty", async () => {
     const storage = new FakeStorage();
-    const nothing = { serverUrl: DEFAULT_SERVER_URL, token: "", signedInAs: "" };
+    const nothing = { serverUrl: DEFAULT_SERVER_URL, token: "", signedInAs: "", agreed: false };
     expect(await loadServerSettings(storage)).toEqual(nothing);
     await saveServerSettings(storage, { serverUrl: "https://example.test", token: "  abc  " });
     expect(await loadServerSettings(storage)).toEqual({
       serverUrl: "https://example.test",
       token: "abc",
       signedInAs: "",
+      agreed: false,
     });
     storage.data = { serverUrl: 5, token: null, signedInAs: 7 };
     expect(await loadServerSettings(storage)).toEqual(nothing);

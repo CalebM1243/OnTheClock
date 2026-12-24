@@ -19,6 +19,9 @@ export interface ServerSettings {
   readonly token: string;
   /** The email signed in with Google, if the token is a sign-in's session. */
   readonly signedInAs?: string;
+  /** Whether the person has agreed to what is read and sent (consent.ts). Read with the
+   * settings, never written with them. */
+  readonly agreed?: boolean;
 }
 
 /** Handcuff's server, built in so nobody has to type an address. The manifest lets
@@ -33,6 +36,8 @@ export interface KeyValueStore {
   set(items: Record<string, unknown>): Promise<void>;
 }
 
+import { AGREE_FIRST, CONSENT_KEY, hasAgreed } from "./consent";
+
 export { checkServerUrl, type UrlCheck } from "../core/server-url";
 import { checkServerUrl } from "../core/server-url";
 
@@ -45,6 +50,8 @@ export const SIGN_IN_FIRST =
 export function serverFor(
   settings: ServerSettings,
 ): { readonly ok: true; readonly url: string } | { readonly ok: false; readonly problem: string } {
+  // The one gate every send goes through: nothing leaves before the person has agreed.
+  if (settings.agreed === false) return { ok: false, problem: AGREE_FIRST };
   if (settings.serverUrl === "") return { ok: false, problem: "No server has been set up yet." };
   const checked = checkServerUrl(settings.serverUrl);
   if (!checked.ok) return checked;
@@ -55,12 +62,13 @@ export function serverFor(
 }
 
 export async function loadServerSettings(store: KeyValueStore): Promise<ServerSettings> {
-  const raw = await store.get([...SERVER_KEYS]);
+  const raw = await store.get([...SERVER_KEYS, CONSENT_KEY]);
   const saved = typeof raw.serverUrl === "string" ? raw.serverUrl.trim() : "";
   return {
     serverUrl: saved === "" ? DEFAULT_SERVER_URL : saved,
     token: typeof raw.token === "string" ? raw.token : "",
     signedInAs: typeof raw.signedInAs === "string" ? raw.signedInAs : "",
+    agreed: hasAgreed(raw[CONSENT_KEY]),
   };
 }
 

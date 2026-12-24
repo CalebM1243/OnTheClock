@@ -1,6 +1,14 @@
 /** The ESPN draft page's content script: glue between the page, `chrome`, the
  * capture (`EspnCapture`) and the panel (`Overlay`). */
 import { parsePanelTheme, THEME_STORAGE_KEY } from "./settings";
+import {
+  AGREE_FIRST,
+  AGREE_LABEL,
+  askAgreed,
+  CONSENT_MESSAGE,
+  whenAgreed,
+  type ConsentRequest,
+} from "./consent";
 import { EspnCapture, type CapturePortLike } from "./espn-capture";
 import { ESPN_PORT_NAME } from "./espn-relay";
 import { ESPN_DOCK } from "./dock";
@@ -21,8 +29,11 @@ const NOTICE_ID = "ontheclock-espn-notice";
 const NOTICE_CSS =
   "all: initial; color-scheme: light dark; position: fixed; right: 16px; bottom: 16px; z-index: 2147483000; max-width: 320px; padding: 10px 12px; border-radius: 10px; background: light-dark(#ffffff, #261b17); color: light-dark(#1c1713, #f8f1e6); border: 1px solid light-dark(#dcd4c6, #443229); font: 13px/1.4 system-ui, sans-serif; display: block;";
 
-/** A small notice for a problem before the panel exists (no league, no server). */
-function showNotice(text: string | null): void {
+const BUTTON_CSS = "all: revert; display: block; margin-top: 8px; font: inherit; cursor: pointer;";
+
+/** A small notice for a problem before the panel exists (no league, no server, not
+ * agreed to yet), with a button when there is something to open. */
+function showNotice(text: string | null, button?: { label: string; run: () => void }): void {
   let host = document.getElementById(NOTICE_ID);
   if (text === null) {
     host?.remove();
@@ -35,6 +46,16 @@ function showNotice(text: string | null): void {
     document.documentElement.append(host);
   }
   host.textContent = `Handcuff: ${text}`;
+  if (button === undefined) return;
+  const made = document.createElement("button");
+  made.type = "button";
+  made.textContent = button.label;
+  made.style.cssText = BUTTON_CSS;
+  // The notice is in ESPN's page: only the person's own click counts.
+  made.addEventListener("click", (event) => {
+    if (event.isTrusted) button.run();
+  });
+  host.append(made);
 }
 
 if (window.top === window) {
@@ -42,9 +63,14 @@ if (window.top === window) {
     setTimeout: (callback: () => void, ms: number) => setTimeout(callback, ms),
     clearTimeout: (handle: unknown) => clearTimeout(handle as ReturnType<typeof setTimeout>),
   };
+  const send = (request: ConsentRequest) => chrome.runtime.sendMessage(request);
+  const mayRead = () => askAgreed(send);
   const capture: EspnCapture = new EspnCapture({
     window,
-    fetch: (url, init) => fetch(url, init),
+    fetch: async (url, init) => {
+      if (!(await mayRead())) throw new Error("not agreed to yet");
+      return fetch(url, init);
+    },
     connect: () => port(ESPN_PORT_NAME),
     ...timers,
     onChange: () => {
@@ -53,7 +79,8 @@ if (window.top === window) {
       if (problem !== null) console.warn(`Handcuff: ${problem.detail}`);
     },
   });
-  if (capture.room !== null) {
+  const start = (): void => {
+    showNotice(null);
     capture.begin();
     const overlay = new Overlay({
       document,
@@ -76,6 +103,20 @@ if (window.top === window) {
       const change = changes[THEME_STORAGE_KEY];
       if (area === "sync" && change !== undefined)
         overlay.setTheme(parsePanelTheme(change.newValue));
+    });
+  };
+  if (capture.room !== null) {
+    let said = false;
+    void whenAgreed({
+      ask: mayRead,
+      start,
+      waiting: () => {
+        if (said) return;
+        said = true;
+        const open = () => void send({ kind: CONSENT_MESSAGE, action: "open" });
+        showNotice(AGREE_FIRST, { label: AGREE_LABEL, run: open });
+      },
+      setTimeout: timers.setTimeout,
     });
   }
 }

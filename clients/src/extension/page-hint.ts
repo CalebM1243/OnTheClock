@@ -79,7 +79,7 @@ export function hintText(hint: PageHint, read?: number | "never", now = Date.now
       return {
         title: "Welcome to Handcuff",
         lines: [
-          "Two steps and you're ready: sign in below, then check your setup.",
+          "First agree to what it reads, below. Then sign in and check your setup.",
           "After that, open your draft room on Sleeper or ESPN and the panel appears on its own. In the season, open your ESPN league page and Handcuff reads it for the Lineup and Waivers pages (Sleeper: use the website).",
         ],
       };

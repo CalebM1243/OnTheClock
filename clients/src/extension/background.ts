@@ -7,6 +7,7 @@ import {
   DevReloader,
   DRAFT_PAGE_PATTERNS,
 } from "./dev-reload";
+import { agreed, CONSENT_KEY, CONSENT_VERSION, consentMessage } from "./consent";
 import { BACKGROUND_ALARM, BackgroundLeagues } from "./espn-background";
 import {
   draftIsOpen,
@@ -61,8 +62,32 @@ void chrome.storage.local
 // not only when a draft page first asks for it.
 chrome.runtime.onStartup.addListener(() => undefined);
 // A first install opens the settings page with a welcome, so a new person starts there.
+// Someone who already had the extension sees the step they must agree to, once.
 chrome.runtime.onInstalled.addListener((details) => {
   if (details.reason === "install") openSettingsWith("welcome");
+  else if (details.reason === "update") void askToAgree();
+});
+
+async function askToAgree(): Promise<void> {
+  if (await agreed(chrome.storage.local)) return;
+  if (await firstTime(chrome.storage.local, "consent", CONSENT_VERSION))
+    await chrome.runtime.openOptionsPage();
+}
+
+// A page asks whether it may read yet, or for the settings page to be opened.
+chrome.runtime.onMessage.addListener((message: unknown, sender, reply) => {
+  const request = consentMessage(message);
+  if (request === null || sender.id !== chrome.runtime.id) return false;
+  if (request.action === "open") {
+    void chrome.runtime.openOptionsPage();
+    reply({ agreed: false });
+    return false;
+  }
+  void agreed(chrome.storage.local).then(
+    (yes) => reply({ agreed: yes }),
+    () => reply({ agreed: false }),
+  );
+  return true;
 });
 
 const relay = new DraftRelay({
@@ -156,6 +181,7 @@ const background: BackgroundLeagues = new BackgroundLeagues({
 // "!" on the toolbar button when the extension needs something from the person.
 const freshness = new Freshness({
   local: chrome.storage.local,
+  agreed: () => agreed(chrome.storage.local),
   now: () => Date.now(),
   builtSource: __OTC_EXT__ ?? __OTC_SOURCE__,
   kind: __OTC_EXT__ === null ? "home" : "hand",
@@ -346,7 +372,7 @@ chrome.storage.onChanged.addListener((changes, area) => {
   );
   onFreshnessStorage(changes, area, freshness);
   if (signedInChange(changes, area)) void announceSignIn();
-  if (area === "local" && SERVER_KEYS.some((key) => key in changes)) {
+  if (area === "local" && [...SERVER_KEYS, CONSENT_KEY].some((key) => key in changes)) {
     relay.settingsChanged();
     espn.settingsChanged();
   }

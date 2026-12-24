@@ -207,6 +207,7 @@
                 border-color: var(--ot-muted);
             }
             /* The one next step: signing in, by whichever way this server offers. */
+            #agree-button,
             #signin,
             #save-key {
                 background: #ffb224;
@@ -378,6 +379,29 @@
                 min-height: 36px;
                 padding: 0 12px;
             }
+            /* Before the person has agreed, only what is read and the way to agree show. */
+            #agree ul {
+                display: flex;
+                flex-direction: column;
+                gap: 6px;
+                margin: 0;
+                padding-left: 20px;
+            }
+            body[data-agreed="unknown"]
+                :is(#agree, .steps > section, .side > section:not(.links), #advanced),
+            body[data-agreed="yes"] #agree,
+            body[data-agreed="no"]
+                :is(
+                    .steps > section:not(#agree),
+                    .side > section:not(.links),
+                    #advanced,
+                    #attention
+                ) {
+                display: none;
+            }
+            body[data-agreed="no"] .cols {
+                grid-template-columns: minmax(0, 1fr);
+            }
             [hidden] {
                 display: none !important;
             }
@@ -389,7 +413,7 @@
             }
         </style>
     </head>
-    <body>
+    <body data-agreed="unknown">
         <main>
             <h1>
                 <svg
@@ -453,6 +477,42 @@
             </section>
             <div class="cols">
                 <div class="steps">
+                    <section id="agree" aria-labelledby="agree-title">
+                        <h2 id="agree-title">What it reads</h2>
+                        <ul>
+                            <li>
+                                <strong>In a draft room</strong> on Sleeper or ESPN: the picks,
+                                teams and clock. On ESPN, the league's settings and earlier drafts
+                                too.
+                            </li>
+                            <li>
+                                <strong>On your ESPN league page:</strong> rosters, free agents,
+                                moves and results, this season and earlier ones.
+                            </li>
+                            <li id="agree-later" hidden>
+                                <strong>Later, while Chrome is open:</strong> the ESPN leagues you
+                                opened, unless you turn that off.
+                            </li>
+                            <li>
+                                <strong>Your email address,</strong> when you sign in with Google.
+                            </li>
+                        </ul>
+                        <p>
+                            These go to our server to work out your advice. We never sell them. We
+                            never see your Sleeper or ESPN password, and never change anything in
+                            your league.
+                        </p>
+                        <div class="row">
+                            <button type="button" id="agree-button">Agree and continue</button>
+                            <a
+                                id="agree-privacy"
+                                href="https://ontheclock-production.up.railway.app/app/privacy/"
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                >Privacy policy</a
+                            >
+                        </div>
+                    </section>
                     <section aria-labelledby="account-title">
                         <h2 id="account-title">
                             <span class="step-number" aria-hidden="true">1</span>Sign in
@@ -487,6 +547,7 @@
                         <div class="row">
                             <button type="button" id="signin">Sign in with Google</button>
                             <button type="button" id="signout" hidden>Sign out</button>
+                            <button type="button" id="withdraw">Withdraw agreement</button>
                         </div>
                         <div id="account-result" role="status" aria-live="polite"></div>
                     </section>

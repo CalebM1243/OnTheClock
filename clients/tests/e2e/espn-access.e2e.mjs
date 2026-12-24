@@ -15,6 +15,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { chromium } from "playwright-core";
+import { agreeFirst } from "./agreed.mjs";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
 const WAIT = 20_000;
@@ -201,6 +202,7 @@ async function main() {
             context.serviceWorkers().find((w) => w.url().includes("background")) ??
             (await context.waitForEvent("serviceworker", { timeout: WAIT }));
         const id = new URL(worker.url()).host;
+        await agreeFirst(worker);
         await worker.evaluate(
             ([url, token]) => globalThis.chrome.storage.local.set({ serverUrl: url, token }),
             [serverUrl, TOKEN],

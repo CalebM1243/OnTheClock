@@ -29,6 +29,7 @@
  */
 import { AUTH_PROBLEM, ENABLED_KEY, seasonEnd } from "./espn-background-state";
 import type { RememberedLeague } from "./espn-background-state";
+import { AGREE_FIRST, CONSENT_KEY } from "./consent";
 import { SERVER_KEYS } from "./settings";
 import type { KeyValueStore } from "./settings";
 
@@ -47,7 +48,7 @@ export const NO_KEY = "no-key";
 export const CHECK_MESSAGE = "ontheclock-check-freshness";
 
 export interface Attention {
-  readonly kind: "out-of-date" | "sign-in" | "league";
+  readonly kind: "out-of-date" | "agree" | "sign-in" | "league";
   readonly text: string;
   /** A page on the server that helps ("extension": /app/extension/). */
   readonly link?: "extension";
@@ -91,6 +92,8 @@ function weekday(time: number): string {
 
 export interface FreshnessDeps {
   readonly local: KeyValueStore;
+  /** Whether the person has agreed to what is read and sent (absent: they have). */
+  readonly agreed?: () => Promise<boolean>;
   readonly now: () => number;
   /** The fingerprint baked into this build; null in a web store build. */
   readonly builtSource: string | null;
@@ -187,6 +190,9 @@ export class Freshness {
             },
       );
     }
+    if ((await this.deps.agreed?.()) === false) {
+      lines.push({ kind: "agree", text: AGREE_FIRST });
+    }
     if (kept[REFUSED_KEY] === true) {
       lines.push({ kind: "sign-in", text: "Sign in again." });
     }
@@ -243,7 +249,7 @@ export function onFreshnessStorage(
   freshness: Pick<Freshness, "show" | "settingsChanged">,
 ): void {
   if (area !== "local") return;
-  if (SERVER_KEYS.some((key) => key in changes)) void freshness.settingsChanged();
+  if ([...SERVER_KEYS, CONSENT_KEY].some((key) => key in changes)) void freshness.settingsChanged();
   else if (LEAGUES in changes || ENABLED_KEY in changes) void freshness.show();
 }
 

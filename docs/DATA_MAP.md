@@ -114,10 +114,14 @@ Shared, not per account (public data, or counters):
 
 ## In the browser (extension storage)
 
-Settings, the sign-in (or access key), the panel's layout, and for the ESPN leagues kept
+Nothing is read or sent before the person agrees on the settings page
+(`clients/src/extension/consent.ts`): only the server's health and sign-in questions.
+
+Settings, the sign-in (or access key), the person's agreement to what is read and sent (its
+version and when), the panel's layout, and for the ESPN leagues kept
 up to date in the background (up to 10; WAIVERS.md): per league its number, season, the
 person's team number, when it was last sent and why it stopped, and a switch. No ESPN
-login, cookie, league name or team name; signing out, saving a different key or server, or the switch stops it. In the Web Store build nothing is read with no tab open until the person allows it. The ESPN account id (SWID)
+login, cookie, league name or team name; signing out, signing in as someone else, saving a different key or server, the switch or withdrawing the agreement stops it. In the Web Store build nothing is read with no tab open until the person allows it. The ESPN account id (SWID)
 and members' names are used in the page to find the person's team and match past seasons
 by owner id, and are never sent.
 

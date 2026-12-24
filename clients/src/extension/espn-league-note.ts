@@ -13,9 +13,10 @@
  * Text only, no ids, names or tokens; nothing here talks to ESPN.
  */
 import { SERVER_OFF, SERVER_OFF_RESULT } from "../core/host-answer";
+import { AGREE_FIRST, AGREE_LABEL } from "./consent";
 import { SIGN_IN_FIRST, type KeyValueStore } from "./settings";
 
-export type NoteKind = "sent" | "signin" | "espn" | "not-yours" | "unreachable" | "off";
+export type NoteKind = "sent" | "agree" | "signin" | "espn" | "not-yours" | "unreachable" | "off";
 
 /** What the worker's answer to the waivers send means for the person: null when there is
  * nothing to say (not one of the worker's own answers, a finished season's 409, a 413, 422
@@ -24,6 +25,7 @@ export type NoteKind = "sent" | "signin" | "espn" | "not-yours" | "unreachable" 
 export function classifySend(result: string): NoteKind | null {
   if (!result.startsWith("waivers: ")) return null;
   if (result.startsWith("waivers: sent ")) return "sent";
+  if (result.includes(AGREE_FIRST)) return "agree";
   if (result.includes(SIGN_IN_FIRST) || /server answered 40[13]$/.test(result)) return "signin";
   if (result.endsWith(SERVER_OFF_RESULT)) return "off";
   if (result.endsWith("couldn't reach the server") || /server answered 50[234]$/.test(result)) {
@@ -53,6 +55,11 @@ export const NOTE_TEXT: Record<NoteKind, Omit<NoteView, "kind">> = {
     title: "Handcuff has this league",
     lines: ["Read just now. It stays up to date while Chrome is open."],
     action: { label: "See this week's lineup", run: "league" },
+  },
+  agree: {
+    title: "One step left",
+    lines: ["See what Handcuff reads, and agree, before it reads this league."],
+    action: { label: AGREE_LABEL, run: "settings" },
   },
   signin: {
     title: "Handcuff can't read this league yet",

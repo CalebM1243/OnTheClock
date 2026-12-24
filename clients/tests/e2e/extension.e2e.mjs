@@ -158,8 +158,40 @@ async function main() {
         const welcome = context.pages().find(isSettings);
         check(welcome !== undefined, "a first install opens the settings page");
         await welcome.getByText("Welcome to Handcuff").waitFor();
+        await welcome.getByRole("heading", { name: "What it reads" }).waitFor();
+        check(
+            (await welcome.getByRole("button", { name: "Sign in with Google" }).isHidden()) &&
+                (await welcome.locator("#advanced").isHidden()),
+            "a first install opens the settings page with a welcome, and asks before anything",
+        );
+        await welcome.setViewportSize({ width: 320, height: 700 });
+        check(
+            await welcome.evaluate(
+                () => document.documentElement.scrollWidth <= globalThis.innerWidth,
+            ),
+            "the step fits 320 px with no sideways scroll",
+        );
+        await welcome.setViewportSize({ width: 390, height: 844 });
+        check(
+            await welcome
+                .locator("#agree-button")
+                .evaluate((b) => b.getBoundingClientRect().bottom <= globalThis.innerHeight),
+            "the step and its button fit one phone screen",
+        );
+        await welcome.evaluate(readFileSync(AXE, "utf8"));
+        const first = await welcome.evaluate(() =>
+            globalThis.axe.run(document, {
+                runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "best-practice"],
+            }),
+        );
+        check(
+            first.violations.length === 0,
+            `the first step passes WCAG 2.1 AA (${JSON.stringify(first.violations.map((v) => v.id))})`,
+        );
+        await welcome.locator("#agree-button").focus();
+        await welcome.keyboard.press("Enter");
         await welcome.getByText("Check my setup").waitFor();
-        check(true, "a first install opens the settings page with a welcome");
+        check(true, "agreeing by keyboard shows the sign-in and the rest");
         // The settings page meets the same accessibility rules as the panel (a11y.e2e.mjs).
         await welcome.evaluate(readFileSync(AXE, "utf8"));
         const audit = await welcome.evaluate(() =>

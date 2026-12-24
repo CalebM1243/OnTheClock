@@ -1,6 +1,7 @@
 /** The content script: glue between the page, `chrome` and `Overlay`. */
 import { readBlockMessage, readSleeperDraft } from "../core/auction-block";
 import { readPickSeen } from "../core/sleeper";
+import { askAgreed } from "./consent";
 import { Overlay, type WorkerPort } from "./overlay";
 import { PORT_NAME } from "./protocol";
 import { parsePanelTheme, THEME_STORAGE_KEY } from "./settings";
@@ -29,7 +30,10 @@ if (window.top === window) {
     setTimeout: (callback, ms) => setTimeout(callback, ms),
     clearTimeout: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
     // Sleeper's public API, as the page itself could read it: no cookies sent.
-    readDraft: (draftId) => readSleeperDraft((url, init) => fetch(url, init), draftId),
+    readDraft: async (draftId) => {
+      const yes = await askAgreed((request) => chrome.runtime.sendMessage(request));
+      return yes ? readSleeperDraft((url, init) => fetch(url, init), draftId) : null;
+    },
   });
   overlay.start();
   // The panel's colours, changed in the settings page, apply to a panel already open.
