@@ -326,7 +326,7 @@ class WaiverAdvice(DomainModel):
     """The league starts, or the team holds, individual defensive players."""
     best_ball: bool = Field(default=False, exclude_if=lambda v: not v, json_schema_extra=OMITTED)
     """Sleeper best ball: the lineup sets itself, so no one is told to bench a player."""
-    last_week: bool = False
+    last_week: bool = Field(default=False, exclude_if=lambda v: not v, json_schema_extra=OMITTED)
     """This is the league's last week: there are no next weeks for a move to pay off in."""
     weekly_source: str = "sleeper"
     """Where this week's numbers came from: ``sleeper``; or, when Sleeper's can't be

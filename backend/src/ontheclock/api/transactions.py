@@ -32,7 +32,7 @@ from ontheclock.api.my_team import MyUser, sleeper_my_team
 from ontheclock.api.playoff_odds import espn_report_and_inputs, keep_espn_odds
 from ontheclock.api.powerrank import get_store_of as get_power_store_of
 from ontheclock.api.security import limit_client, require_token
-from ontheclock.api.waivers import _caller_account, _caller_key, league_place
+from ontheclock.api.waivers import OMITTED, _caller_account, _caller_key, league_place
 from ontheclock.domain.models import DomainModel
 from ontheclock.keep_seconds import SEASON_OVER_SECONDS, WEEK_SECONDS
 from ontheclock.league_copies import Apply, Copy, Kind, keep_copy, restored
@@ -390,7 +390,9 @@ class TransactionCard(DomainModel):
     profiles: list[ManagerProfileOut] = Field(default_factory=list)
     team_names: dict[str, str] = Field(default_factory=dict)
     """Team number (as text) to the name the platform shows; missing = "Team N"."""
-    my_team: int | None = None
+    my_team: int | None = Field(
+        default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED
+    )
     """The person's own team, when it is known."""
     read_at: datetime | None = None
     luck: LuckOut | None = None

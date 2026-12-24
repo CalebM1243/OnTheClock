@@ -9,6 +9,7 @@ import type { ComponentChildren, JSX } from "preact";
 
 import type { LineupOut } from "../core/api.gen";
 import { letters } from "../ui/PlayerPic";
+import { ownName } from "./names";
 import { chance } from "./Lineup";
 
 /** The sentence under the bar: the chance now, and once the lineup changes are made. */
@@ -127,7 +128,7 @@ function Sides(props: { readonly lineup: LineupOut; readonly stage: Stage }): JS
   return (
     <div class="otl-msides">
       <Side
-        name={lineup.team}
+        name={ownName(lineup.team)}
         points={side(live?.points, lineup.pointsSet)}
         under={under(lineup.pointsSet)}
         you

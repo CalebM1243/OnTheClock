@@ -13,7 +13,7 @@ import { TeamDisc } from "../site/TeamDisc";
 import { Faces, Face } from "./faces";
 import { Charts } from "./Charts";
 import { leaderboard, type Highlight } from "./insights";
-import { teamLabel, type TeamNames as Names } from "./names";
+import { markMine, teamLabel, type TeamNames as Names } from "./names";
 import { Figure, toneOf, type Tone } from "./TeamRow";
 import { Profiles } from "./Profiles";
 import { LuckPanel } from "./Luck";
@@ -33,6 +33,8 @@ export interface TransactionsProps {
   readonly platform: Platform;
   readonly leagueId: string;
   readonly onKey: (key: string) => void;
+  /** The Sleeper username, to mark the person's own team. */
+  readonly username?: string | undefined;
   /** Which view of the graded card: the moves (default), manager profiles or the recap. */
   readonly as?: "moves" | "managers" | "recap" | "whatif" | "regret" | "luck";
 }
@@ -49,21 +51,39 @@ export const NO_WHATIF =
 export const NO_WHATIF_SLEEPER =
   "No what-if standings yet: the league needs at least one trade and one played head-to-head week.";
 
-export function Transactions(props: TransactionsProps): JSX.Element {
-  const { serverUrl, fetch, token, platform, leagueId } = props;
+/** The graded card, with "(you)" on the person's own team, and a way to read it again. */
+function useCard(props: TransactionsProps): readonly [LoadedCard | null, () => void] {
+  const { serverUrl, fetch, token, platform, leagueId, username } = props;
   const [loaded, setLoaded] = useState<LoadedCard | null>(null);
   const [attempt, setAttempt] = useState(0);
-  const draft = useRecapDraft(fetch, serverUrl, token, platform, leagueId, props.as === "recap");
   useEffect(() => {
     let live = true;
     setLoaded(null);
-    void loadTransactions(fetch, serverUrl, token, platform, leagueId).then((result) => {
-      if (live) setLoaded(result);
-    });
+    void loadTransactions(fetch, serverUrl, token, platform, leagueId, undefined, username).then(
+      (result) => {
+        if (live)
+          setLoaded(result.kind === "ok" ? { ...result, card: marked(result.card) } : result);
+      },
+    );
     return () => {
       live = false;
     };
-  }, [fetch, serverUrl, token, platform, leagueId, attempt]);
+  }, [fetch, serverUrl, token, platform, leagueId, username, attempt]);
+  return [loaded, () => setAttempt((n) => n + 1)];
+}
+
+export function Transactions(props: TransactionsProps): JSX.Element {
+  const { serverUrl, fetch, token, platform, leagueId, username } = props;
+  const [loaded, retry] = useCard(props);
+  const draft = useRecapDraft(
+    fetch,
+    serverUrl,
+    token,
+    platform,
+    leagueId,
+    props.as === "recap",
+    username,
+  );
   if (loaded === null) return <Loading>Grading your league's moves…</Loading>;
   if (loaded.kind === "needs-key") {
     return <NeedsKey wrongKey={loaded.wrongKey} />;
@@ -75,7 +95,7 @@ export function Transactions(props: TransactionsProps): JSX.Element {
         <p class="otd-problem" role="alert">
           {loaded.message}
         </p>
-        <button type="button" onClick={() => setAttempt((n) => n + 1)}>
+        <button type="button" onClick={retry}>
           Try again
         </button>
       </div>
@@ -118,6 +138,12 @@ export function Transactions(props: TransactionsProps): JSX.Element {
       />
     );
   return <CardView card={loaded.card} />;
+}
+
+/** The card with "(you)" on the person's own team. */
+function marked(card: TransactionCard): TransactionCard {
+  const teamNames = markMine(card.teamNames, card.myTeam);
+  return teamNames === card.teamNames ? card : { ...card, teamNames: { ...teamNames } };
 }
 
 export function pickedUp(move: CardMoveOut): string {

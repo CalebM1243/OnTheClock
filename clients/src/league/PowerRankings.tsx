@@ -8,7 +8,8 @@ import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
 import type { PowerRankings as Power, PowerTeamOut } from "../core/api.gen";
-import type { LeagueFetch, Platform } from "./load";
+import { usernameFor, type LeagueFetch, type Platform } from "./load";
+import { YOU } from "./names";
 import { NoLeague, useChosenLeague } from "./Moves";
 import { loadPower, type LoadedPower } from "./power-load";
 import type { LeagueTab, TabProps } from "./types";
@@ -23,22 +24,25 @@ export interface PowerRankingsProps {
   readonly token: string;
   readonly platform: Platform;
   readonly leagueId: string;
+  readonly username?: string | undefined;
 }
 
 export function PowerRankings(props: PowerRankingsProps): JSX.Element {
-  const { serverUrl, fetch, token, platform, leagueId } = props;
+  const { serverUrl, fetch, token, platform, leagueId, username } = props;
   const [loaded, setLoaded] = useState<LoadedPower | null>(null);
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let live = true;
     setLoaded(null);
-    void loadPower(fetch, serverUrl, token, platform, leagueId).then((result) => {
-      if (live) setLoaded(result);
-    });
+    void loadPower(fetch, serverUrl, token, platform, leagueId, undefined, username).then(
+      (result) => {
+        if (live) setLoaded(result);
+      },
+    );
     return () => {
       live = false;
     };
-  }, [fetch, serverUrl, token, platform, leagueId, attempt]);
+  }, [fetch, serverUrl, token, platform, leagueId, username, attempt]);
   if (loaded === null) return <Loading>Ranking your league…</Loading>;
   if (loaded.kind === "needs-key") {
     return <NeedsKey wrongKey={loaded.wrongKey} />;
@@ -100,7 +104,11 @@ function PowerView(props: { readonly power: Power }): JSX.Element {
       </h2>
       <ol class="otl-teams">
         {power.teams.map((team) => (
-          <PowerRow key={team.team} team={team} teams={teams} />
+          <PowerRow
+            key={team.team}
+            team={team.team === power.myTeam ? { ...team, name: `${team.name}${YOU}` } : team}
+            teams={teams}
+          />
         ))}
       </ol>
       <More label="How the ranking works">
@@ -211,6 +219,7 @@ function PowerPanel(props: TabProps): JSX.Element {
       token={props.token}
       platform={props.platform}
       leagueId={leagueId}
+      username={usernameFor(props.storage, leagueId)}
     />
   );
 }

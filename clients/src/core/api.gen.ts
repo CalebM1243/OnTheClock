@@ -916,6 +916,7 @@ export interface LineupOut {
   readonly oddsSet: number | null;
   readonly opponent: string | null;
   readonly opponentPoints: number | null;
+  readonly playoffs?: LineupPlayoffsOut;
   readonly pointsBest: number;
   readonly pointsSet: number;
   readonly projectionsAt: string | null;
@@ -942,6 +943,12 @@ export interface LineupPlayerOut {
   readonly rain?: boolean;
   readonly scored?: number;
   readonly team: string | null;
+}
+
+export interface LineupPlayoffsOut {
+  readonly lastWeek: boolean;
+  readonly round: string;
+  readonly state: "in" | "bye" | "out";
 }
 
 export interface LineupRiskOut {
@@ -1259,6 +1266,7 @@ export interface PowerRankings {
   readonly includesPlayoffs: boolean;
   readonly leagueAveragePoints: number;
   readonly leagueRecentPoints: number;
+  readonly myTeam?: number;
   readonly readAt: string | null;
   readonly teams: readonly PowerTeamOut[];
   readonly week: number;
@@ -1661,6 +1669,7 @@ export interface SeasonDraftReport {
   readonly busts: readonly SeasonDraftPick[];
   readonly curve: readonly SeasonDraftCurvePoint[];
   readonly kind: "snake" | "auction";
+  readonly myTeam?: number;
   readonly picks: readonly SeasonDraftPick[];
   readonly readAt: string | null;
   readonly roundBests: readonly SeasonDraftRound[];
@@ -2035,6 +2044,7 @@ export interface TradedPick {
 export interface TransactionCard {
   readonly luck: LuckOut | null;
   readonly moves: readonly CardMoveOut[];
+  readonly myTeam?: number;
   readonly profiles: readonly ManagerProfileOut[];
   readonly readAt: string | null;
   readonly regret: RegretOut | null;
@@ -2084,6 +2094,7 @@ export interface WaiverAdvice {
   readonly hasDefenders: boolean;
   readonly injuriesAt: string | null;
   readonly irReturns: readonly WaiverIrReturn[];
+  readonly lastWeek?: boolean;
   readonly linesAt: string | null;
   readonly lockHold: "" | "ir" | "drops";
   readonly lookAgain: string | null;

@@ -4,7 +4,14 @@ import type { JSX } from "preact";
 
 import { GetExtension } from "../ui/GetExtension";
 import { DraftVsReality } from "./DraftVsReality";
-import { EXPIRED_VISIT, espnLeagueWasKnown, loadChoice, type Failure, type Platform } from "./load";
+import {
+  EXPIRED_VISIT,
+  espnLeagueWasKnown,
+  loadChoice,
+  usernameFor,
+  type Failure,
+  type Platform,
+} from "./load";
 import { PROFILES_CSS } from "./profiles.styles";
 import { RECAP_CSS } from "./recap.styles";
 import { PicturesFrom } from "./pics";
@@ -105,7 +112,8 @@ export function MovesPanel(
       />
     );
   }
-  const shared = { serverUrl, fetch, token, platform, leagueId, onKey: props.onKey };
+  const username = platform === "sleeper" ? usernameFor(props.storage, leagueId) : undefined;
+  const shared = { serverUrl, fetch, token, platform, leagueId, onKey: props.onKey, username };
   if (props.as === "draft") return <DraftVsReality {...shared} />;
   return (
     <PicturesFrom platform={platform}>

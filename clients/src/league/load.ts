@@ -604,6 +604,22 @@ export function savePlatform(
   store.setItem(PLATFORM_KEY, platform);
 }
 
+/** `?user=` for a Sleeper read that says which team is the person's. */
+export function mineQuery(platform: Platform, username: string | undefined): string {
+  return platform === "sleeper" && username !== undefined && validUsername(username)
+    ? `?user=${encodeURIComponent(username)}`
+    : "";
+}
+
+/** The Sleeper username this browser chose the league with, if it is this league. */
+export function usernameFor(
+  store: { getItem(key: string): string | null },
+  leagueId: string,
+): string | undefined {
+  const choice = loadChoice(store);
+  return choice?.leagueId === leagueId ? choice.username : undefined;
+}
+
 export type LoadedCard =
   { readonly kind: "ok"; readonly card: TransactionCard } | Exclude<Loaded, { kind: "ok" }>;
 
@@ -616,8 +632,9 @@ export function loadTransactions(
   platform: Platform,
   leagueId: string,
   timeoutMs = LOAD_TIMEOUT_MS,
+  username?: string,
 ): Promise<LoadedCard> {
-  const path = `/api/v1/${platform}/leagues/${encodeURIComponent(leagueId)}/transactions`;
+  const path = `/api/v1/${platform}/leagues/${encodeURIComponent(leagueId)}/transactions${mineQuery(platform, username)}`;
   const notFound = platform === "sleeper" ? SLEEPER_404 : ESPN_HISTORY_404;
   return request<LoadedCard>(
     fetchFn,
@@ -662,8 +679,9 @@ export function loadRivalries(
   platform: Platform,
   leagueId: string,
   timeoutMs = LOAD_TIMEOUT_MS,
+  username?: string,
 ): Promise<LoadedRivalries> {
-  const path = `/api/v1/${platform}/leagues/${encodeURIComponent(leagueId)}/rivalries`;
+  const path = `/api/v1/${platform}/leagues/${encodeURIComponent(leagueId)}/rivalries${mineQuery(platform, username)}`;
   const notFound = platform === "sleeper" ? SLEEPER_404 : ESPN_RIVALRIES_404;
   return request<LoadedRivalries>(
     fetchFn,

@@ -350,7 +350,9 @@ describe("transactions", () => {
     );
     openTab("Trades and pickups");
     await waitFor(() => expect(screen.getByText(/Team 3 won the trade/)).toBeTruthy());
-    expect(urls.some((u) => u.endsWith(`/sleeper/leagues/${LEAGUE}/transactions`))).toBe(true);
+    expect(urls.some((u) => u.includes(`/sleeper/leagues/${LEAGUE}/transactions?user=`))).toBe(
+      true,
+    );
   });
 
   it("asks for a league first when none is picked", () => {

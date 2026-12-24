@@ -56,4 +56,4 @@ def test_the_report_card_names_the_team_too(card_league: FakeSleeperAPI) -> None
     _user(card_league, "two", "2")
     with _api() as api:
         assert api.get(CARD, params={"user": "two"}).json()["myTeam"] == 2
-        assert api.get(CARD).json()["myTeam"] is None
+        assert "myTeam" not in api.get(CARD).json()

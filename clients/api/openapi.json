@@ -4987,6 +4987,17 @@
       ],
       "title": "Opponentpoints"
      },
+     "playoffs": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/LineupPlayoffsOut"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "x-omitted": true
+     },
      "pointsBest": {
       "title": "Pointsbest",
       "type": "number"
@@ -5192,6 +5203,35 @@
      "high"
     ],
     "title": "LineupPlayerOut",
+    "type": "object"
+   },
+   "LineupPlayoffsOut": {
+    "additionalProperties": false,
+    "properties": {
+     "lastWeek": {
+      "title": "Lastweek",
+      "type": "boolean"
+     },
+     "round": {
+      "title": "Round",
+      "type": "string"
+     },
+     "state": {
+      "enum": [
+       "in",
+       "bye",
+       "out"
+      ],
+      "title": "State",
+      "type": "string"
+     }
+    },
+    "required": [
+     "round",
+     "state",
+     "lastWeek"
+    ],
+    "title": "LineupPlayoffsOut",
     "type": "object"
    },
    "LineupRiskOut": {
@@ -6810,6 +6850,18 @@
      "leagueRecentPoints": {
       "title": "Leaguerecentpoints",
       "type": "number"
+     },
+     "myTeam": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Myteam",
+      "x-omitted": true
      },
      "readAt": {
       "anyOf": [
@@ -8784,6 +8836,18 @@
       ],
       "title": "Kind",
       "type": "string"
+     },
+     "myTeam": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Myteam",
+      "x-omitted": true
      },
      "picks": {
       "items": {
@@ -10795,6 +10859,18 @@
       "title": "Moves",
       "type": "array"
      },
+     "myTeam": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Myteam",
+      "x-omitted": true
+     },
      "profiles": {
       "items": {
        "$ref": "#/components/schemas/ManagerProfileOut"
@@ -11054,6 +11130,12 @@
       },
       "title": "Irreturns",
       "type": "array"
+     },
+     "lastWeek": {
+      "default": false,
+      "title": "Lastweek",
+      "type": "boolean",
+      "x-omitted": true
      },
      "linesAt": {
       "anyOf": [
@@ -15483,6 +15565,25 @@
        "title": "League Id",
        "type": "string"
       }
+     },
+     {
+      "description": "Sleeper username, to find your team",
+      "in": "query",
+      "name": "user",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "pattern": "^[A-Za-z0-9_]{1,40}$",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Sleeper username, to find your team",
+       "title": "User"
+      }
      }
     ],
     "responses": {
@@ -15704,6 +15805,25 @@
        "title": "League Id",
        "type": "string"
       }
+     },
+     {
+      "description": "Sleeper username, to find your team",
+      "in": "query",
+      "name": "user",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "pattern": "^[A-Za-z0-9_]{1,40}$",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Sleeper username, to find your team",
+       "title": "User"
+      }
      }
     ],
     "responses": {
@@ -15746,6 +15866,25 @@
        "pattern": "^\\d{1,25}$",
        "title": "League Id",
        "type": "string"
+      }
+     },
+     {
+      "description": "Sleeper username, to find your team",
+      "in": "query",
+      "name": "user",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "pattern": "^[A-Za-z0-9_]{1,40}$",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Sleeper username, to find your team",
+       "title": "User"
       }
      }
     ],
@@ -15998,6 +16137,25 @@
        "pattern": "^\\d{1,25}$",
        "title": "League Id",
        "type": "string"
+      }
+     },
+     {
+      "description": "Sleeper username, to find your team",
+      "in": "query",
+      "name": "user",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "pattern": "^[A-Za-z0-9_]{1,40}$",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Sleeper username, to find your team",
+       "title": "User"
       }
      }
     ],
