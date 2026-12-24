@@ -308,7 +308,9 @@ async function readSleeperInto(
 
 const USERNAME = /^[A-Za-z0-9_]{1,40}$/;
 
-function SleeperFill(props: LeagueBarProps & Setter) {
+function SleeperFill(
+  props: LeagueBarProps & Setter & { readonly onKeyNote: (on: boolean) => void },
+) {
   const { storage, set } = props;
   const [link, setLink] = useState(
     props.setup.source.kind === "sleeper" ? props.setup.source.id : "",
@@ -316,6 +318,9 @@ function SleeperFill(props: LeagueBarProps & Setter) {
   const [user, setUser] = useState(() => savedUser(storage));
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
+  const { onKeyNote } = props;
+  // The key note shows once on the bar: here while this form says it, else with the ESPN list.
+  useEffect(() => onKeyNote(message === KEY_WORDS), [message]);
   const fill = async (): Promise<void> => {
     const id = leagueIdFrom(link);
     if (id === null) {
@@ -512,7 +517,12 @@ function UnreadNote(props: LeagueBarProps & Setter & { readonly onForm: () => vo
   );
 }
 
-function EspnFill(props: LeagueBarProps & { readonly set: (p: Partial<LeagueSetup>) => void }) {
+function EspnFill(
+  props: LeagueBarProps & {
+    readonly set: (p: Partial<LeagueSetup>) => void;
+    readonly quietKey: boolean;
+  },
+) {
   const [leagues, setLeagues] = useState<readonly EspnKnown[]>([]);
   const [note, setNote] = useState("");
   useEffect(() => {
@@ -528,7 +538,8 @@ function EspnFill(props: LeagueBarProps & { readonly set: (p: Partial<LeagueSetu
     };
   }, [props.fetch, props.serverUrl, props.token]);
   const usable = leagues.filter((l) => l.teams !== null || Object.keys(l.slots).length > 0);
-  if (usable.length === 0 && note === "") return null;
+  const said = props.quietKey && note === KEY_WORDS ? "" : note;
+  if (usable.length === 0 && said === "") return null;
   return (
     <div class="ots-league-espn">
       {usable.map((league) => (
@@ -542,13 +553,14 @@ function EspnFill(props: LeagueBarProps & { readonly set: (p: Partial<LeagueSetu
           {league.teams === null ? "" : ` (${league.teams} teams)`}
         </button>
       ))}
-      <Said message={note} />
+      <Said message={said} />
     </div>
   );
 }
 
 export function LeagueBar(props: LeagueBarProps): JSX.Element {
   const [open, setOpen] = useState(false);
+  const [sleeperKeyNote, setSleeperKeyNote] = useState(false);
   const set = useSetup(props);
   const { setup } = props;
   const from =
@@ -594,8 +606,8 @@ export function LeagueBar(props: LeagueBarProps): JSX.Element {
           <Fields {...props} set={set} />
           <div class="ots-league-fill">
             <strong class="ots-league-note">Fill in from a league</strong>
-            <EspnFill {...props} set={set} />
-            <SleeperFill {...props} set={set} />
+            <EspnFill {...props} set={set} quietKey={sleeperKeyNote} />
+            <SleeperFill {...props} set={set} onKeyNote={setSleeperKeyNote} />
           </div>
         </>
       ) : null}
