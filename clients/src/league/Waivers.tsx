@@ -3,6 +3,7 @@
  * extension sent), then see this week's best adds (with the drop and a FAAB bid), your
  * expected lineup, and how old the projections behind it are. Read-only.
  */
+import { GoLink, type Go } from "./GoLink";
 import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
@@ -79,6 +80,7 @@ export function SleeperPanel(props: PanelProps): JSX.Element {
       now={now()}
       onKey={props.onKey}
       onRetry={retry}
+      go={{ platform: "sleeper", leagueId: choice.leagueId }}
       seen={{ storage, key: `sleeper:${choice.leagueId}:${choice.username.toLowerCase()}` }}
     />
   );
@@ -188,6 +190,7 @@ export function EspnPanel(props: PanelProps): JSX.Element {
         now={now()}
         onKey={props.onKey}
         onRetry={read.refresh}
+        go={{ platform: "espn", leagueId: league.leagueId }}
         seen={{ storage, key: `espn:${league.leagueId}` }}
       />
     </>
@@ -237,6 +240,7 @@ function Body(props: {
   /** The line saying what is new since the last read (`WhatChanged`). */
   readonly news?: JSX.Element | undefined;
   readonly seen?: SeenStore | undefined;
+  readonly go?: Go;
   readonly now: number;
   readonly onKey: (key: string) => void;
   readonly onRetry: () => void;
@@ -252,6 +256,7 @@ function Body(props: {
         seen={props.seen}
         fresh={props.fresh}
         news={props.news}
+        {...(props.go ? { go: props.go } : {})}
       />
     );
   if (loaded.kind === "needs-key")
@@ -287,6 +292,7 @@ function MovesSection(props: {
   readonly onRefresh: () => void;
   /** The last read failed: "checked every N min" would not be true. */
   readonly readFailed?: boolean;
+  readonly go?: Go;
 }): JSX.Element {
   const { advice } = props;
   const age = ageText(advice.projectionsAt, props.now);
@@ -340,6 +346,7 @@ function MovesSection(props: {
           ))}
         </ol>
       )}
+      {advice.moves.length > 0 && <GoLink go={props.go} what="move" />}
       {advice.lookAgain && <p class="otl-window">{lookAgainText(advice.lookAgain)}</p>}
       <MovesNote moves={advice.moves} small={advice.smallMoves} />
       {advice.hasDefenders && (
@@ -419,6 +426,8 @@ export function AdviceView(props: {
   /** The live read behind `advice`: says when it may be older than it looks. */
   readonly fresh?: Fresh | undefined;
   readonly news?: JSX.Element | undefined;
+  /** Where the moves are made, for the link under them. */
+  readonly go?: Go;
 }): JSX.Element {
   const { advice } = props;
   // A knocked-out team has nothing to claim: no moves card, no news about its players.
@@ -444,6 +453,7 @@ export function AdviceView(props: {
             now={props.now}
             onRefresh={props.onRefresh}
             readFailed={props.fresh?.failed === true}
+            {...(props.go ? { go: props.go } : {})}
           />
           <StreamSection advice={advice} now={props.now} />
         </>

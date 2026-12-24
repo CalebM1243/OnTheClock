@@ -5,6 +5,7 @@
  * survive the week instead, and every living team's risk. The odds are estimates from
  * projections, and nothing here ever changes a lineup on the platform.
  */
+import { GoLink, type Go } from "./GoLink";
 import type { JSX } from "preact";
 import { createContext } from "preact";
 import { useContext, useEffect, useState } from "preact/hooks";
@@ -152,6 +153,7 @@ export function Lineup(props: LineupProps): JSX.Element {
         lineup={loaded.lineup}
         platform={platform}
         now={now()}
+        leagueId={leagueId}
         onRefresh={again}
         rainAsked={asked}
         notice={<Freshness read={read} what="a newer lineup" />}
@@ -548,7 +550,7 @@ function AtRisk(props: { readonly survive: LineupSurviveOut }): JSX.Element {
   );
 }
 
-function ToDo(props: { readonly lineup: LineupOut }): JSX.Element {
+function ToDo(props: { readonly lineup: LineupOut; readonly go?: Go }): JSX.Element {
   const { holes, changes, startersKnown } = props.lineup;
   const goal = goalOf(props.lineup);
   const covers = coverTexts(holes, useContext(PickupContext).advice);
@@ -592,6 +594,7 @@ function ToDo(props: { readonly lineup: LineupOut }): JSX.Element {
           </ul>
         </section>
       )}
+      {(holes.length > 0 || changes.length > 0) && <GoLink go={props.go} what="lineup" />}
       {startersKnown && holes.length === 0 && changes.length === 0 && (
         <p class="ots-card">
           {props.lineup.fine
@@ -649,6 +652,8 @@ function Risk(props: { readonly lineup: LineupOut }): JSX.Element | null {
 export function LineupView(props: {
   readonly lineup: LineupOut;
   readonly platform?: Platform;
+  /** The league's id, for the link to where the change is made. */
+  readonly leagueId?: string;
   readonly now: number;
   readonly onRefresh: () => void;
   /** The page has already asked once more for the rain forecast. */
@@ -658,22 +663,26 @@ export function LineupView(props: {
   readonly news?: JSX.Element | null;
 }): JSX.Element {
   const { lineup } = props;
+  const go =
+    props.platform === undefined || props.leagueId === undefined
+      ? undefined
+      : { platform: props.platform, leagueId: props.leagueId };
   return (
     <div class="otl-lineup">
       <Summary {...props} />
       {/* No seats: a knocked-out team, with nothing to set. The summary says why. */}
-      {lineup.best.length > 0 && <Advised lineup={lineup} />}
+      {lineup.best.length > 0 && <Advised lineup={lineup} {...(go ? { go } : {})} />}
       {props.news}
     </div>
   );
 }
 
-function Advised(props: { readonly lineup: LineupOut }): JSX.Element {
+function Advised(props: { readonly lineup: LineupOut; readonly go?: Go }): JSX.Element {
   const { lineup } = props;
   const { survive } = lineup;
   return (
     <>
-      <ToDo lineup={lineup} />
+      <ToDo lineup={lineup} {...(props.go ? { go: props.go } : {})} />
       <Risk lineup={lineup} />
       {lineup.closeCalls.length > 0 && (
         <section class="ots-card" aria-labelledby="otl-lineup-close">

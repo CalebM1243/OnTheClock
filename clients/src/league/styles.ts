@@ -94,5 +94,7 @@ export const LEAGUE_CSS = `
 .otl-odds-line { color: var(--ot-muted); }
 .otl-odds-line strong { color: var(--ot-text); font-size: var(--ot-text-base); }
 .otl-week-nothing { font-weight: 600; }
+.otl-go { margin: var(--ot-space-3, 0.75rem) 0 0; }
+.otl-go a { display: inline-block; text-decoration: none; }
 .otl-missing { display: flex; flex-direction: column; gap: var(--ot-space-2); align-items: flex-start; }
 ${NEWS_CSS}`;

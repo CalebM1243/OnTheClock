@@ -4,6 +4,7 @@
  * arrives; if one fails the other still shows and the page says which is missing. Nothing
  * here is new advice, and each row opens the tab it came from.
  */
+import { GoLink, type Go } from "./GoLink";
 import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
@@ -251,6 +252,7 @@ function Head(props: {
 function Rows(props: {
   readonly all: readonly Job[];
   readonly picked: Pickups | null;
+  readonly go?: Go;
   readonly onOpen: (id: string) => void;
 }): JSX.Element {
   return (
@@ -263,6 +265,7 @@ function Rows(props: {
         </ul>
       )}
       {props.picked !== null && <PickupNotes picked={props.picked} onOpen={props.onOpen} />}
+      {props.all.length > 0 && <GoLink go={props.go} what="lineup" />}
     </>
   );
 }
@@ -312,10 +315,16 @@ export function ThisWeekView(props: {
   readonly platform: TabProps["platform"];
   /** What to say when an answer on screen may be older than it looks (`Freshness`). */
   readonly notice?: JSX.Element;
+  /** The league's id, for the link to where the changes are made. */
+  readonly leagueId?: string;
   readonly onOpen: (id: string) => void;
   readonly onAgain: () => void;
 }): JSX.Element {
   const { lineup, advice } = props;
+  const go =
+    props.leagueId === undefined
+      ? undefined
+      : { platform: props.platform, leagueId: props.leagueId };
   const instead = blocked(lineup, advice, props.onAgain);
   if (instead !== null) return instead;
   const w = workOut(lineup, advice);
@@ -323,7 +332,7 @@ export function ThisWeekView(props: {
     <section class="ots-card otl-week" aria-labelledby="otl-week-title">
       <Head week={w.week} mine={w.mine} changes={w.changes} platform={props.platform} />
       {props.notice}
-      <Rows all={w.all} picked={w.picked} onOpen={props.onOpen} />
+      <Rows all={w.all} picked={w.picked} onOpen={props.onOpen} {...(go ? { go } : {})} />
       {w.waiting && <Loading>Checking pickups against your lineup…</Loading>}
       <Missing name="lineup" loaded={lineup} onAgain={props.onAgain} />
       <Missing name="waiver moves" loaded={advice} onAgain={props.onAgain} />
@@ -384,6 +393,7 @@ function WeekLoaded(props: TabProps & { readonly leagueId: string }): JSX.Elemen
       advice={advice.loaded}
       notice={<Notices lineup={lineup} advice={advice} />}
       platform={props.platform}
+      leagueId={props.leagueId}
       onOpen={props.onOpenTab ?? (() => undefined)}
       onAgain={again}
     />
