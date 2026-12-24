@@ -145,10 +145,10 @@ const EMPTY = { loaded: null, arrivedAt: null };
 const CLEAR = { failures: 0, off: false };
 
 /** What a tap does: ask again, or (`restart`) give up on the read under way and ask anew. */
-function useTaps<R extends { readonly kind: string }>(it: {
+function useTaps(it: {
   readonly ask: (mode: Mode) => Promise<Asked>;
   readonly busy: { current: boolean };
-  readonly shown: { current: R | null };
+  readonly shown: { current: { readonly kind: string } | null };
   readonly generation: { current: number };
   readonly clear: () => void;
 }): { readonly refresh: () => void; readonly restart: () => void } {

@@ -239,13 +239,19 @@ function FirstChoice(props: Parameters<typeof LeagueChooser>[0]): JSX.Element {
   );
 }
 
+/** The league an alert's link names, for this page and for "Your league" on the others. */
+function chooseFromLink(storage: TextStore, link: Parameters<typeof chooseLinked>[1]): void {
+  chooseLinked(storage, link);
+  writeLeagueToSetup(storage);
+}
+
 /** An alert's link is read before the first draw (issue #1008): the page starts at the
  * linked league and tab, so nothing is read for the league used last and then again. The
  * address is kept until the address watcher hands it over once. */
 function useStartLink(props: LeagueAppProps) {
   const [startLink] = useState(() => {
     const link = parseDeepLink(props.startHash ?? "");
-    if (link !== null) chooseLinked(props.storage, link);
+    if (link !== null) chooseFromLink(props.storage, link);
     return link;
   });
   const startHash = useRef(startLink === null ? null : (props.startHash ?? null));
@@ -281,8 +287,7 @@ export function LeagueApp(props: LeagueAppProps): JSX.Element {
       const link = parseDeepLink(hash);
       if (link === null) return;
       if (handedOver(hash)) return void show(link.tab); // acted on before the first draw
-      chooseLinked(storage, link);
-      writeLeagueToSetup(storage);
+      chooseFromLink(storage, link);
       show(link.tab);
       changed();
     };

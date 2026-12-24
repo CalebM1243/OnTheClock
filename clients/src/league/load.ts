@@ -319,6 +319,11 @@ export function loadEspnLeagues(
   return read;
 }
 
+/** A tap on Try again: ask anew, not the read that is stuck (#1007 with #1008). */
+export function dropEspnListRead(fetchFn: LeagueFetch): void {
+  listReads.delete(fetchFn);
+}
+
 function readEspnLeagues(
   fetchFn: LeagueFetch,
   baseUrl: string,
