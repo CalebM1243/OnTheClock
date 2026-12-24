@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
+import { options } from "preact";
 import { afterEach, describe, expect, it } from "vitest";
 
 import type { LineupOut, LineupPlayerOut } from "../src/core/api.gen";
@@ -595,6 +596,41 @@ describe("the rain forecast still being read", () => {
     await waitFor(() => expect(calls).toBe(2));
     await new Promise((r) => setTimeout(r, 100));
     expect(calls).toBe(2);
+  });
+
+  it("counts the second ask even when the answer's re-render runs before its callback (#1095)", async () => {
+    // A re-render and the effects it triggers happen at once, the way a busy machine can
+    // order them: the effect that asked is cleaned up before the ask's own callback runs.
+    const was = { render: options.debounceRendering, frame: options.requestAnimationFrame };
+    options.debounceRendering = (run) => run();
+    options.requestAnimationFrame = (run) => run();
+    try {
+      let calls = 0;
+      const fetch: LeagueFetch = () => {
+        calls += 1;
+        return Promise.resolve(answer(200, { ...LINEUP, rainPending: true }));
+      };
+      render(
+        <Lineup
+          serverUrl={SERVER}
+          fetch={lineupOnly(fetch)}
+          token={TOKEN}
+          platform="sleeper"
+          leagueId={LEAGUE}
+          username="me"
+          now={() => NOW}
+          rainRetryMs={10}
+        />,
+      );
+      await waitFor(() => expect(calls).toBe(2));
+      await new Promise((r) => setTimeout(r, 100));
+      expect(calls).toBe(2);
+    } finally {
+      if (was.render === undefined) delete options.debounceRendering;
+      else options.debounceRendering = was.render;
+      if (was.frame === undefined) delete options.requestAnimationFrame;
+      else options.requestAnimationFrame = was.frame;
+    }
   });
 
   it("keeps the lineup on screen when the second ask fails, and says to refresh", async () => {
