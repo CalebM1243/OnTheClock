@@ -78,7 +78,8 @@ html, body { margin: 0; min-height: 100%; background: var(--ot-bg); color: var(-
 const BUTTONS = `
 :where(.ots-frame) :where(button) { font: inherit; color: inherit; cursor: pointer; }
 :where(.ots-frame) :where(button:disabled) { cursor: not-allowed; }
-.ot-btn, :where(.ots-card) :where(button:not([class])) { display: inline-flex; align-items: center; justify-content: center; gap: var(--ot-space-2); min-height: var(--ot-control); padding: 0 var(--ot-space-4); border-radius: var(--ot-radius-md); border: 1px solid var(--ot-line-strong); background: var(--ot-raised); color: var(--ot-text); font: inherit; font-size: var(--ot-text-sm); font-weight: 600; cursor: pointer; white-space: nowrap; }
+.ot-btn, :where(.ots-card) :where(button:not([class])) { display: inline-flex; align-items: center; justify-content: center; gap: var(--ot-space-2); min-height: var(--ot-control); padding: 0 var(--ot-space-4); border-radius: var(--ot-radius-md); border: 1px solid var(--ot-line-strong); background: var(--ot-raised); color: var(--ot-text); font: inherit; font-size: var(--ot-text-sm); font-weight: 600; cursor: pointer; white-space: nowrap; box-sizing: border-box; }
+a.ot-btn { text-decoration: none; }
 .ot-btn:hover:not(:disabled), :where(.ots-card) :where(button:not([class]):hover:not(:disabled)) { border-color: var(--ot-muted); }
 .ot-btn[data-wrap="true"] { white-space: normal; text-align: center; padding-top: var(--ot-space-1); padding-bottom: var(--ot-space-1); }
 .ot-btn[data-kind="primary"] { background: var(--ot-accent); border-color: var(--ot-accent); color: var(--ot-accent-ink); font-weight: 700; }
@@ -124,8 +125,8 @@ const BITS = `
 .ot-badge[data-tone="accent"] { background: var(--ot-accent-bg); border-color: var(--ot-accent-line); color: var(--ot-accent-text); }
 .ot-badge[data-tone="good"] { background: var(--ot-good-bg); border-color: var(--ot-good-line); color: var(--ot-good); }
 .ot-badge[data-tone="bad"] { background: var(--ot-bad-bg); border-color: var(--ot-bad-line); color: var(--ot-bad); }
-.ot-up { color: var(--ot-good); }
-.ot-down { color: var(--ot-bad); }
+.ots-frame .ot-up { color: var(--ot-good); }
+.ots-frame .ot-down { color: var(--ot-bad); }
 .ot-flat { color: var(--ot-muted); }
 .ot-empty { padding: var(--ot-space-7) var(--ot-space-4); text-align: center; color: var(--ot-muted); border: 1px dashed var(--ot-line-strong); border-radius: var(--ot-radius-lg); }
 

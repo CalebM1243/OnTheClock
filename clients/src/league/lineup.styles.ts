@@ -3,7 +3,7 @@ export const LINEUP_CSS = `
 .otl-lineup { display: flex; flex-direction: column; gap: var(--ot-space-4); }
 .otl-lineup > p.ots-card { margin: 0; }
 .ots-card .otl-odds { margin: 0; font-size: var(--ot-text-md); }
-.otl-odds-number { display: block; font-size: 44px; line-height: 1.1; font-weight: 800; font-variant-numeric: tabular-nums; color: var(--ot-accent); }
+.otl-odds-number { display: block; font-size: 44px; line-height: 1.1; font-weight: 800; font-variant-numeric: tabular-nums; color: var(--ot-text); }
 .ots-card .otl-odds-after { margin: var(--ot-space-2) 0 0; color: var(--ot-good); }
 .ots-card .otl-score { margin: 0 0 var(--ot-space-1); font-size: var(--ot-text-md); font-variant-numeric: tabular-nums; }
 .otl-locked { color: var(--ot-muted); font-size: var(--ot-text-xs); }

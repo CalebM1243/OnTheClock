@@ -88,7 +88,11 @@ function JobRow(props: { readonly job: Job; readonly onOpen: (id: string) => voi
     <li>
       <button type="button" class="otl-job" onClick={() => props.onOpen(job.from)}>
         <span class="otl-job-text">{job.text}</span>
-        {job.points !== null && <span class="otl-job-pts">{job.points}</span>}
+        {job.points !== null && (
+          <span class={`otl-job-pts${job.points.startsWith("+") ? " ot-up" : ""}`}>
+            {job.points}
+          </span>
+        )}
         {job.by !== null && <span class="otl-job-by">{job.by}</span>}
       </button>
     </li>

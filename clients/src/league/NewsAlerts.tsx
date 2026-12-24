@@ -104,7 +104,9 @@ function AlertItem(props: {
         {label(alert.player)} <span class="otl-tag">{status}</span>
         {fresh && <span class="otl-tag otl-tag-new">New</span>}
       </strong>
-      <span class="otl-gain">{stakeText(alert)}</span>
+      <span class="otl-gain" data-none={alert.pointsAtStake < 0.05}>
+        {stakeText(alert)}
+      </span>
       <span class="otl-why">{actionText(alert, label, benched, hasMoves)}</span>
     </li>
   );
@@ -117,6 +119,7 @@ export const ALERTS_CSS = `
 .otl-alert-back { border-left: 4px solid var(--ot-link); }
 .otl-alert-rising .otl-gain { color: var(--ot-good); }
 .otl-alert-injury .otl-gain { color: var(--ot-bad); }
+.otl-alert .otl-gain[data-none="true"] { color: var(--ot-muted); font-weight: 600; }
 /* Side by side on a phone, a long verdict squeezes the player name onto three lines. */
 @media (max-width: 480px) { .otl-alert .otl-gain { grid-column: 1 / -1; text-align: left; } }
 .otl-tag { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 6px; background: var(--ot-raised); color: var(--ot-text-2); font-size: 12px; font-weight: 600; vertical-align: middle; }
