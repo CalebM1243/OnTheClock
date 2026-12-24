@@ -291,3 +291,33 @@ def test_the_store_drops_the_least_recently_written(monkeypatch: pytest.MonkeyPa
     assert store.get("a", "2") is None
     assert store.get("a", "1") is report
     assert store.get("a", "3") is report
+
+
+def test_a_report_from_a_league_that_has_not_drafted_stays_kept_for_weeks(
+    fake_sleeper: FakeSleeperAPI, models_dir: Path, tmp_path: Path
+) -> None:
+    """Issue #997, without a restart: the POST itself sets the life (45 days with
+    ``drafted: false``, a week with ``true`` or no flag from an older extension)."""
+    now = [1000.0]
+    with api(fake_sleeper, tmp_path, models_dir=models_dir) as client:
+        client.app.state.espn_scouting = ReportStore(monotonic=lambda: now[0])  # type: ignore[attr-defined]
+        for league, flag in (("1", False), ("2", True), ("3", None)):
+            body = snapshot("2025")
+            if flag is not None:
+                body["drafted"] = flag
+            path = f"/api/v1/espn/leagues/{league}/scouting"
+            assert client.post(path, json=body).status_code == 200
+        now[0] += 6 * 86400
+        assert [client.get(f"/api/v1/espn/leagues/{n}/scouting").status_code for n in "123"] == [
+            200,
+            200,
+            200,
+        ]
+        now[0] += 2 * 86400  # day 8
+        assert [client.get(f"/api/v1/espn/leagues/{n}/scouting").status_code for n in "123"] == [
+            200,
+            404,
+            404,
+        ]
+        now[0] += 37 * 86400  # day 45
+        assert client.get("/api/v1/espn/leagues/1/scouting").status_code == 404

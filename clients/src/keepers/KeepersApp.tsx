@@ -9,13 +9,15 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import type { FoundPlayer, KeeperOption, KeeperPlanOut, LeagueReadOut } from "../core/api.gen";
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
 import {
+  candidatesFromRead,
   DEFAULT_FORMAT,
   findPlayers,
   formatFromLink,
-  fromRead,
+  formatFromSetup,
   keepersFromLink,
   leagueIdFrom,
-  loadFormat,
+  linkNamesFormat,
+  loadExtras,
   loadPlan,
   MAX_CANDIDATES,
   costProblem,
@@ -23,12 +25,23 @@ import {
   readLeague,
   requestBody,
   resolveLinked,
-  saveFormat,
+  saveExtras,
   type Candidate,
   type Failure,
   type Format,
+  type KeeperExtras,
   type KeepersFetch,
 } from "./load";
+import { LeagueBar } from "../site/LeagueBar";
+import { sendLeagueToLeaguePage } from "../site/league-link";
+import {
+  cleanSetup,
+  loadSetup,
+  saveSetup,
+  setupFromSleeper,
+  sizeNote,
+  type LeagueSetup,
+} from "../site/league-setup";
 import { PageHeader } from "../site/PageHeader";
 import { KeyForm } from "../site/KeyForm";
 import { SiteFooter } from "../ui/SiteNav";
@@ -41,52 +54,99 @@ export interface KeepersAppProps {
   readonly search?: string;
 }
 
+/** The league, the keeper rules and the format asked about (the draft panel's link names
+ * its own format: used for this visit only, until "Your league" or the rules change). */
+function useKeeperFormat(props: KeepersAppProps) {
+  const { storage } = props;
+  const [setup, setSetup] = useState(() => loadSetup(storage));
+  const [extras, setExtras] = useState(() => loadExtras(storage));
+  const [linked, setLinked] = useState<Format | null>(() =>
+    linkNamesFormat(props.search ?? "")
+      ? formatFromLink(props.search ?? "", formatFromSetup(setup, extras))
+      : null,
+  );
+  return {
+    setup,
+    extras,
+    linked,
+    format: linked ?? formatFromSetup(setup, extras),
+    changeSetup: (next: LeagueSetup): void => {
+      setLinked(null);
+      setSetup(next);
+    },
+    /** A different key may have cleared what was saved: take what is saved now. */
+    reload: (): void => {
+      setLinked(null);
+      setSetup(loadSetup(storage));
+      setExtras(loadExtras(storage));
+    },
+    changeExtras: (next: KeeperExtras): void => {
+      saveExtras(storage, next);
+      setLinked(null);
+      setExtras(next);
+    },
+  };
+}
+
 export function KeepersApp(props: KeepersAppProps): JSX.Element {
   const { storage } = props;
   const [token, setToken] = useState(() => loadRemembered(storage).token);
-  const [format, setFormat] = useState<Format>(() =>
-    formatFromLink(props.search ?? "", loadFormat(storage)),
-  );
+  const { setup, extras, linked, format, changeSetup, changeExtras, reload } =
+    useKeeperFormat(props);
   const [candidates, setCandidates] = useState<readonly Candidate[]>([]);
   const [needsKey, setNeedsKey] = useState<Failure | null>(null);
   const useKey = (key: string): void => {
     saveRemembered(storage, { ...loadRemembered(storage), token: key });
+    reload();
     setToken(key);
     setNeedsKey(null);
-  };
-  const change = (next: Format): void => {
-    saveFormat(storage, next);
-    setFormat(next);
   };
   useLinkedKeepers(props, token, setCandidates);
   return (
     <div class="ots-frame">
       <PageHeader page="keepers" />
-      <section class="ots-card" aria-labelledby="otk-intro">
-        <h2 id="otk-intro">Which players are worth keeping?</h2>
+      <details class="ots-card otk-fold">
+        <summary>Which players are worth keeping?</summary>
         <p>
           Each keeper costs a pick (or money). A keeper is worth it by what he brings over the best
           player you could have taken with that pick, counting who is likely to still be there.
           Players you keep together are weighed together: two quarterbacks fill one starting spot.
         </p>
-      </section>
-      <LeagueLoad
-        {...props}
+      </details>
+      <LeagueBar
+        setup={setup}
+        onChange={changeSetup}
+        storage={storage}
+        serverUrl={props.serverUrl}
         token={token}
-        format={format}
-        onRead={(next, read) => {
-          change(next);
-          setCandidates(read);
-        }}
-        onKeyProblem={setNeedsKey}
+        fetch={props.fetch}
+        {...(linked === null
+          ? {}
+          : {
+              note: "This visit uses the draft's own settings from the link. Change anything here to use your league instead.",
+            })}
       />
-      <FormatForm format={format} onChange={change} />
       <Candidates
         {...props}
         token={token}
         format={format}
         candidates={candidates}
         onChange={setCandidates}
+        onKeyProblem={setNeedsKey}
+      />
+      <KeeperRules format={format} extras={extras} onChange={changeExtras} />
+      <LeagueLoad
+        {...props}
+        token={token}
+        setup={setup}
+        extras={extras}
+        onSetup={(next, nextExtras) => {
+          saveSetup(storage, next);
+          sendLeagueToLeaguePage(storage);
+          changeSetup(next);
+          changeExtras(nextExtras);
+        }}
+        onRead={setCandidates}
         onKeyProblem={setNeedsKey}
       />
       {needsKey?.kind === "needs-key" && <KeyForm wrongKey={needsKey.wrongKey} onKey={useKey} />}
@@ -152,108 +212,20 @@ function Pick<T extends string>(props: {
   );
 }
 
-/** Your spot and the reversal round in a snake draft, or the budget in an auction. */
-function CostField(props: {
+/** What only keeper leagues ask: how many may be kept, and how a draft orders its rounds.
+ * The rest of the league (teams, scoring, lineup, spot, snake or auction) is in the bar. */
+function KeeperRules(props: {
   readonly format: Format;
-  readonly set: (patch: Partial<Format>) => void;
+  readonly extras: KeeperExtras;
+  readonly onChange: (next: KeeperExtras) => void;
 }): JSX.Element {
-  const { format, set } = props;
-  if (format.draftType === "auction") {
-    return (
-      <NumberField
-        label="Budget ($)"
-        value={format.budget}
-        min={1}
-        max={1000}
-        onChange={(budget) => set({ budget })}
-      />
-    );
-  }
+  const { format, extras, onChange } = props;
+  const set = (patch: Partial<KeeperExtras>): void => onChange({ ...extras, ...patch });
+  const auction = format.draftType === "auction";
   return (
-    <>
-      <NumberField
-        label="Your draft spot"
-        hint="blank if not known"
-        value={format.slot}
-        min={1}
-        max={format.teams}
-        onChange={(slot) => set({ slot })}
-      />
-      {format.draftType === "snake" && (
-        <NumberField
-          label="Reversal round"
-          hint="blank if none"
-          value={format.reversalRound}
-          min={1}
-          max={40}
-          onChange={(reversalRound) => set({ reversalRound })}
-        />
-      )}
-    </>
-  );
-}
-
-function FormatForm(props: {
-  readonly format: Format;
-  readonly onChange: (next: Format) => void;
-}): JSX.Element {
-  const { format, onChange } = props;
-  const set = (patch: Partial<Format>): void => onChange({ ...format, ...patch });
-  return (
-    <section class="ots-card otk-format" aria-labelledby="otk-league">
-      <h2 id="otk-league">Your league</h2>
+    <details class="ots-card otk-fold otk-format">
+      <summary>Keeper rules</summary>
       <div class="otk-grid">
-        <Pick
-          label="Draft"
-          value={format.draftType}
-          options={[
-            ["snake", "Snake (keepers cost a round)"],
-            ["linear", "Linear (same order every round)"],
-            ["auction", "Auction (keepers cost money)"],
-          ]}
-          onChange={(draftType) => set({ draftType })}
-        />
-        <NumberField
-          label="Teams"
-          value={format.teams}
-          min={2}
-          max={20}
-          onChange={(teams) => set({ teams, slot: Math.min(format.slot, teams) })}
-        />
-        <Pick
-          label="Lineup"
-          value={format.lineup}
-          options={[
-            ["1qb", "One QB"],
-            ["sf", "Superflex"],
-            ["2qb", "Two QB"],
-          ]}
-          onChange={(lineup) => set({ lineup })}
-        />
-        <Pick
-          label="Scoring"
-          value={format.scoring}
-          options={[
-            ["ppr", "PPR"],
-            ["half", "Half PPR"],
-            ["std", "Standard"],
-          ]}
-          onChange={(scoring) => set({ scoring })}
-        />
-        <NumberField
-          label="Bench spots"
-          value={format.bench}
-          min={0}
-          max={30}
-          onChange={(bench) => set({ bench })}
-        />
-        <NumberField
-          label="Flex spots"
-          value={format.flex}
-          min={0}
-          max={3}
-          onChange={(flex) => set({ flex })}
-        />
         <NumberField
           label="Most keepers"
           value={format.maxKeepers}
@@ -261,9 +233,29 @@ function FormatForm(props: {
           max={6}
           onChange={(maxKeepers) => set({ maxKeepers })}
         />
-        <CostField format={format} set={set} />
+        {!auction && (
+          <Pick
+            label="Round order"
+            value={extras.linear ? "linear" : "snake"}
+            options={[
+              ["snake", "Snake (keepers cost a round)"],
+              ["linear", "Linear (same order every round)"],
+            ]}
+            onChange={(order) => set({ linear: order === "linear" })}
+          />
+        )}
+        {format.draftType === "snake" && (
+          <NumberField
+            label="Reversal round"
+            hint="blank if none"
+            value={format.reversalRound}
+            min={1}
+            max={40}
+            onChange={(reversalRound) => set({ reversalRound })}
+          />
+        )}
       </div>
-    </section>
+    </details>
   );
 }
 
@@ -587,24 +579,33 @@ function useLinkedKeepers(
 
 const USER_KEY = "ontheclock.keepers.sleeperUser.v1";
 
-/** Fill the form in from a Sleeper league: its format, your players and their costs. */
+/** Read your keepers from a Sleeper league: its players and their costs, and (as it is
+ * read) the league itself into "Your league". */
 function LeagueLoad(
   props: KeepersAppProps & {
     readonly token: string;
-    readonly format: Format;
-    readonly onRead: (format: Format, candidates: readonly Candidate[]) => void;
+    readonly setup: LeagueSetup;
+    readonly extras: KeeperExtras;
+    readonly onSetup: (setup: LeagueSetup, extras: KeeperExtras) => void;
+    readonly onRead: (candidates: readonly Candidate[]) => void;
     readonly onKeyProblem: (failure: Failure | null) => void;
   },
 ): JSX.Element {
-  const { fetch, serverUrl, token, storage } = props;
-  const [league, setLeague] = useState("");
-  const [user, setUser] = useState(() => storage.getItem(USER_KEY) ?? "");
+  const { fetch, serverUrl, token, storage, setup } = props;
+  // The box follows the league named in "Your league" until the person types in it.
+  const [typed, setLeague] = useState<string | null>(null);
+  const league = typed ?? (setup.source.kind === "sleeper" ? setup.source.id : "");
+  const [user, setUser] = useState(() => savedUser(storage));
   const [earlier, setEarlier] = useState(0);
   const [said, setSaid] = useState<{ text: string; problem: boolean } | null>(null);
   const id = leagueIdFrom(league);
   const run = (): void => {
     if (id === null || user.trim() === "") return;
-    storage.setItem(USER_KEY, user.trim());
+    try {
+      storage.setItem(USER_KEY, user.trim());
+    } catch {
+      // The username is only a convenience.
+    }
     setSaid({ text: "Reading your league…", problem: false });
     void readLeague(fetch, serverUrl, token, id, user, earlier).then((loaded) => {
       if (loaded.kind === "needs-key") {
@@ -613,15 +614,20 @@ function LeagueLoad(
       } else if (loaded.kind === "problem") {
         setSaid({ text: loaded.message, problem: true });
       } else {
-        const filled = fromRead(loaded.value, props.format);
-        props.onRead(filled.format, filled.candidates);
-        setSaid({ text: readSummary(loaded.value, filled.candidates), problem: false });
+        const l = loaded.value.league;
+        props.onSetup(...setupAfterRead(l, id, props.setup, props.extras));
+        const candidates = candidatesFromRead(loaded.value);
+        props.onRead(candidates);
+        setSaid({
+          text: `${sizeNote(l.teams)}${readSummary(loaded.value, candidates)}`,
+          problem: false,
+        });
       }
     });
   };
   return (
-    <section class="ots-card otk-format" aria-labelledby="otk-read">
-      <h2 id="otk-read">Fill in from your Sleeper league</h2>
+    <details class="ots-card otk-fold otk-format" open={said !== null}>
+      <summary>Read my keepers from Sleeper</summary>
       <div class="otk-grid">
         <TextField label="League link or id" value={league} max={200} onChange={setLeague} />
         <TextField label="Your Sleeper username" value={user} max={40} onChange={setUser} />
@@ -650,8 +656,33 @@ function LeagueLoad(
           {said.text}
         </p>
       )}
-    </section>
+    </details>
   );
+}
+
+/** The league and keeper rules a Sleeper read gives, over what is set now. */
+function setupAfterRead(
+  l: LeagueReadOut["league"],
+  id: string,
+  setup: LeagueSetup,
+  extras: KeeperExtras,
+): [LeagueSetup, KeeperExtras] {
+  return [
+    cleanSetup({ ...setup, ...setupFromSleeper(l, id) }, setup),
+    {
+      maxKeepers: l.maxKeepers ?? extras.maxKeepers,
+      reversalRound: l.reversalRound,
+      linear: l.draftType === "linear",
+    },
+  ];
+}
+
+function savedUser(storage: TextStore): string {
+  try {
+    return storage.getItem(USER_KEY) ?? "";
+  } catch {
+    return "";
+  }
 }
 
 function TextField(props: {

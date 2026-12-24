@@ -14,7 +14,7 @@ The table below is the summary, with the PC-side copies.
 |---|---|---|
 | Accounts: name, SHA-256 of the key, created/last seen; for Google sign-in also the email and Google's user id | `accounts.sqlite3` on the Railway volume | No key or session token is ever stored (SHA-256 only). Emails and Google ids sealed with AES-256-GCM (`ONTHECLOCK_DATA_KEY`), each bound to its account; plain until that variable is set |
 | Signed-in sessions (browser cookie or extension) | `accounts.sqlite3` | SHA-256 of the token only; end after 30 days unused, 180 days at most, and at once when the account is disabled, deleted or its email leaves the invite list |
-| Invite list (emails allowed to sign in) | `accounts.sqlite3`; the operator's own emails in `ONTHECLOCK_ADMIN_EMAILS` | Sealed like account emails; shown only on the operator's admin page |
+| Invite list (emails allowed to sign in) | `accounts.sqlite3`; the operator's own emails in `ONTHECLOCK_ADMIN_EMAILS` | Sealed like account emails; shown only on the operator's admin page. With open sign-up (off by default) each new person is added to it; production won't start open without `ONTHECLOCK_DATA_KEY` |
 | Shared league drafts (a private league's past seasons, saved only after a member presses "Share past drafts"; draft-room and scouting reads then refresh them) | `imports.sqlite3` on the Railway volume | Ids are keyed hashes (`ONTHECLOCK_IMPORT_SALT`); each draft sealed with AES-256-GCM (`ONTHECLOCK_DATA_KEY`). Both secrets are Railway variables, never on the volume. A season not read again for 3 years is deleted (`RETENTION`); copies already exported into the training corpus are not, and follow the removal runbook below |
 | Profile exclusion list (who must not be profiled) | the deploy bundle / PC `~/.ontheclock/profile_exclusions` | Keyed hashes only (profile salt) |
 | Training corpus (crawled public Sleeper drafts), **every copy**: | | Ids are keyed hashes under the corpus salt (`~/.ontheclock/corpus_salt`); never committed to the repository |
@@ -23,7 +23,7 @@ The table below is the summary, with the PC-side copies.
 | - the dynasty crawl (startups and rookie drafts, `--only-dynasty`) | PC `data\sleeper-dynasty` | as above |
 | - the backtest's copy | project files `backtest/corpus/sleeper/` (one shard) | as above |
 | - the dynasty crawl's copy | project files `dynasty/corpus/` (one shard) | as above |
-| ESPN waiver advice from the extension (docs/WAIVERS.md): player names, projections, the person's roster and the league's rostered player ids | Server memory, and the upload sealed on disk (`espn_leagues.sqlite3`) | Per account, at most 10 leagues, dropped after 7 days; the snapshot carries no account ids or team, manager or league names |
+| ESPN waiver advice from the extension (docs/WAIVERS.md): player names, projections, the person's roster and the league's rostered player ids | Server memory, and the upload sealed on disk (`espn_leagues.sqlite3`) | Per account, at most 10 leagues, dropped after 7 days (45 for a league that has not drafted); the snapshot carries no account ids or team, manager or league names |
 | Past league seasons for the waiver backtest (`sleeper seasons`, docs/WAIVERS.md): weekly lineups, points, claims and bids | PC `data\sleeper-seasons` | Ids are keyed hashes under the corpus salt; no names or transaction notes; never committed. `sleeper forget` copies it without a person or league |
 | Auction extracts | project files `auction-extract-sleeper.json`, `auction-extract-sleeper-big.zip` | Draft hashes and picks only: no manager or league hashes, so no one can be found (or needs removing) in them |
 | Caleb's own mock draft recordings | project files `draft-*.json` | Raw Sleeper data; the only account id in them is Caleb's |
@@ -99,8 +99,9 @@ linked from the extension's settings, the dashboard and the privacy policy) show
 kept and deletes the account, its sessions, what the server keeps for it
 (`ontheclock/account_data.py`) and their email's invite-list entry, in one go. For
 them, `admin accounts delete <name>` (or the admin page) deletes the account, its
-sessions and what the server keeps for it; also take their email off the invite list on
-the admin page, or they can sign in again and get a new account.
+sessions and what the server keeps for it, and their email's invite-list entry if open
+sign-up wrote it. An entry you wrote yourself stays: take it off on the admin page, or
+they can sign in again and get a new account. While sign-up is open they can anyway.
 
 ## Before anyone else gets access
 
@@ -197,7 +198,7 @@ tool PRs (300-333).
 * **What the extension sends.** ESPN account ids (SWID), owner ids and member names
   stay in the page: past-season teams are matched to this season's by owner id in the
   page, and the server gets team numbers and team names only. Team names are kept in
-  server memory and, sealed with `ONTHECLOCK_DATA_KEY`, in `espn_leagues.sqlite3` (7 days; [DATA_MAP.md](DATA_MAP.md)).
+  server memory and, sealed with `ONTHECLOCK_DATA_KEY`, in `espn_leagues.sqlite3` (7 days, 45 before the league's draft; [DATA_MAP.md](DATA_MAP.md)).
 * **Bounds.** Uploads are capped in size and in every list (teams, weeks, moves,
   players). The slowest case measured (32 teams, 22 weeks, 60-player rosters, 800
   trades) grades with the what-if table in about 2.5 s on one core, inside the
@@ -216,7 +217,7 @@ tool PRs (300-333).
   transaction id are replaced, logos are placeholders, and no chat text is present.
   What is left is the league's real moves, lineups and scores with their dates, so a
   member of that league could recognize it; nobody else can tell which league it is.
-* **Accepted for now (invite-only).** Any invited account can make the server read any
+* **Accepted while sign-up is closed (the default).** Any invited account can make the server read any
   public Sleeper league (about 35 to 110 Sleeper calls a read, cached 10 minutes); the
   per-client limit and the background Sleeper share bound it. Revisit before open
   sign-up.
@@ -242,7 +243,7 @@ machine was attacked with two accounts, a signed-in browser session and no key a
   chain (`css-what`), which only ever reads our own pages; later lifted to fixed versions by
   the `overrides` in `clients/package.json`.
 
-Known and accepted while access is invite-only; decide again before open sign-up:
+Known and accepted while sign-up is closed (the default); decide again before turning on open sign-up (`ONTHECLOCK_SIGNUP=open`, [DEPLOY.md](DEPLOY.md#opening-sign-up-to-anyone)):
 
 * **Who is picking.** Anyone with an account who watches a Sleeper draft can say that a
   team is on autopick or back, and that changes the predictions of everyone watching the

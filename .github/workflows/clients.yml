@@ -98,7 +98,7 @@ jobs:
           test "$first" = "$(sha256sum "$zip" | cut -d' ' -f1)" || { echo "the zip changed between builds"; exit 1; }
 
   # Three parts side by side (npm run test:e2e:<part>; tests/e2e-parts.test.ts checks that
-  # every browser check file is in one): the accessibility pass and the League pages took
+  # every browser check file is in one, and scripts/run-e2e.mjs finds the files): the accessibility pass and the League pages took
   # about 2 minutes each of one 5.8 minute run, which had outgrown its 4 and then its
   # 6 minute limit (12-23). Each part builds on its own, which takes seconds.
   e2e:
@@ -191,3 +191,8 @@ jobs:
         run: |
           (cd ../backend && uv run python ../clients/scripts/record_channel.py "$RUNNER_TEMP/channel.json")
           OTC_RECORDED_CHANNEL="$RUNNER_TEMP/channel.json" npx vitest run tests/contract.test.ts
+      - name: What the backend's Lineup route sends today still fits
+        timeout-minutes: 3
+        run: |
+          (cd ../backend && uv run python ../clients/scripts/record_lineup.py "$RUNNER_TEMP/lineup.json")
+          OTC_RECORDED_LINEUP="$RUNNER_TEMP/lineup.json" npx vitest run tests/lineup-recorded.test.tsx

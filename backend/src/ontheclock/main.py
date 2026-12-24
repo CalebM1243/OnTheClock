@@ -19,6 +19,7 @@ from fastapi import FastAPI, Request
 from ontheclock import __version__
 from ontheclock.account_data import AccountDataHolders, caller_key
 from ontheclock.accounts import AccountStore
+from ontheclock.adapters.espn import rankers as espn_rankers
 from ontheclock.adapters.espn.projections import EspnProjections
 from ontheclock.adapters.espn.source import EspnFeed, EspnFeeds, FeedLimits
 from ontheclock.adapters.hrrr import Hrrr
@@ -112,6 +113,7 @@ from ontheclock.lineups.sleeper import LineupService
 from ontheclock.log_privacy import redact_server_logs
 from ontheclock.model_upload import ModelSwapper
 from ontheclock.monitor import Monitor, counting_errors
+from ontheclock.playoffodds.espn_title import get_lines_store_of
 from ontheclock.powerrank.store import PowerStore
 from ontheclock.practice.drafts import PracticeDrafts, PracticeLimits
 from ontheclock.prediction.corpus import CorpusDraft
@@ -397,8 +399,9 @@ def create_app(
                 # Before the clients close: a feed must not poll with a closed client.
                 await hub.close()
 
-    if problem := settings.api_token_problem:
-        # Refuse to start with a token that could be guessed; the message has no token.
+    if problem := settings.api_token_problem or settings.signup_problem:
+        # Refuse to start with a token that could be guessed or sign-up open without
+        # the data key; the message has no secret.
         raise RuntimeError(problem)
     production = settings.environment == "production"
     # The interactive docs and the schema are for development; a deployed server keeps
@@ -660,7 +663,8 @@ def _add_lineup_data(app: FastAPI, holders: AccountDataHolders) -> None:
         return get_lineup_store_of(app).count(caller_key(account_id))
 
     def forget(account_id: int) -> int:
-        return get_lineup_store_of(app).forget(caller_key(account_id))
+        gone = get_lines_store_of(app).forget(caller_key(account_id))
+        return get_lineup_store_of(app).forget(caller_key(account_id)) + gone
 
     holders.register(
         "espn-lineups",
@@ -1063,7 +1067,7 @@ def _add_healthz(app: FastAPI, settings: Settings) -> None:
             # Drafts under way that someone follows: an automatic deploy waits for none
             # (deploy/ci-deploy.sh), as a restart would cut them off mid-draft. A count
             # only, which says nothing of whose.
-            "liveDrafts": _drafts_under_way(request.app),
+            "liveDrafts": _drafts_under_way(request.app) + _practice_in_use(request.app),
             "status": "ok",
             "version": __version__,
             "environment": settings.environment,
@@ -1087,6 +1091,9 @@ def _add_healthz(app: FastAPI, settings: Settings) -> None:
             # can't be opened, and whether any account exists (#860). No names or counts.
             "data": _data_status(request.app, settings),
             "accounts": _accounts_status(request.app),
+            # Numbers for the owner's alert (accounts near the cap, the day's cap
+            # reached): counts only, and only for readers of the details.
+            **_signup_health(request.app),
             # Whether the whole-draft planner finishes its plans in time (#931): counts
             # and seconds since the server started, nothing about a draft or a person.
             **_planner_health(request.app),
@@ -1116,6 +1123,20 @@ def _accounts_status(app: FastAPI) -> str:
     """``none``: an accounts file with no account in it, so every key is refused."""
     accounts: AccountStore | None = getattr(app.state, "accounts", None)
     return "none" if accounts is not None and len(accounts) == 0 else "present"
+
+
+def _signup_health(app: FastAPI) -> dict[str, str | int]:
+    accounts: AccountStore | None = getattr(app.state, "accounts", None)
+    if accounts is None:
+        return {}
+    stats = accounts.signup_stats()
+    return {
+        "signup": stats.state,
+        "accountCount": stats.accounts,
+        "accountMax": stats.max_accounts,
+        "newToday": stats.new_today,
+        "newTodayMax": stats.new_per_day,
+    }
 
 
 def _outside_reads(app: FastAPI, settings: Settings) -> dict[str, str]:
@@ -1201,6 +1222,7 @@ def _captures_health(app: FastAPI) -> dict[str, str]:
                 "capturesNote",
                 "capturesHead",
                 "capturesLinesAt",
+                "capturesRankersAt",
                 "capturesCopiedAt",
                 "capturesWatchedSince",
             ),
@@ -1216,6 +1238,7 @@ def _captures_health(app: FastAPI) -> dict[str, str]:
         "capturesNote": found.note,
         "capturesHead": loop.head,
         "capturesLinesAt": loop.lines_at,
+        "capturesRankersAt": loop.rankers_at,
         # When the operator's PC last finished copying the server's irreplaceable files,
         # and since when the server has been looking (#862).
         "capturesWatchedSince": since,
@@ -1229,6 +1252,13 @@ def _drafts_under_way(app: FastAPI) -> int:
         for name in ("live_channels", "espn_channels")
         if (channels := getattr(app.state, name, None)) is not None
     )
+
+
+def _practice_in_use(app: FastAPI) -> int:
+    """Practice drafts and by-hand boards in use, for ``/healthz`` only: the captures'
+    ``busy`` test must not count them. 0 before the service exists and after it closes."""
+    held = getattr(app.state, "practice_drafts", None)
+    return held.in_use() if held is not None else 0
 
 
 async def _predictions(
@@ -1271,6 +1301,9 @@ def _account_store(
             always_allowed=settings.admin_email_set,
             key=_data_key(settings),
             first_number=floor,
+            signup_open=settings.signup == "open",
+            max_accounts=settings.max_accounts,
+            new_per_day=settings.new_accounts_per_day,
         )
 
     try:
@@ -1469,6 +1502,7 @@ def _capture_loop(
         store,
         busy=lambda: _drafts_under_way(app),
         kickoffs=kickoffs_from(waivers.game_lines_of(app)),
+        rankers=espn_rankers.http_fetch(),
     )
     app.state.captures = loop
     return loop
@@ -1622,7 +1656,8 @@ def _room_lists(
     if not settings.prediction_room_list:
         return None
     sleeper = [SleeperRoomList(projections)] if projections is not None else []
-    return RoomLists(*sleeper, EspnRoomList(espn_feeds))
+    # ESPN's own ranking first: a feed that sent one beats any other list.
+    return RoomLists(EspnRoomList(espn_feeds), *sleeper)
 
 
 def _espn_places(feeds: EspnFeeds) -> Callable[[DraftContext], Mapping[str, float] | None]:
@@ -1775,9 +1810,8 @@ def espn_parts(
     )
 
     def may_read(caller: Caller, feed_id: str) -> bool:
-        # A replaced feed's session can outlive it for a moment: it stays its owner's.
-        feed = feeds.get(feed_id) or feeds.moved_to(feed_id)
-        return feed is None or may_read_owned(feed.owner, caller)
+        # A feed's session outlives it for some minutes: it stays its owner's.
+        return may_read_owned(feeds.owner_of(feed_id), caller)
 
     def moved_to(
         caller: Caller, draft_id: str, manager_id: str | None
@@ -1888,7 +1922,8 @@ def practice_parts(
 
     def may_read(caller: Caller, draft_id: str) -> bool:
         draft = drafts.get(draft_id)
-        return draft is None or may_read_owned(draft.owner, caller)
+        # An ended draft's session outlives it for some minutes: nobody reads that.
+        return draft is not None and may_read_owned(draft.owner, caller)
 
     channels = channels_for(
         hub,

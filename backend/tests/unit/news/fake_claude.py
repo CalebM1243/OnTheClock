@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import sys
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 
@@ -65,6 +65,7 @@ sys.exit(step.get("exit", 0))
 
 LOGGED = datetime(2026, 8, 15, 6, 0, tzinfo=UTC)
 CUTOFF = datetime(2026, 8, 21, tzinfo=UTC)
+WEEK_1 = date(2026, 9, 9)
 DAY_URL = "https://storage.googleapis.com/data.gdeltproject.org/gdeltv3/gal/20260814"
 ROSTER_URL = "https://github.com/nflverse/nflverse-data/releases/download/rosters/roster_2026.csv"
 ROSTER = """season,team,position,gsis_id,full_name,sleeper_id

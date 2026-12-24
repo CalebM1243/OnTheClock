@@ -186,9 +186,7 @@ function p(name: string, extra: Partial<LineupPlayerOut> = {}): LineupPlayerOut 
     high: 18,
     locked: false,
     rain: false,
-    scored: null,
     counted: null,
-    kickoff: null,
     ...extra,
   };
 }
@@ -222,8 +220,6 @@ const BASE: LineupOut = {
   closeCalls: [],
   best: [{ slot: "WR", player: p("Starter") }],
   projectionsAt: "2026-12-15T12:00:00Z",
-  survive: null,
-  live: null,
   rainPending: false,
 };
 

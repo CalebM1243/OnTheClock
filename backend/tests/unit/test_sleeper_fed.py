@@ -16,6 +16,7 @@ from tests.conftest import FIXED_NOW, FakeSleeperAPI, load_sleeper
 from tests.unit.test_api import LIVE, LIVE_ID, PICKS_PATH, live_api, wait_for
 from tests.unit.test_sleeper_source import (
     DRAFT,
+    DRAFT_ID,
     PICKS,
     SCENARIO,
     Change,
@@ -334,6 +335,9 @@ def test_a_session_that_has_ended_takes_no_feed() -> None:
         def accept_feed(self, picks: list[Any], draft: Any | None) -> bool:
             self.fed += 1
             return True
+
+        def feed_unreadable(self, viewer: str | None = None) -> bool:
+            return False
 
         async def wait_synced(self) -> None:
             return None
@@ -1023,3 +1027,308 @@ async def test_a_sale_once_on_the_board_is_not_read_for_again(
     await collect(source)
 
     assert reads[0] == reads[1]
+
+
+# ------------------------------------------- the extension cannot read Sleeper (#984)
+
+
+def unreadable(source: SleeperDraftSource, took: list[bool]) -> Change:
+    def apply(_fake: FakeSleeperAPI) -> None:
+        took.append(source.feed_unreadable())
+
+    return apply
+
+
+def broken_sleeper(fake: FakeSleeperAPI) -> None:
+    for path in (PICKS, DRAFT):
+        fake.broken[path] = 503
+
+
+async def test_unreadable_sleeper_shows_behind_within_ten_seconds_not_thirty(
+    driver: Driver, sleeper_client: SleeperClient, all_picks: list[dict[str, Any]]
+) -> None:
+    from ontheclock.domain.events import SourceDegraded
+
+    driver.fake.responses[PICKS] = all_picks[:10]
+    source = driver.source(sleeper_client)
+    took: list[bool] = []
+    told_at = 12.0
+    driver.at(1.0, feed(source, all_picks[:10], None))
+    driver.at(told_at - 0.1, broken_sleeper)
+    driver.at(told_at, unreadable(source, took))
+    driver.at(90.0, set_picks(all_picks), set_status("complete"), lambda f: f.broken.clear())
+    degraded_at: list[float] = []
+    async for event in source.events():
+        if isinstance(event, SourceDegraded):
+            degraded_at.append(driver.now)
+
+    assert took == [True]
+    assert degraded_at
+    assert degraded_at[0] - told_at <= 10.0
+    # Without the notice the feed counts as fresh until 1 + 30 s, and only then does
+    # the server read, and fail, and degrade.
+    assert degraded_at[0] < 1.0 + 30.0
+
+
+async def test_unreadable_browser_but_readable_sleeper_goes_on_live(
+    driver: Driver, sleeper_client: SleeperClient, all_picks: list[dict[str, Any]]
+) -> None:
+    from ontheclock.domain.events import SourceDegraded
+
+    driver.fake.responses[PICKS] = all_picks[:10]
+    source = driver.source(sleeper_client)
+    took: list[bool] = []
+    state: list[bool] = []
+    driver.at(1.0, feed(source, all_picks[:10], None))
+    driver.at(12.0, set_picks(all_picks[:15]), unreadable(source, took))
+    driver.at(12.5, lambda _f: state.append(source.polling))
+    driver.at(40.0, set_picks(all_picks), set_status("complete"))
+    seen_at: dict[int, float] = {}
+    events: list[Any] = []
+    async for event in source.events():
+        events.append(event)
+        if isinstance(event, PickMade):
+            seen_at.setdefault(event.pick.pick_no, driver.now)
+
+    assert took == [True]
+    assert state == [True]  # the server reads for itself now
+    assert not any(isinstance(e, SourceDegraded) for e in events)
+    assert sorted(picks_made(events)) == list(range(1, 31))
+    # Sleeper was read at once (picks 11-15 came in the second after the notice), not at
+    # the next regular turn, which a feed that is fresh puts off for many seconds.
+    assert all(seen_at[no] <= 14.0 for no in range(11, 16))
+
+
+async def test_the_next_good_feed_is_used_again_after_an_unreadable_notice(
+    driver: Driver, sleeper_client: SleeperClient, all_picks: list[dict[str, Any]]
+) -> None:
+    driver.fake.responses[PICKS] = all_picks[:10]
+    source = driver.source(sleeper_client)
+    took: list[bool] = []
+    seen: list[bool] = []
+    driver.at(1.0, feed(source, all_picks[:10], None))
+    driver.at(5.0, unreadable(source, took))
+    driver.at(6.0, lambda _f: seen.append(source.polling))
+    driver.at(7.0, feed(source, all_picks[:12], None))
+    driver.at(8.0, lambda _f: seen.append(source.polling))
+    driver.at(60.0, set_picks(all_picks), set_status("complete"))
+    await collect(source)
+
+    assert took == [True]
+    assert seen == [True, False]
+
+
+async def test_a_notice_without_a_feed_in_use_does_nothing(
+    driver: Driver, sleeper_client: SleeperClient, all_picks: list[dict[str, Any]]
+) -> None:
+    driver.fake.responses[PICKS] = all_picks[:10]
+    source = driver.source(sleeper_client)
+    took: list[bool] = []
+    driver.at(0.5, unreadable(source, took))  # nothing fed yet
+    driver.at(1.0, feed(source, all_picks[:10], None))
+    driver.at(2.0, lambda _f: source.watched_by("a"))
+    driver.at(2.1, lambda _f: source.watched_by("b"))  # shared: nothing fed is in use
+    driver.at(2.2, unreadable(source, took))
+    driver.at(60.0, set_picks(all_picks), set_status("complete"))
+    await collect(source)
+
+    assert took == [False, False]
+
+
+async def test_a_hundred_notices_in_a_minute_stay_within_the_read_allowance(
+    driver: Driver, sleeper_client: SleeperClient, all_picks: list[dict[str, Any]]
+) -> None:
+    driver.fake.responses[PICKS] = all_picks[:10]
+    source = driver.source(sleeper_client)
+    took: list[bool] = []
+    driver.at(0.5, feed(source, all_picks[:10], None))
+    for i in range(100):
+        t = 1.0 + i * 0.6
+        # a good feed between notices, so each notice finds a feed to drop
+        driver.at(t, feed(source, all_picks[:10], None))
+        driver.at(t + 0.01, unreadable(source, took))
+    driver.at(80.0, set_picks(all_picks), set_status("complete"))
+    await collect(source)
+
+    config = PollingConfig()
+    allowed = 3 + config.nudged_polls_per_minute / 60 * 60 + 1  # burst + a minute's rate
+    assert sum(took) <= allowed
+    assert count(driver, PICKS) <= allowed + 1 + 80 / 3  # plus its own regular reads
+
+
+def test_the_feed_route_takes_an_unreadable_notice(fake_sleeper: FakeSleeperAPI) -> None:
+    fake_sleeper.load_scenario("league_snake_3rr")
+    picks = copy.deepcopy(fake_sleeper.responses[PICKS_PATH])
+    with live_api() as api:
+        url = f"/api/v1/sleeper/drafts/{LIVE_ID}/feed"
+        assert api.post(url, json={"picks": picks}).json() == {"taken": True}
+        said = api.post(url, json={"unreadable": True})
+        assert said.status_code == 200
+        assert said.json() == {"taken": True}
+        # An empty body and an unreadable notice that carries picks are still refused.
+        assert api.post(url, json={}).status_code == 422
+        assert api.post(url, json={"unreadable": True, "picks": picks}).status_code == 422
+        assert api.post(url, json={"picks": []}).status_code == 200
+
+
+def test_a_notice_for_a_draft_nobody_follows_opens_nothing(fake_sleeper: FakeSleeperAPI) -> None:
+    fake_sleeper.load_scenario("league_snake_3rr")
+    other = "1180000000000000999"
+    fake_sleeper.responses[f"/draft/{other}"] = copy.deepcopy(
+        fake_sleeper.responses[f"/draft/{LIVE_ID}"]
+    ) | {"draft_id": other, "league_id": None}
+    fake_sleeper.responses[f"/draft/{other}/picks"] = []
+    with live_api(max_live_drafts=1) as api:
+        url = f"/api/v1/sleeper/drafts/{LIVE_ID}/feed"
+        said = api.post(url, json={"unreadable": True})
+        assert said.status_code == 200
+        assert said.json() == {"taken": False}
+        # It took no place: the one place the server has is still free for another draft.
+        assert (
+            api.post(f"/api/v1/sleeper/drafts/{other}/feed", json={"picks": []}).status_code == 200
+        )
+        assert fake_sleeper.calls.count(f"/draft/{LIVE_ID}") == 0
+
+
+async def test_only_the_viewer_who_feeds_can_drop_a_fed_draft(
+    driver: Driver, sleeper_client: SleeperClient, all_picks: list[dict[str, Any]]
+) -> None:
+    driver.fake.responses[PICKS] = all_picks[:10]
+    source = driver.source(sleeper_client)
+    took: list[bool] = []
+
+    def someone(viewer: str | None) -> Change:
+        def apply(_fake: FakeSleeperAPI) -> None:
+            took.append(source.feed_unreadable(viewer))
+
+        return apply
+
+    driver.at(0.5, lambda _f: source.watched_by("alice"))
+    driver.at(1.0, feed(source, all_picks[:10], None))
+    driver.at(2.0, someone("mallory"))  # a stranger: refused, and the feed stays in use
+    driver.at(2.5, lambda _f: took.append(source.polling))
+    driver.at(3.0, someone("alice"))
+    driver.at(60.0, set_picks(all_picks), set_status("complete"))
+    await collect(source)
+
+    assert took == [False, False, True]
+
+
+def test_a_session_that_has_ended_or_takes_no_feed_drops_nothing() -> None:
+    import asyncio
+
+    from ontheclock.sessions import DraftSession
+
+    class Plain:
+        polling = True
+        synced = False
+
+        async def wait_synced(self) -> None:
+            return None
+
+        def events(self) -> Any:
+            raise NotImplementedError
+
+    class Feeds:
+        polling = False
+        synced = False
+        asked = 0
+
+        def watched_by(self, viewer: str) -> None:
+            return None
+
+        def accept_feed(self, picks: list[Any], draft: Any | None) -> bool:
+            return True
+
+        def feed_unreadable(self, viewer: str | None = None) -> bool:
+            self.asked += 1
+            return True
+
+        async def wait_synced(self) -> None:
+            return None
+
+        def events(self) -> Any:
+            raise NotImplementedError
+
+    async def run() -> tuple[bool, bool, bool, int]:
+        plain = DraftSession("1", Plain(), monotonic=lambda: 0.0)  # type: ignore[arg-type]
+        source = Feeds()
+        session = DraftSession("2", source, monotonic=lambda: 0.0)  # type: ignore[arg-type]
+        alive = session.feed_unreadable()
+        await session.stop()
+        return plain.feed_unreadable(), alive, session.feed_unreadable(), source.asked
+
+    assert asyncio.run(run()) == (False, True, False, 1)
+
+
+async def test_the_notice_wakes_the_read_loop_at_once(
+    fake_sleeper: FakeSleeperAPI, sleeper_client: SleeperClient, all_picks: list[dict[str, Any]]
+) -> None:
+    """On a real clock where long naps never end by themselves: only the wake can bring
+    the read, so a notice that did not wake the loop would leave Sleeper unread."""
+    import asyncio
+    import time
+
+    fake_sleeper.load_scenario(SCENARIO)
+    fake_sleeper.responses[PICKS] = all_picks[:10]
+
+    async def sleep(seconds: float) -> None:
+        await asyncio.sleep(seconds if seconds < 1 else 3600)
+
+    source = SleeperDraftSource(
+        sleeper_client,
+        DRAFT_ID,
+        config=PollingConfig(picks_seconds=3, draft_seconds=30, idle_seconds=15),
+        clock=lambda: FIXED_NOW,
+        monotonic=time.monotonic,
+        sleep=sleep,
+    )
+    stream = source.events()
+    seen: set[int] = set()
+
+    async def pump() -> None:
+        async for event in stream:
+            if isinstance(event, PickMade):
+                seen.add(event.pick.pick_no)
+
+    task = asyncio.ensure_future(pump())
+    try:
+        for _ in range(100):
+            if len(seen) >= 10:
+                break
+            await asyncio.sleep(0.05)
+        assert len(seen) >= 10
+        assert source.accept_feed(all_picks[:10], None)  # fresh for 30 s: no reads of its own
+        await asyncio.sleep(0.6)
+        fake_sleeper.responses[PICKS] = all_picks[:15]
+        assert source.feed_unreadable()
+        for _ in range(100):
+            if len(seen) >= 15:
+                break
+            await asyncio.sleep(0.05)
+        assert seen >= set(range(1, 16))
+    finally:
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+
+
+def test_another_account_cannot_drop_the_feed_of_a_draft_it_does_not_feed(
+    fake_sleeper: FakeSleeperAPI, tmp_path: Any
+) -> None:
+    from ontheclock.accounts import AccountStore
+
+    fake_sleeper.load_scenario("league_snake_3rr")
+    path = tmp_path / "accounts.sqlite3"
+    with AccountStore(path) as store:
+        feeder_key = store.create("a")[1]
+        other_key = store.create("b")[1]
+    mine = {"Authorization": f"Bearer {feeder_key}"}
+    theirs = {"Authorization": f"Bearer {other_key}"}
+    picks = copy.deepcopy(fake_sleeper.responses[PICKS_PATH])
+    with live_api(accounts_db=path) as api:
+        url = f"/api/v1/sleeper/drafts/{LIVE_ID}/feed"
+        assert api.post(url, json={"picks": picks}, headers=mine).json() == {"taken": True}
+        stranger = api.post(url, json={"unreadable": True}, headers=theirs)
+        assert stranger.status_code == 200
+        assert stranger.json() == {"taken": False}
+        assert api.post(url, json={"unreadable": True}, headers=mine).json() == {"taken": True}

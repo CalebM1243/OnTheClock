@@ -125,7 +125,8 @@ def test_one_upload_is_never_kept_under_two_kinds(copies: LeagueCopies) -> None:
     copies.save(1, "a", Kind.HISTORY, b"again", _ago())
     assert copies.count(1) == 1
     assert family(Kind.HISTORY) == family(Kind.HISTORY_OVER)
-    assert family(Kind.WAIVERS) == {Kind.WAIVERS}
+    assert family(Kind.PRACTICE) == {Kind.PRACTICE}
+    assert family(Kind.WAIVERS) == {Kind.WAIVERS, Kind.WAIVERS_PRE}
 
 
 def test_a_finished_league_answers_after_a_restart_and_goes_with_the_account(

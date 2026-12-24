@@ -40,6 +40,11 @@ that could not be read ("bad payload") and drafts that could not be converted
 every number and value removed, so a crawl's log says what Sleeper sends that we do not
 expect without holding anything from a payload.
 
+**Resuming.** A draft already in the corpus is never fetched whole or written again.
+While the queue of users is short (:data:`RESUME_QUEUE_FLOOR`) one call reads who was
+in it, so a crawl resumed from the same seeds walks through what it has and on to
+drafts it never reached.
+
 **Stop conditions.** The crawl always ends, at the first of: the drafts target reached,
 the request budget spent, the time budget spent, too many consecutive failures, the
 queue of users exhausted, or a cancel from the caller. Each is tested.
@@ -215,6 +220,15 @@ def _dynasty_shape(kind: LeagueKind, *, short: bool, labelled: bool, pool: int |
     return f"{board} {kind} {label} pool {'?' if pool is None else pool}"
 
 
+RESUME_QUEUE_FLOOR = 50
+"""A resumed crawl meets drafts it already has. Skipping them outright would leave it
+with nobody to visit (from the same seeds every draft is known), so while fewer users
+than this are waiting, a known draft is read once to queue its managers, as if it had
+been kept. With a longer queue the call is saved: the walk is not about to run dry, and
+the managers of the drafts skipped then are reached through the next known drafts once
+the queue is short again."""
+
+
 class _Frontier:
     """Users still to visit: everyone met in a kept draft first, in the order met,
     then everyone met only in skipped drafts."""
@@ -225,6 +239,9 @@ class _Frontier:
 
     def add(self, user_id: str, *, behind: bool) -> None:
         (self._behind if behind else self._first).append(user_id)
+
+    def __len__(self) -> int:
+        return len(self._first) + len(self._behind)
 
     def pop(self) -> str | None:
         if self._first:
@@ -339,6 +356,8 @@ class SleeperCrawler:
                             self.stats.listed_with_size += 1
                         if self._hasher(summary.draft_id) in done_hashes:
                             self.stats.skipped["already collected"] += 1
+                            if len(frontier) < RESUME_QUEUE_FLOOR:
+                                enqueue(await self._known_managers(summary.draft_id))
                             continue
                         if reason := self._prefilter(summary):
                             self.stats.skipped[reason] += 1
@@ -349,6 +368,12 @@ class SleeperCrawler:
             self.stats.stop_reason = stop.reason
 
     # -------------------------------------------------------------------- steps
+
+    async def _known_managers(self, draft_id: str) -> list[str | None]:
+        """The accounts in a draft that is already collected: one call, like any other
+        (it counts against the budget and the rate), and nothing is written."""
+        draft = await self._call(lambda: self._client.get_draft(draft_id))
+        return [] if draft is None else list((draft.draft_order or {}).keys())
 
     def _prefilter(self, summary: SleeperDraftSummary) -> str | None:
         if summary.sport not in (None, "nfl"):

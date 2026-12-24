@@ -14,6 +14,8 @@ export interface LeagueAppProps {
   /** Calls `open` with the address a tapped alert asks for (`deep-link.ts`), now and
    * later; returns how to stop. */
   readonly links?: (open: (hash: string) => void) => () => void;
+  /** The page's `#` part when it loaded: an alert's link is read before the first draw. */
+  readonly startHash?: string;
   /** What this browser can do about phone alerts; absent where there is none. */
   readonly push?: PushBrowser;
   /** Where the open tab is kept so Back and a reload work (`tab-history.ts`); absent
