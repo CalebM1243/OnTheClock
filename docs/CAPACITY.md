@@ -78,7 +78,7 @@ and gets `{"type": "busy"}`: the panel says "Busy right now: the board works, ad
 waiting for a free place" and asks again every 30 s. Auctions need no place. Default
 when the setting is not set: **20 per advice worker, at most 60** (the table's "advice
 in about a second" rows); `0` means no limit. A server with a few users never reaches
-it, so it behaves exactly as before.
+it, so it behaves exactly as before. With the defaults (15 followed drafts, `ONTHECLOCK_MAX_LIVE_DRAFTS`, against 20 places) the limit only bites once `ONTHECLOCK_MAX_LIVE_DRAFTS` is raised, and a place is also held by a draft whose advice then fails for another reason, until the draft ends or two hours pass.
 
 
 ## The short answer

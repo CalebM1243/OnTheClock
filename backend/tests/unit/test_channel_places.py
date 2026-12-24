@@ -4,6 +4,7 @@ as fast as they were."""
 
 from __future__ import annotations
 
+import asyncio
 import json
 from collections.abc import AsyncIterator
 from functools import partial
@@ -11,11 +12,16 @@ from pathlib import Path
 
 import pytest
 
+from ontheclock.domain.enums import DraftType
 from ontheclock.sessions.places import BUSY_TEXT, FILE_NAME, AdvicePlaces
-from tests.unit.test_channel import FakeSocket
+from tests.factories import make_context
+from tests.unit.test_channel import QUICK, FakeSocket
 from tests.unit.test_channel_advice import HELLO, Advised, advice_versions
+from tests.unit.test_sessions import FakeSource
 
 RETRY = 0.05
+SLOW_RETRY = 5.0
+"""A wait much longer than any test, to see that nothing asks before it is over."""
 
 
 class Clock:
@@ -208,3 +214,42 @@ def test_the_limit_is_the_setting_else_twenty_per_advice_worker(
 
     settings = Settings(environment="test", max_advised_drafts=setting, advice_workers=workers)
     assert advised_drafts_limit(settings) == expected
+
+
+async def test_a_draft_without_a_place_does_not_ask_again_before_the_wait_is_over(
+    advised: Advised,
+) -> None:
+    advised.advice.places = AdvicePlaces(1, None, retry_seconds=SLOW_RETRY)
+    first = advised.connect(HELLO, draft_id="d1", client="c1")
+    await first.until(lambda: first.of("advice"))
+    second = advised.connect(HELLO, draft_id="d2", client="c2")
+    await second.until(lambda: second.of("busy"))
+    asked = advised.advice.places.refused
+    assert asked == 1
+    await asyncio.sleep(20 * QUICK.tick_seconds)  # many ticks, far short of the wait
+    assert advised.advice.places.refused == asked  # no hot loop while the server is full
+    assert busy(second) == [BUSY_TEXT]
+
+
+async def test_an_auction_needs_no_place_and_is_not_told_it_is_busy(advised: Advised) -> None:
+    advised.advice.places = AdvicePlaces(1, None, retry_seconds=RETRY)
+    snake = advised.connect(HELLO, draft_id="d1", client="c1")
+    await snake.until(lambda: snake.of("advice"))
+    world = advised.world
+
+    def auction_source(draft_id: str) -> FakeSource:
+        source = FakeSource(draft_id)
+        source.context = make_context(
+            teams=2, rounds=3, draft_id=draft_id, draft_type=DraftType.AUCTION
+        )
+        source.catch_up(0)  # (the context is sent first, so it must be set before)
+        world.sources.setdefault(draft_id, []).append(source)
+        return source
+
+    advised.world.hub._source_for = auction_source
+    auction = advised.connect(HELLO, draft_id="d2", client="c2")
+    await auction.until(lambda: auction.of("live"))
+    await asyncio.sleep(10 * QUICK.tick_seconds)
+    assert busy(auction) == []
+    assert not advised.advice.places.holds("d2")  # it never took a place
+    assert advised.advice.places.refused == 0
