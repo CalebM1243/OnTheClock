@@ -32,6 +32,8 @@ export interface SleeperLeagueRead {
   readonly draftSlot: number | null;
   /** The finished draft of a league that has drafted, when Sleeper names one. */
   readonly draftedId?: string;
+  /** "drafted" only because rosters carried over: this year's draft is still to come. */
+  readonly draftToCome?: boolean;
   /** How many teams the league has, when the server says. */
   readonly teams?: number;
 }
@@ -122,7 +124,9 @@ export function readState(body: unknown): SleeperLeagueRead | null {
     case "drafting": {
       // A league that already has players (a dynasty league's rookie draft) keeps its tabs.
       // Its draftId is the draft still to come, not a finished one.
-      if (value.hasPlayers === true) return { state: { kind: "drafted" }, name, draftSlot: null };
+      if (value.hasPlayers === true) {
+        return { state: { kind: "drafted" }, name, draftSlot: null, draftToCome: true };
+      }
       return {
         state: { kind: value.status === "drafting" ? "drafting" : "pre-draft", draftId },
         name,

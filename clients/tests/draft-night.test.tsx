@@ -7,6 +7,7 @@ import { App, type AppProps } from "../src/dashboard/app";
 import { draftWhen, nextDrafts } from "../src/dashboard/next-drafts";
 import type { TextStore } from "../src/dashboard/remembered";
 import { parseDeepLink } from "../src/league/deep-link";
+import { readState } from "../src/league/draft-state";
 import { ESPN_CHOICE_KEY, savePlatform } from "../src/league/load";
 import { DEFAULT_SETUP, saveSetup } from "../src/site/league-setup";
 import { loadReady, rememberFacts } from "../src/site/ready";
@@ -196,6 +197,30 @@ describe("the Draft page after the draft (#1315)", () => {
     expect(screen.queryByRole("button", { name: /Follow .*'s draft/ })).toBeNull();
     await waitFor(() => expect(box().value).toBe(""));
     await waitFor(() => expect(loadReady(store).facts[`sleeper:${LATER}`]?.drafted).toBe(true));
+  });
+
+  it.each(["pre_draft", "drafting"])(
+    "doesn't call a %s keeper league's draft done, and keeps the line",
+    async (status) => {
+      const read = readState({ status, hasPlayers: true, draftId: "900002", name: "Office" });
+      const store = after({ readLeague: () => Promise.resolve(read) });
+      await screen.findByText(/Get ready/, { selector: ".ots-ready-line a" });
+      expect(screen.queryByText("Your draft is done")).toBeNull();
+      expect(loadReady(store).facts[`sleeper:${LATER}`]?.drafted).toBe(false);
+    },
+  );
+
+  it("offers no Sleeper season to someone now on ESPN", async () => {
+    const store = new Store();
+    savePlatform(store, "espn");
+    store.setItem("ontheclock.dashboard.v1", JSON.stringify({ token: TOKEN }));
+    open([league("1", { status: "in_season", previousLeagueId: LATER })], {
+      storage: store,
+      readLeague: () =>
+        Promise.resolve({ state: { kind: "over" }, name: "Office League", draftSlot: null }),
+    });
+    await new Promise((r) => setTimeout(r, 30));
+    expect(screen.queryByRole("button", { name: "Go to this year's league" })).toBeNull();
   });
 
   it("leads to the recap when the season is over", async () => {

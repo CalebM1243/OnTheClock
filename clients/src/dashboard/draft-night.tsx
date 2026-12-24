@@ -127,6 +127,8 @@ function useFinished(
   if (chosen === undefined) return undefined;
   const kind = chosen?.state.kind;
   if (props.leagueId === null || (kind !== "drafted" && kind !== "over")) return null;
+  // A keeper or dynasty league before its draft: the tabs work, the draft isn't done.
+  if (chosen?.draftToCome === true) return null;
   return {
     key: `sleeper:${props.leagueId}`,
     done: kind,
@@ -183,6 +185,7 @@ function renewalOf(
   list: readonly SleeperUserLeague[] | null | undefined,
 ): Renewal | null {
   if (chosen?.state.kind !== "over" || props.leagueId === null || !list) return null;
+  if (loadPlatform(props.storage) === "espn") return null;
   return findRenewal(list, {
     leagueId: props.leagueId,
     name: chosen.name,
