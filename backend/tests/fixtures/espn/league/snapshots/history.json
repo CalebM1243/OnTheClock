@@ -15832,6 +15832,12 @@
    "awayScore": 140.68
   }
  ],
+ "playoffReseed": false,
+ "playoffRoundWeeks": [
+  1,
+  1,
+  1
+ ],
  "regularWeeks": 14,
  "playoffTeams": 6,
  "teams": [

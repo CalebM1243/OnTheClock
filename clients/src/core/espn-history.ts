@@ -602,6 +602,20 @@ function seasonSplit(league: unknown): {
   };
 }
 
+/** The schedule's parts the playoff odds use: unfinished regular-season pairings, the bracket. */
+function schedulePart(
+  pairings: readonly HistoryPairing[],
+  bracket: readonly HistoryBracketGame[],
+  finished: number,
+  regularWeeks: number | undefined,
+): { pairings?: HistoryPairing[]; bracket?: HistoryBracketGame[] } {
+  const ahead = pairings.filter((p) => p.week > finished && p.week <= (regularWeeks ?? MAX_WEEKS));
+  return {
+    ...(ahead.length > 0 ? { pairings: ahead.slice(0, MAX_GAMES) } : {}),
+    ...(bracket.length > 0 ? { bracket: bracket.slice(0, MAX_BRACKET_GAMES) } : {}),
+  };
+}
+
 export function historySnapshot(
   season: number,
   league: unknown,
@@ -629,9 +643,6 @@ export function historySnapshot(
   if (Object.keys(lineupSlotCounts).length === 0) return { problem: "the league has no lineup" };
   const split = seasonSplit(league);
   const finished = Math.max(...weeks.map((w) => w.week));
-  const ahead = pairings.filter(
-    (p) => p.week > finished && p.week <= (split.regularWeeks ?? MAX_WEEKS),
-  );
   return {
     snapshot: {
       season,
@@ -640,8 +651,7 @@ export function historySnapshot(
       moves: movesOf(transactions, weeks, activity),
       players: [...players.values()],
       ...(games.length > 0 ? { games: games.slice(0, MAX_GAMES) } : {}),
-      ...(ahead.length > 0 ? { pairings: ahead.slice(0, MAX_GAMES) } : {}),
-      ...(bracket.length > 0 ? { bracket: bracket.slice(0, MAX_BRACKET_GAMES) } : {}),
+      ...schedulePart(pairings, bracket, finished, split.regularWeeks),
       ...split,
       teams: teamNames(league),
       ...(draft !== undefined && draft.picks.length > 0
