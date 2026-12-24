@@ -813,7 +813,7 @@ announced (1 to 17), which is a fact quoted from the source, not an estimate.
 | --- | --- | --- | --- |
 | `injury` | player | `out_for_season`, `out_long` (8+ games), `out_short` (1-7), `back_by_week_1`, `length_unknown` (the text gives no length) | `out_for_season` is structural (no games); `out_long` and `out_short` are fitted (below); `back_by_week_1` and `length_unknown` are unpriced |
 | `suspension` | player | none, with `games` | structural ((17 - games) / 17) |
-| `retirement` | player | none | structural (no games) |
+| `retirement` | player | none | unpriced: its reading failed the audit (#425) |
 | `departure` | player (+ old team) | `traded`, `released`, `free_agent` | unpriced: it moves the player's *teammates* |
 | `arrival` | player (+ new team) | `traded`, `signed`, `drafted` | unpriced until fitted |
 | `role_change` | player | `up`, `down` | needs a fit |
@@ -895,7 +895,7 @@ already prices much of the news, so an effect is never multiplied onto its curre
    left alone if Sleeper has already cut as far ("already in the projection").
 4. With no copy in the 14 days before that, nothing moves ("no projection from before the
    news"): a gap is not bridged by an older number.
-   A season-ending injury or a retirement needs none: it leaves nothing.
+   A season-ending injury needs none: it leaves nothing.
 
 A suspension of N games is worth (17 - N) / 17 by the same rule. `gp` is left as it came:
 Sleeper writes 18 for every drafted player, so it is not a forecast of games. Every counting

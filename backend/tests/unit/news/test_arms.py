@@ -408,12 +408,13 @@ def test_conflicts_repeats_and_missing_players(setup: Setup) -> None:
         event(JORDAN, "suspension", games=6),
         event(JORDAN, "suspension", games=6, confidence="medium")
         | {"evidence": [{"seq": 1, "url": URL, "quote": "about Jordan Example"}]},
+        event(PAT, "injury", detail="out_for_season"),
         event(PAT, "retirement"),
     )
     assert setup.run(path) == 0
     assert setup.status(SAM) == ["conflicting reports"] * 2
     assert sorted(setup.status(JORDAN)) == ["applied", "repeat of another report"]
-    assert setup.status(PAT) == ["player not in the newest copy"]
+    assert sorted(setup.status(PAT)) == ["player not in the newest copy", "unpriced"]
 
 
 def test_a_gap_before_the_event_is_reported_not_guessed(setup: Setup) -> None:
