@@ -136,7 +136,7 @@ def test_used_bytes_is_what_the_file_holds(copies: LeagueCopies) -> None:
 
 
 def _put(store: EspnWaiverStore, caller: str, league: str, size: int, at: float) -> None:
-    store._monotonic = lambda: at  # type: ignore[method-assign]
+    store._monotonic = lambda: at
     store.put(
         caller,
         league,
