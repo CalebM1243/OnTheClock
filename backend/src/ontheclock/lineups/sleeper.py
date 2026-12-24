@@ -13,7 +13,8 @@ from ontheclock.adapters.errors import NotFoundError, UnexpectedPayloadError
 from ontheclock.adapters.sleeper.seasons import obj
 from ontheclock.inseason.seasons import finite_numbers
 from ontheclock.lineups.espn import GUILLOTINE, KNOCKED_OUT, LONG_MATCHUP
-from ontheclock.lineups.league import EMPTY, Knockout, LineupTeam, LineupWeek
+from ontheclock.lineups.league import EMPTY, Knockout, LineupTeam, LineupWeek, Playoffs
+from ontheclock.lineups.playoffs import Brackets, playoffs_of
 from ontheclock.lineups.subs import valid_max_subs
 from ontheclock.trades.league import TradeLeague, TradeTeam
 from ontheclock.trades.sleeper import sleeper_league
@@ -33,6 +34,7 @@ NO_OPPONENT = "No opponent this week."
 class LineupService:
     def __init__(self, waivers: WaiverService) -> None:
         self._waivers = waivers
+        self._brackets: Brackets | None = None
 
     async def week(self, league_id: str, username: str, *, owner: bool = False) -> LineupWeek:
         client = self._waivers.client
@@ -71,7 +73,19 @@ class LineupService:
             weekly_source=source,
             averaged=any(p.averaged for p in players.values()),
             league_name=str(league.get("name") or ""),
+            playoffs=await self._playoffs(league_id, league, made),
         )
+
+    async def _playoffs(
+        self, league_id: str, league: Mapping[str, Any], made: LineupWeek
+    ) -> Playoffs | None:
+        start = finite_numbers(league.get("settings")).get("playoff_week_start", 0)
+        if is_guillotine(league) or not 1 < start <= made.week:
+            return None
+        if self._brackets is None:
+            self._brackets = Brackets(self._waivers.client)
+        bracket = await self._brackets.read(league_id)
+        return playoffs_of(bracket, int(made.mine.team_id), made.week)
 
     async def team_weeks(self, league_id: str, *, owner: bool = False) -> dict[int, LineupWeek]:
         """Every team's week, each as that team's own Lineup tab would read it, keyed by

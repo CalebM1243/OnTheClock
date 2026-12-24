@@ -50,6 +50,21 @@ swap isn't pushed again for the next kickoff (a 4:05 and a 4:25 PM game, say).""
 _INJURY = {"ir": "on IR", "out": "out", "doubtful": "doubtful", "questionable": "questionable"}
 
 
+def _on_bye(week: LineupWeek) -> bool:
+    """A playoff bye: the week doesn't count, so there is no lineup message."""
+    return week.playoffs is not None and week.playoffs.state == "bye"
+
+
+CONSOLATION = "Consolation game: "
+"""Starts a knocked-out team's lineup message."""
+
+
+def consolation(week: LineupWeek, lines: list[str]) -> list[str]:
+    if not lines or week.playoffs is None or week.playoffs.state != "out":
+        return lines
+    return [CONSOLATION + lines[0], *lines[1:]]
+
+
 def swap_key(swap: Swap) -> str:
     return f"{SWAP}{swap.start}>{swap.sit}"
 
@@ -202,7 +217,7 @@ def alert_for(
     the reminder may be due (a lineup read as of now: Sleeper, or an ESPN read newer than
     the last message). ``pickups``: the league's Waivers answer, read only when a spot has
     nobody on the bench to fill it: its free player for the spot is named."""
-    if week.out:
+    if week.out or _on_bye(week):
         return None
     can_alert = told.count < MAX_ALERTS
     look = _Week(week, kickoffs, pickups, kickoff - timedelta(minutes=minutes))
@@ -327,7 +342,7 @@ def saturday_lines(
     left to do: a hole nobody on the bench can fill is named only beside something that
     can be done, which includes a free player named for it (``pickups``, issue #943;
     ``now``: his game must still be ahead)."""
-    if week.out:
+    if week.out or _on_bye(week):
         return []
     look = _Week(week, kickoffs, pickups, now)
     done: list[str] = []

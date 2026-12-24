@@ -72,7 +72,10 @@ class EspnReader:
         news: NewsReader,
         week_of: WeekOf,
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
+        label: Callable[[int, str, LineupWeek], LineupWeek] = lambda account, league, week: week,
     ) -> None:
+        """``label``: adds what a playoff week is called (``lineups/playoffs.py``)."""
+        self._label = label
         self._kept = kept
         self._news = news
         self._week_of = week_of
@@ -110,6 +113,7 @@ class EspnReader:
         if week.mine.starters is None and not week.out:
             # Without the set lineup there is nothing to compare: not "all fine".
             return Read(missing=True, outdated=True)
+        week = self._label(account, league.league_id, week)
         return Read(week, note=read_note(kept.read_at, league.zone), read_at=kept.read_at)
 
     @staticmethod
