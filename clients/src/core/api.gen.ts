@@ -797,9 +797,11 @@ export interface LeagueFormat {
   readonly kicker: boolean;
   readonly lineup: "1qb" | "sf" | "2qb";
   readonly maxKeepers: number | null;
+  readonly passTd: number | null;
   readonly reversalRound: number;
   readonly scoring: "ppr" | "half" | "std";
   readonly slot: number | null;
+  readonly slots: Readonly<Partial<Record<RosterSlot, number>>>;
   readonly tePremium: number;
   readonly teams: number;
 }
