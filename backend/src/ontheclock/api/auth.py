@@ -402,7 +402,7 @@ def _admin_html(
     def form(action: str, label: str, fields: dict[str, str], *, quiet: bool = True) -> str:
         hidden = "".join(
             f'<input type="hidden" name="{html.escape(k)}" value="{html.escape(v)}">'
-            for k, v in {**fields, "csrf": csrf}.items()
+            for k, v in {**fields, "csrf": csrf, "page": str(page_number)}.items()
         )
         css = "button quiet" if quiet else "button"
         return (
@@ -410,18 +410,18 @@ def _admin_html(
             f'<button class="{css}" type="submit">{html.escape(label)}</button></form>'
         )
 
+    shown, pages = store.accounts_page(page_number, ADMIN_PAGE_SIZE)
+    page_number = min(max(page_number, 0), pages - 1)
+    stats = store.signup_stats()
     allowed = (
         "".join(
             f"<tr><td>{html.escape(entry.email)}</td>"
             f"<td>{form('/admin/disallow', 'Remove', {'email': entry.email})}</td></tr>"
-            for entry in store.allowed_emails()
+            for entry in store.owner_invites()
         )
         or '<tr><td colspan="2">Nobody yet. Your own email is always allowed.</td></tr>'
     )
     rows = []
-    shown, pages = store.accounts_page(page_number, ADMIN_PAGE_SIZE)
-    page_number = min(max(page_number, 0), pages - 1)
-    stats = store.signup_stats()
     for account in shown:
         sessions = len(store.sessions_of(account.id))
         seen = account.last_seen_at.strftime("%b %d") if account.last_seen_at else "never"
@@ -438,12 +438,21 @@ def _admin_html(
             f"<td>{html.escape(account.email or 'key only')}</td>"
             f"<td>{seen}</td><td>{sessions}</td><td>{signout_form} {toggle}</td></tr>"
         )
+    open_note = (
+        "<strong>Sign-up is open</strong>: people let in by the open door are not listed here, "
+        "and removing someone only signs them out; they can sign in again. To keep someone "
+        "out, use <em>Turn off</em> on their account below."
+        if stats.open
+        else ""
+    )
     note_html = f'<p class="note" role="status">{html.escape(note)}</p>' if note else ""
     body = f"""<h1>OnTheClock admin</h1>{note_html}
 <h2>Invite list</h2>
-<p>People whose Google email is here can sign in. Removing one signs them out at once.</p>
+<p>People whose Google email is here can sign in. Removing one signs them out at once.
+{open_note}</p>
 <form method="post" action="/admin/allow">
 <input type="hidden" name="csrf" value="{html.escape(csrf)}">
+<input type="hidden" name="page" value="{page_number}">
 <label>Email <input type="email" name="email" required maxlength="254" autocomplete="off"></label>
 <button class="button" type="submit">Add</button></form>
 <table><thead><tr><th>Email</th><th></th></tr></thead><tbody>{allowed}</tbody></table>
@@ -492,8 +501,13 @@ async def _admin_form(request: Request) -> tuple[AccountStore, dict[str, str]] |
     return store, fields
 
 
-def _back(note: str) -> RedirectResponse:
-    return RedirectResponse(f"/admin?{urlencode({'note': note})}", status_code=303)
+def _back(note: str, fields: dict[str, str] | None = None) -> RedirectResponse:
+    """Back to the admin page, on the page of accounts the person was looking at."""
+    query = {"note": note}
+    page = (fields or {}).get("page", "")
+    if page.isdecimal() and 0 < int(page) <= 1000:
+        query["page"] = page
+    return RedirectResponse(f"/admin?{urlencode(query)}", status_code=303)
 
 
 @router.post("/admin/allow")
@@ -505,8 +519,8 @@ async def admin_allow(request: Request) -> Response:
     try:
         entry = await asyncio.to_thread(store.allow_email, fields.get("email", ""))
     except AccountError as exc:
-        return _back(str(exc))
-    return _back(f"Added {entry.email}.")
+        return _back(str(exc), fields)
+    return _back(f"Added {entry.email}.", fields)
 
 
 @router.post("/admin/disallow")
@@ -518,8 +532,8 @@ async def admin_disallow(request: Request) -> Response:
     try:
         ended = await asyncio.to_thread(store.disallow_email, fields.get("email", ""))
     except AccountError as exc:
-        return _back(str(exc))
-    return _back(f"Removed. {ended} sign-in(s) ended.")
+        return _back(str(exc), fields)
+    return _back(f"Removed. {ended} sign-in(s) ended.", fields)
 
 
 @router.post("/admin/signout")
@@ -531,8 +545,8 @@ async def admin_signout(request: Request) -> Response:
     try:
         ended = await asyncio.to_thread(store.end_sessions, fields.get("name", ""))
     except AccountError as exc:
-        return _back(str(exc))
-    return _back(f"Signed out of {ended} place(s).")
+        return _back(str(exc), fields)
+    return _back(f"Signed out of {ended} place(s).", fields)
 
 
 @router.post("/admin/disable")
@@ -553,5 +567,5 @@ async def _toggle(request: Request, *, disabled: bool) -> Response:
     try:
         account = await asyncio.to_thread(store.set_disabled, fields.get("name", ""), disabled)
     except AccountError as exc:
-        return _back(str(exc))
-    return _back(f"{account.name} turned {'off' if disabled else 'on'}.")
+        return _back(str(exc), fields)
+    return _back(f"{account.name} turned {'off' if disabled else 'on'}.", fields)
