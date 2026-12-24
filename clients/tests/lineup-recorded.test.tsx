@@ -39,12 +39,28 @@ describe("the Lineup answers the server really sends", () => {
     ]);
   });
 
-  it.each(Object.entries(answers))("%s matches the schema, with no omitted field null", (_n, a) => {
+  it.each(Object.entries(answers))("%s matches the schema", (_n, a) => {
     expect(problemsWith(a, "LineupOut")).toEqual([]);
-    const seen = JSON.stringify(a);
-    for (const key of ["survive", "live", "rainPending", "rain", "locked", "scored", "kickoff"]) {
-      expect(seen).not.toContain(`"${key}":null`);
-      expect(seen).not.toContain(`"${key}": null`);
+  });
+
+  it("holds an omitted field that is sent as null to be wrong", () => {
+    const ordinary = answers.ordinary!;
+    expect(problemsWith({ ...ordinary, survive: null }, "LineupOut")).toEqual([
+      "LineupOut.survive: null, but the server leaves it out instead",
+    ]);
+  });
+
+  it("has each of the seven omitted Lineup fields in at least one answer", () => {
+    const players = Object.values(answers).flatMap((a) =>
+      (a.best as { player: Record<string, unknown> | null }[]).flatMap((s) =>
+        s.player ? [s.player] : [],
+      ),
+    );
+    const present = (rows: Record<string, unknown>[], key: string) => rows.some((r) => key in r);
+    const top = Object.values(answers);
+    for (const key of ["survive", "live", "rainPending"]) expect(present(top, key), key).toBe(true);
+    for (const key of ["rain", "locked", "scored", "kickoff"]) {
+      expect(present(players, key), key).toBe(true);
     }
   });
 
