@@ -62,7 +62,7 @@ your league". The phrase test allows only the two wordings in the first bullet.
 
 ## Number bank rulings (24 Dec 2026)
 
-The marketing number bank (project files, `marketing-numbers/NUMBERS.md`) proposes 17
+The marketing number bank (in the project files folder, marketing-numbers, NUMBERS.md) proposes 17
 numbers. Rulings, in its numbering. "Rerun" means the draft replay is rerun on the
 current version first (issue #1173 adds the whole-draft planner to it) and the text is
 changed or dropped to match; nothing in a rerun row is published before then.
