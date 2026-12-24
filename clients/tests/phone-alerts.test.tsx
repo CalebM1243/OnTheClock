@@ -991,6 +991,71 @@ describe("keyboard focus while a change saves", () => {
   });
 });
 
+describe("every control ignores a press while a change saves", () => {
+  /** A fetch that holds the POST to `path` until released, counting the ones that arrive. */
+  function holding(path: string) {
+    const s = server(ON);
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((done) => (release = done));
+    let arrived = 0;
+    const fetch: LeagueFetch = async (url, init) => {
+      if (url.endsWith(path) && init.method === "POST") {
+        arrived += 1;
+        await gate;
+      }
+      return s.fetch(url, init);
+    };
+    return { fetch, release, count: () => arrived };
+  }
+
+  it("the all-leagues box, Turn on alerts and Turn off send once; Saved. after the box", async () => {
+    const all = holding("/all");
+    card(all.fetch, phone(DEVICE));
+    const box = await screen.findByRole<HTMLInputElement>("checkbox", {
+      name: "Alert me for all my leagues",
+    });
+    fireEvent.click(box);
+    await screen.findByText("Saving…");
+    fireEvent.click(box);
+    await new Promise((done) => setTimeout(done, 20));
+    expect(all.count()).toBe(1);
+    all.release();
+    await screen.findByText("Saved.");
+    cleanup();
+
+    const on = holding("/devices");
+    card(on.fetch, phone(null));
+    const turnOn = await screen.findByText<HTMLButtonElement>("Turn on alerts");
+    fireEvent.click(turnOn);
+    await waitFor(() => expect(turnOn.getAttribute("aria-disabled")).toBe("true"));
+    fireEvent.click(turnOn);
+    await new Promise((done) => setTimeout(done, 20));
+    expect(on.count()).toBe(1);
+    on.release();
+    await screen.findByText("Send a test alert");
+    cleanup();
+
+    const off = holding("/devices/remove");
+    card(off.fetch, phone(DEVICE));
+    const turnOff = await screen.findByText<HTMLButtonElement>("Turn off");
+    fireEvent.click(turnOff);
+    await waitFor(() => expect(turnOff.getAttribute("aria-disabled")).toBe("true"));
+    fireEvent.click(turnOff);
+    await new Promise((done) => setTimeout(done, 20));
+    expect(off.count()).toBe(1);
+    off.release();
+    await screen.findByText("Turn on alerts");
+  });
+
+  it("the status region is on the page, empty, before any note", async () => {
+    const { container } = card(server(ON).fetch, phone(DEVICE));
+    await screen.findByText("Send a test alert");
+    const region = container.querySelector('[role="status"]');
+    expect(region).not.toBeNull();
+    expect(region?.textContent).toBe("");
+  });
+});
+
 describe("alerts card next to the 'server switched off' message", () => {
   it("a 503 without a reason says the server is off; a 502 or 504 is read back instead", async () => {
     const { SERVER_OFF } = await import("../src/core/host-answer");

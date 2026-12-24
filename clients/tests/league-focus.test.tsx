@@ -137,3 +137,40 @@ describe("the browser title on the League page", () => {
     await waitFor(() => expect(document.title).toBe("Playoff odds - OnTheClock"));
   });
 });
+
+describe("which heading takes focus, and for how long it waits", () => {
+  it("never takes the footer's heading", async () => {
+    open("more");
+    await screen.findByRole("heading", { name: "More" });
+    press("Playoff odds");
+    const footer = document.querySelector("footer");
+    const heading = document.createElement("h2");
+    footer?.append(heading);
+    await new Promise((done) => setTimeout(done, 50));
+    expect(document.activeElement).toBe(document.body);
+    expect(heading.hasAttribute("tabindex")).toBe(false);
+  });
+
+  it("waits a few seconds for a late heading, not for ever", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      for (const [late, focused] of [
+        [2000, true],
+        [6000, false],
+      ] as const) {
+        open("more");
+        await screen.findByRole("heading", { name: "More" });
+        press("Playoff odds");
+        await vi.advanceTimersByTimeAsync(late);
+        const heading = document.createElement("h2");
+        document.querySelector(".otl-tabs")?.after(heading);
+        await vi.advanceTimersByTimeAsync(10);
+        expect(document.activeElement === heading).toBe(focused);
+        heading.remove();
+        cleanup();
+      }
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});

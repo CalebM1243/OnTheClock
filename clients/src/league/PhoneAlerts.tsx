@@ -347,6 +347,7 @@ function usePhoneAlerts(props: PhoneAlertsProps) {
       if (problem === null || problem === LOST) await recheck();
       else setNote(problem);
       // A clean save says so; a read that failed has already put its own words there.
+      // (`act` cleared the note when this started, so only words from this save can be there.)
       if (problem === null) setNote((now) => now ?? SAVED);
     }, box);
   const show = (watching: boolean, waivers: boolean): void =>
