@@ -168,11 +168,12 @@ def test_every_situation_renders_for_a_real_game() -> None:
     facts = book(lg).weeks[2]
     g = facts.games[0]
     swap = Swap(g.second.starters[0], g.second.bench[0], 4.0, True)
-    for kind, change in {
+    changes: dict[str, dict[str, object]] = {
         "ended_run": {"series": Series(1, 4, 0, -4, 1, 4)},
         "bench_flip": {"second": replace(g.second, swap=swap)},
         "tie": {"winner": None},
-    }.items():
+    }
+    for kind, change in changes.items():
         shown = recap_of(forced(facts, 0, **change))
         mine = next(t for t in shown.games if t.game == 0)
         assert mine.situation == kind, kind
