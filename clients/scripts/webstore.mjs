@@ -31,11 +31,15 @@ export const SERVER_HOST = "ontheclock-production.up.railway.app";
  * person's ESPN login, so a league they opened stays current with no tab open. */
 export const ESPN_API_HOST = "lm-api-reads.fantasy.espn.com";
 
-/** The hosts the extension may reach from install on. */
-export const INSTALL_HOSTS = [SERVER_HOST, ESPN_API_HOST];
+/** The hosts the Web Store build may reach from install on. */
+export const INSTALL_HOSTS = [SERVER_HOST];
 
 /** Addresses only a developer's own server uses: asked for when needed, not at install. */
 const LOCAL_HOSTS = ["http://localhost/*", "http://127.0.0.1/*"];
+
+/** Hosts the store build asks for only when needed: a developer's own server, and ESPN's
+ * data host (from the switch that keeps opened leagues current). */
+const LATER_HOSTS = [...LOCAL_HOSTS, `https://${ESPN_API_HOST}/*`];
 
 export const MAX_NAME = 75;
 export const MAX_SHORT_NAME = 12;
@@ -45,12 +49,12 @@ export const MAX_DESCRIPTION = 132;
 export function forWebStore(manifest) {
     const out = JSON.parse(JSON.stringify(manifest));
     delete out.key;
-    const local = (out.host_permissions ?? []).filter((host) => LOCAL_HOSTS.includes(host));
+    const later = (out.host_permissions ?? []).filter((host) => LATER_HOSTS.includes(host));
     out.host_permissions = (out.host_permissions ?? []).filter(
-        (host) => !LOCAL_HOSTS.includes(host),
+        (host) => !LATER_HOSTS.includes(host),
     );
     out.optional_host_permissions = [
-        ...new Set([...(out.optional_host_permissions ?? []), ...local]),
+        ...new Set([...(out.optional_host_permissions ?? []), ...later]),
     ];
     return out;
 }

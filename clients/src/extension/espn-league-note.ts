@@ -37,13 +37,15 @@ export function retryable(kind: NoteKind | null): boolean {
   return kind === "signin" || kind === "unreachable" || kind === "off";
 }
 
-export type NoteAction = "settings" | "league";
+export type NoteAction = "settings" | "league" | "keep";
 
 export interface NoteView {
   readonly kind: NoteKind;
   readonly title: string;
   readonly lines: readonly string[];
   readonly action: { readonly label: string; readonly run: NoteAction } | null;
+  /** A second button, shown before the action (the offer to keep the league current). */
+  readonly offer?: { readonly label: string; readonly run: NoteAction };
 }
 
 export const NOTE_TEXT: Record<NoteKind, Omit<NoteView, "kind">> = {
@@ -83,6 +85,20 @@ export function noteView(kind: NoteKind): NoteView {
   return { kind, ...NOTE_TEXT[kind] };
 }
 
+export const ONLY_WHEN_OPEN = "Read just now. It is read again when you open it on ESPN.";
+export const KEEP_LABEL = "Keep this league up to date when ESPN isn't open";
+
+/** The "sent" note. `away`: the worker may read the league with no ESPN tab open. */
+export function sentView(answer: NoteAnswer): NoteView {
+  const view = noteView("sent");
+  if (answer.away !== false) return view;
+  return {
+    ...view,
+    lines: [ONLY_WHEN_OPEN],
+    ...(answer.offer === true ? { offer: { label: KEEP_LABEL, run: "keep" } } : {}),
+  };
+}
+
 // ---- messages between the page and the worker ----
 
 export const NOTE_MESSAGE = "ontheclock-espn-note";
@@ -97,20 +113,25 @@ export const SIGN_IN_COUNT_KEY = "espnSignInCount";
 
 export type NoteRequest = {
   readonly kind: typeof NOTE_MESSAGE;
-  readonly action: "first-time" | "open-settings" | "open-league";
+  readonly action: "first-time" | "open-settings" | "open-league" | "keep-current";
   readonly leagueId: string;
   readonly season: number;
 };
-export type NoteAnswer = { readonly first: boolean };
+export type NoteAnswer = {
+  readonly first: boolean;
+  /** Whether Handcuff may read the league with no ESPN tab open (absent: it may). */
+  readonly away?: boolean;
+  /** Offer that now (asked only once). */
+  readonly offer?: boolean;
+};
 
 /** A request from a league page, if it is one. */
 export function noteMessage(message: unknown): NoteRequest | null {
   if (typeof message !== "object" || message === null) return null;
   const v = message as Record<string, unknown>;
   if (v.kind !== NOTE_MESSAGE) return null;
-  if (v.action !== "first-time" && v.action !== "open-settings" && v.action !== "open-league") {
-    return null;
-  }
+  const actions = ["first-time", "open-settings", "open-league", "keep-current"];
+  if (typeof v.action !== "string" || !actions.includes(v.action)) return null;
   if (typeof v.leagueId !== "string" || !/^\d{1,12}$/.test(v.leagueId)) return null;
   if (!Number.isInteger(v.season) || (v.season as number) < 2000 || (v.season as number) > 2100) {
     return null;
@@ -265,12 +286,11 @@ export class LeagueNotes {
       },
     };
     if (kind === "sent") {
-      const first = await this.deps
+      const answer = await this.deps
         .ask(this.request("first-time", leagueId, season))
-        .then((answer) => answer?.first === true)
-        .catch(() => false);
+        .catch(() => undefined);
       if (mine !== this.latest) return;
-      this.show(first ? noteView("sent") : null, handlers);
+      this.show(answer?.first === true ? sentView(answer) : null, handlers);
       return;
     }
     if (this.closed.has(leagueId)) return;
@@ -291,9 +311,12 @@ export class LeagueNotes {
 
   private async run(action: NoteAction, leagueId: string, season: number): Promise<void> {
     try {
-      await this.deps.ask(
-        this.request(action === "settings" ? "open-settings" : "open-league", leagueId, season),
-      );
+      const asks = {
+        settings: "open-settings",
+        league: "open-league",
+        keep: "keep-current",
+      } as const;
+      await this.deps.ask(this.request(asks[action], leagueId, season));
     } catch {
       // The extension was reloaded under this page: nothing to open.
     }

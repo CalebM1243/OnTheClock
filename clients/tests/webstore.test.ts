@@ -114,15 +114,19 @@ describe("the Chrome Web Store build's manifest", () => {
     expect(storeProblems(store, builtFiles(store), sizesOf(store))).toEqual([]);
   });
 
-  it("drops the key and asks for localhost only when needed, leaving the source alone", () => {
+  it("drops the key and asks at install only for Handcuff's own host", () => {
     expect("key" in store).toBe(false);
-    expect(store.host_permissions).toEqual([
-      `https://${SERVER_HOST}/*`,
-      `https://${ESPN_API_HOST}/*`,
-    ]);
+    expect(store.host_permissions).toEqual([`https://${SERVER_HOST}/*`]);
     expect(store.optional_host_permissions).toEqual(
-      expect.arrayContaining(["https://*/*", "http://localhost/*", "http://127.0.0.1/*"]),
+      expect.arrayContaining([
+        "https://*/*",
+        "http://localhost/*",
+        "http://127.0.0.1/*",
+        `https://${ESPN_API_HOST}/*`,
+      ]),
     );
+    // The hand-installed copy keeps reading ESPN from install, as before.
+    expect(MANIFEST.host_permissions).toContain(`https://${ESPN_API_HOST}/*`);
     expect("key" in MANIFEST).toBe(true); // unpacked installs keep their fixed id
     expect(MANIFEST.host_permissions).toContain("http://localhost/*");
   });

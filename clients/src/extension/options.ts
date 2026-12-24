@@ -18,6 +18,7 @@ import {
   readLeagues,
   withLeague,
 } from "./espn-background-state";
+import { ESPN_DENIED_TEXT, espnAccess } from "./espn-access";
 import { ATTENTION_KEY, CHECK_MESSAGE, type Attention } from "./freshness";
 import {
   BACKGROUND_PERMISSION,
@@ -245,9 +246,9 @@ void refresh({ fields: true }).then(async () => {
 /** "ESPN leagues kept up to date": the switch, and each league with a Stop button. */
 async function showEspnLeagues(): Promise<void> {
   const kept = await chrome.storage.local.get([ENABLED_KEY, LEAGUES_KEY]);
-  element("espn-on", HTMLInputElement).checked = kept[ENABLED_KEY] !== false;
+  const reading = kept[ENABLED_KEY] !== false && (await isOn(espnAccess));
+  element("espn-on", HTMLInputElement).checked = reading;
   const rows = leagueRows(readLeagues(kept[LEAGUES_KEY]), Date.now());
-  const reading = kept[ENABLED_KEY] !== false;
   // With the reading switched off nothing is read, so Chrome isn't kept running for it.
   let closed = await isOn(keepRunning);
   if (!reading && closed) closed = (await turnOff(keepRunning)).on;
@@ -298,7 +299,21 @@ element("espn-closed", HTMLInputElement).addEventListener("change", (event) => {
 chrome.permissions.onAdded.addListener(() => void showEspnLeagues());
 chrome.permissions.onRemoved.addListener(() => void showEspnLeagues());
 element("espn-on", HTMLInputElement).addEventListener("change", (event) => {
-  void chrome.storage.local.set({ [ENABLED_KEY]: (event.target as HTMLInputElement).checked });
+  const box = event.target as HTMLInputElement;
+  const said = element("espn-on-result", HTMLParagraphElement);
+  said.textContent = "";
+  if (!box.checked) {
+    void chrome.storage.local.set({ [ENABLED_KEY]: false });
+    // Given back where it was asked for; Chrome keeps one the install came with.
+    void espnAccess.remove().catch(() => false);
+    return;
+  }
+  // The request must start in this click, so it is the first thing the handler does.
+  void turnOn(espnAccess, ESPN_DENIED_TEXT).then(async (outcome) => {
+    box.checked = outcome.on;
+    said.textContent = outcome.message;
+    if (outcome.on) await chrome.storage.local.set({ [ENABLED_KEY]: true });
+  });
 });
 chrome.storage.onChanged.addListener((_changes, area) => {
   if (area === "local") void showEspnLeagues();

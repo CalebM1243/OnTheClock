@@ -14,8 +14,9 @@
 //
 // --webstore is the store build as the Chrome Web Store takes it
 // (`npm run package:webstore`): no "key" (the store gives the item its own id and
-// refuses a manifest with one) and the localhost addresses, which only a developer's
-// own server uses, asked for when needed instead of at install (see webstore.mjs).
+// refuses a manifest with one), and the localhost addresses (only a developer's own
+// server uses them) and ESPN's data host (only for keeping leagues current with no tab
+// open) asked for when needed instead of at install (see webstore.mjs).
 //
 // A content script and a service worker are each one classic script file, so each
 // entry is bundled alone (Vite's library mode, one build per entry).

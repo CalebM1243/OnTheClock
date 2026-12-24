@@ -14,6 +14,8 @@ import { draftIdFromUrl } from "../core/sleeper";
 export type PageHint =
   /** Just installed. */
   | "welcome"
+  /** Sent from the league page's offer: the switch that keeps ESPN leagues current. */
+  | "keep-espn"
   /** A Sleeper draft page or an ESPN draft room: the panel should be on it. */
   | "draft"
   /** Sleeper, but not a draft page. */
@@ -28,7 +30,15 @@ export type PageHint =
 export const PAGE_HINT_KEY = "pageHint";
 /** When the league on the page was last read (epoch ms), or "never"; session storage. */
 export const PAGE_READ_KEY = "pageHintRead";
-const HINTS: readonly PageHint[] = ["welcome", "draft", "sleeper", "espn-league", "espn", "other"];
+const HINTS: readonly PageHint[] = [
+  "welcome",
+  "keep-espn",
+  "draft",
+  "sleeper",
+  "espn-league",
+  "espn",
+  "other",
+];
 
 /** What kind of page `href` is, for the toolbar button. */
 export function hintForPage(href: string | undefined): PageHint {
@@ -58,6 +68,11 @@ export interface HintText {
 /** What the settings page says for a hint. Plain text: rendered with textContent. */
 export function hintText(hint: PageHint, read?: number | "never", now = Date.now()): HintText {
   switch (hint) {
+    case "keep-espn":
+      return {
+        title: "Keep your league up to date",
+        lines: ["Tick “Keep this up to date when ESPN isn't open” below, then say yes to Chrome."],
+      };
     case "welcome":
       return {
         title: "Welcome to Handcuff",

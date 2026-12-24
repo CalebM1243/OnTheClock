@@ -33,12 +33,15 @@ import {
   firstTime,
   LEAGUE_PORT_NAME,
   noteMessage,
+  type NoteAnswer,
   SIGN_IN_COUNT_KEY,
   SIGNED_IN,
   forgetSeen,
   signedInChange,
 } from "./espn-league-note";
 import { LEAGUES_KEY, readLeagues } from "./espn-background-state";
+import { espnAccess } from "./espn-access";
+import { isOn } from "./keep-running";
 import { leaguePageFromUrl } from "../core/espn-waivers";
 import { hintForPage, PAGE_HINT_KEY, PAGE_READ_KEY, type PageHint } from "./page-hint";
 import { PORT_NAME } from "./protocol";
@@ -133,6 +136,7 @@ const background: BackgroundLeagues = new BackgroundLeagues({
   local: chrome.storage.local,
   session: chrome.storage.session,
   now: () => Date.now(),
+  mayRead: () => isOn(espnAccess),
   signedIn: async () => (await serverNow()).ok,
   draftOpen: () => draftIsOpen(draftPages.size, draftTabs),
   read: (league, withHistory) =>
@@ -372,6 +376,23 @@ function openSettingsWith(hint: PageHint, href?: string): void {
 // this click only.
 chrome.action.onClicked.addListener((tab) => openSettingsWith(hintForPage(tab.url), tab.url));
 
+/** What the first "sent" note of a league may say: whether Handcuff also reads it with no
+ * tab open, and, once in all, whether to offer that. */
+async function firstNote(leagueId: string, season: number): Promise<NoteAnswer> {
+  try {
+    const first = await firstTime(chrome.storage.local, leagueId, season);
+    const away = await isOn(espnAccess);
+    const offer =
+      first &&
+      !away &&
+      (await background.enabled()) &&
+      (await firstTime(chrome.storage.local, "offer", 0));
+    return { first, away, offer };
+  } catch {
+    return { first: false };
+  }
+}
+
 // The note on an ESPN league page (espn-league-note.ts): whether it is the first time this
 // league shows "sent", and the two buttons, which open pages from here.
 chrome.runtime.onMessage.addListener((message: unknown, sender, reply) => {
@@ -381,10 +402,13 @@ chrome.runtime.onMessage.addListener((message: unknown, sender, reply) => {
     return false;
   }
   if (request.action === "first-time") {
-    void firstTime(chrome.storage.local, request.leagueId, request.season)
-      .catch(() => false)
-      .then((first) => reply({ first }));
+    void firstNote(request.leagueId, request.season).then(reply);
     return true;
+  }
+  if (request.action === "keep-current") {
+    openSettingsWith("keep-espn");
+    reply({ first: false });
+    return false;
   }
   if (request.action === "open-settings") {
     void chrome.runtime.openOptionsPage();
