@@ -368,3 +368,45 @@ def test_the_answer_carries_the_starters_kickoff() -> None:
     dumped = lineup_out(week, KICKOFFS).model_dump(mode="json", by_alias=True)
     assert datetime.fromisoformat(dumped["autoSubs"][0]["before"]) == EARLY
     assert dumped["autoSubs"][0]["starter"]["kickoff"] is not None
+
+
+def test_a_hole_fix_takes_the_seat_of_the_player_he_replaces() -> None:
+    # Both starters are Out. The page says to start N1 at FLEX and N2 at WR; a fresh seating
+    # would give the narrower WR seat to the better player.
+    week = _week(
+        [
+            _p("G2", "EAR", 10, Position.TE, "Out"),
+            _p("G1", "EAR", 10, Position.WR, "Out"),
+            _p("N1", "LAT", 9),
+            _p("N2", "LAT", 8),
+        ],
+        ("G2", "G1"), ("N1", "N2"), (RosterSlot.FLEX, RosterSlot.WR),
+    )  # fmt: skip
+    advice = advise(week)
+    assert [(h.slot, h.fix and h.fix.start) for h in advice.holes] == [
+        ("FLEX", "N1"),
+        ("WR", "N2"),
+    ]
+    assert advice.after == (("FLEX", "N1"), ("WR", "N2"))
+
+
+def test_listed_changes_take_the_seats_of_the_players_they_replace() -> None:
+    week = _week(
+        [_p("S1", "EAR", 3), _p("S2", "EAR", 4), _p("N1", "LAT", 15), _p("N2", "LAT", 14)],
+        ("S1", "S2"), ("N1", "N2"), (RosterSlot.FLEX, RosterSlot.WR),
+    )  # fmt: skip
+    advice = advise(week)
+    assert [(c.start, c.sit) for c in advice.changes] == [("N1", "S1"), ("N2", "S2")]
+    assert advice.after == (("FLEX", "N1"), ("WR", "N2"))
+
+
+def test_a_started_player_keeps_his_seat_and_the_other_starter_is_covered() -> None:
+    week = _week(
+        [_p("L", "THU", 14), _q("Q", "EAR"), _p("b", "LAT", 9)],
+        ("L", "Q"), ("b",), WR2, live=Live(started=frozenset({"L"})),
+    )  # fmt: skip
+    kickoffs = {"EAR": EARLY, "LAT": LATE}
+    assert advise(week).after == (("WR", "L"), ("WR", "Q"))
+    assert [(s.starter, s.sub) for s in auto_subs(week, advise(week).after, kickoffs)] == [
+        ("Q", "b")
+    ]
