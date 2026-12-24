@@ -44,12 +44,12 @@ so the availability Brier change compares the same players on the same picks.
 **Stand-in table (2025 drafts with the 2024 table, what a 2027 draft gets today):**
 19% of real picks were players the table did not have.
 
-| Variant                         | Unknown picks | Top-1     | Top-5     | Log-loss change, shared picks | Availability Brier change, shared players |
-| ------------------------------- | ------------- | --------- | --------- | ----------------------------- | ----------------------------------------- |
-| Table as is                     | 19.3%         | 7.6%      | 25.9%     |                               | (level 0.142)                             |
-| Add missing only                | 4.3%          | 7.8%      | 27.6%     | +0.082 [+0.073, +0.092]       | -0.0017 [-0.0020, -0.0015]                |
-| Add + refresh 0.5               | 2.6%          | 9.8%      | 31.0%     | -0.200 [-0.225, -0.174]       | -0.028 [-0.030, -0.027]                   |
-| **Add + refresh 1.0 (shipped)** | 2.6%          | **12.5%** | **37.6%** | **-0.736 [-0.775, -0.696]**   | **-0.071 [-0.074, -0.068]**               |
+| Variant | Unknown picks | Top-1 | Top-5 | Log-loss change, shared picks | Availability Brier change, shared players |
+| --- | --- | --- | --- | --- | --- |
+| Table as is | 19.3% | 7.6% | 25.9% | | (level 0.142) |
+| Add missing only | 4.3% | 7.8% | 27.6% | +0.082 [+0.073, +0.092] | -0.0017 [-0.0020, -0.0015] |
+| Add + refresh 0.5 | 2.6% | 9.8% | 31.0% | -0.200 [-0.225, -0.174] | -0.028 [-0.030, -0.027] |
+| **Add + refresh 1.0 (shipped)** | 2.6% | **12.5%** | **37.6%** | **-0.736 [-0.775, -0.696]** | **-0.071 [-0.074, -0.068]** |
 
 Top-1 and top-5 count every pick (an unknown player is a miss). The added players'
 availability is about right with refresh 1.0: 86% said, 83% real, Brier 0.064.
@@ -57,24 +57,24 @@ availability is about right with refresh 1.0: 86% said, 83% real, Brier 0.064.
 **The season's own table (2025 drafts with the 2025 table as it stood the week
 before each draft, the fair setup the training uses):**
 
-| Variant                         | Top-1     | Top-5     | Log-loss change, shared picks | Availability Brier change, shared players |
-| ------------------------------- | --------- | --------- | ----------------------------- | ----------------------------------------- |
-| Table as is                     | 17.6%     | 52.0%     |                               | (level 0.067)                             |
-| Add missing only                | 17.1%     | 51.3%     | +0.058 [+0.049, +0.068]       | 0.0000 [-0.0001, +0.0001]                 |
-| **Add + refresh 0.5 (shipped)** | **18.5%** | **53.2%** | **-0.025 [-0.039, -0.011]**   | **-0.0026 [-0.0031, -0.0020]**            |
-| Add + refresh 1.0               | 17.9%     | 51.2%     | +0.055 [+0.030, +0.080]       | -0.0018 [-0.0028, -0.0008]                |
+| Variant | Top-1 | Top-5 | Log-loss change, shared picks | Availability Brier change, shared players |
+| --- | --- | --- | --- | --- |
+| Table as is | 17.6% | 52.0% | | (level 0.067) |
+| Add missing only | 17.1% | 51.3% | +0.058 [+0.049, +0.068] | 0.0000 [-0.0001, +0.0001] |
+| **Add + refresh 0.5 (shipped)** | **18.5%** | **53.2%** | **-0.025 [-0.039, -0.011]** | **-0.0026 [-0.0031, -0.0020]** |
+| Add + refresh 1.0 | 17.9% | 51.2% | +0.055 [+0.030, +0.080] | -0.0018 [-0.0028, -0.0008] |
 
 **Confirmation of the same-season share on drafts not used to choose it** (review of
 PR 132): 240 real 2026 drafts (weeks 34 to 36), the pick model fitted on 2024 and 2025
 drafts (`models-train2025`), the 2026 table as it stood the week before each draft, and
 the 2026 preseason list (`measure2.py`, `SEASON=2026`):
 
-| Variant                         | Top-1     | Top-5     | Log-loss change, shared picks | Availability Brier change, shared players |
-| ------------------------------- | --------- | --------- | ----------------------------- | ----------------------------------------- |
-| Table as is                     | 16.5%     | 50.6%     |                               | (level 0.070)                             |
-| Add missing only                | 16.2%     | 50.2%     | +0.045 [+0.039, +0.051]       | 0.0000 [-0.0001, +0.0001]                 |
-| **Add + refresh 0.5 (shipped)** | **18.6%** | **53.3%** | **-0.067 [-0.081, -0.053]**   | **-0.0041 [-0.0047, -0.0035]**            |
-| Add + refresh 1.0               | 17.5%     | 50.7%     | +0.027 [+0.003, +0.049]       | -0.0035 [-0.0045, -0.0025]                |
+| Variant | Top-1 | Top-5 | Log-loss change, shared picks | Availability Brier change, shared players |
+| --- | --- | --- | --- | --- |
+| Table as is | 16.5% | 50.6% | | (level 0.070) |
+| Add missing only | 16.2% | 50.2% | +0.045 [+0.039, +0.051] | 0.0000 [-0.0001, +0.0001] |
+| **Add + refresh 0.5 (shipped)** | **18.6%** | **53.3%** | **-0.067 [-0.081, -0.053]** | **-0.0041 [-0.0047, -0.0035]** |
+| Add + refresh 1.0 | 17.5% | 50.7% | +0.027 [+0.003, +0.049] | -0.0035 [-0.0045, -0.0025] |
 
 The same ranking as in 2025, with a larger gain. The 2026 list is also Sleeper's
 end-of-preseason list, so the caveat below applies to it too.
@@ -95,12 +95,12 @@ columns with the refresh above. Log-loss and Brier changes are with minus withou
 rule, on picks and players both have; 95% bootstrap over drafts. Script
 `measure483.py` in the project files.
 
-| Drafts, table                            | Top-5 without | Top-5 with | Log-loss change             | Availability Brier change  |
-| ---------------------------------------- | ------------- | ---------- | --------------------------- | -------------------------- |
-| **2025, 2024 table (stand-in, shipped)** | 37.6%         | **50.3%**  | **-0.603 [-0.630, -0.575]** | -0.0003 [-0.0004, -0.0001] |
-| **2026, 2025 table (stand-in, shipped)** | 39.1%         | **50.5%**  | **-0.565 [-0.600, -0.531]** | -0.0004 [-0.0007, -0.0001] |
-| 2025, own season's table (not shipped)   | 53.2%         | 53.5%      | -0.010 [-0.015, -0.006]     | 0.0000                     |
-| 2026, own season's table (not shipped)   | 53.0%         | 53.4%      | -0.020 [-0.025, -0.015]     | 0.0000                     |
+| Drafts, table | Top-5 without | Top-5 with | Log-loss change | Availability Brier change |
+| --- | --- | --- | --- | --- |
+| **2025, 2024 table (stand-in, shipped)** | 37.6% | **50.3%** | **-0.603 [-0.630, -0.575]** | -0.0003 [-0.0004, -0.0001] |
+| **2026, 2025 table (stand-in, shipped)** | 39.1% | **50.5%** | **-0.565 [-0.600, -0.531]** | -0.0004 [-0.0007, -0.0001] |
+| 2025, own season's table (not shipped) | 53.2% | 53.5% | -0.010 [-0.015, -0.006] | 0.0000 |
+| 2026, own season's table (not shipped) | 53.0% | 53.4% | -0.020 [-0.025, -0.015] | 0.0000 |
 
 - **The three December 2027 mocks** (models-train2025, 2026 table as stand-in): top-5
   76.9% to 78.5%, log-loss 2.355 to 2.338, availability Brier unchanged (0.0350).

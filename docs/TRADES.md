@@ -23,13 +23,13 @@ Code: `backend/src/ontheclock/trades/`, routes in `api/trades.py`, page in
 
 ## Routes
 
-| Route                                                                                         | What                                                                                                                     |
-| --------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| `GET /api/v1/sleeper/leagues/{id}/trade-league?user=`                                         | Every team (name, record, `mine`) and its players with expected points over the weeks counted. The server reads Sleeper. |
-| `POST /api/v1/sleeper/leagues/{id}/trade-analysis`                                            | Body `{teamA, teamB, aGives, bGives}`: the analysis of that trade.                                                       |
-| `GET /api/v1/espn/leagues/{id}/trade-league`                                                  | The same for the ESPN league the extension last sent (404 until it has).                                                 |
-| `POST /api/v1/espn/leagues/{id}/trade-analysis`                                               | The same, from that kept league.                                                                                         |
-| `GET`/`PUT /api/v1/{sleeper\|espn}/leagues/{id}/trade-offers`, `DELETE .../trade-offers/{id}` | What the person marked as offered or turned down (see "Remembering offers").                                             |
+| Route | What |
+|---|---|
+| `GET /api/v1/sleeper/leagues/{id}/trade-league?user=` | Every team (name, record, `mine`) and its players with expected points over the weeks counted. The server reads Sleeper. |
+| `POST /api/v1/sleeper/leagues/{id}/trade-analysis` | Body `{teamA, teamB, aGives, bGives}`: the analysis of that trade. |
+| `GET /api/v1/espn/leagues/{id}/trade-league` | The same for the ESPN league the extension last sent (404 until it has). |
+| `POST /api/v1/espn/leagues/{id}/trade-analysis` | The same, from that kept league. |
+| `GET`/`PUT /api/v1/{sleeper\|espn}/leagues/{id}/trade-offers`, `DELETE .../trade-offers/{id}` | What the person marked as offered or turned down (see "Remembering offers"). |
 
 ESPN needs the person's own login, so the server never reads ESPN: it keeps (in memory
 only, up to a week, deleted with the account) the league the extension's waiver
@@ -70,9 +70,9 @@ as equal when one still had his bye to come and the other didn't, which in weeks
 week's bye is known (Sleeper) or none (ESPN). What knowing byes is worth to the waiver
 helper (points a week against knowing all of them):
 
-| Byes known                              | Points a week        |
-| --------------------------------------- | -------------------- |
-| Next week only (live Sleeper before)    | -0.51 [-0.70, -0.31] |
+| Byes known | Points a week |
+|---|---|
+| Next week only (live Sleeper before) | -0.51 [-0.70, -0.31] |
 | None after this week (live ESPN before) | -0.37 [-0.60, -0.13] |
 
 On the 2025 league trades, form for later weeks named the winner more often than the
@@ -85,11 +85,11 @@ proven.
 roster can field (flex and superflex slots included), from the same numbers, with two
 more things:
 
-- **Missed games.** Each week is played 16 times with each player in or out at random,
+* **Missed games.** Each week is played 16 times with each player in or out at random,
   as often as his expected points say, and the best lineups are averaged. So a bench
   player is worth the starts he really gets, not zero. The random draws are fixed per
   player, so two rosters differ only by who is on them.
-- **The wire.** Any slot the roster can't fill better is filled at replacement level:
+* **The wire.** Any slot the roster can't fill better is filled at replacement level:
   the average of the 10 best free agents at that position that week. Losing a starter
   costs what he is worth above that.
 
@@ -119,13 +119,13 @@ replace (the freed roster spot and forced drops were checked: neither is the cau
 Held out (2025 test part and 2022-2024 test leagues, opened once, trades up to 3 a side,
 no picks, kickers or defenses):
 
-|                                                | Before            | Lineup change only       |
-| ---------------------------------------------- | ----------------- | ------------------------ |
-| Points a week too low for the side giving more | 1.95 [1.15, 2.71] | 0.62 [-0.14, 1.35]       |
-| Winner named, all 8,689 trades                 | 58.0%             | 59.1%, +1.2 [-0.8, +3.2] |
-| Clear winner named (5+ points, 8,116 trades)   | 58.8%             | 60.0%                    |
-| Confidence log loss, formula unchanged         | 0.6714            | 0.6587                   |
-| Squared error, even trades                     |                   | 2.9% lower               |
+| | Before | Lineup change only |
+|---|---|---|
+| Points a week too low for the side giving more | 1.95 [1.15, 2.71] | 0.62 [-0.14, 1.35] |
+| Winner named, all 8,689 trades | 58.0% | 59.1%, +1.2 [-0.8, +3.2] |
+| Clear winner named (5+ points, 8,116 trades) | 58.8% | 60.0% |
+| Confidence log loss, formula unchanged | 0.6714 | 0.6587 |
+| Squared error, even trades | | 2.9% lower |
 
 This makes the shown points honest. It is not an edge, and the gain in winners is not
 proven. `CONFIDENCE_SLOPE` and `SHOWN_SCALE` stay (both were checked with the new number).
@@ -146,13 +146,12 @@ league seasons (`sleeper seasons`). For each side, from the week the trade first
 in the rosters, it compares three forecasts over the regular-season weeks left, each with
 only what was known that week (`waivers/knowledge.py`: preseason projection and games
 so far): the lineup change, the players' points added up, and the blend the page shows,
-
-- what the trade really did: the report card's grade (`transactions/grade.py`, best
+* what the trade really did: the report card's grade (`transactions/grade.py`, best
   lineup by real points with the trade against the same roster without it).
 
 against
 
-- what the trade really did: the report card's grade (`transactions/grade.py`, best
+* what the trade really did: the report card's grade (`transactions/grade.py`, best
   lineup by real points with the trade against the same roster without it).
 
 The lineup view's two settings (16 missed-game draws; wire depth 10) and the blend
@@ -164,14 +163,14 @@ candidate. Sealed leagues are never read.
 `/mnt/project-files/trade-analyzer/form-retest-1216/`. Winner rates bootstrapped by
 league; this code reproduces those rows exactly:
 
-| Part     | Trades with a clear winner | Forecast            | Correlation with real | Names the real winner |
-| -------- | -------------------------- | ------------------- | --------------------- | --------------------- |
-| tune     | 9,114                      | lineup              | +0.34                 | 60.6%                 |
-| tune     | 9,114                      | points added up     | +0.28                 | 61.0%                 |
-| tune     | 9,114                      | blend (0.25)        | +0.36                 | 62.0%                 |
-| **test** | **13,403**                 | **lineup**          | **+0.30**             | **62.0%**             |
-| **test** | **13,403**                 | **points added up** | **+0.22**             | **61.7%**             |
-| **test** | **13,403**                 | **blend (0.25)**    | **+0.30**             | **63.2%**             |
+| Part | Trades with a clear winner | Forecast | Correlation with real | Names the real winner |
+|---|---|---|---|---|
+| tune | 9,114 | lineup | +0.34 | 60.6% |
+| tune | 9,114 | points added up | +0.28 | 61.0% |
+| tune | 9,114 | blend (0.25) | +0.36 | 62.0% |
+| **test** | **13,403** | **lineup** | **+0.30** | **62.0%** |
+| **test** | **13,403** | **points added up** | **+0.22** | **61.7%** |
+| **test** | **13,403** | **blend (0.25)** | **+0.30** | **63.2%** |
 
 Blend minus sum on test: **+1.6 points [+1.0, +2.2]**. With the older "simple" estimate
 the blend also beats the sum (60.6% -> 61.8%, +1.2 [+0.5, +1.9]), so the gain does not
@@ -185,12 +184,12 @@ games, while the live page uses Sleeper's weekly projection for this week and it
 First check, 2025 crawl of 40 leagues (`/mnt/project-files/waivers/backtest-1215/`), weekly stats
 2025, preseason projections 2025, 16 Dec 2026:
 
-| Part     | Trades | Forecast            | Correlation with real | Names the real winner |
-| -------- | ------ | ------------------- | --------------------- | --------------------- |
-| tune     | 64     | lineup view         | +0.35                 | 70.7%                 |
-| tune     | 64     | points added up     | +0.38                 | 63.8%                 |
-| **test** | **76** | **lineup view**     | **+0.23**             | **55.2%**             |
-| **test** | **76** | **points added up** | **+0.29**             | **65.7%**             |
+| Part | Trades | Forecast | Correlation with real | Names the real winner |
+|---|---|---|---|---|
+| tune | 64 | lineup view | +0.35 | 70.7% |
+| tune | 64 | points added up | +0.38 | 63.8% |
+| **test** | **76** | **lineup view** | **+0.23** | **55.2%** |
+| **test** | **76** | **points added up** | **+0.29** | **65.7%** |
 
 (Every team in the league is in the replay, so the waiver wire holds only players no
 team had that week.)
@@ -201,17 +200,17 @@ none of this was significant; the full crawl above settled it.
 
 What was tried on that small check (tune, then test once):
 
-- **The method is right when the inputs are.** Given each player's real weekly points
+* **The method is right when the inputs are.** Given each player's real weekly points
   instead of projections, the lineup view matches the judge almost perfectly (test
   +0.87, 95.5%; tune +0.90, 98.3% with the bench level below). So the gap is the
   projections, not the lineup, bench or wire logic.
-- **Replacement level.** Filling open spots with the lower quartile of rostered bench
+* **Replacement level.** Filling open spots with the lower quartile of rostered bench
   players instead of the wire average: tune +0.34 / 70.7%, test +0.25 / 56.7%. No gain.
-- **Unknown talent.** Projections are too sure of each player; a bench player's upside
+* **Unknown talent.** Projections are too sure of each player; a bench player's upside
   is what a trade for depth buys. Drawing each player's true rate per draw
   (rate x (1 + outcome spread x z), spread per position from `valuation/replacement.py`):
   tune +0.53 / 74.1%, test +0.17 / 59.7%. The tune gain did not hold.
-- **Injuries.** Missed-game draws (in the saved lineup code) took test from +0.15 / 52% to
+* **Injuries.** Missed-game draws (in the saved lineup code) took test from +0.15 / 52% to
   the numbers above; still short of the plain sum.
 
 **How sure to be.** Under the two sides' numbers the page says how often real trades like
@@ -222,15 +221,15 @@ misjudged by about as much every week. The one number, 0.1466, was fitted on the
 part and fixed before the test part was opened once (22 Dec 2026):
 
 | Confidence shown | Tune: came true | Test (held out): came true |
-| ---------------- | --------------- | -------------------------- |
-| 50 to 55%        | 50% (2,409)     | 52% (3,545)                |
-| 55 to 60%        | 59% (2,145)     | 58% (3,054)                |
-| 60 to 65%        | 62% (1,661)     | 64% (2,310)                |
-| 65 to 70%        | 67% (1,152)     | 70% (1,661)                |
-| 70 to 75%        | 71% (693)       | 73% (1,089)                |
-| 75 to 80%        | 80% (418)       | 76% (745)                  |
-| 80 to 90%        | 84% (427)       | 83% (700)                  |
-| 90 to 95%        | 95% (202)       | 93% (295)                  |
+|---|---|---|
+| 50 to 55% | 50% (2,409) | 52% (3,545) |
+| 55 to 60% | 59% (2,145) | 58% (3,054) |
+| 60 to 65% | 62% (1,661) | 64% (2,310) |
+| 65 to 70% | 67% (1,152) | 70% (1,661) |
+| 70 to 75% | 71% (693) | 73% (1,089) |
+| 75 to 80% | 80% (418) | 76% (745) |
+| 80 to 90% | 84% (427) | 83% (700) |
+| 90 to 95% | 95% (202) | 93% (295) |
 
 These rates hold for gaps made with the form estimate. A Sleeper league whose weekly stats
 can't be read falls back to the preseason projection for later weeks, and there rates shown
@@ -267,13 +266,13 @@ are still in the route's answer; the page no longer shows them.
 Share of the shown lineup gap that came true, on 8,701 redraft trades of the 2025 tune part
 with the current estimate (ranges resample leagues):
 
-| Part of the season | Trades | Raw               | Lineup part as shown | Total as shown |
-| ------------------ | ------ | ----------------- | -------------------- | -------------- |
-| all                | 8,701  | 0.71 [0.66, 0.75] | 0.99                 | 0.74           |
-| weeks 1-2          | 1,814  | 0.67 [0.53, 0.80] | 0.95                 | 0.65           |
-| weeks 3-4          | 1,986  | 0.68 [0.59, 0.79] | 0.96                 | 0.70           |
-| weeks 5-8          | 2,852  | 0.70 [0.61, 0.79] | 0.99                 | 0.72           |
-| week 9 on          | 2,049  | 0.74 [0.64, 0.86] | 1.05                 | 0.86           |
+| Part of the season | Trades | Raw | Lineup part as shown | Total as shown |
+|---|---|---|---|---|
+| all | 8,701 | 0.71 [0.66, 0.75] | 0.99 | 0.74 |
+| weeks 1-2 | 1,814 | 0.67 [0.53, 0.80] | 0.95 | 0.65 |
+| weeks 3-4 | 1,986 | 0.68 [0.59, 0.79] | 0.96 | 0.70 |
+| weeks 5-8 | 2,852 | 0.70 [0.61, 0.79] | 0.99 | 0.72 |
+| week 9 on | 2,049 | 0.74 [0.64, 0.86] | 1.05 | 0.86 |
 
 **The total ran high** (until 23 Dec 2026, when the page's number became the lineup change
 alone). It added a quarter of the players' points, which stand for no real points, so only
@@ -293,13 +292,13 @@ Scripts and per-trade rows: `swarm-1222/trades/` in the project files.
 **What each missing fact is worth.** All 9,107 clear tune trades, each row
 replacing part of the forecast with hindsight:
 
-| Forecast knows                                                       | Names the real winner |
-| -------------------------------------------------------------------- | --------------------- |
-| nothing extra (the page's blend, form estimate)                      | 62%                   |
-| who really plays each week                                           | 71%                   |
-| each player's true level, simulated, but not injuries or weekly luck | 72%                   |
-| each player's real average per game                                  | 84%                   |
-| both                                                                 | 91%                   |
+| Forecast knows | Names the real winner |
+|---|---|
+| nothing extra (the page's blend, form estimate) | 62% |
+| who really plays each week | 71% |
+| each player's true level, simulated, but not injuries or weekly luck | 72% |
+| each player's real average per game | 84% |
+| both | 91% |
 
 So about 72% is the ceiling for a forecast that knew every player's true level for the
 rest of the season, future role changes included. Removing 10 to 30% of the error in
@@ -315,16 +314,16 @@ two can't be proven on this season.
 **Tried on tune, none clearly better than the blend** (about 30 variants, same resampling;
 none opened on test unless noted):
 
-- Other weights for the points sum (0 to 2), weights per position, the number of players
+* Other weights for the points sum (0 to 2), weights per position, the number of players
   or the best player as extra terms: -1.4 to +0.6, every range spans 0.
-- How often the crowd starts and rosters the player in other leagues, past weeks only:
+* How often the crowd starts and rosters the player in other leagues, past weeks only:
   +0.1. It says nothing about points per game that the form estimate doesn't.
-- What players fetch in other leagues' earlier trades: +0.3 [-1.0, +1.6]. The price does
+* What players fetch in other leagues' earlier trades: +0.3 [-1.0, +1.6]. The price does
   know about long injuries, but not about points per game.
-- Injured-reserve status from the week before in the chance to play (fitted on
+* Injured-reserve status from the week before in the chance to play (fitted on
   2021-2024): a better chance to play in 2025 (log loss 0.532 -> 0.522), but only +0.2
   on tune and +0.1 [-0.5, +0.8] on test.
-- The preseason projection for later weeks, as the live page still did when this was measured,
+* The preseason projection for later weeks, as the live page still did when this was measured,
   instead of the form estimate: -0.6 [-4.0, +2.8] on tune, -1.4 [-5.0, +1.7] on test,
   and a lower correlation with the real result in both (0.32 against 0.37; 0.25 against
   0.30).
@@ -365,10 +364,10 @@ The points in this section are raw, before the page's 0.71 scale.
 **Measured** (22 December 2026, pass rule written first), points a week over the
 regular-season weeks left, real results, 95% ranges resampling players and leagues:
 
-| Sample                              | Team-weeks | You gain          | Other team        | You, over a random trade that looks as real |
-| ----------------------------------- | ---------- | ----------------- | ----------------- | ------------------------------------------- |
-| 2025 held-out leagues (opened once) | 1,422      | +2.2 [+0.9, +4.2] | -1.1 [-2.7, +0.1] | +2.2 [+0.5, +4.3]                           |
-| 2026, rosters from real drafts      | 816        | +1.7 [+0.6, +2.8] | -1.0 [-2.0, +0.1] | +2.0 [+0.5, +3.7]                           |
+| Sample | Team-weeks | You gain | Other team | You, over a random trade that looks as real |
+|---|---|---|---|---|
+| 2025 held-out leagues (opened once) | 1,422 | +2.2 [+0.9, +4.2] | -1.1 [-2.7, +0.1] | +2.2 [+0.5, +4.3] |
+| 2026, rosters from real drafts | 816 | +1.7 [+0.6, +2.8] | -1.0 [-2.0, +0.1] | +2.0 [+0.5, +3.7] |
 
 Sample: one random team in one decision week (before week 4, 6, 8 or 10) of a crawled
 redraft league of 8 to 14 teams, one league-week in four by a hash; the 2026 row uses
@@ -382,11 +381,11 @@ With the form estimate fitted on the other season only you gain +2.0 and +1.5, a
 
 **The build**, on the 2025 tune part (ranges here resample leagues only):
 
-| Estimate                                  | Team-weeks | You gain             | Other team           |
-| ----------------------------------------- | ---------- | -------------------- | -------------------- |
-| As measured (research data)               | 947        | +2.06                | -1.25                |
-| This command, the estimate as it was then | 852        | +1.98 [+1.49, +2.52] | -1.18 [-1.67, -0.72] |
-| This command, today's estimate            | 852        | +1.55 [+1.14, +2.04] | -0.84 [-1.37, -0.38] |
+| Estimate | Team-weeks | You gain | Other team |
+|---|---|---|---|
+| As measured (research data) | 947 | +2.06 | -1.25 |
+| This command, the estimate as it was then | 852 | +1.98 [+1.49, +2.52] | -1.18 [-1.67, -0.72] |
+| This command, today's estimate | 852 | +1.55 [+1.14, +2.04] | -0.84 [-1.37, -0.38] |
 
 On the research's own inputs the build picked the same trade in 99.9% of 924 team-weeks
 (research: +2.06 / -1.26), and the command is within 0.3 of those on the estimate of the
@@ -396,35 +395,35 @@ point smaller: **expect about +1.5, not +2**. Nothing was tuned to close the gap
 **Ideas 2 and 3** (same command and team-weeks as the last row; kept only if each one's gain
 range is above 0, a rule written before the run):
 
-| Idea | Team-weeks that had one | You gain             | Other team           |
-| ---- | ----------------------- | -------------------- | -------------------- |
-| 1    | 833                     | +1.55 [+1.14, +2.04] | -0.84 [-1.37, -0.38] |
-| 2    | 737                     | +1.32 [+0.91, +1.75] | -0.82 [-1.23, -0.42] |
-| 3    | 618                     | +2.00 [+1.51, +2.48] | -1.62 [-2.10, -1.15] |
+| Idea | Team-weeks that had one | You gain | Other team |
+|---|---|---|---|
+| 1 | 833 | +1.55 [+1.14, +2.04] | -0.84 [-1.37, -0.38] |
+| 2 | 737 | +1.32 [+0.91, +1.75] | -0.82 [-1.23, -0.42] |
+| 3 | 618 | +2.00 [+1.51, +2.48] | -1.62 [-2.10, -1.15] |
 
 **Limits**
 
-- **Nobody knows how often an offer is accepted.** Only completed trades are in the data.
+* **Nobody knows how often an offer is accepted.** Only completed trades are in the data.
   The look-alike score is not a chance of yes, and owners were no more likely to trade
   away the players it asks for than similar ones (ratio 1.01 [0.70, 1.40]).
-- **It does not help both teams.** The gain comes partly out of the other team: over 2025
+* **It does not help both teams.** The gain comes partly out of the other team: over 2025
   test and 2026 together it loses 1.0 [0.3, 2.1] points a week. Completed trades are
   lopsided too (the worse-off side planned at -2.2, median). A version that spares the
   other team was not shown to beat noise.
-- About 1 suggestion in 4 cost its user more than 2 points a week, and real gains were
+* About 1 suggestion in 4 cost its user more than 2 points a week, and real gains were
   about half of the raw planned number (under half on today's estimate; the page shows
   planned numbers scaled by 0.71, so about two thirds of what it shows).
-- The second and third ideas were measured on the tune part only (below), which the method
+* The second and third ideas were measured on the tune part only (below), which the method
   was chosen on: they have no held-out result.
-- The numbers above are Sleeper's. ESPN leagues use other values and were only tested on
+* The numbers above are Sleeper's. ESPN leagues use other values and were only tested on
   made-up leagues ([below](#trade-ideas-on-espn-leagues)).
-- Weeks 4 to 10 were measured; ideas are shown from week 4 until two regular-season weeks
+* Weeks 4 to 10 were measured; ideas are shown from week 4 until two regular-season weeks
   are left. Leagues of 8 to 14 teams were measured.
-- Hidden for keeper, dynasty and best-ball leagues and after the trade deadline. Without
+* Hidden for keeper, dynasty and best-ball leagues and after the trade deadline. Without
   this season's weekly stats there are no ideas.
-- The page's live estimate takes this week from Sleeper's projection; the measurement
+* The page's live estimate takes this week from Sleeper's projection; the measurement
   used the form estimate for every week.
-- Later waiver moves are not in the payoff: rosters stay as at the trade.
+* Later waiver moves are not in the payoff: rosters stay as at the trade.
 
 **Route.** `POST /api/v1/sleeper/leagues/{id}/trade-ideas`, body `{team, get?, give?}` (see [offers for one player](#offers-for-one-player-778-23-dec-2026)): `ideas` (each
 `teamId`, `label`, `gives`, `gets`, `drops` (who you'd have to drop), `yourWeekly`, `theirWeekly`), `hidden`, and
@@ -469,36 +468,36 @@ and defense correction, which changes the made-up teams' waiver moves); the firs
 the pass rule judged, gave +2.30, +2.71 and +2.85. Ranges resample players and leagues. The pass rule was written before any
 result.
 
-| Player values                     | You gain               | Other team         | You, over a random trade that looks as real |
-| --------------------------------- | ---------------------- | ------------------ | ------------------------------------------- |
-| ESPN's numbers alone              | +2.28 [+1.0, +3.5]     | +0.06 [-1.1, +1.2] | +2.06 [+0.4, +3.7]                          |
-| **Half ESPN, half form estimate** | **+2.83 [+1.7, +4.1]** | -0.36 [-1.5, +0.7] | +2.62 [+1.0, +4.3]                          |
-| Form estimate alone               | +2.86 [+1.7, +4.0]     | -0.63 [-1.8, +0.5] | +2.65 [+1.0, +4.3]                          |
+| Player values | You gain | Other team | You, over a random trade that looks as real |
+|---|---|---|---|
+| ESPN's numbers alone | +2.28 [+1.0, +3.5] | +0.06 [-1.1, +1.2] | +2.06 [+0.4, +3.7] |
+| **Half ESPN, half form estimate** | **+2.83 [+1.7, +4.1]** | -0.36 [-1.5, +0.7] | +2.62 [+1.0, +4.3] |
+| Form estimate alone | +2.86 [+1.7, +4.0] | -0.63 [-1.8, +0.5] | +2.65 [+1.0, +4.3] |
 
-- **ESPN's numbers alone failed the rule.** They did no better than the same numbers
+* **ESPN's numbers alone failed the rule.** They did no better than the same numbers
   shuffled among players of about the same level. Half and half was the second of two tries,
   and passed. On the current code it is +0.40 [-0.9, +1.6] over its numbers shuffled among 6
   neighbours and +1.03 [-0.4, +2.4] among 18. Both ranges include 0: most of the gain comes from knowing a
   player's rough level, not the fine order. The three rows can't be told apart.
-- **Expect about +1.5 on real leagues, not +2.8.** Made-up leagues flatter the finder: the
+* **Expect about +1.5 on real leagues, not +2.8.** Made-up leagues flatter the finder: the
   form estimate got +2.85 on them, +1.7 on 2026 rosters from real drafts and +1.55 on real
   2025 leagues. It was one season with one set of players, and no real ESPN league.
-- It does not help both teams. On real Sleeper leagues the other team lost about a point a
+* It does not help both teams. On real Sleeper leagues the other team lost about a point a
   week; on the made-up leagues both sides gained in only 23% of ideas. About 1 idea in 5
   cost its user more than 2 points a week. Nobody knows how often an offer is accepted.
-- Only the first idea was measured here, not the second and third.
-- The page's numbers are not exactly the measured ones: its form estimate also mixes this
+* Only the first idea was measured here, not the second and third.
+* The page's numbers are not exactly the measured ones: its form estimate also mixes this
   week's Sleeper projection into later weeks, as on Sleeper leagues.
-- **Chance to play** is as the ESPN page has it (status, and the return table for players
+* **Chance to play** is as the ESPN page has it (status, and the return table for players
   who are out); without a status, the form estimate's. Kickers and defenses keep ESPN's
   number and are never traded.
-- A player with **no sure match** on Sleeper counts in lineups at ESPN's number and is never
+* A player with **no sure match** on Sleeper counts in lineups at ESPN's number and is never
   in an idea. On the real league used in the tests that was 1 of 187 rostered players.
-- The snapshot can't tell a keeper or dynasty league from a redraft one, so the page says
+* The snapshot can't tell a keeper or dynasty league from a redraft one, so the page says
   ideas are for redraft leagues.
-- No idea is worked out without the league's scoring rules (an older extension), without
+* No idea is worked out without the league's scoring rules (an older extension), without
   this season's weekly stats (never on ESPN's numbers alone), or after the trade deadline.
-- The analyzer uses ESPN's numbers alone, so opening an idea can show another gain. In the
+* The analyzer uses ESPN's numbers alone, so opening an idea can show another gain. In the
   test it agreed that you gain in all 800 ideas.
 
 Check of the build: on the research's original rosters the finder picked the research's
@@ -588,13 +587,13 @@ A trade needs a yes, and refusals are in no data we have. What completed trades 
 are patterns in who trades and when (2022 to 2025 tune leagues, about 133,000 team-weeks,
 95% ranges over leagues):
 
-| Pattern                                                                               | Trades, against otherwise                               |
-| ------------------------------------------------------------------------------------- | ------------------------------------------------------- |
-| Likeliest third of managers by trades and moves so far (2022-24, not used in the fit) | 1.40x the average team [1.30, 1.50]                     |
-| Least likely third                                                                    | 0.66x [0.58, 0.75]                                      |
-| Week of the trade deadline, against the week before                                   | 1.83x [1.49, 2.27], up in 4 of 4 seasons                |
-| Team two or more games under .500, weeks 4-10                                         | 1.13x [1.06, 1.20]                                      |
-| Accepted trades: time from offer to done                                              | 39% within an hour, 72% within a day, 95% within 3 days |
+| Pattern | Trades, against otherwise |
+|---|---|
+| Likeliest third of managers by trades and moves so far (2022-24, not used in the fit) | 1.40x the average team [1.30, 1.50] |
+| Least likely third | 0.66x [0.58, 0.75] |
+| Week of the trade deadline, against the week before | 1.83x [1.49, 2.27], up in 4 of 4 seasons |
+| Team two or more games under .500, weeks 4-10 | 1.13x [1.06, 1.20] |
+| Accepted trades: time from offer to done | 39% within an hour, 72% within a day, 95% within 3 days |
 
 **None of this is a chance of yes, and none of it gets a better price.** Ranking our ideas
 by it gave no gain, so it only says who and when to ask, and it changes neither which ideas
@@ -639,40 +638,40 @@ it, and nobody knows how often offers are accepted: of about 15,000 Sleeper trad
 5 are marked failed and none refused. So the page remembers what the person **says** they
 did. The app never sends or withdraws an offer; the buttons only record.
 
-- **Statuses**: `offered`, `accepted`, `refused`, `not_interested`. Each idea has the
+* **Statuses**: `offered`, `accepted`, `refused`, `not_interested`. Each idea has the
   buttons "I offered this" and "Not interested" (on a suggested trade and on a trade
   analyzed on the page, when the person's own team is the first side), and a short "Your
   offers" list with "They accepted", "They said no" and "Undo".
-- **Routes** (both platforms): `GET /api/v1/{sleeper|espn}/leagues/{id}/trade-offers?team=`
+* **Routes** (both platforms): `GET /api/v1/{sleeper|espn}/leagues/{id}/trade-offers?team=`
   lists this league's marks; `PUT` the same path saves or changes one (same players on both
   sides replace the earlier mark); `DELETE .../trade-offers/{id}` undoes it. The ideas answer
   also carries `offers` (`available`, `offers`). Signed-in accounts only, on a server with a
   data key (`ONTHECLOCK_DATA_KEY`): otherwise `available` is false, the page shows no
   buttons, and `PUT`/`DELETE` answer 403.
-- **Store**: `trades/offers.py`, `trade_offers.sqlite3` beside the accounts file. The idea
+* **Store**: `trades/offers.py`, `trade_offers.sqlite3` beside the accounts file. The idea
   (players both sides, the other team's name, week, the numbers shown) is one sealed value
   bound to its row; league and idea are keyed hashes, so the file shows no player, team or
   league. At most 200 a league and 2,000 an account, the oldest out first.
   Deleted with the account (holder `trade-offers`; the account page lists how many are
   kept); the privacy notice and `docs/DATA_MAP.md` name it.
-- **Finder**: a marked idea is never shown again, and the next idea that passes takes its
+* **Finder**: a marked idea is never shown again, and the next idea that passes takes its
   place. The same players on both sides are the same idea. A `refused` or `not_interested`
   idea may come back 28 days after it was marked; `offered` and `accepted` stay out. With
   nothing marked the finder gets no `exclude` and returns what it did before: the default
   first idea (read by the sealed 2026 test, #247) is unchanged. The ideas that were found
   are kept per set of marks, so marking one looks again at once.
-- **Accepted by itself**: each time the page asks for ideas (or the marks), an `offered`
+* **Accepted by itself**: each time the page asks for ideas (or the marks), an `offered`
   idea whose players are now where the trade would put them (every player the person was
   to get is on their roster, every player they were to give is on the other team's) turns
   `accepted`. This reads the rosters the page already has, on Sleeper and on ESPN, not the
   league's list of moves. It can't tell an offer from a counter-offer: A for B offered, A for
   B and C agreed, reads as accepted, so the acceptance rate can look better than it is (the
   command says so).
-- **When the ideas are hidden** (after the deadline, the last weeks, dynasty or keeper), "Your
+* **When the ideas are hidden** (after the deadline, the last weeks, dynasty or keeper), "Your
   offers" still shows with its buttons: an offer still open then can be answered. The mark
   keeps each player's name and position (from the league the server holds, not from the
   request) for the day the league's data no longer lists him.
-- **Command**: `ontheclock admin trade-offers NAME --db accounts.sqlite3` (on the server's
+* **Command**: `ontheclock admin trade-offers NAME --db accounts.sqlite3` (on the server's
   computer, with `ONTHECLOCK_DATA_KEY` set) prints, by how much the plan cost the other
   team (gains, under 0.5 a week, 0.5 to 1, 1 to 2, over 2), the offers made, accepted,
   refused and unanswered, and the ideas passed over; accepted includes counter-offers. One person makes 10 to 30 offers a

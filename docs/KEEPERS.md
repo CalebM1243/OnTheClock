@@ -14,7 +14,7 @@ numbers), `recommend/keeper_league.py` (reading a Sleeper league),
 **Surplus** = what the player brings, less what the pick (or money) he costs would
 otherwise bring.
 
-- **Snake.** The player's value is what he adds to the team's strength (`TeamModel`,
+* **Snake.** The player's value is what he adds to the team's strength (`TeamModel`,
   the league's lineup, replacement levels before the draft): the pick advice's own
   value. The pick he costs (his round, at the person's draft spot, or the middle of the
   round when it is not given; snake, linear and reversal-round orders all follow
@@ -24,7 +24,7 @@ otherwise bring.
   pick advice takes it, and that is scaled to what such a pick really adds to a finished
   team (both measured, below). The candidate is on that board too, so a player who
   would last to his cost round anyway has no surplus.
-- **Auction.** Surplus in dollars: what a room would pay for him (`money_shares` by
+* **Auction.** Surplus in dollars: what a room would pay for him (`money_shares` by
   his ADP place, the league lineup's `PRICE_DECAY`, all teams' money above $1 a spot)
   less his keeper price.
 
@@ -33,7 +33,7 @@ valued as a whole: the team's strength with the set kept, less what each pick sp
 would have brought. Two quarterbacks in a one-QB lineup are not worth their two
 surpluses. An auction set must leave $1 for every other roster spot, and each
 player's surplus counts for the share of his strength the lineup still uses with the
-others kept. The best set is shown with the next three; each kept player's _gain_ is
+others kept. The best set is shown with the next three; each kept player's *gain* is
 what the set loses without him.
 
 ## The fitted numbers
@@ -41,10 +41,10 @@ what the set loses without him.
 Fitted with `ontheclock keepers fit` on the crawled Sleeper drafts (2024-25 fitted,
 2026 held out; full printout in the project files, `keepers/keepers-fit.txt`): <!-- docs-check: skip -->
 
-1. **Who lasts** (`PLAYER_ODDS`): a player on ADP place _p_ goes at a pick drawn from
-   a normal curve with mean _p_ + 1.01 + 0.029 _p_ and sd 7.94 + 0.160 _p_ (log loss
+1. **Who lasts** (`PLAYER_ODDS`): a player on ADP place *p* goes at a pick drawn from
+   a normal curve with mean *p* + 1.01 + 0.029 *p* and sd 7.94 + 0.160 *p* (log loss
    on 2,169,233 held-out pick × player examples 0.411, against 0.501 for the first
-   guess, sd 2 + 0.12 _p_, which was far too narrow). Calibrated within about 0.04 in
+   guess, sd 2 + 0.12 *p*, which was far too narrow). Calibrated within about 0.04 in
    every band, keeper leagues included (0.430 on 111 of their drafts).
 2. **A pick's worth** (`WORTH_SCALE`, `WORTH_BASE`): 0.62 × the expected best still
    there. Measured by replaying real keeper drafts with a player kept and with him
@@ -82,14 +82,14 @@ not help; script `lin.py kd-24t.jsonl kd-25t.jsonl kd-26t.jsonl`, row "marg - b 
 the project files under "swarm-1222/keepers"). The other 42 drafts (2025 and 2026; 402 teams, 781 kept players) were then
 used once:
 
-| On the 42 drafts                                             | Before (0.763 × + 23.59) | Now (0.62 ×)        |
-| ------------------------------------------------------------ | ------------------------ | ------------------- |
-| Predicted gain less the finished teams' projected difference | −31.2                    | +0.4                |
-| Root mean square of the same                                 | 42.1                     | 29.8                |
-| Kept players it says to throw back                           | 54%                      | 19%                 |
-| Real points those players had added                          | +11.7                    | −18.1               |
-| Teams it tells to keep fewer than they did                   | 280                      | 122                 |
-| Real points gained by following it, those teams              | −20.7 [−31.2, −10.4]     | +18.2 [+0.8, +35.1] |
+| On the 42 drafts | Before (0.763 × + 23.59) | Now (0.62 ×) |
+|---|---|---|
+| Predicted gain less the finished teams' projected difference | −31.2 | +0.4 |
+| Root mean square of the same | 42.1 | 29.8 |
+| Kept players it says to throw back | 54% | 19% |
+| Real points those players had added | +11.7 | −18.1 |
+| Teams it tells to keep fewer than they did | 280 | 122 |
+| Real points gained by following it, those teams | −20.7 [−31.2, −10.4] | +18.2 [+0.8, +35.1] |
 
 Over all 402 teams the new scale's choice beats the old one's by 20.0 real points a season
 [+11.8, +28.8] (95%, resampling drafts), in both seasons (2025 +32.2, 2026 +12.9). Most
@@ -149,11 +149,11 @@ keepers cost the round they sit in on the board.
 
 ## Limits and choices
 
-- Each pick spent is valued alone: keeping a second QB does not make the other picks
+* Each pick spent is valued alone: keeping a second QB does not make the other picks
   worth less.
-- Leagues whose keeper rule isn't "last season's round" (price + $5, round − 2 for a
+* Leagues whose keeper rule isn't "last season's round" (price + $5, round − 2 for a
   second year...) are the person's to apply: every cost is editable.
-- At most 16 candidates and 6 keepers (2,517 sets at 4 keepers; well under a second).
+* At most 16 candidates and 6 keepers (2,517 sets at 4 keepers; well under a second).
   Two calculations run at a time; a third waits at most 5 seconds, then gets a 503.
 
 Tests: `backend/tests/unit/test_recommend_keepers.py` (made-up league),

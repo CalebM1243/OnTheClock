@@ -52,27 +52,27 @@ draft the same way, for one seat (docs/REWIND.md).
 6. **Play the season head to head.** With weekly stats, every team's points in every
    week (the same lineups as above) are turned into a fantasy season
    (`backtest/season.py`). The corpus keeps no schedule and no playoff settings, so:
-   - **weekly win rate** is all-play: the share of the league's other teams the seat
+   * **weekly win rate** is all-play: the share of the league's other teams the seat
      outscored each regular-season week (a tie is half);
-   - the season is played over `--schedules` (default 400) random round-robin
+   * the season is played over `--schedules` (default 400) random round-robin
      schedules, the same ones for every strategy of a draft; teams are seeded by
      wins, then points scored;
-   - the last 3 weeks of data are the playoffs: 6 teams in leagues of 10 or more
+   * the last 3 weeks of data are the playoffs: 6 teams in leagues of 10 or more
      (seeds 1 and 2 rest a week; 4 plays 5 and 3 plays 6, then 1 meets the 4-5
      winner and 2 the 3-6 winner, Sleeper's fixed bracket), else 4 (1 plays 4, 2
      plays 3), then the final; a tied game goes to the higher seed;
-   - **playoffs** and **title** are the shares of schedules in which the seat made
+   * **playoffs** and **title** are the shares of schedules in which the seat made
      the playoffs and won the title. Leagues of 4 teams or fewer get none.
-     With 17 weeks that is a 14-week regular season; a season still being played is
-     compressed (13 weeks: 10 + 3). The report shows the means per strategy and the
-     seat-by-seat differences with 95% intervals.
+   With 17 weeks that is a 14-week regular season; a season still being played is
+   compressed (13 weeks: 10 + 3). The report shows the means per strategy and the
+   seat-by-seat differences with 95% intervals.
 
 ### Two ranges: these drafts, any season
 
-- **These drafts** (`low`, `high`): a bootstrap that resamples **whole drafts**, since
+* **These drafts** (`low`, `high`): a bootstrap that resamples **whole drafts**, since
   the seats of one draft share its other teams. It says how much the mean depends on
   which drafts were replayed. The head-to-head numbers use the same resampling.
-- **Any season** (`season_low`, `season_high`): every draft of a season is scored on
+* **Any season** (`season_low`, `season_high`): every draft of a season is scored on
   the same player results, so which players happened to break out moves all of them
   together, and no number of drafts averages that out. `--season-worlds` (default 100,
   up to 500, 0 to leave it out) makes that many other seasons: within a position,
@@ -105,12 +105,12 @@ share its luck: holding a part out does not guard against it.
 breaks out never starts over a healthy starter, and late picks are paid too much.
 `--lineups replay` updates each week:
 
-- A player's expected points before a week are
+* A player's expected points before a week are
   `(k x preseason projection per game + points so far) / (k + games so far)`, from
   **earlier weeks only**, with `k` = 10 for a QB, 4 RB, 6 WR, 8 TE and 8 for others. The
   projection per game is the season projection over 17.
-- The best lineup by those estimates starts, among the players who played that week.
-- Two readings are averaged. In one (weight 0.55) a free agent fills only a slot nobody
+* The best lineup by those estimates starts, among the players who played that week.
+* Two readings are averaged. In one (weight 0.55) a free agent fills only a slot nobody
   on the roster can; in the other (0.45) he also replaces a weaker starter. Free agents
   are the players who were not taken in the real draft and are not on the roster scored,
   including ones nobody projected once they have scored. On equal estimates the rostered
@@ -123,10 +123,10 @@ Checked on 14,770 real 2025 teams (1,321 tune-part leagues, weeks 1-14), each sc
 only the drafted rosters and compared, within each league, with the points those teams
 really scored:
 
-| Score    | Correlation with real points | What a credited point was really worth, rounds 1-8 / 9+ |
-| -------- | ---------------------------- | ------------------------------------------------------- |
-| `wire`   | 0.642                        | 0.85 / 0.55                                             |
-| `replay` | 0.657                        | 0.92 / 0.73                                             |
+| Score | Correlation with real points | What a credited point was really worth, rounds 1-8 / 9+ |
+| --- | --- | --- |
+| `wire` | 0.642 | 0.85 / 0.55 |
+| `replay` | 0.657 | 0.92 / 0.73 |
 
 Over 500 random splits of the leagues the gain in correlation was +0.0144
 [+0.011, +0.018].
@@ -142,29 +142,29 @@ WR/TE), which the script does not always fill in the best way and this code does
 
 ### Strategies
 
-| Name             | What drafts the seat                                                                                                                                                                                                             |
-| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `advice`         | The first option of the live advice (`recommend.live.advise_draft`), with the availability predictions of the trained pick model (`--models`). This is the product.                                                              |
-| `advice-no-odds` | The same advice without predictions: options ranked by what they add to the team today. Shows what the predictions add.                                                                                                          |
-| `adp`            | Best available by ADP, with auto-draft guard rails: kicker and defense only in the last picks, at most one quarterback and tight end more than can start, the last picks go to open starting slots, league position limits kept. |
-| `actual`         | The real manager's real picks (no replay changes).                                                                                                                                                                               |
+| Name | What drafts the seat |
+| --- | --- |
+| `advice` | The first option of the live advice (`recommend.live.advise_draft`), with the availability predictions of the trained pick model (`--models`). This is the product. |
+| `advice-no-odds` | The same advice without predictions: options ranked by what they add to the team today. Shows what the predictions add. |
+| `adp` | Best available by ADP, with auto-draft guard rails: kicker and defense only in the last picks, at most one quarterback and tight end more than can start, the last picks go to open starting slots, league position limits kept. |
+| `actual` | The real manager's real picks (no replay changes). |
 
 ## Making it fair
 
 Every rule below closes a way the comparison could flatter the advice (or any
 strategy against the real manager):
 
-| Risk                                                                                                                                                    | Rule                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Projections that know how the season went                                                                                                               | Only a payload dated preseason by `adp-check`, and only drafts held **after** its date. The date is that of the payload's **ADP**: some projected points are newer, with news from the last days of August and the first days of September, so the projections can be fresher than the ADP the other strategies see (worth at most +15 of the 2025 edge without odds and +5 of 2026's, tune part). 2025: drafts of 2025-W35 and W36. |
-| Research findings that know the season                                                                                                                  | Never used.                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| A pick model fitted on the drafts it is tested on                                                                                                       | With `--models`, `report.json`'s `split_plan` says which drafts its training held out; only those are replayed (others: "the pick model was trained on it"). The 2025 run uses a model trained on 2024 drafts only.                                                                                                                                                                                                                  |
-| ADP from the future                                                                                                                                     | Stand-ins, the ADP drafter and the pick model's ADP use drafts of earlier weeks only.                                                                                                                                                                                                                                                                                                                                                |
-| Season totals favour star-heavy rosters                                                                                                                 | Weekly best ball over weeks 1 to 17: byes and injuries hit, depth counts.                                                                                                                                                                                                                                                                                                                                                            |
-| A strategy passes on the real manager's reach and gets him later at a discount (the other teams follow their real picks, so nobody else would take him) | The real manager's players leave the board at their real pick. This errs slightly against the strategies.                                                                                                                                                                                                                                                                                                                            |
-| Opponents weakened by stand-ins make the seat's place look better                                                                                       | Places are counted against the real other teams, not the replay's. Points are the seat's own.                                                                                                                                                                                                                                                                                                                                        |
-| A strawman baseline                                                                                                                                     | The ADP baseline uses the draft's own format ADP and auto-draft rails; the real manager is shown too.                                                                                                                                                                                                                                                                                                                                |
-| One crashed or stuck draft hiding in the totals                                                                                                         | A failing draft is left out and counted; a stuck one stops the run with an error.                                                                                                                                                                                                                                                                                                                                                    |
+| Risk | Rule |
+| --- | --- |
+| Projections that know how the season went | Only a payload dated preseason by `adp-check`, and only drafts held **after** its date. The date is that of the payload's **ADP**: some projected points are newer, with news from the last days of August and the first days of September, so the projections can be fresher than the ADP the other strategies see (worth at most +15 of the 2025 edge without odds and +5 of 2026's, tune part). 2025: drafts of 2025-W35 and W36. |
+| Research findings that know the season | Never used. |
+| A pick model fitted on the drafts it is tested on | With `--models`, `report.json`'s `split_plan` says which drafts its training held out; only those are replayed (others: "the pick model was trained on it"). The 2025 run uses a model trained on 2024 drafts only. |
+| ADP from the future | Stand-ins, the ADP drafter and the pick model's ADP use drafts of earlier weeks only. |
+| Season totals favour star-heavy rosters | Weekly best ball over weeks 1 to 17: byes and injuries hit, depth counts. |
+| A strategy passes on the real manager's reach and gets him later at a discount (the other teams follow their real picks, so nobody else would take him) | The real manager's players leave the board at their real pick. This errs slightly against the strategies. |
+| Opponents weakened by stand-ins make the seat's place look better | Places are counted against the real other teams, not the replay's. Points are the seat's own. |
+| A strawman baseline | The ADP baseline uses the draft's own format ADP and auto-draft rails; the real manager is shown too. |
+| One crashed or stuck draft hiding in the totals | A failing draft is left out and counted; a stuck one stops the run with an error. |
 
 ## Auctions
 
@@ -200,19 +200,18 @@ it uses no pick odds, so no `--models`) and `actual`.
    taken out and prices put on a 12-team $200 scale:
 
    | Price ($200, 12 teams) | Log sd of the price | Winner's median limit over the price |
-   | ---------------------- | ------------------- | ------------------------------------ |
-   | $40 and up             | 0.19                | 18%                                  |
-   | $20-40                 | 0.23                | 23%                                  |
-   | $10-20                 | 0.39                | 42%                                  |
-   | $5-10                  | 0.70                | 88%                                  |
-   | $3-5                   | 0.83                | 111%                                 |
-   | under $3               | 0.66                | 82%                                  |
+   | --- | --- | --- |
+   | $40 and up | 0.19 | 18% |
+   | $20-40 | 0.23 | 23% |
+   | $10-20 | 0.39 | 42% |
+   | $5-10 | 0.70 | 88% |
+   | $3-5 | 0.83 | 111% |
+   | under $3 | 0.66 | 82% |
 
    (median of the top of 8 bidders' limits over the second; the mean is higher, as a
    few winners would have paid far more). Rooms differ in scoring and week as well, so
    the spread between rooms overstates the spread within one: the measured limits
    lean cautious.
-
 5. **Spots left after the last sale** are bought for $1 each with the advice's best
    option nobody bought.
 6. **Score** as above (weekly lineups, the wire, head to head), the seat placed
@@ -235,10 +234,10 @@ Settings chosen by looking at results flatter themselves on the drafts they were
 chosen on. So the drafts of a run are cut three ways, by a hash of the draft id (the
 same draft is always in the same place, on every machine and in every season):
 
-| Part                   | Share     | Use                                                                                                                               |
-| ---------------------- | --------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| Tune (`--part tune`)   | 30%       | Try settings and pick the best. As often as needed.                                                                               |
-| Test (`--part test`)   | about 45% | Report a setting chosen on the tune part, once. Never choose on it.                                                               |
+| Part | Share | Use |
+| --- | --- | --- |
+| Tune (`--part tune`) | 30% | Try settings and pick the best. As often as needed. |
+| Test (`--part test`) | about 45% | Report a setting chosen on the tune part, once. Never choose on it. |
 | Sealed (`--open-seal`) | about 25% | The final test of a major go/no-go decision (a new advice model, a retrain that changes the odds, launch). Nothing else reads it. |
 
 Every run leaves the sealed drafts out ("sealed for the final test" in the report's
@@ -246,13 +245,13 @@ left-out counts), with or without `--part`. `--open-seal` replays only them, ref
 to run with `--part`, and marks the report (`seal_opened` in the JSON, "SEALED
 FINAL-TEST DRAFTS OPENED" in the text). The rule for opening it:
 
-- Only for a decision that would change what users get, after the change is settled
+* Only for a decision that would change what users get, after the change is settled
   on the tune part and reported on the test part.
-- Say beforehand, in the PR or thread, what result would count as a pass.
-- Write the result down (docs/SCOREBOARD.md) whatever it says. Nothing is tuned
+* Say beforehand, in the PR or thread, what result would count as a pass.
+* Write the result down (docs/SCOREBOARD.md) whatever it says. Nothing is tuned
   after seeing it; a change made because of it waits for drafts that came later
   (a new season or a new crawl) before it is checked again.
-- Use a pick model that never trained on the sealed drafts' season: a sealed 2025 run
+* Use a pick model that never trained on the sealed drafts' season: a sealed 2025 run
   takes the 2024-only model, never `models-train2025`. `--open-seal` refuses any other
   (a `split_plan` split by draft id, or one that held out a later season).
 
@@ -272,14 +271,14 @@ the tune part is shut until one run, see [IN_SEASON_TEST_2026.md](IN_SEASON_TEST
 A backtest that knows how the season went proves nothing, so nothing a strategy sees
 may come from after the draft:
 
-- **ADP** (for stand-ins, the ADP drafter and the pick model) is built from corpus drafts
+* **ADP** (for stand-ins, the ADP drafter and the pick model) is built from corpus drafts
   of **earlier weeks only** (`AdpBook.table_for`). A draft with no earlier ADP is left out.
-- **Projections** are one payload, made at one time. The run takes it on trust, so
+* **Projections** are one payload, made at one time. The run takes it on trust, so
   pick `--weeks` that start after the payload was made and end before the season.
   `adp-check` dates a payload (below).
-- **Research findings are never used.** The models that write them know how past
+* **Research findings are never used.** The models that write them know how past
   seasons went. The backtest measures the projections-plus-advice pipeline only.
-- **The pick model** may have been fitted on some of the replayed drafts. It predicts
+* **The pick model** may have been fitted on some of the replayed drafts. It predicts
   managers' picks, not player outcomes, so it cannot leak how players scored; it can
   make the odds a little better than they would have been live.
 
@@ -308,10 +307,10 @@ Preseason points and preseason ADP know the same things and rank the season abou
 equally well; points revised during the season know who got hurt or lost his job and
 rank it clearly better.
 
-| Season                  | QB          | RB          | WR          | TE           | Verdict           |
-| ----------------------- | ----------- | ----------- | ----------- | ------------ | ----------------- |
+| Season | QB | RB | WR | TE | Verdict |
+| --- | --- | --- | --- | --- | --- |
 | 2025: projections / ADP | 0.17 / 0.05 | 0.64 / 0.62 | 0.33 / 0.37 | -0.07 / 0.04 | no sign of a leak |
-| 2024: projections / ADP | 0.60 / 0.33 | 0.70 / 0.61 | 0.56 / 0.36 | 0.51 / 0.53  | **likely leak**   |
+| 2024: projections / ADP | 0.60 / 0.33 | 0.70 / 0.61 | 0.56 / 0.36 | 0.51 / 0.53 | **likely leak** |
 
 The 2024 payload's points were revised in-season (its ADP still looks preseason). A
 2024 backtest confirms it: advice from those points finishes first in 69% of leagues
@@ -335,12 +334,12 @@ about 15 QBs a seat). It measures the ranking, not the product. Startups also re
 the **live room's** path, three ways, with the same team-aware advice (`advise_draft`,
 no pick odds) as a redraft:
 
-- `advice`: each player's points are his season equivalent over the horizon
+* `advice`: each player's points are his season equivalent over the horizon
   (`dynasty/live.py` `dynasty_baselines`, the bar each position's replacement level
   before the draft), with the age curves' spread, as the live room ranks a startup once
   its dynasty value is switched on;
-- `advice-sure`: the same with the spread left out (later seasons taken as sure);
-- `season`: this season's market points alone, what the live room advises today.
+* `advice-sure`: the same with the spread left out (later seasons taken as sure);
+* `season`: this season's market points alone, what the live room advises today.
 
 A strategy that picks a player already taken is a fault in the strategy, and the run
 stops: leaving out just those drafts would bias the comparison. A board that runs out
@@ -350,9 +349,9 @@ of stand-ins is left out for every strategy alike and counted.
 is scored on every season from its own to `--last-scored`, on real season totals
 (`stats-<season>.json`, unscaled; a season still being played counts its weeks so far):
 
-- startup: each season, the roster's best starting lineup on that season's totals. Only
+* startup: each season, the roster's best starting lineup on that season's totals. Only
   the drafted roster plays: no later rookie drafts, trades or waiver moves, for any team;
-- rookie draft: the rest of a team's roster is not in the corpus, so the rookies are
+* rookie draft: the rest of a team's roster is not in the corpus, so the rookies are
   scored on their own: each season, each one's points over his position's bar (the
   points of the best player in the whole league, veterans included, past the league's
   starters at that position that season; a superflex slot counts as one more QB per
@@ -387,20 +386,20 @@ nothing passed).** Points per seat over the first 1 / 2 / 3 / 4 scored seasons; 
 intervals resample drafts. Raw files and scripts are in the project files
 (`dynasty/backtest/`).
 
-- Rookie drafts, classes 2022-24 (2021 has no earlier class to fit the rookie map on),
+* Rookie drafts, classes 2022-24 (2021 has no earlier class to fit the rookie map on),
   5,111 drafts: `value` vs managers over 3 seasons -27.3 [-30.9, -23.8], `market` +7.3.
   `value` takes 2.0-2.3 QBs a seat (managers 0.5-0.7): with no rookie near the bar, its
   value is all spread, and a constant spread per position favours deep QBs. The rookie
   map alone orders a class about as the market does (Spearman 0.758 vs 0.761 against
   real points over the bar), so there is nothing to add.
-- Startups 2022-24, 320 drafts, 640 seats, `advice` vs `season`:
+* Startups 2022-24, 320 drafts, 640 seats, `advice` vs `season`:
 
-  | dynasty settings                        | 1   | 2    | 3                 | 4 seasons |
-  | --------------------------------------- | --- | ---- | ----------------- | --------- |
-  | horizon 2, weight 0.5                   | -56 | -78  | -97 [-133, -59]   | -67       |
-  | horizon 3, weight 0.75 (live)           | -88 | -121 | -186 [-228, -143] | -139      |
-  | horizon 5, weight 0.9                   | -96 | -159 | -263 [-311, -214] | -198      |
-  | horizon 3, weight 0.75, flat age curves | -47 | -108 | -195 [-241, -148] | -152      |
+  | dynasty settings | 1 | 2 | 3 | 4 seasons |
+  |---|---|---|---|---|
+  | horizon 2, weight 0.5 | -56 | -78 | -97 [-133, -59] | -67 |
+  | horizon 3, weight 0.75 (live) | -88 | -121 | -186 [-228, -143] | -139 |
+  | horizon 5, weight 0.9 | -96 | -159 | -263 [-311, -214] | -198 |
+  | horizon 3, weight 0.75, flat age curves | -47 | -108 | -195 [-241, -148] | -152 |
 
   The more weight on later seasons, the bigger the loss. With no weight (horizon 1),
   `advice` is `season`. `advice` drafts younger (top-10 age 25.4 vs 26.0) and gives up
@@ -413,7 +412,7 @@ So the dynasty value stays off in the live room (`dynasty/live.py` `CALIBRATED`)
 startups keep today's season-long advice.
 
 **What the live room does today, measured on 2025 and 2026 drafts (12-22, tune part
-only).** The live room ranks both kinds of dynasty draft by _this season's_ projected
+only).** The live room ranks both kinds of dynasty draft by *this season's* projected
 points, through the same advice as a redraft; a rookie draft only cuts the board to
 rookies. (An earlier version of this page said rookie drafts were advised in their usual
 order. They are not.) A roster's future is counted as its value on Sleeper's December 2026
@@ -421,11 +420,11 @@ dynasty list, in the trade chart's points (docs/DYNASTY_TRADES.md); that is a ma
 price, not points scored. The 95% ranges include season luck (each season's results dealt
 among similar players) and 2026 is scaled from 13 to 17 weeks.
 
-| gain per seat, 2025 and 2026 pooled      | points so far    | future value      | both             |
-| ---------------------------------------- | ---------------- | ----------------- | ---------------- |
-| startups: live advice vs managers        | +293 [+88, +498] | -367 [-562, -172] | -71 [-389, +248] |
-| rookie drafts: live advice vs managers   | -2 [-10, +6]     | -2 [-27, +24]     | +1 [-26, +27]    |
-| rookie drafts: rookie ADP vs live advice | +3 [-5, +12]     | +22 [-7, +50]     | +20 [-9, +49]    |
+| gain per seat, 2025 and 2026 pooled | points so far | future value | both |
+|---|---|---|---|
+| startups: live advice vs managers | +293 [+88, +498] | -367 [-562, -172] | -71 [-389, +248] |
+| rookie drafts: live advice vs managers | -2 [-10, +6] | -2 [-27, +24] | +1 [-26, +27] |
+| rookie drafts: rookie ADP vs live advice | +3 [-5, +12] | +22 [-7, +50] | +20 [-9, +49] |
 
 So the startup advice is a win-now draft: it wins the first season and gives up about as
 much later. In rookie drafts no edge over managers shows. Following rookie ADP instead
@@ -461,16 +460,16 @@ saved as `<folder>/<season>-w01.json` ... `-w17.json`.
 
 ## What it does not measure
 
-- **Lineup decisions, matchups, waivers and trades.** Best ball assumes the best
+* **Lineup decisions, matchups, waivers and trades.** Best ball assumes the best
   lineup every week; `--lineups projected` sets it from preseason projections instead,
   which is closer to a manager but still knows who played (a late scratch never
   costs a start). `--lineups wire` fills only empty slots from free agents; it does
   not stream a better free agent over a weak starter, pick up breakouts or trade.
   The head-to-head numbers use random schedules and default playoff settings, not
   the league's own. Drafting is all that is compared.
-- **The managers' reactions.** Other teams keep their plans; a real room would react
+* **The managers' reactions.** Other teams keep their plans; a real room would react
   to the seat's picks a little.
-- **League scoring, in older corpora.** A corpus written since version 2 keeps each
+* **League scoring, in older corpora.** A corpus written since version 2 keeps each
   league's own points per stat (`scoring_table`), and the replay uses it for the
   advice's projections, the wire and the actual points (the report counts these
   drafts under "League scoring"). Drafts without one (mocks, older corpora) are scored
@@ -558,3 +557,4 @@ backend\.venv\Scripts\ontheclock.exe -v sleeper seasons --seed CalebM1243 `
 Few people play the format, so the crawl also walks on through other leagues (one call
 each) and may stop short of 1,000. `LeagueSeason.living(week)` gives each week's teams; every
 claim, won or lost, keeps its bid.
+

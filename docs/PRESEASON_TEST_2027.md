@@ -4,12 +4,12 @@ This plan (issue #426) is written before any 2027 news, projection or result exi
 whether Sleeper's player numbers get better when two free things are added: **expert ranks**
 and **news** read and priced by our own agents (the news layer, [PROJECTIONS.md](PROJECTIONS.md)).
 
-|                                    | Weekly test: **the main test of 2027**                                                   | Preseason test: **first of two seasons**                                         |
-| ---------------------------------- | ---------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
-| Question                           | Is this week's number closer to the real points when Friday's expert ranks are mixed in? | Are the season's points closer when priced news and expert ranks are both added? |
-| Compared                           | Sleeper's weekly number with the 75/25 mix                                               | `sleeper` with `sleeper-news-ranks`                                              |
-| Chance that 2027 finds a real gain | 74 to 89% if it is as big as on Sleeper's saved numbers of 2020 to 2024                  | 11 to 76%, depending on two things we don't know yet                             |
-| Decides                            | The number behind lineups and waivers in 2028                                            | The number behind draft advice in 2028                                           |
+| | Weekly test: **the main test of 2027** | Preseason test: **first of two seasons** |
+| --- | --- | --- |
+| Question | Is this week's number closer to the real points when Friday's expert ranks are mixed in? | Are the season's points closer when priced news and expert ranks are both added? |
+| Compared | Sleeper's weekly number with the 75/25 mix | `sleeper` with `sleeper-news-ranks` |
+| Chance that 2027 finds a real gain | 74 to 89% if it is as big as on Sleeper's saved numbers of 2020 to 2024 | 11 to 76%, depending on two things we don't know yet |
+| Decides | The number behind lineups and waivers in 2028 | The number behind draft advice in 2028 |
 
 The draft is what matters most, so the preseason test is run in full. But one season holds too
 few injuries and too few players to settle it, and #426 says that in that case the weekly test
@@ -23,14 +23,14 @@ Nothing here changes live advice before the results are in. A change with its ow
 Filled in by a dated amendment. **From 30 June 2027 nothing changes any more**, except to
 correct a date the NFL moves.
 
-| What                                                                         | From                     | Until then                      |
-| ---------------------------------------------------------------------------- | ------------------------ | ------------------------------- |
-| Size of the news effect on 2026                                              | #429, January 2027       | not known                       |
-| Prompt version that passed the audit                                         | #425                     | `extract_v1`                    |
-| Are Sleeper's saved weekly numbers free of later news?                       | the leak check, #337     | the weekly odds are provisional |
-| First kickoff of 2027                                                        | the NFL schedule, in May | assumed 8 September or later    |
-| Script and SHA-256 for the combined number (amendment 5)                     | #871                     | no verdict on it                |
-| Code commit and SHA-256 of `effects.json`, the prompt and the scoring script | the freeze               |                                 |
+| What | From | Until then |
+| --- | --- | --- |
+| Size of the news effect on 2026 | #429, January 2027 | not known |
+| Prompt version that passed the audit | #425 | `extract_v1` |
+| Are Sleeper's saved weekly numbers free of later news? | the leak check, #337 | the weekly odds are provisional |
+| First kickoff of 2027 | the NFL schedule, in May | assumed 8 September or later |
+| Script and SHA-256 for the combined number (amendment 5) | #871 | no verdict on it |
+| Code commit and SHA-256 of `effects.json`, the prompt and the scoring script | the freeze | |
 
 **What an answer may change, fixed now:**
 
@@ -44,11 +44,11 @@ correct a date the NFL moves.
 
 All four start from the newest saved copy of Sleeper's season projections at the cutoff.
 
-| Version              | What it is                                                                    | Written by          |
-| -------------------- | ----------------------------------------------------------------------------- | ------------------- |
-| `sleeper`            | that copy, unchanged                                                          | `news arms` (#637)  |
-| `sleeper-news`       | the same, cut for priced news                                                 | `news arms` (#637)  |
-| `sleeper-ranks`      | 75% `sleeper`, 25% rank number                                                | `news arms --ranks` |
+| Version | What it is | Written by |
+| --- | --- | --- |
+| `sleeper` | that copy, unchanged | `news arms` (#637) |
+| `sleeper-news` | the same, cut for priced news | `news arms` (#637) |
+| `sleeper-ranks` | 75% `sleeper`, 25% rank number | `news arms --ranks` |
 | `sleeper-news-ranks` | 75% `sleeper-news`, 25% rank number; a player the news leaves at 0 stays at 0 | `news arms --ranks` |
 
 **Rank number.** At each position, take the players who have both an expert rank and Sleeper
@@ -83,11 +83,11 @@ In 2026 that rule gave 170 players.
 Times are UTC. In Chicago the cutoff is 6:59 PM on the Friday, the deadline 7 PM the evening
 before the day shown.
 
-|                 | Cutoff (last information) | Deadline (sealed and block committed) | Used for               |
-| --------------- | ------------------------- | ------------------------------------- | ---------------------- |
-| July            | Fri 2027-07-16 23:59      | Fri 2027-07-23 00:00                  | side result            |
-| Mid-August      | Fri 2027-08-13 23:59      | Fri 2027-08-20 00:00                  | side result            |
-| **Late August** | **Fri 2027-08-27 23:59**  | **Tue 2027-09-07 00:00**              | **the preseason test** |
+| | Cutoff (last information) | Deadline (sealed and block committed) | Used for |
+| --- | --- | --- | --- |
+| July | Fri 2027-07-16 23:59 | Fri 2027-07-23 00:00 | side result |
+| Mid-August | Fri 2027-08-13 23:59 | Fri 2027-08-20 00:00 | side result |
+| **Late August** | **Fri 2027-08-27 23:59** | **Tue 2027-09-07 00:00** | **the preseason test** |
 
 27 August is the last Friday before ISO week 35, the same rule as in our other tests. The
 last deadline is before any kickoff, even with a Wednesday opener on 8 September. If the
@@ -121,14 +121,14 @@ Two things decide the result, and neither is known for Sleeper:
   2026 scored 28% less than Sleeper projected. That group was picked afterwards, so it is a
   hint.
 
-| Ranks help Sleeper   | Share of the news not yet in Sleeper | Ranks only | News only | **Both** | **Both, 2027 and 2028 pooled** |
-| -------------------- | ------------------------------------ | ---------- | --------- | -------- | ------------------------------ |
-| half as much as ESPN | 1 in 10                              | 6%         | 2%        | **11%**  | 21%                            |
-| half as much         | 1 in 4                               | 6%         | 14%       | **24%**  | 58%                            |
-| half as much         | 1 in 2                               | 6%         | 48%       | **58%**  | 92%                            |
-| as much as ESPN      | 1 in 10                              | 19%        | 2%        | **34%**  | 72%                            |
-| as much              | 1 in 4                               | 19%        | 14%       | **54%**  | 91%                            |
-| as much              | 1 in 2                               | 19%        | 48%       | **76%**  | 98%                            |
+| Ranks help Sleeper | Share of the news not yet in Sleeper | Ranks only | News only | **Both** | **Both, 2027 and 2028 pooled** |
+| --- | --- | --- | --- | --- | --- |
+| half as much as ESPN | 1 in 10 | 6% | 2% | **11%** | 21% |
+| half as much | 1 in 4 | 6% | 14% | **24%** | 58% |
+| half as much | 1 in 2 | 6% | 48% | **58%** | 92% |
+| as much as ESPN | 1 in 10 | 19% | 2% | **34%** | 72% |
+| as much | 1 in 4 | 19% | 14% | **54%** | 91% |
+| as much | 1 in 2 | 19% | 48% | **76%** | 98% |
 
 - **Why both together is the preseason question:** it has the best chance in every row.
 - **Why it isn't the main test of 2027:** no row reaches the usual 80%. With two seasons, three
@@ -141,15 +141,15 @@ Two things decide the result, and neither is known for Sleeper:
 **Weekly.** Measured on Sleeper's own weekly numbers of 2020 to 2024, read on 22 December 2026.
 The change is in squared error, for about 3,170 player-weeks a season:
 
-| Season       | Sleeper alone | Change with 25% ranks | Passes the rule below |
-| ------------ | ------------- | --------------------- | --------------------- |
-| 2020         | 46.5          | -0.16 [-0.44, +0.10]  | no                    |
-| 2021         | 48.4          | -0.71 [-1.01, -0.43]  | yes                   |
-| 2022         | 44.3          | -0.30 [-0.48, -0.11]  | yes                   |
-| 2023         | 40.5          | -0.42 [-0.57, -0.26]  | yes                   |
-| 2024         | 41.7          | -0.16 [-0.33, +0.01]  | no                    |
-| All five     |               | -0.36 [-0.47, -0.26]  |                       |
-| Without 2021 |               | -0.27 [-0.37, -0.18]  |                       |
+| Season | Sleeper alone | Change with 25% ranks | Passes the rule below |
+| --- | --- | --- | --- |
+| 2020 | 46.5 | -0.16 [-0.44, +0.10] | no |
+| 2021 | 48.4 | -0.71 [-1.01, -0.43] | yes |
+| 2022 | 44.3 | -0.30 [-0.48, -0.11] | yes |
+| 2023 | 40.5 | -0.42 [-0.57, -0.26] | yes |
+| 2024 | 41.7 | -0.16 [-0.33, +0.01] | no |
+| All five | | -0.36 [-0.47, -0.26] | |
+| Without 2021 | | -0.27 [-0.37, -0.18] | |
 
 - **Chance to find a gain of that size in 2027:** 89%, or 74% without 2021, a season in which
   Sleeper's numbers were unusually weak. If the gain is half as big, 27 to 38%. The smallest gain
@@ -237,16 +237,16 @@ team in 2025 and -13 in 2026. It is a check for harm only.
 
 ## Decisions for 2028
 
-| Result                                                         | What happens                                                                                                                                                                 |
-| -------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Weekly: shown**                                              | The mix becomes the weekly number for lineups and waivers, in a personal setup only (the ranks' terms).                                                                      |
-| Weekly: not shown                                              | Sleeper's number stays. If the range still allows a gain of 0.3, it is tested once more in 2028, with both seasons pooled. Otherwise it is closed.                           |
-| Weekly: range all above 0                                      | Closed for good.                                                                                                                                                             |
-| **Preseason: shown**, and the replay's range isn't all below 0 | `sleeper-news-ranks` feeds the 2028 draft advice. A half that made the error bigger by itself is left out.                                                                   |
-| Preseason: shown, but the replay's range is all below 0        | Stays off. The replay is explained first.                                                                                                                                    |
-| Preseason: not shown, error lower than Sleeper's               | Stays off. The same four versions are sealed again in August 2028 and both seasons are pooled for the second and last look.                                                  |
-| Preseason: not shown, error higher than Sleeper's              | Stays off. Only a half that lowered the error by itself is sealed again in 2028, and judged on 2028 alone. If neither did, the news agents stop and the ranks mix is closed. |
-| No valid late-August seal                                      | No preseason verdict. The other cutoffs are reported as side results.                                                                                                        |
+| Result | What happens |
+| --- | --- |
+| **Weekly: shown** | The mix becomes the weekly number for lineups and waivers, in a personal setup only (the ranks' terms). |
+| Weekly: not shown | Sleeper's number stays. If the range still allows a gain of 0.3, it is tested once more in 2028, with both seasons pooled. Otherwise it is closed. |
+| Weekly: range all above 0 | Closed for good. |
+| **Preseason: shown**, and the replay's range isn't all below 0 | `sleeper-news-ranks` feeds the 2028 draft advice. A half that made the error bigger by itself is left out. |
+| Preseason: shown, but the replay's range is all below 0 | Stays off. The replay is explained first. |
+| Preseason: not shown, error lower than Sleeper's | Stays off. The same four versions are sealed again in August 2028 and both seasons are pooled for the second and last look. |
+| Preseason: not shown, error higher than Sleeper's | Stays off. Only a half that lowered the error by itself is sealed again in 2028, and judged on 2028 alone. If neither did, the news agents stop and the ranks mix is closed. |
+| No valid late-August seal | No preseason verdict. The other cutoffs are reported as side results. |
 
 **What the 2028 look is made of:** both seasons are pooled only if the same version was the main one
 in both years. If the version was picked after seeing 2027, or a fallback changed it in either year,
@@ -262,23 +262,23 @@ Each test has its own decision, so each has its own error rate. Neither can resc
 This is the one list for the summer. It replaces the lists in #427, #441, #238 and #408.
 "By itself" needs nothing from you if the tasks are registered and the PC is on.
 
-| When (2027)                          | What                                                                                                             | Who                             | If missed                                                                                                                                                         |
-| ------------------------------------ | ---------------------------------------------------------------------------------------------------------------- | ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| By 30 April                          | Server saves Sleeper's season projections weekly from 1 April                                                    | by itself                       | The captures check fails on GitHub and emails you                                                                                                                 |
-| By 15 June                           | Turn on both PC tasks (step A)                                                                                   | **you, once**                   | Do it at once. News more than 30 days old needs `--day`                                                                                                           |
-| By 30 June                           | Freeze: amendments merged, hashes filled in                                                                      | a thread                        | Nothing may change later. What isn't ready stays out                                                                                                              |
-| 1 July to 6 September                | News and Sleeper copies come in daily on the PC. The server saves its own weekly in July and daily from 1 August | by itself, PC on                | A gap of a few days of news fills itself, but news fetched after a cutoff doesn't count for it. Without the PC's copies, July starts from a copy up to a week old |
-| Fri 16 July, by 10:30 AM             | PC on                                                                                                            | **you**                         | News since the last run is left out                                                                                                                               |
-| Sat 17 to Thu 22 July                | Seal July (step B)                                                                                               | **you**, or a thread on your PC | Skip it. Never seal late                                                                                                                                          |
-| Fri 13 August, by 10:30 AM           | PC on                                                                                                            | **you**                         | As above                                                                                                                                                          |
-| By 15 August                         | Scoring commands merged, hash in #428 (#653)                                                                     | a thread                        | Must be done before 7 September, or 2027 is scored with a warning                                                                                                 |
-| Sat 14 to Thu 19 August              | Seal mid-August (step B)                                                                                         | **you**, or a thread on your PC | Skip it                                                                                                                                                           |
-| Fri 27 August, by 10:30 AM           | PC on                                                                                                            | **you**                         | As above. This one costs the most                                                                                                                                 |
-| **Sat 28 August to Mon 6 September** | **Seal late August (step B)**                                                                                    | **you**, or a thread on your PC | See "If the last seal is in danger"                                                                                                                               |
-| 7 September                          | `seal --verify` over all cutoffs; result in #427                                                                 | a thread, or you                |                                                                                                                                                                   |
-| August to January                    | Season projections daily (August), then weekly numbers and player status                                         | by itself (server)              | The captures check emails you (April to January)                                                                                                                  |
-| By 13 September                      | Crawl 2027 drafts for the replay                                                                                 | a PC job                        | Can be done later                                                                                                                                                 |
-| From 13 January 2028                 | Score both tests once (`news score-2027 weekly` and `preseason`); results in #428                                | a thread, PC job                | Waiting costs nothing                                                                                                                                             |
+| When (2027) | What | Who | If missed |
+| --- | --- | --- | --- |
+| By 30 April | Server saves Sleeper's season projections weekly from 1 April | by itself | The captures check fails on GitHub and emails you |
+| By 15 June | Turn on both PC tasks (step A) | **you, once** | Do it at once. News more than 30 days old needs `--day` |
+| By 30 June | Freeze: amendments merged, hashes filled in | a thread | Nothing may change later. What isn't ready stays out |
+| 1 July to 6 September | News and Sleeper copies come in daily on the PC. The server saves its own weekly in July and daily from 1 August | by itself, PC on | A gap of a few days of news fills itself, but news fetched after a cutoff doesn't count for it. Without the PC's copies, July starts from a copy up to a week old |
+| Fri 16 July, by 10:30 AM | PC on | **you** | News since the last run is left out |
+| Sat 17 to Thu 22 July | Seal July (step B) | **you**, or a thread on your PC | Skip it. Never seal late |
+| Fri 13 August, by 10:30 AM | PC on | **you** | As above |
+| By 15 August | Scoring commands merged, hash in #428 (#653) | a thread | Must be done before 7 September, or 2027 is scored with a warning |
+| Sat 14 to Thu 19 August | Seal mid-August (step B) | **you**, or a thread on your PC | Skip it |
+| Fri 27 August, by 10:30 AM | PC on | **you** | As above. This one costs the most |
+| **Sat 28 August to Mon 6 September** | **Seal late August (step B)** | **you**, or a thread on your PC | See "If the last seal is in danger" |
+| 7 September | `seal --verify` over all cutoffs; result in #427 | a thread, or you | |
+| August to January | Season projections daily (August), then weekly numbers and player status | by itself (server) | The captures check emails you (April to January) |
+| By 13 September | Crawl 2027 drafts for the replay | a PC job | Can be done later |
+| From 13 January 2028 | Score both tests once (`news score-2027 weekly` and `preseason`); results in #428 | a thread, PC job | Waiting costs nothing |
 
 **Optional, not part of the test:**
 
@@ -341,16 +341,16 @@ Decided now, so nobody has to choose under pressure:
 
 ## What is lost for good
 
-| Source                                            | Can it be fetched later?                                   | Without it                                            |
-| ------------------------------------------------- | ---------------------------------------------------------- | ----------------------------------------------------- |
-| Sleeper's season projections before kickoff       | **No.** Sleeper rewrites them during the season            | No preseason test. Two copies are kept: server and PC |
-| Sleeper's weekly numbers before kickoff           | Not known to be safe (#337)                                | Those weeks drop out of the weekly test               |
-| Players' injury status on a date                  | **No**                                                     | #408 can't be tested on 2027                          |
-| Proof that our forecast existed before the season | **No**                                                     | A result nobody has to believe, us included           |
-| FantasyPros projections                           | **No**                                                     | One side result                                       |
-| News                                              | Yes. GDELT's files stay up, with the time they were stored | Can be read again, but not as sealed evidence         |
-| Expert ranks, season and weekly                   | Yes. DynastyProcess keeps every dated scrape               | Nothing, if the source stays up                       |
-| Results, rosters, schedule                        | Yes (nflverse, Sleeper)                                    | Nothing                                               |
+| Source | Can it be fetched later? | Without it |
+| --- | --- | --- |
+| Sleeper's season projections before kickoff | **No.** Sleeper rewrites them during the season | No preseason test. Two copies are kept: server and PC |
+| Sleeper's weekly numbers before kickoff | Not known to be safe (#337) | Those weeks drop out of the weekly test |
+| Players' injury status on a date | **No** | #408 can't be tested on 2027 |
+| Proof that our forecast existed before the season | **No** | A result nobody has to believe, us included |
+| FantasyPros projections | **No** | One side result |
+| News | Yes. GDELT's files stay up, with the time they were stored | Can be read again, but not as sealed evidence |
+| Expert ranks, season and weekly | Yes. DynastyProcess keeps every dated scrape | Nothing, if the source stays up |
+| Results, rosters, schedule | Yes (nflverse, Sleeper) | Nothing |
 
 ## Known limits
 
@@ -441,6 +441,7 @@ existed. The four versions, the measures and the pass rules don't change.
   error rate, which lowers the main version's chance by 4 to 11 points (worked out from the power
   table above, not simulated). It can't be the main version and it rescues nothing.
 
+
 **4. 23 December 2026: a draft rule that trusts average draft position more, as a side result.** No
 2027 data existed. The four versions, the measures and the pass rules don't change.
 
@@ -512,12 +513,12 @@ size, the full change lowers the squared error by about nothing, so no number of
 Both measures were chosen between on 2020 to 2024 only, with a rule written before their power was read.
 Each row is 2,000 made-up seasons, with results dealt among six players of similar rank:
 
-| True size of the effect          | Error, 2027 | Error, both | Agreement, 2027 | **Agreement, both** |
-| -------------------------------- | ----------- | ----------- | --------------- | ------------------- |
-| as fitted                        | 17%         | 31%         | 32%             | **60%**             |
-| gap at its six-season size (5.3) | 14%         | 21%         | 26%             | **49%**             |
-| half as big                      | 4%          | 3%          | 9%              | **18%**             |
-| none                             | 0.4%        | 0.1%        | 1.4%            | **1.5%**            |
+| True size of the effect | Error, 2027 | Error, both | Agreement, 2027 | **Agreement, both** |
+| --- | --- | --- | --- | --- |
+| as fitted | 17% | 31% | 32% | **60%** |
+| gap at its six-season size (5.3) | 14% | 21% | 26% | **49%** |
+| half as big | 4% | 3% | 9% | **18%** |
+| none | 0.4% | 0.1% | 1.4% | **1.5%** |
 
 - **These replace #762's 48% and 78%,** which added up two separate effects and weren't simulated.
 - The row with the gap at 5.3 uses 2025's reading of the prices. It only shows the odds: the measure and the rule
@@ -540,11 +541,11 @@ Each row is 2,000 made-up seasons, with results dealt among six players of simil
 
 **What the verdict does.** It never switches advice on by itself.
 
-| Result                                   | What happens                                                                |
-| ---------------------------------------- | --------------------------------------------------------------------------- |
-| Shown, and the squared error fell too    | Part of the next frozen draft version, at this size                         |
+| Result | What happens |
+| --- | --- |
+| Shown, and the squared error fell too | Part of the next frozen draft version, at this size |
 | Shown, but the squared error didn't fall | Part of the next frozen version, with the sizes fitted again on all seasons |
-| Not shown                                | Closed                                                                      |
+| Not shown | Closed |
 
 **Side results, no verdict:** backs and receivers first, then the other positions; prices alone and status
 alone; squared error; points per game x 17. Backs come first because better numbers are worth most there and

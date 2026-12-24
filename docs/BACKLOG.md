@@ -17,13 +17,13 @@ Every item has:
 - **Dependencies**: other issues it waits on, as `#N`.
 - **Labels**:
 
-| Group    | Labels                                                                                                                    | Meaning                                                                                                                                                                                      |
-| -------- | ------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Area     | `area: prediction`, `advice`, `auction`, `waiver`, `dynasty`, `espn`, `sleeper`, `frontend`, `infra`, `security`, `store` | Which part of the product                                                                                                                                                                    |
-| Priority | `priority: P0` to `P3`                                                                                                    | P0: draft night broken, security hole or data loss now. P1: needed for the 2027 season or a measured large gain. P2: real value, after P1. P3: small, or only needed before a public release |
-| Size     | `size: S`, `M`, `L`, `XL`                                                                                                 | Under half a day, about a day, two to three days, more (split an XL before starting)                                                                                                         |
-| Status   | `status: ready`, `in-progress`, `blocked`, `idea`                                                                         | See below                                                                                                                                                                                    |
-| Flags    | `needs-PC`, `needs-Caleb`, `blocked-until-2027`                                                                           | Needs a job on the owner's PC; a step only the owner can do (accounts, keys, money, legal); can't be done until the 2027 preseason or season                                                 |
+| Group | Labels | Meaning |
+|---|---|---|
+| Area | `area: prediction`, `advice`, `auction`, `waiver`, `dynasty`, `espn`, `sleeper`, `frontend`, `infra`, `security`, `store` | Which part of the product |
+| Priority | `priority: P0` to `P3` | P0: draft night broken, security hole or data loss now. P1: needed for the 2027 season or a measured large gain. P2: real value, after P1. P3: small, or only needed before a public release |
+| Size | `size: S`, `M`, `L`, `XL` | Under half a day, about a day, two to three days, more (split an XL before starting) |
+| Status | `status: ready`, `in-progress`, `blocked`, `idea` | See below |
+| Flags | `needs-PC`, `needs-Caleb`, `blocked-until-2027` | Needs a job on the owner's PC; a step only the owner can do (accounts, keys, money, legal); can't be done until the 2027 preseason or season |
 
 Statuses:
 

@@ -18,13 +18,13 @@ for a personal app needs a paid plan that lists API access (the Hall of Fame pla
 
 So the code:
 
-- reads the key only from the `FANTASYPROS_API_KEY` environment variable, never prints
+* reads the key only from the `FANTASYPROS_API_KEY` environment variable, never prints
   or stores it, and never puts it in an error message;
-- calls only `projections`, `consensus-rankings` and `news` (never `player-points` or
+* calls only `projections`, `consensus-rankings` and `news` (never `player-points` or
   `targets`, which are historical statistics): the client refuses any other path;
-- keeps the files on the PC (`data/` is git-ignored). They are never committed, served by
+* keeps the files on the PC (`data/` is git-ignored). They are never committed, served by
   the deployed server, or shown to another account;
-- is **not scheduled**. Run it by hand. Do not register a daily task on a free key.
+* is **not scheduled**. Run it by hand. Do not register a daily task on a free key.
 
 ## Run it
 
@@ -57,19 +57,19 @@ season, when)` returns the last copy taken at or before `when`; `load(entry)` ch
 
 ## Guards
 
-- Every call writes a `started` line to the manifest _before_ it is sent, so a call that
+* Every call writes a `started` line to the manifest *before* it is sent, so a call that
   dies in flight, or whose answer cannot be saved, still counts. A run is refused before
   any call if the calls started in the last 24 hours (a rolling window, the stricter
   reading of "a day") plus the due ones would pass `--max-calls-per-day` (default 40,
   never above the key's 100).
-- A call whose last attempt is younger than its minimum gap is skipped, so running twice
+* A call whose last attempt is younger than its minimum gap is skipped, so running twice
   costs nothing. At least 1.2 seconds between calls, also between two runs (a run waits
   until 1.2 s after the newest call in the manifest). No retries.
-- Only the season of the current year, the one before and the one after can be asked for:
+* Only the season of the current year, the one before and the one after can be asked for:
   older rankings are the historical data the terms exclude.
-- A 401, 403 or 429 stops the run at once and exits 1; nothing more is sent.
-- An answer that is not an object with a non-empty list is logged as failed and not saved.
-- Redirects are refused; one answer is capped at 25 MB; a whole run at 5 minutes; a lock
+* A 401, 403 or 429 stops the run at once and exits 1; nothing more is sent.
+* An answer that is not an object with a non-empty list is logged as failed and not saved.
+* Redirects are refused; one answer is capped at 25 MB; a whole run at 5 minutes; a lock
   file stops two runs at once; files are written atomically.
 
 ## Unverified until a key exists

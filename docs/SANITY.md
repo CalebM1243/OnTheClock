@@ -31,18 +31,18 @@ and put up the best player by ADP that fits them. A sale goes to the highest bid
 $1 over the second; the one who puts a player up opens at $1, ties go to him, then in
 seat order. No odds: auctions have none.
 
-- **Projections:** a Sleeper season projections payload (`--projections`, never
+* **Projections:** a Sleeper season projections payload (`--projections`, never
   committed), or a made-up board (`--synthetic`, what CI uses). The made-up board's
   point curves are Sleeper's 2025 season projections at fixed position ranks, and its
   four ADP lists (PPR, half, standard, 2QB) follow Sleeper's 2025 lists position by
   position: the n-th tight end goes about where the real n-th tight end goes. (An
   earlier hand-made market drafted backup tight ends 50-80 picks too early and made
   the advice look like it hoarded them; on the real board it does not.)
-- **Pick model:** with `--models`, the trained model and its ADP tables (the server's
+* **Pick model:** with `--models`, the trained model and its ADP tables (the server's
   own); outside the boards it was trained on, the advice gets no odds, as live.
-  Without `--models`, the untrained _autopick_ style (the room's ranking with roster
+  Without `--models`, the untrained *autopick* style (the room's ranking with roster
   sense, kickers and defenses late) on the payload's own ADP list.
-- **Grids:** `quick` (12 leagues that between them vary every setting: 10/12/14 teams,
+* **Grids:** `quick` (12 leagues that between them vary every setting: 10/12/14 teams,
   1-QB/superflex/2-QB, PPR/half/standard, TE premium, keepers, no kicker, two flexes,
   one Sleeper mock read through the Sleeper adapter from the settings a real mock
   carries (starting slots, no bench count, no league: a live mock read that way once
@@ -60,21 +60,21 @@ seat order. No odds: auctions have none.
 
 Per advised team (`sanity/checks.py`):
 
-| Finding                                                                                                                                                                                                                            | Kind           |
-| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- |
-| a kicker or defense two over its starting slots (3 K with 1 K slot)                                                                                                                                                                | absurd         |
-| a kicker in a league that starts none                                                                                                                                                                                              | absurd         |
-| quarterbacks three over the starters in 1-QB (4 QB); four over in superflex or 2-QB (6 QB)                                                                                                                                         | absurd         |
-| tight ends three over the starters                                                                                                                                                                                                 | absurd         |
-| a starting slot left empty                                                                                                                                                                                                         | absurd         |
-| a kicker or defense in the first third of the draft, more than a round before his ADP, who would probably have lasted to the team's next turn or was taken more than two rounds before his ADP                                     | absurd         |
-| the advice raised an error or gave no option                                                                                                                                                                                       | absurd         |
-| one kicker or defense over its slots                                                                                                                                                                                               | odd, limit 10% |
-| a kicker or defense in the first half of the draft (round 8 at the latest), more than a round of picks before his own ADP, who would probably have lasted to the team's next turn or was taken more than two rounds before his ADP | odd, limit 5%  |
-| quarterbacks two over the starters in 1-QB (3, unless in an auction the cheapest cost $2 or less), three over with two starting (5); tight ends two over (3, unless in an auction the cheapest cost $2 or less)                    | odd, limit 10% |
-| a bench of three or more with no RB or WR                                                                                                                                                                                          | odd, limit 10% |
-| auction: a kicker or defense bought for more than $10 of $200                                                                                                                                                                      | odd, limit 5%  |
-| auction: more than $20 of $200 left unspent                                                                                                                                                                                        | odd, limit 10% |
+| Finding | Kind |
+| --- | --- |
+| a kicker or defense two over its starting slots (3 K with 1 K slot) | absurd |
+| a kicker in a league that starts none | absurd |
+| quarterbacks three over the starters in 1-QB (4 QB); four over in superflex or 2-QB (6 QB) | absurd |
+| tight ends three over the starters | absurd |
+| a starting slot left empty | absurd |
+| a kicker or defense in the first third of the draft, more than a round before his ADP, who would probably have lasted to the team's next turn or was taken more than two rounds before his ADP | absurd |
+| the advice raised an error or gave no option | absurd |
+| one kicker or defense over its slots | odd, limit 10% |
+| a kicker or defense in the first half of the draft (round 8 at the latest), more than a round of picks before his own ADP, who would probably have lasted to the team's next turn or was taken more than two rounds before his ADP | odd, limit 5% |
+| quarterbacks two over the starters in 1-QB (3, unless in an auction the cheapest cost $2 or less), three over with two starting (5); tight ends two over (3, unless in an auction the cheapest cost $2 or less) | odd, limit 10% |
+| a bench of three or more with no RB or WR | odd, limit 10% |
+| auction: a kicker or defense bought for more than $10 of $200 | odd, limit 5% |
+| auction: more than $20 of $200 left unspent | odd, limit 10% |
 
 In an auction the order players are bought in says little (a kicker can go for $1 at
 any time), so the "first third" and "first half" checks are left out there, and what
@@ -89,9 +89,9 @@ once as the advice bids, and once with quarterbacks struck from the advice seat'
 panel after its second. The teams that had kept a third quarterback scored less on
 the real weeks when held to two:
 
-- 2025 board, 29 teams, 17 weeks: 15 points less with waiver lineups, 33 with
+* 2025 board, 29 teams, 17 weeks: 15 points less with waiver lineups, 33 with
   projected lineups, 29 in best ball.
-- 2026 board, 54 teams, 13 weeks: 18 points less with waiver lineups and 27 with
+* 2026 board, 54 teams, 13 weeks: 18 points less with waiver lineups and 27 with
   projected lineups; best ball came out even.
 
 Read these as a direction two seasons agree on, not as a size. The runs are paired by
@@ -112,9 +112,9 @@ cheapest tight end cost $2 or less is no longer "TE +2" (`Limits.cheap_extra`; a
 dearer third stays odd and a fourth stays absurd). With it those auctions pass (1 of
 144):
 
-- 2026 board, 37 of 160 teams, 13 weeks: held to two, 2 points more with waiver
+* 2026 board, 37 of 160 teams, 13 weeks: held to two, 2 points more with waiver
   lineups, 1 less with projected lineups, even in best ball. Level.
-- 2025 board, 36 of 160 teams, 17 weeks: held to two, 16 points less with waiver
+* 2025 board, 36 of 160 teams, 17 weeks: held to two, 16 points less with waiver
   lineups, 17 with projected lineups and 33 in best ball, mostly from Goedert (the
   third tight end in 22 of the 36).
 
@@ -168,16 +168,16 @@ Since the look-ahead fix that followed (12-12), both bars, odd and absurd, ask o
 more thing: was he at least as likely as not to still be there at the team's next
 turn, by the odds the advice had (`Limits.would_last`, `SeatResult.would_last`)? A
 kicker is early only when nothing pressed: he was taken more than a round before his
-ADP _and_ would probably have lasted. Two things showed it was needed, on the full
+ADP *and* would probably have lasted. Two things showed it was needed, on the full
 grid:
 
-- The ADP is where rooms of people take a player, scaled to the league's size. The
+* The ADP is where rooms of people take a player, scaled to the league's size. The
   simulated opponents are autopicking seats, which go down one list whatever the
   league's size, so in a 14-team room the top kicker (ADP 107 in 14-team picks) is
   gone by pick 100, a round before his ADP says. The advice took him at picks 80 to
   92 with a 10 to 40% chance of his lasting to its next turn. That is the value
   calculation reading the room, not a kicker in round 6 for no reason.
-- A 23-round draft's first third ends in round 8, where the market takes the top
+* A 23-round draft's first third ends in round 8, where the market takes the top
   kicker. So the absurd bar now also lets a kicker pass who was taken at his ADP or
   whom the room was about to take. A kicker in round 4 whom nobody wanted yet is as
   absurd as before.
