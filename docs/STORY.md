@@ -31,6 +31,9 @@ worked out, so a half-played week cannot reach a record, a ranking or the race.
 
 ## What is in it
 
+Scores, margins and points keep two decimals (the platforms' own), so a game decided by
+0.04 is told as that and never as a tie at one decimal.
+
 * **Each game** (`games`, closest first; the winner is `first`, with a tie the lower
   team number): both sides' points, record after the week, starters and bench with their
   points, the best legal lineup in hindsight and the points left on the bench, whether

@@ -236,7 +236,7 @@ def _line(player: str, week: int, data: SeasonData, names: Mapping[str, str]) ->
     return PlayerLine(
         names.get(player, UNKNOWN_PLAYER),
         position.value if position is not None else None,
-        round(data.points.get(week, {}).get(player, 0.0), 1),
+        round(data.points.get(week, {}).get(player, 0.0), 2),
     )
 
 
@@ -255,7 +255,7 @@ def _scores(week: int, games: Sequence[Game], data: SeasonData) -> dict[int, flo
     points = data.points.get(week, {})
     for team, lineup in data.starters.get(week, {}).items():
         if team not in out and lineup:
-            out[team] = round(sum(points.get(p, 0.0) for p in lineup), 1)
+            out[team] = round(sum(points.get(p, 0.0) for p in lineup), 2)
     return out
 
 
@@ -359,7 +359,7 @@ def week_facts(
                 swap = Swap(
                     _line(out, week, data, names),
                     _line(into, week, data, names),
-                    round(gain, 1),
+                    round(gain, 2),
                     (points < opponent - TIE and points + gain > opponent + TIE)
                     or (abs(points - opponent) <= TIE and gain > TIE),
                 )
@@ -370,8 +370,8 @@ def week_facts(
             record(team),
             _lines(lineup, week, data, names),
             _lines(bench_ids, week, data, names),
-            None if r is None else round(r.best, 1),
-            None if r is None else round(r.regret, 1),
+            None if r is None else round(r.best, 2),
+            None if r is None else round(r.regret, 2),
             bool(r is not None and r.lost_win),
             swap,
             None if median is None else points > median + TIE,
@@ -385,7 +385,7 @@ def week_facts(
         winner = a if abs(g.home_score - g.away_score) > TIE else None
         sa, sb = side(a, scores[b]), side(b, scores[a])
         played.append(
-            GameFacts(week, playoff, sa, sb, winner, round(abs(scores[a] - scores[b]), 1))
+            GameFacts(week, playoff, sa, sb, winner, round(abs(scores[a] - scores[b]), 2))
         )
     played.sort(key=lambda g: (g.margin, g.first.team, g.second.team))
     in_game = {g.home for g in games} | {g.away for g in games}
@@ -429,7 +429,7 @@ def week_facts(
         idle,
         _awards(played, scores, label, week, data, names, mine, started),
         tuple(lines),
-        None if median is None else round(median, 1),
+        None if median is None else round(median, 2),
         nxt,
         schedule.playoff_teams,
         any(g.week > schedule.regular_weeks for g in schedule.games),
@@ -473,7 +473,7 @@ def _awards(
             Award(
                 "left_on_bench",
                 tuple(
-                    AwardEntry(t, label[t], round(v, 1))
+                    AwardEntry(t, label[t], round(v, 2))
                     for t, v in sorted(left.items())
                     if abs(v - top) <= TIE
                 ),
@@ -531,7 +531,7 @@ def _awards(
                     AwardEntry(
                         t,
                         label.get(t, f"Team {t}"),
-                        round(v, 1),
+                        round(v, 2),
                         player=names.get(p, UNKNOWN_PLAYER),
                     )
                     for v, t, p in sorted(best, key=lambda b: (b[1], b[2]))

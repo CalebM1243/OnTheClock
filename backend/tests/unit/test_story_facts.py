@@ -463,6 +463,20 @@ def test_after_the_regular_season_every_week_read_is_finished() -> None:
     assert finished_through("2025", 17, {**state, "season_type": "regular", "week": 5}) == 17
 
 
+def test_a_very_close_game_keeps_the_hundredths() -> None:
+    lg = league(25, weeks=1)
+    first = lg.schedule.games[0]
+    close = replace(first, home_score=112.72, away_score=112.68)
+    lg.schedule = replace(lg.schedule, games=(close, *lg.schedule.games[1:]))
+    g = next(
+        x
+        for x in book(lg).weeks[1].games
+        if {x.first.team, x.second.team} == {first.home, first.away}
+    )
+    assert g.margin == 0.04
+    assert (g.first.points, g.second.points) == (112.72, 112.68)
+
+
 # ---------------------------------------------------------------- head-to-head history
 
 
