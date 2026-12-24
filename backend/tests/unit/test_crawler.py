@@ -11,6 +11,7 @@ from ontheclock.adapters.errors import UnexpectedPayloadError
 from ontheclock.adapters.sleeper import SleeperClient
 from ontheclock.adapters.sleeper.crawler import (
     MAX_PROBLEM_KINDS,
+    RESUME_QUEUE_FLOOR,
     CrawlFilter,
     CrawlLimits,
     CrawlStats,
@@ -239,6 +240,28 @@ async def test_a_known_draft_costs_no_call_while_the_queue_is_long(
     assert fake_sleeper.calls.count("/draft/D2") == 1
     assert [d.draft_hash for d in out] == [str(HASH("D3"))]
     assert stats.skipped["already collected"] == 2
+
+
+@pytest.mark.parametrize(
+    ("waiting", "read"),
+    [(49, True), (50, False), (51, False)],
+)
+async def test_a_known_draft_is_read_only_below_the_queue_floor(
+    fake_sleeper: FakeSleeperAPI, client: SleeperClient, waiting: int, read: bool
+) -> None:
+    """The floor itself, in plain numbers so a changed constant fails here: a known
+    draft is read with 49 users waiting, and not with 50 or 51."""
+    assert RESUME_QUEUE_FLOOR == 50
+    build_graph(fake_sleeper)
+    others = [user_id(n) for n in range(100, 100 + waiting)]
+    for u in others:  # seeds with nothing to find, so only U1 ever lists D1
+        list_drafts(fake_sleeper, u, "2026", [])
+    stats = await crawler(client).run(
+        [U[0], *others], lambda d: None, skip_draft_hashes={str(HASH("D1"))}
+    )
+    assert ("/draft/D1" in fake_sleeper.calls) is read
+    # Read: U2-U4 are queued and the walk goes on to D2 and D3. Not read: it ends.
+    assert stats.drafts_written == (2 if read else 0)
 
 
 async def test_a_known_draft_that_cannot_be_read_is_just_skipped(
