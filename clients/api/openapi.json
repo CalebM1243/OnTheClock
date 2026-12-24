@@ -6527,7 +6527,8 @@
    "Platform": {
     "enum": [
      "sleeper",
-     "espn"
+     "espn",
+     "yahoo"
     ],
     "title": "Platform",
     "type": "string"
@@ -15960,6 +15961,294 @@
     "summary": "Strategies",
     "tags": [
      "stats"
+    ]
+   }
+  },
+  "/api/v1/yahoo/feeds": {
+   "post": {
+    "description": "Start following a Yahoo draft for the extension in its draft room.",
+    "operationId": "start_feed_api_v1_yahoo_feeds_post",
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/FeedStarted"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "413": {
+      "description": "The body is too large."
+     },
+     "422": {
+      "description": "The league can't be read or followed; the detail says why."
+     },
+     "503": {
+      "description": "The server is following as many drafts as it allows."
+     }
+    },
+    "summary": "Start Feed",
+    "tags": [
+     "yahoo"
+    ]
+   }
+  },
+  "/api/v1/yahoo/feeds/mine": {
+   "get": {
+    "description": "The Yahoo drafts this account's extension is following now. Read from memory:\nit costs no call to Yahoo or Sleeper.",
+    "operationId": "my_feeds_api_v1_yahoo_feeds_mine_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/MyFeeds"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "My Feeds",
+    "tags": [
+     "yahoo"
+    ]
+   }
+  },
+  "/api/v1/yahoo/feeds/{feed_id}/frames": {
+   "post": {
+    "description": "The draft room's frames, in the order they arrived, from the extension that\nstarted the feed.",
+    "operationId": "push_frames_api_v1_yahoo_feeds__feed_id__frames_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "feed_id",
+      "required": true,
+      "schema": {
+       "pattern": "^yahoo-[0-9a-f]{32}$",
+       "title": "Feed Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/FramesApplied"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "403": {
+      "description": "Wrong write key."
+     },
+     "404": {
+      "description": "No such feed, or it has ended: start a new one."
+     },
+     "413": {
+      "description": "The body is too large."
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     },
+     "429": {
+      "description": "Too many batches for this feed; `Retry-After` says when."
+     }
+    },
+    "summary": "Push Frames",
+    "tags": [
+     "yahoo"
+    ]
+   }
+  },
+  "/api/v1/yahoo/feeds/{feed_id}/goodbye": {
+   "post": {
+    "description": "The extension's word that the draft tab's connection to it closed. The board is\nmarked stale if no batch follows within a few seconds; the feed does not end.",
+    "operationId": "say_goodbye_api_v1_yahoo_feeds__feed_id__goodbye_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "feed_id",
+      "required": true,
+      "schema": {
+       "pattern": "^yahoo-[0-9a-f]{32}$",
+       "title": "Feed Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "403": {
+      "description": "Wrong write key."
+     },
+     "404": {
+      "description": "No such feed, or it has ended."
+     },
+     "413": {
+      "description": "The body is too large."
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Say Goodbye",
+    "tags": [
+     "yahoo"
+    ]
+   }
+  },
+  "/api/v1/yahoo/feeds/{feed_id}/live": {
+   "get": {
+    "description": "The board of a followed Yahoo draft (the same body as Sleeper's ``/live``).",
+    "operationId": "live_feed_api_v1_yahoo_feeds__feed_id__live_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "feed_id",
+      "required": true,
+      "schema": {
+       "pattern": "^yahoo-[0-9a-f]{32}$",
+       "title": "Feed Id",
+       "type": "string"
+      }
+     },
+     {
+      "description": "The `snapshot.version` the client already has.",
+      "in": "query",
+      "name": "since",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "minimum": 0,
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "The `snapshot.version` the client already has.",
+       "title": "Since"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/LiveDraft"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "204": {
+      "description": "Nothing has changed since version `since`."
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Live Feed",
+    "tags": [
+     "yahoo"
+    ]
+   }
+  },
+  "/api/v1/yahoo/feeds/{feed_id}/presence": {
+   "put": {
+    "description": "Who is making a team's picks in a followed Yahoo draft, as the user sees it (the\nsame as Sleeper's ``/presence``).",
+    "operationId": "feed_presence_api_v1_yahoo_feeds__feed_id__presence_put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "feed_id",
+      "required": true,
+      "schema": {
+       "pattern": "^yahoo-[0-9a-f]{32}$",
+       "title": "Feed Id",
+       "type": "string"
+      }
+     },
+     {
+      "description": "The column of the team the word is about.",
+      "in": "query",
+      "name": "slot",
+      "required": true,
+      "schema": {
+       "description": "The column of the team the word is about.",
+       "maximum": 64,
+       "minimum": 1,
+       "title": "Slot",
+       "type": "integer"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/SayPresence"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SaidPresence"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Feed Presence",
+    "tags": [
+     "yahoo"
     ]
    }
   },
