@@ -5,12 +5,14 @@ from __future__ import annotations
 
 import random
 import zlib
+from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from pydantic import ValidationError
+from pydantic import SecretStr, ValidationError
 
 from ontheclock import league_copies
 from ontheclock.config import Settings
@@ -46,7 +48,7 @@ def test_the_app_builds_its_stores_from_the_settings(tmp_path: Path) -> None:
         Settings(
             environment="test",
             accounts_db=tmp_path / "accounts.db",
-            data_key="k" * 43,
+            data_key=SecretStr("k" * 43),
             league_copies_total_mb=7,
             espn_uploads_total_mb=3,
             espn_numbers_total_mb=2,
@@ -76,7 +78,7 @@ def test_the_per_page_stores_hold_as_many_accounts_as_a_server_may_have() -> Non
 
 
 @pytest.fixture
-def copies(tmp_path: Path) -> LeagueCopies:
+def copies(tmp_path: Path) -> Iterator[LeagueCopies]:
     store = LeagueCopies(tmp_path / "c.sqlite3", key=DataKey("k" * 40))
     yield store
     store.close()
@@ -141,7 +143,7 @@ def _put(store: EspnWaiverStore, caller: str, league: str, size: int, at: float)
         2027,
         object(),  # type: ignore[arg-type]
         datetime.now(UTC),
-        upload=random.Random(at).randbytes(size),
+        upload=random.Random(at).randbytes(size),  # noqa: S311,
     )
 
 
@@ -150,13 +152,17 @@ def test_a_heavy_account_loses_its_own_uploads_before_anyone_elses() -> None:
     _put(store, "small", "s", 1000, 1)
     for n in range(10):
         _put(store, "heavy", f"h{n}", 6000, 10 + n)
-    held = lambda c: [bool(k.upload) for k in store.leagues(c)]  # noqa: E731
+
+    def held(caller: str) -> list[bool]:
+        return [bool(k.upload) for k in store.leagues(caller)]
+
     assert held("small") == [True], "another account's upload is kept"
     assert store.upload_bytes() <= 20_000
     assert sum(held("heavy")) < 10
     assert all(store.get("heavy", f"h{n}") is not None for n in range(10)), "advice stays"
     newest = store.get("heavy", "h9")
-    assert newest is not None and newest.upload, "its newest upload is the one kept"
+    assert newest is not None
+    assert newest.upload, "its newest upload is the one kept"
 
 
 def test_one_account_cannot_use_more_than_its_share_of_uploads(
@@ -192,7 +198,8 @@ def test_a_full_total_takes_the_heaviest_accounts_older_files(tmp_path: Path) ->
     assert store.count(2) == 1
     assert store.count(1) == 7, "the heaviest account gave up one old file"
     gone = mine - {k.file for k in store.files()}
-    assert len(gone) == 1 and gone.pop().endswith(("w05.json.gz", "w06.json.gz"))
+    assert len(gone) == 1
+    assert gone.pop().endswith(("w05.json.gz", "w06.json.gz"))
 
 
 def test_an_account_with_one_file_per_league_is_never_emptied_by_others(tmp_path: Path) -> None:
@@ -223,7 +230,7 @@ def test_used_bytes_counts_every_copy(tmp_path: Path) -> None:
 # ---------------------------------------------------- the operator's copies only
 
 
-def _numbers_app(tmp_path: Path, signup: str) -> object:
+def _numbers_app(tmp_path: Path, signup: str) -> FastAPI:
     return create_app(
         Settings(
             environment="test",
@@ -239,20 +246,21 @@ def _numbers_app(tmp_path: Path, signup: str) -> object:
 def test_with_signup_open_only_the_operators_league_reads_are_kept(tmp_path: Path) -> None:
     app = _numbers_app(tmp_path, "open")
     with TestClient(app):
-        owner = app.state.accounts.admit_google("op", ADMIN_EMAIL)  # type: ignore[attr-defined]
-        other = app.state.accounts.admit_google("them", "someone@example.com")  # type: ignore[attr-defined]
-        store: EspnNumbers = app.state.espn_numbers  # type: ignore[attr-defined]
+        owner = app.state.accounts.admit_google("op", ADMIN_EMAIL)
+        other = app.state.accounts.admit_google("them", "someone@example.com")
+        store: EspnNumbers = app.state.espn_numbers
         assert not store.keep(other.id, LEAGUE, parsed(), BEFORE, LINES)
         assert store.files() == []
         assert store.keep(owner.id, LEAGUE, parsed(), BEFORE, LINES)
-        assert store.count(owner.id) == 1 and store.count(other.id) == 0
+        assert store.count(owner.id) == 1
+        assert store.count(other.id) == 0
         assert not store.keep_draft_list(other.id, 2027, [], BEFORE, None)
 
 
 def test_with_signup_invite_every_account_is_kept_as_before(tmp_path: Path) -> None:
     app = _numbers_app(tmp_path, "invite")
     with TestClient(app):
-        store: EspnNumbers = app.state.espn_numbers  # type: ignore[attr-defined]
+        store: EspnNumbers = app.state.espn_numbers
         assert store.keep_for is None
         assert store.keep(7, LEAGUE, parsed(), BEFORE, LINES)
 
@@ -266,7 +274,7 @@ def test_healthz_shows_each_stores_share_to_readers_of_the_details(tmp_path: Pat
             environment="test",
             accounts_db=tmp_path / "accounts.db",
             captures_dir=tmp_path / "captures",
-            data_key="k" * 43,
+            data_key=SecretStr("k" * 43),
             espn_numbers_total_mb=1,
         )
     )
@@ -278,4 +286,5 @@ def test_healthz_shows_each_stores_share_to_readers_of_the_details(tmp_path: Pat
         store.max_bytes = store.root.parent.stat().st_size or 1
         assert store.keep(1, LEAGUE, parsed(), BEFORE, LINES)
         later = api.get("/healthz").json()["storeUse"]["espnNumbers"]
-        assert later["share"] > 0 and "usedMb" in later
+        assert later["share"] > 0
+        assert "usedMb" in later

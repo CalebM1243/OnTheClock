@@ -351,7 +351,7 @@ class EspnNumbers:
         loses their only league. Whether a file went."""
         sizes: dict[Path, int] = {}
         for folder in self.root.iterdir():
-            if folder.is_dir() and folder.name.isdigit():
+            if folder.is_dir() and folder.name.isdecimal():
                 sizes[folder] = _bytes_under(folder)
         for folder in sorted(sizes, key=lambda f: sizes[f], reverse=True):
             files = [p for p in folder.rglob("*.gz") if p != keep]
