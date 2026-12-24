@@ -410,11 +410,15 @@ const dynastyShown = {
             }),
         ),
     act: async (page) => {
-        const [give, get] = await page.getByPlaceholder("Name").all();
-        await give.fill("bijan");
-        await page.getByRole("button", { name: /Bijan Robinson/ }).click();
-        await get.fill("chase");
-        await page.getByRole("button", { name: /Ja'Marr Chase/ }).click();
+        await page.getByRole("button", { name: "Check a trade" }).click();
+        for (const [side, name] of [
+            [0, "Bijan Robinson"],
+            [1, "Ja'Marr Chase"],
+        ]) {
+            await page.getByRole("button", { name: /^Add a player/ }).nth(side).click();
+            await page.getByPlaceholder("Name").last().fill(name.split(" ")[1]);
+            await page.getByRole("button", { name: new RegExp(name) }).first().click();
+        }
         await page.getByRole("button", { name: "Check the trade" }).click();
         await page.getByText(/About even/).waitFor();
         // On a phone no table may be wider than its card, so every value is in view.
@@ -430,7 +434,7 @@ const dynastyShown = {
         );
         if (wide.length > 0)
             throw new Error(`dynasty tables too wide on a phone: ${wide.join("; ")}`);
-        await page.getByText("Player values").first().waitFor();
+        await page.getByRole("button", { name: "Player values" }).waitFor();
     },
 };
 
