@@ -211,6 +211,20 @@ describe("the first draw", () => {
     );
   });
 
+  it.each(["waivers", "lineup"])(
+    "the home-screen menu's #%s, with no league, opens the league used last",
+    async (tab) => {
+      const { count, fetch } = server();
+      const store = new Store();
+      store.data.set("ontheclock.league.v1", JSON.stringify({ leagueId: SLEEPER, username: "me" }));
+      const page = open(store, fetch, `#${tab}`);
+      await waitFor(() => expect(count(`/leagues/${SLEEPER}/${tab}`)).toBeGreaterThan(0));
+      expect(page.location.hash).toBe("");
+      const name = tab === "lineup" ? "Lineup" : "Waivers";
+      expect(screen.getByRole("button", { name }).getAttribute("aria-pressed")).toBe("true");
+    },
+  );
+
   it("the same link tapped again later opens like any later link", async () => {
     const { count, fetch } = server();
     const hash = `#lineup/sleeper/${SLEEPER}/me`;

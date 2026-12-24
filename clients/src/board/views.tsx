@@ -1,8 +1,9 @@
 /** The board's lists: tiers, sleepers and reaches, ADP movers, and one player's row. */
 import type { JSX } from "preact";
-import { useState } from "preact/hooks";
+import { useRef, useState } from "preact/hooks";
 
 import type { BoardOut, BoardPlayer, NoteOut } from "../core/api.gen";
+import { EmptyState } from "../site/PageTitle";
 import { PlayerPic } from "../ui/PlayerPic";
 import { teamWash } from "../ui/team-colors";
 import { MAX_NOTE } from "./load";
@@ -78,62 +79,40 @@ export function TiersView(props: ListProps): JSX.Element {
   const [query, setQuery] = useState("");
   const shown = visible(board.players, position, query);
   const tiers = tiersOf(shown, position);
+  const searching = query.trim() !== "";
+  const section = useRef<HTMLElement>(null);
+  const choose = (next: PositionFilter): void => {
+    setPosition(next);
+    toTop(section.current);
+  };
   return (
-    <section class="ots-card otb-section" data-plain="true" aria-labelledby="otb-tiers-title">
+    <section
+      ref={section}
+      class="ots-card otb-section"
+      data-plain="true"
+      aria-labelledby="otb-tiers-title"
+    >
       <div class="otb-head">
         <h2 id="otb-tiers-title">{position === "all" ? "Overall tiers" : `${position} tiers`}</h2>
         <p class="otb-count" role="status">
           {shown.length} players in {tiers.filter((t) => t.number > 0).length} tiers
         </p>
       </div>
-      <div class="otb-filters">
-        <div class="ot-chips otb-chips" role="group" aria-label="Position">
-          {(["all", ...POSITIONS] as const).map((p) => (
-            <button
-              key={p}
-              type="button"
-              class="otb-chip"
-              data-pos={p}
-              aria-pressed={position === p}
-              onClick={() => setPosition(p)}
-            >
-              {p === "all" ? "All" : p}
-            </button>
-          ))}
-        </div>
-        <label class="otb-search">
-          <span class="otb-search-label">Find a player or team</span>
-          <input
-            type="search"
-            placeholder="Find a player or team"
-            maxLength={40}
-            value={query}
-            onInput={(e) => setQuery((e.target as HTMLInputElement).value)}
-          />
-        </label>
-      </div>
-      {query.trim() === "" && <TierStrip tiers={tiers} />}
+      <Filters position={position} onPosition={choose} query={query} onQuery={setQuery} />
+      {!searching && <TierStrip tiers={tiers} />}
       <HurtTargetsNotice board={board} notes={notes} onSeeNotes={onSeeNotes} />
       {tiers.some((t) => t.number === 0) && <InjuredNote />}
+      {shown.length === 0 && <NoPlayers query={query.trim()} position={position} />}
       {tiers.map((tier, at) => (
         <div
           key={tier.number}
           class={`otb-tier ${tier.number === 0 ? "otb-tier-out" : `otb-tier-${Math.min(tier.number, 8)}`}${isTop(tier) ? " otb-tier-top" : ""}`}
         >
-          <h3 id={tierHeadId(tier.number)} tabIndex={-1}>
-            <span class="otb-tier-badge">
-              {tier.number === 0 ? "Injured, not tiered" : `Tier ${tier.number}`}
-            </span>
-            <span class="otb-tier-size">
-              {tier.players.length} player{tier.players.length === 1 ? "" : "s"}
-            </span>
-            <span class="otb-tier-drop">
-              {dropText(
-                tier.players,
-                tiers[at + 1]?.number === 0 ? undefined : tiers[at + 1]?.players,
-              )}
-            </span>
-          </h3>
+          <TierHead
+            tier={tier}
+            next={tiers[at + 1]?.number === 0 ? undefined : tiers[at + 1]?.players}
+            searching={searching}
+          />
           <ol class="otb-rows">
             {tier.players.map((p) => (
               <PlayerRow
@@ -148,6 +127,83 @@ export function TiersView(props: ListProps): JSX.Element {
         </div>
       ))}
     </section>
+  );
+}
+
+/** The position chips and the search box, over every list of tiers. */
+function Filters(props: {
+  readonly position: PositionFilter;
+  readonly onPosition: (position: PositionFilter) => void;
+  readonly query: string;
+  readonly onQuery: (query: string) => void;
+}): JSX.Element {
+  return (
+    <div class="otb-filters">
+      <div class="ot-chips otb-chips" role="group" aria-label="Position">
+        {(["all", ...POSITIONS] as const).map((p) => (
+          <button
+            key={p}
+            type="button"
+            class="otb-chip"
+            data-pos={p}
+            aria-pressed={props.position === p}
+            onClick={() => props.onPosition(p)}
+          >
+            {p === "all" ? "All" : p}
+          </button>
+        ))}
+      </div>
+      <label class="otb-search">
+        <span class="otb-search-label">Find a player or team</span>
+        <input
+          type="search"
+          placeholder="Find a player or team"
+          maxLength={40}
+          value={props.query}
+          onInput={(e) => props.onQuery((e.target as HTMLInputElement).value)}
+        />
+      </label>
+    </div>
+  );
+}
+
+/** A tier's name and size, and how far value falls to the next one. A search leaves players out,
+ * so its tiers are not compared. */
+function TierHead(props: {
+  readonly tier: Tier;
+  readonly next: readonly BoardPlayer[] | undefined;
+  readonly searching: boolean;
+}): JSX.Element {
+  const { number, players } = props.tier;
+  return (
+    <h3 id={tierHeadId(number)} tabIndex={-1}>
+      <span class="otb-tier-badge">{number === 0 ? "Injured, not tiered" : `Tier ${number}`}</span>
+      <span class="otb-tier-size">
+        {players.length} player{players.length === 1 ? "" : "s"}
+      </span>
+      <span class="otb-tier-drop">{!props.searching && dropText(players, props.next)}</span>
+    </h3>
+  );
+}
+
+/** Back to the list's title, when it has been scrolled past: a new list starts at its top. */
+function toTop(section: HTMLElement | null): void {
+  if (section !== null && section.getBoundingClientRect().top < 0) section.scrollIntoView?.();
+}
+
+function NoPlayers(props: {
+  readonly query: string;
+  readonly position: PositionFilter;
+}): JSX.Element {
+  const kind = props.position === "all" ? "player or team" : props.position;
+  return (
+    <EmptyState>
+      <p>
+        {props.query === ""
+          ? "There are no players here yet."
+          : `No ${kind} matches “${props.query}”. Check the spelling, or clear the search.`}
+      </p>
+    </EmptyState>
   );
 }
 

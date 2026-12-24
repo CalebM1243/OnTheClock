@@ -16,6 +16,16 @@ export interface AccountProbe {
   readonly google: boolean;
   /** This browser has a live Google session. */
   readonly signedIn: boolean;
+  /** Who may open an account: by invitation only, anyone, or nobody new for now (full).
+   * A server that doesn't say is taken as invitation only, the safe reading. */
+  readonly signup: Signup;
+}
+
+export type Signup = "invite" | "open" | "full";
+
+/** The server's `signup`, or "invite" for anything else it might say. */
+export function signupOf(value: unknown): Signup {
+  return value === "open" || value === "full" ? value : "invite";
 }
 
 export const PROBE_TIMEOUT_MS = 6000;
@@ -48,7 +58,11 @@ async function ask(fetchFn: ProbeFetch, timeoutMs: number): Promise<AccountProbe
     const body: unknown = await answer.json();
     if (typeof body !== "object" || body === null) return null;
     const record = body as Record<string, unknown>;
-    return { google: record.google === true, signedIn: record.signedIn === true };
+    return {
+      google: record.google === true,
+      signedIn: record.signedIn === true,
+      signup: signupOf(record.signup),
+    };
   })().catch(() => null);
   try {
     return await Promise.race([answered, late]);

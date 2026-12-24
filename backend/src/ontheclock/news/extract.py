@@ -22,10 +22,11 @@ import time
 from collections.abc import Callable, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, replace
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from importlib import resources
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 from ontheclock.adapters.sleeper.snapshots import SnapshotError, exclusive_lock
 from ontheclock.news import agent
@@ -49,8 +50,10 @@ from ontheclock.news.events import (
 from ontheclock.news.evidence import EvidenceError, EvidenceStore
 from ontheclock.news.gdelt import names_player
 
-PROMPT_VERSION = "extract_v1"
+PROMPT_VERSION = "extract_v2"
 DEFAULT_MODEL = "claude-sonnet-5-5"
+LISTING_HOSTS = ("spotrac.com",)
+"""Sites whose pages are undated contract listings, not news: left out of the batches."""
 RUNS = "runs"
 LOCK_NAME = ".extract.lock"
 RUN_SOURCE = "news.run"
@@ -79,6 +82,10 @@ class Request:
     teams: frozenset[str] | None = None
     program: str = "claude"
     limits: Limits = Limits()
+    week_1: date | None = None
+    """The day week 1 of the season starts; a run needs it."""
+    read: int = 1
+    """Which read of the same news this is: a second one is a run of its own."""
 
 
 def prompt_text() -> str:
@@ -124,17 +131,22 @@ def run_id(request: Request) -> str:
         request.since.astimezone(UTC).isoformat() if request.since else None,
         request.model,
         _sha(prompt_text()),
+        request.week_1.isoformat() if request.week_1 else None,
+        request.read,
     ]
     return f"{request.cutoff.astimezone(UTC):%Y%m%dT%H%M}-{_sha(json.dumps(fields))[:8]}"
 
 
-def _already_read(out: Path, this: str) -> frozenset[tuple[str, str]]:
-    """(team, article) of every finished batch of the other runs: what "new since the last
-    pass" leaves out."""
+def _already_read(out: Path, this: str, read: int) -> frozenset[tuple[str, str]]:
+    """(team, article) of every finished batch of the other runs of the same read: what
+    "new since the last pass" leaves out."""
     seen: set[tuple[str, str]] = set()
     for path in (out / RUNS).glob("*/agents/*.json"):
         record = _read(path)
         if path.parent.parent.name != this and record and record.get("status") == "done":
+            plan = _read(path.parent.parent / "plan.json") or {}
+            if plan.get("read", 1) != read:
+                continue
             seen.update((record["team"], key) for key in record["articles"])
     return frozenset(seen)
 
@@ -145,6 +157,14 @@ def _selected(request: Request, items: list[Item]) -> list[Item]:
         for i in items
         if i.stored_at <= request.cutoff and (request.since is None or i.stored_at > request.since)
     ]
+
+
+def _is_listing(item: Item) -> bool:
+    try:
+        host = (urlsplit(item.article).hostname or "").rstrip(".")
+    except ValueError:  # not an address at all
+        return False
+    return any(host == site or host.endswith(f".{site}") for site in LISTING_HOSTS)
 
 
 def _from_saved(saved: dict[str, Any], batches: Sequence[Batch]) -> list[Batch]:
@@ -162,6 +182,8 @@ def _from_saved(saved: dict[str, Any], batches: Sequence[Batch]) -> list[Batch]:
 def make_plan(request: Request) -> Plan:
     """The run's batches: from ``plan.json`` when the id has run before (so a resumed
     run does exactly what was left), else from the log. Writes nothing."""
+    if request.week_1 is None:
+        raise EventError("a run needs the day week 1 starts (--week-1)")
     store = EvidenceStore(request.out)
     records = store.records()
     name = run_id(request)
@@ -178,15 +200,21 @@ def make_plan(request: Request) -> Plan:
         wanted = {tuple(ref) for entry in saved["batches"] for ref in entry["refs"]}
         items = [i for i in items if i.ref in wanted]
         read = frozenset((team, key) for team, key in saved["skipped"])
+        listings = saved.get("listings", 0)
     else:
         items = _selected(request, items)
-        read = _already_read(request.out, name) if request.since is None else frozenset()
+        kept = [i for i in items if not _is_listing(i)]
+        listings, items = len(items) - len(kept), kept
+        read = frozenset()
+        if request.since is None:
+            read = _already_read(request.out, name, request.read)
     batches, unnamed = make_batches(items, roster, limit, read)
     if saved:
         batches = _from_saved(saved, batches)
     hide = roster_lines[-1].fetched_at > request.cutoff
     day = request.cutoff.astimezone(UTC).date().isoformat()
-    batches = [replace(b, cutoff=day, hide_team=hide) for b in batches]
+    week_1 = request.week_1.isoformat()
+    batches = [replace(b, cutoff=day, week_1=week_1, hide_team=hide) for b in batches]
     fetched = {r.seq: r.fetched_at for r in records}
     late = sum(fetched[i.seq] > request.cutoff for b in batches for i in b.items)
     notes = [
@@ -194,6 +222,10 @@ def make_plan(request: Request) -> Plan:
         for count, text in (
             (bad, f"{bad} news item(s) or day(s) could not be read"),
             (unnamed, f"{unnamed} item(s) name no player with a Sleeper id"),
+            (
+                listings,
+                f"{listings} contract-listing page(s) left out ({', '.join(LISTING_HOSTS)})",
+            ),
             (
                 late,
                 f"{late} item(s) were logged after the cutoff: their events are not usable at it",
@@ -206,6 +238,9 @@ def make_plan(request: Request) -> Plan:
         "cutoff": request.cutoff.isoformat(),
         "since": request.since.isoformat() if request.since else None,
         "model": request.model,
+        "week_1_starts": week_1,
+        "read": request.read,
+        "listings": listings,
         "prompt_version": PROMPT_VERSION,
         "prompt_sha256": _sha(prompt_text()),
         "roster_seqs": [r.seq for r in roster_lines],

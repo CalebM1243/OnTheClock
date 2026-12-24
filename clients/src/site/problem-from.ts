@@ -22,6 +22,7 @@ export const LEAGUE_TAB_NAMES = [
   "moves",
   "whatif",
   "regret",
+  "week-recap",
   "recap",
   "managers",
   "draft",

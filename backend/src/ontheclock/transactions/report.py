@@ -6,6 +6,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 
 from ontheclock.luck.compute import LuckTable
+from ontheclock.story.facts import StoryBook
 from ontheclock.transactions.grade import MoveGrade, MoveKind, Report, SeasonData, TeamTotal
 from ontheclock.transactions.profiles import Profile, profiles_of
 from ontheclock.transactions.regret import RegretCard
@@ -68,6 +69,8 @@ class Card:
     """Points left on each team's bench (:mod:`.regret`)."""
     luck: LuckTable | None = None
     """Schedule luck of the regular season (:mod:`ontheclock.luck.compute`)."""
+    story: StoryBook | None = None
+    """The facts of every finished week (:mod:`ontheclock.story.facts`)."""
 
 
 def card_of(
@@ -81,6 +84,7 @@ def card_of(
     regret: RegretCard | None = None,
     *,
     luck: LuckTable | None = None,
+    story: StoryBook | None = None,
 ) -> Card:
     moves = tuple(
         sorted(
@@ -98,6 +102,7 @@ def card_of(
         whatif,
         regret,
         luck=luck,
+        story=story,
     )
 
 

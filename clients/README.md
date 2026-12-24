@@ -35,16 +35,17 @@ npm ci
 
 ## Everyday commands
 
-| Task                                                 | Command                                                                            |
-| ---------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| The panel in a browser, on made-up data              | `npm run dev`, then open http://127.0.0.1:5173                                     |
-| Tests                                                | `npm test`                                                                         |
-| Tests with coverage (what CI runs)                   | `npm run test:coverage`                                                            |
-| Type-check                                           | `npm run typecheck`                                                                |
-| Lint                                                 | `npm run lint`                                                                     |
-| Format                                               | `npm run format`                                                                   |
-| Build the extension, dashboard and demo              | `npm run build`                                                                    |
-| The built extension and dashboard in a real Chromium | `npm run build && npm run test:e2e` (once: `npx playwright-core install chromium`) |
+| Task                                                                | Command                                                                                                                                            |
+| ------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The panel in a browser, on made-up data                             | `npm run dev`, then open http://127.0.0.1:5173                                                                                                     |
+| Tests                                                               | `npm test`                                                                                                                                         |
+| Tests with coverage (what CI runs)                                  | `npm run test:coverage`                                                                                                                            |
+| Type-check                                                          | `npm run typecheck`                                                                                                                                |
+| Lint                                                                | `npm run lint`                                                                                                                                     |
+| Format                                                              | `npm run format`                                                                                                                                   |
+| Build the extension, dashboard and demo                             | `npm run build`                                                                                                                                    |
+| The built extension and dashboard in a real Chromium                | `npm run build && npm run test:e2e` (once: `npx playwright-core install chromium`)                                                                 |
+| The dashboard pages in WebKit (Safari's engine, as on every iPhone) | `npm run build && npx playwright-core install webkit && npm run test:e2e:webkit` (one check: `OTC_ENGINE=webkit node tests/e2e/dashboard.e2e.mjs`) |
 
 The demo page needs no server: it feeds the real panel a made-up 12-team draft. Its
 links switch between the panel's states (on the clock, waiting, choosing a team,
@@ -125,7 +126,7 @@ src/extension/       Manifest V3 extension
   espn-relay.ts      ...the worker's half: starts a feed on the server and posts the lines to it
   espn-content.ts    ESPN content script glue (capture + overlay)
   options.*          the settings page
-src/dashboard/       the dashboard page: a form (draft link, token), then the panel, full screen
+src/dashboard/       the dashboard page: the front page for a stranger, or a form (draft link, token), then the panel, full screen
 src/demo/            the demo page and the made-up draft (also the tests' fixture)
 tests/               Vitest; tests/fixtures/channel-recorded.json is what the backend really sent
 tests/e2e/           the built extension, and the built dashboard on a phone-sized screen,
@@ -204,6 +205,19 @@ Content-Security-Policy it was built for (`backend/src/ontheclock/api/web.py`); 
 server image builds it (`backend/Dockerfile`). The page talks only to the origin it was
 loaded from, so there is nothing to configure in it and no cross-origin request.
 
+- A stranger (nothing saved in the browser, no `?draft=` in the address, no sign-in seen
+  there) first gets the **front page** (`src/dashboard/front/`): one sentence on what it does,
+  a picture of the panel, "Works with Sleeper and ESPN", Sign in with Google (its words follow
+  `signup` from `/auth/me`: open, invite only or full; a server that says nothing is read as
+  invite only), the extension, a practice draft after sign-in, and the access key folded under
+  "I have an access key". Anyone else gets the form below, exactly as before, and a stranger who
+  turns out to be signed in is sent on to it. The front page and the draft page are separate
+  scripts fetched on demand (`main.tsx` picks), so a stranger never downloads the live-draft
+  code; `check:weight` budgets each visit (`. +open`, `. +boot-app`). Its picture and the share
+  picture are made from the demo by `npm run front:images` (checked in, never run in CI). The head
+  carries the title, description and share picture; the backend serves `/robots.txt`, which lists
+  only the front page, guide, privacy and terms. The share picture's address is relative
+  (`/app/share.png`) because no web address is in the repo yet: once there is one, make it absolute.
 - It opens on a form: the draft's link (or number) and the server's access token.
   `?draft=<number>` in the address skips the form, so a link can be sent to a phone.
 - The token, the last draft and the team chosen per draft are kept in that browser's

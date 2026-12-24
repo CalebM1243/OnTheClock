@@ -27,6 +27,17 @@ class ReadFake(FakeSource):
     """A source the server reads, which can be told to read less often."""
 
     slowed = 1.0
+    polling = True
+    """(it can be fed too: setting this to False is the extension taking it over)"""
+
+    def watched_by(self, viewer: str) -> None:
+        return None
+
+    def accept_feed(self, picks: list[Any], draft: Any | None) -> bool:
+        return True
+
+    def feed_unreadable(self, viewer: str | None = None) -> bool:
+        return False
 
     def slow_by(self, factor: float) -> None:
         self.slowed = factor
@@ -337,3 +348,24 @@ async def test_a_session_given_up_tells_its_watchers_why(world: Places) -> None:
     assert victim.ended
     assert victim.error is not None
     assert "make room" in str(victim.error)
+
+
+async def test_a_slowed_draft_that_an_extension_takes_over_is_read_normally_again() -> None:
+    world = Places(max_sessions=60, max_polled=1)
+    try:
+        world.unstarted = {f"d{n}" for n in range(3)}
+        for n in range(3):
+            await read(world, f"d{n}", f"acct{n}")
+        for sources in world.sources.values():
+            sources[-1].send(
+                StatusChanged(previous=DraftStatus.PRE_DRAFT, current=DraftStatus.DRAFTING)
+            )
+        await settle()
+        await world.advance(40)  # three read, one allowed: slowed by 3
+        source = cast(ReadFake, world.sources["d0"][-1])
+        assert source.slowed == 3.0
+        source.polling = False  # the extension feeds it from now on
+        await world.advance(40)
+        assert source.slowed == 1.0
+    finally:
+        await world.hub.close()

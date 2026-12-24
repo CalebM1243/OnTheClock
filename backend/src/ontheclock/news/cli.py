@@ -10,7 +10,8 @@ ontheclock news check-events events.json --out data/news [--cutoff 2027-08-20T00
     check an agent's events: the schema, the cited lines, the quotes, and that the
     evidence was in the log by the cutoff
 ontheclock news extract --out data/news --cutoff 2026-08-21T00:00:00+00:00 [--since TIME]
-                        [--model ID] [--teams KC NONE] [--dry-run]
+                        --week-1 2026-09-09 [--read N] [--model ID] [--teams KC NONE]
+                        [--dry-run]
     agents on the subscription turn the news in the log into events (run folder in
     <out>/runs/; exit 3 on the plan's usage limit, 4 on a run cap; run again to resume)
 ontheclock news ranks --cutoff TIME --out FILE [--source FILE_OR_URL] [--ids FILE_OR_URL]
@@ -22,9 +23,11 @@ ontheclock news seal ...                     seal a test's forecasts (see seal_c
 ontheclock news leak-check --questions FILE --out DIR --model ID
 ontheclock news leak-check --score DIR --key FILE
     the 2026 test's check that the model does not know the season (docs/NEWS_TEST_2026.md)
-ontheclock news audit --out data/news --run ID [ID ...] [--agree-with ID] [--dry-run]
+ontheclock news audit --out data/news --run ID [ID ...] [--agree-with ID] [--off CLASS ...]
+                      [--dry-run]
     a second model judges a sample of the runs' events against the text they quote, and
-    looks for events missed in items nothing was taken from
+    looks for events missed in items nothing was taken from; on PASS it writes the events
+    that passed (final-<run id>.json)
 ontheclock news score-2026 --events FILE ... --projections FILE --ranks FILE --playerids FILE
                            (--check | --results DIR --events-sha256 HASH ...)
     the 2026 test's one scoring run (docs/NEWS_TEST_2026.md)
@@ -84,6 +87,7 @@ from ontheclock.news.coverage import coverage
 from ontheclock.news.effects import EffectError
 from ontheclock.news.events import (
     Confidence,
+    EventClass,
     EventError,
     EvidenceIndex,
     check_evidence,
@@ -169,6 +173,14 @@ def _add_leak_and_audit(commands: argparse._SubParsersAction[argparse.ArgumentPa
         default=[],
         metavar="RUN",
         help="run(s) of a second read: audit only the events both report",
+    )
+    auditing.add_argument(
+        "--off",
+        nargs="+",
+        default=[],
+        choices=[c.value for c in EventClass],
+        metavar="CLASS",
+        help="leave these classes out of the sample and the final files",
     )
     auditing.add_argument("--model", type=_model, default=JUDGE_MODEL)
     auditing.add_argument("--seed", type=int, default=SEED)
@@ -336,6 +348,12 @@ def add_parser(platforms: argparse._SubParsersAction[argparse.ArgumentParser]) -
     )
     extraction.add_argument("--model", type=_model, default=DEFAULT_MODEL)
     extraction.add_argument(
+        "--week-1", type=_iso, required=True, help="the day week 1 of the season starts"
+    )
+    extraction.add_argument(
+        "--read", type=_positive, default=1, help="2 and up: read the same news again"
+    )
+    extraction.add_argument(
         "--teams", nargs="+", choices=sorted({*NFL_TEAMS, NO_TEAM}), metavar="TEAM"
     )
     extraction.add_argument("--claude", default="claude", help="the Claude Code program")
@@ -451,6 +469,8 @@ def _extract(args: argparse.Namespace) -> int:
         args.model,
         frozenset(args.teams) if args.teams else None,
         args.claude,
+        week_1=args.week_1,
+        read=args.read,
     )
     try:
         outcome = dry_run(request) if args.dry_run else extract(request)
@@ -493,6 +513,7 @@ def _audit(args: argparse.Namespace) -> int:
         args.model,
         args.seed,
         args.claude,
+        off=tuple(args.off),
     )
     try:
         outcome = audit_run.dry_run(request) if args.dry_run else audit_run.run_audit(request)

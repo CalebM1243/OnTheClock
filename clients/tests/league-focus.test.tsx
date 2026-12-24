@@ -100,6 +100,7 @@ describe("keyboard focus on the League page", () => {
     const heading = document.createElement("h2");
     heading.setAttribute("data-page-heading", "");
     heading.textContent = "Your title chance";
+    heading.setAttribute("data-page-heading", ""); // only a page's own heading takes focus
     document.querySelector(".otl-tabs")?.after(heading);
     await waitFor(() => expect(document.activeElement).toBe(heading));
     expect(heading.getAttribute("tabindex")).toBe("-1");
@@ -121,6 +122,7 @@ describe("keyboard focus on the League page", () => {
     await waitFor(() => expect(document.title).toBe("Playoff odds - Handcuff"));
     const heading = document.createElement("h2");
     heading.textContent = "Your title chance";
+    heading.setAttribute("data-page-heading", ""); // only a page's own heading takes focus
     document.querySelector(".otl-tabs")?.after(heading);
     await waitFor(() => expect(document.activeElement).toBe(heading));
   });

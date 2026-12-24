@@ -10,6 +10,8 @@
                 --ot-bg: #1a1210;
                 --ot-text: #f8f1e6;
                 --ot-accent-mark: #ffb224;
+                --ot-mark-starter: #ffb224;
+                --ot-mark-backup: #f6f1e6;
                 --ot-muted: #c0ae9b;
                 --ot-line: #443229;
                 --ot-surface: #261b17;
@@ -26,6 +28,8 @@
                     --ot-bg: #f4f1ea;
                     --ot-text: #1c1713;
                     --ot-accent-mark: #a86500;
+                    --ot-mark-starter: #d98a00;
+                    --ot-mark-backup: #1c1713;
                     --ot-muted: #5f5449;
                     --ot-line: #dcd4c6;
                     --ot-surface: #ffffff;
@@ -42,6 +46,8 @@
                 --ot-bg: #f4f1ea;
                 --ot-text: #1c1713;
                 --ot-accent-mark: #a86500;
+                --ot-mark-starter: #d98a00;
+                --ot-mark-backup: #1c1713;
                 --ot-muted: #5f5449;
                 --ot-line: #dcd4c6;
                 --ot-surface: #ffffff;
@@ -64,50 +70,119 @@
             }
             body {
                 margin: 0 auto;
-                max-width: 520px;
-                padding: 48px 24px;
+                max-width: 1040px;
+                padding: 24px 16px 48px;
+            }
+            h1,
+            h2 {
+                margin: 0;
+                font-weight: 700;
+                line-height: 1.2;
             }
             h1 {
-                font-size: 24px;
-                margin: 0 0 6px;
                 display: flex;
                 gap: 10px;
                 align-items: center;
+                font-size: 20px;
             }
             h1 svg {
+                width: 32px;
+                height: 32px;
                 color: var(--ot-accent-mark);
             }
+            .lead {
+                margin: 20px 0 16px;
+                font-size: 32px;
+                font-weight: 700;
+                line-height: 1.1;
+                color: var(--ot-text);
+            }
+            h2 {
+                display: flex;
+                align-items: center;
+                gap: 12px;
+                font-size: 20px;
+            }
             p {
-                color: var(--ot-muted);
-                margin: 0 0 24px;
+                margin: 0;
+                color: var(--ot-text-2);
+            }
+            /* The steps on the left, what runs by itself on the right; one column when narrow. */
+            .cols,
+            .steps,
+            .side {
+                display: grid;
+                gap: 12px;
+                align-content: start;
+                min-width: 0;
+            }
+            section,
+            details#advanced {
+                display: flex;
+                flex-direction: column;
+                gap: 12px;
+                padding: 16px;
+                border-radius: 14px;
+                background: var(--ot-surface);
+            }
+            details#advanced {
+                display: block;
+                margin-top: 12px;
+            }
+            section.links {
+                background: none;
+                padding: 0 16px;
+            }
+            @media (min-width: 860px) {
+                body {
+                    padding: 40px 32px 64px;
+                }
+                .cols {
+                    grid-template-columns: minmax(0, 6fr) minmax(0, 5fr);
+                    gap: 16px;
+                }
+                section {
+                    padding: 20px;
+                }
+            }
+            .step-number {
+                flex: none;
+                display: grid;
+                place-items: center;
+                width: 40px;
+                height: 40px;
+                border-radius: 50%;
+                background: color-mix(in srgb, #ffb224 18%, var(--ot-surface));
+                color: var(--ot-warn);
             }
             form {
                 display: flex;
                 flex-direction: column;
-                gap: 18px;
+                gap: 16px;
             }
             label {
                 display: flex;
                 flex-direction: column;
                 gap: 6px;
                 font-weight: 600;
-                font-size: 14px;
             }
             label small {
+                font-size: 13px;
                 font-weight: 400;
                 color: var(--ot-muted);
             }
             input {
-                height: 42px;
+                height: 48px;
+                max-width: 420px;
                 border-radius: 10px;
                 border: 1px solid var(--ot-line);
-                background: var(--ot-surface);
+                background: var(--ot-inset);
                 color: var(--ot-text);
                 padding: 0 12px;
                 font: inherit;
             }
-            input:focus-visible,
-            button:focus-visible {
+            :is(input, button, a, summary):focus-visible,
+            #colors label:has(:focus-visible) {
                 outline: 2px solid var(--ot-link);
                 outline-offset: 2px;
             }
@@ -118,7 +193,7 @@
                 flex-wrap: wrap;
             }
             button {
-                height: 42px;
+                min-height: 44px;
                 padding: 0 18px;
                 border-radius: 10px;
                 border: 1px solid var(--ot-line);
@@ -128,114 +203,69 @@
                 font-weight: 600;
                 cursor: pointer;
             }
-            button[type="submit"] {
-                background: var(--ot-text);
-                color: var(--ot-bg);
-                border-color: var(--ot-text);
+            button:hover {
+                border-color: var(--ot-muted);
+            }
+            /* The one next step: signing in, by whichever way this server offers. */
+            #signin,
+            #save-key {
+                background: #ffb224;
+                border-color: #ffb224;
+                color: #241503;
+                font-weight: 700;
             }
             button:disabled {
                 opacity: 0.6;
                 cursor: default;
             }
-            #result {
-                min-height: 24px;
-                font-size: 14px;
+            #result,
+            #account-result,
+            #setup-result {
                 color: var(--ot-muted);
                 overflow-wrap: anywhere;
             }
-            #result[data-kind="good"] {
+            #result:empty,
+            #account-result:empty,
+            #setup-result:empty {
+                display: none;
+            }
+            [data-kind="good"]:not(:empty),
+            [data-kind="bad"]:not(:empty) {
+                padding: 10px 12px;
+                border-radius: 10px;
+                background: var(--ot-inset);
+                font-weight: 600;
+            }
+            #result[data-kind="good"],
+            #account-result[data-kind="good"],
+            #setup-result[data-kind="good"] {
                 color: var(--ot-good);
             }
             #result[data-kind="bad"],
-            #account-result[data-kind="bad"] {
+            #account-result[data-kind="bad"],
+            #setup-result[data-kind="bad"] {
                 color: var(--ot-bad);
-            }
-            #account-result {
-                min-height: 24px;
-                font-size: 14px;
-                color: var(--ot-muted);
-                overflow-wrap: anywhere;
-            }
-            #account-result[data-kind="good"] {
-                color: var(--ot-good);
-            }
-            section {
-                margin: 0 0 32px;
-                display: flex;
-                flex-direction: column;
-                gap: 12px;
-            }
-            #signin {
-                background: var(--ot-text);
-                color: var(--ot-bg);
-                border-color: var(--ot-text);
-                align-self: flex-start;
-            }
-            details {
-                border-top: 1px solid var(--ot-line);
-                padding-top: 16px;
             }
             summary {
                 cursor: pointer;
                 font-weight: 600;
                 min-height: 32px;
             }
-            summary:focus-visible {
-                outline: 2px solid var(--ot-link);
-                outline-offset: 2px;
-            }
             details form {
                 margin-top: 16px;
             }
-            h2 {
-                font-size: 17px;
-                margin: 0;
-            }
-            .step-number {
-                display: inline-grid;
-                place-items: center;
-                width: 24px;
-                height: 24px;
-                margin-right: 8px;
-                border-radius: 50%;
-                background: var(--ot-line);
-                font-size: 13px;
+            #hint,
+            #attention {
+                margin-bottom: 12px;
+                gap: 6px;
             }
             #hint {
-                border: 1px solid var(--ot-accent-mark);
-                border-radius: 12px;
-                padding: 14px 16px;
-                gap: 6px;
+                background: color-mix(in srgb, #ffb224 14%, var(--ot-surface));
             }
             #attention {
-                border: 1px solid var(--ot-bad);
-                border-radius: 12px;
-                padding: 14px 16px;
-                gap: 6px;
+                border: 2px solid var(--ot-bad);
             }
             #attention h2 {
-                color: var(--ot-bad);
-            }
-            #hint h2 {
-                color: var(--ot-warn);
-            }
-            section p {
-                margin: 0;
-            }
-            #account-result:empty,
-            #setup-result:empty {
-                min-height: 0;
-            }
-            #setup-result {
-                min-height: 24px;
-                font-size: 14px;
-                color: var(--ot-muted);
-                overflow-wrap: anywhere;
-            }
-            #setup-result[data-kind="good"] {
-                color: var(--ot-good);
-            }
-            #setup-result[data-kind="bad"] {
                 color: var(--ot-bad);
             }
             ul {
@@ -244,33 +274,92 @@
                 color: var(--ot-text-2);
             }
             li {
-                margin-bottom: 6px;
-            }
-            a {
-                color: var(--ot-warn);
+                margin-bottom: 8px;
             }
             a {
                 display: inline-flex;
                 align-items: center;
                 min-height: 32px;
+                color: var(--ot-link);
             }
-            a:focus-visible {
-                outline: 2px solid var(--ot-link);
-                outline-offset: 2px;
+            /* The panel, drawn, beside the step that opens it. */
+            .room {
+                display: grid;
+                grid-template-columns: repeat(4, 1fr) 34%;
+                gap: 6px;
+                padding: 10px;
+                border-radius: 10px;
+                background: var(--ot-inset);
             }
-            fieldset#colors {
-                border: 0;
-                margin: 0;
-                padding: 0;
+            .room i {
+                height: 26px;
+                border-radius: 6px;
+                background: var(--ot-line);
+            }
+            .room b {
+                grid-area: 1 / 5 / 4 / 6;
+                display: grid;
+                align-content: start;
+                gap: 7px;
+                padding: 9px;
+                border-radius: 8px;
+                background: var(--ot-surface);
+                box-shadow: 0 0 0 2px var(--ot-accent-mark);
+            }
+            .room b::before {
+                content: "";
+                height: 22px;
+                border-radius: 6px;
+                background: #ffb224;
+            }
+            .room b::after {
+                content: "";
+                height: 7px;
+                width: 70%;
+                border-radius: 2px;
+                background: var(--ot-line);
             }
             label.check {
                 flex-direction: row;
                 align-items: center;
-                gap: 10px;
+                gap: 12px;
+                min-height: 44px;
             }
             label.check input {
+                flex: none;
                 height: 24px;
                 width: 24px;
+                margin: 0;
+                accent-color: #ffb224;
+            }
+            fieldset#colors {
+                display: flex;
+                gap: 4px;
+                border: 0;
+                margin: 0;
+                padding: 4px;
+                border-radius: 10px;
+                background: var(--ot-inset);
+            }
+            #colors label {
+                position: relative;
+                flex: 1 1 auto;
+                justify-content: center;
+                padding: 0 10px;
+                border-radius: 7px;
+                cursor: pointer;
+            }
+            #colors input {
+                position: absolute;
+                inset: 0;
+                width: 100%;
+                height: 100%;
+                opacity: 0;
+                cursor: pointer;
+            }
+            #colors label:has(:checked) {
+                background: var(--ot-text);
+                color: var(--ot-bg);
             }
             ul.plain {
                 list-style: none;
@@ -281,13 +370,22 @@
                 gap: 12px;
                 align-items: center;
                 justify-content: space-between;
+                min-height: 48px;
+                margin: 0;
+                border-top: 1px solid var(--ot-line);
             }
             ul.plain button {
-                height: 34px;
+                min-height: 36px;
                 padding: 0 12px;
             }
             [hidden] {
                 display: none !important;
+            }
+            @media (forced-colors: active) {
+                section,
+                #colors label:has(:checked) {
+                    border: 1px solid CanvasText;
+                }
             }
         </style>
     </head>
@@ -307,8 +405,22 @@
                         <path d="M24 48Q48 21 72 48Q48 75 24 48Z" fill="black" />
                     </mask>
                     <g mask="url(#otm-a)">
-                        <rect x="17" y="16" width="17" height="64" rx="8.5" fill="#ffb224" />
-                        <rect x="62" y="16" width="17" height="64" rx="8.5" fill="#f6f1e6" />
+                        <rect
+                            x="17"
+                            y="16"
+                            width="17"
+                            height="64"
+                            rx="8.5"
+                            fill="var(--ot-mark-starter, #ffb224)"
+                        />
+                        <rect
+                            x="62"
+                            y="16"
+                            width="17"
+                            height="64"
+                            rx="8.5"
+                            fill="var(--ot-mark-backup, #f6f1e6)"
+                        />
                     </g>
                     <mask id="otm-b" maskUnits="userSpaceOnUse" x="0" y="0" width="96" height="96">
                         <path d="M29.5 48Q48 26 66.5 48Q48 70 29.5 48Z" fill="white" />
@@ -319,10 +431,18 @@
                             stroke-linecap="round"
                         />
                     </mask>
-                    <rect x="24" y="30" width="48" height="36" fill="#ffb224" mask="url(#otm-b)" />
+                    <rect
+                        x="24"
+                        y="30"
+                        width="48"
+                        height="36"
+                        fill="var(--ot-mark-starter, #ffb224)"
+                        mask="url(#otm-b)"
+                    />
                 </svg>
                 Handcuff
             </h1>
+            <p class="lead">Settings</p>
             <section id="attention" aria-labelledby="attention-title" hidden>
                 <h2 id="attention-title">Needs a look</h2>
                 <div id="attention-lines"></div>
@@ -331,197 +451,218 @@
                 <h2 id="hint-title"></h2>
                 <div id="hint-lines"></div>
             </section>
-            <section aria-labelledby="account-title">
-                <h2 id="account-title">
-                    <span class="step-number" aria-hidden="true">1</span>Sign in
-                </h2>
-                <p id="signed-out">
-                    Sign in with the Google account you were invited with. If you were given an
-                    access key (otc_…) instead, enter it under "Another server, or an access key" at
-                    the bottom.
-                </p>
-                <form id="key-form" novalidate hidden>
-                    <p>
-                        This server lets people in with an access key, not with Google. Paste the
-                        key you were given (it starts with otc_), then save.
-                    </p>
-                    <label>
-                        Access key
-                        <input
-                            id="key-quick"
-                            type="password"
-                            autocomplete="off"
-                            spellcheck="false"
-                            placeholder="otc_…"
-                        />
-                    </label>
-                    <div class="row">
-                        <button type="submit" id="save-key">Save key</button>
-                    </div>
-                </form>
-                <p id="key-saved" hidden>
-                    Using the access key you saved. To change it, open "Another server, or an access
-                    key" below.
-                </p>
-                <p id="signed-in" hidden>Signed in as <strong id="email"></strong>.</p>
-                <div class="row">
-                    <button type="button" id="signin">Sign in with Google</button>
-                    <button type="button" id="signout" hidden>Sign out</button>
+            <div class="cols">
+                <div class="steps">
+                    <section aria-labelledby="account-title">
+                        <h2 id="account-title">
+                            <span class="step-number" aria-hidden="true">1</span>Sign in
+                        </h2>
+                        <p id="signed-out">
+                            Sign in with the Google account you were invited with. If you were given
+                            an access key (otc_…) instead, enter it under "Another server, or an
+                            access key" at the bottom.
+                        </p>
+                        <form id="key-form" novalidate hidden>
+                            <p>
+                                This server lets people in with an access key, not with Google.
+                                Paste the key you were given (it starts with otc_), then save.
+                            </p>
+                            <label>
+                                Access key
+                                <input
+                                    id="key-quick"
+                                    type="password"
+                                    autocomplete="off"
+                                    spellcheck="false"
+                                    placeholder="otc_…"
+                                />
+                            </label>
+                            <div class="row">
+                                <button type="submit" id="save-key">Save key</button>
+                            </div>
+                        </form>
+                        <p id="key-saved" hidden>
+                            Using the access key you saved. To change it, open "Another server, or
+                            an access key" below.
+                        </p>
+                        <p id="signed-in" hidden>Signed in as <strong id="email"></strong>.</p>
+                        <div class="row">
+                            <button type="button" id="signin">Sign in with Google</button>
+                            <button type="button" id="signout" hidden>Sign out</button>
+                        </div>
+                        <div id="account-result" role="status" aria-live="polite"></div>
+                    </section>
+                    <section aria-labelledby="check-title">
+                        <h2 id="check-title">
+                            <span class="step-number" aria-hidden="true">2</span>Check your setup
+                        </h2>
+                        <p>
+                            Makes sure the server answers and lets you in, so nothing surprises you
+                            on the clock.
+                        </p>
+                        <div class="row">
+                            <button type="button" id="check">Check my setup</button>
+                        </div>
+                        <div id="setup-result" role="status" aria-live="polite"></div>
+                    </section>
+                    <section class="expect" aria-labelledby="expect-title">
+                        <h2 id="expect-title">
+                            <span class="step-number" aria-hidden="true">3</span>Open your draft
+                            room, or your league
+                        </h2>
+                        <div class="room" aria-hidden="true">
+                            <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i
+                            ><i></i><i></i><b></b>
+                        </div>
+                        <ul>
+                            <li>
+                                <strong>Sleeper:</strong> open the draft page
+                                (sleeper.com/draft/nfl/…). The panel appears on the right. Choose
+                                your team in it the first time.
+                            </li>
+                            <li>
+                                <strong>ESPN:</strong> join the draft room from your league page.
+                                The panel finds your team from the room. It uses your ESPN login,
+                                which stays in this browser, to read your league's settings. In the
+                                season, open your league page on ESPN (your team or the league
+                                home): a note in the corner says when Handcuff has read it, and
+                                <a href="https://ontheclock-production.up.railway.app/app/league/"
+                                    >the League page</a
+                                >
+                                then shows it. For a Sleeper league, use the website.
+                            </li>
+                            <li>
+                                Mock drafts work too, and are the best way to try it before your
+                                real draft.
+                            </li>
+                        </ul>
+                        <details>
+                            <summary>More about the panel, and on a phone</summary>
+                            <ul>
+                                <li>
+                                    The panel has three tabs: <strong>Advice</strong> (who to take
+                                    now and why), <strong>Who lasts</strong> (the chance each player
+                                    is still there at your next pick) and
+                                    <strong>Opponents</strong> (what the teams before you are likely
+                                    to do).
+                                </li>
+                                <li>
+                                    The bar at the bottom of the panel shows what your team still
+                                    needs. Tap it to open <strong>My team</strong>. A
+                                    <strong>!</strong> on Handcuff's toolbar button means this page
+                                    has something for you to do.
+                                </li>
+                                <li>
+                                    On a phone, open the web page. For an ESPN draft, keep the draft
+                                    room open on this computer too:
+                                    <a
+                                        id="phone"
+                                        href="https://ontheclock-production.up.railway.app/app/"
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        >Handcuff on the web</a
+                                    >.
+                                </li>
+                            </ul>
+                        </details>
+                    </section>
                 </div>
-                <div id="account-result" role="status" aria-live="polite"></div>
-            </section>
-            <section aria-labelledby="check-title">
-                <h2 id="check-title">
-                    <span class="step-number" aria-hidden="true">2</span>Check your setup
-                </h2>
-                <p>
-                    Makes sure the server answers and lets you in, so nothing surprises you on the
-                    clock.
-                </p>
-                <div class="row">
-                    <button type="button" id="check">Check my setup</button>
+                <div class="side">
+                    <section aria-labelledby="espn-title">
+                        <h2 id="espn-title">ESPN leagues kept up to date</h2>
+                        <p>
+                            After you open an ESPN league once, Handcuff keeps reading it in the
+                            background while Chrome is running, so alerts and the Lineup and Waivers
+                            tabs stay current. It uses your ESPN login without ever seeing or saving
+                            it, reads only leagues you opened this season (at most 10), and stops
+                            when you sign out. With the second switch below (off at first), Chrome
+                            also starts with your computer and keeps reading with no window open;
+                            turning it off gives that permission back.
+                        </p>
+                        <label class="check">
+                            <input id="espn-on" type="checkbox" checked />
+                            Keep my ESPN leagues up to date
+                        </label>
+                        <div id="espn-closed-box" hidden>
+                            <label class="check">
+                                <input id="espn-closed" type="checkbox" />
+                                Keep my ESPN leagues current when Chrome is closed. Chrome will
+                                start with your computer and stay in the tray.
+                            </label>
+                            <p id="espn-closed-result" role="status"></p>
+                        </div>
+                        <ul id="espn-leagues" class="plain"></ul>
+                        <p id="espn-empty">
+                            No league yet. Open one of your leagues on fantasy.espn.com and it
+                            appears here.
+                        </p>
+                    </section>
+                    <section aria-labelledby="colors-title">
+                        <h2 id="colors-title">Colors</h2>
+                        <p>
+                            Light, dark, or the same as your device. This changes the panel on draft
+                            pages and this page. The website has its own switch in its footer.
+                        </p>
+                        <fieldset id="colors" aria-labelledby="colors-title">
+                            <label class="check">
+                                <input type="radio" name="colors" value="device" checked />
+                                Same as device
+                            </label>
+                            <label class="check">
+                                <input type="radio" name="colors" value="light" />
+                                Light
+                            </label>
+                            <label class="check">
+                                <input type="radio" name="colors" value="dark" />
+                                Dark
+                            </label>
+                        </fieldset>
+                    </section>
+                    <section class="links" aria-label="More help">
+                        <p>
+                            <a
+                                id="guide"
+                                href="https://ontheclock-production.up.railway.app/app/guide/"
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                >User guide</a
+                            >
+                            ·
+                            <a
+                                id="privacy"
+                                href="https://ontheclock-production.up.railway.app/app/privacy/"
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                >Privacy policy</a
+                            >
+                            ·
+                            <a
+                                id="account"
+                                href="https://ontheclock-production.up.railway.app/app/account/"
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                >See or delete your data</a
+                            >
+                            ·
+                            <a
+                                id="terms"
+                                href="https://ontheclock-production.up.railway.app/app/terms/"
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                >Terms of use</a
+                            >
+                            ·
+                            <a
+                                id="problem"
+                                href="https://ontheclock-production.up.railway.app/app/problem/?from=extension-settings"
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                >Report a problem</a
+                            >
+                        </p>
+                    </section>
                 </div>
-                <div id="setup-result" role="status" aria-live="polite"></div>
-            </section>
-            <section class="expect" aria-labelledby="expect-title">
-                <h2 id="expect-title">
-                    <span class="step-number" aria-hidden="true">3</span>Open your draft room, or
-                    your league
-                </h2>
-                <ul>
-                    <li>
-                        <strong>Sleeper:</strong> open the draft page (sleeper.com/draft/nfl/…). The
-                        panel appears on the right. Choose your team in it the first time.
-                    </li>
-                    <li>
-                        <strong>ESPN:</strong> join the draft room from your league page. The panel
-                        finds your team from the room. It uses your ESPN login, which stays in this
-                        browser, to read your league's settings. In the season, open your league
-                        page on ESPN (your team or the league home): a note in the corner says when
-                        Handcuff has read it, and
-                        <a href="https://ontheclock-production.up.railway.app/app/league/"
-                            >the League page</a
-                        >
-                        then shows it. For a Sleeper league, use the website.
-                    </li>
-                    <li>
-                        The panel has three tabs: <strong>Advice</strong> (who to take now and why),
-                        <strong>Who lasts</strong> (the chance each player is still there at your
-                        next pick) and <strong>Opponents</strong> (what the teams before you are
-                        likely to do).
-                    </li>
-                    <li>
-                        The bar at the bottom of the panel shows what your team still needs. Tap it
-                        to open <strong>My team</strong>. A <strong>!</strong> on Handcuff's toolbar
-                        button means this page has something for you to do.
-                    </li>
-                    <li>
-                        Mock drafts work too, and are the best way to try it before your real draft.
-                    </li>
-                    <li>
-                        On a phone, open the web page. For an ESPN draft, keep the draft room open
-                        on this computer too:
-                        <a
-                            id="phone"
-                            href="https://ontheclock-production.up.railway.app/app/"
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            >Handcuff on the web</a
-                        >.
-                    </li>
-                </ul>
-            </section>
-            <section aria-labelledby="colors-title">
-                <h2 id="colors-title">Colors</h2>
-                <p>
-                    Light, dark, or the same as your device. This changes the panel on draft pages
-                    and this page. The website has its own switch in its footer.
-                </p>
-                <fieldset id="colors" aria-labelledby="colors-title">
-                    <label class="check">
-                        <input type="radio" name="colors" value="device" checked />
-                        Same as device
-                    </label>
-                    <label class="check">
-                        <input type="radio" name="colors" value="light" />
-                        Light
-                    </label>
-                    <label class="check">
-                        <input type="radio" name="colors" value="dark" />
-                        Dark
-                    </label>
-                </fieldset>
-            </section>
-            <section aria-labelledby="espn-title">
-                <h2 id="espn-title">ESPN leagues kept up to date</h2>
-                <p>
-                    After you open an ESPN league once, Handcuff keeps reading it in the background
-                    while Chrome is running, so alerts and the Lineup and Waivers tabs stay current.
-                    It uses your ESPN login without ever seeing or saving it, reads only leagues you
-                    opened this season (at most 10), and stops when you sign out. With the second
-                    switch below (off at first), Chrome also starts with your computer and keeps
-                    reading with no window open; turning it off gives that permission back.
-                </p>
-                <label class="check">
-                    <input id="espn-on" type="checkbox" checked />
-                    Keep my ESPN leagues up to date
-                </label>
-                <div id="espn-closed-box" hidden>
-                    <label class="check">
-                        <input id="espn-closed" type="checkbox" />
-                        Keep my ESPN leagues current when Chrome is closed. Chrome will start with
-                        your computer and stay in the tray.
-                    </label>
-                    <p id="espn-closed-result" role="status"></p>
-                </div>
-                <ul id="espn-leagues" class="plain"></ul>
-                <p id="espn-empty">
-                    No league yet. Open one of your leagues on fantasy.espn.com and it appears here.
-                </p>
-            </section>
-            <section aria-label="More help">
-                <p>
-                    <a
-                        id="guide"
-                        href="https://ontheclock-production.up.railway.app/app/guide/"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        >User guide</a
-                    >
-                    ·
-                    <a
-                        id="privacy"
-                        href="https://ontheclock-production.up.railway.app/app/privacy/"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        >Privacy policy</a
-                    >
-                    ·
-                    <a
-                        id="account"
-                        href="https://ontheclock-production.up.railway.app/app/account/"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        >See or delete your data</a
-                    >
-                    ·
-                    <a
-                        id="terms"
-                        href="https://ontheclock-production.up.railway.app/app/terms/"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        >Terms of use</a
-                    >
-                    ·
-                    <a
-                        id="problem"
-                        href="https://ontheclock-production.up.railway.app/app/problem/?from=extension-settings"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        >Report a problem</a
-                    >
-                </p>
-            </section>
+            </div>
             <details id="advanced">
                 <summary>Another server, or an access key</summary>
                 <p>

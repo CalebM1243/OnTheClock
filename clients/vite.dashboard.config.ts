@@ -3,6 +3,7 @@ import { resolve } from "node:path";
 import preact from "@preact/preset-vite";
 import { defineConfig } from "vite";
 
+import { appHeadPlugin } from "./scripts/app-head-plugin.mjs";
 import { bootGuardPlugin } from "./scripts/boot-guard-plugin.mjs";
 import { staticPagesPlugin } from "./scripts/static-pages-plugin.mjs";
 import { cssCommentsPlugin } from "./scripts/css-comments-plugin.mjs";
@@ -36,6 +37,7 @@ export default defineConfig({
     preact(),
     buildIdPlugin(import.meta.dirname),
     bootGuardPlugin(),
+    appHeadPlugin(),
     staticPagesPlugin(),
     themeInitPlugin(),
   ],

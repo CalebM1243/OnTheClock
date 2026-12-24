@@ -8,7 +8,6 @@ const text = page.replace(/\s+/g, " ");
 
 describe("the privacy notice", () => {
   it("says player pictures come from ESPN's and Sleeper's image servers, which see the IP", () => {
-    expect(text).toContain("Player pictures and team logos on the site's pages");
     expect(text).toContain("a.espncdn.com");
     expect(text).toContain("sleepercdn.com");
     expect(text).toContain("Player pictures and team logos, on every page that lists players");

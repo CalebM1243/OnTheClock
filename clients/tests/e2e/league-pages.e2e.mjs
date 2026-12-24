@@ -37,6 +37,7 @@ import {
     tradeLeague,
     transactionsCard,
     waiverAdvice,
+    weekStory,
 } from "./league-fixture.mjs";
 import { SILHOUETTE } from "./trades-fixture.mjs";
 
@@ -64,6 +65,7 @@ const TABS = [
     ["rivalries", "Rivalries", null],
     ["power", "Power rankings", null],
     ["trade", "Trade analyzer", "What this trade changes"],
+    ["week-recap", "Week recap", "Awards"],
 ];
 const LEAGUE = "1180208371531350016";
 
@@ -103,6 +105,7 @@ async function answerAll(page, extremes, guillotine = false, fine = false, state
         if (path.includes("/sleeper/leagues/")) {
             if (path.endsWith("/lineup"))
                 return json(route, lineupAdvice(extremes, guillotine, fine));
+            if (path.endsWith("/story")) return json(route, weekStory(extremes));
             if (path.endsWith("/power")) return json(route, powerRankings(extremes));
             if (path.endsWith("/rivalries")) return json(route, rivalries(extremes));
             if (path.endsWith("/playoff-odds")) return json(route, playoffOdds(extremes));

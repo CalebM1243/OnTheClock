@@ -22,10 +22,12 @@ broken, or an `ontheclock` command in a doc doesn't match the real command line.
 |---|---|
 | [DEPLOY.md](DEPLOY.md) | The Railway deploy, automatic deploys, new models without a deploy, accounts, Google sign-in |
 | [DRAFT_DAY.md](DRAFT_DAY.md) | One page for draft night: the day-before check, and running the server on the PC if Railway is down |
+| [NEW_PC.md](NEW_PC.md) | Moving to a new PC: what lives only on the old one, the order to copy it, and the check afterwards |
 | [MONITORING.md](MONITORING.md) | Alerts when the live server is in trouble, the status token, the 15-minute checks |
 | [CAPACITY.md](CAPACITY.md) | How many drafts one server handles, and what to do when more are needed |
 | [SECURITY.md](SECURITY.md) | What is kept where, removing someone, what must happen before anyone else gets access |
 | [DATA_MAP.md](DATA_MAP.md) | Everything the server keeps about people and leagues: where, how long, and what deletes it |
+| [CLAIMS.md](CLAIMS.md) | What public pages, the listing and the README may claim, and the words they may not use |
 | [STORE_LISTING.md](STORE_LISTING.md) | The Chrome Web Store listing and how a new extension version ships |
 | [PROJECTIONS.md](PROJECTIONS.md) | The in-house projection system: stat model, news layer, blend, and the nflverse data it reads |
 | [NEWS_TEST_2026.md](NEWS_TEST_2026.md) | The plan for the news layer's early read on the 2026 season, with its leak check |
@@ -80,6 +82,7 @@ broken, or an `ontheclock` command in a doc doesn't match the real command line.
 | [LUCK.md](LUCK.md) | Schedule luck |
 | [PLAYOFF_ODDS.md](PLAYOFF_ODDS.md) | Playoff and title odds week by week |
 | [POWER_RANKINGS.md](POWER_RANKINGS.md) | Weekly power rankings |
+| [STORY.md](STORY.md) | The checked facts of one finished week, the base of the weekly recap |
 
 Adding a doc: put it in this folder, add a line here in the same pull request, and link
 it from the part of [ARCHITECTURE.md](ARCHITECTURE.md) it belongs to.

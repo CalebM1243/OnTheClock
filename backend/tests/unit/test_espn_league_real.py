@@ -324,7 +324,15 @@ def test_every_espn_league_page_route_works_on_the_real_league(api: TestClient) 
     routes = _league_get_routes(api)
     assert LEAGUE_ROUTES + "transactions" in routes
     assert LEAGUE_ROUTES + "waivers" in routes
-    _post_both(api)
+    waivers, _ = _post_both(api)
+    # A question about named players is asked about players of the real league.
+    asked = {
+        "swap": {
+            "add": (waivers["moves"] or [{"add": waivers["roster"][0]}])[0]["add"]["playerId"]
+        },
+        "player": {"name": waivers["roster"][0]["playerId"]},
+    }
+    assert LEAGUE_ROUTES + "swap" in routes
     broken = {}
     for route in routes:
         params = re.findall(r"{(\w+)(?::[^}]*)?}", route)
@@ -333,7 +341,7 @@ def test_every_espn_league_page_route_works_on_the_real_league(api: TestClient) 
             broken[route] = f"add a real value for {unknown} to EXAMPLE_PARAMS"
             continue
         url = re.sub(r"{(\w+)(?::[^}]*)?}", lambda m: EXAMPLE_PARAMS[m.group(1)], route)
-        response = api.get(url)
+        response = api.get(url, params=asked.get(route.rsplit("/", 1)[-1]))
         if response.status_code != 200 or not _finite(response.json()):
             broken[route] = f"{response.status_code} {response.text[:300]}"
     assert broken == {}, f"League page routes broken on the real ESPN league: {broken}"
@@ -636,3 +644,56 @@ def test_the_real_leagues_shared_draft_is_saved(tmp_path: Path) -> None:
         answer = client.post(path, json=sent, headers=caller)
     assert answer.status_code == 200, answer.text
     assert answer.json() == {"shared": True, "seasons": [str(sent["season"])], "notes": []}
+
+
+def test_the_real_league_gets_the_facts_of_a_finished_week(api: TestClient) -> None:
+    """The week recap's facts (docs/STORY.md) on the real capture: scores and records are
+    ESPN's own, the week still to come is not told, and every team is named."""
+    _post_both(api)
+    history = _snapshot("history")
+    games = [g for g in history["games"] if not (g["homeScore"] == g["awayScore"] == 0)]
+    newest = max(w["week"] for w in history["weeks"])
+    unfinished = api.get(f"/api/v1/espn/leagues/{LEAGUE}/story", params={"week": newest + 1})
+    assert unfinished.status_code == 409, unfinished.text
+    for week in (newest - 1, newest):
+        response = api.get(f"/api/v1/espn/leagues/{LEAGUE}/story", params={"week": week})
+        assert response.status_code == 200, response.text
+        story = response.json()
+        assert _finite(story)
+        assert story["week"] == week
+        assert story["finishedWeeks"][-1] == newest
+        mine = {
+            (g["homeScore"], g["awayScore"], g["home"], g["away"])
+            for g in games
+            if g["week"] == week
+        }
+        got = {
+            (
+                *sorted((s["points"] for s in (g["first"], g["second"])), reverse=True),
+                min(g["first"]["team"], g["second"]["team"]),
+                max(g["first"]["team"], g["second"]["team"]),
+            )
+            for g in story["games"]
+        }
+        assert len(story["games"]) == len(mine) == TEAMS // 2
+        assert {(max(a, b), min(a, b)) for a, b, _, _ in mine} == {(a, b) for a, b, _, _ in got}
+        # The record after the week is ESPN's own count of the games played so far.
+        wins: dict[int, int] = {t: 0 for t in range(1, TEAMS + 1)}
+        for g in games:
+            if g["week"] <= week and g["week"] <= history["regularWeeks"]:
+                if g["homeScore"] > g["awayScore"]:
+                    wins[g["home"]] += 1
+                elif g["awayScore"] > g["homeScore"]:
+                    wins[g["away"]] += 1
+        for line in story["table"]:
+            assert line["name"] == f"Team {line['team']}"
+            assert line["record"]["wins"] == wins[line["team"]]
+        for game in story["games"]:
+            for side in (game["first"], game["second"]):
+                assert side["name"] == f"Team {side['team']}"
+                assert len(side["starters"]) > 0
+                assert len(side["bench"]) > 0
+                assert not any(p["name"].lstrip("-").isdigit() for p in side["starters"])
+        assert {a["kind"] for a in story["awards"]} >= {"high_score", "low_score", "top_starter"}
+        assert story["games"][0]["series"] is not None  # the rivalries upload came too
+    assert api.get(f"/api/v1/espn/leagues/{LEAGUE}/story").json()["week"] == newest

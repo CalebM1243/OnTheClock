@@ -31,6 +31,7 @@ from ontheclock.main import create_app
 # ONTHECLOCK_STATS_PUBLIC switch opens; off (the default, and here) they need a key.
 PUBLIC: dict[tuple[str, str], str] = {
     ("GET", "/"): "redirects to the dashboard",
+    ("GET", "/robots.txt"): "tells search engines which pages to list",
     ("GET", "/healthz"): "liveness; details only with the status token (#225)",
     ("GET", "/auth/google/start"): "starts Sign in with Google",
     ("GET", "/auth/google/callback"): "Google sends the person back here",
@@ -49,6 +50,7 @@ PUBLIC: dict[tuple[str, str], str] = {
     ("POST", "/oauth/revoke"): "ends a connection only for the token it is sent",
     ("GET", "/oauth/connections"): "needs a browser session (answers 401 without one)",
     ("POST", "/oauth/disconnect"): "needs a browser session, this site's origin and a token",
+    ("GET", "/admin/usage"): "redirects to sign-in; the page needs an operator session",
     ("GET", "/admin/problems"): "redirects to sign-in; the page needs an operator session",
     ("POST", "/admin/problems/handled"): "redirects to sign-in; needs an operator session",
     ("POST", "/admin/problems/reopen"): "redirects to sign-in; needs an operator session",

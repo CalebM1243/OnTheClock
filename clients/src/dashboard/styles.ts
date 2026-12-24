@@ -9,8 +9,11 @@ export const DASHBOARD_CSS =
 html, body { height: 100%; }
 #app { height: 100dvh; display: flex; justify-content: center; }
 #app > .otc { max-width: 520px; }
-@media (min-width: 560px) { #app { padding: 16px; box-sizing: border-box; } #app > .otc { border: 1px solid var(--ot-line); border-radius: var(--ot-radius-lg); } }
-.otd-setup { width: 100%; max-width: 440px; margin: auto; padding: 32px 22px; box-sizing: border-box; display: flex; flex-direction: column; gap: 18px; }
+@media (min-width: 560px) { #app { padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); box-sizing: border-box; } #app > .otc { border: 1px solid var(--ot-line); border-radius: var(--ot-radius-lg); } }
+/* The panel fills a phone's screen: keep its head and sides clear of the notch (its foot
+   keeps clear of the home bar itself). */
+@media (max-width: 559px) { #app > .otc { padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left); } }
+.otd-setup { width: 100%; max-width: 440px; margin: auto; padding: max(32px, env(safe-area-inset-top)) max(22px, env(safe-area-inset-right)) max(32px, env(safe-area-inset-bottom)) max(22px, env(safe-area-inset-left)); box-sizing: border-box; display: flex; flex-direction: column; gap: 18px; }
 .ots-frame > .otd-setup { margin: 0 auto; padding: var(--ot-space-2) 0 0; }
 .otd-setup h1 { margin: 0; font-size: var(--ot-text-xl); display: flex; gap: 10px; align-items: center; }
 .otd-setup h1 svg { color: var(--ot-accent-text); }
@@ -22,7 +25,7 @@ html, body { height: 100%; }
 /* The person's own league is the way in: the link box steps back to a second choice. */
 .otd-setup:has(.otd-choose-league, .otd-follow-league, .otd-espn h2) button[type="submit"] { background: var(--ot-raised); color: var(--ot-text); border: 1px solid var(--ot-line-strong); }
 /* One amber thing on the first screen: the way to choose a league, unless a live ESPN draft is offered. */
-.otd-choose-league { display: flex; align-items: center; justify-content: center; height: 50px; border-radius: 12px; background: var(--ot-accent); color: var(--ot-accent-ink); font-weight: 700; text-decoration: none; }
+.otd-choose-league { display: flex; align-items: center; justify-content: center; height: 50px; border-radius: var(--ot-radius-md); background: var(--ot-accent); color: var(--ot-accent-ink); font-weight: 700; text-decoration: none; }
 .otd-setup:has(.otd-espn h2) .otd-choose-league { background: var(--ot-raised); color: var(--ot-text); border: 1px solid var(--ot-line-strong); }
 .otd-who-foot { display: flex; flex-direction: column; gap: var(--ot-space-2); padding-top: var(--ot-space-3); border-top: 1px solid var(--ot-line); }
 .otd-who-foot .otd-google { height: var(--ot-control); background: transparent; color: var(--ot-link); font-weight: 600; justify-content: flex-start; }

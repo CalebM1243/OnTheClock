@@ -71,6 +71,19 @@ _COMMON = {
 }
 
 
+ROBOTS_TXT = (
+    "User-agent: *\n"
+    "Allow: /app/$\n"
+    "Allow: /app/guide/\n"
+    "Allow: /app/privacy/\n"
+    "Allow: /app/terms/\n"
+    "Disallow: /\n"
+)
+"""What search engines may list: the front page, the guide, the privacy notice and the
+terms. Everything else (the pages that need a league, the API, ``/admin``) is kept out.
+Robots rules are a request, not a lock: every other page still asks for a sign-in."""
+
+
 def _is_dashboard(path: str) -> bool:
     return path == DASHBOARD_PATH or path.startswith(DASHBOARD_PATH + "/")
 
@@ -118,3 +131,7 @@ def mount_dashboard(app: FastAPI, folder: Path) -> None:
     @app.get("/", include_in_schema=False)
     async def home() -> RedirectResponse:
         return RedirectResponse(DASHBOARD_PATH + "/", status_code=307)
+
+    @app.get("/robots.txt", include_in_schema=False)
+    async def robots() -> Response:
+        return Response(ROBOTS_TXT, media_type="text/plain; charset=utf-8")

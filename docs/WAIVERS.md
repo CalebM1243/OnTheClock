@@ -1966,3 +1966,48 @@ asks first where the league is and shows a card instead of the tab (`DraftGate`)
   **Untested on real data:** no backtest of ours covers these days, so the advice before week 1
   is untested; the day Sleeper's calendar turns, and whether Sleeper serves week 1 projections
   in `pre`, are checks in #244. If Sleeper serves none, the pages keep today's sentence.
+
+## Asking about two named players (issue #1147)
+
+Four read-only routes answer questions the waiver page doesn't: "should I drop A for B?"
+and "how does this player look?". They give the page's own numbers for exactly the
+players asked about, and change nothing: the page's advice is built by the same code it
+was before (`waivers/live.py` `prepare`, `waivers/service.py` `advice_inputs` and
+`waivers/espn.py` `espn_inputs` are the parts of it that were split out to be shared),
+and `tests/unit/test_waiver_answers_unchanged.py` compares every answer with what the
+code gave before the split.
+
+- `GET /api/v1/sleeper/leagues/{id}/swap?user=&add=&drop=` and
+  `GET /api/v1/espn/leagues/{id}/swap?add=&drop=`: the gain from adding `add` and
+  dropping `drop`, this week and over the weeks the page counts (four), priced by
+  `Helper.roster_value` before and after, which is how every move on the page is priced.
+  So a move the page suggests gets the gain it shows (a named test checks it on a full
+  roster, an open spot and an open IR slot, on Sleeper, ESPN, and a guillotine league on
+  each). The answer also has the page's own best drop for `add` (`bestDrop`, from
+  `Helper.add_value`), the floor a move must clear to be suggested, whether he is free
+  (`free`, `owner`, and `addable` as on the page) and why the swap can't be made when it
+  can't: `allowed` is `false` with `reasons` for a player on another team, one already
+  yours, a drop who is not yours, locked or frozen, in an IR slot, one we can't value in a
+  league that starts defensive players, or a move over a position limit. It is still
+  priced where that makes sense. `drop` can be left out: on a full roster the page's own
+  drop is used (`dropChosen`), or the player to move to an open IR slot (`toIr`), and on
+  a roster with a free spot nobody is dropped.
+- `GET .../leagues/{id}/player?user=&name=` (Sleeper) and `.../player?name=` (ESPN): one
+  player's position, team, status, who has him in this league or that he is free, what the
+  waiver page shows for him this week (`projected`, `counted`, the same numbers as the
+  Waivers and Lineup tabs), and his expected points for this week and each later week the
+  page counts. `thisWeekSource` and `laterWeeksSource` say where each number comes from; in
+  a Sleeper league the later weeks come from Sleeper alone.
+- A player is an id or a name. A name that fits two players is a **422** with both in
+  `detail.choices`; one that fits nobody is a **404**. Team names are the names the managers
+  gave their teams ("Team N" when they gave none), never a username.
+- **A Knockout (guillotine) league on ESPN** is valued the way its bids are
+  (`waivers/guillotine_bids.py`: every week left alike, four while more than six teams are
+  in), not by the helper: `basis` says which, and a team that is out gets that as the
+  reason. A Sleeper "Chopped" league is priced by the helper, as its page is.
+- **Access and cost.** The routes sit behind the same key, rate limit and per-account
+  turns as `waivers` (Sleeper: `league_place`; ESPN: the account's own kept league, so
+  another account gets the same 404). A Sleeper league is read for 30 seconds
+  (`waivers/swap_sleeper.py`, `CACHE_SECONDS`) and shared by `swap` and `player`: the
+  second question about it makes no call to Sleeper. The page itself still reads the league
+  on every ask.

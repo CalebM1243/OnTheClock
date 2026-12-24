@@ -29,9 +29,6 @@ function check(ok, what) {
     console.log(`ok: ${what}`);
 }
 
-const json = (route, body) =>
-    route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
-
 const TOKEN = "test-token-for-the-find-check";
 
 /** The live draft page on a phone whose keyboard leaves only `height` px, on the clock. */

@@ -83,13 +83,15 @@ describe("saving a key", () => {
   });
 });
 
-/** Kept on purpose: not part of a league (the key, the practice list, and the practice
- * settings that wait in this tab through a sign-in). */
+/** Kept on purpose: not part of a league (the key, the practice list, the practice settings
+ * that wait in this tab through a sign-in, and the note that this browser is signed in,
+ * which belongs to the sign-in and goes when the person signs out). */
 const KEPT = [
   "ontheclock.dashboard.v1",
   "ontheclock.practice.v1",
   "ontheclock.practice.hand.v1",
   "ontheclock.practice.before-sign-in.v1",
+  "ontheclock.front.signedin.v1",
 ];
 /** The colour choice stays on this device when someone signs out (#1168), so it is kept too. */
 KEPT.push("ontheclock.theme.v1");

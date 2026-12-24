@@ -11,7 +11,9 @@ import { describe, expect, it } from "vitest";
 const DASHBOARD = resolve(import.meta.dirname, "../src/dashboard");
 const SRC = resolve(import.meta.dirname, "../src");
 const LIVE_CODE = ["core/channel.ts", "core/messages.ts"];
-const MAY_FOLLOW_A_DRAFT = new Set(["index.html", "practice/index.html"]);
+// The home page only starts the draft page for people who are not strangers: it loads
+// boot-app.tsx on demand, so what it loads at once stays free of the connection code.
+const MAY_FOLLOW_A_DRAFT = new Set(["practice/index.html"]);
 
 /** Each page's HTML file, relative to the dashboard folder. */
 function pages(dir = DASHBOARD, found: string[] = []): string[] {
@@ -63,12 +65,17 @@ function resolveModule(from: string, spec: string): string | null {
 /** Every source file a page loads at once, as paths under src/. */
 function reachable(html: string): Set<string> {
   const page = readFileSync(join(DASHBOARD, html), "utf8");
-  const seen = new Set<string>();
   const queue: string[] = [];
   for (const m of page.matchAll(/<script\b[^>]*\bsrc="([^"]+)"/g)) {
     const entry = resolveModule(join(DASHBOARD, html), m[1]!);
     if (entry !== null) queue.push(entry);
   }
+  return reachableFrom(queue);
+}
+
+/** Every source file loaded at once from the files in `queue`, as paths under src/. */
+function reachableFrom(queue: string[]): Set<string> {
+  const seen = new Set<string>();
   while (queue.length > 0) {
     const file = queue.pop()!;
     if (seen.has(file)) continue;
@@ -87,8 +94,19 @@ describe("live-draft code stays off pages that do not follow a draft", () => {
   it("finds the pages and the pages that do follow a draft", () => {
     expect(all.length).toBeGreaterThanOrEqual(15);
     for (const page of MAY_FOLLOW_A_DRAFT) expect(all).toContain(page);
-    // The walk itself works: the Draft page really does reach the connection code.
-    for (const code of LIVE_CODE) expect(reachable("index.html")).toContain(code);
+    // The walk itself works: the Practice page really does reach the connection code.
+    for (const code of LIVE_CODE) expect(reachable("practice/index.html")).toContain(code);
+  });
+
+  it("the home page loads the connection code only for people who are not strangers", () => {
+    const home = (name: string): Set<string> => reachableFrom([join(DASHBOARD, name)]);
+    // The draft page (what a returning person gets) really does reach it...
+    for (const code of LIVE_CODE) expect(home("boot-app.tsx")).toContain(code);
+    // ...and the front page a stranger gets does not, nor does the entry that picks between them.
+    for (const code of LIVE_CODE) {
+      expect(home("front/open.tsx"), `the front page reaches ${code}`).not.toContain(code);
+      expect(home("main.tsx"), `the entry reaches ${code}`).not.toContain(code);
+    }
   });
 
   for (const page of all.filter((p) => !MAY_FOLLOW_A_DRAFT.has(p))) {

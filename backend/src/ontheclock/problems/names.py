@@ -24,6 +24,7 @@ LEAGUE_TABS = (
     "moves",
     "whatif",
     "regret",
+    "week-recap",
     "recap",
     "managers",
     "draft",

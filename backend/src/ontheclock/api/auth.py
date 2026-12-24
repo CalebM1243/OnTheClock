@@ -32,6 +32,7 @@ import hashlib
 import hmac
 import html
 import logging
+from functools import partial
 from typing import Annotated, Literal
 from urllib.parse import parse_qs, urlencode
 
@@ -47,6 +48,7 @@ from ontheclock.accounts import (
     SignInRefusedError,
     looks_like_session,
 )
+from ontheclock.api import usage
 from ontheclock.api.security import (
     ClientRateLimit,
     bearer,
@@ -208,9 +210,16 @@ async def callback(
         user = await signin.google_user(code or "", flow)
     except SignInError as exc:
         return _refused(flow, "failed", "Sign-in didn't finish", str(exc), 400)
+    source = "extension" if flow.for_extension else "direct"
     try:
-        account = await asyncio.to_thread(store.admit_google, user.subject, user.email)
+        account = await asyncio.to_thread(
+            store.admit_google,
+            user.subject,
+            user.email,
+            on_new=partial(usage.signed_up, request.app, user.email.strip().lower(), source),
+        )
     except SignInRefusedError as exc:
+        usage.turned_away(request.app, exc.reason)
         return _refused(flow, *_REFUSALS[exc.reason](user.email))
     except AccountError as exc:
         return _refused(flow, "failed", "Sign-in didn't finish", str(exc), 409)
@@ -509,6 +518,7 @@ def _admin_html(
         else f'<p><a href="/admin/problems">Problem reports: {open_reports} open</a></p>'
     )
     body = f"""<h1>Handcuff admin</h1>{note_html}{reports_html}
+<p><a href="/admin/usage">Usage: sign-ups, active people and what they use</a></p>
 <h2>Invite list</h2>
 <p>People whose Google email is here can sign in. Removing one signs them out at once.
 {open_note}</p>

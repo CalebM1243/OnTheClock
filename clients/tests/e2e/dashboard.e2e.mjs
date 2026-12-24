@@ -10,7 +10,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { chromium } from "playwright-core";
+import { launchBrowser } from "./browser.mjs";
 
 import { standInServer } from "./server.mjs";
 
@@ -47,6 +47,20 @@ const watchdog = setTimeout(() => {
 function check(ok, what) {
     if (!ok) throw new Error(`e2e: ${what}`);
     console.log(`ok: ${what}`);
+}
+
+/** A stranger (nothing saved) opens on the front page: this gives it a key, which takes
+ * the person to the draft page. */
+async function giveKey(page) {
+    // The front page opens the key box by itself once the server says it has no Google sign-in.
+    await page.getByRole("heading", { level: 1 }).waitFor();
+    await page.waitForLoadState("networkidle");
+    if (!(await page.getByLabel("Access key").isVisible())) {
+        await page.getByText("I have an access key").tap();
+    }
+    await page.getByLabel("Access key").fill(TOKEN);
+    await page.getByRole("button", { name: "Use this key" }).tap();
+    await page.getByRole("button", { name: "Follow the draft" }).waitFor();
 }
 
 /** The page is no wider than the screen: nothing to scroll sideways to. */
@@ -87,11 +101,7 @@ async function main() {
     });
     await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
     const serverUrl = `http://127.0.0.1:${server.address().port}`;
-    const executablePath = process.env.OTC_CHROMIUM;
-    const browser = await chromium.launch({
-        headless: true,
-        ...(executablePath ? { executablePath } : {}),
-    });
+    const browser = await launchBrowser();
     try {
         const context = await browser.newContext({
             viewport: { width: 390, height: 844 },
@@ -134,6 +144,7 @@ async function main() {
         // An ESPN draft the computer is following: listed once the key is typed, and
         // one tap from the advice, with the person's own team chosen.
         await page.goto(`${serverUrl}/`);
+        await giveKey(page);
         await page.getByLabel("Access key").fill(TOKEN);
         const listed = page.getByRole("button", { name: /Work League/ });
         await listed.waitFor();
@@ -161,6 +172,7 @@ async function main() {
 
         // The form, and what it says about a draft that is not one.
         await page.goto(`${serverUrl}/`);
+        await giveKey(page);
         const go = page.getByRole("button", { name: "Follow the draft" });
         await go.waitFor();
         check(hellos.length === 0, "it connects to nothing before it is asked");
@@ -196,7 +208,7 @@ async function main() {
         for (let waited = 0; hellos.length < 2 && waited < WAIT; waited += 50) {
             await page.waitForTimeout(50);
         }
-        await page.getByTestId("otc-panel").getByText("You're on the clock").waitFor();
+        await page.locator(".otc-clock-head", { hasText: "You're on the clock" }).waitFor();
         await page.getByLabel("Best pick now").waitFor();
         const second = hellos.at(-1)?.hello;
         check(
@@ -287,7 +299,7 @@ async function main() {
 
         // A link that names the draft goes straight to it, for the remembered team.
         await page.goto(`${serverUrl}/?draft=123`);
-        await page.getByTestId("otc-panel").getByText("You're on the clock").waitFor();
+        await page.locator(".otc-clock-head", { hasText: "You're on the clock" }).waitFor();
         check(
             hellos.length === 4 && hellos[3].hello.slot === 2 && hellos[3].hello.token === TOKEN,
             "a link that names the draft follows it at once, as the remembered team",
@@ -333,7 +345,7 @@ async function main() {
             "the strategies page uses the remembered key, shows every strategy, fits a phone and is short",
         );
         await page.goto(`${serverUrl}/?draft=123`);
-        await page.getByTestId("otc-panel").getByText("You're on the clock").waitFor();
+        await page.locator(".otc-clock-head", { hasText: "You're on the clock" }).waitFor();
 
         // The settings button goes back to the form.
         await page.getByRole("button", { name: "Settings" }).tap();

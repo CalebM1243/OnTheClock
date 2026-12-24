@@ -350,6 +350,14 @@ function useGone(
   return [gone, endedId];
 }
 
+/** A finished practice draft counts for the league it was started for (Get ready list). */
+function useReadyList(storage: TextStore, draft: PracticeState | null): void {
+  const finished = draft?.complete === true ? draft.draftId : null;
+  useEffect(() => {
+    if (finished !== null) rememberPracticeDone(storage, finished, Date.now());
+  }, [finished]);
+}
+
 /** The browser's copy follows every change of a by-hand board. */
 function useHandCopy(
   storage: TextStore,
@@ -374,10 +382,7 @@ export function PracticeApp(props: PracticeAppProps): JSX.Element {
   );
   const [gone, endedId] = useGone(props.storage, draft, setLost, setDraft);
   const sender = useSender(api, setDraft, gone);
-  const finishedId = draft?.complete === true ? draft.draftId : null;
-  useEffect(() => {
-    if (finishedId !== null) rememberPracticeDone(props.storage, finishedId, Date.now());
-  }, [finishedId]);
+  useReadyList(props.storage, draft);
   useHandCopy(props.storage, draft, setup);
   const show = (next: PracticeState | null, settings?: PracticeSettings): void => {
     remember(props.storage, next?.draftId ?? null);

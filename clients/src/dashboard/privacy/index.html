@@ -19,6 +19,8 @@
                 --ot-muted: #c0ae9b;
                 --ot-text-2: #e4d8c8;
                 --ot-accent-mark: #ffb224;
+                --ot-mark-starter: #ffb224;
+                --ot-mark-backup: #f6f1e6;
             }
             @media (prefers-color-scheme: light) {
                 :root:not([data-theme="dark"]) {
@@ -32,6 +34,8 @@
                     --ot-muted: #5f5449;
                     --ot-text-2: #3a322b;
                     --ot-accent-mark: #a86500;
+                    --ot-mark-starter: #d98a00;
+                    --ot-mark-backup: #1c1713;
                 }
             }
             :root[data-theme="light"] {
@@ -45,6 +49,8 @@
                 --ot-muted: #5f5449;
                 --ot-text-2: #3a322b;
                 --ot-accent-mark: #a86500;
+                --ot-mark-starter: #d98a00;
+                --ot-mark-backup: #1c1713;
             }
             body {
                 margin: 0;
@@ -60,7 +66,8 @@
             main {
                 max-width: 44rem;
                 margin: 0 auto;
-                padding: 2rem 1.25rem 4rem;
+                padding: 2rem max(1.25rem, env(safe-area-inset-right))
+                    max(4rem, env(safe-area-inset-bottom)) max(1.25rem, env(safe-area-inset-left));
             }
             h1 {
                 font-size: 1.6rem;
@@ -91,8 +98,9 @@
                 font-size: 14px;
             }
             .site-bar {
-                padding: 0 20px;
-                margin-top: 36px;
+                padding: 0 max(20px, env(safe-area-inset-right)) 0
+                    max(20px, env(safe-area-inset-left));
+                margin-top: max(36px, env(safe-area-inset-top));
             }
             .site-line {
                 display: flex;
@@ -155,7 +163,8 @@
                 box-shadow: inset 0 -2px 0 var(--ot-accent-mark);
             }
             .site-foot {
-                padding: 12px 20px 32px;
+                padding: 12px max(20px, env(safe-area-inset-right))
+                    max(32px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
                 display: flex;
                 flex-wrap: wrap;
                 justify-content: center;
@@ -178,8 +187,9 @@
             }
             @media (max-width: 559px) {
                 .site-bar {
-                    padding: 0 12px;
-                    margin-top: 12px;
+                    padding: 0 max(12px, env(safe-area-inset-right)) 0
+                        max(12px, env(safe-area-inset-left));
+                    margin-top: max(12px, env(safe-area-inset-top));
                 }
             }
             @media (max-width: 374px) {
@@ -255,8 +265,22 @@
                             <path d="M24 48Q48 21 72 48Q48 75 24 48Z" fill="black" />
                         </mask>
                         <g mask="url(#otp-a)">
-                            <rect x="17" y="16" width="17" height="64" rx="8.5" fill="#ffb224" />
-                            <rect x="62" y="16" width="17" height="64" rx="8.5" fill="#f6f1e6" />
+                            <rect
+                                x="17"
+                                y="16"
+                                width="17"
+                                height="64"
+                                rx="8.5"
+                                fill="var(--ot-mark-starter, #ffb224)"
+                            />
+                            <rect
+                                x="62"
+                                y="16"
+                                width="17"
+                                height="64"
+                                rx="8.5"
+                                fill="var(--ot-mark-backup, #f6f1e6)"
+                            />
                         </g>
                         <mask
                             id="otp-b"
@@ -279,7 +303,7 @@
                             y="30"
                             width="48"
                             height="36"
-                            fill="#ffb224"
+                            fill="var(--ot-mark-starter, #ffb224)"
                             mask="url(#otp-b)"
                         /></svg
                     ><b>Handcuff</b> <span>privacy</span></a
@@ -434,8 +458,11 @@
                     pair of teams' head-to-head record and each team's drafting habits, with the
                     team names, are kept in the server's memory for up to seven days (up to 180 days
                     once the league's last week has been played), for the account of the person
-                    using it, and deleted with that account. The earlier drafts themselves are not
-                    kept for this.
+                    using it, and deleted with that account (with the scores of the games they come
+                    from, by team number). The report card also keeps the facts of each finished
+                    week (each team's score, record, starters and bench players with their points,
+                    and the awards) for the same time. The earlier drafts themselves are not kept
+                    for this.
                 </li>
             </ul>
 
@@ -451,6 +478,13 @@
                 <li>
                     Signing in creates a session that expires on its own. The server keeps only a
                     fingerprint of the session, never the session cookie itself.
+                </li>
+                <li>
+                    To see how much the app is used, the server notes which parts of it your account
+                    used on which day (for example "Lineup, on Sunday"). It never notes which league
+                    or player you looked at, or at what time. These notes are deleted after 35 days
+                    and with your account. After that only totals without names stay, such as "40
+                    people used Lineup". No outside analytics service is used.
                 </li>
                 <li>
                     Your email address is on the operator's invite list, which decides who may sign
@@ -639,7 +673,7 @@
                 your computer.
             </p>
 
-            <h2>How to opt out or have your data removed</h2>
+            <h2 id="contact">How to opt out or have your data removed</h2>
             <p>
                 <!-- REMOVAL CONTACT (placeholder): once the operator has an address for
                      removal requests, add "or email ADDRESS" after "gave them access" below,

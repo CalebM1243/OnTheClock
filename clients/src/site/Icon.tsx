@@ -55,6 +55,10 @@ const DRAWINGS: Record<string, readonly Part[]> = {
     "M8 11h.01",
     "M8 16h.01",
   ],
+  "book-open": [
+    "M12 7v14",
+    "M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z",
+  ],
   "chevron-right": ["m9 18 6-6-6-6"],
   "chevron-left": ["m15 18-6-6 6-6"],
   x: ["M18 6 6 18", "m6 6 12 12"],
@@ -73,6 +77,7 @@ export type IconName =
   | "armchair"
   | "users"
   | "clipboard-list"
+  | "book-open"
   | "chevron-right"
   | "chevron-left"
   | "x";

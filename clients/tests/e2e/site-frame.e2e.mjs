@@ -9,7 +9,7 @@
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { chromium } from "playwright-core";
+import { launchBrowser } from "./browser.mjs";
 
 import { DESKTOP, PHONE, SMALL_PHONE, WAIT, check, serve } from "./audit.mjs";
 
@@ -64,6 +64,14 @@ async function problemsOf(browser, base, path, [device, settings]) {
         json(route, { google: false, signedIn: false, email: null }),
     );
     await page.route("**/api/**", (route) => json(route, [], 401));
+    // A stranger gets the front page at "/", which has no site menu; this checks the draft
+    // page's frame, so the browser has a saved key, as a returning person's does.
+    await page.addInitScript(() =>
+        globalThis.localStorage.setItem(
+            "ontheclock.dashboard.v1",
+            JSON.stringify({ token: "e2e-token-0123456789", draftId: null, slots: {} }),
+        ),
+    );
     const lines = [];
     try {
         await page.goto(`${base}${path}`);
@@ -155,8 +163,7 @@ async function problemsOf(browser, base, path, [device, settings]) {
 async function main() {
     const server = await serve(join(root, "dist/dashboard"));
     const base = `http://127.0.0.1:${server.address().port}`;
-    const executablePath = process.env.OTC_CHROMIUM;
-    const browser = await chromium.launch({ ...(executablePath ? { executablePath } : {}) });
+    const browser = await launchBrowser();
     try {
         const problems = [];
         for (const path of PAGES)
