@@ -376,11 +376,11 @@ def test_two_leagues_keep_exactly_the_limit_and_never_end_on_a_name() -> None:
     assert cut[:-1][-1] != "Beta:"
 
 
-def test_a_name_left_last_by_the_cut_is_dropped_with_its_lines() -> None:
+def test_a_long_first_league_is_shortened_so_the_next_keeps_its_lines() -> None:
     names = {_key_of(ONE): "Alpha", _key_of(TWO): "Beta"}
-    first = [f"a{n}" for n in range(MAX_LINES - 3)]  # name + 9 = 10 rows; "Beta:" is the 11th
+    first = [f"a{n}" for n in range(MAX_LINES - 3)]  # name + 9 = 10 rows, Beta's 3 don't fit
     rows = _compose([due(ONE, *first), due(TWO, "b0", "b1")], names, MORE)
-    assert rows == ["Alpha:", *first, MORE]
+    assert rows == ["Alpha:", *first[: MAX_LINES - 5], "Beta:", "b0", "b1", MORE]
 
 
 def test_an_unnamed_league_is_called_league_and_equal_lines_merge_inside_one() -> None:
