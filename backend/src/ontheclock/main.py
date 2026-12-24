@@ -1115,7 +1115,12 @@ def _add_healthz(app: FastAPI, settings: Settings) -> None:
             # reached): counts only, and only for readers of the details.
             **_signup_health(request.app),
             # How full the ESPN stores are against their totals (docs/CAPACITY.md).
-            "storeUse": await asyncio.to_thread(_store_use, request.app),
+            # The uploads are read here, on the event loop that changes them; the two
+            # stores on disk are read in a thread.
+            "storeUse": {
+                **_store_use(request.app, memory=True),
+                **await asyncio.to_thread(_store_use, request.app, memory=False),
+            },
             # Whether the whole-draft planner finishes its plans in time (#931): counts
             # and seconds since the server started, nothing about a draft or a person.
             **_planner_health(request.app),
@@ -1147,22 +1152,23 @@ def _accounts_status(app: FastAPI) -> str:
     return "none" if accounts is not None and len(accounts) == 0 else "present"
 
 
-def _store_use(app: FastAPI) -> dict[str, dict[str, float]]:
+def _store_use(app: FastAPI, *, memory: bool) -> dict[str, dict[str, float]]:
     """How full each ESPN store is, as a share of its total (``storeUse``): numbers only,
-    for the owner's alert at 80%. A store that can't be read is left out."""
+    for the owner's alert at 80%. ``memory``: the store kept in memory only, otherwise the two
+    on disk. A store that can't be read is left out."""
     use: dict[str, dict[str, float]] = {}
     restorer: Restorer | None = getattr(app.state, "league_restorer", None)
     parts: dict[str, Callable[[], tuple[int, int]]] = {}
-    if restorer is not None:
+    if restorer is not None and not memory:
         parts["leagueCopies"] = lambda: (
             restorer.store.used_bytes(),
             restorer.store.max_total_bytes,
         )
     uploads: EspnWaiverStore | None = getattr(app.state, "espn_waivers", None)
-    if uploads is not None:
+    if uploads is not None and memory:
         parts["espnUploads"] = lambda: (uploads.upload_bytes(), uploads.max_upload_bytes)
     numbers: EspnNumbers | None = getattr(app.state, "espn_numbers", None)
-    if numbers is not None:
+    if numbers is not None and not memory:
         parts["espnNumbers"] = lambda: (numbers.used_bytes(), numbers.max_bytes)
     for name, read in parts.items():
         try:

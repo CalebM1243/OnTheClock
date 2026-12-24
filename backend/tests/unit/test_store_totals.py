@@ -428,3 +428,109 @@ def test_only_a_league_of_ordinary_size_is_kept_when_the_file_is_full(
     assert [copies.count(account) for account in range(10, 14)] == [1, 1, 1, 1]
     assert sum(copies.count(account) for account in range(1, 5)) < 4
     assert copies.used_bytes() <= copies._max_total
+
+
+# ------------------------------------------------ second review: the rest of the mutants
+
+
+def test_on_an_invite_only_server_the_operators_dated_numbers_still_never_give_way(
+    tmp_path: Path,
+) -> None:
+    app = _numbers_app(tmp_path, "invite")
+    with TestClient(app):
+        accounts = app.state.accounts
+        owner = accounts.admit_google("op", ADMIN_EMAIL)
+        accounts.allow_email("friend@example.com")
+        friend = accounts.admit_google("fr", "friend@example.com")
+        store: EspnNumbers = app.state.espn_numbers
+        _fill(store, owner.id, 2, weeks=6)
+        store.max_bytes = store.used_bytes()
+        assert not store.keep(friend.id, LEAGUE, parsed(), BEFORE, LINES)
+        assert store.count(owner.id) == 12
+        assert store.count(friend.id) == 0
+
+
+def test_the_oldest_spare_read_goes_first_whatever_its_place_in_the_file(
+    copies: LeagueCopies,
+) -> None:
+    now = _now().timestamp()
+    rows = [  # the newest league is first in the file, the oldest is not second
+        (1, "newest", "waivers", now - 10, b"x" * 800),
+        (1, "middle", "waivers", now - 500, b"x" * 800),
+        (1, "oldest", "waivers", now - 900, b"x" * 800),
+        (1, "second", "waivers", now - 600, b"x" * 800),
+    ]
+    with copies._writing() as db:
+        db.executemany("INSERT INTO copies VALUES (?, ?, ?, ?, ?)", rows)
+    copies._max_total = copies.used_bytes()  # full: the save below needs one read gone
+    copies.save(2, "other", Kind.WAIVERS, b"x" * 800, _now())
+    found = {league for league, _ in copies.rows(1) or set()}
+    assert found == {"newest", "middle", "second"}
+
+
+def test_league_copies_re_weigh_an_account_after_each_read_taken(copies: LeagueCopies) -> None:
+    rng = random.Random(3)  # noqa: S311
+    now = _now().timestamp()
+    rows = [(1, f"a{n}", "waivers", now - 100 + n, rng.randbytes(1000)) for n in range(5)] + [
+        (2, f"b{n}", "waivers", now - 100 + n, rng.randbytes(970)) for n in range(5)
+    ]
+    with copies._writing() as db:
+        db.executemany("INSERT INTO copies VALUES (?, ?, ?, ?, ?)", rows)
+    sizes = {r[0]: r[1] for r in copies._db.execute("SELECT account, LENGTH(data) FROM copies")}
+    assert sizes[1] > sizes[2]
+    a, b = sizes[1], sizes[2]
+    assert 4 * a < 5 * b, "after one read goes, the lighter account is the heavier one"
+    # Room for the new read, with two older reads to take: one from each account.
+    new = len(copies._key.seal_bytes(zlib.compress(b"y"), "ctx"))  # type: ignore[union-attr]
+    copies._max_total = copies.used_bytes() - a - b + 10 * new
+    copies.save(3, "new", Kind.WAIVERS, b"y", _now())
+    assert (copies.count(1), copies.count(2)) == (4, 4)
+
+
+def test_dated_numbers_re_weigh_an_account_after_each_file_taken(tmp_path: Path) -> None:
+    store = EspnNumbers(tmp_path)
+    wide = parsed(
+        players=[dict(snapshot()["players"][0], id=i, projected=i * 1.37) for i in range(1, 40)]
+    )
+    narrow = parsed(
+        players=[dict(snapshot()["players"][0], id=i, projected=i * 1.37) for i in range(1, 33)]
+    )
+    for week in range(5):
+        assert store.keep(1, "A", wide.model_copy(update={"period": 5 + week}), BEFORE, LINES)
+        assert store.keep(2, "B", narrow.model_copy(update={"period": 5 + week}), BEFORE, LINES)
+    sizes: dict[int, list[int]] = {1: [], 2: []}
+    for kept in store.files():
+        sizes[int(kept.file.split("/")[0])].append(kept.size)
+    a, b = max(sizes[1]), max(sizes[2])
+    assert sum(sizes[1]) > sum(sizes[2])
+    assert sum(sizes[1]) - a < sum(sizes[2]), "A drops one, then B is the heaviest"
+    oldest_a = min(sizes[1])
+    store.max_bytes = store.used_bytes() - oldest_a - 1  # one file and a little more must go
+    assert store.keep(3, LEAGUE, parsed(), BEFORE, LINES)
+    assert (store.count(1), store.count(2)) == (4, 4)
+    assert a and b
+
+
+def test_healthz_reads_the_upload_count_on_the_event_loop(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import threading
+
+    app = create_app(
+        Settings(
+            environment="test", accounts_db=tmp_path / "accounts.db", data_key=SecretStr("k" * 43)
+        )
+    )
+    seen: list[bool] = []
+    original = EspnWaiverStore.upload_bytes
+
+    def spy(self: EspnWaiverStore) -> int:
+        seen.append(threading.current_thread() is threading.main_thread())
+        return original(self)
+
+    monkeypatch.setattr(EspnWaiverStore, "upload_bytes", spy)
+    with TestClient(app) as api:
+        seen.clear()
+        assert "espnUploads" in api.get("/healthz").json()["storeUse"]
+    assert seen
+    assert not any(seen), "the TestClient runs the app in its own thread, never the test's"
