@@ -3,9 +3,9 @@ export const ANALYZER_CSS = `
 .otl-trade-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
 @media (max-width: 640px) { .otl-trade-cols { grid-template-columns: minmax(0, 1fr); } }
 .otl-trade-team { min-width: 0; display: flex; flex-direction: column; gap: var(--ot-space-3); align-self: start; }
-.otl-team-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: var(--ot-space-2); }
+.otl-team-head { display: flex; flex-direction: column; gap: var(--ot-space-2); }
 .otl-team-head h2 { margin: 0; }
-.otl-team-head .otl-pick { flex: 1 1 12em; max-width: 320px; }
+.otl-team-head .otl-pick { max-width: 420px; }
 .otl-chosen { list-style: none; margin: 0; padding: 0; }
 .otl-chosen li { display: grid; grid-template-columns: auto 1fr auto auto; gap: 10px; align-items: center; min-height: 60px; }
 .otl-chosen li + li { border-top: 1px solid var(--ot-line); }
