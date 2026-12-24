@@ -1595,6 +1595,25 @@ competitive managers. ESPN's own projections couldn't be used (none exist from b
 stay off in ESPN leagues: they passed on Sleeper leagues, but under ESPN's rules the gain is
 not shown.
 
+## ESPN look-back pages in a new season (issue #1038)
+
+ESPN keeps a league's number from year to year, and a finished season's history is kept
+for 180 days. Playoff odds, Power rankings, Rivalries, Trades and pickups (with What if,
+Luck, Lineup regret, Season recap and Managers) and Draft vs reality all read that kept
+history. Once the person's newest waivers read of the league is of a newer season
+(`api/look_back.py`), last season's history is never shown as this one (nothing is
+deleted). The answer is then:
+
+- no history of the new season and that read is for the league's first week (a guillotine
+  league's own `firstScoringPeriod`): 409 "This page starts once week N has been played."
+  The pages show it as a calm notice, without Try again;
+- no history and any later week: the 404 of before;
+- a history of the new season (once the extension sends one): that history.
+
+Without a waivers read of a newer season the kept history answers as it did. The order of
+the checks is: the new season's 409, then the 410 and the 404. Sleeper's pages say the
+same thing about weeks nobody has played (#1037).
+
 ## After the league's last week (issue #813)
 
 Once the league's last week is behind us the waiver and lineup tabs say so in one

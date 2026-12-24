@@ -27,6 +27,7 @@ from ontheclock.adapters.errors import (
 )
 from ontheclock.api.league_names import own_team
 from ontheclock.api.lineup import get_lineups
+from ontheclock.api.look_back import history_is_current
 from ontheclock.api.security import limit_client, require_token
 from ontheclock.api.waivers import _caller_key, get_game_lines, league_place
 from ontheclock.domain.models import DomainModel
@@ -361,6 +362,8 @@ def espn_playoff_odds(
     team: Annotated[int | None, Query(ge=0, le=1000, description="your ESPN team id")] = None,
 ) -> PlayoffOdds:
     kept = store.get(_caller_key(request), league_id)
+    if not history_is_current(request, league_id, None if kept is None else kept.season):
+        kept = None
     if kept is None:
         raise HTTPException(
             status_code=404,

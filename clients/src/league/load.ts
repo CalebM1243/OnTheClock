@@ -13,7 +13,7 @@ import type {
 import { hostAnswered, SERVER_OFF, type HostCheckable } from "../core/host-answer";
 import { checkServerUrl } from "../core/server-url";
 import { NEEDS_HTTPS } from "../stats/load";
-import { seasonOverOf, seasonOverSentence } from "./season-over";
+import { seasonOverOf, seasonOverSentence, startsOnceOf } from "./season-over";
 
 export type LeagueFetch = (
   url: string,
@@ -521,6 +521,8 @@ export function loadTransactions(
     path,
     async (answer, sent) => {
       if (answer.status === 409) {
+        const starts = await startsOnceOf(answer);
+        if (starts !== null) return { kind: "stale", message: starts, waiting: true };
         return { kind: "problem", message: "No week of this league has been played yet." };
       }
       if (answer.status !== 200) return failure(answer.status, sent, notFound);
@@ -565,6 +567,8 @@ export function loadRivalries(
     path,
     async (answer, sent) => {
       if (answer.status === 409) {
+        const starts = await startsOnceOf(answer);
+        if (starts !== null) return { kind: "stale", message: starts, waiting: true };
         return { kind: "problem", message: "No game of this league has been played yet." };
       }
       if (answer.status !== 200) return failure(answer.status, sent, notFound);
