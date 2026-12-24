@@ -12,13 +12,13 @@ import type {
 import { teamLabel, teamLabelFor } from "./names";
 import { plural } from "./plural";
 
-export const CHART = { width: 720, height: 360, left: 44, right: 64, top: 16, bottom: 36 } as const;
+export const CHART = { width: 720, height: 320, left: 44, right: 36, top: 16, bottom: 32 } as const;
 
 export type Metric = "playoffs" | "title";
 
-/** x of the i-th of n weeks. One week sits in the middle. */
-export function xAt(index: number, count: number): number {
-  const span = CHART.width - CHART.left - CHART.right;
+/** x of the i-th of n weeks, in a chart `width` wide. One week sits in the middle. */
+export function xAt(index: number, count: number, width: number = CHART.width): number {
+  const span = width - CHART.left - CHART.right;
   return count <= 1 ? CHART.left + span / 2 : CHART.left + (span * index) / (count - 1);
 }
 
@@ -28,9 +28,12 @@ export function yAt(chance: number): number {
   return CHART.top + span * (1 - Math.min(1, Math.max(0, chance)));
 }
 
-export function pathOf(values: readonly number[]): string {
+export function pathOf(values: readonly number[], width: number = CHART.width): string {
   return values
-    .map((v, i) => `${i === 0 ? "M" : "L"}${xAt(i, values.length).toFixed(1)},${yAt(v).toFixed(1)}`)
+    .map(
+      (v, i) =>
+        `${i === 0 ? "M" : "L"}${xAt(i, values.length, width).toFixed(1)},${yAt(v).toFixed(1)}`,
+    )
     .join(" ");
 }
 

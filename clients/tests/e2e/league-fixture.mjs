@@ -206,7 +206,7 @@ export function draftReport(extremes = false) {
     const picks = [];
     for (let round = 1; round <= ROUNDS; round += 1)
         for (let k = 0; k < TEAMS; k += 1) {
-            const slot = round % 2 ? k + 1 : TEAMS - k;
+            const seat = round % 2 ? k + 1 : TEAMS - k;
             const pickNo = (round - 1) * TEAMS + k + 1;
             const expected = tenth(Math.max(5, 260 * Math.exp(-pickNo / 45)));
             const swing =
@@ -219,9 +219,9 @@ export function draftReport(extremes = false) {
             const [name, position] = PLAYERS[(pickNo * 7) % PLAYERS.length];
             picks.push({
                 pickNo,
-                slot,
+                slot: pickNo,
                 round,
-                team: slot,
+                team: seat,
                 name: `${name}${pickNo > PLAYERS.length ? ` ${pickNo}` : ""}`,
                 position,
                 amount: null,

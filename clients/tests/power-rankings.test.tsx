@@ -116,9 +116,14 @@ describe("power rankings", () => {
     expect(await screen.findByText("Power rankings after week 9")).toBeTruthy();
     const rows = screen.getAllByRole("listitem");
     expect(rows.map((r) => r.querySelector("strong")?.textContent)).toEqual([
-      "Rank 1: Ann's Aces",
-      "Rank 2: Bo",
-      "Rank 3: Team 3",
+      "Ann's Aces",
+      "Bo",
+      "Team 3",
+    ]);
+    expect(rows.map((r) => r.querySelector(".otl-place")?.textContent?.[0])).toEqual([
+      "1",
+      "2",
+      "3",
     ]);
     expect(screen.getByText("Still on top at 120.4 points a game.")).toBeTruthy();
     expect(screen.getByText("up 3 places")).toBeTruthy();
