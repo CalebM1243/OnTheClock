@@ -29,6 +29,7 @@ import {
   type RewindFetch,
 } from "./load";
 import { noSeasons, useSeasons } from "./ready";
+import { Empty } from "../site/Empty";
 import { PageHeader } from "../site/PageHeader";
 import { Loading } from "../league/Loading";
 import { KeyForm } from "../site/KeyForm";
@@ -147,15 +148,20 @@ function Start(props: {
 }): JSX.Element | null {
   const { seasons, user } = props;
   if (seasons === null || seasons.kind === "needs-key") return null;
-  const none = noSeasons(seasons);
+  if (noSeasons(seasons)) {
+    return (
+      <Empty
+        heading="No past season is ready to replay yet"
+        action={{ label: "Practice a draft", href: "/app/practice/" }}
+      >
+        Your past draft replays here, pick by pick, once a season's results are in.
+      </Empty>
+    );
+  }
   return (
     <section class="ots-card otw-start">
-      {none ? (
-        <p>No past season is ready to replay yet.</p>
-      ) : (
-        <UserForm user={user} onChoose={props.onChoose} />
-      )}
-      {(none || user === "") && <SidesArt />}
+      <UserForm user={user} onChoose={props.onChoose} />
+      {user === "" && <SidesArt />}
     </section>
   );
 }

@@ -47,7 +47,11 @@ export function StatsApp(props: StatsAppProps): JSX.Element {
 
   return (
     <div class="ots-frame">
-      <PageHeader page="stats" line="What the advice would have done in past drafts, and how that was measured." hide={rewindLinked ? [] : ["rewind"]} />
+      <PageHeader
+        page="stats"
+        line="What the advice would have done in past drafts, and how that was measured."
+        hide={rewindLinked ? [] : ["rewind"]}
+      />
       <Body loaded={loaded} onKey={useKey} onRetry={() => setAttempt((n) => n + 1)} />
       <SiteFooter />
     </div>
