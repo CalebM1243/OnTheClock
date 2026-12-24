@@ -29,3 +29,45 @@ export function clearDraftFromAddress(
   }
   if (next !== location.href) history.replaceState(history.state, "", next);
 }
+
+/** What `history.state` carries on the entry that following a draft added, so leaving the
+ * draft can go back one step instead of piling up entries. */
+const FOLLOW_MARK = "ontheclockFollow";
+
+type Where = Pick<Location, "href">;
+type Past = Pick<History, "replaceState" | "pushState" | "state" | "back">;
+
+/** The draft named in the address, as written (not checked), or null. */
+export function draftInAddress(href: string): string | null {
+  try {
+    return new URL(href).searchParams.get("draft");
+  } catch {
+    return null;
+  }
+}
+
+/** Following `draftId` starts: put it in the address as a new history entry, so a reload
+ * brings the draft back and Back leaves it. Nothing changes when the address has it. */
+export function followInAddress(location: Where, history: Past, draftId: string): void {
+  let url: URL;
+  try {
+    url = new URL(location.href);
+  } catch {
+    return;
+  }
+  if (url.searchParams.get("draft") === draftId) return;
+  url.searchParams.set("draft", draftId);
+  history.pushState({ [FOLLOW_MARK]: true }, "", url.toString());
+}
+
+/** Leave the draft for the setup form. Returns true when it went back one history entry
+ * (the page hears that as a Back), false when the address was cleaned in place. */
+export function leaveInAddress(location: Where, history: Past): boolean {
+  const state = history.state as Record<string, unknown> | null;
+  if (state !== null && typeof state === "object" && state[FOLLOW_MARK] === true) {
+    history.back();
+    return true;
+  }
+  clearDraftFromAddress(location, history);
+  return false;
+}

@@ -196,7 +196,7 @@ async function main() {
         for (let waited = 0; hellos.length < 2 && waited < WAIT; waited += 50) {
             await page.waitForTimeout(50);
         }
-        await page.getByText("You're on the clock").waitFor();
+        await page.getByTestId("otc-panel").getByText("You're on the clock").waitFor();
         await page.getByLabel("Best pick now").waitFor();
         const second = hellos.at(-1)?.hello;
         check(
@@ -262,22 +262,34 @@ async function main() {
         const html = await page.content();
         check(!html.includes(TOKEN) && !page.url().includes(TOKEN), "the token is not shown");
 
-        // Opened again, it has remembered, but waits to be asked.
+        // Following put the draft in the address: opened again, the draft comes back by
+        // itself, as the same team, and the key is still not in the address.
         await page.reload();
+        await page.getByTestId("otc-panel").getByText("You're on the clock").waitFor();
+        check(
+            hellos.length === 3 &&
+                hellos[2].hello.slot === hellos[1].hello.slot &&
+                hellos[2].hello.slot !== undefined &&
+                new URL(page.url()).searchParams.get("draft") === "123" &&
+                !page.url().includes(TOKEN),
+            "opened again, the draft is followed again as the same team",
+        );
+        // Back leaves the draft for the form, filled in, and connects to nothing.
+        await page.goBack();
         await go.waitFor();
         check(
             (await page.getByLabel("Draft link or number").inputValue()) === "123" &&
                 (await page.getByLabel("Access key").inputValue()) === TOKEN &&
                 (await page.getByLabel("Access key").getAttribute("type")) === "password" &&
-                hellos.length === 2,
-            "opened again, the form is filled in and nothing connects by itself",
+                hellos.length === 3,
+            "Back goes to the form, filled in, and nothing connects by itself",
         );
 
         // A link that names the draft goes straight to it, for the remembered team.
         await page.goto(`${serverUrl}/?draft=123`);
-        await page.getByText("You're on the clock").waitFor();
+        await page.getByTestId("otc-panel").getByText("You're on the clock").waitFor();
         check(
-            hellos.length === 3 && hellos[2].hello.slot === 2 && hellos[2].hello.token === TOKEN,
+            hellos.length === 4 && hellos[3].hello.slot === 2 && hellos[3].hello.token === TOKEN,
             "a link that names the draft follows it at once, as the remembered team",
         );
 
@@ -321,7 +333,7 @@ async function main() {
             "the strategies page uses the remembered key, shows every strategy, fits a phone and is short",
         );
         await page.goto(`${serverUrl}/?draft=123`);
-        await page.getByText("You're on the clock").waitFor();
+        await page.getByTestId("otc-panel").getByText("You're on the clock").waitFor();
 
         // The settings button goes back to the form.
         await page.getByRole("button", { name: "Settings" }).tap();
