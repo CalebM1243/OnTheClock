@@ -318,7 +318,7 @@ describe("the page", () => {
 
   it("explains that the shared key has no account", async () => {
     const fetch: AccountFetch = () => Promise.resolve(answer(409, { detail: "x" }));
-    render(<AccountApp serverUrl={BASE} storage={new Store()} fetch={fetch} />);
+    render(<AccountApp serverUrl={BASE} storage={withKey()} fetch={fetch} />);
     await screen.findByRole("heading", { name: "No account here" });
     expect(screen.queryByRole("button", { name: /Delete/ })).toBeNull();
   });

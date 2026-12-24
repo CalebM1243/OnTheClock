@@ -2,9 +2,10 @@
  * (`Skeleton`) and the empty page (`Empty`). Only tokens from tokens.ts; nothing here
  * restyles a shared class. */
 export const PIECES_CSS = `
+.ots-frame > .ots-card.ots-gate { align-self: center; width: 100%; max-width: 560px; }
 .ots-gate { display: flex; flex-direction: column; align-items: center; gap: var(--ot-space-2); text-align: center; padding-top: var(--ot-space-6); padding-bottom: var(--ot-space-6); }
 .ots-gate h2, .ots-gate p { margin: 0; max-width: 40ch; text-wrap: balance; }
-.ots-gate .otd-setup { width: 100%; max-width: 360px; margin: var(--ot-space-3) 0 0; }
+.ots-gate .otd-setup { width: 100%; max-width: 360px; margin: var(--ot-space-2) 0 0; padding: 0; }
 .ots-gate-art { width: 64px; height: 64px; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
 .ots-gate-knob { fill: var(--ot-accent-mark); stroke: none; }
 .ots-problem { display: flex; flex-direction: column; align-items: center; gap: var(--ot-space-2); padding: var(--ot-space-6) var(--ot-space-4); text-align: center; background: var(--ot-surface); border-radius: var(--ot-radius-lg); color: var(--ot-text-2); }

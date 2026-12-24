@@ -39,7 +39,7 @@ describe("the sign-in screen (#1304)", () => {
   it.each(PAGES)("says what signing in gets you on %s", async (page, heading, sentence) => {
     server(true, "open");
     const { container } = gate(page);
-    expect(screen.getByRole("heading", { name: heading })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: heading })).toBeTruthy();
     if (sentence !== "") expect(screen.getByText(sentence)).toBeTruthy();
     await screen.findByRole("link", { name: "Sign in with Google" });
     // The key field is folded away, and nothing says who may join when anyone may.
@@ -60,5 +60,15 @@ describe("the sign-in screen (#1304)", () => {
     await screen.findByLabelText("Access key");
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(screen.queryByRole("link", { name: "Sign in with Google" })).toBeNull();
+  });
+
+  it("shows the title and a loading shape, not the card, until the server has said", () => {
+    forgetAccountProbe();
+    vi.stubGlobal("fetch", () => new Promise(() => undefined));
+    const { container } = gate("league");
+    expect(screen.getByRole("heading", { name: "League" })).toBeTruthy();
+    expect(screen.getByRole("status").textContent).toContain("Loading");
+    expect(container.querySelector(".ots-skel")).toBeTruthy();
+    expect(container.querySelector(".ots-gate, .otd-setup, a.otd-google")).toBeNull();
   });
 });

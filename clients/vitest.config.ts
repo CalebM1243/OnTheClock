@@ -6,6 +6,7 @@ export default defineConfig({
   test: {
     environment: "happy-dom",
     include: ["tests/**/*.test.{ts,tsx}"],
+    setupFiles: ["tests/setup.ts"],
     // Nothing in these tests waits on real time; a test that takes seconds is stuck.
     testTimeout: 10_000,
     hookTimeout: 10_000,

@@ -5,16 +5,20 @@ import type { JSX } from "preact";
 import { useEffect } from "preact/hooks";
 
 import { SiteFooter } from "../ui/SiteNav";
-import { useAccountProbe } from "./account-probe";
+import { useProbeState } from "./account-probe";
 import { KeyForm } from "./KeyForm";
 import { PageHeader } from "./PageHeader";
 import { PageTitle } from "./PageTitle";
+import { Skeleton } from "./Skeleton";
 
-/** Whether to show the gate: the server asked for a key, or Google sign-in is offered and
- * this browser has neither a session nor a key. */
+/** Whether to draw `SignInPage` in place of the page: the server asked for a key, Google
+ * sign-in is offered and this browser has neither a session nor a key, or (with no key)
+ * the server hasn't said yet, so that the page never shows and then vanishes. */
 export function useSignedOut(token: string, asked: boolean): boolean {
-  const probe = useAccountProbe();
-  return asked || (token === "" && probe?.google === true && !probe.signedIn);
+  const probe = useProbeState();
+  if (asked) return true;
+  if (token !== "") return false;
+  return probe === undefined || (probe?.google === true && !probe.signedIn);
 }
 
 /** Drawn where a part of a page learns the server wants a key: tells the page, which then
@@ -71,7 +75,8 @@ export function SignInPage(props: {
   readonly note?: string;
 }): JSX.Element {
   const [title, heading, sentence] = WORDS[props.page];
-  const signup = useAccountProbe()?.signup;
+  const probe = useProbeState();
+  const signup = probe?.signup;
   return (
     <div class="ots-frame">
       <PageHeader page={props.page} heading={null} />
@@ -81,13 +86,22 @@ export function SignInPage(props: {
           {props.note}
         </p>
       )}
-      <section class="ots-card ots-gate" aria-labelledby="ots-gate-title">
-        <Door />
-        <h2 id="ots-gate-title">{heading}</h2>
-        {sentence !== "" && <p>{sentence}</p>}
-        {signup !== undefined && signup !== "open" && <p>Handcuff is invite only for now.</p>}
-        <KeyForm bare wrongKey={props.wrongKey} onKey={props.onKey} />
-      </section>
+      {probe === undefined ? (
+        <>
+          <p class="ot-sr" role="status">
+            Loading…
+          </p>
+          <Skeleton shape="card" />
+        </>
+      ) : (
+        <section class="ots-card ots-gate" aria-labelledby="ots-gate-title">
+          <Door />
+          <h2 id="ots-gate-title">{heading}</h2>
+          {sentence !== "" && <p>{sentence}</p>}
+          {signup !== undefined && signup !== "open" && <p>Handcuff is invite only for now.</p>}
+          <KeyForm bare wrongKey={props.wrongKey} onKey={props.onKey} />
+        </section>
+      )}
       <SiteFooter {...(props.current === undefined ? {} : { current: props.current })} />
     </div>
   );

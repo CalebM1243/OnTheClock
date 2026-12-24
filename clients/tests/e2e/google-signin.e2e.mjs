@@ -97,6 +97,34 @@ async function reachSignIn(page, base, path) {
     await FIRST_STEP[path]?.(page);
 }
 
+/** A signed-out visitor never sees the page before the sign-in screen (#1304): with the
+ * sign-in answer a second late, nothing of the page may be drawn at any moment. */
+async function flashes(browser, base, path) {
+    const page = await visitor(browser, PHONE, async (route) => {
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+        await json(route, { google: true, signedIn: false, email: null });
+    });
+    await page.addInitScript(() => {
+        const inside =
+            ".ots-frame > :not(header, footer) :is(input, select, button), .ots-frame .ots-card";
+        new globalThis.MutationObserver(() => {
+            for (const found of document.querySelectorAll(inside))
+                if (found.closest(".ots-gate") === null)
+                    globalThis.sawPage ??= `${found.tagName} ${found.className}`;
+        }).observe(document, { childList: true, subtree: true });
+    });
+    let seen;
+    try {
+        await page.goto(`${base}${path}`);
+        await page.getByRole("link", GOOGLE).waitFor();
+        seen = await page.evaluate(() => globalThis.sawPage);
+    } catch (error) {
+        seen = error.message;
+    }
+    await page.close();
+    return seen === undefined ? [] : [`${path}: the page flashed before sign-in: ${seen}`];
+}
+
 async function main() {
     const server = await serveApp();
     const base = `http://127.0.0.1:${server.address().port}`;
@@ -160,6 +188,7 @@ async function main() {
                 await off.close();
             }
         }
+        for (const path of GATED) problems.push(...(await flashes(browser, base, path)));
         // A server that never answers /auth/me: the key form shows and the page works.
         const slow = await visitor(browser, PHONE, () => new Promise(() => undefined));
         await slow.goto(`${base}/app/board/`);

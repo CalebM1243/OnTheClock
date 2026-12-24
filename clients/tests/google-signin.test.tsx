@@ -280,8 +280,8 @@ describe("the League page with no league chosen", () => {
     expect(screen.queryByLabelText("Access key")).toBeNull();
   });
 
-  it("keeps the typed Sleeper username across the trip to sign in", async () => {
-    serverSays(me(true));
+  it("keeps the typed Sleeper username for the next visit", async () => {
+    serverSays(me(true, true));
     const first = noLeague(null);
     fireEvent.input(await screen.findByLabelText("Your Sleeper username"), {
       target: { value: "me_1" },
@@ -380,15 +380,6 @@ describe("the league bar on the Keepers and Scouting pages", () => {
     );
     const link = await oneLink();
     expect(link.getAttribute("href")).toBe(googleStartHref("/app/keepers/"));
-  });
-
-  it("offers it when the ESPN leagues need the key", async () => {
-    serverSays(me(true));
-    history.replaceState(null, "", "/app/scouting/");
-    render(<ScoutingApp serverUrl="https://x.test" storage={new Store()} fetch={refuse} />);
-    fireEvent.click(screen.getByRole("button", { name: "Change" }));
-    expect(await screen.findByText(/This server wants an access key/)).toBeTruthy();
-    expect(await screen.findByRole("link", { name: "Sign in with Google" })).toBeTruthy();
   });
 });
 
