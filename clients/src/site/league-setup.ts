@@ -8,7 +8,7 @@
  * page or the prep board saved last (in that order), so nobody sets it up again; those old
  * keys are read, never deleted.
  */
-import type { RosterSlot, SheetSettings } from "../core/api.gen";
+import type { LeagueFormat, RosterSlot, SheetSettings } from "../core/api.gen";
 import type { TextStore } from "../dashboard/remembered";
 import {
   cleanSettings,
@@ -57,11 +57,14 @@ export interface LeagueSetup {
   /** False after a league was filled in whose scoring we can't read (ESPN's): the bar
    * says "check this" until the person confirms it. */
   readonly scoringChecked: boolean;
+  /** False after a league was named (on the League page) whose settings were not read:
+   * the bar says "settings: check these" until they are filled in or edited. */
+  readonly settingsRead: boolean;
   readonly tePremium: number;
   readonly passTd: 4 | 6;
   readonly auction: boolean;
   readonly budget: number;
-  /** The person's first-round spot (1 to teams). */
+  /** The person's first-round spot (1 to teams); 0: not known. */
   readonly slot: number;
   /** The whole lineup and bench, slot by slot: the one truth for the lineup, bench and
    * flex spots below. */
@@ -74,11 +77,12 @@ export const DEFAULT_SETUP: LeagueSetup = {
   teams: ESPN_DEFAULTS.teams,
   scoring: ESPN_DEFAULTS.scoring,
   scoringChecked: true,
+  settingsRead: true,
   tePremium: 0,
   passTd: 4,
   auction: false,
   budget: 200,
-  slot: 1,
+  slot: 0,
   slots: cleanSlots(undefined),
 };
 
@@ -135,6 +139,7 @@ function sourceOf(raw: unknown): Source {
 function flagFields(v: Record<string, unknown>): Partial<LeagueSetup> {
   const out: { -readonly [K in keyof LeagueSetup]?: LeagueSetup[K] } = {};
   if (typeof v.scoringChecked === "boolean") out.scoringChecked = v.scoringChecked;
+  if (typeof v.settingsRead === "boolean") out.settingsRead = v.settingsRead;
   const tep = v.tePremium;
   if (typeof tep === "number" && tep >= 0 && tep <= 2) out.tePremium = tep;
   if (v.passTd === 4 || v.passTd === 6) out.passTd = v.passTd;
@@ -149,8 +154,8 @@ function wholeFields(v: Record<string, unknown>): Partial<LeagueSetup> {
   if (teams > 0) out.teams = teams;
   const budget = whole(v.budget, 1, 1000, 0);
   if (budget > 0) out.budget = budget;
-  const slot = whole(v.slot, 1, MAX_TEAMS, 0);
-  if (slot > 0) out.slot = slot;
+  const slot = whole(v.slot, 0, MAX_TEAMS, -1);
+  if (slot >= 0) out.slot = slot;
   return out;
 }
 
@@ -255,6 +260,7 @@ export function sheetSettings(setup: LeagueSetup): SheetSettings {
     kicker: hasKicker(slots),
     tePremium: setup.tePremium,
     auction: setup.auction,
+    // 0 (not known) becomes the sheet's usual spot, 1.
     slot: setup.slot,
     slots,
   });
@@ -286,11 +292,40 @@ export const scoringWords = (scoring: Scoring): string => SCORING_WORDS[scoring]
 
 /** "10 teams · PPR · 1 QB · snake": the bar's one line. */
 export function describeSetup(setup: LeagueSetup): string {
-  const scoring = setup.scoringChecked ? SCORING_WORDS[setup.scoring] : "scoring: check this";
+  const scoring = !setup.settingsRead
+    ? "settings: check these"
+    : setup.scoringChecked
+      ? SCORING_WORDS[setup.scoring]
+      : "scoring: check this";
   return [
     `${setup.teams} teams`,
     scoring,
     LINEUP_WORDS[lineupOf(setup.slots)],
     setup.auction ? "auction" : "snake",
   ].join(" · ");
+}
+
+/** The setup a Sleeper league read gives (a draft spot it doesn't name stays not known). */
+export function setupFromSleeper(l: LeagueFormat, id: string): Partial<LeagueSetup> {
+  // From the usual lineup, not the last league's: Sleeper's answer has the quarterback
+  // lineup, flex spots (all kinds), bench and whether there is a kicker, nothing more.
+  const slots = withSlots(cleanSlots(undefined), {
+    lineup: l.lineup,
+    flex: l.flex,
+    bench: l.bench,
+  });
+  return {
+    source: { kind: "sleeper", id },
+    platform: "sleeper",
+    teams: fitTeams(l.teams),
+    scoring: l.scoring,
+    scoringChecked: true,
+    settingsRead: true,
+    tePremium: l.tePremium,
+    passTd: 4,
+    auction: l.draftType === "auction",
+    budget: l.budget,
+    slot: l.slot !== null && l.slot > 0 ? Math.min(l.slot, fitTeams(l.teams)) : 0,
+    slots: l.kicker ? slots : { ...slots, K: 0 },
+  };
 }

@@ -24,6 +24,7 @@ import { DraftStore } from "../core/state";
 import type { Refind } from "../core/view";
 import { LivePanel } from "../ui/LivePanel";
 import { SiteFooter } from "../ui/SiteNav";
+import { GoogleOrKey } from "../site/KeyForm";
 import { PageHeader } from "../site/PageHeader";
 import { EspnDrafts, type EspnDraft, type ReadFeeds } from "./espn-drafts";
 import { DraftBox, FollowLeague, submitDraft, type ReadLeague } from "./league-draft";
@@ -157,15 +158,9 @@ function Who(props: {
   }
   if (account?.google === true) {
     return (
-      <>
-        <a class="otd-google" href={signInHref(props.draftId)}>
-          Sign in with Google
-        </a>
-        <details class="otd-key">
-          <summary>Use an access key instead</summary>
-          <TokenField token={props.token} onInput={props.onToken} />
-        </details>
-      </>
+      <GoogleOrKey href={signInHref(props.draftId)}>
+        <TokenField token={props.token} onInput={props.onToken} />
+      </GoogleOrKey>
     );
   }
   return <TokenField token={props.token} onInput={props.onToken} />;
