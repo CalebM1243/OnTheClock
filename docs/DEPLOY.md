@@ -444,7 +444,7 @@ features.py`, `FEATURES`): a name, a one-line description, the **widest** it may
 opened to (`owner`, `chosen` or `all`) and a default (normally `off`).
 
 * **Turn one on.** Set `ONTHECLOCK_FEATURES` to `name=level` pairs, for example
-  `ONTHECLOCK_FEATURES=stand_in=owner,expert_mix=off`, and restart. Levels: `off`, `owner`
+  `ONTHECLOCK_FEATURES=stand_in=off`, and restart. Levels: `off`, `owner`
   (you: the shared token, or an account signed in with an admin email), `chosen` (you and the
   accounts you tick) and `all`. A feature not named keeps its default. A wrong name or level,
   or a level wider than the feature's `widest`, stops the server from starting and says why.
@@ -452,6 +452,8 @@ opened to (`owner`, `chosen` or `all`) and a default (normally `off`).
   per such feature (`name: off` / `name: on`). The tick applies from that account's very next
   request; no sign-out, no restart. Deleting an account (by you or by the person) removes its
   ticks, and a new account never inherits any.
+* **Ticks stay stored** while a feature is `off` or `owner`; `/admin` doesn't show them then,
+  and they count again when it goes back to `chosen`.
 * **Kill switch.** Set the feature to `off` and restart. `off` beats ticks and the owner.
 * **Delete the flag** when the feature is public for good: remove its `FEATURES` entry and
   the `feature_on` calls, then drop it from the variable (a name that is no longer listed

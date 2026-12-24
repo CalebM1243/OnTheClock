@@ -12,6 +12,7 @@ from typing import Any
 import pytest
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.testclient import TestClient
+from pydantic import SecretStr
 
 from ontheclock.accounts import Account, AccountStore
 from ontheclock.api.auth import form_token
@@ -78,10 +79,10 @@ def test_a_wrong_setting_stops_startup_with_the_reason(text: str, message: str) 
 
 def test_the_server_does_not_start_with_a_wrong_setting() -> None:
     with pytest.raises(ValueError, match="no feature called"):
-        Settings(features="not_a_feature=owner")  # type: ignore[arg-type]
+        Settings(features="not_a_feature=owner")
     with pytest.raises(ValueError, match="at most"):
-        Settings(features=f"{STAND_IN}=all")  # type: ignore[arg-type]
-    assert Settings(features=f"{STAND_IN}=off").feature_levels[STAND_IN] == "off"  # type: ignore[arg-type]
+        Settings(features=f"{STAND_IN}=all")
+    assert Settings(features=f"{STAND_IN}=off").feature_levels[STAND_IN] == "off"
 
 
 def test_a_feature_cannot_be_listed_wider_than_its_default() -> None:
@@ -91,8 +92,7 @@ def test_a_feature_cannot_be_listed_wider_than_its_default() -> None:
         Feature("Bad Name", "x", widest="owner")
 
 
-def test_the_expert_mix_and_the_stand_in_never_go_past_the_owner() -> None:
-    assert FEATURES["expert_mix"].widest == "owner"
+def test_the_stand_in_never_goes_past_the_owner() -> None:
     assert FEATURES[STAND_IN].widest == "owner"
     assert FEATURES[STAND_IN].default == "owner"  # as before the switches existed
 
@@ -102,7 +102,9 @@ def test_the_expert_mix_and_the_stand_in_never_go_past_the_owner() -> None:
 
 @pytest.fixture
 def store(tmp_path: Path) -> Iterator[AccountStore]:
-    with AccountStore(tmp_path / "accounts.sqlite3", always_allowed=[ADMIN_EMAIL]) as opened:
+    with AccountStore(
+        tmp_path / "accounts.sqlite3", always_allowed=frozenset({ADMIN_EMAIL})
+    ) as opened:
         yield opened
 
 
@@ -222,6 +224,17 @@ def test_names_on_lists_what_is_on_sorted(store: AccountStore) -> None:
     assert features.names_on(cast.owner) == ["mid", "wide"]
 
 
+def test_levels_handed_straight_to_features_are_checked_too() -> None:
+    with pytest.raises(ValueError, match="at most"):
+        Features(_levels(narrow="all"), frozenset(), lambda: None, CATALOG)
+    with pytest.raises(ValueError, match="at most"):
+        Features(_levels(mid="all"), frozenset(), lambda: None, CATALOG)
+    with pytest.raises(ValueError, match="bad feature level"):
+        Features({**_levels(), "ghost": "owner"}, frozenset(), lambda: None, CATALOG)
+    with pytest.raises(ValueError, match="bad feature level"):
+        Features(_levels(mid="everyone"), frozenset(), lambda: None, CATALOG)  # type: ignore[arg-type]
+
+
 def test_every_listed_feature_needs_a_level() -> None:
     with pytest.raises(ValueError, match="no level"):
         Features({}, frozenset(), lambda: None, CATALOG)
@@ -304,11 +317,11 @@ def test_features_of_lists_what_is_ticked_per_account(store: AccountStore) -> No
 
 
 def _settings(tmp_path: Path, **values: Any) -> Settings:
-    return Settings(  # type: ignore[arg-type]
+    return Settings(
         environment="test",
         accounts_db=tmp_path / "accounts.sqlite3",
         admin_emails=ADMIN_EMAIL,
-        api_token=TOKEN,
+        api_token=SecretStr(TOKEN),
         public_url=ORIGIN,
         api_requests_per_minute=100_000,
         sleeper_retry_backoff_seconds=0,

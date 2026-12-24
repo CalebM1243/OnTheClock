@@ -3,7 +3,7 @@ operator, for accounts the operator picks, or for everyone, without a deploy.
 
 The list of features is in code (:data:`FEATURES`); each one says the most it may ever be
 opened to (``widest``). The level of each is set by ``ONTHECLOCK_FEATURES`` (for example
-``stand_in=owner,expert_mix=off``) and, for ``chosen``, by a tick per account on the admin
+``stand_in=off``) and, for ``chosen``, by a tick per account on the admin
 page (table ``account_features``). One rule answers every question
 (:meth:`Features.on_for`); routes ask through :func:`feature_on` and background work
 through :func:`feature_on_for`. ``off`` always wins: it is the kill switch.
@@ -53,7 +53,6 @@ class Feature:
 
 
 STAND_IN: Final = "stand_in"
-EXPERT_MIX: Final = "expert_mix"
 
 FEATURES: Final[dict[str, Feature]] = {
     feature.name: feature
@@ -65,22 +64,17 @@ FEATURES: Final[dict[str, Feature]] = {
             widest="owner",
             default="owner",
         ),
-        Feature(
-            EXPERT_MIX,
-            "Expert ranks mixed into draft advice (#1111): personal use only, so never "
-            "opened beyond the owner.",
-            widest="owner",
-        ),
     )
 }
-"""Every feature that can be switched. Delete an entry, and the code that asks for it,
+"""Every feature that can be switched. (#1111's expert-rank mix joins it, widest ``owner``,
+when it is wired to the switch.) Delete an entry, and the code that asks for it,
 once the feature is public for good (or gone): an unlisted name in the setting then stops
 the server from starting, so a stale setting is noticed."""
 
 
 def parse_levels(text: str, catalog: Mapping[str, Feature] | None = None) -> dict[str, Level]:
     """The level of every feature in ``catalog`` from a setting such as
-    ``stand_in=owner,expert_mix=off``. Raises :class:`FeatureSettingError` for an unknown
+    ``stand_in=off``. Raises :class:`FeatureSettingError` for an unknown
     name or level, a name given twice, or a level wider than the feature's ``widest``."""
     known = FEATURES if catalog is None else catalog
     if len(text) > MAX_SETTING_LENGTH:
@@ -129,6 +123,12 @@ class Features:
         missing = set(self.catalog) - set(levels)
         if missing:
             raise ValueError(f"no level for {sorted(missing)}")
+        for name, level in levels.items():
+            feature = self.catalog.get(name)
+            if feature is None or level not in LEVELS:
+                raise ValueError(f"bad feature level {name}={level}")
+            if _WIDTH[level] > _WIDTH[feature.widest]:
+                raise ValueError(f"{name} may be opened to {feature.widest} at most, not {level}")
         self._levels = dict(levels)
         self._admins = admin_emails
         self._accounts = accounts

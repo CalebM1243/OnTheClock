@@ -298,7 +298,7 @@ class Settings(BaseSettings):
     else stops the server from starting."""
     features: str = ""
     """Feature switches (:mod:`ontheclock.features`): ``name=level`` pairs, for example
-    ``stand_in=owner,expert_mix=off``. Levels: ``off`` (always wins), ``owner``,
+    ``stand_in=off``. Levels: ``off`` (always wins), ``owner``,
     ``chosen`` (the owner and accounts ticked on the admin page) and ``all``, none wider
     than the feature allows. A feature not named keeps its default. A name or level that
     is not allowed stops the server from starting."""
