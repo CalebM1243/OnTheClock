@@ -16,7 +16,14 @@ import type {
 } from "../core/api.gen";
 import { checkServerUrl } from "../core/server-url";
 import { NEEDS_HTTPS } from "../stats/load";
-import { ESPN_404, LOAD_TIMEOUT_MS, notReady, type LeagueFetch, type Platform } from "./load";
+import {
+  ESPN_404,
+  ESPN_EXPIRED,
+  LOAD_TIMEOUT_MS,
+  notReady,
+  type LeagueFetch,
+  type Platform,
+} from "./load";
 
 /** The server gives up looking for ideas after 30 seconds; wait a little longer. */
 export const IDEAS_TIMEOUT_MS = 40_000;
@@ -83,6 +90,8 @@ function failure(status: number, sent: string, json: unknown, platform: Platform
         kind: "problem",
         message: platform === "espn" ? ESPN_404 : "That league, or your team in it, wasn't found.",
       };
+    case 410:
+      return { kind: "problem", message: ESPN_EXPIRED };
     case 409:
       return notReadyProblem(json);
     case 422:

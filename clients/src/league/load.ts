@@ -264,7 +264,23 @@ export function espnLeagueWasKnown(
 }
 
 export const EXPIRED_VISIT =
-  "Your last ESPN visit is more than a week old. Open your league on ESPN with the extension.";
+  "The last ESPN read has expired. Open your league on ESPN with the extension.";
+/** What a 410 from the league pages says: a read was kept and has run out (issue #997). */
+export const ESPN_EXPIRED =
+  "The last ESPN read of this league has expired. Open the league on ESPN in a browser with " +
+  "the OnTheClock extension.";
+
+const WEEK_MS = 7 * 24 * 3600 * 1000;
+
+/** "Last read on ESPN 9 days ago. ..." for a read more than a week old (kept for weeks
+ * because the league hasn't drafted, issue #997); "" for a newer one or an unreadable time. */
+export function oldReadText(readAt: string | null, now: number): string {
+  if (readAt === null) return "";
+  const at = Date.parse(readAt);
+  if (Number.isNaN(at) || now - at <= WEEK_MS) return "";
+  const days = Math.floor((now - at) / (24 * 3600 * 1000));
+  return `Last read on ESPN ${days} days ago. Open the league on your computer to refresh it.`;
+}
 
 /** The ESPN leagues the extension sent for this person. Never throws. */
 export function loadEspnLeagues(
@@ -365,6 +381,8 @@ export function failure(status: number, token: string, notFound: string): Failur
       return { kind: "needs-key", wrongKey: token !== "" };
     case 404:
       return { kind: "problem", message: notFound };
+    case 410:
+      return { kind: "problem", message: ESPN_EXPIRED };
     case 409:
       return { kind: "problem", message: notReady(null).message };
     case 429:

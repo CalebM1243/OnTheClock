@@ -16,6 +16,7 @@ import {
   leagueIdFromInput,
   loadEspnLeagues,
   loadUserLeagues,
+  oldReadText,
   validUsername,
   type LeagueChoice,
   type LeagueFetch,
@@ -42,6 +43,8 @@ export interface ChooserProps {
   /** The Sleeper username typed before, kept so a trip to sign in doesn't lose it. */
   readonly savedUser?: string | undefined;
   readonly onUserTyped?: (user: string) => void;
+  /** The clock (tests move it). */
+  readonly now?: () => number;
 }
 
 function Platforms(props: ChooserProps): JSX.Element {
@@ -342,10 +345,20 @@ function EspnChooser(props: ChooserProps): JSX.Element {
           >
             <span class="otl-league-name">{espnLeagueLabel(league)}</span>
           </button>
+          <OldRead readAt={league.readAt} now={props.now} />
         </li>
       ))}
     </ul>
   );
+}
+
+/** A quiet line for an ESPN read more than a week old (kept for weeks before a draft). */
+function OldRead(props: {
+  readonly readAt: string;
+  readonly now?: (() => number) | undefined;
+}): JSX.Element | null {
+  const text = oldReadText(props.readAt, (props.now ?? Date.now)());
+  return text === "" ? null : <span class="otl-old-read">{text}</span>;
 }
 
 /** The bar above the tabs: which league is being read, and a way to switch. */
@@ -391,6 +404,7 @@ export function LeagueBar(
         <p class="otl-bar-text">
           <strong>{title}</strong>
           <span>{where.filter((part) => part !== "").join(" · ")}</span>
+          {espn !== null && !sleeper && <OldRead readAt={espn.readAt} now={props.now} />}
         </p>
         <button
           ref={button}

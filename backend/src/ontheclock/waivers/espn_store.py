@@ -3,8 +3,9 @@
 The extension sends a fresh snapshot whenever the person has an ESPN league page
 open; the League page then shows what the server made of it, on any device of the
 same account. Nothing is written to disk: a restart forgets every league until the
-extension sends it again, and a league nobody sent for :data:`KEEP_SECONDS` is
-dropped. What is kept is the advice (player names and numbers), the league's shape
+extension sends it again, and a league nobody sent for :data:`KEEP_SECONDS` (a league that
+has not drafted: :data:`~ontheclock.keep_seconds.UNDRAFTED_SECONDS`) is dropped. What is
+kept is the advice (player names and numbers), the league's shape
 (how many teams and lineup slots, for the cheat sheet's settings), what the advice
 was worked out from (the snapshot without team names or records), so it can be worked
 out again once a game has kicked off, and the upload, compressed, to work it out again
@@ -20,11 +21,12 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from datetime import datetime
 
+from ontheclock.keep_seconds import WEEK_SECONDS
 from ontheclock.waivers.elimination import GuillotineView
 from ontheclock.waivers.espn import EspnWaiverSnapshot, SleeperStatus
 from ontheclock.waivers.live import LiveAdvice
 
-KEEP_SECONDS = 7 * 24 * 3600.0
+KEEP_SECONDS = WEEK_SECONDS
 MAX_LEAGUES_PER_CALLER = 10
 MAX_CALLERS = 1000
 MAX_UPLOAD_BYTES = 40_000_000
@@ -76,6 +78,8 @@ class Kept:
     (:mod:`ontheclock.waivers.espn_form`)."""
     settled: frozenset[str] = frozenset()
     """The settled-seed clubs ``advice`` was worked out with (week 18 only)."""
+    keep: float = WEEK_SECONDS
+    """How long this read lives (a league that has not drafted: longer)."""
 
 
 class EspnWaiverStore:
@@ -107,6 +111,7 @@ class EspnWaiverStore:
         sleeper: Mapping[int, float] | None = None,
         corrected: Mapping[str, float] | None = None,
         settled: frozenset[str] = frozenset(),
+        keep: float = WEEK_SECONDS,
     ) -> None:
         now = self._monotonic()
         leagues = self._by_caller.setdefault(caller, OrderedDict())
@@ -132,6 +137,7 @@ class EspnWaiverStore:
             sleeper,
             corrected,
             settled,
+            keep,
         )
         leagues.move_to_end(league_id)
         while len(leagues) > MAX_LEAGUES_PER_CALLER:
@@ -228,7 +234,7 @@ class EspnWaiverStore:
         if leagues is None:
             return
         now = self._monotonic()
-        for league_id in [k for k, v in leagues.items() if now - v.at >= KEEP_SECONDS]:
+        for league_id in [k for k, v in leagues.items() if now - v.at >= v.keep]:
             del leagues[league_id]
         if not leagues:
             del self._by_caller[caller]
