@@ -116,12 +116,18 @@ async function main() {
                     json(route, { google: true, signedIn: false, email: null }),
                 );
                 try {
-                    await reachSignIn(on, base, path);
-                    const link = on.getByRole("link", GOOGLE).first();
-                    await link.waitFor();
-                    const want = `/auth/google/start?next=${encodeURIComponent(path)}`;
-                    const href = await link.getAttribute("href");
-                    if (href !== want) problems.push(`${path} ${device}: link goes to ${href}`);
+                    if (path === "/app/practice/") {
+                        // Signed out, the Start button itself is the way to sign in.
+                        await on.goto(`${base}${path}`);
+                        await on.getByRole("button", { name: "Sign in and start" }).waitFor();
+                    } else {
+                        await reachSignIn(on, base, path);
+                        const link = on.getByRole("link", GOOGLE).first();
+                        await link.waitFor();
+                        const want = `/auth/google/start?next=${encodeURIComponent(path)}`;
+                        const href = await link.getAttribute("href");
+                        if (href !== want) problems.push(`${path} ${device}: link goes to ${href}`);
+                    }
                     const wide = await on.evaluate(
                         () => document.documentElement.scrollWidth - globalThis.innerWidth,
                     );

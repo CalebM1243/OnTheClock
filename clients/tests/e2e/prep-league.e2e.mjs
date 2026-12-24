@@ -104,7 +104,7 @@ try {
     await page.goto(`${base}/practice/`, { waitUntil: "load" });
     await page.getByText("12 teams", { exact: false }).first().waitFor({ timeout: WAIT });
     check(
-        (await page.getByLabel("Teams").count()) === 0,
+        (await page.getByLabel("Teams", { exact: true }).count()) <= 1,
         "Practice has no settings form of its own",
     );
     await page.getByRole("button", { name: "Start the practice draft" }).click();

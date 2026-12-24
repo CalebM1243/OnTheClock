@@ -11,6 +11,10 @@ export const PRACTICE_CSS = `
 .otp-modes { display: flex; align-self: stretch; }
 .otd-setup .otp-modes button { flex: 1 1 auto; min-width: 0; height: auto; min-height: 44px; padding: 0 var(--ot-space-2); border-radius: var(--ot-radius-sm); background: transparent; color: var(--ot-text-2); font-size: var(--ot-text-sm); white-space: nowrap; }
 .otd-setup .otp-modes button[aria-checked="true"] { background: var(--ot-text); color: var(--ot-bg); }
+.otp-modes label { position: relative; flex: 1 1 auto; min-width: 0; min-height: 44px; display: flex; align-items: center; justify-content: center; padding: 0 var(--ot-space-2); border-radius: var(--ot-radius-sm); color: var(--ot-text-2); font-size: var(--ot-text-sm); font-weight: 600; white-space: nowrap; cursor: pointer; text-align: center; box-sizing: border-box; }
+.otp-modes label.otp-on { background: var(--ot-text); color: var(--ot-bg); }
+.otp-modes label input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.otp-modes label:has(input:focus-visible) { outline: 2px solid var(--ot-accent); outline-offset: 2px; }
 .otd-setup .otp-secondary, .otp-secondary { height: 44px; border-radius: var(--ot-radius-md); border: 1px solid var(--ot-line-strong); background: var(--ot-surface); color: var(--ot-text); font: inherit; font-weight: 600; cursor: pointer; padding: 0 14px; }
 .otp-league { display: flex; flex-direction: column; gap: 14px; }
 .otd-setup button:disabled { opacity: .55; cursor: default; }
@@ -19,15 +23,18 @@ export const PRACTICE_CSS = `
 .otp-advised button { width: 100%; min-height: 48px; border-radius: var(--ot-radius-md); border: 0; background: var(--ot-accent); color: var(--ot-accent-ink); font: inherit; font-weight: 700; cursor: pointer; padding: 0 14px; }
 .otp-advised button:disabled { background: var(--ot-line); color: var(--ot-faint); cursor: default; }
 .otp-advised button:focus-visible { outline: 2px solid var(--ot-text); outline-offset: 2px; }
-.otp-advice { position: sticky; top: 16px; max-height: calc(100dvh - 32px); display: flex; flex-direction: column; min-height: 0; }
+.otp-board { grid-column: 1; grid-row: 1; }
+.otp-advice { grid-column: 2; grid-row: 1; position: sticky; top: 16px; max-height: calc(100dvh - 32px); display: flex; flex-direction: column; min-height: 0; }
 .otp-advice > .otc { border: 1px solid var(--ot-line); border-radius: var(--ot-radius-lg); flex: 1 1 auto; height: auto; min-height: 0; }
 .otp-advice > .otp-advised { flex: 0 0 auto; }
-@media (max-width: 860px) { .otp-draft { grid-template-columns: 1fr; padding: 10px; } .otp-advice { order: -1; position: static; max-height: none; display: block; } .otp-advice > .otc { height: 100%; max-height: 70dvh; } }
+@media (max-width: 860px) { .otp-draft { grid-template-columns: 1fr; padding: 10px; } .otp-board, .otp-advice { grid-column: 1; grid-row: auto; } .otp-advice { position: static; max-height: none; display: block; } .otp-advice > .otc { height: 100%; max-height: 70dvh; } }
 /* The panel's own short-window rule (it scrolls as one) is for the extension; here the panel sits in a box of limited height and keeps scrolling inside it. */
 @media (max-height: 479px) { .otp-advice > .otc { overflow-y: hidden; } .otp-advice > .otc .otc-body, .otp-advice > .otc .otc-sheet { flex: 1 1 auto; overflow-y: auto; } }
 .otp-board { background: var(--ot-inset); border: 1px solid var(--ot-line); border-radius: var(--ot-radius-lg); padding: 16px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .otp-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; }
 .otp-head h1 { margin: 0; font-size: var(--ot-text-lg); }
+.otp-head h1:focus, .otp-status:focus { outline: none; }
+.otp-sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .otp-status { padding: 12px 14px; border-radius: var(--ot-radius-lg); background: var(--ot-surface); color: var(--ot-text-2); }
 .otp-yours { background: var(--ot-accent-bg); color: var(--ot-accent-text); border: 1px solid var(--ot-accent-mark); }
 .otp-done { background: var(--ot-good-bg); color: var(--ot-good); border: 1px solid var(--ot-good-line); }

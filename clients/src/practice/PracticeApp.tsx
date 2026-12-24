@@ -42,7 +42,7 @@ import {
   type HandCopy,
 } from "./hand-copy";
 import { AdvisedButton } from "./Advised";
-import { Board, useSender, type Sender } from "./Board";
+import { Board, HEADING_ID, useSender, type Sender } from "./Board";
 import { KeyForm } from "../site/KeyForm";
 import { loadSetupWithLeague } from "../site/league-link";
 import { LeagueBar } from "../site/LeagueBar";
@@ -504,9 +504,26 @@ function ActiveDraft(a: {
   const { draft, api, sender } = a;
   // A new draft opens at the top, where the advice is (the setup form was scrolled down on
   // a phone). Once per draft: never again on a pick, so the page doesn't move under a finger.
-  useEffect(() => window.scrollTo(0, 0), [draft.draftId]);
+  // Focus goes to the draft's heading (without scrolling, so the scroll above wins): the
+  // page the person was on is gone, and focus must not fall to the top of the document.
+  useEffect(() => {
+    window.scrollTo(0, 0);
+    if (!draft.byHand) document.getElementById(HEADING_ID)?.focus({ preventScroll: true });
+  }, [draft.draftId]);
+  // The advice comes first in the page, so a keyboard reaches the recommended pick before the
+  // list of players; on a computer the grid still puts it in the right-hand column.
   return (
     <div class="otp-draft">
+      <div class="otp-advice">
+        <Advice
+          props={a.props}
+          token={a.token}
+          draft={draft}
+          api={api}
+          sender={sender}
+          onGone={a.onGone}
+        />
+      </div>
       {draft.byHand ? (
         <HandBoard
           api={api}
@@ -527,16 +544,6 @@ function ActiveDraft(a: {
           keyForm={a.keyForm}
         />
       )}
-      <div class="otp-advice">
-        <Advice
-          props={a.props}
-          token={a.token}
-          draft={draft}
-          api={api}
-          sender={sender}
-          onGone={a.onGone}
-        />
-      </div>
     </div>
   );
 }

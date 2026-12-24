@@ -1,6 +1,6 @@
 /** The practice page's board: who is on the clock, the players left, the picks made. */
 import type { ComponentChildren, JSX } from "preact";
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 
 import { AuctionBox, MostField } from "./Auction";
 import {
@@ -17,6 +17,13 @@ import {
 
 const POSITIONS = ["QB", "RB", "WR", "TE", "K", "DEF"] as const;
 const SEARCH_WAIT_MS = 250;
+/** How long the list must hold still before its count is said (the last key typed). */
+const SAY_COUNT_MS = 500;
+
+/** Where focus goes when the person's Draft button is pressed and goes away (the page's
+ * line saying whose turn it is), and the heading it goes to when a draft opens. */
+export const TURN_ID = "otp-turn";
+export const HEADING_ID = "otp-heading";
 
 export function Status({ draft }: { readonly draft: PracticeState }): JSX.Element {
   if (draft.complete) {
@@ -26,9 +33,11 @@ export function Status({ draft }: { readonly draft: PracticeState }): JSX.Elemen
       </div>
     );
   }
+  // The panel's own line says whose turn it is and what to take, so the page's line is
+  // not a second live region: it stays on the screen, and focus can be put on it.
   if (draft.auction !== null) {
     return (
-      <div class="otp-status" role="status">
+      <div class="otp-status" {...turnProps}>
         Sale {draft.picksMade + 1} of {draft.totalPicks}
       </div>
     );
@@ -37,15 +46,23 @@ export function Status({ draft }: { readonly draft: PracticeState }): JSX.Elemen
   const where =
     clock === null ? "" : `Round ${clock.round}, pick ${clock.roundPick} (${clock.pickNo} overall)`;
   return draft.yourTurn ? (
-    <div class="otp-status otp-yours" role="status">
+    <div class="otp-status otp-yours" {...turnProps}>
       <strong>You're on the clock.</strong> {where}
     </div>
   ) : (
-    <div class="otp-status" role="status">
+    <div class="otp-status" {...turnProps}>
       {draft.clockTeam ?? "Another team"} is picking. {where}
     </div>
   );
 }
+
+/** The turn line takes focus without being a tab stop; it is read as its own text. */
+const turnProps = {
+  id: TURN_ID,
+  role: "group",
+  "aria-labelledby": TURN_ID,
+  tabIndex: -1,
+} as const;
 
 function usePlayers(
   api: Client,
@@ -217,10 +234,29 @@ function usePick(
   return { most, setMost, pick };
 }
 
+/** What the list now holds, in words for a screen reader: said once, 500 ms after the list
+ * stopped changing, and only after the person searched or chose a position (not after each
+ * pick, when the list changes by itself). */
+export function useCountSaid(players: readonly PracticePlayer[]): readonly [string, () => void] {
+  const [said, setSaid] = useState("");
+  const wanted = useRef(false);
+  useEffect(() => {
+    if (!wanted.current) return undefined;
+    const timer = setTimeout(() => {
+      wanted.current = false;
+      const n = players.length;
+      setSaid(n === 0 ? "No players" : n === 1 ? "1 player" : `${n} players`);
+    }, SAY_COUNT_MS);
+    return () => clearTimeout(timer);
+  }, [players]);
+  return [said, () => (wanted.current = true)];
+}
+
 /** The search box and the position chips above the list of players left. */
 function Filters(props: {
   readonly query: string;
   readonly position: string | null;
+  readonly said: string;
   readonly onQuery: (query: string) => void;
   readonly onPosition: (position: string | null) => void;
 }): JSX.Element {
@@ -235,6 +271,9 @@ function Filters(props: {
         autocomplete="off"
         spellcheck={false}
       />
+      <p class="otp-sr" role="status">
+        {props.said}
+      </p>
       <div class="ot-chips" role="group" aria-label="Position">
         {[null, ...POSITIONS].map((p) => (
           <button
@@ -260,11 +299,21 @@ function NewDraft(props: {
 }): JSX.Element {
   const { draft } = props;
   const [asking, setAsking] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
+  const question = useRef<HTMLDivElement>(null);
+  const was = useRef(false);
+  // Opening the question moves focus to it; closing it (Stay, Escape) gives focus back.
+  useLayoutEffect(() => {
+    if (asking) question.current?.focus();
+    else if (was.current) button.current?.focus();
+    was.current = asking;
+  }, [asking]);
   const count = draft.mine.length;
   const plain = (
     <button
       type="button"
       class="otp-secondary"
+      ref={button}
       onClick={count === 0 || draft.complete ? props.onNew : () => setAsking(true)}
     >
       New draft
@@ -274,8 +323,17 @@ function NewDraft(props: {
   const auction = draft.auction;
   const what = auction === null ? "draft" : "auction";
   return (
-    <div class="otp-confirm" role="group" aria-label={`Leave this ${what}`}>
-      <span>
+    <div
+      class="otp-confirm"
+      role="group"
+      aria-labelledby="otp-leave-text"
+      tabIndex={-1}
+      ref={question}
+      onKeyDown={(event) => {
+        if (event.key === "Escape") setAsking(false);
+      }}
+    >
+      <span id="otp-leave-text">
         <strong>Leave this {what}?</strong> Your {count} {count === 1 ? "player" : "players"}
         {auction === null ? "" : ` and $${auction.budgetLeft} left`}{" "}
         {count === 1 && auction === null ? "is" : "are"} lost.
@@ -305,6 +363,7 @@ export function Board(props: {
   const [query, setQuery] = useState("");
   const [position, setPosition] = useState<string | null>(null);
   const [players, listProblem] = usePlayers(api, draft, query, position);
+  const [said, wantCount] = useCountSaid(players);
   const { busy, problem } = props.sender;
   const { most, setMost, pick } = usePick(api, draft, props.sender);
   const auction = draft.auction;
@@ -312,7 +371,9 @@ export function Board(props: {
   return (
     <section class="otp-board" aria-label="Practice draft">
       <header class="otp-head">
-        <h1>Practice draft</h1>
+        <h1 id={HEADING_ID} tabIndex={-1}>
+          Practice draft
+        </h1>
         <NewDraft draft={draft} onNew={props.onNew} />
       </header>
       <Status draft={draft} />
@@ -341,7 +402,19 @@ export function Board(props: {
           {auction?.phase === "nominate" ? (
             <MostField value={most} most={auction.maxBid} onInput={setMost} />
           ) : null}
-          <Filters query={query} position={position} onQuery={setQuery} onPosition={setPosition} />
+          <Filters
+            query={query}
+            position={position}
+            said={said}
+            onQuery={(next) => {
+              wantCount();
+              setQuery(next);
+            }}
+            onPosition={(next) => {
+              wantCount();
+              setPosition(next);
+            }}
+          />
           <PlayerList
             players={players}
             canPick={canPick}

@@ -145,8 +145,8 @@ describe("the practice form, signed out", () => {
     const fetch = vi.fn<PracticeFetch>(() => Promise.reject(new Error("no request expected")));
     form({ tab, onStarted: started, api: { fetch, baseUrl: "https://otc.example", token: "" } });
     expect(
-      screen.getByRole("radio", { name: "I enter every pick" }).getAttribute("aria-checked"),
-    ).toBe("true");
+      screen.getByRole<HTMLInputElement>("radio", { name: "I enter every pick" }).checked,
+    ).toBe(true);
     await waitFor(() =>
       expect(screen.getByRole("button", { name: "Start the practice draft" })).toBeTruthy(),
     );

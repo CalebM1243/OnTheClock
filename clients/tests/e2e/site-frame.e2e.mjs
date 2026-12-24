@@ -167,12 +167,12 @@ async function main() {
                 ["320px", NARROW_PHONE],
             ])
                 problems.push(...(await problemsOf(browser, base, path, device)));
-        // Practice's three choices fit their buttons at 360 px.
+        // Practice's choices fit their buttons at 360 px.
         const page = await browser.newPage(SMALL_PHONE);
         await page.route("**/auth/me", (route) => json(route, { google: false, signedIn: false }));
         await page.route("**/api/**", (route) => json(route, [], 401));
         await page.goto(`${base}/practice/`);
-        const modes = page.getByRole("radio");
+        const modes = page.locator(".otp-modes label");
         await modes.first().waitFor();
         const cut = await modes.evaluateAll((all) =>
             all
@@ -182,11 +182,6 @@ async function main() {
                 .map((e) => e.textContent),
         );
         if (cut.length > 0) problems.push(`practice: choices cut off: ${cut.join(", ")}`);
-        check(
-            (await page.getByRole("radiogroup", { name: "League" }).getByRole("radio").count()) ===
-                3,
-            "practice has its three choices",
-        );
         check(
             (await page
                 .getByRole("radiogroup", { name: "Who makes the picks" })

@@ -271,8 +271,8 @@ describe("Practice", () => {
     fireEvent.click(screen.getByRole("button", { name: "Practice from the settings" }));
     expect(screen.queryByText(IDP_NOTICE)).toBeNull();
     expect(
-      screen.getByRole("radio", { name: "Your league's settings" }).getAttribute("aria-checked"),
-    ).toBe("true");
+      screen.getByRole<HTMLInputElement>("radio", { name: "Your league's settings" }).checked,
+    ).toBe(true);
     expect(
       screen.getByRole<HTMLButtonElement>("button", { name: "Start the practice draft" }).disabled,
     ).toBe(false);
