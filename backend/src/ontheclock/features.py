@@ -174,7 +174,7 @@ class Features:
     def on_for_caller(self, caller: object, name: str) -> bool:
         """Whether ``name`` is on for a request's caller. Anything but a caller let in
         by the gate has nothing on."""
-        from ontheclock.api.security import Caller  # api.security imports this module
+        from ontheclock.api.security import Caller  # not at the top: config imports this module
 
         if not isinstance(caller, Caller):
             self.level(name)

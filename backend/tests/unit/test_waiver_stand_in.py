@@ -16,9 +16,10 @@ import pytest
 
 from ontheclock.adapters.errors import PlatformUnavailableError
 from ontheclock.adapters.sleeper.projections import SleeperStatRow
-from ontheclock.api.security import Caller, is_owner
+from ontheclock.api.security import Caller
 from ontheclock.config import Settings
 from ontheclock.domain.enums import Position
+from ontheclock.features import STAND_IN, Features, feature_on
 from ontheclock.waivers import stand_in as stand_in_module
 from ontheclock.waivers.live_form import LiveForm
 from ontheclock.waivers.own_week import UnavailableError
@@ -395,16 +396,24 @@ def test_counting_projected_players_and_the_season() -> None:
     [
         (None, False),
         (Caller("ip"), True),  # the shared token, or a local server with no keys
-        (Caller("account:1", account=SimpleNamespace(email="me@example.com")), True),  # type: ignore[arg-type]
-        (Caller("account:2", account=SimpleNamespace(email="friend@example.com")), False),  # type: ignore[arg-type]
+        (
+            Caller("account:1", account=SimpleNamespace(email="me@example.com", disabled=False)),
+            True,
+        ),  # type: ignore[arg-type]
+        (
+            Caller(
+                "account:2", account=SimpleNamespace(email="friend@example.com", disabled=False)
+            ),
+            False,
+        ),  # type: ignore[arg-type]
     ],
 )
 def test_only_the_operator_is_the_owner(caller: Caller | None, owner: bool) -> None:
-    app = SimpleNamespace(
-        state=SimpleNamespace(settings=Settings(admin_emails="Me@Example.com", _env_file=None))
-    )
+    settings = Settings(admin_emails="Me@Example.com", _env_file=None)
+    features = Features(settings.feature_levels, settings.admin_email_set, lambda: None)
+    app = SimpleNamespace(state=SimpleNamespace(settings=settings, features=features))
     request = SimpleNamespace(state=SimpleNamespace(caller=caller), app=app)
-    assert is_owner(request) is owner  # type: ignore[arg-type]
+    assert feature_on(request, STAND_IN) is owner  # type: ignore[arg-type]
 
 
 # ---------------------------------------------------------------- disk floor (#859)

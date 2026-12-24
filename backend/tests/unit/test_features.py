@@ -3,6 +3,7 @@ chosen accounts, the admin tick, ``/auth/me`` and the first real switch (the sta
 
 from __future__ import annotations
 
+import re
 import sqlite3
 from collections.abc import Iterator
 from contextlib import closing
@@ -419,20 +420,38 @@ def _admin(api: TestClient) -> str:
     return form_token(token)
 
 
+def _button(page: str, name: str, feature: str) -> dict[str, str]:
+    """The hidden fields of the page's own button for this account and feature."""
+    forms = re.findall(
+        r'<form class="inline" method="post" action="/admin/feature">(.*?)</form>', page
+    )
+    for form in forms:
+        fields = dict(re.findall(r'name="(\w+)" value="([^"]*)"', form))
+        if fields["name"] == name and fields["feature"] == feature:
+            return fields
+    raise AssertionError("no such button")
+
+
 def test_the_admin_ticks_a_feature_for_an_account(api: TestClient) -> None:
     friend, token = _session(api, "f", FRIEND)
-    csrf = _admin(api)
+    _admin(api)
     page = api.get("/admin").text
     assert "mid: off" in page
     assert "wide" not in page.replace("wide-", "")  # only "chosen" features are offered
-    form = {"name": friend.name, "feature": "mid", "on": "1", "csrf": csrf}
-    done = api.post("/admin/feature", data=form, headers=SAME_SITE)
+    # The page's own button, posted as it stands, ticks; the one after it unticks.
+    first = _button(page, friend.name, "mid")
+    assert first["on"] == "1"
+    done = api.post("/admin/feature", data=first, headers=SAME_SITE)
     assert done.status_code == 303
     assert _accounts(api).has_feature(friend.id, "mid")
-    assert "mid: on" in api.get("/admin").text
+    page = api.get("/admin").text
+    assert "mid: on" in page
     assert api.get("/auth/me", headers=_as(token)).json()["features"] == ["mid"]
-    api.post("/admin/feature", data={**form, "on": "0"}, headers=SAME_SITE)
+    second = _button(page, friend.name, "mid")
+    assert second["on"] == "0"
+    api.post("/admin/feature", data=second, headers=SAME_SITE)
     assert not _accounts(api).has_feature(friend.id, "mid")
+    assert _button(api.get("/admin").text, friend.name, "mid")["on"] == "1"
 
 
 @pytest.mark.parametrize(
