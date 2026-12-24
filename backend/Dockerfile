@@ -14,7 +14,13 @@ COPY clients/package.json clients/package-lock.json ./
 # service-specific id, and the image must build the same there and in CI.
 RUN npm ci --no-audit --no-fund --ignore-scripts && npm cache clean --force
 COPY clients/ ./
-RUN npm run build:dashboard && test -s dist/dashboard/index.html
+# The Chrome extension zip people install by hand is made here too, from the same source,
+# and served at /app/extension/ (clients/scripts/publish-extension.mjs). It is the
+# hand-install zip, never the web store one (no "key": Google sign-in would refuse it).
+RUN npm run build:dashboard && npm run package:extension && node scripts/publish-extension.mjs \
+    && test -s dist/dashboard/index.html \
+    && test -s dist/dashboard/extension/ontheclock-extension.zip \
+    && test -s dist/dashboard/extension/extension.json
 
 # ---- build stage: resolve and install dependencies with uv -----------------
 FROM python:3.13-slim AS build

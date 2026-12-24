@@ -13,6 +13,7 @@ import type { AccountDataOut, DeletedOut, ImportedLeagueOut } from "../core/api.
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
 import { useAccountProbe } from "../site/account-probe";
 import { PageHeader } from "../site/PageHeader";
+import { GetExtension } from "../ui/GetExtension";
 import { SiteFooter } from "../ui/SiteNav";
 import {
   confirms,
@@ -241,6 +242,7 @@ function SharedDrafts(props: {
         <p>
           None. To share an ESPN league's past drafts, open the league on ESPN with the extension
           and press "Share past drafts".
+          <GetExtension />
         </p>
       )}
       {loaded?.kind === "ok" && loaded.leagues.length > 0 && (

@@ -13,6 +13,7 @@ import type {
   WaiverStream,
   WaiverTrend,
 } from "../core/api.gen";
+import { GetExtension } from "../ui/GetExtension";
 import { Counted, shownPoints } from "./counted";
 import { GuillotineSection } from "./Guillotine";
 import {
@@ -113,6 +114,7 @@ function NoEspnLeague(props: {
         refreshes it; the extension also tries to keep it current in the background while Chrome
         runs (not yet seen working with real ESPN). If it ever needs something from you, the
         extension's toolbar button shows a "!" and its settings page says what to do.
+        <GetExtension />
       </p>
       <p>
         Sign in with your own account on both the extension and this page: with a shared access key,

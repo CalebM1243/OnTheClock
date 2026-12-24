@@ -45,6 +45,7 @@ export default defineConfig({
         guide: resolve(root, "guide/index.html"),
         terms: resolve(root, "terms/index.html"),
         account: resolve(root, "account/index.html"),
+        extension: resolve(root, "extension/index.html"),
         practice: resolve(root, "practice/index.html"),
         rewind: resolve(root, "rewind/index.html"),
       },
