@@ -13,8 +13,9 @@ What you end up with:
   from your PC brought;
 * automatic deploys of `main` after every merge whose checks all pass, once you add one
   GitHub secret (see [Automatic deploys](#automatic-deploys)).
-* **invite-only accounts**: nobody can sign up. Only someone you give a key to gets in.
-  At first that is only you.
+* **invite-only accounts** (until you open sign-up, see
+  [Opening sign-up](#opening-sign-up-to-anyone)): only someone you give a key to, or
+  invite, gets in. At first that is only you.
 
 ## After time away: one command
 
@@ -238,6 +239,31 @@ waits while a draft is under way (the server's `/healthz` `liveDrafts`): the req
 stays and the next run tries again. What happened goes to
 `data\promote\done\<id>.json` and `data\promote\task.log`.
 
+**A server that lost its models.** If the server ever starts on an empty disk, its
+`/healthz` says `models: missing` and predictions get weaker until models are put back.
+After each send that worked the task remembers the folder and its hash
+(`data\promote\state\last-sent.json`). Once an hour it then runs
+`ontheclock admin models resend`, which sends that folder again if, and only if:
+`/healthz` says exactly `missing` (no answer, `unknown` or an older server: nothing is
+sent), no draft is under way, the folder still exists with the same hash (a changed or
+half-deleted folder is never sent; the log says so), no try was made today (one a day,
+whether it worked or not), and the server has not turned this very folder down (it is
+then not sent again). Each run logs one line in `data\promote\task.log`. Between those
+hourly runs the 15-minute runs start no Python. The first time after this was added
+nothing is remembered: the log says so once a day and names what to do once, which is
+to write a request for the folder the server uses now (the next run sees it is already
+live and remembers it):
+
+```powershell
+Set-Content "data\promote\again.json" '{"id": "again", "models": "models-<name>"}'
+```
+
+If the server has other models than the remembered ones (a rollback, or a send from
+elsewhere), the hourly run follows the server: it remembers the `models-*` folder here
+with the server's hash, or forgets the memory when there is none. A send that went
+through also clears an earlier "turned down" note.
+Copying the PC's `data\server-captures` back is a separate matter ([CAPTURES.md](CAPTURES.md)).
+
 It uses its own token, `ONTHECLOCK_MODELS_TOKEN`, which can replace models and nothing
 else. **Set it up once**, from your repository folder (the one linked to Railway):
 
@@ -310,7 +336,8 @@ or rolls back opens a `deploy-alert` issue, which GitHub emails
    of those reports its own failure (#981). The server health check's own checks
    (`monitor:`) aren't waited for either;
 2. it waits while a draft is under way: `/healthz` says how many running (or paused)
-   drafts someone follows (`"liveDrafts"`), and a deploy restarts the server, which with
+   drafts someone follows (`"liveDrafts"`; a practice draft used in the last 10 minutes
+   and a by-hand board used in the last 30 count too), and a deploy restarts the server, which with
    a volume means a short outage and everyone's board and advice gone until it is back.
    It looks every minute, for four hours at most (then deploys anyway, so a tab left
    open on a paused draft can't hold deploys back for ever). To deploy mid-draft on
@@ -353,6 +380,57 @@ If the domain or the service's name ever changes, set the repository *variables*
 
 To turn automatic deploys off, delete the `RAILWAY_TOKEN` environment secret (or, in Railway,
 delete the token). New models still go up the usual way: step 7 with `-Models`.
+
+### Server back with an empty disk
+
+The trial or plan ended and the server stopped, and the volume came back empty, or the
+volume was lost. Do these in this order.
+
+1. On the PC, stop the daily copy and put a second copy of it somewhere else:
+   `.\deploy\captures-task.ps1 -Action Unregister`, then copy `data\server-captures` to
+   another folder. Do this first: until
+   [#1296](https://github.com/CalebM1243/OnTheClock/issues/1296) is finished, a daily copy
+   from a rebuilt server can delete the old accounts' ESPN numbers from the PC.
+2. If [sign-up is open](#opening-sign-up-to-anyone), close it first: in Railway
+   **Variables** set `ONTHECLOCK_SIGNUP=invite`. A stranger who signed in before step 4
+   would get an old account's number, and with it that account's saved ESPN numbers.
+   Then Actions > deploy > Run workflow brings the server back. When nothing answered
+   `/healthz` before the deploy (it asks six times over about a minute) and the new server
+   is healthy on the right commit, the deploy accepts it without models, prints a warning,
+   and does not roll back. A live server that had models, or that answered without saying,
+   followed by one without still rolls back. Then, from the PC,
+   `deploy\railway-deploy.ps1 -Models <folder>` (add `-Exclusions <file>` if you have the
+   list of people who asked not to be profiled). **Nobody signs in yet.**
+3. Put the saved files back over the new server's own. It does not matter that it has
+   recorded something by now: the old files replace it. With the Railway CLI (untested
+   here; its [volume manual](https://docs.railway.com/cli/volume) describes it),
+   `railway volume files upload <local> <remote> --overwrite`, where `<local>` is a file
+   or folder and `<remote>` is a path from the volume's root, which the server sees as
+   `/data`:
+   * `manifest.jsonl` and each capture folder to `/captures` (not `task.log`,
+     `espn-numbers`, `wednesday` or `before-*`)
+   * `espn-numbers\` to `/espn-numbers`
+   * the files in `wednesday\` to `/own_week`
+4. Restart the service at once (the service's **Deployments**, the **...** menu,
+   **Restart**). The start gives the uploaded files to the server's user, and new accounts
+   are numbered above the old ones.
+5. `.\deploy\captures-task.ps1 -Action RunNow` must end with exit 0. Then
+   `-Action Register`. **Keep the second copy from step 1** until
+   [#1296](https://github.com/CalebM1243/OnTheClock/issues/1296) is finished: once a new
+   account has saved ESPN numbers, the daily copy removes the old accounts' folders from
+   `data\server-captures`.
+6. Now sign in, turn phone alerts on again on each phone, and open each ESPN league once.
+   Set `ONTHECLOCK_SIGNUP` back to `open` if you closed it in step 2.
+
+What can't come back: accounts, the invite list, notes, saved trade offers, shared past
+drafts, phone alerts, and the list of people who asked not to be profiled if it was kept
+only on the volume. Send that list again **before** past drafts are read. ESPN numbers
+saved after the restore go into a second folder for the same league, because the folder's
+name depends on a secret that is never copied; both folders are good.
+
+**If the server doesn't start because its disk is full** ("database or disk is full" or
+"disk I/O error" in the log), `railway ssh` can't open it. Delete `/own_week` files with
+`railway volume files delete`, or make the volume bigger, then restart.
 
 **Roll back by hand**: in Railway, the service's **Deployments**, an earlier one, the
 **...** menu, **Rollback** (or **Redeploy**). The next merge deploys `main` again; to
@@ -468,6 +546,48 @@ Deploy the change Railway offers; the server restarts. It works out
 its own address from Railway (`RAILWAY_PUBLIC_DOMAIN`); set
 `ONTHECLOCK_PUBLIC_URL=https://<your domain>` only for a custom domain.
 
+### Opening sign-up to anyone
+
+The server ships **closed** (`ONTHECLOCK_SIGNUP=invite`): only your emails and your
+invite list can sign in. To let anyone with a Google account in, in Railway **Variables**
+set:
+
+| Name | Value |
+| --- | --- |
+| `ONTHECLOCK_SIGNUP` | `open` (or `invite` to close it again) |
+| `ONTHECLOCK_MAX_ACCOUNTS` | accounts in all after which new people are told it is full (default 200, at most 5000) |
+| `ONTHECLOCK_NEW_ACCOUNTS_PER_DAY` | new accounts per UTC day (default 50) |
+| `ONTHECLOCK_ESPN_LEAGUES_IN_MEMORY` / `ONTHECLOCK_ESPN_LEAGUES_MEMORY_MB` | how many ESPN leagues, and how much memory in all (defaults 150 and 120 MB), stay in memory; the league unused for longest leaves it and comes back from `espn_leagues.sqlite3` on the next page or alert ([CAPACITY.md](CAPACITY.md#espn-leagues-in-memory-issue-1122-2026-12-24)). Needs the data key; without it nothing leaves |
+| `ONTHECLOCK_LEAGUE_COPIES_TOTAL_MB` / `ONTHECLOCK_ESPN_UPLOADS_TOTAL_MB` / `ONTHECLOCK_ESPN_NUMBERS_TOTAL_MB` | the totals of the three saved-ESPN stores (defaults 50, 40, 20; the league pages are 20 on a volume of 1 GB or less; sizes in [CAPACITY.md](CAPACITY.md#saved-espn-data-accounts-against-disk-and-memory-issue-1109-2026-12-24)). While sign-up is open the dated numbers are kept for the operator's account only |
+| `ONTHECLOCK_IMPORTS_ACCOUNT_MB` / `ONTHECLOCK_IMPORTS_TOTAL_MB` / `ONTHECLOCK_IMPORTS_MIN_FREE_MB` | size limits for the shared past drafts: one account (default 10, or 3 on a volume of 1 GB or less), all accounts (100, or 20), and the free disk below which nothing new is saved (100). Not set, the server picks from its volume's size when it starts. A draft is at most 32 teams, 60 rounds and 2,000 picks |
+
+and deploy what Railway offers. In production the server **refuses to start** with
+`open` unless `ONTHECLOCK_DATA_KEY` is set: strangers' emails would otherwise be stored
+unsealed. Do this only after the security recheck in [SECURITY.md](SECURITY.md).
+
+* **The day's count** is accounts made since 00:00 UTC, kept as a date and a number, so an account made and deleted still counts. One person can use only one of the day's places: someone whose account was deleted that day (by them or by you) is told "Your account was deleted today. You can sign up again tomorrow." (a keyed hash of their Google id is held in memory until 00:00 UTC, never on disk, and a restart clears it). Your own emails and invited people aren't counted or held to this.
+* **Raising the cap**: change `ONTHECLOCK_MAX_ACCOUNTS` and deploy. Nobody is signed out.
+* **Closing**: set `ONTHECLOCK_SIGNUP=invite`. Nobody is signed out, and everyone who is in
+  can still sign in again, because the open door puts each new person on the invite list (marked, and hidden on `/admin`).
+  New people are refused until you open it again.
+* **Who skips the caps**: your own emails and everyone on the invite list. An account that
+  exists already always gets in (unless turned off).
+* **The page**: when open and at a cap, a new person is told "OnTheClock is full right now".
+  At the day cap it adds "Try again tomorrow"; at the account cap it says check back later. There is no waiting list and no email is kept for them.
+* **Watching it**: `/admin` shows accounts used, new today, seen in the last 7 days and
+  the caps, and lists accounts 100 at a time. The server alert warns at 80% of the cap,
+  at 100% and when the day's cap is reached ([MONITORING.md](MONITORING.md)).
+* **Before opening**: **Turn off** every account that must stay out. Removing someone from
+  the invite list only signs them out; while sign-up is open they can sign in again
+  (and anyone you removed earlier can too). The open door's own entries are marked
+  and are not shown in the invite list on `/admin`, which lists only the people you
+  invited.
+* **Banning**: turn an account off on `/admin`. A turned-off account can't sign in, use its
+  key, or delete itself, and signing in again finds the same account, so a new one can't be
+  made to escape it.
+* A person who deletes their own account comes off the invite list; while sign-up is open
+  they may come straight back with a new account.
+
 ### 12. Use it
 
 * **Invite list**: open `https://<your domain>/admin`, sign in, add or remove emails,
@@ -478,9 +598,18 @@ its own address from Railway (`RAILWAY_PUBLIC_DOMAIN`); set
   **Sign in with Google**.
 * **Phone**: open `https://<your domain>/app/` and press **Sign in with Google**.
 * **Giving someone the extension** (only once the steps in `docs/SECURITY.md` "Before
-  anyone else gets access" are done): add their email to the invite list, then run
-  `npm run package:extension` in `clients/` and send them
-  `clients/dist/ontheclock-extension-<version>.zip`. It holds `HOW-TO-INSTALL.txt`; the
+  anyone else gets access" are done): add their email to the invite list, then send them
+  `https://<your domain>/app/extension/`. The image builds the hand-install zip itself
+  (`backend/Dockerfile`: `npm run package:extension` then `clients/scripts/publish-extension.mjs`,
+  which fails the build if the zip is missing) and serves it, with `extension.json` (version,
+  size, SHA-256), from that page; it is the same file `npm run package:extension` makes
+  from the same source, and never the web store one. The page is open to anyone (the source is
+  public; the server still lets in invited people only). A copy installed by hand is never
+  updated by Chrome, so it carries the fingerprint of the extension's own code
+  (`scripts/extension-fingerprint.mjs`; `extension` in `/app/build-id.json`): after 24 hours
+  of difference its toolbar button shows "!" and the settings page says to download the new
+  zip. A change only to dashboard pages does not change that fingerprint. The zip holds
+  `HOW-TO-INSTALL.txt`; the
   settings page opens on install and walks them through signing in and checking their
   setup. Point them at `https://<your domain>/app/guide/` for how to read the panel.
 
@@ -565,7 +694,8 @@ session. The database keeps only hashes of sessions, like keys. Details:
   token: `.\deploy\model-promote-task.ps1 -Action Register -NewToken`.
 * **New models are wrong**: `ontheclock admin models rollback` (above) puts the previous
   folder back; a deploy from the PC with `-Models` replaces them too.
-* **Lost the volume**: every account is gone; create them again (new keys).
+* **Lost the volume**: every account is gone. Follow "Server back with an empty disk"
+  above, in its order: saved files go back before anyone signs in.
 * **Roll back**: in the service's **Deployments**, pick an earlier one, **Rollback**
   (or **Redeploy**).
 * **The deploy workflow failed**: open the run in **Actions**. "a check did not pass":
@@ -601,7 +731,8 @@ models or does not answer, leaves alone an old server Railway kept running, and 
 on bad settings before uploading.
 
 `deploy/tests/model-promote-task.tests.ps1` runs the promote task with stand-ins: it
-starts Python only when a request waits, hands the token to it through the environment
+starts Python only when a request waits or, once an hour, when a send is remembered,
+hands the token to it through the environment
 only (never a command line or the log), and stops a run that hangs; the token reaches
 Railway through stdin. `backend/tests/unit/test_model_upload.py` covers the server side
 (zip checks, load check before the swap, rollback, which token opens which route) and

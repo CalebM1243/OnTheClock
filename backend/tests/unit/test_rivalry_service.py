@@ -20,6 +20,9 @@ class FakeClient:
         self.reads: list[str] = []
         self.gate = gate
 
+    async def get_raw_nfl_state(self) -> Any:
+        return {"season": "2026", "season_type": "post", "week": 18}
+
     async def get_raw(self, path: str) -> Any:
         parts = path.strip("/").split("/")
         if len(parts) == 2:  # /league/<id>

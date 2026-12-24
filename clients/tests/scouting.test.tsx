@@ -155,7 +155,8 @@ describe("ScoutingApp", () => {
     const fetchFn = answering(200, REPORT);
     render(<ScoutingApp serverUrl={SERVER} storage={memory()} fetch={fetchFn} />);
     expect(screen.getByText(/Choose your league above/)).toBeTruthy();
-    expect(fetchFn).not.toHaveBeenCalled();
+    // Only the bar looks at the kept ESPN leagues: nothing is scouted.
+    expect(fetchFn.mock.calls.some((call) => String(call[0]).includes("scouting"))).toBe(false);
   });
 
   it("asks for a key and retries with it", async () => {
@@ -259,11 +260,18 @@ describe("ESPN leagues", () => {
   });
 
   it("loads an ESPN report from its own path", async () => {
-    const fetchFn = answering(404, {});
+    const fetchFn = answering(404, { detail: "not read yet" });
     const result = await loadScouting(fetchFn, SERVER, "k", ESPN, undefined, "espn");
     expect(fetchFn.mock.calls[0]?.[0]).toBe(`${SERVER}/api/v1/espn/leagues/${ESPN}/scouting`);
     expect(result.kind === "problem" && result.message).toMatch(/Open the league on ESPN/);
-    const down = await loadScouting(answering(503, {}), SERVER, "k", ESPN, undefined, "espn");
+    const down = await loadScouting(
+      answering(503, { detail: "x" }),
+      SERVER,
+      "k",
+      ESPN,
+      undefined,
+      "espn",
+    );
     expect(down).toEqual({
       kind: "problem",
       message: "The server is unavailable. Try again soon.",

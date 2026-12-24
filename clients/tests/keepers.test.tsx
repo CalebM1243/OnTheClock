@@ -327,7 +327,7 @@ describe("the page", () => {
         search={`?k=${encodeURIComponent("5|Ann Back|1")}`}
       />,
     );
-    expect(screen.getByText("8 teams · half PPR · superflex · snake")).toBeTruthy();
+    expect(screen.getByText("8 teams · half PPR · superflex · snake · pick 5")).toBeTruthy();
     expect(screen.queryByLabelText("Lineup")).toBeNull();
     expect(screen.queryByLabelText("Scoring")).toBeNull();
     fireEvent.click(await screen.findByRole("button", { name: "Compare my keepers" }));
@@ -404,7 +404,7 @@ describe("the page", () => {
 const READ: LeagueReadOut = {
   league: {
     teams: 10, lineup: "sf", scoring: "half", bench: 7, flex: 2, tePremium: 0.5, kicker: false,
-    draftType: "snake", reversalRound: 3, slot: 4, budget: 200, maxKeepers: 2,
+    draftType: "snake", reversalRound: 3, slot: 4, budget: 200, maxKeepers: 2, slots: {}, passTd: null, draftDate: null, drafted: false,
   },
   players: [
     { playerId: "1", name: "Ann Back", position: "RB", team: "KC", points: 250, round: 5, price: null, drafted: true },

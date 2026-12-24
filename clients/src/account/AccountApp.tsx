@@ -13,6 +13,8 @@ import type { AccountDataOut, DeletedOut, ImportedLeagueOut } from "../core/api.
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
 import { useAccountProbe } from "../site/account-probe";
 import { PageHeader } from "../site/PageHeader";
+import { clearSavedLeague } from "../site/saved-league";
+import { GetExtension } from "../ui/GetExtension";
 import { SiteFooter } from "../ui/SiteNav";
 import {
   confirms,
@@ -61,6 +63,7 @@ export function AccountApp(props: AccountAppProps): JSX.Element {
   const onDeleted = (result: DeletedOut): void => {
     // The key no longer works anywhere: don't keep it on this device.
     saveRemembered(storage, { ...loadRemembered(storage), token: "" });
+    clearSavedLeague(storage);
     setToken("");
     setDeleted(result);
   };
@@ -152,7 +155,7 @@ function Account(props: {
   return (
     <div class="ots-page">
       <section class="ots-card" aria-labelledby="ota-kept">
-        <h2 id="ota-kept">What OnTheClock keeps about you</h2>
+        <h2 id="ota-kept">What Handcuff keeps about you</h2>
         <dl class="ota-facts">
           <dt>Account name</dt>
           <dd>{data.name}</dd>
@@ -241,6 +244,7 @@ function SharedDrafts(props: {
         <p>
           None. To share an ESPN league's past drafts, open the league on ESPN with the extension
           and press "Share past drafts".
+          <GetExtension />
         </p>
       )}
       {loaded?.kind === "ok" && loaded.leagues.length > 0 && (
@@ -376,7 +380,7 @@ function SignIn(props: {
         if (key !== "") props.onKey(key);
       }}
     >
-      <p>Sign in to see what OnTheClock keeps about you, or to delete it.</p>
+      <p>Sign in to see what Handcuff keeps about you, or to delete it.</p>
       <GoogleLink />
       <label>
         {google ? "Or use your access key" : "Your access key"}

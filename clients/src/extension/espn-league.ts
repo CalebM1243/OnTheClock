@@ -17,12 +17,14 @@
  *
  * Read-only on ESPN: nothing here writes to ESPN or to the page.
  */
+import { hostAnswered, SERVER_OFF_RESULT } from "../core/host-answer";
 import {
   draftOf,
   draftUrl,
   historySnapshot,
   parseTransactions,
   parseGames,
+  parseBracket,
   parsePairings,
   rosterUrl,
   scheduleUrl,
@@ -57,7 +59,7 @@ import { readScouting, type ScoutingSnapshot } from "./espn-scouting";
 
 export const LEAGUE_MESSAGE = "ontheclock-espn-waivers";
 /** What the worker says when the server took a waivers snapshot. */
-export const WAIVERS_SENT = "waivers: sent this league to OnTheClock";
+export const WAIVERS_SENT = "waivers: sent this league to Handcuff";
 /** How a read ended, for the background reader: what to do about the league next. */
 export type ReadKind =
   | "sent" // the server took the snapshot
@@ -71,12 +73,12 @@ export const CHECK_MS = 60_000;
 export const READ_TIMEOUT_MS = 20_000;
 /** The season's history changes slowly: read again after this long. */
 /** What the worker says when the server took a history. */
-export const HISTORY_SENT = "history: sent this league to OnTheClock";
+export const HISTORY_SENT = "history: sent this league to Handcuff";
 export const HISTORY_REFRESH_MS = 6 * 3_600_000;
 /** What the worker says when the server took the league's past drafts. */
-export const SCOUTING_SENT = "scouting: sent this league's past drafts to OnTheClock";
+export const SCOUTING_SENT = "scouting: sent this league's past drafts to Handcuff";
 /** What the worker says when the server took a league's games for the Rivalries tab. */
-export const RIVALRIES_SENT = "rivalries: sent this league's games to OnTheClock";
+export const RIVALRIES_SENT = "rivalries: sent this league's games to Handcuff";
 
 /** The league as practice drafts take it: its settings and teams (no account ids). */
 export interface PracticeSnapshot {
@@ -100,7 +102,7 @@ export interface SnapshotMessage {
 }
 
 /** What the worker says when the server took a league for practice drafts. */
-export const PRACTICE_SENT = "practice: sent this league to OnTheClock";
+export const PRACTICE_SENT = "practice: sent this league to Handcuff";
 
 export type ReaderFetch = (
   url: string,
@@ -234,7 +236,7 @@ export class LeagueReader {
     this.deps.onNote?.(this.note, page);
   }
 
-  /** The person signed in to OnTheClock (the worker says so). A read that failed for lack
+  /** The person signed in to Handcuff (the worker says so). A read that failed for lack
    * of it, or because the server could not be reached, is made again: once for each
    * sign-in, and never when the league was read fine. */
   signedIn(): void {
@@ -320,8 +322,14 @@ export class LeagueReader {
 
   /** The last read of a finished league: its history with every week up to and
    * including the last one (the final is only in ESPN once the period has moved on, so
-   * this is the one read that can send it). No waiver, lineup or other read follows. */
-  private async readFinal(page: LeaguePage, league: unknown, last: number): Promise<string> {
+   * this is the one read that can send it), then the Rivalries games. No waiver, lineup
+   * or scouting read follows. */
+  private async readFinal(
+    page: LeaguePage,
+    league: unknown,
+    last: number,
+    team: number,
+  ): Promise<string> {
     // One history per wake (the background reader's limit): when this read was not
     // asked for a history, say so and let the worker choose the wake that reads it.
     if (this.deps.history !== true) {
@@ -332,6 +340,9 @@ export class LeagueReader {
     this.deps.log?.("history: this league's season is over, reading the final");
     const schedule = await this.json(scheduleUrl(page), {});
     this.historyOutcome = await this.readHistory(page, league, last + 1, schedule);
+    // The games of the Rivalries tab, after the history (the server keeps them as long
+    // as the history). If only this fails the league is still marked over.
+    this.rivalriesOutcome = await this.readRivalries(page, league, team, schedule);
     this.kind = "season-over";
     return `waivers: this league's season is over; ${this.historyOutcome}`;
   }
@@ -353,7 +364,7 @@ export class LeagueReader {
     if (typeof checked === "string") return checked;
     const team = checked;
     const over = this.finalPeriodIfOver(league);
-    if (over !== null) return this.readFinal(page, league, over);
+    if (over !== null) return this.readFinal(page, league, over, team);
     // Before the waivers' own checks: a league can be practiced before its season.
     this.practiceOutcome = await this.sendPractice(page, league, team);
     this.deps.log?.(this.practiceOutcome);
@@ -462,6 +473,7 @@ export class LeagueReader {
       parseGames(schedule),
       drafted,
       parsePairings(schedule),
+      parseBracket(schedule),
     );
     if ("problem" in made) return `history: ${made.problem}`;
     const result = await this.sendHistory(page.leagueId, made.snapshot);
@@ -635,7 +647,11 @@ export function snapshotMessage(message: unknown): SnapshotMessage | null {
 export type PostFetch = (
   url: string,
   init: { method: "POST"; headers: Record<string, string>; body: string; signal: AbortSignal },
-) => Promise<{ status: number }>;
+) => Promise<{
+  status: number;
+  json?(): Promise<unknown>;
+  clone?(): { text(): Promise<string> };
+}>;
 
 /** Post a snapshot to the server (in the worker). Never throws; says what happened. */
 export async function sendSnapshot(
@@ -659,7 +675,14 @@ export async function sendSnapshot(
       body: JSON.stringify(message.snapshot),
       signal: controller.signal,
     });
-    if (reply.status !== 200) return `${label}: the server answered ${reply.status}`;
+    if (reply.status !== 200) {
+      if (
+        typeof reply.json === "function" &&
+        (await hostAnswered(reply as Parameters<typeof hostAnswered>[0]))
+      )
+        return `${label}: ${SERVER_OFF_RESULT}`;
+      return `${label}: the server answered ${reply.status}`;
+    }
     return {
       waivers: WAIVERS_SENT,
       transactions: HISTORY_SENT,

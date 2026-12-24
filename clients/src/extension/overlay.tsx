@@ -25,7 +25,13 @@ import { LivePanel } from "../ui/LivePanel";
 import { PANEL_CSS } from "../ui/styles";
 import { DOCK_STYLE_ID, dockWidth, dockedHostCss, pageCss, type DockSpec } from "./dock";
 import type { ToPage, ToWorker } from "./protocol";
-import { loadPanelMemory, rememberCollapsed, rememberSlot, type KeyValueStore } from "./settings";
+import {
+  loadPanelMemory,
+  rememberCollapsed,
+  rememberSlot,
+  type KeyValueStore,
+  type PanelThemeChoice,
+} from "./settings";
 
 /** The part of a `chrome.runtime.Port` that is used. */
 export interface WorkerPort {
@@ -51,6 +57,10 @@ export interface OverlayDeps {
   /** The draft to show, where the address alone doesn't say (ESPN: the feed the
    * extension started). Without it, the Sleeper draft in the page's address. */
   readonly draftId?: () => string | null;
+  /** The server says another page of the same account took the draft over (ESPN: two
+   * tabs, the newest leads): follow its feed from now on, without waiting for the
+   * worker's own word, so the panel never shows a stopped draft in between. */
+  readonly moved?: (feedId: string, slot: number | null) => void;
   /** Something to tell the person about where the board comes from (ESPN: a list
    * still being read). Looked at with the address, once a second. */
   readonly notice?: () => string | null;
@@ -84,9 +94,9 @@ const RECONNECT_MAX_MS = 30_000;
 export const MAX_PORT_FAILURES = 10;
 
 const HOST_CSS_OPEN =
-  "all: initial; position: fixed; top: 12px; right: 12px; bottom: 12px; width: 400px; max-width: calc(100vw - 24px); z-index: 2147483000; border-radius: 16px; overflow: hidden; border: 1px solid #2a323d; box-shadow: 0 24px 60px rgba(0,0,0,0.55); display: block;";
+  "all: initial; color-scheme: light dark; position: fixed; top: 12px; right: 12px; bottom: 12px; width: 400px; max-width: calc(100vw - 24px); z-index: 2147483000; border-radius: 16px; overflow: hidden; border: 1px solid light-dark(#dcd4c6, #443229); box-shadow: 0 24px 60px rgba(0,0,0,0.55); display: block;";
 const HOST_CSS_FOLDED =
-  "all: initial; position: fixed; right: 16px; bottom: 16px; z-index: 2147483000; display: block;";
+  "all: initial; color-scheme: light dark; position: fixed; right: 16px; bottom: 16px; z-index: 2147483000; display: block;";
 
 export class Overlay {
   private readonly store = new DraftStore();
@@ -101,6 +111,7 @@ export class Overlay {
   /** The column of the person's own team on the latest board that placed it. */
   private ownColumn: number | null = null;
   private collapsed = false;
+  private theme: PanelThemeChoice = "device";
   private host: HTMLElement | null = null;
   private root: ShadowRoot | null = null;
   private port: WorkerPort | null = null;
@@ -111,6 +122,8 @@ export class Overlay {
   /** Counts mounts, so a slow storage read for an earlier page is dropped. */
   private generation = 0;
   private dead = false;
+  /** Who the page's socket last said was up for bids (null: nobody). */
+  private blockPlayer: string | null = null;
   private facts: WorkerFacts | null = null;
   private tags: ReadonlyMap<string, PlayerTag> = new Map();
   private readonly onResize = (): void => this.layout();
@@ -152,6 +165,13 @@ export class Overlay {
     this.say({ kind: "pickSeen" });
   }
 
+  /** The page has heard that `draftId` itself changed: the feed reads it at once.
+   * Ignored for any draft but the one shown. */
+  draftSeen(draftId: string): void {
+    if (this.dead || draftId !== this.draftId || this.port === null) return;
+    this.say({ kind: "draftSeen" });
+  }
+
   /** The browser says the network is back: the worker tries now rather than after
    * its wait. */
   online(): void {
@@ -170,7 +190,21 @@ export class Overlay {
    * `sleeper-tap.ts`). Ignored for any draft but the one shown. */
   block(draftId: string, news: BlockNews): void {
     if (this.dead || draftId !== this.draftId) return;
+    // A different player up (or the block empty) is worth a read of the draft now; a
+    // bid on the same player is not, so a bidding war adds no reads.
+    const player = news.block?.playerId ?? null;
+    if (player !== this.blockPlayer) {
+      this.blockPlayer = player;
+      if (this.port !== null) this.say({ kind: "blockSeen" });
+    }
     this.store.dispatch({ kind: "block", news, heardAt: (this.deps.now ?? Date.now)() });
+  }
+
+  /** The person changed the panel's colours in the settings: redraw in the new set. */
+  setTheme(theme: PanelThemeChoice): void {
+    if (theme === this.theme) return;
+    this.theme = theme;
+    this.draw();
   }
 
   /** The panel's (closed) shadow root, for the tests: the page cannot ask for it. */
@@ -211,6 +245,7 @@ export class Overlay {
       chosen = memory.slots[draftId] !== undefined;
       slot = memory.slots[draftId] ?? this.deps.defaultSlot?.(draftId) ?? null;
       collapsed = memory.collapsed;
+      this.theme = memory.theme;
     } catch {
       // Nothing remembered: the person is asked for their team again.
       slot = this.deps.defaultSlot?.(draftId) ?? null;
@@ -277,12 +312,14 @@ export class Overlay {
           slot={this.slot}
           notice={this.notice}
           collapsed={this.collapsed}
+          theme={this.theme === "device" ? undefined : this.theme}
           onChooseSlot={(slot) => this.chooseSlot(slot)}
           onSayPresence={(slot, presence) => this.sayPresence(slot, presence)}
           onRetry={() => this.retry()}
           onCopyDiagnostics={() => this.copyDiagnostics()}
           onCollapse={(collapsed) => this.setCollapsed(collapsed)}
           onOpenSettings={() => this.say({ kind: "openSettings" })}
+          onGoByHand={(offer) => this.say({ kind: "openPractice", ...offer })}
           tags={this.tags}
           {...(this.deps.now ? { now: this.deps.now } : {})}
         />
@@ -434,6 +471,14 @@ export class Overlay {
       this.portFailures = 0;
       if (message.kind === "status") this.status(message.status);
       else if (message.kind === "message") {
+        const heard = message.message;
+        if (heard.type === "moved" && this.deps.moved !== undefined) {
+          // The channel closes right after: leave it for the new feed before the close
+          // is shown as "Not found".
+          this.deps.moved(heard.draftId, heard.slot);
+          this.sync();
+          return;
+        }
         this.store.dispatch({
           kind: "message",
           message: message.message,

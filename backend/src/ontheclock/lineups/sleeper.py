@@ -7,13 +7,14 @@ import math
 from collections.abc import Mapping
 from dataclasses import replace
 from datetime import datetime
-from typing import Any, cast
+from typing import Any
 
 from ontheclock.adapters.errors import NotFoundError, UnexpectedPayloadError
 from ontheclock.adapters.sleeper.seasons import obj
 from ontheclock.inseason.seasons import finite_numbers
 from ontheclock.lineups.espn import GUILLOTINE, KNOCKED_OUT
 from ontheclock.lineups.league import EMPTY, Knockout, LineupTeam, LineupWeek
+from ontheclock.lineups.subs import valid_max_subs
 from ontheclock.trades.league import TradeLeague, TradeTeam
 from ontheclock.trades.sleeper import sleeper_league
 from ontheclock.waivers.elimination_sleeper import elimination_state, is_guillotine
@@ -22,7 +23,6 @@ from ontheclock.waivers.season_end import sleeper_over
 from ontheclock.waivers.service import (
     LeagueNotReadyError,
     WaiverService,
-    not_in_season,
     settled,
     value,
 )
@@ -48,9 +48,9 @@ class LineupService:
         users, state = value(users_r), obj(value(state_r))
         week = state.get("week")
         season = str(league.get("season") or "")
-        if why := not_in_season(state, season, week, "lineup advice is for the regular season"):
-            raise LeagueNotReadyError(why)
-        week = cast(int, week)  # not_in_season has refused any other
+        week = await self._waivers.week_for(
+            state, league, rosters, "lineup advice is for the regular season"
+        )
         if isinstance(rosters, list) and not is_guillotine(league):
             settings = finite_numbers(league.get("settings"))
             if over := sleeper_over(settings, week, len(rosters)):
@@ -89,9 +89,9 @@ class LineupService:
         users, state = value(users_r), obj(value(state_r))
         week = state.get("week")
         season = str(league.get("season") or "")
-        if why := not_in_season(state, season, week, "lineup advice is for the regular season"):
-            raise LeagueNotReadyError(why)
-        week = cast(int, week)  # not_in_season has refused any other
+        week = await self._waivers.week_for(
+            state, league, rosters, "lineup advice is for the regular season"
+        )
         matchups_r, players_r = await settled(
             client.get_raw(f"/league/{league_id}/matchups/{week}"),
             self._waivers.league_players(league, season, week, rosters, owner=owner, average=True),
@@ -193,7 +193,16 @@ def sleeper_week(
         knockout=knockout,
         season=_season(league),
         scored=_scored(entries, own, None if opponent is None else opponent.team_id),
+        max_subs=_max_subs(league),
     )
+
+
+def _max_subs(league: Mapping[str, Any]) -> int | None:
+    """Auto-subs, where the league has them on: never a guillotine or best ball league."""
+    settings = league.get("settings")
+    if is_guillotine(league) or not isinstance(settings, Mapping) or settings.get("best_ball"):
+        return None
+    return valid_max_subs(settings)
 
 
 def _season(league: Mapping[str, Any]) -> int:

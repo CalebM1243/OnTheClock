@@ -19,6 +19,7 @@ import {
   type LoadedTradeIdeas,
   type NamedPlayer,
 } from "./trade-load";
+import { Loading } from "./Loading";
 import { hasOffers, MarkButtons, OffersPanel, type OffersState } from "./TradeOffers";
 
 export interface TradeIdeasProps {
@@ -108,7 +109,7 @@ export function TradeIdeas(props: TradeIdeasProps): JSX.Element | null {
           Back to the usual ideas
         </button>
       )}
-      {loaded === null && <p>Looking through every team's roster…</p>}
+      {loaded === null && <Loading onAgain={retry}>Looking through every team's roster…</Loading>}
       {loaded !== null && loaded.kind !== "ok" && (
         <>
           <p class="otd-problem" role="alert">

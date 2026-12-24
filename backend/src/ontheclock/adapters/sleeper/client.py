@@ -35,6 +35,7 @@ from ontheclock.adapters.sleeper.projections import (
     SEASON_POSITIONS,
     STAT_ROWS,
     SleeperStatRow,
+    share_field_sets,
 )
 from ontheclock.adapters.sleeper.schemas import (
     SleeperDraft,
@@ -189,14 +190,18 @@ class SleeperClient:
 
     # --------------------------------------------------------------- endpoints
 
-    async def get_league(self, league_id: str) -> SleeperLeague:
-        return _parse_one(SleeperLeague, await self._get_json(f"/league/{league_id}"), "league")
+    async def get_league(self, league_id: str, *, fresh: bool = False) -> SleeperLeague:
+        data = await self._get_json(f"/league/{league_id}", fresh=fresh)
+        return _parse_one(SleeperLeague, data, "league")
 
-    async def get_league_users(self, league_id: str) -> list[SleeperUser]:
-        return _parse_list(_USERS, await self._get_json(f"/league/{league_id}/users"), "users")
+    async def get_league_users(self, league_id: str, *, fresh: bool = False) -> list[SleeperUser]:
+        data = await self._get_json(f"/league/{league_id}/users", fresh=fresh)
+        return _parse_list(_USERS, data, "users")
 
-    async def get_league_rosters(self, league_id: str) -> list[SleeperRoster]:
-        data = await self._get_json(f"/league/{league_id}/rosters")
+    async def get_league_rosters(
+        self, league_id: str, *, fresh: bool = False
+    ) -> list[SleeperRoster]:
+        data = await self._get_json(f"/league/{league_id}/rosters", fresh=fresh)
         return _parse_list(_ROSTERS, data, "rosters")
 
     async def get_league_drafts(self, league_id: str) -> list[SleeperDraft]:
@@ -518,6 +523,11 @@ class SleeperClient:
         )
 
 
+def _parse_stat_rows(data: Any) -> list[SleeperStatRow]:
+    """Parse, then share the field sets (see :func:`share_field_sets`), in one go."""
+    return share_field_sets(_parse_list(STAT_ROWS, data, "projections"))
+
+
 async def _stat_rows(data: Any) -> list[SleeperStatRow]:
     """A projections (or stats) payload as rows; a longer list than any real one, or
     rows that don't parse, are :class:`UnexpectedPayloadError`."""
@@ -525,7 +535,7 @@ async def _stat_rows(data: Any) -> list[SleeperStatRow]:
         raise UnexpectedPayloadError(f"Sleeper sent {len(data)} projection rows")
     # Thousands of rows take tens of milliseconds to check: not on the event loop,
     # where every live draft would wait for it.
-    return await asyncio.to_thread(_parse_list, STAT_ROWS, data, "projections")
+    return await asyncio.to_thread(_parse_stat_rows, data)
 
 
 def _unparsable(what: str, exc: ValidationError, private: bool) -> UnexpectedPayloadError:

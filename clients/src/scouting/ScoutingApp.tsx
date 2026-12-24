@@ -15,6 +15,7 @@ import { loadSetupWithLeague } from "../site/league-link";
 import { loadScouting, shareText, type Scouted } from "./load";
 import { PageHeader } from "../site/PageHeader";
 import { KeyForm } from "../site/KeyForm";
+import { GetExtension } from "../ui/GetExtension";
 import { SiteFooter } from "../ui/SiteNav";
 
 export interface ScoutingAppProps {
@@ -31,6 +32,7 @@ export function ScoutingApp(props: ScoutingAppProps): JSX.Element {
   const [setup, setSetup] = useState(() => loadSetupWithLeague(storage));
   const useKey = (key: string): void => {
     saveRemembered(storage, { ...loadRemembered(storage), token: key });
+    setSetup(loadSetupWithLeague(storage));
     setToken(key);
   };
   const { source } = setup;
@@ -47,10 +49,11 @@ export function ScoutingApp(props: ScoutingAppProps): JSX.Element {
         note="Scouting reads the league you choose here: its past drafts."
       />
       {source.kind === "typed" ? (
-        <section class="ots-card osc-summary">
+        <section class="ots-card osc-summary" data-plain="rule">
           <p>
             Choose your league above (a Sleeper league link, or an ESPN league the extension read)
             and its leaguemates' draft habits show here.
+            <GetExtension />
           </p>
         </section>
       ) : (
@@ -169,7 +172,7 @@ export function Report(props: {
   const fresh = freshnessText(report, props.now ?? Date.now());
   return (
     <>
-      <section class="ots-card osc-summary" aria-labelledby="osc-summary-title">
+      <section class="ots-card osc-summary" data-plain="rule" aria-labelledby="osc-summary-title">
         <h2 id="osc-summary-title" class="osc-kicker">
           Before the draft
         </h2>

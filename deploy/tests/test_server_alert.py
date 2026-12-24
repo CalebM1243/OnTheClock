@@ -95,6 +95,8 @@ class WhatIsWrong(unittest.TestCase):
         (problem,) = sa.problems_in(None)
         self.assertTrue(problem.startswith("Down:"))
         self.assertIn("docs/DRAFT_DAY.md", problem)
+        self.assertIn("plan or trial has ended", problem)
+        self.assertIn("Actions > deploy > Run workflow", problem)
 
     def test_each_thing_wrong_is_one_line(self) -> None:
         body = {
@@ -122,7 +124,52 @@ class WhatIsWrong(unittest.TestCase):
         (none,) = sa.problems_in({**HEALTHY, "data": "ok", "accounts": "none"})
         self.assertTrue(none.startswith("No accounts:"))
         self.assertEqual(sa.problems_in({**HEALTHY, "data": "ok", "accounts": "present"}), [])
+
+    def test_open_signup_alerts_at_80_percent_at_the_cap_and_at_the_day_cap(self) -> None:
+        def open_with(count: int, today: int = 0) -> dict[str, object]:
+            return {
+                **HEALTHY,
+                "signup": "open",
+                "accountCount": count,
+                "accountMax": 200,
+                "newToday": today,
+                "newTodayMax": 50,
+            }
+
+        self.assertEqual(sa.problems_in(open_with(159)), [])
+        (near,) = sa.problems_in(open_with(160))
+        self.assertTrue(near.startswith("Accounts at 80%"))
+        (full,) = sa.problems_in({**open_with(200), "signup": "full"})
+        self.assertTrue(full.startswith("Accounts full"))
+        (day,) = sa.problems_in({**open_with(10, today=50), "signup": "full"})
+        self.assertTrue(day.startswith("Day cap reached"))
+        # Closed sign-up, or a server that sends no numbers, raises nothing.
+        self.assertEqual(sa.problems_in({**open_with(200), "signup": "invite"}), [])
+        self.assertEqual(sa.problems_in({**HEALTHY, "signup": "open"}), [])
         self.assertEqual(sa.problems_in(HEALTHY), [])  # a server without the fields
+
+    def test_a_store_at_80_percent_of_its_total_alerts(self) -> None:
+        def use(**shares: object) -> dict[str, object]:
+            return {**HEALTHY, "storeUse": {k: {"usedMb": 1, "share": v} for k, v in shares.items()}}
+
+        self.assertEqual(sa.problems_in(use(leagueCopies=0.79, espnNumbers=0.1)), [])
+        (copies,) = sa.problems_in(use(leagueCopies=0.8, espnUploads=0.2))
+        self.assertTrue(copies.startswith("Saved ESPN league pages are 80% full"))
+        self.assertEqual(len(sa.problems_in(use(leagueCopies=1.0, espnUploads=0.95, espnNumbers=0.9))), 3)
+        # Missing, odd or older answers raise nothing.
+        for odd in (None, "x", {"leagueCopies": "x"}, {"leagueCopies": {"share": True}}, {}):
+            self.assertEqual(sa.problems_in({**HEALTHY, "storeUse": odd}), [])
+
+    def test_a_nearly_full_disk_and_the_shared_drafts_store_alert(self) -> None:
+        self.assertEqual(sa.problems_in({**HEALTHY, "diskFreeMb": 200}), [])
+        (low,) = sa.problems_in({**HEALTHY, "diskFreeMb": 199})
+        self.assertTrue(low.startswith("Disk nearly full: 199 MB free"))
+        self.assertEqual(sa.problems_in({**HEALTHY, "diskFreeMb": True}), [])
+        self.assertEqual(sa.problems_in({**HEALTHY, "diskFreeMb": "x"}), [])
+        (drafts,) = sa.problems_in(
+            {**HEALTHY, "storeUse": {"sharedDrafts": {"usedMb": 90, "share": 0.9}}}
+        )
+        self.assertTrue(drafts.startswith("Shared past drafts are 90% full"))
 
     def test_an_older_server_without_alerts_is_fine(self) -> None:
         self.assertEqual(sa.problems_in({"status": "ok", "commit": "abc"}), [])

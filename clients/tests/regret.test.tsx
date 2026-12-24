@@ -97,3 +97,13 @@ describe("lineup regret tab", () => {
     expect(TABS.find((t) => t.id === "regret")?.label).toBe("Lineup regret");
   });
 });
+
+describe("one played week", () => {
+  it("says 1 week, not 1 weeks", () => {
+    view({ ...REGRET, weeks: 1 });
+    expect(screen.getByText(/points over 1 week\./)).toBeTruthy();
+    cleanup();
+    view({ ...REGRET, weeks: 2 });
+    expect(screen.getByText(/points over 2 weeks\./)).toBeTruthy();
+  });
+});

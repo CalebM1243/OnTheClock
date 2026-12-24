@@ -29,6 +29,12 @@ Privacy rules, enforced here and not left to the caller:
 * **Other people are dropped on the way in.** The other managers of those leagues are
   not this draft's business: their account ids are discarded when the draft is
   converted, and the draft and league ids are replaced by local labels.
+* **A player-level lean is kept for the length of the draft.** With the "own guys"
+  weights on (:mod:`ontheclock.prediction.leans`), what a manager took in his other
+  drafts of this season (which players, which clubs, where he passed on a player) is
+  also kept, in memory only, as a per-player lean for that draft's predictions. It is
+  never written to disk or logged, holds no other manager's account, and an excluded
+  account gets none. Drafts that were this league's own are not used for it.
 * **Excluded accounts are never looked up** (see :mod:`ontheclock.privacy`), and the
   user's own account is skipped because their picks are not predicted.
 * Mock drafts get no profiles (a public mock lobby is full of strangers), and the user

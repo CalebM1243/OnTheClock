@@ -56,8 +56,16 @@ class Server:
     """The server process; started again on the same port after a stop."""
 
     def __init__(
-        self, sleeper: str, models: Path, log: Path, env: dict[str, str] | None = None
+        self,
+        sleeper: str,
+        models: Path,
+        log: Path,
+        env: dict[str, str] | None = None,
+        *,
+        module: str = "tests.chaos.serve",
     ) -> None:
+        """``module``: the launcher run as ``python -m MODULE PORT SLEEPER MODELS``."""
+        self.module = module
         self.port = free_port()
         self.sleeper, self.models, self.log = sleeper, models, log
         self.process: subprocess.Popen[bytes] | None = None
@@ -81,7 +89,7 @@ class Server:
                 [
                     *pinned,
                     sys.executable,
-                    *("-m", "tests.chaos.serve", str(self.port), self.sleeper),
+                    *("-m", self.module, str(self.port), self.sleeper),
                     str(self.models),
                 ],
                 cwd=BACKEND,

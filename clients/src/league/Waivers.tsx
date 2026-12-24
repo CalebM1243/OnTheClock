@@ -3,6 +3,7 @@
  * extension sent), then see this week's best adds (with the drop and a FAAB bid), your
  * expected lineup, and how old the projections behind it are. Read-only.
  */
+import { GoLink, type Go } from "./GoLink";
 import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
@@ -13,6 +14,7 @@ import type {
   WaiverStream,
   WaiverTrend,
 } from "../core/api.gen";
+import { GetExtension } from "../ui/GetExtension";
 import { Counted, shownPoints } from "./counted";
 import { GuillotineSection } from "./Guillotine";
 import {
@@ -22,6 +24,7 @@ import {
   loadChoice,
   loadEspnAdvice,
   espnLeagueWasKnown,
+  dropEspnListRead,
   loadEspnLeagues,
   rememberEspnLeagues,
   newsWindowText,
@@ -35,10 +38,11 @@ import { KeyForm } from "../site/KeyForm";
 import type { LeagueAppProps, LeagueTab } from "./types";
 import { Loading } from "./Loading";
 import { chosenEspnLeague } from "./espn-choice";
+import { WhatChanged, useNews, waiverItemHolds, whatChangedWaivers } from "./what-changed";
 import { Freshness, useLiveRead, type Fresh } from "./keep-current";
 import { orderText } from "./order";
 import { Stale } from "./Stale";
-import { HowSure } from "./HowSure";
+import { Sure } from "./Sure";
 import { More } from "./More";
 
 export interface PanelProps extends LeagueAppProps {
@@ -63,14 +67,23 @@ export function SleeperPanel(props: PanelProps): JSX.Element {
     pace: (shown) => (shown.kind === "ok" ? autoRefreshMs(shown.advice) : null),
   });
   const retry = read.refresh;
+  const news = useNews(
+    read.loaded?.kind === "ok" ? read.loaded.advice : null,
+    read.arrivedAt,
+    whatChangedWaivers,
+    waiverItemHolds,
+  );
   if (choice === null) return <></>;
   return (
     <Body
       loaded={read.loaded}
       fresh={read}
+      news={<WhatChanged news={news.news} now={now()} onDismiss={news.dismiss} />}
       now={now()}
       onKey={props.onKey}
       onRetry={retry}
+      go={{ platform: "sleeper", leagueId: choice.leagueId }}
+      onAgain={read.restart}
       seen={{ storage, key: `sleeper:${choice.leagueId}:${choice.username.toLowerCase()}` }}
     />
   );
@@ -85,7 +98,7 @@ export function autoRefreshMs(advice: WaiverAdvice): number | null {
 
 export { ESPN_CHOICE_KEY } from "./load";
 
-const EXPIRED_VISIT_TITLE = "Your last ESPN visit is more than a week old";
+const EXPIRED_VISIT_TITLE = "The last ESPN read has expired";
 
 function NoEspnLeague(props: {
   readonly onRetry: () => void;
@@ -100,12 +113,13 @@ function NoEspnLeague(props: {
           : "No ESPN league yet"}
       </h2>
       <p>
-        ESPN leagues come from the OnTheClock extension: open your league on ESPN (your team, the
+        ESPN leagues come from the Handcuff extension: open your league on ESPN (your team, the
         league home or the free agents page) in a browser where the extension is signed in. It reads
         the league with your ESPN login and sends it here. Opening the league on ESPN always
         refreshes it; the extension also tries to keep it current in the background while Chrome
         runs (not yet seen working with real ESPN). If it ever needs something from you, the
         extension's toolbar button shows a "!" and its settings page says what to do.
+        <GetExtension />
       </p>
       <p>
         Sign in with your own account on both the extension and this page: with a shared access key,
@@ -150,9 +164,19 @@ export function EspnPanel(props: PanelProps): JSX.Element {
     now,
   });
   const { loaded } = read;
+  const news = useNews(
+    loaded?.kind === "ok" ? loaded.advice : null,
+    read.arrivedAt,
+    whatChangedWaivers,
+    waiverItemHolds,
+  );
 
-  const retryList = (): void => setAttempt((n) => n + 1);
-  if (leagues === null) return <Loading>Looking for your ESPN leagues…</Loading>;
+  const retryList = (): void => {
+    dropEspnListRead(fetch);
+    setAttempt((n) => n + 1);
+  };
+  if (leagues === null)
+    return <Loading onAgain={retryList}>Looking for your ESPN leagues…</Loading>;
   if (leagues.kind !== "ok") {
     return <Body loaded={leagues} now={now()} onKey={props.onKey} onRetry={retryList} />;
   }
@@ -170,9 +194,12 @@ export function EspnPanel(props: PanelProps): JSX.Element {
       <Body
         loaded={loaded}
         fresh={read}
+        news={<WhatChanged news={news.news} now={now()} onDismiss={news.dismiss} />}
         now={now()}
         onKey={props.onKey}
         onRetry={read.refresh}
+        go={{ platform: "espn", leagueId: league.leagueId }}
+        onAgain={read.restart}
         seen={{ storage, key: `espn:${league.leagueId}` }}
       />
     </>
@@ -219,13 +246,18 @@ function Body(props: {
   readonly loaded: Loaded | null;
   /** The live read behind `loaded`, when the page keeps it current. */
   readonly fresh?: Fresh | undefined;
+  /** The line saying what is new since the last read (`WhatChanged`). */
+  readonly news?: JSX.Element | undefined;
   readonly seen?: SeenStore | undefined;
+  readonly go?: Go;
   readonly now: number;
   readonly onKey: (key: string) => void;
   readonly onRetry: () => void;
+  /** Gives up on the read under way and sends a new one (the waiting line's button). */
+  readonly onAgain?: (() => void) | undefined;
 }): JSX.Element {
   const { loaded } = props;
-  if (loaded === null) return <Loading>Reading your league…</Loading>;
+  if (loaded === null) return <Loading onAgain={props.onAgain}>Reading your league…</Loading>;
   if (loaded.kind === "ok")
     return (
       <AdviceView
@@ -234,6 +266,8 @@ function Body(props: {
         onRefresh={props.onRetry}
         seen={props.seen}
         fresh={props.fresh}
+        news={props.news}
+        {...(props.go ? { go: props.go } : {})}
       />
     );
   if (loaded.kind === "needs-key")
@@ -269,6 +303,7 @@ function MovesSection(props: {
   readonly onRefresh: () => void;
   /** The last read failed: "checked every N min" would not be true. */
   readonly readFailed?: boolean;
+  readonly go?: Go;
 }): JSX.Element {
   const { advice } = props;
   const age = ageText(advice.projectionsAt, props.now);
@@ -277,7 +312,9 @@ function MovesSection(props: {
   const sourceLine = weeklySourceText(advice.weeklySource);
   return (
     <section class="ots-card" aria-labelledby="otl-moves-title">
-      <h2 id="otl-moves-title">Week {advice.week} waiver moves</h2>
+      <h2 id="otl-moves-title" tabIndex={-1}>
+        Week {advice.week} waiver moves
+      </h2>
       <p class="otl-age">
         {age === "" ? "Projection age unknown." : `Projections ${age}.`}
         {advice.budgetLeft !== null && ` FAAB left: $${advice.budgetLeft}.`}{" "}
@@ -309,7 +346,7 @@ function MovesSection(props: {
           </p>
         )
       ) : (
-        <ol class="otl-moves">
+        <ol class="otl-moves otl-rows">
           {advice.moves.map((move) => (
             <MoveItem
               key={move.add.playerId}
@@ -320,6 +357,7 @@ function MovesSection(props: {
           ))}
         </ol>
       )}
+      {advice.moves.length > 0 && <GoLink go={props.go} what="move" />}
       {advice.lookAgain && <p class="otl-window">{lookAgainText(advice.lookAgain)}</p>}
       <MovesNote moves={advice.moves} small={advice.smallMoves} />
       {advice.hasDefenders && (
@@ -373,11 +411,11 @@ function MovesNote(props: {
   const late = props.moves.some((move) => typeof move.weeksLeft === "number");
   return (
     <>
-      <HowSure what={{ tab: "waivers", lateBid: late }} />
+      <Sure lineup={null} lateBid={late} platform={undefined} />
       <More label="How these are worked out">
         <p class="otl-note">
           {late
-            ? "Moves come from projected points over all the weeks left, and each one assumes you win those above it. A bid is a quarter of the money you'd have left for a player who adds 2 or more points a week, else $1."
+            ? "Moves come from projected points over the weeks left (only the next four while more than six teams are in), and each one assumes you win those above it. A bid is a quarter of the money you'd have left for a player who adds 2 or more points a week, else $1."
             : props.small
               ? "Moves come from projected points over the next few weeks. Small gains are listed too. These moves have not been shown to beat the most active managers' own."
               : "Moves come from projected points over the next few weeks. They are still being tested against real managers' waiver moves."}
@@ -398,6 +436,9 @@ export function AdviceView(props: {
   readonly seen?: SeenStore | undefined;
   /** The live read behind `advice`: says when it may be older than it looks. */
   readonly fresh?: Fresh | undefined;
+  readonly news?: JSX.Element | undefined;
+  /** Where the moves are made, for the link under them. */
+  readonly go?: Go;
 }): JSX.Element {
   const { advice } = props;
   // A knocked-out team has nothing to claim: no moves card, no news about its players.
@@ -405,12 +446,14 @@ export function AdviceView(props: {
   const guillotine = advice.guillotine ?? null;
   // The table of teams leads only when there's no advice of your own to put above it.
   const guillotineFirst = out || guillotine?.over === true;
+  const guillotineAside =
+    guillotine !== null && !guillotineFirst ? <GuillotineSection league={guillotine} /> : null;
   return (
-    <>
-      {props.fresh !== undefined && <Freshness read={props.fresh} what="newer moves" />}
-      {guillotine !== null && guillotineFirst && <GuillotineSection league={guillotine} />}
-      {!out && (
-        <>
+    <div class="otl-wv">
+      <div class="otl-wv-head">
+        {props.fresh !== undefined && <Freshness read={props.fresh} what="newer moves" />}
+        {guillotine !== null && guillotineFirst && <GuillotineSection league={guillotine} />}
+        {!out && (
           <AlertsSection
             key={props.seen?.key}
             advice={advice}
@@ -418,47 +461,78 @@ export function AdviceView(props: {
             now={props.now}
             label={playerLabel}
           />
+        )}
+      </div>
+      <div class="otl-wv-left">
+        {!out && (
           <MovesSection
             advice={advice}
             now={props.now}
             onRefresh={props.onRefresh}
             readFailed={props.fresh?.failed === true}
+            {...(props.go ? { go: props.go } : {})}
           />
-          <StreamSection advice={advice} now={props.now} />
-        </>
-      )}
-      {guillotine !== null && !guillotineFirst && <GuillotineSection league={guillotine} />}
+        )}
+      </div>
+      <div class="otl-wv-right">
+        <WaiverAside advice={advice} now={props.now} out={out} guillotine={guillotineAside} />
+      </div>
+      <div class="otl-wv-roster">
+        <RosterSection advice={advice} />
+      </div>
+      {props.news}
+    </div>
+  );
+}
+
+function WaiverAside(props: {
+  readonly advice: WaiverAdvice;
+  readonly now: number;
+  readonly out: boolean;
+  readonly guillotine: JSX.Element | null;
+}): JSX.Element {
+  const { advice } = props;
+  return (
+    <>
+      {!props.out && <StreamSection advice={advice} now={props.now} />}
+      {props.guillotine}
       <TrendingSection advice={advice} now={props.now} />
-      <section class="ots-card" aria-labelledby="otl-roster-title">
-        <h2 id="otl-roster-title">Your roster this week</h2>
-        <table class="otl-table">
-          <thead>
-            <tr>
-              <th scope="col">Player</th>
-              <th scope="col">Pos</th>
-              <th scope="col">Projected</th>
-            </tr>
-          </thead>
-          <tbody>
-            {advice.roster.map((player) => (
-              <tr key={player.playerId}>
-                <td>
-                  <PlayerName player={player} inTable />
-                </td>
-                <td>{player.position ?? "?"}</td>
-                <td class="num">
-                  {shownPoints(player).toFixed(1)}
-                  {advice.played?.includes(player.playerId) && (
-                    <span class="otl-note"> played or playing</span>
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        <p class="otl-note">Who to start: see the Lineup tab.</p>
-      </section>
     </>
+  );
+}
+
+function RosterSection(props: { readonly advice: WaiverAdvice }): JSX.Element {
+  const { advice } = props;
+  return (
+    <section class="ots-card" aria-labelledby="otl-roster-title">
+      <h2 id="otl-roster-title">Your roster this week</h2>
+      <table class="otl-table">
+        <thead>
+          <tr>
+            <th scope="col">Player</th>
+            <th scope="col">Pos</th>
+            <th scope="col">Projected</th>
+          </tr>
+        </thead>
+        <tbody>
+          {advice.roster.map((player) => (
+            <tr key={player.playerId}>
+              <td>
+                <PlayerName player={player} inTable />
+              </td>
+              <td>{player.position ?? "?"}</td>
+              <td class="num">
+                {shownPoints(player).toFixed(1)}
+                {advice.played?.includes(player.playerId) && (
+                  <span class="otl-note"> played or playing</span>
+                )}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p class="otl-note">Who to start: see the Lineup tab.</p>
+    </section>
   );
 }
 
@@ -476,7 +550,7 @@ function StreamSection(props: { readonly advice: WaiverAdvice; readonly now: num
       {streams.length === 0 ? (
         <p>No defense swap to make this week beyond any move above.</p>
       ) : (
-        <ul class="otl-moves">
+        <ul class="otl-moves otl-rows">
           {streams.map((stream) => (
             <StreamItem key={stream.add.playerId} stream={stream} />
           ))}
@@ -528,7 +602,7 @@ function TrendingSection(props: { readonly advice: WaiverAdvice; readonly now: n
       {advice.trending.length === 0 ? (
         <p>None of the players most added across Sleeper today is free here.</p>
       ) : (
-        <ol class="otl-moves">
+        <ol class="otl-moves otl-rows">
           {advice.trending.map((trend) => (
             <TrendItem
               key={trend.player.playerId}
@@ -584,7 +658,7 @@ function TrendItem(props: {
 
 /** ESPN locks a roster spot once that player's game starts: say so when it is why
  * there is no move. */
-function LockNote(props: { hold: WaiverAdvice["lockHold"] }) {
+export function LockNote(props: { hold: WaiverAdvice["lockHold"] }) {
   if (props.hold === "ir") {
     return (
       <p>
@@ -659,7 +733,7 @@ function MoveItem(props: {
       <strong>
         Add <PlayerName player={move.add} />
       </strong>
-      <span class="otl-gain">
+      <span class="otl-gain ot-up">
         +{move.gain.toFixed(1)} pts{overWeeks(move.weeksLeft)}
         {props.small && " · small gain"}
       </span>

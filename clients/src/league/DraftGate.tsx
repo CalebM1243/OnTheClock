@@ -7,11 +7,18 @@ import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
 import { espnState, loadSleeperState, STATE_TIMEOUT_MS, type LeagueState } from "./draft-state";
-import { ESPN_CHOICE_KEY, loadChoice, loadEspnLeagues, type LeagueFetch } from "./load";
+import {
+  ESPN_CHOICE_KEY,
+  loadChoice,
+  loadEspnLeagues,
+  oldReadText,
+  type LeagueFetch,
+} from "./load";
+import { chosenEspnLeague } from "./espn-choice";
 import type { TabProps } from "./types";
 
 /** The tabs this stands in front of. */
-export const DRAFT_GATED = new Set(["lineup", "waivers", "trade"]);
+export const DRAFT_GATED = new Set(["week", "lineup", "waivers", "trade"]);
 
 export const SEASON_OVER = "This season is over";
 
@@ -19,7 +26,11 @@ interface Known {
   readonly league: string;
   readonly state: LeagueState | null;
   readonly name: string | null;
+  /** The ESPN league the card is about (digits), when it is one. */
+  readonly espnId?: string | null;
 }
+
+const ESPN_ID = /^\d{1,20}$/;
 
 /** Answers kept for a short while per page, so moving between tabs doesn't ask again. */
 const KEPT_MS = 20_000;
@@ -63,13 +74,22 @@ function useLeagueState(props: TabProps): Known | null {
         );
       }
     } else {
-      void loadEspnLeagues(fetch, serverUrl, token, STATE_TIMEOUT_MS).then((result) => {
+      // The read the bar shares; the gate itself waits no longer than its own limit.
+      const late = new Promise<{ kind: "late" }>((r) =>
+        setTimeout(() => r({ kind: "late" }), STATE_TIMEOUT_MS),
+      );
+      void Promise.race([loadEspnLeagues(fetch, serverUrl, token), late]).then((result) => {
         const chosen = storage.getItem(ESPN_CHOICE_KEY);
         const shown =
           result.kind === "ok"
             ? (result.leagues.find((k) => k.leagueId === chosen) ?? result.leagues[0])
             : undefined;
-        done({ league, state: espnState(shown), name: null });
+        done({
+          league,
+          state: espnState(shown),
+          name: null,
+          espnId: shown !== undefined && ESPN_ID.test(shown.leagueId) ? shown.leagueId : null,
+        });
       });
     }
     return () => {
@@ -93,29 +113,45 @@ function SeasonOver(props: { readonly onOpen?: ((id: string) => void) | undefine
   );
 }
 
+/** Where "Practice in this league" goes: Practice opens on the league (a Sleeper one as
+ * `?league=`, an ESPN one as `?espn=`). */
+function practiceHref(props: {
+  readonly platform: TabProps["platform"];
+  readonly leagueId: string | null;
+  readonly espnId?: string | null;
+}): string {
+  const id = props.platform === "espn" ? props.espnId : props.leagueId;
+  if (id === undefined || id === null) return "/app/practice/";
+  return `/app/practice/?${new URLSearchParams({ [props.platform === "espn" ? "espn" : "league"]: id })}`;
+}
+
 /** What a league that hasn't played week 1 gets in place of the tab. */
 function BeforeDraft(props: {
   readonly state: Extract<LeagueState, { kind: "pre-draft" | "drafting" }>;
   readonly platform: TabProps["platform"];
   readonly leagueId: string | null;
+  readonly espnId?: string | null;
 }): JSX.Element {
   const { state } = props;
   const drafting = state.kind === "drafting";
+  // A read kept for weeks before the draft: the draft may have happened since.
+  const old = state.kind === "pre-draft" && oldReadText(state.readAt ?? null, Date.now()) !== "";
   const follow =
     state.draftId === null ? null : `/app/?${new URLSearchParams({ draft: state.draftId })}`;
-  const practice =
-    props.leagueId === null
-      ? "/app/practice/"
-      : `/app/practice/?${new URLSearchParams({ league: props.leagueId })}`;
+  const practice = practiceHref(props);
   return (
     <section class="ots-card" aria-labelledby="otl-draft-title">
       <h2 id="otl-draft-title">
-        {drafting ? "Your draft is on now" : "Your draft hasn't happened yet"}
+        {drafting
+          ? "Your draft is on now"
+          : old
+            ? "Your draft hadn't happened when ESPN was last read"
+            : "Your draft hasn't happened yet"}
       </h2>
       <p>
         {drafting
-          ? "This page starts with week 1. OnTheClock can help with the draft while it runs."
-          : "This page starts with week 1. Until then OnTheClock helps you draft."}
+          ? "This page starts with week 1. Handcuff can help with the draft while it runs."
+          : "This page starts with week 1. Until then Handcuff helps you draft."}
       </p>
       {props.platform === "espn" ? (
         <p>Open the draft room on your computer with the extension on.</p>
@@ -139,11 +175,20 @@ function BeforeDraft(props: {
 export function DraftGate(props: TabProps & { readonly children: () => JSX.Element }): JSX.Element {
   const { children, ...shared } = props;
   const known = useLeagueState(shared);
-  if (known === null) return <p class="ots-status">Reading the league…</p>;
+  // A league this browser chose is read beside its state (#1008), not after it.
+  const beside = shared.platform === "espn" && chosenEspnLeague(shared.storage) !== null;
+  if (known === null) return beside ? children() : <p class="ots-status">Reading the league…</p>;
   const { state } = known;
   if (state === null || state.kind === "drafted") return children();
   if (state.kind === "over") return <SeasonOver onOpen={shared.onOpenTab} />;
   const leagueId =
     shared.platform === "sleeper" ? (loadChoice(shared.storage)?.leagueId ?? null) : null;
-  return <BeforeDraft state={state} platform={shared.platform} leagueId={leagueId} />;
+  return (
+    <BeforeDraft
+      state={state}
+      platform={shared.platform}
+      leagueId={leagueId}
+      espnId={known.espnId ?? null}
+    />
+  );
 }

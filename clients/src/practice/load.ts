@@ -3,6 +3,7 @@
  * page passes its own `fetch`. Every call answers, never throws, and gives up after
  * `timeoutMs`.
  */
+import { hostAnswered, SERVER_OFF } from "../core/host-answer";
 import type {
   EspnPracticeLeague,
   PracticePlayer,
@@ -127,6 +128,9 @@ export async function call<T>(
       signal: controller.signal,
       credentials: "same-origin",
     });
+    // Status 503, not the host's 404: the page reads a 404 as "this draft is gone" (and
+    // lets a by-hand board go), and a 503 is asked again by itself.
+    if (await hostAnswered(answer)) return { ok: false, status: 503, message: SERVER_OFF };
     if (answer.status >= 200 && answer.status < 300) {
       const value = answer.status === 204 ? null : await answer.json();
       return { ok: true, value: value as T };
@@ -148,6 +152,34 @@ export function startPractice(
   settings: PracticeSettings,
 ): Promise<Answer<PracticeState>> {
   return call<PracticeState>(client, "", "POST", settings);
+}
+
+/** Goes on by hand from a draft the server is following: the board it has, no pick typed
+ * again. ``from`` is a Sleeper draft id or an ESPN feed id. */
+export async function startFromDraft(
+  client: Client,
+  from: string,
+  slot: number,
+): Promise<Answer<PracticeState>> {
+  const answer = await call<PracticeState>(client, "/from-draft", "POST", { draftId: from, slot });
+  // A 404 here is the followed draft, not a practice draft: say so.
+  return !answer.ok && answer.status === 404
+    ? {
+        ...answer,
+        message:
+          "The server isn't following that draft any more (or it belongs to another account). Open the draft panel on it, then try again.",
+      }
+    : answer;
+}
+
+/** The draft and team a link asks to go on by hand from (`?from=…&slot=…`), if it is a
+ * well-formed ask. */
+export function carryOverAsk(search: string): { from: string; slot: number } | null {
+  const query = new URLSearchParams(search);
+  const from = query.get("from") ?? "";
+  const slot = Number(query.get("slot"));
+  if (!/^(\d{1,25}|espn-[0-9a-f]{32})$/.test(from)) return null;
+  return Number.isInteger(slot) && slot >= 1 && slot <= 64 ? { from, slot } : null;
 }
 
 export async function leagueTeams(
@@ -195,6 +227,12 @@ export function makePick(
 /** Ends a draft and frees its place. */
 export async function endPractice(client: Client, draftId: string): Promise<Answer<null>> {
   return call<null>(client, `/${encodeURIComponent(draftId)}`, "DELETE");
+}
+
+/** Ends every draft this person entered by hand (they confirmed; it can't be undone), so a
+ * practice draft can start. */
+export async function endHandDrafts(client: Client): Promise<Answer<{ ended: number }>> {
+  return call<{ ended: number }>(client, "/by-hand", "DELETE");
 }
 
 /** By hand: take the last pick back. */

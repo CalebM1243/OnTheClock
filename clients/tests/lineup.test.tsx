@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { LineupOut, LineupPlayerOut } from "../src/core/api.gen";
 import {
@@ -25,9 +25,7 @@ function p(name: string, projected = 10, injury: string | null = null): LineupPl
     high: 18,
     locked: false,
     rain: false,
-    scored: null,
     counted: null,
-    kickoff: null,
   };
   return { playerId: name, name, position: "WR", team: "KC", injury, projected, ...range };
 }
@@ -83,8 +81,6 @@ const LINEUP: LineupOut = {
     { slot: "K", player: null },
   ],
   projectionsAt: "2026-12-15T12:00:00Z",
-  survive: null,
-  live: null,
   rainPending: false,
 };
 
@@ -106,6 +102,41 @@ function view(lineup: LineupOut): string {
   const { container } = render(<LineupView lineup={lineup} now={NOW} onRefresh={() => {}} />);
   return container.textContent ?? "";
 }
+
+describe("the Auto-subs block", () => {
+  const before = "2026-12-15T18:00:00Z";
+  const pair = { starter: p("Starter", 12, "Questionable"), sub: p("Backup", 9), before };
+
+  it("names the sub for each Questionable starter and where to set it", () => {
+    const text = view({ ...LINEUP, autoSubs: [pair] });
+    expect(text).toContain("Auto-subs");
+    expect(text).toContain("Name Backup for Starter (Questionable).");
+    expect(text).toContain("If he's ruled out, Backup goes in by himself.");
+    expect(text).toContain("Set this in Sleeper's phone app before ");
+    expect(text).toContain("We can't see which subs you've already named.");
+  });
+
+  it("shows nothing when the list is empty or left out, as in leagues without auto-subs", () => {
+    expect(view(LINEUP)).not.toContain("Auto-subs");
+    const { autoSubs: _left, ...without } = LINEUP;
+    expect(view(without as LineupOut)).not.toContain("Auto-subs");
+  });
+
+  it("is one card with one line a pair, and the earliest kickoff for the deadline", () => {
+    const later = {
+      ...pair,
+      starter: p("Second", 12, "Questionable"),
+      before: "2026-12-15T21:00:00Z",
+    };
+    const { container } = render(
+      <LineupView lineup={{ ...LINEUP, autoSubs: [later, pair] }} now={NOW} onRefresh={() => {}} />,
+    );
+    const card = container.querySelector("[aria-labelledby='otl-lineup-subs']");
+    expect(card?.querySelectorAll("li")).toHaveLength(2);
+    expect(card?.querySelectorAll(".otl-window")).toHaveLength(1);
+    expect(card?.textContent).toContain("Starter");
+  });
+});
 
 describe("the Lineup tab's words", () => {
   it("says what a doubtful player counts for, beside the number shown", () => {
@@ -175,16 +206,15 @@ describe("the Lineup tab's words", () => {
   it("leads with the odds, then holes, changes, the upside swap and close calls", () => {
     const text = view(LINEUP);
     const order = [
-      "31% to win against Rams",
-      "42% with the changes below",
+      "31% to win this week. 42% once you make the 2 lineup changes.",
       "Fix first",
       "RB: Hurt Back (Out)",
       "K is empty",
       "No one on your bench",
       "Changes to make",
-      "Take more upside",
-      "Close calls",
       "Best lineup",
+      "Close calls",
+      "Take more upside",
     ].map((part) => text.indexOf(part));
     expect(order.every((at) => at >= 0)).toBe(true);
     expect(order).toEqual([...order].sort((a, b) => a - b));
@@ -199,7 +229,7 @@ describe("the Lineup tab's words", () => {
     expect(text).toContain("your best chance to win.");
     expect(text).toContain("already has the most projected points");
     expect(text).not.toContain("Fix first");
-    expect(text).not.toContain("with the changes below");
+    expect(text).not.toContain("once you make");
   });
 
   it("says the lineup is fine when the swaps left are too small to act on", () => {
@@ -296,7 +326,7 @@ describe("the Lineup tab's words", () => {
     expect(text).toContain("so their scores aren't counted. Open the league on ESPN");
     expect(text).not.toContain("So far");
     expect(text).toContain("Players still to finish: 5 of yours, 5 of theirs.");
-    expect(text).toContain("to win against Rams, leaving out games that began after ESPN was read");
+    expect(text).toContain("The odds leave out games that began after ESPN was read.");
     expect(standingText(stale)).toBeNull();
   });
 
@@ -369,7 +399,7 @@ describe("the Lineup tab's words", () => {
     });
     expect(text).toContain("No opponent this week.");
     expect(text).toContain("Your set lineup wasn't sent.");
-    expect(text).not.toContain("to win against");
+    expect(text).not.toContain("to win this week");
     expect(text).not.toContain("No riskier pick");
   });
 });
@@ -397,20 +427,19 @@ describe("a guillotine league", () => {
   it("leads with survival, then holes, changes and who could go out", () => {
     const text = view(SURVIVING);
     const order = [
-      "93% to survive the week",
-      "97% with the changes below",
+      "93% to survive this week. 97% once you make the 2 lineup changes.",
       "Fix first",
       "can end your season",
       "survival chance +8%",
       "Changes to make",
       "survival chance +3%",
-      "Take more upside",
+      "Best lineup",
       "Close calls",
+      "Take more upside",
       "Who could go out",
       "Rams",
       "Bears",
       "Little Lambs (you)",
-      "Best lineup",
     ].map((part) => text.indexOf(part));
     expect(order.every((at) => at >= 0)).toBe(true);
     expect(order).toEqual([...order].sort((a, b) => a - b));
@@ -573,7 +602,9 @@ describe("the rain forecast still being read", () => {
     const fetch: LeagueFetch = () => {
       calls += 1;
       return Promise.resolve(
-        calls === 1 ? answer(200, { ...LINEUP, rainPending: true }) : answer(503),
+        calls === 1
+          ? answer(200, { ...LINEUP, rainPending: true })
+          : answer(503, { detail: "busy" }),
       );
     };
     render(
@@ -666,6 +697,25 @@ describe("by when", () => {
 
   it("is left out when no kickoff is known", () => {
     expect(view(LINEUP)).not.toContain("Do this before");
+  });
+
+  it("names its date when the kickoff is more than 6 days off, and not before", () => {
+    const lineup = {
+      ...QUIET,
+      changes: [
+        { start: at("Good", early), sit: p("Poor"), pointsChange: 2, oddsChange: 0.01, moves: [] },
+      ],
+    };
+    try {
+      vi.useFakeTimers();
+      vi.setSystemTime(Date.parse(early) - 8 * 86_400_000);
+      expect(view(lineup)).toMatch(/Do this before \w{3}, \w{3} \d{1,2}, \d{1,2}:\d{2} [AP]M\./);
+      cleanup();
+      vi.setSystemTime(Date.parse(early) - 3 * 86_400_000);
+      expect(view(lineup)).toMatch(/Do this before \w{3} \d{1,2}:\d{2} [AP]M\./);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("says when an ESPN lineup was read, and nothing of the kind for Sleeper", () => {
@@ -766,6 +816,15 @@ describe("how sure the lineup advice is", () => {
     expect(sure(SURVIVING, "sleeper")).toBe("How sure: estimates only.");
   });
 
+  // The server leaves `survive` out of the answer when there is none; it is never null.
+  it.each([["sleeper"], ["espn"]] as const)(
+    "says tested when the server leaves survive out (%s)",
+    (platform) => {
+      expect("survive" in LINEUP).toBe(false);
+      expect(sure(LINEUP, platform)).not.toBe("How sure: estimates only.");
+    },
+  );
+
   it("is shown once, on the tab", async () => {
     const fetch: LeagueFetch = () => Promise.resolve(answer(200, LINEUP));
     const { container } = render(
@@ -835,5 +894,63 @@ describe("an ESPN lineup a week behind", () => {
     );
     fireEvent.click(await screen.findByRole("button", { name: "Look again" }));
     await waitFor(() => screen.getByRole("heading", { name: "Week 9 lineup" }));
+  });
+});
+
+describe("when the server is switched off", () => {
+  it("says it plainly on a first load too, with a way to try again", async () => {
+    const fetch: LeagueFetch = () =>
+      Promise.resolve(new Response("<html>Bad gateway</html>", { status: 502 }));
+    render(
+      <Lineup
+        serverUrl={SERVER}
+        fetch={lineupOnly(fetch)}
+        token={TOKEN}
+        platform="espn"
+        leagueId={LEAGUE}
+        username={null}
+        now={() => NOW}
+      />,
+    );
+    await waitFor(() => screen.getByRole("alert"));
+    expect(screen.getByRole("alert").textContent).toContain("switched off or restarting");
+    expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
+  });
+});
+
+describe("a lineup read that meets the host's answer later", () => {
+  it("says the server is switched off, with the time of the lineup it keeps", async () => {
+    let calls = 0;
+    const fetch: LeagueFetch = () => {
+      calls += 1;
+      return Promise.resolve(
+        calls === 1
+          ? new Response(JSON.stringify({ ...LINEUP, rainPending: true }), { status: 200 })
+          : new Response('{"status":"error","code":404,"message":"Application not found"}', {
+              status: 404,
+            }),
+      );
+    };
+    render(
+      <Lineup
+        serverUrl={SERVER}
+        fetch={lineupOnly(fetch)}
+        token={TOKEN}
+        platform="sleeper"
+        leagueId={LEAGUE}
+        username="me"
+        now={() => NOW}
+        rainRetryMs={10}
+      />,
+    );
+    await waitFor(() => screen.getByRole("heading", { name: "Week 9 lineup" }));
+    await waitFor(() => expect(calls).toBe(2));
+    await waitFor(() => screen.getByRole("alert"));
+    const said = screen.getByRole("alert").textContent ?? "";
+    expect(said).toContain("switched off or restarting");
+    expect(said).toContain("This one is from");
+    expect(said).not.toContain("Couldn't get a newer lineup");
+    expect(screen.getByRole("heading", { name: "Week 9 lineup" })).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/wasn't found|Open the league on ESPN/);
   });
 });

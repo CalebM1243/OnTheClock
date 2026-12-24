@@ -4,9 +4,10 @@ out when turned off, capped at ten, and read fairly (docs/ALERTS.md)."""
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import time
-from collections.abc import Iterator
+from collections.abc import AsyncIterator, Iterator
 from dataclasses import replace
 from datetime import timedelta
 from pathlib import Path
@@ -899,8 +900,12 @@ def test_the_real_server_wires_the_finder_and_restores_before_reading_espn(
         asked: list[tuple[Any, ...]] = []
 
         class Restorer:
-            async def restore(self, app: Any, account: int, league: Any, kinds: Any) -> None:
+            @contextlib.asynccontextmanager
+            async def reading(
+                self, app: Any, account: int, league: Any, kinds: Any, **_: Any
+            ) -> AsyncIterator[None]:
                 asked.append((account, league))
+                yield
 
         app.state.league_restorer = Restorer()  # type: ignore[attr-defined]
         assert asyncio.run(app.state.alerts.finder.espn(7)) == []  # type: ignore[attr-defined]

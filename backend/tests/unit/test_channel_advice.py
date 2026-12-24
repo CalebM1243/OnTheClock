@@ -38,6 +38,7 @@ from ontheclock.sessions.advice import (
 )
 from ontheclock.sessions.findings import FindingsSource, Researched, ResearchUsed
 from ontheclock.sessions.news import NewsChecks
+from ontheclock.sessions.places import AdvicePlaces
 from ontheclock.sessions.predictions import PredictionBusyError
 from ontheclock.valuation.findings import Finding
 from tests.unit.test_channel import QUICK, FakeSocket, Room
@@ -180,6 +181,7 @@ class Adviser:
     its last answer."""
 
     news = None  # no live news checks
+    places = AdvicePlaces(0)  # no limit on drafts
 
     def __init__(self, *answers: ServedAdvice | Exception) -> None:
         self.answers = list(answers)

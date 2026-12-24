@@ -3,6 +3,7 @@
  * rate, recent weeks weighted more), with the move since last week, a one-line note
  * built from its numbers, and its rank week by week.
  */
+import { Stale } from "./Stale";
 import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
@@ -40,6 +41,7 @@ export function PowerRankings(props: PowerRankingsProps): JSX.Element {
   if (loaded.kind === "needs-key") {
     return <NeedsKey wrongKey={loaded.wrongKey} />;
   }
+  if (loaded.kind === "stale") return <Stale message={loaded.message} />;
   if (loaded.kind !== "ok") {
     return (
       <div class="ots-status">
@@ -128,8 +130,8 @@ function PowerRow(props: { readonly team: PowerTeamOut; readonly teams: number }
         </strong>
         <span class="otl-power-blurb">{team.blurb}</span>
         <span class="otl-power-stats">
-          All-play {allPlayRecord(team)} · {team.averagePoints.toFixed(1)} pts a game · last 3:{" "}
-          {team.recentPoints.toFixed(1)}
+          All-play {allPlayRecord(team)} · {team.averagePoints.toFixed(1)} pts a game
+          {team.history.length >= 3 ? ` · last 3: ${team.recentPoints.toFixed(1)}` : ""}
         </span>
       </div>
       <RankLine history={team.history} teams={teams} />
@@ -200,13 +202,13 @@ function PowerPanel(props: TabProps): JSX.Element {
 export const POWER_CSS = `
 .otl-power { list-style: none; margin: 0 0 4px; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .otl-power-row { display: grid; grid-template-columns: 36px 52px 1fr auto; align-items: center; gap: 4px 12px; padding: 12px 14px; border-radius: var(--ot-radius-md); background: var(--ot-inset); border: 1px solid var(--ot-line); }
-.otl-power-rank { font-size: 22px; font-weight: 800; color: var(--ot-text); text-align: center; font-variant-numeric: tabular-nums; }
-.otl-power-move { font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.otl-power-rank { font-size: var(--ot-text-xl); font-weight: 800; color: var(--ot-text); text-align: center; font-variant-numeric: tabular-nums; }
+.otl-power-move { font-size: var(--ot-text-sm); font-weight: 700; font-variant-numeric: tabular-nums; }
 .otl-up { color: var(--ot-good); }
 .otl-down { color: var(--ot-bad); }
 .otl-same { color: var(--ot-muted); }
 .otl-power-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.otl-power-main strong { font-size: 16px; overflow-wrap: anywhere; }
+.otl-power-main strong { font-size: var(--ot-text-base); overflow-wrap: anywhere; }
 .otl-power-blurb { color: var(--ot-text-2); font-size: var(--ot-text-sm); }
 .otl-power-stats { color: var(--ot-muted); font-size: var(--ot-text-xs); font-variant-numeric: tabular-nums; }
 .otl-sr { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }

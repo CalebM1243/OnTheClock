@@ -1,0 +1,209 @@
+/** The matchup card on This week, its states, and the one-line form of "how sure are we". */
+import { cleanup, render, screen } from "@testing-library/preact";
+import { afterEach, describe, expect, it } from "vitest";
+
+import type { LineupOut, LineupPlayerOut } from "../src/core/api.gen";
+import { howSureShort, howSureText, type Sureness } from "../src/league/HowSure";
+import { WEEK_CSS } from "../src/league/week.styles";
+import { barChances, MatchupCard, oddsSentence } from "../src/league/MatchupCard";
+
+afterEach(cleanup);
+
+const player: LineupPlayerOut = {
+  playerId: "p1",
+  name: "Good One",
+  position: "RB",
+  team: "KC",
+  injury: null,
+  projected: 10,
+  low: 3,
+  high: 18,
+  counted: null,
+};
+
+const BASE: LineupOut = {
+  week: 16,
+  team: "Little Lambs",
+  opponent: "Rams",
+  noOdds: null,
+  notes: [],
+  startersKnown: true,
+  fine: false,
+  oddsSet: 0.49,
+  oddsBest: 0.52,
+  oddsIfTheyFix: null,
+  pointsSet: 96.4,
+  pointsBest: 110.2,
+  weeklySource: "sleeper",
+  opponentPoints: 118.6,
+  holes: [],
+  changes: [],
+  upside: null,
+  closeCalls: [],
+  best: [{ slot: "RB", player }],
+  closeCallsNote: undefined,
+  projectionsAt: null,
+} as unknown as LineupOut;
+
+const card = (lineup: LineupOut, changes = 1) =>
+  render(<MatchupCard lineup={lineup} changes={changes} />);
+const bar = () => document.querySelector(".otl-chance");
+
+describe("the matchup card", () => {
+  it("names both sides with their projections, and the chance now and after the change", () => {
+    card(BASE);
+    expect(screen.getByText("Week 16")).toBeTruthy();
+    expect(screen.getByText("Little Lambs")).toBeTruthy();
+    expect(screen.getByText("Rams")).toBeTruthy();
+    expect(screen.getByText("96.4")).toBeTruthy();
+    expect(screen.getByText("118.6")).toBeTruthy();
+    expect(document.querySelector(".otl-odds-line")?.textContent).toBe(
+      "49% to win this week. 52% once you make the lineup change.",
+    );
+    expect(bar()?.getAttribute("aria-hidden")).toBe("true");
+    expect(document.querySelector(".otl-chance-gain")).not.toBeNull();
+  });
+
+  it("has no bar gain when the change does not raise the chance", () => {
+    card({ ...BASE, oddsBest: 0.49 });
+    expect(document.querySelector(".otl-chance-gain")).toBeNull();
+    card({ ...BASE, oddsBest: 0.4 });
+    expect(barChances({ ...BASE, oddsBest: 0.4 })).toEqual({ now: 0.49, best: 0.49 });
+  });
+
+  it("leaves out the opponent and never prints null when there is none", () => {
+    card({ ...BASE, opponent: null, opponentPoints: null });
+    expect(document.body.textContent).not.toMatch(/null|vs/);
+    expect(screen.getByText("Little Lambs")).toBeTruthy();
+  });
+
+  it("shows no bar and no odds line when there are no odds (noOdds)", () => {
+    card({ ...BASE, oddsSet: null, oddsBest: null, noOdds: "No odds this week." });
+    expect(bar()).toBeNull();
+    expect(document.querySelector(".otl-odds-line")).toBeNull();
+    expect(document.body.textContent).not.toMatch(/null|NaN/);
+  });
+
+  it("speaks of surviving in a guillotine league, and shows nothing with one team left", () => {
+    const survive = (teamsLeft: number) =>
+      ({
+        ...BASE,
+        survive: { chanceSet: 0.8, chanceBest: 0.9, chanceIfTheyFix: null, teams: [], teamsLeft },
+        opponent: null,
+      }) as LineupOut;
+    card(survive(6));
+    expect(document.querySelector(".otl-odds-line")?.textContent).toBe(
+      "80% to survive this week. 90% once you make the lineup change.",
+    );
+    cleanup();
+    card(survive(1));
+    expect(bar()).toBeNull();
+    expect(oddsSentence(survive(1), 1)).toBeNull();
+  });
+
+  it("shows no points and no bar for a knocked-out team", () => {
+    card({ ...BASE, best: [], oddsSet: null, oddsBest: null, opponent: null }, 0);
+    expect(bar()).toBeNull();
+    expect(document.querySelector(".otl-mside-pts")).toBeNull();
+    expect(screen.getByText("Little Lambs")).toBeTruthy();
+  });
+
+  it("shows no projections when the set lineup is unknown", () => {
+    card({ ...BASE, startersKnown: false });
+    expect(document.querySelector(".otl-mside-pts")).toBeNull();
+  });
+
+  it("shows the score so far once games have started", () => {
+    card({
+      ...BASE,
+      live: {
+        known: true,
+        points: 42.5,
+        opponentPoints: 30,
+        left: 3,
+        opponentLeft: 2,
+        ended: false,
+        unscored: false,
+        rough: false,
+        asOf: null,
+      },
+    });
+    expect(document.querySelector(".otl-score")?.textContent).toBe("So far 42.5 to 30.0");
+  });
+
+  it("writes 0%, 100%, ties and sure things without a false certainty", () => {
+    expect(oddsSentence({ ...BASE, oddsSet: 0, oddsBest: 0 }, 0)).toBe("0% to win this week.");
+    expect(oddsSentence({ ...BASE, oddsSet: 1, oddsBest: 1 }, 0)).toBe("100% to win this week.");
+    expect(oddsSentence({ ...BASE, oddsSet: 0.999, oddsBest: 0.999 }, 0)).toBe(
+      "Over 99% to win this week.",
+    );
+    expect(barChances({ ...BASE, oddsSet: 0, oddsBest: 0 })).toEqual({ now: 0, best: 0 });
+    expect(barChances({ ...BASE, oddsSet: 1, oddsBest: 1 })).toEqual({ now: 1, best: 1 });
+    // A tie in the projections: both sides show the same number.
+    card({ ...BASE, pointsSet: 100, opponentPoints: 100 });
+    expect(screen.getAllByText("100.0")).toHaveLength(2);
+  });
+
+  it("cuts a long team name with an ellipsis rather than widening the page", () => {
+    card({ ...BASE, team: "A".repeat(80) });
+    expect(document.querySelector(".otl-mside-name")?.textContent).toHaveLength(80);
+    expect(WEEK_CSS).toMatch(/\.otl-mside-name \{[^}]*text-overflow: ellipsis/);
+  });
+});
+
+describe("how sure are we: the closed line and the open sentence come from one case", () => {
+  const cases: [string, Sureness, string, RegExp][] = [
+    [
+      "lineup, Sleeper",
+      { tab: "lineup", platform: "sleeper", guillotine: false, weeklySource: "sleeper" },
+      "tested",
+      /^How sure: tested\./,
+    ],
+    [
+      "lineup, ESPN",
+      { tab: "lineup", platform: "espn", guillotine: false, weeklySource: "sleeper" },
+      "tested on Sleeper leagues only",
+      /Not tested on ESPN leagues/,
+    ],
+    [
+      "lineup, own numbers",
+      { tab: "lineup", platform: "sleeper", guillotine: false, weeklySource: "own" },
+      "estimates only",
+      /^How sure: estimates only\.$/,
+    ],
+    [
+      "lineup, season averages",
+      { tab: "lineup", platform: "espn", guillotine: false, weeklySource: "form" },
+      "estimates only",
+      /^How sure: estimates only\.$/,
+    ],
+    [
+      "lineup, guillotine",
+      { tab: "lineup", platform: "sleeper", guillotine: true, weeklySource: "sleeper" },
+      "estimates only",
+      /^How sure: estimates only\.$/,
+    ],
+    ["pickups", { tab: "waivers", lateBid: false }, "not proven", /^How sure: not proven/],
+    [
+      "pickups with a late bid",
+      { tab: "waivers", lateBid: true },
+      "tested on made-up and replayed leagues",
+      /made-up leagues and replayed/,
+    ],
+  ];
+  it.each(cases)("%s", (_name, what, short, open) => {
+    expect(howSureShort(what)).toBe(short);
+    expect(howSureText(what)).toMatch(open);
+  });
+});
+
+describe("a near-certain chance", () => {
+  it("starts each sentence with a capital and keeps the whole number bold", () => {
+    const lineup = { ...BASE, oddsSet: 0.004, oddsBest: 0.996 };
+    expect(oddsSentence(lineup, 2)).toBe(
+      "Under 1% to win this week. Over 99% once you make the 2 lineup changes.",
+    );
+    const { container } = render(<MatchupCard lineup={lineup} changes={2} />);
+    expect(container.querySelector(".otl-odds-line strong")?.textContent).toBe("Under 1%");
+  });
+});

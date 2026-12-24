@@ -76,7 +76,7 @@ function shotPage(headline, line, panel) {
       .panel { margin-left: auto; margin-right: 60px; border-radius: 18px; box-shadow: 0 24px 80px rgba(0,0,0,.55); display: block; max-height: 740px; }
     </style></head><body>
       <div class="text">
-        <div class="brand"><img src="${iconData()}" alt="">OnTheClock</div>
+        <div class="brand"><img src="${iconData()}" alt="">Handcuff</div>
         <h1>${headline}</h1>
         <p>${line}</p>
       </div>
@@ -94,7 +94,7 @@ function promoPage(width, height) {
       p { margin: ${big ? 12 : 6}px 0 0; font-size: ${big ? 34 : 18}px; color: #ffb224; font-weight: 600; max-width: ${big ? 760 : 240}px; line-height: 1.25; }
     </style></head><body>
       <img src="${iconData()}" alt="">
-      <div><h1>OnTheClock</h1><p>Live draft help for Sleeper and ESPN</p></div>
+      <div><h1>Handcuff</h1><p>Fantasy football helper for Sleeper and ESPN</p></div>
     </body></html>`;
 }
 

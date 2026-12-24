@@ -20,6 +20,7 @@ from ontheclock.adapters.errors import (
     PlatformUnavailableError,
     UnexpectedPayloadError,
 )
+from ontheclock.api.look_back import history_is_current
 from ontheclock.api.security import limit_client, require_token
 from ontheclock.api.transactions import EspnLeagueId, get_card_store, get_service
 from ontheclock.api.waivers import _caller_key, league_place
@@ -174,7 +175,7 @@ async def sleeper_draft_report(
 @router.get(
     "/espn/leagues/{league_id}/draft-report",
     response_model=SeasonDraftReport,
-    dependencies=[restored(Kind.HISTORY)],
+    dependencies=[restored(Kind.HISTORY, Kind.WAIVERS)],
 )
 def espn_draft_report(
     request: Request,
@@ -182,6 +183,8 @@ def espn_draft_report(
     store: Annotated[CardStore, Depends(get_card_store)],
 ) -> SeasonDraftReport:
     kept = store.get(_caller_key(request), league_id)
+    if not history_is_current(request, league_id, None if kept is None else kept.season):
+        kept = None
     if kept is None:
         raise HTTPException(
             status_code=404,

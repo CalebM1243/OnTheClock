@@ -177,8 +177,10 @@ describe("buildView: what can be missing or wrong", () => {
   });
 
   it("marks advice and predictions for an earlier board as not fresh", () => {
-    const [live] = demoMessages(demo({ picksMade: 31 }));
-    const state = reduce(demoState({ picksMade: 30 }), { kind: "message", message: live });
+    const [live] = demoMessages(demo({ picksMade: 30 }));
+    const newer = structuredClone(live);
+    (newer.snapshot as { version: number }).version += 1;
+    const state = reduce(demoState({ picksMade: 30 }), { kind: "message", message: newer });
     const view = buildView(state, 7, NOW);
     expect(view.advice.fresh).toBe(false);
     expect(view.odds.fresh).toBe(false);
@@ -374,7 +376,7 @@ describe("buildView: what can be missing or wrong", () => {
       (live.snapshot.context as { platform: string }).platform = "espn";
     });
     expect(buildView(espn, 7, NOW).notices).toEqual([
-      "OnTheClock isn't hearing everything from ESPN's draft room, so this board may be behind. Check ESPN's own board before you pick.",
+      "Handcuff isn't hearing everything from ESPN's draft room, so this board may be behind. Check ESPN's own board before you pick.",
     ]);
     const stopped = withLive(demoState(), (live) => {
       live.feed = "stopped";
@@ -602,8 +604,10 @@ describe("reasonsFor", () => {
         [],
         true,
       ).at(-1);
-    expect(why(3)).toBe(
-      "3 points a season ahead of Next Guy with the rest of the draft played out.",
+    // No badge is passed here, so a lead inside the line is said as level, with no number.
+    expect(why(3)).toBe("About level with Next Guy with the rest of the draft played out.");
+    expect(why(3.5)).toBe(
+      "About 4 points a season ahead of Next Guy with the rest of the draft played out.",
     );
     expect(why(0)).toBe("Put first by playing out the rest of the draft.");
     expect(why(null)).toBe("Put first by playing out the rest of the draft.");

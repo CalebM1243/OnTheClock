@@ -35,7 +35,12 @@ RULES: dict[str, tuple[str, str | None]] = {
     # tests read the shipped showcase numbers and the recorded ESPN league.
     "clients": (
         _under("backend"),
-        _under("backend/src/ontheclock/showcase", "backend/tests/fixtures/espn"),
+        # The extension page's test reads the Dockerfile (it must build and publish the zip).
+        _under("backend/src/ontheclock/showcase", "backend/tests/fixtures/espn")
+        + "|"
+        + re.escape("backend/Dockerfile")
+        + "|"
+        + re.escape("backend/src/ontheclock/api/web.py"),
     ),
     # The same files, for the job that runs both in a real browser.
     "browser": (
@@ -52,7 +57,9 @@ RULES: dict[str, tuple[str, str | None]] = {
         + "|"
         + re.escape("clients/src/dashboard/privacy/index.html")
         + "|"
-        + re.escape("clients/tests/fixtures/name-search-cases.json"),
+        + re.escape("clients/tests/fixtures/name-search-cases.json")
+        + "|"
+        + re.escape("clients/src/site/theme-init.js"),
     ),
     # The real drafts in backend/tests, through the Python server and nothing else.
     "replay": (_under("clients", "deploy", ".railway") + r"|\.dockerignore", None),

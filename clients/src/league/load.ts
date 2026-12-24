@@ -10,9 +10,10 @@ import type {
   TransactionCard,
   WaiverAdvice,
 } from "../core/api.gen";
+import { hostAnswered, SERVER_OFF, type HostCheckable } from "../core/host-answer";
 import { checkServerUrl } from "../core/server-url";
 import { NEEDS_HTTPS } from "../stats/load";
-import { seasonOverOf, seasonOverSentence } from "./season-over";
+import { seasonOverOf, seasonOverSentence, startsOnceOf } from "./season-over";
 
 export type LeagueFetch = (
   url: string,
@@ -23,7 +24,11 @@ export type LeagueFetch = (
     method?: "GET" | "POST" | "PUT" | "DELETE";
     body?: string;
   },
-) => Promise<{ status: number; json(): Promise<unknown> }>;
+) => Promise<{
+  status: number;
+  json(): Promise<unknown>;
+  clone?(): { text(): Promise<string> };
+}>;
 
 export type Loaded =
   | { readonly kind: "ok"; readonly advice: WaiverAdvice }
@@ -47,6 +52,11 @@ export const BEFORE_WEEK_ONE = "Your season starts with week 1. This page opens 
 
 /** What a page says of a league whose season Sleeper's state has moved past. */
 export const SEASON_OVER_TEXT = "This season is over. The look-back pages under More still work.";
+
+/** The start of what the server says of a drafted league before week 1 when it knows the
+ * day of the first game ("Your season starts with week 1. The first game is Thursday,
+ * September 9."): shown as it is. */
+const WEEK_ONE_DATED = "your season starts with week 1.";
 
 /** What the server says (as `detail`) of a league that is drafted but not yet playing. */
 const BEFORE_SEASON_DETAILS = new Set([
@@ -77,8 +87,11 @@ export function notReady(json: unknown): NotReady {
   const said = text.trim().toLowerCase();
   if (said === "this league's season is over") return { message: SEASON_OVER_TEXT, mode: "over" };
   if (BEFORE_SEASON_DETAILS.has(said)) return { message: BEFORE_WEEK_ONE, mode: "waiting" };
+  if (said.startsWith(WEEK_ONE_DATED)) return { message: text, mode: "waiting" };
   return { message: text, mode: "again" };
 }
+export const LOST_REQUEST = "Couldn't reach the server. Try again in a moment.";
+const TOO_MANY = "Too many tries from here. Wait a minute.";
 const LEAGUE_ID = /^\d{6,25}$/;
 const LEAGUE_IN_LINK = /\/leagues\/(\d{6,25})(?:[/?#]|$)/;
 const USERNAME = /^[A-Za-z0-9_]{1,40}$/;
@@ -94,7 +107,7 @@ export function validUsername(input: string): boolean {
   return USERNAME.test(input.trim());
 }
 
-export type Answer = { status: number; json(): Promise<unknown> };
+export type Answer = HostCheckable;
 
 /** One GET to the server with the key (only to a secure server). Never throws; gives
  * up after `timeoutMs`. */
@@ -119,10 +132,12 @@ export async function request<R>(
       signal: controller.signal,
       credentials: "same-origin",
     });
+    // The host's own answer (the server is switched off): not "your league wasn't found".
+    if (await hostAnswered(answer)) return { kind: "problem", message: SERVER_OFF };
     const loaded = await read(answer, secure ? token : "");
     return isNeedsKey(loaded) && !secure ? { kind: "problem", message: NEEDS_HTTPS } : loaded;
   } catch {
-    return { kind: "problem", message: "Couldn't reach the server. Try again in a moment." };
+    return { kind: "problem", message: LOST_REQUEST };
   } finally {
     clearTimeout(timer);
   }
@@ -257,7 +272,27 @@ export function espnLeagueWasKnown(
 }
 
 export const EXPIRED_VISIT =
-  "Your last ESPN visit is more than a week old. Open your league on ESPN with the extension.";
+  "The last ESPN read has expired. Open your league on ESPN with the extension.";
+/** What a 410 from the league pages says: a read was kept and has run out (issue #997). */
+export const ESPN_EXPIRED =
+  "The last ESPN read of this league has expired. Open the league on ESPN in a browser with " +
+  "the Handcuff extension.";
+
+const WEEK_MS = 7 * 24 * 3600 * 1000;
+
+/** "Last read on ESPN 9 days ago. ..." for a read more than a week old (kept for weeks
+ * because the league hasn't drafted, issue #997); "" for a newer one or an unreadable time. */
+export function oldReadText(readAt: string | null, now: number): string {
+  if (readAt === null) return "";
+  const at = Date.parse(readAt);
+  if (Number.isNaN(at) || now - at <= WEEK_MS) return "";
+  const days = Math.floor((now - at) / (24 * 3600 * 1000));
+  return `Last read on ESPN ${days} days ago. Open the league on your computer to refresh it.`;
+}
+
+/** Reads of the list that are still under way, so the league bar and the open tab ask once
+ * (issue #1008). Only a read in flight is shared: a later ask always reads again. */
+const listReads = new WeakMap<LeagueFetch, Map<string, Promise<LoadedLeagues>>>();
 
 /** The ESPN leagues the extension sent for this person. Never throws. */
 export function loadEspnLeagues(
@@ -265,6 +300,35 @@ export function loadEspnLeagues(
   baseUrl: string,
   token: string,
   timeoutMs = LOAD_TIMEOUT_MS,
+): Promise<LoadedLeagues> {
+  let reads = listReads.get(fetchFn);
+  if (reads === undefined) {
+    reads = new Map();
+    listReads.set(fetchFn, reads);
+  }
+  // Callers with another time limit keep their own read, so each gets the limit it asked for.
+  const key = `${baseUrl}\u0000${token}\u0000${timeoutMs}`;
+  const under = reads.get(key);
+  if (under !== undefined) return under;
+  const read = readEspnLeagues(fetchFn, baseUrl, token, timeoutMs);
+  reads.set(key, read);
+  const done = (): void => {
+    if (reads.get(key) === read) reads.delete(key);
+  };
+  void read.then(done, done);
+  return read;
+}
+
+/** A tap on Try again: ask anew, not the read that is stuck (#1007 with #1008). */
+export function dropEspnListRead(fetchFn: LeagueFetch): void {
+  listReads.delete(fetchFn);
+}
+
+function readEspnLeagues(
+  fetchFn: LeagueFetch,
+  baseUrl: string,
+  token: string,
+  timeoutMs: number,
 ): Promise<LoadedLeagues> {
   return request<LoadedLeagues>(
     fetchFn,
@@ -320,19 +384,17 @@ export const SLEEPER_404 =
   "That league, or your team in it, wasn't found. Check the league link and your Sleeper username.";
 export const ESPN_REOPEN =
   "This is last week's read of your league. To see this week, open the league on ESPN on " +
-  "your computer (with the OnTheClock extension). Once the NFL regular season is over there " +
+  "your computer (with the Handcuff extension). Once the NFL regular season is over there " +
   "are no more moves to show.";
 export const ESPN_404 =
   "No ESPN read of this league yet. Open the league on ESPN in a browser with the " +
-  "OnTheClock extension.";
+  "Handcuff extension.";
 
 /** Why the trades card has nothing for an ESPN league, and what to do. */
 export const ESPN_HISTORY_404 =
   "No season history from ESPN yet. The extension sends it after it reads your league on " +
   "ESPN: open any page of the league while signed in to ESPN and give it a minute, then " +
-  "press Try again. Also after the server restarts: open the league on ESPN again. " +
-  "If you built the extension yourself, it needs a build from after 16 Dec 2026: run " +
-  "npm run build:extension (it reloads itself within about half a minute).";
+  "press Try again. Also after the server restarts: open the league on ESPN again.";
 
 export const UNEXPECTED = "The server's answer wasn't what this page expects.";
 
@@ -360,13 +422,26 @@ export function failure(status: number, token: string, notFound: string): Failur
       return { kind: "needs-key", wrongKey: token !== "" };
     case 404:
       return { kind: "problem", message: notFound };
+    case 410:
+      return { kind: "problem", message: ESPN_EXPIRED };
     case 409:
       return { kind: "problem", message: notReady(null).message };
     case 429:
-      return { kind: "problem", message: "Too many tries from here. Wait a minute." };
+      return { kind: "problem", message: TOO_MANY };
     default:
       return { kind: "problem", message: `The server answered ${status}. Try again soon.` };
   }
+}
+
+/** Whether asking again can fix a failed read: a lost request, 429 or a server error.
+ * A refused key, a missing league or a league out of season answers the same each time. */
+export function canTryAgain(failed: Failure): boolean {
+  if (failed.kind !== "problem") return false;
+  return (
+    failed.message === LOST_REQUEST ||
+    failed.message === TOO_MANY ||
+    failed.message.startsWith("The server answered ")
+  );
 }
 
 export function looksLikeAdvice(body: unknown): body is WaiverAdvice {
@@ -492,6 +567,8 @@ export function loadTransactions(
     path,
     async (answer, sent) => {
       if (answer.status === 409) {
+        const starts = await startsOnceOf(answer);
+        if (starts !== null) return { kind: "stale", message: starts, waiting: true };
         return { kind: "problem", message: "No week of this league has been played yet." };
       }
       if (answer.status !== 200) return failure(answer.status, sent, notFound);
@@ -536,6 +613,8 @@ export function loadRivalries(
     path,
     async (answer, sent) => {
       if (answer.status === 409) {
+        const starts = await startsOnceOf(answer);
+        if (starts !== null) return { kind: "stale", message: starts, waiting: true };
         return { kind: "problem", message: "No game of this league has been played yet." };
       }
       if (answer.status !== 200) return failure(answer.status, sent, notFound);

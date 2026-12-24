@@ -101,8 +101,8 @@ describe("reading a league's state", () => {
     expect(espnState(undefined)).toBeNull();
   });
 
-  it("gates the three tabs", () => {
-    expect([...DRAFT_GATED].sort()).toEqual(["lineup", "trade", "waivers"]);
+  it("gates the four tabs", () => {
+    expect([...DRAFT_GATED].sort()).toEqual(["lineup", "trade", "waivers", "week"]);
   });
 });
 
@@ -193,25 +193,39 @@ describe("an ESPN league that hasn't drafted", () => {
     store.setItem("ontheclock.dashboard.v1", JSON.stringify({ token: TOKEN }));
     return store;
   }
-  const kept = (drafted: boolean | null) => ({
+  const kept = (drafted: boolean | null, readAt = new Date().toISOString()) => ({
     leagueId: "4455",
     name: "ESPN league",
     season: 2026,
-    readAt: "2026-08-01T00:00:00Z",
+    readAt,
     teams: 10,
     slots: {},
     guillotine: false,
     seasonOver: false,
     drafted,
   });
-  const espnServer = (drafted: boolean | null) => {
+  const espnServer = (drafted: boolean | null, readAt?: string) => {
     const urls: string[] = [];
     const fetch: LeagueFetch = (url) => {
       urls.push(url);
-      return url.endsWith("/api/v1/espn/leagues") ? reply(200, [kept(drafted)]) : reply(409);
+      return url.endsWith("/api/v1/espn/leagues")
+        ? reply(200, [kept(drafted, readAt)])
+        : reply(409);
     };
     return { urls, fetch };
   };
+
+  it("links practice to the ESPN league that is chosen, not the first one", async () => {
+    const store = espnStore();
+    store.setItem(ESPN_CHOICE_KEY, "7788");
+    const fetch: LeagueFetch = (url) =>
+      url.endsWith("/api/v1/espn/leagues")
+        ? reply(200, [kept(false), { ...kept(false), leagueId: "7788" }])
+        : reply(409);
+    open("lineup", store, fetch);
+    const link = await screen.findByRole("link", { name: "Practice in this league" });
+    expect(link.getAttribute("href")).toBe("/app/practice/?espn=7788");
+  });
 
   it("gets the card without a follow link, and no extension complaint", async () => {
     const { fetch } = espnServer(false);
@@ -221,6 +235,18 @@ describe("an ESPN league that hasn't drafted", () => {
       screen.getByText(/Open the draft room on your computer with the extension on/),
     ).toBeTruthy();
     expect(screen.queryByRole("link", { name: "Follow this league's draft" })).toBeNull();
+    // Practice opens on this ESPN league (#996).
+    expect(screen.getByRole("link", { name: "Practice in this league" }).getAttribute("href")).toBe(
+      "/app/practice/?espn=4455",
+    );
+  });
+
+  it("says it as of the read when the read is more than a week old (issue #997)", async () => {
+    const old = new Date(Date.now() - 9 * 24 * 3600 * 1000).toISOString();
+    const { fetch } = espnServer(false, old);
+    open("lineup", espnStore(), fetch);
+    await screen.findByText("Your draft hadn't happened when ESPN was last read");
+    expect(screen.queryByText("Your draft hasn't happened yet")).toBeNull();
   });
 
   it("keeps today's text when the kept data can't say", async () => {
@@ -290,6 +316,17 @@ describe("what a 409 says", () => {
     expect(screen.queryByRole("button", { name: /Look again|Try again/ })).toBeNull();
   });
 
+  it.each(["lineup", "waivers", "trade"])(
+    "shows the dated week 1 sentence as the server says it on %s, calmly",
+    async (tab) => {
+      const dated = "Your season starts with week 1. The first game is Thursday, September 9.";
+      open(tab, sleeperStore(), detailed(dated));
+      await screen.findByText(dated);
+      expect(screen.queryByText(BEFORE)).toBeNull();
+      expect(screen.queryByRole("button", { name: /Look again|Try again/ })).toBeNull();
+    },
+  );
+
   it("ignores a detail over 300 characters", async () => {
     const long = "x".repeat(301);
     open("waivers", sleeperStore(), detailed(long));
@@ -353,13 +390,13 @@ describe("a slow ESPN league list", () => {
         );
       };
       open("lineup", store, fetch);
-      expect(await screen.findByText("Reading the league…")).toBeTruthy();
-      await vi.advanceTimersByTimeAsync(STATE_TIMEOUT_MS + 100);
+      // A league this browser chose is read beside the list (#1008): the tab is up at once.
       await vi.advanceTimersByTimeAsync(100);
-      // The gate gave up: the tab itself is on screen, asking the list again.
       expect(screen.queryByText("Reading the league…")).toBeNull();
-      expect(screen.getByText(/No ESPN league yet/)).toBeTruthy();
-      expect(urls.length).toBeGreaterThan(1);
+      expect(urls.some((u) => u.includes("/lineup"))).toBe(true);
+      // The gate giving up changes nothing on screen.
+      await vi.advanceTimersByTimeAsync(STATE_TIMEOUT_MS + 100);
+      expect(screen.queryByText("Reading the league…")).toBeNull();
     } finally {
       vi.useRealTimers();
     }

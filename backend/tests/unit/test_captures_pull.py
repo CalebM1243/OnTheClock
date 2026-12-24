@@ -7,6 +7,7 @@ from __future__ import annotations
 import asyncio
 import gzip
 import json
+import shutil
 import socket
 import threading
 import time
@@ -193,6 +194,25 @@ def test_the_command_copies_the_real_server_and_then_only_what_is_new(
     fill(server_store, 4, start=6)
     assert cli.main(args) == 0
     assert_same(out, server_store)
+
+
+def test_an_analyst_ranks_capture_is_copied_like_the_others(
+    live: tuple[str, list[str]],
+    server_store: CaptureStore,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    ranks = [{"id": 1, "pos": 2, "ranks": [{"rankType": "PPR", "slotId": 2, "rankSourceId": 3}]}]
+    server_store.record("espn-rankers", "2027", ranks, WHEN + timedelta(days=1), rows=1)
+    monkeypatch.setenv("ONTHECLOCK_MODELS_TOKEN", TOKEN)
+    out = tmp_path / "copy"
+    args = ["admin", "captures", "pull", "--out", str(out), "--server", live[0]]
+    assert cli.main(args) == 0
+    assert_same(out, server_store)
+    copy = CaptureStore(out)
+    got = copy.as_of("espn-rankers", "2027", WHEN + timedelta(days=2))
+    assert got is not None
+    assert copy.load(got) == ranks
 
 
 def test_a_wrong_token_is_refused_and_never_printed(
@@ -576,3 +596,23 @@ def test_a_damaged_local_copy_is_left_alone(server_store: CaptureStore, tmp_path
         run(stand, out)
     assert stand.calls == []
     assert (out / "manifest.jsonl").read_text() == "nonsense\n"
+
+
+def test_the_copy_put_back_over_a_new_servers_record_goes_on(tmp_path: Path) -> None:
+    """The restore in docs/DEPLOY.md, on files alone (#1294): the new server has recorded
+    something of its own by the time the saved files are put over it."""
+    old = CaptureStore(tmp_path / "old-server")
+    fill(old, 6)
+    pc = tmp_path / "pc"
+    run(Stand(old), pc)
+
+    fresh = CaptureStore(tmp_path / "new-server")
+    fill(fresh, 1, start=200, tag="new")
+    shutil.copytree(pc, fresh.root, dirs_exist_ok=True)
+
+    restored = CaptureStore(fresh.root)
+    assert restored.verify() == []
+    assert restored.head() == old.head()
+    fill(restored, 1, start=300, tag="after")
+    run(Stand(restored), pc)
+    assert snapshot(pc)["manifest.jsonl"] == (restored.root / "manifest.jsonl").read_bytes()

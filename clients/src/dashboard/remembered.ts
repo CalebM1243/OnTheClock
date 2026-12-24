@@ -3,8 +3,9 @@
  * the last draft, the team per draft). Its own module so the stats page can share the
  * key without loading the draft panel.
  */
-import { ESPN_FEED_ID } from "../core/channel";
+import { ESPN_FEED_ID } from "../core/ids";
 import { draftIdFromInput } from "../core/sleeper";
+import { clearSavedLeague } from "../site/saved-league";
 
 /** A draft worth remembering: a Sleeper draft's number or an ESPN feed id. */
 function followed(text: string): string | null {
@@ -73,6 +74,12 @@ function rememberedSlots(raw: unknown): Record<string, number> {
 }
 
 export function saveRemembered(store: TextStore, remembered: Remembered): void {
+  // A different key than the one saved: whatever league was saved with it goes. Saving no
+  // key (a signed-in person) is not a change of person; sign out and delete clear it.
+  const before = loadRemembered(store).token;
+  if (before !== "" && remembered.token !== "" && before !== remembered.token) {
+    clearSavedLeague(store);
+  }
   const slots = Object.fromEntries(Object.entries(remembered.slots).slice(-MAX_DRAFTS));
   const looked = rememberedLooked(remembered.looked, slots);
   const { looked: _all, ...rest } = remembered;

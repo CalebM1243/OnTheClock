@@ -1,0 +1,681 @@
+"""A Sunday morning in season, for the load test (issue #1108).
+
+``python -m tests.load.run --sunday N``: N accounts, each with one Sleeper league of its
+own (12 teams, made up), open Lineup and then Waivers within ``--window`` seconds (ten
+minutes by default); half have phone alerts on. The fake Sleeper answers after a
+realistic time and counts every call. The report holds the share of requests refused,
+the slowest 10%, Sleeper calls per account, and when the last alert went out.
+
+Nothing leaves the machine: the server is a process of its own (``sunday_serve``), the
+push service and Sleeper are stand-ins on local ports.
+"""
+
+from __future__ import annotations
+
+import json
+import random
+import re
+import threading
+import time
+from collections import Counter
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from typing import Any
+
+from tests.chaos.fake_sleeper import FakeSleeper
+from tests.conftest import SLEEPER_FIXTURES
+from tests.espn_helpers import whole_list
+from tests.espn_replay import load
+
+SEASON = "2026"
+WEEK = 16
+"""The Sunday: week 16 of 2026 (27 December)."""
+TEAMS = 12
+LEAGUE_BASE = 1_190_000_000_000_000_000
+USER_BASE = 770_000_000_000
+ALERT_START = "2026-12-27T17:20:00+00:00"
+"""What the alert loop's clock says when the run starts (Sunday 11:20 a.m. in Chicago):
+the first kickoff is 40 minutes away, inside the window swaps are alerted in."""
+FIRST_KICKOFF = "2026-12-27T18:00:00+00:00"
+SLOTS = ["QB", "RB", "RB", "WR", "WR", "TE", "FLEX", "K", "DEF"]
+BENCH = 6
+POOL_LIMITS = {"QB": 2, "RB": 5, "WR": 6, "TE": 2, "K": 1, "DEF": 1}
+
+# 16 games of one NFL week, away @ home, by team codes in the player lists.
+_TEAMS = [
+    "ARI", "ATL", "BAL", "BUF", "CAR", "CHI", "CIN", "CLE", "DAL", "DEN", "DET", "GB",
+    "HOU", "IND", "JAX", "KC", "LAC", "LAR", "LV", "MIA", "MIN", "NE", "NO", "NYG",
+    "NYJ", "PHI", "PIT", "SEA", "SF", "TB", "TEN", "WAS",
+]  # fmt: skip
+
+
+def league_id(n: int) -> str:
+    return str(LEAGUE_BASE + n * 10)
+
+
+def user_id(n: int, team: int) -> str:
+    return str(USER_BASE + n * 100 + team)
+
+
+def username(n: int) -> str:
+    return f"sunday{n}"
+
+
+def scores_feed() -> list[dict[str, Any]]:
+    """Sleeper's list of the week's games: the early slate, one afternoon, one night."""
+    games = []
+    for i in range(16):
+        hour = "2026-12-27T18:00:00+00:00"
+        if i == 14:
+            hour = "2026-12-27T21:25:00+00:00"
+        if i == 15:
+            hour = "2026-12-28T01:20:00+00:00"
+        games.append(
+            {
+                "game_id": f"2026{WEEK:02d}{i:02d}",
+                "metadata": {
+                    "away_team": _TEAMS[2 * i],
+                    "home_team": _TEAMS[2 * i + 1],
+                    "date_time": hour,
+                },
+            }
+        )
+    return games
+
+
+class Template:
+    """One made-up league's data; each account's league is this with its own ids."""
+
+    def __init__(self) -> None:
+        folder = SLEEPER_FIXTURES / "mock_real_10x15"
+        rows = json.loads((folder / "projections_2026.json").read_text())
+        players = load("sleeper_players.json")
+        self.players = players
+        self.rows = [r for r in rows if r.get("player_id") in players]
+        position = {r["player_id"]: r["player"]["position"] for r in self.rows}
+        self.position = position
+        self.season_points = {r["player_id"]: r["stats"].get("pts_std") or 0.0 for r in self.rows}
+        board = sorted(self.rows, key=lambda r: r["stats"].get("adp_std") or 999)
+        rosters: list[list[str]] = [[] for _ in range(TEAMS)]
+        taken: set[str] = set()
+        for n in range(TEAMS * 15):
+            round_no, i = divmod(n, TEAMS)
+            team = i if round_no % 2 == 0 else TEAMS - 1 - i
+            have = [position[p] for p in rosters[team]]
+            for r in board:
+                p = r["player_id"]
+                if p in taken or have.count(position[p]) >= POOL_LIMITS.get(position[p], 0):
+                    continue
+                taken.add(p)
+                rosters[team].append(p)
+                break
+        self.rosters = rosters
+        self.taken = taken
+        rng = random.Random(7)  # noqa: S311
+        self.week_points: dict[tuple[str, int], float] = {}
+        for r in self.rows:
+            for week in range(1, WEEK):
+                self.week_points[(r["player_id"], week)] = round(
+                    max(0.0, rng.gauss((r["stats"].get("pts_std") or 0) / 17, 5)), 2
+                )
+
+    def starters(self, team: int) -> list[str]:
+        # The account's own team (the first) starts its worst players: better ones sit on
+        # the bench, so Lineup has swaps to show and the alert has something to say.
+        sign = 1 if team == 0 else -1
+        pool = sorted(self.rosters[team], key=lambda p: sign * self.season_points[p])
+        out: list[str] = []
+        for slot in SLOTS:
+            for p in pool:
+                ok = self.position[p] == slot or (
+                    slot == "FLEX" and self.position[p] in ("RB", "WR", "TE")
+                )
+                if p not in out and ok:
+                    out.append(p)
+                    break
+            else:
+                out.append("0")
+        return out
+
+    def rosters_json(self, n: int) -> list[dict[str, Any]]:
+        return [
+            {
+                "roster_id": t + 1,
+                "owner_id": user_id(n, t + 1),
+                "league_id": league_id(n),
+                "co_owners": None,
+                "players": self.rosters[t],
+                "starters": self.starters(t),
+                "reserve": None,
+                "settings": {
+                    "wins": 7,
+                    "losses": 7,
+                    "ties": 0,
+                    "fpts": 1500 + t,
+                    "fpts_decimal": 0,
+                    "fpts_against": 1490 + t,
+                    "fpts_against_decimal": 0,
+                    "waiver_budget_used": t,
+                    "waiver_position": t + 1,
+                    "total_moves": 0,
+                },
+            }
+            for t in range(TEAMS)
+        ]
+
+    def matchups_json(self, week: int) -> list[dict[str, Any]]:
+        out = []
+        rot = list(range(1, TEAMS))
+        k = (week - 1) % (TEAMS - 1)
+        order = [0, *(rot[k:] + rot[:k])]
+        for m in range(TEAMS // 2):
+            for t in (order[m], order[TEAMS - 1 - m]):
+                starters = self.starters(t)
+                done = week < WEEK
+                points = [self.week_points.get((p, week), 0.0) if done else 0.0 for p in starters]
+                out.append(
+                    {
+                        "roster_id": t + 1,
+                        "matchup_id": m + 1,
+                        "points": round(sum(points), 2),
+                        "custom_points": None,
+                        "starters": starters,
+                        "players": self.rosters[t],
+                        "players_points": {
+                            p: (self.week_points.get((p, week), 0.0) if done else 0.0)
+                            for p in self.rosters[t]
+                        },
+                        "starters_points": points,
+                    }
+                )
+        return out
+
+    def league_json(self, n: int) -> dict[str, Any]:
+        return {
+            "league_id": league_id(n),
+            "name": f"Sunday League {n}",
+            "season": SEASON,
+            "status": "in_season",
+            "sport": "nfl",
+            "total_rosters": TEAMS,
+            "draft_id": league_id(n) + "9",
+            "previous_league_id": "0",
+            "roster_positions": [*SLOTS, *["BN"] * BENCH],
+            "scoring_settings": {"rec": 1.0, "pass_yd": 0.04, "pass_td": 4, "pass_int": -1,
+                                 "rush_yd": 0.1, "rush_td": 6, "rec_yd": 0.1, "rec_td": 6,
+                                 "fum_lost": -2, "fgm": 3, "xpm": 1, "sack": 1, "int": 2,
+                                 "fum_rec": 2, "def_td": 6},
+            "settings": {
+                "type": 0,
+                "best_ball": 0,
+                "num_teams": TEAMS,
+                "waiver_type": 2,
+                "waiver_budget": 100,
+                "waiver_day_of_week": 2,
+                "playoff_week_start": 15,
+                "playoff_teams": 6,
+                "trade_deadline": 11,
+                "last_scored_leg": WEEK - 1,
+                "leg": WEEK,
+                "reserve_slots": 1,
+            },
+        }  # fmt: skip
+
+    def users_json(self, n: int) -> list[dict[str, Any]]:
+        return [
+            {
+                "user_id": user_id(n, t),
+                "username": username(n) if t == 1 else f"mgr{n}x{t}",
+                "display_name": f"Manager {t}",
+                "metadata": {"team_name": f"Team {t}"},
+            }
+            for t in range(1, TEAMS + 1)
+        ]
+
+    def draft_json(self, n: int) -> dict[str, Any]:
+        return {
+            "draft_id": league_id(n) + "9",
+            "league_id": league_id(n),
+            "type": "snake",
+            "status": "complete",
+            "season": SEASON,
+            "sport": "nfl",
+            "start_time": 1_756_600_000_000,
+            "settings": {"teams": TEAMS, "rounds": 15, "slots_qb": 1, "slots_rb": 2,
+                         "slots_wr": 2, "slots_te": 1, "slots_flex": 1, "slots_k": 1,
+                         "slots_def": 1, "slots_bn": BENCH},
+            "metadata": {"scoring_type": "ppr", "name": "Sunday draft"},
+            "draft_order": {user_id(n, t): t for t in range(1, TEAMS + 1)},
+            "slot_to_roster_id": {str(t): t for t in range(1, TEAMS + 1)},
+        }  # fmt: skip
+
+    def picks_json(self, n: int) -> list[dict[str, Any]]:
+        out = []
+        for i in range(15 * TEAMS):
+            round_no, slot = divmod(i, TEAMS)
+            team = slot if round_no % 2 == 0 else TEAMS - 1 - slot
+            p = self.rosters[team][round_no]
+            info = self.players[p]
+            out.append(
+                {
+                    "draft_id": league_id(n) + "9",
+                    "pick_no": i + 1,
+                    "round": round_no + 1,
+                    "draft_slot": team + 1,
+                    "roster_id": team + 1,
+                    "picked_by": user_id(n, team + 1),
+                    "player_id": p,
+                    "is_keeper": None,
+                    "metadata": {
+                        "first_name": info.get("first_name", ""),
+                        "last_name": info.get("last_name", ""),
+                        "position": self.position[p],
+                        "team": info.get("team"),
+                        "amount": "",
+                    },
+                }
+            )
+        return out
+
+    def week_rows(self, week: int, projected: bool) -> list[dict[str, Any]]:
+        out = []
+        for r in self.rows:
+            p = r["player_id"]
+            points = r["stats"].get("pts_std") or 0
+            if projected:
+                stats = {"pts_std": round(points / 17, 2), "pts_ppr": round(points / 17, 2)}
+            elif week < WEEK:
+                stats = {"pts_std": self.week_points[(p, week)], "gp": 1}
+            else:
+                continue
+            out.append({**r, "week": week, "stats": stats})
+        return out
+
+
+_USER_LEAGUES = re.compile(r"^/user/(\d+)/leagues/nfl/(\d{4})$")
+_LEAGUE = re.compile(
+    r"^/league/(\d+)(?:/(users|rosters|drafts|traded_picks|matchups/\d+|transactions/\d+))?$"
+)
+_DRAFT = re.compile(r"^/draft/(\d+)(?:/(picks|traded_picks))?$")
+
+
+def _account_of(raw: int) -> int:
+    return (raw - LEAGUE_BASE) // 10
+
+
+class SundaySleeper(FakeSleeper):
+    """A Sleeper that answers after a realistic time, serves a league per account and
+    counts every call by account (and by kind of call)."""
+
+    def __init__(self, accounts: int, *, latency: float = 0.06, seed: int = 11) -> None:
+        super().__init__()
+        self.template = Template()
+        self.accounts = accounts
+        self.latency = latency
+        self._rng = random.Random(seed)  # noqa: S311
+        self.by_account: Counter[int] = Counter()
+        self.by_kind: Counter[str] = Counter()
+        self.unknown: Counter[str] = Counter()
+        self._cache: dict[str, bytes] = {}
+        t = self.template
+        self.responses["/state/nfl"] = {
+            "season": SEASON,
+            "league_season": SEASON,
+            "season_type": "regular",
+            "week": WEEK,
+            "leg": WEEK,
+            "display_week": WEEK,
+            "previous_season": "2025",
+        }
+        self.responses["/players/nfl"] = whole_list(t.players)
+        self.responses["/players/nfl/trending/add"] = []
+        self.projections[SEASON] = t.rows
+
+    def __enter__(self) -> SundaySleeper:
+        super().__enter__()
+        return self
+
+    def _answer(self, path: str) -> tuple[int, bytes]:
+        with self._lock:
+            self.calls += 1
+            delay = max(0.01, self._rng.lognormvariate(0, 0.5) * self.latency)
+        time.sleep(delay)
+        clean = path.split("?")[0].rstrip("/")
+        body = self._route(clean)
+        if body is not None:
+            return 200, body
+        key = clean.removeprefix("/v1")
+        with self._lock:
+            if key in self.responses:
+                return 200, json.dumps(self.responses[key]).encode()
+            if re.fullmatch(r"/(projections|stats)/nfl/\d{4}", key):
+                return 200, json.dumps(self.projections.get(key[-4:], [])).encode()
+            self.unknown[re.sub(r"\d{6,}", "N", clean)] += 1
+        return 200, b"null"
+
+    def _count(self, account: int | None, kind: str) -> None:
+        with self._lock:
+            self.by_kind[kind] += 1
+            if account is not None and 0 <= account < self.accounts:
+                self.by_account[account] += 1
+
+    def _route(self, path: str) -> bytes | None:
+        t = self.template
+        if path.startswith("/v1"):
+            path = path[3:]
+            m = _USER_LEAGUES.match(path)
+            if m:
+                n = int(m[1]) // 100 - USER_BASE // 100
+                self._count(n, "user leagues")
+                return json.dumps([t.league_json(n)] if 0 <= n < self.accounts else []).encode()
+            m = re.match(r"^/user/([A-Za-z0-9_]+)$", path)
+            if m:
+                key = m[1]
+                found: int | None = None
+                if key.startswith("sunday") and key[6:].isdigit():
+                    found = int(key[6:])
+                elif key.isdigit():
+                    found = int(key) // 100 - USER_BASE // 100
+                self._count(found, "user")
+                if found is None or not 0 <= found < self.accounts:
+                    return b"null"
+                return json.dumps(t.users_json(found)[0] | {"username": username(found)}).encode()
+            m = _LEAGUE.match(path)
+            if m:
+                n = _account_of(int(m[1]))
+                if not 0 <= n < self.accounts:
+                    return b"null"
+                what = m[2] or "league"
+                self._count(n, what.split("/")[0])
+                return self._league_part(n, what)
+            m = _DRAFT.match(path)
+            if m:
+                n = _account_of(int(m[1]) // 10)
+                if not 0 <= n < self.accounts:
+                    return b"null"
+                self._count(n, "draft " + (m[2] or ""))
+                if m[2] == "picks":
+                    return json.dumps(t.picks_json(n)).encode()
+                if m[2] == "traded_picks":
+                    return b"[]"
+                return json.dumps(t.draft_json(n)).encode()
+            if path in ("/state/nfl",) or path.startswith("/players/nfl"):
+                self._count(None, path.split("?")[0].strip("/").replace("/", " ")[:24])
+            return None
+        m = re.match(r"^/(projections|stats)/nfl/(\d{4})(?:/(\d+))?$", path)
+        if m:
+            self._count(None, f"{m[1]} {'week' if m[3] else 'season'}")
+            if m[3] is not None:
+                return json.dumps(t.week_rows(int(m[3]), m[1] == "projections")).encode()
+            return None
+        m = re.match(r"^/scores/nfl/regular/(\d{4})/(\d+)$", path)
+        if m:
+            self._count(None, "scores")
+            return json.dumps(scores_feed()).encode()
+        if path == "/lines/available":
+            self._count(None, "lines")
+            return b"[]"
+        return None
+
+    def _league_part(self, n: int, what: str) -> bytes:
+        t = self.template
+        if what == "league":
+            return json.dumps(t.league_json(n)).encode()
+        if what == "users":
+            return json.dumps(t.users_json(n)).encode()
+        if what == "rosters":
+            return json.dumps(t.rosters_json(n)).encode()
+        if what == "drafts":
+            return json.dumps([t.draft_json(n)]).encode()
+        if what == "traded_picks":
+            return b"[]"
+        kind, _, week = what.partition("/")
+        if kind == "matchups":
+            return json.dumps(t.matchups_json(int(week))).encode()
+        return b"[]"  # no transactions: the league is quiet
+
+
+class PushService:
+    """Stands in for the browsers' push services: takes every message, notes when."""
+
+    def __init__(self) -> None:
+        self.arrivals: dict[str, list[float]] = {}
+        self._lock = threading.Lock()
+        outer = self
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_POST(self) -> None:
+                length = int(self.headers.get("Content-Length") or 0)
+                self.rfile.read(length)
+                with outer._lock:
+                    outer.arrivals.setdefault(self.path, []).append(time.monotonic())
+                self.send_response(201)
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+
+            def log_message(self, *_: object) -> None:
+                pass
+
+        self._server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self._server.daemon_threads = True
+        self._thread = threading.Thread(target=self._server.serve_forever, daemon=True)
+
+    @property
+    def port(self) -> int:
+        return int(self._server.server_address[1])
+
+    def __enter__(self) -> PushService:
+        self._thread.start()
+        return self
+
+    def __exit__(self, *_: object) -> None:
+        self._server.shutdown()
+        self._server.server_close()
+
+
+# ------------------------------------------------------------------ the run
+ALERT_KEYS = {
+    "p256dh": "BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4",  # noqa: E501
+    "auth": "BTBZMqHH6r4Tts7J_aSIgg",
+}  # a made-up phone's keys (the stand-in push service never opens a message)
+
+
+def address(n: int) -> str:
+    return f"10.20.{n // 250}.{n % 250 + 1}"
+
+
+async def _person(
+    http: Any, n: int, key: str, start_in: float, t0: float, out: list[dict[str, Any]]
+) -> None:
+    """One account opens Lineup, then Waivers (what a person does on a Sunday)."""
+    import asyncio
+
+    await asyncio.sleep(start_in)
+    headers = {"Authorization": f"Bearer {key}", "X-Real-IP": address(n)}
+    league, who = league_id(n), username(n)
+    steps = [
+        ("leagues", f"/api/v1/sleeper/users/{who}/leagues"),
+        ("lineup", f"/api/v1/sleeper/leagues/{league}/lineup?user={who}"),
+        ("waivers", f"/api/v1/sleeper/leagues/{league}/waivers?user={who}"),
+    ]
+    for name, path in steps:
+        began = time.monotonic()
+        try:
+            answer = await http.get(path, headers=headers, timeout=60)
+            code, note = (
+                answer.status_code,
+                ("" if answer.status_code == 200 else answer.text[:140]),
+            )
+        except Exception as exc:  # a timeout or a dropped connection is a refusal too
+            code, note = 0, type(exc).__name__
+        out.append(
+            {
+                "account": n,
+                "step": name,
+                "code": code,
+                "seconds": time.monotonic() - began,
+                "at": began - t0,
+                "note": note,
+            }
+        )
+        if name != "leagues" and code != 200:
+            break  # the page would show its error; the person does not go on
+
+
+def _spread(values: list[float]) -> dict[str, float | None]:
+    if not values:
+        return {"p50": None, "p90": None, "max": None, "slowest10mean": None}
+    ordered = sorted(values)
+    top = ordered[int(0.9 * len(ordered)) :] or ordered[-1:]
+    return {
+        "p50": round(ordered[len(ordered) // 2], 2),
+        "p90": round(ordered[min(len(ordered) - 1, int(0.9 * len(ordered)))], 2),
+        "max": round(ordered[-1], 2),
+        "slowest10mean": round(sum(top) / len(top), 2),
+    }
+
+
+async def run_sunday(args: Any) -> dict[str, Any]:
+    import asyncio
+    import contextlib
+    import shutil
+    import signal
+    import sys
+    from pathlib import Path
+    from tempfile import TemporaryDirectory
+
+    import httpx
+
+    from tests.chaos.harness import Server
+    from tests.load.run import Usage
+    from tests.load.sunday_serve import ADMIN_TOKEN
+
+    accounts = int(args.sunday)
+    alerted = accounts // 2
+    with TemporaryDirectory() as tmp_dir, SundaySleeper(accounts) as fake, PushService() as push:
+        tmp = Path(tmp_dir)
+        (tmp / "data").mkdir()
+        (tmp / "models").mkdir()
+        env = {
+            "ONTHECLOCK_CLIENT_IP_HEADER": "X-Real-IP",
+            "ONTHECLOCK_SUNDAY_DATA": str(tmp / "data"),
+            "ONTHECLOCK_SUNDAY_PUSH": str(push.port),
+            "ONTHECLOCK_ADVICE_WORKERS": str(args.advice_workers),
+            "ONTHECLOCK_MAX_ADVISED_DRAFTS": str(args.max_advised),
+        }
+        if args.cpus:
+            env["OTC_CHAOS_SERVER_CPUS"] = args.cpus
+        server = Server(
+            f"http://127.0.0.1:{fake.port}",
+            tmp / "models",
+            tmp / "server.log",
+            env=env,
+            module="tests.load.sunday_serve",
+        )
+        server.start()
+        assert server.process is not None
+        usage = Usage(server.process.pid)
+        stop = asyncio.Event()
+        watcher = asyncio.create_task(usage.watch(stop))
+        try:
+            base = f"http://127.0.0.1:{server.port}"
+            async with httpx.AsyncClient(base_url=base, timeout=60) as http:
+                keys: dict[int, str] = {}
+                admin = {"Authorization": f"Bearer {ADMIN_TOKEN}", "X-Real-IP": "10.9.9.9"}
+                for n in range(accounts):
+                    made = await http.post(
+                        "/api/v1/admin/accounts", json={"name": username(n)}, headers=admin
+                    )
+                    made.raise_for_status()
+                    keys[n] = made.json()["key"]
+                setup_problems: list[str] = []
+                for n in range(alerted):
+                    headers = {"Authorization": f"Bearer {keys[n]}", "X-Real-IP": address(n)}
+                    device = {"endpoint": f"http://127.0.0.1:{push.port}/{n}", "keys": ALERT_KEYS}
+                    one = await http.post("/api/v1/alerts/devices", json=device, headers=headers)
+                    two = await http.post(
+                        "/api/v1/alerts/all",
+                        json={
+                            "on": True,
+                            "waivers": True,
+                            "username": username(n),
+                            "timeZone": "America/Chicago",
+                        },
+                        headers=headers,
+                    )
+                    for step, answer in (("device", one), ("all", two)):
+                        if answer.status_code != 200:
+                            setup_problems.append(
+                                f"{step}: {answer.status_code} {answer.text[:100]}"
+                            )
+                setup_calls = fake.calls
+                fake.by_account.clear()
+                fake.by_kind.clear()
+                cpu_before, t0 = usage.cpu_seconds(), time.monotonic()
+                rng = random.Random(5)  # noqa: S311
+                results: list[dict[str, Any]] = []
+                await asyncio.gather(
+                    *(
+                        _person(http, n, keys[n], rng.uniform(0, args.window), t0, results)
+                        for n in range(accounts)
+                    )
+                )
+                pages_done = time.monotonic() - t0
+                # The alert loop checks 30 s after the start and every 5 minutes: wait
+                # for the checks that fall in the first window to have run and sent.
+                until = t0 + max(args.window, 0) + args.alert_wait
+                while time.monotonic() < until:  # noqa: ASYNC110
+                    await asyncio.sleep(2)
+                elapsed = time.monotonic() - t0
+                cpu = (usage.cpu_seconds() - cpu_before) / elapsed
+                health = (await http.get("/healthz")).json()
+        finally:
+            stop.set()
+            watcher.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await watcher
+            server.stop(signal.SIGKILL)
+            if args.server_log is not None:
+                shutil.copyfile(tmp / "server.log", args.server_log)
+            lines = [ln for ln in server.tail().splitlines() if " ERROR " in ln]
+            if lines:
+                print("server errors (last):", *lines[-5:], sep="\n  ", file=sys.stderr)
+        arrivals = sorted(t for times in push.arrivals.values() for t in times)
+        pages = [r for r in results if r["step"] != "leagues"]
+        refused = [r for r in pages if r["code"] != 200]
+        by_account = [fake.by_account[n] for n in range(accounts)]
+        return {
+            "sunday": accounts,
+            "withAlerts": alerted,
+            "windowSeconds": args.window,
+            "cpus": args.cpus,
+            "pagesFinishedAfter": round(pages_done, 1),
+            "requests": len(results),
+            "pageRequests": len(pages),
+            "refused": len(refused),
+            "refusedShare": round(len(refused) / max(1, len(pages)), 3),
+            "accountsWithARefusal": len({r["account"] for r in refused}),
+            "refusalNotes": sorted({f"{r['code']} {r['note'][:80]}" for r in refused})[:5],
+            "seconds": {
+                step: _spread(
+                    [r["seconds"] for r in pages if r["step"] == step and r["code"] == 200]
+                )
+                for step in ("lineup", "waivers")
+            },
+            "sleeperCallsSetup": setup_calls,
+            "sleeperCalls": sum(by_account),
+            "sleeperCallsPerAccount": {
+                "mean": round(sum(by_account) / max(1, accounts), 1),
+                "max": max(by_account, default=0),
+            },
+            "sleeperCallsByKind": dict(fake.by_kind.most_common(12)),
+            "unknownPaths": dict(fake.unknown.most_common(8)),
+            "alertsSent": len(arrivals),
+            "alertAccountsReached": len(push.arrivals),
+            "lastAlertAfterStart": None if not arrivals else round(arrivals[-1] - t0, 1),
+            "firstAlertAfterStart": None if not arrivals else round(arrivals[0] - t0, 1),
+            "setupProblems": setup_problems[:3],
+            "cpuCores": round(cpu, 2),
+            "peakMemoryMb": round(usage.peak_rss_mb),
+            "health": health.get("health"),
+            "alerts": health.get("alerts"),
+        }

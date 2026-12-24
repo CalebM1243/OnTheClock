@@ -1,5 +1,5 @@
 // What the nightly ESPN mock draft test (nightly.mjs) checks, as plain functions on
-// what it saw: ESPN's own page on one side, OnTheClock's server and panel on the
+// what it saw: ESPN's own page on one side, Handcuff's server and panel on the
 // other. Kept apart from the browser so tests/espn-live-checks.test.ts can feed them
 // recorded and broken boards.
 //

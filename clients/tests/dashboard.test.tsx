@@ -211,7 +211,7 @@ describe("the dashboard", () => {
 
   it("has the menu and footer, and only two links of its own under the form", () => {
     show();
-    expect(screen.getByRole("navigation", { name: "OnTheClock pages" })).toBeTruthy();
+    expect(screen.getByRole("navigation", { name: "Handcuff pages" })).toBeTruthy();
     expect(screen.getByRole("contentinfo")).toBeTruthy();
     const form = document.querySelector("form.otd-setup") as HTMLElement;
     expect([...form.querySelectorAll("a")].map((a) => a.getAttribute("href"))).toEqual([
@@ -586,6 +586,19 @@ describe("signing in", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Sign out" }));
     expect(signOut).toHaveBeenCalledOnce();
     expect(await screen.findByRole("link", { name: "Sign in with Google" })).toBeTruthy();
+  });
+
+  it("clears the saved setup on sign out", async () => {
+    const { store } = signedIn(
+      { google: true, signedIn: true, email: "friend@example.com" },
+      { signOut: () => Promise.resolve() },
+    );
+    store.setItem("ontheclock.setup.v1", '{"teams":12}');
+    store.setItem("ontheclock.league.espn.v1", "424242");
+    fireEvent.click(await screen.findByRole("button", { name: "Sign out" }));
+    await screen.findByRole("link", { name: "Sign in with Google" });
+    expect(store.getItem("ontheclock.setup.v1") ?? "").toBe("");
+    expect(store.getItem("ontheclock.league.espn.v1") ?? "").toBe("");
   });
 
   it("asks for a key on a server without Google, or one that can't say", async () => {

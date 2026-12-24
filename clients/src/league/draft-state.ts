@@ -13,7 +13,12 @@ export const STATE_TIMEOUT_MS = 3_000;
 
 export type LeagueState =
   /** Not drafted yet (`draftId` null: Sleeper names no draft, or an ESPN league). */
-  | { readonly kind: "pre-draft"; readonly draftId: string | null }
+  | {
+      readonly kind: "pre-draft";
+      readonly draftId: string | null;
+      /** An ESPN league: when it was last read (the draft may have happened since). */
+      readonly readAt?: string;
+    }
   | { readonly kind: "drafting"; readonly draftId: string | null }
   /** Drafted: the tabs work, or say that the season starts with week 1. */
   | { readonly kind: "drafted" }
@@ -92,6 +97,6 @@ export function readState(body: unknown): SleeperLeagueRead | null {
  * the kept data can't say whether it has drafted. */
 export function espnState(kept: EspnLeagueKept | undefined): LeagueState | null {
   if (kept === undefined || kept.seasonOver) return null;
-  if (kept.drafted === false) return { kind: "pre-draft", draftId: null };
+  if (kept.drafted === false) return { kind: "pre-draft", draftId: null, readAt: kept.readAt };
   return null;
 }
