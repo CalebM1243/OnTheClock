@@ -6,7 +6,7 @@ export const PRACTICE_CSS = `
 .otp-setup { max-width: 560px; }
 .otp-setup-wrap > .otd-setup { padding: var(--ot-space-2) 0 0; }
 .otp-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
-.otp-setup select { height: 48px; border-radius: var(--ot-radius-md); border: 1px solid var(--ot-line); background: var(--ot-surface); color: var(--ot-text); padding: 0 12px; font: inherit; }
+.otp-setup select { height: 48px; border-radius: var(--ot-radius-md); border: 1px solid var(--ot-field); background: var(--ot-surface); color: var(--ot-text); padding: 0 12px; font: inherit; }
 .otp-setup select:focus-visible { outline: 2px solid var(--ot-link); outline-offset: 2px; }
 .otp-modes { display: flex; align-self: stretch; }
 .otd-setup .otp-modes button { flex: 1 1 auto; min-width: 0; height: auto; min-height: 44px; padding: 0 var(--ot-space-2); border-radius: var(--ot-radius-sm); background: transparent; color: var(--ot-text-2); font-size: var(--ot-text-sm); white-space: nowrap; }
@@ -33,7 +33,7 @@ export const PRACTICE_CSS = `
 .otp-done { background: var(--ot-good-bg); color: var(--ot-good); border: 1px solid var(--ot-good-line); }
 .otp-note { margin: 0; color: var(--ot-muted); font-size: var(--ot-text-sm); }
 .otp-filters { display: flex; flex-direction: column; gap: 8px; }
-.otp-filters input { height: 44px; border-radius: var(--ot-radius-md); border: 1px solid var(--ot-line); background: var(--ot-surface); color: var(--ot-text); padding: 0 14px; font: inherit; }
+.otp-filters input { height: 44px; border-radius: var(--ot-radius-md); border: 1px solid var(--ot-field); background: var(--ot-surface); color: var(--ot-text); padding: 0 14px; font: inherit; }
 .otp-players, .otp-picks ol { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
 .otp-players { max-height: 52dvh; overflow-y: auto; border: 1px solid var(--ot-line); border-radius: var(--ot-radius-lg); }
 .otp-players li, .otp-picks li { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-bottom: 1px solid var(--ot-line); }
@@ -54,7 +54,7 @@ export const PRACTICE_CSS = `
 .otp-block { display: flex; flex-direction: column; gap: 10px; padding: 12px 14px; border-radius: var(--ot-radius-lg); background: var(--ot-accent-bg); border: 1px solid var(--ot-accent-mark); color: var(--ot-accent-text); }
 .otp-block p { margin: 0; }
 .otp-most { display: flex; flex-direction: column; gap: 6px; font-size: var(--ot-text-sm); color: var(--ot-text-2); }
-.otp-most input { height: 44px; max-width: 200px; border-radius: var(--ot-radius-md); border: 1px solid var(--ot-line); background: var(--ot-surface); color: var(--ot-text); padding: 0 14px; font: inherit; }
+.otp-most input { height: 44px; max-width: 200px; border-radius: var(--ot-radius-md); border: 1px solid var(--ot-field); background: var(--ot-surface); color: var(--ot-text); padding: 0 14px; font: inherit; }
 .otp-actions { display: flex; gap: 8px; }
 .otp-actions button[type="submit"] { height: 44px; padding: 0 20px; border-radius: var(--ot-radius-md); border: 0; background: var(--ot-accent); color: var(--ot-accent-ink); font: inherit; font-weight: 700; cursor: pointer; }
 .otp-actions button:disabled { opacity: .55; cursor: default; }
@@ -64,7 +64,7 @@ export const PRACTICE_CSS = `
 .otp-restart p { margin: 0; }
 .otp-restart button { min-height: 48px; border-radius: var(--ot-radius-md); border: 0; background: var(--ot-accent); color: var(--ot-accent-ink); font: inherit; font-weight: 700; cursor: pointer; padding: 0 14px; }
 .otp-enter { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; }
-.otp-enter input { height: 52px; border-radius: var(--ot-radius-md); border: 1px solid var(--ot-line-strong); background: var(--ot-surface); color: var(--ot-text); padding: 0 14px; font: inherit; font-size: var(--ot-text-md); min-width: 0; }
+.otp-enter input { height: 52px; border-radius: var(--ot-radius-md); border: 1px solid var(--ot-field); background: var(--ot-surface); color: var(--ot-text); padding: 0 14px; font: inherit; font-size: var(--ot-text-md); min-width: 0; }
 .otp-enter button { height: 52px; padding: 0 18px; border-radius: var(--ot-radius-md); border: 0; background: var(--ot-accent); color: var(--ot-accent-ink); font: inherit; font-weight: 700; cursor: pointer; }
 .otp-enter button:disabled { background: var(--ot-line); color: var(--ot-faint); cursor: default; }
 .otp-enter input:focus-visible, .otp-enter button:focus-visible, .otp-restart button:focus-visible, .otp-undo button:focus-visible { outline: 2px solid var(--ot-link); outline-offset: 2px; }

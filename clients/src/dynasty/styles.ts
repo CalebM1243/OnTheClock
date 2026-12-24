@@ -18,7 +18,7 @@ export const DYNASTY_CSS = `
 .otdy-items button { min-width: 44px; min-height: 44px; border-radius: var(--ot-radius-md); border: 1px solid transparent; background: transparent; color: var(--ot-muted); font: inherit; cursor: pointer; }
 .otdy-items button:hover { color: var(--ot-text); border-color: var(--ot-line); }
 .otdy-search label, .otdy-pick label, .otdy-filters label { display: flex; flex-direction: column; gap: 4px; font-size: var(--ot-text-xs); font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--ot-muted); }
-.otdy-search input, .otdy-pick select, .otdy-filters input, .otdy-filters select { min-height: 44px; padding: 0 10px; border-radius: var(--ot-radius-md); border: 1px solid var(--ot-line); background: transparent; color: var(--ot-text); font: inherit; font-size: var(--ot-text-md); letter-spacing: 0; text-transform: none; font-weight: 400; }
+.otdy-search input, .otdy-pick select, .otdy-filters input, .otdy-filters select { min-height: 44px; padding: 0 10px; border-radius: var(--ot-radius-md); border: 1px solid var(--ot-field); background: transparent; color: var(--ot-text); font: inherit; font-size: var(--ot-text-md); letter-spacing: 0; text-transform: none; font-weight: 400; }
 .otdy-pick label, .otdy-pick select, .otdy-filters label { min-width: 0; }
 .otdy-pick select, .otdy-search input { width: 100%; box-sizing: border-box; }
 .otdy-found { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }

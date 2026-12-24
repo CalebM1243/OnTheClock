@@ -24,6 +24,8 @@ export const COLOR = {
   inset: "#201613",
   line: "#443229",
   lineStrong: "#5e473a",
+  /** The border of anything you type or choose in: 3:1 on the page (WCAG 1.4.11). */
+  field: "#8a7362",
   text: "#f8f1e6",
   text2: "#e4d8c8",
   muted: "#c0ae9b",
@@ -130,6 +132,7 @@ export const LIGHT = {
     inset: "#faf7f1",
     line: "#dcd4c6",
     lineStrong: "#b9ad9b",
+    field: "#8c7e6d",
     text: "#1c1713",
     text2: "#3a322b",
     muted: "#5f5449",

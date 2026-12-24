@@ -103,5 +103,6 @@ export const THEME_SWITCH_CSS = `
   .ot-theme-foot { display: none; }
   .ot-theme-toggle { display: none; }
 }
+@media (forced-colors: active) { .ot-theme-opt input:checked + span { background: Highlight; color: HighlightText; forced-color-adjust: none; } }
 @media print { .ot-theme-menu, .ot-theme-foot, .ot-theme-toggle { display: none; } }
 `;

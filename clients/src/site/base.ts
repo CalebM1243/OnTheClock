@@ -40,6 +40,8 @@ html, body { margin: 0; min-height: 100%; background: var(--ot-bg); color: var(-
 .ots-pages a { display: inline-flex; align-items: center; min-height: var(--ot-control); padding: 0 var(--ot-space-3); border-bottom: 2px solid transparent; color: var(--ot-muted); font-size: var(--ot-text-sm); font-weight: 600; text-decoration: none; white-space: nowrap; }
 .ots-pages a:hover { color: var(--ot-text); }
 .ots-pages a[aria-current="page"] { color: var(--ot-text); border-bottom-color: var(--ot-accent-mark); }
+/* Windows contrast themes drop fills and colors: the current page keeps the only bar. */
+@media (forced-colors: active) { .ots-pages a { border-bottom-color: Canvas; text-decoration: none; } .ots-pages a[aria-current="page"] { border-bottom: 4px solid Highlight; } }
 @media (max-width: 480px) { .ots-pages { gap: 0; } .ots-pages a { padding: 0 6px; font-size: var(--ot-text-sm); } }
 .ots-header > a { font-size: var(--ot-text-sm); display: inline-flex; align-items: center; min-height: var(--ot-control); }
 .ots-page { display: flex; flex-direction: column; gap: var(--ot-space-4); }
@@ -108,7 +110,7 @@ a.ot-btn { text-decoration: none; }
 /** Form fields: a label above its input or select, all 44 px high. */
 const FIELDS = `
 :where(.ots-frame) :where(label) { color: var(--ot-text-2); font-size: var(--ot-text-sm); }
-:where(.ots-frame) :where(input:not([type="checkbox"], [type="radio"]), select, textarea) { box-sizing: border-box; min-height: var(--ot-control); padding: 0 var(--ot-space-3); border-radius: var(--ot-radius-md); border: 1px solid var(--ot-line-strong); background: var(--ot-inset); color: var(--ot-text); font: inherit; font-size: var(--ot-text-base); min-width: 0; }
+:where(.ots-frame) :where(input:not([type="checkbox"], [type="radio"]), select, textarea) { box-sizing: border-box; min-height: var(--ot-control); padding: 0 var(--ot-space-3); border-radius: var(--ot-radius-md); border: 1px solid var(--ot-field); background: var(--ot-inset); color: var(--ot-text); font: inherit; font-size: var(--ot-text-base); min-width: 0; }
 /* Safari on iPhone zooms the page in on a field whose text is under 16px, and stays there. */
 /* Under 16 px an iPhone zooms the page in when a box is tapped. The id beats a page's own
    \`font: inherit\`; zooming stays on for people who need it (no maximum-scale). */
@@ -128,6 +130,8 @@ const SWITCHES = `
 .ot-seg button:hover:not([aria-pressed="true"]), .otl-platforms button:hover:not([aria-pressed="true"]) { color: var(--ot-text); background: var(--ot-raised); }
 .ot-seg button[aria-pressed="true"], .otl-platforms button[aria-pressed="true"] { background: var(--ot-text); color: var(--ot-bg); }
 @media (pointer: coarse) { .ot-seg button, .otl-platforms button { min-height: 40px; } }
+/* In a Windows contrast theme the chosen one takes the system's highlight. */
+@media (forced-colors: active) { .ot-seg button[aria-pressed="true"], .otl-platforms button[aria-pressed="true"], .ot-chips button[aria-pressed="true"] { background: Highlight; color: HighlightText; border-color: Highlight; forced-color-adjust: none; } }
 
 .ot-tabbar { display: flex; gap: var(--ot-space-1); overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--ot-line); margin: 0 calc(-1 * var(--ot-space-1)); padding: 0 var(--ot-space-1); max-width: 100vw; box-sizing: border-box; }
 .ot-tabbar::-webkit-scrollbar { display: none; }

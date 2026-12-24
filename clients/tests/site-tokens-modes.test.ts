@@ -73,6 +73,14 @@ for (const [mode, set] of Object.entries(SETS)) {
           expect(contrast(mark as string, bg as string)).toBeGreaterThanOrEqual(3);
     });
 
+    it("field borders and focus rings are 3:1 on every background", () => {
+      for (const bg of [c.bg, c.surface, c.inset])
+        for (const mark of [c.field, c.focus])
+          expect(contrast(mark as string, bg as string), `${mark} on ${bg}`).toBeGreaterThanOrEqual(
+            3,
+          );
+    });
+
     it("position colours sit on the card (3:1) and carry their own tint's text", () => {
       for (const [name, colour] of Object.entries(set.position))
         for (const bg of [c.surface, c.bg]) {

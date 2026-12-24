@@ -17,7 +17,7 @@ html, body { height: 100%; }
 .otd-setup p { margin: 0 0 6px; color: var(--ot-muted); }
 .otd-setup label { display: flex; flex-direction: column; gap: 6px; font-weight: 600; font-size: var(--ot-text-sm); color: var(--ot-text); }
 .otd-setup small { font-weight: 400; color: var(--ot-muted); }
-.otd-setup input { height: 48px; border-radius: var(--ot-radius-md); border: 1px solid var(--ot-line-strong); background: var(--ot-inset); color: var(--ot-text); padding: 0 14px; font: inherit; }
+.otd-setup input { height: 48px; border-radius: var(--ot-radius-md); border: 1px solid var(--ot-field); background: var(--ot-inset); color: var(--ot-text); padding: 0 14px; font: inherit; }
 .otd-setup button { height: 50px; border-radius: var(--ot-radius-md); border: 0; background: var(--ot-accent); color: var(--ot-accent-ink); font: inherit; font-weight: 700; cursor: pointer; }
 .otd-espn { display: flex; flex-direction: column; gap: 8px; }
 .otd-espn h2 { margin: 0; font-size: var(--ot-text-base); color: var(--ot-text); }

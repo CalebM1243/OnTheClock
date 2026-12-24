@@ -101,6 +101,29 @@ describe("the shared pieces", () => {
     expect(found).toEqual([]);
   });
 
+  it("give every field its own border color, 3:1 on the page", () => {
+    const found = files(root)
+      .map((path) => ({ path, name: relative(root, path).replaceAll("\\", "/") }))
+      .filter(({ name }) => !name.startsWith("extension/"))
+      .flatMap(({ path, name }) =>
+        rules(read(path))
+          .filter(({ selector }) =>
+            selector
+              .split(",")
+              .some((one) =>
+                /(^|\s|\()(input|select|textarea)\b[^\s]*$|-(input|select)$/.test(one.trim()),
+              ),
+          )
+          .flatMap(({ selector, body }) =>
+            [...body.matchAll(/(?:^|;)\s*border: [^;]*solid ([^;]+)/g)]
+              .map((m) => (m[1] ?? "").trim())
+              .filter((color) => !/^var\(--(ot-)?field\)$/.test(color))
+              .map((color) => `${name}: ${selector} uses ${color}`),
+          ),
+      );
+    expect(found).toEqual([]);
+  });
+
   it("take every corner from the tokens", () => {
     const found = pages
       .filter(({ name }) => !CORNER_FILES.includes(name))

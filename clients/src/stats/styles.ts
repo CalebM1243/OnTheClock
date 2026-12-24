@@ -38,6 +38,9 @@ export const STATS_CSS = `
 .ots-legend { display: flex; gap: var(--ot-space-4); flex-wrap: wrap; font-size: var(--ot-text-xs); color: var(--ot-muted); margin: var(--ot-space-1) 0 var(--ot-space-2); }
 .ots-legend span { display: inline-flex; align-items: center; gap: 6px; }
 .ots-legend i { width: 12px; height: 4px; border-radius: 2px; display: inline-block; }
+/* Contrast themes: chart words and lines take the system's text color (SVG keeps its own
+   otherwise), and the legend keeps its squares, which say which bar is ours. */
+@media (forced-colors: active) { .ots-chart text { fill: CanvasText; } .ots-chart line { stroke: CanvasText; } .ots-legend i, .ots-tip-row i { forced-color-adjust: none; } }
 .ots-notes { margin: var(--ot-space-2) 0 var(--ot-space-3); padding-left: 18px; color: var(--ot-muted); font-size: var(--ot-text-sm); }
 .ots-notes li { margin: 3px 0; }
 .ots-card details { margin-top: var(--ot-space-2); }
