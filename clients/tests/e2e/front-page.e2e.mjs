@@ -166,7 +166,7 @@ async function main() {
         await page.getByRole("button", { name: "Use this key" }).tap();
         await page.getByRole("button", { name: "Follow the draft" }).waitFor();
         check(
-            (await page.title()) === "OnTheClock" &&
+            (await page.title()) === "Handcuff" &&
                 (await page.getByLabel("Access key").inputValue()) === "otc_phone_key_0123456789",
             "a key leads to the draft page with the key saved, and its own title",
         );
@@ -268,7 +268,7 @@ async function main() {
         await run.page.getByRole("button", { name: "Follow the draft" }).waitFor();
         await run.page.getByText("Signed in as").waitFor();
         check(
-            (await run.page.title()) === "OnTheClock" &&
+            (await run.page.title()) === "Handcuff" &&
                 (await run.page
                     .getByRole("heading", { level: 1, name: /help you win your league/ })
                     .count()) === 0,
@@ -297,7 +297,7 @@ async function main() {
             .waitFor();
         check(
             (await run.page.getByRole("heading", { name: /help you win your league/ }).count()) ===
-                0 && (await run.page.title()) === "OnTheClock",
+                0 && (await run.page.title()) === "Handcuff",
             "a link to a draft opens the draft page",
         );
         check(
