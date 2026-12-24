@@ -222,7 +222,7 @@ export class DraftRelay {
       if (this.pages.get(port) === served && served.generation === generation)
         this.send(port, { kind: "facts", facts: { server: originOf(checked.url), feed } });
     };
-    const feeder = await this.feedFirst(watching.draftId, settings, checked.url, tell);
+    const feeder = await this.feedFirst(served, watching.draftId, settings, checked.url, tell);
     // Again: the page may have gone, or asked for something else, meanwhile.
     if (this.pages.get(port) !== served || served.generation !== generation) {
       feeder?.stop();
@@ -316,6 +316,7 @@ export class DraftRelay {
    * to arrive: the server then knows the draft is fed before the channel names it. The
    * draft is followed either way; this only spares the server its own Sleeper calls. */
   private async feedFirst(
+    served: Served,
     draftId: string,
     settings: ServerSettings,
     baseUrl: string,
@@ -324,6 +325,8 @@ export class DraftRelay {
     const feed = this.feedDeps(settings, baseUrl);
     if (feed === null || !/^\d{1,25}$/.test(draftId)) return null;
     const feeder = new SleeperFeeder(feed, draftId, tell);
+    // Known from its first read on, so changed settings stop it at once.
+    served.feeder = feeder;
     let timer: unknown;
     const late = new Promise<void>((resolve) => {
       timer = feed.setTimeout(resolve, PRIME_WAIT_MS);

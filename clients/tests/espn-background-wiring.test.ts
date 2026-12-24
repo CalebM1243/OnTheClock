@@ -254,6 +254,44 @@ describe("readInBackground", () => {
     );
   });
 
+  it.each([
+    ["the agreement is withdrawn", { ok: false as const, problem: "agree first" }],
+    ["someone else signs in", { ok: true as const, url: "http://x.test", token: "other" }],
+  ])("stops at the next request when %s during a read", async (_, after) => {
+    let server: Awaited<ReturnType<Parameters<typeof readInBackground>[0]["server"]>> = {
+      ok: true,
+      url: "http://x.test",
+      token: "t",
+    };
+    const asked: string[] = [];
+    const post = vi.fn(() => Promise.resolve({ status: 200 }));
+    const wiring = {
+      server: () => Promise.resolve(server),
+      progress: () => Promise.resolve(),
+      espnFetch: (url: string) => {
+        asked.push(url);
+        server = after;
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: () => Promise.resolve(ESPN_LEAGUE),
+        });
+      },
+      post,
+    };
+    const league = {
+      leagueId: "55",
+      season: 2026,
+      teamId: 3,
+      lastSentAt: 0,
+      lastHistoryAt: null,
+      problem: null,
+    };
+    expect((await readInBackground(wiring, league, true)).kind).not.toBe("sent");
+    expect(asked).toHaveLength(1);
+    expect(post).not.toHaveBeenCalled();
+  });
+
   it("marks progress before every request to ESPN, with the login but no cookie of its own", async () => {
     const events: string[] = [];
     const wiring = {

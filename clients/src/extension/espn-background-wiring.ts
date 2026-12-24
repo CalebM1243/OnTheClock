@@ -158,14 +158,26 @@ export async function readInBackground(
   withHistory: boolean,
 ): Promise<ReadReport> {
   const server = await wiring.server();
+  // Asked again before every request: one read is dozens of them, and withdrawing the
+  // agreement, signing out or another sign-in ends it at the next one.
+  const goOn = async (): Promise<void> => {
+    const now = await wiring.server();
+    if (server.ok && now.ok && now.url === server.url && now.token === server.token) return;
+    throw new Error("not allowed any more");
+  };
   return new LeagueReader({
     href: () => "",
     cookies: () => "",
     fetch: async (url, init) => {
+      await goOn();
       await wiring.progress();
       return wiring.espnFetch(url, init);
     },
-    send: (message: SnapshotMessage) => sendSnapshot(server, message, wiring.post),
+    send: (message: SnapshotMessage) =>
+      sendSnapshot(server, message, async (url, init) => {
+        await goOn();
+        return wiring.post(url, init);
+      }),
     setTimeout: (callback, ms) => setTimeout(callback, ms),
     clearTimeout: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
     setInterval: () => undefined,
