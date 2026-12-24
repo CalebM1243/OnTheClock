@@ -391,7 +391,10 @@ volume was lost. Do these in this order.
    another folder. Do this first: until
    [#1296](https://github.com/CalebM1243/OnTheClock/issues/1296) is finished, a daily copy
    from a rebuilt server can delete the old accounts' ESPN numbers from the PC.
-2. Actions > deploy > Run workflow brings the server back. When nothing answered
+2. If [sign-up is open](#opening-sign-up-to-anyone), close it first: in Railway
+   **Variables** set `ONTHECLOCK_SIGNUP=invite`. A stranger who signed in before step 4
+   would get an old account's number, and with it that account's saved ESPN numbers.
+   Then Actions > deploy > Run workflow brings the server back. When nothing answered
    `/healthz` before the deploy (it asks six times over about a minute) and the new server
    is healthy on the right commit, the deploy accepts it without models, prints a warning,
    and does not roll back. A live server that had models, or that answered without saying,
@@ -412,8 +415,12 @@ volume was lost. Do these in this order.
    **Restart**). The start gives the uploaded files to the server's user, and new accounts
    are numbered above the old ones.
 5. `.\deploy\captures-task.ps1 -Action RunNow` must end with exit 0. Then
-   `-Action Register`.
+   `-Action Register`. **Keep the second copy from step 1** until
+   [#1296](https://github.com/CalebM1243/OnTheClock/issues/1296) is finished: once a new
+   account has saved ESPN numbers, the daily copy removes the old accounts' folders from
+   `data\server-captures`.
 6. Now sign in, turn phone alerts on again on each phone, and open each ESPN league once.
+   Set `ONTHECLOCK_SIGNUP` back to `open` if you closed it in step 2.
 
 What can't come back: accounts, the invite list, notes, saved trade offers, shared past
 drafts, phone alerts, and the list of people who asked not to be profiled if it was kept
