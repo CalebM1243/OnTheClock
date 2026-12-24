@@ -892,10 +892,10 @@ class AccountStore:
         return self._person_hash(subject) in self._made
 
     def _tally_new_account(self, db: sqlite3.Connection, subject: str) -> None:
-        """One more account made by the open door today. Inside a write. Days older than
-        a week go."""
-        self._made_here_today(subject)  # starts the day's set
-        self._made.add(self._person_hash(subject))
+        """One more account made by the open door today. Inside a write (the person's
+        hash joins the day's set only after the write is committed, in
+        :meth:`admit_google`, so a failed write doesn't lock them out). Days older than a
+        week go."""
         today = self._new_today() + 1
         db.execute(
             "INSERT INTO signup_days (day, made) VALUES (?, ?) "
@@ -973,6 +973,7 @@ class AccountStore:
         email = normal_email(email)
         if not subject or len(subject) > 255:
             raise AccountError("Google sent no usable user id")
+        made_by_open_door = False
         with self._writing() as db:
             self._require_readable()
             verdict = self._check(subject, email)
@@ -982,6 +983,7 @@ class AccountStore:
             old_email = self._by_id[existing].email if existing in self._by_id else None
             by_open_door = self.signup_open and not self._may_sign_in(email)
             account_id = self._google_account(db, subject, email, open_door=by_open_door)
+            made_by_open_door = by_open_door and existing is None
             if old_email is not None and old_email != email:
                 self._drop_open_door_entry(db, old_email)  # they moved to another address
             disabled = db.execute(
@@ -991,6 +993,10 @@ class AccountStore:
             # owner removed it: signing in again must not undo that.
             if self.signup_open and not self._may_sign_in(email) and disabled[0] is None:
                 self._add_to_invite_list(db, email)
+        if made_by_open_door:  # committed: now this person has used their place today
+            with self._lock:
+                self._made_here_today(subject)  # starts the day's set
+                self._made.add(self._person_hash(subject))
         with self._lock:
             return self._by_id[account_id]
 

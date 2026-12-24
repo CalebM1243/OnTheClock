@@ -17,7 +17,7 @@ import pytest
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
-from ontheclock.accounts import AccountStore, SignInRefusedError
+from ontheclock.accounts import AccountError, AccountStore, SignInRefusedError
 from ontheclock.config import Settings
 from ontheclock.main import create_app
 from ontheclock.sealing import DataKey
@@ -607,3 +607,26 @@ def test_someone_who_deleted_their_account_today_is_told_so_on_the_web_and_in_th
     assert "You deleted your account today. You can sign up again tomorrow." in page.text
     assert extension_sign_in(open_api, google)["error"] == ["made_today"]
     assert len(store) == 0
+
+
+def test_a_failed_write_does_not_use_up_the_persons_place_for_the_day(
+    tmp_path: Path, clock: Clock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with make_store(tmp_path, clock, signup_open=True) as store:
+        real = AccountStore._add_to_invite_list
+        calls = {"n": 0}
+
+        def fail_once(self: AccountStore, db: object, email: str) -> None:
+            calls["n"] += 1
+            if calls["n"] == 1:
+                raise AccountError("this server's invite list is full")
+            real(self, db, email)  # type: ignore[arg-type]
+
+        monkeypatch.setattr(AccountStore, "_add_to_invite_list", fail_once)
+        with pytest.raises(AccountError, match="invite list is full"):
+            store.admit_google(*stranger(1))
+        assert len(store) == 0  # nothing was made, and the day's tally was rolled back too
+        assert store.signup_stats().new_today == 0
+        assert store.sign_in_check(*stranger(1)) == "allowed"  # not "deleted today"
+        assert store.admit_google(*stranger(1)).email == stranger(1)[1]  # the second try gets in
+        assert store.signup_stats().new_today == 1
