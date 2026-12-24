@@ -269,6 +269,14 @@ async def test_a_source_told_to_slow_down_reads_the_picks_that_much_less_often(
     assert min(driver.sleeps[:3]) >= 12
 
 
+async def test_a_source_is_never_told_to_read_faster_than_usual(
+    driver: Driver, sleeper_client: SleeperClient
+) -> None:
+    source = driver.source(sleeper_client)
+    source.slow_by(0.25)
+    assert source._slowdown == 1.0
+
+
 async def test_thirty_drafts_slowed_to_the_share_stay_inside_the_live_calls_a_minute(
     driver: Driver, sleeper_client: SleeperClient
 ) -> None:
