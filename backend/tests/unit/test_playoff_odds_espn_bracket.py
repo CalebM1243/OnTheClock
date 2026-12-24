@@ -391,26 +391,27 @@ def _parse(listed: list[EspnBracketGame], playoff_teams: int = 4) -> Any:
     )
 
 
+def _g(week: int, home: int, away: int | None, winner: str = "UNDECIDED") -> EspnBracketGame:
+    return EspnBracketGame(week, home, away, winner)
+
+
 @pytest.mark.parametrize(
-    "listed",
+    ("listed", "message"),
     [
-        [
-            EspnBracketGame(4, 6, 5),
-            EspnBracketGame(5, 4, 3),
-            EspnBracketGame(6, 6, 4),
-            EspnBracketGame(7, 6, 4),
-        ],  # too many rounds
-        [EspnBracketGame(4, 6, 5), EspnBracketGame(4, 4, 3), EspnBracketGame(6, 6, 4)],  # a gap
-        [EspnBracketGame(4, 6, 6), EspnBracketGame(4, 4, 3)],  # a team plays itself
-        [EspnBracketGame(4, 6, 99), EspnBracketGame(4, 4, 3)],  # an unknown away team
-        [EspnBracketGame(4, 6, 5), EspnBracketGame(4, 5, 4)],  # a team twice in a round
-        [EspnBracketGame(4, 6, 5), EspnBracketGame(4, 4, 3), EspnBracketGame(4, 2, 1)],  # too many
-        [EspnBracketGame(4, 6, 5)],  # too few games for the field
-        [EspnBracketGame(5, 6, 5), EspnBracketGame(5, 4, 3)],  # does not start after the season
+        ([_g(4, 6, 5), _g(4, 4, 3), _g(5, 6, 4), _g(6, 6, 4)], "rounds do not make sense"),
+        ([_g(4, 6, 5), _g(4, 4, 3), _g(6, 6, 4)], "gap"),
+        ([_g(5, 6, 5), _g(5, 4, 3)], "do not start after the regular season"),
+        ([_g(3, 6, 5), _g(3, 4, 3)], "regular season"),
+        ([_g(4, 6, 6), _g(4, 4, 3)], "plays itself"),
+        ([_g(4, 6, 99), _g(4, 4, 3)], "not in the league"),
+        ([_g(4, 6, 5, "TIE"), _g(4, 4, 3)], "unknown winner"),
+        ([_g(4, 6, 5), _g(4, 5, 4)], "plays twice"),
+        ([_g(4, 6, 5), _g(4, 4, 3), _g(4, 2, 1)], "names more teams"),
+        ([_g(4, 6, 5)], "does not match the size"),
     ],
 )
-def test_odd_listings_are_refused(listed: list[EspnBracketGame]) -> None:
-    with pytest.raises(ValueError, match=r"\w"):
+def test_odd_listings_are_refused(listed: list[EspnBracketGame], message: str) -> None:
+    with pytest.raises(ValueError, match=message):
         _parse(listed)
 
 
@@ -420,16 +421,95 @@ def test_a_later_round_naming_teams_that_are_out_is_refused() -> None:
         EspnBracketGame(4, 4, 3, W),
         EspnBracketGame(5, 6, 3),  # team 3 lost
     ]
-    with pytest.raises(ValueError, match=r"\w"):
+    with pytest.raises(ValueError, match="no longer in"):
         _parse(listed)
 
 
-def test_a_field_that_is_not_a_whole_number_of_games_wide_is_refused() -> None:
-    with pytest.raises(ValueError, match=r"\w"):
-        field_from_espn(
-            [EspnBracketGame(4, 6, 5), EspnBracketGame(4, 4, 3), EspnBracketGame(4, 2, 1)],
-            seeded=[6, 5, 4, 3, 2, 1],
-            playoff_teams=6,
-            regular_weeks=3,
-            reseed=False,
-        )
+def test_resting_teams_are_ranked_before_every_game_in_the_first_round() -> None:
+    # 6 and 3 rest (3 won a division); 5v2 and 4v1 are decided: each rested team meets a winner.
+    played = [EspnGame(4, 5, 2, 140.0, 100.0), EspnGame(4, 4, 1, 140.0, 100.0)]
+    listed = [_b(4, 6, None), _b(4, 3, None), _b(4, 5, 2, W), _b(4, 4, 1, W)]
+    by = _by_team(_report(_snapshot(6, 6, played, listed)))
+    assert by[6].opponent in (4, 5)
+    assert by[3].opponent in (4, 5)
+    assert by[6].opponent != by[3].opponent
+
+
+def test_a_final_espn_decided_against_the_points_is_espns() -> None:
+    semis = [EspnGame(4, 4, 1, 130.0, 80.0), EspnGame(4, 3, 2, 120.0, 100.0)]
+    final = [EspnGame(5, 4, 3, 100.0, 140.0)]  # 3 scored more, ESPN gave 4 the win
+    listed = [_b(4, 4, 1, W), _b(4, 3, 2, W), _b(5, 4, 3, W)]
+    bracket = _report(_snapshot(4, 4, [*semis, *final], listed))
+    assert bracket.round == "done"
+    assert _by_team(bracket)[4].state == "champion"
+
+
+def test_a_later_round_decided_against_the_points_is_espns_in_both_layouts() -> None:
+    played = [EspnGame(4, 3, 2, 140.0, 100.0), EspnGame(4, 4, 1, 140.0, 100.0)]
+    base = [_b(4, 6, None), _b(4, 5, None), _b(4, 3, 2, W), _b(4, 4, 1, W)]
+    # 6v3 and 5v4 are the games the winners make; 6v4 and 5v3 are a hand-made layout.
+    # Both rounds have the home side win although it scored less.
+    for first, second in ((_b(5, 6, 3, W), _b(5, 5, 4, W)), (_b(5, 6, 4, W), _b(5, 5, 3, W))):
+        week5 = [
+            EspnGame(5, first.home, first.away, 100.0, 140.0),
+            EspnGame(5, second.home, second.away, 100.0, 140.0),
+        ]
+        by = _by_team(_report(_snapshot(6, 6, [*played, *week5], [*base, first, second])))
+        assert by[6].opponent == 5
+        assert by[5].opponent == 6
+        assert by[6].state == "in"
+        assert by[5].state == "in"
+
+
+def test_a_two_week_round_has_the_variance_of_two_weeks() -> None:
+    from math import erf, sqrt
+
+    semis = [EspnGame(4, 4, 1, 130.0, 80.0), EspnGame(4, 3, 2, 120.0, 100.0)]
+    listed = [_b(4, 4, 1, W), _b(4, 3, 2, W), _b(5, 4, 3)]
+    by = _by_team(_report(_snapshot(4, 4, semis, listed, playoff_round_weeks=[1, 2])))
+    sigma2 = (0.22 * 112.5) ** 2  # the league's average team score is 112.5
+    gap = by[4].projected - by[3].projected
+    # two weeks each: a variance of 2 x sigma2 a side
+    expected = 0.5 * (1 + erf(gap / sqrt(4 * sigma2) / sqrt(2)))
+    assert by[4].win_this == pytest.approx(expected, abs=0.01)
+
+
+def test_a_one_week_final_is_not_settled_while_it_is_being_played() -> None:
+    # Semifinals of two weeks (scoring weeks 4-5), a final of one (week 6). On the first
+    # Sunday of the final its column already reads 30 to 10: the round is not over.
+    semis = [EspnGame(4, 4, 1, 130.0, 80.0), EspnGame(4, 3, 2, 120.0, 100.0)]
+    final = [EspnGame(5, 4, 3, 30.0, 10.0)]
+    listed = [_b(4, 4, 1, W), _b(4, 3, 2, W), _b(5, 4, 3)]
+    snap = _snapshot(4, 4, [*semis, *final], listed, playoff_round_weeks=[2, 1])
+    bracket = _report(snap)
+    assert bracket.round == "final"
+    assert _by_team(bracket)[3].state == "in"
+    assert _by_team(bracket)[3].title < 1.0
+
+
+def test_the_forecast_of_a_long_round_counts_the_weeks_still_to_play() -> None:
+    from ontheclock.playoffodds.espn import espn_games
+    from ontheclock.playoffodds.title import espn_forecast
+
+    games, done, ids = espn_games(
+        _regular(4, 3), teams=[1, 2, 3, 4], finished=3, regular_weeks=3, playoff_teams=4
+    )
+    parsed = field_from_espn(
+        [_g(4, 4, 1), _g(4, 3, 2)],
+        seeded=[4, 3, 2, 1],
+        playoff_teams=4,
+        regular_weeks=3,
+        reseed=False,
+    )
+    assert parsed.field is not None
+    sigma2 = (0.22 * 112.5) ** 2
+    scores = {(4, 5): 150.0}
+    # A final of two weeks (round 1) with nothing played, then with team 4's first week in.
+    none = espn_forecast(games, ids, parsed.field, done, [1, 2], finished=4, week_scores=scores)
+    first = espn_forecast(games, ids, parsed.field, done, [1, 2], finished=5, week_scores=scores)
+    mean, variance = none(4, 1)
+    assert variance == pytest.approx(2 * sigma2)
+    assert 220 < mean < 240  # two of its normal weeks (shrunk toward the league's)
+    mean_one, variance_one = first(4, 1)
+    assert variance_one == pytest.approx(sigma2)
+    assert mean_one == pytest.approx(150.0 + mean / 2)

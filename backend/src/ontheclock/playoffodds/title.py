@@ -133,7 +133,7 @@ def points_forecast(games: SeasonGames, ids: Sequence[int], field: Field, done: 
 def _round_start(regular: int, round_weeks: Sequence[int], r: int) -> int:
     """The first scoring week of playoff round ``r`` (a league whose regular matchup
     periods are one week each: the playoffs start the week after them)."""
-    return regular + sum(round_weeks[:r]) + 1
+    return regular + sum(_weeks_of(round_weeks, k) for k in range(r)) + 1
 
 
 def espn_forecast(
@@ -152,7 +152,6 @@ def espn_forecast(
     already finished (``finished``: the last finished scoring week) count what the team
     scored (``week_scores``: (team, week) -> the starters' points), the rest one week's
     mean each, and the variance is one week's for each week still to play."""
-    base = points_forecast(games, ids, field, done)
     regular = games.fmt.regular_weeks
     known = np.nan_to_num(games.points[:, :regular])
     weekly, _ = _model(known)
@@ -161,14 +160,13 @@ def espn_forecast(
     scores = week_scores or {}
 
     def forecast(team: int, r: int) -> tuple[float, float]:
-        length = round_weeks[r] if 0 <= r < len(round_weeks) else 1
-        if length <= 1:
-            return base(team, r)
+        length = _weeks_of(round_weeks, r)
         first = _round_start(regular, round_weeks, r)
         played = min(max(finished - first + 1, 0), length)
-        scored = sum(scores.get((team, w), 0.0) for w in range(first, first + played))
+        mean = float(weekly[index[team]])
+        scored = sum(scores.get((team, w), mean) for w in range(first, first + played))
         rest = length - played
-        return scored + rest * float(weekly[index[team]]), rest * sigma2
+        return scored + rest * mean, rest * sigma2
 
     return forecast
 
@@ -182,6 +180,7 @@ def parse_bracket(
     reseed: bool,
     espn: Sequence[EspnBracketGame] = (),
     round_weeks: Sequence[int] = (),
+    finished: int = 0,
 ) -> tuple[Parsed, bool]:
     """The bracket as the league is playing it: from Sleeper's own answer when it makes
     sense (or ESPN's own games, ``espn``, when the extension sent them), else rebuilt from
@@ -213,7 +212,9 @@ def parse_bracket(
         # several weeks: its column may hold a week still being played.)
         while (
             (live := parsed.field) is not None
-            and not (espn and _weeks_of(round_weeks, live.round_index) > 1)
+            and (
+                not espn or finished >= _round_end(fmt.regular_weeks, round_weeks, live.round_index)
+            )
             and _round_is_over(live, fmt.regular_weeks, counts, done)
         ):
             cols = round_columns(live, fmt.regular_weeks, live.round_index)
@@ -245,6 +246,11 @@ def parse_bracket(
         results=results,
     )
     return parsed, True
+
+
+def _round_end(regular: int, round_weeks: Sequence[int], r: int) -> int:
+    """The last scoring week of playoff round ``r``."""
+    return _round_start(regular, round_weeks, r) + _weeks_of(round_weeks, r) - 1
 
 
 def _weeks_of(round_weeks: Sequence[int], r: int) -> int:
@@ -287,7 +293,14 @@ def bracket_report(
     """The report for a league whose regular season is over (``done``: weeks played, from
     ``start``, the weeks of the playoffs so far included)."""
     parsed, rebuilt = parse_bracket(
-        games, ids, done, raw=raw, reseed=reseed, espn=espn, round_weeks=round_weeks
+        games,
+        ids,
+        done,
+        raw=raw,
+        reseed=reseed,
+        espn=espn,
+        round_weeks=round_weeks,
+        finished=finished,
     )
     fmt = games.fmt
     rounds_total = fmt.rounds
@@ -308,7 +321,7 @@ def bracket_report(
         teams.sort(key=lambda t: (-t.title, t.team))
         return BracketReport("done", None, basis, now, tuple(teams), note=note, caveats=caveats)
     field_now = parsed.field
-    if forecast_of is None and espn and not rebuilt and any(w > 1 for w in round_weeks):
+    if forecast_of is None and espn and not rebuilt:
         forecast_of = lambda f: espn_forecast(  # noqa: E731
             games, ids, f, done, round_weeks, finished=finished, week_scores=week_scores
         )
@@ -319,11 +332,11 @@ def bracket_report(
     cols = round_columns(field_now, fmt.regular_weeks, r)
     played = [c for c in cols if c < done]
     week = start + (played[-1] + 1 if played else cols[0])
-    long_round = bool(espn) and not rebuilt and _weeks_of(round_weeks, r) > 1
-    if long_round:  # ESPN's round of several scoring weeks: the first one still to play
+    from_espn = bool(espn) and not rebuilt
+    long_round = from_espn and _weeks_of(round_weeks, r) > 1
+    if from_espn:  # ESPN's rounds are counted in scoring weeks: the first one still to play
         first = _round_start(fmt.regular_weeks, round_weeks, r)
-        length = _weeks_of(round_weeks, r)
-        week = first + min(max(finished - first + 1, 0), length - 1)
+        week = first + min(max(finished - first + 1, 0), _weeks_of(round_weeks, r) - 1)
     teams = []
     # With any gap in a lineup still in, every team's chance if every gap were filled.
     in_gap = any(t in odds for t in (holes or {}))

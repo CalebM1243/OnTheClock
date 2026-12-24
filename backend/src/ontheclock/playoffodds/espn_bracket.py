@@ -69,8 +69,7 @@ def field_from_espn(
     base = Field((), 0, rounds, seed, reseed, counts)
     games = _first_round(by_week[weeks[0]], seed, seeded, need, rounds)
     out: dict[int, int] = {}
-    r = 0
-    while True:
+    for r in range(rounds):
         if any(g.a is not None and g.b is not None and g.winner is None for g in games):
             return Parsed(Field(tuple(games), r, rounds, seed, reseed, counts), None, out)
         winners: list[int | None] = []
@@ -83,11 +82,9 @@ def field_from_espn(
         alive = [w for w in winners if w is not None]
         if len(alive) <= 1:
             return Parsed(None, alive[0] if alive else None, out)
-        r += 1
-        if r >= rounds:
-            raise ValueError("the bracket has more rounds than its teams give")
-        base = Field((), r, rounds, seed, reseed, counts)
-        games = _next_round(by_week.get(regular_weeks + 1 + r), winners, alive, base)
+        base = Field((), r + 1, rounds, seed, reseed, counts)
+        games = _next_round(by_week.get(regular_weeks + 2 + r), winners, alive, base)
+    raise ValueError("the bracket has more rounds than its teams give")
 
 
 def _by_week(
@@ -113,12 +110,13 @@ def _by_week(
 def _in_bracket_order(entities: Sequence[Game], seed: Mapping[int, int]) -> list[Game]:
     """Games (and byes) in bracket order, the best seed first against the worst: neighbours
     meet in the next round, so a bye shares its half with a game."""
-    key = [min(seed.get(t, 99) for t in (g.a, g.b) if t is not None) for g in entities]
-    ranked = sorted(range(len(entities)), key=lambda i: key[i])
-    size = len(entities)
-    if size & (size - 1):
-        raise ValueError("the bracket is not a whole number of games wide")
-    return [entities[ranked[place]] for place in bracket_order(size)]
+
+    def rank(g: Game) -> tuple[int, int]:
+        best = min(seed.get(t, 99) for t in (g.a, g.b) if t is not None)
+        return (0 if g.b is None else 1, best)  # ESPN rests its top seeds: byes rank first
+
+    ranked = sorted(range(len(entities)), key=lambda i: rank(entities[i]))
+    return [entities[ranked[place]] for place in bracket_order(len(entities))]
 
 
 def _first_round(
@@ -157,8 +155,6 @@ def _next_round(
     if base.reseed:
         derived = _reseeded(base, alive)
     else:
-        if None in winners:
-            raise ValueError("a round has no winner to move on")
         derived = [Game(a, b) for a, b in zip(winners[::2], winners[1::2], strict=True)]
     known = [g for g in listed or () if g.away is not None]
     if not known:
@@ -176,8 +172,6 @@ def _next_round(
             for g in derived
         ]
     left = [t for t in alive if t not in set(named)]
-    if len(left) % 2:
-        raise ValueError("a round has an odd team out")
     left.sort(key=lambda t: base.seed.get(t, 99))
     entities = [Game(g.home, g.away, _side(g)) for g in known]
     entities += [Game(left[i], left[-1 - i]) for i in range(len(left) // 2)]
