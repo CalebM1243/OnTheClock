@@ -102,6 +102,18 @@ function SeasonOver(props: { readonly onOpen?: ((id: string) => void) | undefine
   );
 }
 
+/** Where "Practice in this league" goes: Practice opens on the league (a Sleeper one as
+ * `?league=`, an ESPN one as `?espn=`). */
+function practiceHref(props: {
+  readonly platform: TabProps["platform"];
+  readonly leagueId: string | null;
+  readonly espnId?: string | null;
+}): string {
+  const id = props.platform === "espn" ? props.espnId : props.leagueId;
+  if (id === undefined || id === null) return "/app/practice/";
+  return `/app/practice/?${new URLSearchParams({ [props.platform === "espn" ? "espn" : "league"]: id })}`;
+}
+
 /** What a league that hasn't played week 1 gets in place of the tab. */
 function BeforeDraft(props: {
   readonly state: Extract<LeagueState, { kind: "pre-draft" | "drafting" }>;
@@ -113,15 +125,7 @@ function BeforeDraft(props: {
   const drafting = state.kind === "drafting";
   const follow =
     state.draftId === null ? null : `/app/?${new URLSearchParams({ draft: state.draftId })}`;
-  const named =
-    props.platform === "espn"
-      ? props.espnId === undefined || props.espnId === null
-        ? null
-        : new URLSearchParams({ espn: props.espnId })
-      : props.leagueId === null
-        ? null
-        : new URLSearchParams({ league: props.leagueId });
-  const practice = named === null ? "/app/practice/" : `/app/practice/?${named}`;
+  const practice = practiceHref(props);
   return (
     <section class="ots-card" aria-labelledby="otl-draft-title">
       <h2 id="otl-draft-title">
