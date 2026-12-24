@@ -150,3 +150,53 @@ def test_another_account_is_not_told_by_this_ones_read(
         _last_season(api, sam)
         _new_season_read(api, jake)
         assert api.get(ROUTES + "power", headers=sam).status_code == 200
+
+
+class _Store:
+    def __init__(self, kept: Any) -> None:
+        self._kept = kept
+
+    def get(self, caller: str, league_id: str) -> Any:
+        return self._kept
+
+
+def _own(period: int, snapshot_period: int | None, first: int | None, season: int = 2027) -> Any:
+    from types import SimpleNamespace
+
+    from ontheclock.api.look_back import _own_read
+
+    snapshot = (
+        None
+        if snapshot_period is None
+        else SimpleNamespace(period=snapshot_period, first_scoring_period=first)
+    )
+    kept = SimpleNamespace(season=season, period=period, snapshot=snapshot)
+    app = SimpleNamespace(state=SimpleNamespace(espn_waivers=_Store(kept)))
+    return _own_read(app, "c", "1")  # type: ignore[arg-type]
+
+
+def test_a_read_that_lost_its_period_falls_back_to_the_snapshots() -> None:
+    assert _own(0, 1, None) == (2027, 1, 1)
+    assert _own(0, 6, None) == (2027, 6, 1)
+    assert _own(4, 1, None) == (2027, 4, 1)  # its own period wins
+
+
+def test_a_read_that_says_no_week_is_no_read() -> None:
+    assert _own(0, None, None) is None
+    assert _own(0, 0, None) is None
+
+
+def test_the_first_week_is_1_unless_the_snapshot_says_otherwise() -> None:
+    assert _own(1, 1, None) == (2027, 1, 1)
+    assert _own(2, 2, None) == (2027, 2, 1)
+    assert _own(3, 3, 3) == (2027, 3, 3)
+    assert _own(1, None, None) == (2027, 1, 1)  # no snapshot: first week 1
+
+
+def test_a_read_without_a_kept_league_is_no_read() -> None:
+    from types import SimpleNamespace
+
+    from ontheclock.api.look_back import _own_read
+
+    app = SimpleNamespace(state=SimpleNamespace(espn_waivers=_Store(None)))
+    assert _own_read(app, "c", "1") is None  # type: ignore[arg-type]
