@@ -27,12 +27,14 @@ from ontheclock.playoffodds.bracket import (
     title_odds,
     win_this_round,
 )
+from ontheclock.playoffodds.espn_bracket import EspnBracketGame, field_from_espn
 from ontheclock.playoffodds.weekly import SeasonGames, _model
 
 __all__ = [
     "BracketReport",
     "BracketTeam",
     "bracket_report",
+    "espn_forecast",
     "points_forecast",
     "round_columns",
     "seed_order",
@@ -128,6 +130,29 @@ def points_forecast(games: SeasonGames, ids: Sequence[int], field: Field, done: 
     return forecast
 
 
+def espn_forecast(
+    games: SeasonGames, ids: Sequence[int], field: Field, done: int, round_weeks: Sequence[int]
+) -> Forecast:
+    """:func:`points_forecast` for an ESPN league whose matchup period can hold several
+    scoring weeks (``round_weeks``: the weeks each playoff round lasts). ESPN scores a
+    round as one column, so a round of several weeks is counted whole: its mean is the
+    weeks times one week's mean, its variance the weeks times one week's."""
+    base = points_forecast(games, ids, field, done)
+    regular = games.fmt.regular_weeks
+    known = np.nan_to_num(games.points[:, :regular])
+    weekly, _ = _model(known)
+    sigma2 = (SPREAD_SHARE * float(known.mean())) ** 2
+    index = {team: i for i, team in enumerate(ids)}
+
+    def forecast(team: int, r: int) -> tuple[float, float]:
+        length = round_weeks[r] if 0 <= r < len(round_weeks) else 1
+        if length <= 1:
+            return base(team, r)
+        return length * float(weekly[index[team]]), length * sigma2
+
+    return forecast
+
+
 def parse_bracket(
     games: SeasonGames,
     ids: Sequence[int],
@@ -135,34 +160,52 @@ def parse_bracket(
     *,
     raw: object | None,
     reseed: bool,
+    espn: Sequence[EspnBracketGame] = (),
+    round_weeks: Sequence[int] = (),
 ) -> tuple[Parsed, bool]:
     """The bracket as the league is playing it: from Sleeper's own answer when it makes
-    sense, else rebuilt from the seeds and the playoff weeks played. The flag says it was
-    rebuilt."""
+    sense (or ESPN's own games, ``espn``, when the extension sent them), else rebuilt from
+    the seeds and the playoff weeks played. The flag says it was rebuilt."""
     fmt = games.fmt
     seeded = seed_order(games, ids)
     seed = {t: i for i, t in enumerate(seeded)}
     counts = fmt.weeks_per_round
-    if raw is not None:
+    parsed: Parsed | None = None
+    if espn:
+        try:
+            parsed = field_from_espn(
+                espn,
+                seeded=seeded,
+                playoff_teams=fmt.playoff_teams,
+                regular_weeks=fmt.regular_weeks,
+                reseed=reseed,
+            )
+        except ValueError:
+            parsed = None  # not a bracket we understand: rebuild it
+    elif raw is not None:
         try:
             parsed = field_from_sleeper(raw, seed=seed, reseed=reseed, week_counts=counts)
         except ValueError:
             parsed = None  # not a bracket we understand: rebuild it
-        if parsed is not None:
-            # A round that is over but that Sleeper has not decided yet: settle it from
-            # the points, keeping Sleeper's own pairings.
-            while (live := parsed.field) is not None and _round_is_over(
-                live, fmt.regular_weeks, counts, done
-            ):
-                cols = round_columns(live, fmt.regular_weeks, live.round_index)
-                parsed = settle_round(
-                    parsed,
-                    {
-                        t: float(np.nansum(games.points[i, cols.start : cols.stop]))
-                        for i, t in enumerate(ids)
-                    },
-                )
-            return parsed, False
+    if parsed is not None:
+        # A round that is over but that the platform has not decided yet: settle it from
+        # the points, keeping the platform's own pairings. (Not for an ESPN round of
+        # several weeks: its column may hold a week still being played.)
+        settle = not (espn and any(w > 1 for w in round_weeks))
+        while (
+            settle
+            and (live := parsed.field) is not None
+            and _round_is_over(live, fmt.regular_weeks, counts, done)
+        ):
+            cols = round_columns(live, fmt.regular_weeks, live.round_index)
+            parsed = settle_round(
+                parsed,
+                {
+                    t: float(np.nansum(games.points[i, cols.start : cols.stop]))
+                    for i, t in enumerate(ids)
+                },
+            )
+        return parsed, False
     results: list[Mapping[int, float]] = []
     col = fmt.regular_weeks
     for length in counts:
@@ -213,10 +256,14 @@ def bracket_report(
     extra_caveats: tuple[str, ...] = (),
     holes: Mapping[int, tuple[str, ...]] | None = None,
     filled_of: Callable[[Field], Forecast] | None = None,
+    espn: Sequence[EspnBracketGame] = (),
+    round_weeks: Sequence[int] = (),
 ) -> BracketReport:
     """The report for a league whose regular season is over (``done``: weeks played, from
     ``start``, the weeks of the playoffs so far included)."""
-    parsed, rebuilt = parse_bracket(games, ids, done, raw=raw, reseed=reseed)
+    parsed, rebuilt = parse_bracket(
+        games, ids, done, raw=raw, reseed=reseed, espn=espn, round_weeks=round_weeks
+    )
     fmt = games.fmt
     rounds_total = fmt.rounds
     told = note is not None and "rebuilt from the seeds" in note  # the note already says it
@@ -236,6 +283,8 @@ def bracket_report(
         teams.sort(key=lambda t: (-t.title, t.team))
         return BracketReport("done", None, basis, now, tuple(teams), note=note, caveats=caveats)
     field_now = parsed.field
+    if forecast_of is None and espn and not rebuilt and any(w > 1 for w in round_weeks):
+        forecast_of = lambda f: espn_forecast(games, ids, f, done, round_weeks)  # noqa: E731
     forecast = (forecast_of or (lambda f: points_forecast(games, ids, f, done)))(field_now)
     odds = title_odds(field_now, forecast)
     this = win_this_round(field_now, forecast)

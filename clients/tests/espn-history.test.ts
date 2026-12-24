@@ -7,6 +7,7 @@ import {
   historySnapshot,
   teamNames,
   movesOf,
+  parseBracket,
   parseGames,
   parsePairings,
   scheduleUrl,
@@ -1230,6 +1231,81 @@ describe("the schedule", () => {
     };
     expect(parsePairings(payload)).toEqual([{ week: 5, home: 1, away: 2 }]);
     expect(parsePairings(null)).toEqual([]);
+  });
+
+  it("reads only winners-bracket games, with ESPN's winner and byes", () => {
+    const side = (teamId: number) => ({ teamId, totalPoints: 100 });
+    const payload = {
+      schedule: [
+        {
+          matchupPeriodId: 4,
+          playoffTierType: "WINNERS_BRACKET",
+          home: side(1),
+          away: side(2),
+          winner: "HOME",
+        },
+        {
+          matchupPeriodId: 4,
+          playoffTierType: "WINNERS_BRACKET",
+          home: side(3),
+          winner: "UNDECIDED",
+        },
+        {
+          matchupPeriodId: 4,
+          playoffTierType: "LOSERS_CONSOLATION_LADDER",
+          home: side(5),
+          away: side(6),
+          winner: "AWAY",
+        },
+        { matchupPeriodId: 3, home: side(1), away: side(2), winner: "HOME" },
+        { matchupPeriodId: 5, playoffTierType: "WINNERS_BRACKET", away: side(2), winner: "AWAY" },
+        {
+          matchupPeriodId: 5,
+          playoffTierType: "WINNERS_BRACKET",
+          home: side(7),
+          away: side(8),
+          winner: "TIE",
+        },
+      ],
+    };
+    expect(parseBracket(payload)).toEqual([
+      { week: 4, home: 1, away: 2, winner: "HOME" },
+      { week: 4, home: 3, winner: "UNDECIDED" },
+      { week: 5, home: 7, away: 8, winner: "UNDECIDED" },
+    ]);
+    expect(parseBracket(null)).toEqual([]);
+  });
+
+  it("sends the bracket, the re-seed rule and the weeks of each playoff round", () => {
+    const league = {
+      settings: {
+        rosterSettings: { lineupSlotCounts: { "2": 1 } },
+        scheduleSettings: {
+          matchupPeriodCount: 3,
+          playoffReseed: true,
+          matchupPeriods: { "1": [1], "3": [3], "4": [4], "5": [5, 6] },
+        },
+      },
+    };
+    const teams = [{ id: 1, players: [1], starters: [1], points: { "1": 5 } }];
+    const bracket = [{ week: 4, home: 1, away: 2, winner: "HOME" as const }];
+    const made = historySnapshot(
+      2026,
+      league,
+      [{ period: 1, teams }],
+      [],
+      new Map(),
+      [],
+      [],
+      undefined,
+      [],
+      bracket,
+    );
+    expect("snapshot" in made && made.snapshot.bracket).toEqual(bracket);
+    expect("snapshot" in made && made.snapshot.playoffReseed).toBe(true);
+    expect("snapshot" in made && made.snapshot.playoffRoundWeeks).toEqual([1, 2]);
+    const bare = historySnapshot(2026, league, [{ period: 1, teams }], [], new Map());
+    expect("snapshot" in bare && bare.snapshot.bracket).toBeUndefined();
   });
 
   it("sends only the pairings of unfinished regular-season weeks", () => {
