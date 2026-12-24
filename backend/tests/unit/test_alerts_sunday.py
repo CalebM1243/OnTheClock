@@ -223,7 +223,10 @@ def test_apart_from_the_lineup_alert_and_its_limit(store: PushStore) -> None:
     world.want("1", one_move())
     world.reads["1"] = Read(week(a_out(), ["A"]))
     world.run_to(EARLY)
-    assert [s["title"] for s in world.sent] == ["Kickoff in 65 min", "Waivers before kickoff"]
+    assert [s["title"] for s in world.sent] == [
+        "Kickoff at 1:00 PM ET @65",
+        "Waivers before kickoff",
+    ]
 
 
 @pytest.mark.parametrize(
@@ -467,7 +470,7 @@ def test_a_lineup_alert_for_the_same_kickoff_stops_no_waiver_alert(store: PushSt
     world.reads["1"] = Read(week(a_out(), ["A"]))
     world.run_to(EARLY)
     assert "Waivers before kickoff" in [s["title"] for s in world.sent]
-    assert world.sent[0]["title"].startswith("Kickoff in")
+    assert world.sent[0]["title"].startswith("Kickoff at")
 
 
 def test_more_than_fits_points_to_the_tab(store: PushStore) -> None:
@@ -482,8 +485,8 @@ def test_more_than_fits_points_to_the_tab(store: PushStore) -> None:
     world.run_to(EARLY)
     [body] = world.bodies
     lines = body.split("\n")
-    assert len(lines) == 12
-    assert lines[-1] == "More on your Waivers tab."
+    assert len(lines) <= 12
+    assert lines[-1].startswith("More on your Waivers tab. Also check: Sleeper league")  # #926
 
 
 def test_a_league_saved_before_the_waiver_box_still_opens(store: PushStore) -> None:

@@ -132,6 +132,10 @@ class PickTracker:
         self.players = players
         self.picks: dict[int, DraftPick] = {}
         self._pick_of_player: dict[str, int] = {}
+        self._undone: DraftPick | None = None
+        """The pick the last clock-back dropped, until the room's next lines confirm the undo."""
+        self._replacement: int | None = None
+        """The number the pick after that undo landed at, awaiting the next clock line."""
         self._cursor = 0
         """The highest pick number placed from a live line (not from INIT)."""
         self.status = context.status
@@ -178,9 +182,12 @@ class PickTracker:
             case Sold() | Nomination() | Bid():
                 events += self._auction_frame(frame, observed_at)
             case Init():
+                self._undone = self._replacement = None
                 self._count_init(frame)
                 events += self._init_frame(frame, observed_at)
             case Selecting():
+                events += self._confirm_undo(frame.team_id)
+                events += self._clock_back(frame.team_id)
                 self.clock = Clocked(frame.team_id, frame.millis, observed_at)
                 events += self.drafting()
             case State():
@@ -401,6 +408,7 @@ class PickTracker:
         ):
             self.stats.duplicates += 1
             return []
+        events: list[DraftEvent] = []
         pick_no = self._place(team_id)
         if pick_no is None:
             log.warning("draft %s: a pick past the end of the board", self.context.draft_id)
@@ -409,9 +417,102 @@ class PickTracker:
         pick = self._pick(pick_no, team_id, player_id, observed_at, price=price)
         self._store(pick)
         self.stats.picks += 1
-        events: list[DraftEvent] = self.drafting()
+        self._watch_replacement(pick)
+        events += self.drafting()
         events.append(PickMade(pick=pick))
         return events
+
+    def _watch_replacement(self, pick: DraftPick) -> None:
+        """After a clock-back dropped a pick, the next pick is its replacement (the next
+        clock line then says whether it was); any other pick ends the question."""
+        undone = self._undone
+        if undone is not None and self._replacement is None and (
+            pick.pick_no == undone.pick_no and pick.manager == undone.manager
+        ):  # fmt: skip
+            self._replacement = pick.pick_no
+        else:
+            self._undone = self._replacement = None
+
+    def _next_empty(self, after: int) -> int | None:
+        total = self.total_picks
+        if total is None:
+            return None
+        return next((n for n in range(after + 1, total + 1) if n not in self.picks), None)
+
+    def _owns_next_empty(self, after: int, team_id: int) -> bool:
+        following = self._next_empty(after)
+        return following is not None and self._owner(following) == str(team_id)
+
+    def _confirm_undo(self, team_id: int) -> list[DraftEvent]:
+        """A clock line after a replacement. If the room undid a pick, the next clock line
+        is for the owner of the next empty pick. The one other story is that the two lines
+        between were missed and the "replacement" is the same team's later pick: that
+        predicts a clock for the owner of the empty pick after that later turn, and only
+        then is the dropped pick put back. Any other team leaves the board as it is, and
+        the replacement's own team (a repeated or late line) is waited out."""
+        undone, number = self._undone, self._replacement
+        if undone is None or number is None:
+            return []
+        team = undone.manager.platform_id
+        if team == str(team_id):
+            return []
+        self._undone = self._replacement = None
+        following = self._next_empty(number)
+        if following is None or self._owner(following) == str(team_id):
+            return []
+        replacement = self.picks.get(number)
+        later = next(
+            (
+                n
+                for n in range(number + 1, (self.total_picks or 0) + 1)
+                if n not in self.picks and self._owner(n) == team
+            ),
+            None,
+        )
+        if replacement is None or later is None or not self._owns_next_empty(later, team_id):
+            return []
+        moved = self._pick(
+            later,
+            int(team),
+            int(replacement.player.platform_id),
+            replacement.observed_at,
+        )
+        self._store(undone)
+        self._store(moved)
+        self._cursor = later
+        self.stats.picks = len(self.picks)
+        return [
+            PicksInvalidated(from_pick_no=number),
+            PickMade(pick=undone),
+            PickMade(pick=moved),
+        ]
+
+    def _last_by(self, team_id: int) -> DraftPick | None:
+        """Our latest live pick, if this team made it (not a keeper, snake with known order)."""
+        total = self.total_picks
+        last = self.picks.get(self._cursor)
+        if total is None or not self.context.has_pick_order or last is None or last.is_keeper:
+            return None
+        return last if last.manager.platform_id == str(team_id) else None
+
+    def _undo_last(self, last: DraftPick) -> list[DraftEvent]:
+        self.picks.pop(last.pick_no, None)
+        self._pick_of_player.pop(last.player.player_key, None)
+        self._cursor = last.pick_no - 1
+        self.stats.picks = len(self.picks)
+        self._undone, self._replacement = last, None
+        return [PicksInvalidated(from_pick_no=last.pick_no)]
+
+    def _clock_back(self, team_id: int) -> list[DraftEvent]:
+        """The clock moved back to the team that made our latest pick, whose turn is not
+        next: the room undid that pick."""
+        last = self._last_by(team_id)
+        before = self.clock
+        if last is None or before is None or before.team_id == team_id:
+            return []
+        if self._owns_next_empty(self._cursor, team_id):
+            return []
+        return self._undo_last(last)
 
     def _pick(
         self,

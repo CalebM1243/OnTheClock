@@ -5,9 +5,10 @@
  * channel by itself; the answer here only says what now holds, so the panel can show
  * it at once.
  */
+import { hostAnswered, SERVER_OFF } from "./host-answer";
 import type { Presence, TeamPresence } from "./api.gen";
 import { Presence_VALUES } from "./api.gen";
-import { ESPN_FEED_ID } from "./channel";
+import { ESPN_FEED_ID } from "./ids";
 
 /** Long enough for a server that is busy working out a report; short enough that a
  * press that went nowhere says so while the person still remembers pressing. */
@@ -93,6 +94,7 @@ export async function sayPresence(
       body: JSON.stringify({ presence }),
       signal: controller.signal,
     });
+    if (!reply.ok && (await hostAnswered(reply))) return { ok: false, detail: SERVER_OFF };
     if (!reply.ok) return { ok: false, detail: problemFor(reply.status) };
     const teams = readSaid(await reply.json());
     if (teams === null) return { ok: false, detail: "The server's answer could not be read." };

@@ -6,12 +6,14 @@ import asyncio
 import contextlib
 import logging
 import secrets
+import shutil
 import sqlite3
 from collections.abc import AsyncIterator, Callable, Iterator, Mapping, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
+from typing import Any, TypedDict
 
 import httpx
 from fastapi import FastAPI, Request
@@ -19,6 +21,7 @@ from fastapi import FastAPI, Request
 from ontheclock import __version__
 from ontheclock.account_data import AccountDataHolders, caller_key
 from ontheclock.accounts import AccountStore
+from ontheclock.adapters.espn import rankers as espn_rankers
 from ontheclock.adapters.espn.projections import EspnProjections
 from ontheclock.adapters.espn.source import EspnFeed, EspnFeeds, FeedLimits
 from ontheclock.adapters.fair import AccountScope, FairTurns
@@ -113,6 +116,7 @@ from ontheclock.lineups.sleeper import LineupService
 from ontheclock.log_privacy import redact_server_logs
 from ontheclock.model_upload import ModelSwapper
 from ontheclock.monitor import Monitor, counting_errors
+from ontheclock.playoffodds.espn_title import get_lines_store_of
 from ontheclock.powerrank.store import PowerStore
 from ontheclock.practice.drafts import PracticeDrafts, PracticeLimits
 from ontheclock.prediction.corpus import CorpusDraft
@@ -405,8 +409,9 @@ def create_app(
                 # Before the clients close: a feed must not poll with a closed client.
                 await hub.close()
 
-    if problem := settings.api_token_problem:
-        # Refuse to start with a token that could be guessed; the message has no token.
+    if problem := settings.api_token_problem or settings.signup_problem:
+        # Refuse to start with a token that could be guessed or sign-up open without
+        # the data key; the message has no secret.
         raise RuntimeError(problem)
     production = settings.environment == "production"
     # The interactive docs and the schema are for development; a deployed server keeps
@@ -669,7 +674,8 @@ def _add_lineup_data(app: FastAPI, holders: AccountDataHolders) -> None:
         return get_lineup_store_of(app).count(caller_key(account_id))
 
     def forget(account_id: int) -> int:
-        return get_lineup_store_of(app).forget(caller_key(account_id))
+        gone = get_lines_store_of(app).forget(caller_key(account_id))
+        return get_lineup_store_of(app).forget(caller_key(account_id)) + gone
 
     holders.register(
         "espn-lineups",
@@ -685,7 +691,9 @@ def _league_copies(app: FastAPI, settings: Settings) -> Iterator[None]:
     empty the League page (:mod:`ontheclock.league_copies`)."""
     beside = settings.accounts_db
     path = None if beside is None else beside.with_name(COPIES_FILE)
-    with opened_copies(path, _data_key(settings)) as store:
+    with opened_copies(
+        path, _data_key(settings), max_total_bytes=settings.league_copies_limit_mb * 1_000_000
+    ) as store:
         app.state.league_restorer = None if store is None else Restorer(store, restore_read)
         try:
             yield
@@ -719,6 +727,20 @@ def _add_league_copies_holder(app: FastAPI, holders: AccountDataHolders) -> None
     )
 
 
+def _operator_check(app: FastAPI) -> Callable[[int], bool]:
+    """Whether an account is the operator's. Once sign-up is open the dated copies of
+    ESPN's numbers are kept for these accounts only (they are there to check ESPN's
+    projections later, one league is enough), and on any server their files never give
+    way to other accounts' reads."""
+
+    def operator(account_id: int) -> bool:
+        accounts: AccountStore | None = app.state.accounts
+        account = None if accounts is None else accounts.account_by_id(account_id)
+        return account is not None and account.email in app.state.settings.admin_email_set
+
+    return operator
+
+
 def _add_espn_numbers(app: FastAPI, holders: AccountDataHolders) -> None:
     """The weekly copies of ESPN's numbers, beside the accounts file
     (:mod:`ontheclock.waivers.espn_numbers`). The store is there whenever accounts are,
@@ -731,8 +753,11 @@ def _add_espn_numbers(app: FastAPI, holders: AccountDataHolders) -> None:
         if beside is None
         else EspnNumbers(
             beside.with_name(ESPN_NUMBERS_FOLDER),
+            max_bytes=settings.espn_numbers_total_mb * 1_000_000,
             min_free_bytes=settings.captures_min_free_mb * 1_000_000,
             keeping=settings.captures_dir is not None,
+            keep_for=_operator_check(app) if settings.signup == "open" else None,
+            protect=_operator_check(app),
         )
     )
 
@@ -905,7 +930,10 @@ def _add_account_data(app: FastAPI) -> None:
     account (the person's own ``DELETE /api/v1/account`` or the operator's) drops it
     too. A new per-account store registers here (:mod:`ontheclock.account_data`)."""
     holders = AccountDataHolders()
-    app.state.espn_waivers = EspnWaiverStore()
+    settings: Settings = app.state.settings
+    app.state.espn_waivers = EspnWaiverStore(
+        max_upload_bytes=settings.espn_uploads_total_mb * 1_000_000
+    )
 
     def espn_count(account_id: int) -> int:
         return len(waivers.get_espn_store_of(app).leagues(caller_key(account_id)))
@@ -1063,7 +1091,7 @@ def _add_healthz(app: FastAPI, settings: Settings) -> None:
     app.state.models_status = None
 
     @app.get("/healthz", tags=["ops"])
-    async def healthz(request: Request) -> dict[str, str | int | list[str]]:
+    async def healthz(request: Request) -> dict[str, Any]:
         """Liveness probe for Railway / Docker. With ``ONTHECLOCK_STATUS_TOKEN`` set, only
         a reader with that token (or the admin or models token) gets the details."""
         if not _may_see_health_details(request, settings):
@@ -1072,7 +1100,7 @@ def _add_healthz(app: FastAPI, settings: Settings) -> None:
             # Drafts under way that someone follows: an automatic deploy waits for none
             # (deploy/ci-deploy.sh), as a restart would cut them off mid-draft. A count
             # only, which says nothing of whose.
-            "liveDrafts": _drafts_under_way(request.app),
+            "liveDrafts": _drafts_under_way(request.app) + _practice_in_use(request.app),
             "status": "ok",
             "version": __version__,
             "environment": settings.environment,
@@ -1096,6 +1124,17 @@ def _add_healthz(app: FastAPI, settings: Settings) -> None:
             # can't be opened, and whether any account exists (#860). No names or counts.
             "data": _data_status(request.app, settings),
             "accounts": _accounts_status(request.app),
+            # Numbers for the owner's alert (accounts near the cap, the day's cap
+            # reached): counts only, and only for readers of the details.
+            **_signup_health(request.app),
+            **_disk_health(settings),
+            # How full the ESPN stores are against their totals (docs/CAPACITY.md).
+            # The uploads are read here, on the event loop that changes them; the two
+            # stores on disk are read in a thread.
+            "storeUse": {
+                **_store_use(request.app, memory=True),
+                **await asyncio.to_thread(_store_use, request.app, memory=False),
+            },
             # Whether the whole-draft planner finishes its plans in time (#931): counts
             # and seconds since the server started, nothing about a draft or a person.
             **_planner_health(request.app),
@@ -1125,6 +1164,63 @@ def _accounts_status(app: FastAPI) -> str:
     """``none``: an accounts file with no account in it, so every key is refused."""
     accounts: AccountStore | None = getattr(app.state, "accounts", None)
     return "none" if accounts is not None and len(accounts) == 0 else "present"
+
+
+def _store_use(app: FastAPI, *, memory: bool) -> dict[str, dict[str, float]]:
+    """How full each ESPN store is, as a share of its total (``storeUse``): numbers only,
+    for the owner's alert at 80%. ``memory``: the store kept in memory only, otherwise the two
+    on disk. A store that can't be read is left out."""
+    use: dict[str, dict[str, float]] = {}
+    restorer: Restorer | None = getattr(app.state, "league_restorer", None)
+    parts: dict[str, Callable[[], tuple[int, int]]] = {}
+    if restorer is not None and not memory:
+        parts["leagueCopies"] = lambda: (
+            restorer.store.used_bytes(),
+            restorer.store.max_total_bytes,
+        )
+    uploads: EspnWaiverStore | None = getattr(app.state, "espn_waivers", None)
+    if uploads is not None and memory:
+        parts["espnUploads"] = lambda: (uploads.upload_bytes(), uploads.max_upload_bytes)
+    imports: ImportStore | None = getattr(app.state, "imports", None)
+    if imports is not None and imports.readable and not memory:
+        parts["sharedDrafts"] = lambda: (imports.used_bytes(), imports.max_total_bytes)
+    numbers: EspnNumbers | None = getattr(app.state, "espn_numbers", None)
+    if numbers is not None and not memory:
+        parts["espnNumbers"] = lambda: (numbers.used_bytes(), numbers.max_bytes)
+    for name, read in parts.items():
+        try:
+            used, most = read()
+        except Exception as exc:  # a count for an alert is never worth failing the probe
+            log.warning("store use: %s not read (%s)", name, type(exc).__name__)
+            continue
+        use[name] = {"usedMb": round(used / 1e6, 2), "share": round(used / most, 3)}
+    return use
+
+
+def _disk_health(settings: Settings) -> dict[str, int]:
+    """Free space on the volume the accounts file is on (``diskFreeMb``), for the alert
+    that fires before the stores' floors stop saving."""
+    if settings.accounts_db is None:
+        return {}
+    try:
+        return {"diskFreeMb": shutil.disk_usage(settings.accounts_db.parent).free // 1_000_000}
+    except OSError as exc:
+        log.warning("disk space not read (%s)", type(exc).__name__)
+        return {}
+
+
+def _signup_health(app: FastAPI) -> dict[str, str | int]:
+    accounts: AccountStore | None = getattr(app.state, "accounts", None)
+    if accounts is None:
+        return {}
+    stats = accounts.signup_stats()
+    return {
+        "signup": stats.state,
+        "accountCount": stats.accounts,
+        "accountMax": stats.max_accounts,
+        "newToday": stats.new_today,
+        "newTodayMax": stats.new_per_day,
+    }
 
 
 def _outside_reads(app: FastAPI, settings: Settings) -> dict[str, str]:
@@ -1210,6 +1306,7 @@ def _captures_health(app: FastAPI) -> dict[str, str]:
                 "capturesNote",
                 "capturesHead",
                 "capturesLinesAt",
+                "capturesRankersAt",
                 "capturesCopiedAt",
                 "capturesWatchedSince",
             ),
@@ -1225,6 +1322,7 @@ def _captures_health(app: FastAPI) -> dict[str, str]:
         "capturesNote": found.note,
         "capturesHead": loop.head,
         "capturesLinesAt": loop.lines_at,
+        "capturesRankersAt": loop.rankers_at,
         # When the operator's PC last finished copying the server's irreplaceable files,
         # and since when the server has been looking (#862).
         "capturesWatchedSince": since,
@@ -1238,6 +1336,13 @@ def _drafts_under_way(app: FastAPI) -> int:
         for name in ("live_channels", "espn_channels")
         if (channels := getattr(app.state, name, None)) is not None
     )
+
+
+def _practice_in_use(app: FastAPI) -> int:
+    """Practice drafts and by-hand boards in use, for ``/healthz`` only: the captures'
+    ``busy`` test must not count them. 0 before the service exists and after it closes."""
+    held = getattr(app.state, "practice_drafts", None)
+    return held.in_use() if held is not None else 0
 
 
 async def _predictions(
@@ -1280,6 +1385,9 @@ def _account_store(
             always_allowed=settings.admin_email_set,
             key=_data_key(settings),
             first_number=floor,
+            signup_open=settings.signup == "open",
+            max_accounts=settings.max_accounts,
+            new_per_day=settings.new_accounts_per_day,
         )
 
     try:
@@ -1325,28 +1433,45 @@ def _import_store(
     ]
     if settings.environment == "production" and missing:
         log.warning("imported league drafts are not kept: %s not set", " and ".join(missing))
-        return _imports_for_deletion(path, salt)
+        return _imports_for_deletion(path, salt, settings)
     try:
         found = opened_or_replaced(
-            lambda: ImportStore(path, salt=salt, key=_data_key(settings)),
+            lambda: ImportStore(
+                path, salt=salt, key=_data_key(settings), **_import_limits(settings)
+            ),
             path,
             "imports",
             health,
         )
     except SealError as exc:
         log.error("imported league drafts are not kept: %s", exc)
-        return _imports_for_deletion(path, salt)
+        return _imports_for_deletion(path, salt, settings)
     return contextlib.nullcontext() if found is None else found
 
 
+class _ImportLimits(TypedDict):
+    max_account_bytes: int
+    max_total_bytes: int
+    min_free_bytes: int
+
+
+def _import_limits(settings: Settings) -> _ImportLimits:
+    """The size limits of the shared past drafts (``imports_*_mb``)."""
+    return {
+        "max_account_bytes": settings.imports_account_limit_mb * 1_000_000,
+        "max_total_bytes": settings.imports_total_limit_mb * 1_000_000,
+        "min_free_bytes": settings.imports_min_free_mb * 1_000_000,
+    }
+
+
 def _imports_for_deletion(
-    path: Path, salt: bytes | None
+    path: Path, salt: bytes | None, settings: Settings
 ) -> contextlib.AbstractContextManager[ImportStore | None]:
     """What is stored stays deletable while imports are off. No file: nothing to do."""
     if not path.exists():
         return contextlib.nullcontext()
     try:
-        return ImportStore.for_deletion(path, salt=salt)
+        return ImportStore.for_deletion(path, salt=salt, **_import_limits(settings))
     except (sqlite3.Error, RuntimeError) as exc:
         log.error("imported league drafts can't even be deleted (%s)", type(exc).__name__)
         return contextlib.nullcontext()
@@ -1478,6 +1603,7 @@ def _capture_loop(
         store,
         busy=lambda: _drafts_under_way(app),
         kickoffs=kickoffs_from(waivers.game_lines_of(app)),
+        rankers=espn_rankers.http_fetch(),
     )
     app.state.captures = loop
     return loop
@@ -1634,7 +1760,8 @@ def _room_lists(
     if not settings.prediction_room_list:
         return None
     sleeper = [SleeperRoomList(projections)] if projections is not None else []
-    return RoomLists(*sleeper, EspnRoomList(espn_feeds))
+    # ESPN's own ranking first: a feed that sent one beats any other list.
+    return RoomLists(EspnRoomList(espn_feeds), *sleeper)
 
 
 def _espn_places(feeds: EspnFeeds) -> Callable[[DraftContext], Mapping[str, float] | None]:
@@ -1796,9 +1923,8 @@ def espn_parts(
     )
 
     def may_read(caller: Caller, feed_id: str) -> bool:
-        # A replaced feed's session can outlive it for a moment: it stays its owner's.
-        feed = feeds.get(feed_id) or feeds.moved_to(feed_id)
-        return feed is None or may_read_owned(feed.owner, caller)
+        # A feed's session outlives it for some minutes: it stays its owner's.
+        return may_read_owned(feeds.owner_of(feed_id), caller)
 
     def moved_to(
         caller: Caller, draft_id: str, manager_id: str | None
@@ -1909,7 +2035,8 @@ def practice_parts(
 
     def may_read(caller: Caller, draft_id: str) -> bool:
         draft = drafts.get(draft_id)
-        return draft is None or may_read_owned(draft.owner, caller)
+        # An ended draft's session outlives it for some minutes: nobody reads that.
+        return draft is not None and may_read_owned(draft.owner, caller)
 
     channels = channels_for(
         hub,

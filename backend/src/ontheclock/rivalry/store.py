@@ -10,11 +10,12 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 
+from ontheclock.config import MAX_ACCOUNTS_LIMIT
 from ontheclock.rivalry.service import LeagueRivalries
 
 KEEP_SECONDS = 7 * 24 * 3600.0
 MAX_LEAGUES_PER_CALLER = 10
-MAX_CALLERS = 1000
+MAX_CALLERS = MAX_ACCOUNTS_LIMIT
 
 
 @dataclass(frozen=True)
@@ -22,6 +23,8 @@ class KeptRivalries:
     value: LeagueRivalries
     read_at: datetime
     at: float
+    keep: float = KEEP_SECONDS
+    """How long it lives: as long as the league's history when that is kept for months."""
 
 
 class RivalryStore:
@@ -36,10 +39,11 @@ class RivalryStore:
         value: LeagueRivalries,
         read_at: datetime,
         age: float = 0.0,
+        keep: float = KEEP_SECONDS,
     ) -> None:
         leagues = self._by_caller.setdefault(caller, OrderedDict())
         self._by_caller.move_to_end(caller)
-        leagues[league_id] = KeptRivalries(value, read_at, self._monotonic() - age)
+        leagues[league_id] = KeptRivalries(value, read_at, self._monotonic() - age, keep)
         leagues.move_to_end(league_id)
         while len(leagues) > MAX_LEAGUES_PER_CALLER:
             leagues.popitem(last=False)
@@ -62,7 +66,7 @@ class RivalryStore:
         if leagues is None:
             return
         now = self._monotonic()
-        for league_id in [k for k, v in leagues.items() if now - v.at >= KEEP_SECONDS]:
+        for league_id in [k for k, v in leagues.items() if now - v.at >= v.keep]:
             del leagues[league_id]
         if not leagues:
             del self._by_caller[caller]

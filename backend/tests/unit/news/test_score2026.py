@@ -23,6 +23,7 @@ from ontheclock.news.gdelt import Article, build_body
 from ontheclock.news.score2026 import (
     KINDS,
     Labels,
+    News,
     Player,
     Result,
     ScoreError,
@@ -74,6 +75,8 @@ def worked() -> tuple[list[Player], Labels, np.ndarray[Any, Any], np.ndarray[Any
         nothing,
         affected,
         {name: nothing for name in score2026.SIDES},
+        affected,
+        nothing,
     )
     projected = np.array([row[4] for row in WORKED], dtype=float)
     points = np.array([row[5] for row in WORKED], dtype=float)
@@ -416,7 +419,7 @@ def test_command_scores_made_up_results(season: Season, capsys: pytest.CaptureFi
     what = ["--results", str(season.weekly), "--collect-output", str(log)]
     assert main(season.args(*what)) == 0
     out = capsys.readouterr().out
-    assert f"score2026_v1, sha256 {score2026.sha256_of(Path(score2026.__file__))}" in out
+    assert f"score2026_v2, sha256 {score2026.sha256_of(Path(score2026.__file__))}" in out
     for path in (season.events, season.projections, season.ranks, season.playerids):
         assert f"input {path.name}: sha256 {score2026.sha256_of(path)}" in out
     assert "input 2026-w17.json: sha256" in out
@@ -714,6 +717,7 @@ def test_every_printed_line_matches_plain_loops(rank_of_affected: int, reading: 
     def arr(flags: Sequence[bool]) -> np.ndarray[Any, Any]:
         return np.array(flags, dtype=bool)
 
+    named = [a and v for a, v in zip(affected, some(0.7), strict=True)]
     found = Labels(
         arr(affected),
         {k: arr(v) for k, v in kinds.items()},
@@ -721,6 +725,8 @@ def test_every_printed_line_matches_plain_loops(rank_of_affected: int, reading: 
         arr(undated),
         arr(newest),
         {k: arr(v) for k, v in sides.items()},
+        arr(named),
+        arr([False] * len(pool)),
     )
     got = score(pool, found, Totals(np.array(season), np.array(late), arr(out)), draws=DRAWN)
 
@@ -773,6 +779,9 @@ def test_every_printed_line_matches_plain_loops(rank_of_affected: int, reading: 
     expected.append(printed(f"without players out in week 1 ({sum(out)})", healthy))
     expected.append(
         printed("newest injury report only", p.measure(newest, ratio, drop=less(newest)))
+    )
+    expected.append(
+        printed("injuries with a named length only", p.measure(named, ratio, drop=less(named)))
     )
     back = p.measure(affected, ratio, blocked=july)
     expected.append(printed("same-team players back in comparison", back))
@@ -862,3 +871,68 @@ def test_totals_add_the_right_weeks() -> None:
     assert found.season.tolist() == [153.0, 0.0]
     assert found.late.tolist() == [117.0, 0.0]
     assert found.out_week1.tolist() == [False, False]
+
+
+def test_an_injury_of_unknown_length_counts_except_in_the_named_side_result() -> None:
+    pool = [Player(str(i), f"p{i}", "RB", 0, 1.0, str(i)) for i in range(1, 6)]
+    unknown = {"detail": "length_unknown"}
+    august = [
+        seen(event("injury", player_id="1", **unknown)),
+        seen(event("injury", player_id="2", **unknown)),
+        seen(event("suspension", player_id="2", games=2)),
+        seen(event("injury", player_id="3", detail="out_short")),
+    ]
+    july = [
+        seen(event("injury", player_id="4", **unknown)),
+        seen(event("injury", player_id="5", **unknown)),
+        seen(event("role_change", player_id="5", detail="down")),
+    ]
+    assert kind_of(event("injury", **unknown)) == "injury"
+    found = labels(pool, august, july)
+    assert found.affected.tolist() == [True, True, True, False, False]
+    assert found.named.tolist() == [False, True, True, False, False]
+    assert found.newest.tolist() == [True, True, True, False, False]
+    assert found.july.tolist() == [False, False, False, True, True]
+    assert found.july_unknown.tolist() == [False, False, False, True, False]
+
+
+def test_the_named_length_result_leaves_unknown_lengths_on_neither_side() -> None:
+    pool = [Player(str(i), f"p{i}", "RB", 0, 1.0, str(i)) for i in range(6)]
+    projected = np.ones(6)
+    points = np.array([0.5, 0.1, 1.0, 1.0, 1.0, 1.0])
+    affected = np.array([True, True, False, False, False, False])
+    named = np.array([True, False, False, False, False, False])
+    nothing = np.zeros(6, dtype=bool)
+    found = Labels(
+        affected,
+        {kind: nothing for kind in score2026.KINDS},
+        nothing,
+        nothing,
+        affected,
+        {name: nothing for name in score2026.SIDES},
+        named,
+        nothing,
+    )
+    lines = score(pool, found, Totals(points, projected, nothing), draws=50)
+    shape = Shape.of(pool)
+    ratio, ones = points / projected, np.ones(6)
+    alone = measure(shape, Variant(named, ratio, ones, nothing, affected & ~named), draws=50)
+    assert score2026._line("injuries with a named length only", alone) in lines
+    assert alone.effect == pytest.approx(0.5 - 1.0)  # player 1 is not a comparison
+    mixed_in = measure(shape, Variant(named, ratio, ones, nothing, nothing), draws=50)
+    assert mixed_in.effect == pytest.approx(0.5 - (0.1 + 4.0) / 5)
+
+
+def test_july_unknown_leaves_out_affected_players_and_is_what_gets_printed() -> None:
+    pool = [Player(str(i), f"p{i}", "RB", 0, 1.0, str(i)) for i in range(1, 5)]
+    august = [seen(event("injury", player_id="1", detail="out_short"))]
+    july = [
+        seen(event("injury", player_id="1", detail="length_unknown")),
+        seen(event("injury", player_id="2", detail="length_unknown")),
+        seen(event("injury", player_id="3", detail="out_long")),
+    ]
+    found = labels(pool, august, july)
+    assert found.july.tolist() == [False, True, True, False]
+    assert found.july_unknown.tolist() == [False, True, False, False]
+    lines = score2026.describe(pool, found, News(august, july, {}, 0, frozenset(), "head"), 0)
+    assert "left out for July news only because of an injury of unknown length: 1" in lines

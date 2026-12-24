@@ -4,8 +4,8 @@ Each API request turns into several calls to a platform from this server's one I
 address, so an open, unlimited API would let anyone get that address blocked and break
 every user's live draft. The guards, all cheap:
 
-* a **key** per caller: an account's own key (:mod:`ontheclock.accounts`, invite only)
-  or the operator's shared ``ONTHECLOCK_API_TOKEN``, sent as
+* a **key** per caller: an account's own key (:mod:`ontheclock.accounts`; invite only
+  unless the operator opens sign-up) or the operator's shared ``ONTHECLOCK_API_TOKEN``, sent as
   ``Authorization: Bearer <key>`` (on the live channel, in its hello). In production
   the API refuses to work until one of the two is set up, so a fresh deploy is closed,
   not open. A blank token counts as none, and production refuses to start with one

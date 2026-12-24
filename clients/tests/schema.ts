@@ -78,6 +78,9 @@ function check(value: unknown, schema: Schema, where: string, problems: string[]
           if (!(key in object)) {
             // Left out while the setting it describes is off.
             if (!property["x-omitted"]) problems.push(`${where}.${key}: missing`);
+          } else if (property["x-omitted"] && object[key] === null) {
+            // Absent is how the server says "none" for such a field, never null (#1061).
+            problems.push(`${where}.${key}: null, but the server leaves it out instead`);
           } else check(object[key], property, `${where}.${key}`, problems);
         }
         for (const key of Object.keys(object)) {

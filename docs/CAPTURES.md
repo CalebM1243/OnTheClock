@@ -89,7 +89,7 @@ changes.
 * The last read before the week's first kickoff wins (nflverse's schedule). If the
   schedule can't be read, the first copy is kept, with `firstKickoff` null: check
   `takenAt` against the schedule before using it.
-* At most 5 MB an account and 20 MB in all, and nothing is written below the captures' free-disk floor. A
+* At most 5 MB an account and 20 MB in all (`ONTHECLOCK_ESPN_NUMBERS_TOTAL_MB`; when the total is full the account holding the most gives up its oldest file that has a newer one of the same league, and an account is never emptied by others' reads; the operator's own files never give way, and if nothing of others' can go the new file is not written, with nothing deleted for it). While `ONTHECLOCK_SIGNUP=open`, new copies are kept for the operator's account only (one copy of a league is all the later check needs), and nothing is written below the captures' free-disk floor. A
   failed write never fails the League page. Deleted with the account.
 * `GET /api/v1/admin/espn-numbers` lists the files with their SHA-256, and
   `.../file?path=<file>` downloads one (admin or models token). There is no hash chain:
@@ -174,7 +174,7 @@ stay on the volume or in the git-ignored `data/` folder and are never committed.
 server keeps none), `capturesNote` (why, never an error's text: details are in the
 server log and on the admin route) and `capturesHead` (the chain head) and
 `capturesLinesAt` (the last read of player lines that worked, whether or not they had
-changed; the workflow logs it). It is `late` when, in season, Sleeper's
+changed; the workflow logs it) and `capturesRankersAt` (the same for ESPN's analysts' ranks, below). It is `late` when, in season, Sleeper's
 calendar hasn't been read for 36 hours, this week's projections are more than 30 hours
 old, player status more than 50 hours old, or any regular-season week since captures
 began has no projections at all ("missed week 5"). It is `full` at 95% of the size
@@ -193,6 +193,23 @@ projections are saved daily, whatever the calendar says, as in spring. The 2027 
 stand on these copies. The default limit is 300 MB (the volume is 500 MB): a second
 season's files count too, and at 200 MB the store would thin its player lines from
 mid-November 2027.
+
+**ESPN's analysts' own ranks** (`espn-rankers`, issue #877). ESPN's open
+default-league address (`.../leaguedefaults/3?view=kona_player_info&scoringPeriodId=0`, no
+login) holds, on each player, `player.rankings["0"]`: the pre-season places of eight named
+analysts (`rankSourceId` 3 Karabell, 5 Cockcroft, 6 Yates, 7 Clay, 9 Bowen, 10 Dopp,
+11 Moody, 12 Loza) within position. **Id 0 is ESPN's own average and has `rank` 0: it is
+kept as sent and 0 is never a place.** Unknown ids are kept too. ESPN wipes the lists when
+the next season starts, so they are saved once a day (23 hours apart) from 1 August to the
+first kickoff of the season (10 September if the schedule can't be read), whatever Sleeper's
+calendar says. Per player only the ESPN id, position id and each entry's `rankType`,
+`slotId`, `rankSourceId`, `rank` and `averageRank` are kept, nothing else (no names, no
+other week). Places are within position: group by (`rankType`, `slotId`), never across.
+An answer is kept only if at least 3 analysts (not id 0) each rank 150 or more players in
+`PPR`, and it is read with a 40 MB limit (December's answer was 27 MB). A failure is logged
+and never makes the health `late` or touches another kind; `capturesRankersAt` on
+`/healthz` shows the last good read. The lists are for private measurement and are never
+committed or shown.
 
 `.github/workflows/captures-health.yml` checks it every morning from April to January and fails on `late`, `full`, or no answer. A failed scheduled run emails the
 repository's owner.
@@ -235,6 +252,39 @@ with its own chain.
 On the PC, `deploy\setup-pc.ps1 -Action Register` (or `deploy\captures-task.ps1 -Action
 Register` after the model promote task has made the token) does this every day into
 `data\server-captures`; output goes to `task.log` there.
+
+### After the server lost its disk (#1023)
+
+A server that starts again on an empty disk starts a new record. The pull refuses it, as
+it must (a record that was cut or rebuilt is what the check exists to catch): exit 1, with
+the old copy left byte for byte as it was. Since #1023 the refusal no longer ends the run:
+the ESPN numbers and the Wednesday files are still copied, but the server is not told
+"copied" (so the 14-day alarm keeps counting).
+
+**Better, while the new server is still empty: put the old copy back.** Before anything
+records on the new server, copy the PC's `data\server-captures` onto its volume:
+`manifest.jsonl` and the capture folders (not `task.log` or `before-*`) into
+`/data/captures`, `espn-numbers\` into `/data/espn-numbers`, and the files of `wednesday\`
+into `/data/own_week`. The chain then goes on where it stopped and the next pull sees a
+record that continues the held one (tried 23 December 2026: it worked). Once the new
+server has recorded something of its own, this no longer fits; use the option below.
+
+**Otherwise, `--new-record`, by hand, only if the server is known to have lost its disk:**
+
+```
+ontheclock admin captures pull --out data/server-captures --server https://<the server> --new-record
+```
+
+(on the PC: `.\deploy\captures-task.ps1 -Action RunNow -NewRecord`). It moves nothing of the
+server and deletes nothing of the old record: the held manifest and capture files are
+copied into `before-<date>/` inside the `--out` folder (a second closing on the same day
+gets `-2`), checked there with the same chain check (`CaptureStore("before-<date>").verify()`
+passes), and only then removed from the folder's root; the new record is copied beside
+them. The ESPN numbers and Wednesday files are untouched. The daily task never passes the
+option, and neither does anything else: a stop at any step leaves the old copy whole in
+the root or a complete one in `before-<date>/`, and the next run (with or without the
+option) finishes the cleanup. If the server's record does continue the held one, the
+option changes nothing.
 
 ### The other two files that exist nowhere else (#862)
 

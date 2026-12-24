@@ -1,14 +1,15 @@
 /**
- * The strategies page: draft strategies tested on real drafts, best first. One card
- * per strategy with its verdict, what the data says and each season's effect with
- * its 95% interval; a chart of every strategy's points up top. Adding a strategy is a
- * data change only (backend `showcase/strategies.json`).
+ * The strategies page: draft strategies tested on real drafts. The answer comes first,
+ * a headline worked out from the data, then one row per strategy grouped by verdict
+ * (Helps, Hurts, Mixed or leaning, No clear effect, Pending). Tapping a row opens its
+ * rule, finding and table; the method and the chart are folded away. Adding a strategy
+ * is a data change only (backend `showcase/strategies.json`).
  */
 import type { JSX } from "preact";
 
 import type { SeasonResult, Strategies, Strategy, Verdict } from "../core/api.gen";
 import { IntervalChart, type IntervalRow, Legend, Sized } from "../stats/charts";
-import { REPO_URL, signed } from "../stats/StatsPage";
+import { count, REPO_URL, signed } from "../stats/StatsPage";
 
 export const VERDICT_TEXT: Record<Verdict, string> = {
   helps: "Helps",
@@ -79,14 +80,11 @@ function ResultTable(props: {
   );
 }
 
-export function StrategyCard({ strategy }: { readonly strategy: Strategy }): JSX.Element {
+function StrategyBody({ strategy }: { readonly strategy: Strategy }): JSX.Element {
   const odds = strategy.withOdds.length > 0;
   return (
-    <section class="ots-card otg-card" aria-labelledby={`otg-${strategy.id}`}>
-      <div class="otg-head">
-        <h3 id={`otg-${strategy.id}`}>{strategy.name}</h3>
-        <span class={`otg-verdict otg-${strategy.verdict}`}>{VERDICT_TEXT[strategy.verdict]}</span>
-      </div>
+    <div class="otg-body">
+      <span class={`otg-verdict otg-${seen(strategy)}`}>{SEEN_TEXT[seen(strategy)]}</span>
       <p class="otg-rule">{strategy.rule}</p>
       <p class="ots-meaning">{strategy.finding}</p>
       {strategy.evidence !== null && <p class="otg-evidence">{strategy.evidence}</p>}
@@ -104,7 +102,149 @@ export function StrategyCard({ strategy }: { readonly strategy: Strategy }): JSX
           <ResultTable results={strategy.results} caption="Against the advice (no pick odds)" />
         </details>
       )}
-    </section>
+    </div>
+  );
+}
+
+/** A rounded effect with its sign; a gap that rounds to nothing is a plain 0. */
+export const plain = (value: number): string => (Math.round(value) === 0 ? "0" : signed(value));
+
+/** "+19 and +12 points a season": each measured season's effect, in season order. */
+export function effects(strategy: Strategy): string {
+  const results = shown(strategy);
+  if (results.length === 0)
+    return strategy.verdict === "pending" ? "Waiting on data" : "Not measured here";
+  const numbers = results.map((r) => plain(r.points.value));
+  const last = numbers.pop() as string;
+  const list = numbers.length === 0 ? last : `${numbers.join(", ")} and ${last}`;
+  return `${list} points a season`;
+}
+
+/** One strategy as a row: its name and what it did, opening to the rule, the finding and
+ * the table. `tag` shows its verdict word where the row's group mixes verdicts. */
+export function StrategyCard(props: {
+  readonly strategy: Strategy;
+  readonly tag?: boolean;
+}): JSX.Element {
+  const { strategy } = props;
+  return (
+    <details class="otg-row" id={`otg-${strategy.id}`}>
+      <summary>
+        <span class="otg-name">{strategy.name}</span>
+        <span class="otg-effects">{effects(strategy)}</span>
+        {props.tag === true && (
+          <span class={`otg-verdict otg-${seen(strategy)}`}>{SEEN_TEXT[seen(strategy)]}</span>
+        )}
+      </summary>
+      <StrategyBody strategy={strategy} />
+    </details>
+  );
+}
+
+/** What "clearly" means on this page: more than this many points a season, in each
+ * season. The line was drawn by hand, looking at these results; two seasons are too few
+ * to be sure of smaller gaps. */
+export const CLEAR_POINTS = 25;
+
+/** The verdict the page shows. The data file's `helps` / `hurts` only say the interval
+ * cleared zero in both seasons; the page calls it "clearly" only when the smaller season's
+ * gap is also more than `CLEAR_POINTS`, and "maybe" otherwise. */
+export type Seen = Verdict | "maybe-helps" | "maybe-hurts";
+
+export const SEEN_TEXT: Record<Seen, string> = {
+  ...VERDICT_TEXT,
+  helps: "Clearly helps",
+  hurts: "Clearly hurts",
+  "maybe-helps": "Maybe helps",
+  "maybe-hurts": "Maybe hurts",
+};
+
+export function seen(strategy: Strategy): Seen {
+  if (strategy.verdict !== "helps" && strategy.verdict !== "hurts") return strategy.verdict;
+  const smallest = Math.min(...shown(strategy).map((r) => Math.abs(r.points.value)));
+  if (smallest > CLEAR_POINTS) return strategy.verdict;
+  return strategy.verdict === "helps" ? "maybe-helps" : "maybe-hurts";
+}
+
+export interface Group {
+  readonly key: string;
+  readonly title: string;
+  readonly verdicts: readonly Seen[];
+}
+
+/** The groups, in the order the page shows them. Every shown verdict is in exactly one. */
+export const GROUPS: readonly Group[] = [
+  { key: "helps", title: "Clearly helps", verdicts: ["helps"] },
+  { key: "hurts", title: "Clearly hurts", verdicts: ["hurts"] },
+  {
+    key: "mixed",
+    title: "Maybe: smaller gaps, or mixed",
+    verdicts: ["maybe-helps", "maybe-hurts", "leans-helps", "leans-hurts", "mixed"],
+  },
+  { key: "none", title: "No clear effect", verdicts: ["noise", "too-small"] },
+  { key: "pending", title: "Waiting on data", verdicts: ["pending"] },
+];
+
+export function grouped(list: readonly Strategy[]): { group: Group; items: Strategy[] }[] {
+  return GROUPS.map((group) => ({
+    group,
+    items: list.filter((s) => group.verdicts.includes(seen(s))),
+  })).filter((g) => g.items.length > 0);
+}
+
+const WORDS = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten"];
+
+/** "2025 and 2026": the seasons the strategies were measured on. */
+export function seasonsTested(list: readonly Strategy[]): string {
+  const seasons = [
+    ...new Set(list.flatMap((s) => [...s.results, ...s.withOdds].map((r) => r.season))),
+  ].toSorted();
+  return seasons.length <= 1
+    ? (seasons[0] ?? "no season")
+    : `${seasons.slice(0, -1).join(", ")} and ${seasons.at(-1)}`;
+}
+
+const lower = (word: string): string => word.toLowerCase();
+
+/** The answer, worked out from the data: how many strategies clearly beat the advice
+ * (verdict `helps` and a gap bigger than season luck in both seasons), and how many
+ * maybe did. Says plainly that it is two seasons. */
+export function headline(list: readonly Strategy[]): string {
+  const n = list.filter((s) => seen(s) === "helps").length;
+  const maybe = list.filter((s) => seen(s) === "maybe-helps").length;
+  const tested = `in the ${seasonsTested(list)} seasons tested`;
+  if (n > 0) {
+    const word = WORDS[n] ?? String(n);
+    return `${word} ${n === 1 ? "strategy" : "strategies"} clearly beat the advice ${tested}`;
+  }
+  const tail = maybe === 0 ? "" : `; ${lower(WORDS[maybe] ?? String(maybe))} maybe did`;
+  return `No strategy clearly beat the advice ${tested}${tail}`;
+}
+
+/** Which seasons are not whole yet, e.g. "2026 has 13 weeks so far". */
+export function partSeasons(list: readonly Strategy[]): string {
+  const weeks = new Map<string, number>();
+  for (const r of list.flatMap((s) => [...s.results, ...s.withOdds]))
+    weeks.set(r.season, Math.min(weeks.get(r.season) ?? r.weeks, r.weeks));
+  const part = [...weeks].filter(([, n]) => n < 17).toSorted(([x], [y]) => x.localeCompare(y));
+  return part.map(([season, n]) => `${season} has ${n} weeks so far`).join("; ");
+}
+
+/** Under the headline: how the rest came out, what "clearly" means, and what a season is. */
+export function breakdown(list: readonly Strategy[]): string {
+  const of = (...kinds: Seen[]): number => list.filter((s) => kinds.includes(seen(s))).length;
+  const parts = [
+    `${of("hurts")} clearly did worse`,
+    `${of("noise", "too-small")} showed no clear effect`,
+  ];
+  const other = list.length - of("helps") - of("hurts") - of("noise", "too-small");
+  if (other > 0) parts.push(`${other} are maybe, mixed or waiting on data`);
+  const short = partSeasons(list);
+  return (
+    `Of ${count(list.length)} strategies tested: ${parts.join("; ")}. ` +
+    `Clearly means more than ${CLEAR_POINTS} points in each season. We drew that line by hand: ` +
+    `two seasons are too few to be sure of smaller gaps.` +
+    (short === "" ? "" : ` Points are per season; ${short}.`)
   );
 }
 
@@ -114,11 +254,31 @@ export function StrategiesPage({ page }: { readonly page: Strategies }): JSX.Ele
     <div class="ots-page">
       <section class="ots-hero">
         <p class="ots-kicker">Draft strategies</p>
-        <h2>What real drafts say about popular strategies</h2>
-        <p class="ots-sub">{page.method}</p>
+        <h2>{headline(page.strategies)}</h2>
+        <p class="ots-sub">{breakdown(page.strategies)} Tap a strategy for its numbers.</p>
       </section>
-      <section class="ots-card" aria-labelledby="otg-chart">
-        <h3 id="otg-chart">Points per season against the advice</h3>
+      {grouped(page.strategies).map(({ group, items }) => (
+        <section
+          key={group.key}
+          class="ots-card otg-group"
+          aria-labelledby={`otg-group-${group.key}`}
+        >
+          <h3 id={`otg-group-${group.key}`}>
+            {group.title} <span class="otg-count">{items.length}</span>
+          </h3>
+          <div class="otg-rows">
+            {items.map((s) => (
+              <StrategyCard key={s.id} strategy={s} tag={group.key === "mixed"} />
+            ))}
+          </div>
+        </section>
+      ))}
+      <details class="ots-card otg-fold">
+        <summary>How this was tested</summary>
+        <p class="ots-meaning">{page.method}</p>
+      </details>
+      <details class="ots-card otg-fold">
+        <summary>Chart: every strategy's points per season against the advice</summary>
         <p class="ots-meaning">
           Each dot is a strategy's average effect in one season, with its 95% interval. Right of the
           line means the strategy's teams scored more than the advice's.
@@ -136,10 +296,7 @@ export function StrategiesPage({ page }: { readonly page: Strategies }): JSX.Ele
             />
           )}
         </Sized>
-      </section>
-      {page.strategies.map((s) => (
-        <StrategyCard key={s.id} strategy={s} />
-      ))}
+      </details>
       <p class="ots-footer">
         Updated {page.updated}. Method and every number:{" "}
         <a class="ots-source" href={REPO_URL + page.source} rel="noreferrer">

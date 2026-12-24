@@ -18,6 +18,9 @@ notifications.
 | **Weekly files late** | the Wednesday forecast's files and Sleeper's weekly stand-in (`/data/own_week`) were not fully refreshed in over 36 hours (`weeklyFiles` is `late` on `/healthz`; 2 hours after a first start, 36 hours after 1 August). Look at the server log for `weekly stand-in:` lines: not enough disk (the two numbers are logged), or a download that failed. The dated Wednesday copies are overwritten at their source, so each missed week is lost | the server itself (`waivers/stand_in.py`), shown on `/healthz` |
 | **Data damaged** | a side file on the volume (notes, imports or accounts) was not a database and was moved aside as `<name>.damaged-<time>` in the last 7 days, or a store is off because its file is locked or the disk is full (`data` is `damaged` on `/healthz`). The server started without it | the server itself (`damaged.py`), shown on `/healthz` |
 | **No accounts** | the accounts file holds no account, so every key answers 401 (`accounts` is `none`): the file was lost or replaced, or this is a new server | same |
+| **Accounts at 80% / full / day cap** | only while sign-up is open (`signup` is `open` or `full`): `accountCount` is 80% or more of `accountMax`, or all of it, or `newToday` reached `newTodayMax`. Raise `ONTHECLOCK_MAX_ACCOUNTS` or close sign-up ([DEPLOY.md](DEPLOY.md#opening-sign-up-to-anyone)). `/healthz` shows these four numbers only to readers of the details | `server-health.yml`, every 15 min |
+| **ESPN store at 80%** | `storeUse` in `/healthz` (readers of the details): `leagueCopies`, `espnUploads`, `espnNumbers` or `sharedDrafts` has `share` 0.8 or more of its total. Raise `ONTHECLOCK_LEAGUE_COPIES_TOTAL_MB`, `ONTHECLOCK_ESPN_UPLOADS_TOTAL_MB`, `ONTHECLOCK_ESPN_NUMBERS_TOTAL_MB` or `ONTHECLOCK_IMPORTS_TOTAL_MB`, or the volume ([CAPACITY.md](CAPACITY.md#saved-espn-data-accounts-against-disk-and-memory-issue-1109-2026-12-24)) | `server-health.yml`, every 15 min |
+| **Disk nearly full** | `diskFreeMb` in `/healthz` (readers of the details) is under 200. Saving to the shared past drafts, the ESPN dated numbers and the in-season captures stops at 100 MB free; deleting still works. Free space or raise the volume | `server-health.yml`, every 15 min |
 | **Deploy** | an automatic deploy failed, was rolled back, or did not run because a check failed on main | `deploy.yml`, after each deploy |
 | **ESPN mock** | the nightly live ESPN mock draft failed two drafting runs in a row: ESPN changed its draft page, or our board, panel or advice fell behind it ([ESPN_MOCK_TEST.md](ESPN_MOCK_TEST.md)) | `espn-mock.yml`, nightly |
 | **Sleeper mock** | the nightly live Sleeper check failed two runs in a row: Sleeper changed its API or draft page addresses, stopped letting the extension read it, or our board fell out of step with Sleeper's ([SLEEPER_MOCK_TEST.md](SLEEPER_MOCK_TEST.md)) | `sleeper-mock.yml`, nightly |
@@ -115,7 +118,10 @@ should show "All Activity", or "Custom" with Issues ticked.
 ## When an alert fires
 
 1. **Down.** Open the Railway dashboard (project "ontheclock", service "OnTheClock")
-   and look at Deployments and Logs. Railway restarts a server that crashed. If the
+   and look at Deployments and Logs. If this is not a deploy, first check whether the
+   plan or trial has ended (Railway stops the service then): choose a plan, then run
+   Actions > deploy > Run workflow. If the disk came back empty, see "Server back with
+   an empty disk" in [DEPLOY.md](DEPLOY.md). Railway restarts a server that crashed. If the
    last deploy is the cause, roll back from the Deployments tab, or run the deploy
    workflow by hand once a fix is on main.
 2. **Errors.** Read the logs around the time in the issue: on Railway's Logs tab,

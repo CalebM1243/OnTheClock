@@ -290,6 +290,14 @@ class DraftSession:
             return False
         return self._source.accept_feed(picks, draft)
 
+    def feed_unreadable(self, viewer: str | None = None) -> bool:
+        """Pass on that the feeding client cannot read the platform (see
+        :meth:`~ontheclock.adapters.base.FedSource.feed_unreadable`). True if the source
+        stopped using what was fed."""
+        if self.ended or not isinstance(self._source, FedSource):
+            return False
+        return self._source.feed_unreadable(viewer)
+
     def look_now(self) -> bool:
         """Pass on a hint that a pick was just made, to a source that takes hints and is
         still running. True if the source took it."""
@@ -390,8 +398,8 @@ class DraftHub:
                 break
         factor = max(1.0, self.polled / cap)
         for session in self._sessions.values():
-            if session.polling:
-                session.slow_by(factor)
+            # A draft an extension has taken over no longer costs reads: back to normal.
+            session.slow_by(factor if session.polling else 1.0)
 
     async def sweep(self) -> None:
         """Drop sessions that are no longer needed: idle ones, failed ones whose retry
