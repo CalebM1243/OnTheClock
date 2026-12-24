@@ -529,18 +529,33 @@ describe("practicing an ESPN league", () => {
     return { [SETUP_KEY]: saved.getItem(SETUP_KEY) ?? "" };
   };
 
-  it("leaves a form someone is filling in alone when the bar's league arrives late", async () => {
+  /** The form is touched with `act`, the bar's league answers late, and the form is still
+   * on Settings (the check waits a moment after the answer, which comes at once). */
+  async function stillOnSettings(act: () => Promise<void>): Promise<void> {
     const { fetch: inner } = espnServer();
     const { fetch, release } = slowList(inner);
     setupPage(fetch, barSetup("22"));
-    const teams = await screen.findByLabelText<HTMLSelectElement>("Teams");
-    fireEvent.change(teams, { target: { value: "10" } });
+    await act();
     release();
-    await waitFor(() => expect(screen.queryByText("Looking for your ESPN leagues…")).toBeNull());
+    await new Promise((resolve) => setTimeout(resolve, 30));
     expect(screen.getByRole("radio", { name: "Settings" }).getAttribute("aria-checked")).toBe(
       "true",
     );
+    expect(screen.queryByLabelText("Which ESPN league?")).toBeNull();
+  }
+
+  it("leaves a form alone when a field was changed before the bar's league arrived", async () => {
+    await stillOnSettings(async () => {
+      const teams = await screen.findByLabelText<HTMLSelectElement>("Teams");
+      fireEvent.change(teams, { target: { value: "10" } });
+    });
     expect(screen.getByLabelText<HTMLSelectElement>("Teams").value).toBe("10");
+  });
+
+  it("leaves a form alone when 'I enter every pick' was pressed before it arrived", async () => {
+    await stillOnSettings(async () => {
+      fireEvent.click(await screen.findByRole("radio", { name: "I enter every pick" }));
+    });
   });
 
   it("leaves the mode alone when a mode was tapped before the bar's league arrived", async () => {
