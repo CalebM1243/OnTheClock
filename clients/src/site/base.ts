@@ -28,7 +28,7 @@ html, body { margin: 0; min-height: 100%; background: var(--ot-bg); color: var(-
 .ots-header .ots-logoline .ots-brand { font-weight: inherit; }
 @media (max-width: 720px) {
   .ots-header .ots-logoline { flex: 1 1 0; min-width: 0; white-space: nowrap; }
-  .ots-header { padding-bottom: var(--ot-space-2); }
+  .ots-header { padding-bottom: var(--ot-space-2); min-height: 53px; box-sizing: border-box; }
 }
 .ots-pages { display: flex; flex-wrap: wrap; gap: 2px; margin: calc(-1 * var(--ot-space-1)) 0 0; }
 .ots-pages a { display: inline-flex; align-items: center; min-height: var(--ot-control); padding: 0 var(--ot-space-3); border-bottom: 2px solid transparent; color: var(--ot-muted); font-size: var(--ot-text-sm); font-weight: 600; text-decoration: none; white-space: nowrap; }
