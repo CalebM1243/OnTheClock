@@ -271,6 +271,9 @@ function base64url(bytes: Uint8Array): string {
 const REFUSALS: Readonly<Record<string, string>> = {
   not_invited:
     "That Google account is not on the invite list. Ask the person who runs Handcuff to add your email.",
+  full: "Handcuff is full right now and not taking new people. Check back later.",
+  full_today: "Handcuff is full right now. Try again tomorrow.",
+  made_today: "Your account was deleted today. You can sign up again tomorrow.",
   disabled: "That account has been turned off.",
   cancelled: "Sign-in was cancelled.",
 };
