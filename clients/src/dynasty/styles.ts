@@ -23,8 +23,10 @@ export const DYNASTY_CSS = `
 .otdy-pick select, .otdy-search input { width: 100%; box-sizing: border-box; }
 .otdy-found { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
 .otdy-found button { width: 100%; min-height: 40px; text-align: left; padding: 0 10px; border-radius: var(--ot-radius-md); border: 1px solid var(--ot-line); background: var(--ot-surface); color: var(--ot-text); font: inherit; cursor: pointer; }
-.otdy-pick { display: grid; grid-template-columns: repeat(3, 1fr) auto; gap: var(--ot-space-2); align-items: end; }
-@media (max-width: 520px) { .otdy-pick { grid-template-columns: 1fr 1fr; } }
+.otdy-pick { display: flex; flex-wrap: wrap; gap: var(--ot-space-2); align-items: end; }
+.otdy-pick label { flex: 1 1 130px; }
+.otdy-pick label:last-of-type { flex-basis: 170px; }
+@media (min-width: 481px) { .otdy-pick label { flex: none; } }
 .otdy-pick button, .otdy-check { min-height: 44px; padding: 0 var(--ot-space-4); border-radius: var(--ot-radius-md); border: 1px solid var(--ot-line-strong); background: var(--ot-raised); color: var(--ot-text); font: inherit; font-size: var(--ot-text-sm); font-weight: 650; cursor: pointer; }
 .otdy-check { margin-top: var(--ot-space-4); background: var(--ot-accent); border-color: var(--ot-accent-mark); color: var(--ot-accent-ink); }
 .otdy-pick button:disabled, .otdy-check:disabled { opacity: .5; cursor: not-allowed; }

@@ -8,6 +8,7 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
+import { SITE_CSS } from "../src/site/base";
 
 const root = join(__dirname, "..", "src");
 const SHARED = /\.(ots-card|ot-btn|ot-seg|ot-chips|ot-tabbar|ot-badge|ot-pos)(?![\w-])/;
@@ -134,5 +135,14 @@ describe("the shared pieces", () => {
           .map((value) => `${name}: ${value}`),
       );
     expect(found).toEqual([]);
+  });
+});
+
+describe("small movements (#1236)", () => {
+  it("last 200 ms at most and stop when the device asks for less motion", () => {
+    const times = [...SITE_CSS.matchAll(/(?:transition|animation):([^;}]*)/g)].map((m) => m[1]!);
+    expect(times.filter((value) => /\d(ms|s)\b/.test(value))).toEqual([]);
+    expect(SITE_CSS).toContain("--ot-fast: 120ms; --ot-slow: 200ms;");
+    expect(SITE_CSS).toContain("animation: none !important; transition: none !important;");
   });
 });

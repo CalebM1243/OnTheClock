@@ -74,7 +74,7 @@ html, body { margin: 0; min-height: 100%; background: var(--ot-bg); color: var(-
    survives a page giving its own summary display:flex, which hides the browser's marker. */
 .ots-frame summary { list-style: none; }
 .ots-frame summary::-webkit-details-marker { display: none; }
-.ots-frame summary::before { content: ""; display: inline-block; flex: none; box-sizing: border-box; width: 7px; height: 7px; margin: 0 10px 2px 3px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(-45deg); transition: transform .12s; }
+.ots-frame summary::before { content: ""; display: inline-block; flex: none; box-sizing: border-box; width: 7px; height: 7px; margin: 0 10px 2px 3px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(-45deg); transition: transform var(--ot-fast); }
 .ots-frame details[open] > summary::before { transform: rotate(45deg); margin-bottom: 4px; }
 :where(.ots-frame) :where(details) { margin: 0; }
 /* A card that is itself a fold: closed, it is one tap row. */
@@ -84,7 +84,6 @@ html, body { margin: 0; min-height: 100%; background: var(--ot-bg); color: var(-
 .ots-frame details.ots-card[open] { padding-bottom: var(--ot-space-4); }
 /* A closed fold that ends a card: its tap row is mostly air, so it sits in the card's own padding. */
 .ots-frame .ots-card > details:last-child:not([open]) { margin-bottom: calc(-1 * var(--ot-space-3)); }
-@media (prefers-reduced-motion: reduce) { .ots-frame summary::before { transition: none; } }
 :where(.ots-frame) :where(table) { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; font-size: var(--ot-text-sm); }
 :where(.ots-frame) :where(th, td) { text-align: left; padding: var(--ot-space-2) var(--ot-space-3) var(--ot-space-2) 0; border-bottom: 1px solid var(--ot-line); vertical-align: top; }
 :where(.ots-frame) :where(thead th, th[scope="col"]) { color: var(--ot-muted); font-weight: 600; font-size: var(--ot-text-xs); text-transform: uppercase; letter-spacing: .05em; vertical-align: bottom; }
@@ -118,6 +117,16 @@ const FIELDS = `
 :where(.ots-frame) :where(input, textarea)::placeholder { color: var(--ot-muted); opacity: 1; }
 :where(.ots-frame) :where(input:hover, select:hover) { border-color: var(--ot-muted); }
 :where(.ots-frame) :where(input[aria-invalid="true"]) { border-color: var(--ot-bad); }
+/* Fields fit what goes in them. The id beats a page's own sizes and \`background:\` shorthand;
+   borders stay at the low weight above, so hover and errors still show. */
+:is(#app, .ots-frame) :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"]), select, textarea) { min-height: 48px; max-width: min(420px, 100%); border-radius: var(--ot-radius-md); background-color: var(--ot-inset); }
+:is(#app, .ots-frame) :is(input[type="number"], input[inputmode="numeric"], input[inputmode="decimal"]) { max-width: 120px; }
+:is(#app, .ots-frame) :is(select, input[type="search"]) { background-repeat: no-repeat; }
+:is(#app, .ots-frame) select { appearance: none; padding-right: 36px; background-image: linear-gradient(45deg, transparent calc(50% - 1px), var(--ot-muted) 0 calc(50% + 1px), transparent 0), linear-gradient(-45deg, transparent calc(50% - 1px), var(--ot-muted) 0 calc(50% + 1px), transparent 0); background-size: 6px 6px; background-position: right 18px center, right 12px center; }
+:is(#app, .ots-frame) input[type="search"] { padding-left: 36px; background-image: radial-gradient(circle, transparent 3.5px, var(--ot-muted) 4px 5.5px, transparent 6px), linear-gradient(45deg, transparent calc(50% - 1px), var(--ot-muted) 0 calc(50% + 1px), transparent 0); background-size: 12px 12px, 5px 5px; background-position: left 12px center, left 21px top calc(50% + 5px); }
+@media (min-width: 481px) { :is(#app, .ots-frame) select { width: fit-content; min-width: 160px; } }
+/* Contrast themes keep the system's own arrow, which they color. */
+@media (forced-colors: active) { :is(#app, .ots-frame) select { appearance: auto; background-image: none; } }
 `;
 
 /** Two ways to switch views. `.ot-seg` is a segmented control for 2-4 short choices
@@ -135,11 +144,13 @@ const SWITCHES = `
 
 .ot-tabbar { display: flex; gap: var(--ot-space-1); overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--ot-line); margin: 0 calc(-1 * var(--ot-space-1)); padding: 0 var(--ot-space-1); max-width: 100vw; box-sizing: border-box; }
 .ot-tabbar::-webkit-scrollbar { display: none; }
-.ot-tabbar button { flex: none; min-height: var(--ot-control); padding: 0 var(--ot-space-3); border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--ot-muted); font: inherit; font-size: var(--ot-text-sm); font-weight: 600; white-space: nowrap; cursor: pointer; }
+.ot-tabbar button { flex: none; min-height: var(--ot-control); padding: 0 var(--ot-space-3); border: 0; border-bottom: 2px solid transparent; position: relative; background: transparent; color: var(--ot-muted); font: inherit; font-size: var(--ot-text-sm); font-weight: 600; white-space: nowrap; cursor: pointer; }
 .ot-tabbar button:hover { color: var(--ot-text); }
-.ot-tabbar button[aria-pressed="true"], .ot-tabbar button[aria-selected="true"] { color: var(--ot-text); border-bottom-color: var(--ot-accent-mark); }
+.ot-tabbar button[aria-pressed="true"], .ot-tabbar button[aria-selected="true"] { color: var(--ot-text); }
+/* The mark under the chosen tab is its own box, so TabBar can slide it. */
+.ot-tabbar button[aria-pressed="true"]::after, .ot-tabbar button[aria-selected="true"]::after { content: ""; position: absolute; left: 0; right: 0; bottom: -2px; border-bottom: 2px solid var(--ot-accent-mark); transform-origin: left; }
 .ot-tabbar button:focus-visible { outline-offset: -2px; }
-@media (forced-colors: active) { .ot-tabbar button { border-bottom-color: Canvas; } .ot-tabbar button[aria-pressed="true"], .ot-tabbar button[aria-selected="true"] { border-bottom-color: Highlight; } }
+@media (forced-colors: active) { .ot-tabbar button { border-bottom-color: Canvas; } .ot-tabbar button[aria-pressed="true"], .ot-tabbar button[aria-selected="true"], .ot-tabbar button::after { border-bottom-color: Highlight; } }
 `;
 
 /** Small shared pieces: badges, positive/negative numbers, empty states. */
@@ -185,6 +196,23 @@ const TITLE_CSS = `
 @keyframes ots-wait { from { opacity: .45; } }
 `;
 
+/** Small movements on what was touched or just arrived. Only opacity and transform move,
+ * apart from the hover fill; the last rule turns all of it off. */
+const MOTION = `
+.ots-frame button, .ot-btn { transition: background-color var(--ot-fast), border-color var(--ot-fast), transform var(--ot-fast); }
+.ots-frame button:active:not(:disabled), .ot-btn:active:not(:disabled) { transform: scale(0.97); }
+@media (hover: hover) {
+  .ot-btn:not([data-kind]):hover:not(:disabled) { background: color-mix(in srgb, var(--ot-raised) 88%, var(--ot-text)); }
+  :where(.ots-frame) :where(tbody tr:hover) { background: var(--ot-raised); }
+}
+@keyframes ot-in { from { opacity: 0; } }
+@keyframes ot-grow { from { transform: scaleX(0); } }
+.ots-frame details[open] > :not(summary) { animation: ot-in var(--ot-slow) ease-out; }
+/* A bar grows when it is first drawn; a redraw keeps the element, so it does not grow again. */
+.ots-frame :is(.otl-chance > span, .otdy-bartrack i, .otdy-bar i, .osc-lp-bar i, .otb-bar i, .otb-fill) { transform-origin: left; animation: ot-grow var(--ot-slow) ease-out; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+`;
+
 /** The "Your league" bar the draft prep pages share (see LeagueBar.tsx). */
 const LEAGUE_BAR = `
 .ots-league { border: 1px solid transparent; border-radius: var(--ot-radius-lg); background: var(--ot-surface); padding: var(--ot-space-2) var(--ot-space-3); display: flex; flex-direction: column; gap: var(--ot-space-3); }
@@ -219,4 +247,13 @@ const LEAGUE_BAR = `
 
 /** The tokens and the shared look, for the top of every dashboard page's styles. */
 export const SITE_CSS =
-  TOKENS_CSS + SHELL + BUTTONS + FIELDS + SWITCHES + BITS + TITLE_CSS + LEAGUE_BAR + SITE_NAV_CSS;
+  TOKENS_CSS +
+  SHELL +
+  BUTTONS +
+  FIELDS +
+  SWITCHES +
+  BITS +
+  TITLE_CSS +
+  LEAGUE_BAR +
+  SITE_NAV_CSS +
+  MOTION;

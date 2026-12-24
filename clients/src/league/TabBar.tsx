@@ -2,11 +2,31 @@
  * list of the rest. They fit a 360 px phone; if a narrower screen needs it, the row scrolls
  * sideways with an edge fade, and the chosen one is kept in view. */
 import type { JSX } from "preact";
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 
 import { MORE_ID } from "./MoreList";
 import { isMoreTab } from "./tabs";
 import type { LeagueTab } from "./types";
+
+/** The mark under the chosen tab starts where the last one was and slides to its new place. */
+function useSlidingMark(bar: { readonly current: HTMLDivElement | null }, view: string): void {
+  const last = useRef<{ left: number; width: number } | null>(null);
+  useLayoutEffect(() => {
+    const chosen = bar.current?.querySelector<HTMLElement>('[aria-pressed="true"]');
+    if (!chosen) return;
+    const from = last.current;
+    const to = { left: chosen.offsetLeft, width: chosen.offsetWidth };
+    last.current = to;
+    if (from === null || from.left === to.left || to.width === 0) return;
+    if (globalThis.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const start = `translateX(${from.left - to.left}px) scaleX(${from.width / to.width})`;
+    chosen.animate?.([{ transform: start }, { transform: "none" }], {
+      duration: 200,
+      easing: "ease-out",
+      pseudoElement: "::after",
+    });
+  }, [view]);
+}
 
 export function TabBar(props: {
   readonly tabs: readonly LeagueTab[];
@@ -17,6 +37,7 @@ export function TabBar(props: {
   const moreOn = props.view === MORE_ID || isMoreTab(props.view);
   const bar = useRef<HTMLDivElement>(null);
   const [more, setMore] = useState("");
+  useSlidingMark(bar, props.view);
   const measure = (): void => {
     const el = bar.current;
     if (el === null) return;

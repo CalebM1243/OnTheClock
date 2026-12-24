@@ -710,7 +710,53 @@ async function audit(browser, url, device, selector, prepare = null, act = null)
                               `ios-zoom: a ${box.tagName.toLowerCase()} "${box.getAttribute("aria-label") ?? box.getAttribute("name") ?? box.id}" is ${globalThis.getComputedStyle(box).fontSize}`,
                       ),
               );
-        return [...layout, ...zooming, ...found, ...small.map((line) => `target-size: ${line}`)];
+        // Fields fit what goes in them (#1236), and nothing moves when asked not to.
+        const fields = await page.evaluate(() => {
+            const text = document.createElement("canvas").getContext("2d");
+            return [
+                ...document.querySelectorAll(
+                    '#app :is(input:not([type="checkbox"], [type="radio"], [type="file"]), select, textarea)',
+                ),
+            ]
+                .filter((box) => box.getBoundingClientRect().width > 0)
+                .flatMap((box) => {
+                    const wide = box.getBoundingClientRect().width;
+                    const style = globalThis.getComputedStyle(box);
+                    text.font = style.font;
+                    const needs =
+                        box.tagName === "SELECT"
+                            ? text.measureText(box.selectedOptions[0]?.textContent ?? "").width +
+                              parseFloat(style.paddingLeft) +
+                              parseFloat(style.paddingRight)
+                            : 0;
+                    const name = `${box.tagName.toLowerCase()} "${box.getAttribute("aria-label") ?? box.id}"`;
+                    return [
+                        ...(wide > 421 ? [`fields: a ${name} is ${Math.round(wide)} px wide`] : []),
+                        ...(needs > wide + 1
+                            ? [
+                                  `fields: a ${name} cuts its choice "${box.selectedOptions?.[0]?.textContent}" needs ${Math.round(needs)} has ${Math.round(wide)}`,
+                              ]
+                            : []),
+                    ];
+                });
+        });
+        await page.emulateMedia({ reducedMotion: "reduce", colorScheme: page.colorScheme });
+        await page.waitForTimeout(250); // a slide that began before the request ends
+        const moving = await page.evaluate(() =>
+            document
+                .getAnimations()
+                // The draft panel keeps its slow loading spinner; it is not part of #1236.
+                .filter((a) => a.animationName !== "otc-spin")
+                .map((a) => `motion: ${a.animationName ?? a.transitionProperty} still moves`),
+        );
+        return [
+            ...layout,
+            ...fields,
+            ...moving,
+            ...zooming,
+            ...found,
+            ...small.map((line) => `target-size: ${line}`),
+        ];
     } finally {
         await page.close();
     }
@@ -724,7 +770,11 @@ async function main(colorScheme) {
     const executablePath = process.env.OTC_CHROMIUM;
     const browser = await chromium.launch({ ...(executablePath ? { executablePath } : {}) });
     const openPage = browser.newPage.bind(browser);
-    browser.newPage = (options = {}) => openPage({ colorScheme, ...options });
+    browser.newPage = async (options = {}) => {
+        const page = await openPage({ colorScheme, ...options });
+        page.colorScheme = colorScheme;
+        return page;
+    };
     console.log(`Colour scheme: ${colorScheme}`);
     try {
         const problems = [];
