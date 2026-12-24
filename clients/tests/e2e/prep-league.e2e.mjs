@@ -105,6 +105,23 @@ try {
         (b) => new Set(b.map((x) => Math.round(x.getBoundingClientRect().top))).size,
     );
     check(rows === 1, "the four board views are on one row");
+    // My notes: both file buttons are on the phone, tall enough to tap, inside the screen.
+    await phone.page.getByRole("button", { name: "My notes" }).click();
+    for (const name of ["Save my notes to a file", "Load notes from a file"]) {
+        const box = await phone.page.getByRole("button", { name }).boundingBox();
+        check(
+            box !== null &&
+                box.height >= 44 &&
+                box.x >= 0 &&
+                box.x + box.width <= PHONE.viewport.width,
+            `at 390 px "${name}" is 44 px tall and inside the screen`,
+            box,
+        );
+    }
+    const wide = await phone.page.evaluate(
+        () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+    );
+    check(!wide, "My notes does not scroll sideways on a phone");
     await phone.context.close();
     console.log("e2e: passed");
 } finally {

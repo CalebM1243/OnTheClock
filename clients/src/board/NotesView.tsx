@@ -2,6 +2,7 @@
 import type { JSX } from "preact";
 
 import type { BoardOut, BoardPlayer } from "../core/api.gen";
+import { NotesFile } from "./NotesFile";
 import { TAG_LABEL, TAGS, type Tag } from "./model";
 import { HurtTargetsNotice, PlayerRow, type NoteActions } from "./views";
 
@@ -21,6 +22,8 @@ export function NotesView(props: {
           My sleeper or Watch, with a line of your own. The draft panel shows your tags next to its
           picks.
         </p>
+        <p>Have a notes file from before? Load it here.</p>
+        <NotesFile board={board} notes={notes} />
       </section>
     );
   const groups: { tag: Tag | null; label: string }[] = [
@@ -31,6 +34,7 @@ export function NotesView(props: {
   return (
     <section class="ots-card otb-section" aria-labelledby="otb-mine-title">
       <h2 id="otb-mine-title">My notes</h2>
+      <NotesFile board={board} notes={notes} />
       <HurtTargetsNotice board={board} notes={notes} />
       {groups.map(({ tag, label }) => {
         const rows = noted

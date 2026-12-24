@@ -27,6 +27,10 @@ export interface NoteActions {
   readonly byId: ReadonlyMap<string, NoteOut>;
   /** Save (both empty: remove); whether it worked. */
   readonly save: (playerId: string, tag: Tag | null, note: string) => Promise<boolean>;
+  /** Save these notes one after the other; stops at the first that fails, with why. */
+  readonly restore: (
+    notes: readonly { playerId: string; tag: Tag | null; note: string }[],
+  ) => Promise<{ readonly done: number; readonly failed: string | null }>;
 }
 
 interface ListProps {

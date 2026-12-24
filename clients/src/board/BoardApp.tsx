@@ -138,7 +138,27 @@ function useNotes(props: BoardAppProps, token: string, attempt: number): NotesSt
     });
     return true;
   };
-  return { byId, save, problem };
+  const restore: NoteActions["restore"] = async (list) => {
+    let done = 0;
+    for (const n of list) {
+      const result = await saveNote(fetch, serverUrl, token, n.playerId, n.tag, n.note);
+      if (result.kind !== "ok")
+        return {
+          done,
+          failed: result.kind === "problem" ? result.message : "Your access key is needed.",
+        };
+      const saved = result.value;
+      setById((old) => {
+        const next = new Map(old);
+        if (saved === null) next.delete(n.playerId);
+        else next.set(n.playerId, saved);
+        return next;
+      });
+      done += 1;
+    }
+    return { done, failed: null };
+  };
+  return { byId, save, restore, problem };
 }
 
 function Body(props: {
