@@ -126,7 +126,8 @@ It must print `ok`. A line `the log does not hold the checkpoint` means the copy
 shorter than the original or is another log: stop, copy again, and don't go on.
 
 Run `.\deploy\move-check.ps1` and compare each size with the old PC's. Everything is OK
-except the token and the tasks, which the next step makes.
+except the token and the tasks, which the next step makes. `data\jobs` and `data\sleeper-big`
+show as `absent`, not MISSING, when you skipped them.
 
 ## 4. On the new PC: tasks, token, extension
 

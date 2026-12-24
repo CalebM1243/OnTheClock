@@ -101,10 +101,20 @@ try {
     $out = (& $script -RepoRoot $repo -HomeDir $home1 -TaskProbe $allTasks | Out-String)
     Check ($out.Contains("checkpoint: none")) "a checkpoint with a bad hash is not printed"
 
+    $good = "{`"throughSeq`":5,`"headHash`":`"$hash`"}"
+    Write-File (Join-Path $repo "data/news/digests.jsonl") ($good + "`n" + "{`"throughSeq`":9,`"headHash`":`"ab")
+    $out = (& $script -RepoRoot $repo -HomeDir $home1 -TaskProbe $allTasks | Out-String)
+    Check ($LASTEXITCODE -eq 0) "a last line cut off mid-write still ends with exit 0"
+    Check ($out.Contains("5:$hash") -and -not $out.Contains("9:")) "and the checkpoint before the cut line is the one printed"
+    Write-File (Join-Path $repo "data/news/digests.jsonl") ($good + "`n" + "{`"throughSeq`"")
+    $out = (& $script -RepoRoot $repo -HomeDir $home1 -TaskProbe $allTasks | Out-String)
+    Check ($LASTEXITCODE -eq 0 -and $out.Contains("5:$hash")) "a last line that is not JSON falls back to the line before"
+
     Remove-Item -Recurse -Force (Join-Path $repo "data")
     $out = (& $script -RepoRoot $repo -HomeDir (Join-Path $root "nobody") -TaskProbe $allTasks | Out-String)
     Check ($LASTEXITCODE -eq 0) "a clone with no data folder at all still runs"
     Check ($out.Contains("MISSING  data\news")) "and lists the news log as missing"
+    Check ($out -match "absent\s+data\\jobs" -and $out -match "absent\s+data\\sleeper-big") "data\jobs and data\sleeper-big are optional, not MISSING"
     Check (-not (Test-Path (Join-Path $repo "data"))) "it does not make the data folder"
 
     # ---------------------------------------------------------- wrong folder

@@ -58,9 +58,10 @@ function Get-Files([string]$Path) {
     return @(Get-ChildItem -LiteralPath $Path -Recurse -File -Force -ErrorAction SilentlyContinue)
 }
 
-function Show-Item([string]$Label, [string]$Path, [string]$Note) {
+function Show-Item([string]$Label, [string]$Path, [string]$Note, [switch]$Optional) {
     # One line: OK or MISSING, what it is, how big, how new. Reads sizes and dates only.
     if (-not (Test-Path -LiteralPath $Path)) {
+        if ($Optional) { Write-Output ("absent   {0}  (optional: may be skipped in a move)" -f $Label); return }
         $script:missing++
         Write-Output ("MISSING  {0}" -f $Label)
         return
@@ -81,17 +82,18 @@ function Get-Checkpoint([string]$NewsDir) {
     # The newest daily checkpoint of the evidence log, "SEQ:HASH", or "" when there is none.
     $file = Join-Path $NewsDir "digests.jsonl"
     if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { return "" }
-    $last = ""
-    foreach ($line in (Get-Content -LiteralPath $file -ErrorAction SilentlyContinue)) {
-        if ($line.Trim()) { $last = $line }
+    # The newest line that is a whole checkpoint: a last line cut off by a crash mid-write is
+    # ignored, as the evidence store itself ignores it.
+    $lines = @(Get-Content -LiteralPath $file -ErrorAction SilentlyContinue | Where-Object { $_.Trim() })
+    for ($i = $lines.Count - 1; $i -ge 0; $i--) {
+        try { $digest = $lines[$i] | ConvertFrom-Json } catch { continue }
+        $names = @($digest.PSObject.Properties.Name)
+        if (($names -notcontains "throughSeq") -or ($names -notcontains "headHash")) { continue }
+        if ("$($digest.headHash)" -notmatch '^[0-9a-f]{64}$') { continue }
+        if ("$($digest.throughSeq)" -notmatch '^[0-9]+$') { continue }
+        return ("{0}:{1}" -f $digest.throughSeq, $digest.headHash)
     }
-    if (-not $last) { return "" }
-    try { $digest = $last | ConvertFrom-Json } catch { return "" }
-    $names = @($digest.PSObject.Properties.Name)
-    if (($names -notcontains "throughSeq") -or ($names -notcontains "headHash")) { return "" }
-    if ("$($digest.headHash)" -notmatch '^[0-9a-f]{64}$') { return "" }
-    if ("$($digest.throughSeq)" -notmatch '^[0-9]+$') { return "" }
-    return ("{0}:{1}" -f $digest.throughSeq, $digest.headHash)
+    return ""
 }
 
 Write-Output "Move check for $RepoRoot (read-only; nothing is changed or printed that is secret)"
@@ -111,8 +113,8 @@ if ($models.Count -eq 0) {
     foreach ($m in $models) { Show-Item ("data\" + $m.Name) $m.FullName "" }
 }
 Show-Item "data\promote (model promote requests and records)" (Join-Path $data "promote") ""
-Show-Item "data\jobs (job queue and records)" (Join-Path $data "jobs") ""
-Show-Item "data\sleeper-big (crawled training drafts)" (Join-Path $data "sleeper-big") ""
+Show-Item "data\jobs (job queue and records)" (Join-Path $data "jobs") "" -Optional
+Show-Item "data\sleeper-big (crawled training drafts)" (Join-Path $data "sleeper-big") "" -Optional
 
 Write-Output ""
 Write-Output "Files in your user folder (.ontheclock)"
