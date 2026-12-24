@@ -5,11 +5,13 @@ from __future__ import annotations
 import json
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from ontheclock.api.waivers import get_waivers_of
 from ontheclock.domain.enums import Position, RosterSlot
 from ontheclock.waivers.espn import EspnWaiverSnapshot, espn_advice, kickoffs
 from ontheclock.waivers.live import LiveAdvice, LiveKnowledge, LivePlayer, advise
@@ -20,6 +22,8 @@ from tests.unit.test_api_waivers import LEAGUE, ME, ROUTE, _api, league  # noqa:
 SNAPSHOT = Path(__file__).parent.parent / "fixtures/espn/league/snapshots/waivers.json"
 THURSDAY = datetime(2026, 12, 18, 1, 15, tzinfo=UTC)
 SUNDAY = datetime(2026, 12, 20, 21, 0, tzinfo=UTC)
+CALM = datetime(2026, 12, 21, 17, 0, tzinfo=UTC)
+"""Monday noon Eastern: no waiver run or game day near, so no news window."""
 POSITIONS = ["QB", "RB", "WR", "BN", "BN"]
 
 
@@ -134,7 +138,10 @@ def _sleeper(api: TestClient, games: WeekLines | None, now: datetime) -> dict[st
         async def week(self, season: int, week: int) -> WeekLines | None:
             return games
 
-    api.app.state.game_lines = Lines()  # type: ignore[attr-defined]
+    app = cast(FastAPI, api.app)
+    app.state.game_lines = Lines()
+    # The news window follows the clock: with the real one the page differs on game days.
+    get_waivers_of(app)._clock = lambda: CALM
     response = api.get(ROUTE, params={"user": "me_user"})
     assert response.status_code == 200, response.text
     body: dict[str, Any] = response.json()
