@@ -6,6 +6,10 @@ import type { SleeperUserLeague } from "../src/core/api.gen";
 import { App, type AppProps } from "../src/dashboard/app";
 import { draftWhen, nextDrafts } from "../src/dashboard/next-drafts";
 import type { TextStore } from "../src/dashboard/remembered";
+import { parseDeepLink } from "../src/league/deep-link";
+import { ESPN_CHOICE_KEY, savePlatform } from "../src/league/load";
+import { DEFAULT_SETUP, saveSetup } from "../src/site/league-setup";
+import { loadReady, rememberFacts } from "../src/site/ready";
 
 afterEach(cleanup);
 
@@ -147,5 +151,87 @@ describe("which drafts are next", () => {
     expect(at(now + 7 * DAY + 6 * 3_600_000)).toBe("Sun, Sep 5, 6:00 PM");
     expect(at(null)).toBe("No date yet");
     expect(at(null, true)).toBe("On now");
+  });
+});
+
+describe("the Draft page after the draft (#1315)", () => {
+  const drafted = (kind: "drafted" | "over"): Partial<AppProps> => ({
+    readLeague: () =>
+      Promise.resolve({
+        state: { kind },
+        name: "Office League",
+        draftSlot: null,
+        draftedId: "900002",
+      }),
+  });
+
+  /** The page with what the Board kept before the draft, and the draft's number. */
+  function after(props: Partial<AppProps>, leagues: readonly SleeperUserLeague[] = []) {
+    const store = new Store();
+    store.setItem(
+      "ontheclock.dashboard.v1",
+      JSON.stringify({ token: TOKEN, draftId: "900002", slots: {} }),
+    );
+    saveSetup(store, { ...DEFAULT_SETUP, source: { kind: "sleeper", id: LATER } });
+    rememberFacts(store, `sleeper:${LATER}`, {
+      dateMs: null,
+      readAt: Date.now() - DAY,
+      drafted: false,
+    });
+    open(leagues, { storage: store, ...props });
+    return store;
+  }
+
+  const box = (): HTMLInputElement =>
+    screen.getByLabelText("Draft link or number", { selector: "input" });
+
+  it("says the draft is done, leads to the week and counts down to nothing", async () => {
+    const store = after(drafted("drafted"));
+    const week = await screen.findByRole("link", { name: "See your week" });
+    expect(week.getAttribute("href")).toBe("/app/league/");
+    expect(screen.getByText("Your draft is done")).toBeTruthy();
+    expect(screen.queryByText(/Get ready:|Get ready for your/)).toBeNull();
+    expect(screen.queryByRole("button", { name: /Follow .*'s draft/ })).toBeNull();
+    await waitFor(() => expect(box().value).toBe(""));
+    await waitFor(() => expect(loadReady(store).facts[`sleeper:${LATER}`]?.drafted).toBe(true));
+  });
+
+  it("leads to the recap when the season is over", async () => {
+    after(drafted("over"));
+    const recap = await screen.findByRole("link", { name: "See the season recap" });
+    expect(recap.getAttribute("href")).toBe("/app/league/#recap");
+    expect(screen.getByText("This season is over")).toBeTruthy();
+  });
+
+  it("puts another league's draft that is still to come first", async () => {
+    after(drafted("drafted"), [league(SOON), league(LATER, { status: "in_season" })]);
+    await screen.findByRole("button", { name: /Follow Family League's draft/ });
+    expect(screen.queryByText("Your draft is done")).toBeNull();
+  });
+
+  it.each([
+    ["drafted", { drafted: true, seasonOver: false }, "See your week"],
+    ["over", { drafted: true, seasonOver: true }, "See the season recap"],
+  ])("does the same for an ESPN league that is %s", async (_, state, link) => {
+    const store = new Store();
+    savePlatform(store, "espn");
+    store.setItem(ESPN_CHOICE_KEY, "4242");
+    store.setItem("ontheclock.dashboard.v1", JSON.stringify({ token: TOKEN }));
+    open([], {
+      storage: store,
+      leagueId: null,
+      leagueUser: null,
+      loadEspn: () =>
+        Promise.resolve({
+          kind: "ok",
+          leagues: [{ leagueId: "4242", season: 2027, readAt: "", ...state } as never],
+        }),
+    });
+    await screen.findByRole("link", { name: link });
+    await waitFor(() => expect(loadReady(store).facts["espn:4242"]?.drafted).toBe(true));
+  });
+
+  it("is read by the League page's address too", () => {
+    expect(parseDeepLink("#recap")?.tab).toBe("recap");
   });
 });

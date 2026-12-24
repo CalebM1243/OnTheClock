@@ -29,6 +29,7 @@ import { GoogleOrKey } from "../site/KeyForm";
 import { PageHeader } from "../site/PageHeader";
 import { EspnDrafts, type EspnDraft, type ReadFeeds } from "./espn-drafts";
 import { wasRead } from "../league/draft-state";
+import type { LoadedLeagues } from "../league/load";
 import { leagueIdFromInput } from "../league/load";
 import { SIGN_IN_FIRST_TO_FOLLOW, type Problem } from "../league/pasted";
 import { useLeagueKind, type LeagueKind } from "./league-kind";
@@ -86,6 +87,8 @@ export interface AppProps {
   readonly leagueUser?: string | null;
   /** Lists the saved username's leagues, so the next drafts can be offered. */
   readonly loadLeagues?: LoadLeagues;
+  /** Reads the ESPN leagues the server keeps, to know which have drafted. */
+  readonly loadEspn?: (token: string) => Promise<LoadedLeagues>;
   /** Reads the person's prep-board tags (badges in the panel); without it, none. */
   readonly loadTags?: (token: string) => Promise<readonly PlayerTag[] | null>;
 }
@@ -280,7 +283,7 @@ function follow(
   });
 }
 
-function Setup(props: {
+interface SetupProps {
   readonly serverUrl: string;
   readonly readFeeds: ReadFeeds | undefined;
   readonly onFollowEspn: (found: EspnDraft, token: string) => void;
@@ -292,12 +295,40 @@ function Setup(props: {
   readonly leagueId: string | null;
   readonly leagueUser: string | null;
   readonly loadLeagues: LoadLeagues | undefined;
+  readonly loadEspn: AppProps["loadEspn"];
   /** A draft followed by name, and the league it is of. */
   readonly onFollowLeague: (draftId: string, token: string, leagueId: string) => void;
   readonly storage: TextStore;
   /** A league's number the person pasted before signing in. */
   readonly pasted?: string | null;
-}): JSX.Element {
+}
+
+/** The top of the page: the drafts that are next, or what comes after the draft. */
+function useNight(
+  props: SetupProps,
+  now: {
+    readonly sent: string;
+    readonly signedIn: boolean;
+    readonly setDraft: (change: (typed: string) => string) => void;
+  },
+): ReturnType<typeof useDraftNight> {
+  const { sent } = now;
+  return useDraftNight({
+    storage: props.storage,
+    token: sent,
+    ready: now.signedIn || (sent !== "" && sent.length <= 512),
+    leagueId: props.leagueId,
+    leagueUser: props.leagueUser,
+    readLeague: props.readLeague,
+    loadLeagues: props.loadLeagues,
+    loadEspn: props.loadEspn,
+    // The finished draft's number is not put back in the box (what was typed stays).
+    onFinished: (done) => now.setDraft((typed) => (typed === done ? "" : typed)),
+    onFollow: (draftId, leagueId) => props.onFollowLeague(draftId, sent, leagueId),
+  });
+}
+
+function Setup(props: SetupProps): JSX.Element {
   const last = props.remembered.draftId;
   const [draft, setDraft] = useState(
     props.pasted ?? (last === null || ESPN_FEED_ID.test(last) ? "" : last),
@@ -308,16 +339,7 @@ function Setup(props: {
   const signedIn = props.account?.signedIn === true;
   const sent = signedIn ? "" : token.trim();
   const league = useLeagueKind(props.storage);
-  const night = useDraftNight({
-    storage: props.storage,
-    token: sent,
-    ready: signedIn || (sent !== "" && sent.length <= 512),
-    leagueId: props.leagueId,
-    leagueUser: props.leagueUser,
-    readLeague: props.readLeague,
-    loadLeagues: props.loadLeagues,
-    onFollow: (draftId, leagueId) => props.onFollowLeague(draftId, sent, leagueId),
-  });
+  const night = useNight(props, { sent, signedIn, setDraft });
   // A Sleeper league's own draft comes first: the ESPN note goes under the link box.
   const espn = <EspnDraftsFor setup={props} token={token} signedIn={signedIn} league={league} />;
   // Whether this device already has a way in, when the page opened: then the sign-in sits at
@@ -654,12 +676,7 @@ export function App(props: AppProps): JSX.Element {
 
   const now = { following, draftId, slot, remembered, update };
   const { refind, noteDraft } = useEspnRefind(props, store, now);
-  // Of several leagues' drafts, the seat is looked up in the one that was followed.
-  const [followedLeague, setFollowedLeague] = useState<string | null>(null);
-  const findingTeam = useSeat(
-    { ...props, leagueId: followedLeague ?? props.leagueId ?? null },
-    now,
-  );
+  const [findingTeam, start] = useFollowedSeat(props, now, setFollowing);
 
   useChannel(props, store, opened, setClient, {
     draftId: following ? draftId : null,
@@ -686,17 +703,10 @@ export function App(props: AppProps): JSX.Element {
         leagueId={props.leagueId ?? null}
         leagueUser={props.leagueUser ?? null}
         loadLeagues={props.loadLeagues}
-        onFollowLeague={(nextDraft, token, leagueId) => {
-          setFollowedLeague(leagueId);
-          update({ ...remembered, draftId: nextDraft, token });
-          setFollowing(true);
-        }}
+        loadEspn={props.loadEspn}
+        onFollowLeague={start}
         pasted={pastedNumber(props.pasteFromAddress)}
-        onGo={(nextDraft, token) => {
-          setFollowedLeague(null);
-          update({ ...remembered, draftId: nextDraft, token });
-          setFollowing(true);
-        }}
+        onGo={start}
       />
     );
   }
@@ -724,6 +734,24 @@ export function App(props: AppProps): JSX.Element {
       onOpenSettings={() => setFollowing(false)}
     />
   );
+}
+
+/** The seat lookup, and starting to follow a draft picked on this page. With `leagueId`
+ * (a draft picked by its league's name) the seat is looked up in that league, else in
+ * the one chosen on the League page. */
+function useFollowedSeat(
+  props: AppProps,
+  now: Parameters<typeof useSeat>[1],
+  setFollowing: (following: boolean) => void,
+): [boolean, (draftId: string, token: string, leagueId?: string) => void] {
+  const [followed, setFollowed] = useState<string | null>(null);
+  const finding = useSeat({ ...props, leagueId: followed ?? props.leagueId ?? null }, now);
+  const start = (draftId: string, token: string, leagueId?: string): void => {
+    setFollowed(leagueId ?? null);
+    now.update({ ...now.remembered, draftId, token });
+    setFollowing(true);
+  };
+  return [finding, start];
 }
 
 /** How long the panel says "Finding your team…" before it asks, as it always has. */

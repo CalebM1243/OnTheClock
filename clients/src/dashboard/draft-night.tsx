@@ -7,7 +7,12 @@ import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
 import { wasRead, type SleeperLeagueRead } from "../league/draft-state";
-import type { LoadedUserLeagues } from "../league/load";
+import {
+  ESPN_CHOICE_KEY,
+  loadPlatform,
+  type LoadedLeagues,
+  type LoadedUserLeagues,
+} from "../league/load";
 import { GetReadyLineLater } from "../site/GetReadyLine";
 import type { ReadLeague } from "./league-draft";
 import { draftWhen, nextDrafts, type NextDraft } from "./next-drafts";
@@ -27,6 +32,10 @@ export interface DraftNightProps {
   readonly readLeague: ReadLeague | undefined;
   readonly loadLeagues: LoadLeagues | undefined;
   readonly onFollow: (draftId: string, leagueId: string) => void;
+  /** Reads what the server kept of the person's ESPN leagues. */
+  readonly loadEspn?: ((token: string) => Promise<LoadedLeagues>) | undefined;
+  /** The chosen league's draft is over: its number doesn't belong in the box. */
+  readonly onFinished?: (draftId: string) => void;
 }
 
 /** A read's answer: `undefined` while it is on its way, `null` when there is none. */
@@ -76,6 +85,83 @@ function useChosen(props: DraftNightProps): SleeperLeagueRead | null | undefined
       ? () => readLeague(leagueId, token).then((got) => (wasRead(got) ? got : null))
       : null;
   return useAnswer(read, [leagueId, readLeague, token, ready]);
+}
+
+/** How far the league the person is on has got, once its draft is behind it. */
+type Done = "drafted" | "over";
+
+interface Finished {
+  /** `sleeper:123` or `espn:456`, the key "Get ready" keeps its facts under. */
+  readonly key: string;
+  readonly done: Done;
+  readonly draftId?: string;
+}
+
+/** The chosen ESPN league's state, when ESPN is the platform on the League page. */
+function useEspnDone(props: DraftNightProps): Finished | null | undefined {
+  const { storage, loadEspn, token, ready } = props;
+  const read =
+    loadEspn !== undefined && ready && loadPlatform(storage) === "espn"
+      ? () =>
+          loadEspn(token).then((got): Finished | null => {
+            if (got.kind !== "ok") return null;
+            const chosen = storage.getItem(ESPN_CHOICE_KEY);
+            const shown = got.leagues.find((l) => l.leagueId === chosen) ?? got.leagues[0];
+            if (shown === undefined) return null;
+            const done = shown.seasonOver ? "over" : shown.drafted === true ? "drafted" : null;
+            return done === null ? null : { key: `espn:${shown.leagueId}`, done };
+          })
+      : null;
+  return useAnswer(read, [loadEspn, token, ready]);
+}
+
+/** The league the person is on, when its draft is behind it; `undefined` while being read. */
+function useFinished(
+  props: DraftNightProps,
+  chosen: SleeperLeagueRead | null | undefined,
+): Finished | null | undefined {
+  const espn = useEspnDone(props);
+  if (loadPlatform(props.storage) === "espn") return espn;
+  if (chosen === undefined) return undefined;
+  const kind = chosen?.state.kind;
+  if (props.leagueId === null || (kind !== "drafted" && kind !== "over")) return null;
+  return {
+    key: `sleeper:${props.leagueId}`,
+    done: kind,
+    ...(chosen?.draftedId === undefined ? {} : { draftId: chosen.draftedId }),
+  };
+}
+
+/** Keep that the league has drafted, so no page counts down to it again. */
+function useRememberDrafted(props: DraftNightProps, finished: Finished | null | undefined) {
+  const { storage, onFinished } = props;
+  useEffect(() => {
+    if (finished === null || finished === undefined) return;
+    if (finished.draftId !== undefined) onFinished?.(finished.draftId);
+    const { key } = finished;
+    void import("../site/ready").then((ready) => {
+      const was = ready.loadReady(storage).facts[key];
+      ready.rememberFacts(storage, key, {
+        dateMs: was?.dateMs ?? null,
+        readAt: Date.now(),
+        drafted: true,
+      });
+    });
+  }, [finished?.key, finished?.done, finished?.draftId]);
+}
+
+function DoneCard(props: { readonly done: Done }): JSX.Element {
+  const over = props.done === "over";
+  return (
+    <div class="otd-done">
+      <p>
+        <strong>{over ? "This season is over" : "Your draft is done"}</strong>
+      </p>
+      <a class="ot-btn" href={over ? "/app/league/#recap" : "/app/league/"}>
+        {over ? "See the season recap" : "See your week"}
+      </a>
+    </div>
+  );
 }
 
 /** Make `draft`'s league the one the Board shows, then open the Board. */
@@ -161,19 +247,26 @@ function ChosenButton(props: {
 
 /** The two parts of the top of the page; other things (ESPN's drafts) go between. */
 export function useDraftNight(props: DraftNightProps): {
-  readonly line: JSX.Element;
+  readonly line: JSX.Element | null;
   readonly actions: JSX.Element | null;
 } {
   const drafts = useNextDrafts(props);
   const chosen = useChosen(props);
-  const some = drafts !== null && drafts !== undefined && drafts.length > 0;
+  const finished = useFinished(props, chosen);
+  useRememberDrafted(props, finished);
+  // A draft still to come goes first, whatever has happened in another league.
+  if (drafts !== null && drafts !== undefined && drafts.length > 0) {
+    return {
+      line: <Line page={props} drafts={drafts} />,
+      actions: <NextButtons drafts={drafts} onFollow={props.onFollow} />,
+    };
+  }
+  // Nothing is said of the draft until it is known whether it has happened.
+  if (drafts === undefined || finished === undefined) return { line: null, actions: null };
+  if (finished !== null) return { line: null, actions: <DoneCard done={finished.done} /> };
   return {
-    line: <Line page={props} drafts={drafts ?? []} />,
-    actions: some ? (
-      <NextButtons drafts={drafts} onFollow={props.onFollow} />
-    ) : drafts === undefined ? null : (
-      <ChosenButton page={props} chosen={chosen} />
-    ),
+    line: <Line page={props} drafts={[]} />,
+    actions: <ChosenButton page={props} chosen={chosen} />,
   };
 }
 
@@ -183,4 +276,8 @@ export const DRAFT_NIGHT_CSS = `
 .otd-next button small { display: block; color: inherit; font-weight: 400; }
 .otd-setup .otd-next button + button,
 .otd-setup:has(.otd-espn h2) .otd-next button { background: var(--ot-raised); color: var(--ot-text); border: 1px solid var(--ot-line-strong); }
+.otd-setup:has(.otd-done) button[type="submit"] { background: var(--ot-raised); color: var(--ot-text); border: 1px solid var(--ot-line-strong); }
+.otd-done { display: flex; flex-direction: column; gap: 8px; }
+.otd-done p { margin: 0; color: var(--ot-text); }
+.otd-done .ot-btn { display: flex; align-items: center; justify-content: center; min-height: 48px; text-decoration: none; }
 `;

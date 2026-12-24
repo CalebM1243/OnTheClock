@@ -3,7 +3,7 @@ import { render } from "preact";
 
 import { fetchTags } from "../core/tags";
 import { loadSleeperLeague } from "../league/draft-state";
-import { loadChoice, loadUserLeagues } from "../league/load";
+import { loadChoice, loadEspnLeagues, loadUserLeagues } from "../league/load";
 import { PANEL_CSS } from "../ui/styles";
 import { SITE_NAV_CSS } from "../ui/SiteNav";
 import { App, type Account } from "./app";
@@ -53,6 +53,7 @@ if (host !== null) {
       loadLeagues={(username, token) =>
         loadUserLeagues((url, init) => fetch(url, init), location.origin, token, username)
       }
+      loadEspn={(token) => loadEspnLeagues((url, init) => fetch(url, init), location.origin, token)}
       loadAccount={loadAccount}
       signOut={signOut}
       loadTags={(token) =>

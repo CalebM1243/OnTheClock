@@ -30,6 +30,8 @@ export interface SleeperLeagueRead {
   /** The asked user's seat in the league's draft (only when `user` was given and the
    * order is set); `null` otherwise. */
   readonly draftSlot: number | null;
+  /** The finished draft of a league that has drafted, when Sleeper names one. */
+  readonly draftedId?: string;
 }
 
 /** Why a league could not be read, when the reason is something the person can act on:
@@ -109,10 +111,12 @@ export function readState(body: unknown): SleeperLeagueRead | null {
   const draftId =
     typeof value.draftId === "string" && DRAFT_ID.test(value.draftId) ? value.draftId : null;
   const draftSlot = seatOf(value.draftSlot);
+  const finished = draftId === null ? {} : { draftedId: draftId };
   switch (value.status) {
     case "pre_draft":
     case "drafting": {
       // A league that already has players (a dynasty league's rookie draft) keeps its tabs.
+      // Its draftId is the draft still to come, not a finished one.
       if (value.hasPlayers === true) return { state: { kind: "drafted" }, name, draftSlot: null };
       return {
         state: { kind: value.status === "drafting" ? "drafting" : "pre-draft", draftId },
@@ -121,9 +125,9 @@ export function readState(body: unknown): SleeperLeagueRead | null {
       };
     }
     case "in_season":
-      return { state: { kind: "drafted" }, name, draftSlot: null };
+      return { state: { kind: "drafted" }, name, draftSlot: null, ...finished };
     case "complete":
-      return { state: { kind: "over" }, name, draftSlot: null };
+      return { state: { kind: "over" }, name, draftSlot: null, ...finished };
     default:
       return null; // not sent or odd: don't guess
   }
