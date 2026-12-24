@@ -7,7 +7,7 @@
 //
 // The build is served from 127.0.0.1 under /app/, as the backend serves it. "No signal" is
 // that server closing every connection. Every wait has a limit, and the whole run is
-// stopped after two minutes.
+// stopped after three minutes.
 import { mkdirSync } from "node:fs";
 import { createServer } from "node:http";
 import { join } from "node:path";
@@ -23,9 +23,9 @@ const LINK = "#lineup/sleeper/1180208371531350016/some_user";
 const RUNS = 7;
 
 const watchdog = setTimeout(() => {
-    console.error("e2e: still running after two minutes, giving up");
+    console.error("e2e: still running after three minutes, giving up");
     process.exit(2);
-}, 120_000);
+}, 180_000);
 
 /** The built files under /app/, and nothing else; `state.mode` cuts it off. */
 async function app() {
@@ -33,6 +33,7 @@ async function app() {
     const state = { mode: "up" };
     const server = createServer(async (request, response) => {
         if (state.mode === "down") return request.socket.destroy();
+        if (state.mode === "silent") return; // connected, and never answered
         if (state.mode === "deploying") return response.writeHead(503).end("restarting");
         const url = new URL(request.url, "http://x");
         if (!url.pathname.startsWith("/app/")) return response.writeHead(404).end("{}");
@@ -149,11 +150,29 @@ try {
         await page.getByRole("button", { name: "Lineup", pressed: true }).waitFor();
         check(true, "back online, the link opens by itself on the Lineup tab");
 
-        // A deploy: the server answers 503, and Try again brings the page back.
+        // A deploy (503), then a server that says nothing: each time the screen shows with
+        // its script at work, so it opens the page by itself when the signal is back. A new
+        // tab each, because the screen reloads by itself at most once in 10 seconds.
+        for (const mode of ["deploying", "silent"]) {
+            const tab = await context.newPage();
+            await tab.goto("about:blank");
+            state.mode = mode;
+            await tab.goto(`${base}league/`, { timeout: 20_000 });
+            await tab.getByRole("heading", { name: "No signal" }).waitFor();
+            check(true, `${mode} server: our screen shows`);
+            state.mode = "up";
+            await context.setOffline(true);
+            await context.setOffline(false);
+            await started(tab);
+            await tab.getByRole("heading", { name: "No signal" }).waitFor({ state: "detached" });
+            check(true, `${mode} server: its script ran, and the page comes back by itself`);
+            await tab.close();
+        }
+
+        // Try again, too.
         state.mode = "deploying";
         await page.goto(`${base}league/`);
         await page.getByRole("heading", { name: "No signal" }).waitFor();
-        check(true, "while the server restarts, our screen shows");
         state.mode = "up";
         await page.getByRole("link", { name: "Try again" }).click();
         await started(page);

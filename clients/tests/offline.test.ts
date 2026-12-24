@@ -79,6 +79,7 @@ function worker(
 const up = () => Promise.resolve(page());
 const down = () => Promise.reject(new TypeError("Failed to fetch"));
 const LEAGUE = `${SCOPE}league/`;
+const SCRIPT = [`${SCOPE}offline.js`, { mode: "no-cors" }] as const;
 
 describe("opening a page", () => {
   afterEach(() => vi.useRealTimers());
@@ -136,10 +137,31 @@ describe("opening a page", () => {
     expect(w.fetch).not.toHaveBeenCalled();
   });
 
-  it("serves the screen's own script from the cache only when the network fails", async () => {
-    const script = [`${SCOPE}offline.js`, { mode: "no-cors" }] as const;
-    expect(await worker(up).ask(...script)).toEqual(page());
-    expect(await worker(down).ask(...script)).toEqual(SCREEN);
+  it("gives the screen its own script from the cache, without asking the network", async () => {
+    const w = worker(up);
+    expect(await w.ask(...SCRIPT)).toEqual(SCREEN);
+    expect(w.fetch).not.toHaveBeenCalled();
+  });
+
+  it("asks the network for that script only when none is kept", async () => {
+    expect(await worker(up, { missing: true }).ask(...SCRIPT)).toEqual(page());
+    expect(await worker(up, { cacheBroken: true }).ask(...SCRIPT)).toEqual(page());
+  });
+
+  it("has both the screen and its script when the server says nothing", async () => {
+    vi.useFakeTimers();
+    const w = worker(() => new Promise(() => undefined));
+    const opening = w.ask(LEAGUE) as Promise<Answer>;
+    await vi.advanceTimersByTimeAsync(12_000);
+    expect(await opening).toEqual(SCREEN);
+    expect(await w.ask(...SCRIPT)).toEqual(SCREEN);
+    vi.useRealTimers();
+  });
+
+  it("has both the screen and its script while the server restarts (503)", async () => {
+    const w = worker(() => Promise.resolve(page(503)));
+    expect(await w.ask(LEAGUE)).toEqual(SCREEN);
+    expect(await w.ask(...SCRIPT)).toEqual(SCREEN);
   });
 
   it("gives the network's own answer when the screen isn't there", async () => {

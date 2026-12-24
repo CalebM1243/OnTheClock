@@ -6,7 +6,7 @@
 // To switch the screen off, ship this file without its `fetch` listener.
 
 const HOME = "league/";
-// The name carries a hash of the two files (tests/service-worker.test.ts works it out).
+// The name carries a hash of the two files (tests/offline.test.ts works it out).
 const CACHE = "otc-offline-285b8dfea83e";
 const PREFIX = "otc-offline-";
 const SCREEN = "offline.html";
@@ -104,7 +104,10 @@ self.addEventListener("fetch", (event) => {
   // Anything else (the API, sign-in, scripts, pictures) goes past the worker untouched.
   if (request.method !== "GET") return;
   if (request.url === at(FILES[1])) {
-    event.respondWith(fetch(request).catch(async () => (await kept(FILES[1])) || fetch(request)));
+    // The screen waits for its script, so the kept copy comes first: asked of the network,
+    // a silent server leaves the screen blank and a 503 leaves it without the script. The
+    // cache's name follows the file, so the copy is never the wrong one.
+    event.respondWith(kept(FILES[1]).then((copy) => copy || fetch(request)));
     return;
   }
   if (request.mode !== "navigate" || !request.url.startsWith(self.registration.scope)) return;
