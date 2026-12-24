@@ -73,6 +73,7 @@ broken, or an `ontheclock` command in a doc doesn't match the real command line.
 | [WAIVERS.md](WAIVERS.md) | The waiver helper and its backtest |
 | [LINEUP.md](LINEUP.md) | Lineup advice with win odds against this week's opponent |
 | [ALERTS.md](ALERTS.md) | Phone alerts: the home-screen app, Web Push, what is kept and how to test it |
+| [CONNECTOR.md](CONNECTOR.md) | The Claude connector (`/mcp`): what it reads, adding and removing it, the kill switch, how it signs in |
 | [TRADES.md](TRADES.md) | The trade analyzer: a proposed trade's value to both teams before it is sent |
 | [RIVALRIES.md](RIVALRIES.md) | Head-to-head rivalries across seasons |
 | [TRANSACTIONS.md](TRANSACTIONS.md) | The transaction report card: every trade and pickup graded, and What if |

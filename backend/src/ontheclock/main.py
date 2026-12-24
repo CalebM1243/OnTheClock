@@ -89,6 +89,7 @@ from ontheclock.board.adp_history import ADP_FILE, AdpHistory
 from ontheclock.board.notes import NOTES_FILE, NoteStore
 from ontheclock.board.snapshots import AdpSnapshotLoop
 from ontheclock.config import Settings, get_settings
+from ontheclock.connector import wiring as connector
 from ontheclock.damaged import (
     DataHealth,
     highest_account_number,
@@ -311,6 +312,7 @@ def create_app(
             try:
                 async with (
                     _phone_alerts(app, settings),
+                    connector.running(app, settings),
                     serving(app),
                     _warming(app, settings),
                     _probing(app, settings),
@@ -428,6 +430,7 @@ def create_app(
             "the API answers 503 until one is"
         )
     _add_signin(app, settings)
+    connector.add(app, settings)
     web.add_security_headers(app, hsts=production)
     for router in (
         sleeper.router,
@@ -975,6 +978,7 @@ def _add_account_data(app: FastAPI) -> None:
     _add_rewind_holder(app, holders)
     _add_league_copies_holder(app, holders)
     _add_alerts_holder(app, holders)
+    connector.add_holder(app, holders)
 
     # Imported league drafts (:mod:`ontheclock.imports`), kept on disk.
     def imported() -> ImportStore | None:

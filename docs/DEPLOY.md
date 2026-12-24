@@ -127,7 +127,12 @@ ONTHECLOCK_ADVICE_PROJECTIONS=sleeper
 ONTHECLOCK_PREDICTION_WORKERS=1
 ```
 
-Leave `ONTHECLOCK_API_TOKEN` unset: accounts replace it on the server. The image already
+Leave `ONTHECLOCK_API_TOKEN` unset: accounts replace it on the server.
+
+The Claude connector (docs/CONNECTOR.md) needs no variable: it turns on by itself for the
+owner once Sign in with Google (steps 10 and 11), `ONTHECLOCK_PUBLIC_URL` and
+`ONTHECLOCK_ADMIN_EMAILS` are set. To turn it off, set `ONTHECLOCK_CONNECTOR=off`; the
+kill switch needs no deploy beyond the restart that follows a variable change. The image already
 sets `ONTHECLOCK_ENVIRONMENT=production` and serves the dashboard.
 
 Optional, for predictions that use managers' past drafts: deploy with `-Exclusions`
