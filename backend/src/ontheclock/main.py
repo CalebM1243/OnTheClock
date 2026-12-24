@@ -714,10 +714,11 @@ def _add_league_copies_holder(app: FastAPI, holders: AccountDataHolders) -> None
     )
 
 
-def _numbers_keep_for(app: FastAPI) -> Callable[[int], bool]:
-    """Once sign-up is open the dated copies of ESPN's numbers are kept for the operator's
-    accounts only: they are there to check ESPN's projections later, one league is enough,
-    and other people's data is not ours to keep for that."""
+def _operator_check(app: FastAPI) -> Callable[[int], bool]:
+    """Whether an account is the operator's. Once sign-up is open the dated copies of
+    ESPN's numbers are kept for these accounts only (they are there to check ESPN's
+    projections later, one league is enough), and on any server their files never give
+    way to other accounts' reads."""
 
     def operator(account_id: int) -> bool:
         accounts: AccountStore | None = app.state.accounts
@@ -742,7 +743,8 @@ def _add_espn_numbers(app: FastAPI, holders: AccountDataHolders) -> None:
             max_bytes=settings.espn_numbers_total_mb * 1_000_000,
             min_free_bytes=settings.captures_min_free_mb * 1_000_000,
             keeping=settings.captures_dir is not None,
-            keep_for=_numbers_keep_for(app) if settings.signup == "open" else None,
+            keep_for=_operator_check(app) if settings.signup == "open" else None,
+            protect=_operator_check(app),
         )
     )
 
@@ -1113,7 +1115,7 @@ def _add_healthz(app: FastAPI, settings: Settings) -> None:
             # reached): counts only, and only for readers of the details.
             **_signup_health(request.app),
             # How full the ESPN stores are against their totals (docs/CAPACITY.md).
-            "storeUse": _store_use(request.app),
+            "storeUse": await asyncio.to_thread(_store_use, request.app),
             # Whether the whole-draft planner finishes its plans in time (#931): counts
             # and seconds since the server started, nothing about a draft or a person.
             **_planner_health(request.app),

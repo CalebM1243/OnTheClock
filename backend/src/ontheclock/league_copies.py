@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import heapq
 import json
 import logging
 import sqlite3
@@ -99,6 +100,10 @@ CREATE TABLE IF NOT EXISTS copies (
     PRIMARY KEY (account, league, kind)
 );
 """
+
+
+class _NoRoomError(Exception):
+    """A save does not fit and nothing of anyone else's may give way."""
 
 
 @dataclass(frozen=True)
@@ -222,6 +227,8 @@ class LeagueCopies:
                 self._trim(db, account)
             # A replaced or dropped read leaves no older copy in the log.
             self._erase()
+        except _NoRoomError:
+            log.warning("espn league copies: not saved (the file is full)")
         except (sqlite3.Error, OSError) as exc:
             log.warning("espn league copies: not saved (%s)", type(exc).__name__)
 
@@ -245,32 +252,41 @@ class LeagueCopies:
     def _trim_total(self, db: sqlite3.Connection, saver: int) -> None:
         """While the file holds more than the total: the account that uses the most gives
         up its oldest read. Every account keeps the league it saved last (all its kinds
-        of page), so no one is emptied by others' saves; when nothing else can go, the
-        read just saved is the one not kept."""
+        of page), so no one is emptied by others' saves. Raises :class:`_NoRoomError` when
+        nothing else can go: the save is then undone, so a refresh that does not fit
+        leaves the older copy of that league. One sum when it all fits, otherwise the
+        rows are read once and everything to drop is chosen in one pass."""
         most = MAX_TOTAL_BYTES if self._max_total is None else self._max_total
-        while True:
-            rows = db.execute(
-                "SELECT rowid, account, league, saved, LENGTH(data) FROM copies"
-            ).fetchall()
-            if sum(row[4] for row in rows) <= most:
-                return
-            used: dict[int, int] = {}
-            newest: dict[int, tuple[int, str, float]] = {}
-            for rowid, account, league, saved, size in rows:
-                used[account] = used.get(account, 0) + size
-                best = newest.get(account)
-                if best is None or (saved, rowid) > (best[2], best[0]):
-                    newest[account] = (rowid, league, saved)
-            victim = None
-            for account in sorted(used, key=lambda a: used[a], reverse=True):
-                spare = [r for r in rows if r[1] == account and r[2] != newest[account][1]]
-                if spare:
-                    victim = min(spare, key=lambda r: (r[3], r[0]))
-                    break
-            if victim is None:
-                mine = [r for r in rows if r[1] == saver]
-                victim = max(mine, key=lambda r: (r[3], r[0])) if mine else rows[0]
-            db.execute("DELETE FROM copies WHERE rowid = ?", (victim[0],))
+        total = db.execute("SELECT COALESCE(SUM(LENGTH(data)), 0) FROM copies").fetchone()[0]
+        if total <= most:
+            return
+        rows = db.execute("SELECT rowid, account, league, saved, LENGTH(data) FROM copies")
+        used: dict[int, int] = {}
+        latest: dict[int, tuple[float, int, str]] = {}
+        by_account: dict[int, list[tuple[float, int, str, int]]] = {}
+        for rowid, account, league, saved, size in rows:
+            used[account] = used.get(account, 0) + size
+            by_account.setdefault(account, []).append((saved, rowid, league, size))
+            if account not in latest or (saved, rowid) > latest[account][:2]:
+                latest[account] = (saved, rowid, league)
+        spare = {
+            account: sorted(r for r in items if r[2] != latest[account][2])
+            for account, items in by_account.items()
+        }
+        heap = [(-used[a], a) for a in used if spare[a]]
+        heapq.heapify(heap)
+        drop: list[int] = []
+        while total > most:
+            if not heap:
+                raise _NoRoomError
+            _, account = heapq.heappop(heap)
+            _, rowid, _, size = spare[account].pop(0)
+            drop.append(rowid)
+            used[account] -= size
+            total -= size
+            if spare[account]:
+                heapq.heappush(heap, (-used[account], account))
+        db.executemany("DELETE FROM copies WHERE rowid = ?", [(r,) for r in drop])
 
     def tag(self, league_id: str) -> str | None:
         """How the file names a league (``None``: no key, so nothing can be read)."""

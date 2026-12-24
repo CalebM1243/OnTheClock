@@ -22,7 +22,8 @@ from ontheclock.sealing import DataKey
 from ontheclock.waivers import espn_store
 from ontheclock.waivers.espn_numbers import EspnNumbers
 from ontheclock.waivers.espn_store import EspnWaiverStore
-from tests.unit.test_espn_numbers import BEFORE, LEAGUE, LINES, parsed
+from tests.unit.test_espn_draft_lists import DAY, players
+from tests.unit.test_espn_numbers import BEFORE, LEAGUE, LINES, parsed, snapshot
 
 ADMIN_EMAIL = "owner@example.com"
 
@@ -58,8 +59,8 @@ def test_the_app_builds_its_stores_from_the_settings(tmp_path: Path) -> None:
         assert app.state.league_restorer.store.max_total_bytes == 7_000_000
         assert app.state.espn_waivers.max_upload_bytes == 3_000_000
         assert app.state.espn_numbers.max_bytes == 2_000_000
-        use = TestClient(app).get("/healthz").json()
-        assert use.get("storeUse") is None or isinstance(use["storeUse"], dict)
+        use = TestClient(app).get("/healthz").json()["storeUse"]
+        assert set(use) == {"leagueCopies", "espnUploads", "espnNumbers"}
 
 
 def test_the_per_page_stores_hold_as_many_accounts_as_a_server_may_have() -> None:
@@ -254,7 +255,10 @@ def test_with_signup_open_only_the_operators_league_reads_are_kept(tmp_path: Pat
         assert store.keep(owner.id, LEAGUE, parsed(), BEFORE, LINES)
         assert store.count(owner.id) == 1
         assert store.count(other.id) == 0
-        assert not store.keep_draft_list(other.id, 2027, [], BEFORE, None)
+        assert not store.keep_draft_list(other.id, 2027, players(), DAY, None)
+        assert store.count(other.id) == 0
+        assert store.keep_draft_list(owner.id, 2027, players(), DAY, None)
+        assert store.count(owner.id) == 2
 
 
 def test_with_signup_invite_every_account_is_kept_as_before(tmp_path: Path) -> None:
@@ -288,3 +292,124 @@ def test_healthz_shows_each_stores_share_to_readers_of_the_details(tmp_path: Pat
         later = api.get("/healthz").json()["storeUse"]["espnNumbers"]
         assert later["share"] > 0
         assert "usedMb" in later
+
+
+# ----------------------------------------------- review of c92a5d89 (M1, M2, M3, L1, L3)
+
+
+def test_the_operators_files_never_give_way_and_others_are_refused_instead(
+    tmp_path: Path,
+) -> None:
+    store = EspnNumbers(tmp_path, protect=lambda account: account == 1)
+    _fill(store, 1, 2, weeks=6)  # twelve weeks the owner can't read again
+    for account in range(2, 9):
+        store.max_bytes = store.used_bytes()  # full, always
+        assert not store.keep(account, LEAGUE, parsed(), BEFORE, LINES)
+    assert store.count(1) == 12
+    assert sum(store.count(account) for account in range(2, 9)) == 0
+
+
+def test_the_operator_takes_room_from_others_when_full(tmp_path: Path) -> None:
+    store = EspnNumbers(tmp_path, protect=lambda account: account == 1)
+    _fill(store, 2, 1, weeks=4)
+    store.max_bytes = store.used_bytes()
+    assert store.keep(1, LEAGUE, parsed(), BEFORE, LINES)
+    assert store.count(2) == 3
+    assert store.count(1) == 1
+
+
+def test_nothing_is_deleted_for_a_file_that_is_then_not_written(tmp_path: Path) -> None:
+    store = EspnNumbers(tmp_path)
+    _fill(store, 1, 1, weeks=3)
+    _fill(store, 2, 1, weeks=1)
+    before = {k.file for k in store.files()}
+    # More has to go than anyone may give: one file is spare, the new one needs two.
+    store.max_bytes = store.used_bytes() // 2
+    assert not store.keep(3, LEAGUE, parsed(), BEFORE, LINES)
+    assert {k.file for k in store.files()} == before
+    # A nearly full disk costs nobody a file either.
+    store.max_bytes = store.used_bytes()
+    store.min_free_bytes = 10**15
+    assert not store.keep(3, LEAGUE, parsed(), BEFORE, LINES)
+    assert {k.file for k in store.files()} == before
+
+
+def test_room_comes_from_the_heaviest_account_not_the_lightest(tmp_path: Path) -> None:
+    store = EspnNumbers(tmp_path)
+    _fill(store, 1, 1, weeks=5)
+    _fill(store, 2, 1, weeks=2)
+    store.max_bytes = store.used_bytes()
+    assert store.keep(3, LEAGUE, parsed(), BEFORE, LINES)
+    assert (store.count(1), store.count(2), store.count(3)) == (4, 2, 1)
+
+
+def test_the_file_being_replaced_is_not_one_that_can_give_way(tmp_path: Path) -> None:
+    store = EspnNumbers(tmp_path)
+    _fill(store, 1, 1, weeks=2)  # w05 and w06 of one league
+    _fill(store, 2, 1)
+    big = parsed(
+        players=[dict(snapshot()["players"][0], id=i, projected=i / 7) for i in range(1, 400)]
+    )
+    old = next(k.size for k in store.files() if k.file.endswith("w05.json.gz") and k.file[0] == "1")
+    store.max_bytes = store.used_bytes() - old  # full once the old w05 is counted as free
+    assert not store.keep(1, "L1-0", big, BEFORE, LINES)
+    assert store.count(1) == 2
+
+
+def test_a_league_sent_again_a_little_larger_keeps_its_old_copy_when_it_does_not_fit(
+    copies: LeagueCopies,
+) -> None:
+    for account in range(1, 6):
+        copies.save(
+            account, "only", Kind.WAIVERS, bytes(range(256)) * 4, _now(minutes=10 - account)
+        )
+    copies._max_total = copies.used_bytes()
+    copies.save(3, "only", Kind.WAIVERS, bytes(range(256)) * 4 + b"more", _now())
+    assert copies.count(3) == 1
+    assert [c.payload for c in copies.load(3, copies.rows(3) or set())] == [bytes(range(256)) * 4]
+
+
+def test_a_save_into_a_full_file_takes_one_pass_however_many_accounts(
+    copies: LeagueCopies,
+) -> None:
+    import time
+
+    now = _now().timestamp()
+    rows = [
+        (account, f"l{n}", "waivers", now - 100 + n, b"x" * 400)
+        for account in range(1, 3001)
+        for n in range(2)
+    ]
+    with copies._writing() as db:
+        db.executemany("INSERT INTO copies VALUES (?, ?, ?, ?, ?)", rows)
+    copies._max_total = copies.used_bytes() - 100_000  # about 250 rows too many
+    started = time.perf_counter()
+    copies.save(1, "new", Kind.WAIVERS, b"y", _now())
+    assert time.perf_counter() - started < 0.5
+    assert copies.used_bytes() <= copies._max_total
+    assert all(copies.count(a) >= 1 for a in (1, 2, 3, 1500, 3000))
+
+
+def test_a_lone_upload_over_the_accounts_share_is_still_kept(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(espn_store, "MAX_CALLER_UPLOAD_BYTES", 1_000)
+    store = EspnWaiverStore(max_upload_bytes=10**9)
+    _put(store, "a", "only", 3_000, 1)
+    kept = store.get("a", "only")
+    assert kept is not None
+    assert kept.upload
+
+
+def test_league_copies_take_from_the_heaviest_account_even_when_a_lighter_one_is_older(
+    copies: LeagueCopies,
+) -> None:
+    big = bytes(range(256)) * 40
+    for n in range(2):  # the light account's reads are the oldest rows of all
+        copies.save(2, f"s{n}", Kind.WAIVERS, b"x", _now(minutes=90 - n))
+    for n in range(3):
+        copies.save(1, f"h{n}", Kind.WAIVERS, big + bytes([n]), _now(minutes=50 - n))
+    copies._max_total = copies.used_bytes()
+    copies.save(3, "new", Kind.WAIVERS, b"z", _now())
+    assert copies.count(2) == 2, "the light account keeps both, though they are the oldest"
+    assert copies.count(1) == 2

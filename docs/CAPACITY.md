@@ -87,10 +87,11 @@ own 350 to 450 MB. On the 1 GB server that is the number to watch (`/healthz`
 trimmed by account count; only the 7-day timer and 10 leagues an account bound them.
 
 **When a total is full**, the account that uses the most gives up its oldest read (or, in
-`espn_numbers`, its oldest file that has a newer one of the same league or season).
+`espn_numbers`, its oldest file that has a newer one of the same league or season; the
+operator's own files never give way there).
 Nobody loses their only league to someone else's saves, and an account at its own limit
 cannot push out another's. If nothing else can be given up, the new read is the one not
-kept. `/healthz` shows each store's `storeUse` (`usedMb`, `share`), and the server alert
+kept (a league sent again that no longer fits keeps its older copy). `/healthz` shows each store's `storeUse` (`usedMb`, `share`), and the server alert
 (`deploy/server_alert.py`) opens an issue when one reaches 80%.
 
 ## Faster pick odds (issue 827, 2026-12-23)

@@ -89,7 +89,7 @@ changes.
 * The last read before the week's first kickoff wins (nflverse's schedule). If the
   schedule can't be read, the first copy is kept, with `firstKickoff` null: check
   `takenAt` against the schedule before using it.
-* At most 5 MB an account and 20 MB in all (`ONTHECLOCK_ESPN_NUMBERS_TOTAL_MB`; when the total is full the account holding the most gives up its oldest file that has a newer one of the same league, and an account is never emptied by others' reads). While `ONTHECLOCK_SIGNUP=open`, only the operator's account is kept (one copy of a league is all the later check needs), and nothing is written below the captures' free-disk floor. A
+* At most 5 MB an account and 20 MB in all (`ONTHECLOCK_ESPN_NUMBERS_TOTAL_MB`; when the total is full the account holding the most gives up its oldest file that has a newer one of the same league, and an account is never emptied by others' reads; the operator's own files never give way, and if nothing of others' can go the new file is not written, with nothing deleted for it). While `ONTHECLOCK_SIGNUP=open`, new copies are kept for the operator's account only (one copy of a league is all the later check needs), and nothing is written below the captures' free-disk floor. A
   failed write never fails the League page. Deleted with the account.
 * `GET /api/v1/admin/espn-numbers` lists the files with their SHA-256, and
   `.../file?path=<file>` downloads one (admin or models token). There is no hash chain:
