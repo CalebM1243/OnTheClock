@@ -10,6 +10,7 @@ import { KeepersApp } from "../src/keepers/KeepersApp";
 import { ScoutingApp } from "../src/scouting/ScoutingApp";
 import { ESPN_CHOICE_KEY, loadChoice, loadPlatform } from "../src/league/load";
 import { LeagueBar } from "../src/site/LeagueBar";
+import { rememberSleeper } from "../src/site/league-link";
 import {
   DEFAULT_SETUP,
   SETUP_KEY,
@@ -523,6 +524,50 @@ describe("the Your league bar", () => {
     fireEvent.click(await screen.findByRole("button", { name: /Use ESPN league 123456/ }));
     expect(store.getItem(ESPN_CHOICE_KEY)).toBe("123456");
     expect(loadPlatform(store)).toBe("espn");
+  });
+
+  const READ_12 = {
+    league: {
+      teams: 12, lineup: "1qb", scoring: "ppr", bench: 6, flex: 1, tePremium: 0, kicker: true,
+      draftType: "snake", slot: null, budget: 200, reversalRound: 0, maxKeepers: 2,
+    },
+    players: [], costSeason: null, roundsEarlier: 0,
+  }; // prettier-ignore
+
+  it("reads a league chosen on the League page by itself, with the name it was chosen with", async () => {
+    const store = new Memory();
+    // The League page's own chooser: its choice, written into the record.
+    rememberSleeper(store, { leagueId: "1180000000000000001", username: "me" });
+    expect(loadSetup(store).settingsRead).toBe(false);
+    const asked: string[] = [];
+    const fetch = ((url: string) => {
+      asked.push(url);
+      return ok(url.includes("/keepers/sleeper/") ? READ_12 : []);
+    }) as never;
+    render(<BoardApp serverUrl="https://otc.example" storage={store} fetch={fetch} />);
+    await waitFor(() => expect(loadSetup(store).settingsRead).toBe(true));
+    expect(loadSetup(store).teams).toBe(12);
+    expect(asked.some((u) => u.includes("/keepers/sleeper/1180000000000000001?user=me"))).toBe(
+      true,
+    );
+    expect(screen.getByText(/12 teams · PPR/)).toBeTruthy();
+  });
+
+  it("fills in with a username typed in the form when none is known", async () => {
+    const { now } = bar(
+      { source: { kind: "sleeper", id: "1180000000000000001" }, settingsRead: false },
+      ((url: string) => ok(url.includes("/keepers/sleeper/") ? READ_12 : [])) as never,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Fill in from this league" }));
+    await screen.findByText(/Type your Sleeper username below/);
+    // The form's link box already holds the league.
+    expect(screen.getByLabelText<HTMLInputElement>("Sleeper league link").value).toBe(
+      "1180000000000000001",
+    );
+    fireEvent.input(screen.getByLabelText("Your Sleeper username"), { target: { value: "me" } });
+    fireEvent.click(screen.getByRole("button", { name: "Fill in from Sleeper" }));
+    await waitFor(() => expect(now().settingsRead).toBe(true));
+    expect(now().teams).toBe(12);
   });
 
   it("takes an edit as the person's own settings", () => {

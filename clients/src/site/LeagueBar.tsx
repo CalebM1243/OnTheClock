@@ -12,7 +12,7 @@ import type { EspnLeagueKept } from "../core/api.gen";
 import type { TextStore } from "../dashboard/remembered";
 import { leagueIdFrom, readLeague, type KeepersFetch } from "../keepers/load";
 import { sendLeagueToLeaguePage } from "./league-link";
-import { loadEspnLeagues, type LeagueFetch } from "../league/load";
+import { loadChoice, loadEspnLeagues, type LeagueFetch } from "../league/load";
 import {
   MAX_TEAMS,
   fitTeams,
@@ -341,6 +341,14 @@ function applyEspn(set: SetupSetter, setup: LeagueSetup, league: EspnLeagueKept)
 
 /** A league named without its settings (chosen on the League page): say so, and fill them
  * in from that league in one press. */
+/** The Sleeper username for a league: the one the League page chose it with, else the one
+ * typed last. */
+function knownUser(storage: LeagueBarProps["storage"], leagueId: string): string {
+  const choice = loadChoice(storage);
+  if (choice !== null && choice.leagueId === leagueId) return choice.username;
+  return savedUser(storage).trim();
+}
+
 function UnreadNote(props: LeagueBarProps & Setter & { readonly onForm: () => void }) {
   const { setup, set } = props;
   const [message, setMessage] = useState("");
@@ -350,10 +358,10 @@ function UnreadNote(props: LeagueBarProps & Setter & { readonly onForm: () => vo
     if (source.kind === "typed") return;
     setBusy(true);
     if (source.kind === "sleeper") {
-      const user = savedUser(props.storage).trim();
+      const user = knownUser(props.storage, source.id);
       if (USERNAME.test(user)) setMessage(await readSleeperInto(props, set, source.id, user));
       else {
-        setMessage("Type your Sleeper username below, then fill in.");
+        setMessage('Type your Sleeper username below and press "Fill in from Sleeper".');
         props.onForm();
       }
     } else {
@@ -368,6 +376,12 @@ function UnreadNote(props: LeagueBarProps & Setter & { readonly onForm: () => vo
     }
     setBusy(false);
   };
+  const { source } = setup;
+  const named = source.kind === "sleeper" && !setup.settingsRead ? source.id : null;
+  // A league named on the League page is read by itself once, when the name is known.
+  useEffect(() => {
+    if (named !== null && USERNAME.test(knownUser(props.storage, named))) void fill();
+  }, [named]);
   if (setup.settingsRead && message === "") return null;
   return (
     <div class="ots-league-fill">
