@@ -201,3 +201,21 @@ async def test_the_number_kept_is_bounded_and_the_oldest_go(router: respx.MockRo
         assert len(client._kept) == 3
         assert "/league/0" not in client._kept
         assert "/league/4" in client._kept
+
+
+async def test_answers_past_their_time_are_dropped_and_the_total_by_size_holds(
+    router: respx.MockRouter,
+) -> None:
+    router.get(url__regex=rf"{BASE}/league/\d+/matchups/1$").mock(
+        return_value=httpx.Response(200, json=[{"pad": "x" * 1000}])
+    )
+    clock = Clock()
+    async with _client(clock, max_kept_bytes=50_000) as client:
+        for n in range(5000):
+            await client.get_raw(f"/league/{n}/matchups/1")
+            clock.now += 0.25  # 20 minutes in all; an answer lives 20 s
+            assert client._bytes <= 50_000
+            live = [k for k, kept in client._kept.items() if kept[0] > clock.now]
+            assert len(client._kept) <= len(live) + 5  # at most a second's worth past time
+        assert len(client._kept) < 100
+        assert client._bytes == sum(kept[2] for kept in client._kept.values())

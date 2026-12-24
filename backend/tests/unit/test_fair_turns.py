@@ -152,3 +152,46 @@ async def test_with_nobody_waiting_the_limiter_alone_decides() -> None:
     await turns.acquire()
     with pytest.raises(RequestBudgetExceededError):
         await turns.acquire()
+
+
+async def test_the_servers_own_calls_get_every_second_turn_and_wait_longer() -> None:
+    who: dict[str, str | None] = {"now": None}
+    order: list[str] = []
+
+    class Inner:
+        async def acquire(self) -> None:
+            await asyncio.sleep(0.01)
+
+    turns = FairTurns(Inner(), max_wait_seconds=0.05, system_wait_seconds=5, who=lambda: who["now"])
+
+    async def ask(name: str | None) -> None:
+        who["now"] = name
+        await turns.acquire()
+        order.append(name or "server")
+
+    tasks = [asyncio.create_task(ask("a"))]  # takes the limiter at once
+    await asyncio.sleep(0)
+    tasks += [asyncio.create_task(ask(f"b{n}")) for n in range(8)]
+    await asyncio.sleep(0)
+    tasks += [asyncio.create_task(ask(None)) for _ in range(3)]
+    results = await asyncio.gather(*tasks, return_exceptions=True)
+    # the accounts' calls that waited past 0.05 s were refused; the server's were not
+    assert order.count("server") == 3, (order, results)
+    assert order.index("server") <= 2  # not left to the back of 8 accounts
+
+
+def test_a_request_nobody_named_is_not_the_servers_own_call() -> None:
+    from ontheclock.adapters.fair import UNNAMED, current_turn
+
+    assert current_turn() is None  # no request around: the server's own work
+
+    async def run() -> str | None:
+        seen: list[str | None] = []
+
+        async def app(scope, receive, send):  # type: ignore[no-untyped-def]
+            seen.append(current_turn())
+
+        await AccountScope(app)({"type": "http"}, None, None)  # type: ignore[arg-type]
+        return seen[0]
+
+    assert asyncio.run(run()) == UNNAMED

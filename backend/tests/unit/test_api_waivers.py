@@ -483,3 +483,24 @@ def test_shared_reads_off_every_page_asks_for_itself(league: FakeSleeperAPI) -> 
         mark = len(league.router.calls)
         api.get(ROUTE, params={"user": "me_user"})
         assert f"/league/{LEAGUE}/rosters" in _sleeper_paths(league, mark)
+
+
+def test_a_page_request_never_takes_the_servers_own_turn(
+    league: FakeSleeperAPI, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Every Sleeper call a person's request makes is queued under a name (an account or
+    the nameless-request turn), never as the server's own work, which has the better place."""
+    from ontheclock.adapters.fair import FairTurns
+
+    seen: list[str | None] = []
+    original = FairTurns.acquire
+
+    async def spy(self: FairTurns) -> None:
+        seen.append(self._who())
+        await original(self)
+
+    monkeypatch.setattr(FairTurns, "acquire", spy)
+    with _api() as api:
+        assert api.get(ROUTE, params={"user": "me_user"}).status_code == 200
+    assert seen, "no call went through the queue"
+    assert all(name is not None for name in seen), seen

@@ -28,6 +28,10 @@ _ACCOUNT: ContextVar[list[str | None] | None] = ContextVar(
     "ontheclock_request_account", default=None
 )
 SYSTEM = "-"
+UNNAMED = "?"
+SYSTEM_WAIT_SECONDS = 30.0
+"""How long the server's own calls (phone alerts) wait: a missed alert costs more than a
+slow page."""
 
 
 def current_account() -> str | None:
@@ -35,6 +39,16 @@ def current_account() -> str | None:
     own work, or before the caller is known."""
     box = _ACCOUNT.get()
     return None if box is None else box[0]
+
+
+def current_turn() -> str | None:
+    """Whose turn a Sleeper call takes: the account, or ``None`` for the server's own
+    work (no request around it). A request whose caller was never noted is not the
+    server's: it takes the shared turn of requests nobody could name."""
+    box = _ACCOUNT.get()
+    if box is None:
+        return None
+    return box[0] or UNNAMED
 
 
 def note_account(key: str) -> None:
@@ -81,12 +95,15 @@ class FairTurns:
         inner: Limiter,
         *,
         max_wait_seconds: float | None = None,
-        who: Callable[[], str | None] = current_account,
+        who: Callable[[], str | None] = current_turn,
+        system_wait_seconds: float | None = SYSTEM_WAIT_SECONDS,
         monotonic: Callable[[], float] = time.monotonic,
     ) -> None:
         self.inner = inner
         self.max_wait_seconds = max_wait_seconds
         self._who = who
+        self._system_wait = system_wait_seconds
+        self._last = SYSTEM
         self._monotonic = monotonic
         self._queues: dict[str, deque[asyncio.Future[None]]] = {}
         self._order: deque[str] = deque()
@@ -115,19 +132,31 @@ class FairTurns:
         if self._pump is None or self._pump.done():
             self._pump = asyncio.create_task(self._serve(), name="sleeper-turns")
         try:
-            if self.max_wait_seconds is None:
+            wait = self._system_wait if key == SYSTEM else self.max_wait_seconds
+            if wait is None:
                 await future
             else:
-                await asyncio.wait_for(future, self.max_wait_seconds)
+                await asyncio.wait_for(future, wait)
         except TimeoutError:
             raise RequestBudgetExceededError(
-                f"too many requests queued for the platform (waited {self.max_wait_seconds:.1f}s)"
+                f"too many requests queued for the platform (waited {wait:.1f}s)"
             ) from None
+
+    def _next(self) -> str:
+        """The next account in turn; the server's own calls take every second turn while
+        they wait."""
+        if self._last != SYSTEM and SYSTEM in self._queues:
+            self._order.remove(SYSTEM)
+            self._last = SYSTEM
+            return SYSTEM
+        key = self._order.popleft()
+        self._last = key
+        return key
 
     async def _serve(self) -> None:
         """One call at a time, the accounts in turn, until nobody waits."""
         while self._order:
-            key = self._order.popleft()
+            key = self._next()
             queue = self._queues[key]
             future = None
             while queue:

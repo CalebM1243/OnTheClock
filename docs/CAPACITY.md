@@ -75,7 +75,7 @@ for the same thing (`adapters/sleeper/shared.py`: the week 60 s, a username's id
 league members 1 day, league, rosters, matchups, transactions and a user's league list
 20 s; a person's Refresh skips them; `ONTHECLOCK_SLEEPER_SHARE_READS=false` is the "before"
 switch). Calls for the pages also take turns between accounts (`adapters/fair.py`), and
-an account that asks for 20 league numbers Sleeper doesn't know in 10 minutes is refused
+the server's own calls (phone alerts) take every second turn and may wait 30 s; kept answers are dropped once past their time and held to 20 MB of JSON; an account that asks for 20 league numbers Sleeper doesn't know in 10 minutes is refused
 more first reads of leagues for a while. Same run as above (5-minute window, one CPU,
 600 calls a minute), raw JSON in `/mnt/project-files/capacity-1123/raw/`.
 

@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import asyncio
 import copy
+import json
 import re
 import time
 from collections import OrderedDict, deque
@@ -43,6 +44,9 @@ UNKNOWN_WINDOW_SECONDS = 600.0
 """An account that asks for this many league numbers Sleeper doesn't know within this
 long is refused further reads of leagues it hasn't asked about before, until the oldest
 miss is out of the window. A person who mistypes a few numbers never gets near it."""
+MAX_KEPT_BYTES = 20_000_000
+"""The JSON of all kept answers, as received, at most; the oldest go first."""
+SWEEP_SECONDS = 1.0
 MAX_KEPT = 4000
 """Answers held at most; the oldest go first."""
 
@@ -102,12 +106,16 @@ class SharedSleeperClient(SleeperClient):
         *args: Any,
         clock: Callable[[], float] = time.monotonic,
         max_kept: int = MAX_KEPT,
+        max_kept_bytes: int = MAX_KEPT_BYTES,
         **kwargs: Any,
     ) -> None:
         super().__init__(*args, **kwargs)
         self._clock = clock
         self._max_kept = max_kept
-        self._kept: OrderedDict[str, tuple[float, Any]] = OrderedDict()
+        self._max_bytes = max_kept_bytes
+        self._bytes = 0
+        self._swept = clock()
+        self._kept: OrderedDict[str, tuple[float, Any, int]] = OrderedDict()
         self._flights: dict[str, asyncio.Task[Any]] = {}
         self._unknown: dict[str, deque[float]] = {}
         self.calls: dict[str, int] = {}
@@ -168,6 +176,7 @@ class SharedSleeperClient(SleeperClient):
     async def _shared(self, key: str, rule: Rule, call: Callable[[], Any]) -> Any:
         if _FRESH.get():
             return copy.deepcopy(await self._fly(key, rule, call, join=False))
+        self._sweep()
         now = self._clock()
         kept = self._kept.get(key)
         if kept is not None and now < kept[0]:
@@ -193,10 +202,28 @@ class SharedSleeperClient(SleeperClient):
             del self._flights[key]
         if flight_of.cancelled() or flight_of.exception() is not None:
             return  # never kept; the exception is read here so it is not left unread
-        self._kept[key] = (self._clock() + rule.seconds, flight_of.result())
-        self._kept.move_to_end(key)
-        while len(self._kept) > self._max_kept:
-            self._kept.popitem(last=False)
+        value = flight_of.result()
+        size = len(json.dumps(value, separators=(",", ":")))
+        self._drop(key)
+        self._kept[key] = (self._clock() + rule.seconds, value, size)
+        self._bytes += size
+        self._sweep()
+        while self._kept and (len(self._kept) > self._max_kept or self._bytes > self._max_bytes):
+            self._drop(next(iter(self._kept)))
+
+    def _drop(self, key: str) -> None:
+        gone = self._kept.pop(key, None)
+        if gone is not None:
+            self._bytes -= gone[2]
+
+    def _sweep(self) -> None:
+        """Forget answers past their time (at most once a second: it looks at all)."""
+        now = self._clock()
+        if now - self._swept < SWEEP_SECONDS:
+            return
+        self._swept = now
+        for key in [k for k, kept in self._kept.items() if now >= kept[0]]:
+            self._drop(key)
 
     @staticmethod
     def _count(table: dict[str, int], kind: str) -> None:
