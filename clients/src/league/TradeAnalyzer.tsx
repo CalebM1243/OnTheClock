@@ -243,7 +243,7 @@ function AnalyzerCard(props: {
 }): JSX.Element {
   return (
     <section class="ots-card" aria-labelledby="otl-trade-title" data-analyzer>
-      <h2 id="otl-trade-title" tabIndex={-1}>
+      <h2 id="otl-trade-title" data-page-heading tabIndex={-1}>
         Trade analyzer
       </h2>
       <p>

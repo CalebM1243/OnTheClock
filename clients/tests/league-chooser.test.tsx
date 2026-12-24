@@ -217,10 +217,13 @@ describe("choosing a league on the League page", () => {
     await findLeagues();
     fireEvent.click(screen.getByRole("button", { name: /Chopped/ }));
     await waitFor(() => expect(urls.some((u) => u.includes(`/leagues/${TWO}/waivers`))).toBe(true));
-    // The chooser closed, and focus went back to the button that opened it.
+    // The chooser closed, and focus follows the page that reads the new league (#1204):
+    // its loading line, then its heading, or its error. Never the page body.
     expect(screen.queryByLabelText("Your Sleeper username")).toBeNull();
     await waitFor(() =>
-      expect(document.activeElement).toBe(screen.getByRole("button", { name: "Switch league" })),
+      expect(
+        document.activeElement?.matches("[data-loading], [data-page-heading], [role='alert']"),
+      ).toBe(true),
     );
   });
 

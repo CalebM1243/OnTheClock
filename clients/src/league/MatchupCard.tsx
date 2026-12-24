@@ -200,7 +200,9 @@ export function MatchupCard(props: {
         {props.title === undefined ? (
           <p class="otl-match-week">Week {lineup.week}</p>
         ) : (
-          <h2 id="otl-lineup-title">{props.title}</h2>
+          <h2 id="otl-lineup-title" data-page-heading>
+            {props.title}
+          </h2>
         )}
         {words !== null && <span class="otl-stage">{words}</span>}
         {props.aside}

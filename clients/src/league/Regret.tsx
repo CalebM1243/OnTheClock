@@ -85,7 +85,9 @@ function Leaderboard(props: { readonly regret: RegretOut; readonly label: Label 
   const most = Math.max(...regret.teams.map((t) => t.regret), 1);
   return (
     <section class="ots-card" aria-labelledby="otb-title">
-      <h2 id="otb-title">Points left on the bench</h2>
+      <h2 id="otb-title" data-page-heading>
+        Points left on the bench
+      </h2>
       <p class="otb-lead">{lead(regret, label)}</p>
       <ol class="otb-board">
         {regret.teams.map((team) => (

@@ -40,7 +40,9 @@ export function WhatIf(props: { readonly whatif: WhatIfOut; readonly names?: Nam
   const all = whatif.trades.map((_, i) => i);
   return (
     <section class="ots-card" aria-labelledby="otl-whatif-title">
-      <h2 id="otl-whatif-title">What if the trades never happened?</h2>
+      <h2 id="otl-whatif-title" data-page-heading>
+        What if the trades never happened?
+      </h2>
       <p class="otl-note">
         Each week's score is the team's real score, plus or minus what the lineup its manager could
         have set would have scored without the trades you switch off (the same lineup rule as the

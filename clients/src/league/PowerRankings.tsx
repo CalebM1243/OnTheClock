@@ -93,7 +93,9 @@ function PowerView(props: { readonly power: Power }): JSX.Element {
   const teams = power.teams.length;
   return (
     <section class="ots-card" aria-labelledby="otl-power-title">
-      <h2 id="otl-power-title">Power rankings after week {power.week}</h2>
+      <h2 id="otl-power-title" data-page-heading>
+        Power rankings after week {power.week}
+      </h2>
       <p class="otl-note">
         Against everyone: your record if you had played every team, every week.
       </p>

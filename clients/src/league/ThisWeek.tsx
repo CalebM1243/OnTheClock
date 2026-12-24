@@ -161,7 +161,9 @@ function FirstLoad(props: { readonly onAgain: () => void }): JSX.Element {
       </div>
       <section class="ots-card otl-week">
         <Shapes rows={3} />
-        <Loading onAgain={props.onAgain}>Reading your lineup and waiver moves…</Loading>
+        <Loading shape="none" onAgain={props.onAgain}>
+          Reading your lineup and waiver moves…
+        </Loading>
       </section>
     </div>
   );
@@ -178,7 +180,7 @@ function Missing(props: {
     return (
       <>
         <Shapes rows={2} />
-        <Loading>{`Reading your ${props.name}…`}</Loading>
+        <Loading shape="none">{`Reading your ${props.name}…`}</Loading>
       </>
     );
   }
@@ -295,7 +297,7 @@ function Head(props: {
   const { mine } = props;
   return (
     <>
-      <h2 id="otl-week-title">
+      <h2 id="otl-week-title" data-page-heading>
         {props.week === undefined ? "This week" : `Do now, week ${props.week}`}
       </h2>
       {mine !== null && mine.best.length === 0 && <p class="otl-note">{outLine(mine)}</p>}
@@ -439,7 +441,7 @@ export function ThisWeekView(props: {
           <Head week={w.week} mine={w.mine} />
           {props.notice}
           <Rows w={w} onOpen={props.onOpen} {...(go ? { go } : {})} />
-          {w.waiting && <Loading>Checking pickups against your lineup…</Loading>}
+          {w.waiting && <Loading shape="none">Checking pickups against your lineup…</Loading>}
           <Missing name="lineup" loaded={lineup} onAgain={props.onAgain} />
           <Missing name="waiver moves" loaded={advice} onAgain={props.onAgain} />
           {nothingToDo(w.mine, w.theirs, w.count) && (

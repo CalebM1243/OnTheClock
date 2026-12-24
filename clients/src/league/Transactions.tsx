@@ -195,7 +195,9 @@ function TradesSection(props: {
   const { card, trades } = props;
   return (
     <section class="ots-card" aria-labelledby="otl-trades-title">
-      <h2 id="otl-trades-title">Trades, biggest gap first</h2>
+      <h2 id="otl-trades-title" data-page-heading>
+        Trades, biggest gap first
+      </h2>
       {trades.length === 0 ? (
         <p>No completed trades yet.</p>
       ) : (
@@ -342,7 +344,9 @@ function Highlights(props: { readonly card: TransactionCard }): JSX.Element | nu
   if (tiles.length === 0) return null;
   return (
     <section class="ots-card" aria-labelledby="otl-lead-title">
-      <h2 id="otl-lead-title">League leaderboard</h2>
+      <h2 id="otl-lead-title" data-page-heading>
+        League leaderboard
+      </h2>
       <ul class="otl-tiles">{tiles}</ul>
     </section>
   );

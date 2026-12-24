@@ -74,6 +74,11 @@ export interface NotReady {
   readonly mode: "over" | "waiting" | "again";
 }
 
+/** What a Sleeper league that hasn't drafted is told by Lineup, Waivers and Trades when the
+ * league's state didn't arrive in time to hide them (issue #1228): nothing to look again for. */
+export const NOT_DRAFTED_TEXT =
+  "This league hasn't drafted yet. Lineup and pickups start once it has.";
+
 /** A 409's words (its parsed JSON, read once): the calm sentence only when the server says
  * the season hasn't begun; the season-over sentences as they are; otherwise the server's
  * own words (an ESPN read a week behind), with a way to look again. */
@@ -87,6 +92,8 @@ export function notReady(json: unknown): NotReady {
   const said = text.trim().toLowerCase();
   if (said === "this league's season is over") return { message: SEASON_OVER_TEXT, mode: "over" };
   if (BEFORE_SEASON_DETAILS.has(said)) return { message: BEFORE_WEEK_ONE, mode: "waiting" };
+  if (said === "this league hasn't drafted yet")
+    return { message: NOT_DRAFTED_TEXT, mode: "waiting" };
   if (said.startsWith(WEEK_ONE_DATED)) return { message: text, mode: "waiting" };
   return { message: text, mode: "again" };
 }
