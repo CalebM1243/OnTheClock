@@ -10,6 +10,7 @@ import type { DynastyValuedPlayer } from "../core/api.gen";
 import { Sized } from "../stats/charts";
 
 const HEIGHT = 180;
+const GRID = "var(--ot-grid)";
 const PAD = { left: 40, right: 12, top: 10, bottom: 24 };
 
 export function ValueCurve(props: {
@@ -60,13 +61,7 @@ function Curve(props: {
       >
         {ticksY.map((v) => (
           <g key={v}>
-            <line
-              x1={PAD.left}
-              x2={width - PAD.right}
-              y1={y(v)}
-              y2={y(v)}
-              stroke="var(--ot-grid)"
-            />
+            <line x1={PAD.left} x2={width - PAD.right} y1={y(v)} y2={y(v)} stroke={GRID} />
             <text x={PAD.left - 8} y={y(v) + 4} text-anchor="end" class="otdy-tick">
               {v.toFixed(0)}
             </text>
