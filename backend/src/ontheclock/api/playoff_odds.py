@@ -37,6 +37,12 @@ from ontheclock.lineups.sleeper import LineupService
 from ontheclock.playoffodds.convert import NotASeasonError
 from ontheclock.playoffodds.espn import EspnGame, EspnPairing, espn_games
 from ontheclock.playoffodds.espn_bracket import EspnBracketGame
+from ontheclock.playoffodds.espn_title import (
+    EspnTitleInputs,
+    KeptLines,
+    espn_bracket,
+    get_lines_store_of,
+)
 from ontheclock.playoffodds.lineup_basis import TeamLine, team_line
 from ontheclock.playoffodds.service import (
     LineRead,
@@ -45,9 +51,8 @@ from ontheclock.playoffodds.service import (
     OddsService,
     report_of_games,
 )
-from ontheclock.playoffodds.store import OddsStore
-from ontheclock.playoffodds.title import BracketReport, bracket_report
-from ontheclock.playoffodds.weekly import SeasonGames
+from ontheclock.playoffodds.store import KeptOdds, OddsStore
+from ontheclock.playoffodds.title import BracketReport
 from ontheclock.transactions.espn import team_names
 from ontheclock.waivers.matchup import GameLines
 
@@ -267,9 +272,17 @@ def espn_report(snapshot: Any, now: datetime) -> OddsReport | None:
     (an extension from before the schedule read) or can't make a season. ``snapshot``:
     the history the extension sent (``games``, ``weeks``, ``regular_weeks``,
     ``playoff_teams``, and ``pairings`` when the extension is new enough)."""
+    return espn_report_and_inputs(snapshot, now)[0]
+
+
+def espn_report_and_inputs(
+    snapshot: Any, now: datetime
+) -> tuple[OddsReport | None, EspnTitleInputs | None]:
+    """:func:`espn_report` and, once the playoffs have started, what the title odds need
+    to be worked out again when the lineups are read (kept beside the report)."""
     raw_games: Sequence[Any] = getattr(snapshot, "games", None) or ()
     if not raw_games:
-        return None
+        return None, None
     games = [EspnGame(g.week, g.home, g.away, g.home_score, g.away_score) for g in raw_games]
     ahead: Sequence[Any] = getattr(snapshot, "pairings", None) or ()
     pairings = [EspnPairing(p.week, p.home, p.away) for p in ahead]
@@ -286,55 +299,27 @@ def espn_report(snapshot: Any, now: datetime) -> OddsReport | None:
             pairings=pairings,
         )
         report = report_of_games(season_games, done, ids, start=1, sims=ESPN_SIMULATIONS, now=now)
+        inputs = None
         if not report.in_season:
-            report = replace(report, bracket=_espn_bracket(season_games, ids, done, now, snapshot))
-        return replace(report, team_names=team_names(snapshot))
-    except (NotASeasonError, OddsNotReadyError, ValueError) as exc:
-        log.info("ESPN history makes no playoff odds: %s", exc)
-        return None
-
-
-def _espn_bracket(
-    games: SeasonGames, ids: Sequence[int], done: int, now: datetime, snapshot: Any = None
-) -> BracketReport | None:
-    """Who is still in an ESPN league's bracket. From the league's own winners-bracket
-    games when the extension sent them and they make sense; otherwise rebuilt from the
-    seeds and the playoff weeks played, which has not been tested on a real ESPN league
-    (the page says so)."""
-    listed = [
-        EspnBracketGame(g.week, g.home, g.away, g.winner)
-        for g in getattr(snapshot, "bracket", None) or ()
-    ]
-    reseed = bool(getattr(snapshot, "playoff_reseed", None))
-    weeks = tuple(getattr(snapshot, "playoff_round_weeks", None) or ())
-    try:
-        if listed:
-            report = bracket_report(
-                games,
-                ids,
-                done,
-                start=1,
-                now=now,
-                reseed=reseed,
-                espn=listed,
-                round_weeks=weeks,
-                finished=max((w.week for w in getattr(snapshot, "weeks", ())), default=0),
+            inputs = EspnTitleInputs(
+                season=int(getattr(snapshot, "season", 0)),
+                games=season_games,
+                ids=tuple(ids),
+                done=done,
+                listed=tuple(
+                    EspnBracketGame(g.week, g.home, g.away, g.winner)
+                    for g in getattr(snapshot, "bracket", None) or ()
+                ),
+                reseed=bool(getattr(snapshot, "playoff_reseed", None)),
+                round_weeks=tuple(getattr(snapshot, "playoff_round_weeks", None) or ()),
+                finished=finished,
                 week_scores=_week_scores(snapshot),
             )
-            if "rebuilt from the seeds" not in report.caveats:
-                return report
-        return bracket_report(
-            games,
-            ids,
-            done,
-            start=1,
-            now=now,
-            reseed=reseed,
-            extra_caveats=("ESPN brackets are untested",),
-        )
-    except (ValueError, KeyError, IndexError) as exc:
-        log.info("ESPN history makes no title odds: %s", exc)
-        return None
+            report = replace(report, bracket=espn_bracket(inputs, now))
+        return replace(report, team_names=team_names(snapshot)), inputs
+    except (NotASeasonError, OddsNotReadyError, ValueError) as exc:
+        log.info("ESPN history makes no playoff odds: %s", exc)
+        return None, None
 
 
 def _week_scores(snapshot: Any) -> dict[tuple[int, int], float]:
@@ -355,10 +340,13 @@ def keep_espn_odds(
     report: OddsReport | None,
     age: float = 0.0,
     keep: float = WEEK_SECONDS,
+    inputs: EspnTitleInputs | None = None,
 ) -> None:
     """Keep the odds worked out from a history the extension just sent."""
     if report is not None:
-        get_odds_store_of(app).put(caller, league_id, season, report, age=age, keep=keep)
+        get_odds_store_of(app).put(
+            caller, league_id, season, report, age=age, keep=keep, inputs=inputs
+        )
 
 
 @router.get(
@@ -384,4 +372,19 @@ def espn_playoff_odds(
     mine = (
         wanted if wanted is not None and any(t.team == wanted for t in kept.report.teams) else None
     )
-    return PlayoffOdds.of(kept.report, mine)
+    report = kept.report
+    if kept.inputs is not None and report.bracket is not None:
+        lines = get_lines_store_of(request.app).get(caller, league_id)
+        report = replace(report, bracket=_title_odds(kept, lines, report.bracket))
+    return PlayoffOdds.of(report, mine)
+
+
+def _title_odds(kept: KeptOdds, lines: KeptLines | None, first: BracketReport) -> BracketReport:
+    """The league's title odds on the lineups last read, worked out again only when the
+    history or the lineups have been renewed since (the answer is kept with the history)."""
+    last = kept.derived.get("title")
+    if last is not None and last[0] is lines:
+        return last[1]  # type: ignore[no-any-return]
+    made = espn_bracket(kept.inputs, first.read_at, lines) or first
+    kept.derived["title"] = (lines, made)
+    return made

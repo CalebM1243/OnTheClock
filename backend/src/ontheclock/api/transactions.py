@@ -26,7 +26,7 @@ from ontheclock.adapters.errors import (
     UnexpectedPayloadError,
 )
 from ontheclock.api.espn import _body, _parse
-from ontheclock.api.playoff_odds import espn_report, keep_espn_odds
+from ontheclock.api.playoff_odds import espn_report_and_inputs, keep_espn_odds
 from ontheclock.api.powerrank import get_store_of as get_power_store_of
 from ontheclock.api.security import limit_client, require_token
 from ontheclock.api.waivers import _caller_account, _caller_key, league_place
@@ -34,6 +34,7 @@ from ontheclock.domain.models import DomainModel
 from ontheclock.keep_seconds import SEASON_OVER_SECONDS, WEEK_SECONDS
 from ontheclock.league_copies import Apply, Copy, Kind, keep_copy, restored
 from ontheclock.luck.compute import LuckTable, luck_of
+from ontheclock.playoffodds.espn_title import EspnTitleInputs
 from ontheclock.playoffodds.service import OddsReport
 from ontheclock.powerrank.espn import weeks_from_espn
 from ontheclock.powerrank.service import LeagueWeeks
@@ -532,6 +533,8 @@ class _Graded:
     """The newest week in the history."""
     final_week: int = 0
     """The league's own last week (what "season ended after week N" says)."""
+    odds_inputs: EspnTitleInputs | None = None
+    """What the title odds need to be worked out again on this week's lineups."""
 
 
 async def _grade(snapshot: EspnHistorySnapshot, read_at: datetime) -> _Graded:
@@ -565,7 +568,7 @@ async def _grade(snapshot: EspnHistorySnapshot, read_at: datetime) -> _Graded:
         luck=luck_of(schedule),
         regret=regret,
     )
-    odds = await asyncio.to_thread(espn_report, snapshot, read_at)
+    odds, odds_inputs = await asyncio.to_thread(espn_report_and_inputs, snapshot, read_at)
     return _Graded(
         snapshot.season,
         card,
@@ -573,6 +576,7 @@ async def _grade(snapshot: EspnHistorySnapshot, read_at: datetime) -> _Graded:
         weeks_from_espn(snapshot),
         odds,
         kept_for_the_winter(snapshot, read_at),
+        odds_inputs=odds_inputs,
         events=tendency_events(snapshot),
         last_week=last_week_in(snapshot),
         final_week=league_last_week(snapshot),
@@ -615,7 +619,10 @@ def _keep_history_reads(
         keep=keep,
         final_week=graded.final_week,
     )
-    keep_espn_odds(app, caller, league_id, graded.season, graded.odds, age=age, keep=keep)
+    keep_espn_odds(
+        app, caller, league_id, graded.season, graded.odds, age=age, keep=keep,
+        inputs=graded.odds_inputs,
+    )  # fmt: skip
     get_trade_store_of(app).keep_events(caller, league_id, graded.season, graded.events, age=age)
 
 
