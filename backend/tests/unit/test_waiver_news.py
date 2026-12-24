@@ -122,3 +122,15 @@ def test_an_ordinary_week_keeps_every_game_day_window() -> None:
         (_et(21, 21), None),
     ]:
         assert news_window(at, kickoffs=kicks) is expected
+
+
+def test_the_game_day_reach_is_thirty_six_hours_before_and_after() -> None:
+    saturday_first_game = [_sep(11, 16, 30)]  # Sat 4:30 PM
+    assert news_window(_sep(10, 12), kickoffs=saturday_first_game) is GAME  # 28.5 h ahead
+    assert news_window(_sep(9, 12), kickoffs=saturday_first_game) is None  # 52.5 h ahead
+    # Behind: a kickoff more than 36 hours back doesn't make a game day (no abs, no reach).
+    monday_night = [_sep(6, 20, 15)]
+    assert news_window(_sep(9, 12), kickoffs=monday_night) is None  # 63.75 h after
+    assert news_window(_sep(7, 12), kickoffs=monday_night) is RUN  # the run window, not game
+    assert news_window(_sep(9, 12), kickoffs=[_sep(8, 12)]) is GAME  # 24 h after
+    assert news_window(_sep(9, 12), kickoffs=[]) is None  # a week with no games
