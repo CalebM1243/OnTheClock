@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import math
 import random
+from dataclasses import replace
 from typing import Any
 
 import pytest
@@ -175,7 +176,7 @@ def test_form_clause_follows_the_sign_of_the_gap() -> None:
     )
     assert "12.0 points a week below average" in cold
     assert "right at the league average" in level
-    one_week = blurb(_team(history=(5,), recent_points=110.0), _ranking(_team()))
+    one_week = blurb(_team(history=(5,), recent_points=110.0), replace(_ranking(_team()), week=1))
     assert one_week == "100.0 points, 10.0 above the league average in week 1."
     rising_cold = blurb(_team(rank=2, previous_rank=6, recent_points=90.0), _ranking(_team()))
     assert rising_cold.startswith("Up 4 spots this week despite 10.0 points a week below")
@@ -184,9 +185,9 @@ def test_form_clause_follows_the_sign_of_the_gap() -> None:
 
 
 def test_one_played_week_has_its_own_sentences() -> None:
-    def one(**kw: Any) -> str:
+    def one(week: int = 1, **kw: Any) -> str:
         team = _team(history=(kw.get("rank", 5),), **kw)
-        return blurb(team, _ranking(team))
+        return blurb(team, replace(_ranking(team), week=week))
 
     assert one(rank=1, previous_rank=1, average_points=162.5, recent_points=162.5) == (
         "First at 162.5 points, 62.5 above the league average in week 1."
@@ -196,6 +197,10 @@ def test_one_played_week_has_its_own_sentences() -> None:
     )
     assert one(rank=4, average_points=100.2, recent_points=100.2) == (
         "100.2 points, right at the league average in week 1."
+    )
+    # A league whose only played week is week 3 says so.
+    assert one(week=3, rank=4, average_points=100.2, recent_points=100.2) == (
+        "100.2 points, right at the league average in week 3."
     )
     for text in (one(rank=1), one(rank=10), one(rank=4, recent_points=120.0)):
         assert not any(word in text for word in ("Still", "Holds", "last week"))

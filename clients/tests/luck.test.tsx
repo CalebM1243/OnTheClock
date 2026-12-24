@@ -190,6 +190,15 @@ describe("schedule luck", () => {
 });
 
 describe("empty Luck and What if pages by platform", () => {
+  it("never shows a build command, even for an ESPN league with no history", async () => {
+    for (const as of ["luck", "whatif"] as const) {
+      const { container } = render(<Transactions {...props(serving({}, 404))} as={as} />);
+      await screen.findByRole("alert");
+      expect(container.textContent).not.toMatch(/npm/);
+      cleanup();
+    }
+  });
+
   const sleeper = {
     ...props(serving({ ...CARD, luck: null, whatif: null })),
     platform: "sleeper" as const,

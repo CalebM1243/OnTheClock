@@ -49,8 +49,8 @@ def _first_week(team: TeamRank, ranking: Ranking) -> str:
     elif team.rank == len(ranking.teams) and len(ranking.teams) > 1:
         lead = "Last"
     else:
-        return f"{points}, {against} in week 1."
-    return f"{lead} at {points}, {against} in week 1."
+        return f"{points}, {against} in week {ranking.week}."
+    return f"{lead} at {points}, {against} in week {ranking.week}."
 
 
 def blurb(team: TeamRank, ranking: Ranking) -> str:
