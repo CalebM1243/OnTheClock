@@ -134,3 +134,20 @@ describe("what each row says about the pick", () => {
     expect(sheet.summary).toBe("My team: 2 of 2");
   });
 });
+
+describe("an auction pick's price", () => {
+  it("shows the price paid in dollars, and a keeper as a keeper, only in an auction", () => {
+    const auction = snapshot({ QB: 1, RB: 1 });
+    (auction.context.settings as { draftType: string }).draftType = "auction";
+    const paid = { ...entry("A", "QB", 13), auctionAmount: 23 } as RosterEntry;
+    const kept = { ...entry("B", "RB", 14), isKeeper: true, auctionAmount: 9 } as RosterEntry;
+    const sheet = teamSheet(auction, team([paid, kept], {}));
+    expect(sheet.rows.map((r) => r.pick)).toEqual(["$23", "keeper"]);
+    // The same price in a snake draft is not shown as money.
+    const snake = teamSheet(snapshot({ QB: 1 }), team([paid], {}));
+    expect(snake.rows[0]?.pick).toBe("2.03");
+    // An auction player with no price falls back to the pick.
+    const free = teamSheet(auction, team([entry("C", "QB", 13)], {}));
+    expect(free.rows[0]?.pick).toBe("2.03");
+  });
+});

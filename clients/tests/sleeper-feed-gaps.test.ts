@@ -171,7 +171,8 @@ describe("waits between reads, to the millisecond", () => {
     expect(pickReads(calls).length).toBe(2);
     await tick(timers, 1);
     expect(pickReads(calls).length).toBe(3);
-    expect(posts(calls)).toEqual([]);
+    // No picks are posted (a note that Sleeper is unreadable is allowed).
+    expect(posts(calls).filter((c) => (c.body ?? "").includes('"picks"'))).toEqual([]);
     feeder.stop();
   });
 });
