@@ -1,7 +1,7 @@
 /* global window, location, sessionStorage, navigator */
 // Runs before the page's own scripts (scripts/boot-guard-plugin.mjs puts it first in every
 // page). On a weak signal one script can be lost, and the page would stay blank. While the
-// "Opening OnTheClock…" text is still on screen (the app replaces it when it starts), a
+// "Opening Handcuff…" text is still on screen (the app replaces it when it starts), a
 // script that fails to load reloads the page: after 3 seconds or when the phone is back
 // online, at most twice in a minute, keeping the address (and its #part). After that the text
 // and its Reload link stay. No service worker, no cache: a reload asks the network again.

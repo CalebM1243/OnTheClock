@@ -69,7 +69,7 @@ const TYPES = {
 const watchdog = setTimeout(() => {
     console.error("e2e: still running after five minutes, giving up");
     process.exit(2);
-}, 300_000);
+}, 600_000);
 
 function check(ok, what) {
     if (!ok) throw new Error(`e2e: ${what}`);
@@ -700,13 +700,16 @@ async function audit(browser, url, device, selector, prepare = null, act = null)
     }
 }
 
-async function main() {
+async function main(colorScheme) {
     for (const built of ["dist/demo/index.html", "dist/dashboard/index.html"])
         check(existsSync(join(root, built)), `${built} has been built`);
     const demo = await serve(join(root, "dist/demo"));
     const dashboard = await serve(join(root, "dist/dashboard"));
     const executablePath = process.env.OTC_CHROMIUM;
     const browser = await chromium.launch({ ...(executablePath ? { executablePath } : {}) });
+    const openPage = browser.newPage.bind(browser);
+    browser.newPage = (options = {}) => openPage({ colorScheme, ...options });
+    console.log(`Colour scheme: ${colorScheme}`);
     try {
         const problems = [];
         let screens = 0;
@@ -1059,7 +1062,11 @@ async function main() {
     }
 }
 
-main()
+// Every check runs twice, with a dark device and with a light one (the site follows the
+// device). OTC_COLOR_SCHEME=light or =dark runs only that one.
+const SCHEMES = process.env.OTC_COLOR_SCHEME ? [process.env.OTC_COLOR_SCHEME] : ["dark", "light"];
+// Side by side, not one after the other: the runner gives a file four minutes.
+Promise.all(SCHEMES.map((scheme) => main(scheme === "light" ? "light" : "dark")))
     .then(() => {
         clearTimeout(watchdog);
         console.log("e2e: passed");

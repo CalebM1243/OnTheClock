@@ -417,7 +417,7 @@ def create_app(
     # The interactive docs and the schema are for development; a deployed server keeps
     # its surface to what the clients use. (Scripts read app.openapi() directly.)
     app = FastAPI(
-        title="OnTheClock",
+        title="Handcuff",
         version=__version__,
         lifespan=lifespan,
         docs_url=None if production else "/docs",
@@ -441,7 +441,7 @@ def create_app(
             "the API answers 503 until one is"
         )
     _add_signin(app, settings)
-    web.add_security_headers(app, hsts=production)
+    web.add_security_headers(app, hsts=production, pictures=settings.player_pictures)
     for router in (
         sleeper.router,
         dynasty.router,

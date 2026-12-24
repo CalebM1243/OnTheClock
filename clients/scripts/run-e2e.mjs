@@ -31,6 +31,8 @@ export const WEBKIT_FILES = [
 // here but gone, only changes the order: it is never an error.
 const SLOW_FIRST = ["boot-guard.e2e.mjs", "espn-league-note.e2e.mjs", "by-hand-carry.e2e.mjs"];
 const SIZE_LIMIT_MS = 4 * 60 * 1000;
+// a11y walks every screen in dark and in light (about 3.5 minutes on four cores).
+const LONGER_LIMITS_MS = { "a11y.e2e.mjs": 8 * 60 * 1000 };
 const AT_ONCE = 2;
 
 /** The check files of `part` (names, slowest first), from the file names in `names`. */
@@ -110,7 +112,7 @@ export async function runFiles(
     {
         dir,
         atOnce = AT_ONCE,
-        limitMs = SIZE_LIMIT_MS,
+        limitMs,
         env = process.env,
         log = console.log,
         command = process.execPath,
@@ -125,11 +127,12 @@ export async function runFiles(
     const failed = [];
     const worker = async () => {
         for (let file = queue.shift(); file !== undefined; file = queue.shift()) {
+            const limit = limitMs ?? LONGER_LIMITS_MS[file] ?? SIZE_LIMIT_MS;
             const result = await runOne(
                 command,
                 [resolve(dir, file)],
                 file,
-                limitMs,
+                limit,
                 dirname(dir),
                 env,
             );

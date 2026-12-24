@@ -6,12 +6,14 @@ import { LEAGUE_CSS } from "../league/styles";
 import { SITE_NAV_CSS } from "../ui/SiteNav";
 import { STATS_CSS } from "../stats/styles";
 import { BoardApp } from "./BoardApp";
+import { PLAYER_PIC_CSS } from "../ui/player-pic.styles";
 import { BOARD_CSS } from "./styles";
 
 const host = document.getElementById("app");
 if (host !== null) {
   const style = document.createElement("style");
-  style.textContent = DASHBOARD_CSS + STATS_CSS + LEAGUE_CSS + BOARD_CSS + SITE_NAV_CSS;
+  style.textContent =
+    DASHBOARD_CSS + STATS_CSS + LEAGUE_CSS + BOARD_CSS + PLAYER_PIC_CSS + SITE_NAV_CSS;
   document.head.append(style);
   render(
     <BoardApp

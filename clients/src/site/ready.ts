@@ -319,7 +319,7 @@ function readItem(input: ReadyInput): Item {
       mark: "todo",
       text:
         who === "ESPN"
-          ? "No read of this league from ESPN yet: open it on ESPN in Chrome with OnTheClock on."
+          ? "No read of this league from ESPN yet: open it on ESPN in Chrome with Handcuff on."
           : "How old the read of this league is isn't known, and neither is its draft date: use Change, then Fill in from Sleeper.",
     };
   }
