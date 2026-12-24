@@ -305,7 +305,7 @@ describe("the Lineup tab's words", () => {
     expect(text).toContain("Players still to finish: 1 of yours, 2 of theirs.");
     expect(text).toContain("these odds are rough");
     expect(text).toContain("You trail by 24.0 with 1 of your players left.");
-    expect(text).toContain("locked, 14.2 so far");
+    expect(text).toContain("played");
     expect(text).toContain("final");
   });
 

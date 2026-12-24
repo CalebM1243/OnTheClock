@@ -77,6 +77,19 @@ const by = (players: readonly (LineupPlayerOut | null)[]): string | null => {
   return at === null ? null : `Before ${dayAndTime(at)}`;
 };
 
+/** Reasons that mean he can't play this week. */
+const CANT_PLAY = /^(out|ir|pup|nfi|sus|suspended|bye|injured reserve)\b/i;
+
+/** The words for a hole as the page shows them: "Fix QB: Ann can't play", "Fix RB: Bo is
+ * Doubtful", "Fill K: the spot is empty". */
+export function holeTitle(hole: LineupHoleOut): string {
+  if (hole.player === null) return `Fill ${hole.slot}: the spot is empty`;
+  const name = `Fix ${hole.slot}: ${hole.player.name}`;
+  if (CANT_PLAY.test(hole.reason.trim())) return `${name} can't play`;
+  if (hole.reason === "no game or no points projected") return `${name} has no points projected`;
+  return `${name} is ${hole.reason}`;
+}
+
 function holeJob(hole: LineupHoleOut, i: number, cover: string): Job {
   const key = `hole-${hole.slot}-${i}`;
   const seat = hole.player === null ? `${hole.slot} is empty` : `${hole.slot}: ${hole.player.name}`;
@@ -91,13 +104,11 @@ function holeJob(hole: LineupHoleOut, i: number, cover: string): Job {
       : `Nobody on your bench can start there.${cover === "" ? "" : ` ${cover}`}`;
     return {
       key,
-      text: defender
-        ? `${who}. ${DEFENDER_HOLE}`
-        : `${who}, and nobody on your bench can start there.${cover === "" ? "" : ` ${cover}`}`,
+      text: `${holeTitle(hole)}. ${none}`,
       points: null,
       by: null,
       position: hole.player?.position ?? null,
-      title: seat,
+      title: holeTitle(hole),
       detail: none,
       span: null,
       status: hole.player === null ? null : hole.reason,
