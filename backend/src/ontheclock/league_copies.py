@@ -16,7 +16,7 @@ upload holds past drafts, which are saved only with the person's consent
   :data:`MAX_ACCOUNT_BYTES` per account (an account's oldest reads go first) and
   :data:`MAX_TOTAL_BYTES` in all (``league_copies_total_mb``). When the total is full the
   account that uses the most gives up its oldest read, never the oldest of anyone's;
-  every account keeps the league it saved last.
+  every account keeps the league it saved last, up to a fair size.
 * It is a cache: a damaged file is removed, and any failure to read or write it is
   logged without ids and leaves the server working from memory. Deleting is the
   exception: it raises, so an account is never deleted with its reads left behind.
@@ -51,6 +51,9 @@ log = logging.getLogger(__name__)
 COPIES_FILE = "espn_leagues.sqlite3"
 MAX_LEAGUES = 10
 MAX_ACCOUNT_BYTES = 8_000_000
+PROTECTED_LEAGUE_BYTES = 500_000
+"""An account's newest league is kept when the total is full only up to this size (a real
+league is about 40 KB); a larger one can give way like any other read."""
 MAX_TOTAL_BYTES = 50_000_000
 """The volume is small, and the in-season captures on it can't be taken again: this cache
 stays far under what they leave free (about 1,000 leagues)."""
@@ -269,10 +272,12 @@ class LeagueCopies:
             by_account.setdefault(account, []).append((saved, rowid, league, size))
             if account not in latest or (saved, rowid) > latest[account][:2]:
                 latest[account] = (saved, rowid, league)
-        spare = {
-            account: sorted(r for r in items if r[2] != latest[account][2])
-            for account, items in by_account.items()
-        }
+        spare = {}
+        for account, items in by_account.items():
+            newest = latest[account][2]
+            league_size = sum(r[3] for r in items if r[2] == newest)
+            small = league_size <= PROTECTED_LEAGUE_BYTES
+            spare[account] = sorted(r for r in items if r[2] != newest or not small)
         heap = [(-used[a], a) for a in used if spare[a]]
         heapq.heapify(heap)
         drop: list[int] = []

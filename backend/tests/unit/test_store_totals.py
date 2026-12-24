@@ -413,3 +413,18 @@ def test_league_copies_take_from_the_heaviest_account_even_when_a_lighter_one_is
     copies.save(3, "new", Kind.WAIVERS, b"z", _now())
     assert copies.count(2) == 2, "the light account keeps both, though they are the oldest"
     assert copies.count(1) == 2
+
+
+def test_only_a_league_of_ordinary_size_is_kept_when_the_file_is_full(
+    copies: LeagueCopies, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(league_copies, "PROTECTED_LEAGUE_BYTES", 2_000)
+    big = random.Random(7).randbytes(6_000)  # noqa: S311  (does not compress)
+    for account in range(1, 5):
+        copies.save(account, "large", Kind.WAIVERS, big + bytes([account]), _now(minutes=30))
+    copies._max_total = copies.used_bytes()
+    for account in range(10, 14):
+        copies.save(account, "ordinary", Kind.WAIVERS, b"x" * 100, _now())
+    assert [copies.count(account) for account in range(10, 14)] == [1, 1, 1, 1]
+    assert sum(copies.count(account) for account in range(1, 5)) < 4
+    assert copies.used_bytes() <= copies._max_total
