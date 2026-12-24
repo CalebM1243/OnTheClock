@@ -39,8 +39,10 @@ def test_the_last_finished_week_is_told_with_team_names_and_the_series(
         assert series["endedRun"] == 1
         assert {a["kind"] for a in story["awards"]} >= {"high_score", "luckiest_win"}
         recap = story["recap"]
-        assert recap["games"][0]["game"] == 0 and recap["headline"] == recap["games"][0]["headline"]
-        assert recap["chat"].startswith("WEEK 2") and len(recap["chat"]) <= 700
+        assert recap["games"][0]["game"] == 0
+        assert recap["headline"] == recap["games"][0]["headline"]
+        assert recap["chat"].startswith("WEEK 2")
+        assert len(recap["chat"]) <= 700
         assert "--- end of facts ---" in recap["ai"]
         one = api.get(ROUTE, params={"week": 1}).json()
         assert one["week"] == 1
