@@ -249,6 +249,9 @@ class DeletedAccount:
 class AllowedEmail:
     email: str
     added_at: datetime
+    open_door: bool = False
+    """Written by the server when open sign-up let this person in, not by the owner.
+    (Entries the owner or an older server wrote have no mark.)"""
 
 
 def new_key() -> str:
@@ -308,6 +311,10 @@ def _text(moment: datetime) -> str:
     return moment.astimezone(UTC).isoformat(timespec="seconds")
 
 
+_OPEN_DOOR = "open"
+"""``allowed_emails.source`` of an entry the open sign-up wrote (the column is NULL for
+the owner's own). Added without a new schema version, so an older server still opens
+the file: it never reads or writes the column."""
 _ALLOWED_CONTEXT = "accounts:invite-list"
 """What a sealed invite-list email is bound to (its rowid may change on VACUUM)."""
 
@@ -411,6 +418,9 @@ class AccountStore:
                 for statement in _SCHEMA_2.split(";"):
                     if statement.strip():
                         self._db.execute(statement)
+            columns = {row[1] for row in self._db.execute("PRAGMA table_info(allowed_emails)")}
+            if "source" not in columns:
+                self._db.execute("ALTER TABLE allowed_emails ADD COLUMN source TEXT")
             self._db.execute(f"PRAGMA user_version={SCHEMA_VERSION}")
         except BaseException:
             self._db.execute("ROLLBACK")
@@ -494,12 +504,14 @@ class AccountStore:
         }
         self._allowed = {}
         self._allowed_rows = {}
-        for rowid, stored, added in self._db.execute(
-            "SELECT rowid, email, added_at FROM allowed_emails"
+        for rowid, stored, added, source in self._db.execute(
+            "SELECT rowid, email, added_at, source FROM allowed_emails"
         ):
             email = self._open(stored, _ALLOWED_CONTEXT)
             if email is not None:
-                self._allowed[email] = AllowedEmail(email, datetime.fromisoformat(added))
+                self._allowed[email] = AllowedEmail(
+                    email, datetime.fromisoformat(added), open_door=source == _OPEN_DOOR
+                )
                 self._allowed_rows[email] = rowid
         self._data_version = version
 
@@ -786,10 +798,14 @@ class AccountStore:
         return self.get(name)
 
     def delete(self, name: str) -> None:
-        """The operator deletes an account (its invite-list entry stays: that is the
-        operator's to change)."""
+        """The operator deletes an account. An invite-list entry the owner wrote stays
+        (that is theirs to change); one the open door wrote goes with the account, since
+        the server made it and the admin page doesn't show it."""
         with self._writing() as db:
             account_id = self._id_of(db, name)
+            account = self._by_id.get(account_id)
+            if account is not None and account.email is not None:
+                self._drop_open_door_entry(db, account.email)
             db.execute("DELETE FROM sessions WHERE account_id = ?", (account_id,))
             db.execute("DELETE FROM accounts WHERE id = ?", (account_id,))
         self._erase_log()
@@ -911,19 +927,41 @@ class AccountStore:
             verdict = self._check(subject, email)
             if verdict != "allowed":
                 raise SignInRefusedError(verdict)
+            existing = self._existing_id(subject, email)
+            old_email = self._by_id[existing].email if existing in self._by_id else None
             account_id = self._google_account(db, subject, email)
-            if self.signup_open and not self._may_sign_in(email):
+            if old_email is not None and old_email != email:
+                self._drop_open_door_entry(db, old_email)  # they moved to another address
+            disabled = db.execute(
+                "SELECT disabled_at FROM accounts WHERE id = ?", (account_id,)
+            ).fetchone()
+            # A turned-off account stays out, and its email stays off the list if the
+            # owner removed it: signing in again must not undo that.
+            if self.signup_open and not self._may_sign_in(email) and disabled[0] is None:
                 self._add_to_invite_list(db, email)
         with self._lock:
             return self._by_id[account_id]
+
+    def _drop_open_door_entry(self, db: sqlite3.Connection, email: str) -> None:
+        """Take an email off the invite list if the open door put it there (an entry the
+        owner wrote stays: it is theirs)."""
+        entry = self._allowed.get(email)
+        rowid = self._allowed_rows.get(email)
+        if entry is not None and entry.open_door and rowid is not None:
+            db.execute("DELETE FROM allowed_emails WHERE rowid = ?", (rowid,))
 
     def _add_to_invite_list(self, db: sqlite3.Connection, email: str) -> None:
         if len(self._allowed) >= MAX_ALLOWED_EMAILS:
             raise AccountError("this server's invite list is full")
         db.execute(
-            "INSERT INTO allowed_emails (email, added_at) VALUES (?, ?)",
-            (self._seal(email, _ALLOWED_CONTEXT), _text(self._now())),
+            "INSERT INTO allowed_emails (email, added_at, source) VALUES (?, ?, ?)",
+            (self._seal(email, _ALLOWED_CONTEXT), _text(self._now()), _OPEN_DOOR),
         )
+
+    def owner_invites(self) -> list[AllowedEmail]:
+        """The invite list without the people the open door let in (the admin page's
+        list, which stays short however many sign up)."""
+        return [entry for entry in self.allowed_emails() if not entry.open_door]
 
     def allowed_emails(self) -> list[AllowedEmail]:
         with self._lock:
@@ -935,7 +973,14 @@ class AccountStore:
         email = normal_email(email)
         with self._writing() as db:
             self._require_readable()
-            if email not in self._allowed:
+            entry = self._allowed.get(email)
+            if entry is not None and entry.open_door:
+                # The owner invites someone the open door let in: now it is theirs.
+                db.execute(
+                    "UPDATE allowed_emails SET source = NULL WHERE rowid = ?",
+                    (self._allowed_rows[email],),
+                )
+            if entry is None:
                 if len(self._allowed) >= MAX_ALLOWED_EMAILS:
                     raise AccountError(f"the allowlist already has {MAX_ALLOWED_EMAILS} emails")
                 db.execute(

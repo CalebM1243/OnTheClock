@@ -384,3 +384,129 @@ def test_healthz_shows_numbers_only_to_readers_of_the_details(
         assert (shown["signup"], shown["accountCount"], shown["accountMax"]) == ("open", 1, 10)
         assert (shown["newToday"], shown["newTodayMax"]) == (1, 50)
         assert "a@example.com" not in str(shown)
+
+
+# ------------------------------------------------------- review findings (PR 1118)
+
+
+def test_the_open_door_marks_its_entries_and_the_owner_can_take_one_over(
+    tmp_path: Path, clock: Clock
+) -> None:
+    with make_store(tmp_path, clock, signup_open=True) as store:
+        store.allow_email(FRIEND)  # the owner's own invite
+        store.admit_google(*stranger(1))
+        store.admit_google("f", FRIEND)
+        assert [e.email for e in store.owner_invites()] == [FRIEND]
+        assert {e.email: e.open_door for e in store.allowed_emails()} == {
+            FRIEND: False,
+            stranger(1)[1]: True,
+        }
+        store.allow_email(stranger(1)[1])  # the owner invites that person too
+        assert sorted(e.email for e in store.owner_invites()) == sorted([FRIEND, stranger(1)[1]])
+
+
+def test_a_file_from_before_the_mark_gets_the_column_and_its_entries_are_the_owners(
+    tmp_path: Path, clock: Clock
+) -> None:
+    import sqlite3
+    from contextlib import closing
+
+    with make_store(tmp_path, clock) as store:
+        store.allow_email(FRIEND)
+    with closing(sqlite3.connect(tmp_path / "accounts.sqlite3", isolation_level=None)) as db:
+        db.execute("ALTER TABLE allowed_emails DROP COLUMN source")
+    with make_store(tmp_path, clock) as store:
+        assert [e.email for e in store.owner_invites()] == [FRIEND]
+        assert store.sign_in_check("f", FRIEND) == "allowed"
+
+
+def test_a_turned_off_account_signing_in_again_does_not_put_its_email_back(
+    tmp_path: Path, clock: Clock
+) -> None:
+    with make_store(tmp_path, clock, signup_open=True) as store:
+        account = store.admit_google(*stranger(1))
+        store.set_disabled(account.name, True)
+        store.disallow_email(stranger(1)[1])  # the owner: Turn off, then Remove
+        assert store.admit_google(*stranger(1)).disabled
+        assert store.allowed_emails() == []
+
+
+def test_changing_the_email_at_google_drops_the_open_doors_entry_for_the_old_one(
+    tmp_path: Path, clock: Clock
+) -> None:
+    with make_store(tmp_path, clock, signup_open=True) as store:
+        account = store.admit_google("sub-x", "one@example.com")
+        store.admit_google("sub-x", "two@example.com")  # same Google id, new address
+        assert [e.email for e in store.allowed_emails()] == ["two@example.com"]
+        store.delete_own(account.id)
+        assert store.allowed_emails() == []
+        # An address the owner invited stays theirs when its person moves on.
+        store.allow_email("old@example.com")
+        store.admit_google("sub-y", "old@example.com")
+        store.admit_google("sub-y", "new@example.com")
+        assert sorted(e.email for e in store.allowed_emails()) == [
+            "new@example.com",
+            "old@example.com",
+        ]
+
+
+def test_the_admin_page_lists_only_the_owners_invites_and_says_remove_does_not_ban(
+    open_api: TestClient, google: FakeGoogle
+) -> None:
+    store = store_of(open_api)
+    store.max_accounts = 300
+    store.new_per_day = 300
+    for number in range(250):
+        store.admit_google(*stranger(number))
+    store.allow_email(FRIEND)
+    google.email, google.subject = ADMIN_EMAIL, "boss-sub"
+    browser_sign_in(open_api, google, "/admin")
+    page = open_api.get("/admin")
+    assert FRIEND in page.text
+    assert "person7@example.com" in page.text  # in the accounts table
+    assert page.text.count("/admin/disallow") == 1  # one Remove button: the owner's invite
+    assert len(page.text) < 100_000
+    assert "removing someone only signs them out" in page.text
+    assert "Turn off" in page.text
+
+
+def test_admin_buttons_bring_you_back_to_the_page_you_were_on(
+    open_api: TestClient, google: FakeGoogle
+) -> None:
+    store = store_of(open_api)
+    for number in range(130):
+        store.create(f"person {number}")
+    google.email, google.subject = ADMIN_EMAIL, "boss-sub"
+    browser_sign_in(open_api, google, "/admin")
+    page = open_api.get("/admin", params={"page": 1})
+    assert 'name="page" value="1"' in page.text
+    csrf = page.text.split('name="csrf" value="')[1].split('"')[0]
+    done = open_api.post(
+        "/admin/disable",
+        data={"name": "person 125", "csrf": csrf, "page": "1"},
+        headers={"Origin": ORIGIN},
+    )
+    assert done.status_code == 303
+    assert "page=1" in done.headers["location"]
+    nowhere = open_api.post(
+        "/admin/disable",
+        data={"name": "person 126", "csrf": csrf, "page": "junk"},
+        headers={"Origin": ORIGIN},
+    )
+    assert "page=" not in nowhere.headers["location"]
+
+
+def test_the_owner_deleting_an_account_drops_the_open_doors_entry_but_not_their_own(
+    tmp_path: Path, clock: Clock
+) -> None:
+    with make_store(tmp_path, clock, signup_open=True) as store:
+        store.allow_email(FRIEND)
+        store.admit_google("f", FRIEND)
+        stranger_account = store.admit_google(*stranger(1))
+        store.delete(stranger_account.name)
+        assert [e.email for e in store.allowed_emails()] == [FRIEND]
+    with make_store(tmp_path, clock, signup_open=False) as store:
+        assert store.sign_in_check(*stranger(1)) == "not_invited"  # nothing of them is kept
+        friend = store.admit_google("f", FRIEND)
+        store.delete(friend.name)
+        assert store.sign_in_check("f", FRIEND) == "allowed"  # the owner's invite stays

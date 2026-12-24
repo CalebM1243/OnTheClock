@@ -487,7 +487,7 @@ unsealed. Do this only after the security recheck in [SECURITY.md](SECURITY.md).
 
 * **Raising the cap**: change `ONTHECLOCK_MAX_ACCOUNTS` and deploy. Nobody is signed out.
 * **Closing**: set `ONTHECLOCK_SIGNUP=invite`. Nobody is signed out, and everyone who is in
-  can still sign in again, because the open door puts each new person on the invite list.
+  can still sign in again, because the open door puts each new person on the invite list (marked, and hidden on `/admin`).
   New people are refused until you open it again.
 * **Who skips the caps**: your own emails and everyone on the invite list. An account that
   exists already always gets in (unless turned off).
@@ -496,6 +496,11 @@ unsealed. Do this only after the security recheck in [SECURITY.md](SECURITY.md).
 * **Watching it**: `/admin` shows accounts used, new today, seen in the last 7 days and
   the caps, and lists accounts 100 at a time. The server alert warns at 80% of the cap,
   at 100% and when the day's cap is reached ([MONITORING.md](MONITORING.md)).
+* **Before opening**: **Turn off** every account that must stay out. Removing someone from
+  the invite list only signs them out; while sign-up is open they can sign in again
+  (and anyone you removed earlier can too). The open door's own entries are marked
+  and are not shown in the invite list on `/admin`, which lists only the people you
+  invited.
 * **Banning**: turn an account off on `/admin`. A turned-off account can't sign in, use its
   key, or delete itself, and signing in again finds the same account, so a new one can't be
   made to escape it.

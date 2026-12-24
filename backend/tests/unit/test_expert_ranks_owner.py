@@ -24,6 +24,7 @@ from ontheclock.config import Settings
 from ontheclock.main import create_app
 from ontheclock.sessions import advice as advice_module
 from ontheclock.sessions import findings as findings_module
+from ontheclock.sessions.advice import AdviceService
 from ontheclock.sessions.consensus import ExpertMix
 from tests.conftest import FakeSleeperAPI
 from tests.unit.test_api import (
@@ -262,6 +263,68 @@ def test_a_finished_drafts_report_is_for_the_owner_only(
         assert ("expertRanks" in answer.json()["projections"]) is (who == "boss")
 
 
+def test_every_call_into_the_inputs_carries_the_callers_say(
+    fake_sleeper: FakeSleeperAPI,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    models_dir: Path,
+) -> None:
+    """The sheet's board comes from ``inputs`` as well as its advice: both must be asked
+    for as the caller is, whichever of the two the answer happens to show."""
+    fake_sleeper.load_scenario("league_snake_3rr")
+    serve_projections(fake_sleeper)
+    seen: list[bool] = []
+    real = AdviceService.inputs
+
+    async def spy(self: AdviceService, session: Any, **kwargs: Any) -> Any:
+        seen.append(bool(kwargs.get("owner")))
+        return await real(self, session, **kwargs)
+
+    monkeypatch.setattr(AdviceService, "inputs", spy)
+    client, boss, friend = owner_api(tmp_path, monkeypatch, models_dir)
+    sheet = f"/api/v1/sleeper/drafts/{LIVE_ID}/sheet"
+    with client as api:
+        for headers, owner in ((friend, False), (boss, True)):
+            seen.clear()
+            assert api.get(sheet, params={"slot": 3}, headers=headers).status_code == 200
+            assert seen
+            assert set(seen) == {owner}
+
+
+def test_the_channels_of_every_platform_know_who_the_operator_is(
+    fake_sleeper: FakeSleeperAPI,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    path, boss_key, friend_key = accounts_and_keys(tmp_path)
+    settings = Settings(
+        _env_file=None,
+        environment="test",
+        accounts_db=path,
+        admin_emails=BOSS,
+        advice_consensus="owner",
+    )
+    with TestClient(create_app(settings, polling=FAST)) as api:
+        state = api.app.state  # type: ignore[attr-defined]
+        store = state.gate.accounts
+        boss = store.authenticate(boss_key)
+        friend = store.authenticate(friend_key)
+        for name in ("live_channels", "espn_channels", "practice_channels"):
+            channels = getattr(state, name)
+            assert channels.is_owner(Caller("account:b", boss)), name
+            assert not channels.is_owner(Caller("account:f", friend)), name
+            assert channels.is_owner(Caller("1.2.3.4")), name  # the shared token
+
+
+def test_a_channel_with_no_owner_check_knows_only_the_token() -> None:
+    from ontheclock.api.channel import LiveChannels
+    from ontheclock.sessions import DraftHub
+
+    channels = LiveChannels(DraftHub.__new__(DraftHub), None, lambda *_: 401)  # type: ignore[arg-type]
+    assert channels.is_owner(Caller("1.2.3.4"))
+    assert not channels.is_owner(Caller("account:1", object()))  # type: ignore[arg-type]
+
+
 # --- the guard -----------------------------------------------------------------------
 
 API = Path(__file__).parents[2] / "src" / "ontheclock"
@@ -279,6 +342,8 @@ def calls_missing_the_caller() -> list[str]:
             "sheet.py",
         }:
             continue
+        if path.relative_to(API).parts[0] in {"backtest", "waivers"}:
+            continue  # their own `reports` and `advice`, not the draft's
         tree = ast.parse(path.read_text())
         for node in ast.walk(tree):
             if not isinstance(node, ast.Call) or not isinstance(
@@ -291,9 +356,21 @@ def calls_missing_the_caller() -> list[str]:
                 continue
             first = ast.unparse(node.args[0])
             drafts = re.fullmatch(r"(self\.)?(session|draft_session)", first) is not None
+            if isinstance(func, ast.Attribute):
+                # Or whatever the first argument is called, on a receiver that is the
+                # advice or report service.
+                drafts = (
+                    drafts
+                    or re.fullmatch(
+                        r"(self\.|channels\.)?_?(advice|reports)", ast.unparse(func.value)
+                    )
+                    is not None
+                )
             if name == "make_sheet":
                 drafts = True
-            elif name in {"advice", "inputs", "report"} and not drafts:
+            elif name in {"advice", "inputs", "report"} and (
+                not drafts or not isinstance(func, ast.Attribute)
+            ):
                 continue
             owner_given = any(keyword.arg == "owner" for keyword in node.keywords)
             if not owner_given:

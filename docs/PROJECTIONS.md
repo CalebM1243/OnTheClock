@@ -1011,9 +1011,11 @@ shared token, or an account signed in with an admin email, the rule the stand-in
 uses). Every way in passes it: the live channel (Sleeper, ESPN and practice drafts),
 `/advice`, the sheet and the auction sheet, the planner (it runs on the advice's own
 numbers), the draft report and the printed cheat sheet. The mixed rows carry a stamp of
-their own, so the advice, planner and report each keep (or share between viewers of one
-draft) a mixed and an unmixed version side by side, and nobody gets the other kind. A
-caller who is not the operator gets exactly the unmixed advice, with no `expertRanks`.
+their own, and the advice, planner and report compare it before reusing anything, so
+nobody gets the other kind. They keep one version at a time per draft and team (the
+report per draft), whichever kind was asked for last: an owner and another viewer on the
+same team's slot make the server work the advice out again on each turn. A caller who is
+not the operator gets exactly the unmixed advice, with no `expertRanks`.
 `tests/unit/test_expert_ranks_owner.py` walks the routes and the channel, and reads the
 API code so a new way in that forgets the caller fails. To turn it on for your own draft
 see [DEPLOY.md](DEPLOY.md#expert-ranks-on-a-server-others-use). The server refuses to
