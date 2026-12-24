@@ -29,6 +29,7 @@ import { GetReadyLineLater } from "../site/GetReadyLine";
 import { EspnDrafts, type EspnDraft, type ReadFeeds } from "./espn-drafts";
 import { browserReadFeeds, useRefind, type DraftShape } from "./espn-refind";
 import { loadRemembered, saveRemembered, type Remembered, type TextStore } from "./remembered";
+import { clearSavedLeague } from "../site/saved-league";
 import { keepScreenOn } from "./wakelock";
 
 export { loadRemembered, saveRemembered, type Remembered, type TextStore };
@@ -355,6 +356,7 @@ function useAccount(
 /** End the session at the server, then show the page signed out (whatever it said). */
 async function signOutThen(
   signOut: AppProps["signOut"],
+  store: TextStore,
   setAccount: (change: (was: Account | null) => Account | null) => void,
 ): Promise<void> {
   try {
@@ -362,6 +364,7 @@ async function signOutThen(
   } catch {
     // The server can't be reached: this page still forgets who was signed in.
   } finally {
+    clearSavedLeague(store); // clear saved setup on sign out
     setAccount((was) => (was === null ? null : { ...was, signedIn: false, email: null }));
   }
 }
@@ -554,7 +557,7 @@ export function App(props: AppProps): JSX.Element {
         }}
         remembered={remembered}
         account={account}
-        onSignOut={() => void signOutThen(props.signOut, setAccount)}
+        onSignOut={() => void signOutThen(props.signOut, props.storage, setAccount)}
         onGo={(nextDraft, token) => {
           update({ ...remembered, draftId: nextDraft, token });
           setFollowing(true);

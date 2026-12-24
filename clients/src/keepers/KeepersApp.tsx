@@ -74,6 +74,12 @@ function useKeeperFormat(props: KeepersAppProps) {
       setLinked(null);
       setSetup(next);
     },
+    /** A different key may have cleared what was saved: take what is saved now. */
+    reload: (): void => {
+      setLinked(null);
+      setSetup(loadSetup(storage));
+      setExtras(loadExtras(storage));
+    },
     changeExtras: (next: KeeperExtras): void => {
       saveExtras(storage, next);
       setLinked(null);
@@ -85,11 +91,13 @@ function useKeeperFormat(props: KeepersAppProps) {
 export function KeepersApp(props: KeepersAppProps): JSX.Element {
   const { storage } = props;
   const [token, setToken] = useState(() => loadRemembered(storage).token);
-  const { setup, extras, linked, format, changeSetup, changeExtras } = useKeeperFormat(props);
+  const { setup, extras, linked, format, changeSetup, changeExtras, reload } =
+    useKeeperFormat(props);
   const [candidates, setCandidates] = useState<readonly Candidate[]>([]);
   const [needsKey, setNeedsKey] = useState<Failure | null>(null);
   const useKey = (key: string): void => {
     saveRemembered(storage, { ...loadRemembered(storage), token: key });
+    reload();
     setToken(key);
     setNeedsKey(null);
   };

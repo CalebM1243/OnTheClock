@@ -91,6 +91,7 @@ export function CheatSheetApp(props: CheatSheetProps): JSX.Element {
   const server = (): Server => serverOf(props, token);
   const keep = (key: string): void => {
     saveRemembered(storage, { ...loadRemembered(storage), token: key });
+    setSetup(loadSetup(storage));
     setToken(key);
     setStep({ kind: "idle" });
   };
