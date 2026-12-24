@@ -97,16 +97,21 @@ def add():
         if i == 1: tap("More", 2, True) or tap("View More", 2)
         mobile("swipe", direction="up"); time.sleep(1)
     tap("Add to Home Screen"); time.sleep(3); shot("add-sheet"); tap("Add", 5, True); time.sleep(3); shot("home")
+def openapp():
+    for k in range(4):
+        if find("OnTheClock", 3, True): return tap("OnTheClock", 2, True)
+        mobile("swipe", direction="left"); time.sleep(2)
+    shot("no-icon"); return False
 def app_open():
     mark("first open from the home screen"); mobile("pressButton", name="home"); time.sleep(2)
-    e = tap("OnTheClock", 6)
+    openapp()
     for i in range(3): shot(f"launch{i}", False)
     time.sleep(5); shot("app-first-open")
 def app_signin():
     mark("forget the session in the app"); tap("LAB FORGET"); time.sleep(4); shot("app-signed-out")
     mark("sign in, in the app"); tap("LAB SIGN IN"); time.sleep(5); shot("google-in-app"); tap("LAB ALLOW"); time.sleep(6); shot("app-after-signin")
 def app_reopen():
-    mark("close and open again"); sh("xcrun", "simctl", "terminate", U, "com.apple.webapp"); mobile("pressButton", name="home"); time.sleep(2); tap("OnTheClock"); time.sleep(6); shot("app-reopen")
+    mark("close and open again"); sh("xcrun", "simctl", "terminate", U, "com.apple.webapp"); mobile("pressButton", name="home"); time.sleep(2); openapp(); time.sleep(6); shot("app-reopen")
 def back():
     mark("board, then swipe back"); tap("LAB BOARD"); time.sleep(4); shot("board")
     w = call("GET", S + "/window/rect"); mobile("dragFromToForDuration", duration=0.1, fromX=1, fromY=w["height"] // 2, toX=w["width"] - 40, toY=w["height"] // 2); time.sleep(3); shot("after-swipe")
@@ -114,7 +119,7 @@ def land():
     mark("landscape"); call("POST", S + "/orientation", {"orientation": "LANDSCAPE"}); time.sleep(3); shot("landscape", False); call("POST", S + "/orientation", {"orientation": "PORTRAIT"}); time.sleep(2)
 def offline():
     mark("no server"); srv.kill(); time.sleep(1); tap("LAB BOARD", 3); time.sleep(6); shot("offline-link")
-    sh("xcrun", "simctl", "terminate", U, "com.apple.webapp"); mobile("pressButton", name="home"); time.sleep(2); tap("OnTheClock"); time.sleep(8); shot("offline-open")
+    sh("xcrun", "simctl", "terminate", U, "com.apple.webapp"); mobile("pressButton", name="home"); time.sleep(2); openapp(); time.sleep(8); shot("offline-open")
 for f in (signin_safari, add, app_open, app_signin, app_reopen, back, land, offline): rec(f)
 app.kill(); srv.kill()
 import shutil; shutil.rmtree("out/tls")
