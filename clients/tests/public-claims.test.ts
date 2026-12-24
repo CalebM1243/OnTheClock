@@ -11,6 +11,13 @@ import { describe, expect, it } from "vitest";
 const ROOT = resolve(import.meta.dirname, "../..");
 const BANNED = ["guaranteed", "beats the experts", "win your league", "proven to win"];
 
+/** Wordings docs/CLAIMS.md allows although they contain a banned phrase: a purpose, not a
+ * result, and the question the FAQ answers. Nothing else with "win your league" passes. */
+const ALLOWED = [
+  /built to help you win your (fantasy )?(football )?league/g,
+  /will it win me my league\?/g,
+];
+
 function walk(dir: string, keep: (name: string) => boolean): string[] {
   return readdirSync(dir).flatMap((name) => {
     const path = join(dir, name);
@@ -37,10 +44,9 @@ describe("public claims", () => {
   it.each(FILES.map((f) => [f.slice(ROOT.length + 1), f]))(
     "%s has no banned phrase",
     (_n, file) => {
-      const text = readFileSync(file, "utf8")
-        .replace(/\s+/g, " ")
-        .toLowerCase();
-      for (const phrase of BANNED) expect(text, `"${phrase}" in ${_n}`).not.toContain(phrase);
+      const text = readFileSync(file, "utf8").replace(/\s+/g, " ").toLowerCase();
+      const checked = ALLOWED.reduce((t, ok) => t.replace(ok, ""), text);
+      for (const phrase of BANNED) expect(checked, `"${phrase}" in ${_n}`).not.toContain(phrase);
     },
   );
 
@@ -51,5 +57,15 @@ describe("public claims", () => {
       expect(guide).toContain(figure);
       expect(claims).toContain(figure);
     }
+  });
+});
+
+describe("the allowed wordings", () => {
+  it("do not let a result claim through", () => {
+    const strip = (t: string): string => ALLOWED.reduce((x, ok) => x.replace(ok, ""), t);
+    expect(strip("built to help you win your fantasy league")).toBe("");
+    expect(strip("will it win me my league?")).toBe("");
+    expect(strip("proven to win your league")).toContain("win your league");
+    expect(strip("it will win your league")).toContain("win your league");
   });
 });
