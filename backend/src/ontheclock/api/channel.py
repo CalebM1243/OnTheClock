@@ -109,7 +109,7 @@ from ontheclock.api.security import (
     websocket_session,
 )
 from ontheclock.api.sleeper import AuctionBlockNow, LiveDraft, feed_state
-from ontheclock.domain.enums import DraftStatus
+from ontheclock.domain.enums import DraftStatus, DraftType
 from ontheclock.domain.models import DomainModel
 from ontheclock.engine import DraftEngine
 from ontheclock.prediction.live import AvailabilityReport, PredictionUnavailableError
@@ -118,6 +118,7 @@ from ontheclock.research.live import NewsFlag
 from ontheclock.sessions import DraftHub, DraftSession
 from ontheclock.sessions.advice import (
     AdviceBusyError,
+    AdviceFullError,
     AdviceNotSetUpError,
     AdviceService,
     ProjectionsUnavailableError,
@@ -129,6 +130,7 @@ from ontheclock.sessions.predictions import (
     PredictionsNotSetUpError,
     PredictionSupersededError,
 )
+from ontheclock.sessions.places import BUSY_TEXT
 from ontheclock.sessions.report import ReportService, ServedReport
 from ontheclock.sessions.tasks import stop_tasks
 
@@ -212,6 +214,14 @@ class AdviceMessage(ServedAdvice):
 class NewsMessage(DomainModel):
     type: Literal["news"] = "news"
     flags: tuple[NewsFlag, ...]
+
+
+class BusyMessage(DomainModel):
+    """Every place for advice is taken: the board works, advice comes when one is free
+    (the channel asks again every ``AdvicePlaces.retry_seconds``)."""
+
+    type: Literal["busy"] = "busy"
+    detail: str
 
 
 class AdviceUnavailableMessage(DomainModel):
@@ -375,6 +385,10 @@ class LiveChannels:
 
     def __len__(self) -> int:
         return sum(self._by_client.values())
+
+    def advice_places_retry(self) -> float:
+        """Seconds a draft without a place waits before asking again."""
+        return self.advice.places.retry_seconds if self.advice is not None else 30.0
 
     def drafts_under_way(self) -> int:
         """Drafts someone is following right now that have started and not ended
@@ -808,6 +822,8 @@ class _Connection:
         await self._show_news(session)
         feed = feed_state(session)
         if feed == "finished":
+            if channels.advice is not None:
+                channels.advice.places.release(self.draft_id)
             await self._send_report(session)
             await channels.close_socket(self.socket, DRAFT_OVER, "the draft is over")
             return False
@@ -940,6 +956,11 @@ class _Connection:
         service = self.channels.advice
         if service is None:
             raise AdviceNotSetUpError("pick advice is not set up on this server")
+        # Auctions cost the server next to nothing (no pick odds): no place needed.
+        if session.engine.context.settings.draft_type is not DraftType.AUCTION and (
+            not service.places.claim(self.draft_id)
+        ):
+            raise AdviceFullError("every place for advice is taken")
         return await service.advice(session, manager_id, client=self.client)
 
     async def _reopen(self) -> bool:
@@ -1024,6 +1045,9 @@ class _Connection:
             served = task.result()
         except PredictionSupersededError:
             self.advise_after = 0.0
+        except AdviceFullError:
+            self.advise_after = now() + self.channels.advice_places_retry()
+            await self._busy()
         except (AdviceBusyError, PredictionBusyError, asyncio.CancelledError):
             self.advise_after = now() + limits.retry_seconds
         except AdviceNotSetUpError as exc:
@@ -1083,6 +1107,13 @@ class _Connection:
                     # service may not hold the new report yet), the tick will do.
                     self.reasked_for = fresher
                     self.advise_after = 0.0
+
+    async def _busy(self) -> None:
+        """No place for advice yet: say so once (the panel keeps the board)."""
+        self.waiting_since = None  # a wait for a place is not slow advice
+        if self.sent_no_advice != "busy":
+            self.sent_no_advice = "busy"
+            await self.send(BusyMessage(detail=BUSY_TEXT).model_dump_json())
 
     async def _no_advice(self, key: object, detail: str) -> None:
         self.waiting_since = None  # no advice is coming: nobody is waiting for it
