@@ -115,7 +115,7 @@ describe("keyboard focus on the League page", () => {
     screen.getByRole("button", { name: "More" }).click();
     await waitFor(() => expect(screen.getByRole("heading", { name: "More" })).toBeTruthy());
     screen.getByRole("button", { name: "Playoff odds" }).click();
-    await waitFor(() => expect(document.title).toBe("Playoff odds - OnTheClock"));
+    await waitFor(() => expect(document.title).toBe("Playoff odds - Handcuff"));
     const heading = document.createElement("h2");
     heading.textContent = "Your title chance";
     document.querySelector(".otl-tabs")?.after(heading);
