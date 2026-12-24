@@ -126,6 +126,14 @@ async function main() {
         page.on("console", (message) => {
             if (message.type() === "error") problems.push(message.text());
         });
+        // The pictures' two servers answer with an empty drawing: nothing leaves the test.
+        await page.route(/^https:\/\/(sleepercdn\.com|a\.espncdn\.com)\//, (route) =>
+            route.fulfill({
+                status: 200,
+                contentType: "image/svg+xml",
+                body: '<svg xmlns="http://www.w3.org/2000/svg"/>',
+            }),
+        );
         const outside = [];
         page.on("request", (request) => {
             if (!request.url().startsWith(serverUrl)) outside.push(request.url());

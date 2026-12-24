@@ -67,7 +67,7 @@ const TYPES = {
 };
 
 const DASHBOARD_CSP =
-    `default-src 'none'; script-src 'self' '${themeInitHash()}'; connect-src 'self'; img-src 'self' data:; ` +
+    `default-src 'none'; script-src 'self' '${themeInitHash()}'; connect-src 'self'; img-src 'self' data: https://a.espncdn.com https://sleepercdn.com; ` +
     "style-src 'unsafe-inline'; font-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; " +
     "manifest-src 'self'; worker-src 'self'";
 
