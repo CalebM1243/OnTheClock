@@ -7,9 +7,10 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from ontheclock.accounts import AccountStore
@@ -360,4 +361,4 @@ def test_a_read_from_before_the_draft_gives_no_advice_after_a_week_but_does_befo
         import asyncio
 
         # The phone alerts see no read, not an error.
-        assert asyncio.run(espn_tab(api.app, "local", league)) is None
+        assert asyncio.run(espn_tab(cast(FastAPI, api.app), "local", league)) is None
