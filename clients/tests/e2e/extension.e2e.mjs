@@ -61,6 +61,73 @@ async function asContentScript(cdp, worlds, extensionId, expression) {
     return answer.result.value;
 }
 
+/** The settings page of someone signed in with Google (#1269): Save leaves them signed
+ * in, and when the sign-in has ended the page offers one button and keeps the leagues. */
+async function signedInSettings(context, extensionId) {
+    const session = `ots_${"s".repeat(43)}`;
+    const email = "sam@example.test";
+    let live = true;
+    await context.route(`${DEFAULT_SERVER}/auth/me`, (route) =>
+        route.fulfill({ contentType: "application/json", body: JSON.stringify({ google: true }) }),
+    );
+    await context.route(`${DEFAULT_SERVER}/api/v1/access`, (route) =>
+        route.fulfill({
+            status: live ? 200 : 401,
+            contentType: "application/json",
+            body: JSON.stringify(live ? { account: email } : { detail: "no" }),
+        }),
+    );
+    const page = await context.newPage();
+    await page.goto(`chrome-extension://${extensionId}/options.html`);
+    const signIn = (token) =>
+        page.evaluate(
+            ([token, email]) => globalThis.chrome.storage.local.set({ token, signedInAs: email }),
+            [token, email],
+        );
+    await signIn(session);
+    await page.evaluate(() =>
+        globalThis.chrome.storage.local.set({
+            espnBackgroundLeagues: [
+                { leagueId: "77", season: 2026, teamId: 3, lastSentAt: Date.now() },
+            ],
+        }),
+    );
+    const listed = () => page.locator("#espn-leagues li").count();
+    await page.reload();
+    await page.getByText(`Ready, ${email}.`, { exact: false }).waitFor();
+    await page.click("#advanced summary");
+    await page.click("#save");
+    await page.getByText("Nothing to save: you're signed in as").waitFor();
+    check(
+        (await page.locator("#signed-in").isVisible()) && (await listed()) === 1,
+        "Save with nothing typed keeps the sign-in and the leagues",
+    );
+    live = false;
+    await page.click("#check");
+    await page.getByText("Your sign-in has ended. Sign in again.").waitFor();
+    check(
+        (await page.getByRole("button", { name: "Sign in again" }).isVisible()) &&
+            (await page.locator("#signout").isHidden()) &&
+            (await page.locator("#signed-in").isHidden()),
+        "an ended sign-in offers one button, Sign in again",
+    );
+    // What signing in again writes: a new session for the same person.
+    live = true;
+    await signIn(`ots_${"t".repeat(43)}`);
+    await page.click("#check");
+    await page.getByText(`Ready, ${email}.`, { exact: false }).waitFor();
+    check(
+        (await page.locator("#signout").isVisible()) && (await listed()) === 1,
+        "signing in again as the same person keeps the leagues",
+    );
+    // Signing out, as before, forgets them; the next checks start with nothing saved.
+    await page.click("#signout");
+    await page.getByText("Signed out.").waitFor();
+    await page.locator("#espn-empty").waitFor();
+    check(true, "signing out forgets the leagues");
+    await page.close();
+}
+
 async function main() {
     check(existsSync(join(extension, "manifest.json")), "the extension has been built");
     await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -181,6 +248,7 @@ async function main() {
             "saving without a key on that server asks for the key, not for Google",
         );
         await keyOnly.close();
+        await signedInSettings(context, extensionId);
         // The routes stay: nothing below may depend on the real server's answers.
 
         await context.route("https://sleeper.com/**", (route) =>

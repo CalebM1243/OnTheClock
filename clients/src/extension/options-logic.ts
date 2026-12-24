@@ -6,6 +6,7 @@ import {
   loadServerSettings,
   saveServerSettings,
   type KeyValueStore,
+  type ServerSettings,
 } from "./settings";
 
 /** Where the privacy notice of the server the extension talks to is, or of
@@ -67,6 +68,8 @@ export interface SignInDeps extends OptionsDeps {
 export const TEST_TIMEOUT_MS = 6_000;
 const SIGN_IN_PATH = "signin";
 
+const NOT_SAVED: Outcome = { kind: "bad", text: "The settings could not be saved." };
+
 export async function save(deps: OptionsDeps, serverUrl: string, token: string): Promise<Outcome> {
   const checked = checkServerUrl(serverUrl.trim() === "" ? DEFAULT_SERVER_URL : serverUrl);
   if (!checked.ok) return { kind: "bad", text: checked.problem };
@@ -77,13 +80,30 @@ export async function save(deps: OptionsDeps, serverUrl: string, token: string):
       text: "The browser was not allowed to reach that address, so nothing was saved.",
     };
   }
+  const kept = await loadServerSettings(deps.storage).catch(() => null);
+  if (kept === null) return NOT_SAVED;
+  const email = kept.token === "" ? "" : (kept.signedInAs ?? "");
+  const typed = token.trim() !== "";
+  // The box for a sign-in's session is always empty, so an empty box is not "sign out".
+  if (email !== "" && !typed && sameServer(kept.serverUrl, checked.url)) {
+    return { kind: "good", text: `Nothing to save: you're signed in as ${email}.` };
+  }
+  if (email !== "") await endSession(deps, kept);
   try {
     // A key typed in by hand replaces a sign-in.
     await saveServerSettings(deps.storage, { serverUrl: checked.url, token, signedInAs: "" });
   } catch {
-    return { kind: "bad", text: "The settings could not be saved." };
+    return NOT_SAVED;
+  }
+  if (email !== "" && !typed) {
+    return { kind: "good", text: "Saved. You're signed out: sign in on this server." };
   }
   return { kind: "good", text: "Saved." };
+}
+
+function sameServer(saved: string, url: string): boolean {
+  const checked = checkServerUrl(saved);
+  return checked.ok && checked.url === url;
 }
 
 /** Whether the extension may reach `origin`; it asks the person for any server but
@@ -142,6 +162,8 @@ const UNREACHABLE = "We can't connect. Check your internet, then try again in a 
 export interface SetupCheck extends Outcome {
   /** True when the extension is ready for a draft room. */
   readonly ready: boolean;
+  /** True when the server no longer accepts a sign-in: signing in again is what helps. */
+  readonly ended?: boolean;
 }
 
 /** Check the whole setup before a draft: the server answers, and it lets in the key or
@@ -180,6 +202,7 @@ export async function checkSetup(
     kind: "bad",
     text: answer.text === REFUSED ? refusedText(key, signedIn) : answer.text,
     ready: false,
+    ...(signedIn && answer.text === REFUSED ? { ended: true } : {}),
   };
 }
 
@@ -234,7 +257,7 @@ function accessOutcome(status: number, account: string | null): Outcome {
 }
 
 function refusedText(key: string, signedIn: boolean): string {
-  if (signedIn) return "Your sign-in has ended or was turned off. Sign out, then sign in again.";
+  if (signedIn) return "Your sign-in has ended. Sign in again.";
   if (!key.startsWith("otc_")) {
     return "The server didn't accept that access key. Access keys start with otc_: check you copied all of it.";
   }
@@ -358,21 +381,25 @@ function readEnd(
   return code === null || code === "" ? { problem: "Sign-in did not finish." } : { code };
 }
 
+/** Ask the server to end the session in `settings`; an unreachable server is let be. */
+async function endSession(deps: OptionsDeps, settings: ServerSettings): Promise<void> {
+  const checked = checkServerUrl(settings.serverUrl);
+  if (!checked.ok || settings.token === "") return;
+  await timed(async (signal) => {
+    await deps.fetch(`${checked.url}/auth/signout`, {
+      signal,
+      method: "POST",
+      headers: { Authorization: `Bearer ${settings.token}` },
+    });
+    return { kind: "good", text: "" };
+  }, "");
+}
+
 /** Sign out: the server ends the session, and it is forgotten here whatever the
  * server said (an unreachable server must not keep anyone signed in on this computer). */
 export async function signOut(deps: OptionsDeps): Promise<Outcome> {
   const settings = await loadServerSettings(deps.storage);
-  const checked = checkServerUrl(settings.serverUrl);
-  if (checked.ok && settings.token !== "") {
-    await timed(async (signal) => {
-      await deps.fetch(`${checked.url}/auth/signout`, {
-        signal,
-        method: "POST",
-        headers: { Authorization: `Bearer ${settings.token}` },
-      });
-      return { kind: "good", text: "" };
-    }, "");
-  }
+  await endSession(deps, settings);
   await saveServerSettings(deps.storage, {
     serverUrl: settings.serverUrl,
     token: "",

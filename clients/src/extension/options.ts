@@ -73,6 +73,8 @@ const signOutButton = element("signout", HTMLButtonElement);
 /** Whether the saved server offers Sign in with Google; `null` until known, or when it
  * can't be told (then both ways in are offered). */
 let google: boolean | null = null;
+/** Whether the last check found the sign-in ended: step 1 then offers only signing in. */
+let ended = false;
 const keyForm = element("key-form", HTMLFormElement);
 const keyQuick = element("key-quick", HTMLInputElement);
 const buttons = [
@@ -114,15 +116,17 @@ async function busy(
 /** Check the kept settings: the server answers and lets this key or sign-in in. */
 async function check(): Promise<void> {
   const settings = await loadServerSettings(chrome.storage.local);
-  await busy(setupResult, () =>
-    checkSetup(
+  await busy(setupResult, async () => {
+    const found = await checkSetup(
       deps,
       settings.serverUrl,
       settings.token,
       (settings.signedInAs ?? "") !== "",
       google,
-    ),
-  );
+    );
+    ended = found.ended === true;
+    return found;
+  });
 }
 
 /** Show the saved settings: who is signed in, and (when the page opens) the advanced
@@ -130,7 +134,8 @@ async function check(): Promise<void> {
 async function refresh(show: { fields: boolean }): Promise<void> {
   const settings = await loadServerSettings(chrome.storage.local);
   const email = settings.signedInAs ?? "";
-  element("signed-in", HTMLParagraphElement).hidden = email === "";
+  const again = ended && email !== "";
+  element("signed-in", HTMLParagraphElement).hidden = email === "" || again;
   // A server without Google sign-in only takes an access key: ask for it right here,
   // not with "Sign in with Google".
   const keyOnly = google === false && email === "";
@@ -138,8 +143,9 @@ async function refresh(show: { fields: boolean }): Promise<void> {
   keyForm.hidden = !keyOnly || settings.token !== "";
   element("key-saved", HTMLParagraphElement).hidden = !keyOnly || settings.token === "";
   element("email", HTMLElement).textContent = email;
-  signInButton.hidden = email !== "" || keyOnly;
-  signOutButton.hidden = email === "";
+  signInButton.hidden = (email !== "" && !again) || keyOnly;
+  signInButton.textContent = again ? "Sign in again" : "Sign in with Google";
+  signOutButton.hidden = email === "" || again;
   element("privacy", HTMLAnchorElement).href = serverPageHref(settings.serverUrl, "/app/privacy/");
   element("guide", HTMLAnchorElement).href = serverPageHref(settings.serverUrl, "/app/guide/");
   element("account", HTMLAnchorElement).href = serverPageHref(settings.serverUrl, "/app/account/");

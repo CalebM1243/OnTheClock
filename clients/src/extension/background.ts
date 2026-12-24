@@ -339,8 +339,11 @@ chrome.runtime.onMessage.addListener((message: unknown, sender, reply) => {
 });
 
 chrome.storage.onChanged.addListener((changes, area) => {
-  // Signing out stops the background reads and forgets the leagues.
-  if (onStorageChange(changes, area, background)) void forgetSeen(chrome.storage.local);
+  // Signing out, or someone else signing in, stops the background reads and forgets the leagues.
+  const signedInAs = async () => (await loadServerSettings(chrome.storage.local)).signedInAs ?? "";
+  void onStorageChange(changes, area, background, signedInAs).then((forgot) =>
+    forgot ? forgetSeen(chrome.storage.local) : undefined,
+  );
   onFreshnessStorage(changes, area, freshness);
   if (signedInChange(changes, area)) void announceSignIn();
   if (area === "local" && SERVER_KEYS.some((key) => key in changes)) {

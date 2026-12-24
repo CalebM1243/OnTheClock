@@ -28,57 +28,81 @@ describe("ensureAlarm", () => {
   });
 });
 
+type Changes = Record<string, { oldValue?: unknown; newValue?: unknown }>;
+/** What the worker does with one change: who is signed in afterwards is `signedInAs`. */
+const run = async (changes: Changes, signedInAs = "", area = "local") => {
+  const clear = vi.fn(() => Promise.resolve());
+  const cleared = await onStorageChange(changes, area, { clear }, () =>
+    Promise.resolve(signedInAs),
+  );
+  expect(clear).toHaveBeenCalledTimes(cleared ? 1 : 0);
+  return cleared;
+};
+
 describe("onStorageChange", () => {
-  it("forgets the leagues when the token is emptied (signing out), not for anything else", () => {
-    const clear = vi.fn(() => Promise.resolve());
-    expect(onStorageChange({ token: { newValue: "" } }, "local", { clear })).toBe(true);
-    expect(onStorageChange({ token: {} }, "local", { clear })).toBe(true);
-    expect(clear).toHaveBeenCalledTimes(2);
-    expect(onStorageChange({ token: { newValue: "ots_x" } }, "local", { clear })).toBe(false);
-    expect(onStorageChange({ serverUrl: { newValue: "" } }, "local", { clear })).toBe(false);
-    expect(onStorageChange({ token: { newValue: "" } }, "session", { clear })).toBe(false);
-    expect(clear).toHaveBeenCalledTimes(2);
+  it("forgets the leagues when the token is emptied (signing out), not for anything else", async () => {
+    expect(await run({ token: { newValue: "" } })).toBe(true);
+    expect(await run({ token: {} })).toBe(true);
+    expect(await run({ token: { newValue: "ots_x" } })).toBe(false);
+    expect(await run({ serverUrl: { newValue: "" } })).toBe(false);
+    expect(await run({ token: { newValue: "" } }, "", "session")).toBe(false);
   });
 });
 
-describe("onStorageChange: another key or server", () => {
+describe("onStorageChange: another sign-in, key or server", () => {
   const DEFAULT = "https://ontheclock-production.up.railway.app";
-  const run = (changes: Record<string, { oldValue?: unknown; newValue?: unknown }>) => {
-    const clear = vi.fn(() => Promise.resolve());
-    return { cleared: onStorageChange(changes, "local", { clear }), clear };
-  };
+  const SAM = "sam@example.test";
+  const tokens = { token: { oldValue: "ots_a", newValue: "ots_b" } };
 
-  it("forgets the leagues when a different key or server replaces the old one", () => {
-    expect(run({ token: { oldValue: "otc_a", newValue: "otc_b" } }).cleared).toBe(true);
-    expect(run({ token: { oldValue: "ots_a", newValue: "otc_b" } }).cleared).toBe(true);
-    expect(
-      run({ serverUrl: { oldValue: "http://a.test", newValue: "http://b.test" } }).cleared,
-    ).toBe(true);
-    // an unset address is the default server: unset to another address is a change
-    expect(run({ serverUrl: { newValue: "http://b.test" } }).cleared).toBe(true);
-    expect(run({ serverUrl: { oldValue: "http://b.test", newValue: "" } }).cleared).toBe(true);
-    expect(run({ serverUrl: { oldValue: "http://b.test" } }).cleared).toBe(true);
+  it("keeps the leagues when the same person signs in again on the same server", async () => {
+    expect(await run(tokens, SAM)).toBe(false);
+    expect(await run({ ...tokens, serverUrl: { newValue: DEFAULT } }, SAM)).toBe(false);
   });
 
-  it("keeps them for a first sign-in, the same values saved again, and the default server", () => {
-    expect(run({ token: { newValue: "otc_a" } }).cleared).toBe(false);
-    expect(run({ token: { oldValue: "", newValue: "otc_a" } }).cleared).toBe(false);
-    expect(run({ token: { oldValue: "otc_a", newValue: "otc_a" } }).cleared).toBe(false);
-    expect(
-      run({ serverUrl: { oldValue: "http://a.test", newValue: " http://a.test " } }).cleared,
-    ).toBe(false);
-    expect(run({ serverUrl: { newValue: DEFAULT } }).cleared).toBe(false);
-    expect(run({ serverUrl: { oldValue: DEFAULT, newValue: "" } }).cleared).toBe(false);
-    expect(run({ serverUrl: { oldValue: "", newValue: DEFAULT } }).cleared).toBe(false);
-    expect(run({ signedInAs: { oldValue: "a@x.test", newValue: "b@x.test" } }).cleared).toBe(false);
-  });
-
-  it("only looks at the local area", () => {
-    const clear = vi.fn(() => Promise.resolve());
-    expect(onStorageChange({ token: { oldValue: "a", newValue: "b" } }, "sync", { clear })).toBe(
-      false,
+  it("forgets them for another person, or between a sign-in and a key", async () => {
+    const email = (oldValue: string, newValue: string) => ({ signedInAs: { oldValue, newValue } });
+    expect(await run({ ...tokens, ...email(SAM, "kim@example.test") }, "kim@example.test")).toBe(
+      true,
     );
-    expect(clear).not.toHaveBeenCalled();
+    expect(await run({ ...tokens, ...email(SAM, "") })).toBe(true);
+    expect(await run({ ...tokens, ...email("", SAM) }, SAM)).toBe(true);
+  });
+
+  it("forgets them when a different key or server replaces the old one", async () => {
+    expect(await run({ token: { oldValue: "otc_a", newValue: "otc_b" } })).toBe(true);
+    const moved = { serverUrl: { oldValue: "http://a.test", newValue: "http://b.test" } };
+    expect(await run(moved)).toBe(true);
+    expect(await run({ ...tokens, ...moved }, SAM)).toBe(true);
+    // an unset address is the default server: unset to another address is a change
+    expect(await run({ serverUrl: { newValue: "http://b.test" } })).toBe(true);
+    expect(await run({ serverUrl: { oldValue: "http://b.test", newValue: "" } })).toBe(true);
+    expect(await run({ serverUrl: { oldValue: "http://b.test" } })).toBe(true);
+  });
+
+  it("forgets them when who is signed in can't be read", async () => {
+    const clear = vi.fn(() => Promise.resolve());
+    const cleared = await onStorageChange(tokens, "local", { clear }, () =>
+      Promise.reject(new Error("storage gone")),
+    );
+    expect(cleared).toBe(true);
+    expect(clear).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps them for a first sign-in, the same values saved again, and the default server", async () => {
+    expect(await run({ token: { newValue: "otc_a" } })).toBe(false);
+    expect(await run({ token: { oldValue: "", newValue: "otc_a" } })).toBe(false);
+    expect(await run({ token: { oldValue: "otc_a", newValue: "otc_a" } })).toBe(false);
+    expect(
+      await run({ serverUrl: { oldValue: "http://a.test", newValue: " http://a.test " } }),
+    ).toBe(false);
+    expect(await run({ serverUrl: { newValue: DEFAULT } })).toBe(false);
+    expect(await run({ serverUrl: { oldValue: DEFAULT, newValue: "" } })).toBe(false);
+    expect(await run({ serverUrl: { oldValue: "", newValue: DEFAULT } })).toBe(false);
+    expect(await run({ signedInAs: { oldValue: "a@x.test", newValue: "b@x.test" } })).toBe(false);
+  });
+
+  it("only looks at the local area", async () => {
+    expect(await run({ token: { oldValue: "a", newValue: "b" } }, "", "sync")).toBe(false);
   });
 });
 

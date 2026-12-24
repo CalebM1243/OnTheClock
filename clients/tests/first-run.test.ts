@@ -81,7 +81,12 @@ describe("checking the setup", () => {
   it.each<[string, string, boolean, RegExp]>([
     ["a wrong key", KEY, false, /didn't accept that access key\. Check you copied all of it/],
     ["something that is not a key", "hunter2", false, /Access keys start with otc_/],
-    ["an ended sign-in", `ots_${"s".repeat(43)}`, true, /sign-in has ended.*sign in again/],
+    [
+      "an ended sign-in",
+      `ots_${"s".repeat(43)}`,
+      true,
+      /^Your sign-in has ended\. Sign in again\.$/,
+    ],
   ])("says what to do about %s", async (_name, key, signedIn, expected) => {
     for (const status of [401, 403]) {
       const result = await checkSetup(rig(200, status), DEFAULT_SERVER_URL, key, signedIn);
