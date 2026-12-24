@@ -110,3 +110,13 @@ describe("look again on Sunday", () => {
     expect(view({ moves: [], lookAgain: at })).toContain("late news often changes this");
   });
 });
+
+describe("player pictures on the Waivers tab", () => {
+  it("puts the added player's picture and logo before his name", () => {
+    view({});
+    const move = document.querySelector(".otl-move") as HTMLElement;
+    expect(move.querySelector(".op-pic")).not.toBeNull();
+    expect(move.querySelector(".op-head")?.getAttribute("src")).toContain("/players/thumb/9.jpg");
+    expect(move.querySelector("strong")?.textContent).toContain("Add Cal Pickup (WR, KC)");
+  });
+});
