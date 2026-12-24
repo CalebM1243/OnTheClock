@@ -26,6 +26,8 @@ if (host !== null) {
           token,
         )
       }
+      search={location.search}
+      onCarried={() => history.replaceState(null, "", location.pathname)}
     />,
     host,
   );

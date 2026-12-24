@@ -240,6 +240,15 @@ async function main() {
             (await fits(page)) && sideways.whole && sideways.scrolls,
             `on a phone held sideways the advice is not boxed into a strip (${JSON.stringify(sideways)})`,
         );
+        // The panel's pinned clock is there too, and focus is kept from under it.
+        const pinned = await page.evaluate(() => ({
+            sticky: globalThis.getComputedStyle(document.querySelector(".otc-clock")).position,
+            padding: globalThis.getComputedStyle(document.documentElement).scrollPaddingTop,
+        }));
+        check(
+            pinned.sticky === "sticky" && parseFloat(pinned.padding) >= 48,
+            `held sideways the clock is pinned and the page keeps focus clear of it (${JSON.stringify(pinned)})`,
+        );
         await page.setViewportSize({ width: 390, height: 844 });
 
         await page.getByRole("tab", { name: "Who lasts" }).tap();

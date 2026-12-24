@@ -78,13 +78,15 @@ const FOCUS_WAIT_MS = 5000;
  * After a page is opened from inside the page (not with the four tab buttons, not on first
  * load, not by Back), focus moves to the page's first heading and the page is scrolled to the
  * top. The heading may not be there yet (a page that loads first shows its own heading), so
- * this waits for it, for a few seconds at most. `arm` marks the next view change.
+ * this waits for it, for a few seconds at most. `arm(page)` marks the page that is to take focus.
  */
 function usePageFocus(view: string, frame: { readonly current: HTMLElement | null }) {
-  const armed = useRef(false);
+  // The page that is to take focus, not just "a page": an effect for an earlier page can run
+  // late (a slow phone, or a quick second tap) and must not take the mark of the next one.
+  const armed = useRef<string | null>(null);
   useEffect(() => {
-    if (!armed.current) return undefined;
-    armed.current = false;
+    if (armed.current !== view) return undefined;
+    armed.current = null;
     const root = frame.current;
     if (root === null) return undefined;
     const find = (): HTMLElement | null =>
@@ -115,8 +117,8 @@ function usePageFocus(view: string, frame: { readonly current: HTMLElement | nul
       clearTimeout(timer);
     };
   }, [view]);
-  return (): void => {
-    armed.current = true;
+  return (page: string): void => {
+    armed.current = page;
   };
 }
 
@@ -127,7 +129,7 @@ function usePageBehaviour(view: string, open: (id: string) => void) {
   const arm = usePageFocus(view, frame);
   useTabTitle(view);
   const openPage = (id: string): void => {
-    if (id !== view) arm();
+    if (id !== view) arm(id);
     open(id);
   };
   return { frame, openPage };

@@ -83,4 +83,23 @@ describe("design tokens", () => {
     );
     expect(missing).toEqual([]);
   });
+
+  it("styles search placeholders with a valid rule, at least 4.5:1 on every field background", () => {
+    // A pseudo-element can't sit inside :where(), which drops the whole rule: the
+    // browser's own #757575 then shows (3.7:1 on the card).
+    const rule = /([^{}]*)::placeholder \{([^}]*)\}/.exec(SITE_CSS);
+    expect(rule).not.toBeNull();
+    expect(rule?.[1]).not.toMatch(/:where\([^)]*$/);
+    expect(rule?.[2]).toMatch(/opacity: 1/);
+    const token = /color: var\(--ot-([a-z0-9-]+)\)/.exec(rule?.[2] ?? "")?.[1];
+    const colour = COLOR[token as keyof typeof COLOR];
+    for (const surface of [COLOR.surface, COLOR.inset, COLOR.raised])
+      expect(contrast(colour, surface)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it("raises the greys when the person asks for more contrast", () => {
+    expect(TOKENS_CSS).toMatch(
+      /@media \(prefers-contrast: more\) \{\s*:root \{[^}]*--ot-muted: var\(--ot-text-2\)[^}]*--ot-faint: var\(--ot-text-2\)/,
+    );
+  });
 });
