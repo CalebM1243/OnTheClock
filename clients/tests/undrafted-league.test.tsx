@@ -101,8 +101,8 @@ describe("reading a league's state", () => {
     expect(espnState(undefined)).toBeNull();
   });
 
-  it("gates the three tabs", () => {
-    expect([...DRAFT_GATED].sort()).toEqual(["lineup", "trade", "waivers"]);
+  it("gates the four tabs", () => {
+    expect([...DRAFT_GATED].sort()).toEqual(["lineup", "trade", "waivers", "week"]);
   });
 });
 

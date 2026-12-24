@@ -17,7 +17,7 @@ import {
 import type { TabProps } from "./types";
 
 /** The tabs this stands in front of. */
-export const DRAFT_GATED = new Set(["lineup", "waivers", "trade"]);
+export const DRAFT_GATED = new Set(["week", "lineup", "waivers", "trade"]);
 
 export const SEASON_OVER = "This season is over";
 

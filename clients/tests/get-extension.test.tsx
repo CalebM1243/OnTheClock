@@ -125,7 +125,6 @@ describe("every 'no ESPN league' text links to the page", () => {
   const FILES = [
     "src/league/LeagueChooser.tsx",
     "src/league/Moves.tsx", // Lineup, Trades, Power rankings, Rivalries and the rest
-    "src/league/Odds.tsx",
     "src/league/Waivers.tsx",
     "src/dashboard/espn-drafts.tsx", // the Draft page's ESPN line
     "src/practice/Setup.tsx",

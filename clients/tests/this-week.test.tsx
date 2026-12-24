@@ -15,8 +15,6 @@ import { AdviceView } from "../src/league/Waivers";
 import { LineupView } from "../src/league/Lineup";
 import { LeagueApp } from "../src/league/LeagueApp";
 import { ESPN_CHOICE_KEY, ESPN_REOPEN, saveChoice, type LeagueFetch } from "../src/league/load";
-import { LINEUP_409 } from "../src/league/lineup-load";
-import { END_OF_SEASON } from "../src/league/ThisWeek";
 import { openTab } from "./more-tabs";
 import { lineupJobs, MAX_PICKUPS, pickupJobs } from "../src/league/this-week";
 
@@ -173,6 +171,7 @@ type Reply = { status: number; body?: unknown; wait?: Promise<void> };
 function fake(replies: { lineup: Reply; waivers: Reply }): LeagueFetch {
   return async (url) => {
     const espn = url.endsWith("/api/v1/espn/leagues");
+    if (url.endsWith("/format")) return { status: 404, json: () => Promise.resolve({}) };
     const reply = espn
       ? {
           status: 200,
@@ -568,10 +567,9 @@ describe("the This week tab keeps the caution the other tabs give", () => {
 });
 
 describe("the This week tab when a part cannot be read", () => {
-  it("says a finished Sleeper season is over, not an empty list", async () => {
+  it("says a league not ready is not ready, not an empty list", async () => {
     app(fake({ lineup: { status: 409 }, waivers: { status: 409 } }));
-    await screen.findByText(END_OF_SEASON);
-    expect(LINEUP_409).toContain("regular season");
+    await screen.findByText(/isn't ready yet/);
     expect(screen.queryByText("Nothing to do right now.")).toBeNull();
   });
 
@@ -670,7 +668,7 @@ describe("This week when the phone wakes", () => {
     const base = ok();
     const fetch: LeagueFetch = (url, init) => {
       if (url.includes("/lineup")) calls.lineup += 1;
-      else if (!url.endsWith("/api/v1/espn/leagues")) calls.waivers += 1;
+      else if (url.includes("/waivers")) calls.waivers += 1;
       return url.includes("/lineup")
         ? Promise.resolve({ status: 200, json: () => Promise.resolve(lineup) })
         : base(url, init);

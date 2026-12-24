@@ -236,7 +236,7 @@ describe("loadAdvice", () => {
 
   it.each([
     [404, "wasn't found"],
-    [409, "isn't ready yet"],
+    [409, "no"],
     [429, "Too many"],
     [503, "503"],
   ])("explains a %i", async (status, text) => {

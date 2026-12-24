@@ -18,7 +18,7 @@ export default tseslint.config(
             "src/dashboard/public/sw.js",
           ],
           // The default is 8; the scripts and e2e files above are a few more than that.
-          maximumDefaultProjectFileMatchCount_THIS_WILL_SLOW_DOWN_LINTING: 48,
+          maximumDefaultProjectFileMatchCount_THIS_WILL_SLOW_DOWN_LINTING: 60,
         },
         tsconfigRootDir: import.meta.dirname,
       },
