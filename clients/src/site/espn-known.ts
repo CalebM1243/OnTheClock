@@ -187,6 +187,7 @@ export function setupFromKnown(known: EspnKnown, setup: LeagueSetup): Partial<Le
         ? { kind: "espn", id: known.leagueId }
         : { kind: "espn", id: known.leagueId, name },
     platform: "espn",
+    defenders: 0, // ESPN's lineup is read without defenders
     teams: known.teams === null ? setup.teams : fitTeams(known.teams),
     slot: known.draftSlot ?? 0,
     ...(known.scoring === null

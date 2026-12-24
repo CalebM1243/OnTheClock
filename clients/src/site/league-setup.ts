@@ -86,6 +86,9 @@ export interface LeagueSetup {
   /** The whole lineup and bench, slot by slot: the one truth for the lineup, bench and
    * flex spots below. */
   readonly slots: Slots;
+  /** Starting spots for individual defenders (DL, LB, DB, IDP flex) in a filled-in Sleeper
+   * league; 0 when none or not read. We don't rate defenders, so the pages say so. */
+  readonly defenders: number;
 }
 
 export const DEFAULT_SETUP: LeagueSetup = {
@@ -102,6 +105,7 @@ export const DEFAULT_SETUP: LeagueSetup = {
   budget: 200,
   slot: 0,
   slots: cleanSlots(undefined),
+  defenders: 0,
 };
 
 // ------------------------------------------------------------ what the slots say
@@ -183,6 +187,8 @@ function wholeFields(v: Record<string, unknown>): Partial<LeagueSetup> {
   if (budget > 0) out.budget = budget;
   const slot = whole(v.slot, 0, MAX_TEAMS, -1);
   if (slot >= 0) out.slot = slot;
+  const defenders = whole(v.defenders, 0, 20, -1);
+  if (defenders >= 0) out.defenders = defenders;
   return out;
 }
 
@@ -412,8 +418,9 @@ export function setupFromSleeper(l: LeagueFormat, id: string): Partial<LeagueSet
  * these were read). */
 export function sleeperFormat(
   l: LeagueFormat,
-): Pick<LeagueSetup, "slots" | "passTd" | "formatRead"> {
+): Pick<LeagueSetup, "slots" | "passTd" | "formatRead" | "defenders"> {
   return {
+    defenders: l.defenders ?? 0,
     slots: sleeperSlots(l) ?? usualSlots(l),
     passTd: passTdFrom(l.passTd).value,
     formatRead: true,
