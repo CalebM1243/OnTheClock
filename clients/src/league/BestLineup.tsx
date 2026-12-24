@@ -4,6 +4,7 @@ import type { JSX } from "preact";
 
 import type { LineupOut, LineupPlayerOut } from "../core/api.gen";
 import { DEFENDER_SLOTS } from "../core/idp";
+import { Pic } from "./pics";
 import { Counted, shownPoints } from "./counted";
 
 /** The likely scores, or "final" once his game is over. "3–12"; with a score below zero,
@@ -33,20 +34,23 @@ export function BestLineupTable(props: { readonly lineup: LineupOut }): JSX.Elem
               <td>
                 <span class="otl-seat">
                   <span class="otl-slot">{seat.slot.replace("_", " ")}</span>{" "}
-                  {seat.player === null ? "No one to start" : seat.player.name}
-                  {seat.player?.locked === true && (
-                    <span class="otl-locked">
-                      {typeof seat.player.scored !== "number"
-                        ? " locked"
-                        : range(seat.player) === "final"
-                          ? " played"
-                          : ` locked, ${seat.player.scored.toFixed(1)} so far`}
-                    </span>
-                  )}
-                  {(seat.player?.injury ?? null) !== null && (
-                    <span class="otl-hurt"> {seat.player?.injury}</span>
-                  )}
-                  {seat.player !== null && <Counted player={seat.player} tag={false} />}
+                  {seat.player !== null && <Pic player={seat.player} size="s" />}
+                  <span class="otl-seat-who">
+                    {seat.player === null ? "No one to start" : seat.player.name}
+                    {seat.player?.locked === true && (
+                      <span class="otl-locked">
+                        {typeof seat.player.scored !== "number"
+                          ? " locked"
+                          : range(seat.player) === "final"
+                            ? " played"
+                            : ` locked, ${seat.player.scored.toFixed(1)} so far`}
+                      </span>
+                    )}
+                    {(seat.player?.injury ?? null) !== null && (
+                      <span class="otl-hurt"> {seat.player?.injury}</span>
+                    )}
+                    {seat.player !== null && <Counted player={seat.player} tag={false} />}
+                  </span>
                 </span>
               </td>
               <td class="num">{seat.player === null ? "–" : range(seat.player)}</td>
