@@ -37,6 +37,8 @@ function league(leagueId: string, extra: Partial<SleeperUserLeague> = {}): Sleep
     status: "pre_draft",
     draftId: leagueId === SOON ? "900001" : "900002",
     draftStart: Date.now() + (leagueId === SOON ? DAY : 8 * DAY),
+    season: "2028",
+    previousLeagueId: null,
     ...extra,
   };
 }

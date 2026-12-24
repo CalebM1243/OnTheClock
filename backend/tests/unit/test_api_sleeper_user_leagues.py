@@ -54,10 +54,10 @@ def test_lists_this_seasons_leagues(sleeper: FakeSleeperAPI) -> None:
     assert response.json() == [
         {"leagueId": "1180000000000000001", "name": "Secret league 1", "teams": 12,
          "guillotine": False, "status": None, "draftId": None,
-         "draftStart": None},
+         "draftStart": None, "season": "2026", "previousLeagueId": None},
         {"leagueId": "1180000000000000002", "name": "Secret league 2", "teams": 10,
          "guillotine": False, "status": None, "draftId": None,
-         "draftStart": None},
+         "draftStart": None, "season": "2026", "previousLeagueId": None},
     ]  # fmt: skip
 
 
@@ -197,3 +197,15 @@ def test_the_list_still_comes_when_the_drafts_cannot_be_read(sleeper: FakeSleepe
     sleeper.broken[f"/user/{ME}/drafts/nfl/2026"] = 500
     found = _with_drafts(sleeper)
     assert [(x["draftId"], x["draftStart"]) for x in found] == [("9001", None), ("9002", None)]
+
+
+@pytest.mark.parametrize(
+    ("sent", "earlier"),
+    [("1170000000000000001", "1170000000000000001"), ("0", None), (None, None), ("x", None)],
+)
+def test_each_league_names_the_one_it_was_renewed_from(
+    sleeper: FakeSleeperAPI, sent: str | None, earlier: str | None
+) -> None:
+    sleeper.responses[f"/user/{ME}/leagues/nfl/2026"] = [_league(1, previous_league_id=sent)]
+    only = _get("me_user").json()[0]
+    assert (only["previousLeagueId"], only["season"]) == (earlier, "2026")

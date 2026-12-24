@@ -8,6 +8,7 @@
 import type { JSX } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 
+import { NewSeasonRow } from "./NewSeasonRow";
 import type { TextStore } from "../dashboard/remembered";
 import { leagueIdFrom, readLeague, type KeepersFetch } from "../keepers/load";
 import { currentPath, googleStartHref, useAccountProbe } from "./account-probe";
@@ -661,6 +662,7 @@ export function LeagueBar(props: LeagueBarProps): JSX.Element {
       )}
       {props.note === undefined ? null : <p class="ots-league-note">{props.note}</p>}
       <UnreadNote {...props} set={set} onForm={() => setOpen(true)} />
+      <NewSeasonRow {...props} />
       <EspnWatch {...props} set={set} />
       <SleeperRefresh {...props} set={set} />
       {open ? (

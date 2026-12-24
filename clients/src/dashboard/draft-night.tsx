@@ -6,6 +6,7 @@
 import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
+import type { SleeperUserLeague } from "../core/api.gen";
 import { wasRead, type SleeperLeagueRead } from "../league/draft-state";
 import {
   ESPN_CHOICE_KEY,
@@ -13,6 +14,8 @@ import {
   type LoadedLeagues,
   type LoadedUserLeagues,
 } from "../league/load";
+import { goToLeague, NewSeason } from "../league/NewSeason";
+import { findRenewal, type Renewal } from "../league/renewal";
 import { GetReadyLineLater } from "../site/GetReadyLine";
 import type { ReadLeague } from "./league-draft";
 import { draftWhen, nextDrafts, type NextDraft } from "./next-drafts";
@@ -34,6 +37,8 @@ export interface DraftNightProps {
   readonly onFollow: (draftId: string, leagueId: string) => void;
   /** Reads what the server kept of the person's ESPN leagues. */
   readonly loadEspn?: ((token: string) => Promise<LoadedLeagues>) | undefined;
+  /** After this year's league was chosen: the page starts again with it. */
+  readonly onRenewed?: () => void;
   /** The chosen league's draft is over: its number doesn't belong in the box. */
   readonly onFinished?: (draftId: string) => void;
 }
@@ -64,15 +69,12 @@ function useAnswer<T>(
   return found === null ? undefined : found.value;
 }
 
-/** The next drafts of the saved username's leagues; null when there is no list. */
-function useNextDrafts(props: DraftNightProps): readonly NextDraft[] | null | undefined {
+/** The saved username's leagues this season; null when there is no list. */
+function useLeagueList(props: DraftNightProps): readonly SleeperUserLeague[] | null | undefined {
   const { leagueUser, loadLeagues, token, ready } = props;
   const read =
     leagueUser !== null && loadLeagues !== undefined && ready
-      ? () =>
-          loadLeagues(leagueUser, token).then((got) =>
-            got.kind === "ok" ? nextDrafts(got.leagues, Date.now()) : null,
-          )
+      ? () => loadLeagues(leagueUser, token).then((got) => (got.kind === "ok" ? got.leagues : null))
       : null;
   return useAnswer(read, [leagueUser, loadLeagues, token, ready]);
 }
@@ -150,17 +152,61 @@ function useRememberDrafted(props: DraftNightProps, finished: Finished | null | 
   }, [finished?.key, finished?.done, finished?.draftId]);
 }
 
-function DoneCard(props: { readonly done: Done }): JSX.Element {
+function DoneCard(props: {
+  readonly done: Done;
+  /** This year's league is offered: it is the next thing to do. */
+  readonly renewed: boolean;
+}): JSX.Element {
   const over = props.done === "over";
   return (
     <div class="otd-done">
-      <p>
-        <strong>{over ? "This season is over" : "Your draft is done"}</strong>
-      </p>
-      <a class="ot-btn" href={over ? "/app/league/#recap" : "/app/league/"}>
+      {props.renewed ? null : (
+        <p>
+          <strong>{over ? "This season is over" : "Your draft is done"}</strong>
+        </p>
+      )}
+      <a
+        class="ot-btn"
+        data-kind={props.renewed ? undefined : "primary"}
+        href={over ? "/app/league/#recap" : "/app/league/"}
+      >
         {over ? "See the season recap" : "See your week"}
       </a>
     </div>
+  );
+}
+
+/** This year's league, when the chosen Sleeper one is over. */
+function renewalOf(
+  props: DraftNightProps,
+  chosen: SleeperLeagueRead | null | undefined,
+  list: readonly SleeperUserLeague[] | null | undefined,
+): Renewal | null {
+  if (chosen?.state.kind !== "over" || props.leagueId === null || !list) return null;
+  return findRenewal(list, {
+    leagueId: props.leagueId,
+    name: chosen.name,
+    teams: chosen.teams ?? null,
+  });
+}
+
+function NewSeasonCard(props: {
+  readonly page: DraftNightProps;
+  readonly found: Renewal;
+  readonly name: string | null;
+  readonly plain: boolean;
+}): JSX.Element {
+  const { storage, leagueUser, onRenewed } = props.page;
+  return (
+    <NewSeason
+      found={props.found}
+      name={props.name}
+      plain={props.plain}
+      listHref="/app/league/"
+      onGo={(league) =>
+        goToLeague(storage, leagueUser ?? "", league, onRenewed ?? (() => location.reload()))
+      }
+    />
   );
 }
 
@@ -250,20 +296,41 @@ export function useDraftNight(props: DraftNightProps): {
   readonly line: JSX.Element | null;
   readonly actions: JSX.Element | null;
 } {
-  const drafts = useNextDrafts(props);
+  const list = useLeagueList(props);
   const chosen = useChosen(props);
   const finished = useFinished(props, chosen);
   useRememberDrafted(props, finished);
+  const found = renewalOf(props, chosen, list);
+  const renewed = (plain: boolean): JSX.Element | null =>
+    found === null ? null : (
+      <NewSeasonCard page={props} found={found} name={chosen?.name ?? null} plain={plain} />
+    );
+  const drafts = list === undefined || list === null ? [] : nextDrafts(list, Date.now());
   // A draft still to come goes first, whatever has happened in another league.
-  if (drafts !== null && drafts !== undefined && drafts.length > 0) {
+  if (drafts.length > 0) {
     return {
       line: <Line page={props} drafts={drafts} />,
-      actions: <NextButtons drafts={drafts} onFollow={props.onFollow} />,
+      actions: (
+        <>
+          <NextButtons drafts={drafts} onFollow={props.onFollow} />
+          {renewed(true)}
+        </>
+      ),
     };
   }
   // Nothing is said of the draft until it is known whether it has happened.
-  if (drafts === undefined || finished === undefined) return { line: null, actions: null };
-  if (finished !== null) return { line: null, actions: <DoneCard done={finished.done} /> };
+  if (list === undefined || finished === undefined) return { line: null, actions: null };
+  if (finished !== null) {
+    return {
+      line: null,
+      actions: (
+        <>
+          {renewed(false)}
+          <DoneCard done={finished.done} renewed={found?.kind === "found"} />
+        </>
+      ),
+    };
+  }
   return {
     line: <Line page={props} drafts={[]} />,
     actions: <ChosenButton page={props} chosen={chosen} />,
@@ -276,8 +343,10 @@ export const DRAFT_NIGHT_CSS = `
 .otd-next button small { display: block; color: inherit; font-weight: 400; }
 .otd-setup .otd-next button + button,
 .otd-setup:has(.otd-espn h2) .otd-next button { background: var(--ot-raised); color: var(--ot-text); border: 1px solid var(--ot-line-strong); }
-.otd-setup:has(.otd-done) button[type="submit"] { background: var(--ot-raised); color: var(--ot-text); border: 1px solid var(--ot-line-strong); }
+.otd-setup .ots-new-season button:not([data-kind]),
+.otd-setup:has(.otd-done, .ots-new-season) button[type="submit"] { background: var(--ot-raised); color: var(--ot-text); border: 1px solid var(--ot-line-strong); }
 .otd-done { display: flex; flex-direction: column; gap: 8px; }
-.otd-done p { margin: 0; color: var(--ot-text); }
-.otd-done .ot-btn { display: flex; align-items: center; justify-content: center; min-height: 48px; text-decoration: none; }
+.otd-done p, .ots-new-season p { margin: 0; color: var(--ot-text); }
+.ots-new-season { display: flex; flex-direction: column; gap: 8px; }
+.otd-done .ot-btn { min-height: 48px; text-decoration: none; }
 `;

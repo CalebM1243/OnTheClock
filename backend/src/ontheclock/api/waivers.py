@@ -638,6 +638,8 @@ class SleeperLeagueFormat(DomainModel):
     draft_slot: int | None = None
     """Only when ``user`` was given: that user's seat in :attr:`draft_id`'s draft order;
     ``None``: no user, order not set, user not in the draft, or a read failed."""
+    teams: int | None = None
+    """How many teams the league has."""
 
 
 @router.get("/sleeper/leagues/{league_id}/format", response_model=SleeperLeagueFormat)
@@ -674,10 +676,15 @@ async def sleeper_league_format(
         has_players=await _rosters_have_players(request, service, league_id)
         if status in ("pre_draft", "drafting")
         else None,
+        teams=_team_count(league.get("total_rosters")),
         draft_slot=await _draft_slot(request, service, user, draft_id)
         if user is not None and draft_id is not None
         else None,
     )
+
+
+def _team_count(value: object) -> int | None:
+    return value if type(value) is int and 0 < value <= 64 else None
 
 
 async def _draft_slot(
@@ -731,6 +738,10 @@ class SleeperUserLeague(DomainModel):
     draft_start: int | None = None
     """When that draft is set to start (Unix epoch milliseconds); ``None``: no date, or
     the user's drafts couldn't be read."""
+    season: str | None = None
+    """The season the league is for."""
+    previous_league_id: str | None = None
+    """Last season's number of this league, when it was renewed."""
 
 
 @router.get(
@@ -769,10 +780,18 @@ async def sleeper_user_leagues(
             status=league_status(league.status),
             draft_id=league_draft_id(league.draft_id),
             draft_start=starts.get(league.draft_id or ""),
+            season=str(season),
+            previous_league_id=_earlier_id(league.previous_league_id),
         )
         for league in found
         if league.sport in (None, "nfl")
     ][:MAX_LISTED_LEAGUES]
+
+
+def _earlier_id(value: str | None) -> str | None:
+    """Sleeper sends "0" or nothing for a league that wasn't renewed."""
+    found = league_draft_id(value)  # the same shape: digits, not too long
+    return None if found == "0" else found
 
 
 async def _draft_starts(service: WaiverService, user_id: str, season: str) -> dict[str, int]:

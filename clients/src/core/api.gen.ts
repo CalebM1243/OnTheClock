@@ -1788,6 +1788,7 @@ export interface SleeperLeagueFormat {
   readonly hasPlayers: boolean | null;
   readonly name: string | null;
   readonly status: string | null;
+  readonly teams: number | null;
 }
 
 export interface SleeperUserLeague {
@@ -1796,6 +1797,8 @@ export interface SleeperUserLeague {
   readonly guillotine: boolean;
   readonly leagueId: string;
   readonly name: string;
+  readonly previousLeagueId: string | null;
+  readonly season: string | null;
   readonly status: string | null;
   readonly teams: number | null;
 }

@@ -513,7 +513,7 @@ def test_the_format_says_the_leagues_state_and_draft(
     assert form.json() == {
         "guillotine": False, "name": name, "status": status, "draftId": draft_id,
         "hasPlayers": True if status in ("pre_draft", "drafting") else None,
-        "draftSlot": None,
+        "draftSlot": None, "teams": None,
     }  # fmt: skip
 
 
@@ -543,3 +543,14 @@ def test_when_the_rosters_cannot_be_read_the_format_still_answers(live: FakeSlee
         form = api.get(f"/api/v1/sleeper/leagues/{LEAGUE}/format")
     assert form.status_code == 200
     assert form.json()["hasPlayers"] is None
+
+
+@pytest.mark.parametrize(
+    ("sent", "teams"), [(12, 12), (0, None), (65, None), ("12", None), (True, None)]
+)
+def test_the_format_says_how_many_teams(
+    fake_sleeper: FakeSleeperAPI, sent: object, teams: int | None
+) -> None:
+    fake_sleeper.responses[f"/league/{LEAGUE}"] = {"league_id": LEAGUE, "total_rosters": sent}
+    with _api() as api:
+        assert api.get(f"/api/v1/sleeper/leagues/{LEAGUE}/format").json()["teams"] == teams

@@ -332,6 +332,7 @@ export function LeagueApp(props: LeagueAppProps): JSX.Element {
             onKey={useKey}
             view={view}
             onOpen={openPage}
+            onLeagueChanged={changed}
           />
         )}
         <SiteFooter />

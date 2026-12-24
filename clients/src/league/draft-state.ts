@@ -32,6 +32,8 @@ export interface SleeperLeagueRead {
   readonly draftSlot: number | null;
   /** The finished draft of a league that has drafted, when Sleeper names one. */
   readonly draftedId?: string;
+  /** How many teams the league has, when the server says. */
+  readonly teams?: number;
 }
 
 /** Why a league could not be read, when the reason is something the person can act on:
@@ -111,7 +113,10 @@ export function readState(body: unknown): SleeperLeagueRead | null {
   const draftId =
     typeof value.draftId === "string" && DRAFT_ID.test(value.draftId) ? value.draftId : null;
   const draftSlot = seatOf(value.draftSlot);
-  const finished = draftId === null ? {} : { draftedId: draftId };
+  const finished = {
+    ...(draftId === null ? {} : { draftedId: draftId }),
+    ...(seatOf(value.teams) === null ? {} : { teams: value.teams as number }),
+  };
   switch (value.status) {
     case "pre_draft":
     case "drafting": {
