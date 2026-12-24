@@ -66,8 +66,12 @@ events files: their SHA-256 (printed by the audit) go into #429. If it does not 
 months are read again with `--read 2` and the first read is audited with `--agree-with` the
 second (`--agree-with JULY_RUN_2 AUGUST_RUN_2`); if only classes outside injury, suspension and
 role_change are still under 90%, they are switched off with `--off`. If injury still fails after
-the second read, this test is switched off and #429 closes as "could not be read reliably". The
-prompt is not tuned a third time on the same news.
+the second read, this test is switched off and #429 closes as "could not be read reliably". It is
+also switched off, the same way, if the audit still does not pass after the second read and
+`--off`, whatever the cause. The prompt is not tuned a third time on the same news.
+
+A run of the second read confirms only the first read of the same news (the same `--since` and
+`--cutoff`), so July's never confirms August's.
 
 **The scoring command** (#636, step 4):
 
@@ -318,3 +322,7 @@ failed because every injury had to name a length and most headlines give none.
 - Prompt `extract_v2` and the new events files replace the first ones. Contract-listing pages are no
   longer read. The audit covers July and August together and shows each month's share, so July,
   whose events nobody read while the prompt was changed, is a fresh sample.
+- A second failure: the months are read again and the first read is audited with `--agree-with`
+  the second, month by month. If the audit still does not pass after that and `--off` (which
+  `injury`, `suspension` and `role_change` cannot use), this test is switched off. The prompt is
+  not tuned a third time on the same news.

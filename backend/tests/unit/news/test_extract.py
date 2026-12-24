@@ -872,3 +872,21 @@ def test_a_contract_listing_page_is_never_in_a_batch(
     assert extract.extract(request(out, fake)).code == 0
     resumed = extract.make_plan(request(out, fake))
     assert resumed.notes == plan.notes
+
+
+def test_the_command_passes_the_read_on(out: Path, fake: Fake) -> None:
+    args = ["news", "extract", "--out", str(out), "--cutoff", "2026-08-21T00:00:00+00:00"]
+    args += ["--week-1", "2026-09-09", "--read", "2", "--claude", fake.program]
+    assert main(args) == 0
+    assert json.loads((folder(out) / "plan.json").read_text())["read"] == 2
+
+
+def test_a_run_from_before_reads_were_numbered_is_a_first_read(out: Path, fake: Fake) -> None:
+    extract.extract(request(out, fake))
+    path = folder(out) / "plan.json"
+    saved = json.loads(path.read_text())
+    del saved["read"]
+    path.write_text(json.dumps(saved))
+    later = CUTOFF + timedelta(days=1)
+    assert not extract.make_plan(request(out, fake, cutoff=later)).batches
+    assert extract.make_plan(request(out, fake, cutoff=later, read=2)).batches

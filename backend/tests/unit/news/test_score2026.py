@@ -23,6 +23,7 @@ from ontheclock.news.gdelt import Article, build_body
 from ontheclock.news.score2026 import (
     KINDS,
     Labels,
+    News,
     Player,
     Result,
     ScoreError,
@@ -920,3 +921,18 @@ def test_the_named_length_result_leaves_unknown_lengths_on_neither_side() -> Non
     assert alone.effect == pytest.approx(0.5 - 1.0)  # player 1 is not a comparison
     mixed_in = measure(shape, Variant(named, ratio, ones, nothing, nothing), draws=50)
     assert mixed_in.effect == pytest.approx(0.5 - (0.1 + 4.0) / 5)
+
+
+def test_july_unknown_leaves_out_affected_players_and_is_what_gets_printed() -> None:
+    pool = [Player(str(i), f"p{i}", "RB", 0, 1.0, str(i)) for i in range(1, 5)]
+    august = [seen(event("injury", player_id="1", detail="out_short"))]
+    july = [
+        seen(event("injury", player_id="1", detail="length_unknown")),
+        seen(event("injury", player_id="2", detail="length_unknown")),
+        seen(event("injury", player_id="3", detail="out_long")),
+    ]
+    found = labels(pool, august, july)
+    assert found.july.tolist() == [False, True, True, False]
+    assert found.july_unknown.tolist() == [False, True, False, False]
+    lines = score2026.describe(pool, found, News(august, july, {}, 0, frozenset(), "head"), 0)
+    assert "left out for July news only because of an injury of unknown length: 1" in lines

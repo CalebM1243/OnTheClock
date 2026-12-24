@@ -781,7 +781,8 @@ nothing else. Runs told different week 1 dates are audited apart.
   pass mark.
 - **On a pass** the audit writes `final-<run id>.json` beside the report, one per audited run:
   the events that passed (after `--agree-with` and `--off`), each file's SHA-256 printed. Those
-  files, not `events.json`, are what a test scores. Nothing is written without a pass.
+  files, not `events.json`, are what the 2026 test scores; the 2027 commands below take
+  `events.json`. Nothing is written without a pass.
 - `--off CLASS` leaves a class out of the sample and the final files, and the report names it.
   `injury`, `suspension` and `role_change` cannot be switched off.
 

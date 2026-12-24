@@ -312,8 +312,11 @@ def test_an_unknown_run_is_refused(out: Path) -> None:
 
 def test_only_events_a_second_read_also_reports_are_kept(out: Path) -> None:
     found = data(out)
-    other = replace(found, events=found.events[:1])
-    assert audit.agreeing(found, other).events == found.events[:1]
+    mine = run_id(out)
+    other = replace(found, by_run={mine: found.by_run[mine][:1]})
+    kept = audit.agreeing(found, other)
+    assert kept.events == list(found.by_run[mine][:1])
+    assert kept.by_run == {mine: found.by_run[mine][:1]}
 
 
 def test_only_valid_answers_count() -> None:
@@ -666,3 +669,124 @@ def test_a_run_from_before_week_1_was_recorded_still_opens(out: Path) -> None:
     found = data(out)
     assert len(found.events) == 2
     assert set(found.week_1.values()) == {""}
+
+
+def second_read(out: Path, fake: Fake, *kc: dict[str, Any], **changes: Any) -> str:
+    """Another run over the store's news, and its id."""
+    before = {p.name for p in (out / "runs").glob("2026*")}
+    fake.set(teams={"KC": [say(*kc)], "DEN": [say(GOOD_DEN)]})
+    again = extract.Request(
+        out, CUTOFF, program=fake.program, limits=Limits(parallel=1), week_1=WEEK_1, read=2
+    )
+    assert extract.extract(replace(again, **changes)).code == 0
+    (new,) = {p.name for p in (out / "runs").glob("2026*")} - before
+    return new
+
+
+def test_a_pass_with_a_second_read_writes_only_what_both_reported(
+    out: Path, fake: Fake, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(audit_report, "PLANTED", 3)  # one agreed event yields three
+    monkeypatch.setattr(audit_report, "JUDGE_CATCHES", 3)
+    first = run_id(out)
+    second = second_read(out, fake)  # it reports the DEN injury and not the KC one
+    outcome = audit_run.run_audit(
+        audit_run.Request(
+            out,
+            (first,),
+            agree_with=(second,),
+            program=fake.program,
+            limits=Limits(parallel=1),
+        )
+    )
+    assert outcome.code == 0, outcome.lines
+    (final,) = finals(out)
+    assert [e["player_id"] for e in json.loads(final.read_text())] == ["103"]
+
+
+@pytest.mark.parametrize(
+    "changes", [{"cutoff": CUTOFF + timedelta(days=1)}, {"since": CUTOFF - timedelta(days=30)}]
+)
+def test_only_the_second_read_of_the_same_news_confirms(
+    out: Path, fake: Fake, changes: dict[str, Any]
+) -> None:
+    first = run_id(out)
+    second = second_read(out, fake, GOOD_KC, **changes)
+    store = EvidenceStore(out)
+    with pytest.raises(EventError, match="no second read with the same cutoff"):
+        audit.agreeing(audit.read_runs(store, [first]), audit.read_runs(store, [second]))
+
+
+def test_one_windows_second_read_never_confirms_anothers_events(out: Path) -> None:
+    found = data(out)
+    mine = run_id(out)
+    kept = found.by_run[mine]
+    later = (CUTOFF + timedelta(days=31), CUTOFF)
+    both = replace(
+        found,
+        by_run={mine: kept, "later": kept},
+        windows={mine: found.windows[mine], "later": later},
+    )
+    other = replace(
+        found,
+        by_run={"a": (), "b": kept},
+        windows={"a": found.windows[mine], "b": later},
+    )
+    agreed = audit.agreeing(both, other)
+    assert agreed.by_run == {mine: (), "later": kept}
+
+
+def test_a_second_read_told_another_week_1_is_refused(out: Path, fake: Fake) -> None:
+    first = run_id(out)
+    second = second_read(out, fake, GOOD_KC, week_1=WEEK_1 + timedelta(days=1))
+    with pytest.raises(EventError, match="different start of week 1"):
+        audit_run.make_plan(
+            audit_run.Request(out, (first,), agree_with=(second,), program=fake.program)
+        )
+
+
+def test_each_sampled_event_is_counted_for_its_own_run(out: Path, fake: Fake) -> None:
+    first = run_id(out)
+    later = CUTOFF + timedelta(days=1)
+    other = news(4, "Sam Sample hurts his knee", "00-2")
+    EvidenceStore(out).append(
+        "gdelt.gal",
+        DAY_URL.replace("0814", "0815"),
+        (json.dumps(other) + "\n").encode(),
+        datetime.now(UTC),
+    )
+    knee = injury("102", "Sam Sample", "Sam Sample hurts his knee", seq=4, item=4)
+    knee["evidence"][0]["url"] = DAY_URL.replace("0814", "0815")
+    fake.set(teams={"KC": [say(knee)]})
+    again = extract.Request(
+        out, later, program=fake.program, limits=Limits(parallel=1), week_1=WEEK_1
+    )
+    assert extract.extract(again).code == 0
+    (second,) = {p.name for p in (out / "runs").glob("2026*")} - {first}
+    _, saved = audit_run.make_plan(audit_run.Request(out, (first, second), program=fake.program))
+    cases = [c for c in saved["precision"] if not c["planted"]]
+    assert sorted((c["claim"]["player"], c["runs"] == [first]) for c in cases) == [
+        ("Casey Placeholder", True),
+        ("Jordan Example", True),
+        ("Sam Sample", False),
+    ]
+    assert [c["runs"] for c in cases if c["claim"]["player"] == "Sam Sample"] == [[second]]
+
+
+def test_recall_still_knows_what_a_switched_off_class_recorded(tmp_path: Path, fake: Fake) -> None:
+    out = tmp_path / "camp"
+    build_store(out, [*ITEMS, news(3, "Jordan Example signs autographs", "00-1")])
+    fake.set(teams={"KC": [say(GOOD_KC, CAMP)], "DEN": [say(GOOD_DEN)]})
+    extract.extract(
+        extract.Request(out, CUTOFF, program=fake.program, limits=Limits(parallel=1), week_1=WEEK_1)
+    )
+    _, saved = audit_run.make_plan(request(out, fake, off=("camp_report",)))
+    (case,) = saved["recall"]
+    assert sorted(c["class"] for c in case["already_recorded"]) == ["camp_report", "injury"]
+
+
+def test_an_injury_of_unknown_length_is_planted_as_season_ending(out: Path) -> None:
+    unknown = replace(event(1), detail="length_unknown")
+    changed = audit._wrong_detail(unknown, data(out), rng())
+    assert changed is not None
+    assert changed.detail == "out_for_season"

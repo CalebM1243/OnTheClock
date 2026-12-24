@@ -16,8 +16,9 @@ from __future__ import annotations
 import hashlib
 import json
 import random
-from collections.abc import Callable, Collection, Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field, replace
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -86,6 +87,10 @@ _WRONG_DETAIL = {
 }
 
 
+Window = tuple[datetime, datetime | None]
+"""(cutoff, since) of a run: which news it read."""
+
+
 @dataclass(frozen=True)
 class RunData:
     """What the audited extraction runs read and said."""
@@ -101,6 +106,10 @@ class RunData:
     """When week 1 starts, as each item's run was told ('' for a run from before that)."""
     by_run: Mapping[str, tuple[Event, ...]] = field(default_factory=dict)
     """Each run's own events."""
+    start: str = ""
+    """The one day week 1 starts on, for all the runs."""
+    windows: Mapping[str, Window] = field(default_factory=dict)
+    """Each run's news: up to when, and since when."""
     unfinished: int = 0
     """Batches of the runs that were never finished, so nothing of theirs is audited."""
 
@@ -142,6 +151,7 @@ def read_runs(store: EvidenceStore, runs: Sequence[str]) -> RunData:
     starts: dict[Ref, str] = {}
     seasons: set[str] = set()
     by_run: dict[str, tuple[Event, ...]] = {}
+    windows: dict[str, Window] = {}
     unfinished = 0
     roster: dict[str, Player | None] = {}
     for run in runs:
@@ -155,6 +165,11 @@ def read_runs(store: EvidenceStore, runs: Sequence[str]) -> RunData:
         unfinished += left
         week_1 = plan.get("week_1_starts", "")
         seasons.add(week_1)
+        since = plan.get("since")
+        windows[run] = (
+            datetime.fromisoformat(plan["cutoff"]),
+            datetime.fromisoformat(since) if since else None,
+        )
         mine: dict[str, Event] = {}
         for record in finished:
             days.update({(seq, item): plan["cutoff"][:10] for seq, item in record["refs"]})
@@ -171,7 +186,10 @@ def read_runs(store: EvidenceStore, runs: Sequence[str]) -> RunData:
     if lost:
         raise EventError(f"{lost} item(s) of the run(s) can no longer be read from the log")
     ordered = [events[k] for k in sorted(events)]
-    return RunData(ordered, items, roster, days, frozenset(models), starts, by_run, unfinished)
+    start = next(iter(seasons), "")
+    return RunData(
+        ordered, items, roster, days, frozenset(models), starts, by_run, start, windows, unfinished
+    )
 
 
 def _said(event: Event) -> tuple[object, ...]:
@@ -179,17 +197,28 @@ def _said(event: Event) -> tuple[object, ...]:
 
 
 def agreeing(data: RunData, other: RunData) -> RunData:
-    """``data`` with only the events the second read also reports."""
-    also = {_said(e) for e in other.events}
-    return _only(data, lambda e: _said(e) in also)
+    """``data`` with only the events the second read also reports. A run is confirmed only
+    by the second read of the same news (the same cutoff and since), so one month's read
+    never confirms another's."""
+    if other.start != data.start:
+        raise EventError("the second read was told a different start of week 1")
+    by_run = {}
+    for run, mine in data.by_run.items():
+        same = [r for r, window in other.windows.items() if window == data.windows[run]]
+        if not same:
+            raise EventError(f"run {run}: no second read with the same cutoff and since")
+        also = {_said(e) for r in same for e in other.by_run[r]}
+        by_run[run] = tuple(e for e in mine if _said(e) in also)
+    kept = {e.id for mine in by_run.values() for e in mine}
+    return replace(data, events=[e for e in data.events if e.id in kept], by_run=by_run)
 
 
 def without(data: RunData, off: Collection[str]) -> RunData:
     """``data`` with no event of the classes that are switched off."""
-    return _only(data, lambda e: e.event_class.value not in off)
 
+    def keep(event: Event) -> bool:
+        return event.event_class.value not in off
 
-def _only(data: RunData, keep: Callable[[Event], bool]) -> RunData:
     return replace(
         data,
         events=[e for e in data.events if keep(e)],
