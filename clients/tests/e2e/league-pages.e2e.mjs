@@ -11,7 +11,7 @@
 // OTC_SHOTS=<folder> also saves a full-page screenshot of every screen there. Nothing
 // reaches the internet: the build is served from 127.0.0.1 and every API call and photo
 // is answered by the test. Every wait has a limit, and the whole run is stopped after
-// four minutes.
+// six minutes.
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -50,6 +50,7 @@ const DEVICES = [
     ["360px", SMALL_PHONE],
 ];
 const TABS = [
+    ["week", "This week", null],
     ["waivers", "Waivers", "Switch league"],
     ["lineup", "Lineup", "Best lineup"],
     ["moves", "Trades and pickups", "League leaderboard"],
@@ -67,9 +68,9 @@ const TABS = [
 const LEAGUE = "1180208371531350016";
 
 const watchdog = setTimeout(() => {
-    console.error("e2e: still running after four minutes, giving up");
+    console.error("e2e: still running after six minutes, giving up");
     process.exit(2);
-}, 240_000);
+}, 360_000);
 
 const json = (route, body, status = 200) =>
     route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
@@ -185,6 +186,40 @@ async function practiceSideways(browser, base) {
     } finally {
         await page.close();
     }
+}
+
+/** On a 390 x 844 phone and a 360 x 780 one, the first job on "This week" is in view
+ * without scrolling, and the five buttons fit the width (nothing scrolls sideways). */
+async function firstJobInView(browser, base) {
+    const found = [];
+    for (const [device, settings] of [
+        ["390 x 844", PHONE],
+        ["360 x 780", SMALL_PHONE],
+    ]) {
+        const page = await browser.newPage(settings);
+        page.setDefaultTimeout(WAIT);
+        try {
+            await answerAll(page, false);
+            await page.goto(`${base}/league/`);
+            await remember(page);
+            await page.reload();
+            const job = page.locator(".otl-job").first();
+            await job.waitFor();
+            const box = await job.boundingBox();
+            const bar = await page.getByRole("group", { name: "Section" }).evaluate((el) => ({
+                wide: el.scrollWidth > el.clientWidth + 1,
+                buttons: el.querySelectorAll("button").length,
+            }));
+            const height = settings.viewport.height;
+            if (box === null || box.y + box.height > height)
+                found.push(`${device}: first job below the fold`);
+            if (bar.wide || bar.buttons !== 5)
+                found.push(`${device}: the buttons do not fit (${bar.buttons})`);
+        } finally {
+            await page.close();
+        }
+    }
+    return found;
 }
 
 /** Opens a League page by its name: straight from the buttons, or through "More". */
@@ -747,13 +782,18 @@ async function wakeReadsAgain(browser, base) {
                 });
                 document.dispatchEvent(new Event("visibilitychange"));
             }, state);
+        // The page opened on This week, which read the lineup too; count from here.
+        const before = reads;
         await setVisibility("hidden");
         ruledOut = true;
         await page.clock.fastForward("01:05:00");
-        check(reads === 1, "a hidden Lineup page sends no request");
+        check(reads === before, "a hidden Lineup page sends no request");
         await setVisibility("visible");
         await page.getByRole("heading", { name: "Fix first" }).waitFor();
-        check(reads === 2, "waking after 65 minutes asks once, and the starter is under Fix first");
+        check(
+            reads === before + 1,
+            "waking after 65 minutes asks once, and the starter is under Fix first",
+        );
     } finally {
         await page.close();
     }
@@ -875,6 +915,11 @@ async function main() {
         await wakeReadsAgain(browser, base);
         await newLineShown(browser, base, PHONE);
         await newLineShown(browser, base, SMALL_PHONE);
+        const notInView = await firstJobInView(browser, base);
+        check(
+            notInView.length === 0,
+            `the first job on This week is in view and the five buttons fit${notInView.length ? `: ${notInView.join("; ")}` : ""}`,
+        );
         check(
             problems.length === 0,
             `${count} screens with data pass WCAG 2.1 AA, the target sizes, the screen's width and the chart labels${problems.length ? `:\n  ${problems.join("\n  ")}` : ""}`,
