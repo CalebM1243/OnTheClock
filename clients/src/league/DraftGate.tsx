@@ -14,6 +14,7 @@ import {
   oldReadText,
   type LeagueFetch,
 } from "./load";
+import { isRememberedDrafted, rememberDrafted } from "./drafted-leagues";
 import { chosenEspnLeague } from "./espn-choice";
 import type { TabProps } from "./types";
 
@@ -69,9 +70,10 @@ function useLeagueState(props: TabProps): Known | null {
       if (sleeperId === null) {
         done({ league, state: null, name: null });
       } else {
-        void loadSleeperState(fetch, serverUrl, token, sleeperId).then((read) =>
-          done({ league, state: read?.state ?? null, name: read?.name ?? null }),
-        );
+        void loadSleeperState(fetch, serverUrl, token, sleeperId).then((read) => {
+          if (read?.inSeason === true) rememberDrafted(storage, sleeperId);
+          done({ league, state: read?.state ?? null, name: read?.name ?? null });
+        });
       }
     } else {
       // The read the bar shares; the gate itself waits no longer than its own limit.
@@ -178,7 +180,11 @@ export function DraftGate(props: TabProps & { readonly children: () => JSX.Eleme
   const { children, ...shared } = props;
   const known = useLeagueState(shared);
   // A league this browser chose is read beside its state (#1008), not after it.
-  const beside = shared.platform === "espn" && chosenEspnLeague(shared.storage) !== null;
+  // So is a Sleeper league this browser has seen in season: it never goes back (#1073).
+  const beside =
+    shared.platform === "espn"
+      ? chosenEspnLeague(shared.storage) !== null
+      : isRememberedDrafted(shared.storage, loadChoice(shared.storage)?.leagueId ?? null);
   if (known === null)
     return beside ? (
       children()
