@@ -73,7 +73,7 @@ from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
 from contextlib import suppress
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import Any, Protocol
+from typing import TYPE_CHECKING, Any, Protocol
 
 from ontheclock.adapters.epoch import from_epoch_ms
 from ontheclock.adapters.errors import (
@@ -115,12 +115,14 @@ from ontheclock.domain.models import DraftContext, DraftPick
 log = logging.getLogger(__name__)
 
 
-class _HasPosition(Protocol):
-    @property
-    def position(self) -> Position | None: ...
+if TYPE_CHECKING:
+
+    class _HasPosition(Protocol):
+        @property
+        def position(self) -> Position | None: ...
 
 
-Listing = Callable[[], Mapping[str, _HasPosition] | None]
+type Listing = Callable[[], Mapping[str, _HasPosition] | None]
 """Sleeper's player list by player id, or ``None`` while it isn't held."""
 
 
