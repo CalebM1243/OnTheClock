@@ -79,8 +79,6 @@ class SessionLimits:
     """How long a request waits for a new session's first full read of the draft."""
     sweep_seconds: float = 30.0
     """How often the hub looks for sessions to drop when no request makes it look."""
-    full_seconds: float = 900.0
-    """How long the hub counts as full after it refused a draft for want of a place."""
 
     def __post_init__(self) -> None:
         if self.max_sessions < 1:
@@ -95,7 +93,6 @@ class SessionLimits:
             "retry_seconds",
             "ready_timeout_seconds",
             "sweep_seconds",
-            "full_seconds",
         ):
             if getattr(self, name) <= 0:
                 raise ValueError(f"{name} must be > 0")
@@ -271,6 +268,12 @@ class DraftSession:
         engine = self._engine
         return self.polling and engine is not None and engine.status is DraftStatus.PRE_DRAFT
 
+    @property
+    def drafting_now(self) -> bool:
+        """True while the draft is under way (not paused, not over)."""
+        engine = self._engine
+        return not self.ended and engine is not None and engine.status is DraftStatus.DRAFTING
+
     def watched_by(self, viewer: str) -> None:
         """Tell a source that takes feeds who is watching or feeding (see
         :meth:`~ontheclock.adapters.base.FedSource.watched_by`)."""
@@ -308,7 +311,6 @@ class DraftHub:
     ) -> None:
         """``on_refused``: told each time a new draft is refused for want of a place."""
         self._on_refused = on_refused
-        self._refused_at: float | None = None
         self._source_for = source_for
         self._feed_scope = feed_scope
         self.limits = limits or SessionLimits()
@@ -343,13 +345,6 @@ class DraftHub:
     def fed(self) -> int:
         """Running sessions a client feeds."""
         return sum(1 for s in self._sessions.values() if not s.ended and not s.polling)
-
-    @property
-    def full(self) -> bool:
-        """Whether a request for a new draft was refused for want of a place lately."""
-        return self._refused_at is not None and (
-            self._monotonic() - self._refused_at < self.limits.full_seconds
-        )
 
     # ----------------------------------------------------------------- dropping
 
@@ -453,7 +448,6 @@ class DraftHub:
             return session
 
     def _refuse(self, text: str) -> TooManySessionsError:
-        self._refused_at = self._monotonic()
         if self._on_refused is not None:
             self._on_refused()
         return TooManySessionsError(text)
@@ -492,7 +486,8 @@ class DraftHub:
         """Let go of one of ``members`` for an asker (``owner``, or nobody in particular).
         A draft can go only when every account holding it holds at least two of
         ``members`` and more than the asker plus one, so nobody loses their only draft.
-        The one whose holders hold most goes first, then the least recently used.
+        One that is not being drafted right now goes first, then the one whose holders hold
+        most, then the least recently used.
         True if one was let go."""
         now, idle = self._monotonic(), self.limits.idle_seconds
 
@@ -513,7 +508,14 @@ class DraftHub:
         gone = [s for s in members if can_go(s)]
         if not gone:
             return False
-        victim = min(gone, key=lambda s: (-min(counts[k] for k in holders(s)), s.last_used))
+        victim = min(
+            gone,
+            key=lambda s: (
+                s.drafting_now,  # one that is not being drafted right now goes first
+                -min(counts[k] for k in holders(s)),
+                s.last_used,
+            ),
+        )
         victim.error = TooManySessionsError(
             "this draft was let go to make room for someone with fewer drafts; try again"
         )

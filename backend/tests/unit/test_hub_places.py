@@ -134,6 +134,57 @@ async def test_a_draft_goes_only_when_every_account_holding_it_has_others(world:
     assert world.hub.get("newcomer") is not None
 
 
+async def test_an_asker_with_one_draft_less_is_not_given_way_to(world: Places) -> None:
+    await read(world, "x0", "x")
+    await read(world, "x1", "x")
+    await read(world, "y0", "y")
+    await read(world, "z0", "z")
+    with pytest.raises(TooManySessionsError):
+        await read(world, "y1", "y")  # x holds 2 and y holds 1: swapping would never end
+    assert world.hub.get("x0") is not None
+    assert world.hub.get("x1") is not None
+
+
+async def test_the_least_recently_used_goes_not_the_latest(world: Places) -> None:
+    for n in range(3):
+        await read(world, f"a{n}", "big")
+        world.now += 1
+    await read(world, "b0", "other")
+    world.hub._sessions["a0"].touch("big")  # a0 was used last, a1 longest ago
+    await read(world, "newcomer", "nobody")
+    assert world.hub.get("a1") is None
+    assert all(world.hub.get(name) is not None for name in ("a0", "a2"))
+
+
+async def test_an_account_that_stopped_asking_is_not_counted_as_holding(world: Places) -> None:
+    for n in range(3):
+        await read(world, f"a{n}", "big")
+    await read(world, "b0", "other")
+    for session in world.hub._sessions.values():
+        world.now += 100
+        session.touch()  # kept alive without anyone saying they still want it
+    world.now += 250  # longer than the idle time (300 s) since big asked
+    for session in world.hub._sessions.values():
+        session.touch()
+    with pytest.raises(TooManySessionsError):
+        await read(world, "newcomer", "nobody")
+    assert all(world.hub.get(f"a{n}") is not None for n in range(3))
+
+
+async def test_a_draft_not_being_drafted_goes_before_one_that_is(world: Places) -> None:
+    for n in range(3):
+        await read(world, f"a{n}", "big")
+        world.now += 1
+    await read(world, "b0", "other")
+    world.sources["a2"][-1].send(
+        StatusChanged(previous=DraftStatus.DRAFTING, current=DraftStatus.PAUSED)
+    )
+    await settle()
+    await read(world, "newcomer", "nobody")
+    assert world.hub.get("a2") is None  # the paused one, though a0 is the oldest
+    assert world.hub.get("a0") is not None
+
+
 async def test_a_draft_that_is_anyones_only_one_is_never_let_go(world: Places) -> None:
     for n in range(3):
         session = await world.hub.open(f"s{n}", owner="big")
@@ -153,7 +204,8 @@ async def test_accounts_in_pairs_on_the_same_drafts_still_give_way(world: Places
             await session.ready(1.0)
     for n in range(2):
         for who in ("x", "y"):
-            await world.hub.open(f"q{n}", owner=who)
+            session = await world.hub.open(f"q{n}", owner=who)
+            await session.ready(1.0)
     assert world.hub.polled == 4
     await read(world, "newcomer", "nobody")  # x and y hold 4 each, all shared
     assert world.hub.polled == 4

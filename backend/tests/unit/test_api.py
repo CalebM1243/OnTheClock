@@ -916,6 +916,8 @@ def test_the_app_follows_drafts_within_its_settings(fake_sleeper: FakeSleeperAPI
         limits = api.app.state.draft_hub.limits  # type: ignore[attr-defined]
         assert limits.max_sessions == 4 + 100  # reading limit 4, fed drafts their own 100
         assert limits.max_fed == 100
+        # a draft refused for want of a place raises the alert in the app as built
+        assert api.app.state.draft_hub._on_refused == api.app.state.monitor.places_full  # type: ignore[attr-defined]
         assert limits.idle_seconds == 77
         assert limits.ready_timeout_seconds == 3
 

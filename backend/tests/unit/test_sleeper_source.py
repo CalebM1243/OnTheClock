@@ -269,6 +269,33 @@ async def test_a_source_told_to_slow_down_reads_the_picks_that_much_less_often(
     assert min(driver.sleeps[:3]) >= 12
 
 
+async def test_thirty_drafts_slowed_to_the_share_stay_inside_the_live_calls_a_minute(
+    driver: Driver, sleeper_client: SleeperClient
+) -> None:
+    """Worst case: every pick read, every hint allowed and the draft read as often as
+    allowed, for 30 drafts the server reads while its share is 7 and 420 calls a minute."""
+    config = PollingConfig()  # the defaults: picks 2 s, draft 30 s, 20 hinted reads a minute
+    factor = 30 / 7
+    calls = 0.0
+    for draft in range(30):
+        source = driver.source(
+            sleeper_client,
+            draft_id=f"d{draft}",
+            picks_seconds=config.picks_seconds,
+            draft_seconds=config.draft_seconds,
+            nudged_polls_per_minute=config.nudged_polls_per_minute,
+        )
+        source.slow_by(factor)
+        hints = 0
+        source._tokens = 0.0
+        for _ in range(600):  # ten minutes, a hint every second
+            driver.now += 1
+            hints += source._take_token()
+        calls += 60 / (config.picks_seconds * factor) + hints / 10 + 60 / source._draft_interval()
+    assert source._draft_interval() == pytest.approx(config.draft_seconds * factor)
+    assert calls < 420
+
+
 async def test_waits_quietly_before_the_draft_starts(
     driver: Driver, sleeper_client: SleeperClient, all_picks: list[dict[str, Any]]
 ) -> None:

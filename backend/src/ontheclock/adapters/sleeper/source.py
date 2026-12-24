@@ -382,7 +382,7 @@ class SleeperDraftSource:
 
     def _draft_interval(self) -> float:
         if not self._fed_in_use():
-            return self._config.draft_seconds
+            return self._config.draft_seconds * self._slowdown
         if self._is_auction:
             return self._config.verify_seconds  # its block is fed: check it as often
         return self._config.fed_draft_seconds
@@ -591,7 +591,7 @@ class SleeperDraftSource:
         return True
 
     def _take_token(self) -> bool:
-        rate = self._config.nudged_polls_per_minute / 60
+        rate = self._config.nudged_polls_per_minute / 60 / self._slowdown
         if rate <= 0:
             return False
         now = self._monotonic()
@@ -638,8 +638,9 @@ class SleeperDraftSource:
         return events
 
     def slow_by(self, factor: float) -> None:
-        """Read the picks ``factor`` times less often (the server reads more drafts than
-        its call budget pays for)."""
+        """Read this draft ``factor`` times less often, picks, extra reads for hints and
+        the draft itself alike (the server reads more drafts than its call budget pays
+        for)."""
         self._slowdown = max(1.0, factor)
 
     def _interval(self) -> float:
