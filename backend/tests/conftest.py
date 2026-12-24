@@ -297,6 +297,14 @@ def no_warm_up(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture(autouse=True)
+def no_shared_sleeper_reads(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Tests change what the fake Sleeper says between two requests and expect the next
+    page to see it; the server keeps answers for up to 20 s. The sharing has its own
+    tests (``test_sleeper_shared.py``, ``test_shared_reads_api.py``), which switch it on."""
+    monkeypatch.setenv("ONTHECLOCK_SLEEPER_SHARE_READS", "false")
+
+
+@pytest.fixture(autouse=True)
 def no_live_weekly_stats(monkeypatch: pytest.MonkeyPatch) -> None:
     """ESPN leagues would read the real Sleeper's weekly stats for their kickers and
     defenses. Tests of those values switch them on and give the app their own."""

@@ -871,6 +871,7 @@ def test_a_flood_of_lookups_cannot_starve_a_live_draft(fake_sleeper: FakeSleeper
         sleeper_calls_per_minute=840,
         sleeper_background_share=0.01,
         sleeper_max_wait_seconds=0.5,
+        sleeper_share_reads=False,  # else the same lookup repeated costs nothing
     ) as api:
         version = api.get(LIVE).json()["snapshot"]["version"]
         # Lookups may go in a burst (a lookup is five calls), then their share is spent.

@@ -231,7 +231,8 @@ def test_rosters_that_arent_a_list_are_bad_data_and_odd_entries_are_skipped(
         league.responses[f"/league/{LEAGUE}/rosters"] = {"1": rosters[0]}
         assert api.get(ROUTE, params={"user": "me_user"}).status_code == 502
         league.responses[f"/league/{LEAGUE}/rosters"] = [0, "x", *rosters]
-        assert api.get(ROUTE, params={"user": "me_user"}).status_code == 200
+        # Refresh: the first answer is otherwise still held for a few seconds
+        assert api.get(ROUTE, params={"user": "me_user", "refresh": "true"}).status_code == 200
 
 
 def test_a_waiver_order_league_has_no_budget(league: FakeSleeperAPI) -> None:
@@ -442,3 +443,43 @@ def test_a_1000_dollar_league_bids_on_its_own_scale(league: FakeSleeperAPI) -> N
     first = body["moves"][0]
     assert first["bid"] == min(round(first["gain"] * 10), 485)
     assert first["bid"] > 100
+
+
+def _sleeper_paths(fake: FakeSleeperAPI, since: int = 0) -> list[str]:
+    return [
+        c.request.url.path.removeprefix("/v1")
+        for c in fake.router.calls[since:]
+        if c.request.url.host == "api.sleeper.app" and "/projections/" not in c.request.url.path
+    ]
+
+
+def test_shared_reads_the_second_page_asks_sleeper_for_nothing_it_just_heard(
+    league: FakeSleeperAPI, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("ONTHECLOCK_SLEEPER_SHARE_READS", "true")
+    with _api() as api:
+        first = api.get(ROUTE, params={"user": "me_user"})
+        assert first.status_code == 200, first.text
+        mark = len(league.router.calls)
+        second = api.get(ROUTE, params={"user": "me_user"})
+        assert second.status_code == 200
+        # (transactions: the fake has none, an error, which is never kept)
+        heard = [p for p in _sleeper_paths(league, mark) if "/transactions/" not in p]
+        assert heard == []  # all kept
+        # the answer is the same, field for field
+        assert second.json()["roster"] == first.json()["roster"]
+        assert second.json()["moves"] == first.json()["moves"]
+        # Refresh reads Sleeper again
+        mark = len(league.router.calls)
+        assert api.get(ROUTE, params={"user": "me_user", "refresh": "true"}).status_code == 200
+        again = _sleeper_paths(league, mark)
+        assert f"/league/{LEAGUE}/rosters" in again
+        assert "/state/nfl" in again
+
+
+def test_shared_reads_off_every_page_asks_for_itself(league: FakeSleeperAPI) -> None:
+    with _api() as api:  # the test default: sharing off
+        api.get(ROUTE, params={"user": "me_user"})
+        mark = len(league.router.calls)
+        api.get(ROUTE, params={"user": "me_user"})
+        assert f"/league/{LEAGUE}/rosters" in _sleeper_paths(league, mark)
