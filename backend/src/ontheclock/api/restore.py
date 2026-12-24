@@ -14,7 +14,7 @@ from ontheclock.api import (
     transactions,
     waivers,
 )
-from ontheclock.league_copies import Apply, Copy, Kind
+from ontheclock.league_copies import Apply, Copy, Kind, family
 from ontheclock.lineups.espn import get_lineup_store_of
 from ontheclock.trades.store import get_trade_store_of
 
@@ -38,6 +38,7 @@ def release_league(app: FastAPI, caller: str, league_id: str, kinds: frozenset[K
     """Take what these kinds of read put in the memory stores out of them (issue #1122).
     It comes back through :func:`restore_read` from the saved copies. A league's other
     kinds stay: they may age at other times."""
+    kinds = frozenset(one for kind in kinds for one in family(kind))  # one upload, one place
     if Kind.WAIVERS in kinds:
         waivers.get_espn_store_of(app).drop_league(caller, league_id)
         get_lineup_store_of(app).drop_league(caller, league_id)

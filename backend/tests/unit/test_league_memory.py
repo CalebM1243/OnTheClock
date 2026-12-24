@@ -1174,3 +1174,49 @@ def test_the_alert_reader_counts_a_read_with_no_room_as_failed_not_missing(
                     pytest.fail("found no room, so nothing to read")
 
     asyncio.run(run())
+
+
+def test_every_kind_of_read_is_taken_out_of_its_stores_when_it_is_let_go(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A read kept before the draft, or after the season, sits in the same stores as the
+    kind it stands for: letting it go must empty them, not only count it as gone."""
+    from ontheclock.api import (
+        playoff_odds,
+        powerrank,
+        restore,
+        rivalries,
+        scouting,
+        transactions,
+        waivers,
+    )
+
+    seen: list[str] = []
+
+    class Stores:
+        def __init__(self, name: str) -> None:
+            self.name = name
+
+        def drop_league(self, *_: object, **__: object) -> None:
+            seen.append(self.name)
+
+        def drop_events(self, *_: object) -> None:
+            seen.append(self.name)
+
+    for module, name in (
+        (waivers, "get_espn_store_of"),
+        (restore, "get_lineup_store_of"),
+        (restore, "get_trade_store_of"),
+        (transactions, "get_card_store_of"),
+        (powerrank, "get_store_of"),
+        (playoff_odds, "get_odds_store_of"),
+        (rivalries, "get_rivalry_store_of"),
+        (scouting, "get_report_store_of"),
+    ):
+        monkeypatch.setattr(module, name, lambda _app, name=name: Stores(name))
+    for kind in Kind:
+        if kind is Kind.PRACTICE:
+            continue
+        seen.clear()
+        restore.release_league(FastAPI(), "account:1", "1", frozenset({kind}))
+        assert seen, kind
