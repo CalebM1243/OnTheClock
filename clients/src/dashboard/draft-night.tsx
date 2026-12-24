@@ -3,7 +3,7 @@
  * (soonest first), and the "Get ready" line about the first of them. Without a saved
  * username, or when the list can't be read, it is the league chosen on the League page.
  */
-import type { JSX } from "preact";
+import { Fragment, type JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
 import type { SleeperUserLeague } from "../core/api.gen";
@@ -255,20 +255,24 @@ function Line(props: {
 function NextButtons(props: {
   readonly drafts: readonly NextDraft[];
   readonly onFollow: (draftId: string, leagueId: string) => void;
+  /** Sits directly under the first (amber) button. */
+  readonly under: JSX.Element;
 }): JSX.Element {
   const now = Date.now();
   return (
     <div class="otd-next">
-      {props.drafts.map((draft) => (
-        <button
-          key={draft.leagueId}
-          type="button"
-          class="otd-follow-league"
-          onClick={() => props.onFollow(draft.draftId, draft.leagueId)}
-        >
-          Follow {draft.name}'s draft
-          <small>{draftWhen(draft, now)}</small>
-        </button>
+      {props.drafts.map((draft, i) => (
+        <Fragment key={draft.leagueId}>
+          <button
+            type="button"
+            class="otd-follow-league"
+            onClick={() => props.onFollow(draft.draftId, draft.leagueId)}
+          >
+            Follow {draft.name}'s draft
+            <small>{draftWhen(draft, now)}</small>
+          </button>
+          {i === 0 ? props.under : null}
+        </Fragment>
       ))}
     </div>
   );
@@ -309,10 +313,14 @@ export function useDraftNight(props: DraftNightProps): {
   // A draft still to come goes first, whatever has happened in another league.
   if (drafts.length > 0) {
     return {
-      line: <Line page={props} drafts={drafts} />,
+      line: null,
       actions: (
         <>
-          <NextButtons drafts={drafts} onFollow={props.onFollow} />
+          <NextButtons
+            drafts={drafts}
+            onFollow={props.onFollow}
+            under={<Line page={props} drafts={drafts} />}
+          />
           {renewed(true)}
         </>
       ),
@@ -340,13 +348,14 @@ export function useDraftNight(props: DraftNightProps): {
 export const DRAFT_NIGHT_CSS = `
 .otd-next { display: flex; flex-direction: column; gap: 12px; }
 .otd-setup .otd-next button { height: auto; min-height: 56px; padding: 8px 14px; overflow-wrap: anywhere; }
-.otd-next button small { display: block; color: inherit; font-weight: 400; }
-.otd-setup .otd-next button + button,
+.otd-next button small { display: block; color: inherit; font-weight: 400; font-size: 13px; }
+.otd-next .ots-ready-line { margin: -4px 0 0; font-size: 13px; }
+.otd-setup .otd-next button ~ button,
 .otd-setup:has(.otd-espn h2) .otd-next button { background: var(--ot-raised); color: var(--ot-text); border: 1px solid var(--ot-line-strong); }
 .otd-setup .ots-new-season button:not([data-kind]),
 .otd-setup:has(.otd-done, .ots-new-season) button[type="submit"] { background: var(--ot-raised); color: var(--ot-text); border: 1px solid var(--ot-line-strong); }
 .otd-done { display: flex; flex-direction: column; gap: 8px; }
-.otd-done p, .ots-new-season p { margin: 0; color: var(--ot-text); }
+.otd-done p, .ots-new-season p { margin: 0; color: var(--ot-text); font-size: 20px; line-height: 1.3; }
 .ots-new-season { display: flex; flex-direction: column; gap: 8px; }
 .otd-done .ot-btn { min-height: 50px; font-size: 15px; font-weight: 700; text-decoration: none; }
 `;
