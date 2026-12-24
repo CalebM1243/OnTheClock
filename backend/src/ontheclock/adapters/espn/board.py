@@ -181,6 +181,7 @@ class PickTracker:
                 self._count_init(frame)
                 events += self._init_frame(frame, observed_at)
             case Selecting():
+                events += self._clock_back(frame.team_id)
                 self.clock = Clocked(frame.team_id, frame.millis, observed_at)
                 events += self.drafting()
             case State():
@@ -401,6 +402,7 @@ class PickTracker:
         ):
             self.stats.duplicates += 1
             return []
+        events: list[DraftEvent] = []
         pick_no = self._place(team_id)
         if pick_no is None:
             log.warning("draft %s: a pick past the end of the board", self.context.draft_id)
@@ -409,9 +411,35 @@ class PickTracker:
         pick = self._pick(pick_no, team_id, player_id, observed_at, price=price)
         self._store(pick)
         self.stats.picks += 1
-        events: list[DraftEvent] = self.drafting()
+        events += self.drafting()
         events.append(PickMade(pick=pick))
         return events
+
+    def _last_by(self, team_id: int) -> DraftPick | None:
+        """Our latest live pick, if this team made it (not a keeper, snake with known order)."""
+        total = self.total_picks
+        last = self.picks.get(self._cursor)
+        if total is None or not self.context.has_pick_order or last is None or last.is_keeper:
+            return None
+        return last if last.manager.platform_id == str(team_id) else None
+
+    def _undo_last(self, last: DraftPick) -> list[DraftEvent]:
+        self.picks.pop(last.pick_no, None)
+        self._pick_of_player.pop(last.player.player_key, None)
+        self._cursor = last.pick_no - 1
+        self.stats.picks = len(self.picks)
+        return [PicksInvalidated(from_pick_no=last.pick_no)]
+
+    def _clock_back(self, team_id: int) -> list[DraftEvent]:
+        """The clock moved back to the team that made our latest pick, whose turn is not
+        next: the room undid that pick."""
+        last = self._last_by(team_id)
+        before = self.clock
+        if last is None or before is None or before.team_id == team_id:
+            return []
+        if self._owner(self._cursor + 1) == str(team_id):
+            return []
+        return self._undo_last(last)
 
     def _pick(
         self,

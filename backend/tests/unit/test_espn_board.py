@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 import struct
 from datetime import UTC, datetime
+from itertools import pairwise
 
 import pytest
 
@@ -23,7 +24,7 @@ from ontheclock.domain.events import (
     SourceRecovered,
     StatusChanged,
 )
-from ontheclock.domain.models import DraftContext
+from ontheclock.domain.models import DraftContext, TradedPick
 from ontheclock.engine import DraftEngine
 from tests.espn_helpers import espn_league
 
@@ -365,3 +366,192 @@ def test_the_older_init_search_never_reads_team_zero_as_a_pick() -> None:
         body += record + b"\x00" * (45 - len(record))
     events = feed(board, f"INIT {base64.b64encode(body).decode()}")
     assert [p[0] for p in picks_of(events)] == [1, 2]
+
+
+# ------------------------------------------------------------ the room undoes a pick
+
+
+def selecting(board: PickTracker, pick_no: int) -> str:
+    return f"SELECTING {board.context.owner_of_pick(pick_no)} 90000"
+
+
+def play(board: PickTracker, upto: int, *, clock: bool = True) -> list[DraftEvent]:
+    """Picks 1..upto as the room sends them: a clock line, then the pick."""
+    events: list[DraftEvent] = feed(board, "STATE 1")
+    for n in range(1, upto + 1):
+        if clock:
+            events += feed(board, selecting(board, n))
+        events += feed(board, owner_line(board, n, 1000 + n))
+    return events
+
+
+def test_an_undo_then_a_new_pick_by_the_same_team_replaces_the_pick() -> None:
+    board = tracker()
+    play(board, 3)
+    feed(board, selecting(board, 4))
+    events = feed(board, selecting(board, 3))
+    assert [e.from_pick_no for e in events if isinstance(e, PicksInvalidated)] == [3]
+    assert sorted(board.picks) == [1, 2]
+    assert board._cursor == 2
+    events = feed(board, owner_line(board, 3, 7777))
+    assert picks_of(events) == [(3, board.context.owner_of_pick(3), "7777")]
+    assert board.picks[3].player.platform_id == "7777"
+    assert "1003" not in {p.player.platform_id for p in board.picks.values()}
+    assert board.missing() == ()
+
+
+def test_the_undone_player_can_be_picked_again_at_the_same_number() -> None:
+    board = tracker()
+    play(board, 3)
+    feed(board, selecting(board, 4), selecting(board, 3))
+    events = feed(board, owner_line(board, 3, 1003))
+    assert picks_of(events) == [(3, board.context.owner_of_pick(3), "1003")]
+
+
+def test_an_undo_after_a_shorter_init_is_recovered_too() -> None:
+    board = tracker()
+    play(board, 3)
+    records = [(int(board.context.owner_of_pick(n)), 1000 + n) for n in range(1, 3)]
+    feed(board, f"INIT {encode_init(records, league_id=LEAGUE)}")
+    assert sorted(board.picks) == [1, 2, 3]  # an INIT never removes picks
+    feed(board, selecting(board, 4), selecting(board, 3))
+    assert sorted(board.picks) == [1, 2]
+    feed(board, owner_line(board, 3, 7777))
+    assert sorted(board.picks) == [1, 2, 3]
+    assert board.picks[3].player.platform_id == "7777"
+    assert board._cursor == 3
+
+
+def test_an_undo_reaches_the_engine_and_the_new_pick_counts() -> None:
+    board = tracker()
+    engine = DraftEngine(board.context)
+    engine.apply(ContextLoaded(context=board.context))
+    for event in play(board, 3):
+        engine.apply(event)
+    assert len(engine.picks) == 3
+    for event in feed(board, selecting(board, 4), selecting(board, 3)):
+        engine.apply(event)
+    assert len(engine.picks) == 2
+    for event in feed(board, owner_line(board, 3, 7777)):
+        engine.apply(event)
+    assert len(engine.picks) == 3
+    assert engine.picks[-1].player.platform_id == "7777"
+
+
+def test_a_normal_draft_with_clock_lines_drops_nothing() -> None:
+    board = tracker()
+    events = play(board, 40)
+    assert not [e for e in events if isinstance(e, PicksInvalidated)]
+    assert sorted(board.picks) == list(range(1, 41))
+    assert board.missing() == ()
+
+
+def test_the_snakes_back_to_back_turns_drop_nothing() -> None:
+    board = tracker()
+    owners = [board.context.owner_of_pick(n) for n in range(1, 25)]
+    assert any(a == b for a, b in pairwise(owners))  # the turnarounds
+    events = play(board, 24)
+    assert not [e for e in events if isinstance(e, PicksInvalidated)]
+    assert sorted(board.picks) == list(range(1, 25))
+
+
+def test_a_repeated_or_late_clock_line_for_the_team_on_the_clock_drops_nothing() -> None:
+    board = tracker()
+    play(board, 2)
+    feed(board, selecting(board, 3), selecting(board, 3), selecting(board, 3))
+    feed(board, owner_line(board, 3, 1003))
+    # The same team's clock line again, after its pick, while it still holds the clock.
+    events = feed(board, selecting(board, 3))
+    assert not [e for e in events if isinstance(e, PicksInvalidated)]
+    assert sorted(board.picks) == [1, 2, 3]
+
+
+def test_a_pick_without_a_clock_line_in_front_of_it_is_not_undone_by_the_next_clock() -> None:
+    board = tracker()
+    play(board, 3, clock=False)
+    events = feed(board, selecting(board, 4), selecting(board, 5))
+    assert not [e for e in events if isinstance(e, PicksInvalidated)]
+    assert sorted(board.picks) == [1, 2, 3]
+
+
+def test_a_team_picking_twice_far_from_its_turn_still_works_with_clock_lines() -> None:
+    board = tracker()
+    feed(
+        board, "SELECTING 5 90000", "SELECTED 5 1001 20", "SELECTING 5 90000", "SELECTED 5 1002 20"
+    )
+    assert sorted(board.picks) == [1, 2]
+    assert board.picks[2].manager.platform_id == "5"
+
+
+def test_an_autopick_without_a_clock_line_is_never_dropped() -> None:
+    board = tracker()
+    play(board, 2)
+    feed(board, selecting(board, 3), owner_line(board, 3, 1003), owner_line(board, 4, 1004))
+    feed(board, selecting(board, 5))
+    assert sorted(board.picks) == [1, 2, 3, 4]
+
+
+def test_nothing_is_dropped_before_the_order_is_known() -> None:
+    board = tracker()
+    board.context = board.context.model_copy(update={"slot_to_manager_id": {}})
+    assert not board.context.has_pick_order
+    feed(board, "SELECTING 1 90000", "SELECTED 1 1001 20", "SELECTING 2 90000", "SELECTING 1 90000")
+    assert sorted(board.picks) == [1]
+
+
+def test_a_whole_snake_with_clock_lines_ends_with_the_rooms_list() -> None:
+    board = tracker()
+    total = board.context.settings.total_picks
+    events = play(board, total)
+    assert not [e for e in events if isinstance(e, PicksInvalidated)]
+    assert [(n, p.player.platform_id) for n, p in sorted(board.picks.items())] == [
+        (n, str(1000 + n)) for n in range(1, total + 1)
+    ]
+    assert board.status is DraftStatus.COMPLETE
+
+
+def test_an_undo_at_every_third_pick_of_a_snake_ends_with_the_rooms_list() -> None:
+    board = tracker()
+    total = board.context.settings.total_picks
+    owner = board.context.owner_of_pick
+    undone = {n for n in range(3, total, 3) if owner(n) != owner(n + 1)}
+    assert len(undone) > 30
+    feed(board, "STATE 1")
+    for n in range(1, total + 1):
+        feed(board, selecting(board, n), owner_line(board, n, 1000 + n))
+        if n in undone:  # the room undoes it and the team picks someone else
+            feed(board, selecting(board, n + 1), selecting(board, n))
+            feed(board, owner_line(board, n, 5000 + n))
+    expected = {n: str(5000 + n if n in undone else 1000 + n) for n in range(1, total + 1)}
+    assert {n: p.player.platform_id for n, p in board.picks.items()} == expected
+    assert board.missing() == ()
+
+
+def test_an_undo_of_a_pick_before_the_same_teams_next_turn_waits_for_the_rooms_list() -> None:
+    # The clock line for pick n+1 names the same team: the room's order cannot tell an
+    # undo from the turnaround, so nothing is dropped; the next INIT (a rejoin) fixes it.
+    board = tracker()
+    n = next(
+        k
+        for k in range(2, 20)
+        if board.context.owner_of_pick(k) == board.context.owner_of_pick(k + 1)
+    )
+    play(board, n - 1)
+    feed(board, selecting(board, n), owner_line(board, n, 1000 + n), selecting(board, n + 1))
+    events = feed(board, selecting(board, n + 1))
+    assert not [e for e in events if isinstance(e, PicksInvalidated)]
+    assert sorted(board.picks) == list(range(1, n + 1))
+
+
+def test_traded_picks_follow_their_owner_through_an_undo() -> None:
+    board = tracker()
+    first, second = board.context.owner_of_pick(1), board.context.owner_of_pick(2)
+    traded = TradedPick(round=1, original_manager_id=second, owner_manager_id=first)
+    board.context = board.context.model_copy(update={"traded_picks": (traded,)})
+    assert board.context.owner_of_pick(2) == first  # one team now picks 1 and 2 back to back
+    events = play(board, 4)
+    assert not [e for e in events if isinstance(e, PicksInvalidated)]
+    feed(board, selecting(board, 5), selecting(board, 4))
+    assert sorted(board.picks) == [1, 2, 3]
+    feed(board, owner_line(board, 4, 7777))
+    assert board.picks[4].player.platform_id == "7777"
