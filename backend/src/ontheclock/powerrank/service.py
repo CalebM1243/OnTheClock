@@ -15,7 +15,7 @@ from ontheclock.adapters.errors import UnexpectedPayloadError
 from ontheclock.adapters.sleeper import SleeperClient
 from ontheclock.adapters.sleeper.seasons import finished_week, obj
 from ontheclock.adapters.sleeper.team_names import team_names_of
-from ontheclock.adapters.sleeper.weeks import read_week
+from ontheclock.adapters.sleeper.weeks import read_week, with_set_scores
 from ontheclock.powerrank.rank import WeeklyPoints
 
 MAX_WEEK = 18
@@ -45,7 +45,7 @@ def weeks_from_sleeper(
     weekly: dict[int, dict[int, float]] = {}
     for week, rows in matchups.items():
         scores: dict[int, float] = {}
-        for row in rows if isinstance(rows, list) else []:
+        for row in with_set_scores(rows) if isinstance(rows, list) else []:
             if not isinstance(row, dict):
                 continue
             roster, points = row.get("roster_id"), row.get("points")
