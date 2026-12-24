@@ -57,6 +57,7 @@ without the key.
 
 from __future__ import annotations
 
+import contextlib
 import logging
 import shutil
 import sqlite3
@@ -263,6 +264,10 @@ class ImportStore:
             temporary.replace(self.reserve_path)
         except OSError as exc:
             log.warning("imports: no reserve kept (%s)", type(exc).__name__)
+            with contextlib.suppress(OSError):  # a half-written file would take the space
+                self.reserve_path.with_name(self.reserve_path.name + ".part").unlink(
+                    missing_ok=True
+                )
 
     def _release_reserve(self) -> bool:
         try:
