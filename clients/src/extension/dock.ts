@@ -43,9 +43,9 @@ export function pageCss(width: number): string {
 /** The panel's host when docked: the same card as the floating one, `width` wide. */
 export function dockedHostCss(width: number): string {
   return (
-    `all: initial; position: fixed; top: ${DOCK_GAP}px; right: ${DOCK_GAP}px; ` +
+    `all: initial; color-scheme: light dark; position: fixed; top: ${DOCK_GAP}px; right: ${DOCK_GAP}px; ` +
     `bottom: ${DOCK_GAP}px; width: ${width}px; z-index: 2147483000; border-radius: 16px; ` +
-    "overflow: hidden; border: 1px solid #2a323d; box-shadow: 0 24px 60px rgba(0,0,0,0.55); " +
+    "overflow: hidden; border: 1px solid light-dark(#dcd4c6, #443229); box-shadow: 0 24px 60px rgba(0,0,0,0.55); " +
     "display: block;"
   );
 }

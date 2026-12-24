@@ -276,7 +276,7 @@ export const EXPIRED_VISIT =
 /** What a 410 from the league pages says: a read was kept and has run out (issue #997). */
 export const ESPN_EXPIRED =
   "The last ESPN read of this league has expired. Open the league on ESPN in a browser with " +
-  "the OnTheClock extension.";
+  "the Handcuff extension.";
 
 const WEEK_MS = 7 * 24 * 3600 * 1000;
 
@@ -384,11 +384,11 @@ export const SLEEPER_404 =
   "That league, or your team in it, wasn't found. Check the league link and your Sleeper username.";
 export const ESPN_REOPEN =
   "This is last week's read of your league. To see this week, open the league on ESPN on " +
-  "your computer (with the OnTheClock extension). Once the NFL regular season is over there " +
+  "your computer (with the Handcuff extension). Once the NFL regular season is over there " +
   "are no more moves to show.";
 export const ESPN_404 =
   "No ESPN read of this league yet. Open the league on ESPN in a browser with the " +
-  "OnTheClock extension.";
+  "Handcuff extension.";
 
 /** Why the trades card has nothing for an ESPN league, and what to do. */
 export const ESPN_HISTORY_404 =

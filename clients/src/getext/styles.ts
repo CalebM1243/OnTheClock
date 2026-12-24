@@ -5,6 +5,6 @@ export const GETEXT_CSS = `
 .ote-steps { padding-left: 1.4em; }
 .ote-steps li { margin-bottom: var(--ot-space-3); }
 .ote-download { display: inline-flex; align-items: center; min-height: var(--ot-control); text-decoration: none; }
-.ote-phone { border: 1px solid var(--ot-line); border-radius: 10px; padding: var(--ot-space-3) var(--ot-space-4); margin-bottom: var(--ot-space-4); }
+.ote-phone { border: 1px solid var(--ot-line); border-radius: var(--ot-radius-md); padding: var(--ot-space-3) var(--ot-space-4); margin-bottom: var(--ot-space-4); }
 #ote-version { overflow-wrap: anywhere; }
 `;

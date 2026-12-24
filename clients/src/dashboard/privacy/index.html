@@ -3,17 +3,59 @@
     <head>
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-        <meta name="theme-color" content="#0f1318" />
+        <meta name="theme-color" content="#1a1210" media="(prefers-color-scheme: dark)" />
+        <meta name="theme-color" content="#f4f1ea" media="(prefers-color-scheme: light)" />
         <meta name="referrer" content="no-referrer" />
-        <title>OnTheClock privacy policy</title>
+        <title>Handcuff privacy policy</title>
         <style>
             :root {
                 color-scheme: dark;
+                --ot-bg: #1a1210;
+                --ot-text: #f8f1e6;
+                --ot-raised: #33251f;
+                --ot-line: #443229;
+                --ot-line-strong: #5e473a;
+                --ot-link: #9cc4ff;
+                --ot-muted: #c0ae9b;
+                --ot-text-2: #e4d8c8;
+                --ot-accent-mark: #ffb224;
+                --ot-mark-starter: #ffb224;
+                --ot-mark-backup: #f6f1e6;
+            }
+            @media (prefers-color-scheme: light) {
+                :root:not([data-theme="dark"]) {
+                    color-scheme: light;
+                    --ot-bg: #f4f1ea;
+                    --ot-text: #1c1713;
+                    --ot-raised: #efe9dd;
+                    --ot-line: #dcd4c6;
+                    --ot-line-strong: #b9ad9b;
+                    --ot-link: #1a55a8;
+                    --ot-muted: #5f5449;
+                    --ot-text-2: #3a322b;
+                    --ot-accent-mark: #a86500;
+                    --ot-mark-starter: #d98a00;
+                    --ot-mark-backup: #1c1713;
+                }
+            }
+            :root[data-theme="light"] {
+                color-scheme: light;
+                --ot-bg: #f4f1ea;
+                --ot-text: #1c1713;
+                --ot-raised: #efe9dd;
+                --ot-line: #dcd4c6;
+                --ot-line-strong: #b9ad9b;
+                --ot-link: #1a55a8;
+                --ot-muted: #5f5449;
+                --ot-text-2: #3a322b;
+                --ot-accent-mark: #a86500;
+                --ot-mark-starter: #d98a00;
+                --ot-mark-backup: #1c1713;
             }
             body {
                 margin: 0;
-                background: #0f1318;
-                color: #e8edf2;
+                background: var(--ot-bg);
+                color: var(--ot-text);
                 font:
                     16px/1.6 system-ui,
                     -apple-system,
@@ -33,10 +75,10 @@
             h2 {
                 font-size: 1.15rem;
                 margin-top: 2rem;
-                color: #ffb224;
+                color: var(--ot-text);
             }
             a {
-                color: #ffcf70;
+                color: var(--ot-link);
                 /* A finger-sized target without moving the text: inline padding. */
                 padding: 12px 0;
             }
@@ -44,82 +86,147 @@
                 margin-bottom: 0.4rem;
             }
             .updated {
-                color: #b6c2cf;
+                color: var(--ot-muted);
             }
 
-            .site-bar {
-                max-width: 44rem;
+            .site-bar,
+            .site-foot {
+                max-width: 1080px;
                 margin: 0 auto;
-                padding: 0.75rem 1.25rem 0;
+                box-sizing: border-box;
+                font-size: 14px;
+            }
+            .site-bar {
+                padding: 0 20px;
+                margin-top: 36px;
+            }
+            .site-line {
                 display: flex;
                 flex-wrap: wrap;
                 align-items: center;
-                gap: 0.25rem 1rem;
-                border-bottom: 1px solid #2a323c;
+                justify-content: space-between;
+                gap: 8px 16px;
+                padding-bottom: 12px;
+                border-bottom: 1px solid var(--ot-line);
             }
             .site-bar .site-name {
                 display: inline-flex;
                 align-items: center;
-                min-height: 44px;
-                font-weight: 700;
-                color: #e8edf2;
-                text-decoration: none;
+                gap: 10px;
                 padding: 0;
+                min-height: 40px;
+                font-size: 20px;
+                font-weight: 700;
+                letter-spacing: -0.01em;
+                color: var(--ot-text);
+                text-decoration: none;
             }
-            .site-bar nav a,
+            .site-name svg {
+                color: var(--ot-accent-mark);
+            }
+            .site-name b {
+                font-weight: inherit;
+            }
+            .site-name span {
+                color: var(--ot-muted);
+                font-weight: 500;
+            }
+            .site-name span::before {
+                content: "/";
+                margin-right: 10px;
+                color: var(--ot-line-strong);
+            }
+            .site-row {
+                display: flex;
+                gap: 2px;
+            }
+            .site-bar nav a {
+                display: inline-flex;
+                align-items: center;
+                min-height: 40px;
+                padding: 0 10px;
+                border-radius: 8px;
+                color: var(--ot-text-2);
+                font-weight: 500;
+                text-decoration: none;
+            }
+            .site-bar nav a:hover {
+                color: var(--ot-text);
+                background: var(--ot-raised);
+            }
+            .site-bar nav a[aria-current="page"] {
+                color: var(--ot-text);
+                background: var(--ot-raised);
+                font-weight: 650;
+                box-shadow: inset 0 -2px 0 var(--ot-accent-mark);
+            }
+            .site-foot {
+                padding: 12px 20px 32px;
+                display: flex;
+                flex-wrap: wrap;
+                justify-content: center;
+                gap: 2px 4px;
+                border-top: 1px solid var(--ot-line);
+            }
             .site-foot a {
                 display: inline-flex;
                 align-items: center;
                 min-height: 44px;
-                padding: 0 0.6rem;
-                color: #b6c2cf;
+                padding: 0 12px;
+                color: var(--ot-muted);
                 text-decoration: none;
             }
-            .site-bar a:hover,
             .site-foot a:hover {
-                color: #e8edf2;
-            }
-            .site-bar a[aria-current="page"] {
-                color: #e8edf2;
-                font-weight: 650;
+                color: var(--ot-text);
             }
             .site-fold {
                 display: none;
-                flex: 1 1 0;
-                min-width: 0;
             }
-            .site-fold summary {
-                display: flex;
-                width: fit-content;
-                margin-left: auto;
-                align-items: center;
-                min-height: 44px;
-                padding: 0 0.9rem;
-                border: 1px solid #3a4552;
-                border-radius: 10px;
-                background: #1d242d;
-                cursor: pointer;
+            @media (max-width: 559px) {
+                .site-bar {
+                    padding: 0 12px;
+                    margin-top: 12px;
+                }
             }
-            .site-fold nav {
-                display: flex;
-                flex-direction: column;
-                width: 100%;
-            }
-            .site-foot {
-                max-width: 44rem;
-                margin: 0 auto;
-                padding: 0 1.25rem 2rem;
-                display: flex;
-                flex-wrap: wrap;
-                justify-content: center;
-                border-top: 1px solid #2a323c;
+            @media (max-width: 374px) {
+                .site-name b,
+                .site-name span::before {
+                    display: none;
+                }
             }
             @media (max-width: 720px) {
+                .site-line {
+                    padding-bottom: 8px;
+                }
                 .site-row {
                     display: none;
                 }
                 .site-fold {
                     display: block;
+                }
+                .site-fold[open] {
+                    flex: 1 1 100%;
+                }
+                .site-fold summary {
+                    display: flex;
+                    width: fit-content;
+                    margin-left: auto;
+                    align-items: center;
+                    min-height: 44px;
+                    box-sizing: border-box;
+                    padding: 0 14px;
+                    border: 1px solid var(--ot-line-strong);
+                    border-radius: 10px;
+                    background: var(--ot-raised);
+                    font-weight: 600;
+                    cursor: pointer;
+                }
+                .site-fold nav {
+                    display: flex;
+                    flex-direction: column;
+                }
+                .site-fold nav a {
+                    min-height: 44px;
                 }
             }
             @media print {
@@ -132,30 +239,95 @@
     </head>
     <body>
         <header class="site-bar">
-            <a class="site-name" href="/app/">OnTheClock</a>
-            <nav class="site-row" aria-label="OnTheClock pages">
-                <a href="/app/league/">League</a>
-                <a href="/app/">Draft</a>
-                <a href="/app/board/">Prep</a>
-                <a href="/app/stats/">Results</a>
-                <a href="/app/guide/">Guide</a>
-            </nav>
-            <details class="site-fold">
-                <summary>Menu</summary>
-                <nav aria-label="OnTheClock pages">
+            <div class="site-line">
+                <a class="site-name" href="/app/"
+                    ><svg
+                        width="24"
+                        height="24"
+                        viewBox="12 12 72 72"
+                        fill="none"
+                        aria-hidden="true"
+                        focusable="false"
+                    >
+                        <mask
+                            id="otp-a"
+                            maskUnits="userSpaceOnUse"
+                            x="0"
+                            y="0"
+                            width="96"
+                            height="96"
+                        >
+                            <rect width="96" height="96" fill="white" />
+                            <path d="M24 48Q48 21 72 48Q48 75 24 48Z" fill="black" />
+                        </mask>
+                        <g mask="url(#otp-a)">
+                            <rect
+                                x="17"
+                                y="16"
+                                width="17"
+                                height="64"
+                                rx="8.5"
+                                fill="var(--ot-mark-starter, #ffb224)"
+                            />
+                            <rect
+                                x="62"
+                                y="16"
+                                width="17"
+                                height="64"
+                                rx="8.5"
+                                fill="var(--ot-mark-backup, #f6f1e6)"
+                            />
+                        </g>
+                        <mask
+                            id="otp-b"
+                            maskUnits="userSpaceOnUse"
+                            x="0"
+                            y="0"
+                            width="96"
+                            height="96"
+                        >
+                            <path d="M29.5 48Q48 26 66.5 48Q48 70 29.5 48Z" fill="white" />
+                            <path
+                                d="M41 48H55M44 44v8M52 44v8"
+                                stroke="black"
+                                stroke-width="2.6"
+                                stroke-linecap="round"
+                            />
+                        </mask>
+                        <rect
+                            x="24"
+                            y="30"
+                            width="48"
+                            height="36"
+                            fill="var(--ot-mark-starter, #ffb224)"
+                            mask="url(#otp-b)"
+                        /></svg
+                    ><b>Handcuff</b> <span>privacy</span></a
+                >
+                <nav class="site-row" aria-label="Handcuff pages">
                     <a href="/app/league/">League</a>
                     <a href="/app/">Draft</a>
                     <a href="/app/board/">Prep</a>
                     <a href="/app/stats/">Results</a>
                     <a href="/app/guide/">Guide</a>
                 </nav>
-            </details>
+                <details class="site-fold">
+                    <summary>Menu</summary>
+                    <nav aria-label="Handcuff pages">
+                        <a href="/app/league/">League</a>
+                        <a href="/app/">Draft</a>
+                        <a href="/app/board/">Prep</a>
+                        <a href="/app/stats/">Results</a>
+                        <a href="/app/guide/">Guide</a>
+                    </nav>
+                </details>
+            </div>
         </header>
         <main>
-            <h1>Privacy policy: what OnTheClock keeps about you, and how to have it removed</h1>
+            <h1>Privacy policy: what Handcuff keeps about you, and how to have it removed</h1>
             <p class="updated">Last updated December 24, 2026.</p>
             <p>
-                OnTheClock is a draft helper for fantasy football on Sleeper and ESPN. It guesses
+                Handcuff is a draft helper for fantasy football on Sleeper and ESPN. It guesses
                 which players the other managers in a draft will take, from how people draft. This
                 page is for everyone it might know about: the people who use it, and the people they
                 draft with.
@@ -177,7 +349,7 @@
                 <li>
                     In a draft room it reads the draft as it happens (the picks, the teams, the
                     clock, and in an auction the player up for bid and the bids), so it can show its
-                    advice next to the board. It sends the draft's id and picks to the OnTheClock
+                    advice next to the board. It sends the draft's id and picks to the Handcuff
                     server, which works out the advice and sends it back.
                 </li>
                 <li>
@@ -419,7 +591,7 @@
             <h2>Where it is kept, and who else sees it</h2>
             <ul>
                 <li>
-                    On OnTheClock's server, at a hosting company (Railway) that runs it, over
+                    On Handcuff's server, at a hosting company (Railway) that runs it, over
                     encrypted connections (https) only. Emails and Google account ids are also
                     encrypted on its disk.
                 </li>
@@ -428,10 +600,10 @@
                     address and account id, and nothing else.
                 </li>
                 <li>
-                    Player pictures on the trades page are loaded by your browser straight from
-                    ESPN's and Sleeper's image servers (a.espncdn.com, sleepercdn.com). Those
-                    servers see your IP address and which players' pictures are shown; no page
-                    address is sent with them.
+                    Player pictures and team logos on the site's pages are loaded by your browser
+                    straight from ESPN's and Sleeper's image servers (a.espncdn.com,
+                    sleepercdn.com). Those servers see your IP address and which players' pictures
+                    are shown; no page address is sent with them.
                 </li>
                 <li>
                     If the operator turns on news checks during drafts, the server asks Anthropic's
@@ -456,12 +628,12 @@
 
             <h2>Delete your own data</h2>
             <p>
-                If you use OnTheClock, open the <a href="/app/account/">account page</a> and sign
-                in. It lists what is kept for your account and has a button that deletes all of it
-                at once: your account, every signed-in browser and extension, what the server keeps
-                for you, and your email's place on the invite list. It can't be undone. Then remove
-                the extension from Chrome (chrome://extensions, Remove), which deletes what it kept
-                on your computer.
+                If you use Handcuff, open the <a href="/app/account/">account page</a> and sign in.
+                It lists what is kept for your account and has a button that deletes all of it at
+                once: your account, every signed-in browser and extension, what the server keeps for
+                you, and your email's place on the invite list. It can't be undone. Then remove the
+                extension from Chrome (chrome://extensions, Remove), which deletes what it kept on
+                your computer.
             </p>
 
             <h2>How to opt out or have your data removed</h2>
@@ -469,7 +641,7 @@
                 <!-- REMOVAL CONTACT (placeholder): once the operator has an address for
                      removal requests, add "or email ADDRESS" after "gave them access" below,
                      as a mailto link. docs/SECURITY.md "Before anyone else gets access". -->
-                Ask the person in your league who uses OnTheClock to pass it on, or contact the
+                Ask the person in your league who uses Handcuff to pass it on, or contact the
                 operator who gave them access. Say which platform and which username or league.
                 Then:
             </p>
@@ -485,19 +657,17 @@
             </ul>
 
             <h2>Children</h2>
-            <p>
-                OnTheClock is not meant for anyone under 13 and doesn't knowingly keep their data.
-            </p>
+            <p>Handcuff is not meant for anyone under 13 and doesn't knowingly keep their data.</p>
 
             <h2>Changes to this policy</h2>
             <p>
                 When this page changes, its date at the top changes too. A change that keeps more
-                about you, or uses it for something new, will be told to the people who use
-                OnTheClock before it takes effect. See also the
+                about you, or uses it for something new, will be told to the people who use Handcuff
+                before it takes effect. See also the
                 <a href="/app/terms/">terms of use</a>.
             </p>
         </main>
-        <footer class="site-foot" aria-label="More OnTheClock pages">
+        <footer class="site-foot" aria-label="More Handcuff pages">
             <a href="/app/dynasty/">Dynasty trades</a>
             <a href="/app/account/">Account</a>
             <a href="/app/privacy/" aria-current="page">Privacy</a>

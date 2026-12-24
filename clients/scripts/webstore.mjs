@@ -24,7 +24,7 @@ export const OPTIONAL_PERMISSIONS = {
 /** The only sites whose pages the extension runs on. */
 export const PAGE_HOSTS = ["sleeper.com", "sleeper.app", "fantasy.espn.com"];
 
-/** OnTheClock's own server, the one host it may reach from install on. */
+/** Handcuff's own server, the one host it may reach from install on. */
 export const SERVER_HOST = "ontheclock-production.up.railway.app";
 
 /** ESPN's data host. With a host permission for it, the worker's own requests carry the
