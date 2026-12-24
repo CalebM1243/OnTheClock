@@ -2,6 +2,7 @@
 import type { ComponentChildren, JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
+import { Pic } from "../ui/pics";
 import { AuctionBox, MostField } from "./Auction";
 import {
   dollars,
@@ -88,6 +89,14 @@ export function PlayerList(props: {
     <ol class="otp-players" aria-label="Players left">
       {props.players.map((player) => (
         <li key={player.playerId}>
+          <Pic
+            player={{
+              playerId: player.playerId,
+              name: player.name,
+              position: player.position,
+              team: player.nflTeam,
+            }}
+          />
           <span class="ot-pos" data-pos={player.position ?? ""}>
             {player.position ?? "?"}
           </span>

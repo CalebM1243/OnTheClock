@@ -6,6 +6,8 @@
  * Everything hangs off `.otc`, sizes are in px (a host page's root font size must not
  * resize the panel), and `all: initial` on the root stops inherited page styles.
  */
+import { PLAYER_PIC_CSS } from "./player-pic.styles";
+
 export const PANEL_CSS = `
 .otc {
   all: initial;
@@ -376,4 +378,4 @@ button.otc-foot:focus-visible { outline: 2px solid var(--link); outline-offset: 
 .otc-pill svg { color: #ffb224; }
 .otc-pill[data-mode="mine"] { background: #2a2110; border-color: #ffb224; color: #ffb224; }
 .otc-pill:focus-visible { outline: 2px solid #8ab8ff; outline-offset: 2px; }
-`;
+${PLAYER_PIC_CSS}`;
