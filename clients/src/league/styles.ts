@@ -55,6 +55,7 @@ export const LEAGUE_CSS = `
 .otl-bar-text strong { font-size: var(--ot-text-base); overflow-wrap: anywhere; }
 .otl-bar-text span { color: var(--ot-muted); font-size: var(--ot-text-sm); overflow-wrap: anywhere; }
 .otl-bar-line .ot-btn { flex: none; }
+.otl-bar-note { margin: 0; color: var(--ot-muted); font-size: var(--ot-text-sm); }
 .otl-chooser { display: flex; flex-direction: column; gap: var(--ot-space-3); }
 .otl-find { display: grid; grid-template-columns: 1fr auto; gap: var(--ot-space-3); align-items: end; }
 .otl-find label { display: flex; flex-direction: column; gap: var(--ot-space-1); min-width: 0; }
