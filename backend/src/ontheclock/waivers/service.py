@@ -628,6 +628,7 @@ class WaiverService:
             lines, league_id, int(season), week, players, rostered, rosters, settings
         )
         # Off the event loop: the lineup search takes a fair part of a second in big leagues.
+        bench_locked = _bench_locked(settings, roster, started, locked)
         advice = await asyncio.to_thread(
             advise,
             week=week,
@@ -652,6 +653,7 @@ class WaiverService:
             open_ir=open_ir,
             started=started,
             locked=locked,
+            bench_locked=bench_locked,
             addable=addable,
             add_now_first=sunday,
             leave_out=leave_out,
@@ -1167,6 +1169,19 @@ def _active(roster: Mapping[str, Any]) -> list[str]:
     (never free) but are neither in the lineup nor offered as a drop."""
     away = set(_players(roster, "reserve")) | set(_players(roster, "taxi"))
     return [p for p in _players(roster) if p not in away]
+
+
+def _bench_locked(
+    settings: Mapping[str, float],
+    roster: Sequence[str],
+    started: frozenset[str],
+    locked: Mapping[str, RosterSlot] | None,
+) -> frozenset[str]:
+    """The bench players Sleeper won't let the team drop: with ``bench_lock`` on, anyone
+    whose game has started (a locked starter is kept by ``locked``)."""
+    if settings.get("bench_lock") != 1:
+        return frozenset()
+    return (started & frozenset(roster)) - frozenset(locked or {})
 
 
 def _injured_reserve(
