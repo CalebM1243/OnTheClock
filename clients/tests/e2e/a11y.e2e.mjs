@@ -415,9 +415,15 @@ const dynastyShown = {
             [0, "Bijan Robinson"],
             [1, "Ja'Marr Chase"],
         ]) {
-            await page.getByRole("button", { name: /^Add a player/ }).nth(side).click();
+            await page
+                .getByRole("button", { name: /^Add a player/ })
+                .nth(side)
+                .click();
             await page.getByPlaceholder("Name").last().fill(name.split(" ")[1]);
-            await page.getByRole("button", { name: new RegExp(name) }).first().click();
+            await page
+                .getByRole("button", { name: new RegExp(name) })
+                .first()
+                .click();
         }
         await page.getByRole("button", { name: "Check the trade" }).click();
         await page.getByText(/About even/).waitFor();
