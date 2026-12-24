@@ -179,12 +179,9 @@ def test_the_window_before_a_run_needs_a_full_two_hours() -> None:
 
 def test_a_season_is_under_way_from_week_2_when_a_game_is_within_a_week() -> None:
     now = at(SUN, "10:00")
-    week_2 = slate(BUF=now + timedelta(days=3))
-    assert season_under_way(week_2, now) is (week_2.week >= 2)  # week 4 in the helper
-    first = type(week_2)(2027, 1, {"BUF": now + timedelta(days=3)})
-    assert season_under_way(first, now) is False
-    second = type(week_2)(2027, 2, {"BUF": now + timedelta(days=3)})
-    assert season_under_way(second, now) is True
+    soon = {"BUF": now + timedelta(days=3)}
+    assert season_under_way(Slate(2027, 1, soon), now) is False
+    assert season_under_way(Slate(2027, 2, soon), now) is True
 
 
 def test_a_season_is_under_way_counts_the_next_kickoff_not_the_last() -> None:
