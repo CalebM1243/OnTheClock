@@ -499,3 +499,95 @@ describe("a spot that gets filled while a check is lost (#1007 review)", () => {
     expect(said()).not.toContain("Couldn't check");
   });
 });
+
+describe("checks that overlap or restart (#1007 review, round 2)", () => {
+  it("a first check that fails after a second one found him changes nothing", async () => {
+    const run = steered(lineup("QB"));
+    let lose: () => void = () => {};
+    run.state.waivers = () => new Promise((_, reject) => (lose = () => reject(new Error("x"))));
+    render(<Lineup {...run.props} leagueId={LEAGUE} />);
+    await waitFor(() => expect(run.state.waiverUrls).toHaveLength(1));
+    run.state.waivers = () => Promise.resolve(answer(200, advice(move(WARD))));
+    await run.wake();
+    await waitFor(() => expect(said()).toContain("Free now: Cam Ward"));
+    await act(() => lose());
+    await new Promise((r) => setTimeout(r, 20));
+    expect(said()).toBe("No one on your bench to start there. Free now: Cam Ward (QB · TEN).");
+  });
+
+  it("the old league's answer arriving last does not replace the new league's state", async () => {
+    const releases: Record<string, Array<() => void>> = { 111: [], 222: [] };
+    const fetch: LeagueFetch = (url) => {
+      if (url.includes("/lineup")) return Promise.resolve(answer(200, lineup("QB")));
+      const id = url.includes("/leagues/111/") ? "111" : "222";
+      return new Promise((resolve) => {
+        releases[id]?.push(() =>
+          resolve(answer(200, id === "111" ? advice(move(WARD)) : advice())),
+        );
+      });
+    };
+    const props = {
+      serverUrl: SERVER,
+      fetch,
+      token: TOKEN,
+      platform: "sleeper" as const,
+      username: "me",
+      now: () => NOW,
+    };
+    const { rerender } = render(<Lineup {...props} leagueId="111" />);
+    await waitFor(() => expect(releases["111"]).not.toHaveLength(0));
+    rerender(<Lineup {...props} leagueId="222" />);
+    await waitFor(() => expect(releases["222"]).not.toHaveLength(0));
+    await new Promise((r) => setTimeout(r, 30)); // the lineup is read again for the new league
+    await act(() => releases["222"]?.forEach((release) => release()));
+    await waitFor(() => expect(said()).toBe("No one on your bench to start there."));
+    await act(() => releases["111"]?.forEach((release) => release()));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(said()).toBe("No one on your bench to start there.");
+  });
+
+  it("Try again on a held pickup takes the failure and the button away at once", async () => {
+    const run = steered(lineup("QB"));
+    run.state.waivers = () => Promise.resolve(answer(200, advice(move(WARD))));
+    render(<Lineup {...run.props} leagueId={LEAGUE} />);
+    await waitFor(() => expect(said()).toContain("Free now: Cam Ward"));
+    run.state.waivers = () => Promise.reject(new Error("x"));
+    await run.wake();
+    await waitFor(() => expect(said()).toContain("Couldn't check again, so he may be gone."));
+    run.state.waivers = () => new Promise(() => undefined);
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(run.state.waiverUrls).toHaveLength(3));
+    expect(said()).toBe("No one on your bench to start there. Free now: Cam Ward (QB · TEN).");
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+  });
+
+  it("changing the league with a pickup held drops his name at once and says it is looking", async () => {
+    const fetch: LeagueFetch = (url) => {
+      if (url.includes("/lineup")) return Promise.resolve(answer(200, lineup("QB")));
+      return url.includes("/leagues/111/")
+        ? Promise.resolve(answer(200, advice(move(WARD))))
+        : new Promise(() => undefined);
+    };
+    const props = {
+      serverUrl: SERVER,
+      fetch,
+      token: TOKEN,
+      platform: "sleeper" as const,
+      username: "me",
+      now: () => NOW,
+    };
+    const { rerender } = render(<Lineup {...props} leagueId="111" />);
+    await waitFor(() => expect(said()).toContain("Free now: Cam Ward"));
+    // Every change to the page from here on is written down: the old name must not
+    // show even for one frame while the new league's page is on its way.
+    const seen: string[] = [];
+    const watcher = new MutationObserver(() => seen.push(document.body.textContent ?? ""));
+    watcher.observe(document.body, { subtree: true, childList: true, characterData: true });
+    rerender(<Lineup {...props} leagueId="222" />);
+    await waitFor(() => expect(said()).toContain("Looking for a free player…"));
+    watcher.disconnect();
+    expect(said()).not.toContain("Cam Ward");
+    expect(seen.length).toBeGreaterThan(0);
+    expect(seen.filter((text) => text.includes("Cam Ward"))).toEqual([]);
+  });
+});
