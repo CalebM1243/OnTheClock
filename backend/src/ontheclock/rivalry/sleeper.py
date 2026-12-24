@@ -19,7 +19,7 @@ from typing import Any
 
 from ontheclock.adapters.errors import NotFoundError, UnexpectedPayloadError
 from ontheclock.adapters.sleeper import SleeperClient
-from ontheclock.adapters.sleeper.seasons import last_week, obj
+from ontheclock.adapters.sleeper.seasons import finished_week, obj
 from ontheclock.adapters.sleeper.team_names import read_team_names
 from ontheclock.adapters.sleeper.weeks import read_week
 from ontheclock.rivalry.compute import Game
@@ -72,11 +72,12 @@ def owners(rosters: Any) -> dict[int, str]:
     return out
 
 
-def regular_weeks(league: Mapping[str, Any]) -> int:
+def regular_weeks(league: Mapping[str, Any], state: Mapping[str, Any]) -> int:
     """How many weeks of the regular season to read: those before the playoffs start,
-    and no more than were scored."""
+    and no more than are over (``state`` is Sleeper's NFL state; the running week and
+    weeks before a season starts are not read)."""
     settings = obj(league.get("settings"))
-    weeks = last_week(league, max_week=MAX_WEEK)
+    weeks = finished_week(league, state, max_week=MAX_WEEK)
     start = _whole(settings.get("playoff_week_start"))
     # A start past the last week cuts nothing: ``weeks`` is already at most MAX_WEEK.
     if start is not None and start >= 2:
@@ -126,6 +127,7 @@ async def read_games(
     seasons_read = 0
     next_id: str | None = league_id
     limit = asyncio.Semaphore(WEEK_READS_AT_ONCE)
+    state: Mapping[str, Any] | None = None
 
     async def week_of(lid: str, league: Mapping[str, Any], number: int) -> Any:
         async with limit:
@@ -158,7 +160,9 @@ async def read_games(
             names = await read_team_names(client, next_id, rosters)
             by_owner = {owner: team for team, owner in team_owner.items()}
         team_of = {rid: by_owner[o] for rid, o in team_owner.items() if o in by_owner}
-        weeks = regular_weeks(league)
+        if state is None:
+            state = obj(await client.get_raw_nfl_state())
+        weeks = regular_weeks(league, state)
         got = await asyncio.gather(*(week_of(next_id, league, n) for n in range(1, weeks + 1)))
         for number, matchups in enumerate(got, start=1):
             if not isinstance(matchups, list):
