@@ -53,13 +53,13 @@ export const BOARD_CSS = `
 .otb-strip-n { padding: 5px 0 3px; font: 700 15px/1 var(--ot-font-head); color: var(--ot-muted); text-align: center; }
 .otb-strip-tier:hover .otb-strip-n { color: var(--ot-text); } .otb-strip-tier:hover { background: var(--ot-surface); }
 .otb-loading .ots-skel { margin-top: var(--ot-space-4); }
-@media (min-width: 521px) { .otb-filters { position: sticky; top: 0; z-index: 2; padding: 8px 0; background: var(--ot-bg); align-items: center; } .otb-search-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); } }
+@media (min-width: 701px) { .otb-filters { position: sticky; top: 0; z-index: 2; padding: 8px 0; background: var(--ot-bg); align-items: center; } .otb-search-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); } }
 @media (min-width: 900px) { .otb-rows, .otb-loading .ots-skel { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; } .otb-strip-bars { height: 110px; } }
 @media (prefers-reduced-motion: no-preference) {
   .otb-strip-bars i { animation: otb-grow .5s cubic-bezier(.2,.7,.2,1) backwards; }
 }
 @keyframes otb-grow { from { transform: scaleY(0); } }
-@media (max-width: 520px) { .otb-row { grid-template-columns: 20px auto minmax(0, 1fr) 50px 34px; gap: 0 7px; padding: 8px 0 8px 5px; } .otb-edit { width: 44px; margin: 0 0 0 -10px; } .otb-filters { position: sticky; top: 0; z-index: 2; flex-wrap: nowrap; align-items: center; padding: 6px 0; background: var(--ot-bg); } .otb-chips { flex: 1 1 0; } .otb-strip-bars { height: 48px; } .otb-tier-top .otb-row { grid-template-columns: 20px auto minmax(0, 1fr) 58px 34px; gap: 0 8px; padding: 12px 0 12px 6px; } .otb-tier-top .otb-name { font-size: var(--ot-text-xl); } .otb-tier-top .otb-valnum { font-size: var(--ot-text-display); } .otb-meta { gap: 2px 5px; font-size: var(--ot-text-xs); } }
+@media (max-width: 700px) { .otb-row { grid-template-columns: 20px auto minmax(0, 1fr) 50px 34px; gap: 0 7px; padding: 8px 0 8px 5px; } .otb-edit { width: 44px; margin: 0 0 0 -10px; } .otb-filters { position: sticky; top: 0; z-index: 2; flex-wrap: nowrap; align-items: center; padding: 6px 0; background: var(--ot-bg); } .otb-chips { flex: 1 1 0; } .otb-strip-bars { height: 48px; } .otb-tier-top .otb-row { grid-template-columns: 20px auto minmax(0, 1fr) 58px 34px; gap: 0 8px; padding: 12px 0 12px 6px; } .otb-tier-top .otb-name { font-size: var(--ot-text-xl); } .otb-tier-top .otb-valnum { font-size: var(--ot-text-display); } .otb-meta { gap: 2px 5px; font-size: var(--ot-text-xs); } }
 .otb-injured { color: var(--ot-text); border: 1px solid var(--ot-line-strong); font-weight: 700; }
 .otb-hurt { color: var(--ot-text-2); }
 .otb-facts { display: flex; flex-wrap: wrap; gap: 4px 14px; color: var(--ot-text-2); font-size: var(--ot-text-sm); font-variant-numeric: tabular-nums; }

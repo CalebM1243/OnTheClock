@@ -749,7 +749,8 @@ export function estimateSecondsLeft(snapshot: DraftSnapshot, nowMs: number): num
   // A keeper league's board already holds the keepers' picks, later rounds included,
   // and theirs are not the picks the clock runs from.
   const upTo = snapshot.onTheClock?.pickNo ?? Number.POSITIVE_INFINITY;
-  const last = snapshot.picks.findLast((pick) => !pick.isKeeper && pick.pickNo < upTo);
+  // No findLast here: an iPhone on iOS 15.3 or older has none, and the build adds none.
+  const last = [...snapshot.picks].reverse().find((pick) => !pick.isKeeper && pick.pickNo < upTo);
   const startText =
     last === undefined ? snapshot.context.startTime : (last.pickedAt ?? last.observedAt);
   if (startText === null || startText === undefined) return null;

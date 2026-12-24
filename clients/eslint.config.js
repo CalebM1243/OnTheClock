@@ -71,6 +71,22 @@ export default tseslint.config(
     },
   },
   {
+    // Older iPhones lack these list methods, and the build translates words, not methods.
+    files: ["src/**"],
+    rules: {
+      "no-restricted-properties": [
+        "error",
+        ...["innerHTML", "outerHTML", "insertAdjacentHTML"].map((property) => ({
+          property,
+          message: "Render text, never HTML from a string.",
+        })),
+        ...["toSorted", "toReversed", "toSpliced", "with", "findLast", "findLastIndex"].map(
+          (property) => ({ property, message: "iOS 15 has no such method. Use an older one." }),
+        ),
+      ],
+    },
+  },
+  {
     files: ["tests/**"],
     rules: {
       "@typescript-eslint/no-explicit-any": "off",
