@@ -267,6 +267,21 @@ describe("EspnCapture", () => {
     ]);
   });
 
+  it("adopts the feed another tab leads with, keeping its own slot when none is named", async () => {
+    const rig = new Rig();
+    rig.capture.begin();
+    await settle();
+    rig.port.send({ kind: "espnFeed", feedId: FEED, slot: 3 });
+    const other = `espn-${"0b".repeat(16)}`;
+    const before = rig.changes;
+    rig.capture.adopt(other, null);
+    expect(rig.capture.feedId).toBe(other);
+    expect(rig.capture.slot).toBe(3);
+    rig.capture.adopt(FEED, 5);
+    expect(rig.capture.slot).toBe(5);
+    expect(rig.changes).toBe(before + 2);
+  });
+
   it("shows the feed and team the worker reports, and its problems", async () => {
     const rig = new Rig();
     rig.capture.begin();

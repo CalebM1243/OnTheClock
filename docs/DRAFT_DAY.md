@@ -18,7 +18,11 @@ at 6.2 s from the saved copy of its projections.
    and trying it that early is only a rehearsal.
 2. Print the cheat sheet (`/app/cheatsheet/` on the server). It works on paper whatever
    happens to any server.
-3. **No merges on draft day.** A merge to main deploys automatically (the server is
+3. Save your notes: on the Prep page, My notes, press **Save my notes to a file** and keep
+   the file (on an iPhone, Save to Files). The tags and notes you typed by hand are the one
+   thing on the server that can't be made again if its disk is lost. After a loss, make a new
+   account, open My notes and press **Load notes from a file**.
+4. **No merges on draft day.** A merge to main deploys automatically (the server is
    restarted and drafts under way are waited for, but don't test it). On GitHub:
    Actions, "deploy", the **...** menu, Disable workflow. Enable it again afterwards.
 

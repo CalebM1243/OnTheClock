@@ -1,10 +1,21 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/preact";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { BOARD_CSS } from "../src/board/styles";
 import { BoardApp } from "../src/board/BoardApp";
 import { barPercent, dropText } from "../src/board/views";
 import { boardPath, loadBoard, saveNote, type BoardFetch } from "../src/board/load";
-import { changeText, gaps, gapText, movers, roundPick, tiersOf, visible } from "../src/board/model";
+import {
+  changeText,
+  gaps,
+  gapText,
+  hurtTargets,
+  hurtTargetsText,
+  movers,
+  roundPick,
+  tiersOf,
+  visible,
+} from "../src/board/model";
 import type { BoardOut, BoardPlayer, NoteOut } from "../src/core/api.gen";
 import { DraftStore } from "../src/core/state";
 import { fetchTags, readTags, tagsById } from "../src/core/tags";
@@ -427,5 +438,112 @@ describe("tags in the live panel", () => {
       tags: [{ playerId: "sleeper:9", tag: "watch", note: "" }],
     });
     expect(fetchTagsFn).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("a hurt target", () => {
+  const note = (n: number, tag: NoteOut["tag"]): NoteOut => ({
+    playerId: `sleeper:${n}`,
+    tag,
+    note: "",
+    updatedAt: "2027-08-01T00:00:00Z",
+  });
+  const hurt = (n: number, injury = "IR") =>
+    player(n, { name: `Hurt ${n}`, overallTier: 0, positionTier: 0, injury });
+  const withHurt = (...hurtOnes: BoardPlayer[]): BoardOut => ({
+    ...BOARD,
+    players: [...BOARD.players, ...hurtOnes],
+  });
+  const open = async (board: BoardOut, notes: NoteOut[]) => {
+    render(
+      <BoardApp
+        serverUrl="https://otc.example"
+        storage={new Memory()}
+        fetch={server(board, notes).fetch}
+      />,
+    );
+    await screen.findByText("Overall tiers");
+  };
+
+  it("counts only targets who are listed out, never a doubtful or other player", () => {
+    const players = [hurt(5), hurt(6, "PUP"), player(7, { injury: "Questionable" }), player(1)];
+    const notes = new Map(
+      [
+        note(5, "target"),
+        note(6, "avoid"),
+        note(7, "target"),
+        note(1, "target"),
+        note(9, "target"),
+      ].map((n) => [n.playerId, n]),
+    );
+    const result = hurtTargets(players, notes);
+    expect(result.targets).toBe(4); // one is off the board
+    expect(result.out.map((p) => p.playerId)).toEqual(["sleeper:5"]);
+    expect(hurtTargetsText(result)).toBe("1 of your 4 targets is out: Hurt 5 (IR).");
+  });
+
+  it("says nothing with no targets, or none hurt", () => {
+    expect(hurtTargetsText(hurtTargets([hurt(5)], new Map()))).toBe("");
+    const notes = new Map([[note(5, "avoid").playerId, note(5, "avoid")]]);
+    expect(hurtTargetsText(hurtTargets([hurt(5)], notes))).toBe("");
+  });
+
+  it("matches a tag spelled without the prefix", () => {
+    const n: NoteOut = { ...note(5, "target"), playerId: "5" };
+    expect(hurtTargets([hurt(5)], new Map([["5", n]])).out).toHaveLength(1);
+  });
+
+  it("shows no notice when no target is hurt, though an injured player is on the board", async () => {
+    await open(withHurt(hurt(5)), [note(1, "target"), note(5, "avoid")]);
+    expect(screen.getByText("Injured, not tiered")).toBeTruthy();
+    expect(screen.queryByText(/of your .* target/)).toBeNull();
+  });
+
+  it("shows one line above the tiers and on My notes, with a way to My notes", async () => {
+    await open(withHurt(hurt(5)), [note(1, "target"), note(5, "target"), note(2, "target")]);
+    expect(screen.getByText(/1 of your 3 targets is out: Hurt 5 \(IR\)\./)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "See my notes" }));
+    const mine = screen.getByRole("region", { name: "My notes" });
+    expect(within(mine).getByText(/1 of your 3 targets is out: Hurt 5 \(IR\)\./)).toBeTruthy();
+    expect(within(mine).queryByRole("button", { name: "See my notes" })).toBeNull();
+  });
+
+  it("keeps the notice's class apart from the injury badge's", async () => {
+    await open(withHurt(hurt(5), player(6, { name: "Maybe Back", injury: "Questionable" })), [
+      note(5, "target"),
+    ]);
+    const notice = screen.getByText(/1 of your 1 target is out/);
+    expect(notice.className).toBe("otb-hurt-notice");
+    const badge = document.querySelector(".otb-badge.otb-hurt");
+    expect(badge).not.toBeNull();
+    // Each class has exactly one rule, so a badge never takes the notice's box.
+    expect(BOARD_CSS.match(/\.otb-hurt \{/g)).toHaveLength(1);
+    expect(BOARD_CSS.match(/\.otb-hurt-notice \{/g)).toHaveLength(1);
+  });
+
+  it("names three hurt targets", async () => {
+    await open(withHurt(hurt(5), hurt(6, "PUP"), hurt(8, "OUT")), [
+      note(5, "target"),
+      note(6, "target"),
+      note(8, "target"),
+      note(1, "target"),
+    ]);
+    expect(
+      screen.getByText(
+        /3 of your 4 targets are out: Hurt 5 \(IR\), Hurt 6 \(PUP\), Hurt 8 \(OUT\)\./,
+      ),
+    ).toBeTruthy();
+  });
+
+  it("changes neither the order nor the values of the rows", async () => {
+    const board = withHurt(hurt(5));
+    await open(board, []);
+    const plain = screen.getAllByRole("listitem").map((li) => li.textContent);
+    cleanup();
+    await open(board, [note(5, "target"), note(1, "target")]);
+    const tagged = screen.getAllByRole("listitem").map((li) => li.textContent);
+    expect(tagged.map((t) => t?.replace(/Target|Edit$/g, "").replace(/Note$/, ""))).toEqual(
+      plain.map((t) => t?.replace(/Note$/, "")),
+    );
   });
 });

@@ -156,7 +156,7 @@ describe("messages from a page", () => {
       draftId: "123",
       slot: null,
     });
-    for (const kind of ["retry", "openSettings", "ping", "pickSeen"])
+    for (const kind of ["retry", "openSettings", "ping", "pickSeen", "blockSeen"])
       expect(readToWorker({ kind })).toEqual({ kind });
   });
 

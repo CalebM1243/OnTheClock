@@ -26,6 +26,9 @@ export type ToWorker =
   | { readonly kind: "ping" }
   /** The page has just heard a pick: the server may read the picks now. */
   | { readonly kind: "pickSeen" }
+  /** The page heard a different player come up for bids in a Sleeper auction (or the
+   * block empty): the feeder may read the draft now. Goes to the feeder only. */
+  | { readonly kind: "blockSeen" }
   /** The browser says the network is back: try to connect now, not after the wait. */
   | { readonly kind: "online" }
   /** The browser says the network is gone: drop the connection now and show it. */
@@ -60,6 +63,8 @@ export function readToWorker(value: unknown): ToWorker | null {
       return { kind: "ping" };
     case "pickSeen":
       return { kind: "pickSeen" };
+    case "blockSeen":
+      return { kind: "blockSeen" };
     case "online":
       return { kind: "online" };
     case "offline":

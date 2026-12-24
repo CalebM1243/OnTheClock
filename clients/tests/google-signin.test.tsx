@@ -17,6 +17,8 @@ import {
 import { KeyForm } from "../src/site/KeyForm";
 import { KeepersApp } from "../src/keepers/KeepersApp";
 import { ScoutingApp } from "../src/scouting/ScoutingApp";
+import { LeagueBar } from "../src/site/LeagueBar";
+import { loadSetup } from "../src/site/league-setup";
 import { startOn } from "./more-tabs";
 
 class Store implements TextStore {
@@ -389,5 +391,49 @@ describe("the league bar on the Keepers and Scouting pages", () => {
     fireEvent.click(screen.getByRole("button", { name: "Change" }));
     expect(await screen.findByText(/This server wants an access key/)).toBeTruthy();
     expect(await screen.findByRole("link", { name: "Sign in with Google" })).toBeTruthy();
+  });
+});
+
+describe("the ESPN list in the league bar after a key is put in", () => {
+  it("drops the key note and the Google button once the leagues load", async () => {
+    serverSays(me(true));
+    history.replaceState(null, "", "/app/scouting/");
+    let wantsKey = true;
+    const answer = (() =>
+      Promise.resolve(
+        wantsKey
+          ? { status: 401, json: () => Promise.resolve({}) }
+          : {
+              status: 200,
+              json: () =>
+                Promise.resolve([
+                  {
+                    leagueId: "111",
+                    season: 2027,
+                    readAt: "2027-08-01T00:00:00Z",
+                    teams: 12,
+                    slots: { QB: 1 },
+                  },
+                ]),
+            },
+      )) as never;
+    const bar = (token: string): JSX.Element => (
+      <LeagueBar
+        setup={loadSetup(new Store())}
+        onChange={() => undefined}
+        storage={new Store()}
+        serverUrl="https://x.test"
+        token={token}
+        fetch={answer}
+      />
+    );
+    const view = render(bar(""));
+    fireEvent.click(screen.getByRole("button", { name: "Change" }));
+    await screen.findByRole("link", { name: "Sign in with Google" });
+    wantsKey = false;
+    view.rerender(bar("k"));
+    await screen.findByRole("button", { name: /Use ESPN league 111/ });
+    expect(screen.queryByText(/wants an access key/)).toBeNull();
+    expect(screen.queryByRole("link", { name: "Sign in with Google" })).toBeNull();
   });
 });
