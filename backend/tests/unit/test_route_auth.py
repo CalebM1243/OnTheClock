@@ -51,6 +51,10 @@ PUBLIC: dict[tuple[str, str], str] = {
     ("GET", "/oauth/connections"): "needs a browser session (answers 401 without one)",
     ("POST", "/oauth/disconnect"): "needs a browser session, this site's origin and a token",
     ("GET", "/admin/usage"): "redirects to sign-in; the page needs an operator session",
+    ("GET", "/api/v1/try"): "the try-draft's saved first board, for people without an "
+    "account; behind the switch try_draft, off by default (#1185)",
+    ("GET", "/api/v1/try/{pack}/{path}"): "one saved board or ending of the try-draft, "
+    "behind the same switch (#1185)",
 }
 # Not an API route (the MCP app answers it itself): it must refuse a caller with no token.
 MCP_PATH = "/mcp"

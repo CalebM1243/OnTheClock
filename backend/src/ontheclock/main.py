@@ -81,6 +81,7 @@ from ontheclock.api import (
     stats,
     trades,
     transactions,
+    trydraft,
     usage,
     waivers,
     web,
@@ -522,6 +523,7 @@ def create_app(
         yahoo.channel_router,
         practice.router,
         practice.espn_router,
+        trydraft.router,
         practice.channel_router,
         sheet.router,
     ):

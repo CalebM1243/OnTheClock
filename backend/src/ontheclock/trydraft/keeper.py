@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import Final
 
 from ontheclock.sessions.planning import MEMORY_CEILING, memory_share
+from ontheclock.trydraft.answers import Answers, answers_of
 from ontheclock.trydraft.build import PackBuilder
 from ontheclock.trydraft.pack import Pack, PackStore
 
@@ -76,6 +77,10 @@ class PackKeeper:
         self.store = store
         self.pack: Pack | None = None
         """The newest good pack, read from disk at the start (:meth:`run`)."""
+        self.answers: dict[str, Answers] = {}
+        """What the routes hand out, by pack id: the newest pack and the one before,
+        so a visit isn't cut off by a new one. Replaced whole, never changed."""
+        self.newest_answers: Answers | None = None
         self._make = make
         self._busy = busy
         self._season = season
@@ -90,7 +95,17 @@ class PackKeeper:
         self._rested_from: float | None = None
 
     async def load(self) -> None:
-        self.pack = await asyncio.to_thread(self.store.current)
+        def read() -> tuple[Pack | None, list[Answers]]:
+            current, before = self.store.current(), self.store.before()
+            return current, [answers_of(p) for p in (current, before) if p is not None]
+
+        self.pack, made = await asyncio.to_thread(read)
+        self._hand_out(made)
+
+    def _hand_out(self, newest_first: list[Answers]) -> None:
+        kept = newest_first[:2]
+        self.answers = {a.pack_id: a for a in kept}
+        self.newest_answers = kept[0] if kept else None
 
     def status(self) -> str:
         """The admin line: when the pack was made and how long it took, and why there is
@@ -117,12 +132,15 @@ class PackKeeper:
             async with asyncio.timeout(self._limit):
                 pack = await self._make(secrets.randbits(32), self._models(), self._between)
             await asyncio.to_thread(self.store.save, pack)
+            made = await asyncio.to_thread(answers_of, pack)
         except TimeoutError:
             self._failed("it took too long")
         except Exception as exc:
             self._failed(f"{type(exc).__name__}: {exc}"[:200])
         else:
             self.pack, self._failed_at, self._failure = pack, None, None
+            before = [self.newest_answers] if self.newest_answers is not None else []
+            self._hand_out([made, *before])
             log.info("try-draft pack made in %.0f s", pack.took_seconds)
 
     def _failed(self, why: str) -> None:
