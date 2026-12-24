@@ -330,9 +330,12 @@ async function main() {
         await page.waitForTimeout(100);
         check((await wakeLocks()) === 0, "back at the form, the screen may sleep again");
 
+        // The privacy page names the two picture servers.
+        const pictures = ["https://sleepercdn.com/", "https://a.espncdn.com/"];
+        const strange = outside.filter((url) => !pictures.some((host) => url.startsWith(host)));
         check(
-            outside.length === 0,
-            `it asked nothing of any other site (${outside.join(", ") || "none"})`,
+            strange.length === 0,
+            `it asked nothing of any other site but player pictures (${strange.join(", ") || "none"})`,
         );
         check(problems.length === 0, `no errors in the page (${problems.join("; ") || "none"})`);
     } finally {

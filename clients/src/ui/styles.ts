@@ -128,12 +128,12 @@ export const PANEL_CSS = `
 .otc-pos[data-pos="DEF"] { background: var(--def-bg); color: var(--def); }
 
 .otc-table { display: flex; flex-direction: column; gap: 2px; }
-.otc-row, .otc-row-head { display: grid; gap: 10px; align-items: center; padding: 9px 10px; border-radius: 10px; }
+.otc-row, .otc-row-head { display: grid; gap: 8px; align-items: center; padding: 9px 10px; border-radius: 10px; }
 .otc-row-head { padding: 0 10px 6px; white-space: nowrap; }
 .otc-row:nth-child(even) { background: var(--row); }
-.otc-table[data-cols="options"] .otc-row, .otc-table[data-cols="options"] .otc-row-head { grid-template-columns: 20px minmax(0, 1fr) 50px 96px; }
-.otc-table[data-cols="options-plain"] .otc-row, .otc-table[data-cols="options-plain"] .otc-row-head { grid-template-columns: 20px minmax(0, 1fr) 50px; }
-.otc-table[data-cols="odds"] .otc-row, .otc-table[data-cols="odds"] .otc-row-head { grid-template-columns: minmax(0, 1fr) 34px 68px 68px; }
+.otc-table[data-cols="options"] .otc-row, .otc-table[data-cols="options"] .otc-row-head { grid-template-columns: 16px minmax(0, 1fr) 40px 72px; }
+.otc-table[data-cols="options-plain"] .otc-row, .otc-table[data-cols="options-plain"] .otc-row-head { grid-template-columns: 16px minmax(0, 1fr) 40px; }
+.otc-table[data-cols="odds"] .otc-row, .otc-table[data-cols="odds"] .otc-row-head { grid-template-columns: minmax(0, 1fr) 30px 60px 60px; }
 .otc-table[data-cols="odds-one"] .otc-row, .otc-table[data-cols="odds-one"] .otc-row-head { grid-template-columns: minmax(0, 1fr) 40px 110px; }
 .otc-table[data-cols="auction"] .otc-row, .otc-table[data-cols="auction"] .otc-row-head { grid-template-columns: minmax(0, 1fr) 52px 66px; }
 .otc-right { text-align: right; }
@@ -165,7 +165,9 @@ export const PANEL_CSS = `
 .otc-block-verdict span { font-size: 12.5px; color: var(--muted); overflow-wrap: anywhere; }
 .otc-nominate { display: flex; flex-direction: column; gap: 8px; padding: 0 10px; }
 .otc-rank { font-size: 12px; color: var(--faint); }
-.otc-player { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.otc-player { display: flex; align-items: center; gap: 6px; min-width: 0; }
+/* In the narrow tables the name keeps the room: a small picture. */
+.otc-table .op-pic { --d: 28px; } .otc-player .op-lead { margin-right: 0; }
 .otc-player-text { min-width: 0; display: flex; flex-direction: column; }
 .otc-sofar { font-size: 12px; font-weight: 600; color: var(--muted); }
 .otc-name-line { display: flex; flex-wrap: wrap; align-items: center; column-gap: 6px; row-gap: 2px; min-width: 0; }
@@ -175,7 +177,7 @@ export const PANEL_CSS = `
 .otc .otc-injury[data-quiet="true"] { border-color: var(--line); color: var(--muted); background: transparent; font-weight: 600; }
 .otc-injury-detail { flex-basis: 100%; font-size: 12px; line-height: 1.4; color: var(--soft); }
 .otc-player-name { font-size: 14px; font-weight: 600; line-height: 1.3; overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
-.otc-player-sub { font-size: 11.5px; line-height: 1.35; color: var(--faint); overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.otc-player-sub { font-size: 11.5px; line-height: 1.35; color: var(--faint); overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
 .otc-behind { font-size: 13px; color: var(--soft); }
 .otc-chance { display: flex; align-items: center; gap: 7px; }
 .otc-bar { flex: 1 1 auto; height: 6px; border-radius: 3px; background: var(--chip); overflow: hidden; }
