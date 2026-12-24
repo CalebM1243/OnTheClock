@@ -27,7 +27,7 @@ const PLAYERS = [
     ["Silas Boone", "7090"],
     ["Eli Marsh", "4034"],
 ];
-const photo = (id) => `https://sleepercdn.com/content/nfl/players/thumb/${id}.jpg`;
+const player = (p) => ({ playerId: p[1], name: p[0], position: "WR", team: "KC" });
 const trail = (first, weeks, perWeek) => {
     let sum = 0;
     return Array.from({ length: weeks - first + 1 }, (_, i) => {
@@ -41,8 +41,8 @@ const side = (team, gets, gives, first, weeks, perWeek) => {
         team,
         gets: gets.map((p) => p[0]),
         gives: gives.map((p) => p[0]),
-        getsPhotos: gets.map((p) => photo(p[1])),
-        givesPhotos: gives.map((p) => photo(p[1])),
+        getsPlayers: gets.map(player),
+        givesPlayers: gives.map(player),
         gain: t[t.length - 1],
         weeks: t.length,
         firstWeek: first,

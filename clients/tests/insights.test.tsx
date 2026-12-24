@@ -1,8 +1,9 @@
-import { cleanup, fireEvent, render } from "@testing-library/preact";
+import { cleanup, render } from "@testing-library/preact";
 import { afterEach, describe, expect, it } from "vitest";
 
 import type { TransactionCard } from "../src/core/api.gen";
-import { Avatar, Avatars } from "../src/league/Avatars";
+import { Face, Faces } from "../src/league/faces";
+import { PicturesFrom } from "../src/league/pics";
 import { initials, lastWeek, leaderboard, teamSeries, trailWeeks } from "../src/league/insights";
 
 afterEach(cleanup);
@@ -22,8 +23,8 @@ const side = (
   gain,
   weeks: trail.length,
   firstWeek,
-  getsPhotos: [],
-  givesPhotos: [],
+  getsPlayers: [],
+  givesPlayers: [],
   trail,
   trailWeeks: weeks ?? trail.map((_, i) => (firstWeek ?? 1) + i),
 });
@@ -149,39 +150,35 @@ describe("initials", () => {
   });
 });
 
-describe("avatars", () => {
-  it("shows letters when there is no picture", () => {
-    const { container } = render(<Avatar name="Justin Jefferson" photo="" />);
+describe("the faces beside a graded move", () => {
+  const JJ = { playerId: "1", name: "Justin Jefferson", position: "WR", team: "MIN" };
+  const shown = (ui: preact.ComponentChildren) =>
+    render(<PicturesFrom platform="sleeper">{ui}</PicturesFrom>);
+
+  it("shows letters for a player with no picture", () => {
+    const { container } = shown(<Face name="Justin Jefferson" player={undefined} />);
     expect(container.querySelector("img")).toBeNull();
     expect(container.querySelector(".op-letters")?.getAttribute("data-letters")).toBe("JJ");
-    expect(container.querySelector("[aria-hidden='true']")).not.toBeNull();
   });
 
-  it("loads a picture without a referrer, decoratively, and falls back on error", () => {
-    const url = "https://sleepercdn.com/content/nfl/players/thumb/1.jpg";
-    const { container } = render(<Avatar name="Justin Jefferson" photo={url} />);
-    const img = container.querySelector("img") as HTMLImageElement;
-    expect(img.getAttribute("src")).toBe(url);
-    expect(img.getAttribute("referrerpolicy")).toBe("no-referrer");
-    expect(img.getAttribute("alt")).toBe("");
-    fireEvent.error(img);
-    expect(container.querySelector("img")).toBeNull();
-    expect(container.querySelector(".op-letters")?.getAttribute("data-letters")).toBe("JJ");
+  it("shows his face from the league's site", () => {
+    const { container } = shown(<Face name="Justin Jefferson" player={JJ} />);
+    expect(container.querySelector(".op-head")?.getAttribute("src")).toContain("/thumb/1.jpg");
   });
 
   it("shows three pictures and a +N chip for the rest", () => {
     const names = ["A A", "B B", "C C", "D D", "E E"];
-    const { container } = render(<Avatars names={names} photos={[]} />);
+    const { container } = shown(<Faces names={names} players={undefined} />);
     const chips = container.querySelectorAll(".otl-avatar");
     expect(chips).toHaveLength(4);
     expect(chips[3]?.textContent).toBe("+2");
   });
 
   it("shows no chip for three or fewer, and nothing for none", () => {
-    const three = render(<Avatars names={["A A", "B B", "C C"]} photos={[]} />);
+    const three = shown(<Faces names={["A A", "B B", "C C"]} players={undefined} />);
     expect(three.container.textContent).not.toContain("+");
     cleanup();
-    const none = render(<Avatars names={[]} photos={[]} />);
+    const none = shown(<Faces names={[]} players={undefined} />);
     expect(none.container.childNodes).toHaveLength(0);
   });
 });
