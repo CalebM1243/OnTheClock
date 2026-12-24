@@ -397,10 +397,9 @@ def create_app(
                 # Before the clients close: a feed must not poll with a closed client.
                 await hub.close()
 
-    if problem := settings.api_token_problem:
-        # Refuse to start with a token that could be guessed; the message has no token.
-        raise RuntimeError(problem)
-    if problem := settings.signup_problem:
+    if problem := settings.api_token_problem or settings.signup_problem:
+        # Refuse to start with a token that could be guessed or sign-up open without
+        # the data key; the message has no secret.
         raise RuntimeError(problem)
     production = settings.environment == "production"
     # The interactive docs and the schema are for development; a deployed server keeps
