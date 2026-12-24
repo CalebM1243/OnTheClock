@@ -8,6 +8,7 @@ import { REMEMBERED_KEY, type TextStore } from "../src/dashboard/remembered";
 import { SAVED_LEAGUE_KEYS } from "../src/site/saved-league";
 import {
   PHONE_WAIT_MS,
+  SIGNED_IN_NOTE,
   forgetOnDevice,
   removeThisPhone,
   signOutHere,
@@ -80,6 +81,17 @@ describe("removing this phone", () => {
 });
 
 describe("signing out", () => {
+  it("forgets that someone here signed in, so the next person gets the front page", async () => {
+    const store = new Store();
+    store.setItem("ontheclock.front.signedin.v1", "1");
+    await signOutHere(
+      store,
+      () => Promise.resolve(),
+      () => Promise.resolve(),
+    );
+    expect(store.getItem("ontheclock.front.signedin.v1")).toBeNull();
+  });
+
   it("ends the session even when the phone step hangs, after at most 2 s", async () => {
     vi.useFakeTimers();
     const store = new Store();
@@ -135,7 +147,7 @@ describe("every ontheclock.* browser key", () => {
       }
     };
     walk(resolve("src"));
-    const cleared = new Set([...SAVED_LEAGUE_KEYS, REMEMBERED_KEY, ...HARMLESS]);
+    const cleared = new Set([...SAVED_LEAGUE_KEYS, REMEMBERED_KEY, SIGNED_IN_NOTE, ...HARMLESS]);
     expect([...found].filter((key) => !cleared.has(key)).sort()).toEqual([]);
     expect(found.size).toBeGreaterThan(10);
   });

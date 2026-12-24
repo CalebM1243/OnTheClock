@@ -9,6 +9,10 @@ import { keyHeaders } from "../core/ask";
 import { loadRemembered, REMEMBERED_KEY, type TextStore } from "../dashboard/remembered";
 import { clearSavedLeague } from "./saved-league";
 
+/** The front page's note that someone here has signed in (`dashboard/front/stranger.ts`).
+ * Left behind, the next person on this browser would get the draft page, not the front page. */
+export const SIGNED_IN_NOTE = "ontheclock.front.signedin.v1";
+
 /** The longest a sign-out waits for this phone's alerts to be switched off. */
 export const PHONE_WAIT_MS = 2000;
 
@@ -71,11 +75,13 @@ export async function removeThisPhone(
 export function forgetOnDevice(store: TextStore): void {
   clearSavedLeague(store);
   const target = store as TextStore & { removeItem?(key: string): void };
-  try {
-    if (target.removeItem === undefined) target.setItem(REMEMBERED_KEY, "");
-    else target.removeItem(REMEMBERED_KEY);
-  } catch {
-    // Blocked or full storage: nothing was kept to forget.
+  for (const key of [REMEMBERED_KEY, SIGNED_IN_NOTE]) {
+    try {
+      if (target.removeItem === undefined) target.setItem(key, "");
+      else target.removeItem(key);
+    } catch {
+      // Blocked or full storage: nothing was kept to forget.
+    }
   }
 }
 
