@@ -69,8 +69,8 @@ function fromPractice(raw: unknown): EspnKnown | null {
 const fromKept = (k: EspnLeagueKept): EspnKnown => ({
   leagueId: k.leagueId,
   name: null,
-  teams: k.teams,
-  slots: k.slots,
+  teams: typeof k.teams === "number" ? k.teams : null,
+  slots: isRecord(k.slots) ? k.slots : {},
   draftSlot: null,
   scoring: null,
   tePremium: null,
