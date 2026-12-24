@@ -97,6 +97,11 @@ def _answers(api: TestClient, who: dict[str, str]) -> dict[str, Any]:
         if isinstance(body, dict):
             # When this answer's betting lines were read (PR 494): now, on every ask.
             body.pop("linesAt", None)
+        if isinstance(body, list):
+            # How old a league's read is grows with the clock (#998): not part of "the same".
+            for entry in body:
+                if isinstance(entry, dict):
+                    entry.pop("readAgeSeconds", None)
         out[path] = (said.status_code, body)
     return out
 

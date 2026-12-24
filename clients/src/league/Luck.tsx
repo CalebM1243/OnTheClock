@@ -16,14 +16,19 @@ export const NO_LUCK =
   "No finished games to compare yet. For ESPN, open your league on ESPN with an extension " +
   "from after 16 Dec 2026 once a week has been played.";
 
+/** The same for a Sleeper league, which has no extension to be too old. */
+export const NO_LUCK_SLEEPER = "No finished games to compare yet.";
+
 /** The Luck tab's body, from the graded card's `luck` (null: no schedule known). */
 export function LuckPanel(props: {
   readonly luck: LuckOut | null | undefined;
   readonly label: (team: number) => string;
+  /** Which platform's league this is; without it the ESPN wording is used. */
+  readonly platform?: "sleeper" | "espn";
 }): JSX.Element {
   const { luck } = props;
   if (luck === null || luck === undefined || luck.teams.length === 0) {
-    return <p class="ots-status">{NO_LUCK}</p>;
+    return <p class="ots-status">{props.platform === "sleeper" ? NO_LUCK_SLEEPER : NO_LUCK}</p>;
   }
   return <LuckView luck={luck} label={props.label} />;
 }

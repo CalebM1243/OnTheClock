@@ -16,24 +16,30 @@ export function PageHeader(props: {
   /** The page's name after "OnTheClock", in lower case ("account"). Not needed for a page
    * of a group: the group's name is used. */
   readonly title?: string;
+  /** Pages of the group to leave out of the row of links (Draft rewind, until a season is
+   * ready to replay). The page you are on is never left out. */
+  readonly hide?: readonly SitePage[];
   /** Extra classes (the cheat sheet hides the header when printing). */
   readonly class?: string;
 }): JSX.Element {
   const section = sectionOf(props.page);
   const grouped = section !== null && section.pages.length > 1;
+  const links = section?.pages.filter(
+    (p) => p.page === props.page || !(props.hide ?? []).includes(p.page),
+  );
   const title = grouped ? section.label.toLowerCase() : (props.title ?? "");
   const extra = props.class === undefined ? "" : ` ${props.class}`;
   return (
     <>
       <header class={`ots-header${extra}`}>
         <h1>
-          <Logo size={24} /> OnTheClock <span>{title}</span>
+          <Logo size={24} /> <b class="ots-brand">OnTheClock</b> <span>{title}</span>
         </h1>
         <SiteNav current={props.page} />
       </header>
-      {grouped && (
+      {grouped && links !== undefined && (
         <nav class={`ots-pages${extra}`} aria-label={`${section.label} pages`}>
-          {section.pages.map((p) => (
+          {links.map((p) => (
             <a key={p.page} href={p.href} aria-current={p.page === props.page ? "page" : undefined}>
               {p.label}
             </a>

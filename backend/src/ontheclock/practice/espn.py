@@ -20,15 +20,17 @@ import random
 import time
 from collections import OrderedDict
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from typing import Literal
 
 from ontheclock.adapters.errors import UnexpectedPayloadError
 from ontheclock.adapters.espn.mapping import build_context
 from ontheclock.adapters.espn.schemas import EspnLeague
 from ontheclock.config import MAX_ACCOUNTS_LIMIT
-from ontheclock.domain.enums import DraftStatus, DraftType, LeagueKind, Platform
+from ontheclock.domain.enums import DraftStatus, DraftType, LeagueKind, Platform, RosterSlot
 from ontheclock.domain.models import DraftContext, ExtensionModel
 from ontheclock.practice.league import MIN_TEAMS, ORDER_NOT_SET, YOU, LeagueNotUsableError
+from ontheclock.sessions.sheet import SHEET_SLOTS
 
 KEEP_SECONDS = 14 * 24 * 3600.0
 MAX_LEAGUES_PER_CALLER = 10
@@ -89,6 +91,10 @@ class EspnPracticeLeagues:
         self._expire(caller)
         return self._by_caller.get(caller, OrderedDict()).get(league_id)
 
+    def age(self, kept: KeptLeague) -> float:
+        """Seconds since ``kept`` was sent."""
+        return max(0.0, self._monotonic() - kept.at)
+
     def count(self, caller: str) -> int:
         return len(self.leagues(caller))
 
@@ -114,6 +120,85 @@ class EspnPracticeLeagues:
             del leagues[league_id]
         if not leagues:
             del self._by_caller[caller]
+
+
+@dataclass(frozen=True)
+class EspnFacts:
+    """What the person's prep pages need from a kept league: nothing guessed, ``None`` (or
+    an empty lineup) for what ESPN hasn't set or we can't read."""
+
+    draft_slot: int | None = None
+    """The person's first-round spot; ``None`` unless ESPN has set a whole order."""
+    scoring: Literal["ppr", "half", "std"] | None = None
+    """``ppr``, ``half`` or ``std``, only for a league that scores exactly that."""
+    te_premium: float | None = None
+    pass_td: Literal[4, 6] | None = None
+    """4 or 6 points; ``None`` for anything else."""
+    slots: dict[RosterSlot, int] = field(default_factory=dict)
+    budget: int | None = None
+    """An auction's budget; ``None`` for a snake draft."""
+
+
+_RECEPTION_LABELS: dict[float, Literal["ppr", "half", "std"]] = {
+    0.0: "std",
+    0.5: "half",
+    1.0: "ppr",
+}
+
+
+def _whole_order(read: DraftContext) -> bool:
+    ids = sorted(m.platform_id for m in read.managers)
+    slot_map = dict(read.slot_to_manager_id)
+    return (
+        bool(ids)
+        and sorted(slot_map) == list(range(1, len(ids) + 1))
+        and sorted(slot_map.values()) == ids
+    )
+
+
+# A draft date outside these years is a placeholder (ESPN sends 0 or a far-off default).
+_MIN_DATE_MS = 1_577_836_800_000  # 2020-01-01
+_MAX_DATE_MS = 4_102_444_800_000  # 2100-01-01
+
+
+def espn_draft_date(kept: KeptLeague) -> int | None:
+    """When ESPN says the draft starts (epoch ms), or ``None`` when no sensible date is set."""
+    date = kept.league.settings.draft_settings.date
+    return date if date is not None and _MIN_DATE_MS <= date <= _MAX_DATE_MS else None
+
+
+def espn_facts(kept: KeptLeague) -> EspnFacts:
+    """The kept league's draft spot, scoring and lineup as the prep pages take them. A
+    league that can't be read gives no facts at all."""
+    league = kept.league
+    draft = league.settings.draft_settings
+    if (draft.type or "").upper() == "OFFLINE":
+        settings = league.settings.model_copy(
+            update={"draft_settings": draft.model_copy(update={"type": "SNAKE"})}
+        )
+        league = league.model_copy(update={"settings": settings})
+    try:
+        read, _ = build_context(
+            league, draft_id="facts", league_id=kept.league_id, season=str(kept.season)
+        )
+    except (UnexpectedPayloadError, ValueError):
+        return EspnFacts()
+    auction = read.settings.draft_type is DraftType.AUCTION
+    spot = None
+    if _whole_order(read) and not auction:
+        spot = next(
+            (s for s, pid in read.slot_to_manager_id.items() if pid == str(kept.team_id)), None
+        )
+    scoring = read.scoring
+    pass_td: Literal[4, 6] | None = {4.0: 4, 6.0: 6}.get(scoring.passing_td_points)  # type: ignore[assignment]
+    return EspnFacts(
+        draft_slot=spot,
+        scoring=_RECEPTION_LABELS.get(scoring.points_per_reception),
+        te_premium=scoring.te_reception_bonus,
+        pass_td=pass_td,
+        slots={s: n for s, n in read.roster.slots.items() if s in SHEET_SLOTS and n > 0},
+        budget=read.settings.auction_budget if auction else None,
+    )
 
 
 def espn_practice_context(

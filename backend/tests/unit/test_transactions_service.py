@@ -58,7 +58,7 @@ def _league(**settings: Any) -> dict[str, Any]:
 class _Client:
     def __init__(self, answers: dict[str, Any], state: dict[str, Any] | None = None) -> None:
         self.answers = answers
-        self.state = state or {"season": "2026", "season_type": "regular", "week": 3}
+        self.state = state or {"season": "2026", "season_type": "regular", "week": 4}
         self.paths: list[str] = []
 
     async def get_raw(self, path: str) -> Any:
@@ -164,9 +164,9 @@ def _weeks_read(client: _Client) -> list[int]:
 @pytest.mark.parametrize(
     ("state", "weeks"),
     [
-        ({"season": "2026", "season_type": "regular", "week": 2}, 2),  # to date
+        ({"season": "2026", "season_type": "regular", "week": 3}, 2),  # weeks over
         ({"season": "2026", "season_type": "post", "week": 2}, 18),  # playoffs: all of it
-        ({"season": "2027", "season_type": "regular", "week": 2}, 18),  # a past season
+        ({"season": "2027", "season_type": "regular", "week": 2}, 18),  # a later state
         ({"season": "2026", "season_type": "regular", "week": "2"}, 18),  # not a number
     ],
 )
@@ -178,6 +178,45 @@ def test_the_weeks_read_follow_the_nfl_calendar(state: dict[str, Any], weeks: in
     client = _Client(answers, state)
     asyncio.run(_service(client).report(LEAGUE))
     assert _weeks_read(client) == list(range(1, weeks + 1))
+
+
+@pytest.mark.parametrize(
+    "state",
+    [
+        {"season": "2026", "season_type": "pre", "week": 1},
+        {"season": "2026", "season_type": "regular", "week": 1},  # before or during its games
+        {"season": "2025", "season_type": "regular", "week": 9},  # state older than the league
+    ],
+)
+def test_a_league_without_a_finished_week_reads_no_week(state: dict[str, Any]) -> None:
+    client = _Client(_league(), state)
+    with pytest.raises(TransactionsNotReadyError, match="no week has been played"):
+        asyncio.run(_service(client).report(LEAGUE))
+    assert _weeks_read(client) == []
+    assert not [p for p in client.paths if "/transactions/" in p]
+
+
+def test_the_draft_report_is_not_ready_either_before_a_week_is_over() -> None:
+    client = _Client(_league(), {"season": "2026", "season_type": "pre", "week": 1})
+    with pytest.raises(TransactionsNotReadyError):
+        asyncio.run(_service(client).draft(LEAGUE))
+    assert _weeks_read(client) == []
+
+
+def test_week_two_without_a_scored_week_reads_only_week_one() -> None:
+    client = _Client(_league(), {"season": "2026", "season_type": "regular", "week": 2})
+    asyncio.run(_service(client).report(LEAGUE))
+    assert _weeks_read(client) == [1]
+
+
+def test_week_ten_with_nine_scored_weeks_reads_nine() -> None:
+    answers = _league(last_scored_leg=9)
+    for week in range(4, 10):
+        answers[f"/league/{LEAGUE}/matchups/{week}"] = []
+        answers[f"/league/{LEAGUE}/transactions/{week}"] = []
+    client = _Client(answers, {"season": "2026", "season_type": "regular", "week": 10})
+    asyncio.run(_service(client).report(LEAGUE))
+    assert _weeks_read(client) == list(range(1, 10))
 
 
 def test_a_league_that_cannot_be_read_is_not_ready() -> None:

@@ -37,6 +37,16 @@ export const ANALYZER_CSS = `
 .otl-week-up { background: var(--ot-good); }
 .otl-week-down { background: var(--ot-bad); }
 .otl-wk-n { text-align: right; }
+.otl-check { margin: 0 0 12px; }
+.otl-picked { margin: 0 0 6px; font-size: 14px; overflow-wrap: anywhere; }
+@media (max-width: 640px) {
+  .otl-trade-players { max-height: none; overflow: visible; }
+  .otl-trade-players li:not(.otl-ticked) .otl-find-offers { display: none; }
+  .otl-analyze-bar.otl-picking { position: sticky; bottom: 0; z-index: 2; margin: 14px calc(-1 * var(--ot-space-4)) calc(-1 * var(--ot-space-4)); padding: 10px var(--ot-space-4); background: var(--ot-surface); border-top: 1px solid var(--ot-line); border-radius: 0 0 12px 12px; }
+  .otl-trade-players li { scroll-margin-bottom: 140px; }
+  .otl-analyze-bar .otl-analyze { margin-top: 0; width: 100%; }
+}
+@media (min-width: 641px) { .otl-picked { display: none; } }
 .otl-tend { font-weight: 600; }
 .otl-up { color: var(--ot-good); }
 .otl-down { color: var(--ot-bad); }

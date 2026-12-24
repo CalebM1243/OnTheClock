@@ -11,9 +11,10 @@ from collections import OrderedDict
 from collections.abc import Callable
 
 from ontheclock.config import MAX_ACCOUNTS_LIMIT
+from ontheclock.keep_seconds import WEEK_SECONDS
 from ontheclock.scouting.report import ScoutingReport
 
-KEEP_SECONDS = 7 * 24 * 3600.0
+KEEP_SECONDS = WEEK_SECONDS
 MAX_LEAGUES_PER_CALLER = 10
 MAX_CALLERS = MAX_ACCOUNTS_LIMIT
 
@@ -21,14 +22,21 @@ MAX_CALLERS = MAX_ACCOUNTS_LIMIT
 class ReportStore:
     def __init__(self, monotonic: Callable[[], float] = time.monotonic) -> None:
         self._monotonic = monotonic
-        self._by_caller: OrderedDict[str, OrderedDict[str, tuple[float, ScoutingReport]]] = (
+        self._by_caller: OrderedDict[str, OrderedDict[str, tuple[float, ScoutingReport, float]]] = (
             OrderedDict()
         )
 
-    def put(self, caller: str, league_id: str, report: ScoutingReport, age: float = 0.0) -> None:
+    def put(
+        self,
+        caller: str,
+        league_id: str,
+        report: ScoutingReport,
+        age: float = 0.0,
+        keep: float = WEEK_SECONDS,
+    ) -> None:
         leagues = self._by_caller.setdefault(caller, OrderedDict())
         self._by_caller.move_to_end(caller)
-        leagues[league_id] = (self._monotonic() - age, report)
+        leagues[league_id] = (self._monotonic() - age, report, keep)
         leagues.move_to_end(league_id)
         while len(leagues) > MAX_LEAGUES_PER_CALLER:
             leagues.popitem(last=False)
@@ -62,7 +70,7 @@ class ReportStore:
         if leagues is None:
             return
         now = self._monotonic()
-        for league_id in [k for k, (at, _) in leagues.items() if now - at >= KEEP_SECONDS]:
+        for league_id in [k for k, (at, _, keep) in leagues.items() if now - at >= keep]:
             del leagues[league_id]
         if not leagues:
             del self._by_caller[caller]

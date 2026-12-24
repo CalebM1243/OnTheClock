@@ -22,6 +22,8 @@ export const REPO_URL = "https://github.com/CalebM1243/OnTheClock/blob/main/";
 
 export const signed = (value: number): string =>
   `${value > 0 ? "+" : value < 0 ? "−" : ""}${Math.abs(Math.round(value))}`;
+/** A whole count with thousands separators, the same everywhere on the page. */
+export const count = (n: number): string => n.toLocaleString("en-US");
 export const pct = (share: number, digits = 0): string => `${(share * 100).toFixed(digits)}%`;
 export const seconds = (value: number): string => `${value.toFixed(value < 10 ? 1 : 0)} s`;
 /** A difference of two shares in percentage points, e.g. "+11.5 pts". */
@@ -93,9 +95,13 @@ function Hero(props: {
         <span class="ots-big">{signed(main.withOdds.value)}</span>
         <span class="ots-big-unit">points a season</span>
       </h2>
+      <p class="ots-sub ots-who">
+        The real manager is whoever drafted that seat, of any skill. We have not shown that the
+        draft advice beats the most active managers.
+      </p>
       <p class="ots-sub">
-        95% interval {signed(main.withOdds.low)} to {signed(main.withOdds.high)} · {main.drafts}{" "}
-        real Sleeper drafts, {main.seats.toLocaleString("en-US")} seats
+        95% interval {signed(main.withOdds.low)} to {signed(main.withOdds.high)} ·{" "}
+        {count(main.drafts)} real Sleeper drafts, {count(main.seats)} seats
       </p>
       <p class="ots-sub">
         In any season, with its own breakouts and busts: {signed(main.withOddsAnySeason.low)} to{" "}
@@ -226,8 +232,8 @@ function EdgeTable({ edge }: { readonly edge: Edge }): JSX.Element {
               <td>
                 {row.season}, {row.scope}
               </td>
-              <td>{row.drafts}</td>
-              <td>{row.seats}</td>
+              <td>{count(row.drafts)}</td>
+              <td>{count(row.seats)}</td>
               <td>
                 {signed(row.withOdds.value)} [{signed(row.withOdds.low)},{" "}
                 {signed(row.withOdds.high)}]
@@ -285,7 +291,7 @@ function SeasonsTable({ seasons }: { readonly seasons: Seasons }): JSX.Element {
               <td>
                 {row.season}, {row.scope}
               </td>
-              <td>{row.seats}</td>
+              <td>{count(row.seats)}</td>
               <td>{rateCell(row.winRate)}</td>
               <td>{rateCell(row.playoffs)}</td>
               <td>{rateCell(row.title)}</td>
@@ -425,8 +431,8 @@ function AuctionSection({ auction }: { readonly auction: Auction }): JSX.Element
                   <td>
                     {row.season}, {row.scope}
                   </td>
-                  <td>{row.auctions}</td>
-                  <td>{row.seats}</td>
+                  <td>{count(row.auctions)}</td>
+                  <td>{count(row.seats)}</td>
                   <td>{rival(row.headroom)}</td>
                   <td>
                     {signed(row.points.value)} [{signed(row.points.low)}, {signed(row.points.high)}]
@@ -458,7 +464,7 @@ function PredictionTable(props: {
             <th>Tested on</th>
             <th>Picks</th>
             <th>Model</th>
-            <th>Log-loss</th>
+            <th>How surprised the model was by the real pick (lower is better)</th>
             <th>Top 1</th>
             <th>Top 5</th>
             <th>Brier</th>
@@ -472,7 +478,7 @@ function PredictionTable(props: {
             ].map(([name, scores]) => (
               <tr key={`${row.testedOn}-${name}`}>
                 <td>{row.testedOn}</td>
-                <td>{row.picks.toLocaleString("en-US")}</td>
+                <td>{count(row.picks)}</td>
                 <td>{name}</td>
                 <td>{scores.logLoss.toFixed(3)}</td>
                 <td>{pct(scores.top1, 1)}</td>
@@ -493,8 +499,11 @@ function predictionHeadline(prediction: Prediction): string {
   return `The model's first five guesses held the real pick ${pct(row.model.top5)} of the time, against ${pct(row.baseline.top5)} for ${prediction.baselineName}`;
 }
 
+/** The data file calls the pick model "Archetypes"; the page says what it is. */
+export const modelLabel = (name: string): string => (name === "Archetypes" ? "Our model" : name);
+
 function PredictionSection({ prediction }: { readonly prediction: Prediction }): JSX.Element {
-  const names: [string, string] = [prediction.modelName, prediction.baselineName];
+  const names: [string, string] = [modelLabel(prediction.modelName), prediction.baselineName];
   return (
     <section class="ots-card" aria-labelledby="ots-pred">
       <Head
@@ -522,7 +531,7 @@ function PredictionSection({ prediction }: { readonly prediction: Prediction }):
           />
         )}
       </Sized>
-      <h4>Log-loss of the real pick (lower is better)</h4>
+      <h4>How surprised the model was by the real pick (lower is better)</h4>
       <Sized>
         {(g) => (
           <PairedBars
@@ -536,7 +545,7 @@ function PredictionSection({ prediction }: { readonly prediction: Prediction }):
             max={5}
             step={1}
             format={(value) => value.toFixed(2)}
-            title="Log-loss by season"
+            title="How surprised the model was by the real pick, by season"
           />
         )}
       </Sized>

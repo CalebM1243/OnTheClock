@@ -15,7 +15,16 @@ which checks each request and the folder (it must load here), skips a folder the
 already has, and uploads the rest. The server loads the upload before switching to it
 and keeps the folder it replaced, so `ontheclock admin models rollback` undoes it.
 Results go to data\promote\done\<id>.json and data\promote\task.log. With no request
-the task exits at once without starting Python.
+the task exits at once without starting Python, except once an hour when an earlier
+send is remembered (data\promote\state\last-sent.json, written after each send that
+worked): then it runs
+
+    ontheclock admin models resend --data <repo>\data --server <server>
+
+which asks the server's /healthz and, only if the server says its models are missing (it
+started again on an empty disk), no draft is under way, the remembered folder is
+unchanged and no try was made today, sends that folder again. Nothing remembered yet:
+once a day a line in task.log says which request file to write once.
 
 The upload uses its own token, ONTHECLOCK_MODELS_TOKEN, which can replace models and
 nothing else (no accounts, no drafts). Register makes it once: it sets it on the Railway
@@ -60,6 +69,11 @@ $inbox = Join-Path $data "promote"
 $log = Join-Path $inbox "task.log"
 $scriptPath = $MyInvocation.MyCommand.Path
 $runMinutes = 20
+$state = Join-Path $inbox "state"            # not *.json in $inbox itself: those are requests
+$lastSent = Join-Path $state "last-sent.json"
+$resendStamp = Join-Path $state "resend-checked.txt"
+$noMemoryStamp = Join-Path $state "no-memory-noted.txt"
+$resendEveryMinutes = 60
 
 function Assert-Windows {
     # Windows PowerShell 5.1 (Desktop) has no $IsWindows, and StrictMode throws on
@@ -83,6 +97,17 @@ function Get-Python {
 function Get-PendingRequests {
     if (-not (Test-Path $inbox -PathType Container)) { return @() }
     return @(Get-ChildItem -Path $inbox -Filter "*.json" -File)
+}
+
+function Test-Due([string]$Stamp, [double]$Minutes) {
+    # True when the stamp file is missing or was written $Minutes or more ago.
+    if (-not (Test-Path $Stamp -PathType Leaf)) { return $true }
+    return ((Get-Date) - (Get-Item $Stamp).LastWriteTime).TotalMinutes -ge $Minutes
+}
+
+function Set-Stamp([string]$Stamp) {
+    New-Item -ItemType Directory -Force -Path (Split-Path $Stamp -Parent) | Out-Null
+    Set-Content -Path $Stamp -Value (Get-Date).ToString("o") -Encoding ASCII
 }
 
 function New-ModelsToken {
@@ -135,14 +160,14 @@ function Set-RailwayToken([string]$Token) {
 function Invoke-Promote {
     # Runs the promote command with the token in its environment only, appends what it
     # printed to the log, and returns its exit code. Bounded: killed after $runMinutes.
-    param([string]$Token, [string]$Python)
+    param([string]$Token, [string]$Python, [ValidateSet("promote", "resend")][string]$Command = "promote")
     New-Item -ItemType Directory -Force -Path $inbox | Out-Null
     $start = New-Object Diagnostics.ProcessStartInfo
     $start.FileName = $Python
     # One quoted string (Windows PowerShell 5.1's .NET has no ArgumentList). No word
     # holds a double quote: the server is checked by the parameter's pattern, and a
     # Windows path can't contain one.
-    $words = @("-I", "-m", "ontheclock.cli", "admin", "models", "promote", "--data", $data, "--server", $Server)
+    $words = @("-I", "-m", "ontheclock.cli", "admin", "models", $Command, "--data", $data, "--server", $Server)
     $start.Arguments = ($words | ForEach-Object { '"' + $_.TrimEnd("\") + '"' }) -join " "
     $start.UseShellExecute = $false
     $start.RedirectStandardOutput = $true
@@ -175,6 +200,7 @@ function Show-Plan {
     Write-Output "Task:     $TaskName"
     Write-Output "Runs:     every 15 minutes and at sign-in, as $([Environment]::UserName), while signed in"
     Write-Output "Does:     if $inbox holds request files: ontheclock admin models promote --data `"$data`" --server $Server"
+    Write-Output "          once an hour, if a send is remembered: ontheclock admin models resend --data `"$data`" --server $Server"
     Write-Output "Token:    ONTHECLOCK_MODELS_TOKEN, kept encrypted for you at $TokenFile"
     Write-Output "Command:  wscript.exe //B //Nologo `"$(Join-Path $PSScriptRoot 'hidden-launch.vbs')`" powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$scriptPath`" -Action Run ..."
     Write-Output "Log:      $log"
@@ -213,10 +239,33 @@ function Register-PromoteTask {
 }
 
 function Invoke-Run([switch]$Print) {
-    # What the task runs; returns only the exit code. No request: done, without starting
-    # Python or reading the token.
+    # What the task runs; returns only the exit code. No request and nothing due: done,
+    # without starting Python or reading the token.
     $pending = @(Get-PendingRequests)
     if ($pending.Count -eq 0) {
+        if (Test-Path $lastSent -PathType Leaf) {
+            # A send is remembered: once an hour, ask whether the server lost its models.
+            # The stamp is written first, so a failed run waits an hour too.
+            if (-not (Test-Due $resendStamp $resendEveryMinutes)) {
+                if ($Print) { Write-Host "No promote requests in $inbox; the server was checked less than an hour ago." }
+                return 0
+            }
+            Set-Stamp $resendStamp
+            $code = Invoke-Promote -Token (Read-ModelsToken) -Python (Get-Python) -Command "resend"
+            if ($Print) { Get-Content -Path $log -Tail 20 | Write-Host }
+            return $code
+        }
+        if (Test-Due $noMemoryStamp (24 * 60)) {
+            # Nothing remembered (first run since this was added): say what to run once,
+            # at most once a day, without starting Python.
+            Set-Stamp $noMemoryStamp
+            New-Item -ItemType Directory -Force -Path $inbox | Out-Null
+            Add-Content -Path $log -Encoding UTF8 -Value ("--- " + (Get-Date).ToString("yyyy-MM-dd HH:mm:ss") +
+                "`nno models send is remembered here, so a server that lost its models can't be refilled. " +
+                "To start remembering, once: Set-Content `"$inbox\again.json`" " +
+                "'{`"id`": `"again`", `"models`": `"models-<name>`"}' " +
+                "(the models folder the server uses now; the next task run sees it is already live and remembers it)")
+        }
         if ($Print) { Write-Host "No promote requests in $inbox." }
         return 0
     }

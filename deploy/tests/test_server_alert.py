@@ -95,6 +95,8 @@ class WhatIsWrong(unittest.TestCase):
         (problem,) = sa.problems_in(None)
         self.assertTrue(problem.startswith("Down:"))
         self.assertIn("docs/DRAFT_DAY.md", problem)
+        self.assertIn("plan or trial has ended", problem)
+        self.assertIn("Actions > deploy > Run workflow", problem)
 
     def test_each_thing_wrong_is_one_line(self) -> None:
         body = {

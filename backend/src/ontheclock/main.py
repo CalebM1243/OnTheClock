@@ -21,6 +21,7 @@ from fastapi import FastAPI, Request
 from ontheclock import __version__
 from ontheclock.account_data import AccountDataHolders, caller_key
 from ontheclock.accounts import AccountStore
+from ontheclock.adapters.espn import rankers as espn_rankers
 from ontheclock.adapters.espn.projections import EspnProjections
 from ontheclock.adapters.espn.source import EspnFeed, EspnFeeds, FeedLimits
 from ontheclock.adapters.hrrr import Hrrr
@@ -114,6 +115,7 @@ from ontheclock.lineups.sleeper import LineupService
 from ontheclock.log_privacy import redact_server_logs
 from ontheclock.model_upload import ModelSwapper
 from ontheclock.monitor import Monitor, counting_errors
+from ontheclock.playoffodds.espn_title import get_lines_store_of
 from ontheclock.powerrank.store import PowerStore
 from ontheclock.practice.drafts import PracticeDrafts, PracticeLimits
 from ontheclock.prediction.corpus import CorpusDraft
@@ -144,6 +146,7 @@ from ontheclock.sessions.history import (
 )
 from ontheclock.sessions.kept import KeptCopies
 from ontheclock.sessions.news import checks_from_settings
+from ontheclock.sessions.places import AdvicePlaces
 from ontheclock.sessions.planning import Planning, memory_mb
 from ontheclock.sessions.predictions import (
     ModelStore,
@@ -348,13 +351,15 @@ def create_app(
             hub = DraftHub(
                 lambda draft_id: SleeperDraftSource(live, draft_id, config=polling),
                 SessionLimits(
-                    max_sessions=settings.max_live_drafts,
+                    max_sessions=settings.max_live_drafts + settings.max_fed_drafts,
                     max_polled=settings.live_drafts_limit,
+                    max_fed=settings.max_fed_drafts,
                     idle_seconds=settings.live_idle_seconds,
                     ready_timeout_seconds=settings.live_ready_timeout_seconds,
                 ),
                 # A feed's error text is sent to clients (`feedError`) and logged.
                 feed_scope=redacting_logs,
+                on_refused=app.state.monitor.places_full,
             )
             drafts.append(hub)
             projections = _projection_store(settings, client)
@@ -673,7 +678,8 @@ def _add_lineup_data(app: FastAPI, holders: AccountDataHolders) -> None:
         return get_lineup_store_of(app).count(caller_key(account_id))
 
     def forget(account_id: int) -> int:
-        return get_lineup_store_of(app).forget(caller_key(account_id))
+        gone = get_lines_store_of(app).forget(caller_key(account_id))
+        return get_lineup_store_of(app).forget(caller_key(account_id)) + gone
 
     holders.register(
         "espn-lineups",
@@ -1110,7 +1116,7 @@ def _add_healthz(app: FastAPI, settings: Settings) -> None:
             # Drafts under way that someone follows: an automatic deploy waits for none
             # (deploy/ci-deploy.sh), as a restart would cut them off mid-draft. A count
             # only, which says nothing of whose.
-            "liveDrafts": _drafts_under_way(request.app),
+            "liveDrafts": _drafts_under_way(request.app) + _practice_in_use(request.app),
             "status": "ok",
             "version": __version__,
             "environment": settings.environment,
@@ -1333,6 +1339,7 @@ def _captures_health(app: FastAPI) -> dict[str, str]:
                 "capturesNote",
                 "capturesHead",
                 "capturesLinesAt",
+                "capturesRankersAt",
                 "capturesCopiedAt",
                 "capturesWatchedSince",
             ),
@@ -1348,6 +1355,7 @@ def _captures_health(app: FastAPI) -> dict[str, str]:
         "capturesNote": found.note,
         "capturesHead": loop.head,
         "capturesLinesAt": loop.lines_at,
+        "capturesRankersAt": loop.rankers_at,
         # When the operator's PC last finished copying the server's irreplaceable files,
         # and since when the server has been looking (#862).
         "capturesWatchedSince": since,
@@ -1361,6 +1369,13 @@ def _drafts_under_way(app: FastAPI) -> int:
         for name in ("live_channels", "espn_channels")
         if (channels := getattr(app.state, name, None)) is not None
     )
+
+
+def _practice_in_use(app: FastAPI) -> int:
+    """Practice drafts and by-hand boards in use, for ``/healthz`` only: the captures'
+    ``busy`` test must not count them. 0 before the service exists and after it closes."""
+    held = getattr(app.state, "practice_drafts", None)
+    return held.in_use() if held is not None else 0
 
 
 async def _predictions(
@@ -1621,6 +1636,7 @@ def _capture_loop(
         store,
         busy=lambda: _drafts_under_way(app),
         kickoffs=kickoffs_from(waivers.game_lines_of(app)),
+        rankers=espn_rankers.http_fetch(),
     )
     app.state.captures = loop
     return loop
@@ -1739,7 +1755,8 @@ def _prediction_service(
             timeout_seconds=settings.prediction_timeout_seconds,
             # Every draft the server can follow, Sleeper's and ESPN's: one dropped
             # while followed loses its odds and is simulated again at every ask.
-            max_drafts=2 * (settings.max_live_drafts + settings.espn_max_feeds),
+            max_drafts=2
+            * (settings.max_live_drafts + settings.max_fed_drafts + settings.espn_max_feeds),
             # ... and none kept once its feed would be dropped as idle (memory).
             idle_seconds=settings.live_idle_seconds,
             per_client=settings.prediction_per_client,
@@ -1774,7 +1791,8 @@ def _room_lists(
     if not settings.prediction_room_list:
         return None
     sleeper = [SleeperRoomList(projections)] if projections is not None else []
-    return RoomLists(*sleeper, EspnRoomList(espn_feeds))
+    # ESPN's own ranking first: a feed that sent one beats any other list.
+    return RoomLists(EspnRoomList(espn_feeds), *sleeper)
 
 
 def _espn_places(feeds: EspnFeeds) -> Callable[[DraftContext], Mapping[str, float] | None]:
@@ -1819,7 +1837,16 @@ def _advice_service(
         news=checks_from_settings(settings),
         planner_seconds=settings.planner_seconds,
         experts=_expert_mix(settings) if projections is not None else None,
+        places=AdvicePlaces(advised_drafts_limit(settings), settings.kept_dir),
     )
+
+
+def advised_drafts_limit(settings: Settings) -> int:
+    """Drafts advised at once (0: no limit): the setting, else 20 per advice worker, at
+    most 60 (docs/CAPACITY.md)."""
+    if settings.max_advised_drafts is not None:
+        return settings.max_advised_drafts
+    return min(60, 20 * (settings.advice_workers or advice_cores()))
 
 
 def _expert_mix(settings: Settings) -> ExpertMix | None:
@@ -1927,9 +1954,8 @@ def espn_parts(
     )
 
     def may_read(caller: Caller, feed_id: str) -> bool:
-        # A replaced feed's session can outlive it for a moment: it stays its owner's.
-        feed = feeds.get(feed_id) or feeds.moved_to(feed_id)
-        return feed is None or may_read_owned(feed.owner, caller)
+        # A feed's session outlives it for some minutes: it stays its owner's.
+        return may_read_owned(feeds.owner_of(feed_id), caller)
 
     def moved_to(
         caller: Caller, draft_id: str, manager_id: str | None
@@ -2040,7 +2066,8 @@ def practice_parts(
 
     def may_read(caller: Caller, draft_id: str) -> bool:
         draft = drafts.get(draft_id)
-        return draft is None or may_read_owned(draft.owner, caller)
+        # An ended draft's session outlives it for some minutes: nobody reads that.
+        return draft is not None and may_read_owned(draft.owner, caller)
 
     channels = channels_for(
         hub,

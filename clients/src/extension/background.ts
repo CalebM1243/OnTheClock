@@ -65,6 +65,14 @@ chrome.runtime.onInstalled.addListener((details) => {
 const relay = new DraftRelay({
   loadSettings: () => loadServerSettings(chrome.storage.local),
   openSettings: () => void chrome.runtime.openOptionsPage(),
+  openPractice: (draftId, slot) =>
+    void serverNow().then((server) => {
+      if (!server.ok) void chrome.runtime.openOptionsPage();
+      else {
+        const ask = new URLSearchParams({ from: draftId, slot: String(slot) });
+        void chrome.tabs.create({ url: `${server.url}/app/practice/?${ask.toString()}` });
+      }
+    }),
   log: (text) => console.warn(`OnTheClock: ${text}`),
   fetch: (url, init) => fetch(url, { ...init, credentials: "omit", cache: "no-store" }),
   fetchTags: (url, init) => fetch(url, { ...init, credentials: "omit", cache: "no-store" }),
@@ -100,6 +108,9 @@ declare const __OTC_DEV_BUILD__: string | null;
 /** The fingerprint of the client source this build was made from (null in a store build;
  * see freshness.ts). */
 declare const __OTC_SOURCE__: string | null;
+/** The fingerprint of the extension's own code, in a build made to install by hand (the zip
+ * from /app/extension/); null in every other build. */
+declare const __OTC_EXT__: string | null;
 
 /** The draft pages connected now: a development build reloads only when there are none. */
 const draftPages = new Set<chrome.runtime.Port>();
@@ -142,10 +153,13 @@ const background: BackgroundLeagues = new BackgroundLeagues({
 const freshness = new Freshness({
   local: chrome.storage.local,
   now: () => Date.now(),
-  builtSource: __OTC_SOURCE__,
+  builtSource: __OTC_EXT__ ?? __OTC_SOURCE__,
+  kind: __OTC_EXT__ === null ? "home" : "hand",
   fetchRemote: async () =>
-    fetchBuildId(await serverNow(), (url, init) =>
-      fetch(url, { ...init, credentials: "omit", cache: "no-store" }),
+    fetchBuildId(
+      await serverNow(),
+      (url, init) => fetch(url, { ...init, credentials: "omit", cache: "no-store" }),
+      __OTC_EXT__ === null ? "source" : "extension",
     ),
   accessStatus: async () =>
     fetchAccessStatus(await serverNow(), (url, init) =>

@@ -1,0 +1,129 @@
+/**
+ * The page /app/extension/: what the Chrome extension is for, the zip to download, the
+ * steps to install and update it, and how to tell it worked. Open to anyone: the source is
+ * public, and the server still lets in invited people only. On a phone it says a computer
+ * is needed and offers the share sheet (copy link when the browser has none).
+ */
+import { useEffect, useState } from "preact/hooks";
+import type { JSX } from "preact";
+
+import { installList } from "../../scripts/install-steps.mjs";
+import { PageHeader } from "../site/PageHeader";
+import { SiteFooter } from "../ui/SiteNav";
+import {
+  EXTENSION_PAGE,
+  loadInfo,
+  shareLink,
+  sizeText,
+  ZIP_NAME,
+  type ExtensionInfo,
+  type InfoFetch,
+  type ShareDeps,
+} from "./load";
+
+export interface GetExtensionProps {
+  readonly origin: string;
+  readonly phone: boolean;
+  readonly fetch: InfoFetch;
+  readonly share?: ShareDeps["share"] | undefined;
+  readonly copy?: ShareDeps["copy"] | undefined;
+  /** The version in the folder name of the install steps (default: the zip's own). */
+  readonly folderFor?: (version: string) => string;
+}
+
+const folderOf = (version: string): string => `OnTheClock-${version}`;
+
+/** On a phone: a computer is needed, and the link can be sent there. */
+function PhoneNotice(props: {
+  readonly url: string;
+  readonly share: ShareDeps["share"] | undefined;
+  readonly copy: ShareDeps["copy"] | undefined;
+}): JSX.Element {
+  const [shared, setShared] = useState("");
+  return (
+    <div class="ote-phone" role="group" aria-label="You need a computer">
+      <p>
+        <strong>The extension goes on a computer.</strong> Chrome on a phone can't run extensions.
+        You install it once; send yourself the link and open it there.
+      </p>
+      <button
+        type="button"
+        class="ot-btn"
+        onClick={() => {
+          void shareLink({ url: props.url, share: props.share, copy: props.copy }).then(setShared);
+        }}
+      >
+        Share the link
+      </button>
+      <p role="status" aria-live="polite">
+        {shared}
+      </p>
+    </div>
+  );
+}
+
+export function GetExtensionApp(props: GetExtensionProps): JSX.Element {
+  const [info, setInfo] = useState<ExtensionInfo | null | undefined>(undefined);
+  useEffect(() => {
+    let live = true;
+    void loadInfo(props.fetch).then((found) => {
+      if (live) setInfo(found);
+    });
+    return () => {
+      live = false;
+    };
+  }, [props.fetch]);
+  const url = `${props.origin}${EXTENSION_PAGE}`;
+  const folder = (props.folderFor ?? folderOf)(info?.version ?? "x.y.z");
+  return (
+    <div class="ots-frame">
+      <PageHeader page={null} title="extension" />
+      <section class="ots-card" aria-labelledby="ote-what">
+        <h2 id="ote-what">What it is for</h2>
+        <p>
+          OnTheClock's Chrome extension reads your ESPN draft room and your ESPN league, which ESPN
+          shares no other way. Sleeper leagues need no extension.
+        </p>
+        {props.phone && <PhoneNotice url={url} share={props.share} copy={props.copy} />}
+        <p>
+          <a class="ot-btn ote-download" href={`./${ZIP_NAME}`} download>
+            Download the extension
+          </a>
+        </p>
+        <p class="ots-meaning" id="ote-version">
+          {info === undefined
+            ? "Looking up the version…"
+            : info === null
+              ? "A small zip file."
+              : `Version ${info.version}, ${sizeText(info.size)}. SHA-256 ${info.sha256}`}
+        </p>
+      </section>
+      <section class="ots-card" aria-labelledby="ote-install">
+        <h2 id="ote-install">Install it (about two minutes)</h2>
+        <ol class="ote-steps">
+          {installList(folder).map((step) => (
+            <li key={step}>{step}</li>
+          ))}
+        </ol>
+      </section>
+      <section class="ots-card" aria-labelledby="ote-worked">
+        <h2 id="ote-worked">Check it worked</h2>
+        <p>
+          Open your league on ESPN (your team or the league home) and wait a few seconds. Then open
+          the <a href="../league/">League page</a> and choose ESPN: your league is listed there. The
+          toolbar button on any page says what that page is.
+        </p>
+      </section>
+      <section class="ots-card" aria-labelledby="ote-update">
+        <h2 id="ote-update">Updating it</h2>
+        <p>
+          Chrome can't update an extension installed this way by itself. About a day after a newer
+          one is ready, the toolbar button shows a "!" and the settings page says so. Download the
+          zip again, replace the folder's contents with the new folder's, then press the round arrow
+          on chrome://extensions. You stay signed in.
+        </p>
+      </section>
+      <SiteFooter />
+    </div>
+  );
+}

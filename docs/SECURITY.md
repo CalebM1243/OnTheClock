@@ -23,7 +23,7 @@ The table below is the summary, with the PC-side copies.
 | - the dynasty crawl (startups and rookie drafts, `--only-dynasty`) | PC `data\sleeper-dynasty` | as above |
 | - the backtest's copy | project files `backtest/corpus/sleeper/` (one shard) | as above |
 | - the dynasty crawl's copy | project files `dynasty/corpus/` (one shard) | as above |
-| ESPN waiver advice from the extension (docs/WAIVERS.md): player names, projections, the person's roster and the league's rostered player ids | Server memory, and the upload sealed on disk (`espn_leagues.sqlite3`) | Per account, at most 10 leagues, dropped after 7 days; the snapshot carries no account ids or team, manager or league names |
+| ESPN waiver advice from the extension (docs/WAIVERS.md): player names, projections, the person's roster and the league's rostered player ids | Server memory, and the upload sealed on disk (`espn_leagues.sqlite3`) | Per account, at most 10 leagues, dropped after 7 days (45 for a league that has not drafted); the snapshot carries no account ids or team, manager or league names |
 | Past league seasons for the waiver backtest (`sleeper seasons`, docs/WAIVERS.md): weekly lineups, points, claims and bids | PC `data\sleeper-seasons` | Ids are keyed hashes under the corpus salt; no names or transaction notes; never committed. `sleeper forget` copies it without a person or league |
 | Auction extracts | project files `auction-extract-sleeper.json`, `auction-extract-sleeper-big.zip` | Draft hashes and picks only: no manager or league hashes, so no one can be found (or needs removing) in them |
 | Caleb's own mock draft recordings | project files `draft-*.json` | Raw Sleeper data; the only account id in them is Caleb's |
@@ -198,7 +198,7 @@ tool PRs (300-333).
 * **What the extension sends.** ESPN account ids (SWID), owner ids and member names
   stay in the page: past-season teams are matched to this season's by owner id in the
   page, and the server gets team numbers and team names only. Team names are kept in
-  server memory and, sealed with `ONTHECLOCK_DATA_KEY`, in `espn_leagues.sqlite3` (7 days; [DATA_MAP.md](DATA_MAP.md)).
+  server memory and, sealed with `ONTHECLOCK_DATA_KEY`, in `espn_leagues.sqlite3` (7 days, 45 before the league's draft; [DATA_MAP.md](DATA_MAP.md)).
 * **Bounds.** Uploads are capped in size and in every list (teams, weeks, moves,
   players). The slowest case measured (32 teams, 22 weeks, 60-player rosters, 800
   trades) grades with the what-if table in about 2.5 s on one core, inside the

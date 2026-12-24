@@ -10,10 +10,11 @@ import { powerTab } from "./PowerRankings";
 import { tradeTab } from "./TradeAnalyzer";
 import type { LeagueTab } from "./types";
 import { waiversTab } from "./Waivers";
+import { thisWeekTab } from "./ThisWeek";
 import { whatifTab } from "./WhatIfTab";
 
-/** The buttons that stay on screen. A fifth ("This week") joins them in the next change. */
-export const MAIN_TABS: readonly LeagueTab[] = [lineupTab, waiversTab, tradeTab];
+/** The buttons that stay on screen. */
+export const MAIN_TABS: readonly LeagueTab[] = [thisWeekTab, lineupTab, waiversTab, tradeTab];
 
 /** The pages under "More", in two groups, each with the question it answers. */
 export interface MoreGroup {
@@ -51,8 +52,8 @@ export const TABS: readonly LeagueTab[] = [
   ...MORE_GROUPS.flatMap((group) => group.items.map((item) => item.tab)),
 ];
 
-/** The page a fresh visit opens on. ("This week" takes this place in the next change.) */
-export const FIRST_TAB: LeagueTab = lineupTab;
+/** The page a fresh visit opens on. */
+export const FIRST_TAB: LeagueTab = thisWeekTab;
 
 /** True for a page that is opened from the More list. */
 export function isMoreTab(id: string): boolean {

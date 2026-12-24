@@ -210,6 +210,37 @@ def _amount(value: object) -> TypeGuard[int | float]:
     return isinstance(value, int | float) and not isinstance(value, bool) and math.isfinite(value)
 
 
+async def read_limited(
+    url: str,
+    *,
+    params: Mapping[str, str],
+    headers: Mapping[str, str],
+    max_bytes: int | None = None,
+    transport: httpx.AsyncBaseTransport | None = None,
+) -> bytes:
+    """One GET, streamed and stopped at ``max_bytes`` (default :data:`MAX_BYTES`;
+    raises ``ValueError`` past it)."""
+    max_bytes = MAX_BYTES if max_bytes is None else max_bytes
+    async with (
+        httpx.AsyncClient(
+            transport=transport,
+            timeout=httpx.Timeout(READ_SECONDS, connect=10.0),
+            follow_redirects=False,
+        ) as client,
+        client.stream("GET", url, params=dict(params), headers=dict(headers)) as response,
+    ):
+        response.raise_for_status()
+        declared = response.headers.get("content-length", "")
+        if declared.isdecimal() and int(declared) > max_bytes:
+            raise ValueError("ESPN's answer is too large")
+        body = bytearray()
+        async for chunk in response.aiter_bytes():
+            body += chunk
+            if len(body) > max_bytes:
+                raise ValueError("ESPN's answer is too large")
+        return bytes(body)
+
+
 def http_fetch(
     *, base_url: str = BASE_URL, transport: httpx.AsyncBaseTransport | None = None
 ) -> Fetch:
@@ -222,26 +253,9 @@ def http_fetch(
             "Accept": "application/json",
             "User-Agent": f"ontheclock/{__version__}",
         }
-        async with (
-            httpx.AsyncClient(
-                transport=transport,
-                timeout=httpx.Timeout(READ_SECONDS, connect=10.0),
-                follow_redirects=False,
-            ) as client,
-            client.stream(
-                "GET", url, params={"view": "kona_player_info"}, headers=headers
-            ) as response,
-        ):
-            response.raise_for_status()
-            declared = response.headers.get("content-length", "")
-            if declared.isdecimal() and int(declared) > MAX_BYTES:
-                raise ValueError("ESPN's answer is too large")
-            body = bytearray()
-            async for chunk in response.aiter_bytes():
-                body += chunk
-                if len(body) > MAX_BYTES:
-                    raise ValueError("ESPN's answer is too large")
-            return bytes(body)
+        return await read_limited(
+            url, params={"view": "kona_player_info"}, headers=headers, transport=transport
+        )
 
     return fetch
 

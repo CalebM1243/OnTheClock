@@ -29,7 +29,8 @@ The in-season captures have their own daily check (`captures-health.yml`,
 [CAPTURES.md](CAPTURES.md)).
 
 `/healthz` is public, so it shows the server's own alerts only as short names:
-`"health": "ok"` or `"degraded"`, and `"alerts": ["errors", "slowAdvice"]`. It never
+`"health": "ok"` or `"degraded"`, and `"alerts": ["errors", "slowAdvice", "placesFull"]` (`placesFull`: a draft was refused in the
+last 15 minutes because the server follows as many as it allows, docs/CAPACITY.md). It never
 shows messages or draft ids (the planner's counts below are the only counts, and only
 for readers with the status token). The details are in the server's logs.
 
@@ -117,7 +118,10 @@ should show "All Activity", or "Custom" with Issues ticked.
 ## When an alert fires
 
 1. **Down.** Open the Railway dashboard (project "ontheclock", service "OnTheClock")
-   and look at Deployments and Logs. Railway restarts a server that crashed. If the
+   and look at Deployments and Logs. If this is not a deploy, first check whether the
+   plan or trial has ended (Railway stops the service then): choose a plan, then run
+   Actions > deploy > Run workflow. If the disk came back empty, see "Server back with
+   an empty disk" in [DEPLOY.md](DEPLOY.md). Railway restarts a server that crashed. If the
    last deploy is the cause, roll back from the Deployments tab, or run the deploy
    workflow by hand once a fix is on main.
 2. **Errors.** Read the logs around the time in the issue: on Railway's Logs tab,

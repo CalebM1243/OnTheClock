@@ -431,6 +431,88 @@ async def test_a_player_on_both_lists_is_shown_once() -> None:
     assert shown.count("x00") == 1
 
 
+def _service_with_no_position_for(player_id: str) -> PredictionService:
+    """A service whose table lists ``player_id`` with no fantasy position (a two-way player
+    Sleeper calls a defensive back)."""
+    table = make_table(300, key="2027/ppr")
+    entries = tuple(
+        e.model_copy(update={"position": None}) if e.player_id == player_id else e
+        for e in table.entries
+    )
+    held = table.model_copy(update={"entries": entries})
+
+    def predictor_for(_context: object) -> LivePredictor:
+        return LivePredictor(follower(6.0), held, runs=50, max_rounds=None, team_range=None)
+
+    return PredictionService(predictor_for, PredictionLimits(runs=50, workers=1))
+
+
+async def _position_shown(player_id: str, added: list[PlayerRef]) -> str | None:
+    async def extra(_season: str) -> list[PlayerRef]:
+        return added
+
+    held = drafts(_service_with_no_position_for(player_id), extra_players=extra)
+    draft = await held.create(SETTINGS, owner=None, client="c")
+    assert isinstance(draft, PracticeDraft)
+    (found,) = [p for p in await draft.available(limit=300) if p.player_id == player_id]
+    return found.position
+
+
+async def test_a_player_the_table_has_no_position_for_gets_the_one_the_projections_read() -> None:
+    twoway = PlayerRef(
+        platform_id="p007",
+        player_key="sleeper:p007",
+        name="Player 7",
+        position=Position.WR,
+        nfl_team=None,
+    )
+    assert await _position_shown("p007", [twoway]) == "WR"
+
+
+async def test_a_two_way_player_drafted_is_on_the_board_with_the_projections_position() -> None:
+    twoway = PlayerRef(
+        platform_id="p007",
+        player_key="sleeper:p007",
+        name="Player 7",
+        position=Position.WR,
+        nfl_team=None,
+    )
+
+    async def extra(_season: str) -> list[PlayerRef]:
+        return [twoway]
+
+    held = drafts(_service_with_no_position_for("p007"), extra_players=extra)
+    draft = await held.create(SETTINGS, owner=None, client="c")
+    assert isinstance(draft, PracticeDraft)
+    view = await draft.pick("p007")
+    assert [p.position for p in view.mine if p.name == "Player 7"] == ["WR"]
+    assert [p.player.position for p in draft.engine.picks if p.player.platform_id == "p007"] == [
+        Position.WR
+    ]
+
+
+async def test_a_player_with_no_position_anywhere_stays_without_one() -> None:
+    assert await _position_shown("p007", extras(2)) is None
+
+
+async def test_a_position_the_table_has_is_never_replaced_by_the_projections_one() -> None:
+    other = PlayerRef(
+        platform_id="p008",
+        player_key="sleeper:p008",
+        name="Player 8",
+        position=Position.K,
+        nfl_team=None,
+    )
+
+    async def extra(_season: str) -> list[PlayerRef]:
+        return [other]
+
+    draft = await drafts(extra_players=extra).create(SETTINGS, owner=None, client="c")
+    assert isinstance(draft, PracticeDraft)
+    (found,) = [p for p in await draft.available(limit=300) if p.player_id == "p008"]
+    assert found.position == "QB"  # the table's, not the K the projections gave
+
+
 async def test_added_players_come_after_the_listed_ones_in_the_order_given() -> None:
     draft = await drafts(extra_players=_extra_players).create(SETTINGS, owner=None, client="c")
     assert isinstance(draft, PracticeDraft)
