@@ -13,7 +13,6 @@ import type {
   RewindPlayerOut,
   RewindTotalsOut,
 } from "../core/api.gen";
-import { Pic } from "../ui/pics";
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
 import {
   heldOn,
@@ -499,15 +498,6 @@ function PlayerLine(props: {
   return (
     <p class="otw-player">
       <span class="otw-who">{props.who}</span>
-      <Pic
-        player={{
-          playerId: player.playerId,
-          name: player.name,
-          position: player.position,
-          team: player.nflTeam,
-        }}
-        size="s"
-      />
       <strong>{player.name}</strong>
       <span class="otw-pos">
         {player.position ?? "?"}
