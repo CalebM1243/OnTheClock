@@ -9,8 +9,6 @@
  */
 import { useEffect, useState } from "preact/hooks";
 
-import { practiceAfterTry, tryPlace } from "../try/link";
-
 export interface AccountProbe {
   /** The server offers Sign in with Google. */
   readonly google: boolean;
@@ -19,6 +17,8 @@ export interface AccountProbe {
   /** Who may open an account: by invitation only, anyone, or nobody new for now (full).
    * A server that doesn't say is taken as invitation only, the safe reading. */
   readonly signup: Signup;
+  /** Someone signed out may try a draft (the `try_draft` switch is open to all). */
+  readonly tryDraft?: true;
 }
 
 export type Signup = "invite" | "open" | "full";
@@ -62,6 +62,9 @@ async function ask(fetchFn: ProbeFetch, timeoutMs: number): Promise<AccountProbe
       google: record.google === true,
       signedIn: record.signedIn === true,
       signup: signupOf(record.signup),
+      ...(Array.isArray(record.features) && record.features.includes("try_draft")
+        ? { tryDraft: true as const }
+        : {}),
     };
   })().catch(() => null);
   try {
@@ -101,19 +104,19 @@ export function useAccountProbe(): AccountProbe | null {
   return found;
 }
 
+const NEXT = /^\/app\/[A-Za-z0-9/_-]*(\?try=[0-9a-f]{16}\.[0-3]{4})?$/;
+
 /** The server's sign-in address, coming back to `path` (a page under /app/) after. No
  * hash, and no query but a tried draft's (`?try=`, see try/link.ts). Anything else comes
  * back to the app's front page. */
 export function googleStartHref(path: string): string {
-  const next = /^\/app\/[A-Za-z0-9/_-]*(\?try=[0-9a-f]{16}\.[0-3]{4})?$/.test(path)
-    ? path
-    : "/app/";
-  return `/auth/google/start?${new URLSearchParams({ next })}`;
+  return `/auth/google/start?${new URLSearchParams({ next: NEXT.test(path) ? path : "/app/" })}`;
 }
 
 /** Where this page is, as `googleStartHref` wants it. */
 export function currentPath(): string {
   if (typeof location === "undefined") return "/app/";
-  const tried = tryPlace(location.search);
-  return tried === null ? location.pathname : practiceAfterTry(tried);
+  const { pathname, search } = location;
+  const kept = `${pathname}?try=${new URLSearchParams(search).get("try")}`;
+  return NEXT.test(kept) ? kept : pathname;
 }

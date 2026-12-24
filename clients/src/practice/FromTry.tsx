@@ -75,7 +75,7 @@ export function FromTry(props: {
   };
   const expired = found === "expired";
   return (
-    <section class="ots-card" aria-label="The draft you tried">
+    <section class="ots-card otp-from-try" aria-label="The draft you tried">
       {expired ? (
         <p>That draft has expired. Start one with the same settings: 12 teams, PPR, spot 6.</p>
       ) : (

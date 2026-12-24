@@ -39,7 +39,9 @@ async function open(browser, device, { off = false } = {}) {
     page.on("pageerror", (error) => errors.push(error.message));
     await page.route(/sleepercdn|espncdn/, (route) => route.abort());
     await page.route("**/auth/me", (route) =>
-        route.fulfill({ json: { signedIn: false, google: true } }),
+        route.fulfill({
+            json: { signedIn: false, google: true, features: off ? [] : ["try_draft"] },
+        }),
     );
     await page.route("**/api/v1/try**", (route) => {
         const body = off ? null : answer(new URL(route.request().url()).pathname);
@@ -61,7 +63,11 @@ async function onFirstScreen(page, locator) {
 
 async function visit(browser, base, name, device, problems) {
     const { context, page, errors } = await open(browser, device);
-    await page.goto(`${base}/app/try/`);
+    await page.goto(`${base}/app/`);
+    await page
+        .getByRole("link", { name: /Try a draft now/ })
+        .first()
+        .click();
     await round(page, 1).waitFor();
     if (device === PHONE) {
         const ours = page.getByRole("button", { name: /^Draft / });
@@ -70,7 +76,7 @@ async function visit(browser, base, name, device, problems) {
         check(await onFirstScreen(page, next), `${name}: the first other choice needs none`);
     }
     problems.push(...(await audit(page, `${name}, a turn`, device)));
-    let presses = 0;
+    let presses = 1; // the front page
     for (let turn = 1; turn <= 4; turn += 1) {
         await round(page, turn).waitFor();
         if (turn === 3) {
@@ -85,7 +91,7 @@ async function visit(browser, base, name, device, problems) {
         presses += 1;
     }
     await done(page).waitFor();
-    check(presses === 4, `${name}: four presses from the first board to the result`);
+    check(presses === 5, `${name}: five presses from the front page to the result`);
     problems.push(...(await audit(page, `${name}, the result`, device)));
     const words = await page.locator("body").innerText();
     check(!/projected points|\b0 points/i.test(words), `${name}: no stand-in number shows`);
@@ -119,6 +125,10 @@ async function byKeyboard(browser, base) {
 
 async function resting(browser, base, problems) {
     const { context, page } = await open(browser, PHONE, { off: true });
+    await page.goto(`${base}/app/`);
+    await page.getByRole("heading", { name: /Built to help you win/ }).waitFor();
+    const offered = await page.getByRole("link", { name: /Try a draft now/ }).count();
+    check(offered === 0, "switched off, the front page is unchanged");
     await page.goto(`${base}/app/try/`);
     await page.getByRole("heading", { name: "The quick draft is resting" }).waitFor();
     problems.push(...(await audit(page, "resting", PHONE)));

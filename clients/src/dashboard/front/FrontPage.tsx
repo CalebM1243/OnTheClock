@@ -6,29 +6,10 @@
 import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
-import {
-  googleStartHref,
-  probeAccount,
-  type AccountProbe,
-  type Signup,
-} from "../../site/account-probe";
+import { googleStartHref, probeAccount, type AccountProbe } from "../../site/account-probe";
+import { signInWords } from "./sign-in-words";
 
-/** The words that change with who may sign up. */
-export function signInWords(signup: Signup): { readonly button: string; readonly note: string } {
-  if (signup === "open") {
-    return { button: "Sign in with Google", note: "Free. No invite needed." };
-  }
-  if (signup === "full") {
-    return {
-      button: "Sign in with Google (full for new people)",
-      note: "Free, but full for new people right now. If you already have an account, sign in.",
-    };
-  }
-  return {
-    button: "Sign in with Google (invite only)",
-    note: "Free, and invite only for now. Use the Google account you were invited with.",
-  };
-}
+export { signInWords };
 
 /** A phone: a touch screen, where an ESPN league needs the extension on a computer first. */
 export function onPhone(): boolean {
@@ -274,17 +255,31 @@ function Covers(): JSX.Element {
   );
 }
 
-/** The sign-in button and what goes with it (or the key hint on a server without Google). */
+/** The sign-in button and what goes with it (or the key hint on a server without Google).
+ * When a draft can be tried without an account, that comes first and sign-in second. */
 function SignIn(props: {
   readonly googleOffered: boolean;
   readonly words: ReturnType<typeof signInWords>;
+  readonly tryDraft: boolean;
 }): JSX.Element {
+  const first = props.tryDraft && (
+    <a class="otf-primary" href="try/">
+      Try a draft now
+      <small>No account, about a minute</small>
+    </a>
+  );
   if (!props.googleOffered) {
-    return <p class="otf-note">Sign in with Google isn't offered here. Use an access key.</p>;
+    return (
+      <>
+        {first}
+        <p class="otf-note">Sign in with Google isn't offered here. Use an access key.</p>
+      </>
+    );
   }
   return (
     <>
-      <a class="otf-primary" href={googleStartHref("/app/")}>
+      {first}
+      <a class={props.tryDraft ? "otf-secondary" : "otf-primary"} href={googleStartHref("/app/")}>
         {props.words.button}
       </a>
       <p class="otf-note">{props.words.note}</p>
@@ -303,6 +298,7 @@ export function FrontPage(props: {
   const { account } = props;
   const googleOffered = account === null || account.google;
   const words = signInWords(account?.signup ?? "invite");
+  const tryDraft = account?.tryDraft === true;
   return (
     <div class="otf">
       <div class="otf-intro">
@@ -314,7 +310,7 @@ export function FrontPage(props: {
           Live draft help is the specialty. Then your lineup, waivers and trades, all season.
         </p>
         <p class="otf-works">Works with Sleeper and ESPN</p>
-        <SignIn googleOffered={googleOffered} words={words} />
+        <SignIn googleOffered={googleOffered} words={words} tryDraft={tryDraft} />
       </div>
       <img
         class="otf-picture"
@@ -332,7 +328,7 @@ export function FrontPage(props: {
           class="otf-secondary"
           href={googleOffered ? googleStartHref("/app/practice/") : "practice/"}
         >
-          Try a practice draft
+          {tryDraft ? "Practice a full draft" : "Try a practice draft"}
           <small>{googleOffered ? "after you sign in" : "with your key"}</small>
         </a>
       </div>
@@ -344,7 +340,7 @@ export function FrontPage(props: {
         </p>
       ) : null}
       <div class="otf-again">
-        <SignIn googleOffered={googleOffered} words={words} />
+        <SignIn googleOffered={googleOffered} words={words} tryDraft={tryDraft} />
         <KeyBox open={!googleOffered} onKey={props.onKey} />
       </div>
       <div class="otf-foot">

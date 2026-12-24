@@ -5,13 +5,14 @@ import { fetchTags } from "../core/tags";
 import { DASHBOARD_CSS } from "../dashboard/styles";
 import { PicturesFrom } from "../ui/pics";
 import { PANEL_CSS } from "../ui/styles";
+import { FROM_TRY_CSS } from "./from-try.styles";
 import { PracticeApp } from "./PracticeApp";
 import { PRACTICE_CSS } from "./styles";
 
 const host = document.getElementById("app");
 if (host !== null) {
   const style = document.createElement("style");
-  style.textContent = DASHBOARD_CSS + PANEL_CSS + PRACTICE_CSS;
+  style.textContent = DASHBOARD_CSS + PANEL_CSS + PRACTICE_CSS + FROM_TRY_CSS;
   document.head.append(style);
   render(
     <PicturesFrom platform="sleeper">
