@@ -20,6 +20,7 @@ from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from urllib.parse import quote
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from ontheclock.adapters.errors import NotFoundError
 from ontheclock.adapters.hrrr import Hrrr
@@ -963,16 +964,16 @@ class AlertLoop:
         await self._remember(account, due)
         now = self.clock()
         first = min(due, key=lambda d: d.kickoff)
-        minutes = max(1, round((first.kickoff - now).total_seconds() / 60.0))
+        when = kickoff_clock(first.kickoff, first.league.zone)
         lines = _compose(due, await self._names(account), "More in your lineup.")
         await self._deliver(
             account,
             due,
             {
                 "title": (
-                    f"Reminder, kickoff in {minutes} min"
+                    f"Reminder, kickoff at {when}"
                     if all(item.reminder for item in due)
-                    else f"Kickoff in {minutes} min"
+                    else f"Kickoff at {when}"
                 ),
                 "body": "\n".join(lines),
                 "url": _link(first.league, "lineup"),
@@ -1028,6 +1029,32 @@ class AlertLoop:
             except Exception:  # a bug or a slow run must not end the loop for the season
                 log.exception("phone alerts: a run failed")
             await asyncio.sleep(max(1.0, INTERVAL_SECONDS - (loop.time() - started)))
+
+
+EASTERN_ZONE = "America/New_York"
+"""Where a time is told when the person's zone isn't known."""
+
+
+def in_zone(when: datetime, zone: str) -> tuple[datetime, str]:
+    """``when`` in the person's time zone and the label to put after the time: none for a
+    known zone; Eastern with " ET" when none is kept or it is unknown."""
+    try:
+        return when.astimezone(ZoneInfo(zone)), ""
+    except (ZoneInfoNotFoundError, ValueError, KeyError, OSError):
+        return when.astimezone(ZoneInfo(EASTERN_ZONE)), " ET"
+
+
+def clock_text(local: datetime) -> str:
+    """ "12:00 PM", "3:05 PM"."""
+    return f"{local.hour % 12 or 12}:{local:%M} {'AM' if local.hour < 12 else 'PM'}"
+
+
+def kickoff_clock(kickoff: datetime, zone: str) -> str:
+    """ "12:00 PM" in the person's time zone; "12:00 PM ET" (Eastern) when none is kept or
+    it is unknown. The title names the time, not the minutes left, because a message held
+    by the push service for a phone out of signal arrives late and minutes would be stale."""
+    local, label = in_zone(kickoff, zone)
+    return f"{clock_text(local)}{label}"
 
 
 def _evening_words(
