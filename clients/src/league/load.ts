@@ -165,8 +165,7 @@ export function loadEspnAdvice(
 }
 
 export type LoadedUserLeagues =
-  | { readonly kind: "ok"; readonly leagues: readonly SleeperUserLeague[] }
-  | Failure;
+  { readonly kind: "ok"; readonly leagues: readonly SleeperUserLeague[] } | Failure;
 
 export const NO_SLEEPER_USER = "No Sleeper user by that name. Check the username.";
 export const SLEEPER_DOWN =
@@ -211,8 +210,7 @@ function looksLikeUserLeague(value: unknown): value is SleeperUserLeague {
 }
 
 export type LoadedLeagues =
-  | { readonly kind: "ok"; readonly leagues: readonly EspnLeagueKept[] }
-  | Failure;
+  { readonly kind: "ok"; readonly leagues: readonly EspnLeagueKept[] } | Failure;
 
 function isNeedsKey(value: unknown): boolean {
   return (value as { kind?: unknown }).kind === "needs-key";
@@ -491,8 +489,7 @@ export function savePlatform(
 }
 
 export type LoadedCard =
-  | { readonly kind: "ok"; readonly card: TransactionCard }
-  | Exclude<Loaded, { kind: "ok" }>;
+  { readonly kind: "ok"; readonly card: TransactionCard } | Exclude<Loaded, { kind: "ok" }>;
 
 /** The season's trades and pickups, graded. Sleeper: read by the server; ESPN: as the
  * server kept it from the extension's last read. Never throws. */
@@ -538,8 +535,7 @@ export function looksLikeCard(body: unknown): body is TransactionCard {
 }
 
 export type LoadedRivalries =
-  | { readonly kind: "ok"; readonly rivalries: RivalriesOut }
-  | Exclude<Loaded, { kind: "ok" }>;
+  { readonly kind: "ok"; readonly rivalries: RivalriesOut } | Exclude<Loaded, { kind: "ok" }>;
 
 /** Head-to-head records of a league. Sleeper: read by the server; ESPN: as the server
  * kept it from the extension's last read. Never throws. */

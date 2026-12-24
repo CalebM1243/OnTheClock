@@ -18,8 +18,7 @@ import {
 } from "./load";
 
 export type LoadedDraft =
-  | { readonly kind: "ok"; readonly report: SeasonDraftReport }
-  | Exclude<Loaded, { kind: "ok" }>;
+  { readonly kind: "ok"; readonly report: SeasonDraftReport } | Exclude<Loaded, { kind: "ok" }>;
 
 export const NO_DRAFT =
   "This league has no finished draft to grade (or the draft isn't on the platform's record).";
