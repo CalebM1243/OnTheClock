@@ -19,8 +19,10 @@ export const PRACTICE_CSS = `
 .otp-advised button { width: 100%; min-height: 48px; border-radius: 12px; border: 0; background: var(--ot-accent); color: var(--ot-accent-ink); font: inherit; font-weight: 700; cursor: pointer; padding: 0 14px; }
 .otp-advised button:disabled { background: var(--ot-line); color: var(--ot-faint); cursor: default; }
 .otp-advised button:focus-visible { outline: 2px solid var(--ot-text); outline-offset: 2px; }
-.otp-advice > .otc { border: 1px solid var(--ot-line); border-radius: 16px; position: sticky; top: 16px; max-height: calc(100dvh - 32px); }
-@media (max-width: 860px) { .otp-draft { grid-template-columns: 1fr; padding: 10px; } .otp-advice { order: -1; } .otp-advice > .otc { position: static; max-height: 70dvh; } }
+.otp-advice { position: sticky; top: 16px; max-height: calc(100dvh - 32px); display: flex; flex-direction: column; min-height: 0; }
+.otp-advice > .otc { border: 1px solid var(--ot-line); border-radius: 16px; flex: 1 1 auto; height: auto; min-height: 0; }
+.otp-advice > .otp-advised { flex: 0 0 auto; }
+@media (max-width: 860px) { .otp-draft { grid-template-columns: 1fr; padding: 10px; } .otp-advice { order: -1; position: static; max-height: none; display: block; } .otp-advice > .otc { height: 100%; max-height: 70dvh; } }
 .otp-board { background: var(--ot-inset); border: 1px solid var(--ot-line); border-radius: 16px; padding: 16px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .otp-head { display: flex; justify-content: space-between; align-items: center; }
 .otp-head h1 { margin: 0; font-size: 20px; }

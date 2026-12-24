@@ -10,7 +10,8 @@
  * draft, the team per draft) is kept in this browser's local storage, on this
  * device only.
  */
-import { tagsById, type PlayerTag } from "../core/tags";
+import { type PlayerTag } from "../core/tags";
+import { useTags } from "./useTags";
 import type { JSX } from "preact";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 
@@ -645,20 +646,4 @@ function useSeat(
     };
   }, [asking, draftId, leagueId, leagueUser, readLeague, token]);
   return asking && done !== draftId;
-}
-
-/** The person's prep-board tags, read once per key while a draft is followed. */
-function useTags(load: AppProps["loadTags"], token: string | null): ReadonlyMap<string, PlayerTag> {
-  const [tags, setTags] = useState<ReadonlyMap<string, PlayerTag>>(new Map());
-  useEffect(() => {
-    if (load === undefined || token === null) return undefined;
-    let live = true;
-    void load(token).then((read) => {
-      if (live && read !== null) setTags(tagsById(read));
-    });
-    return () => {
-      live = false;
-    };
-  }, [load, token]);
-  return tags;
 }
