@@ -93,6 +93,7 @@ def _shares(
         runs=predictor.runs,
         rng=np.random.default_rng(seed),
         log_posteriors=live.beliefs(),
+        offsets=live.offsets,
         count_picks=len(ahead),
     )
     if result.picked is None:  # pragma: no cover - asked for above

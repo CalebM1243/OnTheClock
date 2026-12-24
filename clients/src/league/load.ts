@@ -10,6 +10,7 @@ import type {
   TransactionCard,
   WaiverAdvice,
 } from "../core/api.gen";
+import { hostAnswered, SERVER_OFF, type HostCheckable } from "../core/host-answer";
 import { checkServerUrl } from "../core/server-url";
 import { NEEDS_HTTPS } from "../stats/load";
 import { seasonOverOf } from "./season-over";
@@ -23,7 +24,11 @@ export type LeagueFetch = (
     method?: "GET" | "POST" | "PUT" | "DELETE";
     body?: string;
   },
-) => Promise<{ status: number; json(): Promise<unknown> }>;
+) => Promise<{
+  status: number;
+  json(): Promise<unknown>;
+  clone?(): { text(): Promise<string> };
+}>;
 
 export type Loaded =
   | { readonly kind: "ok"; readonly advice: WaiverAdvice }
@@ -49,7 +54,7 @@ export function validUsername(input: string): boolean {
   return USERNAME.test(input.trim());
 }
 
-export type Answer = { status: number; json(): Promise<unknown> };
+export type Answer = HostCheckable;
 
 /** One GET to the server with the key (only to a secure server). Never throws; gives
  * up after `timeoutMs`. */
@@ -74,6 +79,8 @@ export async function request<R>(
       signal: controller.signal,
       credentials: "same-origin",
     });
+    // The host's own answer (the server is switched off): not "your league wasn't found".
+    if (await hostAnswered(answer)) return { kind: "problem", message: SERVER_OFF };
     const loaded = await read(answer, secure ? token : "");
     return isNeedsKey(loaded) && !secure ? { kind: "problem", message: NEEDS_HTTPS } : loaded;
   } catch {
@@ -297,9 +304,7 @@ export const ESPN_404 =
 export const ESPN_HISTORY_404 =
   "No season history from ESPN yet. The extension sends it after it reads your league on " +
   "ESPN: open any page of the league while signed in to ESPN and give it a minute, then " +
-  "press Try again. Also after the server restarts: open the league on ESPN again. " +
-  "If you built the extension yourself, it needs a build from after 16 Dec 2026: run " +
-  "npm run build:extension (it reloads itself within about half a minute).";
+  "press Try again. Also after the server restarts: open the league on ESPN again.";
 
 export const UNEXPECTED = "The server's answer wasn't what this page expects.";
 

@@ -16,9 +16,7 @@ export type LoadedOdds = { readonly kind: "ok"; readonly odds: PlayoffOdds } | F
 export const ESPN_ODDS_404 =
   "No playoff odds for this ESPN league yet. The extension sends the league's schedule " +
   "with its season history: open any page of the league on ESPN while signed in, give it " +
-  "a minute, then press Try again. A server restart forgets the odds until then. If you " +
-  "built the extension yourself, it needs a build that reads the schedule (the what-if " +
-  "standings update): run npm run build:extension.";
+  "a minute, then press Try again. A server restart forgets the odds until then.";
 
 const UNEXPECTED = "The server's answer wasn't what this page expects.";
 

@@ -114,6 +114,11 @@ class PracticeLimits:
     per_client: int = 2
     idle_seconds: float = 3 * 3600.0
     max_seconds: float = 12 * 3600.0
+    active_seconds: float = 600.0
+    """How long after its last use a draft against the computer still counts as under
+    way (``/healthz`` ``liveDrafts``, which an automatic deploy waits on)."""
+    by_hand_active_seconds: float = 1800.0
+    """The same for a by-hand board: people in a room can be slow."""
     cpu_seconds: float = 20.0
     """Longest one run of the computer seats may take before the rest take the best
     player left by ADP."""
@@ -125,7 +130,13 @@ class PracticeLimits:
     def __post_init__(self) -> None:
         if self.max_drafts < 1 or self.per_client < 1:
             raise ValueError("max_drafts and per_client must be >= 1")
-        for name in ("idle_seconds", "max_seconds", "cpu_seconds"):
+        for name in (
+            "idle_seconds",
+            "max_seconds",
+            "active_seconds",
+            "by_hand_active_seconds",
+            "cpu_seconds",
+        ):
             if getattr(self, name) <= 0:
                 raise ValueError(f"{name} must be > 0")
         if self.room_shift < 0:
@@ -195,6 +206,13 @@ class HeldDraft:
             now - self.last_used >= self._limits.idle_seconds
             or now - self.created_at >= self._limits.max_seconds
         )
+
+    def in_use(self) -> bool:
+        """Someone is drafting: not finished, not expired, used within the limit."""
+        if self.complete or self.expired():
+            return False
+        limit = self._limits.by_hand_active_seconds if self.by_hand else self._limits.active_seconds
+        return self._monotonic() - self.last_used < limit
 
     def _set_pool(self, players: Sequence[PlayerRef], adp: Mapping[str, float]) -> None:
         pool = [(p, adp.get(p.platform_id, math.inf)) for p in players]
@@ -857,6 +875,11 @@ class PracticeDrafts:
     def _prune(self) -> None:
         for draft_id in [i for i, d in self._drafts.items() if d.expired()]:
             self.end(draft_id)
+
+    def in_use(self) -> int:
+        """Drafts someone is working in right now (see :meth:`HeldDraft.in_use`). A
+        count only: a deploy waits for these, as a restart ends every practice draft."""
+        return sum(1 for d in list(self._drafts.values()) if d.in_use())
 
     def get(self, draft_id: str) -> HeldDraft | None:
         draft = self._drafts.get(draft_id)

@@ -13,6 +13,7 @@ ROUTE = f"/api/v1/sleeper/leagues/{LEAGUE}/story"
 def test_the_last_finished_week_is_told_with_team_names_and_the_series(
     league: FakeSleeperAPI,  # noqa: F811
 ) -> None:
+    league.responses["/state/nfl"] = {"season": "2026", "season_type": "regular", "week": 3}
     with _api() as api:
         response = api.get(ROUTE)
         assert response.status_code == 200, response.text
@@ -47,6 +48,7 @@ def test_the_last_finished_week_is_told_with_team_names_and_the_series(
 def test_a_week_still_being_played_or_never_played_is_never_half_told(
     league: FakeSleeperAPI,  # noqa: F811
 ) -> None:
+    league.responses["/state/nfl"] = {"season": "2026", "season_type": "regular", "week": 3}
     with _api() as api:
         for week in (3, 9):
             response = api.get(ROUTE, params={"week": week})
@@ -63,7 +65,7 @@ def test_the_first_week_of_the_season_has_nothing_to_tell(
     with _api() as api:
         response = api.get(ROUTE)
         assert response.status_code == 409
-        assert "finished" in response.json()["detail"]
+        assert "no week has been played yet" in response.json()["detail"]
 
 
 def test_a_past_season_is_told_through_its_last_week(league: FakeSleeperAPI) -> None:  # noqa: F811

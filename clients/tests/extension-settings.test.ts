@@ -247,7 +247,7 @@ describe("the settings page", () => {
       ),
     ).toEqual({
       kind: "bad",
-      text: "The server is having trouble (error 502). Try again in a few minutes.",
+      text: "OnTheClock's server is switched off or restarting. Your league is fine. Try again in a few minutes.",
     });
     expect(
       (

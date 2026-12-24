@@ -37,7 +37,7 @@ class Store implements TextStore {
   }
 }
 
-const answer = (status: number, body: unknown = {}) => ({
+const answer = (status: number, body: unknown = status < 400 ? {} : { detail: "no" }) => ({
   status,
   json: () => Promise.resolve(body),
 });

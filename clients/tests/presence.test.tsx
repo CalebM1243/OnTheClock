@@ -75,7 +75,7 @@ describe("sayPresence", () => {
     [503, "HTTP 503"],
   ])("says what a %i means", async (status, words) => {
     const result = await sayPresence(
-      deps(() => Promise.resolve(reply(status))),
+      deps(() => Promise.resolve(reply(status, { detail: "x" }))),
       "1",
       1,
       "present",

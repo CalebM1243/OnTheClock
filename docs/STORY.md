@@ -17,7 +17,7 @@ reason, never a half-told week. An ESPN league the extension has not read answer
 
 ## What a finished week is
 
-* **Sleeper:** the NFL state's current week is still being played, so the last finished
+* **Sleeper:** (`finished_week`) the NFL state's current week is still being played, so the last finished
   week is the one before it. A season that is over (or past) is finished through its
   last week.
 * **ESPN:** the history holds the weeks before ESPN's current one, so every week in it is

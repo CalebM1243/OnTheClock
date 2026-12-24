@@ -3,6 +3,7 @@
  * globals: the page passes its own `fetch`. Every call is bounded by a timeout and never
  * throws; an access key goes only to a server the dashboard would send it to.
  */
+import { hostAnswered, SERVER_OFF } from "../core/host-answer";
 import type { BoardOut, NoteOut } from "../core/api.gen";
 import { checkServerUrl } from "../core/server-url";
 import { NEEDS_HTTPS } from "../stats/load";
@@ -92,6 +93,7 @@ async function call<T>(
       credentials: "same-origin",
     });
     if (answer.status === 401 && !secure) return { kind: "problem", message: NEEDS_HTTPS };
+    if (await hostAnswered(answer)) return { kind: "problem", message: SERVER_OFF };
     if (answer.status !== 200) return failure(answer.status, secure ? token : "");
     const value = read(await answer.json());
     return value === undefined ? { kind: "problem", message: UNEXPECTED } : { kind: "ok", value };

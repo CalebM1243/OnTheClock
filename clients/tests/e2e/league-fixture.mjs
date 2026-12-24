@@ -686,7 +686,9 @@ export function tradeLeague() {
     };
 }
 export function tradeIdeas(extremes = false) {
-    const [mine, ...others] = tradeLeague().teams;
+    const league = tradeLeague();
+    const mine = league.teams.find((t) => t.mine);
+    const others = league.teams.filter((t) => !t.mine);
     const gives = [mine.players[1], ...(extremes ? [mine.players[2]] : [])];
     return {
         week: 10,
@@ -709,7 +711,9 @@ export function tradeIdeas(extremes = false) {
 }
 /** Offers for one named player (the first on the first other team): all with his team. */
 export function tradeIdeasNamed(extremes = false) {
-    const [mine, team] = tradeLeague().teams;
+    const league = tradeLeague();
+    const mine = league.teams.find((t) => t.mine);
+    const team = league.teams.find((t) => !t.mine);
     const found = tradeIdeas(extremes);
     return {
         ...found,
@@ -752,7 +756,9 @@ export function tradeIdeasWithOffers(extremes = false) {
 }
 export function tradeAnalysis(extremes = false) {
     const league = tradeLeague();
-    const [a, b] = league.teams;
+    // The person's own team first, as the analyzer opens (they are "You" in the answer).
+    const a = league.teams.find((t) => t.mine);
+    const b = league.teams.find((t) => !t.mine);
     const side = (team, gives, gets, delta) => ({
         teamId: team.teamId,
         label: team.label,
@@ -781,7 +787,7 @@ export function tradeAnalysis(extremes = false) {
         weeksCounted: 7,
         projectionsAt: "2026-12-15T12:00:00Z",
         byesKnown: true,
-        confidence: { favoured: "2", gap: big * 2.5, rate: 0.65 },
+        confidence: { favoured: b.teamId, gap: big * 2.5, rate: 0.65 },
         sides: [
             side(a, [a.players[0]], [b.players[0], b.players[1]], -big),
             side(b, [b.players[0], b.players[1]], [a.players[0]], big),

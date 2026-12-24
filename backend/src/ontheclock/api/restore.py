@@ -15,6 +15,7 @@ async def restore_read(app: FastAPI, caller: str, copy: Copy, age: float) -> App
         Kind.HISTORY: transactions.restore_history,
         Kind.HISTORY_OVER: transactions.restore_history,
         Kind.RIVALRIES: rivalries.restore_rivalries,
+        Kind.RIVALRIES_OVER: rivalries.restore_rivalries,
         Kind.SCOUTING: scouting.restore_scouting,
         Kind.PRACTICE: practice.restore_practice,
     }[copy.kind]

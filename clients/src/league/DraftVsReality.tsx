@@ -19,6 +19,7 @@ import type { DraftPickResult } from "./recap";
 import type { LeagueFetch, Platform } from "./load";
 import { Loading } from "./Loading";
 import { NeedsKey } from "./NeedsKey";
+import { plural } from "./plural";
 
 export interface DraftVsRealityProps {
   readonly serverUrl: string;
@@ -178,12 +179,12 @@ export function ReportView(props: { readonly report: SeasonDraftReport; readonly
         <TeamBars teams={report.teamDrafts} names={names} />
         <TeamTable report={report} names={names} auction={auction} />
         <p class="otl-note">
-          Graded on {report.weeksGraded} played weeks. A pick's value is the starting-lineup points
-          his team's draft class lost without him (open spots count as a waiver pickup), whatever
-          happened to him after the draft. "Over expected" is that value minus what the same draft
-          slot returned across this whole league; the grade compares teams with each other, so an
-          average draft is a B. Keepers aren't counted. Hindsight, not a judgment of the pick when
-          it was made.
+          Graded on {plural(report.weeksGraded, "played week")}. A pick's value is the
+          starting-lineup points his team's draft class lost without him (open spots count as a
+          waiver pickup), whatever happened to him after the draft. "Over expected" is that value
+          minus what the same draft slot returned across this whole league; the grade compares teams
+          with each other, so an average draft is a B. Keepers aren't counted. Hindsight, not a
+          judgment of the pick when it was made.
         </p>
       </section>
       <section class="ots-card" aria-labelledby="otv-chart-title">
