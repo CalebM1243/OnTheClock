@@ -631,16 +631,16 @@ export function LockNote(props: { hold: WaiverAdvice["lockHold"] }) {
   if (props.hold === "ir") {
     return (
       <p>
-        A player in injured reserve has to come out before you can add anyone, and ESPN has them
-        locked because their game has started. Look again on Tuesday.
+        A player in injured reserve has to come out before you can add anyone, and they are locked
+        because their game has started. Look again on Tuesday.
       </p>
     );
   }
   if (props.hold === "drops") {
     return (
       <p>
-        The players you would drop have games that have started, so ESPN keeps them locked. Look
-        again on Tuesday.
+        The players you would drop have games that have started, so they are locked. Look again on
+        Tuesday.
       </p>
     );
   }
