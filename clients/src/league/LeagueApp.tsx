@@ -8,14 +8,18 @@ import { useEffect, useState } from "preact/hooks";
 
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
 import { chooseLinked, parseDeepLink } from "./deep-link";
+import {
+  rememberEspn,
+  rememberPlatform,
+  rememberSleeper,
+  writeLeagueToSetup,
+} from "../site/league-link";
 import { LeagueBar, LeagueChooser } from "./LeagueChooser";
 import {
-  ESPN_CHOICE_KEY,
   loadChoice,
   loadPlatform,
   loadUserLeagues,
   saveChoice,
-  savePlatform,
   type LeagueChoice,
   type Platform,
 } from "./load";
@@ -159,6 +163,7 @@ export function LeagueApp(props: LeagueAppProps): JSX.Element {
       const link = parseDeepLink(hash);
       if (link === null) return;
       chooseLinked(storage, link);
+      writeLeagueToSetup(storage);
       setPlatform(loadPlatform(storage));
       setChoice(loadChoice(storage));
       show(link.tab);
@@ -178,17 +183,17 @@ export function LeagueApp(props: LeagueAppProps): JSX.Element {
     platform,
     choice,
     onPlatform: (next: Platform): void => {
-      savePlatform(storage, next);
+      rememberPlatform(storage, next);
       setPlatform(next);
     },
     onSleeper: (next: LeagueChoice): void => {
-      saveChoice(storage, next);
+      rememberSleeper(storage, next);
       setChoice(next);
       changed();
     },
     ...rememberedUser(storage),
     onEspn: (leagueId: string): void => {
-      storage.setItem(ESPN_CHOICE_KEY, leagueId);
+      rememberEspn(storage, leagueId);
       changed();
     },
   };
