@@ -3,6 +3,7 @@
  * (`/live`), the advice (`/advice`) and, for a snake draft, the pick predictions
  * (`/availability`). No browser globals: the page passes its own `fetch` and `sleep`.
  */
+import { hostAnswered, SERVER_OFF } from "../core/host-answer";
 import type { DraftSnapshot, Sheet, SheetSettings } from "../core/api.gen";
 import { checkServerUrl } from "../core/server-url";
 import { NEEDS_HTTPS } from "../stats/load";
@@ -66,6 +67,7 @@ async function once(
       credentials: "same-origin",
       ...(post === undefined ? {} : { method: "POST" as const, body: JSON.stringify(post) }),
     });
+    if (await hostAnswered(answer)) return { kind: "problem", message: SERVER_OFF };
     if (answer.status === 401 || answer.status === 403) {
       return secure || server.token === ""
         ? { kind: "needs-key", wrongKey: server.token !== "" }

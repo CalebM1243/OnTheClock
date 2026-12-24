@@ -61,6 +61,15 @@ function typeOf(schema, where) {
     }
 }
 
+/** The schema of a property with its `null` alternative taken away. */
+function withoutNull(property) {
+    if (!property.anyOf) return property;
+    const rest = property.anyOf.filter((part) => part.type !== "null");
+    if (rest.length === 0) return property;
+    const { anyOf: _gone, ...others } = property;
+    return rest.length === 1 ? { ...others, ...rest[0] } : { ...others, anyOf: rest };
+}
+
 function comment(text, indent) {
     if (!text) return [];
     const lines = text
@@ -95,10 +104,13 @@ for (const name of Object.keys(schemas).sort()) {
         // (tests/contract.test.ts holds recorded server messages to exactly that.)
         // The exception is a property marked `x-omitted`: the server leaves it out when
         // the setting it describes is off.
-        const optional = property["x-omitted"] ? "?" : "";
+        // Such a property is never null either: absent is how the server says "none", so the
+        // type has no `| null` and a test that spells `null` out stops compiling (#1061).
+        const omitted = property["x-omitted"] === true;
+        const typed = omitted ? withoutNull(property) : property;
         out.push(
             ...comment(property.description, "  "),
-            `  readonly ${key}${optional}: ${typeOf(property, `${name}.${key}`)};`,
+            `  readonly ${key}${omitted ? "?" : ""}: ${typeOf(typed, `${name}.${key}`)};`,
         );
     }
     out.push("}");

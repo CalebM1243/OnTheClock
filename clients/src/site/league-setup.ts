@@ -8,7 +8,7 @@
  * page or the prep board saved last (in that order), so nobody sets it up again; those old
  * keys are read, never deleted.
  */
-import type { RosterSlot, SheetSettings } from "../core/api.gen";
+import type { LeagueFormat, RosterSlot, SheetSettings } from "../core/api.gen";
 import type { TextStore } from "../dashboard/remembered";
 import {
   cleanSettings,
@@ -22,6 +22,19 @@ import {
 export const SETUP_KEY = "ontheclock.setup.v1";
 const KEEPERS_KEY = "ontheclock.keepers.format.v1";
 const BOARD_KEY = "ontheclock.board.format.v1";
+const MAX_LEAGUE_NAME = 60;
+
+/** True when this browser has a league saved by any prep page. False is a first visit:
+ * the setup is only ESPN's usual league, nothing the person told us. */
+export function hasSavedLeague(store: TextStore): boolean {
+  try {
+    return [SETUP_KEY, CHEAT_SHEET_KEY, KEEPERS_KEY, BOARD_KEY].some(
+      (key) => store.getItem(key) !== null,
+    );
+  } catch {
+    return true; // blocked storage: never fill anything in unasked
+  }
+}
 
 /** The sizes every prep page can use (the board and practice start at 4, the sheet stops at
  * 16). */
@@ -43,7 +56,7 @@ export function sizeNote(teams: number): string {
 export type Source =
   | { readonly kind: "typed" }
   | { readonly kind: "sleeper"; readonly id: string }
-  | { readonly kind: "espn"; readonly id: string };
+  | { readonly kind: "espn"; readonly id: string; readonly name?: string };
 
 export type Lineup = "1qb" | "sf" | "2qb";
 export type Scoring = "ppr" | "half" | "std";
@@ -57,11 +70,18 @@ export interface LeagueSetup {
   /** False after a league was filled in whose scoring we can't read (ESPN's): the bar
    * says "check this" until the person confirms it. */
   readonly scoringChecked: boolean;
+  /** False after a league was named (on the League page) whose settings were not read:
+   * the bar says "settings: check these" until they are filled in or edited. */
+  readonly settingsRead: boolean;
   readonly tePremium: number;
   readonly passTd: 4 | 6;
+  /** True once the lineup and passing touchdown are the league's (read from Sleeper) or
+   * the person's (edited): a Sleeper setup saved before they were read has it false and
+   * is read again once. */
+  readonly formatRead: boolean;
   readonly auction: boolean;
   readonly budget: number;
-  /** The person's first-round spot (1 to teams). */
+  /** The person's first-round spot (1 to teams); 0: not known. */
   readonly slot: number;
   /** The whole lineup and bench, slot by slot: the one truth for the lineup, bench and
    * flex spots below. */
@@ -74,11 +94,13 @@ export const DEFAULT_SETUP: LeagueSetup = {
   teams: ESPN_DEFAULTS.teams,
   scoring: ESPN_DEFAULTS.scoring,
   scoringChecked: true,
+  settingsRead: true,
   tePremium: 0,
   passTd: 4,
+  formatRead: false,
   auction: false,
   budget: 200,
-  slot: 1,
+  slot: 0,
   slots: cleanSlots(undefined),
 };
 
@@ -90,6 +112,9 @@ export function lineupOf(slots: Slots): Lineup {
 }
 
 export const flexOf = (slots: Slots): number => slots.FLEX ?? 0;
+/** Every kind of flex spot together, at most 3 (what the keeper calculator takes). */
+export const allFlexOf = (slots: Slots): number =>
+  Math.min(3, (slots.FLEX ?? 0) + (slots.WRRB_FLEX ?? 0) + (slots.REC_FLEX ?? 0));
 export const benchOf = (slots: Slots): number => slots.BN ?? 0;
 export const hasKicker = (slots: Slots): boolean => (slots.K ?? 0) > 0;
 
@@ -123,9 +148,14 @@ const whole = (v: unknown, low: number, high: number, fallback: number): number 
 
 function sourceOf(raw: unknown): Source {
   if (typeof raw === "object" && raw !== null) {
-    const v = raw as { kind?: unknown; id?: unknown };
+    const v = raw as { kind?: unknown; id?: unknown; name?: unknown };
     if ((v.kind === "sleeper" || v.kind === "espn") && typeof v.id === "string") {
-      if (/^\d{1,25}$/.test(v.id)) return { kind: v.kind, id: v.id };
+      if (/^\d{1,25}$/.test(v.id)) {
+        const name = typeof v.name === "string" ? v.name.trim().slice(0, MAX_LEAGUE_NAME) : "";
+        return v.kind === "espn" && name !== ""
+          ? { kind: "espn", id: v.id, name }
+          : { kind: v.kind, id: v.id };
+      }
     }
   }
   return DEFAULT_SETUP.source;
@@ -135,6 +165,8 @@ function sourceOf(raw: unknown): Source {
 function flagFields(v: Record<string, unknown>): Partial<LeagueSetup> {
   const out: { -readonly [K in keyof LeagueSetup]?: LeagueSetup[K] } = {};
   if (typeof v.scoringChecked === "boolean") out.scoringChecked = v.scoringChecked;
+  if (typeof v.settingsRead === "boolean") out.settingsRead = v.settingsRead;
+  if (typeof v.formatRead === "boolean") out.formatRead = v.formatRead;
   const tep = v.tePremium;
   if (typeof tep === "number" && tep >= 0 && tep <= 2) out.tePremium = tep;
   if (v.passTd === 4 || v.passTd === 6) out.passTd = v.passTd;
@@ -149,8 +181,8 @@ function wholeFields(v: Record<string, unknown>): Partial<LeagueSetup> {
   if (teams > 0) out.teams = teams;
   const budget = whole(v.budget, 1, 1000, 0);
   if (budget > 0) out.budget = budget;
-  const slot = whole(v.slot, 1, MAX_TEAMS, 0);
-  if (slot > 0) out.slot = slot;
+  const slot = whole(v.slot, 0, MAX_TEAMS, -1);
+  if (slot >= 0) out.slot = slot;
   return out;
 }
 
@@ -209,6 +241,25 @@ function fromBoard(v: Record<string, unknown>): Partial<LeagueSetup> {
   };
 }
 
+/** A Sleeper setup saved before the lineup and passing touchdown were read: the old fill
+ * always gave 4 points, 2 RB, 2 WR, 1 TE and no RB/WR or WR/TE flex, so anything else in
+ * the save is the person's own and counts as read (it is never read over). */
+function withFormatRead(saved: Record<string, unknown>): Record<string, unknown> {
+  if ("formatRead" in saved) return saved;
+  const source = saved.source as { kind?: unknown } | null | undefined;
+  if (source?.kind !== "sleeper") return saved;
+  const own = saved.passTd !== undefined && saved.passTd !== 4;
+  return own || lineupIsOwn(cleanSlots(saved.slots)) ? { ...saved, formatRead: true } : saved;
+}
+
+/** Whether a lineup is not the one the old Sleeper fill gave (2 RB, 2 WR, 1 TE, no RB/WR
+ * or WR/TE flex). */
+function lineupIsOwn(slots: Slots): boolean {
+  if (slots === ESPN_SLOTS) return false;
+  const usual = (slots.RB ?? 0) === 2 && (slots.WR ?? 0) === 2 && (slots.TE ?? 0) === 1;
+  return !usual || (slots.WRRB_FLEX ?? 0) + (slots.REC_FLEX ?? 0) > 0;
+}
+
 /** The setup to use: the saved one, else what the older pages saved, field by field (the
  * cheat sheet's first, then the keepers page's, then the board's: a field one of them
  * lacks or has damaged comes from the next), else ESPN's usual league. */
@@ -221,7 +272,7 @@ export function loadSetup(store: TextStore): LeagueSetup {
     }
   };
   const saved = read(SETUP_KEY);
-  if (saved !== null) return cleanSetup(saved);
+  if (saved !== null) return cleanSetup(withFormatRead(saved));
   const sheet = read(CHEAT_SHEET_KEY);
   const keepers = read(KEEPERS_KEY);
   const board = read(BOARD_KEY);
@@ -255,6 +306,7 @@ export function sheetSettings(setup: LeagueSetup): SheetSettings {
     kicker: hasKicker(slots),
     tePremium: setup.tePremium,
     auction: setup.auction,
+    // 0 (not known) becomes the sheet's usual spot, 1.
     slot: setup.slot,
     slots,
   });
@@ -284,13 +336,96 @@ const LINEUP_WORDS: Record<Lineup, string> = { "1qb": "1 QB", sf: "superflex", "
 
 export const scoringWords = (scoring: Scoring): string => SCORING_WORDS[scoring];
 
-/** "10 teams · PPR · 1 QB · snake": the bar's one line. */
+/** "10 teams · PPR · 1 QB · snake · pick 5": the bar's one line (a snake draft's spot is
+ * left out while it isn't known). */
 export function describeSetup(setup: LeagueSetup): string {
-  const scoring = setup.scoringChecked ? SCORING_WORDS[setup.scoring] : "scoring: check this";
+  const scoring = !setup.settingsRead
+    ? "settings: check these"
+    : setup.scoringChecked
+      ? SCORING_WORDS[setup.scoring]
+      : "scoring: check this";
   return [
     `${setup.teams} teams`,
     scoring,
     LINEUP_WORDS[lineupOf(setup.slots)],
     setup.auction ? "auction" : "snake",
+    ...(setup.auction || setup.slot === 0 ? [] : [`pick ${setup.slot}`]),
   ].join(" · ");
+}
+
+/** The pages hold a passing touchdown of 4 or 6 points: the nearer one (5 goes to 4, the
+ * usual), and the words for a league that pays something else or didn't say. */
+export function passTdFrom(points: number | null): { value: 4 | 6; note: string } {
+  if (points === null) {
+    return {
+      value: 4,
+      note: "Sleeper didn't say what a passing touchdown pays: 4 points is used, check it.",
+    };
+  }
+  const value = points > 5 ? 6 : 4;
+  return {
+    value,
+    note:
+      points === 4 || points === 6
+        ? ""
+        : `Your league pays ${points} for a passing touchdown; these pages take 4 or 6, so ${value} is used.`,
+  };
+}
+
+/** The lineup a Sleeper league lists (its own spots, bench and flex kinds), or `null` when
+ * it lists none the pages can hold (then the usual lineup is used and said so). */
+function sleeperSlots(l: LeagueFormat): Slots | null {
+  const slots = cleanSlots(l.slots);
+  // `cleanSlots` answers ESPN's lineup itself (the same object) for one that is none.
+  return slots === ESPN_SLOTS ? null : slots;
+}
+
+/** The words after a Sleeper fill: what was read, and what had to be changed to fit. */
+export function sleeperFillNote(l: LeagueFormat): string {
+  const lineup =
+    sleeperSlots(l) === null
+      ? "Your lineup is one these pages can't hold, so the usual 2 RB, 2 WR, 1 TE is used: check it."
+      : "";
+  return ["Filled in from your Sleeper league.", lineup, passTdFrom(l.passTd).note]
+    .filter((part) => part !== "")
+    .join(" ");
+}
+
+/** The setup a Sleeper league read gives (a draft spot it doesn't name stays not known). */
+export function setupFromSleeper(l: LeagueFormat, id: string): Partial<LeagueSetup> {
+  return {
+    source: { kind: "sleeper", id },
+    platform: "sleeper",
+    teams: fitTeams(l.teams),
+    scoring: l.scoring,
+    scoringChecked: true,
+    settingsRead: true,
+    tePremium: l.tePremium,
+    ...sleeperFormat(l),
+    auction: l.draftType === "auction",
+    budget: l.budget,
+    slot: l.slot !== null && l.slot > 0 ? Math.min(l.slot, fitTeams(l.teams)) : 0,
+  };
+}
+
+/** Only the lineup and passing touchdown of a Sleeper read (for a setup filled in before
+ * these were read). */
+export function sleeperFormat(
+  l: LeagueFormat,
+): Pick<LeagueSetup, "slots" | "passTd" | "formatRead"> {
+  return {
+    slots: sleeperSlots(l) ?? usualSlots(l),
+    passTd: passTdFrom(l.passTd).value,
+    formatRead: true,
+  };
+}
+
+/** The usual lineup with the league's quarterback lineup, flex, bench and kicker. */
+function usualSlots(l: LeagueFormat): Slots {
+  const slots = withSlots(cleanSlots(undefined), {
+    lineup: l.lineup,
+    flex: l.flex,
+    bench: l.bench,
+  });
+  return l.kicker ? slots : { ...slots, K: 0 };
 }

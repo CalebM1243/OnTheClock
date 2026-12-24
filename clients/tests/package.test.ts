@@ -83,6 +83,7 @@ describe("the install steps", () => {
   });
 
   it("walk through loading, signing in and the setup check", () => {
+    const flat = text.replace(/\r\n\s*/g, " ");
     for (const step of [
       "chrome://extensions",
       "Developer mode",
@@ -94,7 +95,7 @@ describe("the install steps", () => {
       "/app/account/",
       "Remove",
     ])
-      expect(text).toContain(step);
+      expect(flat).toContain(step);
   });
 });
 

@@ -9,6 +9,7 @@
     ontheclock admin accounts delete NAME       forget the account
     ontheclock admin models ...                 new models on the server (models_cli)
     ontheclock admin captures pull --out DIR    copy the server's in-season captures here
+                                                (--new-record: after a lost server disk)
     ontheclock admin trade-offers NAME --db F   what came of an account's marked trade offers
 
 The ``accounts`` commands talk to a server, ``--server https://...`` (or
@@ -69,6 +70,12 @@ def add_parser(groups: argparse._SubParsersAction[argparse.ArgumentParser]) -> N
     captures.add_argument("action", choices=("pull",))
     captures.add_argument("--out", type=Path, required=True, help="the folder to keep them in")
     captures.add_argument("--server", help="the server's https address (or ONTHECLOCK_SERVER)")
+    captures.add_argument(
+        "--new-record",
+        action="store_true",
+        help="only if the server is known to have lost its disk: keep the held record as "
+        "before-<date>/ in --out and copy the server's new record beside it",
+    )
 
 
 def run(args: argparse.Namespace) -> int:
@@ -159,6 +166,7 @@ def _pull_captures(args: argparse.Namespace) -> int:
                 token,
                 args.out,
                 pulled=pulled,
+                new_record=args.new_record,
                 # A proxy from the environment has no business with a local server.
                 trust_env=urlsplit(base).hostname not in LOCAL_HOSTS,
             )

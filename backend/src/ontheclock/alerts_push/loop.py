@@ -14,11 +14,13 @@ import asyncio
 import contextlib
 import json
 import logging
+import re
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from urllib.parse import quote
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from ontheclock.adapters.errors import NotFoundError
 from ontheclock.adapters.fair import alert_turn, for_alerts
@@ -307,11 +309,55 @@ def _key(league: League) -> tuple[str, str]:
     return (league.platform, league.league_id)
 
 
+_GAIN = re.compile(r"\(\+(\d+(?:\.\d)?)\)")
+ALSO_NAMES = 3
+"""How many left-out leagues "Also check" names before "and N more"."""
+
+
+def _gain(line: str) -> float:
+    found = _GAIN.search(line)
+    return float(found[1]) if found else 0.0
+
+
+def _rank(line: str) -> int:
+    """How much a line matters when the notification is too long: 0 a starter who is out
+    with a cover, 1 a swap, 2 anything else (couldn't check, open your league), 3 nobody
+    on the bench to fill in. The ESPN age line goes with its league (see
+    :func:`_footer`)."""
+    if "No one on your bench can fill in" in line:
+        return 3
+    if _GAIN.search(line):
+        return 0 if ". Start " in line else 1
+    return 2
+
+
+def _footer(line: str) -> bool:
+    return line.startswith("As of your ")
+
+
+def _block(lines: list[str], keep: int) -> list[str]:
+    """``lines`` cut to ``keep`` of the most important ones (largest gain first among
+    equals), the ESPN age line always kept, the rest in their old order."""
+    body = [(i, ln) for i, ln in enumerate(lines) if not _footer(ln)]
+    best = sorted(body, key=lambda t: (_rank(t[1]), -_gain(t[1]), t[0]))[:keep]
+    chosen = {i for i, _ in best}
+    return [ln for i, ln in enumerate(lines) if _footer(ln) or i in chosen]
+
+
+def _also(left: list[str]) -> str:
+    named = ", ".join(left[:ALSO_NAMES])
+    more = len(left) - ALSO_NAMES
+    return f"Also check: {named}{f' and {more} more' if more > 0 else ''}."
+
+
 def _compose(due: list[_Due], names: dict[tuple[str, str], str] | None, more: str) -> list[str]:
     """The lines of one notification. With one league on, equal lines are merged and the
     rest is as it always was. With two or more, each league's lines come after its name;
-    equal lines merge only inside one league, and the limit counts the names too and never
-    ends on one."""
+    equal lines merge only inside one league. When they all fit that is the message.
+    Otherwise the leagues come most important first, each shortened to its most important
+    lines (a starter who is out with a cover, then swaps by gain, then the rest, nobody to
+    fill in last) before a whole league is left out, and the last line names the
+    leagues left out. The limit counts the names too and the message never ends on one."""
     if names is None:
         lines = list(dict.fromkeys(line for item in due for line in item.lines))
         if len(lines) > MAX_LINES:
@@ -320,16 +366,32 @@ def _compose(due: list[_Due], names: dict[tuple[str, str], str] | None, more: st
     blocks: dict[tuple[str, str], list[str]] = {}
     for item in due:
         blocks.setdefault(_key(item.league), []).extend(item.lines)
-    rows: list[tuple[str, bool]] = []
-    for key, block in blocks.items():
-        rows.append((f"{names.get(key, 'League')}:", True))
-        rows += [(line, False) for line in dict.fromkeys(block)]
-    if len(rows) > MAX_LINES:
-        rows = rows[: MAX_LINES - 1]
-        while rows and rows[-1][1]:
-            rows.pop()
-        rows.append((more, False))
-    return [text for text, _ in rows]
+    named = [(f"{names.get(k, 'League')}", list(dict.fromkeys(b))) for k, b in blocks.items()]
+    if sum(1 + len(b) for _, b in named) <= MAX_LINES:
+        return [row for n, b in named for row in (f"{n}:", *b)]
+    named.sort(
+        key=lambda nb: (
+            min((_rank(ln), -_gain(ln)) for ln in nb[1] if not _footer(ln)) if nb[1] else (9, 0.0)
+        )
+    )
+    room = MAX_LINES - 1  # the last line says what was cut
+    shown = len(named)
+    keep = max(len(b) for _, b in named)
+    while keep > 1 or shown > 1:
+        cost = sum(1 + len(_block(b, keep)) for _, b in named[:shown])
+        if cost <= room:
+            break
+        if keep > 1:
+            keep -= 1
+        else:
+            shown -= 1
+    out: list[str] = []
+    for name, block in named[:shown]:
+        out += [f"{name}:", *_block(block, keep)]
+    left = [n for n, _ in named[shown:]]
+    cut = any(len(_block(b, keep)) < len(b) for _, b in named[:shown])
+    last = (more if cut else "") if not left else (f"{more} " if cut else "") + _also(left)
+    return [*out[:room], last] if last else out[:room]
 
 
 def _nfl_teams(week: LineupWeek) -> tuple[str, ...]:
@@ -908,16 +970,16 @@ class AlertLoop:
         await self._remember(account, due)
         now = self.clock()
         first = min(due, key=lambda d: d.kickoff)
-        minutes = max(1, round((first.kickoff - now).total_seconds() / 60.0))
+        when = kickoff_clock(first.kickoff, first.league.zone)
         lines = _compose(due, await self._names(account), "More in your lineup.")
         await self._deliver(
             account,
             due,
             {
                 "title": (
-                    f"Reminder, kickoff in {minutes} min"
+                    f"Reminder, kickoff at {when}"
                     if all(item.reminder for item in due)
-                    else f"Kickoff in {minutes} min"
+                    else f"Kickoff at {when}"
                 ),
                 "body": "\n".join(lines),
                 "url": _link(first.league, "lineup"),
@@ -973,6 +1035,32 @@ class AlertLoop:
             except Exception:  # a bug or a slow run must not end the loop for the season
                 log.exception("phone alerts: a run failed")
             await asyncio.sleep(max(1.0, INTERVAL_SECONDS - (loop.time() - started)))
+
+
+EASTERN_ZONE = "America/New_York"
+"""Where a time is told when the person's zone isn't known."""
+
+
+def in_zone(when: datetime, zone: str) -> tuple[datetime, str]:
+    """``when`` in the person's time zone and the label to put after the time: none for a
+    known zone; Eastern with " ET" when none is kept or it is unknown."""
+    try:
+        return when.astimezone(ZoneInfo(zone)), ""
+    except (ZoneInfoNotFoundError, ValueError, KeyError, OSError):
+        return when.astimezone(ZoneInfo(EASTERN_ZONE)), " ET"
+
+
+def clock_text(local: datetime) -> str:
+    """ "12:00 PM", "3:05 PM"."""
+    return f"{local.hour % 12 or 12}:{local:%M} {'AM' if local.hour < 12 else 'PM'}"
+
+
+def kickoff_clock(kickoff: datetime, zone: str) -> str:
+    """ "12:00 PM" in the person's time zone; "12:00 PM ET" (Eastern) when none is kept or
+    it is unknown. The title names the time, not the minutes left, because a message held
+    by the push service for a phone out of signal arrives late and minutes would be stale."""
+    local, label = in_zone(kickoff, zone)
+    return f"{clock_text(local)}{label}"
 
 
 def _evening_words(

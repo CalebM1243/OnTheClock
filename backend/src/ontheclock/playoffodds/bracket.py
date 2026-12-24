@@ -472,6 +472,10 @@ def _sleeper_bracket(
     if any(not isinstance(g.get("r"), int) for g in tree.values()):
         raise ValueError("a game of the bracket has no round number")
     top = int(tree[final].get("r") or 0)
+    linked = min(int(g.get("r") or 0) for g in tree.values())
+    # A reseeding league's rounds before the last two carry no links to the games that
+    # feed them: they are the title games all the same, and count as rounds.
+    tree.update(_unlinked_rounds(games, linked))
     low = min(int(g.get("r") or 0) for g in tree.values())
     if top < low or top - low >= 6:
         raise ValueError("the bracket's rounds do not make sense")
@@ -481,6 +485,8 @@ def _sleeper_bracket(
         return Parsed(None, winner, out)
     undecided = [int(g.get("r") or 0) for g in tree.values() if _team_id(g.get("w")) is None]
     current = min(undecided)
+    if current < linked:
+        raise ValueError("a round still being played is not linked to the next")
     rounds = top - low + 1
     counts = tuple(week_counts) if len(week_counts) == rounds else (1,) * rounds
     games_now = _games_at(tree, final, current)
@@ -489,17 +495,47 @@ def _sleeper_bracket(
     return Parsed(Field(tuple(games_now), current - low, rounds, seed, reseed, counts), None, out)
 
 
+def _unlinked_rounds(
+    games: Mapping[int, Mapping[str, Any]], linked: int
+) -> dict[int, Mapping[str, Any]]:
+    """The title games of the rounds before ``linked``, first round first: not a placement
+    game (``p``), not fed by a loser, and without a team that has already lost."""
+    out: dict[int, Mapping[str, Any]] = {}
+    lost: set[int] = set()
+    for r in range(1, linked):
+        found = {
+            m: g
+            for m, g in games.items()
+            if g.get("r") == r
+            and g.get("p") is None
+            and not any(
+                isinstance(link := g.get(key), dict) and "l" in link
+                for key in ("t1_from", "t2_from")
+            )
+            and not lost & {_team_id(g.get("t1")), _team_id(g.get("t2"))}
+        }
+        out.update(found)
+        lost |= {t for g in found.values() if (t := _loser(g)) is not None}
+    return out
+
+
+def _loser(game: Mapping[str, Any]) -> int | None:
+    """Who lost a decided game: Sleeper's ``l``, else (not sent) the other side."""
+    winner = _team_id(game.get("w"))
+    if winner is None:
+        return None
+    loser = _team_id(game.get("l"))
+    if loser is None:
+        sides = [_team_id(game.get("t1")), _team_id(game.get("t2"))]
+        loser = next((t for t in sides if t is not None and t != winner), None)
+    return loser
+
+
 def _eliminated(tree: Mapping[int, Mapping[str, Any]], low: int) -> dict[int, int]:
     """Team -> the round (0-based) it lost in, from the decided games on the way to the title."""
     out: dict[int, int] = {}
     for g in tree.values():
-        winner = _team_id(g.get("w"))
-        if winner is None:
-            continue
-        loser = _team_id(g.get("l"))
-        if loser is None:  # not sent: the other side of the game
-            sides = [_team_id(g.get("t1")), _team_id(g.get("t2"))]
-            loser = next((t for t in sides if t is not None and t != winner), None)
+        loser = _loser(g)
         if loser is not None:
             out[loser] = int(g.get("r") or 0) - low
     return out
