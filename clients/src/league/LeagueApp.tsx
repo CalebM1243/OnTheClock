@@ -45,8 +45,8 @@ function knownTab(id: string | null | undefined): string {
 }
 
 /** The open tab, kept in the browser's history: Back and Forward move between tabs. */
-function useOpenTab(tabHistory: TabHistory | undefined) {
-  const [view, setView] = useState<string>(() => knownTab(tabHistory?.current()));
+function useOpenTab(tabHistory: TabHistory | undefined, linkedTab: string | null) {
+  const [view, setView] = useState<string>(() => knownTab(linkedTab ?? tabHistory?.current()));
   useEffect(() => tabHistory?.listen((tab) => setView(knownTab(tab))), [tabHistory]);
   const open = (id: string): void => {
     if (id === view) return;
@@ -218,13 +218,32 @@ function SignInFirst(props: {
   return <KeyForm wrongKey={false} onKey={props.onKey} />;
 }
 
+/** An alert's link is read before the first draw (issue #1008): the page starts at the
+ * linked league and tab, so nothing is read for the league used last and then again. The
+ * address is kept until the address watcher hands it over once. */
+function useStartLink(props: LeagueAppProps) {
+  const [startLink] = useState(() => {
+    const link = parseDeepLink(props.startHash ?? "");
+    if (link !== null) rememberLinked(props.storage, link);
+    return link;
+  });
+  const startHash = useRef(startLink === null ? null : (props.startHash ?? null));
+  const handedOver = (hash: string): boolean => {
+    const first = startHash.current === hash;
+    if (first) startHash.current = null;
+    return first;
+  };
+  return { startLink, handedOver };
+}
+
 export function LeagueApp(props: LeagueAppProps): JSX.Element {
   const { storage, links, tabHistory, serverUrl, fetch } = props;
   const [token, useKey] = useRememberedKey(storage);
+  const { startLink, handedOver } = useStartLink(props);
   const [platform, setPlatform] = useState<Platform>(() => loadPlatform(storage));
   const [choice, setChoice] = useState<LeagueChoice | null>(() => loadChoice(storage));
   const [switching, setSwitching] = useState(false);
-  const { view, open, show } = useOpenTab(tabHistory);
+  const { view, open, show } = useOpenTab(tabHistory, startLink?.tab ?? null);
   const { frame, openPage } = usePageBehaviour(view, open);
   // Counts league changes and tapped alerts: a tab already open reads the league again.
   const [epoch, setEpoch] = useState(0);
@@ -236,6 +255,7 @@ export function LeagueApp(props: LeagueAppProps): JSX.Element {
     const opened = (hash: string): void => {
       const link = parseDeepLink(hash);
       if (link === null) return;
+      if (handedOver(hash)) return void show(link.tab); // acted on before the first draw
       rememberLinked(storage, link);
       setPlatform(loadPlatform(storage));
       setChoice(loadChoice(storage));

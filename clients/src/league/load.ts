@@ -290,12 +290,40 @@ export function oldReadText(readAt: string | null, now: number): string {
   return `Last read on ESPN ${days} days ago. Open the league on your computer to refresh it.`;
 }
 
+/** Reads of the list that are still under way, so the league bar and the open tab ask once
+ * (issue #1008). Only a read in flight is shared: a later ask always reads again. */
+const listReads = new WeakMap<LeagueFetch, Map<string, Promise<LoadedLeagues>>>();
+
 /** The ESPN leagues the extension sent for this person. Never throws. */
 export function loadEspnLeagues(
   fetchFn: LeagueFetch,
   baseUrl: string,
   token: string,
   timeoutMs = LOAD_TIMEOUT_MS,
+): Promise<LoadedLeagues> {
+  let reads = listReads.get(fetchFn);
+  if (reads === undefined) {
+    reads = new Map();
+    listReads.set(fetchFn, reads);
+  }
+  // Callers with another time limit keep their own read, so each gets the limit it asked for.
+  const key = `${baseUrl}\u0000${token}\u0000${timeoutMs}`;
+  const under = reads.get(key);
+  if (under !== undefined) return under;
+  const read = readEspnLeagues(fetchFn, baseUrl, token, timeoutMs);
+  reads.set(key, read);
+  const done = (): void => {
+    if (reads.get(key) === read) reads.delete(key);
+  };
+  void read.then(done, done);
+  return read;
+}
+
+function readEspnLeagues(
+  fetchFn: LeagueFetch,
+  baseUrl: string,
+  token: string,
+  timeoutMs: number,
 ): Promise<LoadedLeagues> {
   return request<LoadedLeagues>(
     fetchFn,
