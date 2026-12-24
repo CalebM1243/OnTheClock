@@ -1020,7 +1020,7 @@ class PracticeDrafts:
             }
         )
         me = context.manager(manager_id)
-        draft = await self._by_hand(context, me, owner, client, from_league=False)
+        draft = await self._by_hand(context, me, owner, client, from_league=False, carried=True)
         # The players of the list by key; anyone else is "someone not on this list".
         known = {p.player_key: p.platform_id for p, _ in draft._pool}
         await draft.enter([known.get(p.player.player_key, UNLISTED) for p in ordered])
@@ -1152,6 +1152,7 @@ class PracticeDrafts:
         client: str,
         *,
         from_league: bool,
+        carried: bool = False,
     ) -> HandDraft:
         predictor = self._predictions.predictor(context)
         return HandDraft(
@@ -1164,6 +1165,15 @@ class PracticeDrafts:
             room_list=await self._predictions.room_places(context),
             notes=(
                 "You enter every team's pick; the panel follows the board you make.",
+                *(
+                    (
+                        "This board was carried over from the draft being followed. The picks "
+                        "you enter here are not kept in this browser: if the server restarts, "
+                        "press Go on by hand again from the live draft.",
+                    )
+                    if carried
+                    else ()
+                ),
                 *(
                     (
                         "Traded picks and keepers are not used here: if your league has any, "

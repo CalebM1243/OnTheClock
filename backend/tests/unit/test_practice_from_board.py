@@ -198,3 +198,41 @@ async def test_the_first_advice_on_the_copy_equals_the_followed_drafts(
     finally:
         await advice.close()
         await odds.close()
+
+
+async def test_a_keeper_pick_on_the_board_is_refused_even_if_the_league_lists_none() -> None:
+    held = drafts()
+    live = await live_board(held, picks=3)
+    picks = [*live.engine.picks[:2], live.engine.picks[2].model_copy(update={"is_keeper": True})]
+    with pytest.raises(PracticeError, match="keepers"):
+        await carried(held, live, picks)
+
+
+async def test_a_board_past_the_limit_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
+    held = drafts()
+    live = await live_board(held, picks=6)
+    monkeypatch.setattr("ontheclock.practice.drafts.MAX_HAND_PICKS", 5)
+    with pytest.raises(PracticeError, match="too many picks"):
+        await carried(held, live)
+    monkeypatch.setattr("ontheclock.practice.drafts.MAX_HAND_PICKS", 6)
+    assert (await (await carried(held, live)).view()).picks_made == 6
+
+
+async def test_you_is_the_name_of_the_team_the_copy_is_for() -> None:
+    held = drafts()
+    live = await live_board(held, picks=3)
+    copy = await carried(held, live)
+    named = [m.platform_id for m in copy.context.managers if m.display_name == "You"]
+    assert named == [live.me.platform_id]
+
+
+async def test_the_oldest_copy_makes_room_for_a_new_one_from_the_same_browser() -> None:
+    held = drafts(limits=PracticeLimits(per_client=2))
+    live = await live_board(held, picks=3)
+    first = await carried(held, live)
+    second = await carried(held, live)
+    assert held.get(first.draft_id) is first
+    third = await carried(held, live)
+    assert held.get(first.draft_id) is None  # an account holds two: the oldest goes
+    assert held.get(second.draft_id) is second
+    assert held.get(third.draft_id) is third

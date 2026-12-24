@@ -206,3 +206,26 @@ def test_an_ended_feed_is_still_its_accounts_and_nobody_elses_to_carry_over(
         assert refused.status_code == never.status_code == 404
         assert refused.json() == never.json()
         assert api.post(FROM, json=body, headers=owner).status_code == 201
+
+
+def test_a_second_account_never_gets_the_picks_a_feeder_sent(
+    fake_sleeper: FakeSleeperAPI, tmp_path: Path
+) -> None:
+    """Fed picks are the feeder's word only: a second account asking to carry over the
+    same Sleeper draft is told it isn't ready (the server reads Sleeper again first)."""
+    midway(fake_sleeper, picks=10)
+    sent = load_sleeper("mock_real_10x15", "picks")[:30]
+    for n, pick in enumerate(sent):
+        pick["player_id"] = str(5000 + n)
+    path = tmp_path / "accounts.sqlite3"
+    with AccountStore(path) as store:
+        feeder_key, other_key = (store.create(name)[1] for name in ("feeder", "other"))
+    feeder = {"Authorization": f"Bearer {feeder_key}"}
+    other = {"Authorization": f"Bearer {other_key}"}
+    with practice_api(tmp_path, accounts_db=path, api_token="t" * 40) as api:
+        taken = api.post(f"{SLEEPER}/{SNAKE}/feed", json={"picks": sent}, headers=feeder)
+        assert taken.status_code == 200, taken.text
+        body = {"draftId": SNAKE, "slot": 3}
+        refused = api.post(FROM, json=body, headers=other)
+        assert refused.status_code == 409, refused.text
+        assert "not been read" in refused.json()["detail"]

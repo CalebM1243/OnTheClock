@@ -8,7 +8,7 @@
  * who will last, and the draft report at the end), on the draft's live channel.
  */
 import type { ComponentChildren, JSX } from "preact";
-import { useEffect, useMemo, useState } from "preact/hooks";
+import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 
 import { ChannelClient, type ChannelOptions } from "../core/channel";
 import { DraftStore } from "../core/state";
@@ -116,6 +116,13 @@ function Advice(props: {
   );
 }
 
+/** The settings a by-hand draft was started with, and which draft they belong to: the
+ * browser's copy of another draft's settings is never saved with this board. */
+interface SetupOf {
+  readonly draftId: string | null;
+  readonly settings: PracticeSettings;
+}
+
 /** Finds the draft this browser was last in. A by-hand draft the server no longer has (a
  * 404, and only that) is offered again from the picks the browser kept; any other failure
  * is a problem to retry, never a reason to start a second draft. Runs again for a new key:
@@ -129,14 +136,15 @@ function useResume(
   readonly resuming: boolean;
   readonly lost: HandCopy | null;
   readonly setLost: (copy: HandCopy | null) => void;
-  readonly setup: PracticeSettings | null;
-  readonly setSetup: (settings: PracticeSettings | null) => void;
+  readonly setup: SetupOf | null;
+  readonly setSetup: (setup: SetupOf | null) => void;
   readonly trouble: string | null;
   readonly retry: () => void;
 } {
-  const [setup, setSetup] = useState<PracticeSettings | null>(
-    () => loadHandCopy(storage)?.settings ?? null,
-  );
+  const [setup, setSetup] = useState<SetupOf | null>(() => {
+    const kept = loadHandCopy(storage);
+    return kept === null ? null : { draftId: kept.draftId, settings: kept.settings };
+  });
   const [lost, setLost] = useState<HandCopy | null>(null);
   const [trouble, setTrouble] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -251,13 +259,17 @@ function useCarryOver(
   const [problem, setProblem] = useState<string | null>(null);
   const [carrying, setCarrying] = useState(ask !== null);
   const [attempt, setAttempt] = useState(0);
+  // The ask is used once: after it worked, a new key or a reload of the lookup never
+  // sends it again (that would show the old board without the picks entered since).
+  const used = useRef(false);
   useEffect(() => {
-    if (ask === null || waiting) return;
+    if (ask === null || waiting || used.current) return;
     setProblem(null);
     setCarrying(true);
     void startFromDraft(api, ask.from, ask.slot).then((answer) => {
       setCarrying(false);
       if (answer.ok) {
+        used.current = true;
         onStarted(answer.value);
         props.onCarried?.();
       } else if (answer.status !== 401 && answer.status !== 403) setProblem(answer.message);
@@ -297,11 +309,12 @@ export function PracticeApp(props: PracticeAppProps): JSX.Element {
   // The browser's copy follows every change of a by-hand board.
   useEffect(() => {
     if (draft === null || !draft.byHand || setup === null) return;
-    saveHandCopy(props.storage, copyOf(draft, setup));
+    if (setup.draftId !== null && setup.draftId !== draft.draftId) return;
+    saveHandCopy(props.storage, copyOf(draft, setup.settings));
   }, [draft, setup]);
   const show = (next: PracticeState | null, settings?: PracticeSettings): void => {
     remember(props.storage, next?.draftId ?? null);
-    if (settings !== undefined) setSetup(settings);
+    if (settings !== undefined) setSetup({ draftId: next?.draftId ?? null, settings });
     setLost(null);
     setDraft(next);
   };

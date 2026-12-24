@@ -61,7 +61,9 @@ Enter the picks yourself:
 If the panel stays **Behind** for 20 seconds, it offers **Go on by hand** (phone page and
 extension; snake drafts without keepers). It opens the Practice page in a new tab with the board
 the server already has, every pick so far included, so only the next picks are typed. The live
-draft keeps running in the first tab, so nothing is lost if the feed comes back.
+draft keeps running in the first tab, so nothing is lost if the feed comes back. The picks
+entered after going on are not kept in the browser (the page says so): after a server restart,
+press the button again. Pressing it twice makes a second copy of the board as it was.
 
 A league whose draft order isn't set yet is refused (use Settings and your draft spot), and traded
 picks and keepers are not read: the pick on the clock may then belong to another team than shown.

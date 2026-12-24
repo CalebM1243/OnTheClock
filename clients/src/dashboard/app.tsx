@@ -498,7 +498,7 @@ function useEspnRefind(
 
 /** Goes on by hand from the followed draft on the Practice page, in a new tab: this draft
  * keeps running behind it. */
-function openPractice(offer: ByHandOffer): void {
+export function openPractice(offer: ByHandOffer): void {
   const ask = new URLSearchParams({ from: offer.draftId, slot: String(offer.slot) });
   window.open(`practice/?${ask.toString()}`, "_blank", "noopener");
 }
