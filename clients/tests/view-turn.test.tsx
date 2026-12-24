@@ -486,7 +486,7 @@ describe("the folded panel on your turn", () => {
     const button = pill(demoState({ picksMade: 30 }));
     expect(button.textContent).toBe("You're up: Trey McBride");
     expect(button.getAttribute("aria-label")).toBe(
-      "OnTheClock: You're up: Trey McBride. Open panel",
+      "Handcuff: You're up: Trey McBride. Open panel",
     );
     const long = reduce(demoState({ picksMade: 30 }), {
       kind: "message",

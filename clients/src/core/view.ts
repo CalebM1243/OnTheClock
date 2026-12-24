@@ -96,7 +96,7 @@ export function refindView(refind: Refind): ConnectionView {
         tone: "problem",
         label: "ESPN draft not found",
         detail:
-          "OnTheClock can't find your ESPN draft. Check that the ESPN draft room is open on your computer with the extension on, then choose the draft from the list.",
+          "Handcuff can't find your ESPN draft. Check that the ESPN draft room is open on your computer with the extension on, then choose the draft from the list.",
         needsSettings: true,
         settingsLabel: "Open the draft list",
       };
@@ -660,7 +660,7 @@ function stoppedView(reason: StopReason, detail: string): ConnectionView {
         tone: "problem",
         label: "Refused",
         detail:
-          "The server did not accept this version of OnTheClock. Updating the extension should fix it.",
+          "The server did not accept this version of Handcuff. Updating the extension should fix it.",
         canRetry: true,
         needsSettings: false,
       };
@@ -686,7 +686,7 @@ function stoppedView(reason: StopReason, detail: string): ConnectionView {
         ...plain,
         tone: "problem",
         label: "Reload needed",
-        detail: "OnTheClock was updated. Reload this page to reconnect.",
+        detail: "Handcuff was updated. Reload this page to reconnect.",
       };
     case "stopped":
       return { ...plain, tone: "busy", label: "Not connected" };
@@ -2512,7 +2512,7 @@ function boardNotices(live: LiveMessage): string[] {
   } else if (snapshot.stale) {
     notices.push(
       snapshot.context.platform === "espn"
-        ? "OnTheClock isn't hearing everything from ESPN's draft room, so this board may be behind. Check ESPN's own board before you pick."
+        ? "Handcuff isn't hearing everything from ESPN's draft room, so this board may be behind. Check ESPN's own board before you pick."
         : "Sleeper can't be reached right now. This board may be a few picks behind.",
     );
   }

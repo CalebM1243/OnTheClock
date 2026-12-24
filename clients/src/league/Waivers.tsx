@@ -113,7 +113,7 @@ function NoEspnLeague(props: {
           : "No ESPN league yet"}
       </h2>
       <p>
-        ESPN leagues come from the OnTheClock extension: open your league on ESPN (your team, the
+        ESPN leagues come from the Handcuff extension: open your league on ESPN (your team, the
         league home or the free agents page) in a browser where the extension is signed in. It reads
         the league with your ESPN login and sends it here. Opening the league on ESPN always
         refreshes it; the extension also tries to keep it current in the background while Chrome

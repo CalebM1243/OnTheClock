@@ -35,7 +35,7 @@ describe("what was pasted", () => {
     expect(otherPlatform("espn")?.message).toContain("ESPN works through our Chrome extension");
     expect(otherPlatform("espn")?.link?.href).toBe("/app/extension/");
     expect(otherPlatform("yahoo")?.message).toBe(
-      "OnTheClock works with Sleeper and ESPN, not Yahoo.",
+      "Handcuff works with Sleeper and ESPN, not Yahoo.",
     );
     expect(otherPlatform("yahoo")?.link).toBeUndefined();
     expect(otherPlatform("username")).toBeNull();

@@ -34,7 +34,7 @@ html, body { margin: 0; min-height: 100%; background: var(--ot-bg); color: var(-
   .ots-header { padding-bottom: var(--ot-space-2); }
 }
 /* Under 375 px (a narrow Android, or text at 130%) the page's name matters more than the
-   brand: "OnTheClock /" is hidden but still read out, so the name shows whole. */
+   brand: "Handcuff /" is hidden but still read out, so the name shows whole. */
 @media (max-width: 374px) { .ots-header h1 .ots-brand { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; } .ots-header h1 span::before { content: none; } }
 .ots-pages { display: flex; flex-wrap: wrap; gap: 2px; margin: calc(-1 * var(--ot-space-1)) 0 0; }
 .ots-pages a { display: inline-flex; align-items: center; min-height: var(--ot-control); padding: 0 var(--ot-space-3); border-bottom: 2px solid transparent; color: var(--ot-muted); font-size: var(--ot-text-sm); font-weight: 600; text-decoration: none; white-space: nowrap; }

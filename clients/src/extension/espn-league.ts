@@ -60,7 +60,7 @@ import { readScouting, type ScoutingSnapshot } from "./espn-scouting";
 
 export const LEAGUE_MESSAGE = "ontheclock-espn-waivers";
 /** What the worker says when the server took a waivers snapshot. */
-export const WAIVERS_SENT = "waivers: sent this league to OnTheClock";
+export const WAIVERS_SENT = "waivers: sent this league to Handcuff";
 /** How a read ended, for the background reader: what to do about the league next. */
 export type ReadKind =
   | "sent" // the server took the snapshot
@@ -74,12 +74,12 @@ export const CHECK_MS = 60_000;
 export const READ_TIMEOUT_MS = 20_000;
 /** The season's history changes slowly: read again after this long. */
 /** What the worker says when the server took a history. */
-export const HISTORY_SENT = "history: sent this league to OnTheClock";
+export const HISTORY_SENT = "history: sent this league to Handcuff";
 export const HISTORY_REFRESH_MS = 6 * 3_600_000;
 /** What the worker says when the server took the league's past drafts. */
-export const SCOUTING_SENT = "scouting: sent this league's past drafts to OnTheClock";
+export const SCOUTING_SENT = "scouting: sent this league's past drafts to Handcuff";
 /** What the worker says when the server took a league's games for the Rivalries tab. */
-export const RIVALRIES_SENT = "rivalries: sent this league's games to OnTheClock";
+export const RIVALRIES_SENT = "rivalries: sent this league's games to Handcuff";
 
 /** The league as practice drafts take it: its settings and teams (no account ids). */
 export interface PracticeSnapshot {
@@ -103,7 +103,7 @@ export interface SnapshotMessage {
 }
 
 /** What the worker says when the server took a league for practice drafts. */
-export const PRACTICE_SENT = "practice: sent this league to OnTheClock";
+export const PRACTICE_SENT = "practice: sent this league to Handcuff";
 
 export type ReaderFetch = (
   url: string,
@@ -244,7 +244,7 @@ export class LeagueReader {
     this.deps.onNote?.(this.note, page, this.drafted);
   }
 
-  /** The person signed in to OnTheClock (the worker says so). A read that failed for lack
+  /** The person signed in to Handcuff (the worker says so). A read that failed for lack
    * of it, or because the server could not be reached, is made again: once for each
    * sign-in, and never when the league was read fine. */
   signedIn(): void {

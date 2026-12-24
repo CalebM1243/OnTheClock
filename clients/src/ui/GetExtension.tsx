@@ -9,7 +9,7 @@ export function GetExtension(): JSX.Element {
   return (
     <>
       {" "}
-      ESPN leagues are read by OnTheClock's Chrome extension, which you install once on a computer.{" "}
+      ESPN leagues are read by Handcuff's Chrome extension, which you install once on a computer.{" "}
       <a href={EXTENSION_PAGE}>Get the extension</a>.
     </>
   );

@@ -106,7 +106,7 @@ try {
                 .waitFor({ state: "visible", timeout: 20_000 });
             check(pages.length === 3, `two reloads and no more (${pages.length} loads)`);
             check(
-                await page.getByText("Opening OnTheClock…").isVisible(),
+                await page.getByText("Opening Handcuff…").isVisible(),
                 "the opening words stay on screen",
             );
             check(new URL(page.url()).hash === LINK, "the address and its #part are untouched");
@@ -166,7 +166,7 @@ try {
             );
             await started(page);
             check(
-                (await page.getByText("Opening OnTheClock…").count()) === 0,
+                (await page.getByText("Opening Handcuff…").count()) === 0,
                 "the words are gone once the app has started",
             );
             check(pages.length === 1, "nothing reloaded on a good connection");

@@ -5,7 +5,7 @@
         <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
         <meta name="theme-color" content="#0f1318" />
         <meta name="referrer" content="no-referrer" />
-        <title>OnTheClock: user guide</title>
+        <title>Handcuff: user guide</title>
         <style>
             :root {
                 color-scheme: dark;
@@ -236,18 +236,53 @@
                     ><svg
                         width="24"
                         height="24"
-                        viewBox="0 0 24 24"
+                        viewBox="12 12 72 72"
                         fill="none"
-                        stroke="currentColor"
-                        stroke-width="2.2"
-                        stroke-linecap="round"
                         aria-hidden="true"
+                        focusable="false"
                     >
-                        <circle cx="12" cy="13" r="8" />
-                        <path d="M12 9v4l2.5 2.5M9.5 2.5h5" /></svg
-                    ><b>OnTheClock</b> <span>guide</span></a
+                        <mask
+                            id="otg-a"
+                            maskUnits="userSpaceOnUse"
+                            x="0"
+                            y="0"
+                            width="96"
+                            height="96"
+                        >
+                            <rect width="96" height="96" fill="white" />
+                            <path d="M24 48Q48 21 72 48Q48 75 24 48Z" fill="black" />
+                        </mask>
+                        <g mask="url(#otg-a)">
+                            <rect x="17" y="16" width="17" height="64" rx="8.5" fill="#ffb224" />
+                            <rect x="62" y="16" width="17" height="64" rx="8.5" fill="#f6f1e6" />
+                        </g>
+                        <mask
+                            id="otg-b"
+                            maskUnits="userSpaceOnUse"
+                            x="0"
+                            y="0"
+                            width="96"
+                            height="96"
+                        >
+                            <path d="M29.5 48Q48 26 66.5 48Q48 70 29.5 48Z" fill="white" />
+                            <path
+                                d="M41 48H55M44 44v8M52 44v8"
+                                stroke="black"
+                                stroke-width="2.6"
+                                stroke-linecap="round"
+                            />
+                        </mask>
+                        <rect
+                            x="24"
+                            y="30"
+                            width="48"
+                            height="36"
+                            fill="#ffb224"
+                            mask="url(#otg-b)"
+                        /></svg
+                    ><b>Handcuff</b> <span>guide</span></a
                 >
-                <nav class="site-row" aria-label="OnTheClock pages">
+                <nav class="site-row" aria-label="Handcuff pages">
                     <a href="/app/league/">League</a>
                     <a href="/app/">Draft</a>
                     <a href="/app/board/">Prep</a>
@@ -256,7 +291,7 @@
                 </nav>
                 <details class="site-fold">
                     <summary>Menu</summary>
-                    <nav aria-label="OnTheClock pages">
+                    <nav aria-label="Handcuff pages">
                         <a href="/app/league/">League</a>
                         <a href="/app/">Draft</a>
                         <a href="/app/board/">Prep</a>
@@ -267,10 +302,10 @@
             </div>
         </header>
         <main>
-            <h1>OnTheClock user guide</h1>
+            <h1>Handcuff user guide</h1>
             <p class="updated">Last updated December 23, 2026.</p>
             <p>
-                OnTheClock helps you draft in fantasy football on Sleeper and ESPN. While you draft,
+                Handcuff helps you draft in fantasy football on Sleeper and ESPN. While you draft,
                 it guesses who the other managers will take before your next turn, and tells you who
                 to take now. Before the draft you can practice, value your keepers and print a
                 backup sheet; during the season the League page looks back at your league's moves.
@@ -293,7 +328,7 @@
 
             <h2 id="install">1. Install it</h2>
             <p>
-                OnTheClock is an extension for Google Chrome (Edge, Brave and other Chrome-based
+                Handcuff is an extension for Google Chrome (Edge, Brave and other Chrome-based
                 browsers work too) on a computer. Download it as a zip file from
                 <a href="/app/extension/">the extension page</a> (on a phone, that page lets you
                 send the link to your computer). It is only needed for ESPN leagues and ESPN draft
@@ -301,18 +336,17 @@
             </p>
             <ol>
                 <li>
-                    Download and unzip it, and keep the <strong>OnTheClock-…</strong> folder
-                    somewhere it will stay, such as Documents. Chrome runs the extension from that
-                    folder.
+                    Download and unzip it, and keep the <strong>Handcuff-…</strong> folder somewhere
+                    it will stay, such as Documents. Chrome runs the extension from that folder.
                 </li>
                 <li>In Chrome, go to <strong>chrome://extensions</strong>.</li>
                 <li>Switch on <strong>Developer mode</strong> (top right).</li>
                 <li>
-                    Click <strong>Load unpacked</strong> and choose the OnTheClock folder (the one
+                    Click <strong>Load unpacked</strong> and choose the Handcuff folder (the one
                     with manifest.json in it).
                 </li>
                 <li>
-                    Optional: pin OnTheClock from the puzzle piece next to the address bar, so its
+                    Optional: pin Handcuff from the puzzle piece next to the address bar, so its
                     button is always there.
                 </li>
             </ol>
@@ -325,7 +359,7 @@
             <p>
                 New features in the draft panel need the new extension. When you get a new zip,
                 unzip it, replace the old folder's contents with the new folder's, then on
-                chrome://extensions click the round reload arrow on OnTheClock, and reload any open
+                chrome://extensions click the round reload arrow on Handcuff, and reload any open
                 draft page. You stay signed in. The web pages (League, Practice, Keepers and the
                 rest) update by themselves. A copy installed this way is not updated by Chrome: a
                 day after a newer one is ready, its toolbar button shows a <strong>!</strong> and
@@ -335,10 +369,10 @@
 
             <h2 id="sign-in">2. Sign in and check your setup</h2>
             <p>
-                Right after you install it, OnTheClock opens its settings page. You can open it
-                again any time from its button in the toolbar. In the season, your ESPN league page
-                works as well as a draft room: open it and a note in the corner says whether
-                OnTheClock read the league.
+                Right after you install it, Handcuff opens its settings page. You can open it again
+                any time from its button in the toolbar. In the season, your ESPN league page works
+                as well as a draft room: open it and a note in the corner says whether Handcuff read
+                the league.
             </p>
             <figure>
                 <img
@@ -374,7 +408,7 @@
             <h2 id="draft">3. In the draft room</h2>
             <p>
                 Open your draft room as you normally would. The panel appears on the right side of
-                the page by itself. Mock drafts work too, and are the best way to try OnTheClock
+                the page by itself. Mock drafts work too, and are the best way to try Handcuff
                 before your real draft.
             </p>
             <ul>
@@ -508,7 +542,7 @@
                 The teams that pick before your next turn: what they have drafted, who is likely on
                 autopick, and the likeliest picks of the team on the clock. If you know a manager is
                 away (or there in person), press <strong>On autopick</strong> or
-                <strong>Here</strong> on their row; <strong>Auto</strong> lets OnTheClock judge from
+                <strong>Here</strong> on their row; <strong>Auto</strong> lets Handcuff judge from
                 their picks. In a league with past drafts, each manager's habits from those drafts
                 show under their name.
             </p>
@@ -552,14 +586,14 @@
 
             <h2 id="phone">5. On a phone</h2>
             <p>
-                For a Sleeper draft on a phone, open OnTheClock on the web, sign in (or enter your
+                For a Sleeper draft on a phone, open Handcuff on the web, sign in (or enter your
                 access key), and paste the draft's link. Both boxes need to be filled before
                 <strong>Follow the draft</strong> remembers your key. You get the same panel, full
                 screen.
             </p>
             <p>
                 For an ESPN draft, join the draft room on your computer with the extension on, then
-                open OnTheClock on the web on your phone, signed in to the same account (or with the
+                open Handcuff on the web on your phone, signed in to the same account (or with the
                 same access key). <strong>Your ESPN draft is live. Follow it</strong> appears above
                 the Sleeper box: tap your league. If you reload the draft room, the phone finds the
                 draft again by itself. The computer must stay open in the draft room: the phone gets
@@ -569,7 +603,7 @@
                 If your draft doesn't appear, press <strong>Look again</strong>. If the phone stops
                 getting picks, reload the page and tap your league again.
             </p>
-            <p><a href="/app/">Open OnTheClock on the web</a></p>
+            <p><a href="/app/">Open Handcuff on the web</a></p>
             <figure class="panel">
                 <img
                     loading="lazy"
@@ -694,10 +728,10 @@
                 every tab then uses that league, and its name stays on top. To change it, press
                 <strong>Switch league</strong>. For ESPN, open your league on ESPN (your team or the
                 league home) in Chrome with the extension signed in; it sends the league to
-                OnTheClock, and a note in the corner of the ESPN page says so. If you open the
-                league before signing in to the extension, the note says to sign in, and the league
-                is sent as soon as you do. The OnTheClock toolbar button on a league page says when
-                the league was last read. Unless it says otherwise, every number is
+                Handcuff, and a note in the corner of the ESPN page says so. If you open the league
+                before signing in to the extension, the note says to sign in, and the league is sent
+                as soon as you do. The Handcuff toolbar button on a league page says when the league
+                was last read. Unless it says otherwise, every number is
                 <strong>starting-lineup points</strong>: what a team's best lineup scored, with an
                 open spot filled by a typical waiver pickup.
             </p>
@@ -757,7 +791,7 @@
                     or a roof that is closed changes nothing. In a Sleeper league with auto-subs on,
                     an <strong>Auto-subs</strong> card names whom to put in for a Questionable
                     starter, so he goes in by himself if the starter is ruled out. You set it in
-                    Sleeper's phone app: OnTheClock can't see which subs you have already named.
+                    Sleeper's phone app: Handcuff can't see which subs you have already named.
                 </li>
                 <li>
                     <strong>Trades and pickups</strong>: every trade and pickup, graded by replaying
@@ -817,15 +851,15 @@
 
             <h3 id="guillotine">Guillotine leagues</h3>
             <p>
-                OnTheClock recognizes an ESPN guillotine (Knockout) league. What if, Luck,
-                Rivalries, Playoff odds, Power rankings and Trade analyzer need head-to-head games,
-                so they say they don't apply. The waiver moves do not yet allow for teams being
-                eliminated, so don't rely on their bids in this format.
+                Handcuff recognizes an ESPN guillotine (Knockout) league. What if, Luck, Rivalries,
+                Playoff odds, Power rankings and Trade analyzer need head-to-head games, so they say
+                they don't apply. The waiver moves do not yet allow for teams being eliminated, so
+                don't rely on their bids in this format.
             </p>
 
             <h2 id="alerts">8. Phone alerts</h2>
             <p>
-                OnTheClock can send a message to your phone shortly before a kickoff, only when your
+                Handcuff can send a message to your phone shortly before a kickoff, only when your
                 lineup needs a change: a starter who is out or on a bye, or a swap worth a point or
                 more. The one other message says a league couldn't be read and its lineup wasn't
                 checked, so silence means nothing needed doing. It works for Sleeper and ESPN
@@ -839,7 +873,7 @@
                 <li>
                     iPhone or iPad only: Apple only allows alerts from an app on your Home Screen.
                     The <strong>Phone alerts</strong> card shows the steps: Share, Add to Home
-                    Screen, then open OnTheClock from there. It opens on the League page: press
+                    Screen, then open Handcuff from there. It opens on the League page: press
                     <strong>Sign in with Google</strong> there and you come back to the same page.
                 </li>
                 <li>
@@ -924,7 +958,7 @@
             <h2 id="trouble">10. If something is wrong</h2>
             <ul>
                 <li>
-                    <strong>No panel on the page.</strong> Click OnTheClock's toolbar button on that
+                    <strong>No panel on the page.</strong> Click Handcuff's toolbar button on that
                     page. The settings page says whether you're in a draft room and, if not, where
                     to find it. Then click Check my setup and reload the draft page.
                 </li>
@@ -938,7 +972,7 @@
                     tries again by itself; check your internet connection, or press Try again.
                 </li>
                 <li>
-                    <strong>"Reload needed".</strong> OnTheClock was updated. Reload the draft page.
+                    <strong>"Reload needed".</strong> Handcuff was updated. Reload the draft page.
                 </li>
                 <li>
                     <strong>"Not found".</strong> Check you are on the draft's own page, or that the
@@ -980,7 +1014,7 @@
             </p>
             <h2 id="your-data">Your data</h2>
             <p>
-                OnTheClock only reads your draft and league pages, and never your Sleeper or ESPN
+                Handcuff only reads your draft and league pages, and never your Sleeper or ESPN
                 password. The <a href="/app/privacy/">privacy policy</a> says what it keeps and why,
                 and the <a href="/app/terms/">terms of use</a> cover the rest. To see what is kept
                 for your account, or to delete all of it, open
@@ -988,7 +1022,7 @@
                 <strong>Remove</strong> on it at chrome://extensions.
             </p>
         </main>
-        <footer class="site-foot" aria-label="More OnTheClock pages">
+        <footer class="site-foot" aria-label="More Handcuff pages">
             <a href="/app/dynasty/">Dynasty trades</a>
             <a href="/app/account/">Account</a>
             <a href="/app/privacy/">Privacy</a>

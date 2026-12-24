@@ -77,7 +77,7 @@ type State =
     };
 
 export const BLOCKED =
-  "Notifications are blocked for OnTheClock. Allow them in your phone's settings, then try again.";
+  "Notifications are blocked for Handcuff. Allow them in your phone's settings, then try again.";
 const FAILED = "This browser couldn't turn alerts on. Try again in a moment.";
 export const ESPN_NOTE =
   "ESPN alerts use your lineup from the last time the league was open on ESPN, and say when " +
@@ -170,7 +170,7 @@ function InstallSteps(): JSX.Element {
         <li>
           Choose <strong>Add to Home Screen</strong>, then <strong>Add</strong>.
         </li>
-        <li>Open OnTheClock from your Home Screen and sign in again there.</li>
+        <li>Open Handcuff from your Home Screen and sign in again there.</li>
         <li>Come back to the Lineup tab and turn alerts on.</li>
       </ol>
       <p class="otl-note">Needs iOS 16.4 or newer.</p>

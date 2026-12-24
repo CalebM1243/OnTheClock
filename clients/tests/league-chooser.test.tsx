@@ -85,7 +85,7 @@ describe("the paste box", () => {
   it("says Yahoo isn't supported, and keeps the old words for anything else", async () => {
     await paste("https://football.fantasysports.yahoo.com/f1/1");
     expect((await screen.findByRole("alert")).textContent).toBe(
-      "OnTheClock works with Sleeper and ESPN, not Yahoo.",
+      "Handcuff works with Sleeper and ESPN, not Yahoo.",
     );
     fireEvent.input(screen.getByLabelText("Or paste a league link"), { target: { value: "hmm" } });
     fireEvent.click(screen.getByRole("button", { name: "Use this league" }));

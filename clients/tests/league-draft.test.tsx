@@ -118,7 +118,7 @@ describe("what a wrong paste says", () => {
     expect(espn).toMatchObject({ link: { href: "/app/extension/" } });
     expect(resolveAtOnce("https://football.fantasysports.yahoo.com/f1/1", read(null))).toEqual({
       kind: "problem",
-      message: "OnTheClock works with Sleeper and ESPN, not Yahoo.",
+      message: "Handcuff works with Sleeper and ESPN, not Yahoo.",
     });
     expect(resolveAtOnce("me_user", read(null))).toEqual({
       kind: "problem",

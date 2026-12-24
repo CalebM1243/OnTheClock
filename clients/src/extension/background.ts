@@ -52,7 +52,7 @@ import { SERVER_KEYS, loadServerSettings, serverFor } from "./settings";
 void chrome.storage.local
   .setAccessLevel({ accessLevel: "TRUSTED_CONTEXTS" })
   .catch((error: unknown) => {
-    console.warn("OnTheClock: could not close the settings to pages", error);
+    console.warn("Handcuff: could not close the settings to pages", error);
   });
 // Listening for these makes the browser start the worker (and so run the lines
 // above) when the browser starts and when the extension is installed or updated,
@@ -83,7 +83,7 @@ const relay = new DraftRelay({
         void chrome.tabs.create({ url: `${server.url}${path}` });
       }
     }),
-  log: (text) => console.warn(`OnTheClock: ${text}`),
+  log: (text) => console.warn(`Handcuff: ${text}`),
   fetch: (url, init) => fetch(url, { ...init, credentials: "omit", cache: "no-store" }),
   fetchTags: (url, init) => fetch(url, { ...init, credentials: "omit", cache: "no-store" }),
   // Sleeper's picks are read here, from the person's own address, and handed to the
@@ -106,7 +106,7 @@ const espn = new EspnRelay({
     clear: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
     now: () => performance.now(),
   },
-  log: (text) => console.warn(`OnTheClock: ${text}`),
+  log: (text) => console.warn(`Handcuff: ${text}`),
 });
 
 const ESPN_LEAGUE_PAGE = /^https:\/\/fantasy\.espn\.com\/football\/(?!draft)/;
@@ -156,7 +156,7 @@ const background: BackgroundLeagues = new BackgroundLeagues({
       league,
       withHistory,
     ),
-  log: (text) => console.info(`OnTheClock: ${text}`),
+  log: (text) => console.info(`Handcuff: ${text}`),
 });
 
 // "!" on the toolbar button when the extension needs something from the person.
@@ -214,7 +214,7 @@ const devReload = new DevReloader({
   },
   rememberReloadFor: (buildId) => chrome.storage.local.set({ [DEV_RELOAD_KEY]: buildId }),
   reload: () => chrome.runtime.reload(),
-  log: (text) => console.warn(`OnTheClock: ${text}`),
+  log: (text) => console.warn(`Handcuff: ${text}`),
 });
 
 // The alarm wakes the worker every few minutes (see ensureAlarm for why it is only

@@ -353,7 +353,7 @@ function EspnFields(props: {
     return (
       <p class="otp-note">
         {missing === null ? null : <>{ESPN_NOT_KEPT} </>}
-        No ESPN league yet. Open your league on fantasy.espn.com in the browser where the OnTheClock
+        No ESPN league yet. Open your league on fantasy.espn.com in the browser where the Handcuff
         extension is on. It sends the league's settings and teams here (not your login). Then come
         back and choose it.
         <GetExtension />

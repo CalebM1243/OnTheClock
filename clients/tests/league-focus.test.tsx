@@ -122,18 +122,18 @@ describe("keyboard focus on the League page", () => {
 describe("the browser title on the League page", () => {
   it("follows the open page", async () => {
     open("lineup");
-    await waitFor(() => expect(document.title).toBe("Lineup - OnTheClock"));
+    await waitFor(() => expect(document.title).toBe("Lineup - Handcuff"));
     fireEvent.click(screen.getByRole("button", { name: "Waivers" }));
-    await waitFor(() => expect(document.title).toBe("Waivers - OnTheClock"));
+    await waitFor(() => expect(document.title).toBe("Waivers - Handcuff"));
     fireEvent.click(screen.getByRole("button", { name: "More" }));
-    await waitFor(() => expect(document.title).toBe("More - OnTheClock"));
+    await waitFor(() => expect(document.title).toBe("More - Handcuff"));
     press("Playoff odds");
-    await waitFor(() => expect(document.title).toBe("Playoff odds - OnTheClock"));
+    await waitFor(() => expect(document.title).toBe("Playoff odds - Handcuff"));
   });
 
   it("opens a page named by the history with that page's title", async () => {
     open("odds");
-    await waitFor(() => expect(document.title).toBe("Playoff odds - OnTheClock"));
+    await waitFor(() => expect(document.title).toBe("Playoff odds - Handcuff"));
   });
 });
 

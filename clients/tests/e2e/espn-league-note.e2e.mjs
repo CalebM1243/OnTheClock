@@ -4,7 +4,7 @@
 //   npm run build:extension && node tests/e2e/espn-league-note.e2e.mjs
 //
 // A stand-in for lm-api-reads.fantasy.espn.com (HTTPS, a throwaway certificate) and for
-// OnTheClock's server. The league page is opened BEFORE the extension is signed in; then
+// Handcuff's server. The league page is opened BEFORE the extension is signed in; then
 // the person signs in (the settings gain a token). The league must reach the server within
 // seconds with no reload, with one more read of ESPN only. The note's words are checked
 // in a screenshot taken for the person to look at (the page cannot see its closed shadow

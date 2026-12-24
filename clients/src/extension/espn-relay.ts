@@ -216,7 +216,7 @@ interface Answer {
   readonly headers: { get(name: string): string | null };
   /** The body as JSON; undefined when not read or not JSON. */
   readonly json: unknown;
-  /** The hosting answered, not OnTheClock (the server is switched off): see host-answer.ts. */
+  /** The hosting answered, not Handcuff (the server is switched off): see host-answer.ts. */
   readonly host: boolean;
 }
 

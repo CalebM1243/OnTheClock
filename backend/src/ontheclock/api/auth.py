@@ -105,7 +105,7 @@ def page(title: str, body: str, *, status: int = 200, extra_css: str = "") -> HT
     text = f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{html.escape(title)} · OnTheClock</title>
+<title>{html.escape(title)} · Handcuff</title>
 <style>
 html{{background:#0f1318;color:#eef1f5;font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}}
 body{{margin:0 auto;max-width:640px;padding:48px 20px}}
@@ -209,7 +209,7 @@ async def callback(
         return _refused(
             flow,
             "not_invited",
-            "OnTheClock is invite only",
+            "Handcuff is invite only",
             f"{user.email} is not on the invite list. Ask the person who runs this "
             "server to add it, then sign in again.",
             403,
@@ -404,7 +404,7 @@ def _admin_html(
         if open_reports is None
         else f'<p><a href="/admin/problems">Problem reports: {open_reports} open</a></p>'
     )
-    body = f"""<h1>OnTheClock admin</h1>{note_html}{reports_html}
+    body = f"""<h1>Handcuff admin</h1>{note_html}{reports_html}
 <h2>Invite list</h2>
 <p>People whose Google email is here can sign in. Removing one signs them out at once.</p>
 <form method="post" action="/admin/allow">

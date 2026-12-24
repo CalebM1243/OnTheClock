@@ -30,6 +30,10 @@ export const COLOR = {
   faint: "#8e99a8",
   /** The brand amber: your turn, the main button, the one thing to look at. */
   accent: "#ffb224",
+  /** The logo's two posts: the starter (amber) and the backup (cream). A light page
+   * swaps in darker values, since cream would vanish on white. */
+  markStarter: "#ffb224",
+  markBackup: "#f6f1e6",
   /** Text on an amber fill. */
   accentInk: "#1a1304",
   /** Amber text on a dark surface where full amber shouts (labels, kickers). */

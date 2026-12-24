@@ -1,6 +1,6 @@
 // A Vite plugin for the dashboard build: gives every page that starts from `<main
 // id="app">` a first screen that is never blank. Until the app starts (and replaces it) the
-// page says "Opening OnTheClock…", and after 8 seconds "This is taking long" with a
+// page says "Opening Handcuff…", and after 8 seconds "This is taking long" with a
 // Reload link; public/boot-guard.js (async, so a hanging guard can't block the page) reloads the page when a script is lost. No inline
 // script (the content security policy has none): the delay is a CSS animation.
 
@@ -19,7 +19,7 @@ export const BOOT_CSS = `<style>
 
 export const BOOT_APP =
     '<main id="app"><div class="otc-boot" data-boot>' +
-    '<p class="otc-boot-first" role="status">Opening OnTheClock…</p>' +
+    '<p class="otc-boot-first" role="status">Opening Handcuff…</p>' +
     '<div class="otc-boot-slow"><p>This is taking long. Your signal may be weak.</p>' +
     '<a href="" data-boot-reload>Reload</a></div></div></main>';
 

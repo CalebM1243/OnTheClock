@@ -148,7 +148,7 @@ export function SiteFooter({
   readonly from?: ProblemFrom;
 }): JSX.Element {
   return (
-    <footer class="ot-sitefoot" aria-label="More OnTheClock pages">
+    <footer class="ot-sitefoot" aria-label="More Handcuff pages">
       {SITE_FOOTER.map((item) => (
         <a
           key={item.href}
@@ -185,7 +185,7 @@ export function SiteNav({ current }: { readonly current: SitePage | null }): JSX
     return () => document.removeEventListener("keydown", onKey);
   }, [open]);
   return (
-    <nav class="ot-sitenav" aria-label="OnTheClock pages" ref={nav}>
+    <nav class="ot-sitenav" aria-label="Handcuff pages" ref={nav}>
       <button
         type="button"
         class="ot-sitenav-btn"

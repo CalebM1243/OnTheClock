@@ -74,11 +74,11 @@ describe("the zip writer", () => {
 });
 
 describe("the install steps", () => {
-  const text = installSteps("1.2.3", "OnTheClock-1.2.3");
+  const text = installSteps("1.2.3", "Handcuff-1.2.3");
 
   it("name the version and the folder to load, in Windows line endings", () => {
-    expect(text).toContain("OnTheClock 1.2.3");
-    expect(text).toContain('choose the "OnTheClock-1.2.3" folder');
+    expect(text).toContain("Handcuff 1.2.3");
+    expect(text).toContain('choose the "Handcuff-1.2.3" folder');
     expect(text.replace(/\r\n/g, "")).not.toContain("\n");
   });
 

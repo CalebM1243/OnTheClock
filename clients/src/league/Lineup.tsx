@@ -802,7 +802,7 @@ function BestLineup(props: { readonly lineup: LineupOut }): JSX.Element {
       <p class="otl-note">
         Odds and ranges are estimates from this week's projections and how far real scores have
         landed from them. A range covers 8 weeks in 10. Once a game starts its players are locked
-        and their scores count; refresh for the newest. OnTheClock never changes your lineup: make
+        and their scores count; refresh for the newest. Handcuff never changes your lineup: make
         changes on your league's site.
       </p>
     </section>
