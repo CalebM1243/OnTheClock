@@ -29,6 +29,7 @@ import { Pic, PicturesFrom } from "./pics";
 import { Half, PlayerRow } from "./PlayerRow";
 import { Counted, RainNote, shownPoints } from "./counted";
 import { LINEUP_CSS } from "./lineup.styles";
+import { DEFENDER_HOLE, DEFENDER_SLOTS } from "../core/idp";
 import { coverTexts } from "./cover";
 import { loadLineup, type LoadedLineup } from "./lineup-load";
 import { WhatChanged, lineupItemHolds, useNews, whatChanged } from "./what-changed";

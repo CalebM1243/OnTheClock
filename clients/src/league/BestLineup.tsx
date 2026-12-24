@@ -3,6 +3,7 @@
 import type { JSX } from "preact";
 
 import type { LineupOut, LineupPlayerOut } from "../core/api.gen";
+import { DEFENDER_SLOTS } from "../core/idp";
 import { Pic } from "./pics";
 import { Counted, shownPoints } from "./counted";
 
@@ -94,23 +95,26 @@ export function BestLineupTable(props: { readonly lineup: LineupOut }): JSX.Elem
         </tr>
       </thead>
       <tbody>
-        {lineup.best.map((seat, i) => (
-          <tr key={`${seat.slot}-${i}`}>
-            <td>
-              <span class="otl-seat">
-                <span class="otl-slot">{seat.slot.replace("_", " ")}</span>{" "}
-                {seat.player !== null && <Pic player={seat.player} />}
-                <SeatWho seat={seat} benched={benched} />
-              </span>
-            </td>
-            <td class="num">
-              {seat.player === null ? "–" : <Range player={seat.player} most={most} />}
-            </td>
-            <td class="num otl-seat-pts">
-              {seat.player === null ? "–" : shownPoints(seat.player).toFixed(1)}
-            </td>
-          </tr>
-        ))}
+        {lineup.best
+          // An empty defender seat is not "No one to start": we don't rate defenders.
+          .filter((seat) => seat.player !== null || !DEFENDER_SLOTS.includes(seat.slot))
+          .map((seat, i) => (
+            <tr key={`${seat.slot}-${i}`}>
+              <td>
+                <span class="otl-seat">
+                  <span class="otl-slot">{seat.slot.replace("_", " ")}</span>{" "}
+                  {seat.player !== null && <Pic player={seat.player} />}
+                  <SeatWho seat={seat} benched={benched} />
+                </span>
+              </td>
+              <td class="num">
+                {seat.player === null ? "–" : <Range player={seat.player} most={most} />}
+              </td>
+              <td class="num otl-seat-pts">
+                {seat.player === null ? "–" : shownPoints(seat.player).toFixed(1)}
+              </td>
+            </tr>
+          ))}
       </tbody>
     </table>
   );
