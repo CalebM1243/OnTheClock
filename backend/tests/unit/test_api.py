@@ -2081,3 +2081,16 @@ def test_healthz_shows_the_planner_only_to_a_reader_with_the_status_token() -> N
         assert api.get("/healthz").json() == {"status": "ok"}
         with_token = api.get("/healthz", headers={"Authorization": "Bearer " + STATUS}).json()
     assert with_token.keys() >= PLANNER_FIELDS
+
+
+def test_healthz_shows_the_memory_numbers_1020(
+    api: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(
+        "ontheclock.main.memory_mb", lambda: {"memoryLimitMb": 512, "memoryPeakMb": 433}
+    )
+    health = api.get("/healthz").json()
+    assert health["memoryLimitMb"] == 512
+    assert health["memoryPeakMb"] == 433
+    monkeypatch.setattr("ontheclock.main.memory_mb", dict)
+    assert "memoryLimitMb" not in api.get("/healthz").json()

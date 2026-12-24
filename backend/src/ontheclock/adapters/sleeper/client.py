@@ -35,6 +35,7 @@ from ontheclock.adapters.sleeper.projections import (
     SEASON_POSITIONS,
     STAT_ROWS,
     SleeperStatRow,
+    share_field_sets,
 )
 from ontheclock.adapters.sleeper.schemas import (
     SleeperDraft,
@@ -518,6 +519,11 @@ class SleeperClient:
         )
 
 
+def _parse_stat_rows(data: Any) -> list[SleeperStatRow]:
+    """Parse, then share the field sets (see :func:`share_field_sets`), in one go."""
+    return share_field_sets(_parse_list(STAT_ROWS, data, "projections"))
+
+
 async def _stat_rows(data: Any) -> list[SleeperStatRow]:
     """A projections (or stats) payload as rows; a longer list than any real one, or
     rows that don't parse, are :class:`UnexpectedPayloadError`."""
@@ -525,7 +531,7 @@ async def _stat_rows(data: Any) -> list[SleeperStatRow]:
         raise UnexpectedPayloadError(f"Sleeper sent {len(data)} projection rows")
     # Thousands of rows take tens of milliseconds to check: not on the event loop,
     # where every live draft would wait for it.
-    return await asyncio.to_thread(_parse_list, STAT_ROWS, data, "projections")
+    return await asyncio.to_thread(_parse_stat_rows, data)
 
 
 def _unparsable(what: str, exc: ValidationError, private: bool) -> UnexpectedPayloadError:
