@@ -437,6 +437,7 @@ describe("practicing an ESPN league", () => {
     fetch: PracticeFetch,
     saved: Record<string, string> = {},
     espnFromAddress: string | null = null,
+    leagueFromAddress: string | null = null,
   ): ReturnType<typeof memory> {
     const storage = memory(saved);
     render(
@@ -445,6 +446,7 @@ describe("practicing an ESPN league", () => {
         storage={storage}
         fetch={fetch}
         espnFromAddress={espnFromAddress}
+        leagueFromAddress={leagueFromAddress}
         createClient={() => ({
           start: () => undefined,
           stop: () => undefined,
@@ -508,6 +510,90 @@ describe("practicing an ESPN league", () => {
       "true",
     );
     expect(screen.queryByText(/Open this league on ESPN/)).toBeNull();
+  });
+
+  /** The same server, but the list of ESPN leagues answers only when `release()` is called. */
+  function slowList(inner: PracticeFetch): { fetch: PracticeFetch; release: () => void } {
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const fetch: PracticeFetch = (url, init) =>
+      url.endsWith("/espn-leagues") ? gate.then(() => inner(url, init)) : inner(url, init);
+    return { fetch, release };
+  }
+
+  const barSetup = (id: string): Record<string, string> => {
+    const saved = memory();
+    saveSetup(saved, { ...DEFAULT_SETUP, source: { kind: "espn", id } });
+    return { [SETUP_KEY]: saved.getItem(SETUP_KEY) ?? "" };
+  };
+
+  it("leaves a form someone is filling in alone when the bar's league arrives late", async () => {
+    const { fetch: inner } = espnServer();
+    const { fetch, release } = slowList(inner);
+    setupPage(fetch, barSetup("22"));
+    const teams = await screen.findByLabelText<HTMLSelectElement>("Teams");
+    fireEvent.change(teams, { target: { value: "10" } });
+    release();
+    await waitFor(() => expect(screen.queryByText("Looking for your ESPN leagues…")).toBeNull());
+    expect(screen.getByRole("radio", { name: "Settings" }).getAttribute("aria-checked")).toBe(
+      "true",
+    );
+    expect(screen.getByLabelText<HTMLSelectElement>("Teams").value).toBe("10");
+  });
+
+  it("leaves the mode alone when a mode was tapped before the bar's league arrived", async () => {
+    const { fetch: inner } = espnServer();
+    const { fetch, release } = slowList(inner);
+    setupPage(fetch, barSetup("22"));
+    fireEvent.click(await screen.findByRole("radio", { name: "Sleeper league" }));
+    release();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(screen.getByRole("radio", { name: "Sleeper league" }).getAttribute("aria-checked")).toBe(
+      "true",
+    );
+    expect(screen.queryByLabelText("Which ESPN league?")).toBeNull();
+  });
+
+  it("stays on Settings, saying nothing, when the bar's league isn't kept", async () => {
+    const { fetch, seen } = espnServer();
+    setupPage(fetch, barSetup("99"));
+    await waitFor(() => expect(seen.some((s) => s.url.endsWith("/espn-leagues"))).toBe(true));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(screen.getByRole("radio", { name: "Settings" }).getAttribute("aria-checked")).toBe(
+      "true",
+    );
+    expect(screen.queryByText(/Open this league on ESPN/)).toBeNull();
+  });
+
+  it("opens on the Sleeper league in the address even with an ESPN league in the bar", async () => {
+    const { fetch } = server((one) =>
+      one.url.endsWith("/espn-leagues")
+        ? { status: 200, body: TWO_ESPN }
+        : { status: 200, body: { teams: [] } },
+    );
+    setupPage(fetch, barSetup("22"), null, "1180208371531350016");
+    expect(
+      (await screen.findByRole("radio", { name: "Sleeper league" })).getAttribute("aria-checked"),
+    ).toBe("true");
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(screen.queryByLabelText("Which ESPN league?")).toBeNull();
+  });
+
+  it("says to open the league on ESPN when none is kept at all", async () => {
+    const { fetch } = server(() => ({ status: 200, body: [] }));
+    setupPage(fetch, {}, "22");
+    await screen.findByText(/Open this league on ESPN on your computer once/);
+    expect(screen.queryByLabelText("Which ESPN league?")).toBeNull();
+  });
+
+  it("gives the league box a first line while nothing is chosen", async () => {
+    const { fetch } = espnServer();
+    setupPage(fetch, {}, "99");
+    await screen.findByLabelText("Which ESPN league?");
+    // (Chromium shows it selected: the browser test checks that.)
+    expect(screen.getByText("Choose a league")).toBeTruthy();
   });
 
   it("starts from the Your league bar's ESPN league when it is kept", async () => {

@@ -213,6 +213,18 @@ describe("an ESPN league that hasn't drafted", () => {
     return { urls, fetch };
   };
 
+  it("links practice to the ESPN league that is chosen, not the first one", async () => {
+    const store = espnStore();
+    store.setItem(ESPN_CHOICE_KEY, "7788");
+    const fetch: LeagueFetch = (url) =>
+      url.endsWith("/api/v1/espn/leagues")
+        ? reply(200, [kept(false), { ...kept(false), leagueId: "7788" }])
+        : reply(409);
+    open("lineup", store, fetch);
+    const link = await screen.findByRole("link", { name: "Practice in this league" });
+    expect(link.getAttribute("href")).toBe("/app/practice/?espn=7788");
+  });
+
   it("gets the card without a follow link, and no extension complaint", async () => {
     const { fetch } = espnServer(false);
     open("lineup", espnStore(), fetch);

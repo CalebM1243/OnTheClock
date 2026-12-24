@@ -42,6 +42,8 @@ function Choice<T extends string | number>(props: {
   readonly value: T;
   readonly options: readonly (readonly [T, string])[];
   readonly onChange: (value: T) => void;
+  /** A first line while nothing is chosen. */
+  readonly empty?: string;
 }): JSX.Element {
   return (
     <label>
@@ -54,6 +56,11 @@ function Choice<T extends string | number>(props: {
           if (found !== undefined) props.onChange(found[0]);
         }}
       >
+        {props.empty === undefined ? null : (
+          <option value="" disabled>
+            {props.empty}
+          </option>
+        )}
         {props.options.map(([value, text]) => (
           <option key={String(value)} value={String(value)}>
             {text}
@@ -327,6 +334,7 @@ function EspnFields(props: {
       {missing}
       <Choice
         label="Which ESPN league?"
+        empty="Choose a league"
         value={props.chosen ?? ""}
         options={leagues.map(
           (l) =>
@@ -477,13 +485,19 @@ function KeptConfirm(props: {
   );
 }
 
+interface TouchHandlers {
+  readonly onInput: () => void;
+  readonly onChange: () => void;
+  readonly onClick: () => void;
+}
+
 /** The mode the form is on: a league in the address opens its own; the bar's ESPN league
  * opens "ESPN league" once it is known to be kept (unless a mode was already picked). */
 function useStartMode(
   api: Client,
   sleeperNamed: boolean,
   wanted: WantedEspn | null,
-): readonly [Mode, (next: Mode) => void] {
+): readonly [Mode, (next: Mode) => void, TouchHandlers] {
   const [mode, setModeNow] = useState<Mode>(
     sleeperNamed ? "league" : wanted?.fromLink === true ? "espn" : "settings",
   );
@@ -505,12 +519,17 @@ function useStartMode(
       live = false;
     };
   }, [api, wanted?.id, wanted?.fromLink]);
+  const touched = (): void => {
+    picked.current = true;
+  };
   return [
     mode,
     (next) => {
       picked.current = true;
       setModeNow(next);
     },
+    // Any change to the form (a field, who picks, Start) means someone is filling it in.
+    { onInput: touched, onChange: touched, onClick: touched },
   ];
 }
 
@@ -527,7 +546,7 @@ export function SetupForm(props: {
 }): JSX.Element {
   const named = props.league ? leagueIdFromInput(props.league) : null;
   const wantedEspn = named === null ? (props.espn ?? null) : null;
-  const [mode, setMode] = useStartMode(props.api, named !== null, wantedEspn);
+  const [mode, setMode, touched] = useStartMode(props.api, named !== null, wantedEspn);
   const [settings, setSettings] = useState<PracticeSettings>(DEFAULT_SETTINGS);
   const [league, setLeague] = useState<ChosenSleeper>({ league: null, team: null });
   const [espn, setEspn] = useState<string | null>(null);
@@ -554,6 +573,7 @@ export function SetupForm(props: {
     <form
       class="otd-setup otp-setup"
       noValidate
+      {...touched}
       onSubmit={(event) => {
         event.preventDefault();
         if (!ready || busy) return;
