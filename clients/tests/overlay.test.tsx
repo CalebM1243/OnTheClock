@@ -628,6 +628,31 @@ describe("Overlay", () => {
     expect(r.overlay.panel?.textContent).not.toContain("Still reading");
   });
 
+  it("moves to the feed another tab took the draft over with, before the old channel's close shows (ESPN)", async () => {
+    const OLD = `espn-${"0a".repeat(16)}`;
+    const NEW = `espn-${"0b".repeat(16)}`;
+    let feed = OLD;
+    extraDeps = {
+      draftId: () => feed,
+      defaultSlot: () => 4,
+      moved: (id) => {
+        feed = id;
+      },
+    };
+    const r = rig();
+    await r.start();
+    const old = r.port;
+    expect(old.said).toEqual([{ kind: "watch", draftId: OLD, slot: 4 }]);
+    old.send({ kind: "status", status: { phase: "open" } });
+    old.send({ kind: "message", message: { type: "moved", draftId: NEW, slot: 4 } });
+    // The old channel's close, as the server sends it right after.
+    old.send({ kind: "status", status: { phase: "stopped", reason: "notFound", detail: "" } });
+    await settle();
+    expect(old.closed).toBe(true);
+    expect(r.port.said).toEqual([{ kind: "watch", draftId: NEW, slot: 4 }]);
+    expect(r.overlay.panel?.textContent ?? "").not.toContain("Not found");
+  });
+
   it("prefers the remembered team over the given one", async () => {
     const FEED = `espn-${"0a".repeat(16)}`;
     extraDeps = { draftId: () => FEED, defaultSlot: () => 4 };

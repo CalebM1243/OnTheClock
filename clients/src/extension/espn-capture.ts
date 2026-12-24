@@ -435,6 +435,14 @@ export class EspnCapture {
     }, wait);
   }
 
+  /** The server says another page of this account leads the draft now, in `feedId`:
+   * the overlay follows it (the worker says the same on its next batch). */
+  adopt(feedId: string, slot: number | null): void {
+    this.feedId = feedId;
+    if (slot !== null && Number.isInteger(slot)) this.slot = slot;
+    this.deps.onChange?.();
+  }
+
   private fromWorker(raw: unknown): void {
     if (typeof raw !== "object" || raw === null) return;
     const message = raw as WorkerToCapture;

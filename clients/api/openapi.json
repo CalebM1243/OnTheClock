@@ -12490,6 +12490,9 @@
      "404": {
       "description": "No such feed, or it has ended: start a new one."
      },
+     "409": {
+      "description": "A newer page of the same account leads this draft: the body is `{\"movedTo\": <feed id>}`; follow that feed, don't start another."
+     },
      "413": {
       "description": "The body is too large."
      },
