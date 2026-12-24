@@ -1,8 +1,10 @@
 /** The "More" page: the League pages that are not about this week, in two groups, each
  * with the question it answers. A list in the page, not a pop-up. */
 import type { JSX } from "preact";
+import { useEffect } from "preact/hooks";
 
 import { Icon } from "../site/Icon";
+import { loadMorePages } from "./more-loader";
 import { MORE_GROUPS } from "./tabs";
 
 export const MORE_ID = "more";
@@ -10,6 +12,10 @@ export const MORE_ID = "more";
 export const MORE_TITLE_ID = "otl-more-title";
 
 export function MoreList(props: { readonly onPick: (id: string) => void }): JSX.Element {
+  // Fetched while the person reads the list; a failure is said when a page is opened.
+  useEffect(() => {
+    loadMorePages().catch(() => undefined);
+  }, []);
   return (
     <section class="ots-card otl-menu" aria-labelledby={MORE_TITLE_ID}>
       {MORE_GROUPS.map((group) => (

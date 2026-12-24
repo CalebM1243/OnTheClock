@@ -17,6 +17,7 @@ import { Loading } from "./Loading";
 import { More } from "./More";
 import { NeedsKey } from "./NeedsKey";
 import { Figure, TeamRow } from "./TeamRow";
+import { MORE } from "./more-meta";
 
 export interface PowerRankingsProps {
   readonly serverUrl: string;
@@ -244,9 +245,7 @@ export const POWER_CSS = `
 `;
 
 export const powerTab: LeagueTab = {
-  needsOpponents: true,
-  id: "power",
-  label: "Power rankings",
+  ...MORE.power,
   panel: (props) => <PowerPanel {...props} />,
   css: POWER_CSS,
 };

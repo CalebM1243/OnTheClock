@@ -24,6 +24,11 @@ export function referencedFiles(html) {
     return [...found];
 }
 
+/** Scripts a built script loads later, with `import("./x.js")`. */
+export function laterImports(js) {
+    return [...js.matchAll(/\bimport\(\s*["'`](\.[^"'`]+\.js)["'`]/g)].map((m) => m[1]);
+}
+
 /** Static imports of a built script (`import ... from "./x.js"`), the code it needs at once. */
 export function staticImports(js) {
     const found = new Set();
@@ -46,25 +51,35 @@ export function pageWeights(dist) {
     const out = {};
     for (const [page, file] of Object.entries(pages)) {
         const seen = new Set();
-        const queue = [[file, true]];
-        let bytes = 0;
-        while (queue.length > 0) {
-            const [current, isHtml] = queue.pop();
-            if (seen.has(current)) continue;
-            seen.add(current);
-            const body = readFileSync(current);
-            bytes += gzipSync(body).length;
-            const text = body.toString("utf8");
-            const refs = isHtml
-                ? referencedFiles(text)
-                : current.endsWith(".js")
-                  ? staticImports(text)
-                  : [];
-            for (const ref of refs) queue.push([resolve(dirname(current), ref), false]);
-        }
-        out[page] = bytes;
+        const later = [];
+        out[page] = weigh([file], seen, later);
+        // What the page fetches only when asked has a budget of its own.
+        if (later.length > 0) out[`${page}+later`] = weigh(later, seen, []);
     }
     return out;
+}
+
+/** The gzip size of these files and all they need at once, skipping what `seen` holds. */
+function weigh(files, seen, later) {
+    const queue = [...files];
+    let bytes = 0;
+    while (queue.length > 0) {
+        const current = queue.pop();
+        if (seen.has(current)) continue;
+        seen.add(current);
+        const body = readFileSync(current);
+        bytes += gzipSync(body).length;
+        const text = body.toString("utf8");
+        const js = current.endsWith(".js");
+        const refs = current.endsWith(".html")
+            ? referencedFiles(text)
+            : js
+              ? staticImports(text)
+              : [];
+        for (const ref of refs) queue.push(resolve(dirname(current), ref));
+        if (js) for (const ref of laterImports(text)) later.push(resolve(dirname(current), ref));
+    }
+    return bytes;
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {

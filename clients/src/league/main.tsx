@@ -14,8 +14,13 @@ import { tabsCss } from "./tabs";
 const host = document.getElementById("app");
 if (host !== null) {
   const style = document.createElement("style");
-  style.textContent = DASHBOARD_CSS + STATS_CSS + LEAGUE_CSS + tabsCss() + SITE_NAV_CSS;
-  document.head.append(style);
+  style.textContent = DASHBOARD_CSS + STATS_CSS + LEAGUE_CSS + tabsCss();
+  // The More pages put their styles here when they load, ahead of the site's menu styles.
+  const morePages = document.createElement("style");
+  morePages.dataset.morePages = "";
+  const nav = document.createElement("style");
+  nav.textContent = SITE_NAV_CSS;
+  document.head.append(style, morePages, nav);
   const links = pageLinks(window, navigator.serviceWorker);
   const push = pushBrowser(window);
   render(
