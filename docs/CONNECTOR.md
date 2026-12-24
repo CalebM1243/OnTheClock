@@ -31,7 +31,8 @@ guess) and an optional `sleeper_username`. Each answer names its week and is cut
 12,000 characters at a whole item, saying what was left out. ESPN answers say when the
 extension last read the league and warn when that was over 3 hours ago. A refusal from
 the app (404, 409, 422, 429) becomes a plain sentence marked as an error. Only a league
-the signed-in account itself has can be named; nothing else is reachable.
+in the list (the account's ESPN leagues, and the Sleeper leagues of the username given, which
+anyone's public username can show, as in the app) can be named; nothing else is reachable.
 
 League, team and manager names are written by other people. They only ever appear in named
 data fields (control characters removed, length capped), and the server tells Claude they
