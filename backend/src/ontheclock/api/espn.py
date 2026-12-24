@@ -210,9 +210,8 @@ def _check_reader(request: Request, feeds: EspnFeeds, feed_id: str) -> None:
     the operator's shared token) may read or change it. Anyone else is told it doesn't
     exist, the same answer as for an id that was never used."""
     caller = getattr(request.state, "caller", None)
-    # A replaced feed's session can outlive it for a moment: it stays its owner's.
-    feed = feeds.get(feed_id) or feeds.moved_to(feed_id)
-    if feed is not None and isinstance(caller, Caller) and not may_read_owned(feed.owner, caller):
+    # A feed's session outlives it for some minutes: it stays its owner's.
+    if isinstance(caller, Caller) and not may_read_owned(feeds.owner_of(feed_id), caller):
         raise HTTPException(status_code=404, detail="no such ESPN draft feed (it may have ended)")
 
 
