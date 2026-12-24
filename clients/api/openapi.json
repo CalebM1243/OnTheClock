@@ -13792,6 +13792,28 @@
     ]
    }
   },
+  "/api/v1/practice/from-draft": {
+   "post": {
+    "description": "Go on by hand from a draft being followed (the live feed died): a new by-hand\ndraft with its settings, teams and picks so far. The followed draft keeps running.",
+    "operationId": "practice_from_draft_api_v1_practice_from_draft_post",
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PracticeState"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Practice From Draft",
+    "tags": [
+     "practice"
+    ]
+   }
+  },
   "/api/v1/practice/leagues/{league_id}": {
    "get": {
     "description": "A Sleeper league's teams, to choose which is yours.",

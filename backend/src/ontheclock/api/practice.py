@@ -38,7 +38,7 @@ from ontheclock.api.security import (
     require_token,
     websocket_session,
 )
-from ontheclock.domain.models import DomainModel
+from ontheclock.domain.models import MAX_TEAMS, DomainModel
 from ontheclock.engine import UpcomingPick
 from ontheclock.league_copies import Apply, Copy, Kind, keep_copy, restored
 from ontheclock.practice.auction import AuctionTurnError, AuctionView
@@ -58,6 +58,7 @@ from ontheclock.practice.drafts import (
 from ontheclock.practice.espn import EspnPracticeSnapshot
 from ontheclock.practice.league import PracticeSettings
 from ontheclock.prediction.live import PredictionUnavailableError
+from ontheclock.sessions.hub import DraftSession
 
 log = logging.getLogger(__name__)
 
@@ -181,6 +182,13 @@ class PracticePick(DomainModel):
     pick_no: int | None = Field(default=None, ge=1)
     """By hand: the pick the page believes is next; if the board has moved on (another tab,
     a lost answer) nothing changes and the answer is 409."""
+
+
+class FromDraft(DomainModel):
+    """The draft being followed to carry over, and which team in it is the person's."""
+
+    draft_id: str = Field(pattern=r"^(\d{1,25}|espn-[0-9a-f]{32})$")
+    slot: int = Field(ge=1, le=MAX_TEAMS)
 
 
 class PracticeUndo(DomainModel):
@@ -328,6 +336,26 @@ def _mine(request: Request, drafts: PracticeDrafts, draft_id: str) -> HeldDraft:
     return draft
 
 
+def _followed(request: Request, draft_id: str, caller: Caller | None) -> DraftSession:
+    """The session following ``draft_id`` (a Sleeper draft, or an ESPN feed), if the caller
+    may read it; else the same 404 either way (as the live channel answers)."""
+    state = request.app.state
+    gone = HTTPException(status_code=404, detail="that draft is not open on the server")
+    if draft_id.startswith("espn-"):
+        hub, feeds = getattr(state, "espn_hub", None), getattr(state, "espn_feeds", None)
+        owner = None if feeds is None else feeds.owner_of(draft_id)
+        if caller is not None and not may_read_owned(owner, caller):
+            raise gone
+    else:
+        hub = getattr(state, "draft_hub", None)
+    found: DraftSession | None = None if hub is None else hub.get(draft_id)
+    if found is None:
+        raise gone
+    if caller is not None:
+        found.watched_by(caller.key)
+    return found
+
+
 def _refused(exc: Exception) -> HTTPException:
     if isinstance(exc, TooManyPracticeDraftsError):
         return HTTPException(status_code=503, detail=str(exc), headers={"Retry-After": "60"})
@@ -358,6 +386,37 @@ async def start_practice(request: Request, drafts: Drafts) -> PracticeState:
     try:
         draft = await drafts.create(
             settings,
+            owner=caller if isinstance(caller, Caller) else None,
+            client=client_address(request),
+        )
+    except (PracticeError, PredictionUnavailableError, AdapterError) as exc:
+        raise _refused(exc) from exc
+    return _state(await draft.view())
+
+
+@router.post(
+    "/from-draft",
+    response_model=PracticeState,
+    status_code=201,
+    dependencies=[restored(Kind.PRACTICE)],
+)
+async def practice_from_draft(request: Request, drafts: Drafts) -> PracticeState:
+    """Go on by hand from a draft being followed (the live feed died): a new by-hand
+    draft with its settings, teams and picks so far. The followed draft keeps running."""
+    body = _validate(await _body(request, 1_000), FromDraft)
+    caller = getattr(request.state, "caller", None)
+    session = _followed(request, body.draft_id, caller if isinstance(caller, Caller) else None)
+    if not session.is_ready:
+        raise HTTPException(status_code=409, detail="that draft has not been read yet")
+    engine = session.engine
+    team = engine.context.slot_to_manager_id.get(body.slot)
+    if team is None:
+        raise HTTPException(status_code=422, detail=f"no team in slot {body.slot} of that draft")
+    try:
+        draft = await drafts.from_board(
+            engine.context,
+            engine.picks,
+            team,
             owner=caller if isinstance(caller, Caller) else None,
             client=client_address(request),
         )
