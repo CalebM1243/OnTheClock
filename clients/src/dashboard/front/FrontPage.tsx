@@ -401,7 +401,7 @@ export const FRONT_CSS = `
 .otf p, .otf ul { margin: 0; }
 .otf-intro { display: flex; flex-direction: column; gap: 14px; order: 1; }
 .otf-picture { order: 2; } .otf-result { order: 3; } .otf-actions { order: 4; } .otf-covers { order: 5; } .otf-phone { order: 6; } .otf-again { order: 7; } .otf-foot { order: 8; }
-.otf-brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 20px; color: var(--ot-accent); letter-spacing: -0.01em; }
+.otf-brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 20px; color: var(--ot-accent-text); letter-spacing: -0.01em; }
 .otf-mark { flex: none; }
 .otf h1 { margin: 0; font-size: 30px; line-height: 1.15; letter-spacing: -0.02em; }
 .otf-lede { color: var(--ot-text-2); font-size: 17px; }
@@ -414,7 +414,7 @@ export const FRONT_CSS = `
 .otf-picture { width: 100%; height: auto; max-width: 390px; align-self: center; border-radius: 16px; border: 1px solid var(--ot-line); background: var(--ot-surface); margin-top: 6px; }
 .otf-result { border: 1px solid var(--ot-line); border-radius: 14px; background: var(--ot-surface); padding: 16px; display: flex; flex-direction: column; gap: 14px; }
 .otf-result-lead { display: flex; align-items: center; gap: 14px; }
-.otf-huge { font-size: 64px; line-height: 1; font-weight: 800; letter-spacing: -0.04em; color: var(--ot-accent); }
+.otf-huge { font-size: 64px; line-height: 1; font-weight: 800; letter-spacing: -0.04em; color: var(--ot-accent-text); }
 .otf-result-lead span { display: flex; flex-direction: column; }
 .otf-result-lead b { font-size: 19px; color: var(--ot-text); }
 .otf-result-lead small { font-size: 15px; color: var(--ot-text-2); }
@@ -424,7 +424,7 @@ export const FRONT_CSS = `
 .otf-result-numbers p { display: flex; flex-direction: column; gap: 2px; }
 .otf-result-numbers span { color: var(--ot-muted); font-size: 14px; }
 .otf-big { font-size: 44px; line-height: 1; font-weight: 800; letter-spacing: -0.03em; color: var(--ot-muted); }
-.otf-big-yes { color: var(--ot-accent); }
+.otf-big-yes { color: var(--ot-accent-text); }
 .otf-result-print { color: var(--ot-muted); font-size: 14px; }
 .otf-result-print a { display: inline-flex; align-items: center; min-height: 32px; }
 @media (pointer: coarse) { .otf-result-print a { min-height: 44px; } }
