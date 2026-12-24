@@ -2098,3 +2098,20 @@ def test_healthz_shows_the_memory_numbers_1020(
     assert health["memoryPeakMb"] == 433
     monkeypatch.setattr("ontheclock.main.memory_mb", dict)
     assert "memoryLimitMb" not in api.get("/healthz").json()
+
+
+def test_a_paused_draft_is_served_with_its_picks_and_offers_nobody_taken(
+    fake_sleeper: FakeSleeperAPI,
+) -> None:
+    fake_sleeper.load_scenario("league_snake_3rr")
+    serve_projections(fake_sleeper)
+    path = f"/draft/{LIVE_ID}"
+    fake_sleeper.responses[path] = fake_sleeper.responses[path] | {"status": "paused"}
+    made = fake_sleeper.responses[PICKS_PATH]
+    with live_api(advice_projections="sleeper") as api:
+        board = api.get(LIVE).json()["snapshot"]
+        assert board["picksMade"] == len(made)
+        answer = api.get(ADVICE, params={"slot": 3})
+        assert answer.status_code == 200, answer.text
+        offered = {o["playerId"] for o in answer.json()["advice"]["advice"]["options"]}
+        assert offered.isdisjoint({f"sleeper:{p['player_id']}" for p in made})

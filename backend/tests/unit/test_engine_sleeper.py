@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
+
 import pytest
 
 from ontheclock.adapters.sleeper import PollingConfig, SleeperClient, SleeperDraftSource
-from ontheclock.domain import DraftStatus, DraftType
+from ontheclock.domain import DraftStatus, DraftType, Position
 from ontheclock.domain.events import ContextLoaded, PickMade
 from ontheclock.engine import DraftEngine
 from tests.conftest import FIXED_NOW, FakeSleeperAPI, load_sleeper
@@ -102,3 +104,137 @@ async def test_live_stream_drives_the_engine(
     assert engine is not None
     assert engine.status is DraftStatus.COMPLETE
     assert len(engine.picks) == len(load_sleeper(scenario, "picks"))
+
+
+# ------------------------------------------------------- two-way players (#1217)
+
+
+@dataclass(frozen=True)
+class Listed:
+    position: Position | None
+
+
+async def test_the_player_list_arriving_later_corrects_the_board_once(
+    fake_sleeper: FakeSleeperAPI, sleeper_client: SleeperClient
+) -> None:
+    fake_sleeper.load_scenario("league_snake_3rr")
+    draft_id = load_sleeper("league_snake_3rr", "draft")["draft_id"]
+    picks = load_sleeper("league_snake_3rr", "picks")[:10]
+    picks[0]["metadata"]["position"] = "DB"
+    fake_sleeper.responses[f"/draft/{draft_id}/picks"] = picks
+    hunter = picks[0]["player_id"]
+    held: list[dict[str, Listed] | None] = [None]
+    reads = 0
+
+    async def sleep(_: float) -> None:
+        nonlocal reads
+        reads += 1
+        if reads == 3:
+            held[0] = {}  # (a list without him changes nothing)
+        if reads == 6:
+            held[0] = {hunter: Listed(Position.WR)}
+        if reads == 20:
+            draft = fake_sleeper.responses[f"/draft/{draft_id}"]
+            fake_sleeper.responses[f"/draft/{draft_id}"] = draft | {"status": "complete"}
+
+    source = SleeperDraftSource(
+        sleeper_client,
+        draft_id,
+        clock=lambda: FIXED_NOW,
+        monotonic=lambda: reads * 2.0,
+        sleep=sleep,
+        players=lambda: held[0],
+    )
+    events = [event async for event in source.events()]
+    engine = DraftEngine(events[0].context)  # type: ignore[union-attr]
+    engine.apply_all(events[1:])
+
+    sent = [
+        e.pick.player.position for e in events if isinstance(e, PickMade) and e.pick.pick_no == 1
+    ]
+    assert sent == [Position.DB, Position.WR]
+    assert engine.snapshot().anomalies == ()
+    first = next(p for p in engine.snapshot().picks if p.pick_no == 1)
+    assert first.player.position is Position.WR
+
+
+async def test_a_short_auction_shows_the_right_spots_and_top_bid(
+    fake_sleeper: FakeSleeperAPI, sleeper_client: SleeperClient
+) -> None:
+    """15 roster spots, 13 rounds: 12 bought leaves one, for all the money left."""
+    fake_sleeper.load_scenario("league_auction")
+    draft = load_sleeper("league_auction", "draft")
+    path = f"/draft/{draft['draft_id']}"
+    budget = draft["settings"]["budget"]
+    fake_sleeper.responses[path] = draft | {"settings": draft["settings"] | {"rounds": 13}}
+    league = load_sleeper("league_auction", "league")
+    positions = ["QB", "RB", "RB", "WR", "WR", "TE", "FLEX", "K", "DEF", *["BN"] * 6]
+    fake_sleeper.responses[f"/league/{draft['league_id']}"] = league | {
+        "roster_positions": positions
+    }
+    sale = load_sleeper("league_auction", "picks")[0]
+    teams = draft["settings"]["teams"]
+
+    def sold(count: int) -> list[dict[str, object]]:
+        """``count`` players to each team, $1 each."""
+        return [
+            sale
+            | {
+                "pick_no": n + 1,
+                "player_id": str(7000 + n),
+                "roster_id": n % teams + 1,
+                "draft_slot": n % teams + 1,
+                "metadata": sale["metadata"] | {"amount": "1"},
+            }
+            for n in range(count * teams)
+        ]
+
+    source = SleeperDraftSource(sleeper_client, draft["draft_id"], clock=lambda: FIXED_NOW)
+    context = await source.load_context()
+    for bought in (12, 13):
+        fake_sleeper.responses[f"{path}/picks"] = sold(bought)
+        engine = DraftEngine(context)
+        for pick in await source.fetch_picks(context):
+            engine.apply(PickMade(pick=pick))
+        team = engine.snapshot().teams[0]
+        assert team.roster_spots_left == 13 - bought
+        if bought == 12:
+            assert team.max_bid == budget - 12
+    assert engine.is_complete()
+
+
+async def test_a_pick_undone_before_the_list_arrives_is_not_sent_again(
+    fake_sleeper: FakeSleeperAPI, sleeper_client: SleeperClient
+) -> None:
+    fake_sleeper.load_scenario("league_snake_3rr")
+    draft_id = load_sleeper("league_snake_3rr", "draft")["draft_id"]
+    path = f"/draft/{draft_id}"
+    picks = load_sleeper("league_snake_3rr", "picks")[:10]
+    picks[9]["metadata"]["position"] = "DB"
+    fake_sleeper.responses[f"{path}/picks"] = picks
+    held: list[dict[str, Listed] | None] = [None]
+    reads = 0
+
+    async def sleep(_: float) -> None:
+        nonlocal reads
+        reads += 1
+        if reads == 3:
+            fake_sleeper.responses[f"{path}/picks"] = picks[:9]
+        if reads == 8:
+            held[0] = {picks[9]["player_id"]: Listed(Position.WR)}
+        if reads == 25:
+            draft = fake_sleeper.responses[path]
+            fake_sleeper.responses[path] = draft | {"status": "complete"}
+
+    source = SleeperDraftSource(
+        sleeper_client,
+        draft_id,
+        clock=lambda: FIXED_NOW,
+        monotonic=lambda: reads * 2.0,
+        sleep=sleep,
+        players=lambda: held[0],
+    )
+    events = [event async for event in source.events()]
+
+    made = [e for e in events if isinstance(e, PickMade) and e.pick.pick_no == 10]
+    assert len(made) == 1

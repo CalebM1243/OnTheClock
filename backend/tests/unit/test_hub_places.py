@@ -290,7 +290,7 @@ class FedFake(FakeSource):
     def watched_by(self, viewer: str) -> None:
         return None
 
-    def accept_feed(self, picks: list[Any], draft: Any | None) -> bool:
+    def accept_feed(self, picks: list[Any], draft: Any | None, traded: Any = None) -> bool:
         return True
 
     def feed_unreadable(self, viewer: str | None = None) -> bool:

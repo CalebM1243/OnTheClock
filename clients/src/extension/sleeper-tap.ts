@@ -7,6 +7,8 @@
  * - When a message names the draft the page shows and mentions a pick, a bare hint
  *   (the draft's id), so the content script asks the server to read the picks now
  *   instead of at its next poll. The picks themselves still come from Sleeper's API.
+ * - When a new copy of the draft arrives that isn't for a pick, the same kind of bare
+ *   hint, so the draft and its traded picks are read at once.
  * - In an auction, the player on the block (Sleeper's player id, the high bid, the
  *   board columns of the bidder and the nominator, and when bidding ends), read from
  *   the copy of the draft the socket sends with every change. No user ids or names.
@@ -16,7 +18,13 @@
  * app, so this runs on every Sleeper page and looks at the address each time.
  */
 import { blockFromFrame, SLEEPER_BLOCK, type BlockMessage } from "../core/auction-block";
-import { draftIdFromUrl, mentionsPick, SLEEPER_PICK_SEEN } from "../core/sleeper";
+import {
+  draftChanged,
+  draftIdFromUrl,
+  mentionsPick,
+  SLEEPER_DRAFT_CHANGED,
+  SLEEPER_PICK_SEEN,
+} from "../core/sleeper";
 
 /** Hints closer together than this are made one, sent when the gap is over: a pick can
  * arrive in a few messages. */
@@ -54,6 +62,10 @@ export function installSleeperTap(
     if (news !== null) {
       const message: BlockMessage = { kind: SLEEPER_BLOCK, draftId, news };
       win.postMessage(message, win.location.origin);
+    }
+    if (draftChanged(data, draftId)) {
+      // The feeder paces the reads this asks for, so it needs no gap here.
+      win.postMessage({ kind: SLEEPER_DRAFT_CHANGED, draftId }, win.location.origin);
     }
     if (!mentionsPick(data, draftId)) return;
     const wait = draftId === lastDraft ? lastAt + HINT_GAP_MS - now() : 0;
