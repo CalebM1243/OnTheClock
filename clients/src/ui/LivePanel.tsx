@@ -7,7 +7,7 @@ import type { FinderState } from "../core/finder";
 import type { DraftState, DraftStore } from "../core/state";
 import { buildView, type ByHandOffer, type PanelView, type Refind } from "../core/view";
 import type { PlayerTag } from "../core/tags";
-import { Panel, Pill, type SayPresence, type TabId } from "./Panel";
+import { Panel, Pill, type PanelTheme, type SayPresence, type TabId } from "./Panel";
 import { SpokenLine } from "./spoken";
 import { TagsContext } from "./tags";
 
@@ -19,6 +19,8 @@ export interface LivePanelProps {
   /** Said above the board, with the board's own notices. */
   readonly notice?: string | null;
   readonly collapsed?: boolean;
+  /** Light or dark when the person chose one; left out, the device decides. */
+  readonly theme?: PanelTheme | undefined;
   /** An ESPN draft being looked for again after a restart, or given up on. */
   readonly refind?: Refind | null;
   readonly onChooseSlot: (slot: number) => void;
@@ -139,7 +141,7 @@ export function LivePanel(props: LivePanelProps): JSX.Element {
     return (
       <>
         {spoken}
-        <Pill view={view} onExpand={unfold} />
+        <Pill view={view} theme={props.theme} onExpand={unfold} />
       </>
     );
   }
@@ -148,6 +150,7 @@ export function LivePanel(props: LivePanelProps): JSX.Element {
       {spoken}
       <Panel
         view={view}
+        theme={props.theme}
         onChooseSlot={props.onChooseSlot}
         findingTeam={Boolean(props.findingTeam)}
         onRetry={props.onRetry}

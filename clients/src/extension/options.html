@@ -5,9 +5,56 @@
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <title>OnTheClock settings</title>
         <style>
+            :root {
+                color-scheme: dark;
+                --ot-bg: #1a1210;
+                --ot-text: #f8f1e6;
+                --ot-accent-mark: #ffb224;
+                --ot-muted: #c0ae9b;
+                --ot-line: #443229;
+                --ot-surface: #261b17;
+                --ot-link: #9cc4ff;
+                --ot-inset: #201613;
+                --ot-good: #7fe0a8;
+                --ot-bad: #ff9484;
+                --ot-warn: #ffcb52;
+                --ot-text-2: #e4d8c8;
+            }
+            @media (prefers-color-scheme: light) {
+                :root:not([data-theme="dark"]) {
+                    color-scheme: light;
+                    --ot-bg: #f4f1ea;
+                    --ot-text: #1c1713;
+                    --ot-accent-mark: #a86500;
+                    --ot-muted: #5f5449;
+                    --ot-line: #dcd4c6;
+                    --ot-surface: #ffffff;
+                    --ot-link: #1a55a8;
+                    --ot-inset: #faf7f1;
+                    --ot-good: #0e6b43;
+                    --ot-bad: #b3261e;
+                    --ot-warn: #7a4d00;
+                    --ot-text-2: #3a322b;
+                }
+            }
+            :root[data-theme="light"] {
+                color-scheme: light;
+                --ot-bg: #f4f1ea;
+                --ot-text: #1c1713;
+                --ot-accent-mark: #a86500;
+                --ot-muted: #5f5449;
+                --ot-line: #dcd4c6;
+                --ot-surface: #ffffff;
+                --ot-link: #1a55a8;
+                --ot-inset: #faf7f1;
+                --ot-good: #0e6b43;
+                --ot-bad: #b3261e;
+                --ot-warn: #7a4d00;
+                --ot-text-2: #3a322b;
+            }
             html {
-                background: #0f1318;
-                color: #eef1f5;
+                background: var(--ot-bg);
+                color: var(--ot-text);
                 font:
                     15px/1.5 Inter,
                     system-ui,
@@ -28,10 +75,10 @@
                 align-items: center;
             }
             h1 svg {
-                color: #ffb224;
+                color: var(--ot-accent-mark);
             }
             p {
-                color: #a7b1bf;
+                color: var(--ot-muted);
                 margin: 0 0 24px;
             }
             form {
@@ -48,20 +95,20 @@
             }
             label small {
                 font-weight: 400;
-                color: #a7b1bf;
+                color: var(--ot-muted);
             }
             input {
                 height: 42px;
                 border-radius: 10px;
-                border: 1px solid #2a323d;
-                background: #171c23;
-                color: #eef1f5;
+                border: 1px solid var(--ot-line);
+                background: var(--ot-surface);
+                color: var(--ot-text);
                 padding: 0 12px;
                 font: inherit;
             }
             input:focus-visible,
             button:focus-visible {
-                outline: 2px solid #8ab8ff;
+                outline: 2px solid var(--ot-link);
                 outline-offset: 2px;
             }
             .row {
@@ -74,17 +121,17 @@
                 height: 42px;
                 padding: 0 18px;
                 border-radius: 10px;
-                border: 1px solid #2a323d;
-                background: #1b212a;
-                color: #eef1f5;
+                border: 1px solid var(--ot-line);
+                background: var(--ot-inset);
+                color: var(--ot-text);
                 font: inherit;
                 font-weight: 600;
                 cursor: pointer;
             }
             button[type="submit"] {
-                background: #eef1f5;
-                color: #14181f;
-                border-color: #eef1f5;
+                background: var(--ot-text);
+                color: var(--ot-bg);
+                border-color: var(--ot-text);
             }
             button:disabled {
                 opacity: 0.6;
@@ -93,24 +140,24 @@
             #result {
                 min-height: 24px;
                 font-size: 14px;
-                color: #a7b1bf;
+                color: var(--ot-muted);
                 overflow-wrap: anywhere;
             }
             #result[data-kind="good"] {
-                color: #5fe3b5;
+                color: var(--ot-good);
             }
             #result[data-kind="bad"],
             #account-result[data-kind="bad"] {
-                color: #ff8a5c;
+                color: var(--ot-bad);
             }
             #account-result {
                 min-height: 24px;
                 font-size: 14px;
-                color: #a7b1bf;
+                color: var(--ot-muted);
                 overflow-wrap: anywhere;
             }
             #account-result[data-kind="good"] {
-                color: #5fe3b5;
+                color: var(--ot-good);
             }
             section {
                 margin: 0 0 32px;
@@ -119,13 +166,13 @@
                 gap: 12px;
             }
             #signin {
-                background: #eef1f5;
-                color: #14181f;
-                border-color: #eef1f5;
+                background: var(--ot-text);
+                color: var(--ot-bg);
+                border-color: var(--ot-text);
                 align-self: flex-start;
             }
             details {
-                border-top: 1px solid #2a323d;
+                border-top: 1px solid var(--ot-line);
                 padding-top: 16px;
             }
             summary {
@@ -134,7 +181,7 @@
                 min-height: 32px;
             }
             summary:focus-visible {
-                outline: 2px solid #8ab8ff;
+                outline: 2px solid var(--ot-link);
                 outline-offset: 2px;
             }
             details form {
@@ -151,26 +198,26 @@
                 height: 24px;
                 margin-right: 8px;
                 border-radius: 50%;
-                background: #2a323d;
+                background: var(--ot-line);
                 font-size: 13px;
             }
             #hint {
-                border: 1px solid #ffb224;
+                border: 1px solid var(--ot-accent-mark);
                 border-radius: 12px;
                 padding: 14px 16px;
                 gap: 6px;
             }
             #attention {
-                border: 1px solid #ff8a5c;
+                border: 1px solid var(--ot-bad);
                 border-radius: 12px;
                 padding: 14px 16px;
                 gap: 6px;
             }
             #attention h2 {
-                color: #ff8a5c;
+                color: var(--ot-bad);
             }
             #hint h2 {
-                color: #ffcf70;
+                color: var(--ot-warn);
             }
             section p {
                 margin: 0;
@@ -182,25 +229,25 @@
             #setup-result {
                 min-height: 24px;
                 font-size: 14px;
-                color: #a7b1bf;
+                color: var(--ot-muted);
                 overflow-wrap: anywhere;
             }
             #setup-result[data-kind="good"] {
-                color: #5fe3b5;
+                color: var(--ot-good);
             }
             #setup-result[data-kind="bad"] {
-                color: #ff8a5c;
+                color: var(--ot-bad);
             }
             ul {
                 margin: 0;
                 padding-left: 20px;
-                color: #c9d1dc;
+                color: var(--ot-text-2);
             }
             li {
                 margin-bottom: 6px;
             }
             a {
-                color: #ffcf70;
+                color: var(--ot-warn);
             }
             a {
                 display: inline-flex;
@@ -208,8 +255,13 @@
                 min-height: 32px;
             }
             a:focus-visible {
-                outline: 2px solid #8ab8ff;
+                outline: 2px solid var(--ot-link);
                 outline-offset: 2px;
+            }
+            fieldset#colors {
+                border: 0;
+                margin: 0;
+                padding: 0;
             }
             label.check {
                 flex-direction: row;
@@ -364,6 +416,27 @@
                         >.
                     </li>
                 </ul>
+            </section>
+            <section aria-labelledby="colors-title">
+                <h2 id="colors-title">Colors</h2>
+                <p>
+                    Light, dark, or the same as your device. This changes the panel on draft pages
+                    and this page. The website has its own switch in its footer.
+                </p>
+                <fieldset id="colors" aria-labelledby="colors-title">
+                    <label class="check">
+                        <input type="radio" name="colors" value="device" checked />
+                        Same as device
+                    </label>
+                    <label class="check">
+                        <input type="radio" name="colors" value="light" />
+                        Light
+                    </label>
+                    <label class="check">
+                        <input type="radio" name="colors" value="dark" />
+                        Dark
+                    </label>
+                </fieldset>
             </section>
             <section aria-labelledby="espn-title">
                 <h2 id="espn-title">ESPN leagues kept up to date</h2>

@@ -15,7 +15,7 @@ html, body { margin: 0; min-height: 100%; background: var(--ot-bg); color: var(-
 :where(a) { color: var(--ot-link); text-underline-offset: 2px; }
 :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible { outline: 2px solid var(--ot-focus); outline-offset: 2px; }
 :where(h1, h2, h3, h4) { line-height: 1.25; text-wrap: balance; }
-:where(input[type="checkbox"], input[type="radio"]) { accent-color: var(--ot-accent); width: 18px; height: 18px; }
+:where(input[type="checkbox"], input[type="radio"]) { accent-color: var(--ot-accent-mark); width: 18px; height: 18px; }
 .ot-sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .num { font-variant-numeric: tabular-nums; }
 
@@ -23,7 +23,7 @@ html, body { margin: 0; min-height: 100%; background: var(--ot-bg); color: var(-
 .ots-frame { width: 100%; min-width: 0; max-width: 1080px; margin: 0 auto; padding: var(--ot-space-5) var(--ot-space-5) var(--ot-space-8); box-sizing: border-box; display: flex; flex-direction: column; gap: var(--ot-space-4); }
 .ots-header { display: flex; align-items: center; justify-content: space-between; gap: var(--ot-space-2) var(--ot-space-4); flex-wrap: wrap; padding-bottom: var(--ot-space-3); margin-bottom: var(--ot-space-1); border-bottom: 1px solid var(--ot-line); }
 .ots-header h1 { margin: 0; font-size: var(--ot-text-lg); font-weight: 700; display: flex; align-items: center; gap: 10px; letter-spacing: -0.01em; }
-.ots-header h1 svg { color: var(--ot-accent); flex: none; }
+.ots-header h1 svg { color: var(--ot-accent-text); flex: none; }
 .ots-header h1 .ots-brand { font-weight: inherit; }
 .ots-header h1 span { color: var(--ot-muted); font-weight: 500; }
 .ots-header h1 span::before { content: "/" / ""; margin-right: 10px; color: var(--ot-line-strong); }
@@ -39,7 +39,7 @@ html, body { margin: 0; min-height: 100%; background: var(--ot-bg); color: var(-
 .ots-pages { display: flex; flex-wrap: wrap; gap: 2px; margin: calc(-1 * var(--ot-space-1)) 0 0; }
 .ots-pages a { display: inline-flex; align-items: center; min-height: var(--ot-control); padding: 0 var(--ot-space-3); border-bottom: 2px solid transparent; color: var(--ot-muted); font-size: var(--ot-text-sm); font-weight: 600; text-decoration: none; white-space: nowrap; }
 .ots-pages a:hover { color: var(--ot-text); }
-.ots-pages a[aria-current="page"] { color: var(--ot-text); border-bottom-color: var(--ot-accent); }
+.ots-pages a[aria-current="page"] { color: var(--ot-text); border-bottom-color: var(--ot-accent-mark); }
 @media (max-width: 480px) { .ots-pages { gap: 0; } .ots-pages a { padding: 0 6px; font-size: 13px; } }
 .ots-header > a { font-size: var(--ot-text-sm); display: inline-flex; align-items: center; min-height: var(--ot-control); }
 .ots-page { display: flex; flex-direction: column; gap: var(--ot-space-4); }
@@ -51,7 +51,7 @@ html, body { margin: 0; min-height: 100%; background: var(--ot-bg); color: var(-
 .ots-card :where(p) { margin: 0 0 var(--ot-space-3); }
 .ots-card :where(p:last-child) { margin-bottom: 0; }
 .ots-meaning { margin: 0 0 var(--ot-space-3); color: var(--ot-muted); font-size: var(--ot-text-sm); max-width: 75ch; }
-.ots-kicker { margin: 0; color: var(--ot-accent); font-weight: 700; font-size: var(--ot-text-xs); letter-spacing: .08em; text-transform: uppercase; }
+.ots-kicker { margin: 0; color: var(--ot-accent-text); font-weight: 700; font-size: var(--ot-text-xs); letter-spacing: .08em; text-transform: uppercase; }
 .ots-footer { color: var(--ot-faint); font-size: var(--ot-text-sm); margin-top: var(--ot-space-2); }
 .ots-status { text-align: center; color: var(--ot-muted); padding: var(--ot-space-8) 0; display: flex; flex-direction: column; align-items: center; gap: var(--ot-space-3); }
 
@@ -90,8 +90,8 @@ const BUTTONS = `
 a.ot-btn { text-decoration: none; }
 .ot-btn:hover:not(:disabled), :where(.ots-card) :where(button:not([class]):hover:not(:disabled)) { border-color: var(--ot-muted); }
 .ot-btn[data-wrap="true"] { white-space: normal; text-align: center; padding-top: var(--ot-space-1); padding-bottom: var(--ot-space-1); }
-.ot-btn[data-kind="primary"] { background: var(--ot-accent); border-color: var(--ot-accent); color: var(--ot-accent-ink); font-weight: 700; }
-.ot-btn[data-kind="primary"]:hover:not(:disabled) { background: #ffc14d; border-color: #ffc14d; }
+.ot-btn[data-kind="primary"] { background: var(--ot-accent); border-color: var(--ot-accent-mark); color: var(--ot-accent-ink); font-weight: 700; }
+.ot-btn[data-kind="primary"]:hover:not(:disabled) { background: var(--ot-accent-hover); border-color: var(--ot-accent-hover); }
 .ot-btn[data-kind="quiet"] { background: transparent; border-color: transparent; color: var(--ot-link); padding: 0 var(--ot-space-2); }
 .ot-btn:disabled { background: var(--ot-raised); border-color: var(--ot-line); color: var(--ot-muted); }
 `;
@@ -122,7 +122,7 @@ const SWITCHES = `
 .ot-tabbar::-webkit-scrollbar { display: none; }
 .ot-tabbar button { flex: none; min-height: var(--ot-control); padding: 0 var(--ot-space-3); border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--ot-muted); font: inherit; font-size: var(--ot-text-sm); font-weight: 600; white-space: nowrap; cursor: pointer; }
 .ot-tabbar button:hover { color: var(--ot-text); }
-.ot-tabbar button[aria-pressed="true"], .ot-tabbar button[aria-selected="true"] { color: var(--ot-text); border-bottom-color: var(--ot-accent); }
+.ot-tabbar button[aria-pressed="true"], .ot-tabbar button[aria-selected="true"] { color: var(--ot-text); border-bottom-color: var(--ot-accent-mark); }
 .ot-tabbar button:focus-visible { outline-offset: -2px; }
 @media (forced-colors: active) { .ot-tabbar button { border-bottom-color: Canvas; } .ot-tabbar button[aria-pressed="true"], .ot-tabbar button[aria-selected="true"] { border-bottom-color: Highlight; } }
 `;
@@ -139,7 +139,7 @@ const BITS = `
 .ot-chips button:hover { border-color: var(--ot-muted); }
 .ot-chips button[aria-pressed="true"] { background: var(--ot-text); border-color: var(--ot-text); color: var(--ot-bg); }
 /* A player's position: the draft panel's tinted tag, on every page. */
-.ot-pos { --pos: var(--ot-pos-def); display: inline-flex; align-items: center; justify-content: center; flex: none; min-width: 34px; height: 20px; padding: 0 4px; box-sizing: border-box; border-radius: 5px; font-size: var(--ot-text-xs); font-weight: 700; background: var(--ot-raised); background: color-mix(in srgb, var(--pos) 20%, var(--ot-bg)); color: var(--pos); }
+.ot-pos { --pos: var(--ot-pos-def); display: inline-flex; align-items: center; justify-content: center; flex: none; min-width: 34px; height: 20px; padding: 0 4px; box-sizing: border-box; border-radius: 5px; font-size: var(--ot-text-xs); font-weight: 700; background: var(--ot-raised); background: color-mix(in srgb, var(--pos) var(--ot-pos-tint), var(--ot-bg)); color: var(--pos); }
 .ot-pos[data-pos="QB"] { --pos: var(--ot-pos-qb); } .ot-pos[data-pos="RB"] { --pos: var(--ot-pos-rb); } .ot-pos[data-pos="WR"] { --pos: var(--ot-pos-wr); } .ot-pos[data-pos="TE"] { --pos: var(--ot-pos-te); } .ot-pos[data-pos="K"] { --pos: var(--ot-pos-k); }
 .ots-frame .ot-up { color: var(--ot-good); }
 .ots-frame .ot-down { color: var(--ot-bad); }

@@ -33,8 +33,14 @@ from ontheclock.api.body_limit import BodyLimit
 from ontheclock.api.security import holds_a_key
 
 DASHBOARD_PATH = "/app"
+THEME_INIT_HASH = "sha256-+V8iH/tvOE/mWky5zl0fBy4GtGgTLPDG0i2BmoQsPrY="
+"""The one inline script the pages carry: it puts the saved light/dark choice on ``<html>``
+before the first paint, so there is no flash. Its source is ``clients/src/site/theme-init.js``
+(put inline by ``scripts/theme-init-plugin.mjs``); tests on both sides compare this hash
+with that file. If the two drift apart, only the saved choice stops working, never the page."""
+
 DASHBOARD_CSP = (
-    "default-src 'none'; script-src 'self'; connect-src 'self'; "
+    f"default-src 'none'; script-src 'self' '{THEME_INIT_HASH}'; connect-src 'self'; "
     "img-src 'self' data: https://a.espncdn.com https://sleepercdn.com; "
     "style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; "
     # The home-screen app and the worker that shows phone alerts (docs/ALERTS.md).

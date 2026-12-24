@@ -9,7 +9,7 @@ export const CHEATSHEET_CSS = `
 .ots-card .cs-hint { color: var(--ot-muted); font-size: var(--ot-text-sm); }
 .cs-settings { display: grid; gap: var(--ot-space-3) var(--ot-space-4); grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); align-items: end; margin: var(--ot-space-3) 0; }
 .cs-settings label { display: flex; flex-direction: column; gap: var(--ot-space-1); }
-.cs-settings button { min-height: var(--ot-control); padding: 0 var(--ot-space-4); border-radius: var(--ot-radius-md); border: 1px solid var(--ot-accent); background: var(--ot-accent); color: var(--ot-accent-ink); font-weight: 700; }
+.cs-settings button { min-height: var(--ot-control); padding: 0 var(--ot-space-4); border-radius: var(--ot-radius-md); border: 1px solid var(--ot-accent-mark); background: var(--ot-accent); color: var(--ot-accent-ink); font-weight: 700; }
 .cs-settings button:disabled { background: var(--ot-raised); border-color: var(--ot-line); color: var(--ot-muted); }
 .cs-slots { grid-column: 1 / -1; display: grid; gap: var(--ot-space-2) var(--ot-space-3); grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); border: 1px solid var(--ot-line); border-radius: var(--ot-radius-md); padding: var(--ot-space-3); margin: 0; }
 .cs-slots legend { color: var(--ot-text-2); font-size: var(--ot-text-sm); padding: 0 6px; }

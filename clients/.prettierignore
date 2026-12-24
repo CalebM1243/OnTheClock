@@ -4,3 +4,4 @@ node_modules/
 package-lock.json
 api/openapi.json
 tests/fixtures/
+src/site/theme-init.js
