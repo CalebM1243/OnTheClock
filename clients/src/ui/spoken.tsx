@@ -1,13 +1,21 @@
 /**
  * The one message line a screen reader listens to while drafting. It is mounted for as long
  * as the panel is, folded or open, so it is never born with its text (a live message that
- * appears already filled is often skipped). It says three things, each when it changes:
- * "You're up in N picks", "You're on the clock. Best pick: X" and "X is gone. Best pick
- * now: Y". The clock's seconds are never in it.
+ * appears already filled is often skipped). It says, each when it changes: "You're up in N
+ * picks", "You're on the clock. Best pick: X", "X is gone. Best pick now: Y", and that a
+ * draft has not started, is paused or is over. The clock's seconds are never in it.
  */
 import type { JSX, Ref } from "preact";
 
-import type { PanelView } from "../core/view";
+import type { ClockView, PanelView } from "../core/view";
+
+/** Whether the clock's own words are news: how far off the turn is, or a draft that has not
+ * started, has stopped or is over. Not who else is picking or nominating, at every pick. */
+function saysHeadline(clock: ClockView): boolean {
+  if (clock.mode === "waiting") return clock.headline.startsWith("You're up");
+  if (clock.mode === "noOrder") return clock.headline === "Draft paused";
+  return clock.mode !== "mine";
+}
 
 /** What the line says for this view; "" when there is nothing to say. */
 export function spokenLine(view: PanelView): string {
@@ -21,9 +29,7 @@ export function spokenLine(view: PanelView): string {
     return best === null ? clock.headline : `${clock.headline}. Best pick: ${best.name}`;
   }
   const parts: string[] = [];
-  if (clock.mode === "waiting" && clock.headline.startsWith("You're up")) {
-    parts.push(clock.headline);
-  }
+  if (saysHeadline(clock)) parts.push(clock.headline);
   if (advice.goneName !== null) {
     const now = advice.plan?.rows[0]?.name;
     parts.push(

@@ -128,32 +128,32 @@ export function LivePanel(props: LivePanelProps): JSX.Element {
   const folded = Boolean(props.collapsed && onCollapse);
   const { line, fold, unfold } = useFoldFocus(folded, onCollapse);
   const spoken = <SpokenLine view={view} lineRef={line} />;
-  if (folded && unfold) {
-    return (
-      <>
-        {spoken}
-        <Pill view={view} onExpand={unfold} />
-      </>
-    );
-  }
+  // One shape folded or open, so the message line stays the same element across a fold (a
+  // new one would be born with its text, and often be skipped).
   return (
     <TagsContext.Provider value={props.tags ?? NO_TAGS}>
       {spoken}
-      <Panel
-        view={view}
-        onChooseSlot={props.onChooseSlot}
-        findingTeam={Boolean(props.findingTeam)}
-        onRetry={props.onRetry}
-        {...(props.onCopyDiagnostics ? { onCopyDiagnostics: props.onCopyDiagnostics } : {})}
-        {...(props.onSayPresence ? { onSayPresence: props.onSayPresence } : {})}
-        {...(fold ? { onCollapse: fold } : {})}
-        {...(props.onOpenSettings ? { onOpenSettings: props.onOpenSettings } : {})}
-        {...(props.onGoByHand ? { onGoByHand: props.onGoByHand } : {})}
-        {...(props.initialTab ? { initialTab: props.initialTab } : {})}
-        {...(props.initialFinder ? { initialFinder: props.initialFinder } : {})}
-        {...(props.keepersPage ? { keepersPage: props.keepersPage } : {})}
-      />
-      {props.below?.(view, state)}
+      {folded && unfold ? (
+        <Pill view={view} onExpand={unfold} />
+      ) : (
+        <>
+          <Panel
+            view={view}
+            onChooseSlot={props.onChooseSlot}
+            findingTeam={Boolean(props.findingTeam)}
+            onRetry={props.onRetry}
+            {...(props.onCopyDiagnostics ? { onCopyDiagnostics: props.onCopyDiagnostics } : {})}
+            {...(props.onSayPresence ? { onSayPresence: props.onSayPresence } : {})}
+            {...(fold ? { onCollapse: fold } : {})}
+            {...(props.onOpenSettings ? { onOpenSettings: props.onOpenSettings } : {})}
+            {...(props.onGoByHand ? { onGoByHand: props.onGoByHand } : {})}
+            {...(props.initialTab ? { initialTab: props.initialTab } : {})}
+            {...(props.initialFinder ? { initialFinder: props.initialFinder } : {})}
+            {...(props.keepersPage ? { keepersPage: props.keepersPage } : {})}
+          />
+          {props.below?.(view, state)}
+        </>
+      )}
     </TagsContext.Provider>
   );
 }
