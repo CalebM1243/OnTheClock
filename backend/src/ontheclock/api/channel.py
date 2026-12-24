@@ -659,6 +659,7 @@ class _Connection:
         """When the caller's key was last asked about (see :meth:`_out_of_time`)."""
         self.sent_at = channels.monotonic()
         """When this connection was last sent anything (see ``BEAT``)."""
+        self.watching: DraftSession | None = None
 
     async def run(self) -> None:
         channels, limits, now = self.channels, self.limits, self.channels.monotonic
@@ -684,10 +685,7 @@ class _Connection:
                 # first runs.)
                 if changed is None or watched is not self.session:
                     await stop_tasks(changed, bidding)
-                    if watched is not None:
-                        watched.watchers -= 1
-                    watched = self.session
-                    watched.watchers += 1
+                    watched = self._watch(self.session)
                     changed = asyncio.create_task(watched.wait_changed())
                     bidding = asyncio.create_task(watched.wait_block_changed())
                 elif bidding is None or bidding.done():
@@ -724,9 +722,20 @@ class _Connection:
                 await self._collect()
         finally:
             channels._open.discard(self)
-            if watched is not None:
-                watched.watchers -= 1  # (nobody has this draft's panel open because of us)
+            self._unwatch()  # (nobody has this draft's panel open because of us)
             await stop_tasks(listening, closing, changed, bidding, self.asking, self.advising)
+
+    def _watch(self, session: DraftSession) -> DraftSession:
+        """Count this connection as a watcher of ``session`` (and of no other)."""
+        self._unwatch()
+        self.watching = session
+        session.watchers += 1
+        return session
+
+    def _unwatch(self) -> None:
+        if self.watching is not None:
+            self.watching.watchers -= 1
+            self.watching = None
 
     async def send(self, text: str) -> None:
         await self.channels.send(self.socket, text)
