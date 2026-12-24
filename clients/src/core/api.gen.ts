@@ -240,6 +240,8 @@ export interface BracketTeamOut {
 
 export interface CardMoveOut {
   readonly kind: "trade" | "waiver" | "free_agent";
+  readonly money?: boolean;
+  readonly picks?: number;
   readonly sides: readonly CardSideOut[];
   readonly swing: number;
   readonly week: number;
@@ -2019,6 +2021,7 @@ export interface TransactionCard {
   readonly regret: RegretOut | null;
   readonly teamNames: Readonly<Partial<Record<string, string>>>;
   readonly teams: readonly CardTeamOut[];
+  readonly ungradedTrades?: number;
   readonly weeksGraded: number;
   readonly whatif: WhatIfOut | null;
 }

@@ -73,6 +73,11 @@ BODY_SECONDS = 15.0
 """How long a client may take to send a history: the grading slot is held meanwhile."""
 
 
+OMITTED_WHEN_OFF: JsonDict = {"x-omitted": True}
+"""Marks a field left out of the answer for a league without the setting it describes, so
+that such a league's answer does not change (``gen-api.mjs`` types it as optional)."""
+
+
 class CardPlayerOut(DomainModel):
     player_id: str
     name: str
@@ -105,6 +110,12 @@ class CardMoveOut(DomainModel):
     sides: list[CardSideOut]
     winner: int | None
     swing: float
+    picks: int = Field(default=0, exclude_if=lambda v: not v, json_schema_extra=OMITTED_WHEN_OFF)
+    """How many draft picks changed hands too (not in the points)."""
+    money: bool = Field(
+        default=False, exclude_if=lambda v: not v, json_schema_extra=OMITTED_WHEN_OFF
+    )
+    """Waiver money changed hands too."""
 
 
 class CardTeamOut(DomainModel):
@@ -147,11 +158,6 @@ class WhatIfCellOut(DomainModel):
     """With more than five trades in play: the rest, each added on its own."""
     extra_effects: list[float] = Field(default_factory=list)
     """Points added for each extra trade switched off (same order as ``extra_trades``)."""
-
-
-OMITTED_WHEN_OFF: JsonDict = {"x-omitted": True}
-"""Marks a field left out of the answer for a league without the setting it describes, so
-that such a league's answer does not change (``gen-api.mjs`` types it as optional)."""
 
 
 class WhatIfByeOut(DomainModel):
@@ -386,6 +392,11 @@ class TransactionCard(DomainModel):
     """Biggest swing first."""
     teams: list[CardTeamOut]
     weeks_graded: int
+    ungraded_trades: int = Field(
+        default=0, exclude_if=lambda v: not v, json_schema_extra=OMITTED_WHEN_OFF
+    )
+    """Completed trades with no grade: for draft picks or money only, or between three
+    teams or more."""
     profiles: list[ManagerProfileOut] = Field(default_factory=list)
     team_names: dict[str, str] = Field(default_factory=dict)
     """Team number (as text) to the name the platform shows; missing = "Team N"."""
@@ -416,6 +427,8 @@ class TransactionCard(DomainModel):
                     ],
                     winner=m.winner,
                     swing=m.swing,
+                    picks=m.picks,
+                    money=m.money,
                 )
                 for m in card.moves
             ],
@@ -425,6 +438,7 @@ class TransactionCard(DomainModel):
                 for t in card.teams
             ],
             weeks_graded=card.weeks_graded,
+            ungraded_trades=card.ungraded_trades,
             profiles=[
                 ManagerProfileOut(
                     team=p.team, trades=p.trades, trade_net=p.trade_net, pickups=p.pickups,

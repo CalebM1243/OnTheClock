@@ -1447,6 +1447,18 @@
       "title": "Kind",
       "type": "string"
      },
+     "money": {
+      "default": false,
+      "title": "Money",
+      "type": "boolean",
+      "x-omitted": true
+     },
+     "picks": {
+      "default": 0,
+      "title": "Picks",
+      "type": "integer",
+      "x-omitted": true
+     },
      "sides": {
       "items": {
        "$ref": "#/components/schemas/CardSideOut"
@@ -10789,6 +10801,12 @@
       },
       "title": "Teams",
       "type": "array"
+     },
+     "ungradedTrades": {
+      "default": 0,
+      "title": "Ungradedtrades",
+      "type": "integer",
+      "x-omitted": true
      },
      "weeksGraded": {
       "title": "Weeksgraded",
