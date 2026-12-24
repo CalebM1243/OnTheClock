@@ -191,6 +191,15 @@ def _newest(drafts: Iterable[SleeperDraft], *, complete: bool) -> SleeperDraft |
     return max(chosen, key=lambda d: (d.season, d.start_time or 0), default=None)
 
 
+def _has_drafted(upcoming: SleeperDraft | None, drafts: Sequence[SleeperDraft]) -> bool:
+    """Whether the draft the person is waiting for has started. A draft still to come
+    (a rookie draft after a finished startup draft) means not yet; with none to come, a
+    finished draft means it is over, and no draft at all means it hasn't happened."""
+    if upcoming is not None:
+        return upcoming.status in STARTED
+    return any(d.status == COMPLETE for d in drafts)
+
+
 async def _last_complete(
     client: SleeperClient, league: SleeperLeague, drafts: Sequence[SleeperDraft]
 ) -> SleeperDraft | None:
@@ -219,9 +228,7 @@ async def read_league(
     drafts = await client.get_league_drafts(league_id)
     roster = roster_of(await client.get_league_rosters(league_id), user.user_id)
     upcoming = _newest(drafts, complete=False)
-    fmt = format_of(
-        league, upcoming, user.user_id, drafted=any(d.status in STARTED for d in drafts)
-    )
+    fmt = format_of(league, upcoming, user.user_id, drafted=_has_drafted(upcoming, drafts))
     last = await _last_complete(client, league, drafts)
     picks = await client.get_draft_picks(last.draft_id) if last is not None else []
     auction = (last.type if last is not None else fmt.draft_type) == "auction"

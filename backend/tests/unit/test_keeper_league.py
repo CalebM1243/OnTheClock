@@ -148,7 +148,8 @@ def test_format_of_gives_the_drafts_start_only_when_it_is_a_real_date() -> None:
         (["drafting"], True),
         (["paused"], True),
         (["complete"], True),
-        (["pre_draft", "complete"], True),
+        (["pre_draft", "complete"], False),  # a rookie draft still to come
+        (["complete", "drafting"], True),
     ],
 )
 async def test_read_league_says_whether_a_draft_has_started(
