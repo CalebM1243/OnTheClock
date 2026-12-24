@@ -33,16 +33,16 @@ the same draft as it goes on (`backend/tests/sleeper_live/bundle.py` writes both
 The real extension and server run unchanged, and `rehearsal.mjs` checks, writing
 `result.json`:
 
-| Line starts with | Fails when |
-|---|---|
-| `Board:` | a pick Sleeper made is missing from our board, is another player, or (auction) sold at another price |
-| `Lag:` | a pick reached our board more than 6 s after Sleeper made it, or never. The page's socket tells the extension at once (worst lag 0.9 s in a snake, 2.6 s in an auction, locally); without it the extension's next routine read is up to 10 s away |
-| `Clock:` / `Advice:` | on our turn the panel did not say "You're on the clock", or showed no best pick, within 20 s (auction: on our nominations, the panel's budget and sheet) |
-| `Socket:` | the extension's page tap noticed under 90% of the picks (or auction nominations) the page's socket announced |
-| `Feed:` | the extension never read Sleeper's picks, or our server read Sleeper itself more than a fed draft does (about once a minute): the extension's feed is not reaching it |
-| `Block:` | (auction) the panel's "On the block" card did not show the player put up within 8 s, showed most players as "Not on your sheet", or gave no bid advice |
-| `Panel:` / `Server:` | the panel never appeared, offered no teams, or says the server is busy or to sign in; the server never answered for the board |
-| `Harness:` | the test itself broke, or ran past 12 minutes |
+| Line starts with     | Fails when                                                                                                                                                                                                                                        |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Board:`             | a pick Sleeper made is missing from our board, is another player, or (auction) sold at another price                                                                                                                                              |
+| `Lag:`               | a pick reached our board more than 6 s after Sleeper made it, or never. The page's socket tells the extension at once (worst lag 0.9 s in a snake, 2.6 s in an auction, locally); without it the extension's next routine read is up to 10 s away |
+| `Clock:` / `Advice:` | on our turn the panel did not say "You're on the clock", or showed no best pick, within 20 s (auction: on our nominations, the panel's budget and sheet)                                                                                          |
+| `Socket:`            | the extension's page tap noticed under 90% of the picks (or auction nominations) the page's socket announced                                                                                                                                      |
+| `Feed:`              | the extension never read Sleeper's picks, or our server read Sleeper itself more than a fed draft does (about once a minute): the extension's feed is not reaching it                                                                             |
+| `Block:`             | (auction) the panel's "On the block" card did not show the player put up within 8 s, showed most players as "Not on your sheet", or gave no bid advice                                                                                            |
+| `Panel:` / `Server:` | the panel never appeared, offered no teams, or says the server is busy or to sign in; the server never answered for the board                                                                                                                     |
+| `Harness:`           | the test itself broke, or ran past 12 minutes                                                                                                                                                                                                     |
 
 Both must pass. Then three injected breakages must fail it, with the right line:
 
@@ -64,12 +64,12 @@ from a GitHub runner on 2026-12-16). So `live.mjs` opens a real public Sleeper d
 (the finished 2018 drafts Sleeper's own API docs use as examples) on sleeper.com, with
 our server reading Sleeper itself, and checks:
 
-| Line starts with | Fails when |
-|---|---|
-| `API:` | Sleeper's API doesn't serve the draft, or its picks lack a field the extension and our server read (`pick_no`, `player_id`, `draft_slot`, `round`, names, position). Read by the test itself, never by our code |
-| `Panel:` | the panel doesn't appear on Sleeper's real draft page, or the page moved to an address the extension doesn't run on |
-| `Feed:` | the extension can't read the picks from Sleeper in the browser (an error, or Sleeper's CORS stopped allowing it), or never fed them to our server |
-| `Server:` / `Board:` | our server can't show the draft's board, or its board differs from Sleeper's |
+| Line starts with     | Fails when                                                                                                                                                                                                      |
+| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `API:`               | Sleeper's API doesn't serve the draft, or its picks lack a field the extension and our server read (`pick_no`, `player_id`, `draft_slot`, `round`, names, position). Read by the test itself, never by our code |
+| `Panel:`             | the panel doesn't appear on Sleeper's real draft page, or the page moved to an address the extension doesn't run on                                                                                             |
+| `Feed:`              | the extension can't read the picks from Sleeper in the browser (an error, or Sleeper's CORS stopped allowing it), or never fed them to our server                                                               |
+| `Server:` / `Board:` | our server can't show the draft's board, or its board differs from Sleeper's                                                                                                                                    |
 
 **Skipped**, which changes nothing: Sleeper no longer has the example drafts (set
 `OTC_SLEEPER_LIVE_DRAFTS` to other public draft ids). A live run keeps only

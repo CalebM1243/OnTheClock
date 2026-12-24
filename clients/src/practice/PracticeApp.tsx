@@ -387,7 +387,7 @@ function SetupScreen(props: {
           serverUrl={props.props.serverUrl}
           token={props.token}
           fetch={props.props.fetch}
-          note="Practice uses the whole lineup; the draft spot can stay open (Random)."
+          note="Leave the draft spot empty to be drawn one at random."
         />
         <SetupForm
           api={props.api}

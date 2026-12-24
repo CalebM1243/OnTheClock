@@ -19,18 +19,18 @@ Every night at 09:17 UTC (3:17 AM Central in winter), a GitHub runner:
    ESPN's suggested player; it turns ESPN's autopick back off when a turn was missed;
 4. checks, and writes `result.json`:
 
-| Line starts with | Fails when |
-|---|---|
-| `Board:` | a pick on ESPN's board is missing from our board, or is another player |
-| `Lag:` | a pick reached our server more than 20 s after ESPN's page showed it, or never |
-| `Clock:` | on our turn the panel did not say "You're on the clock" within 20 s |
-| `Advice:` | on our turn the panel showed no best pick within 20 s |
-| `Roster:` | our team on ESPN's board differs from our team on our board |
-| `Panel:` | the panel never appeared, or says the server is busy, can't read the league, or to sign in |
-| `Server:` | no line from ESPN's room reached our server (the extension never started a feed) |
-| `Room:` | ESPN's lobby, waiting room or board could not be read: **ESPN changed its page**, or the test's reader needs updating (`clients/tests/espn-live/espn-page.mjs` holds every selector) |
-| `Account:` | the test account is signed out: renew its cookies (below) |
-| `Harness:` | the test itself broke, or ran past 24 minutes |
+| Line starts with | Fails when                                                                                                                                                                           |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `Board:`         | a pick on ESPN's board is missing from our board, or is another player                                                                                                               |
+| `Lag:`           | a pick reached our server more than 20 s after ESPN's page showed it, or never                                                                                                       |
+| `Clock:`         | on our turn the panel did not say "You're on the clock" within 20 s                                                                                                                  |
+| `Advice:`        | on our turn the panel showed no best pick within 20 s                                                                                                                                |
+| `Roster:`        | our team on ESPN's board differs from our team on our board                                                                                                                          |
+| `Panel:`         | the panel never appeared, or says the server is busy, can't read the league, or to sign in                                                                                           |
+| `Server:`        | no line from ESPN's room reached our server (the extension never started a feed)                                                                                                     |
+| `Room:`          | ESPN's lobby, waiting room or board could not be read: **ESPN changed its page**, or the test's reader needs updating (`clients/tests/espn-live/espn-page.mjs` holds every selector) |
+| `Account:`       | the test account is signed out: renew its cookies (below)                                                                                                                            |
+| `Harness:`       | the test itself broke, or ran past 24 minutes                                                                                                                                        |
 
 ESPN's side is read from its page (the "Board" grid), never from our own parsing, so a
 mistake on our side can't hide itself.

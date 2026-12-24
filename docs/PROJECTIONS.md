@@ -29,16 +29,16 @@ one bad table never stops the rest, and the exit status is 1 if any failed. Each
 a 20-minute total limit, 600 MB compressed and 4 GiB of text. The code is in
 `backend/src/ontheclock/nflverse/`.
 
-| Table | Since | Notes (checked 2026-12-21) |
-|---|---|---|
-| `player_stats` | 1999 | weekly stat lines, release `stats_player`. The older `player_stats` release stops at 2024 (its 2025 file is 404), so only the new one has the 2025 test season |
-| `pbp` | 1999 | play by play, about 50 MB gzipped a season |
-| `snap_counts` | 2013 | offense, defense and special-teams snaps per player-game |
-| `rosters`, `weekly_rosters` | 1999, 2002 | include Sleeper, ESPN and GSIS ids |
-| `depth_charts` | 2001 | 2001-2024 weekly, week 1 on, regular season only. 2025 is a different layout: a timestamped scrape from August 2025 (about 220 snapshots), which does allow preseason as-of use |
-| `injuries` | 2009 | weekly report, week 1 on, no preseason weeks. `date_modified` is filled 2012-2024 only |
-| `draft_picks` | all | one file for every season |
-| `schedules` | all | games with dates and lines |
+| Table                       | Since      | Notes (checked 2026-12-21)                                                                                                                                                      |
+| --------------------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `player_stats`              | 1999       | weekly stat lines, release `stats_player`. The older `player_stats` release stops at 2024 (its 2025 file is 404), so only the new one has the 2025 test season                  |
+| `pbp`                       | 1999       | play by play, about 50 MB gzipped a season                                                                                                                                      |
+| `snap_counts`               | 2013       | offense, defense and special-teams snaps per player-game                                                                                                                        |
+| `rosters`, `weekly_rosters` | 1999, 2002 | include Sleeper, ESPN and GSIS ids                                                                                                                                              |
+| `depth_charts`              | 2001       | 2001-2024 weekly, week 1 on, regular season only. 2025 is a different layout: a timestamped scrape from August 2025 (about 220 snapshots), which does allow preseason as-of use |
+| `injuries`                  | 2009       | weekly report, week 1 on, no preseason weeks. `date_modified` is filled 2012-2024 only                                                                                          |
+| `draft_picks`               | all        | one file for every season                                                                                                                                                       |
+| `schedules`                 | all        | games with dates and lines                                                                                                                                                      |
 
 ### What this means for injury work (#408)
 
@@ -82,10 +82,10 @@ roster) raises `LeakError`, so a new input has to be added to the allowlist on p
 
 ### The two team rules
 
-| Rule | What it knows | Leak |
-|---|---|---|
+| Rule                   | What it knows                                                 | Leak                                    |
+| ---------------------- | ------------------------------------------------------------- | --------------------------------------- |
 | `prior_team` (default) | last team played for, plus this year's draft team for rookies | none, but misses free agency and trades |
-| `week1_roster` | the week-1 roster, which includes offseason moves | final roster cuts (after the cutoff) |
+| `week1_roster`         | the week-1 roster, which includes offseason moves             | final roster cuts (after the cutoff)    |
 
 `ontheclock projection teams --data data/nflverse --seasons 2016-2025` measures the
 difference on players who played the year before. Over 2016-2025 about 60% are on the
@@ -134,12 +134,12 @@ season before` (QB 24, RB 60, WR 72, TE 24) plus every rookie drafted in rounds 
 Results on real nflverse data, test seasons 2015-2025 (history from 2012), PPR, prior-team
 rule (raw files in the project files under `projection-research/stat-model/`):
 
-| Model | MSE (all) | Spearman | Top-tier hit | MSE on shuffled history |
-|---|---|---|---|---|
-| last_year | 7,875 | 0.56 | 0.62 | 16,296 |
-| shrunk | 6,323 | 0.57 | 0.62 | 16,187 |
-| three_year | 8,152 | 0.52 | 0.60 | 15,493 |
-| age_curve | 7,705 | 0.55 | 0.61 | 15,581 |
+| Model      | MSE (all) | Spearman | Top-tier hit | MSE on shuffled history |
+| ---------- | --------- | -------- | ------------ | ----------------------- |
+| last_year  | 7,875     | 0.56     | 0.62         | 16,296                  |
+| shrunk     | 6,323     | 0.57     | 0.62         | 16,187                  |
+| three_year | 8,152     | 0.52     | 0.60         | 15,493                  |
+| age_curve  | 7,705     | 0.55     | 0.61         | 15,581                  |
 
 `shrunk` is `last_year` times a per-position factor fitted from earlier seasons only:
 for each of the three seasons before `S`, the population is picked from history cut before
@@ -211,10 +211,10 @@ teams' deviations in the last two seasons, so a league-wide shift moves the fore
 Test seasons 2015-2025, history from 2012, paired and clustered by team (MSE differences,
 negative is better):
 
-| Target | ridge vs last year | ridge vs league mean | ridge_level vs league mean | ridge_level vs ridge |
-| --- | --- | --- | --- | --- |
-| pass attempts | -4.2 [-5.9, -2.7], 10/11 | -1.2 [-2.4, -0.1], 9/11 | -1.6 [-2.9, -0.6], 11/11 | -0.39 [-0.70, -0.10], 7/11 |
-| carries | -3.2 [-4.8, -1.8], 11/11 | -1.4 [-2.5, -0.5], 10/11 | -1.3 [-2.4, -0.5], 9/11 | +0.08 [-0.05, +0.22], 6/11 |
+| Target        | ridge vs last year       | ridge vs league mean     | ridge_level vs league mean | ridge_level vs ridge       |
+| ------------- | ------------------------ | ------------------------ | -------------------------- | -------------------------- |
+| pass attempts | -4.2 [-5.9, -2.7], 10/11 | -1.2 [-2.4, -0.1], 9/11  | -1.6 [-2.9, -0.6], 11/11   | -0.39 [-0.70, -0.10], 7/11 |
+| carries       | -3.2 [-4.8, -1.8], 11/11 | -1.4 [-2.5, -0.5], 10/11 | -1.3 [-2.4, -0.5], 9/11    | +0.08 [-0.05, +0.22], 6/11 |
 
 **Bias.** The run prints mean predicted minus actual per game, pooled and by season.
 `ridge` runs high on pass attempts (+0.63 pooled; +1.4 to +1.7 in 2022 and 2024-2025,
@@ -273,15 +273,15 @@ yards and touchdowns per carry; catches, yards and touchdowns per target).
 Test seasons 2015-2025, history from 2012 (raw JSON and text in the project files under
 `projection-research/stat-model/`). `full` against `shrunk_last_year`, MSE per game:
 
-| Stat | full minus blend, all [interval], seasons better | Layer uses |
-|---|---|---|
-| RB rushing TDs | -0.0042 [-0.0071, -0.0013], 9/11 | **full** |
-| WR receiving TDs | -0.0037 [-0.0051, -0.0024], 11/11 | **full** |
-| TE receiving TDs | -0.0021 [-0.0036, -0.0006], 10/11 | **full** |
-| RB receiving TDs | -0.0005 [-0.0009, -0.0001], 7/11 | blend (7 of 11) |
-| QB interceptions | -0.0053 [-0.0109, +0.0004], 7/11 | blend |
-| RB rushing yards | +14.6 [+0.5, +29.2], 5/11 | blend (full is worse) |
-| the other 16 stats | intervals include 0 | blend |
+| Stat               | full minus blend, all [interval], seasons better | Layer uses            |
+| ------------------ | ------------------------------------------------ | --------------------- |
+| RB rushing TDs     | -0.0042 [-0.0071, -0.0013], 9/11                 | **full**              |
+| WR receiving TDs   | -0.0037 [-0.0051, -0.0024], 11/11                | **full**              |
+| TE receiving TDs   | -0.0021 [-0.0036, -0.0006], 10/11                | **full**              |
+| RB receiving TDs   | -0.0005 [-0.0009, -0.0001], 7/11                 | blend (7 of 11)       |
+| QB interceptions   | -0.0053 [-0.0109, +0.0004], 7/11                 | blend                 |
+| RB rushing yards   | +14.6 [+0.5, +29.2], 5/11                        | blend (full is worse) |
+| the other 16 stats | intervals include 0                              | blend                 |
 
 So the touchdown rates are the one thing the layer adds; shares, the team layer and the age
 term add nothing measurable per game over a one-parameter shrink. Against raw `last_year`
@@ -319,7 +319,7 @@ is where team context was tried (and added nothing either). Raw output:
 `/mnt/project-files/projection-research/stat-model/movers/`.
 
 **Ablation** against `full` (positive = removing the piece hurts): the share ridge matters
-only against *unshrunk* last year; the touchdown shrinkage is what the wins above come
+only against _unshrunk_ last year; the touchdown shrinkage is what the wins above come
 from (removing it costs +0.006 to +0.008 on RB rushing and WR receiving TDs); the team layer
 and age change almost nothing per game. The full table is in the JSON.
 
@@ -350,17 +350,17 @@ bins), paired and clustered by team, against:
 
 Test seasons 2015-2025, veterans only (rookies are #419). Positive = model better:
 
-| vs | metric | all | QB | RB | WR | TE |
-|---|---|---|---|---|---|---|
-| flat | log score | +0.026 [+0.015, +0.038], 9/11 | +0.038* | +0.025* | +0.032* | +0.002 |
-| flat | CRPS | +0.030 [+0.020, +0.042], 10/11 | +0.034* | +0.036* | +0.032* | +0.010 |
-| history | log score | +0.207 [+0.178, +0.236], 11/11 | +0.18* | +0.20* | +0.23* | +0.18* |
-| history | CRPS | +0.072 [+0.054, +0.089], 11/11 | +0.06* | +0.07* | +0.08* | +0.04* |
-| lastbin | log score | +0.042 [+0.027, +0.056], 10/11 | +0.08* | +0.03* | +0.03* | +0.06* |
-| lastbin | CRPS | +0.024 [+0.014, +0.034], 11/11 | +0.03 | +0.03* | +0.02* | +0.02 |
+| vs      | metric    | all                            | QB      | RB      | WR      | TE     |
+| ------- | --------- | ------------------------------ | ------- | ------- | ------- | ------ |
+| flat    | log score | +0.026 [+0.015, +0.038], 9/11  | +0.038* | +0.025* | +0.032* | +0.002 |
+| flat    | CRPS      | +0.030 [+0.020, +0.042], 10/11 | +0.034* | +0.036* | +0.032* | +0.010 |
+| history | log score | +0.207 [+0.178, +0.236], 11/11 | +0.18*  | +0.20*  | +0.23*  | +0.18* |
+| history | CRPS      | +0.072 [+0.054, +0.089], 11/11 | +0.06*  | +0.07*  | +0.08*  | +0.04* |
+| lastbin | log score | +0.042 [+0.027, +0.056], 10/11 | +0.08*  | +0.03*  | +0.03*  | +0.06* |
+| lastbin | CRPS      | +0.024 [+0.014, +0.034], 11/11 | +0.03   | +0.03*  | +0.02*  | +0.02  |
 
 (`*` = interval above 0.) The gain over a flat position distribution is small, which is the
-finding: last season's games repeat weakly, and a player's own history alone is *worse*
+finding: last season's games repeat weakly, and a player's own history alone is _worse_
 than flat (pooled log score -1.89 against -1.71; model -1.68; `lastbin` -1.72, its cells
 are too thin to beat flat). The acceptance rule is the interval above 0 pooled and better
 in at least 8 of 11 seasons against the best baseline by pooled score (flat: 9/11 and
@@ -405,11 +405,11 @@ fetch --seasons 1999-2011 --tables player_stats rosters`; classes 2003 on train,
 early test years have 150+ rookies, not a handful). Counting stats where the challenger
 wins (interval below 0 and better in at least 8 of 11 classes):
 
-| comparison | wins (23 stats) |
-|---|---|
+| comparison                 | wins (23 stats)                                                                                      |
+| -------------------------- | ---------------------------------------------------------------------------------------------------- |
 | `model` vs `position_mean` | 18: every stat except QB interceptions, carries, rushing yards and rushing TDs, and TE receiving TDs |
-| `model` vs `round_mean` | 3: QB attempts, TE targets, TE receiving yards |
-| `team_features` vs `model` | 1: WR targets (-0.71 [-1.33, -0.10], 9/11) |
+| `model` vs `round_mean`    | 3: QB attempts, TE targets, TE receiving yards                                                       |
+| `team_features` vs `model` | 1: WR targets (-0.71 [-1.33, -0.10], 9/11)                                                           |
 
 So the draft slot carries the signal, a smooth pick curve beats the round means on a few
 stats, and the team features add nothing reliable. The one team-feature win is about what
@@ -464,12 +464,12 @@ and prints a one-line count of them at the end; a biased baseline still fails it
 Scored on 2015-2025 with history from 2002 (fetch 1999-2011 first, see the rookie layer),
 PPR points, the same population and answer key as the baselines:
 
-| model | MSE all | QB | RB | WR | TE | Spearman | top-tier hit |
-|---|---|---|---|---|---|---|---|
-| last_year | 7,895 | 11,554 | 8,476 | 7,267 | 4,734 | 0.545 | 0.610 |
-| position_mean (no player history) | 8,600 | | | | | 0.267 | 0.588 |
-| shrunk (strongest) | 6,332 | 9,542 | 6,808 | 5,801 | 3,576 | 0.564 | 0.616 |
-| stat_model | 6,214 | 9,343 | 6,772 | 5,621 | 3,538 | 0.592 | 0.613 |
+| model                             | MSE all | QB     | RB    | WR    | TE    | Spearman | top-tier hit |
+| --------------------------------- | ------- | ------ | ----- | ----- | ----- | -------- | ------------ |
+| last_year                         | 7,895   | 11,554 | 8,476 | 7,267 | 4,734 | 0.545    | 0.610        |
+| position_mean (no player history) | 8,600   |        |       |       |       | 0.267    | 0.588        |
+| shrunk (strongest)                | 6,332   | 9,542  | 6,808 | 5,801 | 3,576 | 0.564    | 0.616        |
+| stat_model                        | 6,214   | 9,343  | 6,772 | 5,621 | 3,538 | 0.592    | 0.613        |
 
 Paired, team-clustered squared-error difference, negative = the stat model is better:
 against `last_year` -1,681 [-2,092, -1,302] (11/11 seasons) and against `age_curve`
@@ -484,13 +484,13 @@ evidence about player history.
 
 Split against `shrunk`, all 11 seasons (the run prints it, `veterans` and `rookies` rows):
 
-| | veterans | rookies |
-|---|---|---|
-| all | -117 [-321, +89] (9/11) | -123 [-409, +162] (6/11) |
-| QB | -71 | -761 [-1,772, +252] (8/11) |
-| RB | -46 | **+53** (5/11, worse) |
-| WR | -235 [-465, -6] (8/11) | **+111** (4/11, worse) |
-| TE | +18 | -296 [-539, -90] (9/11) |
+|     | veterans                | rookies                    |
+| --- | ----------------------- | -------------------------- |
+| all | -117 [-321, +89] (9/11) | -123 [-409, +162] (6/11)   |
+| QB  | -71                     | -761 [-1,772, +252] (8/11) |
+| RB  | -46                     | **+53** (5/11, worse)      |
+| WR  | -235 [-465, -6] (8/11)  | **+111** (4/11, worse)     |
+| TE  | +18                     | -296 [-539, -90] (9/11)    |
 
 Of the 8 position cells about one interval is expected to clear zero by chance; the two
 that do (WR veterans, TE rookies) show gains of the same size on shuffled history below
@@ -534,11 +534,11 @@ On the two seasons with clean Sleeper preseason payloads (2025 and 2026), for th
 players the harness population shares with Sleeper's file (2026 is a part season, weeks 1-15,
 so every projection is scaled by 14/17 the same way), PPR season points:
 
-| | MSE |
-|---|---|
-| Sleeper | 4,527 |
-| stat model | 5,110 |
-| best baseline (`shrunk`) | 5,010 |
+|                             | MSE   |
+| --------------------------- | ----- |
+| Sleeper                     | 4,527 |
+| stat model                  | 5,110 |
+| best baseline (`shrunk`)    | 5,010 |
 | 25% stat model, 75% Sleeper | 4,150 |
 | 50% stat model, 50% Sleeper | 4,122 |
 
@@ -564,7 +564,6 @@ or more of clean preseason payloads (2027), a stat model change that first wins 
 that agrees in sign. The news layer does not depend on this (it needs a way to price an
 event, which can start from Sleeper's own projection). Scripts and raw
 results: `projection-research/stat-model/score421/` in the project files.
-
 
 ## The news layer's evidence (`ontheclock news`)
 
@@ -783,7 +782,7 @@ under 90% is tightened (new prompt version, then a fresh pass) or switched off.
 
 ## The news layer's events and effects (`ontheclock news check-events`)
 
-Agents read the evidence log and say *what happened*, from a closed list. They never say
+Agents read the evidence log and say _what happened_, from a closed list. They never say
 how much it matters: that is read from a table of effects that an agent cannot edit, and
 every effect is bounded (#422). The schema is `news/events.py`, the pricing `news/effects.py`.
 
@@ -795,21 +794,21 @@ number where a word belongs, a missing quote, a non-https URL) rejects the event
 rejection is listed, not dropped silently. Suspensions alone carry a number, the games
 announced (1 to 17), which is a fact quoted from the source, not an estimate.
 
-| Class | About | Details (closed) | Priced how |
-| --- | --- | --- | --- |
-| `injury` | player | `out_for_season`, `out_long` (8+ games), `out_short` (1-7), `back_by_week_1` | `out_for_season` is structural (no games); `out_long` and `out_short` are fitted (below); `back_by_week_1` is unpriced |
-| `suspension` | player | none, with `games` | structural ((17 - games) / 17) |
-| `retirement` | player | none | structural (no games) |
-| `departure` | player (+ old team) | `traded`, `released`, `free_agent` | unpriced: it moves the player's *teammates* |
-| `arrival` | player (+ new team) | `traded`, `signed`, `drafted` | unpriced until fitted |
-| `role_change` | player | `up`, `down` | needs a fit |
-| `rookie_role` | player | `expected_starter`, `rotation`, `depth` | needs a fit |
-| `qb_change` | team | `new_starter`, `starter_hurt`, `competition` | unpriced: it moves a whole team |
-| `coaching_change` | team | `head_coach`, `play_caller`, `coordinator` | unpriced: the earlier team layer found no gain |
-| `camp_report` | player | `positive`, `negative` | unpriced: no history to fit it on |
+| Class             | About               | Details (closed)                                                             | Priced how                                                                                                             |
+| ----------------- | ------------------- | ---------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `injury`          | player              | `out_for_season`, `out_long` (8+ games), `out_short` (1-7), `back_by_week_1` | `out_for_season` is structural (no games); `out_long` and `out_short` are fitted (below); `back_by_week_1` is unpriced |
+| `suspension`      | player              | none, with `games`                                                           | structural ((17 - games) / 17)                                                                                         |
+| `retirement`      | player              | none                                                                         | structural (no games)                                                                                                  |
+| `departure`       | player (+ old team) | `traded`, `released`, `free_agent`                                           | unpriced: it moves the player's _teammates_                                                                            |
+| `arrival`         | player (+ new team) | `traded`, `signed`, `drafted`                                                | unpriced until fitted                                                                                                  |
+| `role_change`     | player              | `up`, `down`                                                                 | needs a fit                                                                                                            |
+| `rookie_role`     | player              | `expected_starter`, `rotation`, `depth`                                      | needs a fit                                                                                                            |
+| `qb_change`       | team                | `new_starter`, `starter_hurt`, `competition`                                 | unpriced: it moves a whole team                                                                                        |
+| `coaching_change` | team                | `head_coach`, `play_caller`, `coordinator`                                   | unpriced: the earlier team layer found no gain                                                                         |
+| `camp_report`     | player              | `positive`, `negative`                                                       | unpriced: no history to fit it on                                                                                      |
 
-**Pricing.** An effect is *structural* (true by definition, typed in code), *fitted* (read
-from an effect map, a JSON file with what it was fitted on written into it) or *unpriced*
+**Pricing.** An effect is _structural_ (true by definition, typed in code), _fitted_ (read
+from an effect map, a JSON file with what it was fitted on written into it) or _unpriced_
 (the event is kept and reported but moves nothing). A class is priced only when history can
 price it; the prospective 2027 test then says whether the unpriced classes mattered. An
 effect map is `{"version": 1, "fitted_on": "...", "effects": {"injury:out_long":
@@ -828,13 +827,13 @@ class with fewer than 15 player-seasons or a 95% interval (4,000 bootstrap resam
 players) that reaches 1 is not priced. Seasons before 2016 are refused: their week-1 status
 was written back from what happened later.
 
-| Class | Week-1 status | Seasons | n | Games vs active | 95% interval | Priced at | Points kept vs last season (information) |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| `injury:out_short` | inactive (`INA`, recorded from 2020) | 2020-2025 | 56 | 0.60 | 0.49 to 0.70 | 0.659 | 0.47 |
-| `injury:out_long` | reserve he can return from (`PUP`, `R04`, `R48`, `P04`) | 2016-2025 | 20 | 0.41 | 0.25 to 0.58 | 0.610 | 0.29 |
+| Class              | Week-1 status                                           | Seasons   | n   | Games vs active | 95% interval | Priced at | Points kept vs last season (information) |
+| ------------------ | ------------------------------------------------------- | --------- | --- | --------------- | ------------ | --------- | ---------------------------------------- |
+| `injury:out_short` | inactive (`INA`, recorded from 2020)                    | 2020-2025 | 56  | 0.60            | 0.49 to 0.70 | 0.659     | 0.47                                     |
+| `injury:out_long`  | reserve he can return from (`PUP`, `R04`, `R48`, `P04`) | 2016-2025 | 20  | 0.41            | 0.25 to 0.58 | 0.610     | 0.29                                     |
 
 **Why games and not points.** The effect multiplies points, so the points a player keeps
-looks like the thing to fit. But points against *last season's* points a game also count
+looks like the thing to fit. But points against _last season's_ points a game also count
 value he had lost before the injury (age, a smaller role), which a projection made before
 the news already holds, so it would be taken off twice. The share multiplies such a
 projection. A check against what was expected before the news (mid-July 2020-2025 consensus
@@ -911,7 +910,7 @@ which many share; suffixes and punctuation ignored) are looked for in that artic
 and summary only (a team event there needs the team's nickname, such as Chiefs, since
 headlines do not use codes). `item` on any other line is a problem. The code
 that feeds the advice (`usable`) applies the same check and also requires every cited line
-to have been *fetched* by the cutoff, read from the log, never from anything the agent
+to have been _fetched_ by the cutoff, read from the log, never from anything the agent
 says. This proves the text exists and is about the right name; it does not prove the text
 says what the event claims. That is the faithfulness audit (#425).
 
@@ -949,12 +948,12 @@ both. Their copies are merged by time, and a copy taken after the cutoff is neve
 
 **The arms** are the entries of `ARMS` in `news/arms.py`:
 
-| Arm | File | What it is |
-| --- | --- | --- |
-| `sleeper` | `sleeper.json` | the newest copy at the cutoff |
-| `sleeper-news` | `sleeper-news.json` | the same after `adjust`, with the events that pass `usable` |
-| `sleeper-ranks` | `sleeper-ranks.json` | 75% `sleeper`, 25% rank number |
-| `sleeper-news-ranks` | `sleeper-news-ranks.json` | 75% `sleeper-news`, 25% the same rank number; 0 stays 0 |
+| Arm                  | File                      | What it is                                                  |
+| -------------------- | ------------------------- | ----------------------------------------------------------- |
+| `sleeper`            | `sleeper.json`            | the newest copy at the cutoff                               |
+| `sleeper-news`       | `sleeper-news.json`       | the same after `adjust`, with the events that pass `usable` |
+| `sleeper-ranks`      | `sleeper-ranks.json`      | 75% `sleeper`, 25% rank number                              |
+| `sleeper-news-ranks` | `sleeper-news-ranks.json` | 75% `sleeper-news`, 25% the same rank number; 0 stays 0     |
 
 **Rank number.** At each of QB, RB, WR and TE (Sleeper's position), among the players with
 both a rank and Sleeper points, the one the experts rank k-th gets the k-th highest of their

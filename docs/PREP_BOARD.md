@@ -5,7 +5,7 @@ route `api/board.py`). It answers "who do I want, and when?" before the draft st
 
 ## What it shows
 
-* **Tiers.** Every projected player valued the way the live advice values him before any
+- **Tiers.** Every projected player valued the way the live advice values him before any
   pick (`value_board` with `Demand.before_the_draft`: points over replacement, minus risk,
   plus upside; checked research findings applied when the server has them). A new tier
   starts where value drops by more than 8% of the list's range (at least 3 points), and a
@@ -20,16 +20,16 @@ route `api/board.py`). It answers "who do I want, and when?" before the draft st
   with the season being played; those statuses are about a season that is over, so then
   nobody is moved: the badge says "as of 2026" and the player keeps his rank (the cheat sheet too). Players are
   moved only on the draft's own season's projections.
-* **Sleepers and overvalued.** `gap = ADP - value rank` on Sleeper's draft list for the
-  format (`LIST_FIELDS`). A label needs a gap of at least 10 picks *and* at least 20% of
+- **Sleepers and overvalued.** `gap = ADP - value rank` on Sleeper's draft list for the
+  format (`LIST_FIELDS`). A label needs a gap of at least 10 picks _and_ at least 20% of
   the ADP, so 10 picks counts at pick 30 but not at pick 120.
-* **ADP movers.** The server keeps one dated copy of the list a day (top 400 of each ADP
+- **ADP movers.** The server keeps one dated copy of the list a day (top 400 of each ADP
   field, 45 days, `adp_history.json` beside the accounts file). A background job
   (`board/snapshots.py`) checks once an hour and keeps today's copy from the projections
   advice already holds, so no page visit is needed and no extra Sleeper reads are made;
   serving a board also keeps one. The board compares the newest copy with the one about a week older. Public data,
   nothing about any account. Empty until there are two days.
-* **My notes.** A tag (Target, Avoid, My sleeper, Watch) and a line of text per player,
+- **My notes.** A tag (Target, Avoid, My sleeper, Watch) and a line of text per player,
   per account (`notes.sqlite3`, sealed with the data key when set, at most 400 players,
   500 characters). Deleted with the account (`board-notes` holder). The live panel
   (extension and phone page) reads them once when a draft opens and shows the tag next

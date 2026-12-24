@@ -8,19 +8,19 @@ notifications.
 
 ## What raises an alert
 
-| Alert | Raised when | Checked by |
-|---|---|---|
-| **Down** | `/healthz` gives no answer after three tries over two minutes (a deploy's restart is shorter) | `server-health.yml`, every 15 min |
-| **Status** | `/healthz` answers with a status other than `ok` | same |
-| **Models** | the server has no models it can read (`models` is not `present`), so predictions fall back to ADP order | same |
-| **Errors** | the server logged 3 or more errors in the last hour: an exception in a request, a websocket, a feed or a background task, or a "failed" line of its own | the server itself (`backend/src/ontheclock/monitor.py`), shown on `/healthz` |
-| **Slow advice** | in the last hour, at least 5 pieces of advice were timed and more than one in ten had people waiting over 8 s for it: from a new board on the live channel to the first advice on that board (waiting for the odds, a full queue and picks coming faster than the advice all count) | same |
-| **Weekly files late** | the Wednesday forecast's files and Sleeper's weekly stand-in (`/data/own_week`) were not fully refreshed in over 36 hours (`weeklyFiles` is `late` on `/healthz`; 2 hours after a first start, 36 hours after 1 August). Look at the server log for `weekly stand-in:` lines: not enough disk (the two numbers are logged), or a download that failed. The dated Wednesday copies are overwritten at their source, so each missed week is lost | the server itself (`waivers/stand_in.py`), shown on `/healthz` |
-| **Data damaged** | a side file on the volume (notes, imports or accounts) was not a database and was moved aside as `<name>.damaged-<time>` in the last 7 days, or a store is off because its file is locked or the disk is full (`data` is `damaged` on `/healthz`). The server started without it | the server itself (`damaged.py`), shown on `/healthz` |
-| **No accounts** | the accounts file holds no account, so every key answers 401 (`accounts` is `none`): the file was lost or replaced, or this is a new server | same |
-| **Deploy** | an automatic deploy failed, was rolled back, or did not run because a check failed on main | `deploy.yml`, after each deploy |
-| **ESPN mock** | the nightly live ESPN mock draft failed two drafting runs in a row: ESPN changed its draft page, or our board, panel or advice fell behind it ([ESPN_MOCK_TEST.md](ESPN_MOCK_TEST.md)) | `espn-mock.yml`, nightly |
-| **Sleeper mock** | the nightly live Sleeper check failed two runs in a row: Sleeper changed its API or draft page addresses, stopped letting the extension read it, or our board fell out of step with Sleeper's ([SLEEPER_MOCK_TEST.md](SLEEPER_MOCK_TEST.md)) | `sleeper-mock.yml`, nightly |
+| Alert                 | Raised when                                                                                                                                                                                                                                                                                                                                                                                                                                    | Checked by                                                                   |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| **Down**              | `/healthz` gives no answer after three tries over two minutes (a deploy's restart is shorter)                                                                                                                                                                                                                                                                                                                                                  | `server-health.yml`, every 15 min                                            |
+| **Status**            | `/healthz` answers with a status other than `ok`                                                                                                                                                                                                                                                                                                                                                                                               | same                                                                         |
+| **Models**            | the server has no models it can read (`models` is not `present`), so predictions fall back to ADP order                                                                                                                                                                                                                                                                                                                                        | same                                                                         |
+| **Errors**            | the server logged 3 or more errors in the last hour: an exception in a request, a websocket, a feed or a background task, or a "failed" line of its own                                                                                                                                                                                                                                                                                        | the server itself (`backend/src/ontheclock/monitor.py`), shown on `/healthz` |
+| **Slow advice**       | in the last hour, at least 5 pieces of advice were timed and more than one in ten had people waiting over 8 s for it: from a new board on the live channel to the first advice on that board (waiting for the odds, a full queue and picks coming faster than the advice all count)                                                                                                                                                            | same                                                                         |
+| **Weekly files late** | the Wednesday forecast's files and Sleeper's weekly stand-in (`/data/own_week`) were not fully refreshed in over 36 hours (`weeklyFiles` is `late` on `/healthz`; 2 hours after a first start, 36 hours after 1 August). Look at the server log for `weekly stand-in:` lines: not enough disk (the two numbers are logged), or a download that failed. The dated Wednesday copies are overwritten at their source, so each missed week is lost | the server itself (`waivers/stand_in.py`), shown on `/healthz`               |
+| **Data damaged**      | a side file on the volume (notes, imports or accounts) was not a database and was moved aside as `<name>.damaged-<time>` in the last 7 days, or a store is off because its file is locked or the disk is full (`data` is `damaged` on `/healthz`). The server started without it                                                                                                                                                               | the server itself (`damaged.py`), shown on `/healthz`                        |
+| **No accounts**       | the accounts file holds no account, so every key answers 401 (`accounts` is `none`): the file was lost or replaced, or this is a new server                                                                                                                                                                                                                                                                                                    | same                                                                         |
+| **Deploy**            | an automatic deploy failed, was rolled back, or did not run because a check failed on main                                                                                                                                                                                                                                                                                                                                                     | `deploy.yml`, after each deploy                                              |
+| **ESPN mock**         | the nightly live ESPN mock draft failed two drafting runs in a row: ESPN changed its draft page, or our board, panel or advice fell behind it ([ESPN_MOCK_TEST.md](ESPN_MOCK_TEST.md))                                                                                                                                                                                                                                                         | `espn-mock.yml`, nightly                                                     |
+| **Sleeper mock**      | the nightly live Sleeper check failed two runs in a row: Sleeper changed its API or draft page addresses, stopped letting the extension read it, or our board fell out of step with Sleeper's ([SLEEPER_MOCK_TEST.md](SLEEPER_MOCK_TEST.md))                                                                                                                                                                                                   | `sleeper-mock.yml`, nightly                                                  |
 
 The in-season captures have their own daily check (`captures-health.yml`,
 [CAPTURES.md](CAPTURES.md)).
@@ -37,17 +37,17 @@ the server started (they restart from 0 with each deploy). Counts and seconds on
 draft id, league or account, and no error text. Like the other details, they follow the
 status token rule below.
 
-| Field | Meaning |
-|---|---|
-| `planner` | `off` (`ONTHECLOCK_PLANNER_SECONDS` is 0), `loading` (warm-up not over), `broken` (the compiler library can't run here; see the server log) or `ok` |
-| `plannerStarted` | plans started. Each ends in exactly one of the next four, or is still running |
-| `plannerFinished` | made a plan in time |
-| `plannerLate` | over its time limit (also one that waited behind another past it) |
-| `plannerFailed` | raised an error |
-| `plannerDropped` | the board moved on, or the server shut down, before it ended |
-| `plannerSkippedBusy` | boards that got no plan because one was running and one waiting |
-| `plannerSkippedMemory` | boards that got no plan because the container used over 85% of its memory |
-| `plannerLastSeconds`, `plannerSlowestSeconds` | time of the last and the slowest plan that finished in time, from the pick being asked for; empty until one has |
+| Field                                         | Meaning                                                                                                                                             |
+| --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `planner`                                     | `off` (`ONTHECLOCK_PLANNER_SECONDS` is 0), `loading` (warm-up not over), `broken` (the compiler library can't run here; see the server log) or `ok` |
+| `plannerStarted`                              | plans started. Each ends in exactly one of the next four, or is still running                                                                       |
+| `plannerFinished`                             | made a plan in time                                                                                                                                 |
+| `plannerLate`                                 | over its time limit (also one that waited behind another past it)                                                                                   |
+| `plannerFailed`                               | raised an error                                                                                                                                     |
+| `plannerDropped`                              | the board moved on, or the server shut down, before it ended                                                                                        |
+| `plannerSkippedBusy`                          | boards that got no plan because one was running and one waiting                                                                                     |
+| `plannerSkippedMemory`                        | boards that got no plan because the container used over 85% of its memory                                                                           |
+| `plannerLastSeconds`, `plannerSlowestSeconds` | time of the last and the slowest plan that finished in time, from the pick being asked for; empty until one has                                     |
 
 Drafts the planner is never meant for (auction, keeper, dynasty, best ball, linear) and
 boards with no pick odds are counted nowhere. To settle #682, run one snake practice draft
@@ -125,7 +125,7 @@ should show "All Activity", or "Custom" with Issues ticked.
    error line names what failed.
 3. **Slow advice.** Usually the server is overloaded: more drafts than its one CPU can
    advise on in time. The logs have one line per piece of advice: `advice for draft …
-   : N s`. Look for long ones, and for many drafts at once.
+: N s`. Look for long ones, and for many drafts at once.
 4. **Models.** Deploy the models again from the PC:
    `.\deploy\railway-deploy.ps1 -Models data\models-…`
    ([DEPLOY.md](DEPLOY.md)).

@@ -33,11 +33,11 @@ interval is a bootstrap over seasons.
 
 Result, 40 real 2025 Sleeper seasons (the a2-seasons-test crawl, 12-15):
 
-| Ranking at week N | Spearman with rest-of-season wins |
-|---|---|
-| Real record (ties in wins broken by points) | 0.221 |
-| Total points | 0.279 |
-| Power ranking (half-life 6) | 0.274 |
+| Ranking at week N                           | Spearman with rest-of-season wins |
+| ------------------------------------------- | --------------------------------- |
+| Real record (ties in wins broken by points) | 0.221                             |
+| Total points                                | 0.279                             |
+| Power ranking (half-life 6)                 | 0.274                             |
 
 - Power ranking minus record: **+0.053 [+0.009, +0.094]**: it predicts better than the
   record alone.

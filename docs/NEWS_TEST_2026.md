@@ -207,13 +207,13 @@ and the joining of cells. The players left out for July news stay left out.
 
 ### How the result is read
 
-| Result | Reading |
-| --- | --- |
-| Interval entirely below 0, effect below the 2.5th percentile of the placebo, **and** below 0 against the cutoff-date baseline | The news layer keeps its 2027 slot. The size goes into the power calculation of #426 |
-| The first two hold, but the effect is 0 or above against the cutoff-date baseline | "Depends on the baseline". Both numbers are given, and #426 may not use the size |
-| Interval across 0, or not past the placebo | "Not shown", with the smallest effect this test could have detected (2.8 times the bootstrap's standard error: 80% power, two-sided 5%) |
-| Interval entirely above 0 | The news points the wrong way. #426 has to explain that before it uses these classes |
-| Fewer than 8 affected players | No verdict. The number is reported and labelled too small |
+| Result                                                                                                                        | Reading                                                                                                                                 |
+| ----------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| Interval entirely below 0, effect below the 2.5th percentile of the placebo, **and** below 0 against the cutoff-date baseline | The news layer keeps its 2027 slot. The size goes into the power calculation of #426                                                    |
+| The first two hold, but the effect is 0 or above against the cutoff-date baseline                                             | "Depends on the baseline". Both numbers are given, and #426 may not use the size                                                        |
+| Interval across 0, or not past the placebo                                                                                    | "Not shown", with the smallest effect this test could have detected (2.8 times the bootstrap's standard error: 80% power, two-sided 5%) |
+| Interval entirely above 0                                                                                                     | The news points the wrong way. #426 has to explain that before it uses these classes                                                    |
+| Fewer than 8 affected players                                                                                                 | No verdict. The number is reported and labelled too small                                                                               |
 
 **Expect a weak test.** The earlier look had 18 players and an interval 0.43 wide, a standard error
 of about 0.11. At that size only an effect of about 0.3 would be found reliably. "Not shown" would

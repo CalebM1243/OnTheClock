@@ -6,14 +6,14 @@ from anywhere. It is written for Windows PowerShell, run from the repository fol
 
 What you end up with:
 
-* one Railway service built from `backend/Dockerfile` (it also builds the dashboard),
+- one Railway service built from `backend/Dockerfile` (it also builds the dashboard),
   served at `https://<name>.up.railway.app`, with its settings kept in
   `.railway/railway.ts` (see [Railway settings](#railway-settings));
-* a small volume at `/data` that holds the accounts file and the models the last deploy
+- a small volume at `/data` that holds the accounts file and the models the last deploy
   from your PC brought;
-* automatic deploys of `main` after every merge whose checks all pass, once you add one
+- automatic deploys of `main` after every merge whose checks all pass, once you add one
   GitHub secret (see [Automatic deploys](#automatic-deploys)).
-* **invite-only accounts**: nobody can sign up. Only someone you give a key to gets in.
+- **invite-only accounts**: nobody can sign up. Only someone you give a key to gets in.
   At first that is only you.
 
 ## After time away: one command
@@ -44,11 +44,11 @@ is who can merge, so keep merging to the reviewed flow.
 
 Prices as of December 2026 ([Railway pricing](https://docs.railway.com/pricing/plans)):
 
-| Plan | Price | Includes | Limits that matter here |
-|---|---|---|---|
-| Trial (new accounts) | $0 | a one-time $5 credit | 1 GB RAM, 0.5 GB volume |
-| Free | $0, no card | $5 of usage a month | 0.5 GB RAM, 1 vCPU, 0.5 GB volume |
-| Hobby | $5 a month | $5 of usage a month | 5 GB volume; you pay usage above $5 |
+| Plan                 | Price       | Includes             | Limits that matter here             |
+| -------------------- | ----------- | -------------------- | ----------------------------------- |
+| Trial (new accounts) | $0          | a one-time $5 credit | 1 GB RAM, 0.5 GB volume             |
+| Free                 | $0, no card | $5 of usage a month  | 0.5 GB RAM, 1 vCPU, 0.5 GB volume   |
+| Hobby                | $5 a month  | $5 of usage a month  | 5 GB volume; you pay usage above $5 |
 
 Usage is billed by the second: RAM $10 per GB-month, CPU $20 per vCPU-month, volume
 $0.15 per GB-month, traffic $0.05 per GB. This server is idle almost all the time, so
@@ -205,10 +205,10 @@ from your PC can bring them. The server **keeps what a PC deploy brought on its 
 (`/data/bundle`) and serves it after every deploy that brings none, such as the
 automatic ones:
 
-* `-Models`, `-Research` or `-Exclusions` given: the server uses exactly what this deploy
+- `-Models`, `-Research` or `-Exclusions` given: the server uses exactly what this deploy
   brought and replaces the kept copy **whole**. Leave `-Research` out and the server has
   no research afterwards, even if an earlier deploy brought some.
-* none of them given: the script says "deploying the code only", and the server keeps
+- none of them given: the script says "deploying the code only", and the server keeps
   what it has.
 
 The kept copy is made once per deploy from the PC (its `DEPLOY_ID`): Railway restarting
@@ -229,7 +229,11 @@ On your PC, a scheduled task (`deploy/model-promote-task.ps1`) checks
 small file there:
 
 ```json
-{"id": "promote-big-2026", "models": "models-big-2026", "note": "who asked and why"}
+{
+  "id": "promote-big-2026",
+  "models": "models-big-2026",
+  "note": "who asked and why"
+}
 ```
 
 The task uploads only a folder named `models-...` directly in `data\`, only if it loads
@@ -373,7 +377,7 @@ It is off until the `production` environment has the `RAILWAY_TOKEN` secret. To 
    main's newest commit and ends with "deployed commit ...". Each later merge that
    changes the server does the same by itself.
 
-If the domain or the service's name ever changes, set the repository *variables*
+If the domain or the service's name ever changes, set the repository _variables_
 (**Settings**, **Secrets and variables**, **Actions**, **Variables** tab) `OTC_URL`
 (`https://<your domain>`) and `OTC_SERVICE`.
 
@@ -386,6 +390,7 @@ answered `/healthz` before the deploy (it asks six times over about a minute) an
 server is healthy on the right commit, the deploy accepts it without models, prints a
 warning, and does not roll back. A live server that had models, or that answered without
 saying, followed by one without still rolls back. Then, once:
+
 1. From the PC: `deploy\railway-deploy.ps1 -Models <folder>` to load the models.
 2. Sign in again (accounts are not copied anywhere).
 3. Turn phone alerts on again on each phone.
@@ -409,11 +414,11 @@ restart on failure (5 tries), 15 seconds of draining, one replica. It replaced
 
 How it differs from `railway.json`:
 
-* **Railway does not read the file when it deploys.** `railway config apply` writes
+- **Railway does not read the file when it deploys.** `railway config apply` writes
   its settings onto the service, and every deploy after that uses them. The deploy
   script checks that the service matches the file before each upload, and with
   `-ApplyConfig` applies it (it shows the changes and asks first).
-* **It owns only what it declares** (`export const partial = "OnTheClock"`): the
+- **It owns only what it declares** (`export const partial = "OnTheClock"`): the
   service's build and deploy settings and the `ontheclock-volume` volume attached at
   `/data`. The attachment has to be declared: it is a setting of the service, and a
   file without it plans detaching the volume (and every account with it). So are the
@@ -421,7 +426,7 @@ How it differs from `railway.json`:
   domain and the variables stay as they are in the dashboard; variables are
   never read or written (`variables: { managed: false }`), so no secret goes into the
   repository. If you rename, resize or move the volume in Railway, change the file too.
-* **The deploy script never applies a plan that removes or detaches anything**, even
+- **The deploy script never applies a plan that removes or detaches anything**, even
   with `-ApplyConfig`: it stops and asks you to fix the file.
 
 To see what the file would change without deploying, from the repository folder:
@@ -446,8 +451,8 @@ backend\.venv\Scripts\ontheclock.exe admin accounts create caleb --server https:
 It prints your key (`otc_...`) once. The server keeps only a hash of it, so save it
 in your password manager. Then:
 
-* **Phone**: open `https://<your domain>/app/`, paste the key, and enter a draft link.
-* **Extension**: in its options, set the server to `https://<your domain>` (Chrome asks
+- **Phone**: open `https://<your domain>/app/`, paste the key, and enter a draft link.
+- **Extension**: in its options, set the server to `https://<your domain>` (Chrome asks
   to allow that site) and paste the key.
 
 ### Later: inviting someone, and taking access away
@@ -495,11 +500,11 @@ end at once when you remove someone. Keys (`otc_...`) keep working for scripts.
 
 In Railway, open the service **OnTheClock** > **Variables** > **New Variable**, and add:
 
-| Name | Value |
-| --- | --- |
-| `ONTHECLOCK_GOOGLE_CLIENT_ID` | the client id |
-| `ONTHECLOCK_GOOGLE_CLIENT_SECRET` | the client secret |
-| `ONTHECLOCK_ADMIN_EMAILS` | your Gmail address |
+| Name                              | Value              |
+| --------------------------------- | ------------------ |
+| `ONTHECLOCK_GOOGLE_CLIENT_ID`     | the client id      |
+| `ONTHECLOCK_GOOGLE_CLIENT_SECRET` | the client secret  |
+| `ONTHECLOCK_ADMIN_EMAILS`         | your Gmail address |
 
 Deploy the change Railway offers; the server restarts. It works out
 its own address from Railway (`RAILWAY_PUBLIC_DOMAIN`); set
@@ -507,14 +512,14 @@ its own address from Railway (`RAILWAY_PUBLIC_DOMAIN`); set
 
 ### 12. Use it
 
-* **Invite list**: open `https://<your domain>/admin`, sign in, add or remove emails,
+- **Invite list**: open `https://<your domain>/admin`, sign in, add or remove emails,
   sign people out, or turn accounts off. Only `ONTHECLOCK_ADMIN_EMAILS` can open it.
-* **Extension**: load the new build once with **Remove**, then **Load unpacked** (its id
+- **Extension**: load the new build once with **Remove**, then **Load unpacked** (its id
   is now fixed by the manifest's `key`, so every copy, a friend's too, has the id
   `cjmjobcinpmnllffdhhbledmoggcebai` that sign-in accepts). Open its settings and press
   **Sign in with Google**.
-* **Phone**: open `https://<your domain>/app/` and press **Sign in with Google**.
-* **Giving someone the extension** (only once the steps in `docs/SECURITY.md` "Before
+- **Phone**: open `https://<your domain>/app/` and press **Sign in with Google**.
+- **Giving someone the extension** (only once the steps in `docs/SECURITY.md` "Before
   anyone else gets access" are done): add their email to the invite list, then send them
   `https://<your domain>/app/extension/`. The image builds the hand-install zip itself
   (`backend/Dockerfile`: `npm run package:extension` then `clients/scripts/publish-extension.mjs`,
@@ -540,32 +545,32 @@ session. The database keeps only hashes of sessions, like keys. Details:
 
 ## If something goes wrong
 
-* **502 from the domain while the deploy is healthy**: the domain's target port is
+- **502 from the domain while the deploy is healthy**: the domain's target port is
   not the one the server listens on. Service **Settings**, **Networking**: set it to
   8080 (Railway's `PORT`).
-* **Container exits with "docker-entrypoint.sh: No such file"**: the script got
+- **Container exits with "docker-entrypoint.sh: No such file"**: the script got
   Windows line endings. The deploy script archives with `core.autocrlf=false` and
   `.gitattributes` keeps `*.sh` as LF; make sure you deploy a commit that has both.
-* **"No linked project" though you ran `railway link`**: the link is stored per
+- **"No linked project" though you ran `railway link`**: the link is stored per
   folder path, letter case included. Run the script from the same spelling of the
   folder you linked from (`C:\path\to\OnTheClock`).
-* **"Service not found"**: the folder's link doesn't match a service. `railway status`
+- **"Service not found"**: the folder's link doesn't match a service. `railway status`
   shows the link; run `railway link` again and pick the project, environment and
   service. (`-Service <name>` deploys to another service of the linked project.)
-* **"The service's settings differ from .railway\railway.ts"**: someone changed a
+- **"The service's settings differ from .railway\railway.ts"**: someone changed a
   setting in the dashboard, or the file changed. Read the plan it printed; to make the
   service match the file, run the script again with `-ApplyConfig`. To keep a
   dashboard change instead, put it in `.railway/railway.ts` first.
-* **"railway config plan failed"**: run `railway config plan` yourself to see why.
+- **"railway config plan failed"**: run `railway config plan` yourself to see why.
   "Config File path" in the message: run `railway config migrate cutover` once
   (it only stops the service reading `railway.json`, and `railway config migrate undo`
   reverts it). A Node or `railway/iac` error: run `npm ci --prefix .railway`.
-* **Build fails**: the script prints Railway's build log. The same image is built and
+- **Build fails**: the script prints Railway's build log. The same image is built and
   smoke-tested by CI on every pull request, so a failure that CI didn't see is usually
   the bundle (a wrong `-Models` folder).
-* **Healthcheck fails / "OOM"**: open the deploy's logs in Railway. Out of memory on
+- **Healthcheck fails / "OOM"**: open the deploy's logs in Railway. Out of memory on
   Free means switching to Hobby or lowering `ONTHECLOCK_PREDICTION_RUNS`.
-* **Alert "Data damaged"** (`data: damaged` on `/healthz`): one of the files beside the
+- **Alert "Data damaged"** (`data: damaged` on `/healthz`): one of the files beside the
   accounts file (`notes.sqlite3`, `imports.sqlite3`, `trade_offers.sqlite3` or `accounts.sqlite3`) was not a
   database, or its integrity check failed (`PRAGMA quick_check` also reports a NOT NULL or
   CHECK violation, so a healthy file with one odd row is moved aside too: look in the
@@ -576,26 +581,26 @@ session. The database keeps only hashes of sessions, like keys. Details:
   locked file or a full disk moves nothing aside: notes then run in memory and imports and
   saved trade offers are off; free the disk or restart. A newer schema ("was written by a newer OnTheClock") or a
   full disk still stops the start, as before.
-* **Alert "No accounts"** (`accounts: none`): the accounts file has no account, so every
+- **Alert "No accounts"** (`accounts: none`): the accounts file has no account, so every
   key answers 401. After a damaged file this is expected: make an account again
   (`ontheclock admin accounts create NAME --server URL`, or sign in with an admin email). New accounts are
   numbered above any number the other files still hold (notes, imports, saved trade offers,
   phone alerts and their settings, ESPN copies), so nobody sees another's data.
-* **Changing `SCHEMA_VERSION`** in `accounts.py` or `imports.py`: a rolled-back server
+- **Changing `SCHEMA_VERSION`** in `accounts.py` or `imports.py`: a rolled-back server
   refuses a newer file. Release a version that can run on the new schema first, then the
   one that writes it (`test_damaged_files.py` pins both numbers).
-* **"The API is closed"** (503): `ONTHECLOCK_ACCOUNTS_DB` is not set.
-* **"Sign-in is not set up"**: one of `ONTHECLOCK_GOOGLE_CLIENT_ID`,
+- **"The API is closed"** (503): `ONTHECLOCK_ACCOUNTS_DB` is not set.
+- **"Sign-in is not set up"**: one of `ONTHECLOCK_GOOGLE_CLIENT_ID`,
   `ONTHECLOCK_GOOGLE_CLIENT_SECRET` or `ONTHECLOCK_ACCOUNTS_DB` is missing (the server's
   log says which). **Google says `redirect_uri_mismatch`**: the redirect URI in step 10
   must match the server's address exactly, `https://` and `/auth/google/callback`
   included.
-* **Admin commands say "no admin routes"**: `ONTHECLOCK_ADMIN_TOKEN` is not set on the
+- **Admin commands say "no admin routes"**: `ONTHECLOCK_ADMIN_TOKEN` is not set on the
   service. Railway holds variable changes until you press **Deploy** on the banner it
   shows.
-* **Lost the admin token**: make a new one (step 5) and replace the variable. Accounts
+- **Lost the admin token**: make a new one (step 5) and replace the variable. Accounts
   are not affected.
-* **"sign-in data is sealed with a data key this server doesn't have"**: the server's
+- **"sign-in data is sealed with a data key this server doesn't have"**: the server's
   `ONTHECLOCK_DATA_KEY` was removed or changed. If you still have the old key, set the
   variable back to it and nothing is lost. **Lost the data key** for good: Google
   sign-in and invite-list changes stay refused until you give up on what it sealed:
@@ -605,21 +610,21 @@ session. The database keeps only hashes of sessions, like keys. Details:
   signed in with Google gets a new account at their next sign-in, once you add their
   email to the invite list again (the whole list has to be entered again). Imported
   league drafts sealed with the lost key can't be read either; see SECURITY.md.
-* **The promote task does nothing**: read `data\promote\task.log` and the files in
+- **The promote task does nothing**: read `data\promote\task.log` and the files in
   `data\promote\done\`. "no models routes": the service has no `ONTHECLOCK_MODELS_TOKEN`
   (run Register again) or `ONTHECLOCK_MODELS_DIR` is set on it. A lost or leaked models
   token: `.\deploy\model-promote-task.ps1 -Action Register -NewToken`.
-* **New models are wrong**: `ontheclock admin models rollback` (above) puts the previous
+- **New models are wrong**: `ontheclock admin models rollback` (above) puts the previous
   folder back; a deploy from the PC with `-Models` replaces them too.
-* **Lost the volume**: every account is gone; create them again (new keys). Models come
+- **Lost the volume**: every account is gone; create them again (new keys). Models come
   back by themselves from the PC's model task within the hour (`models: missing`, see
   "A server that lost its models" above). The PC's copy of the in-season records stops
   with "fewer than ... known here" until you either put the copy back on the new, still
   empty server or run `captures-task.ps1 -Action RunNow -NewRecord` once: see
   [CAPTURES.md](CAPTURES.md), "After the server lost its disk".
-* **Roll back**: in the service's **Deployments**, pick an earlier one, **Rollback**
+- **Roll back**: in the service's **Deployments**, pick an earlier one, **Rollback**
   (or **Redeploy**).
-* **The deploy workflow failed**: open the run in **Actions**. "a check did not pass":
+- **The deploy workflow failed**: open the run in **Actions**. "a check did not pass":
   fix main first, nothing was deployed. "did not go live; the previous server is still
   answering": the build or Railway's health check failed, the old server kept running.
   "rolled back": the new server came up wrong (usually without models: deploy from the

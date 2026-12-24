@@ -1,9 +1,11 @@
 /** The practice page's first screen: the league to practice in. */
 import type { JSX } from "preact";
-import { useEffect, useMemo, useState } from "preact/hooks";
+import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 
-import { benchOf, flexOf, hasKicker, lineupOf, type LeagueSetup } from "../site/league-setup";
+import type { LeagueSetup } from "../site/league-setup";
 import { GetExtension } from "../ui/GetExtension";
+
+import { fitNotes, settingsFromSetup } from "./fit";
 
 import {
   DEFAULT_SETTINGS,
@@ -212,9 +214,9 @@ export function placeOf(
   linkedEspn: string | null,
   inLeague: boolean,
 ): Place {
+  if (!inLeague) return { kind: "settings" };
   if (named !== null) return { kind: "sleeper", id: named };
   if (linkedEspn !== null) return { kind: "espn", wanted: { id: linkedEspn, fromLink: true } };
-  if (!inLeague) return { kind: "settings" };
   const { source } = setup;
   if (source.kind === "sleeper") return { kind: "sleeper", id: source.id };
   if (source.kind === "espn" && ESPN_ID.test(source.id)) {
@@ -294,7 +296,7 @@ function InLeague(props: {
       {(
         [
           [true, "This league's managers"],
-          [false, "Its settings only"],
+          [false, "Your league's settings"],
         ] as const
       ).map(([value, label]) => (
         <button
@@ -335,23 +337,6 @@ function KeptConfirm(props: {
   );
 }
 
-/** The league's settings as the practice routes take them (the draft spot 0, not known,
- * is "Random"). */
-export function settingsFromSetup(setup: LeagueSetup): PracticeSettings {
-  return {
-    teams: setup.teams,
-    lineup: lineupOf(setup.slots),
-    scoring: setup.scoring,
-    bench: benchOf(setup.slots),
-    flex: flexOf(setup.slots),
-    kicker: hasKicker(setup.slots),
-    tePremium: setup.tePremium,
-    slot: setup.slot === 0 ? null : setup.slot,
-    draftType: setup.auction ? "auction" : "snake",
-    budget: setup.budget,
-  };
-}
-
 /** Whether the practice uses the settings as typed: no league is chosen, or ESPN did not
  * send the chosen one (and it is not one the address named). */
 function usesOwnSettings(place: Place, espn: Found): boolean {
@@ -375,14 +360,31 @@ function usePlace(props: {
   readonly league?: string | null;
   readonly espn?: string | null;
 }) {
-  const named = props.league ? leagueIdFromInput(props.league) : null;
-  const linkedEspn = named === null && props.espn && ESPN_ID.test(props.espn) ? props.espn : null;
+  // A league in the address is for this visit: choosing another league in the bar replaces it.
+  const opened = useRef(props.setup.source);
+  const sameLeague =
+    opened.current.kind === props.setup.source.kind &&
+    (opened.current.kind === "typed" ||
+      (props.setup.source.kind !== "typed" && opened.current.id === props.setup.source.id));
+  const named = sameLeague && props.league ? leagueIdFromInput(props.league) : null;
+  const linkedEspn =
+    sameLeague && named === null && props.espn && ESPN_ID.test(props.espn) ? props.espn : null;
   const [inLeague, setInLeague] = useState(true);
   const [league, setLeague] = useState<ChosenSleeper>({ league: null, team: null });
   const [espn, setEspn] = useState<Found>({ id: null, checked: false });
   const place = placeOf(props.setup, named, linkedEspn, inLeague);
-  const withLeague = props.setup.source.kind !== "typed" && named === null && linkedEspn === null;
+  const withLeague = props.setup.source.kind !== "typed" || named !== null || linkedEspn !== null;
   return { place, withLeague, inLeague, setInLeague, league, setLeague, espn, setEspn };
+}
+
+/** What a practice draft changes about the league's numbers, when it does. */
+function FitNote(props: { readonly setup: LeagueSetup }): JSX.Element | null {
+  const notes = fitNotes(props.setup);
+  return notes.length === 0 ? null : (
+    <p class="otp-note" role="status">
+      Practice uses {notes.join("; ")}.
+    </p>
+  );
 }
 
 function Where(props: {
@@ -462,6 +464,7 @@ export function SetupForm(props: {
         onLeague={(l, team) => setLeague({ league: l, team })}
         onEspn={setEspn}
       />
+      {ownSettings ? <FitNote setup={props.setup} /> : null}
       {spotMissing && ownSettings ? (
         <p class="otp-note" role="status">
           Choose your draft spot in "Your league" above: by hand it is a fact about the real room.
