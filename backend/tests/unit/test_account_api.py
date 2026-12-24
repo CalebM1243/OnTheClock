@@ -104,6 +104,7 @@ def test_the_server_registers_every_per_account_store(app: FastAPI) -> None:
         "phone-alerts",
         "practice-drafts",
         "practice-espn-leagues",
+        "problem-reports",
         "trade-offers",
     )
 
@@ -154,6 +155,7 @@ def test_an_account_sees_what_is_kept_about_it(
         {"what": "Phone alerts: your phones and the leagues you turned on, encrypted", "count": 0},
         {"what": "Practice drafts being held (server memory only)", "count": 0},
         {"what": "ESPN leagues sent for practice drafts (server memory only)", "count": 0},
+        {"what": "Problem reports you sent", "count": 0},
         {"what": "Trade ideas you marked as offered or not interested", "count": 0},
     ]
     assert answer.headers["Cache-Control"] == "no-store"

@@ -52,6 +52,7 @@ from ontheclock.api import (
     admin_copied,
     admin_espn_numbers,
     admin_models,
+    admin_problems,
     admin_wednesday,
     alerts,
     auth,
@@ -66,6 +67,7 @@ from ontheclock.api import (
     playoff_odds,
     powerrank,
     practice,
+    problems,
     rewind,
     rivalries,
     scouting,
@@ -122,6 +124,7 @@ from ontheclock.playoffodds.espn_title import get_lines_store_of
 from ontheclock.powerrank.store import PowerStore
 from ontheclock.practice.drafts import PracticeDrafts, PracticeLimits
 from ontheclock.prediction.corpus import CorpusDraft
+from ontheclock.problems.store import PROBLEMS_FILE, AddressLimit, ProblemStore
 from ontheclock.recommend.plan_process import planning_in_a_process
 from ontheclock.rewind.service import RewindService
 from ontheclock.rivalry.store import RivalryStore
@@ -313,6 +316,7 @@ def create_app(
             counting_errors(_started_monitor(app)),
             _account_store(settings, app.state.data_health) as accounts,
             _import_store(settings, app.state.data_health) as imported,
+            _problem_store(settings, app.state.data_health) as reports,
             _board_stores(app, settings),
             _league_copies(app, settings),
             # Auction sheets' roster plans, off this process's interpreter lock.
@@ -320,6 +324,7 @@ def create_app(
         ):
             app.state.accounts = app.state.gate.accounts = accounts
             app.state.imports = imported
+            app.state.problems = reports
             try:
                 async with (
                     _phone_alerts(app, settings),
@@ -328,11 +333,13 @@ def create_app(
                     _warming(app, settings),
                     _probing(app, settings),
                     _alert_loop(app),
+                    _pruning_reports(app),
                 ):
                     yield
             finally:
                 app.state.accounts = app.state.gate.accounts = None
                 app.state.imports = None
+                app.state.problems = None
 
     @asynccontextmanager
     async def serving(app: FastAPI) -> AsyncIterator[None]:
@@ -467,6 +474,7 @@ def create_app(
         channel.router,
         espn.router,
         imports.router,
+        problems.router,
         scouting.router,
         share.router,
         espn.channel_router,
@@ -560,7 +568,8 @@ async def _phone_alerts(app: FastAPI, settings: Settings) -> AsyncIterator[None]
 def _start_without_accounts(app: FastAPI, settings: Settings) -> None:
     """No accounts until the lifespan opens the file; the feature switches read them
     from ``app.state`` once it has."""
-    app.state.accounts = app.state.imports = None
+    app.state.accounts = app.state.imports = app.state.problems = None
+    app.state.problem_address_limit = AddressLimit()
     app.state.features = Features(
         settings.feature_levels, settings.admin_email_set, lambda: app.state.accounts
     )
@@ -1105,7 +1114,41 @@ def _add_account_data(app: FastAPI) -> None:
         count=imports_count,
         forget=imports_forget,
     )
+    _add_problems_holder(app, holders)
     app.state.account_data = holders
+
+
+def _add_problems_holder(app: FastAPI, holders: AccountDataHolders) -> None:
+    """Problem reports the account sent (:mod:`ontheclock.problems`), kept on disk."""
+
+    def reports() -> ProblemStore | None:
+        return getattr(app.state, "problems", None)
+
+    def unopened() -> int:
+        """No store: nothing kept, unless there is a file this server couldn't open
+        (see the log). Then an account must not be deleted without its reports (as for
+        imported drafts): raising makes the delete answer 503 and keep the account."""
+        settings: Settings = app.state.settings
+        if settings.accounts_db is not None and (
+            settings.accounts_db.with_name(PROBLEMS_FILE).exists()
+        ):
+            raise RuntimeError("the problem reports file can't be opened")
+        return 0
+
+    def reports_count(account_id: int) -> int:
+        store = reports()
+        return unopened() if store is None else store.count(account_id)
+
+    def reports_forget(account_id: int) -> int:
+        store = reports()
+        return unopened() if store is None else store.delete_account(account_id)
+
+    holders.register(
+        "problem-reports",
+        "Problem reports you sent",
+        count=reports_count,
+        forget=reports_forget,
+    )
 
 
 def _add_rewind_holder(app: FastAPI, holders: AccountDataHolders) -> None:
@@ -1141,6 +1184,7 @@ def _add_signin(app: FastAPI, settings: Settings) -> None:
     if problem is not None and settings.google_client_id is not None:
         logging.getLogger(__name__).warning("Sign in with Google is off: %s", problem)
     app.include_router(auth.router)
+    app.include_router(admin_problems.router)
     app.include_router(access.router)
     _add_account_data(app)
     app.include_router(account.router)
@@ -1543,6 +1587,45 @@ def _import_limits(settings: Settings) -> _ImportLimits:
         "max_total_bytes": settings.imports_total_limit_mb * 1_000_000,
         "min_free_bytes": settings.imports_min_free_mb * 1_000_000,
     }
+
+
+def _problem_store(
+    settings: Settings, health: DataHealth
+) -> contextlib.AbstractContextManager[ProblemStore | None]:
+    """Problem reports (:mod:`ontheclock.problems`): a file beside the accounts file. Without
+    the data key the store only deletes and prunes (reports are switched off); a file
+    that can't be opened leaves reports off and the server running."""
+    if settings.accounts_db is None:
+        return contextlib.nullcontext()
+    path = settings.accounts_db.with_name(PROBLEMS_FILE)
+    found = opened_or_replaced(
+        lambda: ProblemStore(path, key=_data_key(settings)), path, "problem reports", health
+    )
+    return contextlib.nullcontext() if found is None else found
+
+
+@contextlib.asynccontextmanager
+async def _pruning_reports(app: FastAPI) -> AsyncIterator[None]:
+    """Once a day, drop the reports past their time (also done as the store opens)."""
+
+    async def loop() -> None:
+        while True:
+            await asyncio.sleep(24 * 3600)
+            store: ProblemStore | None = app.state.problems
+            if store is None:
+                continue
+            try:
+                await asyncio.to_thread(store.expire)
+            except (sqlite3.Error, OSError) as exc:
+                log.error("old problem reports could not be dropped (%s)", type(exc).__name__)
+
+    task = asyncio.create_task(loop())
+    try:
+        yield
+    finally:
+        task.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await task
 
 
 def _imports_for_deletion(
