@@ -260,7 +260,21 @@ def _full_today(_email: str) -> tuple[str, str, str, int]:
     )
 
 
-_REFUSALS = {"not_invited": _not_invited, "full": _full, "full_today": _full_today}
+def _made_today(_email: str) -> tuple[str, str, str, int]:
+    return (
+        "made_today",
+        "You deleted your account today",
+        "You deleted your account today. You can sign up again tomorrow.",
+        403,
+    )
+
+
+_REFUSALS = {
+    "not_invited": _not_invited,
+    "full": _full,
+    "full_today": _full_today,
+    "made_today": _made_today,
+}
 """A sign-in check's refusal -> the reason the extension is told, and the page's title,
 text and status. No waiting list: nothing about a refused person is stored."""
 

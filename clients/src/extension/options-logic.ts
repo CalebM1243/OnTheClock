@@ -270,6 +270,7 @@ const REFUSALS: Readonly<Record<string, string>> = {
     "That Google account is not on the invite list. Ask the person who runs OnTheClock to add your email.",
   full: "OnTheClock is full right now and not taking new people. Check back later.",
   full_today: "OnTheClock is full right now. Try again tomorrow.",
+  made_today: "You deleted your account today. You can sign up again tomorrow.",
   disabled: "That account has been turned off.",
   cancelled: "Sign-in was cancelled.",
 };
