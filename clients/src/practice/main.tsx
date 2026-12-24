@@ -1,6 +1,7 @@
 /** The practice page: glue between the browser and `PracticeApp`. */
 import { render } from "preact";
 
+import { fetchTags } from "../core/tags";
 import { DASHBOARD_CSS } from "../dashboard/styles";
 import { PANEL_CSS } from "../ui/styles";
 import { PracticeApp } from "./PracticeApp";
@@ -18,6 +19,15 @@ if (host !== null) {
       fetch={(url, init) => fetch(url, init)}
       leagueFromAddress={new URLSearchParams(location.search).get("league")}
       espnFromAddress={new URLSearchParams(location.search).get("espn")}
+      loadTags={(token) =>
+        fetchTags(
+          (url, init) => fetch(url, { ...init, credentials: "same-origin", cache: "no-store" }),
+          location.origin,
+          token,
+        )
+      }
+      search={location.search}
+      onCarried={() => history.replaceState(null, "", location.pathname)}
     />,
     host,
   );

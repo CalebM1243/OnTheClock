@@ -22,6 +22,7 @@
                     sans-serif;
             }
             main {
+                overflow-wrap: anywhere;
                 max-width: 44rem;
                 margin: 0 auto;
                 padding: 2rem 1.25rem 4rem;
@@ -50,13 +51,14 @@
             }
             figure img {
                 display: block;
+                box-sizing: border-box;
                 max-width: 100%;
                 height: auto;
                 border-radius: 12px;
                 border: 1px solid #2a323d;
             }
             figure.panel img {
-                max-width: 22rem;
+                max-width: min(100%, 22rem);
             }
             figcaption {
                 font-size: 0.9rem;
@@ -377,7 +379,11 @@
                 </li>
                 <li>
                     <strong>Best pick now</strong> is the player who adds the most to your team if
-                    you take him now, with the reasons in plain words.
+                    you take him now, with the reasons in plain words. When the players just behind
+                    him are too close to tell apart (within 3 points a season for the check of the
+                    whole draft, 1 point for a quick answer), the card says
+                    <strong>Toss-up with</strong> and their names: any of them is a good pick, so
+                    choose on what you know that the numbers don't.
                 </li>
                 <li>
                     <strong>Team value</strong> is how much the pick adds to your team's season, in
@@ -507,13 +513,27 @@
                 later.
             </p>
             <h3>Prep</h3>
+            <p>
+                Board, Practice, Keepers, Scouting and Sheet share one
+                <strong>Your league</strong> box at the top, so you set the league once. Press
+                <strong>Change</strong> to edit it, or open <strong>Fill in from a league</strong>:
+                <strong>Use ESPN league…</strong> for a league the extension has read (it also fills
+                in your draft spot from ESPN's draft order), or a Sleeper league's link or username.
+                If the box says a league's settings were not read, press
+                <strong>Fill in from this league</strong>. Where your draft spot isn't known, the
+                Sheet says it is made for pick 1.
+            </p>
             <ul>
                 <li>
                     <a href="/app/board/">Prep board</a>: before the draft, every player in value
                     tiers for your scoring and league size, the players the room takes much earlier
                     or later than our value (sleepers and overvalued), whose ADP has moved in the
                     last week, and your own tags and notes, which show as badges in the draft panel.
-                    It asks for settings only, never a league link.
+                    The <strong>My notes</strong> tab can
+                    <strong>Save my notes to a file</strong> and
+                    <strong>Load notes from a file</strong>, so they survive if the server's copy is
+                    ever lost. Under <strong>Your league</strong>, a <strong>Get ready</strong>
+                    list shows what is done and what is left before your draft.
                 </li>
                 <li>
                     <a href="/app/practice/">Practice</a>: draft a whole league, snake or auction,
@@ -610,6 +630,13 @@
                 opens on This week.
             </p>
             <p>
+                Before a league's draft, or once its season is over, the This week, Lineup, Waivers
+                and Trades buttons show a card instead. Before the draft it is
+                <strong>Your draft hasn't happened yet</strong>, with
+                <strong>Follow this league's draft</strong> (Sleeper) and
+                <strong>Practice in this league</strong>. The tabs start working with week 1.
+            </p>
+            <p>
                 An ESPN league's rosters and projections are from the last time you opened it on
                 ESPN. Injury news is newer: it comes from Sleeper, and players whose status changed
                 since then are marked. After you open a league once, the extension also keeps
@@ -647,7 +674,10 @@
                     are estimates, and it never changes your lineup. At a game with rain forecast,
                     quarterbacks, receivers and tight ends count for 10% less (running backs 5%),
                     and a note on the tab says so. It only tips a close call; rain at an indoor game
-                    or a roof that is closed changes nothing.
+                    or a roof that is closed changes nothing. In a Sleeper league with auto-subs on,
+                    an <strong>Auto-subs</strong> card names whom to put in for a Questionable
+                    starter, so he goes in by himself if the starter is ruled out. You set it in
+                    Sleeper's phone app: OnTheClock can't see which subs you have already named.
                 </li>
                 <li>
                     <strong>Trades and pickups</strong>: every trade and pickup, graded by replaying
@@ -843,7 +873,11 @@
                     Enter takes first; <strong>Undo</strong> takes the last pick back). The panel on
                     that page gives its advice on the board you make. Your picks are also kept in
                     this browser, so if the server restarts the page offers to start again from
-                    them. Snake drafts only.
+                    them. Snake drafts only. If the panel says <strong>Behind</strong> for 20
+                    seconds, tap <strong>Go on by hand</strong> instead: it opens Practice in a new
+                    tab with the board the server already has, so you don't type the earlier picks,
+                    and the live draft keeps running. The picks you enter there are not kept in this
+                    browser: after a server restart, tap <strong>Go on by hand</strong> again.
                 </li>
                 <li>
                     <strong>The server is down on draft night.</strong> The panel reconnects by

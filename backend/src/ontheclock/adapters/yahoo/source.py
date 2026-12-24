@@ -124,7 +124,7 @@ class YahooDraftSource(LiveFeedSource):
             ):
                 continue
             events.extend(self.tracker.apply(frame, observed_at))
-        self._finish_push(events)
+        self._finish_push(events, carried_lines=bool(batch))
         return self._result(len(frames))
 
     def _heard(self, frame: object) -> None:

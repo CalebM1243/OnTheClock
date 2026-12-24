@@ -16,10 +16,25 @@ interface Call {
   body?: string | undefined;
 }
 
-function rig(options: { auction?: boolean; refuse?: number; sleeperDown?: boolean } = {}) {
+function rig(
+  options: {
+    auction?: boolean;
+    refuse?: number;
+    sleeperDown?: boolean;
+    picksNull?: boolean;
+    draftDown?: boolean;
+    serverThrows?: boolean;
+  } = {},
+) {
   const timers = new FakeTimers();
   const calls: Call[] = [];
-  const state = { picks: [{ pick_no: 1 }], refuse: options.refuse ?? 0, down: options.sleeperDown };
+  const state = {
+    picks: [{ pick_no: 1 }],
+    refuse: options.refuse ?? 0,
+    down: options.sleeperDown,
+    /** Who Sleeper's draft says is up for bids. */
+    nominated: "100",
+  };
   const fetch: FeedFetch = (url, init) => {
     calls.push({ method: init.method, url, body: init.body });
     const reply = (ok: boolean, status: number, body: unknown) =>
@@ -27,12 +42,20 @@ function rig(options: { auction?: boolean; refuse?: number; sleeperDown?: boolea
     if (url.startsWith("https://api.sleeper.app/v1/")) {
       if (state.down)
         return Promise.resolve({ ok: false, status: 503, text: () => Promise.resolve("") });
+      if (options.picksNull && url.includes("/picks")) return reply(true, 200, null);
+      if (options.draftDown && !url.includes("/picks"))
+        return Promise.resolve({ ok: false, status: 503, text: () => Promise.resolve("") });
       return reply(
         true,
         200,
-        url.includes("/picks") ? state.picks : { type: options.auction ? "auction" : "snake" },
+        url.includes("/picks")
+          ? state.picks
+          : options.auction
+            ? { type: "auction", metadata: { nominated_player_id: state.nominated } }
+            : { type: "snake" },
       );
     }
+    if (options.serverThrows) return Promise.reject(new TypeError("Failed to fetch"));
     if (state.refuse > 0) return reply(false, state.refuse, {});
     return reply(true, 200, { taken: true });
   };
@@ -120,10 +143,10 @@ describe("handing a Sleeper draft's picks to the server", () => {
     feeder.stop();
   });
 
-  it("posts nothing when Sleeper does not answer", async () => {
+  it("posts no picks when Sleeper does not answer, only the notice", async () => {
     const { feeder, calls } = rig({ sleeperDown: true });
     expect(await feeder.prime()).toBe(false);
-    expect(posts(calls)).toEqual([]);
+    expect(posts(calls).map((c) => c.body)).toEqual([JSON.stringify({ unreadable: true })]);
   });
 
   it("sends an auction's draft along with a sale, without waiting its turn", async () => {
@@ -159,6 +182,250 @@ describe("handing a Sleeper draft's picks to the server", () => {
     expect(timers.waiting).toBe(0);
     const deps = rig().feeder as unknown as { deps: FeedDeps };
     expect(() => new SleeperFeeder(deps.deps, "abc")).toThrow(RangeError);
+  });
+});
+
+describe("reading at once when the page hears a new player on the block", () => {
+  const draftReads = (calls: Call[]) =>
+    sleeperReads(calls).filter((c) => !c.url.includes("/picks")).length;
+
+  async function auctionRig() {
+    const r = rig({ auction: true });
+    await r.feeder.prime();
+    r.feeder.start();
+    await settle();
+    return r;
+  }
+
+  it("reads the picks and the draft now, and posts them together", async () => {
+    const r = await auctionRig();
+    const before = posts(r.calls).length;
+    r.state.nominated = "200";
+    r.timers.advance(1_000); // clear of the last early read, well inside the 2.5 s pace
+    r.feeder.blockSeen();
+    r.timers.advance(0);
+    await settle();
+    const after = posts(r.calls).slice(before);
+    expect(after.length).toBe(1);
+    const body = JSON.parse(after[0]?.body ?? "{}") as {
+      draft?: { metadata?: { nominated_player_id?: string } };
+    };
+    expect(body.draft?.metadata?.nominated_player_id).toBe("200");
+    r.feeder.stop();
+  });
+
+  it("reads again after the follow-ups while the draft still names the old player, then stops", async () => {
+    const r = await auctionRig();
+    r.timers.advance(1_000);
+    const before = posts(r.calls).length;
+    r.feeder.blockSeen(); // the draft still says "100"
+    r.timers.advance(0);
+    await settle();
+    r.timers.advance(600);
+    await settle();
+    r.timers.advance(1_200);
+    await settle();
+    expect(posts(r.calls).length - before).toBe(3); // now, +600 ms, +1.2 s
+    // Then back to the normal pace: nothing more for the next two seconds.
+    r.timers.advance(2_000);
+    await settle();
+    expect(posts(r.calls).length - before).toBe(3);
+    r.feeder.stop();
+  });
+
+  it("keeps the follow-ups when the sale is in the picks but the draft still names the old player", async () => {
+    const r = await auctionRig();
+    r.timers.advance(1_000);
+    r.state.picks = [...r.state.picks, { pick_no: 2 }]; // the sale
+    const before = posts(r.calls).length;
+    r.feeder.blockSeen(); // the draft is a moment behind: still "100"
+    r.timers.advance(0);
+    await settle();
+    r.state.nominated = "200";
+    r.timers.advance(600);
+    await settle();
+    const bodies = posts(r.calls)
+      .slice(before)
+      .map((c) => c.body ?? "");
+    expect(bodies).toHaveLength(2);
+    expect(bodies[1]).toContain('"nominated_player_id":"200"');
+    r.feeder.stop();
+  });
+
+  it("stops following up once the draft names the new player", async () => {
+    const r = await auctionRig();
+    r.timers.advance(1_000);
+    const before = posts(r.calls).length;
+    r.feeder.blockSeen();
+    r.timers.advance(0);
+    await settle(); // still "100"
+    r.state.nominated = "200";
+    r.timers.advance(600);
+    await settle(); // now "200": the last follow-up is cancelled
+    r.timers.advance(1_200);
+    await settle();
+    expect(posts(r.calls).length - before).toBe(2);
+    r.feeder.stop();
+  });
+
+  it("reads at most twice a second, however many new players are heard", async () => {
+    const r = await auctionRig();
+    r.timers.advance(1_000);
+    const before = draftReads(r.calls);
+    for (let i = 0; i < 20; i += 1) {
+      r.state.nominated = String(300 + i);
+      r.feeder.blockSeen();
+      r.timers.advance(40);
+      await settle();
+    }
+    // 20 calls in 800 ms: one early read now and one when the half second is over (each
+    // with its follow-ups at most), not twenty.
+    r.timers.advance(5_000);
+    await settle();
+    expect(draftReads(r.calls) - before).toBeLessThanOrEqual(8);
+    expect(draftReads(r.calls) - before).toBeGreaterThanOrEqual(2);
+    r.feeder.stop();
+  });
+
+  it("reads for a player heard right after a sale once the gap is over, not never", async () => {
+    const r = await auctionRig();
+    r.timers.advance(1_000);
+    r.feeder.blockSeen(); // the sale's empty block
+    r.timers.advance(0);
+    await settle();
+    r.state.nominated = "777"; // the next player, 250 ms later
+    r.timers.advance(250);
+    const before = posts(r.calls).length;
+    r.feeder.blockSeen();
+    r.timers.advance(800); // the second is over: the deferred read goes
+    await settle();
+    const bodies = posts(r.calls)
+      .slice(before)
+      .map((c) => c.body ?? "");
+    expect(bodies.some((b) => b.includes('"nominated_player_id":"777"'))).toBe(true);
+    r.feeder.stop();
+  });
+
+  it("defers a change inside the gap even when the first read found the draft changed, and does so every time", async () => {
+    const r = await auctionRig();
+    for (const [first, second] of [
+      ["200", "300"],
+      ["400", "500"],
+    ] as const) {
+      r.timers.advance(1_000);
+      r.state.nominated = first; // the draft already names him: no follow-up is pending
+      r.feeder.blockSeen();
+      r.timers.advance(0);
+      await settle();
+      r.timers.advance(250);
+      r.state.nominated = second; // the next player, inside the gap
+      const before = posts(r.calls).length;
+      r.feeder.blockSeen();
+      r.timers.advance(300); // 550 ms after the first read: the deferred read has gone
+      await settle();
+      const bodies = posts(r.calls)
+        .slice(before)
+        .map((c) => c.body ?? "");
+      expect(bodies.some((b) => b.includes(`"nominated_player_id":"${second}"`))).toBe(true);
+    }
+    r.feeder.stop();
+  });
+
+  it("does not read early while backing off or after stop", async () => {
+    const r = rig({ auction: true, refuse: 503 });
+    await r.feeder.prime(); // the server refused: backing off
+    const before = sleeperReads(r.calls).length;
+    r.timers.advance(5_000);
+    r.feeder.blockSeen();
+    r.timers.advance(2_000); // a read would have gone by now (the back-off is 15 s)
+    await settle();
+    expect(sleeperReads(r.calls).length).toBe(before);
+    r.feeder.stop();
+    r.feeder.blockSeen();
+    await settle();
+    expect(sleeperReads(r.calls).length).toBe(before);
+  });
+
+  it("makes few Sleeper calls over ten minutes with a sale every 20 seconds", async () => {
+    const r = await auctionRig();
+    const start = sleeperReads(r.calls).length;
+    for (let sale = 1; sale <= 30; sale += 1) {
+      r.state.nominated = String(1000 + sale);
+      r.state.picks = [...r.state.picks, { pick_no: sale + 1 }];
+      r.feeder.blockSeen();
+      for (let t = 0; t < 20_000; t += 500) {
+        r.timers.advance(500);
+        await settle();
+      }
+    }
+    const perMinute = (sleeperReads(r.calls).length - start) / 10;
+    // Sleeper allows 1,000 calls a minute for one address.
+    expect(perMinute).toBeLessThan(100);
+    r.feeder.stop();
+  });
+});
+
+describe("saying that Sleeper cannot be read from here", () => {
+  const unreadablePosts = (calls: Call[]) =>
+    posts(calls).filter((c) => c.body === JSON.stringify({ unreadable: true }));
+
+  it("tells the server once per run of failures, with no picks", async () => {
+    const { feeder, timers, calls, state } = rig({ sleeperDown: true });
+    await feeder.prime();
+    expect(unreadablePosts(calls)).toHaveLength(1);
+    expect(unreadablePosts(calls)[0]?.url).toBe(
+      `https://server.test/api/v1/sleeper/drafts/${DRAFT}/feed`,
+    );
+    feeder.start();
+    for (let i = 0; i < 5; i += 1) {
+      timers.advance(120_000);
+      await settle();
+    }
+    expect(sleeperReads(calls).length).toBeGreaterThan(3);
+    expect(unreadablePosts(calls)).toHaveLength(1);
+    // Sleeper comes back, then goes again: a new run of failures, told once more.
+    state.down = false;
+    timers.advance(120_000);
+    await settle();
+    expect(posts(calls).some((c) => c.body?.includes('"picks"'))).toBe(true);
+    state.down = true;
+    timers.advance(120_000);
+    await settle();
+    expect(unreadablePosts(calls)).toHaveLength(2);
+    feeder.stop();
+  });
+
+  it("says nothing when it is the server that failed", async () => {
+    const { feeder, calls } = rig({ refuse: 503 });
+    expect(await feeder.prime()).toBe(false);
+    expect(unreadablePosts(calls)).toHaveLength(0);
+  });
+
+  it("goes on as before when the server refuses the notice (an older server)", async () => {
+    const { feeder, calls } = rig({ sleeperDown: true, refuse: 422 });
+    expect(await feeder.prime()).toBe(false);
+    await settle();
+    expect(unreadablePosts(calls)).toHaveLength(1);
+    expect(feeder.state).toBe("Sleeper answered 503");
+  });
+
+  it("tells the server when Sleeper's picks answer is JSON but no list", async () => {
+    const { feeder, calls } = rig({ picksNull: true });
+    expect(await feeder.prime()).toBe(false);
+    expect(unreadablePosts(calls)).toHaveLength(1);
+  });
+
+  it("says nothing when the draft read failed but the picks were read and the server then failed", async () => {
+    const { feeder, calls } = rig({ auction: true, draftDown: true, serverThrows: true });
+    expect(await feeder.prime()).toBe(false);
+    expect(unreadablePosts(calls)).toHaveLength(0);
+  });
+
+  it("is not sent after stop", async () => {
+    const { feeder, calls } = rig({ sleeperDown: true });
+    feeder.stop();
+    await feeder.prime();
+    expect(unreadablePosts(calls)).toHaveLength(0);
   });
 });
 

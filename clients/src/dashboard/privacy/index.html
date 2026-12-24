@@ -349,6 +349,13 @@
                     account.
                 </li>
                 <li>
+                    If sign-up is open, the server keeps a count of how many accounts it made each
+                    day (a date and a number, for a week). To let one person use only one of the
+                    day's places, it also holds a scrambled code made from your Google id in its
+                    memory until the end of that day (00:00 UTC), also after you delete your
+                    account. It is never written to disk or logged, and a server restart clears it.
+                </li>
+                <li>
                     Notes and tags you put on players on the prep board are kept on the server's
                     disk, encrypted, until you clear them or delete your account.
                 </li>

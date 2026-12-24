@@ -214,7 +214,7 @@ class EspnDraftSource(LiveFeedSource):
             for each in due:
                 self._heard(each)
                 events.extend(self.tracker.apply(each, observed_at))
-        self._finish_push(events)
+        self._finish_push(events, carried_lines=bool(batch))
         return self._result(read)
 
     def _heard(self, frame: Frame) -> None:

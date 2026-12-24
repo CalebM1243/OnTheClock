@@ -31,9 +31,7 @@ function player(name: string, injury: string | null = null): LineupPlayerOut {
     high: 18,
     locked: false,
     rain: false,
-    scored: null,
     counted: null,
-    kickoff: null,
   };
 }
 
@@ -58,8 +56,6 @@ const BASE: LineupOut = {
   closeCalls: [],
   best: [{ slot: "RB", player: player("Bijan Robinson", "Questionable") }],
   projectionsAt: new Date(START).toISOString(),
-  survive: null,
-  live: null,
   rainPending: false,
 };
 const RULED_OUT: LineupOut = {
@@ -469,5 +465,39 @@ describe("the edges of the rules (#1001)", () => {
     await time(0);
     expect(screen.getByRole("alert").textContent).toContain("Couldn't reach the server");
     expect(screen.queryByText(/Couldn't get a newer lineup/)).toBeNull();
+  });
+});
+
+describe("a first read that never comes back (#1007)", () => {
+  it("offers Try again at 15 seconds; it drops the first request and ignores its late answer", async () => {
+    const releases: Array<(a: ReturnType<typeof answer>) => void> = [];
+    const urls: string[] = [];
+    const fetch: LeagueFetch = (url) => {
+      if (url.includes("/waivers")) return Promise.resolve(answer(404));
+      urls.push(url);
+      return new Promise((resolve) => releases.push(resolve));
+    };
+    open(fetch);
+    await time(14_999);
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+    await time(1);
+    expect(screen.getByRole("status").textContent).toContain(
+      "Still waiting. Your signal may be weak.",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await time(0);
+    expect(urls).toHaveLength(2);
+    // The second request is answered; then the first one's late answer arrives.
+    await act(() =>
+      releases[1]?.(answer(200, { ...BASE, best: [{ slot: "RB", player: player("Second Try") }] })),
+    );
+    await time(0);
+    expect(document.body.textContent).toContain("Second Try");
+    await act(() =>
+      releases[0]?.(answer(200, { ...BASE, best: [{ slot: "RB", player: player("Late First") }] })),
+    );
+    await time(0);
+    expect(document.body.textContent).toContain("Second Try");
+    expect(document.body.textContent).not.toContain("Late First");
   });
 });

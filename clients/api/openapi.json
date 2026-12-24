@@ -767,6 +767,29 @@
     "title": "AuctionRow",
     "type": "object"
    },
+   "AutoSubOut": {
+    "additionalProperties": false,
+    "properties": {
+     "before": {
+      "format": "date-time",
+      "title": "Before",
+      "type": "string"
+     },
+     "starter": {
+      "$ref": "#/components/schemas/LineupPlayerOut"
+     },
+     "sub": {
+      "$ref": "#/components/schemas/LineupPlayerOut"
+     }
+    },
+    "required": [
+     "starter",
+     "sub",
+     "before"
+    ],
+    "title": "AutoSubOut",
+    "type": "object"
+   },
    "AvailabilityReport": {
     "additionalProperties": false,
     "properties": {
@@ -3025,6 +3048,20 @@
     "title": "EdgeRow",
     "type": "object"
    },
+   "EndedByHand": {
+    "additionalProperties": false,
+    "properties": {
+     "ended": {
+      "title": "Ended",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "ended"
+    ],
+    "title": "EndedByHand",
+    "type": "object"
+   },
    "EspnLeagueKept": {
     "additionalProperties": false,
     "properties": {
@@ -3096,9 +3133,47 @@
     "additionalProperties": false,
     "description": "An ESPN league the person's extension sent, to practice in.",
     "properties": {
+     "budget": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Budget"
+     },
+     "draftDate": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Draftdate"
+     },
+     "draftSlot": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Draftslot"
+     },
      "draftType": {
       "title": "Drafttype",
       "type": "string"
+     },
+     "drafted": {
+      "default": false,
+      "title": "Drafted",
+      "type": "boolean"
      },
      "leagueId": {
       "title": "Leagueid",
@@ -3108,9 +3183,66 @@
       "title": "Name",
       "type": "string"
      },
+     "passTd": {
+      "anyOf": [
+       {
+        "enum": [
+         4,
+         6
+        ],
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Passtd"
+     },
+     "readAgeSeconds": {
+      "default": 0,
+      "title": "Readageseconds",
+      "type": "integer"
+     },
+     "scoring": {
+      "anyOf": [
+       {
+        "enum": [
+         "ppr",
+         "half",
+         "std"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Scoring"
+     },
      "season": {
       "title": "Season",
       "type": "integer"
+     },
+     "slots": {
+      "additionalProperties": {
+       "type": "integer"
+      },
+      "propertyNames": {
+       "$ref": "#/components/schemas/RosterSlot"
+      },
+      "title": "Slots",
+      "type": "object"
+     },
+     "tePremium": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Tepremium"
      },
      "teams": {
       "title": "Teams",
@@ -4112,6 +4244,17 @@
       "title": "Budget",
       "type": "integer"
      },
+     "draftDate": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Draftdate"
+     },
      "draftType": {
       "enum": [
        "snake",
@@ -4120,6 +4263,11 @@
       ],
       "title": "Drafttype",
       "type": "string"
+     },
+     "drafted": {
+      "default": false,
+      "title": "Drafted",
+      "type": "boolean"
      },
      "flex": {
       "title": "Flex",
@@ -4149,6 +4297,17 @@
       ],
       "title": "Maxkeepers"
      },
+     "passTd": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Passtd"
+     },
      "reversalRound": {
       "default": 0,
       "title": "Reversalround",
@@ -4173,6 +4332,16 @@
        }
       ],
       "title": "Slot"
+     },
+     "slots": {
+      "additionalProperties": {
+       "type": "integer"
+      },
+      "propertyNames": {
+       "$ref": "#/components/schemas/RosterSlot"
+      },
+      "title": "Slots",
+      "type": "object"
      },
      "tePremium": {
       "title": "Tepremium",
@@ -4667,6 +4836,14 @@
    "LineupOut": {
     "additionalProperties": false,
     "properties": {
+     "autoSubs": {
+      "items": {
+       "$ref": "#/components/schemas/AutoSubOut"
+      },
+      "title": "Autosubs",
+      "type": "array",
+      "x-omitted": true
+     },
      "best": {
       "items": {
        "$ref": "#/components/schemas/LineupSeatOut"
@@ -4707,7 +4884,8 @@
        {
         "type": "null"
        }
-      ]
+      ],
+      "x-omitted": true
      },
      "noOdds": {
       "anyOf": [
@@ -4805,7 +4983,8 @@
      "rainPending": {
       "default": false,
       "title": "Rainpending",
-      "type": "boolean"
+      "type": "boolean",
+      "x-omitted": true
      },
      "startersKnown": {
       "title": "Startersknown",
@@ -4819,7 +4998,8 @@
        {
         "type": "null"
        }
-      ]
+      ],
+      "x-omitted": true
      },
      "team": {
       "title": "Team",
@@ -4908,12 +5088,14 @@
         "type": "null"
        }
       ],
-      "title": "Kickoff"
+      "title": "Kickoff",
+      "x-omitted": true
      },
      "locked": {
       "default": false,
       "title": "Locked",
-      "type": "boolean"
+      "type": "boolean",
+      "x-omitted": true
      },
      "low": {
       "title": "Low",
@@ -4945,7 +5127,8 @@
      "rain": {
       "default": false,
       "title": "Rain",
-      "type": "boolean"
+      "type": "boolean",
+      "x-omitted": true
      },
      "scored": {
       "anyOf": [
@@ -4956,7 +5139,8 @@
         "type": "null"
        }
       ],
-      "title": "Scored"
+      "title": "Scored",
+      "x-omitted": true
      },
      "team": {
       "anyOf": [
@@ -12417,6 +12601,9 @@
      "404": {
       "description": "No such feed, or it has ended: start a new one."
      },
+     "409": {
+      "description": "A newer page of the same account leads this draft: the body is `{\"movedTo\": <feed id>}`; follow that feed, don't start another."
+     },
      "413": {
       "description": "The body is too large."
      },
@@ -13734,6 +13921,28 @@
     ]
    }
   },
+  "/api/v1/practice/by-hand": {
+   "delete": {
+    "description": "Ends this client's drafts entered by hand, so a practice draft can start (the\nperson confirmed: it can't be undone).",
+    "operationId": "practice_end_by_hand_api_v1_practice_by_hand_delete",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/EndedByHand"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Practice End By Hand",
+    "tags": [
+     "practice"
+    ]
+   }
+  },
   "/api/v1/practice/espn-leagues": {
    "get": {
     "description": "The ESPN leagues this person's extension sent from league pages, most recent\nfirst (kept in memory for two weeks).",
@@ -13755,6 +13964,28 @@
      }
     },
     "summary": "Espn Practice Leagues",
+    "tags": [
+     "practice"
+    ]
+   }
+  },
+  "/api/v1/practice/from-draft": {
+   "post": {
+    "description": "Go on by hand from a draft being followed (the live feed died): a new by-hand\ndraft with its settings, teams and picks so far. The followed draft keeps running.",
+    "operationId": "practice_from_draft_api_v1_practice_from_draft_post",
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PracticeState"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Practice From Draft",
     "tags": [
      "practice"
     ]

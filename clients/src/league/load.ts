@@ -90,6 +90,8 @@ export function notReady(json: unknown): NotReady {
   if (said.startsWith(WEEK_ONE_DATED)) return { message: text, mode: "waiting" };
   return { message: text, mode: "again" };
 }
+export const LOST_REQUEST = "Couldn't reach the server. Try again in a moment.";
+const TOO_MANY = "Too many tries from here. Wait a minute.";
 const LEAGUE_ID = /^\d{6,25}$/;
 const LEAGUE_IN_LINK = /\/leagues\/(\d{6,25})(?:[/?#]|$)/;
 const USERNAME = /^[A-Za-z0-9_]{1,40}$/;
@@ -135,7 +137,7 @@ export async function request<R>(
     const loaded = await read(answer, secure ? token : "");
     return isNeedsKey(loaded) && !secure ? { kind: "problem", message: NEEDS_HTTPS } : loaded;
   } catch {
-    return { kind: "problem", message: "Couldn't reach the server. Try again in a moment." };
+    return { kind: "problem", message: LOST_REQUEST };
   } finally {
     clearTimeout(timer);
   }
@@ -288,12 +290,45 @@ export function oldReadText(readAt: string | null, now: number): string {
   return `Last read on ESPN ${days} days ago. Open the league on your computer to refresh it.`;
 }
 
+/** Reads of the list that are still under way, so the league bar and the open tab ask once
+ * (issue #1008). Only a read in flight is shared: a later ask always reads again. */
+const listReads = new WeakMap<LeagueFetch, Map<string, Promise<LoadedLeagues>>>();
+
 /** The ESPN leagues the extension sent for this person. Never throws. */
 export function loadEspnLeagues(
   fetchFn: LeagueFetch,
   baseUrl: string,
   token: string,
   timeoutMs = LOAD_TIMEOUT_MS,
+): Promise<LoadedLeagues> {
+  let reads = listReads.get(fetchFn);
+  if (reads === undefined) {
+    reads = new Map();
+    listReads.set(fetchFn, reads);
+  }
+  // Callers with another time limit keep their own read, so each gets the limit it asked for.
+  const key = `${baseUrl}\u0000${token}\u0000${timeoutMs}`;
+  const under = reads.get(key);
+  if (under !== undefined) return under;
+  const read = readEspnLeagues(fetchFn, baseUrl, token, timeoutMs);
+  reads.set(key, read);
+  const done = (): void => {
+    if (reads.get(key) === read) reads.delete(key);
+  };
+  void read.then(done, done);
+  return read;
+}
+
+/** A tap on Try again: ask anew, not the read that is stuck (#1007 with #1008). */
+export function dropEspnListRead(fetchFn: LeagueFetch): void {
+  listReads.delete(fetchFn);
+}
+
+function readEspnLeagues(
+  fetchFn: LeagueFetch,
+  baseUrl: string,
+  token: string,
+  timeoutMs: number,
 ): Promise<LoadedLeagues> {
   return request<LoadedLeagues>(
     fetchFn,
@@ -392,10 +427,21 @@ export function failure(status: number, token: string, notFound: string): Failur
     case 409:
       return { kind: "problem", message: notReady(null).message };
     case 429:
-      return { kind: "problem", message: "Too many tries from here. Wait a minute." };
+      return { kind: "problem", message: TOO_MANY };
     default:
       return { kind: "problem", message: `The server answered ${status}. Try again soon.` };
   }
+}
+
+/** Whether asking again can fix a failed read: a lost request, 429 or a server error.
+ * A refused key, a missing league or a league out of season answers the same each time. */
+export function canTryAgain(failed: Failure): boolean {
+  if (failed.kind !== "problem") return false;
+  return (
+    failed.message === LOST_REQUEST ||
+    failed.message === TOO_MANY ||
+    failed.message.startsWith("The server answered ")
+  );
 }
 
 export function looksLikeAdvice(body: unknown): body is WaiverAdvice {

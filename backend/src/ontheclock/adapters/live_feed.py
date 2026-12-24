@@ -190,7 +190,9 @@ class LiveFeedSource:
         self._closed = False
         self._streaming = False
         self._overflowed = False
-        self.started_at = self.last_push = self.last_heard = monotonic()
+        self.started_at = self.last_push = self.last_heard = self.last_lines = monotonic()
+        """``last_lines``: when a batch that carried lines (not just a heartbeat) was
+        last applied: a page whose room is dead still beats every 10 s."""
         """``last_heard``: when a pick line (or the room's state on join) was last read."""
         self.unreadable = 0
         """Pick lines in a row that could not be read."""
@@ -320,10 +322,13 @@ class LiveFeedSource:
 
     # ------------------------------------------------------------------- input
 
-    def _finish_push(self, events: list[DraftEvent]) -> None:
+    def _finish_push(self, events: list[DraftEvent], *, carried_lines: bool = True) -> None:
         """After a batch was read into ``events``: the feed has been heard from, a
-        pending goodbye is void, and what the batch made is queued for the stream."""
+        pending goodbye is void, and what the batch made is queued for the stream.
+        ``carried_lines``: the batch held lines (it was not just a heartbeat)."""
         self.last_push = self._monotonic()
+        if carried_lines:
+            self.last_lines = self.last_push
         self._goodbye_at = None
         if self._reported is not None:
             # Missing picks filled meanwhile must not clear what this feed reported.
@@ -356,6 +361,26 @@ class LiveFeedSource:
         if self._goodbye_at is None:
             self._goodbye_at = self._monotonic()
         self._wake.set()
+
+    def leading(self) -> bool:
+        """True while a page is plainly feeding this source: it has not ended, was not
+        told goodbye for longer than the grace, and was heard within ``quiet_seconds``.
+        Another page of the same account follows a feed only while this holds; past it,
+        that page takes over with a feed of its own."""
+        if self._closed:
+            return False
+        now = self._monotonic()
+        if (
+            self._goodbye_at is not None
+            and now - self._goodbye_at >= self.limits.goodbye_grace_seconds
+        ):
+            return False
+        return now - self.last_push < self.limits.quiet_seconds
+
+    def lines_quiet(self) -> bool:
+        """True when no batch has carried a line for ``quiet_seconds``, whatever the
+        heartbeats say: the page feeding this source hears nothing from its room."""
+        return self._monotonic() - self.last_lines >= self.limits.quiet_seconds
 
     def rematch(self, index: Any) -> None:
         """Match the board's players again, now that Sleeper's player list is here."""

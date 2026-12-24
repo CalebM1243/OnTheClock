@@ -27,6 +27,7 @@ const NOW = Date.parse("2026-12-27T15:00:00Z");
 const KICKOFF = "2026-12-27T18:00:00Z";
 
 function lp(name: string, kickoff: string | null = KICKOFF): LineupPlayerOut {
+  // The server leaves `kickoff` out once the game has started.
   return {
     playerId: name,
     name,
@@ -38,9 +39,8 @@ function lp(name: string, kickoff: string | null = KICKOFF): LineupPlayerOut {
     high: 18,
     locked: false,
     rain: false,
-    scored: null,
     counted: null,
-    kickoff,
+    ...(kickoff === null ? {} : { kickoff }),
   };
 }
 
@@ -82,8 +82,6 @@ const LINEUP: LineupOut = {
   closeCalls: [],
   best: [{ slot: "RB", player: lp("Good One") }],
   projectionsAt: "2026-12-27T12:00:00Z",
-  survive: null,
-  live: null,
   rainPending: false,
 };
 

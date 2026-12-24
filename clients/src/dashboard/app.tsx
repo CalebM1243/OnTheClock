@@ -10,7 +10,8 @@
  * draft, the team per draft) is kept in this browser's local storage, on this
  * device only.
  */
-import { tagsById, type PlayerTag } from "../core/tags";
+import { type PlayerTag } from "../core/tags";
+import { useTags } from "./useTags";
 import type { JSX } from "preact";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 
@@ -21,15 +22,17 @@ import { sayPresence, type FetchLike } from "../core/presence";
 import { checkServerUrl } from "../core/server-url";
 import { draftIdFromInput } from "../core/sleeper";
 import { DraftStore } from "../core/state";
-import type { Refind } from "../core/view";
+import type { ByHandOffer, Refind } from "../core/view";
 import { LivePanel } from "../ui/LivePanel";
 import { SiteFooter } from "../ui/SiteNav";
 import { GoogleOrKey } from "../site/KeyForm";
 import { PageHeader } from "../site/PageHeader";
+import { GetReadyLineLater } from "../site/GetReadyLine";
 import { EspnDrafts, type EspnDraft, type ReadFeeds } from "./espn-drafts";
 import { DraftBox, FollowLeague, submitDraft, type ReadLeague } from "./league-draft";
 import { browserReadFeeds, useRefind, type DraftShape } from "./espn-refind";
 import { loadRemembered, saveRemembered, type Remembered, type TextStore } from "./remembered";
+import { clearSavedLeague } from "../site/saved-league";
 import { keepScreenOn } from "./wakelock";
 
 export { loadRemembered, saveRemembered, type Remembered, type TextStore };
@@ -187,6 +190,7 @@ function Setup(props: {
   readonly account: Account | null;
   readonly onGo: (draftId: string, token: string) => void;
   readonly onSignOut: () => void;
+  readonly storage: TextStore;
   readonly readLeague: ReadLeague | undefined;
   readonly leagueId: string | null;
 }): JSX.Element {
@@ -219,6 +223,7 @@ function Setup(props: {
         }}
       >
         <p>Follow a draft from this device: who to take, and who will still be there.</p>
+        <GetReadyLineLater storage={props.storage} />
         <EspnDrafts
           serverUrl={props.serverUrl}
           token={signedIn ? "" : token.trim()}
@@ -356,6 +361,7 @@ function useAccount(
 /** End the session at the server, then show the page signed out (whatever it said). */
 async function signOutThen(
   signOut: AppProps["signOut"],
+  store: TextStore,
   setAccount: (change: (was: Account | null) => Account | null) => void,
 ): Promise<void> {
   try {
@@ -363,6 +369,7 @@ async function signOutThen(
   } catch {
     // The server can't be reached: this page still forgets who was signed in.
   } finally {
+    clearSavedLeague(store); // clear saved setup on sign out
     setAccount((was) => (was === null ? null : { ...was, signedIn: false, email: null }));
   }
 }
@@ -500,6 +507,13 @@ function useEspnRefind(
   return { refind, noteDraft };
 }
 
+/** Goes on by hand from the followed draft on the Practice page, in a new tab: this draft
+ * keeps running behind it. */
+export function openPractice(offer: ByHandOffer): void {
+  const ask = new URLSearchParams({ from: offer.draftId, slot: String(offer.slot) });
+  window.open(`practice/?${ask.toString()}`, "_blank", "noopener");
+}
+
 export function App(props: AppProps): JSX.Element {
   const store = useMemo(() => new DraftStore(), []);
   // A draft named in the address, if it is one: nonsense there is as good as nothing.
@@ -542,6 +556,7 @@ export function App(props: AppProps): JSX.Element {
     return (
       <Setup
         serverUrl={props.serverUrl}
+        storage={props.storage}
         readFeeds={props.readFeeds}
         onFollowEspn={(found, token) => {
           noteDraft(found);
@@ -550,7 +565,7 @@ export function App(props: AppProps): JSX.Element {
         }}
         remembered={remembered}
         account={account}
-        onSignOut={() => void signOutThen(props.signOut, setAccount)}
+        onSignOut={() => void signOutThen(props.signOut, props.storage, setAccount)}
         readLeague={props.readLeague}
         leagueId={props.leagueId ?? null}
         onGo={(nextDraft, token) => {
@@ -568,6 +583,7 @@ export function App(props: AppProps): JSX.Element {
       findingTeam={findingTeam}
       tags={tags}
       keepersPage="keepers/"
+      onGoByHand={openPractice}
       onChooseSlot={(chosen) => {
         if (chosen === slot) return;
         // What is held is another team's (or no team's): drop it now, not a frame later.
@@ -642,20 +658,4 @@ function useSeat(
     };
   }, [asking, draftId, leagueId, leagueUser, readLeague, token]);
   return asking && done !== draftId;
-}
-
-/** The person's prep-board tags, read once per key while a draft is followed. */
-function useTags(load: AppProps["loadTags"], token: string | null): ReadonlyMap<string, PlayerTag> {
-  const [tags, setTags] = useState<ReadonlyMap<string, PlayerTag>>(new Map());
-  useEffect(() => {
-    if (load === undefined || token === null) return undefined;
-    let live = true;
-    void load(token).then((read) => {
-      if (live && read !== null) setTags(tagsById(read));
-    });
-    return () => {
-      live = false;
-    };
-  }, [load, token]);
-  return tags;
 }

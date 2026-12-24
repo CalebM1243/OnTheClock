@@ -156,8 +156,34 @@ describe("messages from a page", () => {
       draftId: "123",
       slot: null,
     });
-    for (const kind of ["retry", "openSettings", "ping", "pickSeen"])
+    for (const kind of ["retry", "openSettings", "ping", "pickSeen", "blockSeen"])
       expect(readToWorker({ kind })).toEqual({ kind });
+  });
+
+  it("reads a request to go on by hand only for a followable draft and a real team", () => {
+    const feed = `espn-${"ab12".repeat(8)}`;
+    expect(readToWorker({ kind: "openPractice", draftId: "1180000000000000990", slot: 3 })).toEqual(
+      {
+        kind: "openPractice",
+        draftId: "1180000000000000990",
+        slot: 3,
+      },
+    );
+    expect(readToWorker({ kind: "openPractice", draftId: feed, slot: 12, extra: 1 })).toEqual({
+      kind: "openPractice",
+      draftId: feed,
+      slot: 12,
+    });
+    for (const bad of [
+      { draftId: "../x", slot: 1 },
+      { draftId: feed, slot: 0 },
+      { draftId: feed, slot: 65 },
+      { draftId: feed, slot: "3" },
+      { draftId: 7, slot: 3 },
+      { slot: 3 },
+    ]) {
+      expect(readToWorker({ kind: "openPractice", ...bad })).toBeNull();
+    }
   });
 
   it.each([
@@ -357,6 +383,9 @@ describe("signing in with Google", () => {
 
   it.each([
     [{ error: "not_invited" }, /not on the invite list/],
+    [{ error: "full" }, /full right now and not taking new people/],
+    [{ error: "full_today" }, /full right now\. Try again tomorrow/],
+    [{ error: "made_today" }, /account was deleted today/],
     [{ error: "disabled" }, /turned off/],
     [{ error: "cancelled" }, /cancelled/],
     [{ error: "something" }, /did not finish/],

@@ -40,6 +40,7 @@ from ontheclock.sessions.advice import (
     stand_in_season,
 )
 from ontheclock.sessions.predictions import RoomListSource
+from ontheclock.sessions.sheet import SHEET_DRAFT_PREFIX
 
 log = logging.getLogger(__name__)
 
@@ -49,7 +50,10 @@ MIN_LISTED = 50
 
 class SleeperRoomList:
     """The list a Sleeper draft room shows for a draft's scoring format (a
-    :data:`~ontheclock.sessions.predictions.RoomListSource`)."""
+    :data:`~ontheclock.sessions.predictions.RoomListSource`). Also for a cheat sheet's
+    made-up draft of any platform: it follows no feed, so no ESPN ranking exists for it,
+    and its odds should stand on this year's list like the prep board's. A live ESPN
+    draft never gets it: its odds were measured with ESPN's list or none."""
 
     def __init__(
         self,
@@ -62,7 +66,9 @@ class SleeperRoomList:
         self._today = today
 
     async def __call__(self, context: DraftContext) -> RoomList | None:
-        if context.platform is not Platform.SLEEPER:
+        if context.platform is not Platform.SLEEPER and not context.draft_id.startswith(
+            SHEET_DRAFT_PREFIX
+        ):
             return None
         bucket = scoring_bucket(context.scoring.points_per_reception, context.roster.is_superflex)
         today = self._today()

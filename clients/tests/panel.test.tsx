@@ -252,8 +252,11 @@ describe("Panel", () => {
   });
 
   it("dims advice that is for an earlier board", () => {
-    const [live] = demoMessages(demo({ picksMade: 31 }));
-    const { container } = show(reduce(demoState(), { kind: "message", message: live }));
+    // A newer board (same pick on the clock, one version on) than the advice is for.
+    const [live] = demoMessages(demo({ picksMade: 30 }));
+    const newer = structuredClone(live);
+    (newer.snapshot as { version: number }).version += 1;
+    const { container } = show(reduce(demoState(), { kind: "message", message: newer }));
     expect(container.querySelector(".otc-body")?.getAttribute("data-stale")).toBe("true");
   });
 
