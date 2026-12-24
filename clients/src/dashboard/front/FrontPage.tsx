@@ -392,6 +392,7 @@ export const FRONT_CSS = `
 .otf-result-lineup { color: var(--ot-text-2); font-size: 14px; border-top: 1px solid var(--ot-line); padding-top: 10px; }
 .otf-result-print { color: var(--ot-muted); font-size: 14px; }
 .otf-result-print a { display: inline-flex; align-items: center; min-height: 32px; }
+@media (pointer: coarse) { .otf-result-print a { min-height: 44px; } }
 .otf-actions { display: flex; flex-direction: column; gap: 10px; }
 .otf-covers h2 { margin: 6px 0 10px; font-size: 20px; letter-spacing: -0.01em; }
 .otf-covers ul { padding: 0; list-style: none; display: flex; flex-direction: column; gap: 10px; }
