@@ -251,7 +251,7 @@ function Swap(props: {
     <p class="otl-line otl-swapline">
       <span class="otl-verb">{label}</span>{" "}
       <span>
-        <Pic player={player} />
+        <Pic player={player} size={props.ranges === true ? "s" : "m"} />
         <strong>{who(player)}</strong>{" "}
         <span class="otl-proj">{shownPoints(player).toFixed(1)}</span>
         <Counted player={player} />
