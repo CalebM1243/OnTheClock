@@ -852,6 +852,7 @@ def test_an_undo_keeps_kept_players_and_follows_traded_picks() -> None:
 def no_wide_undo(monkeypatch: pytest.MonkeyPatch) -> None:
     """Make any removal by the several-picks rules fail the test (the one-pick rule of
     #1075, which has its own tests, is left as it is)."""
+
     def refuse(self: PickTracker, number: int) -> list[DraftEvent]:
         raise AssertionError(f"picks removed from {number}")
 
