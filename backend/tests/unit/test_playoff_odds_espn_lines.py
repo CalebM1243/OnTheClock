@@ -86,7 +86,7 @@ def test_the_title_odds_use_this_weeks_lineups() -> None:
 
 
 def test_a_star_out_this_week_lowers_this_weeks_chance_and_names_the_hole() -> None:
-    healthy = _by(espn_bracket(_inputs(), NOW, _lines()))  # type: ignore[arg-type]
+    healthy = _by(espn_bracket(_inputs(), NOW, _lines()))
     hurt_bracket = espn_bracket(_inputs(), NOW, _lines(_waivers(out=(3,))))
     assert hurt_bracket is not None
     hurt = _by(hurt_bracket)
@@ -151,6 +151,7 @@ def test_no_read_is_todays_points_answer_without_a_note() -> None:
 
 def test_a_round_of_several_weeks_stays_on_points_with_a_note() -> None:
     _, inputs = espn_report_and_inputs(_history(playoff_round_weeks=[1, 2]), NOW)
+    assert inputs is not None
     bracket = espn_bracket(inputs, NOW, _lines())
     assert bracket is not None
     assert bracket.basis == "points"
@@ -176,6 +177,7 @@ def test_a_finished_league_shows_one_champion_whatever_the_lineups_say() -> None
         4, 4, [*semis, *final], [_b(4, 4, 1, W), _b(4, 3, 2, W), _b(5, 4, 3, W)], season=2026
     )
     _, inputs = espn_report_and_inputs(snap, NOW)
+    assert inputs is not None
     bracket = espn_bracket(inputs, NOW, _lines())
     assert bracket is not None
     assert bracket.round == "done"
