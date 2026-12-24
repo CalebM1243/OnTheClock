@@ -34,7 +34,7 @@ execFileSync(
     process.execPath,
     [
         join(root, "scripts", "build-extension.mjs"),
-        webstore ? "--webstore" : "--store",
+        webstore ? "--webstore" : "--hand",
         "--out",
         built,
     ],

@@ -4,8 +4,9 @@
  * is thick with round markers, a team you pick is thick with square markers, every
  * team is labelled at the end of its line, and a table gives the same numbers.
  */
-import type { JSX } from "preact";
-import { useEffect, useState } from "preact/hooks";
+import { Stale } from "./Stale";
+import type { ComponentChildren, JSX } from "preact";
+import { useEffect, useRef, useState } from "preact/hooks";
 
 import type { PlayoffOdds as Odds, OddsSwingOut } from "../core/api.gen";
 import type { TextStore } from "../dashboard/remembered";
@@ -14,11 +15,14 @@ import { teamLabelFor } from "./names";
 import { loadPlayoffOdds, type LoadedOdds } from "./oddsLoad";
 import {
   CHART,
+  chanceWords,
   chartSummary,
   curveOf,
   labelRows,
+  ownChance,
   pathOf,
   percent,
+  roundText,
   swingText,
   xAt,
   yAt,
@@ -83,6 +87,7 @@ export function PlayoffOdds(props: PlayoffOddsProps): JSX.Element {
   if (loaded.kind === "needs-key") {
     return <NeedsKey wrongKey={loaded.wrongKey} />;
   }
+  if (loaded.kind === "stale") return <Stale message={loaded.message} />;
   if (loaded.kind !== "ok") {
     return (
       <div class="ots-status">
@@ -113,12 +118,10 @@ function OddsView(props: {
   const label = metric === "title" ? "Title chances" : "Playoff chances";
   return (
     <section class="ots-card" aria-labelledby="otl-odds-title">
-      <h2 id="otl-odds-title">{label}, week by week</h2>
-      <p class="otl-note">
-        Each point is what the odds were after that week, using only the games played by then and
-        the schedule ahead. {odds.playoffTeams} of {odds.teams.length} teams make the playoffs
-        {odds.inSeason ? "; the season is still going" : ""}.
-      </p>
+      <h2 id="otl-odds-title">{odds.bracket ? "Your title chance" : `${label}, week by week`}</h2>
+      <OwnChance odds={odds} metric={metric} picked={picked} />
+      <BracketList odds={odds} picked={picked} />
+      {odds.bracket ? <h3 class="otl-before">Before the playoffs started, week by week</h3> : null}
       <div class="otl-platforms" role="group" aria-label="Chances to show">
         {(["playoffs", "title"] as const).map((name) => (
           <button
@@ -131,13 +134,134 @@ function OddsView(props: {
           </button>
         ))}
       </div>
-      <div class="otl-scroll" tabindex={0} role="region" aria-label="Chart, scrolls sideways">
+      <Scroller>
         <Chart odds={odds} metric={metric} picked={picked} />
-      </div>
+      </Scroller>
+      <p class="otl-note">
+        Each point is what the odds were after that week, using only the games played by then and
+        the schedule ahead. {odds.playoffTeams} of {odds.teams.length} teams make the playoffs
+        {odds.inSeason ? "; the season is still going" : ""}.
+      </p>
       <Legend odds={odds} picked={picked} onPick={setPicked} />
       <Swings odds={odds} />
       <OddsTable odds={odds} metric={metric} />
     </section>
+  );
+}
+
+/** The chance this page is about, first: yours (or the picked team's), in words. */
+function OwnChance(props: {
+  readonly odds: Odds;
+  readonly metric: Metric;
+  readonly picked: number | null;
+}): JSX.Element {
+  const own = ownChance(props.odds, props.metric, props.picked);
+  if (own === null) {
+    return <p class="otl-now-none">Pick your team below to see its chance.</p>;
+  }
+  return (
+    <div class="otl-now" role="group" aria-label={own.spoken}>
+      <div class="otl-now-num" aria-hidden="true">
+        {own.big}
+      </div>
+      <div class="otl-now-text" aria-hidden="true">
+        <div class="otl-now-about">{own.about}</div>
+        <div class="otl-now-detail">{own.detail}</div>
+      </div>
+    </div>
+  );
+}
+
+const CAVEATS: Readonly<Record<string, string>> = {
+  "rebuilt from the seeds":
+    "The league's own bracket wasn't read, so this one is rebuilt from the seeds and the weeks played.",
+  "ESPN brackets are untested":
+    "ESPN playoff brackets have not been tested on a real league yet: check the pairings.",
+};
+
+/** Who is still in once the playoffs have started, best chance first, and who is out. */
+function BracketList(props: {
+  readonly odds: Odds;
+  readonly picked: number | null;
+}): JSX.Element | null {
+  const { odds, picked } = props;
+  const bracket = odds.bracket;
+  if (!bracket) return null;
+  const name = (team: number): string => teamLabelFor(odds.teamNames, team, odds.mine);
+  const stillIn = bracket.teams.filter((t) => t.state !== "out");
+  const out = bracket.teams.filter((t) => t.state === "out" && t.outRound !== null);
+  return (
+    <div class="otl-bk">
+      {stillIn.length > 0 && (
+        <ul class="otl-bk-list" aria-label="Teams still in the playoffs, best chance first">
+          {stillIn.map((t) => (
+            <li
+              key={t.team}
+              class={
+                t.team === odds.mine || t.team === picked ? "otl-bk-row otl-bk-mine" : "otl-bk-row"
+              }
+            >
+              <span class="otl-bk-team">{name(t.team)}</span>
+              <span class="otl-bk-chance">
+                {t.state === "champion" ? "Champion" : chanceWords(t.title, false)}
+              </span>
+              {t.state === "in" && (
+                <span class="otl-bk-vs">
+                  {t.opponent === null ? "bye" : `vs ${name(t.opponent)}`}
+                </span>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {out.length > 0 && (
+        <ul class="otl-bk-out" aria-label="Teams out of the playoffs">
+          {out.map((t) => (
+            <li key={t.team}>
+              {name(t.team)}: out in {roundText(t.outRound ?? "")}
+            </li>
+          ))}
+        </ul>
+      )}
+      {bracket.round !== "done" && (
+        <p class="otl-note">Good to a few points. Lineups can still change.</p>
+      )}
+      {bracket.note !== null && <p class="otl-note">{bracket.note}</p>}
+      {bracket.caveats.map((c) => (
+        <p key={c} class="otl-note">
+          {CAVEATS[c] ?? c}
+        </p>
+      ))}
+    </div>
+  );
+}
+
+/** A box that scrolls sideways and opens on the newest week (the right-hand end), where a
+ * narrow screen would otherwise show the oldest weeks and cut the rest off. */
+function Scroller(props: { readonly children: ComponentChildren }): JSX.Element {
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = box.current;
+    if (el === null) return;
+    const toEnd = (): void => {
+      el.scrollLeft = el.scrollWidth;
+    };
+    toEnd();
+    // The table sits in a closed <details>, which has no width until it opens.
+    const details = el.closest("details");
+    details?.addEventListener("toggle", toEnd);
+    return () => details?.removeEventListener("toggle", toEnd);
+  }, []);
+  return (
+    <div
+      ref={box}
+      class="otl-scroll"
+      tabindex={0}
+      role="region"
+      aria-label="Chart, scrolls sideways"
+    >
+      {props.children}
+    </div>
   );
 }
 
@@ -273,7 +397,7 @@ function OddsTable(props: { readonly odds: Odds; readonly metric: Metric }): JSX
   return (
     <details class="otl-details">
       <summary>Show as a table</summary>
-      <div class="otl-scroll" tabindex={0} role="region" aria-label="Chart, scrolls sideways">
+      <Scroller>
         <table class="otl-table otl-odds-table">
           <caption class="otl-sr">
             {metric === "title" ? "Title" : "Playoff"} chances after each week
@@ -292,16 +416,16 @@ function OddsTable(props: { readonly odds: Odds; readonly metric: Metric }): JSX
             {odds.teams.map((team) => (
               <tr key={team.team}>
                 <th scope="row">{teamLabelFor(odds.teamNames, team.team, odds.mine)}</th>
-                {curveOf(team, metric).map((v, i) => (
+                {curveOf(team, metric).map((v, i, all) => (
                   <td key={i} class="num">
-                    {percent(v)}
+                    {percent(v, !odds.inSeason && metric === "playoffs" && i === all.length - 1)}
                   </td>
                 ))}
               </tr>
             ))}
           </tbody>
         </table>
-      </div>
+      </Scroller>
     </details>
   );
 }

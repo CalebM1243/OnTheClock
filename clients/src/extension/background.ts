@@ -29,7 +29,18 @@ import {
 } from "./freshness";
 import { callShare, shareMessage } from "./espn-share";
 import { ESPN_PORT_NAME, EspnRelay, type Reply } from "./espn-relay";
-import { hintForPage, PAGE_HINT_KEY, type PageHint } from "./page-hint";
+import {
+  firstTime,
+  LEAGUE_PORT_NAME,
+  noteMessage,
+  SIGN_IN_COUNT_KEY,
+  SIGNED_IN,
+  forgetSeen,
+  signedInChange,
+} from "./espn-league-note";
+import { LEAGUES_KEY, readLeagues } from "./espn-background-state";
+import { leaguePageFromUrl } from "../core/espn-waivers";
+import { hintForPage, PAGE_HINT_KEY, PAGE_READ_KEY, type PageHint } from "./page-hint";
 import { PORT_NAME } from "./protocol";
 import { DraftRelay } from "./relay";
 import { SERVER_KEYS, loadServerSettings, serverFor } from "./settings";
@@ -80,6 +91,7 @@ const espn = new EspnRelay({
   log: (text) => console.warn(`OnTheClock: ${text}`),
 });
 
+const ESPN_LEAGUE_PAGE = /^https:\/\/fantasy\.espn\.com\/football\/(?!draft)/;
 const ESPN_DRAFT_PAGE = /^https:\/\/fantasy\.espn\.com\/football\/draft/;
 
 /** The build id the build baked in: a string in a development build, null in a
@@ -88,6 +100,9 @@ declare const __OTC_DEV_BUILD__: string | null;
 /** The fingerprint of the client source this build was made from (null in a store build;
  * see freshness.ts). */
 declare const __OTC_SOURCE__: string | null;
+/** The fingerprint of the extension's own code, in a build made to install by hand (the zip
+ * from /app/extension/); null in every other build. */
+declare const __OTC_EXT__: string | null;
 
 /** The draft pages connected now: a development build reloads only when there are none. */
 const draftPages = new Set<chrome.runtime.Port>();
@@ -130,10 +145,13 @@ const background: BackgroundLeagues = new BackgroundLeagues({
 const freshness = new Freshness({
   local: chrome.storage.local,
   now: () => Date.now(),
-  builtSource: __OTC_SOURCE__,
+  builtSource: __OTC_EXT__ ?? __OTC_SOURCE__,
+  kind: __OTC_EXT__ === null ? "home" : "hand",
   fetchRemote: async () =>
-    fetchBuildId(await serverNow(), (url, init) =>
-      fetch(url, { ...init, credentials: "omit", cache: "no-store" }),
+    fetchBuildId(
+      await serverNow(),
+      (url, init) => fetch(url, { ...init, credentials: "omit", cache: "no-store" }),
+      __OTC_EXT__ === null ? "source" : "extension",
     ),
   accessStatus: async () =>
     fetchAccessStatus(await serverNow(), (url, init) =>
@@ -207,10 +225,54 @@ function track(port: chrome.runtime.Port): void {
   });
 }
 
+/** How many sign-ins this browser session has seen (in `chrome.storage.session`). */
+async function signInCount(): Promise<number> {
+  try {
+    const kept = await chrome.storage.session.get(SIGN_IN_COUNT_KEY);
+    const count = kept[SIGN_IN_COUNT_KEY];
+    return typeof count === "number" ? count : 0;
+  } catch {
+    return 0;
+  }
+}
+
+/** Count a sign-in and tell the league pages that hold a port (each reads at most once). */
+async function announceSignIn(): Promise<void> {
+  const count = (await signInCount()) + 1;
+  await chrome.storage.session.set({ [SIGN_IN_COUNT_KEY]: count }).catch(() => undefined);
+  for (const port of leaguePages) {
+    try {
+      port.postMessage({ kind: SIGNED_IN, count });
+    } catch {
+      leaguePages.delete(port);
+    }
+  }
+}
+
+/** The ESPN league pages open now, to tell them when the person signs in. */
+const leaguePages = new Set<chrome.runtime.Port>();
+
 chrome.runtime.onConnect.addListener((port) => {
   // Only this extension's own content scripts, running in a tab.
   if (port.sender?.id !== chrome.runtime.id || !port.sender.tab) {
     port.disconnect();
+    return;
+  }
+  if (port.name === LEAGUE_PORT_NAME) {
+    if (!ESPN_LEAGUE_PAGE.test(port.sender.url ?? "")) {
+      port.disconnect();
+      return;
+    }
+    leaguePages.add(port);
+    port.onDisconnect.addListener(() => leaguePages.delete(port));
+    // The count on every connection: a page that was away when someone signed in sees it.
+    void signInCount().then((count) => {
+      try {
+        port.postMessage({ kind: SIGNED_IN, count });
+      } catch {
+        leaguePages.delete(port);
+      }
+    });
     return;
   }
   if (port.name === ESPN_PORT_NAME) {
@@ -234,8 +296,6 @@ chrome.runtime.onConnect.addListener((port) => {
   port.onMessage.addListener((message: unknown) => relay.received(port, message));
   port.onDisconnect.addListener(() => relay.disconnected(port));
 });
-
-const ESPN_LEAGUE_PAGE = /^https:\/\/fantasy\.espn\.com\/football\/(?!draft)/;
 
 // ESPN league pages: the waiver helper's snapshot goes to the server from here, where
 // the token stays (see espn-league.ts).
@@ -268,19 +328,33 @@ chrome.runtime.onMessage.addListener((message: unknown, sender, reply) => {
 
 chrome.storage.onChanged.addListener((changes, area) => {
   // Signing out stops the background reads and forgets the leagues.
-  onStorageChange(changes, area, background);
+  if (onStorageChange(changes, area, background)) void forgetSeen(chrome.storage.local);
   onFreshnessStorage(changes, area, freshness);
+  if (signedInChange(changes, area)) void announceSignIn();
   if (area === "local" && SERVER_KEYS.some((key) => key in changes)) {
     relay.settingsChanged();
     espn.settingsChanged();
   }
 });
 
+/** When the league on an ESPN league page was last read, for the toolbar hint. */
+async function leagueReadAt(hint: PageHint, href: string | undefined): Promise<number | "never"> {
+  const page = hint === "espn-league" && href !== undefined ? leaguePageFromUrl(href) : null;
+  if (page === null) return "never";
+  try {
+    const kept = await chrome.storage.local.get(LEAGUES_KEY);
+    const found = readLeagues(kept[LEAGUES_KEY]).find((l) => l.leagueId === page.leagueId);
+    return found?.lastSentAt ?? "never";
+  } catch {
+    return "never";
+  }
+}
+
 /** Open the settings page, which says `hint` once (see page-hint.ts). The kind of page
  * is kept for the browser session only, never its address. */
-function openSettingsWith(hint: PageHint): void {
-  void chrome.storage.session
-    .set({ [PAGE_HINT_KEY]: hint })
+function openSettingsWith(hint: PageHint, href?: string): void {
+  void leagueReadAt(hint, href)
+    .then((read) => chrome.storage.session.set({ [PAGE_HINT_KEY]: hint, [PAGE_READ_KEY]: read }))
     .catch(() => undefined)
     .then(() => chrome.runtime.openOptionsPage());
 }
@@ -288,7 +362,38 @@ function openSettingsWith(hint: PageHint): void {
 // The toolbar button: the settings page, saying what the page the person is on is (a
 // draft room, or where to find one). `activeTab` lets the browser name the page for
 // this click only.
-chrome.action.onClicked.addListener((tab) => openSettingsWith(hintForPage(tab.url)));
+chrome.action.onClicked.addListener((tab) => openSettingsWith(hintForPage(tab.url), tab.url));
+
+// The note on an ESPN league page (espn-league-note.ts): whether it is the first time this
+// league shows "sent", and the two buttons, which open pages from here.
+chrome.runtime.onMessage.addListener((message: unknown, sender, reply) => {
+  const request = noteMessage(message);
+  if (request === null) return false;
+  if (sender.id !== chrome.runtime.id || !ESPN_LEAGUE_PAGE.test(sender.tab?.url ?? "")) {
+    return false;
+  }
+  if (request.action === "first-time") {
+    void firstTime(chrome.storage.local, request.leagueId, request.season)
+      .catch(() => false)
+      .then((first) => reply({ first }));
+    return true;
+  }
+  if (request.action === "open-settings") {
+    void chrome.runtime.openOptionsPage();
+    reply({ first: false });
+    return false;
+  }
+  void serverNow().then((server) => {
+    if (!server.ok) {
+      void chrome.runtime.openOptionsPage();
+    } else {
+      const link = `${server.url}/app/league/#lineup/espn/${request.leagueId}`;
+      void chrome.tabs.create({ url: link });
+    }
+    reply({ first: false });
+  });
+  return true;
+});
 
 // "Share past drafts" on an ESPN league page (espn-share.ts): the person's own request,
 // carried to the server from here, where the token stays.

@@ -21,6 +21,7 @@ export const BENCH_SLOT = 20;
 export const IR_SLOT = 21;
 export const MAX_MOVES = 800;
 export const MAX_WEEKS = 22;
+const MAX_BRACKET_GAMES = 128; // the server's limit
 const MAX_GAMES = 352; // 22 weeks of 16 games (the server's limit)
 
 export interface HistoryTeamWeek {
@@ -59,8 +60,22 @@ export interface HistorySnapshot {
   readonly games?: HistoryGame[];
   /** Who plays whom in regular-season weeks not finished yet, for the playoff odds. */
   readonly pairings?: HistoryPairing[];
+  /** The winners bracket as ESPN plays it so far, for the title odds (absent: none read). */
+  readonly bracket?: HistoryBracketGame[];
+  /** Whether the league re-seeds after each playoff round. */
+  readonly playoffReseed?: boolean;
+  /** Scoring weeks in each playoff matchup period, first round first. */
+  readonly playoffRoundWeeks?: number[];
   readonly regularWeeks?: number;
   readonly playoffTeams?: number;
+}
+/** One game of the winners bracket (a consolation game is never one). A bye has no
+ * `away`. `winner` is ESPN's own word for who won. */
+export interface HistoryBracketGame {
+  readonly week: number;
+  readonly home: number;
+  readonly away?: number;
+  readonly winner: "HOME" | "AWAY" | "UNDECIDED";
 }
 export interface HistoryPairing {
   readonly week: number;
@@ -195,6 +210,25 @@ export function parsePairings(payload: unknown): HistoryPairing[] {
     const away = int(obj(game.away).teamId);
     if (week === null || week < 1 || week > MAX_WEEKS || home === null || away === null) continue;
     out.push({ week, home, away });
+  }
+  return out;
+}
+
+/** The winners-bracket games of a schedule payload (`playoffTierType` is
+ * `WINNERS_BRACKET`: consolation games are left out), with ESPN's `winner`. A game whose
+ * home team ESPN has not named yet is left out; one without an away team is a bye. */
+export function parseBracket(payload: unknown): HistoryBracketGame[] {
+  const out: HistoryBracketGame[] = [];
+  for (const raw of list(obj(payload).schedule)) {
+    const game = obj(raw);
+    if (game.playoffTierType !== "WINNERS_BRACKET") continue;
+    const week = int(game.matchupPeriodId);
+    const home = int(obj(game.home).teamId);
+    const away = int(obj(game.away).teamId);
+    if (week === null || week < 1 || week > MAX_WEEKS || home === null) continue;
+    const winner = game.winner === "HOME" || game.winner === "AWAY" ? game.winner : "UNDECIDED";
+    out.push({ week, home, ...(away === null ? {} : { away }), winner });
+    if (out.length >= MAX_BRACKET_GAMES) break;
   }
   return out;
 }
@@ -541,13 +575,44 @@ function tradesBetween(
 }
 
 /** How many weeks count toward the standings and how many teams make the playoffs. */
-function seasonSplit(league: unknown): { regularWeeks?: number; playoffTeams?: number } {
+function seasonSplit(league: unknown): {
+  regularWeeks?: number;
+  playoffTeams?: number;
+  playoffReseed?: boolean;
+  playoffRoundWeeks?: number[];
+} {
   const schedule = obj(obj(obj(league).settings).scheduleSettings);
   const regular = int(schedule.matchupPeriodCount);
   const playoffs = int(schedule.playoffTeamCount);
+  // Scoring weeks of each playoff matchup period (`matchupPeriods`: period -> weeks).
+  const periods = obj(schedule.matchupPeriods);
+  const lengths = Object.keys(periods)
+    .map(Number)
+    .filter((n) => Number.isInteger(n) && regular !== null && n > regular)
+    .sort((a, b) => a - b)
+    .map((n) => list(periods[String(n)]).length);
+  const sane = lengths.length > 0 && lengths.length <= 8 && lengths.every((n) => n >= 1 && n <= 4);
   return {
+    ...(typeof schedule.playoffReseed === "boolean"
+      ? { playoffReseed: schedule.playoffReseed }
+      : {}),
+    ...(sane ? { playoffRoundWeeks: lengths } : {}),
     ...(regular !== null && regular >= 1 && regular <= MAX_WEEKS ? { regularWeeks: regular } : {}),
     ...(playoffs !== null && playoffs >= 1 && playoffs <= 32 ? { playoffTeams: playoffs } : {}),
+  };
+}
+
+/** The schedule's parts the playoff odds use: unfinished regular-season pairings, the bracket. */
+function schedulePart(
+  pairings: readonly HistoryPairing[],
+  bracket: readonly HistoryBracketGame[],
+  finished: number,
+  regularWeeks: number | undefined,
+): { pairings?: HistoryPairing[]; bracket?: HistoryBracketGame[] } {
+  const ahead = pairings.filter((p) => p.week > finished && p.week <= (regularWeeks ?? MAX_WEEKS));
+  return {
+    ...(ahead.length > 0 ? { pairings: ahead.slice(0, MAX_GAMES) } : {}),
+    ...(bracket.length > 0 ? { bracket: bracket.slice(0, MAX_BRACKET_GAMES) } : {}),
   };
 }
 
@@ -561,6 +626,7 @@ export function historySnapshot(
   games: readonly HistoryGame[] = [],
   draft?: { picks: HistoryPick[]; auction: boolean },
   pairings: readonly HistoryPairing[] = [],
+  bracket: readonly HistoryBracketGame[] = [],
 ): { snapshot: HistorySnapshot } | { problem: string } {
   const slots = obj(obj(obj(league).settings).rosterSettings).lineupSlotCounts;
   const lineupSlotCounts: Record<string, number> = {};
@@ -577,9 +643,6 @@ export function historySnapshot(
   if (Object.keys(lineupSlotCounts).length === 0) return { problem: "the league has no lineup" };
   const split = seasonSplit(league);
   const finished = Math.max(...weeks.map((w) => w.week));
-  const ahead = pairings.filter(
-    (p) => p.week > finished && p.week <= (split.regularWeeks ?? MAX_WEEKS),
-  );
   return {
     snapshot: {
       season,
@@ -588,7 +651,7 @@ export function historySnapshot(
       moves: movesOf(transactions, weeks, activity),
       players: [...players.values()],
       ...(games.length > 0 ? { games: games.slice(0, MAX_GAMES) } : {}),
-      ...(ahead.length > 0 ? { pairings: ahead.slice(0, MAX_GAMES) } : {}),
+      ...schedulePart(pairings, bracket, finished, split.regularWeeks),
       ...split,
       teams: teamNames(league),
       ...(draft !== undefined && draft.picks.length > 0

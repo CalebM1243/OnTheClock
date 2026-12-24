@@ -3,6 +3,7 @@
  * page passes its own `fetch`. Every call answers, never throws, and gives up after
  * `timeoutMs`.
  */
+import { hostAnswered, SERVER_OFF } from "../core/host-answer";
 import type {
   EspnPracticeLeague,
   PracticePlayer,
@@ -45,6 +46,10 @@ export interface PracticeSettings {
   readonly draftType: "snake" | "auction";
   /** In an auction: every team's money. */
   readonly budget: number;
+  /** "byHand": no computer teams; the person enters every team's pick. */
+  readonly mode?: "practice" | "byHand";
+  /** With "byHand": players already picked, in order (to start again from). */
+  readonly picks?: readonly string[];
 }
 
 export const DEFAULT_SETTINGS: PracticeSettings = {
@@ -123,6 +128,9 @@ export async function call<T>(
       signal: controller.signal,
       credentials: "same-origin",
     });
+    // Status 503, not the host's 404: the page reads a 404 as "this draft is gone" (and
+    // lets a by-hand board go), and a 503 is asked again by itself.
+    if (await hostAnswered(answer)) return { ok: false, status: 503, message: SERVER_OFF };
     if (answer.status >= 200 && answer.status < 300) {
       const value = answer.status === 204 ? null : await answer.json();
       return { ok: true, value: value as T };
@@ -174,12 +182,34 @@ export async function playersLeft(
   return answer.ok ? { ok: true, value: answer.value.players } : answer;
 }
 
+/** `pickNo`: by hand, the pick the page believes is next (the server changes nothing if the
+ * board has moved on). `playerId` "unlisted": someone the list doesn't have. */
 export function makePick(
   client: Client,
   draftId: string,
   playerId: string,
+  pickNo?: number,
 ): Promise<Answer<PracticeState>> {
-  return call<PracticeState>(client, `/${encodeURIComponent(draftId)}/pick`, "POST", { playerId });
+  return call<PracticeState>(client, `/${encodeURIComponent(draftId)}/pick`, "POST", {
+    playerId,
+    ...(pickNo === undefined ? {} : { pickNo }),
+  });
+}
+
+/** Ends a draft and frees its place. */
+export async function endPractice(client: Client, draftId: string): Promise<Answer<null>> {
+  return call<null>(client, `/${encodeURIComponent(draftId)}`, "DELETE");
+}
+
+/** By hand: take the last pick back. */
+export function undoPick(
+  client: Client,
+  draftId: string,
+  lastPickNo?: number,
+): Promise<Answer<PracticeState>> {
+  return call<PracticeState>(client, `/${encodeURIComponent(draftId)}/undo`, "POST", {
+    ...(lastPickNo === undefined ? {} : { lastPickNo }),
+  });
 }
 
 /** In an auction, on the person's turn: put `playerId` up, paying at most `maxBid`. */

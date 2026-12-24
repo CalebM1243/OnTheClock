@@ -14,7 +14,13 @@ COPY clients/package.json clients/package-lock.json ./
 # service-specific id, and the image must build the same there and in CI.
 RUN npm ci --no-audit --no-fund --ignore-scripts && npm cache clean --force
 COPY clients/ ./
-RUN npm run build:dashboard && test -s dist/dashboard/index.html
+# The Chrome extension zip people install by hand is made here too, from the same source,
+# and served at /app/extension/ (clients/scripts/publish-extension.mjs). It is the
+# hand-install zip, never the web store one (no "key": Google sign-in would refuse it).
+RUN npm run build:dashboard && npm run package:extension && node scripts/publish-extension.mjs \
+    && test -s dist/dashboard/index.html \
+    && test -s dist/dashboard/extension/ontheclock-extension.zip \
+    && test -s dist/dashboard/extension/extension.json
 
 # ---- build stage: resolve and install dependencies with uv -----------------
 FROM python:3.13-slim AS build
@@ -49,8 +55,12 @@ ENV PATH="/app/.venv/bin:$PATH" \
     ONTHECLOCK_CLIENT_IP_HEADER=X-Real-IP \
     NUMBA_CACHE_DIR=/app/numba-cache \
     NUMBA_CPU_NAME=generic \
-    MALLOC_ARENA_MAX=2
+    MALLOC_ARENA_MAX=2 \
+    MALLOC_TRIM_THRESHOLD_=131072 \
+    MALLOC_MMAP_THRESHOLD_=131072
 # MALLOC_ARENA_MAX: fewer of glibc's per-thread memory pools, for the small plan.
+# The two thresholds (the trailing underscore is part of glibc's names) hand freed memory
+# back to the system sooner: 466 MB peak instead of 506 with four people on 512 MB.
 # The whole-draft planner is compiled here, so that no draft waits for the compiler
 # (about 5 s). "generic": code for any x86-64 or arm64 processor, since the machine that
 # builds need not be the one that runs. The server's user owns the folder because numba

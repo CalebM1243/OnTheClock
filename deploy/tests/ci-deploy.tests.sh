@@ -104,7 +104,7 @@ run() {
     set +e
     out="$(cd "$repo" && env RAILWAY_TOKEN=test-token OTC_URL="http://127.0.0.1:$port/" \
         OTC_COMMIT="$commit" RAILWAY_BIN="$work/railway" OTC_HEALTH_TIMEOUT=2 \
-        OTC_POLL_SECONDS=0.2 OTC_UP_TIMEOUT=20 "$@" timeout 60 bash "$script" 2>&1)"
+        OTC_POLL_SECONDS=0.2 OTC_UP_TIMEOUT=20 OTC_BEFORE_WAIT=0.1 "$@" timeout 60 bash "$script" 2>&1)"
     code=$?
     set -e
 }
@@ -331,6 +331,82 @@ for bad in main "${c2:0:12}" "$(printf 'f%.0s' $(seq 1 40))"; do
     [ ! -e "$state/calls" ] || p+=("called Railway")
     check "commit '$bad' (not a full id in this checkout): stops" "${p[@]}"
 done
+
+# --- a stopped server (Railway trial ended) brought back: #1021 ---------------------
+# Nothing answers before the deploy; "none" makes the stand-in's server answer 503.
+scenario none "$(h NEW missing)"
+run "$c2"
+p=()
+[ "$code" = 0 ] || p+=("exit $code, expected 0")
+[ "$(calls 'railway api')" = 0 ] || p+=("rolled back a healthy restart with an empty disk")
+[ "$(calls 'railway up ')" = 1 ] || p+=("expected one upload")
+echo "$out" | grep -q "::warning::" || p+=("should print a GitHub warning")
+echo "$out" | grep -q "railway-deploy.ps1 -Models" || p+=("should say how to load the models")
+check "stopped server, empty disk: accepted without models, warns, no rollback" "${p[@]}"
+
+scenario none "$(h NEW present)"
+run "$c2"
+p=()
+[ "$code" = 0 ] || p+=("exit $code, expected 0")
+[ "$(calls 'railway api')" = 0 ] || p+=("rolled back")
+echo "$out" | grep -q "::warning::" && p+=("warned although the models are there")
+check "stopped server, disk kept: deployed as before, no warning" "${p[@]}"
+
+scenario none "$(h NEW unreadable)"
+run "$c2"
+p=()
+[ "$code" = 1 ] || p+=("exit $code, expected 1")
+[ "$(calls 'railway api')" = 1 ] || p+=("expected a rollback for unreadable models")
+check "stopped server, models unreadable: still rolls back" "${p[@]}"
+
+for disk in missing present; do
+    scenario none "$(h NEW $disk)" 1
+    run "$c2"
+    p=()
+    [ "$code" = 0 ] || p+=("exit $code, expected 0")
+    [ "$(calls 'railway api')" = 0 ] || p+=("rolled back a server that answers")
+    echo "$out" | grep -q "railway up exited 1" || p+=("should name the exit code of railway up")
+    check "stopped server, models $disk, railway up exits 1: kept with a warning" "${p[@]}"
+done
+
+# Only a REMOVED deployment in the list: nothing to roll back to, exit must still be 0.
+scenario none "$(h NEW missing)"
+echo '[{"id":"dep-removed","status":"REMOVED"}]' >"$state/list"
+run "$c2"
+p=()
+[ "$code" = 0 ] || p+=("exit $code, expected 0")
+[ "$(calls 'railway api')" = 0 ] || p+=("tried a rollback")
+check "stopped server, empty disk, list holds only a REMOVED deployment: exit 0" "${p[@]}"
+
+scenario none "$(h NEW missing)"
+echo '[{"id":"dep-removed","status":"REMOVED"},{"id":"dep-old","status":"SUCCESS"}]' >"$state/list"
+run "$c2"
+p=()
+[ "$code" = 0 ] || p+=("exit $code, expected 0")
+[ "$(calls 'railway api')" = 0 ] || p+=("rolled back")
+check "stopped server, empty disk, list holds REMOVED and SUCCESS: exit 0, no rollback" "${p[@]}"
+
+# A live server before: a failed up still rolls back.
+scenario "$(h "$c1" present)" "$(h NEW present)" 1
+run "$c2"
+p=()
+[ "$code" = 1 ] || p+=("exit $code, expected 1")
+[ "$(calls 'railway api')" = 1 ] || p+=("expected a rollback when a server was live and up failed")
+check "live server before, railway up failed: rolls back as today" "${p[@]}"
+
+# Live with models then new without: rolls back (see above); same when it answered
+# without saying ("unknown", the old-server test above). One failed request before a
+# live server that had models must not switch the guard off:
+scenario "$(h "$c1" present)" "$(h NEW missing)"
+rm -f "$state/health"
+(sleep 0.25; cp "$state/before-health" "$state/health") &
+blip=$!
+run "$c2"
+wait "$blip"
+p=()
+[ "$code" = 1 ] || p+=("exit $code, expected 1")
+[ "$(calls 'railway api')" = 1 ] || p+=("a failed first request switched the models guard off")
+check "one failed health request, then a live server with models: still live, rolls back" "${p[@]}"
 
 echo
 if [ "$failures" -gt 0 ]; then

@@ -321,3 +321,37 @@ def test_a_transactions_read_that_never_answers_still_gives_the_page(
         response = api.get(f"{ROUTE}/trade-league", params={"user": "me_user"})
     assert response.status_code == 200
     assert all(t["tendency"] is None for t in response.json()["teams"])
+
+
+def test_history_events_are_limited_per_account_like_every_other_store() -> None:
+    from ontheclock.trades.store import MAX_LEAGUES_PER_CALLER
+
+    store = TradeLeagueStore(lambda: 0.0)
+    this = _events({"1": 4}, {"1": 3})
+    for n in range(MAX_LEAGUES_PER_CALLER + 1):
+        store.keep_events("me", f"L{n}", 2026, this)
+    store.keep_events("other", "L0", 2026, this)
+
+    def kept(caller: str, league_id: str) -> bool:
+        league_ = replace(make_league(week=8), season=2026)
+        store.put(caller, league_id, league_)
+        got = store.get(caller, league_id)
+        return got is not None and bool(got.tendency)
+
+    # the 11th league dropped this account's oldest; the newest and others' stay
+    assert not store._events.get("me", "L0")
+    assert store._events.get("me", f"L{MAX_LEAGUES_PER_CALLER}") is not None
+    assert store._events.count("me") == MAX_LEAGUES_PER_CALLER
+    assert store._events.get("other", "L0") is not None
+    assert kept("other", "L0")
+
+    # deletion still clears this account's events and only this account's
+    store.forget("me")
+    assert store._events.count("me") == 0
+    assert store._events.get("other", "L0") is not None
+
+    # an older season never replaces a newer one
+    store.keep_events("other", "L0", 2025, _events({"4": 4}, {"4": 3}))
+    kept_events = store._events.get("other", "L0")
+    assert kept_events is not None
+    assert kept_events[0] == 2026

@@ -110,6 +110,23 @@ def test_a_league_that_cannot_be_read(
     assert _read(league, []).status_code == status
 
 
+@pytest.mark.parametrize(
+    ("state", "said"),
+    [
+        ({"season": "2026", "season_type": "post", "week": 1}, "this league's season is over"),
+        ({"season": "2027", "season_type": "pre", "week": 0}, "this league's season is over"),
+        ({"season": "2026", "season_type": "pre", "week": 0}, "lineup advice is for the regular"),
+    ],
+)
+def test_a_409_says_over_or_not_begun(
+    league: FakeSleeperAPI, state: dict[str, Any], said: str
+) -> None:
+    league.responses["/state/nfl"] = state
+    response = _read(league, [])
+    assert response.status_code == 409
+    assert response.json()["detail"].startswith(said)
+
+
 def test_a_team_with_no_owner_and_odd_starters_answers(league: FakeSleeperAPI) -> None:
     league.responses[f"/league/{LEAGUE}/rosters"] = [
         {"roster_id": 1, "owner_id": ME, "players": ["q1", "nobody"]},

@@ -90,6 +90,20 @@ exit 3
         Check ((Get-Content -Raw "$seen.admin") -eq "none") "the admin token is dropped"
         Check (-not $logText.Contains($token) -and $logText.Contains("<token>")) "the log never holds the token"
 
+        Check (-not (($words -join " ").Contains("--new-record"))) "a plain run never passes --new-record"
+        $code = Invoke-Pull -Token $token -Python $python -NewRecord
+        $words = @(Get-Content "$seen.args")
+        Check ($words -contains "--new-record") "-NewRecord passes --new-record to the command"
+        function Read-ModelsToken { return $token }
+        function Get-Python { return $python }
+        $code = Invoke-Run
+        $words = @(Get-Content "$seen.args")
+        Check (-not ($words -contains "--new-record")) "the scheduled run (Invoke-Run) never passes --new-record"
+
+        $refused = ""
+        try { & $script -Action Register -NewRecord -RepoRoot $repo | Out-Null } catch { $refused = "$_" }
+        Check ($refused -match "works only with -Action RunNow") "-NewRecord with any other action is refused"
+
         Write-Stub $python "#!/usr/bin/env bash`nexec sleep 60`n"
         $runMinutes = 0.02
         $watch = [Diagnostics.Stopwatch]::StartNew()

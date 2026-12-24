@@ -11,6 +11,7 @@ import { useEffect, useState } from "preact/hooks";
 import type { EspnLeagueKept } from "../core/api.gen";
 import type { TextStore } from "../dashboard/remembered";
 import { leagueIdFrom, readLeague, type KeepersFetch } from "../keepers/load";
+import { currentPath, googleStartHref, useAccountProbe } from "./account-probe";
 import { sendLeagueToLeaguePage } from "./league-link";
 import { loadChoice, loadEspnLeagues, type LeagueFetch } from "../league/load";
 import {
@@ -228,12 +229,31 @@ function DraftFields(props: LeagueBarProps & Setter) {
   );
 }
 
+const KEY_WORDS = "This server wants an access key: put it in on the Account page.";
+
 function failureWords(
   failure: { kind: "needs-key"; wrongKey: boolean } | { kind: "problem"; message: string },
 ): string {
-  return failure.kind === "needs-key"
-    ? "This server wants an access key: put it in on the Account page."
-    : failure.message;
+  return failure.kind === "needs-key" ? KEY_WORDS : failure.message;
+}
+
+/** What a fill or read says. When the server wants a key, Sign in with Google is offered
+ * too (when the server has it on), as on the other pages. */
+function Said(props: { readonly message: string }): JSX.Element | null {
+  const google = useAccountProbe()?.google === true;
+  if (props.message === "") return null;
+  return (
+    <>
+      <p class="ots-league-note" role="status">
+        {props.message}
+      </p>
+      {props.message === KEY_WORDS && google ? (
+        <a class="otd-google" href={googleStartHref(currentPath())}>
+          Sign in with Google
+        </a>
+      ) : null}
+    </>
+  );
 }
 
 /** A league filled in from Sleeper: its link and your username. */
@@ -321,11 +341,7 @@ function SleeperFill(props: LeagueBarProps & Setter) {
       <button type="submit" class="ot-btn" disabled={busy}>
         {busy ? "Reading…" : "Fill in from Sleeper"}
       </button>
-      {message === "" ? null : (
-        <p class="ots-league-note" role="status">
-          {message}
-        </p>
-      )}
+      <Said message={message} />
     </form>
   );
 }
@@ -399,18 +415,14 @@ function UnreadNote(props: LeagueBarProps & Setter & { readonly onForm: () => vo
       {setup.settingsRead ? null : (
         <>
           <p class="ots-league-note">
-            This league's settings were not read: the numbers above are from your last league.
+            This league's settings were not read: the numbers above are only a starting guess.
           </p>
           <button type="button" class="ot-btn" disabled={busy} onClick={() => void fill()}>
             {busy ? "Reading…" : "Fill in from this league"}
           </button>
         </>
       )}
-      {message === "" ? null : (
-        <p class="ots-league-note" role="status">
-          {message}
-        </p>
-      )}
+      <Said message={message} />
     </div>
   );
 }
@@ -421,14 +433,16 @@ function EspnFill(props: LeagueBarProps & { readonly set: (p: Partial<LeagueSetu
   useEffect(() => {
     let live = true;
     void loadEspnLeagues(props.fetch as LeagueFetch, props.serverUrl, props.token).then((got) => {
-      if (live && got.kind === "ok") setLeagues(got.leagues);
+      if (!live) return;
+      if (got.kind === "ok") setLeagues(got.leagues);
+      else if (got.kind === "needs-key") setNote(KEY_WORDS);
     });
     return () => {
       live = false;
     };
   }, [props.fetch, props.serverUrl, props.token]);
   const usable = leagues.filter((l) => l.teams !== null || Object.keys(l.slots).length > 0);
-  if (usable.length === 0) return null;
+  if (usable.length === 0 && note === "") return null;
   return (
     <div class="ots-league-espn">
       {usable.map((league) => (
@@ -442,11 +456,7 @@ function EspnFill(props: LeagueBarProps & { readonly set: (p: Partial<LeagueSetu
           {league.teams === null ? "" : ` (${league.teams} teams)`}
         </button>
       ))}
-      {note === "" ? null : (
-        <p class="ots-league-note" role="status">
-          {note}
-        </p>
-      )}
+      <Said message={note} />
     </div>
   );
 }

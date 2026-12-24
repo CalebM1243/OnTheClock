@@ -467,3 +467,77 @@ def test_the_server_gives_the_loop_an_espn_reader(
     with TestClient(app):
         pass
     assert isinstance(given["espn"], EspnReader)
+
+
+# ----------------------------------------------- a league that has ended (issue #962)
+
+
+def _read_in_week(read_week: int, final: int, slate_week: int) -> Read:
+    """The league (last period ``final``) read in ``read_week``; the NFL week is now
+    ``slate_week``."""
+    body = {**SNAPSHOT, "period": read_week, "finalScoringPeriod": final}
+
+    async def keeper(account: int, league_id: str) -> Kept:
+        return kept(week=read_week, body=body)
+
+    async def reporter(*_: object) -> News | None:
+        return news()
+
+    app = create_app(Settings(espn_injury_news=True))
+    app.state.game_lines = NoGames()
+
+    async def week_of(snapshot: EspnWaiverSnapshot, read_at: datetime, latest: News | None) -> Any:
+        return await espn_alert_week(app, snapshot, read_at, latest)
+
+    reader = EspnReader(keeper, reporter, week_of, clock=lambda: NOW)
+    now_week = replace(SCHEDULE, week=slate_week)
+    return asyncio.run(reader(1, League("espn", "11111111", zone="America/Chicago"), now_week))
+
+
+def _messages(store: PushStore, found: Read) -> list[str]:
+    """Everything the phone gets from Saturday evening to Sunday's kickoff."""
+    world = World(store, slate(BUF=SUNDAY, MIA=SUNDAY), at("2027-10-02", "19:30"))
+    world.reads["5"] = found
+    store.add(1, _phone())
+    store.watch(1, League("espn", "5", teams=("BUF",)))
+    world.run_to(SUNDAY)
+    return world.bodies
+
+
+def test_a_league_that_ended_in_week_17_is_silent_in_week_18(store: PushStore) -> None:
+    found = _read_in_week(read_week=17, final=17, slate_week=18)
+    assert found == Read()  # not "missing": the league is over
+    assert _messages(store, found) == []
+
+
+def test_a_league_that_plays_in_week_18_with_a_week_17_read_is_still_told(
+    store: PushStore,
+) -> None:
+    found = _read_in_week(read_week=17, final=18, slate_week=18)
+    assert found.missing
+    assert _messages(store, found) == ["Couldn't check your ESPN lineup, open the league on ESPN."]
+
+
+def test_a_two_week_final_that_ended_in_week_16_is_silent_in_week_17() -> None:
+    assert _read_in_week(read_week=16, final=16, slate_week=17) == Read()
+
+
+def test_a_read_from_another_season_or_one_that_cannot_be_read_is_as_before() -> None:
+    body = {**SNAPSHOT, "season": SEASON - 1, "period": 17, "finalScoringPeriod": 17}
+
+    async def old_season(account: int, league_id: str) -> Kept:
+        return replace(kept(week=17, body=body), season=SEASON - 1)
+
+    async def broken(account: int, league_id: str) -> Kept:
+        return replace(kept(week=17), upload=zlib.compress(b"not json"))
+
+    async def reporter(*_: object) -> News | None:
+        return news()
+
+    async def week_of(*_: object) -> Any:
+        raise AssertionError("nothing is read")
+
+    for keeper in (old_season, broken):
+        reader = EspnReader(keeper, reporter, week_of, clock=lambda: NOW)
+        found = asyncio.run(reader(1, League("espn", "1"), replace(SCHEDULE, week=18)))
+        assert found.missing

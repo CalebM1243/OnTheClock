@@ -26,7 +26,11 @@ interface Rig extends OptionsDeps {
 }
 
 /** A server whose health page answers `health` and whose key check answers `access`. */
-function rig(health: number | Error, access: number | Error = 200, body: unknown = {}): Rig {
+function rig(
+  health: number | Error,
+  access: number | Error = 200,
+  body: unknown = { detail: "refused" },
+): Rig {
   const calls: Rig["calls"] = [];
   return {
     calls,
@@ -45,7 +49,7 @@ describe("checking the setup", () => {
     const d = rig(200, 200, { account: "jake", version: "0.1.0" });
     expect(await checkSetup(d, DEFAULT_SERVER_URL, ` ${KEY} `, false)).toEqual({
       kind: "good",
-      text: "Ready. Connected as jake. Open a draft room to see the panel.",
+      text: "Ready. Connected as jake. Open a draft room to see the panel, or in the season your ESPN league page (Sleeper: the website).",
       ready: true,
     });
     expect(d.calls).toEqual([
@@ -166,7 +170,8 @@ describe("why the settings page was opened", () => {
     ["https://fantasy.espn.com/football/draft?leagueId=123&seasonId=2027&teamId=4", "draft"],
     ["https://sleeper.com/leagues/123/team", "sleeper"],
     ["https://sleeper.com/draft/nfl/", "sleeper"],
-    ["https://fantasy.espn.com/football/team?leagueId=123", "espn"],
+    ["https://fantasy.espn.com/football/team?leagueId=123", "espn-league"],
+    ["https://fantasy.espn.com/football/clubhouse", "espn"],
     ["https://fantasy.espn.com/football/draft", "espn"],
     ["https://fantasy.espn.com.evil.test/football/draft?leagueId=1", "other"],
     ["https://www.google.com/", "other"],
@@ -179,14 +184,14 @@ describe("why the settings page was opened", () => {
   });
 
   it("reads back only a hint it knows", () => {
-    for (const hint of ["welcome", "draft", "sleeper", "espn", "other"] as const)
+    for (const hint of ["welcome", "draft", "sleeper", "espn-league", "espn", "other"] as const)
       expect(readHint(hint)).toBe(hint);
     for (const junk of [undefined, null, "", "Welcome", 3, { hint: "draft" }])
       expect(readHint(junk)).toBeNull();
   });
 
   it("has words for every hint, and points a wrong page at the right one", () => {
-    for (const hint of ["welcome", "draft", "sleeper", "espn", "other"] as const) {
+    for (const hint of ["welcome", "draft", "sleeper", "espn-league", "espn", "other"] as const) {
       const text = hintText(hint);
       expect(text.title.length).toBeGreaterThan(5);
       expect(text.lines.length).toBeGreaterThan(0);

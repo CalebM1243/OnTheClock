@@ -835,7 +835,8 @@ describe("LeagueReader for the background (known team, no page)", () => {
     const league = { ...LEAGUE, scoringPeriodId: 19, status: { finalScoringPeriod: 18 } };
     const { r, sent } = background({ league });
     expect((await r.readNow(PAGE)).kind).toBe("season-over");
-    expect(sent).toEqual([]);
+    // no waiver snapshot; only the final's history is tried (and fails on this fake)
+    expect(sent.filter((m) => m.route !== "transactions")).toEqual([]);
   });
 
   it("still reads in the last scoring period (only a later one is over)", async () => {

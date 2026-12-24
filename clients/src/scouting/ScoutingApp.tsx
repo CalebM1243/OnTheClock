@@ -15,6 +15,7 @@ import { loadSetupWithLeague } from "../site/league-link";
 import { loadScouting, shareText, type Scouted } from "./load";
 import { PageHeader } from "../site/PageHeader";
 import { KeyForm } from "../site/KeyForm";
+import { GetExtension } from "../ui/GetExtension";
 import { SiteFooter } from "../ui/SiteNav";
 
 export interface ScoutingAppProps {
@@ -51,6 +52,7 @@ export function ScoutingApp(props: ScoutingAppProps): JSX.Element {
           <p>
             Choose your league above (a Sleeper league link, or an ESPN league the extension read)
             and its leaguemates' draft habits show here.
+            <GetExtension />
           </p>
         </section>
       ) : (
