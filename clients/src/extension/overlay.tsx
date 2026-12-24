@@ -63,6 +63,10 @@ export interface OverlayDeps {
    * tabs, the newest leads): follow its feed from now on, without waiting for the
    * worker's own word, so the panel never shows a stopped draft in between. */
   readonly moved?: (feedId: string, slot: number | null) => void;
+  /** Which draft room the page is in (ESPN: league, season and team from the
+   * address). A feed that changes within one room is the same draft renewed: the
+   * panel stays as it is. */
+  readonly room?: () => string | null;
   /** Something to tell the person about where the board comes from (ESPN: a list
    * still being read). Looked at with the address, once a second. */
   readonly notice?: () => string | null;
@@ -90,6 +94,8 @@ export interface OverlayDeps {
 export const HOST_ID = "ontheclock-overlay";
 const URL_CHECK_MS = 1_000;
 const PING_MS = 20_000;
+/** How long a renewed feed may say nothing before the panel says it is reconnecting. */
+export const RENEW_WAIT_MS = 10_000;
 const RECONNECT_START_MS = 1_000;
 const RECONNECT_MAX_MS = 30_000;
 /** Tries to reach the worker in a row before the panel says it is offline. */
@@ -125,6 +131,9 @@ export class Overlay {
   private urlTimer: unknown = null;
   private pingTimer: unknown = null;
   private reconnectTimer: unknown = null;
+  private renewTimer: unknown = null;
+  /** The room the panel was built in (`deps.room`). */
+  private room: string | null = null;
   private portFailures = 0;
   /** Counts mounts, so a slow storage read for an earlier page is dropped. */
   private generation = 0;
@@ -236,8 +245,48 @@ export class Overlay {
       if (this.deps.dock !== undefined) this.layout();
       return;
     }
+    this.switchTo(draftId);
+  }
+
+  /** Another draft id: the same room's feed renewed keeps the panel, anything else
+   * takes it down and builds again. */
+  private switchTo(draftId: string | null): void {
+    const room = this.deps.room?.() ?? null;
+    if (this.draftId !== null && draftId !== null && room !== null && room === this.room) {
+      this.renew(draftId);
+      return;
+    }
     this.unmount();
+    this.room = room;
     if (draftId !== null) void this.mount(draftId);
+  }
+
+  /** The same draft under a new feed id (the server or the worker restarted): ask for
+   * the new one and keep the panel, with its board, until that answers. */
+  private renew(draftId: string): void {
+    this.draftId = draftId;
+    // Still being built: it asks for the new id when it is.
+    if (this.host === null) return;
+    if (this.chosen && this.slot !== null) {
+      void rememberSlot(this.deps.storage, draftId, this.slot, this.managerId).catch(
+        () => undefined,
+      );
+    }
+    this.stopRenewWait();
+    this.renewTimer = this.deps.setTimeout(() => {
+      this.renewTimer = null;
+      this.status({ phase: "waiting", attempt: 1, retryInMs: 0, why: "" });
+    }, RENEW_WAIT_MS);
+    if (this.port !== null) this.say({ kind: "watch", draftId, slot: this.slot });
+    else if (this.reconnectTimer === null) {
+      this.portFailures = 0;
+      this.openPort();
+    }
+  }
+
+  private stopRenewWait(): void {
+    if (this.renewTimer !== null) this.deps.clearTimeout(this.renewTimer);
+    this.renewTimer = null;
   }
 
   private async mount(draftId: string): Promise<void> {
@@ -299,6 +348,7 @@ export class Overlay {
   private unmount(): void {
     this.generation += 1;
     this.draftId = null;
+    this.stopRenewWait();
     this.closePort();
     if (this.reconnectTimer !== null) this.deps.clearTimeout(this.reconnectTimer);
     this.reconnectTimer = null;
@@ -535,6 +585,7 @@ export class Overlay {
           this.sync();
           return;
         }
+        this.stopRenewWait();
         this.store.dispatch({
           kind: "message",
           message: message.message,

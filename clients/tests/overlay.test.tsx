@@ -7,6 +7,7 @@ import {
   HOST_ID,
   MAX_PORT_FAILURES,
   Overlay,
+  RENEW_WAIT_MS,
   draftIdFromUrl,
   type OverlayDeps,
   type WorkerPort,
@@ -1262,5 +1263,69 @@ describe("Overlay follows the team when the draft order changes", () => {
     await r.changeTeam(5);
     expect(r.storage.data.slots).toEqual({ "123": 5 });
     expect(r.storage.data.managers ?? {}).toEqual({});
+  });
+});
+
+describe("Overlay when a room's feed is renewed", () => {
+  let feed = "espn-a";
+  let room = "77/2027/4";
+
+  async function open() {
+    feed = "espn-a";
+    room = "77/2027/4";
+    const r = rig({ draftId: () => feed, room: () => room, defaultSlot: () => 1 });
+    await r.start();
+    r.feed();
+    await r.see("Live");
+    return r;
+  }
+  const watches = (port: Port) => port.said.filter((m) => m.kind === "watch");
+
+  it("keeps the panel, what is open and the chosen team", async () => {
+    const r = await open();
+    await r.changeTeam(5);
+    r.feed();
+    (await r.button("Opponents")).click();
+    await settle();
+    const host = r.host;
+    const shown = r.text;
+    feed = "espn-b";
+    r.overlay.sync();
+    await settle();
+    expect(r.host).toBe(host);
+    expect(r.ports).toHaveLength(1);
+    expect(watches(r.port).at(-1)).toEqual({ kind: "watch", draftId: "espn-b", slot: 5 });
+    expect((r.storage.data.slots as Record<string, number>)["espn-b"]).toBe(5);
+    expect(r.text.length).toBeGreaterThan(shown.length / 2);
+  });
+
+  it("asks once, for the last of two new ids", async () => {
+    const r = await open();
+    const before = watches(r.port).length;
+    feed = "espn-b";
+    feed = "espn-c";
+    r.overlay.sync();
+    r.overlay.sync();
+    expect(watches(r.port).slice(before)).toEqual([
+      { kind: "watch", draftId: "espn-c", slot: 1 },
+    ]);
+  });
+
+  it("builds again for another room", async () => {
+    const r = await open();
+    const host = r.host;
+    feed = "espn-b";
+    room = "78/2027/4";
+    r.overlay.sync();
+    await settle();
+    expect(r.host).not.toBe(host);
+  });
+
+  it("says it is reconnecting when the new feed stays silent", async () => {
+    const r = await open();
+    feed = "espn-b";
+    r.overlay.sync();
+    r.timers.advance(RENEW_WAIT_MS);
+    await r.see("Reconnecting");
   });
 });
