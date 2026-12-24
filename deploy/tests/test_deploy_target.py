@@ -232,6 +232,11 @@ class Decide(unittest.TestCase):
     def test_a_newer_ready_commit_wins(self) -> None:
         self.assertEqual(dt.decide(MAIN, B, states(e=NO_CI)), ("deploy", D))
 
+    def test_the_quiet_hour_run_deploys_only_the_newest_of_several_waiting(self) -> None:
+        # Pushes b, c and d each waited for a quiet hour (exit 3). The scheduled run
+        # starts from main's head (e, docs only), so it deploys d alone, never b or c.
+        self.assertEqual(dt.decide(MAIN, MAIN[0], states(e=NO_CI)), ("deploy", D))
+
     def test_never_older_than_the_anchor(self) -> None:
         # c still running, b and a ready: wait for c, don't go back to b.
         verdict, what = dt.decide(MAIN, C, states(e=NO_CI, d=PENDING, c=PENDING))
