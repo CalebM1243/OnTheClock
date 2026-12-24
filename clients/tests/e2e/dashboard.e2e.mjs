@@ -325,7 +325,7 @@ async function main() {
         await page.locator("#how-we-tested").waitFor();
         await page.waitForFunction(() => {
             const top = document.getElementById("how-we-tested")?.getBoundingClientRect().top;
-            return top !== undefined && top >= -5 && top < innerHeight / 2;
+            return top !== undefined && top >= -5 && top < globalThis.innerHeight / 2;
         });
         check(
             await page.evaluate(() => document.activeElement?.id === "how-we-tested"),
