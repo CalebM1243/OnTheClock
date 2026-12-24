@@ -305,6 +305,8 @@ export interface AdviceView {
   /** In a league that starts defenders, once the picks left are no more than the open
    * starting spots: "Fill your defenders now: 7 spots open, 7 picks left"; else null. */
   readonly fillDefenders: string | null;
+  /** The name in `gone`, for the spoken line; null when `gone` is. */
+  readonly goneName: string | null;
 }
 
 export interface PlanView {
@@ -1216,6 +1218,7 @@ function noAdvice(
     plan: null,
     gone: null,
     fillDefenders: null,
+    goneName: null,
     checking: false,
   };
 }
@@ -2020,13 +2023,16 @@ function listParts(
   served: ServedAdvice,
   rows: readonly OptionRow[],
   betweenTurns: boolean,
-): Pick<AdviceView, "others" | "listed" | "plan" | "gone"> {
+): Pick<AdviceView, "others" | "listed" | "plan" | "gone" | "goneName"> {
   const ordinary = (served.dynasty ?? null) === null && served.noOddsBecause === null;
   const found =
     betweenTurns && ordinary ? planView(rows, wholeDraftCheckRuns(snapshot.context)) : null;
-  if (found === null) return { others: rows.slice(1), listed: rows, plan: null, gone: null };
+  if (found === null) {
+    return { others: rows.slice(1), listed: rows, plan: null, gone: null, goneName: null };
+  }
   const gone = goneLine(state.gone, snapshot, served.advice.managerId);
-  return { others: found.rest, listed: rows, plan: found.plan, gone };
+  const goneName = gone === null ? null : (state.gone?.name ?? null);
+  return { others: found.rest, listed: rows, plan: found.plan, gone, goneName };
 }
 
 /** Which chance the list shows: none for odds worked out for an earlier board; on the

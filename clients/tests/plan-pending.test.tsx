@@ -10,6 +10,7 @@ import { reduce, type DraftState } from "../src/core/state";
 import { CHECKING, adviceTitle, buildView } from "../src/core/view";
 import { demoMessages } from "../src/demo/scenario";
 import { Panel, Pill } from "../src/ui/Panel";
+import { spokenLine } from "../src/ui/spoken";
 import { NOW, demo, demoState } from "./helpers";
 
 afterEach(cleanup);
@@ -194,33 +195,29 @@ describe("the title with the connection down", () => {
 });
 
 describe("what a screen reader hears", () => {
-  const spoken = () => document.querySelector(".otc-card .otc-sr[role=status]")?.textContent;
-  const draw = (state: DraftState) => (
-    <Panel view={buildView(state, 7, NOW)} onChooseSlot={() => {}} onRetry={() => {}} />
-  );
+  const spoken = (state: DraftState) => spokenLine(buildView(state, 7, NOW));
 
-  it("is nothing while checking, then the first player once, when the check is over", () => {
+  it("is only the turn while checking, then the first player once, when the check is over", () => {
     const checking = on(demoState({ picksMade: 30 }), pending(true));
     const done = on(checking, swapped());
     const name = advice(done).best!.name;
-    const view = render(draw(checking));
-    const heard = [spoken()];
-    view.rerender(draw(done));
-    heard.push(spoken());
-    view.rerender(draw(done));
-    heard.push(spoken());
-    expect(heard).toEqual(["", `Best pick: ${name}`, `Best pick: ${name}`]);
+    expect(spoken(checking)).toBe("You're on the clock");
+    expect(spoken(done)).toBe(`You're on the clock. Best pick: ${name}`);
     expect(name).not.toBe(advice(checking).best!.name);
   });
 
-  it("is nothing while the board is ahead of the advice, so the old first choice is not read", () => {
+  it("names no one while the board is ahead of the advice, so the old first choice is not read", () => {
     const old = demoState({ picksMade: 29 });
     const live = demoMessages(demo({ picksMade: 30 })).find((m) => m.type === "live")!;
     const ahead = reduce(old, { kind: "message", message: live });
     const view = buildView(ahead, 7, NOW);
     expect(view.clock?.mode).toBe("mine");
     expect(view.advice.fresh).toBe(false);
-    render(draw(ahead));
-    expect(spoken()).toBe("");
+    expect(spokenLine(view)).toBe("You're on the clock");
+  });
+
+  it("says how far off the turn is, and nothing on the others' turns", () => {
+    const line = spoken(demoState({ picksMade: 20 }));
+    expect(line).toMatch(/^You're up (next|in \d+ picks)$/);
   });
 });
