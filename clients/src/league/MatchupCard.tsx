@@ -100,6 +100,8 @@ export function MatchupCard(props: {
   readonly scope?: string;
   /** More lines that belong to the matchup: a gap in their lineup, a note about no odds. */
   readonly children?: ComponentChildren;
+  /** Small, at the right end of the heading: costs no height. */
+  readonly aside?: ComponentChildren;
 }): JSX.Element {
   const { lineup, changes } = props;
   const out = lineup.best.length === 0;
@@ -117,7 +119,10 @@ export function MatchupCard(props: {
       {props.title === undefined ? (
         <p class="otl-match-week">Week {lineup.week}</p>
       ) : (
-        <h2 id="otl-lineup-title">{props.title}</h2>
+        <div class="otl-match-head">
+          <h2 id="otl-lineup-title">{props.title}</h2>
+          {props.aside}
+        </div>
       )}
       <div class="otl-msides">
         <Side name={lineup.team} points={showPoints ? lineup.pointsSet : null} you />

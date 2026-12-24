@@ -8,7 +8,8 @@ export const WEEK_CSS = `
   .otl-weekbest { display: block; }
 }
 .otl-match { display: flex; flex-direction: column; gap: var(--ot-space-1); }
-.otl-match p { margin: 0; }
+.otl-match p, .otl-match h2 { margin: 0; }
+.otl-match-head { display: flex; align-items: center; justify-content: space-between; gap: var(--ot-space-3); }
 .otl-msides { display: flex; align-items: baseline; gap: var(--ot-space-3); min-width: 0; }
 .otl-mside { display: flex; flex-direction: column; min-width: 0; flex: 1 1 0; }
 .otl-mside:last-child:not(:first-child) { text-align: right; align-items: flex-end; }
