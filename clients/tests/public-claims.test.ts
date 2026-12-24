@@ -9,7 +9,15 @@ import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
 const ROOT = resolve(import.meta.dirname, "../..");
-const BANNED = ["guaranteed", "beats the experts", "win your league", "proven to win"];
+const BANNED = [
+  "guaranteed",
+  "beats the experts",
+  "win your league",
+  "proven to win",
+  "twice as many titles",
+  "trained on 100,000",
+  "trained on 99,430",
+];
 
 /** Wordings docs/CLAIMS.md allows although they contain a banned phrase: a purpose, not a
  * result, and the question the FAQ answers. Nothing else with "win your league" passes. */

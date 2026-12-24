@@ -60,6 +60,26 @@ Not to be said: a single season's title number, "twice as many titles", that it 
 as what users got, "proven to win", "guaranteed", "beats the experts", or any other "win
 your league". The phrase test allows only the two wordings in the first bullet.
 
+## Number bank rulings (24 Dec 2026)
+
+The marketing number bank (project files, `marketing-numbers/NUMBERS.md`) proposes 17
+numbers. Rulings, in its numbering. "Rerun" means the draft replay is rerun on the
+current version first (issue #1173 adds the whole-draft planner to it) and the text is
+changed or dropped to match; nothing in a rerun row is published before then.
+
+| # | Ruling |
+| --- | --- |
+| 1, 2, 3, 4 | Allowed after the rerun, with the plain rates beside them. Top-three finishes (#2) leads if titles shrink. |
+| 5 | Allowed: "About 3 more points a week than managers' own lineups", with "on past Sleeper leagues, checking before every kickoff". It compares with managers of every skill, so the Stats page gives the small print (7,207 teams, 14 extreme-scoring leagues left out) and the 0.9 against managers who check often. Never put 3 next to "managers who check often". |
+| 6, 7 | Allowed once the live pick model is confirmed (55% v 39%, odds that come true). Never pair 55% with "a third". |
+| 8, 9, 10 | Allowed with their small print. #9 and #10 say "in replays of past Sleeper leagues". |
+| 11 | Not in ads. The Sunday look compares our advice with itself and sits next to waivers; the Stats page may carry it with the line that active managers still did better than our waiver advice. |
+| 12 | Allowed after the rerun, in a superflex post only, saying it is the superflex drafts (521 of 3,000), a slice picked because it did best. |
+| 13 | Not allowed: tested on Sleeper managers while the bids exist only in ESPN leagues, and real managers who bid this way did not win more. |
+| 14 | Allowed with its small print (survival odds that came true). |
+| 15 | Allowed after the model check, as "built from more than 45,000 real drafts" or "we collected nearly 100,000 real drafts to build and test it". Never "trained on" 99,430 or 100,000 drafts. |
+| 16, 17 | Held: auctions until the new bids are replayed, trades until the January test. |
+
 ## Numbers on public pages
 
 | Number | Where | Row |
