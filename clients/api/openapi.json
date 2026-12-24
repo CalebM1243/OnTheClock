@@ -4992,6 +4992,12 @@
       ],
       "title": "Opponent"
      },
+     "opponentId": {
+      "default": "",
+      "title": "Opponentid",
+      "type": "string",
+      "x-omitted": true
+     },
      "opponentPoints": {
       "anyOf": [
        {
@@ -5047,6 +5053,12 @@
      "team": {
       "title": "Team",
       "type": "string"
+     },
+     "teamId": {
+      "default": "",
+      "title": "Teamid",
+      "type": "string",
+      "x-omitted": true
      },
      "upside": {
       "anyOf": [
