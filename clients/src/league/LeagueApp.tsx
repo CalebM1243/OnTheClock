@@ -60,13 +60,13 @@ function useOpenTab(tabHistory: TabHistory | undefined, linkedTab: string | null
   return { view, open, show };
 }
 
-/** The browser title follows the open page: "Lineup - OnTheClock", "More - OnTheClock". */
+/** The browser title follows the open page: "Lineup - Handcuff", "More - Handcuff". */
 function useTabTitle(view: string): void {
   useEffect(() => {
     if (typeof document === "undefined") return;
     const label =
       view === MORE_ID ? "More" : (TABS.find((tab) => tab.id === view) ?? FIRST_TAB).label;
-    document.title = `${label} - OnTheClock`;
+    document.title = `${label} - Handcuff`;
   }, [view]);
 }
 

@@ -9,12 +9,12 @@ import {
 } from "./settings";
 
 /** Where the privacy notice of the server the extension talks to is, or of
- * OnTheClock's own server when the saved address is not one it would use. */
+ * Handcuff's own server when the saved address is not one it would use. */
 export function privacyHref(serverUrl: string): string {
   return serverPageHref(serverUrl, "/app/privacy/");
 }
 
-/** A page (`path`) of the server the extension talks to, or of OnTheClock's own server
+/** A page (`path`) of the server the extension talks to, or of Handcuff's own server
  * when the saved address is not one it would use. */
 export function serverPageHref(serverUrl: string, path: string): string {
   const checked = checkServerUrl(serverUrl);
@@ -270,7 +270,10 @@ function base64url(bytes: Uint8Array): string {
 
 const REFUSALS: Readonly<Record<string, string>> = {
   not_invited:
-    "That Google account is not on the invite list. Ask the person who runs OnTheClock to add your email.",
+    "That Google account is not on the invite list. Ask the person who runs Handcuff to add your email.",
+  full: "Handcuff is full right now and not taking new people. Check back later.",
+  full_today: "Handcuff is full right now. Try again tomorrow.",
+  made_today: "Your account was deleted today. You can sign up again tomorrow.",
   disabled: "That account has been turned off.",
   cancelled: "Sign-in was cancelled.",
 };

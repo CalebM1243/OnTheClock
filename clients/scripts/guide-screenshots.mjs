@@ -90,7 +90,7 @@ async function settingsShot() {
             await new Promise((resolve) => setTimeout(resolve, 50));
         const page = context.pages().find(isSettings);
         if (page === undefined) throw new Error("the settings page did not open on install");
-        await page.getByText("Welcome to OnTheClock").waitFor({ timeout: WAIT });
+        await page.getByText("Welcome to Handcuff").waitFor({ timeout: WAIT });
         await page.screenshot({ path: join(out, "settings-welcome.png"), fullPage: true });
         console.log("wrote settings-welcome.png");
     } finally {

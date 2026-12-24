@@ -7,7 +7,7 @@ import type { FinderState } from "../core/finder";
 import type { DraftState, DraftStore } from "../core/state";
 import { buildView, type ByHandOffer, type PanelView, type Refind } from "../core/view";
 import type { PlayerTag } from "../core/tags";
-import { Panel, Pill, type SayPresence, type TabId } from "./Panel";
+import { Panel, Pill, type PanelTheme, type SayPresence, type TabId } from "./Panel";
 import { TagsContext } from "./tags";
 
 const NO_TAGS: ReadonlyMap<string, PlayerTag> = new Map();
@@ -18,6 +18,8 @@ export interface LivePanelProps {
   /** Said above the board, with the board's own notices. */
   readonly notice?: string | null;
   readonly collapsed?: boolean;
+  /** Light or dark when the person chose one; left out, the device decides. */
+  readonly theme?: PanelTheme | undefined;
   /** An ESPN draft being looked for again after a restart, or given up on. */
   readonly refind?: Refind | null;
   readonly onChooseSlot: (slot: number) => void;
@@ -89,12 +91,13 @@ export function LivePanel(props: LivePanelProps): JSX.Element {
   const view = shownView(built, useBehindFor(built.boardBehind, time), props.notice);
   const onCollapse = props.onCollapse;
   if (props.collapsed && onCollapse) {
-    return <Pill view={view} onExpand={() => onCollapse(false)} />;
+    return <Pill view={view} theme={props.theme} onExpand={() => onCollapse(false)} />;
   }
   return (
     <TagsContext.Provider value={props.tags ?? NO_TAGS}>
       <Panel
         view={view}
+        theme={props.theme}
         onChooseSlot={props.onChooseSlot}
         findingTeam={Boolean(props.findingTeam)}
         onRetry={props.onRetry}

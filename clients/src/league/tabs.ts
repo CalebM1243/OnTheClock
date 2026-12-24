@@ -8,6 +8,7 @@ import { regretTab } from "./RegretTab";
 import { rivalriesTab } from "./RivalriesTab";
 import { powerTab } from "./PowerRankings";
 import { tradeTab } from "./TradeAnalyzer";
+import type { IconName } from "../site/Icon";
 import type { LeagueTab } from "./types";
 import { waiversTab } from "./Waivers";
 import { thisWeekTab } from "./ThisWeek";
@@ -19,28 +20,36 @@ export const MAIN_TABS: readonly LeagueTab[] = [thisWeekTab, lineupTab, waiversT
 /** The pages under "More", in two groups, each with the question it answers. */
 export interface MoreGroup {
   readonly title: string;
-  readonly items: readonly { readonly tab: LeagueTab; readonly about: string }[];
+  readonly items: readonly {
+    readonly tab: LeagueTab;
+    readonly about: string;
+    readonly icon: IconName;
+  }[];
 }
 
 export const MORE_GROUPS: readonly MoreGroup[] = [
   {
     title: "The race",
     items: [
-      { tab: oddsTab, about: "Each team's chance to make the playoffs and win the title." },
-      { tab: powerTab, about: "Which teams are strongest, counting recent weeks more." },
-      { tab: luckTab, about: "Who got wins their scores didn't earn, and who got robbed." },
-      { tab: rivalriesTab, about: "Your record against each leaguemate over the seasons." },
+      { tab: oddsTab, about: "Who makes the playoffs, who wins the title.", icon: "trending-up" },
+      { tab: powerTab, about: "Which teams are strongest right now.", icon: "list-ordered" },
+      { tab: luckTab, about: "Who got wins they didn't earn, and who got robbed.", icon: "clover" },
+      { tab: rivalriesTab, about: "Your record against each leaguemate.", icon: "swords" },
     ],
   },
   {
     title: "Looking back",
     items: [
-      { tab: movesTab, about: "Every trade and pickup, graded on the league's real weeks." },
-      { tab: whatifTab, about: "How the standings look with the trades switched off." },
-      { tab: regretTab, about: "Points each team left on its bench, and losses that cost." },
-      { tab: recapTab, about: "Awards: best trade, best pickup, most active manager." },
-      { tab: managersTab, about: "Each manager's habits and how well they set lineups." },
-      { tab: draftTab, about: "Each team's draft graded on how the season went." },
+      { tab: movesTab, about: "Every trade and pickup, graded.", icon: "arrow-left-right" },
+      { tab: whatifTab, about: "The standings with the trades switched off.", icon: "undo-2" },
+      {
+        tab: regretTab,
+        about: "Points left on the bench, and losses that cost.",
+        icon: "armchair",
+      },
+      { tab: recapTab, about: "Awards: best trade, best pickup, most active.", icon: "award" },
+      { tab: managersTab, about: "Each manager's habits and lineup skill.", icon: "users" },
+      { tab: draftTab, about: "Each team's draft graded on the season.", icon: "clipboard-list" },
     ],
   },
 ];

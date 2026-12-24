@@ -404,7 +404,7 @@ export class EspnCapture {
     try {
       port = this.deps.connect();
     } catch {
-      this.setProblem("OnTheClock was updated: reload this page.", true);
+      this.setProblem("Handcuff was updated: reload this page.", true);
       return;
     }
     this.port = port;

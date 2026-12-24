@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type {
   LineupOut,
@@ -202,7 +202,11 @@ const ok = (lineup: LineupOut = LINEUP, advice: WaiverAdvice = ADVICE) =>
   fake({ lineup: { status: 200, body: lineup }, waivers: { status: 200, body: advice } });
 
 const rows = (): string[] =>
-  [...document.querySelectorAll(".otl-job")].map((row) => row.textContent ?? "");
+  [...document.querySelectorAll(".otl-job")].map((row) =>
+    [...row.querySelectorAll(":scope > .otl-job-main > *, :scope > .otl-job-right > *")]
+      .map((part) => part.textContent ?? "")
+      .join(" "),
+  );
 const pressed = (name: string): boolean =>
   screen.getByRole("button", { name }).getAttribute("aria-pressed") === "true";
 
@@ -212,13 +216,15 @@ describe.each([["sleeper"], ["espn"]] as const)("the This week tab on %s", (plat
     await screen.findByRole("heading", { name: "Do now, week 16" });
     const list = rows();
     expect(list).toHaveLength(4);
-    expect(list[0]).toMatch(/^Fix RB: Hurt Back \(Out\)\. Start Fresh Back\.\+10\.2 pts/);
-    expect(list[1]).toMatch(/^Start Good One, sit Poor One\.\+3\.4 pts/);
-    expect(list[2]).toMatch(/^Add Cal Pickup, drop Ben Bench\.\+8\.3 ptsOver the next weeks$/);
-    expect(list[3]).toMatch(/^Add Def A, drop Def B\.8\.1 ptsFor this week only/);
+    expect(list[0]).toMatch(
+      /^Start Fresh Back Fix RB: Hurt Back Out Before .* \+10\.2 pts this week$/,
+    );
+    expect(list[1]).toMatch(/^Start Good One, sit Poor One Before .* \+3\.4 pts this week$/);
+    expect(list[2]).toMatch(/^Add Cal Pickup Drop Ben Bench\. \+8\.3 pts next weeks$/);
+    expect(list[3]).toMatch(/^Add Def A Drop Def B\. For this week only 8\.1 pts this week$/);
     // The deadline comes from the first kickoff, only where the Lineup tab has one.
-    expect(list[0]).toMatch(/Before \w{3} \d{1,2}:\d{2} (AM|PM)$/);
-    expect(list[1]).toMatch(/Before \w{3} \d{1,2}:\d{2} (AM|PM)$/);
+    expect(list[0]).toMatch(/Before \w{3} \d{1,2}:\d{2} (AM|PM) /);
+    expect(list[1]).toMatch(/Before \w{3} \d{1,2}:\d{2} (AM|PM) /);
     expect(list[2]).not.toContain("Before");
   });
 
@@ -377,9 +383,9 @@ describe.each([["sleeper"], ["espn"]] as const)("the This week tab on %s", (plat
     ];
     app(ok(LINEUP, { ...ADVICE, moves, streams: [] }), platform);
     await waitFor(() => expect(rows()).toHaveLength(5));
-    expect(rows()[2]).toMatch(/Add Long One.*Over 3 weeks$/);
-    expect(rows()[3]).toMatch(/Add Short One.*This week$/);
-    expect(rows()[4]).toMatch(/Add Later One.*From next week$/);
+    expect(rows()[2]).toMatch(/Add Long One.*\+.* pts 3 weeks$/);
+    expect(rows()[3]).toMatch(/Add Short One.*\+.* pts this week$/);
+    expect(rows()[4]).toMatch(/Add Later One.*\+.* pts from next week$/);
   });
 
   it("lists no defense from a server that sent no betting lines", async () => {
@@ -394,6 +400,41 @@ describe.each([["sleeper"], ["espn"]] as const)("the This week tab on %s", (plat
     const lines = [...document.querySelectorAll(".otl-sure")].map((l) => l.textContent ?? "");
     expect(lines).toHaveLength(2);
     expect(lines[0]).toMatch(/^How sure about your lineup: /);
+  });
+
+  it("says how sure we are in the closed fold's own line", async () => {
+    app(ok(), platform);
+    await screen.findByText(/How sure about your pickups/);
+    const summary = document.querySelector(".otl-sure-fold summary");
+    expect(summary?.textContent).toBe(
+      platform === "espn"
+        ? "How sure are we? Lineup: tested on Sleeper leagues only. Pickups: not proven."
+        : "How sure are we? Lineup: tested. Pickups: not proven.",
+    );
+    expect(document.querySelector(".otl-sure-fold")?.hasAttribute("open")).toBe(false);
+  });
+
+  it("shows the matchup above the jobs and the best lineup beside them", async () => {
+    app(ok(), platform);
+    await screen.findByRole("heading", { name: "Do now, week 16" });
+    expect(document.querySelector(".otl-match")?.textContent).toContain("Rams");
+    expect(document.querySelector(".otl-weekbest .otl-table")).not.toBeNull();
+    const match = document.querySelector(".otl-match") as Node;
+    expect(match.compareDocumentPosition(document.querySelector(".otl-week") as Node)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+  });
+
+  it("gives each row a position tag, a bold title and the points on the right", async () => {
+    app(ok(), platform);
+    await waitFor(() => expect(rows().length).toBeGreaterThan(2));
+    const first = document.querySelector(".otl-job") as HTMLElement;
+    expect(first.querySelector(".ot-pos")?.getAttribute("data-pos")).toBe("RB");
+    expect(first.querySelector(".otl-job-title")?.textContent).toBe("Start Fresh Back");
+    expect(first.querySelector(".otl-job-status")?.textContent?.trim()).toBe("Out");
+    expect(first.querySelector(".otl-job-right")?.textContent).toContain("+10.2 pts");
+    expect(first.querySelector(".otl-job-span")?.textContent).toBe("this week");
+    expect(document.querySelectorAll(".otl-job-span")[2]?.textContent).toBe("next weeks");
   });
 
   it("says how many lineup changes the chance after them counts", async () => {
@@ -420,13 +461,13 @@ describe.each([["sleeper"], ["espn"]] as const)("the This week tab on %s", (plat
     const cover = { ...move("Cal Cover", "Ben Bench", 20), addable: "now" as const };
     app(ok(stuck, { ...ADVICE, moves: [cover], streams: [] }), platform);
     await waitFor(() =>
-      expect(rows()[0]).toContain("nobody on your bench can start there. Free now: Cal Cover"),
+      expect(rows()[0]).toContain("Nobody on your bench can start there. Free now: Cal Cover"),
     );
     // With no claimable player at that position, the row says no more than before.
     cleanup();
     app(ok(stuck, { ...ADVICE, moves: [], streams: [] }), platform);
     await waitFor(() => expect(rows().length).toBeGreaterThan(0));
-    expect(rows()[0]).toMatch(/nobody on your bench can start there\.$/);
+    expect(rows()[0]).toMatch(/Nobody on your bench can start there\.$/);
   });
 });
 
@@ -448,7 +489,7 @@ describe("the This week tab keeps the caution the other tabs give", () => {
     app(ok(LINEUP, { ...ADVICE, irReturns: [back] }));
     await waitFor(() => expect(rows().length).toBeGreaterThan(2));
     expect(rows()[0]).toMatch(
-      /^Move Iris Reserve out of IR\.You can't add anyone until this is done$/,
+      /^Move Iris Reserve out of IR You can't add anyone until this is done$/,
     );
     cleanup();
     app(ok(quiet, { ...none, irReturns: [back] }));
@@ -475,27 +516,25 @@ describe("the This week tab keeps the caution the other tabs give", () => {
     ];
     app(ok(LINEUP, { ...ADVICE, moves: moves.slice(0, 3), streams: [] }));
     await waitFor(() => expect(rows()).toHaveLength(5));
-    expect(rows()[2]).toMatch(/^Claim Cal Claim \(bid \$12\), drop Ben Bench\./);
-    expect(rows()[3]).toMatch(
-      /Add Nan Never.*Nan Never can't be added today · Over the next weeks$/,
-    );
+    expect(rows()[2]).toMatch(/^Claim Cal Claim \(bid \$12\) Drop Ben Bench\./);
+    expect(rows()[3]).toMatch(/Add Nan Never.*Nan Never can't be added today \+.* next weeks$/);
     expect(rows()[4]).toMatch(/Add Una Unsure.*Check that Una Unsure isn't on waivers/);
     cleanup();
     app(ok(LINEUP, { ...ADVICE, moves: [moves[3] as WaiverMove], streams: [] }));
     await waitFor(() => expect(rows()).toHaveLength(3));
-    expect(rows()[2]).toMatch(/^Add Now Nate, drop Fay Bench\./);
+    expect(rows()[2]).toMatch(/^Add Now Nate Drop Fay Bench\./);
   });
 
   it("says the same for the defense, and when the roster is full", async () => {
     const streams = [{ ...STREAM, addable: "claim" as const, bid: 3 }];
     app(ok(LINEUP, { ...ADVICE, moves: [], streams }));
     await waitFor(() => expect(rows()).toHaveLength(3));
-    expect(rows()[2]).toMatch(/^Claim Def A \(bid \$3\), drop Def B\./);
+    expect(rows()[2]).toMatch(/^Claim Def A \(bid \$3\) Drop Def B\./);
     cleanup();
     const full = [{ ...STREAM, drop: null, needsDrop: true, addable: "no" as const }];
     app(ok(LINEUP, { ...ADVICE, moves: [], streams: full }));
     await waitFor(() => expect(rows()).toHaveLength(3));
-    expect(rows()[2]).toMatch(/^Add Def A\./);
+    expect(rows()[2]).toMatch(/^Add Def A /);
     expect(rows()[2]).toContain("Def A can't be added today");
     expect(rows()[2]).toContain("Your roster is full, so drop someone to make room");
   });
@@ -507,7 +546,11 @@ describe("the This week tab keeps the caution the other tabs give", () => {
       holes: [{ slot: "K", player: null, reason: "empty", fix: null }],
     };
     app(ok(stuck, none));
-    await screen.findByText(/K is empty, and nobody on your bench can start there/);
+    await waitFor(() =>
+      expect(rows().some((r) => /K is empty Nobody on your bench can start there/.test(r))).toBe(
+        true,
+      ),
+    );
     expect(document.querySelector(".otl-odds-line")?.textContent).toBe("65% to win this week.");
   });
 
@@ -589,6 +632,24 @@ describe("the This week tab when a part cannot be read", () => {
     store.setItem("ontheclock.dashboard.v1", JSON.stringify({ token: TOKEN }));
     render(<LeagueApp serverUrl="https://x.test" storage={store} fetch={ok()} now={() => NOW} />);
     expect(screen.getByLabelText("Your Sleeper username")).toBeTruthy();
+  });
+});
+
+describe("the deadline on a row", () => {
+  it("names its date when the kickoff is more than 6 days off, and not before", () => {
+    try {
+      vi.useFakeTimers();
+      vi.setSystemTime(Date.parse(KICKOFF) - 8 * 86_400_000);
+      expect(lineupJobs(LINEUP).map((j) => j.by)).toContainEqual(
+        expect.stringMatching(/^Before \w{3}, \w{3} \d{1,2}, \d{1,2}:\d{2} [AP]M$/),
+      );
+      vi.setSystemTime(Date.parse(KICKOFF) - 3 * 86_400_000);
+      expect(lineupJobs(LINEUP).map((j) => j.by)).toContainEqual(
+        expect.stringMatching(/^Before \w{3} \d{1,2}:\d{2} [AP]M$/),
+      );
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 
@@ -767,6 +828,8 @@ describe.each([
     expect(a?.getAttribute("href")).toBe(href);
     expect(a?.getAttribute("target")).toBe("_blank");
     expect(a?.getAttribute("rel")).toBe("noopener noreferrer");
+    expect(a?.getAttribute("data-kind")).toBe("primary");
+    expect(document.querySelectorAll('a.ot-btn[data-kind="primary"]')).toHaveLength(1);
     const list = document.querySelector(".otl-jobs");
     expect(list?.compareDocumentPosition(a as Node)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   });
@@ -803,5 +866,18 @@ describe.each([
     openTab("Waivers");
     await screen.findByRole("heading", { name: /waiver moves/ });
     expect(link(`Make the move on ${site}`)).toBeNull();
+  });
+});
+
+describe("how points look on This week", () => {
+  it("makes a gain green and leaves a plain projection in the text color", async () => {
+    app(ok(), "sleeper");
+    await waitFor(() => expect(rows().length).toBeGreaterThan(2));
+    const points = [...document.querySelectorAll(".otl-job-pts")];
+    expect(points.length).toBeGreaterThan(0);
+    for (const el of points) {
+      const text = el.textContent ?? "";
+      expect(el.classList.contains("ot-up")).toBe(text.startsWith("+"));
+    }
   });
 });
