@@ -38,7 +38,7 @@ files. If, and only if, you know the server's disk was lost, run once by hand wi
 -NewRecord: it keeps the old copy as data\server-captures\before-<date>\ (still readable
 and checkable) and starts a new copy of the server's new record beside it. The daily task
 never does this by itself: a record that was cut is exactly what the check must catch.
-(Better, while the new server is still empty: put the old copy back on it; docs\DEPLOY.md.)
+(Better: put the old copy back on it; docs\DEPLOY.md, "Server back with an empty disk".)
 #>
 [CmdletBinding()]
 param(
