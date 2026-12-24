@@ -15,10 +15,10 @@ export const BOARD_CSS = `
 .otb-search input { min-height: 44px; padding: 0 12px; border-radius: var(--ot-radius-md); border: 1px solid var(--ot-line); background: transparent; color: var(--ot-text); font: inherit; }
 .otb-count { color: var(--ot-muted); font-size: 13px; margin: 6px 0 0 !important; }
 .otb-tier { --tier: var(--ot-accent-mark); margin-top: var(--ot-space-5); }
-.otb-tier-1 { --tier: var(--ot-accent-mark); } .otb-tier-2 { --tier: var(--ot-pos-qb); } .otb-tier-3 { --tier: var(--ot-pos-wr); } .otb-tier-4 { --tier: var(--ot-pos-rb); }
+.otb-tier-1 { --tier: var(--ot-accent-mark); --tier-text: var(--ot-accent-text); } .otb-tier-2 { --tier: var(--ot-pos-qb); } .otb-tier-3 { --tier: var(--ot-pos-wr); } .otb-tier-4 { --tier: var(--ot-pos-rb); }
 .otb-tier-5 { --tier: var(--ot-pos-k); } .otb-tier-6 { --tier: var(--ot-accent-text); } .otb-tier-7 { --tier: var(--ot-pos-teal); } .otb-tier-8 { --tier: var(--ot-pos-orange); }
 .otb-tier h3, .otb-group h3 { margin: 0; padding: var(--ot-space-2) 0; display: flex; align-items: baseline; gap: var(--ot-space-3); font-size: var(--ot-text-sm); border-bottom: 2px solid var(--tier); }
-.otb-tier-badge { color: var(--tier); font-weight: 800; letter-spacing: .1em; text-transform: uppercase; font-size: var(--ot-text-xs); }
+.otb-tier-badge { color: var(--tier-text, var(--tier)); font-weight: 800; letter-spacing: .1em; text-transform: uppercase; font-size: var(--ot-text-xs); }
 .otb-tier-drop { margin-left: auto; color: var(--ot-muted); font-size: var(--ot-text-xs); font-variant-numeric: tabular-nums; }
 .otb-tier-out { --tier: var(--ot-muted); opacity: .85; }
 .otb-injured { color: var(--ot-text); border: 1px solid var(--ot-line-strong); font-weight: 700; }

@@ -139,7 +139,7 @@ const BITS = `
 .ot-chips button:hover { border-color: var(--ot-muted); }
 .ot-chips button[aria-pressed="true"] { background: var(--ot-text); border-color: var(--ot-text); color: var(--ot-bg); }
 /* A player's position: the draft panel's tinted tag, on every page. */
-.ot-pos { --pos: var(--ot-pos-def); display: inline-flex; align-items: center; justify-content: center; flex: none; min-width: 34px; height: 20px; padding: 0 4px; box-sizing: border-box; border-radius: 5px; font-size: var(--ot-text-xs); font-weight: 700; background: var(--ot-raised); background: color-mix(in srgb, var(--pos) 20%, var(--ot-bg)); color: var(--pos); }
+.ot-pos { --pos: var(--ot-pos-def); display: inline-flex; align-items: center; justify-content: center; flex: none; min-width: 34px; height: 20px; padding: 0 4px; box-sizing: border-box; border-radius: 5px; font-size: var(--ot-text-xs); font-weight: 700; background: var(--ot-raised); background: color-mix(in srgb, var(--pos) var(--ot-pos-tint), var(--ot-bg)); color: var(--pos); }
 .ot-pos[data-pos="QB"] { --pos: var(--ot-pos-qb); } .ot-pos[data-pos="RB"] { --pos: var(--ot-pos-rb); } .ot-pos[data-pos="WR"] { --pos: var(--ot-pos-wr); } .ot-pos[data-pos="TE"] { --pos: var(--ot-pos-te); } .ot-pos[data-pos="K"] { --pos: var(--ot-pos-k); }
 .ots-frame .ot-up { color: var(--ot-good); }
 .ots-frame .ot-down { color: var(--ot-bad); }
