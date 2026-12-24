@@ -53,6 +53,10 @@ PUBLIC: dict[tuple[str, str], str] = {
     ("POST", "/admin/problems/handled"): "redirects to sign-in; needs an operator session",
     ("POST", "/admin/problems/reopen"): "redirects to sign-in; needs an operator session",
     ("POST", "/admin/problems/delete"): "redirects to sign-in; needs an operator session",
+    ("GET", "/api/v1/try"): "the try-draft's saved first board, for people without an "
+    "account; behind the switch try_draft, off by default (#1185)",
+    ("GET", "/api/v1/try/{pack}/{path}"): "one saved board or ending of the try-draft, "
+    "behind the same switch (#1185)",
     ("GET", "/api/v1/problems/about"): "the server's version and whether reports are on, "
     "for the report page (nothing else)",
     ("POST", "/api/v1/problems"): "a report from someone who may be signed out: same origin "

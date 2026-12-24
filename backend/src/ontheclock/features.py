@@ -44,6 +44,9 @@ class Feature:
     """The most this feature may ever be opened to: ``owner``, ``chosen`` or ``all``."""
     default: Level = "off"
     """The level when ``ONTHECLOCK_FEATURES`` does not name it."""
+    strangers: bool = False
+    """Meant for people with no account: at ``all`` it is on for someone signed out too
+    (:meth:`Features.on_for_stranger`). Every other feature is for accounts only."""
 
     def __post_init__(self) -> None:
         if not _NAME.fullmatch(self.name):
@@ -53,6 +56,7 @@ class Feature:
 
 
 STAND_IN: Final = "stand_in"
+TRY_DRAFT: Final = "try_draft"
 
 FEATURES: Final[dict[str, Feature]] = {
     feature.name: feature
@@ -63,6 +67,14 @@ FEATURES: Final[dict[str, Feature]] = {
             "meant for the owner's personal use.",
             widest="owner",
             default="owner",
+        ),
+        Feature(
+            TRY_DRAFT,
+            "A four-pick practice draft anyone can try without an account (saved "
+            "answers, made ahead).",
+            widest="all",
+            default="off",
+            strangers=True,
         ),
     )
 }
@@ -162,6 +174,15 @@ class Features:
             store = self._accounts()
             return store is not None and store.has_feature(account.id, name)
         return False
+
+    def on_for_stranger(self, name: str) -> bool:
+        """Whether ``name`` is on for someone who is not signed in: only for a feature
+        marked as meant for strangers, at level ``all``. (``on_for(None, ...)`` means
+        the operator, never a stranger.)"""
+        return self.level(name) == "all" and self.catalog[name].strangers
+
+    def names_for_strangers(self) -> list[str]:
+        return sorted(name for name in self._levels if self.on_for_stranger(name))
 
     def on_for_id(self, account_id: int, name: str) -> bool:
         """The same for an account that is known by its number only (background work).

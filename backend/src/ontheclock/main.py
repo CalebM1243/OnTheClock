@@ -77,6 +77,7 @@ from ontheclock.api import (
     stats,
     trades,
     transactions,
+    trydraft,
     waivers,
     web,
 )
@@ -511,6 +512,7 @@ def create_app(
         espn.channel_router,
         practice.router,
         practice.espn_router,
+        trydraft.router,
         practice.channel_router,
         sheet.router,
     ):

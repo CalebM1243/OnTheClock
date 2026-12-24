@@ -485,6 +485,10 @@ opened to (`owner`, `chosen` or `all`) and a default (normally `off`).
   (you: the shared token, or an account signed in with an admin email), `chosen` (you and the
   accounts you tick) and `all`. A feature not named keeps its default. A wrong name or level,
   or a level wider than the feature's `widest`, stops the server from starting and says why.
+* **The try-draft** (`try_draft`, default `off`) needs both `ONTHECLOCK_TRY_DRAFT_PACK=true`
+  (makes the saved answers in quiet time; `/healthz` shows `tryDraftPack`) and the switch:
+  `try_draft=owner` to see it yourself signed in, `try_draft=all` to open it to people without
+  an account, `try_draft=off` to close it at once (a board already in a browser can stay a day).
 * **Chosen accounts.** With a feature at `chosen`, open `/admin`: each account has a button
   per such feature (`name: off` / `name: on`). The tick applies from that account's very next
   request; no sign-out, no restart. Deleting an account (by you or by the person) removes its

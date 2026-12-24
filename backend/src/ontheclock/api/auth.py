@@ -334,8 +334,9 @@ class Me(DomainModel):
     """``invite``: only invited people may sign up; ``open``: anyone may; ``full``: open,
     but at a cap right now. Pages word themselves by it."""
     features: list[str] = Field(default_factory=list)
-    """The switchable features that are on for this person, sorted; none when signed out.
-    A page uses it only to show or hide things: the server checks every feature itself."""
+    """The switchable features that are on for this person, sorted; signed out, only
+    those open to strangers. A page uses it only to show or hide things: the server
+    checks every feature itself."""
 
 
 def _session_account(request: Request, token: str | None) -> Account | None:
@@ -354,10 +355,15 @@ def me(request: Request) -> Me:
     store = _store(request)
     signup = store.signup_stats().state if store is not None else "invite"
     account = _session_account(request, bearer(request) or cookie_session(request))
-    if account is None:
-        return Me(signed_in=False, google=google, signup=signup)
-    admins: frozenset[str] = request.app.state.settings.admin_email_set
     features: Features = request.app.state.features
+    if account is None:
+        return Me(
+            signed_in=False,
+            google=google,
+            signup=signup,
+            features=features.names_for_strangers(),
+        )
+    admins: frozenset[str] = request.app.state.settings.admin_email_set
     return Me(
         signed_in=True,
         features=features.names_on(account),
