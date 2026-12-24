@@ -39,7 +39,7 @@ def main() -> None:
     push = f"http://127.0.0.1:{os.environ['ONTHECLOCK_SUNDAY_PUSH']}/"
 
     # The push stand-in is the one address that is allowed here (it is http, local).
-    webpush.allowed_endpoint = lambda url: url.startswith(push) and len(url) < 400  # type: ignore[assignment]
+    webpush.allowed_endpoint = lambda url: url.startswith(push) and len(url) < 400
 
     # Weekly projections are read from a fixed host: send them to the stand-in.
     original = sleeper_client.SleeperClient.__init__

@@ -16,6 +16,10 @@ sends:
 * ``{"type": "advice", "advice": {...}, "projections": {...}, "noOddsBecause": ...}``:
   the same body as ``/advice`` for that team, for a client whose hello asked for it,
   after every change and again when the predictions behind it have changed;
+* ``{"type": "busy", "detail": "..."}``: every place for advice on this server is taken
+  (``ONTHECLOCK_MAX_ADVISED_DRAFTS``, docs/CAPACITY.md). The board and the predictions
+  carry on; the server asks again for a place every 30 s and the advice comes when one
+  is free. Sent once, until advice arrives;
 * ``{"type": "adviceUnavailable", "detail": "..."}``: why there is no advice (the
   reasons ``/advice`` answers 409 or 503 with), once per reason. The board and the
   predictions carry on without it;
@@ -124,13 +128,13 @@ from ontheclock.sessions.advice import (
     ProjectionsUnavailableError,
     ServedAdvice,
 )
+from ontheclock.sessions.places import BUSY_TEXT
 from ontheclock.sessions.predictions import (
     PredictionBusyError,
     PredictionService,
     PredictionsNotSetUpError,
     PredictionSupersededError,
 )
-from ontheclock.sessions.places import BUSY_TEXT
 from ontheclock.sessions.report import ReportService, ServedReport
 from ontheclock.sessions.tasks import stop_tasks
 

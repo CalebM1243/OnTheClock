@@ -120,13 +120,14 @@ class Settings(BaseSettings):
     lets advice use more than one core (each process holds the season's rows and costs
     about 80 MB). Default 1, so a deploy changes nothing until this is raised. 0: one per
     core this process may run on, at most 4."""
-    max_advised_drafts: int = Field(default=15, ge=0, le=10000)
+    max_advised_drafts: int | None = Field(default=None, ge=0, le=10000)
     """``ONTHECLOCK_MAX_ADVISED_DRAFTS``: how many snake drafts get advice at once. A
     draft takes a place when someone following it first asks for advice and keeps it
     until it ends (through reloads and restarts); a draft that finds none keeps its
     board, is told "Busy right now" and asks again every 30 s, so the drafts that have
-    a place stay fast. 0: no limit. Auctions need no place. The default is the
-    measured size of the small plan (docs/CAPACITY.md)."""
+    a place stay fast. 0: no limit. Auctions need no place. Not set: 20 for each
+    advice worker (the CPUs advice runs on), at most 60: what docs/CAPACITY.md
+    measured with advice in about a second."""
     planner_seconds: float = Field(default=12.0, ge=0, le=30)
     """``ONTHECLOCK_PLANNER_SECONDS``: how long the whole-draft planner may take to
     reorder the advice for a pick on the clock (snake redrafts). 0 turns it off."""

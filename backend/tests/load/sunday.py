@@ -110,7 +110,7 @@ class Template:
                 break
         self.rosters = rosters
         self.taken = taken
-        rng = random.Random(7)
+        rng = random.Random(7)  # noqa: S311
         self.week_points: dict[tuple[str, int], float] = {}
         for r in self.rows:
             for week in range(1, WEEK):
@@ -292,7 +292,9 @@ class Template:
 
 
 _USER_LEAGUES = re.compile(r"^/user/(\d+)/leagues/nfl/(\d{4})$")
-_LEAGUE = re.compile(r"^/league/(\d+)(?:/(users|rosters|drafts|traded_picks|matchups/\d+|transactions/\d+))?$")
+_LEAGUE = re.compile(
+    r"^/league/(\d+)(?:/(users|rosters|drafts|traded_picks|matchups/\d+|transactions/\d+))?$"
+)
 _DRAFT = re.compile(r"^/draft/(\d+)(?:/(picks|traded_picks))?$")
 
 
@@ -309,7 +311,7 @@ class SundaySleeper(FakeSleeper):
         self.template = Template()
         self.accounts = accounts
         self.latency = latency
-        self._rng = random.Random(seed)
+        self._rng = random.Random(seed)  # noqa: S311
         self.by_account: Counter[int] = Counter()
         self.by_kind: Counter[str] = Counter()
         self.unknown: Counter[str] = Counter()
@@ -327,6 +329,10 @@ class SundaySleeper(FakeSleeper):
         self.responses["/players/nfl"] = whole_list(t.players)
         self.responses["/players/nfl/trending/add"] = []
         self.projections[SEASON] = t.rows
+
+    def __enter__(self) -> SundaySleeper:
+        super().__enter__()
+        return self
 
     def _answer(self, path: str) -> tuple[int, bytes]:
         with self._lock:
@@ -364,13 +370,15 @@ class SundaySleeper(FakeSleeper):
             m = re.match(r"^/user/([A-Za-z0-9_]+)$", path)
             if m:
                 key = m[1]
-                n = int(key.removeprefix("sunday")) if key.startswith("sunday") else None
-                if n is None and key.isdigit():
-                    n = int(key) // 100 - USER_BASE // 100
-                self._count(n, "user")
-                if n is None or not 0 <= n < self.accounts:
+                found: int | None = None
+                if key.startswith("sunday") and key[6:].isdigit():
+                    found = int(key[6:])
+                elif key.isdigit():
+                    found = int(key) // 100 - USER_BASE // 100
+                self._count(found, "user")
+                if found is None or not 0 <= found < self.accounts:
                     return b"null"
-                return json.dumps(t.users_json(n)[0] | {"username": username(n)}).encode()
+                return json.dumps(t.users_json(found)[0] | {"username": username(found)}).encode()
             m = _LEAGUE.match(path)
             if m:
                 n = _account_of(int(m[1]))
@@ -465,9 +473,8 @@ class PushService:
 
 
 # ------------------------------------------------------------------ the run
-
 ALERT_KEYS = {
-    "p256dh": "BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4",
+    "p256dh": "BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4",  # noqa: E501
     "auth": "BTBZMqHH6r4Tts7J_aSIgg",
 }  # a made-up phone's keys (the stand-in push service never opens a message)
 
@@ -494,7 +501,10 @@ async def _person(
         began = time.monotonic()
         try:
             answer = await http.get(path, headers=headers, timeout=60)
-            code, note = answer.status_code, ("" if answer.status_code == 200 else answer.text[:140])
+            code, note = (
+                answer.status_code,
+                ("" if answer.status_code == 200 else answer.text[:140]),
+            )
         except Exception as exc:  # a timeout or a dropped connection is a refusal too
             code, note = 0, type(exc).__name__
         out.append(
@@ -539,7 +549,7 @@ async def run_sunday(args: Any) -> dict[str, Any]:
     from tests.load.run import Usage
     from tests.load.sunday_serve import ADMIN_TOKEN
 
-    accounts: int = args.sunday
+    accounts = int(args.sunday)
     alerted = accounts // 2
     with TemporaryDirectory() as tmp_dir, SundaySleeper(accounts) as fake, PushService() as push:
         tmp = Path(tmp_dir)
@@ -594,12 +604,14 @@ async def run_sunday(args: Any) -> dict[str, Any]:
                     )
                     for step, answer in (("device", one), ("all", two)):
                         if answer.status_code != 200:
-                            setup_problems.append(f"{step}: {answer.status_code} {answer.text[:100]}")
+                            setup_problems.append(
+                                f"{step}: {answer.status_code} {answer.text[:100]}"
+                            )
                 setup_calls = fake.calls
                 fake.by_account.clear()
                 fake.by_kind.clear()
                 cpu_before, t0 = usage.cpu_seconds(), time.monotonic()
-                rng = random.Random(5)
+                rng = random.Random(5)  # noqa: S311
                 results: list[dict[str, Any]] = []
                 await asyncio.gather(
                     *(
@@ -611,7 +623,7 @@ async def run_sunday(args: Any) -> dict[str, Any]:
                 # The alert loop checks 30 s after the start and every 5 minutes: wait
                 # for the checks that fall in the first window to have run and sent.
                 until = t0 + max(args.window, 0) + args.alert_wait
-                while time.monotonic() < until:
+                while time.monotonic() < until:  # noqa: ASYNC110
                     await asyncio.sleep(2)
                 elapsed = time.monotonic() - t0
                 cpu = (usage.cpu_seconds() - cpu_before) / elapsed
@@ -644,7 +656,9 @@ async def run_sunday(args: Any) -> dict[str, Any]:
             "accountsWithARefusal": len({r["account"] for r in refused}),
             "refusalNotes": sorted({f"{r['code']} {r['note'][:80]}" for r in refused})[:5],
             "seconds": {
-                step: _spread([r["seconds"] for r in pages if r["step"] == step and r["code"] == 200])
+                step: _spread(
+                    [r["seconds"] for r in pages if r["step"] == step and r["code"] == 200]
+                )
                 for step in ("lineup", "waivers")
             },
             "sleeperCallsSetup": setup_calls,

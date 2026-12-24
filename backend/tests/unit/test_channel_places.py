@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import AsyncIterator
+from functools import partial
 from pathlib import Path
 
 import pytest
@@ -30,6 +31,10 @@ async def advised() -> AsyncIterator[Advised]:
     room = Advised()
     yield room
     await room.close()
+
+
+def advice_came(socket: FakeSocket) -> bool:
+    return bool(socket.of("advice"))
 
 
 def busy(socket: FakeSocket) -> list[str]:
@@ -108,7 +113,7 @@ def test_a_folder_that_cannot_be_written_does_not_stop_advice(tmp_path: Path) ->
 
 @pytest.mark.parametrize("bad", [(-1, 1.0, 1.0), (1, 0.0, 1.0), (1, 1.0, 0.0)])
 def test_nonsense_limits_are_refused(bad: tuple[int, float, float]) -> None:
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="must"):
         AdvicePlaces(bad[0], idle_seconds=bad[1], retry_seconds=bad[2])
 
 
@@ -184,5 +189,22 @@ async def test_a_draft_that_had_a_place_still_has_it_after_a_restart(tmp_path: P
 async def test_the_default_leaves_a_small_server_as_it_is(advised: Advised) -> None:
     sockets = [advised.connect(HELLO, draft_id=f"d{n}", client=f"c{n}") for n in range(1, 5)]
     for socket in sockets:
-        await socket.until(lambda socket=socket: socket.of("advice"))
+        await socket.until(partial(advice_came, socket))
         assert busy(socket) == []
+
+
+# ------------------------------------------------------------------ the setting
+
+
+@pytest.mark.parametrize(
+    ("setting", "workers", "expected"),
+    [(None, 1, 20), (None, 2, 40), (None, 3, 60), (None, 8, 60), (0, 1, 0), (7, 4, 7)],
+)
+def test_the_limit_is_the_setting_else_twenty_per_advice_worker(
+    setting: int | None, workers: int, expected: int
+) -> None:
+    from ontheclock.config import Settings
+    from ontheclock.main import advised_drafts_limit
+
+    settings = Settings(environment="test", max_advised_drafts=setting, advice_workers=workers)
+    assert advised_drafts_limit(settings) == expected

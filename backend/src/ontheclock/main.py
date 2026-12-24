@@ -1668,8 +1668,16 @@ def _advice_service(
         news=checks_from_settings(settings),
         planner_seconds=settings.planner_seconds,
         experts=_expert_mix(settings) if projections is not None else None,
-        places=AdvicePlaces(settings.max_advised_drafts, settings.kept_dir),
+        places=AdvicePlaces(advised_drafts_limit(settings), settings.kept_dir),
     )
+
+
+def advised_drafts_limit(settings: Settings) -> int:
+    """Drafts advised at once (0: no limit): the setting, else 20 per advice worker, at
+    most 60 (docs/CAPACITY.md)."""
+    if settings.max_advised_drafts is not None:
+        return settings.max_advised_drafts
+    return min(60, 20 * (settings.advice_workers or advice_cores()))
 
 
 def _expert_mix(settings: Settings) -> ExpertMix | None:
