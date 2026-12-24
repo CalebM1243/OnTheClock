@@ -10,7 +10,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { chromium } from "playwright-core";
+import { launchBrowser } from "./browser.mjs";
 
 import { standInServer } from "./server.mjs";
 
@@ -87,11 +87,7 @@ async function main() {
     });
     await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
     const serverUrl = `http://127.0.0.1:${server.address().port}`;
-    const executablePath = process.env.OTC_CHROMIUM;
-    const browser = await chromium.launch({
-        headless: true,
-        ...(executablePath ? { executablePath } : {}),
-    });
+    const browser = await launchBrowser();
     try {
         const context = await browser.newContext({
             viewport: { width: 390, height: 844 },
