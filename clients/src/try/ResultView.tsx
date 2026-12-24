@@ -5,6 +5,7 @@ import { percent } from "../core/format";
 import { googleStartHref, type AccountProbe } from "../site/account-probe";
 import { PlayerCell } from "../ui/PlayerPic";
 import type { Ending } from "./data";
+import { signInWords } from "../dashboard/front/sign-in-words";
 import { practiceAfterTry, type TryPlace } from "./link";
 import { player } from "./TurnView";
 import { chanceWords, fateWords, guesses, verdict, type Guess } from "./words";
@@ -68,7 +69,10 @@ function Actions(props: {
       <a class="ot-btn" data-kind="primary" data-wrap="true" href={signIn}>
         {account?.signedIn === true ? "Finish this draft" : "Sign in and finish this draft"}
       </a>
-      <p class="try-line">Rounds 5 to 15, any player you like.</p>
+      <p class="try-line">
+        Rounds 5 to 15, any player you like.{" "}
+        {account?.signedIn === false && signInWords(account.signup).note}
+      </p>
       <a class="ot-btn" data-wrap="true" href="/app/">
         Use it with my real league: Sleeper or ESPN, free
       </a>

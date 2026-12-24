@@ -348,11 +348,20 @@ function SignIn(props: {
   readonly words: ReturnType<typeof signInWords>;
   /** At the top of the page: says what it costs and what it never shows. */
   readonly free?: boolean;
+  /** Someone signed out may try a draft: that comes first, sign-in second. */
+  readonly tryDraft?: boolean;
 }): JSX.Element {
+  const first = props.tryDraft && (
+    <a class="otf-primary" href="try/">
+      Try a draft now
+      <small>No account, about a minute</small>
+    </a>
+  );
   if (!props.googleOffered) {
     return (
       <>
         {props.free === true ? <p class="otf-free">{FREE}</p> : null}
+        {first}
         <p class="otf-note">
           Handcuff is invite only for now.{" "}
           <a href="#access-key" onClick={jumpToKeyBox}>
@@ -365,7 +374,8 @@ function SignIn(props: {
   }
   return (
     <>
-      <a class="otf-primary" href={googleStartHref("/app/")}>
+      {first}
+      <a class={props.tryDraft ? "otf-secondary" : "otf-primary"} href={googleStartHref("/app/")}>
         {props.words.button}
       </a>
       {props.free === true ? (
@@ -391,6 +401,7 @@ export function FrontPage(props: {
   const { account } = props;
   const googleOffered = account === null || account.google;
   const words = signInWords(account === null ? null : account.signup);
+  const tryDraft = account?.tryDraft === true;
   return (
     <div class="otf">
       <div class="otf-intro">
@@ -400,7 +411,7 @@ export function FrontPage(props: {
         <h1>{HEADLINE}</h1>
         <p class="otf-lede">{LEDE}</p>
         <p class="otf-works">{WORKS_WITH}</p>
-        <SignIn googleOffered={googleOffered} words={words} free />
+        <SignIn googleOffered={googleOffered} words={words} tryDraft={tryDraft} free />
       </div>
       <Clip
         still={props.picture}
@@ -418,7 +429,7 @@ export function FrontPage(props: {
           class="otf-secondary"
           href={googleOffered ? googleStartHref("/app/practice/") : "practice/"}
         >
-          Try a practice draft
+          {tryDraft ? "Practice a full draft" : "Try a practice draft"}
           <small>{googleOffered ? "after you sign in" : "with your key"}</small>
         </a>
       </div>
@@ -431,7 +442,7 @@ export function FrontPage(props: {
         </p>
       ) : null}
       <div class="otf-again">
-        <SignIn googleOffered={googleOffered} words={words} />
+        <SignIn googleOffered={googleOffered} words={words} tryDraft={tryDraft} />
         <KeyBox open={!googleOffered} onKey={props.onKey} />
       </div>
       <div class="otf-foot">

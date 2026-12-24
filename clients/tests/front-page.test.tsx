@@ -381,3 +381,24 @@ describe("Front", () => {
     expect(screen.getAllByRole("link", { name: /Sign in with Google/ }).length).toBeGreaterThan(0);
   });
 });
+
+describe("trying a draft without an account", () => {
+  const account = { google: true, signedIn: false, signup: "invite", frontResults: false as const };
+
+  it("comes first, sign-in second, when the server offers it", () => {
+    page({ ...account, tryDraft: true });
+    const [intro] = document.querySelectorAll(".otf-intro");
+    const links = [...(intro?.querySelectorAll("a") ?? [])];
+    expect(links.map((a) => a.getAttribute("href"))).toEqual([
+      "try/",
+      "/auth/google/start?next=%2Fapp%2F",
+    ]);
+    expect(links[0]?.textContent).toBe("Try a draft nowNo account, about a minute");
+    expect(links.map((a) => a.className)).toEqual(["otf-primary", "otf-secondary"]);
+  });
+
+  it("is not there otherwise", () => {
+    page(account);
+    expect(document.querySelector('a[href="try/"]')).toBeNull();
+  });
+});

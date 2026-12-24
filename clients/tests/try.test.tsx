@@ -23,7 +23,13 @@ function server(status: (url: string) => number = () => 200) {
 }
 
 function open(fetch: TryFetch, more: { reducedMotion?: boolean; google?: boolean } = {}) {
-  const probe = () => Promise.resolve({ google: more.google ?? false, signedIn: false });
+  const probe = () =>
+    Promise.resolve({
+      google: more.google ?? false,
+      signedIn: false,
+      signup: "invite" as const,
+      frontResults: false,
+    });
   return render(<TryApp fetch={fetch} probe={probe} reducedMotion={more.reducedMotion ?? true} />);
 }
 

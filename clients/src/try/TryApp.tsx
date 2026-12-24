@@ -102,7 +102,7 @@ export function TryApp(props: TryProps): JSX.Element {
           {facts.standsIn && "Last season's numbers stand in for this season's."}
         </p>
       )}
-      <SiteFooter from="try" />
+      <SiteFooter />
     </div>
   );
 }
