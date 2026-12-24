@@ -22,7 +22,7 @@ export const LEAGUE_CSS = `
 .otl-gain { color: var(--ot-accent); font-weight: 700; font-variant-numeric: tabular-nums; text-align: right; }
 .otl-why { color: var(--ot-muted); font-size: var(--ot-text-sm); grid-column: 1 / -1; }
 .otl-news { color: var(--ot-muted); font-size: var(--ot-text-sm); grid-column: 1 / -1; }
-.ots-card .otl-window { color: var(--ot-accent-text); font-size: var(--ot-text-sm); margin: -4px 0 var(--ot-space-3); }
+.ots-card .otl-window { color: var(--ot-accent-text); font-size: var(--ot-text-sm); margin: var(--ot-space-2) 0 var(--ot-space-3); }
 .ots-frame .otl-table { display: table; width: 100%; margin: 0; border-collapse: collapse; font-size: var(--ot-text-sm); }
 .ots-frame .otl-table th, .ots-frame .otl-table td { padding: var(--ot-space-2); white-space: normal; vertical-align: middle; }
 .ots-frame .otl-table th:first-child, .ots-frame .otl-table td:first-child { padding-left: 0; }
