@@ -32,7 +32,7 @@ import { GetReadyLineLater } from "../site/GetReadyLine";
 import { EspnDrafts, type EspnDraft, type ReadFeeds } from "./espn-drafts";
 import { wasRead } from "../league/draft-state";
 import { leagueIdFromInput } from "../league/load";
-import type { Problem } from "../league/pasted";
+import { SIGN_IN_FIRST_TO_FOLLOW, type Problem } from "../league/pasted";
 import { useLeagueKind, type LeagueKind } from "./league-kind";
 import { DraftBox, FollowLeague, submitDraft, type ReadLeague } from "./league-draft";
 import { browserReadFeeds, useRefind, type DraftShape } from "./espn-refind";
@@ -217,6 +217,19 @@ function ProblemLine(props: { readonly problem: Problem }): JSX.Element {
   );
 }
 
+/** A part of the form shown at `at` ("top", before the link box, or "foot", after the button):
+ * where it is shown depends on `away` (false: top; true: foot). `foot` wraps it in the quiet
+ * style of the form's foot. */
+function Place(props: {
+  readonly at: "top" | "foot";
+  readonly away: boolean;
+  readonly quiet?: boolean;
+  readonly children: JSX.Element;
+}): JSX.Element | null {
+  if ((props.at === "foot") !== props.away) return null;
+  return props.quiet === true ? <div class="otd-who-foot">{props.children}</div> : props.children;
+}
+
 /** The account's ESPN drafts, asked for with the signed-in session or the typed key. */
 function EspnDraftsFor(props: {
   readonly setup: {
@@ -240,6 +253,30 @@ function EspnDraftsFor(props: {
       league={props.league}
     />
   );
+}
+
+/** The "Follow the draft" press: a key too long to be right stops it, else the box is read. */
+function follow(
+  typed: { readonly draft: string; readonly token: string; readonly sent: string },
+  props: {
+    readonly readLeague: ReadLeague | undefined;
+    readonly onGo: (draftId: string, token: string) => void;
+  },
+  to: {
+    readonly setProblem: (problem: Problem | null) => void;
+    readonly setReading: (reading: boolean) => void;
+  },
+): void {
+  if (typed.token.trim().length > 512) {
+    to.setProblem({ message: "That key is too long to be right." });
+    return;
+  }
+  // Signed in: the session cookie goes with every request, no key needed.
+  submitDraft(typed.draft, typed.sent, props.readLeague, {
+    onGo: (draftId) => props.onGo(draftId, typed.sent),
+    onProblem: to.setProblem,
+    onReading: to.setReading,
+  });
 }
 
 function Setup(props: {
@@ -268,6 +305,20 @@ function Setup(props: {
   const league = useLeagueKind(props.storage);
   // A Sleeper league's own draft comes first: the ESPN note goes under the link box.
   const espn = <EspnDraftsFor setup={props} token={token} signedIn={signedIn} league={league} />;
+  // Whether this device already has a way in, when the page opened: then the sign-in sits at
+  // the foot. A key the server turned away brings it back up, next to its message.
+  const known = signedIn || props.remembered.token.trim() !== "";
+  const placed = known && problem?.message !== SIGN_IN_FIRST_TO_FOLLOW.message;
+  const who = (
+    <Who
+      account={props.account}
+      draftId={draftIdFromInput(draft)}
+      leagueId={leagueIdFromInput(draft)}
+      token={token}
+      onToken={setToken}
+      onSignOut={props.onSignOut}
+    />
+  );
   return (
     <div class="ots-frame">
       <PageHeader page="panel" title="draft" />
@@ -276,22 +327,14 @@ function Setup(props: {
         noValidate
         onSubmit={(event) => {
           event.preventDefault();
-          if (reading) return;
-          if (token.trim().length > 512) {
-            setProblem({ message: "That key is too long to be right." });
-            return;
-          }
-          // Signed in: the session cookie goes with every request, no key needed.
-          submitDraft(draft, sent, props.readLeague, {
-            onGo: (draftId) => props.onGo(draftId, sent),
-            onProblem: setProblem,
-            onReading: setReading,
-          });
+          if (!reading) follow({ draft, token, sent }, props, { setProblem, setReading });
         }}
       >
         <p>Follow a draft from this device: who to take, and who will still be there.</p>
         <GetReadyLineLater storage={props.storage} />
-        {league?.platform === "sleeper" ? null : espn}
+        <Place at="top" away={league?.platform === "sleeper"}>
+          {espn}
+        </Place>
         <FollowLeague
           leagueId={props.leagueId}
           token={sent}
@@ -299,20 +342,20 @@ function Setup(props: {
           read={props.readLeague}
           onFollow={(draftId) => props.onGo(draftId, sent)}
         />
+        <Place at="top" away={placed}>
+          {who}
+        </Place>
         <DraftBox value={draft} onInput={setDraft} />
-        {league?.platform === "sleeper" ? espn : null}
-        <Who
-          account={props.account}
-          draftId={draftIdFromInput(draft)}
-          leagueId={leagueIdFromInput(draft)}
-          token={token}
-          onToken={setToken}
-          onSignOut={props.onSignOut}
-        />
         {problem === null ? null : <ProblemLine problem={problem} />}
         <button type="submit" disabled={reading}>
           Follow the draft
         </button>
+        <Place at="foot" away={league?.platform === "sleeper"}>
+          {espn}
+        </Place>
+        <Place at="foot" away={placed} quiet>
+          {who}
+        </Place>
         <PageLinks />
       </form>
       <SiteFooter />

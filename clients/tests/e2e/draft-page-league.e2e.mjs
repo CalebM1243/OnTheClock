@@ -66,6 +66,31 @@ async function signedOut(browser, base, query = "") {
     return { context, page };
 }
 
+/** Saved key and one Sleeper league: its draft button, with the page's colours measured. */
+async function ownLeague(browser, base, saved) {
+    const context = await browser.newContext({ ...PHONE, locale: "en-US" });
+    const page = await context.newPage();
+    await page.route("**/auth/me", (route) =>
+        route.fulfill({ json: { google: true, signedIn: false, email: null } }),
+    );
+    await page.route("**/api/v1/**", (route) => route.fulfill({ json: { feeds: [] } }));
+    await page.route("**/api/v1/sleeper/leagues/**", (route) =>
+        route.fulfill({ json: { status: "pre_draft", draftId: "777", name: "Office" } }),
+    );
+    await page.addInitScript((kept) => {
+        for (const [key, value] of Object.entries(kept))
+            globalThis.localStorage.setItem(key, value);
+    }, saved);
+    await page.goto(`${base}/`, { waitUntil: "load" });
+    await page.locator(".otd-setup").waitFor({ timeout: WAIT });
+    return { context, page };
+}
+const background = (page, selector) =>
+    page
+        .locator(selector)
+        .first()
+        .evaluate((e) => getComputedStyle(e).backgroundColor);
+
 const browser = await chromium.launch({ executablePath: process.env.OTC_CHROMIUM });
 const server = await serve(join(root, "dist/dashboard"));
 const base = `http://127.0.0.1:${server.address().port}`;
@@ -130,6 +155,34 @@ try {
     check(/Get the extension/.test(await form(none.page)), "No league: the install link stays");
     check(!(await none.page.locator(".ots-ready-line").count()), "No league: no Get ready line");
     await none.context.close();
+    // Saved key and one league: one amber button, the sign-in at the foot.
+    const keyed = JSON.stringify({ token: "k".repeat(24), draftId: null, slots: {} });
+    const choice = JSON.stringify({ leagueId: "1180208371531350016", username: "me_user" });
+    const own = await ownLeague(browser, base, {
+        "ontheclock.dashboard.v1": keyed,
+        "ontheclock.league.v1": choice,
+    });
+    await own.page.locator(".otd-follow-league").waitFor({ timeout: WAIT });
+    const amber = await background(own.page, ".otd-follow-league");
+    const plain = await background(own.page, "button[type=submit]");
+    check(amber !== plain, "saved key and a league: the link box's button is not amber", plain);
+    check(
+        (await own.page.locator(".otd-who-foot").count()) === 1,
+        "saved key: sign-in at the foot",
+    );
+    const footTop = await top(own.page, ".otd-who-foot");
+    const submitTop = await top(own.page, "button[type=submit]");
+    check(footTop > submitTop, "saved key: the sign-in is below the Follow button");
+    check(
+        (await layoutProblems(own.page, ".otd-setup", PHONE.viewport.width)).length === 0,
+        "saved key and a league: nothing wider than the screen",
+    );
+    await own.context.close();
+    // Saved key, no league: the button stays amber.
+    const bare = await ownLeague(browser, base, { "ontheclock.dashboard.v1": keyed });
+    const bareButton = await background(bare.page, "button[type=submit]");
+    check(bareButton === amber, "saved key, no league: Follow the draft stays amber", bareButton);
+    await bare.context.close();
     // Signed out: a good league link is not called bad, it stays, and sign-in carries it back.
     const LEAGUE = "1180208371531350016";
     const out = await signedOut(browser, base);
