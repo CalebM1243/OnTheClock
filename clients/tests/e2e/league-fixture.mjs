@@ -819,6 +819,8 @@ export function lineupAdvice(extremes = false, guillotine = false, fine = false)
         week: 9,
         team: "Your team",
         opponent: extremes ? "The Extraordinarily Long Team Name Of The Century" : "Gridiron Gurus",
+        teamId: "1",
+        opponentId: "2",
         noOdds: null,
         notes: [],
         startersKnown: true,
