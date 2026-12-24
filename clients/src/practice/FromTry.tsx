@@ -1,0 +1,109 @@
+/**
+ * "Go on with your draft": for someone who tried a draft without an account and signed in
+ * (`?try=<pack>.<path>`, issue #1187). The picks stay the server's; this card only names
+ * the four and asks. A draft never starts from the page's load.
+ */
+import type { JSX } from "preact";
+import { useEffect, useState } from "preact/hooks";
+
+import { useAccountProbe } from "../site/account-probe";
+import { Pic } from "../ui/pics";
+import { TURNS, answerUrl, ask, type Ending, type Place, type Seen } from "../try/data";
+import { tryPlace } from "../try/link";
+import {
+  DEFAULT_SETTINGS,
+  call,
+  startPractice,
+  type Answer,
+  type Client,
+  type PracticeFetch,
+  type PracticeState,
+} from "./load";
+
+/** What the pack was made with: 12 teams, PPR, spot 6. */
+const TRIED = { ...DEFAULT_SETTINGS, slot: 6 };
+
+type Found = "asking" | "expired" | readonly Seen[] | null;
+
+/** Their four picks from the server's pack; null when the feature is off for them. */
+async function fourPicks(api: Client, place: Place): Promise<Found> {
+  const get = (url: string): ReturnType<PracticeFetch> =>
+    api.fetch(`${api.baseUrl}${url}`, {
+      headers: api.token === "" ? {} : { Authorization: `Bearer ${api.token}` },
+      credentials: "same-origin",
+    });
+  const fetchFn = async (url: string): Promise<Response> => {
+    const answer = await get(url);
+    return new Response(JSON.stringify(await answer.json()), { status: answer.status });
+  };
+  const ending = await ask<Ending>(fetchFn, answerUrl(place));
+  if ("ok" in ending) return ending.ok.result.team.slice(0, TURNS);
+  if (ending.error !== "gone") return null;
+  const on = await ask<unknown>(fetchFn, "/api/v1/try");
+  return "ok" in on ? "expired" : null;
+}
+
+function names(picks: readonly Seen[]): string {
+  const all = picks.map((p) => p.name);
+  return `${all.slice(0, -1).join(", ")} and ${all.at(-1)}`;
+}
+
+export function FromTry(props: {
+  readonly api: Client;
+  readonly search: string;
+  readonly onStarted: (draft: PracticeState) => void;
+}): JSX.Element | null {
+  const { api } = props;
+  const [place] = useState(() => tryPlace(props.search));
+  const probe = useAccountProbe();
+  const signedIn = probe?.signedIn === true || api.token !== "";
+  const [found, setFound] = useState<Found>("asking");
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  useEffect(() => {
+    if (place !== null && signedIn) void fourPicks(api, place).then(setFound);
+  }, [signedIn, api.token]);
+  if (place === null || !signedIn || found === "asking" || found === null) return null;
+  const start = async (go: () => Promise<Answer<PracticeState>>): Promise<void> => {
+    setBusy(true);
+    setProblem(null);
+    const answer = await go();
+    setBusy(false);
+    if (answer.ok) props.onStarted(answer.value);
+    else if (answer.status === 410) setFound("expired");
+    else setProblem(answer.message);
+  };
+  const expired = found === "expired";
+  return (
+    <section class="ots-card" aria-label="The draft you tried">
+      {expired ? (
+        <p>That draft has expired. Start one with the same settings: 12 teams, PPR, spot 6.</p>
+      ) : (
+        <>
+          <p>
+            Go on with your draft: you have {names(found)}. Round {TURNS + 1} is next.
+          </p>
+          <p>
+            {found.map((p) => (
+              <Pic key={p.pickNo} player={{ ...p, team: p.nflTeam }} />
+            ))}
+          </p>
+        </>
+      )}
+      <button
+        type="button"
+        class="ot-btn"
+        data-kind="primary"
+        disabled={busy}
+        onClick={() =>
+          void start(() =>
+            expired ? startPractice(api, TRIED) : call(api, "/from-try", "POST", place),
+          )
+        }
+      >
+        {busy ? "Setting it up…" : expired ? "Start one" : "Go on with my draft"}
+      </button>
+      {problem === null ? null : <p role="alert">{problem}</p>}
+    </section>
+  );
+}

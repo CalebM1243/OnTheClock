@@ -145,8 +145,9 @@ describe("the end", () => {
   it("offers sign-in, the real league and another go", async () => {
     open(server().fetch, { google: true });
     await fourPicks();
-    const signIn = screen.getByRole("link", { name: "Sign in for the full practice draft" });
-    expect(signIn.getAttribute("href")).toBe("/auth/google/start?next=%2Fapp%2Fpractice%2F");
+    const signIn = screen.getByRole("link", { name: "Sign in and finish this draft" });
+    const next = encodeURIComponent(`/app/practice/?try=${PACK}.0000`);
+    expect(signIn.getAttribute("href")).toBe(`/auth/google/start?next=${next}`);
     expect(screen.getByRole("link", { name: /real league/ }).getAttribute("href")).toBe("/app/");
     press(/Try again/);
     await onClock(1);

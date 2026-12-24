@@ -9,6 +9,8 @@
  */
 import { useEffect, useState } from "preact/hooks";
 
+import { practiceAfterTry, tryPlace } from "../try/link";
+
 export interface AccountProbe {
   /** The server offers Sign in with Google. */
   readonly google: boolean;
@@ -85,14 +87,19 @@ export function useAccountProbe(): AccountProbe | null {
   return found;
 }
 
-/** The server's sign-in address, coming back to `path` (a page under /app/) after.
- * Path only: no query or hash. Anything else comes back to the app's front page. */
+/** The server's sign-in address, coming back to `path` (a page under /app/) after. No
+ * hash, and no query but a tried draft's (`?try=`, see try/link.ts). Anything else comes
+ * back to the app's front page. */
 export function googleStartHref(path: string): string {
-  const next = /^\/app\/[A-Za-z0-9/_-]*$/.test(path) ? path : "/app/";
+  const next = /^\/app\/[A-Za-z0-9/_-]*(\?try=[0-9a-f]{16}\.[0-3]{4})?$/.test(path)
+    ? path
+    : "/app/";
   return `/auth/google/start?${new URLSearchParams({ next })}`;
 }
 
 /** Where this page is, as `googleStartHref` wants it. */
 export function currentPath(): string {
-  return typeof location === "undefined" ? "/app/" : location.pathname;
+  if (typeof location === "undefined") return "/app/";
+  const tried = tryPlace(location.search);
+  return tried === null ? location.pathname : practiceAfterTry(tried);
 }

@@ -5,6 +5,7 @@ import { percent } from "../core/format";
 import { googleStartHref, type AccountProbe } from "../site/account-probe";
 import { PlayerCell } from "../ui/PlayerPic";
 import type { Ending } from "./data";
+import { practiceAfterTry, type TryPlace } from "./link";
 import { player } from "./TurnView";
 import { chanceWords, fateWords, guesses, verdict, type Guess } from "./words";
 
@@ -55,18 +56,19 @@ function HeldUp(props: { readonly ending: Ending }): JSX.Element {
 
 function Actions(props: {
   readonly account: AccountProbe | null;
+  readonly place: TryPlace;
   readonly onAgain: () => void;
 }): JSX.Element {
   const { account } = props;
+  const practice = practiceAfterTry(props.place);
   const signIn =
-    account !== null && account.google && !account.signedIn
-      ? googleStartHref("/app/practice/")
-      : "/app/practice/";
+    account !== null && account.google && !account.signedIn ? googleStartHref(practice) : practice;
   return (
     <div class="try-actions">
-      <a class="ot-btn" data-kind="primary" href={signIn}>
-        Sign in for the full practice draft
+      <a class="ot-btn" data-kind="primary" data-wrap="true" href={signIn}>
+        {account?.signedIn === true ? "Finish this draft" : "Sign in and finish this draft"}
       </a>
+      <p class="try-line">Rounds 5 to 15, any player you like.</p>
       <a class="ot-btn" data-wrap="true" href="/app/">
         Use it with my real league: Sleeper or ESPN, free
       </a>
@@ -82,6 +84,7 @@ export function ResultView(props: {
   readonly ours: Ending;
   readonly account: AccountProbe | null;
   readonly heading: Ref<HTMLHeadingElement>;
+  readonly place: TryPlace;
   readonly onAgain: () => void;
 }): JSX.Element {
   const { ending, ours } = props;
@@ -112,7 +115,7 @@ export function ResultView(props: {
           ))}
         </ol>
       </details>
-      <Actions account={props.account} onAgain={props.onAgain} />
+      <Actions account={props.account} place={props.place} onAgain={props.onAgain} />
     </>
   );
 }

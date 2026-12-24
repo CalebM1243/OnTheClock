@@ -206,3 +206,9 @@ The page is `/app/try/` (`clients/src/try/`). Its place is in the address
 (`?d=<pack>.<path>`), so reload and Back work, and it stores nothing in the browser. It
 says the reasons with the live panel's own words (`reasonsFor`). It fills stand-ins for
 projected points, which a pack leaves out and the page never shows.
+
+After signing in, the Practice page (`?try=<pack>.<path>`) offers to go on with the same
+draft. `POST /api/v1/practice/from-try` takes `{pack, path}` only: the picks and the room's
+seed come from the server's own pack, placed one by one on an empty board, so the room is
+the one that was tried. It counts as one of the account's practice drafts, answers 404
+with `try_draft` off and 410 when the pack is gone or a player on it can't be taken.
