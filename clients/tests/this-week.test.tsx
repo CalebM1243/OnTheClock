@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type {
   LineupOut,
@@ -590,6 +590,24 @@ describe("the This week tab when a part cannot be read", () => {
     store.setItem("ontheclock.dashboard.v1", JSON.stringify({ token: TOKEN }));
     render(<LeagueApp serverUrl="https://x.test" storage={store} fetch={ok()} now={() => NOW} />);
     expect(screen.getByLabelText("Your Sleeper username")).toBeTruthy();
+  });
+});
+
+describe("the deadline on a row", () => {
+  it("names its date when the kickoff is more than 6 days off, and not before", () => {
+    try {
+      vi.useFakeTimers();
+      vi.setSystemTime(Date.parse(KICKOFF) - 8 * 86_400_000);
+      expect(lineupJobs(LINEUP).map((j) => j.by)).toContainEqual(
+        expect.stringMatching(/^Before \w{3}, \w{3} \d{1,2}, \d{1,2}:\d{2} [AP]M$/),
+      );
+      vi.setSystemTime(Date.parse(KICKOFF) - 3 * 86_400_000);
+      expect(lineupJobs(LINEUP).map((j) => j.by)).toContainEqual(
+        expect.stringMatching(/^Before \w{3} \d{1,2}:\d{2} [AP]M$/),
+      );
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 
