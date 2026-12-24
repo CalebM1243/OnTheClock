@@ -440,7 +440,7 @@ export function Sheet(props: { readonly made: Made; readonly onBack?: () => void
   const auction = served.advice.auction;
   const groups = tiersByPosition(rows, context, served.projections.standsInFor !== null);
   const upcoming = myPickNumbers(context, slot).filter((p) => p.pickNo > snapshot.picksMade);
-  const windows = windowsOf(upcoming, rows, report);
+  const windows = windowsOf(upcoming, rows, report, context.settings.teams);
   return (
     <article class="cs-sheet" aria-label="Backup draft cheat sheet">
       <SheetHead made={props.made} onBack={props.onBack} />
@@ -455,7 +455,7 @@ export function Sheet(props: { readonly made: Made; readonly onBack?: () => void
           <thead>
             <tr>
               <th scope="col">Pick</th>
-              <th scope="col">Take here: likely there now, gone by your next pick</th>
+              <th scope="col">Take here: likely there now, gone by your next turn</th>
               <th scope="col">If he falls</th>
               <th scope="col">From</th>
             </tr>

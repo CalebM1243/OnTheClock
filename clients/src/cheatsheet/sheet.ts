@@ -4,6 +4,7 @@
  * per position, who is likely to last to each pick, and an auction's price lines.
  * Pure functions, no browser globals: the page prints what they return.
  */
+import { bareId } from "../core/player-id";
 import type {
   AvailabilityReport,
   DraftContext,
@@ -59,8 +60,9 @@ export interface Window {
   readonly roundPick: number;
   /** `model`: the server's pick predictions. `adp`: a rougher estimate from ADP. */
   readonly basis: "model" | "adp";
-  /** Likely still there (at least half) and likely gone by the team's next pick:
-   * take one of them here or lose him. Best value first. */
+  /** Likely still there (at least half) and likely gone by the team's next pick that
+   * is at least half a round away (at a turn, the next pick comes right after this
+   * one, so it is the next turn): take one of them here or lose him. Best value first. */
   readonly targets: readonly Row[];
   /** Less likely to last, but worth the reach if he does. */
   readonly ifFalls: readonly Row[];
@@ -226,9 +228,10 @@ function windowFor(
   rows: readonly Row[],
   basis: "model" | "adp",
 ): Window {
-  const chance = (r: Row): number => chances.get(r.id) ?? 0;
-  const lasts = (r: Row): boolean => (later?.get(r.id) ?? 0) >= 0.5;
-  const byValue = rows.filter((r) => chances.has(r.id)).sort((a, b) => b.value - a.value);
+  // The odds name a Sleeper player by his bare id, the board by `sleeper:<id>`.
+  const chance = (r: Row): number => chances.get(bareId(r.id)) ?? 0;
+  const lasts = (r: Row): boolean => (later?.get(bareId(r.id)) ?? 0) >= 0.5;
+  const byValue = rows.filter((r) => chances.has(bareId(r.id))).sort((a, b) => b.value - a.value);
   // Worth taking here: likely still there now, and likely gone by the team's next
   // pick (one who will still be there then can wait).
   const targets = byValue.filter((r) => chance(r) >= 0.5 && !lasts(r)).slice(0, TARGETS_PER_WINDOW);
@@ -247,7 +250,7 @@ function readReport(report: AvailabilityReport | null): {
   const modelled = new Map<number, Map<string, number>>();
   const adp = new Map<string, number>();
   for (const p of report?.players ?? []) {
-    adp.set(p.playerId, p.adp);
+    adp.set(bareId(p.playerId), p.adp);
     const sets: [number | null, number | null][] = [
       [report?.nextPickNo ?? null, p.pNext],
       [report?.followingPickNo ?? null, p.pFollowing],
@@ -256,7 +259,7 @@ function readReport(report: AvailabilityReport | null): {
     for (const [pickNo, chance] of sets) {
       if (pickNo === null || chance === null) continue;
       const map = modelled.get(pickNo) ?? new Map<string, number>();
-      map.set(p.playerId, chance);
+      map.set(bareId(p.playerId), chance);
       modelled.set(pickNo, map);
     }
   }
@@ -270,10 +273,15 @@ export function windowsOf(
   picks: readonly { pickNo: number; round: number; roundPick: number }[],
   rows: readonly Row[],
   report: AvailabilityReport | null,
+  teams = 0,
 ): readonly Window[] {
-  const { modelled, adp } = readReport(report);
+  // Odds that name none of the board's players (ids spelled some third way) are as good
+  // as none: use the board's ADP rather than a table of blanks.
+  const known = new Set(rows.map((r) => bareId(r.id)));
+  const matches = (report?.players ?? []).some((p) => known.has(bareId(p.playerId)));
+  const { modelled, adp } = readReport(matches ? report : null);
   if (adp.size === 0) {
-    for (const row of rows) if (row.adp !== null) adp.set(row.id, row.adp);
+    for (const row of rows) if (row.adp !== null) adp.set(bareId(row.id), row.adp);
   }
   if (adp.size === 0 && modelled.size === 0) return [];
   const chances = picks.map((pick) => {
@@ -285,7 +293,13 @@ export function windowsOf(
   });
   return picks.map((pick, i) => {
     const here = chances[i];
-    const later = chances[i + 1]?.map ?? null;
+    // "Gone by my next pick": the first later pick at least half a round away, so at a
+    // turn of a snake (two picks in a row) both picks are judged against the next turn.
+    // With none that far, this is the team's last turn: now or never, as at the last pick.
+    // (Without a team count `half` is 0: the next pick, as before.)
+    const half = Math.floor(teams / 2);
+    const farther = picks.findIndex((q, j) => j > i && q.pickNo - pick.pickNo >= half);
+    const later = (farther >= 0 ? chances[farther]?.map : undefined) ?? null;
     return windowFor(pick, here?.map ?? new Map(), later, rows, here?.basis ?? "adp");
   });
 }
