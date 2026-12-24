@@ -35,7 +35,7 @@ export const ANALYZER_CSS = `
 .otl-tile-pick { position: relative; display: flex; flex-direction: column; align-items: center; gap: var(--ot-space-1); height: 100%; box-sizing: border-box; padding: var(--ot-space-2) 2px; border-radius: var(--ot-radius-md); text-align: center; cursor: pointer; }
 .otl-tile-pick:hover { background: var(--ot-raised); }
 /* The whole tile is the checkbox: it lies over the face and the words, unseen. */
-.otl-tile-pick input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; scroll-margin: 16px 0 140px; }
+.otl-tile-pick input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; scroll-margin: 16px 0 140px; z-index: 2; }
 .otl-tile-pick:focus-within:has(:focus-visible) { outline: 2px solid var(--ot-focus); outline-offset: 1px; }
 .otl-tile-pick .op-lead { margin: 0; } .otl-tile-pick .op-pic { --d: 48px; }
 .otl-tile-pick strong { font-size: var(--ot-text-xs); font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }
