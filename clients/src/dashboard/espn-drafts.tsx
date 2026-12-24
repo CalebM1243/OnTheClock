@@ -12,6 +12,7 @@ import { GetExtension } from "../ui/GetExtension";
 
 import { ESPN_FEED_ID } from "../core/ids";
 import { checkServerUrl } from "../core/server-url";
+import type { LeagueKind } from "./league-kind";
 
 export const LOOK_EVERY_MS = 15_000;
 export const LOOK_FOR_MS = 30 * 60_000;
@@ -124,6 +125,9 @@ export function EspnDrafts(props: {
   readonly ready: boolean;
   readonly read: ReadFeeds | undefined;
   readonly onFollow: (draft: EspnDraft) => void;
+  /** The league this browser has chosen, if known: an ESPN league that was read has the
+   * extension already. */
+  readonly league?: LeagueKind;
 }): JSX.Element | null {
   const checked = checkServerUrl(props.serverUrl);
   const url = props.ready && checked.ok ? `${checked.url}/api/v1/espn/feeds/mine` : null;
@@ -133,8 +137,14 @@ export function EspnDrafts(props: {
     <section class="otd-espn" aria-live="polite">
       {drafts.length === 0 ? (
         <p>
-          Open your ESPN draft on your computer with the extension on. It will appear here.
-          <GetExtension />
+          {props.league?.platform === "espn" && props.league.read ? (
+            "Your ESPN draft appears here when you open the draft room on your computer."
+          ) : (
+            <>
+              Open your ESPN draft on your computer with the extension on. It will appear here.
+              <GetExtension />
+            </>
+          )}
         </p>
       ) : (
         <>

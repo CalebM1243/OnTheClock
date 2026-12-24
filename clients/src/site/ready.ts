@@ -219,8 +219,12 @@ export interface Item {
 }
 
 export interface Ready {
-  /** The draft date line ("Your draft: Sat 28 Aug, 7:00 PM"), or what is known of it. */
+  /** The draft date line ("Your draft: Sat 28 Aug, 7:00 PM"), or what is known of it. Empty
+   * when the league was never read here: "no date" is only said of a league that was read. */
   readonly date: string;
+  /** False when nothing was read of this league in this browser yet: the counts below are
+   * then what is left to do, not what was found wanting. */
+  readonly checked: boolean;
   readonly items: readonly Item[];
   /** Nothing is left to do: the list is shown folded up. */
   readonly done: boolean;
@@ -285,7 +289,8 @@ const platformName = (setup: LeagueSetup): string =>
 function dateLine(input: ReadyInput): string {
   const { setup, facts, now, timeZone } = input;
   const who = platformName(setup);
-  const ms = facts?.dateMs ?? null;
+  if (facts === undefined) return "";
+  const ms = facts.dateMs;
   if (ms === null) return `No date set on ${who} yet`;
   const text = dateWords(ms, timeZone);
   if (now > ms) return `The draft date on ${who}, ${text}, has passed`;
@@ -420,6 +425,7 @@ export function readyList(input: ReadyInput): Ready {
   const items = [readItem(input), ...settingsItems(input), practiceItem(input), sheetItem(input)];
   return {
     date,
+    checked: input.facts !== undefined,
     items,
     done: items.every((i) => i.mark === "done"),
     show: !past && !drafted,

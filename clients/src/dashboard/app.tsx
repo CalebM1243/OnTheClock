@@ -29,6 +29,7 @@ import { GoogleOrKey } from "../site/KeyForm";
 import { PageHeader } from "../site/PageHeader";
 import { GetReadyLineLater } from "../site/GetReadyLine";
 import { EspnDrafts, type EspnDraft, type ReadFeeds } from "./espn-drafts";
+import { useLeagueKind, type LeagueKind } from "./league-kind";
 import { DraftBox, FollowLeague, submitDraft, type ReadLeague } from "./league-draft";
 import { browserReadFeeds, useRefind, type DraftShape } from "./espn-refind";
 import { loadRemembered, saveRemembered, type Remembered, type TextStore } from "./remembered";
@@ -182,6 +183,31 @@ function PageLinks(): JSX.Element {
   );
 }
 
+/** The account's ESPN drafts, asked for with the signed-in session or the typed key. */
+function EspnDraftsFor(props: {
+  readonly setup: {
+    readonly serverUrl: string;
+    readonly readFeeds: ReadFeeds | undefined;
+    readonly onFollowEspn: (found: EspnDraft, token: string) => void;
+  };
+  readonly token: string;
+  readonly signedIn: boolean;
+  readonly league: LeagueKind;
+}): JSX.Element {
+  const { setup, signedIn } = props;
+  const typed = props.token.trim();
+  return (
+    <EspnDrafts
+      serverUrl={setup.serverUrl}
+      token={signedIn ? "" : typed}
+      ready={signedIn || (typed !== "" && typed.length <= 512)}
+      read={setup.readFeeds}
+      onFollow={(found) => setup.onFollowEspn(found, signedIn ? "" : typed)}
+      league={props.league}
+    />
+  );
+}
+
 function Setup(props: {
   readonly serverUrl: string;
   readonly readFeeds: ReadFeeds | undefined;
@@ -201,6 +227,9 @@ function Setup(props: {
   const [reading, setReading] = useState(false);
   const signedIn = props.account?.signedIn === true;
   const sent = signedIn ? "" : token.trim();
+  const league = useLeagueKind(props.storage);
+  // A Sleeper league's own draft comes first: the ESPN note goes under the link box.
+  const espn = <EspnDraftsFor setup={props} token={token} signedIn={signedIn} league={league} />;
   return (
     <div class="ots-frame">
       <PageHeader page="panel" title="draft" />
@@ -224,13 +253,7 @@ function Setup(props: {
       >
         <p>Follow a draft from this device: who to take, and who will still be there.</p>
         <GetReadyLineLater storage={props.storage} />
-        <EspnDrafts
-          serverUrl={props.serverUrl}
-          token={signedIn ? "" : token.trim()}
-          ready={signedIn || (token.trim() !== "" && token.trim().length <= 512)}
-          read={props.readFeeds}
-          onFollow={(found) => props.onFollowEspn(found, signedIn ? "" : token.trim())}
-        />
+        {league?.platform === "sleeper" ? null : espn}
         <FollowLeague
           leagueId={props.leagueId}
           token={sent}
@@ -239,6 +262,7 @@ function Setup(props: {
           onFollow={(draftId) => props.onGo(draftId, sent)}
         />
         <DraftBox value={draft} onInput={setDraft} />
+        {league?.platform === "sleeper" ? espn : null}
         <Who
           account={props.account}
           draftId={draftIdFromInput(draft)}

@@ -72,8 +72,8 @@ if (window.top === window) {
     now: () => Date.now(),
     history: true,
     log: (text) => console.info(`OnTheClock ${text}`),
-    onNote: (note, page) => {
-      void notes.reported(page.leagueId, page.season, note);
+    onNote: (note, page, drafted) => {
+      void notes.reported(page.leagueId, page.season, note, drafted);
       // Hold the port only while a sign-in or the server is what stops the read.
       waiting = retryable(note);
       if (waiting) watch.open();
