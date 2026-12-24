@@ -95,6 +95,7 @@ export default tseslint.config(
         setTimeout: "readonly",
         clearTimeout: "readonly",
         document: "readonly",
+        Node: "readonly",
         history: "readonly",
         self: "readonly",
         Event: "readonly",
