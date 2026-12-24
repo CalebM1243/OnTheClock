@@ -23,11 +23,12 @@ from ontheclock.domain.enums import Position
 from ontheclock.domain.nfl import normalize_position
 from ontheclock.inseason.seasons import LeagueSeason
 from ontheclock.luck.compute import Standing, luck_of
+from ontheclock.story.facts import story_of
 from ontheclock.transactions.draft import DraftCard, grade_draft, picks_of
 from ontheclock.transactions.grade import grade_season
 from ontheclock.transactions.regret import regret_of
 from ontheclock.transactions.report import Card, card_of
-from ontheclock.transactions.season import season_input, sleeper_schedule
+from ontheclock.transactions.season import season_input, sleeper_pairings, sleeper_schedule
 from ontheclock.transactions.whatif import whatif_of
 from ontheclock.waivers.replay import ReplayError
 
@@ -175,6 +176,16 @@ class TransactionService:
         regret = await asyncio.to_thread(regret_of, data, names, schedule)
         if league_season.best_ball:
             regret = replace(regret, best_ball=True)
+        story = await asyncio.to_thread(
+            story_of,
+            data,
+            schedule,
+            names,
+            team_names,
+            season=int(season),
+            finished_through=upto,
+            upcoming=sleeper_pairings(league_season),
+        )
         if len(self._drafts) >= MAX_KEPT:
             self._drafts.pop(next(iter(self._drafts)))
         self._drafts[league_id] = graded
@@ -188,6 +199,7 @@ class TransactionService:
             whatif=whatif,
             luck=luck_of(schedule, _standings(league_season)),
             regret=regret,
+            story=story,
         )
 
     async def _week(self, league_id: str, kind: str, number: int, league: Any, state: Any) -> Any:

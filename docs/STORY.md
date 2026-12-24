@@ -1,0 +1,108 @@
+# Week story: the facts of one finished week
+
+The base of the weekly league recap (issue #1104). It works out one checked set of
+**facts** for each finished week of a league; any wording (built-in sentences, a copy for
+the group chat, a version a model writes) uses these facts and says nothing they do not
+hold. There is no wording and no model call here.
+
+## Route
+
+`GET /api/v1/sleeper/leagues/{league_id}/story?week=N` and
+`GET /api/v1/espn/leagues/{league_id}/story?week=N` (the ESPN one answers from the
+history the extension last sent, like the report card). `week` defaults to the last
+finished week. The answer has `finishedWeeks` (the weeks that can be asked for).
+
+A week that is not finished, or in which nothing was scored, answers **409** with the
+reason, never a half-told week. An ESPN league the extension has not read answers 404.
+
+## What a finished week is
+
+* **Sleeper:** (`finished_week`) the NFL state's current week is still being played, so the last finished
+  week is the one before it. A season that is over (or past) is finished through its
+  last week.
+* **ESPN:** the history holds the weeks before ESPN's current one, so every week in it is
+  finished. When the season is over (ESPN's period has moved past the league's last scoring
+  period) the extension makes one last read in which the final week is included, so the
+  final recap does appear once that read has run (`readFinal`); until then the newest
+  recap is the week before.
+
+Games of a week that is not finished are cut from the schedule before anything is
+worked out, so a half-played week cannot reach a record, a ranking or the race.
+
+## What is in it
+
+Scores, margins and points keep two decimals (the platforms' own), so a game decided by
+0.04 is told as that and never as a tie at one decimal.
+
+* **Each game** (`games`, closest first; the winner is `first`, with a tie the lower
+  team number): both sides' points, record after the week, starters and bench with their
+  points, the best legal lineup in hindsight and the points left on the bench, whether
+  that best lineup would have beaten the other side's real score, and the one
+  bench-for-starter swap that gains most with every seat still legally filled (and
+  whether that swap alone turns a loss into a win). Plus the margin and the head-to-head
+  `series`: meetings, wins each way, the run going in and after, and the run this game
+  ended.
+* **Awards** (a tie names every team tied): high score, low score, most points left on the
+  bench, luckiest win (lowest winning score, and how many other teams scored more),
+  toughest loss (highest losing score, and how many other teams scored less), top
+  starter.
+* **League** (`table`, one row per team, best power rank first): the week's score, record,
+  points for, expected wins, luck, power rank and last week's, and `race`: `in` or `out`
+  when the playoffs are certain or out of reach **on wins alone** whatever happens in the
+  weeks left (a tie on wins is never counted for or against a team: tie-breaks are the
+  platform's own). **Limit:** this holds only for leagues that seed by record. A league
+  that gives its division winners a spot whatever their record (`Schedule` does not know
+  divisions, so the facts cannot tell) can have a team called `out` while a division
+  winner with fewer wins takes a spot, or `in` and still lose it; wording built on `race`
+  must say "on wins alone". Plus `nextGames`: next week's pairings with the teams' records and
+  their head-to-head.
+
+It reuses the code behind the League tabs: `luck` (records, expected wins, luck, the
+weekly median game), `powerrank`, `transactions/regret` (the best lineup) and
+`rivalry` (head-to-head), so nothing is worked out twice.
+
+## Rules
+
+* **Team names only**, never an account or member name: the name the manager gave the
+  team, else "Team N".
+* **Regular season only** for luck, records and head-to-head, as on the League tabs. A
+  playoff game (`playoff: true`) has no `series`; the round is **not** named, because the
+  league's bracket is not read here. `playoffScoresKnown` says whether the games hold any
+  playoff week (an ESPN history may not).
+* **Median leagues** add the median game to the records and mark each side `aboveMedian`.
+  **Guillotine leagues** have no games: `guillotine` is true and there are scores,
+  awards (high, low, top starter) and the table only. **Byes and teams out of the
+  playoffs** are listed in `idle`, not given a loss. A team whose lineup is missing has no
+  bench numbers.
+* **No head-to-head history** (first season, or the rivalries read failed): the `series`
+  fields are left out and the rest is still told.
+
+## Where it lives
+
+* `backend/src/ontheclock/story/facts.py`: pure and platform-free (`story_of`,
+  `week_facts`, `with_history`).
+* Built where the season is already read, so the platform is not asked again:
+  `TransactionService._read` (Sleeper) and `api/transactions.py` `_grade` (ESPN, so it also
+  comes back through `restore_history`). The facts of every finished week sit on the
+  report card (`Card.story`), under the card's limits (10 minutes and 50 leagues for
+  Sleeper; 7 days, 180 once the season is over, and 10 leagues an account for ESPN) and are
+  deleted with the account like the card.
+* `api/story.py`: the routes. The head-to-head lines come from the rivalries read of the
+  same league (`LeagueRivalries.games`, now kept beside the added-up records), so the
+  route makes no Sleeper call that the report card and the Rivalries tab do not make
+  (`tests/unit/test_api_story.py` counts them).
+
+## Memory
+
+About 0.56 MB per kept league for a 12-team league and 17 weeks (every lineup of every
+week, measured with `tracemalloc`), and about 80 KB more for six seasons of rivalry
+games. Fifty kept Sleeper leagues are about 30 MB.
+
+## Checks
+
+`tests/unit/test_story_facts.py` (every fact, every rule above, property tests: points add
+up to the starters, awards agree with a direct search, the best swap equals a brute
+force over all legal swaps, "certainly in/out" is never contradicted by playing the
+weeks left at random), `tests/unit/test_api_story.py` (routes, the finished-week rule,
+the call count) and `test_espn_league_real.py` (two weeks of the real capture: scores and
+records match ESPN's own).
