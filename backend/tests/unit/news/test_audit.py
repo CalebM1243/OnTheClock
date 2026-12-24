@@ -1,20 +1,28 @@
 from __future__ import annotations
 
+import hashlib
 import json
 import random
 import re
 from dataclasses import replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 import pytest
 
 from ontheclock.cli import main
-from ontheclock.news import audit, audit_run, extract
+from ontheclock.news import audit, audit_report, audit_run, extract
 from ontheclock.news.audit_report import report, wilson
 from ontheclock.news.batches import Item, Player
-from ontheclock.news.events import CLASSES, NICKNAMES, EventClass, EventError, parse_event
+from ontheclock.news.events import (
+    CLASSES,
+    NICKNAMES,
+    EventClass,
+    EventError,
+    parse_event,
+    parse_events,
+)
 from ontheclock.news.evidence import EvidenceStore
 from ontheclock.news.extract import Limits
 from tests.unit.news.fake_claude import (
@@ -23,8 +31,11 @@ from tests.unit.news.fake_claude import (
     GOOD_DEN,
     GOOD_KC,
     ITEMS,
+    JORDAN,
+    WEEK_1,
     Fake,
     build_store,
+    injury,
     make_fake,
     news,
     say,
@@ -89,7 +100,9 @@ def out(tmp_path: Path, fake: Fake) -> Path:
     path = tmp_path / "news"
     build_store(path, [*ITEMS, news(3, SPARE, "00-2")])
     fake.set(teams={"KC": [say(GOOD_KC)], "DEN": [say(GOOD_DEN)]})
-    request = extract.Request(path, CUTOFF, program=fake.program, limits=Limits(parallel=1))
+    request = extract.Request(
+        path, CUTOFF, program=fake.program, limits=Limits(parallel=1), week_1=WEEK_1
+    )
     assert extract.extract(request).code == 0
     return path
 
@@ -400,7 +413,9 @@ def test_unfinished_batches_are_said_out_loud(tmp_path: Path, fake: Fake) -> Non
     out = tmp_path / "half"
     build_store(out)
     fake.set(teams={"KC": [say(GOOD_KC)], "DEN": [{"die": True}]})
-    extract.extract(extract.Request(out, CUTOFF, program=fake.program, limits=Limits(parallel=1)))
+    extract.extract(
+        extract.Request(out, CUTOFF, program=fake.program, limits=Limits(parallel=1), week_1=WEEK_1)
+    )
     assert data(out).unfinished == 1
     audit_run.run_audit(request(out, fake))
     assert "1 batch(es) of these runs are unfinished" in page(out)
@@ -542,3 +557,112 @@ def test_an_item_the_log_can_no_longer_give_stops_the_audit(
     monkeypatch.setattr(audit, "read_items", lambda *_: ([], 0))
     with pytest.raises(EventError, match="3 item"):
         data(out)
+
+
+# ------------------------------------------- what the judge sees and what passes (#1245)
+
+CAMP = injury("101", "Jordan Example", JORDAN) | {"class": "camp_report", "detail": "positive"}
+
+
+@pytest.fixture
+def passable(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The small log yields six planted mistakes, not thirty."""
+    monkeypatch.setattr(audit_report, "PLANTED", 6)
+    monkeypatch.setattr(audit_report, "JUDGE_CATCHES", 6)
+
+
+def finals(out: Path) -> list[Path]:
+    return sorted((out / "audits").glob("*/final-*.json"))
+
+
+@pytest.mark.usefixtures("passable")
+def test_a_pass_writes_each_runs_events_and_prints_their_hashes(out: Path, fake: Fake) -> None:
+    outcome = audit_run.run_audit(request(out, fake))
+    assert outcome.code == 0, outcome.lines
+    (final,) = finals(out)
+    assert final.name == f"final-{run_id(out)}.json"
+    events = json.loads(final.read_text())
+    assert sorted(e["player_id"] for e in events) == ["101", "103"]
+    parsed, rejected = parse_events(final.read_text())
+    assert len(parsed) == 2
+    assert not rejected
+    digest = hashlib.sha256(final.read_bytes()).hexdigest()
+    assert any(line.endswith(f"sha256 {digest}") for line in outcome.lines)
+    assert f"| {run_id(out)} | 2/2 = 100.0%" in page(out)
+
+
+@pytest.mark.usefixtures("passable")
+def test_nothing_is_written_without_a_pass(out: Path, fake: Fake) -> None:
+    fake.set(judge="agreeable")  # catches no planted mistake
+    assert audit_run.run_audit(request(out, fake)).code == 2
+    assert not finals(out)
+
+
+@pytest.mark.usefixtures("passable")
+def test_a_class_that_is_off_is_neither_sampled_nor_written(tmp_path: Path, fake: Fake) -> None:
+    out = tmp_path / "camp"
+    build_store(out, [*ITEMS, news(3, SPARE, "00-2")])
+    fake.set(teams={"KC": [say(GOOD_KC, CAMP)], "DEN": [say(GOOD_DEN)]})
+    extract.extract(
+        extract.Request(out, CUTOFF, program=fake.program, limits=Limits(parallel=1), week_1=WEEK_1)
+    )
+    failed = audit_run.run_audit(request(out, fake))
+    assert failed.code == 2, failed.lines
+    assert not finals(out)
+    passed = audit_run.run_audit(request(out, fake, off=("camp_report",)))
+    assert passed.code == 0, passed.lines
+    (final,) = finals(out)
+    assert [e["class"] for e in json.loads(final.read_text())] == ["injury", "injury"]
+    report_text = (final.parent / "report.md").read_text()
+    assert "Switched off, neither sampled nor in the final files: camp_report." in report_text
+    saved = json.loads((final.parent / "plan.json").read_text())
+    assert saved["population"] == {"injury": 2}
+    assert {c["class"] for c in saved["precision"] if not c["planted"]} == {"injury"}
+
+
+@pytest.mark.parametrize("name", ["injury", "suspension", "role_change"])
+def test_the_classes_of_the_main_question_cannot_be_off(
+    out: Path, name: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    args = ["news", "audit", "--out", str(out), "--run", run_id(out), "--off", name, "--dry-run"]
+    assert main(args) == 1
+    assert "cannot be switched off" in capsys.readouterr().err
+
+
+def test_the_judge_is_told_when_an_item_was_stored_and_week_1_starts(out: Path, fake: Fake) -> None:
+    audit_run.run_audit(request(out, fake))
+    for call in judged(fake):
+        cases = json.loads(call["prompt"].split("<data>")[1].split("</data>")[0])
+        for case in cases:
+            for article in case.get("evidence", [case]):
+                assert article["stored_at"] == "2026-08-14T12:00:00+00:00"
+                assert article["week_1_starts"] == "2026-09-09"
+            assert "runs" not in case
+        assert 'or from "stored_at" when that is' in " ".join(call["system"].split())
+
+
+def test_runs_told_different_week_1_dates_are_not_audited_together(out: Path, fake: Fake) -> None:
+    first = run_id(out)
+    other = extract.Request(
+        out,
+        CUTOFF,
+        program=fake.program,
+        limits=Limits(parallel=1),
+        week_1=WEEK_1 + timedelta(days=1),
+        read=2,
+    )
+    assert extract.extract(other).code == 0
+    (second,) = [p.name for p in (out / "runs").glob("2026*") if p.name != first]
+    with pytest.raises(EventError, match="different starts of week 1"):
+        audit.read_runs(EvidenceStore(out), [first, second])
+
+
+def test_a_run_from_before_week_1_was_recorded_still_opens(out: Path) -> None:
+    path = out / "runs" / run_id(out) / "plan.json"
+    saved = json.loads(path.read_text())
+    for name in ("week_1_starts", "read", "listings"):
+        del saved[name]
+    path.write_text(json.dumps(saved))
+    found = data(out)
+    assert len(found.events) == 2
+    assert set(found.week_1.values()) == {""}

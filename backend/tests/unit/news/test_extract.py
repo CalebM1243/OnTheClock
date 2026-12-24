@@ -5,7 +5,7 @@ import os
 import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -25,6 +25,7 @@ from tests.unit.news.fake_claude import (
     ITEMS,
     JORDAN,
     ROSTER_URL,
+    WEEK_1,
     Fake,
     build_store,
     injury,
@@ -46,7 +47,7 @@ def fake(tmp_path: Path) -> Fake:
 
 
 def request(out: Path, fake: Fake, **changes: Any) -> Request:
-    base = Request(out, CUTOFF, program=fake.program, limits=Limits(parallel=1))
+    base = Request(out, CUTOFF, program=fake.program, limits=Limits(parallel=1), week_1=WEEK_1)
     return replace(base, **changes)
 
 
@@ -72,7 +73,7 @@ def test_valid_output_is_accepted_recorded_and_time_stamped(out: Path, fake: Fak
     kc = record(out, "KC-1")
     assert kc["status"] == "done"
     assert kc["model"] == extract.DEFAULT_MODEL
-    assert kc["prompt_version"] == "extract_v1"
+    assert kc["prompt_version"] == "extract_v2"
     assert len(kc["prompt_sha256"]) == 64
     assert kc["refs"] == [[2, 1]]
     (attempt,) = kc["attempts"]
@@ -454,6 +455,8 @@ def test_dry_run_counts_and_touches_nothing(
             str(out),
             "--cutoff",
             "2026-08-21T00:00:00+00:00",
+            "--week-1",
+            "2026-09-09",
             "--claude",
             str(fake.home / "no-such-program"),
             "--dry-run",
@@ -471,6 +474,7 @@ def test_the_command_runs_and_reports_failures(
     out: Path, fake: Fake, capsys: pytest.CaptureFixture[str]
 ) -> None:
     args = ["news", "extract", "--out", str(out), "--cutoff", "2026-08-21T00:00:00+00:00"]
+    args += ["--week-1", "2026-09-09"]
     assert main([*args, "--claude", str(fake.home / "nothing")]) == 1
     assert "was not found" in capsys.readouterr().err
     assert main([*args, "--claude", fake.program, "--teams", "KC"]) == 0
@@ -820,3 +824,51 @@ def test_only_the_two_newest_seasons_of_rosters_name_players(tmp_path: Path, fak
     outcome = extract.dry_run(request(out, fake))
     assert any("1 item(s) name no player" in line for line in outcome.lines)
     assert not any("items," in line for line in outcome.lines)
+
+
+# ----------------------------------------------- week 1, a second read, listing pages (#1245)
+
+
+def test_the_agent_is_told_when_week_1_starts_and_the_plan_keeps_it(out: Path, fake: Fake) -> None:
+    extract.extract(request(out, fake))
+    assert all('"week_1_starts": "2026-09-09"' in c["prompt"] for c in fake.calls())
+    plan = json.loads((folder(out) / "plan.json").read_text())
+    assert (plan["week_1_starts"], plan["read"]) == ("2026-09-09", 1)
+
+
+def test_the_run_id_changes_with_week_1_and_the_read(out: Path, fake: Fake) -> None:
+    base = request(out, fake)
+    others = [replace(base, week_1=date(2026, 9, 10)), replace(base, read=2)]
+    assert len({extract.run_id(r) for r in (base, *others)}) == 3
+
+
+def test_a_run_without_week_1_is_refused(out: Path, fake: Fake) -> None:
+    with pytest.raises(EventError, match="week 1"):
+        extract.dry_run(request(out, fake, week_1=None))
+
+
+def test_a_second_read_reads_the_same_news_again(out: Path, fake: Fake) -> None:
+    extract.extract(request(out, fake))
+    later = CUTOFF + timedelta(days=1)
+    assert not extract.make_plan(request(out, fake, cutoff=later)).batches
+    again = extract.make_plan(request(out, fake, cutoff=later, read=2))
+    assert [b.team for b in again.batches] == ["DEN", "KC"]
+
+
+@pytest.mark.parametrize(
+    "address",
+    ["https://spotrac.com/nfl/x", "https://www.Spotrac.com/a", "https://a.b.spotrac.com./c"],
+)
+def test_a_contract_listing_page_is_never_in_a_batch(
+    tmp_path: Path, fake: Fake, address: str
+) -> None:
+    out = tmp_path / "news"
+    listing = news(3, "Sam Sample contract details", "00-2", url=address)
+    other = news(4, "Sam Sample on the rise", "00-2", url="https://notspotrac.com/x")
+    build_store(out, [*ITEMS, listing, other])
+    plan = extract.make_plan(request(out, fake))
+    assert sorted(ref[1] for b in plan.batches for ref in b.refs) == [1, 2, 4]
+    assert any(note.startswith("1 contract-listing page(s)") for note in plan.notes)
+    assert extract.extract(request(out, fake)).code == 0
+    resumed = extract.make_plan(request(out, fake))
+    assert resumed.notes == plan.notes
