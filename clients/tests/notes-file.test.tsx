@@ -87,7 +87,7 @@ class Memory {
 }
 
 /** A server that keeps notes between calls, like the real one, and can start failing. */
-function server(start: NoteOut[] = [], failAfter = Infinity) {
+function server(start: NoteOut[] = [], failAfter = Infinity, limitAt = 0) {
   const store = new Map(start.map((n) => [n.playerId, n]));
   let puts = 0;
   const fetch: BoardFetch = (url, init) => {
@@ -95,6 +95,7 @@ function server(start: NoteOut[] = [], failAfter = Infinity) {
       Promise.resolve({ status, json: () => Promise.resolve(body) });
     if (url.includes("/api/v1/board/notes/") && init.method === "PUT") {
       puts += 1;
+      if (puts === limitAt) return reply(429, {});
       if (puts > failAfter) return reply(503, {});
       const body = JSON.parse(init.body ?? "{}") as { tag: NoteOut["tag"]; note: string };
       const id = decodeURIComponent(url.split("/").at(-1) ?? "");
@@ -117,6 +118,7 @@ function server(start: NoteOut[] = [], failAfter = Infinity) {
   return { fetch, store, puts: () => puts };
 }
 
+const waits = vi.fn(() => Promise.resolve());
 const SAVED = new Date("2027-08-20T12:00:00Z");
 
 describe("the notes file", () => {
@@ -283,7 +285,14 @@ describe("saving and loading on My notes", () => {
   });
 
   const open = async (api: ReturnType<typeof server>) => {
-    render(<BoardApp serverUrl="https://otc.example" storage={new Memory()} fetch={api.fetch} />);
+    render(
+      <BoardApp
+        serverUrl="https://otc.example"
+        storage={new Memory()}
+        fetch={api.fetch}
+        wait={waits}
+      />,
+    );
     await screen.findByText("Overall tiers");
     fireEvent.click(screen.getByRole("button", { name: "My notes" }));
     await screen.findByRole("region", { name: "My notes" });
@@ -299,7 +308,7 @@ describe("saving and loading on My notes", () => {
     const first = server([note(1, "target", "my guy"), note(2, "avoid", "hurt twice")]);
     await open(first);
     fireEvent.click(screen.getByRole("button", { name: "Save my notes to a file" }));
-    await screen.findByText("Your notes were saved to a file.");
+    await screen.findByText(/handed over/);
     expect(shared?.name).toMatch(/^ontheclock-draft-notes-\d{4}-\d\d-\d\d\.json$/);
     const text = shared?.text ?? "";
     expect(text).toContain("Player 1");
@@ -429,7 +438,7 @@ describe("saving and loading on My notes", () => {
     });
     await open(server([note(1, "target", "x")]));
     fireEvent.click(screen.getByRole("button", { name: "Save my notes to a file" }));
-    await screen.findByText("The share sheet was closed. Nothing was saved.");
+    await screen.findByText("Not saved.");
     expect(screen.queryByText("Your notes were saved to a file.")).toBeNull();
   });
 });
@@ -460,5 +469,69 @@ describe("file edge cases", () => {
     if (parsed.kind !== "ok") throw new Error("should parse");
     const have = new Map([[note(1, "target", "mine").playerId, note(1, "target", "mine")]]);
     expect(planLoad(have, parsed.notes).change).toHaveLength(0);
+  });
+});
+
+describe("the review's other findings", () => {
+  const open = async (api: { fetch: BoardFetch }) => {
+    render(
+      <BoardApp
+        serverUrl="https://otc.example"
+        storage={new Memory()}
+        fetch={api.fetch}
+        wait={waits}
+      />,
+    );
+    await screen.findByText("Overall tiers");
+    fireEvent.click(screen.getByRole("button", { name: "My notes" }));
+    await screen.findByRole("region", { name: "My notes" });
+  };
+  const choose = (text: string) =>
+    fireEvent.change(screen.getByLabelText<HTMLInputElement>("Notes file"), {
+      target: { files: [new File([text], "n.json")] },
+    });
+
+  it("offers only Load on an empty tab, and says so for a file with no notes", async () => {
+    await open(server());
+    expect(screen.queryByRole("button", { name: "Save my notes to a file" })).toBeNull();
+    choose(notesFileText([], () => undefined, SAVED));
+    await screen.findByText("This file has no notes in it.");
+  });
+
+  it("says the notes couldn't be read, not 'Nothing tagged yet'", async () => {
+    const api = server();
+    const fetch: BoardFetch = (url, init) =>
+      url.endsWith("/board/notes")
+        ? Promise.resolve({ status: 503, json: () => Promise.resolve({}) })
+        : api.fetch(url, init);
+    await open({ fetch });
+    expect(screen.queryByText(/Nothing tagged yet/)).toBeNull();
+    expect((await screen.findByRole("alert")).textContent).toMatch(/couldn't be read just now/);
+  });
+
+  it("waits and goes on when the server asks for a pause", async () => {
+    waits.mockClear();
+    const list = Array.from({ length: 3 }, (_, i) => note(i + 1, "watch", `n${i + 1}`));
+    const api = server([], Infinity, 2);
+    await open(api);
+    choose(notesFileText(list, () => undefined, SAVED));
+    fireEvent.click(await screen.findByRole("button", { name: "Load them" }));
+    await screen.findByText("Loaded 3 notes.");
+    expect(waits).toHaveBeenCalledOnce();
+    expect(api.store.size).toBe(3);
+  });
+
+  it("moves the focus to the question, and back to Load when it is answered", async () => {
+    await open(server());
+    const load = screen.getByRole("button", { name: "Load notes from a file" });
+    choose(notesFileText([note(1, "target", "x")], () => undefined, SAVED));
+    const group = await screen.findByRole("group", { name: "Load these notes?" });
+    await waitFor(() => expect(document.activeElement).toBe(group));
+    fireEvent.click(within(group).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(document.activeElement).toBe(load));
+    choose(notesFileText([note(1, "target", "x")], () => undefined, SAVED));
+    fireEvent.click(await screen.findByRole("button", { name: "Load them" }));
+    await screen.findByText("Loaded 1 note.");
+    await waitFor(() => expect(document.activeElement).toBe(load));
   });
 });

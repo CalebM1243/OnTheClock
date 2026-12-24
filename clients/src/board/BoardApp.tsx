@@ -11,7 +11,7 @@ import { useEffect, useMemo, useState } from "preact/hooks";
 
 import type { BoardOut, BoardPlayer, NoteOut } from "../core/api.gen";
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
-import { loadBoard, loadNotes, saveNote, type BoardFetch, type Result } from "./load";
+import { TOO_MANY, loadBoard, loadNotes, saveNote, type BoardFetch, type Result } from "./load";
 import { NotesView } from "./NotesView";
 import { GapsView, MoversView, TiersView, type NoteActions } from "./views";
 import { PageHeader } from "../site/PageHeader";
@@ -24,7 +24,12 @@ export interface BoardAppProps {
   readonly serverUrl: string;
   readonly storage: TextStore;
   readonly fetch: BoardFetch;
+  /** Waits this long (ms); tests pass a quick one. */
+  readonly wait?: (ms: number) => Promise<void>;
 }
+
+/** How long a load waits after a 429 before it goes on. */
+const RATE_WAIT_MS = 65_000;
 
 type View = "tiers" | "gaps" | "movers" | "notes";
 const VIEWS: readonly { readonly id: View; readonly label: string }[] = [
@@ -113,10 +118,13 @@ function useNotes(props: BoardAppProps, token: string, attempt: number): NotesSt
   const { serverUrl, fetch } = props;
   const [byId, setById] = useState<ReadonlyMap<string, NoteOut>>(new Map());
   const [problem, setProblem] = useState("");
+  const [readFailed, setReadFailed] = useState(false);
   useEffect(() => {
     let live = true;
     void loadNotes(fetch, serverUrl, token).then((result) => {
-      if (!live || result.kind !== "ok") return;
+      if (!live) return;
+      setReadFailed(result.kind !== "ok");
+      if (result.kind !== "ok") return;
       setById(new Map(result.value.map((n) => [n.playerId, n])));
     });
     return () => {
@@ -140,15 +148,27 @@ function useNotes(props: BoardAppProps, token: string, attempt: number): NotesSt
   };
   const readAll: NoteActions["readAll"] = async () => {
     const result = await loadNotes(fetch, serverUrl, token);
+    setReadFailed(result.kind !== "ok");
     if (result.kind !== "ok") return null;
     const all = new Map(result.value.map((n) => [n.playerId, n]));
     setById(all);
     return all;
   };
-  const restore: NoteActions["restore"] = async (list) => {
+  const restore: NoteActions["restore"] = async (list, onWait) => {
+    const wait = props.wait ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
     let done = 0;
     for (const n of list) {
-      const result = await saveNote(fetch, serverUrl, token, n.playerId, n.tag, n.note);
+      let result = await saveNote(fetch, serverUrl, token, n.playerId, n.tag, n.note);
+      // The server takes about 240 requests a minute from one address: wait, then go on.
+      for (
+        let tries = 0;
+        tries < 3 && result.kind === "problem" && result.message === TOO_MANY;
+        tries++
+      ) {
+        onWait?.();
+        await wait(RATE_WAIT_MS);
+        result = await saveNote(fetch, serverUrl, token, n.playerId, n.tag, n.note);
+      }
       if (result.kind !== "ok")
         return {
           done,
@@ -165,7 +185,7 @@ function useNotes(props: BoardAppProps, token: string, attempt: number): NotesSt
     }
     return { done, failed: null };
   };
-  return { byId, save, readAll, restore, problem };
+  return { byId, save, readFailed, readAll, restore, problem };
 }
 
 function Body(props: {

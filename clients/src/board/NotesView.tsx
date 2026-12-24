@@ -13,6 +13,17 @@ export function NotesView(props: {
 }): JSX.Element {
   const { board, players, notes } = props;
   const noted = [...notes.byId.values()];
+  if (noted.length === 0 && notes.readFailed)
+    return (
+      <section class="ots-card otb-section" aria-labelledby="otb-mine-title">
+        <h2 id="otb-mine-title">My notes</h2>
+        <p role="alert" class="otd-problem">
+          Your notes couldn't be read just now, so this page can't show them. Reload in a moment.
+          Nothing is lost.
+        </p>
+        <NotesFile board={board} notes={notes} />
+      </section>
+    );
   if (noted.length === 0)
     return (
       <section class="ots-card otb-section" aria-labelledby="otb-mine-title">

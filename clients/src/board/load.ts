@@ -24,6 +24,8 @@ export type Result<T> =
   | { readonly kind: "needs-key"; readonly wrongKey: boolean }
   | { readonly kind: "problem"; readonly message: string };
 
+/** The answer to a 429; loading a notes file waits and goes on when it sees it. */
+export const TOO_MANY = "Too many tries from here. Wait a minute.";
 export const LOAD_TIMEOUT_MS = 30_000;
 export const MAX_NOTE = 500;
 
@@ -55,7 +57,7 @@ function failure(status: number, token: string): Result<never> {
     case 409:
       return { kind: "problem", message: "There are no projections for this season yet." };
     case 429:
-      return { kind: "problem", message: "Too many tries from here. Wait a minute." };
+      return { kind: "problem", message: TOO_MANY };
     case 503:
       return {
         kind: "problem",

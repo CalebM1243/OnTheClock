@@ -47,14 +47,14 @@ const BOARD = {
     players: Array.from({ length: 14 }, (_, i) => player(i + 1)),
 };
 
-async function open(browser, base, device) {
+async function open(browser, base, device, notes = []) {
     const context = await browser.newContext(device);
     const page = await context.newPage();
     const asked = [];
     await page.route("**/api/v1/**", (route) => {
         const url = route.request().url();
         asked.push(url);
-        if (url.includes("/board/notes")) return route.fulfill({ json: [] });
+        if (url.includes("/board/notes")) return route.fulfill({ json: notes });
         if (url.includes("/board?")) return route.fulfill({ json: BOARD });
         return route.fulfill({ json: [] });
     });
@@ -94,7 +94,10 @@ try {
     check(true, "the cheat sheet shows the 12-team league set on the board");
     await context.close();
 
-    const phone = await open(browser, base, PHONE);
+    const kept = [
+        { playerId: "sleeper:1", tag: "target", note: "mine", updatedAt: "2026-12-01T00:00:00Z" },
+    ];
+    const phone = await open(browser, base, PHONE, kept);
     const top = await phone.page
         .locator(".otb-row")
         .first()

@@ -13,7 +13,7 @@ export const FILE_VERSION = 1;
 /** The server keeps this many notes per account. */
 export const MAX_NOTES = 400;
 /** 400 notes of 500 four-byte characters, with room for names; anything bigger is not ours. */
-export const MAX_FILE_BYTES = 1_000_000;
+export const MAX_FILE_BYTES = 2_000_000;
 const PLAYER_ID = /^sleeper:[A-Za-z0-9_]{1,40}$/;
 
 const TOO_BIG_MESSAGE = "This file is too big to be a notes file. Nothing was changed.";
