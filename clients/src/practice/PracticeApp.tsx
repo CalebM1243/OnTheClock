@@ -78,9 +78,22 @@ function Advice(props: {
   readonly draft: PracticeState;
   readonly api: Client;
   readonly sender: Sender;
+  /** The channel says the server has no such draft. */
+  readonly onGone: (status: number) => void;
 }): JSX.Element {
   const { draftId, slot } = props.draft;
   const store = useMemo(() => new DraftStore(), [draftId]);
+  // A practice draft the server lost shows the ended card, not the live panel's hint about
+  // a Sleeper link or an ESPN draft (which is no use here).
+  const { onGone } = props;
+  useEffect(
+    () =>
+      store.subscribe(() => {
+        const { connection } = store.state;
+        if (connection.phase === "stopped" && connection.reason === "notFound") onGone(404);
+      }),
+    [store, onGone],
+  );
   const [client, setClient] = useState<{ retry(): void } | null>(null);
   const { serverUrl, createClient } = props.props;
   useEffect(() => {
@@ -406,12 +419,20 @@ function ActiveDraft(a: {
           draft={draft}
           onChange={a.onChange}
           onNew={a.onNew}
+          onGone={a.onGone}
           sender={sender}
           keyForm={a.keyForm}
         />
       )}
       <div class="otp-advice">
-        <Advice props={a.props} token={a.token} draft={draft} api={api} sender={sender} />
+        <Advice
+          props={a.props}
+          token={a.token}
+          draft={draft}
+          api={api}
+          sender={sender}
+          onGone={a.onGone}
+        />
       </div>
     </div>
   );

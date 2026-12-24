@@ -217,11 +217,87 @@ function usePick(
   return { most, setMost, pick };
 }
 
+/** The search box and the position chips above the list of players left. */
+function Filters(props: {
+  readonly query: string;
+  readonly position: string | null;
+  readonly onQuery: (query: string) => void;
+  readonly onPosition: (position: string | null) => void;
+}): JSX.Element {
+  return (
+    <div class="otp-filters">
+      <input
+        type="search"
+        value={props.query}
+        placeholder="Search players"
+        aria-label="Search players"
+        onInput={(e) => props.onQuery(e.currentTarget.value)}
+        autocomplete="off"
+        spellcheck={false}
+      />
+      <div class="otp-chips" role="group" aria-label="Position">
+        {[null, ...POSITIONS].map((p) => (
+          <button
+            type="button"
+            key={p ?? "all"}
+            aria-pressed={props.position === p}
+            onClick={() => props.onPosition(p)}
+          >
+            {p ?? "All"}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** "New draft": at once for a snake draft (the picks are the server's to keep or drop), but
+ * in the middle of an auction it asks first, since the players and money are gone with it. */
+function NewDraft(props: {
+  readonly draft: PracticeState;
+  readonly onNew: () => void;
+}): JSX.Element {
+  const { draft } = props;
+  const [asking, setAsking] = useState(false);
+  const auction = draft.auction;
+  if (auction === null || draft.complete) {
+    return (
+      <button type="button" class="otp-secondary" onClick={props.onNew}>
+        New draft
+      </button>
+    );
+  }
+  const count = draft.mine.length;
+  if (!asking) {
+    return (
+      <button type="button" class="otp-secondary" onClick={() => setAsking(true)}>
+        New draft
+      </button>
+    );
+  }
+  return (
+    <div class="otp-confirm" role="group" aria-label="Leave this auction">
+      <span>
+        <strong>Leave this auction?</strong> Your {count} {count === 1 ? "player" : "players"} and $
+        {auction.budgetLeft} left are lost.
+      </span>
+      <button type="button" class="otp-secondary" onClick={props.onNew}>
+        Yes, leave
+      </button>
+      <button type="button" class="otp-secondary" onClick={() => setAsking(false)}>
+        Stay
+      </button>
+    </div>
+  );
+}
+
 export function Board(props: {
   readonly api: Client;
   readonly draft: PracticeState;
   readonly onChange: (draft: PracticeState) => void;
   readonly onNew: () => void;
+  /** The server no longer has the draft (a bid came back 404). */
+  readonly onGone?: (status: number) => void;
   readonly sender: Sender;
   /** Shown under the messages once the server has refused a request. */
   readonly keyForm?: ComponentChildren;
@@ -238,13 +314,17 @@ export function Board(props: {
     <section class="otp-board" aria-label="Practice draft">
       <header class="otp-head">
         <h1>Practice draft</h1>
-        <button type="button" class="otp-secondary" onClick={props.onNew}>
-          New draft
-        </button>
+        <NewDraft draft={draft} onNew={props.onNew} />
       </header>
       <Status draft={draft} />
       {auction === null || draft.complete ? null : (
-        <AuctionBox api={api} draft={draft} auction={auction} onChange={props.onChange} />
+        <AuctionBox
+          api={api}
+          draft={draft}
+          auction={auction}
+          onChange={props.onChange}
+          {...(props.onGone === undefined ? {} : { onGone: props.onGone })}
+        />
       )}
       {draft.notes.map((note) => (
         <p class="otp-note" key={note}>
@@ -262,29 +342,7 @@ export function Board(props: {
           {auction?.phase === "nominate" ? (
             <MostField value={most} most={auction.maxBid} onInput={setMost} />
           ) : null}
-          <div class="otp-filters">
-            <input
-              type="search"
-              value={query}
-              placeholder="Search players"
-              aria-label="Search players"
-              onInput={(e) => setQuery(e.currentTarget.value)}
-              autocomplete="off"
-              spellcheck={false}
-            />
-            <div class="otp-chips" role="group" aria-label="Position">
-              {[null, ...POSITIONS].map((p) => (
-                <button
-                  type="button"
-                  key={p ?? "all"}
-                  aria-pressed={position === p}
-                  onClick={() => setPosition(p)}
-                >
-                  {p ?? "All"}
-                </button>
-              ))}
-            </div>
-          </div>
+          <Filters query={query} position={position} onQuery={setQuery} onPosition={setPosition} />
           <PlayerList
             players={players}
             canPick={canPick}
