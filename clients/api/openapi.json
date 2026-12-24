@@ -15800,22 +15800,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "additionalProperties": {
-          "anyOf": [
-           {
-            "type": "string"
-           },
-           {
-            "type": "integer"
-           },
-           {
-            "items": {
-             "type": "string"
-            },
-            "type": "array"
-           }
-          ]
-         },
+         "additionalProperties": true,
          "title": "Response Healthz Healthz Get",
          "type": "object"
         }

@@ -1060,6 +1060,9 @@ file works too). See `src/ontheclock/config.py`.
 | `ONTHECLOCK_SIGNUP` | `invite` | `invite`: only the operator's emails and the invite list may sign in with Google. `open`: anyone, up to the two caps below (invited people and the operator skip them). In production `open` needs `ONTHECLOCK_DATA_KEY`. See docs/DEPLOY.md, "Opening sign-up to anyone" |
 | `ONTHECLOCK_MAX_ACCOUNTS` | `200` | With open sign-up, accounts in all after which new people are told it is full (1 to 5000) |
 | `ONTHECLOCK_NEW_ACCOUNTS_PER_DAY` | `50` | With open sign-up, new accounts per UTC day (1 to 5000) |
+| `ONTHECLOCK_LEAGUE_COPIES_TOTAL_MB` | `50` | The most the saved ESPN league pages hold in all (MB); when full the account using the most gives up its oldest read |
+| `ONTHECLOCK_ESPN_UPLOADS_TOTAL_MB` | `40` | The most the ESPN uploads kept in memory (for newer injury news) hold in all (MB) |
+| `ONTHECLOCK_ESPN_NUMBERS_TOTAL_MB` | `20` | The most the dated copies of ESPN's numbers hold in all (MB); kept for the operator's account only while sign-up is open |
 | `ONTHECLOCK_EXTENSION_IDS` | the store extension's id | Comma-separated ids of the browser extensions sign-in may hand a session to |
 | `ONTHECLOCK_PRACTICE_MAX_DRAFTS` | `60` | Practice drafts held at once (memory only; no platform calls). See `docs/PRACTICE.md` |
 | `ONTHECLOCK_PRACTICE_PER_CLIENT` | `2` | Practice drafts one account may have; a new one past this replaces its oldest |
