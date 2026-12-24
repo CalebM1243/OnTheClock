@@ -118,7 +118,11 @@ describe("look again on Sunday", () => {
 
 describe("player pictures on the Waivers tab", () => {
   it("puts the added player's picture and logo before his name", () => {
-    view({});
+    render(
+      <PicturesFrom platform="sleeper">
+        <AdviceView advice={adviceWith({})} now={0} onRefresh={() => undefined} />
+      </PicturesFrom>,
+    );
     const move = document.querySelector(".otl-advice") as HTMLElement;
     expect(move.querySelector(".op-pic")).not.toBeNull();
     expect(move.querySelector(".op-head")?.getAttribute("src")).toContain("/players/thumb/9.jpg");

@@ -34,32 +34,32 @@ if (host !== null) {
   const choice = loadChoice(localStorage);
   render(
     <PicturesFrom platform="sleeper">
-    <App
-      serverUrl={location.origin}
-      storage={localStorage}
-      draftFromAddress={new URLSearchParams(location.search).get("draft")}
-      leagueId={choice?.leagueId ?? null}
-      leagueUser={choice?.username ?? null}
-      readLeague={(leagueId, token, user) =>
-        loadSleeperState(
-          (url, init) => fetch(url, init),
-          location.origin,
-          token,
-          leagueId,
-          10_000,
-          user ?? null,
-        )
-      }
-      loadAccount={loadAccount}
-      signOut={signOut}
-      loadTags={(token) =>
-        fetchTags(
-          (url, init) => fetch(url, { ...init, credentials: "same-origin", cache: "no-store" }),
-          location.origin,
-          token,
-        )
-      }
-    />
+      <App
+        serverUrl={location.origin}
+        storage={localStorage}
+        draftFromAddress={new URLSearchParams(location.search).get("draft")}
+        leagueId={choice?.leagueId ?? null}
+        leagueUser={choice?.username ?? null}
+        readLeague={(leagueId, token, user) =>
+          loadSleeperState(
+            (url, init) => fetch(url, init),
+            location.origin,
+            token,
+            leagueId,
+            10_000,
+            user ?? null,
+          )
+        }
+        loadAccount={loadAccount}
+        signOut={signOut}
+        loadTags={(token) =>
+          fetchTags(
+            (url, init) => fetch(url, { ...init, credentials: "same-origin", cache: "no-store" }),
+            location.origin,
+            token,
+          )
+        }
+      />
     </PicturesFrom>,
     host,
   );

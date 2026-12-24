@@ -653,6 +653,16 @@ function Dynasty({ banner }: { readonly banner: DynastyBanner | null }) {
   );
 }
 
+/** Who the first player was a moment ago, when he just changed. */
+function Was(props: { readonly name: string | null }): JSX.Element | null {
+  if (props.name === null) return null;
+  return (
+    <p class="otc-was" role="status">
+      Was {props.name} a moment ago.
+    </p>
+  );
+}
+
 /** The best-pick card (never moved or changed by the finder). */
 function BestCard(props: {
   readonly advice: AdviceView;
@@ -726,11 +736,7 @@ function BestCard(props: {
       <span class="otc-sr" role="status">
         {spokenBest(advice, mine)}
       </span>
-      {best.changedFrom === null ? null : (
-        <p class="otc-was" role="status">
-          Was {best.changedFrom} a moment ago.
-        </p>
-      )}
+      <Was name={best.changedFrom} />
       <RowFindings findings={best.findings} named />
     </section>
   );

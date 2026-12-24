@@ -552,9 +552,11 @@ describe("the This week tab keeps the caution the other tabs give", () => {
     };
     app(ok(stuck, none));
     await waitFor(() =>
-      expect(rows().some((r) => /K is empty Nobody on your bench can start there/.test(r))).toBe(
-        true,
-      ),
+      expect(
+        rows().some((r) =>
+          /Fill K: the spot is empty\s*Nobody on your bench can start there/.test(r),
+        ),
+      ).toBe(true),
     );
     expect(document.querySelector(".otl-odds-line")?.textContent).toBe("65% to win this week.");
   });

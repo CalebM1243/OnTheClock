@@ -34,10 +34,10 @@ export const WEEK_CSS = `
   .otl-mside { column-gap: 10px; }
   .otl-crest, .otl-mside:last-child:not(:first-child) .otl-crest { grid-row: 2 / 4; width: 44px; height: 44px; border-width: 2px; font-size: var(--ot-text-md); }
   .otl-mside > .otl-mside-name.otl-mside-name { grid-column: 1 / -1; margin-bottom: 2px; }
-  .otl-mside-pts { font-size: 32px; }
+  .otl-mside-pts { font-size: var(--ot-text-title); }
 }
 @media (max-width: 379px) { .otl-match .otl-vs { display: none; } }
-@media (max-width: 339px) { .otl-mside-pts { font-size: 26px; } }
+@media (max-width: 339px) { .otl-mside-pts { font-size: var(--ot-text-xl); } }
 /* The bar is a field: a line every ten yards, brighter at midfield. */
 .otl-chance { position: relative; display: flex; height: 16px; border-radius: var(--ot-radius-sm); background: var(--ot-raised); overflow: hidden; }
 .otl-chance::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent calc(50% - 1px), var(--ot-surface) calc(50% - 1px), var(--ot-surface) calc(50% + 1px), transparent calc(50% + 1px)), repeating-linear-gradient(90deg, transparent 0, transparent calc(10% - 1px), color-mix(in srgb, var(--ot-surface) 55%, transparent) calc(10% - 1px), color-mix(in srgb, var(--ot-surface) 55%, transparent) 10%); }
