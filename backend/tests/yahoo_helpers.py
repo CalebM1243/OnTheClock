@@ -24,7 +24,7 @@ ROSTER = [
 ROUNDS = 15
 
 
-def rule(name: str, value: float, group: str = "O", **extra: Any) -> dict[str, Any]:
+def rule(name: str, value: float | str, group: str = "O", **extra: Any) -> dict[str, Any]:
     return {"name": name, "position_type": group, "value": value, **extra}
 
 

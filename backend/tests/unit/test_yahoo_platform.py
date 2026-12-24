@@ -12,7 +12,8 @@ from ontheclock.adapters.espn.players import SleeperIndex, SleeperPlayer
 from ontheclock.domain.enums import Platform, Position
 from ontheclock.domain.models import ScoringSettings
 from ontheclock.prediction.cpu_seats import has_cpu_seats
-from ontheclock.sessions.advice import AdviceUnavailableError, check_advisable
+from ontheclock.recommend.live import AdviceUnavailableError
+from ontheclock.sessions.advice import check_advisable
 from ontheclock.sessions.kept import KeptCopies
 from tests.factories import make_context
 
