@@ -78,7 +78,15 @@ class Driver:
         return SleeperDraftSource(
             client,
             draft_id,
-            config=PollingConfig(picks_seconds=3, draft_seconds=30, idle_seconds=15, **config),
+            config=PollingConfig(
+                **{
+                    "picks_seconds": 3,
+                    "draft_seconds": 30,
+                    "idle_seconds": 15,
+                    "pre_draft_seconds": 15,  # (the default, 60, has its own test)
+                    **config,
+                }
+            ),
             clock=lambda: FIXED_NOW,
             monotonic=self.monotonic,
             sleep=self.sleep,
@@ -228,6 +236,72 @@ async def test_undo_invalidates_and_resends(
     assert picks_made(events) == [*range(1, 13), 10, 11, 12, 11, 12]
     last_11 = [e.pick for e in events if isinstance(e, PickMade) and e.pick.pick_no == 11][-1]
     assert last_11.player.platform_id == "9999"
+
+
+async def test_a_draft_that_has_not_started_is_read_once_a_minute_and_then_at_the_pace(
+    driver: Driver, sleeper_client: SleeperClient, all_picks: list[dict[str, Any]]
+) -> None:
+    driver.fake.responses[DRAFT] = driver.fake.responses[DRAFT] | {
+        "status": "pre_draft",
+        "draft_order": None,
+        "slot_to_roster_id": None,
+    }
+    driver.fake.responses[PICKS] = []
+    driver.at(130, set_status("drafting"))
+    driver.at(140, set_picks(all_picks[:2]))
+    driver.at(150, set_status("complete"))
+    events = await collect(driver.source(sleeper_client, pre_draft_seconds=60))
+    assert driver.sleeps[:2] == [60, 60]  # not every 15 s before the start
+    assert max(driver.sleeps[:3]) <= 60
+    assert picks_made(events)[:2] == [1, 2]  # and it is picked up once it starts
+
+
+async def test_a_source_told_to_slow_down_reads_the_picks_that_much_less_often(
+    driver: Driver, sleeper_client: SleeperClient, all_picks: list[dict[str, Any]]
+) -> None:
+    driver.fake.responses[PICKS] = all_picks[:2]
+    driver.at(40, set_picks(all_picks[:3]))
+    driver.at(50, set_status("complete"))
+    source = driver.source(sleeper_client)
+    source.slow_by(4.0)
+    await collect(source)
+    assert driver.sleeps[0] == 12  # 3 s, four times less often
+    assert min(driver.sleeps[:3]) >= 12
+
+
+async def test_a_source_is_never_told_to_read_faster_than_usual(
+    driver: Driver, sleeper_client: SleeperClient
+) -> None:
+    source = driver.source(sleeper_client)
+    source.slow_by(0.25)
+    assert source._slowdown == 1.0
+
+
+async def test_thirty_drafts_slowed_to_the_share_stay_inside_the_live_calls_a_minute(
+    driver: Driver, sleeper_client: SleeperClient
+) -> None:
+    """Worst case: every pick read, every hint allowed and the draft read as often as
+    allowed, for 30 drafts the server reads while its share is 7 and 420 calls a minute."""
+    config = PollingConfig()  # the defaults: picks 2 s, draft 30 s, 20 hinted reads a minute
+    factor = 30 / 7
+    calls = 0.0
+    for draft in range(30):
+        source = driver.source(
+            sleeper_client,
+            draft_id=f"d{draft}",
+            picks_seconds=config.picks_seconds,
+            draft_seconds=config.draft_seconds,
+            nudged_polls_per_minute=config.nudged_polls_per_minute,
+        )
+        source.slow_by(factor)
+        hints = 0
+        source._tokens = 0.0
+        for _ in range(600):  # ten minutes, a hint every second
+            driver.now += 1
+            hints += source._take_token()
+        calls += 60 / (config.picks_seconds * factor) + hints / 10 + 60 / source._draft_interval()
+    assert source._draft_interval() == pytest.approx(config.draft_seconds * factor)
+    assert calls < 420
 
 
 async def test_waits_quietly_before_the_draft_starts(

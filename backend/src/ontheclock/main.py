@@ -146,6 +146,7 @@ from ontheclock.sessions.history import (
 )
 from ontheclock.sessions.kept import KeptCopies
 from ontheclock.sessions.news import checks_from_settings
+from ontheclock.sessions.places import AdvicePlaces
 from ontheclock.sessions.planning import Planning, memory_mb
 from ontheclock.sessions.predictions import (
     ModelStore,
@@ -350,13 +351,15 @@ def create_app(
             hub = DraftHub(
                 lambda draft_id: SleeperDraftSource(live, draft_id, config=polling),
                 SessionLimits(
-                    max_sessions=settings.max_live_drafts,
+                    max_sessions=settings.max_live_drafts + settings.max_fed_drafts,
                     max_polled=settings.live_drafts_limit,
+                    max_fed=settings.max_fed_drafts,
                     idle_seconds=settings.live_idle_seconds,
                     ready_timeout_seconds=settings.live_ready_timeout_seconds,
                 ),
                 # A feed's error text is sent to clients (`feedError`) and logged.
                 feed_scope=redacting_logs,
+                on_refused=app.state.monitor.places_full,
             )
             drafts.append(hub)
             projections = _projection_store(settings, client)
@@ -1713,7 +1716,8 @@ def _prediction_service(
             timeout_seconds=settings.prediction_timeout_seconds,
             # Every draft the server can follow, Sleeper's and ESPN's: one dropped
             # while followed loses its odds and is simulated again at every ask.
-            max_drafts=2 * (settings.max_live_drafts + settings.espn_max_feeds),
+            max_drafts=2
+            * (settings.max_live_drafts + settings.max_fed_drafts + settings.espn_max_feeds),
             # ... and none kept once its feed would be dropped as idle (memory).
             idle_seconds=settings.live_idle_seconds,
             per_client=settings.prediction_per_client,
@@ -1794,7 +1798,16 @@ def _advice_service(
         news=checks_from_settings(settings),
         planner_seconds=settings.planner_seconds,
         experts=_expert_mix(settings) if projections is not None else None,
+        places=AdvicePlaces(advised_drafts_limit(settings), settings.kept_dir),
     )
+
+
+def advised_drafts_limit(settings: Settings) -> int:
+    """Drafts advised at once (0: no limit): the setting, else 20 per advice worker, at
+    most 60 (docs/CAPACITY.md)."""
+    if settings.max_advised_drafts is not None:
+        return settings.max_advised_drafts
+    return min(60, 20 * (settings.advice_workers or advice_cores()))
 
 
 def _expert_mix(settings: Settings) -> ExpertMix | None:

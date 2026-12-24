@@ -29,7 +29,8 @@ The in-season captures have their own daily check (`captures-health.yml`,
 [CAPTURES.md](CAPTURES.md)).
 
 `/healthz` is public, so it shows the server's own alerts only as short names:
-`"health": "ok"` or `"degraded"`, and `"alerts": ["errors", "slowAdvice"]`. It never
+`"health": "ok"` or `"degraded"`, and `"alerts": ["errors", "slowAdvice", "placesFull"]` (`placesFull`: a draft was refused in the
+last 15 minutes because the server follows as many as it allows, docs/CAPACITY.md). It never
 shows messages or draft ids (the planner's counts below are the only counts, and only
 for readers with the status token). The details are in the server's logs.
 
