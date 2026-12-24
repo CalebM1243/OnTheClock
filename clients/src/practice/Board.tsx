@@ -111,7 +111,7 @@ export function PlayerList(props: {
           <span class="otp-name">
             {player.name}
             <small>
-              {[player.nflTeam, `ADP ${player.adp.toFixed(1)}`].filter(Boolean).join(" · ")}
+              {[player.nflTeam, `Avg pick ${player.adp.toFixed(1)}`].filter(Boolean).join(" · ")}
             </small>
           </span>
           <button

@@ -62,7 +62,7 @@ function state(extra: Partial<PracticeState> = {}): PracticeState {
     ],
     mine: [],
     leaguemates: [],
-    notes: ["Every computer seat starts from the average drafter."],
+    notes: ["The computer teams pick like average managers."],
     auction: null,
     byHand: false,
     entered: [],

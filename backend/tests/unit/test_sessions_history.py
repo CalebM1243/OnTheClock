@@ -177,7 +177,7 @@ async def test_a_mock_draft_has_no_past_drafts_and_costs_no_calls(
     fake_sleeper.calls.clear()
     priors, report = await reader.read(context)
     assert priors == {}
-    assert report == no_history(context, "this draft has no league to read past drafts of")
+    assert report == no_history(context, "No league, so no past drafts to learn from")
     assert fake_sleeper.calls == []
 
 

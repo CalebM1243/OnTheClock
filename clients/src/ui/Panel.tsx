@@ -530,7 +530,7 @@ function Nominate(props: {
         <div class="otc-chips">
           {props.rows.map((row) => (
             <span class="otc-chip num" key={row.playerId} title={row.name}>
-              {row.name} · likely ${row.price}, worth ${row.worth} to you
+              {row.name} · likely to go for ${row.price}, worth ${row.worth} to you
             </span>
           ))}
         </div>
@@ -545,7 +545,7 @@ function Nominate(props: {
       <div class="otc-chips">
         {props.putUp.map((row) => (
           <span class="otc-chip num" key={row.playerId} title={row.name}>
-            {row.name} · worth ${row.worth} to you, likely ${row.price}
+            {row.name} · worth ${row.worth} to you, likely to go for ${row.price}
             {row.price > row.bidUpTo ? " (likely over your bid)" : ""}
           </span>
         ))}
@@ -708,7 +708,7 @@ function BestCard(props: {
         </div>
         <div class="otc-best-value">
           <b class="display num">{signedPoints(best.teamValue, MINUS)}</b>
-          <span>team value</span>
+          <span>{best.dynastyLine === null ? "points added" : "team value"}</span>
         </div>
       </div>
       {best.tossUp === null ? null : <p class="otc-tossup">{best.tossUp}</p>}
@@ -905,8 +905,10 @@ function OddsTable(props: {
       >
         <div class="otc-row-head otc-label" role="row">
           <span role="columnheader">Player</span>
-          <span role="columnheader" class="otc-right">
-            ADP
+          <span role="columnheader" class="otc-right" aria-label="Avg pick">
+            Avg
+            <br />
+            pick
           </span>
           {odds.showNext ? <span role="columnheader">{next}</span> : null}
           <span role="columnheader">{following}</span>

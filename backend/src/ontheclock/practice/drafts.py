@@ -1098,7 +1098,7 @@ class PracticeDrafts:
             priors, note = await self._predictions.starting_styles(context)
             notes.append(note)
         else:
-            notes.append("Every computer seat starts from the average drafter.")
+            notes.append("The computer teams pick like average managers.")
         # The person's own seat is not a computer seat. A ``Starts`` stays one, so that
         # the room plays from the beliefs the live report would show.
         if isinstance(priors, Starts):

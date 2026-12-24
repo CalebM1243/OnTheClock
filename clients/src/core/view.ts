@@ -895,7 +895,7 @@ function pickClock(
     return {
       mode: "mine",
       headline: "You're on the clock",
-      sub: `Round ${up.round}, pick ${up.roundPick} · ${ordinal(up.pickNo)} overall`,
+      sub: `Pick ${pickLabel(up.pickNo, teams)} · round ${up.round}, ${ordinal(up.pickNo)} overall`,
       secondsLeft,
     };
   }
@@ -1079,16 +1079,17 @@ function staysReason(
   const next = followingLabel === null ? "your next pick" : `your next pick (${followingLabel})`;
   // The bands go by the percent shown, so the words always fit the number.
   const shown = Math.round(stays * 100);
-  if (shown <= 35) return `Only ${percent(stays)} to still be there at ${next}.`;
+  if (shown < 1) return `Almost sure to be gone by ${next}.`;
+  if (shown <= 35) return `Only ${percent(stays)} chance of lasting to ${next}.`;
   if (shown >= SURE_TO_LAST && nothingBetterAtRisk(runnerUp, extra.rest)) {
     // The pick most worth making now is hardly at risk, so nothing else is more
     // at risk either: which of the two picks gets whom barely matters.
-    return `${percent(stays)} to still be there at ${next}. Nothing better is at risk before then, so the order barely matters.`;
+    return `${percent(stays)} chance of lasting to ${next}. Nothing better is at risk before then, so the order barely matters.`;
   }
   if (shown >= LIKELY_TO_LAST) {
-    return `${percent(stays)} to still be there at ${next}, but still the best value now.`;
+    return `${percent(stays)} chance of lasting to ${next}, but still the best value now.`;
   }
-  return `${percent(stays)} to still be there at ${next}: about a coin flip.`;
+  return `${percent(stays)} chance of lasting to ${next}: about a coin flip.`;
 }
 
 /** Plain-word reasons for the best option, from the numbers behind its score. At
@@ -1143,7 +1144,7 @@ function marginReason(
       const said = far ? String(Math.round(runnerUp.behindBest)) : ahead;
       return `${far ? "About " : ""}${said} ${said === "1" ? "point" : "points"} a season ahead of ${runnerUp.name} with the rest of the draft played out.`;
     }
-    return `${ahead} ${ahead === "1" ? "point" : "points"} of team value ahead of the next option, ${runnerUp.name}.`;
+    return `${ahead} ${ahead === "1" ? "point" : "points"} ahead of the next option, ${runnerUp.name}.`;
   }
   if (planned) return "Put first by playing out the rest of the draft.";
   if (best.nextBest !== null && onTheClock) {
@@ -1528,7 +1529,7 @@ function onSheet(
     const worth = capped
       ? `Worth $${option.worth} to you, more than you can bid`
       : `Worth $${option.worth} to you`;
-    const detail = `${worth} · likely $${option.price}`;
+    const detail = `${worth} · likely to go for $${option.price}`;
     return { verdict: "bid", headline: `Bid up to $${most}`, detail, bidUpTo: most };
   }
   const detail =

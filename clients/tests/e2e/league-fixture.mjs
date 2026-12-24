@@ -475,7 +475,7 @@ export function practiceState() {
             position: PLAYERS[i + 2][1],
         })),
         leaguemates: NAMES.map((name, i) => ({ name, slot: i + 1 })),
-        notes: ["Every computer seat starts from the average drafter."],
+        notes: ["The computer teams pick like average managers."],
     };
 }
 export function practicePlayers() {

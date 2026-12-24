@@ -83,8 +83,7 @@ account); `GET /api/v1/practice/espn-leagues` lists them on the page's "My ESPN 
 mode, and a draft started with `espnLeague` takes the league's draft type, teams,
 roster, scoring, draft order (random where none is set yet; an offline draft practices
 as a snake) and team names. It is then held like a chosen-settings draft (Sleeper's
-players, no league to read past drafts from), so every computer seat starts from the
-average drafter: past ESPN seasons are not used here yet. Deleting the account forgets
+players, no league to read past drafts from), so the computer teams pick like average managers: past ESPN seasons are not used here yet. Deleting the account forgets
 its leagues. The extension must be rebuilt for the new message.
 
 **One league on every page (#993).** The same read also gives the prep pages their league.

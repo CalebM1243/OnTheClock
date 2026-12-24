@@ -274,7 +274,7 @@ describe("Panel", () => {
     expect(within(first).getByText("$60")).toBeTruthy(); // the most to bid
     expect(within(first).getByText("$48")).toBeTruthy(); // the likely price
     const nominate = screen.getByLabelText("Players to nominate");
-    expect(within(nominate).getByText("Player a2 · likely $35, worth $30 to you")).toBeTruthy();
+    expect(within(nominate).getByText("Player a2 · likely to go for $35, worth $30 to you")).toBeTruthy();
     fireEvent.click(screen.getByRole("tab", { name: "Opponents" }));
     expect(screen.getAllByText("$140 left · bids up to $128").length).toBeGreaterThan(0);
   });
@@ -290,10 +290,10 @@ describe("Panel", () => {
     show(auctionState({ nominate: [] }));
     const nominate = screen.getByLabelText("Players to nominate");
     expect(within(nominate).getByText(/^Nominate: nobody left to drain/)).toBeTruthy();
-    expect(within(nominate).getByText("Player a1 · worth $60 to you, likely $48")).toBeTruthy();
+    expect(within(nominate).getByText("Player a1 · worth $60 to you, likely to go for $48")).toBeTruthy();
     // Listed by worth, but a player the room likely pays more for says so.
     expect(
-      within(nominate).getByText("Player a2 · worth $30 to you, likely $35 (likely over your bid)"),
+      within(nominate).getByText("Player a2 · worth $30 to you, likely to go for $35 (likely over your bid)"),
     ).toBeTruthy();
   });
 
@@ -310,7 +310,7 @@ describe("Panel", () => {
     expect(within(card).getByText("Player a1")).toBeTruthy();
     expect(within(card).getByText(/^KC · High bid \$10 by /)).toBeTruthy();
     expect(within(card).getByText("Bid up to $60")).toBeTruthy();
-    expect(within(card).getByText("Worth $60 to you · likely $48")).toBeTruthy();
+    expect(within(card).getByText("Worth $60 to you · likely to go for $48")).toBeTruthy();
     const left = within(card).getByLabelText("About 8 seconds left");
     expect(left.textContent).toBe("0:08 left");
     expect(left.getAttribute("data-low")).toBe("true");
