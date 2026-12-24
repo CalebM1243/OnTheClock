@@ -184,6 +184,9 @@ function Roster(
         </button>
       </div>
       {players.length === 0 && <p class="otl-team-sub">Nobody by that name on this team.</p>}
+      <p class="otl-fig-under">
+        Under each face: expected points over the {plural(league.weeksCounted, "week")} counted.
+      </p>
       <ul class="otl-trade-players">
         {players.map((p) => (
           <Tile
@@ -196,9 +199,6 @@ function Roster(
           />
         ))}
       </ul>
-      <p class="otl-fig-under">
-        Numbers: expected points over the {plural(league.weeksCounted, "week")} counted.
-      </p>
     </div>
   );
 }

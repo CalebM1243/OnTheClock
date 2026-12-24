@@ -53,6 +53,7 @@ export const ANALYZER_CSS = `
 @media (min-width: 700px) { .otl-analyze-bar .ot-btn { width: 320px; } }
 .otl-verdict { display: flex; align-items: center; gap: var(--ot-space-3); }
 .otl-verdict strong { font-family: var(--ot-font-head); font-size: var(--ot-text-xl); line-height: 1.15; }
+.otl-verdict .otl-side-words { gap: var(--ot-space-2); }
 .ots-frame .otl-verdict .otl-fig-num { font-size: var(--ot-text-display); }
 .otl-answer { display: flex; flex-direction: column; gap: var(--ot-space-4); scroll-margin: var(--ot-space-4); }
 .ots-card.otl-answer > h2, .ots-card.otl-answer > p { margin: 0; }
@@ -88,7 +89,7 @@ export const ANALYZER_CSS = `
 .otl-idea-do > .ot-btn { flex: 1 1 auto; }
 @media (min-width: 700px) { .otl-idea-do > .ot-btn { flex: 0 0 auto; } }
 .otl-mark { display: flex; flex-wrap: wrap; gap: var(--ot-space-2); }
-.otl-swapline { display: grid; grid-template-columns: minmax(0, 1fr) 24px minmax(0, 1fr); gap: var(--ot-space-2); padding: var(--ot-space-3); border-radius: var(--ot-radius-md); background: var(--ot-inset); }
+.otl-swapline { display: grid; grid-template-columns: minmax(0, 1fr) 24px minmax(0, 1fr); gap: var(--ot-space-2); padding: var(--ot-space-3) 0; border: solid var(--ot-line); border-width: 1px 0; }
 .otl-swapline > div { min-width: 0; }
 .otl-swap-mark { align-self: center; justify-self: center; color: var(--ot-muted); line-height: 0; }
 .otl-swapline .otl-tfaces li { align-items: flex-start; flex-direction: column; gap: 6px; margin-top: var(--ot-space-2); }

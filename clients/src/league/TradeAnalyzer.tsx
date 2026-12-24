@@ -467,8 +467,7 @@ function TradePanel(props: TabProps): JSX.Element {
 export const tradeTab: LeagueTab = {
   needsOpponents: true,
   id: "trade",
-  label: "Trade analyzer",
-  short: "Trades",
+  label: "Trades",
   panel: (props) => (
     <PicturesFrom platform={props.platform}>
       <TradePanel {...props} />

@@ -180,9 +180,8 @@ const leagueShown = {
 
 /** Opens a League page by its name: straight from the buttons, or through "More". */
 async function openTab(page, label) {
-    const name = label === "Trade analyzer" ? "Trades" : label;
     const bar = page.getByRole("group", { name: "Section" });
-    const direct = bar.getByRole("button", { name, exact: true });
+    const direct = bar.getByRole("button", { name: label, exact: true });
     if ((await direct.count()) > 0) return direct.click();
     await bar.getByRole("button", { name: "More", exact: true }).click();
     await page.getByRole("button", { name: label, exact: true }).click();

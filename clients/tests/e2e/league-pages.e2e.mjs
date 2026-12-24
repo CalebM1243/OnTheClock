@@ -63,7 +63,7 @@ const TABS = [
     ["draft", "Draft vs reality", null],
     ["rivalries", "Rivalries", null],
     ["power", "Power rankings", null],
-    ["trade", "Trade analyzer", "What this trade changes"],
+    ["trade", "Trades", "What this trade changes"],
 ];
 const LEAGUE = "1180208371531350016";
 
@@ -339,9 +339,8 @@ async function layoutWorks(browser, base) {
 
 /** Opens a League page by its name: straight from the buttons, or through "More". */
 async function openTab(page, label) {
-    const name = label === "Trade analyzer" ? "Trades" : label;
     const bar = page.getByRole("group", { name: "Section" });
-    const direct = bar.getByRole("button", { name, exact: true });
+    const direct = bar.getByRole("button", { name: label, exact: true });
     if ((await direct.count()) > 0) return direct.click();
     await bar.getByRole("button", { name: "More", exact: true }).click();
     await page.getByRole("button", { name: label, exact: true }).click();
@@ -557,7 +556,7 @@ function screens() {
                 await page.route("**/trade-ideas", (route) =>
                     json(route, tradeIdeasWithOffers(extremes)),
                 );
-                await openTab(page, "Trade analyzer");
+                await openTab(page, "Trades");
                 await page.getByRole("button", { name: "Find a trade", exact: true }).click();
                 await page.getByRole("heading", { name: "Your offers" }).waitFor();
                 await page.getByRole("button", { name: "They accepted" }).waitFor();
@@ -574,7 +573,7 @@ function screens() {
                         ? json(route, tradeIdeasNamed(extremes))
                         : json(route, tradeIdeas(extremes)),
                 );
-                await openTab(page, "Trade analyzer");
+                await openTab(page, "Trades");
                 // (The button stands under a chosen player, so he is chosen first.)
                 await page.getByRole("button", { name: "Find a trade", exact: true }).waitFor();
                 await page
@@ -604,7 +603,7 @@ function screens() {
             await page.route("**/trade-ideas", (route) =>
                 json(route, { ...tradeIdeasWithOffers(), hidden: true, ideas: [] }),
             );
-            await openTab(page, "Trade analyzer");
+            await openTab(page, "Trades");
             await page.getByRole("heading", { name: "Your offers" }).waitFor();
             await page.getByRole("button", { name: "They accepted" }).waitFor();
         },
@@ -619,7 +618,7 @@ function screens() {
             extremes: false,
             act: async (page) => {
                 await page.route("**/trade-ideas", (route) => json(route, body, status));
-                await openTab(page, "Trade analyzer");
+                await openTab(page, "Trades");
                 // With ideas, they are behind the switch; when they can't be loaded there is
                 // only the check, and the reason shows below it.
                 if (status === 200)
@@ -655,7 +654,7 @@ function screens() {
                     ]);
                 });
                 await switchTo(page, "ESPN");
-                await openTab(page, "Trade analyzer");
+                await openTab(page, "Trades");
                 await page.getByRole("button", { name: "Find a trade", exact: true }).click();
                 // How far to trust the ideas is folded under them.
                 if (state === "") await page.getByText("How good are these ideas?").click();
@@ -841,7 +840,7 @@ function screens() {
     for (const [id, label] of [
         ["lineup", "Lineup"],
         ["waivers", "Waivers"],
-        ["trade", "Trade analyzer"],
+        ["trade", "Trades"],
     ])
         for (const [kind, status, title] of [
             ["pre", "pre_draft", "Your draft hasn't happened yet"],
