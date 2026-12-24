@@ -7,6 +7,12 @@ export const ACCOUNT_CSS = `
 @media (max-width: 520px) { .ota-facts { grid-template-columns: minmax(0, 1fr); gap: 2px; } .ota-facts dd + dt { margin-top: var(--ot-space-3); } }
 .ota-facts dt { color: var(--ot-muted); }
 .ota-facts dd { margin: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.ota-signout { margin-top: var(--ot-space-2); }
+.ota-more { margin: var(--ot-space-3) 0 0; }
+.ota-slot:empty { display: none; }
+.ota-fold { margin-top: var(--ot-space-3); }
+.ota-fold summary { cursor: pointer; min-height: var(--ot-control); display: flex; align-items: center; font-weight: 600; }
+.ota-fold .ota-fold { margin-left: var(--ot-space-3); }
 .ota-danger { border-color: var(--ot-bad-line); }
 .ota-form { padding: 0; margin: 0; max-width: none; }
 .ota-form .ota-delete { background: var(--ot-bad); color: var(--ot-bad-ink); }

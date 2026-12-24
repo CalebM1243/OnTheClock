@@ -673,7 +673,7 @@ def _add_lineup_data(app: FastAPI, holders: AccountDataHolders) -> None:
 
     holders.register(
         "espn-lineups",
-        "ESPN leagues read for lineup advice (server memory only)",
+        "ESPN leagues read for lineup advice",
         count=count,
         forget=forget,
     )
@@ -784,7 +784,7 @@ def _add_trade_data(app: FastAPI, holders: AccountDataHolders) -> None:
 
     holders.register(
         "espn-trades",
-        "ESPN leagues read for the trade analyzer (server memory only)",
+        "ESPN leagues read for the trade analyzer",
         count=trades_count,
         forget=trades_forget,
     )
@@ -814,13 +814,13 @@ def _add_practice_data(app: FastAPI, holders: AccountDataHolders) -> None:
 
     holders.register(
         "practice-drafts",
-        "Practice drafts being held (server memory only)",
+        "Practice drafts being held",
         count=practice_count,
         forget=practice_forget,
     )
     holders.register(
         "practice-espn-leagues",
-        "ESPN leagues sent for practice drafts (server memory only)",
+        "ESPN leagues sent for practice drafts",
         count=leagues_count,
         forget=leagues_forget,
     )
@@ -837,7 +837,7 @@ def _add_odds_data(app: FastAPI, holders: AccountDataHolders) -> None:
 
     holders.register(
         "espn-playoff-odds",
-        "ESPN league playoff odds by week (server memory only)",
+        "ESPN league playoff odds by week",
         count=odds_count,
         forget=odds_forget,
     )
@@ -855,7 +855,7 @@ def _register_rivalries(app: FastAPI, holders: AccountDataHolders) -> None:
 
     holders.register(
         "espn-rivalries",
-        "ESPN league head-to-head records (server memory only)",
+        "ESPN league head-to-head records",
         count=rivalry_count,
         forget=rivalry_forget,
     )
@@ -873,7 +873,7 @@ def _register_scouting(app: FastAPI, holders: AccountDataHolders) -> None:
 
     holders.register(
         "espn-scouting",
-        "ESPN leagues' scouting reports (server memory only)",
+        "ESPN leagues' scouting reports",
         count=scouting_count,
         forget=scouting_forget,
     )
@@ -959,7 +959,7 @@ def _add_account_data(app: FastAPI) -> None:
 
     holders.register(
         "espn-power-rankings",
-        "ESPN league weekly team points for the power rankings (server memory only)",
+        "ESPN league weekly team points for the power rankings",
         count=power_count,
         forget=power_forget,
     )
@@ -968,14 +968,14 @@ def _add_account_data(app: FastAPI) -> None:
     _register_trade_offers(app, holders)
     holders.register(
         "espn-transactions",
-        "ESPN league trades and pickups graded (server memory only)",
+        "ESPN league trades and pickups graded",
         count=card_count,
         forget=card_forget,
     )
 
     holders.register(
         "espn-waivers",
-        "ESPN leagues read for waiver advice (server memory only)",
+        "ESPN leagues read for waiver advice",
         count=espn_count,
         forget=espn_forget,
     )
@@ -997,7 +997,7 @@ def _add_account_data(app: FastAPI) -> None:
 
     holders.register(
         "espn-live-drafts",
-        "ESPN drafts being followed live (server memory only)",
+        "ESPN drafts being followed live",
         count=drafts_count,
         forget=drafts_forget,
     )
@@ -1055,7 +1055,7 @@ def _add_rewind_holder(app: FastAPI, holders: AccountDataHolders) -> None:
 
     holders.register(
         "draft-rewinds",
-        "Past drafts you rewound against the advice (server memory only)",
+        "Past drafts you rewound against the advice",
         count=rewind_count,
         forget=rewind_forget,
     )
