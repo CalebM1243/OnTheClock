@@ -45,6 +45,7 @@ from ontheclock.accounts import (
     AccountStore,
     looks_like_session,
 )
+from ontheclock.api.pages import PRODUCT_NAME, page
 from ontheclock.api.security import (
     ClientRateLimit,
     bearer,
@@ -67,10 +68,6 @@ log = logging.getLogger(__name__)
 SIGNIN_REQUESTS_PER_MINUTE = 30
 """Sign-in steps one address may take a minute (each start holds a little memory)."""
 MAX_FORM_BYTES = 4096
-PAGE_CSP = (
-    "default-src 'none'; style-src 'unsafe-inline'; img-src data:; form-action 'self'; "
-    "frame-ancestors 'none'; base-uri 'none'"
-)
 
 router = APIRouter(include_in_schema=False)
 
@@ -97,36 +94,6 @@ def _store(request: Request) -> AccountStore | None:
 def _limited(request: Request) -> bool:
     limit: ClientRateLimit = request.app.state.signin_limit
     return limit.retry_after(client_address(request)) is not None
-
-
-def page(title: str, body: str, *, status: int = 200, extra_css: str = "") -> HTMLResponse:
-    """A small server-made page (``body`` is HTML the caller has escaped; ``extra_css``
-    is the page's own rules, written by us)."""
-    text = f"""<!doctype html>
-<html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{html.escape(title)} · Handcuff</title>
-<style>
-html{{background:#0f1318;color:#eef1f5;font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}}
-body{{margin:0 auto;max-width:640px;padding:48px 20px}}
-h1{{font-size:26px;margin:0 0 12px}} h2{{font-size:19px;margin:32px 0 10px}}
-p{{color:#c3cad4}} a{{color:#8ab8ff}}
-.button{{display:inline-flex;align-items:center;gap:10px;min-height:44px;padding:0 20px;
-border-radius:10px;background:#eef1f5;color:#14181f;font-weight:600;text-decoration:none;
-border:0;font-size:16px;cursor:pointer}}
-.quiet{{background:#1b212a;color:#eef1f5;border:1px solid #3a4452}}
-.button:focus-visible,input:focus-visible{{outline:2px solid #8ab8ff;outline-offset:2px}}
-table{{width:100%;border-collapse:collapse;font-size:15px}}
-td,th{{text-align:left;padding:8px 6px;border-bottom:1px solid #2a323d;vertical-align:middle}}
-th{{color:#a7b1bf;font-weight:600}}
-form.inline{{display:inline}}
-input[type=email]{{min-height:44px;border-radius:10px;border:1px solid #3a4452;background:#171c23;
-color:#eef1f5;padding:0 12px;font:inherit;min-width:16em}}
-.note{{color:#5fe3b5}} .bad{{color:#ff8a5c}}
-{extra_css}</style></head><body>{body}</body></html>"""
-    response = HTMLResponse(text, status_code=status)
-    response.headers["Content-Security-Policy"] = PAGE_CSP
-    return response
 
 
 def _message_page(title: str, text: str, *, status: int, again: bool = True) -> HTMLResponse:
@@ -209,7 +176,7 @@ async def callback(
         return _refused(
             flow,
             "not_invited",
-            "Handcuff is invite only",
+            f"{PRODUCT_NAME} is invite only",
             f"{user.email} is not on the invite list. Ask the person who runs this "
             "server to add it, then sign in again.",
             403,
@@ -404,7 +371,7 @@ def _admin_html(
         if open_reports is None
         else f'<p><a href="/admin/problems">Problem reports: {open_reports} open</a></p>'
     )
-    body = f"""<h1>Handcuff admin</h1>{note_html}{reports_html}
+    body = f"""<h1>{PRODUCT_NAME} admin</h1>{note_html}{reports_html}
 <h2>Invite list</h2>
 <p>People whose Google email is here can sign in. Removing one signs them out at once.</p>
 <form method="post" action="/admin/allow">
@@ -417,7 +384,7 @@ def _admin_html(
 </tr></thead>
 <tbody>{"".join(rows) or '<tr><td colspan="5">No accounts yet.</td></tr>'}</tbody></table>
 <p><a href="/app/">Back to the draft page</a></p>"""
-    return page("Admin", body)
+    return page("Admin", body, back=False)
 
 
 async def _admin_form(request: Request) -> tuple[AccountStore, dict[str, str]] | Response:

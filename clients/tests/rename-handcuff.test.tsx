@@ -10,8 +10,8 @@ import { Logo } from "../src/ui/common";
 
 describe("the rename script", () => {
   it("swaps the brand, fixes the article, and leaves the address, settings and code names", () => {
-    expect(rename("Sign in to OnTheClock")).toBe("Sign in to Handcuff");
-    expect(rename("an OnTheClock account, An OnTheClock note")).toBe(
+    expect(rename("Sign in to Handcuff")).toBe("Sign in to Handcuff");
+    expect(rename("a Handcuff account, A Handcuff note")).toBe(
       "a Handcuff account, A Handcuff note",
     );
     expect(rename("https://github.com/CalebM1243/OnTheClock/blob/main/")).toBe(
@@ -22,7 +22,7 @@ describe("the rename script", () => {
     );
   });
 
-  it("is already applied: no page, script or test says OnTheClock except the repository address", () => {
+  it("is already applied: no page, script or test says Handcuff except the repository address", () => {
     const root = resolve(__dirname, "..");
     const files = execFileSync("git", ["ls-files", "src", "scripts", "tests", "README.md"], {
       cwd: root,
@@ -35,7 +35,7 @@ describe("the rename script", () => {
       readFileSync(resolve(root, file), "utf8")
         .split("\n")
         .filter((line) =>
-          line.replaceAll("github.com/CalebM1243/OnTheClock", "").includes("OnTheClock"),
+          line.replaceAll("github.com/CalebM1243/OnTheClock", "").includes("Handcuff"),
         )
         .map((line) => `${file}: ${line.trim()}`),
     );

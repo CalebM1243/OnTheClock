@@ -32,6 +32,7 @@ from ontheclock.main import create_app
 PUBLIC: dict[tuple[str, str], str] = {
     ("GET", "/"): "redirects to the dashboard",
     ("GET", "/healthz"): "liveness; details only with the status token (#225)",
+    ("GET", "/favicon.ico"): "the app's own icon, a public file (#1166)",
     ("GET", "/auth/google/start"): "starts Sign in with Google",
     ("GET", "/auth/google/callback"): "Google sends the person back here",
     ("POST", "/auth/extension/token"): "trades a one-time sign-in code for a key",

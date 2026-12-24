@@ -34,6 +34,7 @@ import { FIRST_TAB, MAIN_TABS, TABS, isMoreTab } from "./tabs";
 import type { TabHistory } from "./tab-history";
 import type { LeagueAppProps } from "./types";
 import { PageHeader } from "../site/PageHeader";
+import { pageTitle } from "../site/name";
 import type { ProblemFrom } from "../site/problem-from";
 import { SiteFooter } from "../ui/SiteNav";
 
@@ -61,13 +62,13 @@ function useOpenTab(tabHistory: TabHistory | undefined, linkedTab: string | null
   return { view, open, show };
 }
 
-/** The browser title follows the open page: "Lineup - Handcuff", "More - Handcuff". */
+/** The browser title follows the open page: "Lineup · League · Handcuff", "More · League · Handcuff". */
 function useTabTitle(view: string): void {
   useEffect(() => {
     if (typeof document === "undefined") return;
     const label =
       view === MORE_ID ? "More" : (TABS.find((tab) => tab.id === view) ?? FIRST_TAB).label;
-    document.title = `${label} - Handcuff`;
+    document.title = pageTitle(label, "League");
   }, [view]);
 }
 

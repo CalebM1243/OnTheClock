@@ -1010,9 +1010,9 @@ async function focusKept(browser, base) {
                 name,
             );
         await page.getByRole("button", { name: "Lineup", exact: true }).click();
-        await titled("Lineup - Handcuff", "the Lineup tab is titled Lineup");
+        await titled("Lineup · League · Handcuff", "the Lineup tab is titled Lineup");
         await page.getByRole("button", { name: "Waivers", exact: true }).click();
-        await titled("Waivers - Handcuff", "the Waivers tab is titled Waivers");
+        await titled("Waivers · League · Handcuff", "the Waivers tab is titled Waivers");
         await page.getByRole("button", { name: "More", exact: true }).focus();
         await page.keyboard.press("Enter");
         await page.getByRole("heading", { name: "More", exact: true }).waitFor();
@@ -1025,7 +1025,7 @@ async function focusKept(browser, base) {
         await page.locator("#otl-odds-title").waitFor();
         await page.waitForFunction(() => document.activeElement?.id === "otl-odds-title");
         check(await onHeading("week by week"), "Playoff odds: focus is on the page's heading");
-        await titled("Playoff odds - Handcuff", "the page is titled Playoff odds");
+        await titled("Playoff odds · League · Handcuff", "the page is titled Playoff odds");
         const top = await page.evaluate(() => globalThis.scrollY);
         await page.clock.fastForward("05:05");
         check(
@@ -1036,7 +1036,7 @@ async function focusKept(browser, base) {
         await page.getByRole("button", { name: "‹ More" }).focus();
         await page.keyboard.press("Enter");
         await page.waitForFunction(() => document.activeElement?.id === "otl-more-title");
-        await titled("More - Handcuff", "the More list is titled More");
+        await titled("More · League · Handcuff", "the More list is titled More");
     } finally {
         await page.close();
     }
