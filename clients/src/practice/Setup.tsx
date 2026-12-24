@@ -207,8 +207,7 @@ function LeagueFields(props: {
   const [team, setTeam] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  // A message from before a new key no longer holds.
-  useEffect(() => setProblem(null), [props.api]);
+  useEffect(() => setProblem(null), [props.api]); // a message from before a new key
   const find = async (): Promise<void> => {
     const league = leagueIdFromInput(link);
     if (league === null) {
@@ -342,6 +341,11 @@ function EspnFields(props: {
   );
 }
 
+interface ChosenSleeper {
+  league: string | null;
+  team: string | null;
+}
+
 function bodyFor(
   mode: Mode,
   settings: PracticeSettings,
@@ -473,6 +477,43 @@ function KeptConfirm(props: {
   );
 }
 
+/** The mode the form is on: a league in the address opens its own; the bar's ESPN league
+ * opens "ESPN league" once it is known to be kept (unless a mode was already picked). */
+function useStartMode(
+  api: Client,
+  sleeperNamed: boolean,
+  wanted: WantedEspn | null,
+): readonly [Mode, (next: Mode) => void] {
+  const [mode, setModeNow] = useState<Mode>(
+    sleeperNamed ? "league" : wanted?.fromLink === true ? "espn" : "settings",
+  );
+  const picked = useRef(false);
+  useEffect(() => {
+    if (wanted === null || wanted.fromLink) return undefined;
+    let live = true;
+    void espnLeagues(api).then((answer) => {
+      if (
+        live &&
+        !picked.current &&
+        answer.ok &&
+        answer.value.some((l) => l.leagueId === wanted.id)
+      ) {
+        setModeNow("espn");
+      }
+    });
+    return () => {
+      live = false;
+    };
+  }, [api, wanted?.id, wanted?.fromLink]);
+  return [
+    mode,
+    (next) => {
+      picked.current = true;
+      setModeNow(next);
+    },
+  ];
+}
+
 export function SetupForm(props: {
   readonly api: Client;
   readonly onStarted: (draft: PracticeState, settings: PracticeSettings) => void;
@@ -486,43 +527,14 @@ export function SetupForm(props: {
 }): JSX.Element {
   const named = props.league ? leagueIdFromInput(props.league) : null;
   const wantedEspn = named === null ? (props.espn ?? null) : null;
-  const [mode, setModeNow] = useState<Mode>(
-    named !== null ? "league" : wantedEspn?.fromLink === true ? "espn" : "settings",
-  );
-  const picked = useRef(false);
-  const setMode = (next: Mode): void => {
-    picked.current = true;
-    setModeNow(next);
-  };
-  // The bar's ESPN league opens the form on "ESPN league" once it is known to be kept.
-  useEffect(() => {
-    if (wantedEspn === null || wantedEspn.fromLink) return undefined;
-    let live = true;
-    void espnLeagues(props.api).then((answer) => {
-      if (
-        live &&
-        !picked.current &&
-        answer.ok &&
-        answer.value.some((l) => l.leagueId === wantedEspn.id)
-      ) {
-        setModeNow("espn");
-      }
-    });
-    return () => {
-      live = false;
-    };
-  }, [props.api, wantedEspn?.id, wantedEspn?.fromLink]);
+  const [mode, setMode] = useStartMode(props.api, named !== null, wantedEspn);
   const [settings, setSettings] = useState<PracticeSettings>(DEFAULT_SETTINGS);
-  const [league, setLeague] = useState<{ league: string | null; team: string | null }>({
-    league: null,
-    team: null,
-  });
+  const [league, setLeague] = useState<ChosenSleeper>({ league: null, team: null });
   const [espn, setEspn] = useState<string | null>(null);
   const [byHand, setByHand] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  // A message from before a new key no longer holds.
-  useEffect(() => setProblem(null), [props.api]);
+  useEffect(() => setProblem(null), [props.api]); // a message from before a new key
   const ready =
     (mode === "settings" && (!byHand || settings.slot !== null)) ||
     (mode === "espn" ? espn !== null : league.league !== null && league.team !== null);
