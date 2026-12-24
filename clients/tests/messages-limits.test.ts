@@ -139,15 +139,25 @@ describe("a followed feed that moved", () => {
 });
 
 describe("what the report may say about history", () => {
-  it("allows no history, or one with a list of text notes, and nothing else", () => {
-    const h = (history: unknown) => ok(edit(availability, (m) => (m.report.history = history)));
-    expect(h(null)).toBe(true);
-    expect(h(undefined)).toBe(true);
-    expect(h({ notes: [] })).toBe(true);
-    expect(h({ notes: ["a"] })).toBe(true);
-    expect(h({ notes: [3] })).toBe(false);
-    expect(h({ notes: "a" })).toBe(false);
-    expect(h({})).toBe(false);
-    expect(h("x")).toBe(false);
+  it("reads a report with no history or a good one, and leaves a bad one out of it", () => {
+    const h = (history: unknown) => {
+      const r = parseMessage(
+        JSON.stringify(edit(availability, (m) => (m.report.history = history))),
+      );
+      return r.ok ? (r.message as any).report.history : "refused";
+    };
+    const good = {
+      draftsUsed: 0,
+      managers: [],
+      managersMatched: 0,
+      managersTotal: 0,
+      notes: ["a"],
+      otherLeagueDrafts: 0,
+      seasons: [],
+    };
+    expect(h(null)).toBeNull();
+    expect(h(undefined)).toBeUndefined();
+    expect(h(good)).toEqual(good);
+    for (const bad of [{ notes: [3] }, { notes: "a" }, {}, "x", 5]) expect(h(bad)).toBeNull();
   });
 });
