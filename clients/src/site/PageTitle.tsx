@@ -27,3 +27,17 @@ export function EmptyState(props: { readonly children: ComponentChildren }): JSX
     </div>
   );
 }
+
+/** Grey shapes of what is coming, over the sentence that says what is loading. */
+export function LoadingShapes(props: { readonly children: ComponentChildren }): JSX.Element {
+  return (
+    <div class="ots-loading">
+      <span class="ots-skel" aria-hidden="true">
+        <i />
+        <i />
+        <i />
+      </span>
+      <p role="status">{props.children}</p>
+    </div>
+  );
+}

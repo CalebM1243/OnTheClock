@@ -107,6 +107,7 @@ export const TYPE = {
   xl: 24,
   title: 32,
   display: 40,
+  hero: 72,
 } as const;
 
 /** The spacing scale, in px: everything is a multiple of 4. */
