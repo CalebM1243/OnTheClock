@@ -1,5 +1,6 @@
 /** The ESPN draft page's content script: glue between the page, `chrome`, the
  * capture (`EspnCapture`) and the panel (`Overlay`). */
+import { parsePanelTheme, THEME_STORAGE_KEY } from "./settings";
 import { EspnCapture, type CapturePortLike } from "./espn-capture";
 import { ESPN_PORT_NAME } from "./espn-relay";
 import { ESPN_DOCK } from "./dock";
@@ -18,7 +19,7 @@ function port(name: string): WorkerPort & CapturePortLike {
 
 const NOTICE_ID = "ontheclock-espn-notice";
 const NOTICE_CSS =
-  "all: initial; position: fixed; right: 16px; bottom: 16px; z-index: 2147483000; max-width: 320px; padding: 10px 12px; border-radius: 10px; background: #161b22; color: #e6edf3; border: 1px solid #2a323d; font: 13px/1.4 system-ui, sans-serif; display: block;";
+  "all: initial; color-scheme: light dark; position: fixed; right: 16px; bottom: 16px; z-index: 2147483000; max-width: 320px; padding: 10px 12px; border-radius: 10px; background: light-dark(#ffffff, #261b17); color: light-dark(#1c1713, #f8f1e6); border: 1px solid light-dark(#dcd4c6, #443229); font: 13px/1.4 system-ui, sans-serif; display: block;";
 
 /** A small notice for a problem before the panel exists (no league, no server). */
 function showNotice(text: string | null): void {
@@ -33,7 +34,7 @@ function showNotice(text: string | null): void {
     host.style.cssText = NOTICE_CSS;
     document.documentElement.append(host);
   }
-  host.textContent = `OnTheClock: ${text}`;
+  host.textContent = `Handcuff: ${text}`;
 }
 
 if (window.top === window) {
@@ -49,12 +50,12 @@ if (window.top === window) {
     onChange: () => {
       const problem = capture.problem;
       showNotice(capture.feedId === null && problem !== null ? problem.detail : null);
-      if (problem !== null) console.warn(`OnTheClock: ${problem.detail}`);
+      if (problem !== null) console.warn(`Handcuff: ${problem.detail}`);
     },
   });
   if (capture.room !== null) {
     capture.begin();
-    new Overlay({
+    const overlay = new Overlay({
       document,
       href: () => location.href,
       connect: () => port(PORT_NAME),
@@ -69,6 +70,12 @@ if (window.top === window) {
       defaultSlot: () => capture.slot,
       ownTeam: () => capture.room?.teamId?.toString() ?? null,
       dock: ESPN_DOCK,
-    }).start();
+    });
+    overlay.start();
+    chrome.storage.onChanged.addListener((changes, area) => {
+      const change = changes[THEME_STORAGE_KEY];
+      if (area === "sync" && change !== undefined)
+        overlay.setTheme(parsePanelTheme(change.newValue));
+    });
   }
 }

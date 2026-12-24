@@ -189,8 +189,8 @@ function BeforeDraft(props: {
       </h2>
       <p>
         {drafting
-          ? "This page starts with week 1. OnTheClock can help with the draft while it runs."
-          : "This page starts with week 1. Until then OnTheClock helps you draft."}
+          ? "This page starts with week 1. Handcuff can help with the draft while it runs."
+          : "This page starts with week 1. Until then Handcuff helps you draft."}
       </p>
       {props.platform === "espn" ? (
         <p>Open the draft room on your computer with the extension on.</p>

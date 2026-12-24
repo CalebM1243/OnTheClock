@@ -189,7 +189,7 @@ describe("the dashboard", () => {
 
   it("has the menu and footer, and only two links of its own under the form", () => {
     show();
-    expect(screen.getByRole("navigation", { name: "OnTheClock pages" })).toBeTruthy();
+    expect(screen.getByRole("navigation", { name: "Handcuff pages" })).toBeTruthy();
     expect(screen.getByRole("contentinfo")).toBeTruthy();
     const form = document.querySelector("form.otd-setup") as HTMLElement;
     expect([...form.querySelectorAll("a")].map((a) => a.getAttribute("href"))).toEqual([

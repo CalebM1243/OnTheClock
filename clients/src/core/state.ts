@@ -357,6 +357,7 @@ function applyMessage(
       return { ...state, advice, noAdvice: null, firstShown: shownFirst(state.firstShown, advice) };
     }
     case "adviceUnavailable":
+    case "busy": // no place for advice yet: the board stands, and says why
       return { ...state, advice: null, noAdvice: message.detail };
     case "report": {
       const { type: _type, ...served } = message;

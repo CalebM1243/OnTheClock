@@ -258,7 +258,7 @@ function shareText(rows: readonly ReportTeamRow[], served: ServedReport): string
     const odds = playoffs ? `, playoffs ${row.playoffs ?? "–"}, title ${row.title ?? "–"}` : "";
     return `${row.rank}. ${row.name}: ${row.grade} (wins ${row.winRate} of weekly matchups${odds})`;
   });
-  return ["Draft report (OnTheClock)", ...lines].join("\n");
+  return ["Draft report (Handcuff)", ...lines].join("\n");
 }
 
 /** The report tab, or null while the draft is on (there is no tab then). */

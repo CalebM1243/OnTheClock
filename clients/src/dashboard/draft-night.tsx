@@ -348,14 +348,14 @@ export function useDraftNight(props: DraftNightProps): {
 export const DRAFT_NIGHT_CSS = `
 .otd-next { display: flex; flex-direction: column; gap: 12px; }
 .otd-setup .otd-next button { height: auto; min-height: 56px; padding: 8px 14px; overflow-wrap: anywhere; }
-.otd-next button small { display: block; color: inherit; font-weight: 400; font-size: 13px; }
-.otd-next .ots-ready-line { margin: -4px 0 0; font-size: 13px; }
+.otd-next button small { display: block; color: inherit; font-weight: 400; font-size: var(--ot-text-sm); }
+.otd-next .ots-ready-line { margin: -4px 0 0; font-size: var(--ot-text-sm); }
 .otd-setup .otd-next button ~ button,
 .otd-setup:has(.otd-espn h2) .otd-next button { background: var(--ot-raised); color: var(--ot-text); border: 1px solid var(--ot-line-strong); }
 .otd-setup .ots-new-season button:not([data-kind]),
 .otd-setup:has(.otd-done, .ots-new-season) button[type="submit"] { background: var(--ot-raised); color: var(--ot-text); border: 1px solid var(--ot-line-strong); }
 .otd-done { display: flex; flex-direction: column; gap: 8px; }
-.otd-done p, .ots-new-season p { margin: 0; color: var(--ot-text); font-size: 20px; line-height: 1.3; }
+.otd-done p, .ots-new-season p { margin: 0; color: var(--ot-text); font-size: var(--ot-text-lg); line-height: 1.3; }
 .ots-new-season { display: flex; flex-direction: column; gap: 8px; }
-.otd-done .ot-btn { min-height: 50px; font-size: 15px; font-weight: 700; text-decoration: none; }
+.otd-done .ot-btn { min-height: 50px; font-size: var(--ot-text-base); font-weight: 700; text-decoration: none; }
 `;

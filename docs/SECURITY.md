@@ -194,7 +194,7 @@ tool PRs (300-333).
   Prep board notes are sealed on disk with `ONTHECLOCK_DATA_KEY`, at most 500 characters and
   400 players per account. The last ESPN league page reads are too
   (`ontheclock/league_copies.py`, issue #503), so a restart can work them out again; the
-  league id is a keyed hash and the oldest go past 8 MB an account or 50 MB in all.
+  league id is a keyed hash and the oldest of an account go past 8 MB, and past 50 MB in all the account holding the most gives up its oldest.
 * **What the extension sends.** ESPN account ids (SWID), owner ids and member names
   stay in the page: past-season teams are matched to this season's by owner id in the
   page, and the server gets team numbers and team names only. Team names are kept in
@@ -207,9 +207,12 @@ tool PRs (300-333).
   draft.
 * **Logs.** No new log line carries a league id, team, owner or account; validation
   errors name fields, never values.
-* **Pictures.** Player headshots on the trades page load from `a.espncdn.com` and
+* **Pictures.** Player headshots and team logos on the site's pages load from `a.espncdn.com` and
   `sleepercdn.com` only (the dashboard CSP's `img-src`), with no referrer; the privacy
-  notice says so. Addresses are built on the server from player ids.
+  notice says so. Addresses are built on the server or the page from player ids and checked
+  to be plain numbers. `ONTHECLOCK_PLAYER_PICTURES=off` drops both hosts from `img-src`: no
+  picture is requested and every player shows his letters on his team's color. ESPN faces are
+  asked for in their small size (about 8 kB, not 235). The extension never loads pictures.
 * **News links (paid news checks, off by default).** Links are kept only if they are
   http(s), on the server and again in the panel.
 * **The real-league fixture (PR 332).** Its 36 recorded ESPN answers were checked for

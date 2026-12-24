@@ -993,12 +993,15 @@ file works too). See `src/ontheclock/config.py`.
 | `ONTHECLOCK_LIVE_DRAFTS_PER_ACCOUNT` | `3` | Live drafts one account may have the server follow at once (1 to 20); one more answers 429. A draft counts while the account watches it and for `LIVE_IDLE_SECONDS` after |
 | `ONTHECLOCK_CHANNEL_CONNECTIONS_PER_ACCOUNT` | `6` | Live channels one account may hold |
 | `ONTHECLOCK_DASHBOARD_DIR` | none (`/app/dashboard` in the image) | The built phone dashboard, served at `/app/` with its own Content-Security-Policy; `/` redirects there |
+| `ONTHECLOCK_PLAYER_PICTURES` | `true` | Player pictures and team logos come from ESPN's and Sleeper's image servers. `off` drops both from the dashboard's Content-Security-Policy, so none are requested and players show letters |
 | `ONTHECLOCK_SLEEPER_CALLS_PER_MINUTE` | `600` | Budget for every Sleeper call the server makes, all users together (at most 840, because the shared burst of 60 is added to it and the sum stays under 900; Sleeper blocks an IP above 1,000). Per process: with several workers or replicas behind one address, divide it by their number |
 | `ONTHECLOCK_SLEEPER_MAX_WAIT_SECONDS` | `5` | A Sleeper call that would wait longer than this for its turn fails (the API answers 503) instead of queueing |
+| `ONTHECLOCK_SLEEPER_SHARE_READS` | `true` | The season pages and phone alerts keep Sleeper's repeated answers for a short time (the week 60 s, a username's id 1 h, league members 1 day, league, rosters, matchups and transactions 20 s) and requests for the same thing share one call; `false` makes every page ask Sleeper itself |
 | `ONTHECLOCK_SLEEPER_BACKGROUND_SHARE` | `0.3` | The part of the Sleeper budget that one-off lookups may use. The rest is kept for following live drafts |
 | `ONTHECLOCK_SLEEPER_TIMEOUT_SECONDS` | `10` | How long one Sleeper call may take |
 | `ONTHECLOCK_SLEEPER_RETRY_BACKOFF_SECONDS` | `0.5` | Wait before the first retry of a failed Sleeper call; doubles per retry |
-| `ONTHECLOCK_MAX_LIVE_DRAFTS` | `15` | Drafts followed at once. Lowered automatically if the live part of the Sleeper budget can't pay for that many (a draft the server polls costs about 54 calls a minute; one the extension feeds, about 1.4: docs/CAPACITY.md) |
+| `ONTHECLOCK_MAX_LIVE_DRAFTS` | `15` | Drafts followed at once. Lowered automatically if the live part of the Sleeper budget can't pay for that many (a draft the server polls costs about 54 calls a minute: docs/CAPACITY.md). Drafts that have not started take no place |
+| `ONTHECLOCK_MAX_FED_DRAFTS` | `100` | Drafts followed at once that an extension feeds (about 1.4 calls a minute each), apart from `ONTHECLOCK_MAX_LIVE_DRAFTS`. When a limit is full, the account holding most places gives up its least recently used one for an account holding fewer. See `docs/CAPACITY.md` |
 | `ONTHECLOCK_LIVE_IDLE_SECONDS` | `300` | A followed draft nobody has asked about for this long is dropped |
 | `ONTHECLOCK_LIVE_READY_TIMEOUT_SECONDS` | `15` | How long the first request for a draft waits for the first full read before it is told to come back |
 | `ONTHECLOCK_MODELS_DIR` | none | Folder written by `predict train --out`. Without it the server follows drafts but has no predictions |
@@ -1022,6 +1025,7 @@ file works too). See `src/ontheclock/config.py`.
 | `ONTHECLOCK_IN_SEASON_FORM` | `true` | On the live Sleeper waiver and trade pages, value the weeks after this one from this season's games. `false`: from the season projection, which Sleeper leaves at its draft-day value (docs/WAIVERS.md) |
 | `ONTHECLOCK_LEAGUE_WARM_UP` | `true` | After a start, in the regular season, read once in the background what the first Waivers or Lineup page would (projections, weekly stats, schedule, ESPN's week). `false`: the first page reads them itself |
 | `ONTHECLOCK_ADVICE_WORKERS` | `1` | Advice calculations at once. 1: a thread of this process. 2 or more: that many worker processes (about 80 MB each), so advice can use more than one core. 0: one per core this process may use, at most 4. See `docs/CAPACITY.md` |
+| `ONTHECLOCK_MAX_ADVISED_DRAFTS` | 20 per advice worker, at most 60 | Snake drafts that get advice at once. A draft keeps its place until it ends (reloads and restarts too); one without a place keeps its live board, is told "Busy right now" and asks again every 30 s. Auctions need none. 0: no limit. See `docs/CAPACITY.md` |
 | `ONTHECLOCK_ADVICE_TIMEOUT_SECONDS` | `10` | How long a request waits for its advice before it is told to ask again |
 | `ONTHECLOCK_ADVICE_PER_CLIENT` | `4` | Advice calculations one client address may have running or waiting at once (1 to 64) |
 | `ONTHECLOCK_RESEARCH_DIR` | none | The folder a research run filled. Its findings are applied to pick advice once they pass the check of a researched board; the server only reads it. Without it advice is from the projections alone |
@@ -1060,6 +1064,12 @@ file works too). See `src/ontheclock/config.py`.
 | `ONTHECLOCK_SIGNUP` | `invite` | `invite`: only the operator's emails and the invite list may sign in with Google. `open`: anyone, up to the two caps below (invited people and the operator skip them). In production `open` needs `ONTHECLOCK_DATA_KEY`. See docs/DEPLOY.md, "Opening sign-up to anyone" |
 | `ONTHECLOCK_MAX_ACCOUNTS` | `200` | With open sign-up, accounts in all after which new people are told it is full (1 to 5000) |
 | `ONTHECLOCK_NEW_ACCOUNTS_PER_DAY` | `50` | With open sign-up, new accounts per UTC day (1 to 5000) |
+| `ONTHECLOCK_LEAGUE_COPIES_TOTAL_MB` | `50` (20 on a volume of 1 GB or less) | The most the saved ESPN league pages hold in all (MB); when full the account using the most gives up its oldest read |
+| `ONTHECLOCK_ESPN_UPLOADS_TOTAL_MB` | `40` | The most the ESPN uploads kept in memory (for newer injury news) hold in all (MB) |
+| `ONTHECLOCK_ESPN_NUMBERS_TOTAL_MB` | `20` | The most the dated copies of ESPN's numbers hold in all (MB); kept for the operator's account only while sign-up is open |
+| `ONTHECLOCK_IMPORTS_ACCOUNT_MB` | `10` (3 on a volume of 1 GB or less) | The most the shared past drafts of one account hold (MB) |
+| `ONTHECLOCK_IMPORTS_TOTAL_MB` | `100` (20 on a volume of 1 GB or less) | The most the shared past drafts of all accounts hold (MB) |
+| `ONTHECLOCK_IMPORTS_MIN_FREE_MB` | `100` | Nothing new is saved to the shared past drafts with less than this free on the disk (MB); a reserve of the account share is also held back for deleting |
 | `ONTHECLOCK_EXTENSION_IDS` | the store extension's id | Comma-separated ids of the browser extensions sign-in may hand a session to |
 | `ONTHECLOCK_PRACTICE_MAX_DRAFTS` | `60` | Practice drafts held at once (memory only; no platform calls). See `docs/PRACTICE.md` |
 | `ONTHECLOCK_PRACTICE_PER_CLIENT` | `2` | Practice drafts one account may have; a new one past this replaces its oldest |

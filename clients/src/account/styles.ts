@@ -9,7 +9,7 @@ export const ACCOUNT_CSS = `
 .ota-facts dd { margin: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 .ota-danger { border-color: var(--ot-bad-line); }
 .ota-form { padding: 0; margin: 0; max-width: none; }
-.ota-form .ota-delete { background: var(--ot-bad); color: #1d0c05; }
+.ota-form .ota-delete { background: var(--ot-bad); color: var(--ot-bad-ink); }
 .ota-form .ota-delete:disabled { background: var(--ot-raised); color: var(--ot-muted); border: 1px solid var(--ot-line); cursor: not-allowed; }
 .ots-meaning a { padding: var(--ot-space-3) 0; }
 .ota-links { display: flex; gap: 18px; flex-wrap: wrap; margin-top: var(--ot-space-6); }

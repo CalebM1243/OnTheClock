@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { LineupOut, LineupPlayerOut } from "../src/core/api.gen";
 import {
@@ -206,16 +206,15 @@ describe("the Lineup tab's words", () => {
   it("leads with the odds, then holes, changes, the upside swap and close calls", () => {
     const text = view(LINEUP);
     const order = [
-      "31% to win against Rams",
-      "42% with the changes below",
+      "31% to win this week. 42% once you make the 2 lineup changes.",
       "Fix first",
       "RB: Hurt Back (Out)",
       "K is empty",
       "No one on your bench",
       "Changes to make",
-      "Take more upside",
-      "Close calls",
       "Best lineup",
+      "Close calls",
+      "Take more upside",
     ].map((part) => text.indexOf(part));
     expect(order.every((at) => at >= 0)).toBe(true);
     expect(order).toEqual([...order].sort((a, b) => a - b));
@@ -230,7 +229,7 @@ describe("the Lineup tab's words", () => {
     expect(text).toContain("your best chance to win.");
     expect(text).toContain("already has the most projected points");
     expect(text).not.toContain("Fix first");
-    expect(text).not.toContain("with the changes below");
+    expect(text).not.toContain("once you make");
   });
 
   it("says the lineup is fine when the swaps left are too small to act on", () => {
@@ -327,7 +326,7 @@ describe("the Lineup tab's words", () => {
     expect(text).toContain("so their scores aren't counted. Open the league on ESPN");
     expect(text).not.toContain("So far");
     expect(text).toContain("Players still to finish: 5 of yours, 5 of theirs.");
-    expect(text).toContain("to win against Rams, leaving out games that began after ESPN was read");
+    expect(text).toContain("The odds leave out games that began after ESPN was read.");
     expect(standingText(stale)).toBeNull();
   });
 
@@ -400,7 +399,7 @@ describe("the Lineup tab's words", () => {
     });
     expect(text).toContain("No opponent this week.");
     expect(text).toContain("Your set lineup wasn't sent.");
-    expect(text).not.toContain("to win against");
+    expect(text).not.toContain("to win this week");
     expect(text).not.toContain("No riskier pick");
   });
 });
@@ -428,20 +427,19 @@ describe("a guillotine league", () => {
   it("leads with survival, then holes, changes and who could go out", () => {
     const text = view(SURVIVING);
     const order = [
-      "93% to survive the week",
-      "97% with the changes below",
+      "93% to survive this week. 97% once you make the 2 lineup changes.",
       "Fix first",
       "can end your season",
       "survival chance +8%",
       "Changes to make",
       "survival chance +3%",
-      "Take more upside",
+      "Best lineup",
       "Close calls",
+      "Take more upside",
       "Who could go out",
       "Rams",
       "Bears",
       "Little Lambs (you)",
-      "Best lineup",
     ].map((part) => text.indexOf(part));
     expect(order.every((at) => at >= 0)).toBe(true);
     expect(order).toEqual([...order].sort((a, b) => a - b));
@@ -699,6 +697,25 @@ describe("by when", () => {
 
   it("is left out when no kickoff is known", () => {
     expect(view(LINEUP)).not.toContain("Do this before");
+  });
+
+  it("names its date when the kickoff is more than 6 days off, and not before", () => {
+    const lineup = {
+      ...QUIET,
+      changes: [
+        { start: at("Good", early), sit: p("Poor"), pointsChange: 2, oddsChange: 0.01, moves: [] },
+      ],
+    };
+    try {
+      vi.useFakeTimers();
+      vi.setSystemTime(Date.parse(early) - 8 * 86_400_000);
+      expect(view(lineup)).toMatch(/Do this before \w{3}, \w{3} \d{1,2}, \d{1,2}:\d{2} [AP]M\./);
+      cleanup();
+      vi.setSystemTime(Date.parse(early) - 3 * 86_400_000);
+      expect(view(lineup)).toMatch(/Do this before \w{3} \d{1,2}:\d{2} [AP]M\./);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("says when an ESPN lineup was read, and nothing of the kind for Sleeper", () => {

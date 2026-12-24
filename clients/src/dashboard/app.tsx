@@ -10,6 +10,7 @@
  * draft, the team per draft) is kept in this browser's local storage, on this
  * device only.
  */
+import { useSiteTheme } from "../ui/useSiteTheme";
 import { type PlayerTag } from "../core/tags";
 import { useTags } from "./useTags";
 import type { JSX } from "preact";
@@ -647,6 +648,22 @@ export function openPractice(offer: ByHandOffer): void {
   window.open(`practice/?${ask.toString()}`, "_blank", "noopener");
 }
 
+/** What this browser remembers, with a draft named in the address taking over. */
+function useRememberedDraft(
+  storage: TextStore,
+  named: string | null,
+): [Remembered, (next: Remembered) => void] {
+  const [remembered, setRemembered] = useState(() => {
+    const loaded = loadRemembered(storage);
+    return named === null ? loaded : { ...loaded, draftId: named };
+  });
+  const update = (next: Remembered): void => {
+    setRemembered(next);
+    saveRemembered(storage, next);
+  };
+  return [remembered, update];
+}
+
 export function App(props: AppProps): JSX.Element {
   const store = useMemo(() => new DraftStore(), []);
   // A draft named in the address, if it is one: nonsense there is as good as nothing.
@@ -654,10 +671,7 @@ export function App(props: AppProps): JSX.Element {
     () => (props.draftFromAddress ? draftIdFromInput(props.draftFromAddress) : null),
     [props.draftFromAddress],
   );
-  const [remembered, setRemembered] = useState(() => {
-    const loaded = loadRemembered(props.storage);
-    return named === null ? loaded : { ...loaded, draftId: named };
-  });
+  const [remembered, update] = useRememberedDraft(props.storage, named);
   // Following starts by itself only for a draft named in the address: a link someone
   // was sent should just work. Otherwise the person presses the button.
   const [following, setFollowing] = useState(named !== null);
@@ -668,11 +682,7 @@ export function App(props: AppProps): JSX.Element {
   const draftId = remembered.draftId;
   const slot = draftId === null ? null : (remembered.slots[draftId] ?? null);
   const tags = useTags(props.loadTags, following ? remembered.token : null);
-
-  const update = (next: Remembered): void => {
-    setRemembered(next);
-    saveRemembered(props.storage, next);
-  };
+  const siteTheme = useSiteTheme();
 
   const now = { following, draftId, slot, remembered, update };
   const { refind, noteDraft } = useEspnRefind(props, store, now);
@@ -712,6 +722,7 @@ export function App(props: AppProps): JSX.Element {
   }
   return (
     <LivePanel
+      theme={siteTheme}
       store={store}
       refind={refind}
       slot={slot}

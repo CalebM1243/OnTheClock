@@ -31,6 +31,7 @@ from dataclasses import dataclass
 
 ERRORS = "errors"
 SLOW_ADVICE = "slowAdvice"
+PLACES_FULL = "placesFull"
 
 
 @dataclass(frozen=True)
@@ -44,10 +45,12 @@ class MonitorLimits:
     the turn's own odds (12 s), on Railway's one CPU."""
     advice_quantile: float = 0.9
     advice_samples: int = 5
+    places_full_seconds: float = 900.0
+    """A draft refused for want of a place this recently raises ``placesFull``."""
     max_events: int = 10_000
 
     def __post_init__(self) -> None:
-        if self.window_seconds <= 0 or self.slow_advice_seconds <= 0:
+        if min(self.window_seconds, self.slow_advice_seconds, self.places_full_seconds) <= 0:
             raise ValueError("window_seconds and slow_advice_seconds must be > 0")
         if not 0 < self.advice_quantile <= 1:
             raise ValueError("advice_quantile must be in (0, 1]")
@@ -76,10 +79,16 @@ class Monitor:
         self._lock = threading.Lock()
         self._errors: deque[float] = deque(maxlen=self.limits.max_events)
         self._advice: deque[tuple[float, float]] = deque(maxlen=self.limits.max_events)
+        self._places_full: float | None = None
 
     def error(self) -> None:
         with self._lock:
             self._errors.append(self._clock())
+
+    def places_full(self) -> None:
+        """A draft was refused because the server follows as many as it allows."""
+        with self._lock:
+            self._places_full = self._clock()
 
     def advice(self, seconds: float) -> None:
         """A piece of advice was ready ``seconds`` after it was asked for."""
@@ -97,6 +106,10 @@ class Monitor:
             while self._advice and self._advice[0][0] < since:
                 self._advice.popleft()
             errors = len(self._errors)
+            full = (
+                self._places_full is not None
+                and self._clock() - self._places_full < limits.places_full_seconds
+            )
             times = sorted(seconds for _at, seconds in self._advice)
         alerts: list[str] = []
         if errors >= limits.error_alert:
@@ -105,6 +118,8 @@ class Monitor:
             index = min(len(times) - 1, math.ceil(limits.advice_quantile * len(times)) - 1)
             if times[index] > limits.slow_advice_seconds:
                 alerts.append(SLOW_ADVICE)
+        if full:
+            alerts.append(PLACES_FULL)
         return Health(tuple(alerts))
 
 
