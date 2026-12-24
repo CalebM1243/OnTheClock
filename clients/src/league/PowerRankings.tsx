@@ -94,17 +94,20 @@ function PowerView(props: { readonly power: Power }): JSX.Element {
   return (
     <section class="ots-card" aria-labelledby="otl-power-title">
       <h2 id="otl-power-title">Power rankings after week {power.week}</h2>
+      <p class="otl-note">
+        Against everyone: your record if you had played every team, every week.
+      </p>
       <ol class="otl-power">
         {power.teams.map((team) => (
           <PowerRow key={team.team} team={team} teams={teams} />
         ))}
       </ol>
       <p class="otl-note">
-        Ranked by all-play: how many of the other teams each team would have beaten each week, with
-        recent weeks counting more (a week's weight halves every 6 weeks). Ties go to points per
-        game. On 40 real Sleeper seasons this predicted the rest of the regular season better than
-        the win-loss record did. League average: {power.leagueAveragePoints.toFixed(1)} points a
-        game.
+        Ranked by that record: how many of the other teams each team would have beaten each week,
+        with recent weeks counting more (a week's weight halves every 6 weeks). Ties go to points
+        per game. On 40 real Sleeper seasons this predicted the rest of the regular season better
+        than the win-loss record did. League average: {power.leagueAveragePoints.toFixed(1)} points
+        a game.
         {power.includesPlayoffs ? " Includes playoff weeks." : ""}
       </p>
     </section>
@@ -130,7 +133,7 @@ function PowerRow(props: { readonly team: PowerTeamOut; readonly teams: number }
         </strong>
         <span class="otl-power-blurb">{team.blurb}</span>
         <span class="otl-power-stats">
-          All-play {allPlayRecord(team)} · {team.averagePoints.toFixed(1)} pts a game
+          {allPlayRecord(team)} against everyone · {team.averagePoints.toFixed(1)} pts a game
           {team.history.length >= 3 ? ` · last 3: ${team.recentPoints.toFixed(1)}` : ""}
         </span>
       </div>
