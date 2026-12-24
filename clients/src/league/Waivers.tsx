@@ -317,7 +317,7 @@ function MovesSection(props: {
       </h2>
       <p class="otl-age">
         {age === "" ? "Projection age unknown." : `Projections ${age}.`}
-        {advice.budgetLeft !== null && ` FAAB left: $${advice.budgetLeft}.`}{" "}
+        {advice.budgetLeft !== null && `Waiver money (FAAB) left: $${advice.budgetLeft}.`}{" "}
         <button type="button" class="otl-refresh" onClick={props.onRefresh}>
           Refresh
         </button>
@@ -546,7 +546,7 @@ function StreamSection(props: { readonly advice: WaiverAdvice; readonly now: num
   const age = ageText(advice.linesAt, props.now);
   return (
     <section class="ots-card" aria-labelledby="otl-stream-title">
-      <h2 id="otl-stream-title">Defense to stream in week {advice.week}</h2>
+      <h2 id="otl-stream-title">A defense for week {advice.week}</h2>
       {streams.length === 0 ? (
         <p>No defense swap to make this week beyond any move above.</p>
       ) : (

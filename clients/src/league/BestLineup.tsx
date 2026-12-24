@@ -36,9 +36,11 @@ export function BestLineupTable(props: { readonly lineup: LineupOut }): JSX.Elem
                   {seat.player === null ? "No one to start" : seat.player.name}
                   {seat.player?.locked === true && (
                     <span class="otl-locked">
-                      {typeof seat.player.scored === "number"
-                        ? ` locked, ${seat.player.scored.toFixed(1)} so far`
-                        : " locked"}
+                      {typeof seat.player.scored !== "number"
+                        ? " locked"
+                        : range(seat.player) === "final"
+                          ? " played"
+                          : ` locked, ${seat.player.scored.toFixed(1)} so far`}
                     </span>
                   )}
                   {(seat.player?.injury ?? null) !== null && (

@@ -94,11 +94,18 @@ export function cleared(advice: WaiverAdvice, before: Seen | null): readonly Wai
   );
 }
 
+/** A rising player who adds under 0.1 points over several weeks (his claim comes from the
+ * next few weeks' estimate, which weighs near weeks most). */
+function noHelpOver(alert: WaiverAlert): string {
+  return `Under 0.1 pts over ${alert.weeks} weeks`;
+}
+
 /** The headline number over the weeks it counts: "-12.4 pts over 6 weeks",
  * "+9.0 pts this week". */
 export function stakeText(alert: WaiverAlert): string {
   const sign = alert.kind === "rising" ? "+" : "-";
   if (alert.pointsAtStake < 0.05) {
+    if (alert.kind === "rising") return alert.weeks <= 1 ? "No help this week" : noHelpOver(alert);
     return alert.inSetLineup === true ? "See the Lineup tab" : "No effect on your lineup";
   }
   const span = alert.weeks <= 1 ? "this week" : `over ${alert.weeks} weeks`;
@@ -197,7 +204,8 @@ export function actionText(
     case "claim": {
       const adds = alert.adds === null ? "" : ` (${alert.adds.toLocaleString("en-US")} adds today)`;
       const limit = limitText(alert.overLimit, alert.player);
-      return `Free in your league and rising fast${adds}: worth a claim.${limit && ` ${limit}`}`;
+      const later = alert.pointsAtStake < 0.05 && alert.weeks <= 1 ? " for later weeks" : "";
+      return `Free in your league and rising fast${adds}: worth a claim${later}.${limit && ` ${limit}`}`;
     }
   }
 }
