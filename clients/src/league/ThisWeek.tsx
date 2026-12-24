@@ -11,7 +11,7 @@ import { useEffect, useState } from "preact/hooks";
 import type { LineupOut, WaiverAdvice } from "../core/api.gen";
 import { HowSure } from "./HowSure";
 import { chance, RAIN_RETRY_MS, ReadAt } from "./Lineup";
-import { LINEUP_409, loadLineup, type LoadedLineup } from "./lineup-load";
+import { loadLineup, type LoadedLineup } from "./lineup-load";
 import { Loading } from "./Loading";
 import { Freshness, useLiveRead, type Fresh, type LiveRead } from "./keep-current";
 import { loadAdvice, loadChoice, loadEspnAdvice, type Failure, type Loaded } from "./load";
@@ -31,8 +31,6 @@ import {
 import type { LeagueTab, TabProps } from "./types";
 import { autoRefreshMs, lookAgainText, LockNote } from "./Waivers";
 
-export const END_OF_SEASON = "The regular season is over, so there are no more moves to make.";
-
 /** Both answers, each as it arrives (null while it is on the way), each kept current the
  * way the Lineup and Waivers tabs are: read again when the phone wakes and every few minutes. */
 function useAnswers(props: TabProps, leagueId: string) {
@@ -43,7 +41,7 @@ function useAnswers(props: TabProps, leagueId: string) {
     key,
     read: () => loadLineup(fetch, serverUrl, token, platform, leagueId, username),
     now,
-    replaces: (answer) => answer.kind !== "problem" || answer.message === LINEUP_409,
+    replaces: (answer) => answer.kind !== "problem",
   });
   const advice = useLiveRead<Loaded>({
     key,
@@ -190,10 +188,13 @@ function blocked(
   const key = failed.find((f) => f.kind === "needs-key");
   if (key?.kind === "needs-key") return <NeedsKey wrongKey={key.wrongKey} />;
   const stale = failed.find((f) => f.kind === "stale");
-  if (stale?.kind === "stale") return <Stale message={stale.message} onAgain={onAgain} />;
-  if (lineup?.kind === "problem" && lineup.message === LINEUP_409) {
-    return <p class="ots-status">{END_OF_SEASON}</p>;
-  }
+  if (stale?.kind === "stale")
+    return (
+      <Stale
+        message={stale.message}
+        onAgain={stale.over === true || stale.waiting === true ? undefined : onAgain}
+      />
+    );
   return null;
 }
 
