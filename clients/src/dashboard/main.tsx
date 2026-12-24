@@ -4,6 +4,7 @@ import { render } from "preact";
 import { fetchTags } from "../core/tags";
 import { loadSleeperState } from "../league/draft-state";
 import { loadChoice } from "../league/load";
+import { PicturesFrom } from "../ui/pics";
 import { PANEL_CSS } from "../ui/styles";
 import { SITE_NAV_CSS } from "../ui/SiteNav";
 import { App, type Account } from "./app";
@@ -32,6 +33,7 @@ if (host !== null) {
   document.head.append(style);
   const choice = loadChoice(localStorage);
   render(
+    <PicturesFrom platform="sleeper">
     <App
       serverUrl={location.origin}
       storage={localStorage}
@@ -57,7 +59,8 @@ if (host !== null) {
           token,
         )
       }
-    />,
+    />
+    </PicturesFrom>,
     host,
   );
 }

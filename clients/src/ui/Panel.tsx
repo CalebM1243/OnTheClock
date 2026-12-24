@@ -10,6 +10,8 @@
  * in a new tab with no referrer and no access back to this page.
  */
 import { InjuryTag } from "./InjuryTag";
+import { Pic } from "./pics";
+import type { PicSize } from "./PlayerPic";
 import { TagBadge } from "./tags";
 import type { HTMLAttributes, JSX } from "preact";
 import { useEffect, useId, useRef, useState } from "preact/hooks";
@@ -152,9 +154,23 @@ function Player(props: {
   /** Shows the person's own tag on the player, if any (from the prep board). */
   readonly playerId?: string;
   readonly injury?: InjuryView | null;
+  /** His NFL team's letters, for the logo and the color behind his picture. */
+  readonly team?: string | null;
+  readonly size?: PicSize;
 }) {
   return (
     <span class="otc-player">
+      {props.playerId === undefined ? null : (
+        <Pic
+          player={{
+            playerId: props.playerId,
+            name: props.name,
+            position: props.position,
+            team: props.team ?? null,
+          }}
+          size={props.size ?? "m"}
+        />
+      )}
       <Pos position={props.position} />
       <span class="otc-player-text">
         <span class="otc-name-line">
@@ -336,6 +352,7 @@ function PlanCard(props: {
                 injury={row.injury}
                 name={row.name}
                 position={row.position}
+                team={row.nflTeam}
                 sub={[row.nflTeam, row.role].filter(Boolean).join(" · ")}
               />
               {row.dynastyLine === null ? null : (
@@ -654,6 +671,15 @@ function BestCard(props: {
         </span>
       </div>
       <div class="otc-best">
+        <Pic
+          player={{
+            playerId: best.playerId,
+            name: best.name,
+            position: best.position,
+            team: best.nflTeam,
+          }}
+          size="m"
+        />
         <Pos position={best.position} big />
         <div class="otc-best-main">
           <span class="otc-name-line">
@@ -810,7 +836,7 @@ function GoneList({ hits }: { readonly hits: readonly GoneHit[] }) {
       <ul class="otc-gonelist" aria-label="Already drafted">
         {hits.slice(0, shown).map((hit) => (
           <li key={`${hit.playerId}-${hit.by}`}>
-            <Player name={hit.name} position={hit.position} />
+            <Player name={hit.name} position={hit.position} playerId={hit.playerId} size="s" />
             <span class="otc-gone-by">Gone: {hit.by}</span>
           </li>
         ))}
@@ -896,6 +922,8 @@ function OddsTable(props: {
                 name={row.name}
                 position={row.position}
                 injury={row.injury}
+                team={row.nflTeam}
+                size="s"
                 sub={row.nflTeam}
               />
             </span>
