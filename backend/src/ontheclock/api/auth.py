@@ -263,8 +263,8 @@ def _full_today(_email: str) -> tuple[str, str, str, int]:
 def _made_today(_email: str) -> tuple[str, str, str, int]:
     return (
         "made_today",
-        "You deleted your account today",
-        "You deleted your account today. You can sign up again tomorrow.",
+        "Your account was deleted today",
+        "Your account was deleted today. You can sign up again tomorrow.",
         403,
     )
 

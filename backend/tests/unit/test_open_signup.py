@@ -604,7 +604,7 @@ def test_someone_who_deleted_their_account_today_is_told_so_on_the_web_and_in_th
     open_api.cookies.clear()
     page = browser_sign_in(open_api, google)
     assert page.status_code == 403
-    assert "You deleted your account today. You can sign up again tomorrow." in page.text
+    assert "Your account was deleted today. You can sign up again tomorrow." in page.text
     assert extension_sign_in(open_api, google)["error"] == ["made_today"]
     assert len(store) == 0
 

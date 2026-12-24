@@ -45,8 +45,9 @@ transaction that makes the account, so two people can't both take the last place
    email) always gets in, unless it is disabled (the caller refuses that);
 2. the operator's emails and the invite list, which skip both caps;
 3. in an open store, anyone else, while there are fewer than ``max_accounts`` accounts
-   (``full``) and fewer than ``new_per_day`` made since 00:00 UTC (``full_today``, counted
-   from ``created_at``, so a restart doesn't reset it);
+   (``full``) and fewer than ``new_per_day`` made by the open door since 00:00 UTC
+   (``full_today``, counted from ``signup_days``, a date and a number kept in the file,
+   which also counts accounts since deleted; a restart doesn't reset it);
 4. otherwise ``not_invited``.
 
 (``made_today`` comes between 2 and 3: the open door already made an account for this

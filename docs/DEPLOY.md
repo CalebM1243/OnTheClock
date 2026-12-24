@@ -485,7 +485,7 @@ and deploy what Railway offers. In production the server **refuses to start** wi
 `open` unless `ONTHECLOCK_DATA_KEY` is set: strangers' emails would otherwise be stored
 unsealed. Do this only after the security recheck in [SECURITY.md](SECURITY.md).
 
-* **The day's count** is accounts made since 00:00 UTC, kept as a date and a number, so an account made and deleted still counts. One person can use only one of the day's places: someone who deleted their account is told "You deleted your account today. You can sign up again tomorrow." (a keyed hash of their Google id is held in memory until 00:00 UTC, never on disk, and a restart clears it). Your own emails and invited people aren't counted or held to this.
+* **The day's count** is accounts made since 00:00 UTC, kept as a date and a number, so an account made and deleted still counts. One person can use only one of the day's places: someone whose account was deleted that day (by them or by you) is told "Your account was deleted today. You can sign up again tomorrow." (a keyed hash of their Google id is held in memory until 00:00 UTC, never on disk, and a restart clears it). Your own emails and invited people aren't counted or held to this.
 * **Raising the cap**: change `ONTHECLOCK_MAX_ACCOUNTS` and deploy. Nobody is signed out.
 * **Closing**: set `ONTHECLOCK_SIGNUP=invite`. Nobody is signed out, and everyone who is in
   can still sign in again, because the open door puts each new person on the invite list (marked, and hidden on `/admin`).
