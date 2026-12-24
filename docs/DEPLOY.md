@@ -335,7 +335,8 @@ or rolls back opens a `deploy-alert` issue, which GitHub emails
    of those reports its own failure (#981). The server health check's own checks
    (`monitor:`) aren't waited for either;
 2. it waits while a draft is under way: `/healthz` says how many running (or paused)
-   drafts someone follows (`"liveDrafts"`), and a deploy restarts the server, which with
+   drafts someone follows (`"liveDrafts"`; a practice draft used in the last 10 minutes
+   and a by-hand board used in the last 30 count too), and a deploy restarts the server, which with
    a volume means a short outage and everyone's board and advice gone until it is back.
    It looks every minute, for four hours at most (then deploys anyway, so a tab left
    open on a paused draft can't hold deploys back for ever). To deploy mid-draft on
