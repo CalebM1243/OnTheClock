@@ -21,6 +21,8 @@ export interface LivePanelProps {
   /** An ESPN draft being looked for again after a restart, or given up on. */
   readonly refind?: Refind | null;
   readonly onChooseSlot: (slot: number) => void;
+  /** Looking up which team is the person's: the picker waits instead of asking. */
+  readonly findingTeam?: boolean;
   readonly onSayPresence?: SayPresence;
   readonly onRetry: () => void;
   readonly onCopyDiagnostics?: () => Promise<boolean>;
@@ -69,6 +71,7 @@ export function LivePanel(props: LivePanelProps): JSX.Element {
       <Panel
         view={view}
         onChooseSlot={props.onChooseSlot}
+        findingTeam={Boolean(props.findingTeam)}
         onRetry={props.onRetry}
         {...(props.onCopyDiagnostics ? { onCopyDiagnostics: props.onCopyDiagnostics } : {})}
         {...(props.onSayPresence ? { onSayPresence: props.onSayPresence } : {})}

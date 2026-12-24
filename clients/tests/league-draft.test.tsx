@@ -22,7 +22,7 @@ const DRAFT = "9001";
 const read =
   (state: LeagueState | null, name: string | null = "Office"): ReadLeague =>
   () =>
-    Promise.resolve(state === null ? null : { state, name });
+    Promise.resolve(state === null ? null : { state, name, draftSlot: null });
 
 describe("what the draft box takes", () => {
   it("follows a draft's link or number at once, with no league read", () => {

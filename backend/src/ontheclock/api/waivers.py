@@ -635,6 +635,9 @@ class SleeperLeagueFormat(DomainModel):
     has_players: bool | None = None
     """Before and during the draft only: whether any team already has players (a dynasty
     league's rookie draft); ``None``: not asked, or Sleeper couldn't say."""
+    draft_slot: int | None = None
+    """Only when ``user`` was given: that user's seat in :attr:`draft_id`'s draft order;
+    ``None``: no user, order not set, user not in the draft, or a read failed."""
 
 
 @router.get("/sleeper/leagues/{league_id}/format", response_model=SleeperLeagueFormat)
@@ -642,8 +645,16 @@ async def sleeper_league_format(
     request: Request,
     league_id: Annotated[str, Path(pattern=r"^\d{1,25}$")],
     service: Annotated[WaiverService, Depends(get_waivers)],
+    user: Annotated[
+        str | None,
+        Query(
+            pattern=r"^[A-Za-z0-9_]{1,40}$",
+            description="Sleeper username, to find your seat in the league's draft",
+        ),
+    ] = None,
 ) -> SleeperLeagueFormat:
-    """What kind of league this is, for the League page's tabs."""
+    """What kind of league this is, for the League page's tabs. With ``user``, also that
+    user's draft seat (``draftSlot``), so the draft panel can skip "Which team is yours?"."""
     try:
         league = obj(await service.client.get_raw(f"/league/{league_id}"))
     except NotFoundError as exc:
@@ -654,15 +665,35 @@ async def sleeper_league_format(
         raise HTTPException(status_code=503, detail="Sleeper is unavailable") from exc
     name = league.get("name")
     status = league_status(league.get("status"))
+    draft_id = league_draft_id(league.get("draft_id"))
     return SleeperLeagueFormat(
         guillotine=is_sleeper_guillotine(league),
         name=name.strip()[:MAX_LEAGUE_NAME] or None if isinstance(name, str) else None,
         status=status,
-        draft_id=league_draft_id(league.get("draft_id")),
+        draft_id=draft_id,
         has_players=await _rosters_have_players(request, service, league_id)
         if status in ("pre_draft", "drafting")
         else None,
+        draft_slot=await _draft_slot(request, service, user, draft_id)
+        if user is not None and draft_id is not None
+        else None,
     )
+
+
+async def _draft_slot(
+    request: Request, service: WaiverService, username: str, draft_id: str
+) -> int | None:
+    """The user's seat in the draft order, or ``None`` when the order isn't set, the user
+    isn't in it, or any read fails: extra reads never turn a good answer into an error.
+    Two more Sleeper calls, so it waits for the account's others (:func:`league_place`)."""
+    try:
+        async with places_of(request.app).place(_caller_key(request)):
+            found = await service.client.get_user(username)
+            draft = await service.client.get_draft(draft_id)
+    except (TooManyWaiting, NotFoundError, UnexpectedPayloadError, PlatformUnavailableError):
+        return None
+    slot = (draft.draft_order or {}).get(found.user_id)
+    return slot if slot is not None and slot >= 1 else None
 
 
 async def _rosters_have_players(
