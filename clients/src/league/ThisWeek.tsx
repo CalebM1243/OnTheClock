@@ -373,7 +373,7 @@ function Foot(props: {
           {note}
         </p>
       ))}
-      {theirs !== null && <LockNote hold={theirs.lockHold} />}
+      {theirs !== null && <LockNote hold={theirs.lockHold} platform={props.platform} />}
       {theirs?.guillotine?.over === true && <p class="otl-note">{LEAGUE_OVER}</p>}
       <AboutWeek {...props} />
     </div>

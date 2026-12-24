@@ -334,7 +334,7 @@ function MovesSection(props: {
         </p>
       ))}
       <IrNotices returns={advice.irReturns} />
-      <LockNote hold={advice.lockHold} />
+      <LockNote hold={advice.lockHold} platform={props.go?.platform} />
       {advice.moves.length === 0 ? (
         !advice.lockHold && (
           <p>
@@ -820,13 +820,17 @@ function TrendItem(props: {
   );
 }
 
-/** ESPN locks a roster spot once that player's game starts: say so when it is why
+/** A league site locks a roster spot once that player's game starts: say so when it is why
  * there is no move. */
-export function LockNote(props: { hold: WaiverAdvice["lockHold"] }) {
+export function LockNote(props: {
+  hold: WaiverAdvice["lockHold"];
+  platform: "sleeper" | "espn" | undefined;
+}) {
+  const site = props.platform === "sleeper" ? "Sleeper" : "ESPN";
   if (props.hold === "ir") {
     return (
       <p>
-        A player in injured reserve has to come out before you can add anyone, and ESPN has them
+        A player in injured reserve has to come out before you can add anyone, and {site} has them
         locked because their game has started. Look again on Tuesday.
       </p>
     );
@@ -834,7 +838,7 @@ export function LockNote(props: { hold: WaiverAdvice["lockHold"] }) {
   if (props.hold === "drops") {
     return (
       <p>
-        The players you would drop have games that have started, so ESPN keeps them locked. Look
+        The players you would drop have games that have started, so {site} keeps them locked. Look
         again on Tuesday.
       </p>
     );

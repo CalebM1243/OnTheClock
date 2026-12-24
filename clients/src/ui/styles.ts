@@ -137,6 +137,8 @@ export const PANEL_CSS = `
 .otc-table[data-cols="odds-one"] .otc-row, .otc-table[data-cols="odds-one"] .otc-row-head { grid-template-columns: minmax(0, 1fr) 40px 110px; }
 .otc-table[data-cols="auction"] .otc-row, .otc-table[data-cols="auction"] .otc-row-head { grid-template-columns: minmax(0, 1fr) 52px 66px; }
 .otc-right { text-align: right; }
+/* A column head may take two lines: in a wider system font it does not fit on one at 320 px. */
+.otc-table[data-cols^="options"] .otc-row-head { white-space: normal; align-items: end; }
 .otc-table[data-cols^="options"] .otc-row { align-items: start; }
 .otc-table[data-cols^="options"] .otc-row > [role="cell"]:not(:nth-child(2)) { min-height: 35px; display: flex; align-items: center; }
 .otc-table[data-cols^="options"] .otc-row > .otc-right { justify-content: flex-end; }
