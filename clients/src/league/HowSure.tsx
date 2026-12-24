@@ -19,7 +19,7 @@ export type Sureness =
 export function howSureText(what: Sureness): string {
   if (what.tab === "waivers") {
     return what.lateBid
-      ? "How sure: the bid rule was tested on made-up leagues, not yet on real ones."
+      ? "How sure: the bid rule was tested on made-up leagues and replayed 2025 Sleeper leagues. Not tested on ESPN managers, and real managers who bid this way early haven't won more."
       : "How sure: not proven to beat competitive managers.";
   }
   // Stand-in numbers (our own estimate, or season averages) were never tested this way.
