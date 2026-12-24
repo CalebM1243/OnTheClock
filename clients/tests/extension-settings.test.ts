@@ -306,7 +306,7 @@ describe("the settings page", () => {
           "https://example.test",
         )
       ).text,
-    ).toMatch(/Can't reach the server/);
+    ).toMatch(/We can't connect/);
     expect((await testConnection(deps(), "nope")).kind).toBe("bad");
   });
 

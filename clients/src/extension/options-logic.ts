@@ -136,8 +136,7 @@ function reachServer(deps: OptionsDeps, url: string): Promise<Outcome> {
   }, UNREACHABLE);
 }
 
-const UNREACHABLE =
-  "Can't reach the server. Check this computer's internet connection; if that is fine, the server may be down, so try again in a few minutes.";
+const UNREACHABLE = "We can't connect. Check your internet, then try again in a few minutes.";
 
 /** What a check of the whole setup found. */
 export interface SetupCheck extends Outcome {
@@ -166,7 +165,7 @@ export async function checkSetup(
       text:
         google === false
           ? "The server answered, but no access key is saved yet. Paste your access key (otc_…) in step 1 above, then save."
-          : 'The server answered, but you\'re not signed in yet. Sign in with Google above (or enter your access key under "Another server, or an access key").',
+          : "Almost there: sign in with Google in step 1 first.",
       ready: false,
     };
   }
@@ -203,8 +202,8 @@ function accessOutcome(status: number, account: string | null): Outcome {
       kind: "good",
       text:
         account === null
-          ? "Ready. The server answered and let you in. Open a draft room to see the panel, or in the season your ESPN league page (Sleeper: the website)."
-          : `Ready. Connected as ${account}. Open a draft room to see the panel, or in the season your ESPN league page (Sleeper: the website).`,
+          ? "Ready. Now open your ESPN league, or your draft room."
+          : `Ready, ${account}. Now open your ESPN league, or your draft room.`,
     };
   }
   switch (status) {

@@ -95,8 +95,14 @@ export function GetExtensionApp(props: GetExtensionProps): JSX.Element {
             ? "Looking up the version…"
             : info === null
               ? "A small zip file."
-              : `Version ${info.version}, ${sizeText(info.size)}. SHA-256 ${info.sha256}`}
+              : `Version ${info.version}, ${sizeText(info.size)}.`}
         </p>
+        {info && (
+          <details class="ote-check">
+            <summary>For checking the download</summary>
+            <p>SHA-256 {info.sha256}</p>
+          </details>
+        )}
       </section>
       <section class="ots-card" aria-labelledby="ote-install">
         <h2 id="ote-install">Install it (about two minutes)</h2>

@@ -9,10 +9,10 @@
  */
 export function installList(folder) {
     return [
-        `Unzip the file you downloaded. Keep the "${folder}" folder somewhere it will stay, such as Documents. Chrome runs the extension from that folder, so don't delete it.`,
-        "In Chrome, go to chrome://extensions (type it in the address bar).",
+        `Open the downloaded file and choose "Extract all" (on a Mac, double-click it). Move the "${folder}" folder inside it to Documents. Keep it there: Chrome needs it.`,
+        "In Chrome, type chrome://extensions in the address bar at the top and press Enter.",
         'Switch on "Developer mode" (top right).',
-        `Click "Load unpacked" and choose the "${folder}" folder (the one with manifest.json in it).`,
+        `Click "Load unpacked" and choose the "${folder}" folder.`,
         'Handcuff\'s settings page opens by itself. Sign in with the Google account you were invited with (or enter the access key you were given), then click "Check my setup". It should say "Ready".',
         "Optional: click the puzzle piece next to the address bar and pin Handcuff, so its button is always there.",
     ];

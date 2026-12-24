@@ -1,5 +1,5 @@
 /**
- * The settings page's switch "Keep my ESPN leagues current when Chrome is closed".
+ * The settings page's switch "Also when no Chrome window is open".
  *
  * Chrome's `background` permission makes Chrome start when the person signs in to the
  * computer and keep running, with no window, in the tray; the background reads of

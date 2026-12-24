@@ -71,7 +71,9 @@ export function hintText(hint: PageHint, read?: number | "never", now = Date.now
     case "keep-espn":
       return {
         title: "Keep your league up to date",
-        lines: ["Tick “Keep this up to date when ESPN isn't open” below, then say yes to Chrome."],
+        lines: [
+          "Tick “Keep my ESPN leagues up to date when ESPN isn't open” below, then say yes to Chrome.",
+        ],
       };
     case "welcome":
       return {

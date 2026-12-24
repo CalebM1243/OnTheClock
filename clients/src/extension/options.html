@@ -335,11 +335,7 @@
                 <h2 id="account-title">
                     <span class="step-number" aria-hidden="true">1</span>Sign in
                 </h2>
-                <p id="signed-out">
-                    Sign in with the Google account you were invited with. If you were given an
-                    access key (otc_…) instead, enter it under "Another server, or an access key" at
-                    the bottom.
-                </p>
+                <p id="signed-out">Sign in with the Google account you were invited with.</p>
                 <form id="key-form" novalidate hidden>
                     <p>
                         This server lets people in with an access key, not with Google. Paste the
@@ -374,10 +370,7 @@
                 <h2 id="check-title">
                     <span class="step-number" aria-hidden="true">2</span>Check your setup
                 </h2>
-                <p>
-                    Makes sure the server answers and lets you in, so nothing surprises you on the
-                    clock.
-                </p>
+                <p>See that everything works before draft night.</p>
                 <div class="row">
                     <button type="button" id="check">Check my setup</button>
                 </div>
@@ -390,45 +383,15 @@
                 </h2>
                 <ul>
                     <li>
-                        <strong>Sleeper:</strong> open the draft page (sleeper.com/draft/nfl/…). The
-                        panel appears on the right. Choose your team in it the first time.
+                        <strong>ESPN:</strong> open your league once and wait for the note in the
+                        corner.
+                        <span id="expect-after"></span>
                     </li>
                     <li>
-                        <strong>ESPN:</strong> join the draft room from your league page. The panel
-                        finds your team from the room. It uses your ESPN login, which stays in this
-                        browser, to read your league's settings. In the season, open your league
-                        page on ESPN (your team or the league home): a note in the corner says when
-                        Handcuff has read it, and
-                        <a href="https://ontheclock-production.up.railway.app/app/league/"
-                            >the League page</a
-                        >
-                        then shows it. For a Sleeper league, use the website.
+                        <strong>Draft night:</strong> open your draft room. The panel appears on the
+                        right.
                     </li>
-                    <li>
-                        The panel has three tabs: <strong>Advice</strong> (who to take now and why),
-                        <strong>Who lasts</strong> (the chance each player is still there at your
-                        next pick) and <strong>Opponents</strong> (what the teams before you are
-                        likely to do).
-                    </li>
-                    <li>
-                        The bar at the bottom of the panel shows what your team still needs. Tap it
-                        to open <strong>My team</strong>. A <strong>!</strong> on Handcuff's toolbar
-                        button means this page has something for you to do.
-                    </li>
-                    <li>
-                        Mock drafts work too, and are the best way to try it before your real draft.
-                    </li>
-                    <li>
-                        On a phone, open the web page. For an ESPN draft, keep the draft room open
-                        on this computer too:
-                        <a
-                            id="phone"
-                            href="https://ontheclock-production.up.railway.app/app/"
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            >Handcuff on the web</a
-                        >.
-                    </li>
+                    <li><strong>Want to try it first?</strong> Join a mock draft.</li>
                 </ul>
             </section>
             <section aria-labelledby="colors-title">
@@ -455,23 +418,19 @@
             <section aria-labelledby="espn-title">
                 <h2 id="espn-title">ESPN leagues kept up to date</h2>
                 <p>
-                    After you open an ESPN league once, Handcuff keeps reading it in the background
-                    while Chrome is running, so alerts and the Lineup and Waivers tabs stay current.
-                    It uses your ESPN login without ever seeing or saving it, reads only leagues you
-                    opened this season (at most 10), and stops when you sign out. With the second
-                    switch below (off at first), Chrome also starts with your computer and keeps
-                    reading with no window open; turning it off gives that permission back.
+                    With the first box ticked, we keep reading the ESPN leagues you opened while
+                    Chrome is running. It uses your ESPN login on this computer and never sees or
+                    saves your password.
                 </p>
                 <label class="check">
                     <input id="espn-on" type="checkbox" checked />
-                    Keep this up to date when ESPN isn't open
+                    Keep my ESPN leagues up to date when ESPN isn't open
                 </label>
                 <p id="espn-on-result" role="status"></p>
                 <div id="espn-closed-box" hidden>
                     <label class="check">
                         <input id="espn-closed" type="checkbox" />
-                        Keep my ESPN leagues current when Chrome is closed. Chrome will start with
-                        your computer and stay in the tray.
+                        Also when no Chrome window is open. Chrome then starts with your computer.
                     </label>
                     <p id="espn-closed-result" role="status"></p>
                 </div>
@@ -479,9 +438,24 @@
                 <p id="espn-empty">
                     No league yet. Open one of your leagues on fantasy.espn.com and it appears here.
                 </p>
+                <details>
+                    <summary>What it reads</summary>
+                    <p>
+                        Only leagues you opened this season, at most 10. It stops when you sign out.
+                        Unticking the second box gives that permission back.
+                    </p>
+                </details>
             </section>
             <section aria-label="More help">
                 <p>
+                    <a
+                        id="phone"
+                        href="https://ontheclock-production.up.railway.app/app/"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        >Handcuff on the web</a
+                    >
+                    ·
                     <a
                         id="guide"
                         href="https://ontheclock-production.up.railway.app/app/guide/"

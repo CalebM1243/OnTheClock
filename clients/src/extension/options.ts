@@ -248,6 +248,10 @@ async function showEspnLeagues(): Promise<void> {
   const kept = await chrome.storage.local.get([ENABLED_KEY, LEAGUES_KEY]);
   const reading = kept[ENABLED_KEY] !== false && (await isOn(espnAccess));
   element("espn-on", HTMLInputElement).checked = reading;
+  // What step 3 may promise: true only while the reading is on.
+  element("expect-after", HTMLSpanElement).textContent = reading
+    ? "After that it stays up to date by itself."
+    : "To keep it up to date after that, tick the box under “ESPN leagues kept up to date”.";
   const rows = leagueRows(readLeagues(kept[LEAGUES_KEY]), Date.now());
   // With the reading switched off nothing is read, so Chrome isn't kept running for it.
   let closed = await isOn(keepRunning);

@@ -160,7 +160,7 @@ async function main() {
         // Pasting the key in step 1 saves it for Handcuff's server and checks it.
         await keyOnly.fill("#key-quick", TOKEN);
         await keyOnly.click("#save-key");
-        await keyOnly.getByText("Ready. Connected as tester.", { exact: false }).waitFor();
+        await keyOnly.getByText("Ready, tester.", { exact: false }).waitFor();
         check(
             (await keyOnly.locator("#key-form").isHidden()) &&
                 (await keyOnly.locator("#key-saved").isVisible()),
@@ -242,7 +242,7 @@ async function main() {
         await options.click("#save");
         await options.locator("#result").getByText("Saved.").waitFor();
         // Saving checks the whole setup: the server lets this key in.
-        await options.getByText("Ready. Connected as tester.", { exact: false }).waitFor();
+        await options.getByText("Ready, tester.", { exact: false }).waitFor();
         check(true, "the settings page tests and saves a server, and checks the key");
         await options.close();
 
