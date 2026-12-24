@@ -240,19 +240,24 @@ function failureWords(
 /** What a fill or read says. When the server wants a key, Sign in with Google is offered
  * too (when the server has it on), as on the other pages. */
 function Said(props: { readonly message: string }): JSX.Element | null {
-  const google = useAccountProbe()?.google === true;
   if (props.message === "") return null;
   return (
     <>
       <p class="ots-league-note" role="status">
         {props.message}
       </p>
-      {props.message === KEY_WORDS && google ? (
-        <a class="otd-google" style={{ padding: "0 16px" }} href={googleStartHref(currentPath())}>
-          Sign in with Google
-        </a>
-      ) : null}
+      {props.message === KEY_WORDS ? <GoogleOffer /> : null}
     </>
+  );
+}
+
+/** The sign-in link, once the server says Google is on (asked only when a key is wanted). */
+function GoogleOffer(): JSX.Element | null {
+  if (useAccountProbe()?.google !== true) return null;
+  return (
+    <a class="otd-google" style={{ padding: "0 16px" }} href={googleStartHref(currentPath())}>
+      Sign in with Google
+    </a>
   );
 }
 

@@ -360,8 +360,10 @@ describe("the league bar on the Keepers and Scouting pages", () => {
       "/app/scouting/",
       <ScoutingApp serverUrl="https://x.test" storage={new Store()} fetch={refuse} />,
     );
-    const link = await screen.findByRole("link", { name: "Sign in with Google" });
-    expect(link.getAttribute("href")).toBe(googleStartHref("/app/scouting/"));
+    const links = await screen.findAllByRole("link", { name: "Sign in with Google" });
+    for (const link of links) {
+      expect(link.getAttribute("href")).toBe(googleStartHref("/app/scouting/"));
+    }
   });
 
   it("offers it on Keepers too, and only when the server has it on", async () => {
@@ -380,8 +382,10 @@ describe("the league bar on the Keepers and Scouting pages", () => {
       "/app/keepers/",
       <KeepersApp serverUrl="https://x.test" storage={new Store()} fetch={refuse} />,
     );
-    const link = await screen.findByRole("link", { name: "Sign in with Google" });
-    expect(link.getAttribute("href")).toBe(googleStartHref("/app/keepers/"));
+    const links = await screen.findAllByRole("link", { name: "Sign in with Google" });
+    for (const link of links) {
+      expect(link.getAttribute("href")).toBe(googleStartHref("/app/keepers/"));
+    }
   });
 
   it("offers it when the ESPN leagues need the key", async () => {

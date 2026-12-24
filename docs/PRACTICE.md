@@ -2,9 +2,13 @@
 
 `/app/practice/` runs a whole draft against computer leaguemates, on the server.
 
-- **The league**: settings chosen on the page (8 to 16 teams, the range the pick models
-  were fitted on), or a Sleeper league read by its id: its draft settings and its
-  teams, with the person choosing which team is theirs. Snake drafts and auctions (a
+- **The league**: the one in "Your league" at the top of the page (the same record the
+  other four Prep pages use, `ontheclock.setup.v1`; the page has no settings form of its
+  own): its settings (4 to 16 teams, the lineup, bench, scoring, TE premium, snake or
+  auction and its budget, and the draft spot, which can stay unknown and is then drawn at
+  random), or, with a Sleeper league chosen there, that league read by its id: its draft
+  settings and its teams, with the person choosing which team is theirs. "Its settings
+  only" practices with the league's numbers without its managers. Snake drafts and auctions (a
   league's own draft says which); dynasty and linear drafts are refused with a reason.
 - **The computer seats** draft as the pick model expects people to: each pick is one draw
   from the simulation the availability odds come from (one run, one pick), with each
@@ -111,10 +115,15 @@ one left open (`PracticeLimits.active_seconds`, `by_hand_active_seconds`).
 
 ## Opening on a league
 
-- `/app/practice/?league=<sleeper id>` opens on "Sleeper league" and reads it.
-- `/app/practice/?espn=<digits>` opens on "ESPN league" with that league chosen (the League page's
-  "Practice in this league" card sends it). If the league isn't among `GET /practice/espn-leagues`
-  the page says to open it on ESPN on the computer once, chooses nothing, and the other modes
-  still work. Anything that isn't digits is ignored.
-- With neither in the address, an ESPN league in "Your league" opens the form on it when it is
-  kept; otherwise the form starts on "Settings" as before.
+- `/app/practice/?league=<sleeper id>` practices in that Sleeper league for this visit (what
+  "Your league" holds is not changed) and reads its teams.
+- `/app/practice/?espn=<digits>` practices in that ESPN league (the League page's "Practice in
+  this league" card sends it). If the league isn't among `GET /practice/espn-leagues` the page
+  says to open it on ESPN on the computer once and starts nothing. Anything that isn't digits is
+  ignored.
+- With neither in the address, a Sleeper or ESPN league in "Your league" is the one practiced in.
+  An ESPN league the extension has not sent is not swapped for another: the page says so and
+  practices with that league's settings as "Your league" holds them. Until the list of ESPN
+  leagues is read, Start waits.
+- By hand ("I enter every pick") needs the draft spot: with it unknown the page says to set it in
+  "Your league", since by hand it is a fact about the real room.
