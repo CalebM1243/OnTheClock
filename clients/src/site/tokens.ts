@@ -231,3 +231,16 @@ export const TOKENS_CSS = `
   :root:root:root { --ot-muted: var(--ot-text-2); --ot-faint: var(--ot-text-2); --ot-line: var(--ot-axis); --ot-line-strong: var(--ot-axis); }
 }
 `;
+
+/** The page-wide basics every page starts from: the page's colours and type, links, focus
+ * rings, headings and the screen-reader-only class. Separate from the shared look (base.ts)
+ * so a page that has a look of its own, like the front page, doesn't download that. */
+export const RESET_CSS = `
+html, body { margin: 0; min-height: 100%; background: var(--ot-bg); color: var(--ot-text); font: 400 var(--ot-text-base)/1.5 var(--ot-font); -webkit-font-smoothing: antialiased; }
+:where(a) { color: var(--ot-link); text-underline-offset: 2px; }
+:where(a, button, input, select, textarea, summary, [tabindex]):focus-visible { outline: 2px solid var(--ot-focus); outline-offset: 2px; }
+:where(h1, h2, h3, h4) { line-height: 1.25; text-wrap: balance; }
+:where(input[type="checkbox"], input[type="radio"]) { accent-color: var(--ot-accent-mark); width: 18px; height: 18px; }
+.ot-sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.num { font-variant-numeric: tabular-nums; }
+`;

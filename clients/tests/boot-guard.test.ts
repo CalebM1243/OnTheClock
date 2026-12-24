@@ -88,6 +88,7 @@ describe("the guard script", () => {
       broken?: boolean;
       offline?: boolean;
       ready?: string;
+      pending?: boolean;
     } = {},
   ) {
     const listeners = new Map<string, Array<(event: any) => void>>();
@@ -116,7 +117,10 @@ describe("the guard script", () => {
     const doc = {
       readyState: over.ready ?? "loading",
       addEventListener: on,
-      querySelector: () => (over.waiting === false || state.started ? null : {}),
+      querySelector: (selector: string) => {
+        if (selector.includes("data-pending")) return over.pending === true ? {} : null;
+        return over.waiting === false || state.started ? null : {};
+      },
     };
     // eslint-disable-next-line @typescript-eslint/no-implied-eval
     new Function(
@@ -240,6 +244,22 @@ describe("the guard script", () => {
     fine.fire("load", {});
     vi.advanceTimersByTime(10_000);
     expect(fine.reload).not.toHaveBeenCalled();
+  });
+
+  it("waits for a piece the entry script is still fetching, and reloads when told it failed", () => {
+    vi.useFakeTimers();
+    // Loaded, text still there, but a piece is on its way: a slow download, not a lost script.
+    const slow = page({ ready: "complete", pending: true });
+    vi.advanceTimersByTime(30_000);
+    expect(slow.reload).not.toHaveBeenCalled();
+    // Still nothing after a minute: taken as lost after all.
+    vi.advanceTimersByTime(31_000 + 3000);
+    expect(slow.reload).toHaveBeenCalledTimes(1);
+    // The fetch failed: said at once, so the usual three seconds apply.
+    const failed = page({ ready: "complete", pending: true });
+    failed.fire("otc-boot-lost", {});
+    vi.advanceTimersByTime(3000);
+    expect(failed.reload).toHaveBeenCalledTimes(1);
   });
 
   it("doesn't reload an app that started while it waited", () => {

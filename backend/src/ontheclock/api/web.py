@@ -73,15 +73,22 @@ _COMMON = {
 
 ROBOTS_TXT = (
     "User-agent: *\n"
+    "Allow: /$\n"
     "Allow: /app/$\n"
+    "Allow: /app/assets/\n"
+    "Allow: /app/share.png\n"
+    "Allow: /app/front-panel.jpg\n"
+    "Allow: /app/icons/\n"
     "Allow: /app/guide/\n"
     "Allow: /app/privacy/\n"
     "Allow: /app/terms/\n"
     "Disallow: /\n"
 )
 """What search engines may list: the front page, the guide, the privacy notice and the
-terms. Everything else (the pages that need a league, the API, ``/admin``) is kept out.
-Robots rules are a request, not a lock: every other page still asks for a sign-in."""
+terms, plus the scripts and pictures the front page is drawn from (it is built by its
+scripts, so a crawler that can't fetch them sees an empty page). Everything else (the
+pages that need a league, the API, ``/admin``) is kept out. Robots rules are a request,
+not a lock: every other page still asks for a sign-in."""
 
 
 def _is_dashboard(path: str) -> bool:

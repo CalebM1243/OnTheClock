@@ -162,7 +162,12 @@ def test_robots_txt_lists_only_the_front_page_guide_privacy_and_terms(dashboard:
     assert answer.text == ROBOTS_TXT
     rules = [line for line in answer.text.splitlines() if line.startswith(("Allow", "Disallow"))]
     assert rules == [
+        "Allow: /$",
         "Allow: /app/$",
+        "Allow: /app/assets/",
+        "Allow: /app/share.png",
+        "Allow: /app/front-panel.jpg",
+        "Allow: /app/icons/",
         "Allow: /app/guide/",
         "Allow: /app/privacy/",
         "Allow: /app/terms/",

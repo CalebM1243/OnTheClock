@@ -320,7 +320,7 @@ export function FrontPage(props: {
         class="otf-picture"
         src={props.picture}
         width={390}
-        height={520}
+        height={556}
         alt="The Handcuff panel in a draft: the top pick for your team with its reasons, and the other options with each one's chance of still being there at your next pick."
       />
       {account?.frontResults === true ? <Result /> : null}
@@ -411,6 +411,8 @@ export const FRONT_CSS = `
 .otf-secondary { background: var(--ot-surface); color: var(--ot-text); border: 1px solid var(--ot-line-strong); }
 .otf-secondary small { font-weight: 400; color: var(--ot-muted); }
 .otf-note { color: var(--ot-muted); font-size: var(--ot-text-sm); }
+.otf-failed { margin: 0 0 12px; padding: 12px 14px; border: 1px solid var(--ot-line-strong); border-radius: var(--ot-radius-md); background: var(--ot-surface); }
+.otf-failed a { color: var(--ot-accent-text); font-weight: 700; display: inline-block; min-height: 32px; }
 .otf-picture { width: 100%; height: auto; max-width: 390px; align-self: center; border-radius: var(--ot-radius-lg); border: 1px solid var(--ot-line); background: var(--ot-surface); margin-top: 6px; }
 .otf-result { border: 1px solid var(--ot-line); border-radius: var(--ot-radius-lg); background: var(--ot-surface); padding: 16px; display: flex; flex-direction: column; gap: 14px; }
 .otf-result-lead { display: flex; align-items: center; gap: 14px; }

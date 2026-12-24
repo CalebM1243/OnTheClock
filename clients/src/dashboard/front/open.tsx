@@ -2,29 +2,53 @@
  * the draft page, and the front page's styles go. */
 import { render } from "preact";
 
-import { SITE_CSS } from "../../site/base";
+import { RESET_CSS, TOKENS_CSS } from "../../site/tokens";
 import { loadRemembered, saveRemembered } from "../remembered";
 import { Front, FRONT_CSS } from "./FrontPage";
 import { noteSignedIn } from "./stranger";
 
+/** Shown when the draft page can't be fetched: what happened, and a way to try again. */
+function failed(): HTMLElement {
+  const box = document.createElement("p");
+  box.className = "otf-failed";
+  box.setAttribute("role", "alert");
+  box.append("Couldn't open the app. Your signal may be weak. ");
+  const link = document.createElement("a");
+  link.href = "";
+  link.textContent = "Reload";
+  link.addEventListener("click", (event) => {
+    event.preventDefault();
+    location.reload();
+  });
+  box.append(link);
+  return box;
+}
+
 export function openFront(host: HTMLElement): void {
   const style = document.createElement("style");
-  style.textContent = SITE_CSS + FRONT_CSS;
+  style.textContent = TOKENS_CSS + RESET_CSS + FRONT_CSS;
   document.head.append(style);
-  const toApp = (): void => {
+  // Fetch the draft page first and take the front page's styles away only when it is here,
+  // so a refused download leaves a working page, not a bare one. One more try, then say so.
+  const toApp = async (): Promise<void> => {
+    const piece = await import("../boot-app").catch(() => import("../boot-app")).catch(() => null);
+    if (piece === null) {
+      host.prepend(failed());
+      return;
+    }
     style.remove();
-    void import("../boot-app").then(({ bootApp }) => bootApp(host));
+    piece.bootApp(host);
   };
   render(
     <Front
       picture="front-panel.jpg"
       onSignedIn={() => {
         noteSignedIn(localStorage, true);
-        toApp();
+        void toApp();
       }}
       onKey={(token) => {
         saveRemembered(localStorage, { ...loadRemembered(localStorage), token });
-        toApp();
+        void toApp();
       }}
     />,
     host,
