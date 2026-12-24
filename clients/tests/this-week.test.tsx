@@ -38,9 +38,8 @@ function lp(name: string, kickoff: string | null = KICKOFF): LineupPlayerOut {
     high: 18,
     locked: false,
     rain: false,
-    scored: null,
     counted: null,
-    kickoff,
+    ...(kickoff === null ? {} : { kickoff }),
   };
 }
 
@@ -83,8 +82,6 @@ const LINEUP: LineupOut = {
   closeCalls: [],
   best: [{ slot: "RB", player: lp("Good One") }],
   projectionsAt: "2026-12-27T12:00:00Z",
-  survive: null,
-  live: null,
   rainPending: false,
 };
 

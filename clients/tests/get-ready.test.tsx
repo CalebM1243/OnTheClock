@@ -430,7 +430,6 @@ describe("on the Prep board", () => {
     }) as never;
     store.setItem("ontheclock.keepers.sleeperUser.v1", "someone");
     app(store, fetch);
-    fireEvent.click(await screen.findByRole("button", { name: /Fill in from this league/ }));
     await waitFor(() => expect(loadReady(store).facts["sleeper:55"]?.dateMs).toBe(fill));
     expect(screen.getByText(/League read from Sleeper today/)).toBeTruthy();
   });

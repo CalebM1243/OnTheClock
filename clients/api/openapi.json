@@ -4820,7 +4820,8 @@
        "$ref": "#/components/schemas/AutoSubOut"
       },
       "title": "Autosubs",
-      "type": "array"
+      "type": "array",
+      "x-omitted": true
      },
      "best": {
       "items": {
