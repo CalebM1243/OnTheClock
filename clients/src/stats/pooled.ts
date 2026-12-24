@@ -7,7 +7,7 @@
  * combined as if the seasons were independent, which is the same rough rule the
  * scoreboard notes use; with one season it is that season's own range.
  */
-import type { Edge } from "../core/api.gen";
+import type { Edge, Seasons } from "../core/api.gen";
 
 export interface PooledEdge {
   readonly value: number;
@@ -57,4 +57,32 @@ export function pooledEdge(edge: Edge): PooledEdge | null {
 export function seasonList(seasons: readonly string[]): string {
   if (seasons.length <= 1) return seasons[0] ?? "";
   return `${seasons.slice(0, -1).join(", ")} and ${seasons.at(-1)}`;
+}
+
+/** The two head-to-head numbers marketing may quote, in ONE place (docs/CLAIMS.md): the
+ * seasons' "test part" rows pooled by seats. `titleLift` is titles won relative to the
+ * real managers' (0.69 = 69% more), `titles` the plain shares beside it. */
+export interface HeadToHead {
+  readonly drafts: number;
+  readonly playoffs: { readonly advice: number; readonly manager: number };
+  readonly titles: { readonly advice: number; readonly manager: number };
+  readonly titleLift: number;
+}
+
+export function headToHead(seasons: Seasons | null): HeadToHead | null {
+  const rows = seasons?.rows.filter((row) => row.scope.startsWith("test part")) ?? [];
+  const seats = rows.reduce((sum, row) => sum + row.seats, 0);
+  if (seats === 0) return null;
+  const share = (pick: (row: (typeof rows)[number]) => number): number =>
+    rows.reduce((sum, row) => sum + pick(row) * row.seats, 0) / seats;
+  const titles = { advice: share((r) => r.title.advice), manager: share((r) => r.title.manager) };
+  return {
+    drafts: seats,
+    playoffs: {
+      advice: share((r) => r.playoffs.advice),
+      manager: share((r) => r.playoffs.manager),
+    },
+    titles,
+    titleLift: titles.advice / titles.manager - 1,
+  };
 }

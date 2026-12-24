@@ -33,6 +33,13 @@ managers make real moves):
 * "More trips to the playoffs: 63% with Handcuff's picks, 53% with the manager's own" +
   "In replays of 1,200 real drafts, before any trades or pickups". Source: [SCOREBOARD.md](SCOREBOARD.md) head
   to head (63.2% v 51.9% in 2025, 63.2% v 53.9% in 2026, 600 drafts each).
+* "69% more championships" + "In replays of 1,200 real drafts, before any trades or
+  pickups", with the plain rates (14.3% v 8.5%) right beside or under it and the "How we
+  tested" link. Pooled from SCOREBOARD.md head to head: 16.6% v 8.2% (2025) and 12.0% v 8.7%
+  (2026), 600 drafts each, both ranges above zero; (14.3 / 8.45) - 1 = 69%. The code computes
+  it in one place (`headToHead` in `clients/src/stats/pooled.ts`) and the Stats page shows
+  the same number. Not allowed: "twice as many titles", either season alone in an ad,
+  "69% better chance for you", or any wording as what users got.
 * "Our picks outscored the manager's own in nearly two out of three drafts" + "in replays
   of 3,000 real Sleeper drafts". Source: SCOREBOARD.md advice edge (67% and 62%, 1,500
   each).
@@ -44,10 +51,12 @@ first 13 weeks; one team in each draft, scored on real results; same draft spot,
 or waiver claims for either side; the real managers are of any skill and the advice is
 not shown against the most active managers; the lineup gain needs a check before every
 kickoff and is about half as large with ESPN's lineup spots. Both seasons' title numbers
-are on the Stats page but never in a headline.
+are on the Stats page, with the notes that 2025 did most of it, that 2026 was scored on 13
+weeks (weeks 11 to 13 as the playoffs), that titles swing with one hot player, and the
+version tested. Before anything is published, the playoff and title numbers are rerun on
+the current version and the text is changed or dropped to match.
 
-Not to be said: any title number as a headline (a similar gap came mostly from one
-finish), that it beats sharp or active managers, any waiver or trade gain, a result worded
+Not to be said: a single season's title number, "twice as many titles", that it beats sharp or active managers, any waiver or trade gain, a result worded
 as what users got, "proven to win", "guaranteed", "beats the experts", or any other "win
 your league". The phrase test allows only the two wordings in the first bullet.
 

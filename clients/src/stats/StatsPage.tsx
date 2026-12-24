@@ -17,7 +17,7 @@ import type {
   Speed,
 } from "../core/api.gen";
 import { IntervalChart, Legend, PairedBars, Sized, type IntervalRow } from "./charts";
-import { pooledEdge, seasonList } from "./pooled";
+import { headToHead, pooledEdge, seasonList } from "./pooled";
 
 export const REPO_URL = "https://github.com/CalebM1243/OnTheClock/blob/main/";
 
@@ -89,7 +89,7 @@ function Hero(props: {
   const pooled = pooledEdge(props.edge);
   if (pooled === null) return null;
   const many = pooled.seasons.length > 1;
-  const playoffs = playoffShares(props.seasons);
+  const head = headToHead(props.seasons);
   return (
     <section class="ots-hero" aria-labelledby="ots-hero-title">
       <p class="ots-kicker">
@@ -118,9 +118,15 @@ function Hero(props: {
           value={`${pct(pooled.firstPlaceAdvice, 1)} vs ${pct(pooled.firstPlaceManager, 1)}`}
           label="finished first: advice vs the real manager"
         />
-        {playoffs !== null && (
+        {head !== null && (
           <Tile
-            value={`${pct(playoffs.advice)} vs ${pct(playoffs.manager)}`}
+            value={`${pct(head.titleLift)} more`}
+            label={`championships in replays: ${pct(head.titles.advice, 1)} vs ${pct(head.titles.manager, 1)} for the real manager`}
+          />
+        )}
+        {head !== null && (
+          <Tile
+            value={`${pct(head.playoffs.advice)} vs ${pct(head.playoffs.manager)}`}
             label="made the playoffs: advice vs the real manager"
           />
         )}
@@ -134,20 +140,6 @@ function Hero(props: {
       </div>
     </section>
   );
-}
-
-/** Playoff shares of the seasons' "test part" rows, seat-weighted, or null with none.
- * Titles are not in the hero: a similar title gap came mostly from one finish (docs/CLAIMS.md). */
-export function playoffShares(seasons: Seasons | null): { advice: number; manager: number } | null {
-  const rows = seasons?.rows.filter((row) => row.scope.startsWith("test part")) ?? [];
-  const seats = rows.reduce((sum, row) => sum + row.seats, 0);
-  if (seats === 0) return null;
-  const share = (pick: (row: (typeof rows)[number]) => number): number =>
-    rows.reduce((sum, row) => sum + pick(row) * row.seats, 0) / seats;
-  return {
-    advice: share((row) => row.playoffs.advice),
-    manager: share((row) => row.playoffs.manager),
-  };
 }
 
 function Tile(props: { readonly value: string; readonly label: string }): JSX.Element {
@@ -634,7 +626,9 @@ function Highlights({ items }: { readonly items: readonly Highlight[] }): JSX.El
 /** The complete small print for every claim made elsewhere in short form (ads, the front
  * page, the store): who the comparison was with, what was and was not included, and the
  * numbers we keep out of headlines. Linked as "How we tested" (docs/CLAIMS.md). */
-function HowWeTested({ seasons }: { readonly seasons: Seasons | null }): JSX.Element {
+function HowWeTested(props: { readonly board: Scoreboard }): JSX.Element {
+  const { seasons } = props.board;
+  const head = headToHead(seasons);
   const rows = seasons?.rows.filter((row) => row.scope.startsWith("test part")) ?? [];
   return (
     <section class="ots-card" id="how-we-tested" aria-labelledby="ots-how">
@@ -656,10 +650,19 @@ function HowWeTested({ seasons }: { readonly seasons: Seasons | null }): JSX.Ele
           <li key={`${row.season} ${row.scope}`}>
             {row.season}: {count(row.drafts)} drafts, made the playoffs {pct(row.playoffs.advice)}{" "}
             vs {pct(row.playoffs.manager)}, won the title {pct(row.title.advice, 1)} vs{" "}
-            {pct(row.title.manager, 1)} ({row.regularWeeks + row.playoffWeeks} weeks). Title shares
-            are not a headline: one season's gap came mostly from one finish.
+            {pct(row.title.manager, 1)} ({row.regularWeeks + row.playoffWeeks} weeks).
           </li>
         ))}
+        {head !== null && (
+          <li>
+            Championships, both seasons together: {pct(head.titles.advice, 1)} vs{" "}
+            {pct(head.titles.manager, 1)}, {pct(head.titleLift)} more than the real managers, over{" "}
+            {count(head.drafts)} drafts. 2025 did most of it, and 2026 was scored on 13 weeks, with
+            weeks 11 to 13 as the playoffs. Titles swing with one hot player, so no single season is
+            a headline. This was measured on the version at commit {props.board.commit.slice(0, 7)},
+            dated {props.board.updated}.
+          </li>
+        )}
         <li>
           Lineups: on past Sleeper leagues, checking before every kickoff gained about 0.9 points a
           week over managers who check often; about half that with ESPN's lineup spots. It needs you
@@ -687,7 +690,7 @@ export function StatsPage({ board }: { readonly board: Scoreboard }): JSX.Elemen
         <SpeedSection speed={board.speed} />
       </div>
       <Highlights items={board.highlights} />
-      <HowWeTested seasons={board.seasons} />
+      <HowWeTested board={board} />
       <footer class="ots-footer">
         Updated {board.updated} from the scoreboard at commit {board.commit.slice(0, 7)}. Every
         number is a measurement of past drafts and seasons, not a promise; intervals are 95%.

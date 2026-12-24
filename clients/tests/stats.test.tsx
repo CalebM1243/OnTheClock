@@ -14,7 +14,7 @@ import {
   type StatsFetch,
 } from "../src/stats/load";
 import { StatsApp } from "../src/stats/StatsApp";
-import { pooledEdge } from "../src/stats/pooled";
+import { headToHead, pooledEdge } from "../src/stats/pooled";
 import { count, pct, points, rival, seconds, signed } from "../src/stats/StatsPage";
 import type { TextStore } from "../src/dashboard/remembered";
 
@@ -407,6 +407,12 @@ describe("How we tested", () => {
     expect(text).toContain("of any skill");
     expect(text).toContain("most active managers");
     expect(text).toContain("0.9 points a week");
+    const head = headToHead(BOARD.seasons)!;
+    expect(Math.round(head.titleLift * 100)).toBe(69);
+    expect(text).toContain("69% more than the real managers");
+    expect(text).toContain("weeks 11 to 13 as the playoffs");
+    expect(text).toContain("2025 did most of it");
+    expect(document.querySelector(".ots-hero")?.textContent).toContain("69% more");
     for (const row of BOARD.seasons!.rows.filter((r) => r.scope.startsWith("test part"))) {
       expect(text).toContain(`${row.season}:`);
       expect(text).toContain(`won the title ${pct(row.title.advice, 1)} vs`);
