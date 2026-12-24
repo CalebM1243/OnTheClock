@@ -280,7 +280,10 @@ describe("the page", () => {
     fireEvent.input(field, { target: { value: "Jake" } });
     expect((button as HTMLButtonElement).disabled).toBe(false);
     fireEvent.click(button);
-    await screen.findByRole("heading", { name: "Your account is deleted" });
+    const done = await screen.findByRole("heading", { name: "Your account is deleted" });
+    // The button that was pressed is gone: the keyboard and a screen reader move here.
+    await waitFor(() => expect(document.activeElement).toBe(done));
+    expect(done.closest("[role], [aria-live]")).toBeNull();
     expect(seen).toEqual([{ confirm: "Jake" }]);
     expect(screen.getByText("2 signed-in browsers and extensions were signed out.")).toBeTruthy();
     expect(screen.getByText("Your email is off the invite list.")).toBeTruthy();

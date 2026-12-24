@@ -210,11 +210,26 @@ function EdgeSection({ edge }: { readonly edge: Edge }): JSX.Element {
   );
 }
 
+/** A table with a name, in a box the keyboard can reach and scroll sideways. */
+function TableBox(props: {
+  readonly name: string;
+  readonly children: ComponentChildren;
+}): JSX.Element {
+  return (
+    <div class="ots-box" role="region" tabIndex={0} aria-label={props.name}>
+      <table>
+        <caption class="ot-sr">{props.name}</caption>
+        {props.children}
+      </table>
+    </div>
+  );
+}
+
 function EdgeTable({ edge }: { readonly edge: Edge }): JSX.Element {
   return (
     <details>
       <summary>Table</summary>
-      <table>
+      <TableBox name="Points over the real manager, by season">
         <thead>
           <tr>
             <th>Season</th>
@@ -249,7 +264,7 @@ function EdgeTable({ edge }: { readonly edge: Edge }): JSX.Element {
             </tr>
           ))}
         </tbody>
-      </table>
+      </TableBox>
     </details>
   );
 }
@@ -274,7 +289,7 @@ function SeasonsTable({ seasons }: { readonly seasons: Seasons }): JSX.Element {
   return (
     <details>
       <summary>Table</summary>
-      <table>
+      <TableBox name="Whole seasons played out">
         <thead>
           <tr>
             <th>Season</th>
@@ -301,7 +316,7 @@ function SeasonsTable({ seasons }: { readonly seasons: Seasons }): JSX.Element {
             </tr>
           ))}
         </tbody>
-      </table>
+      </TableBox>
     </details>
   );
 }
@@ -412,7 +427,7 @@ function AuctionSection({ auction }: { readonly auction: Auction }): JSX.Element
       <Fold meaning={auction.meaning} notes={auction.notes} path={auction.source}>
         <details>
           <summary>Table</summary>
-          <table>
+          <TableBox name="Auction advice, by season">
             <thead>
               <tr>
                 <th>Season</th>
@@ -443,7 +458,7 @@ function AuctionSection({ auction }: { readonly auction: Auction }): JSX.Element
                 </tr>
               ))}
             </tbody>
-          </table>
+          </TableBox>
         </details>
       </Fold>
     </section>
@@ -458,7 +473,7 @@ function PredictionTable(props: {
   return (
     <details>
       <summary>Table</summary>
-      <table>
+      <TableBox name="How well the next pick was guessed">
         <thead>
           <tr>
             <th>Tested on</th>
@@ -488,7 +503,7 @@ function PredictionTable(props: {
             )),
           )}
         </tbody>
-      </table>
+      </TableBox>
     </details>
   );
 }

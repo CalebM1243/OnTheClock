@@ -37,6 +37,8 @@ export const STATS_CSS = `
 .ots-notes li { margin: 3px 0; }
 .ots-card details { margin-top: var(--ot-space-2); }
 .ots-frame table { margin-top: var(--ot-space-2); display: block; overflow-x: auto; }
+.ots-frame .ots-box { overflow-x: auto; }
+.ots-frame .ots-box table { display: table; }
 .ots-frame th, .ots-frame td { white-space: nowrap; }
 .ots-source { display: inline-block; padding: 3px 0; margin-top: 6px; font-size: var(--ot-text-sm); overflow-wrap: anywhere; }
 @media (pointer: coarse) { .ots-source { padding: 12px 0; } }

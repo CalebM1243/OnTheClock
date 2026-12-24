@@ -351,3 +351,19 @@ describe("answers first, in plain words", () => {
     }
   });
 });
+
+describe("the tables, for a keyboard and a screen reader (#1207)", () => {
+  it("gives every table a name and a box that takes the keyboard to scroll it", async () => {
+    const { fetch } = server(true);
+    render(<StatsApp serverUrl="https://x.test" storage={new Store()} fetch={fetch} />);
+    await waitFor(() => expect(document.querySelectorAll("table").length).toBeGreaterThan(2));
+    const names = [...document.querySelectorAll("table")].map((table) => {
+      const box = table.parentElement;
+      expect(box?.getAttribute("role")).toBe("region");
+      expect(box?.getAttribute("tabindex")).toBe("0");
+      expect(box?.getAttribute("aria-label")).toBe(table.caption?.textContent);
+      return table.caption?.textContent;
+    });
+    expect(new Set(names).size).toBe(names.length);
+  });
+});

@@ -620,6 +620,10 @@ async function audit(browser, url, device, selector, prepare = null, act = null)
         await page.goto(url);
         await page.waitForTimeout(250);
         if (act !== null) await act(page);
+        // What a fold holds is checked too (#1207): nothing in a closed one is looked at.
+        await page.evaluate(() => {
+            for (const fold of document.querySelectorAll("details")) fold.open = true;
+        });
         const layout = await page.evaluate(
             (scope) => [
                 ...(scope === null &&
