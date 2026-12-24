@@ -178,9 +178,12 @@ def test_a_finished_league_shows_one_champion_whatever_the_lineups_say() -> None
     )
     _, inputs = espn_report_and_inputs(snap, NOW)
     assert inputs is not None
-    bracket = espn_bracket(inputs, NOW, _lines())
+    lines = _lines(_waivers(out=(4,)))  # the lineups would make team 4 the underdog
+    bracket = espn_bracket(inputs, NOW, lines)
     assert bracket is not None
     assert bracket.round == "done"
+    assert bracket.note is None  # lineups have nothing to say about a finished league
+    assert {t.team: t.state for t in bracket.teams}[4] == "champion"
     assert [t.state for t in bracket.teams].count("champion") == 1
 
 
@@ -232,3 +235,79 @@ def test_either_read_first_gives_the_same_answer_and_the_route_works_it_out_once
         after = api.get(ROUTE, params={"team": 3}).json()
         assert after == first  # the newer read is picked up, whichever came first
         assert get_lines_store_of(other).count("testclient") == 1
+
+
+def test_erasing_an_account_erases_the_lines_kept_for_it() -> None:
+    from ontheclock.account_data import caller_key
+
+    app = create_app(Settings(environment="test", api_requests_per_minute=100_000))
+    with TestClient(app):
+        store = get_lines_store_of(app)
+        store.put(caller_key(7), "123456", _lines())
+        store.put(caller_key(8), "123456", _lines())
+        app.state.account_data.forget(7)
+        assert store.get(caller_key(7), "123456") is None
+        assert store.get(caller_key(8), "123456") is not None
+
+
+def test_the_kept_answer_is_reused_until_either_read_is_renewed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls: list[int] = []
+    real = espn_bracket
+
+    def counted(*args: Any, **kwargs: Any) -> Any:
+        calls.append(1)
+        return real(*args, **kwargs)
+
+    app = create_app(Settings(environment="test", api_requests_per_minute=100_000))
+    report, inputs = espn_report_and_inputs(_history(), NOW)
+    at = READ - timedelta(hours=20)
+    with TestClient(app) as api:
+        keep_espn_odds(app, "testclient", "123456", 2026, report, inputs=inputs)
+        keep_espn_lines(app, "testclient", "123456", _waivers(), at, 0.0, None, {}, _games())
+        monkeypatch.setattr("ontheclock.api.playoff_odds.espn_bracket", counted)
+        for _ in range(3):
+            assert api.get(ROUTE).status_code == 200
+        assert len(calls) == 1
+        keep_espn_lines(
+            app, "testclient", "123456", _waivers(out=(3,)), at, 0.0, None, {}, _games()
+        )
+        api.get(ROUTE)
+        api.get(ROUTE)
+        assert len(calls) == 2
+        keep_espn_odds(app, "testclient", "123456", 2026, report, inputs=inputs)
+        api.get(ROUTE)
+        assert len(calls) == 3
+
+
+def test_a_guillotine_league_makes_no_lines() -> None:
+    assert espn_team_lines(_waivers(leagueType=6), READ, None, {}, _games()) is None
+    app = create_app(Settings(environment="test"))
+    keep_espn_lines(app, "me", "1", _waivers(leagueType=6), READ, 0.0, None, {}, _games())
+    assert get_lines_store_of(app).count("me") == 0
+
+
+def test_one_teams_failure_keeps_the_others(monkeypatch: pytest.MonkeyPatch) -> None:
+    from ontheclock.lineups.espn import espn_week
+
+    real = espn_week
+
+    def broken(*args: Any, **kwargs: Any) -> Any:
+        if kwargs.get("as_team") == 1:
+            raise IndexError("a roster nobody can read")
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr("ontheclock.playoffodds.espn_title.espn_week", broken)
+    kept = _lines()
+    assert sorted(kept.lines) == [2, 3, 4]
+
+
+def test_a_week_in_play_whose_scores_cannot_be_read_says_so() -> None:
+    kickoff = READ - timedelta(hours=3)
+    kept = espn_team_lines(_waivers(), READ, None, {}, _games(kickoff=kickoff))
+    assert kept is not None
+    assert kept.note == "Some games' scores could not be read: the chances are from before kickoff."
+    bracket = espn_bracket(_inputs(), NOW, kept)
+    assert bracket is not None
+    assert bracket.note == kept.note
