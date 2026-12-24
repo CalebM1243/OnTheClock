@@ -7,6 +7,7 @@
  * the list on the left; on the right is the same panel as in a live draft (who to take,
  * who will last, and the draft report at the end), on the draft's live channel.
  */
+import { SERVER_OFF } from "../core/host-answer";
 import type { ComponentChildren, JSX } from "preact";
 import { useEffect, useMemo, useState } from "preact/hooks";
 
@@ -144,8 +145,9 @@ function useResume(
       if (answer.ok) setDraft(answer.value);
       else if (answer.status === 404 && mine) setLost(kept);
       else if (answer.status !== 401 && answer.status !== 403) {
-        // A by-hand draft is the person's own record of a real draft: keep it.
-        if (mine) setTrouble(answer.message);
+        // A by-hand draft is the person's own record of a real draft: keep it. So is any
+        // draft while the server is switched off: it comes back with the server.
+        if (mine || answer.message === SERVER_OFF) setTrouble(answer.message);
         else remember(storage, null);
       }
       setResuming(false);

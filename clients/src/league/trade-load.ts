@@ -5,6 +5,7 @@
  * (`POST .../trade-ideas`). Read-only: none ever proposes a trade on the platform.
  * No browser globals here: the page passes its own `fetch`.
  */
+import { hostAnswered, SERVER_OFF } from "../core/host-answer";
 import type {
   OfferIn,
   OffersOut,
@@ -61,6 +62,7 @@ async function call(
           : { method: "POST" as const, body }),
     });
     if (answer.status === 401 && !secure) return { kind: "problem", message: NEEDS_HTTPS };
+    if (await hostAnswered(answer)) return { kind: "problem", message: SERVER_OFF };
     const json =
       answer.status === 200 || answer.status === 422 || answer.status === 409
         ? await answer.json()

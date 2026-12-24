@@ -4,6 +4,7 @@
  * (`POST /api/v1/dynasty/trade-check`). No browser globals here: the page passes its
  * own `fetch`. Neither ever throws, and each gives up after a timeout.
  */
+import { hostAnswered, SERVER_OFF } from "../core/host-answer";
 import type { TradeFormat, DynastyTradeOut, DynastyTradeValues } from "../core/api.gen";
 import { checkServerUrl } from "../core/server-url";
 import { NEEDS_HTTPS } from "../stats/load";
@@ -69,6 +70,7 @@ async function call<R>(
     };
     if (body !== undefined) init.body = JSON.stringify(body);
     const answer = await fetchFn(baseUrl + path, init);
+    if (await hostAnswered(answer)) return { kind: "problem", message: SERVER_OFF };
     const result = await readAnswer(answer, secure ? token : "", read);
     return isFailure(result) && result.kind === "needs-key" && !secure
       ? { kind: "problem", message: NEEDS_HTTPS }

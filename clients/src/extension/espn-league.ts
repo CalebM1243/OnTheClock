@@ -17,6 +17,7 @@
  *
  * Read-only on ESPN: nothing here writes to ESPN or to the page.
  */
+import { hostAnswered, SERVER_OFF_RESULT } from "../core/host-answer";
 import {
   draftOf,
   draftUrl,
@@ -635,7 +636,11 @@ export function snapshotMessage(message: unknown): SnapshotMessage | null {
 export type PostFetch = (
   url: string,
   init: { method: "POST"; headers: Record<string, string>; body: string; signal: AbortSignal },
-) => Promise<{ status: number }>;
+) => Promise<{
+  status: number;
+  json?(): Promise<unknown>;
+  clone?(): { text(): Promise<string> };
+}>;
 
 /** Post a snapshot to the server (in the worker). Never throws; says what happened. */
 export async function sendSnapshot(
@@ -659,7 +664,14 @@ export async function sendSnapshot(
       body: JSON.stringify(message.snapshot),
       signal: controller.signal,
     });
-    if (reply.status !== 200) return `${label}: the server answered ${reply.status}`;
+    if (reply.status !== 200) {
+      if (
+        typeof reply.json === "function" &&
+        (await hostAnswered(reply as Parameters<typeof hostAnswered>[0]))
+      )
+        return `${label}: ${SERVER_OFF_RESULT}`;
+      return `${label}: the server answered ${reply.status}`;
+    }
     return {
       waivers: WAIVERS_SENT,
       transactions: HISTORY_SENT,

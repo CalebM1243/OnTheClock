@@ -3,6 +3,7 @@
  * (`GET /api/v1/account`) and deleting it (`DELETE /api/v1/account`). No browser
  * globals here: the page passes its own `fetch`.
  */
+import { isHostAnswer, SERVER_OFF } from "../core/host-answer";
 import type { AccountDataOut, DeletedOut, ImportedLeagueOut } from "../core/api.gen";
 import { checkServerUrl } from "../core/server-url";
 import { NEEDS_HTTPS } from "../stats/load";
@@ -64,6 +65,9 @@ async function call<R>(
     } catch {
       body = null;
     }
+    // The host's own answer (server switched off) is not "already gone" or any refusal.
+    if (isHostAnswer(answer.status, body ?? undefined))
+      return { kind: "problem", message: SERVER_OFF };
     const result = read(answer.status, body, headers.Authorization !== undefined);
     if (isFailure(result) && result.kind === "needs-key" && !secure)
       return { kind: "problem", message: NEEDS_HTTPS };

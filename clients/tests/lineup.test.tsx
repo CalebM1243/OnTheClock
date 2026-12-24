@@ -574,7 +574,9 @@ describe("the rain forecast still being read", () => {
     const fetch: LeagueFetch = () => {
       calls += 1;
       return Promise.resolve(
-        calls === 1 ? answer(200, { ...LINEUP, rainPending: true }) : answer(503),
+        calls === 1
+          ? answer(200, { ...LINEUP, rainPending: true })
+          : answer(503, { detail: "busy" }),
       );
     };
     render(
@@ -836,5 +838,63 @@ describe("an ESPN lineup a week behind", () => {
     );
     fireEvent.click(await screen.findByRole("button", { name: "Look again" }));
     await waitFor(() => screen.getByRole("heading", { name: "Week 9 lineup" }));
+  });
+});
+
+describe("when the server is switched off", () => {
+  it("says it plainly on a first load too, with a way to try again", async () => {
+    const fetch: LeagueFetch = () =>
+      Promise.resolve(new Response("<html>Bad gateway</html>", { status: 502 }));
+    render(
+      <Lineup
+        serverUrl={SERVER}
+        fetch={lineupOnly(fetch)}
+        token={TOKEN}
+        platform="espn"
+        leagueId={LEAGUE}
+        username={null}
+        now={() => NOW}
+      />,
+    );
+    await waitFor(() => screen.getByRole("alert"));
+    expect(screen.getByRole("alert").textContent).toContain("switched off or restarting");
+    expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
+  });
+});
+
+describe("a lineup read that meets the host's answer later", () => {
+  it("says the server is switched off, with the time of the lineup it keeps", async () => {
+    let calls = 0;
+    const fetch: LeagueFetch = () => {
+      calls += 1;
+      return Promise.resolve(
+        calls === 1
+          ? new Response(JSON.stringify({ ...LINEUP, rainPending: true }), { status: 200 })
+          : new Response('{"status":"error","code":404,"message":"Application not found"}', {
+              status: 404,
+            }),
+      );
+    };
+    render(
+      <Lineup
+        serverUrl={SERVER}
+        fetch={lineupOnly(fetch)}
+        token={TOKEN}
+        platform="sleeper"
+        leagueId={LEAGUE}
+        username="me"
+        now={() => NOW}
+        rainRetryMs={10}
+      />,
+    );
+    await waitFor(() => screen.getByRole("heading", { name: "Week 9 lineup" }));
+    await waitFor(() => expect(calls).toBe(2));
+    await waitFor(() => screen.getByRole("alert"));
+    const said = screen.getByRole("alert").textContent ?? "";
+    expect(said).toContain("switched off or restarting");
+    expect(said).toContain("This one is from");
+    expect(said).not.toContain("Couldn't get a newer lineup");
+    expect(screen.getByRole("heading", { name: "Week 9 lineup" })).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/wasn't found|Open the league on ESPN/);
   });
 });
