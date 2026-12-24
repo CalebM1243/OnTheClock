@@ -114,7 +114,7 @@ def test_open_sign_up_with_the_ranks_for_everyone_does_not_start(
     settings = Settings(
         _env_file=None,
         environment="test",
-        signup=signup,
+        signup=signup,  # type: ignore[arg-type]
         advice_consensus=switch,  # type: ignore[arg-type]
     )
     assert (settings.consensus_problem is not None) is refused
