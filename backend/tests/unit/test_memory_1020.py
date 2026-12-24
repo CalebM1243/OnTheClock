@@ -5,8 +5,12 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import httpx
+
+from ontheclock.adapters.sleeper.client import DEFAULT_PROJECTIONS_URL, SleeperClient
 from ontheclock.adapters.sleeper.projections import STAT_ROWS, share_field_sets
 from ontheclock.sessions.planning import memory_mb
+from tests.conftest import FakeSleeperAPI
 
 PAYLOAD = [
     {
@@ -123,3 +127,19 @@ def test_v1_limit_peak_and_use_all_show(tmp_path: Path) -> None:
         "memoryPeakMb": 512,
         "memoryUsedMb": 390,
     }
+
+
+async def test_the_client_hands_back_rows_that_share_their_field_sets(
+    fake_sleeper: FakeSleeperAPI, sleeper_client: SleeperClient
+) -> None:
+    """Held, so that removing the sharing from the client's path fails a test."""
+    fake_sleeper.router.get(url__startswith=f"{DEFAULT_PROJECTIONS_URL}/projections/").mock(
+        return_value=httpx.Response(200, json=PAYLOAD)
+    )
+    rows = await sleeper_client.get_season_projections("2027")
+    assert [row.player_id for row in rows] == ["1", "2", "3", "4"]
+    assert rows[0].model_fields_set is rows[1].model_fields_set
+    assert rows[0].model_fields_set is not rows[2].model_fields_set
+    assert rows[0].player is not None
+    assert rows[1].player is not None
+    assert rows[0].player.model_fields_set is rows[1].player.model_fields_set
