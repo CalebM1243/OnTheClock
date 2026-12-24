@@ -722,10 +722,8 @@ def _best_set(week: LineupWeek) -> LineupWeek:
         active = sorted(dict.fromkeys(team.active))[:MAX_PLAYERS_SHOWN]
         worth = {p: max(roster.score(p).mean, 0.0) for p in active}
         chosen = best_lineup(week.seats, active, roster.positions, worth)
-        seated = dict(zip(range(len(week.seats)), [p or EMPTY for _, p in roster.seating(chosen)]))
-        return replace(
-            team, starters=tuple(seated[i] for i in range(len(week.seats))), in_slot_order=True
-        )
+        seated = tuple(p or EMPTY for _, p in roster.seating(chosen))
+        return replace(team, starters=seated, in_slot_order=True)
 
     return replace(
         week,

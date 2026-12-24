@@ -468,8 +468,6 @@ class LiveAdvice:
     has_defenders: bool = False
     """The league starts individual defensive players: the page says they are never
     suggested as drops."""
-    best_ball: bool = False
-    """Sleeper best ball: the lineup sets itself, so news never says to bench anyone."""
     weekly_source: str = "sleeper"
     """Where this week's numbers came from: ``sleeper``, or the stand-in's ``own``
     forecast or season estimate (``form``), see :mod:`ontheclock.waivers.stand_in`."""
