@@ -336,6 +336,10 @@ class RegretOut(DomainModel):
     weeks: int
     opponents_known: bool
     """False when the schedule was not read: no lost wins are counted."""
+    best_ball: bool = Field(
+        default=False, exclude_if=lambda v: not v, json_schema_extra=OMITTED_WHEN_OFF
+    )
+    """Sleeper best ball: the lineup sets itself, so there is no regret to show."""
 
     @classmethod
     def of(cls, r: RegretCard) -> RegretOut:
@@ -366,6 +370,7 @@ class RegretOut(DomainModel):
             ],
             weeks=r.weeks,
             opponents_known=r.opponents_known,
+            best_ball=r.best_ball,
         )  # fmt: skip
 
 

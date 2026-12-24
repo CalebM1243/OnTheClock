@@ -1414,6 +1414,7 @@ export interface RegretBlunderOut {
  * Each team's real starting lineup against its best lineup in hindsight.
  */
 export interface RegretOut {
+  readonly bestBall?: boolean;
   readonly blunders: readonly RegretBlunderOut[];
   readonly opponentsKnown: boolean;
   readonly teams: readonly RegretTeamOut[];
@@ -2056,6 +2057,7 @@ export type Verdict = (typeof Verdict_VALUES)[number];
 
 export interface WaiverAdvice {
   readonly alerts: readonly WaiverAlert[];
+  readonly bestBall?: boolean;
   readonly budgetLeft: number | null;
   readonly guillotine: Guillotine | null;
   readonly hasDefenders: boolean;
@@ -2088,6 +2090,7 @@ export interface WaiverAdvice {
 export interface WaiverAlert {
   readonly action: "sit" | "replace" | "watch" | "claim" | "played";
   readonly adds: number | null;
+  readonly bestBall?: boolean;
   readonly inLineup: boolean;
   readonly inSetLineup: boolean | null;
   readonly inactivesOut: boolean;

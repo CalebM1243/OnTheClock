@@ -99,7 +99,7 @@ def live_week(week: LineupWeek, games: WeekLines | None, now: datetime) -> Lineu
     return replace(
         week,
         live=Live(
-            frozenset(started),
+            frozenset() if week.best_ball else frozenset(started),  # best ball: no one is locked
             share,
             points,
             scores=True,

@@ -80,6 +80,9 @@ class RegretCard:
     """The biggest single weeks, biggest first."""
     weeks: int
     opponents_known: bool
+    best_ball: bool = False
+    """A best ball league: Sleeper counts each team's best lineup, so there is no set
+    lineup to regret."""
 
 
 def pairings(games: Iterable[tuple[int, int, int]]) -> dict[int, dict[int, int]]:

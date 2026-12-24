@@ -7,7 +7,7 @@ import asyncio
 import re
 import time
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 from ontheclock.adapters.errors import (
@@ -173,6 +173,8 @@ class TransactionService:
         schedule = sleeper_schedule(league_season)
         whatif = await asyncio.to_thread(whatif_of, data, moves_in, schedule, names)
         regret = await asyncio.to_thread(regret_of, data, names, schedule)
+        if league_season.best_ball:
+            regret = replace(regret, best_ball=True)
         if len(self._drafts) >= MAX_KEPT:
             self._drafts.pop(next(iter(self._drafts)))
         self._drafts[league_id] = graded
