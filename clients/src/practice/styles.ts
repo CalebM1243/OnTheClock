@@ -26,7 +26,7 @@ export const PRACTICE_CSS = `
 /* The panel's own short-window rule (it scrolls as one) is for the extension; here the panel sits in a box of limited height and keeps scrolling inside it. */
 @media (max-height: 479px) { .otp-advice > .otc { overflow-y: hidden; } .otp-advice > .otc .otc-body, .otp-advice > .otc .otc-sheet { flex: 1 1 auto; overflow-y: auto; } }
 .otp-board { background: var(--ot-inset); border: 1px solid var(--ot-line); border-radius: 16px; padding: 16px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
-.otp-head { display: flex; justify-content: space-between; align-items: center; }
+.otp-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; }
 .otp-head h1 { margin: 0; font-size: 20px; }
 .otp-status { padding: 12px 14px; border-radius: 12px; background: var(--ot-surface); color: var(--ot-text-2); }
 .otp-yours { background: var(--ot-accent-bg); color: var(--ot-accent-text); border: 1px solid var(--ot-accent); }

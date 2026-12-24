@@ -11,7 +11,7 @@ import { SERVER_OFF } from "../core/host-answer";
 import type { ComponentChildren, JSX } from "preact";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 
-import { ChannelClient, type ChannelOptions } from "../core/channel";
+import { ChannelClient, type ChannelOptions, type ChannelStatus } from "../core/channel";
 import { DraftStore } from "../core/state";
 import type { PlayerTag } from "../core/tags";
 import { useTags } from "../dashboard/useTags";
@@ -103,10 +103,25 @@ function Advice(props: {
   readonly draft: PracticeState;
   readonly api: Client;
   readonly sender: Sender;
+  /** The channel says the server has no such draft. */
+  readonly onGone: (status: number) => void;
 }): JSX.Element {
   const { draftId, slot } = props.draft;
   const store = useMemo(() => new DraftStore(), [draftId]);
+  // A practice draft the server lost shows the ended card, not the live panel's hint about
+  // a Sleeper link or an ESPN draft (which is no use here).
+  const { onGone } = props;
+  useEffect(
+    () =>
+      store.subscribe(() => {
+        const { connection } = store.state;
+        if (connection.phase === "stopped" && connection.reason === "notFound") onGone(404);
+      }),
+    [store, onGone],
+  );
   const [client, setClient] = useState<{ retry(): void } | null>(null);
+  const finished = useRef(props.draft.complete);
+  finished.current = props.draft.complete;
   const { serverUrl, createClient, loadTags } = props.props;
   const tags = useTags(loadTags, props.token);
   useEffect(() => {
@@ -114,7 +129,16 @@ function Advice(props: {
       baseUrl: serverUrl,
       draftId,
       hello: { token: props.token, slot, ...ADVICE },
-      onStatus: (status) => store.dispatch({ kind: "status", status, at: Date.now() }),
+      onStatus: (status) => {
+        // A finished draft's board and report stay readable when the server lets the
+        // draft go: the panel keeps what it has instead of showing a "not found" hint.
+        // The panel says "Draft over" (true, and it keeps the report) instead of "Not found"
+        // or a "Reconnecting" that nothing is trying any more.
+        const lost = status.phase === "stopped" && status.reason === "notFound";
+        const shown: ChannelStatus =
+          finished.current && lost ? { phase: "stopped", reason: "finished", detail: "" } : status;
+        store.dispatch({ kind: "status", status: shown, at: Date.now() });
+      },
       onMessage: (message) => store.dispatch({ kind: "message", message, heardAt: Date.now() }),
     };
     const made = (createClient ?? ((o: ChannelOptions) => new ChannelClient(o)))(options);
@@ -451,12 +475,20 @@ function ActiveDraft(a: {
           draft={draft}
           onChange={a.onChange}
           onNew={a.onNew}
+          onGone={a.onGone}
           sender={sender}
           keyForm={a.keyForm}
         />
       )}
       <div class="otp-advice">
-        <Advice props={a.props} token={a.token} draft={draft} api={api} sender={sender} />
+        <Advice
+          props={a.props}
+          token={a.token}
+          draft={draft}
+          api={api}
+          sender={sender}
+          onGone={a.onGone}
+        />
       </div>
     </div>
   );
