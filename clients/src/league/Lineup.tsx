@@ -8,7 +8,7 @@
 import { GoLink, type Go } from "./GoLink";
 import type { JSX } from "preact";
 import { createContext } from "preact";
-import { useContext, useEffect, useState } from "preact/hooks";
+import { useContext, useEffect, useRef, useState } from "preact/hooks";
 
 import type {
   AutoSubOut,
@@ -160,22 +160,24 @@ export function Lineup(props: LineupProps): JSX.Element {
   const pickups = usePickups(props, loaded);
   // The rain forecast was still being read: ask once more, by itself, in a few seconds.
   const [asked, setAsked] = useState(false);
+  // Set as soon as the ask comes back, whatever the page has done since: the answer's own
+  // re-render can clean the effect up before this callback runs, and a state set only
+  // "while live" would then be lost, and the page would ask a third time (#1095).
+  const askedOnce = useRef(false);
   const pending = loaded?.kind === "ok" && loaded.lineup.rainPending;
   useEffect(() => {
-    if (!pending || asked) return undefined;
-    let live = true;
+    if (!pending || asked || askedOnce.current) return undefined;
     const timer = setTimeout(() => {
       // Quietly: the lineup stays on the screen, and only a good answer replaces it.
       // "Asked" is set once the answer is in, so a slow answer isn't thrown away.
       void ask().then((result) => {
         // "skipped": another read was already under way; its answer carries the rain too.
-        if (live && result !== "skipped") setAsked(true);
+        if (result === "skipped") return;
+        askedOnce.current = true;
+        setAsked(true);
       });
     }, props.rainRetryMs ?? RAIN_RETRY_MS);
-    return () => {
-      live = false;
-      clearTimeout(timer);
-    };
+    return () => clearTimeout(timer);
   }, [pending, asked, props.rainRetryMs, ask, loaded]);
   const settled = loaded !== null;
   useEffect(() => {
