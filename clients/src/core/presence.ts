@@ -7,7 +7,7 @@
  */
 import type { Presence, TeamPresence } from "./api.gen";
 import { Presence_VALUES } from "./api.gen";
-import { ESPN_FEED_ID } from "./channel";
+import { ESPN_FEED_ID } from "./ids";
 
 /** Long enough for a server that is busy working out a report; short enough that a
  * press that went nowhere says so while the person still remembers pressing. */

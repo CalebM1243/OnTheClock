@@ -14,7 +14,7 @@
  * picks, and checks them against Sleeper itself every minute).
  */
 import { SLEEPER_API } from "./auction-block";
-import { DRAFT_ID } from "./channel";
+import { DRAFT_ID } from "./ids";
 
 /** Picks are sent this often even when nothing changed: the server counts a feed as
  * live for 30 s after its last one. */

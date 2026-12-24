@@ -8,7 +8,7 @@
 import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
-import { ESPN_FEED_ID } from "../core/channel";
+import { ESPN_FEED_ID } from "../core/ids";
 import { checkServerUrl } from "../core/server-url";
 
 export const LOOK_EVERY_MS = 15_000;
