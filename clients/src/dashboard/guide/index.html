@@ -218,6 +218,24 @@
             .site-foot a:hover {
                 color: var(--ot-text);
             }
+            .site-bar nav a.site-account {
+                margin-left: 10px;
+                position: relative;
+            }
+            .site-row a.site-account::before {
+                content: "";
+                position: absolute;
+                left: -6px;
+                top: 10px;
+                bottom: 10px;
+                width: 1px;
+                background: #3a4553;
+            }
+            .site-fold nav a.site-account {
+                margin: 6px 0 0;
+                border-top: 1px solid #2a323d;
+                border-radius: 0 0 8px 8px;
+            }
             .site-fold {
                 display: none;
             }
@@ -349,6 +367,7 @@
                     <a href="/app/board/">Prep</a>
                     <a href="/app/stats/">Results</a>
                     <a href="/app/guide/" aria-current="page">Guide</a>
+                    <a class="site-account" href="/app/account/">Account</a>
                 </nav>
                 <details class="site-fold">
                     <summary>Menu</summary>
@@ -358,6 +377,7 @@
                         <a href="/app/board/">Prep</a>
                         <a href="/app/stats/">Results</a>
                         <a href="/app/guide/" aria-current="page">Guide</a>
+                        <a class="site-account" href="/app/account/">Account</a>
                     </nav>
                 </details>
             </div>
@@ -1089,7 +1109,6 @@
         </main>
         <footer class="site-foot" aria-label="More Handcuff pages">
             <a href="/app/dynasty/">Dynasty trades</a>
-            <a href="/app/account/">Account</a>
             <a href="/app/privacy/">Privacy</a>
             <a href="/app/terms/">Terms</a>
         </footer>

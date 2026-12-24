@@ -71,7 +71,7 @@ export function AccountApp(props: AccountAppProps): JSX.Element {
 
   return (
     <div class="ots-frame">
-      <PageHeader page={null} heading="Account" />
+      <PageHeader page="account" heading="Account" />
       {deleted !== null ? (
         <Deleted result={deleted} />
       ) : (
