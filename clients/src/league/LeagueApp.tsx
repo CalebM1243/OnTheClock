@@ -136,13 +136,25 @@ function usePageBehaviour(view: string, open: (id: string) => void) {
 }
 
 /** The access key, kept in the browser as it is set. */
-function useRememberedKey(storage: TextStore): [string, (key: string) => void] {
+function useRememberedKey(storage: TextStore, after: () => void): [string, (key: string) => void] {
   const [token, setToken] = useState(() => loadRemembered(storage).token);
   const set = (key: string): void => {
     saveRemembered(storage, { ...loadRemembered(storage), token: key });
     setToken(key);
+    after();
   };
   return [token, set];
+}
+
+/** The platform and league saved in this browser; `reload` takes up what is saved now. */
+function useSavedLeague(storage: TextStore) {
+  const [platform, setPlatform] = useState<Platform>(() => loadPlatform(storage));
+  const [choice, setChoice] = useState<LeagueChoice | null>(() => loadChoice(storage));
+  const reload = (): void => {
+    setPlatform(loadPlatform(storage));
+    setChoice(loadChoice(storage));
+  };
+  return { platform, setPlatform, choice, setChoice, reload };
 }
 
 /** A league saved before names were kept gets its name from the user's list, quietly. */
@@ -250,16 +262,15 @@ function FirstChoice(props: Parameters<typeof LeagueChooser>[0]): JSX.Element {
 
 export function LeagueApp(props: LeagueAppProps): JSX.Element {
   const { storage, links, tabHistory, serverUrl, fetch } = props;
-  const [token, useKey] = useRememberedKey(storage);
+  const [token, useKey] = useRememberedKey(storage, () => changed());
   const { startLink, handedOver } = useStartLink(props);
-  const [platform, setPlatform] = useState<Platform>(() => loadPlatform(storage));
-  const [choice, setChoice] = useState<LeagueChoice | null>(() => loadChoice(storage));
+  const { platform, setPlatform, choice, setChoice, reload } = useSavedLeague(storage);
   const [switching, setSwitching] = useState(false);
   const { view, open, show } = useOpenTab(tabHistory, startLink?.tab ?? null);
   const { frame, openPage } = usePageBehaviour(view, open);
-  // Counts league changes and tapped alerts: a tab already open reads the league again.
-  const [epoch, setEpoch] = useState(0);
+  const [epoch, setEpoch] = useState(0); // league changes and tapped alerts: tabs read again
   const changed = (): void => {
+    reload(); // what is saved now: a different key may have cleared the league
     setSwitching(false);
     setEpoch((n) => n + 1);
   };
@@ -269,8 +280,6 @@ export function LeagueApp(props: LeagueAppProps): JSX.Element {
       if (link === null) return;
       if (handedOver(hash)) return void show(link.tab); // acted on before the first draw
       rememberLinked(storage, link);
-      setPlatform(loadPlatform(storage));
-      setChoice(loadChoice(storage));
       show(link.tab);
       changed();
     };
@@ -293,7 +302,6 @@ export function LeagueApp(props: LeagueAppProps): JSX.Element {
     },
     onSleeper: (next: LeagueChoice): void => {
       rememberSleeper(storage, next);
-      setChoice(next);
       changed();
     },
     ...rememberedUser(storage),

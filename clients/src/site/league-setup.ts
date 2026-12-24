@@ -22,6 +22,19 @@ import {
 export const SETUP_KEY = "ontheclock.setup.v1";
 const KEEPERS_KEY = "ontheclock.keepers.format.v1";
 const BOARD_KEY = "ontheclock.board.format.v1";
+const MAX_LEAGUE_NAME = 60;
+
+/** True when this browser has a league saved by any prep page. False is a first visit:
+ * the setup is only ESPN's usual league, nothing the person told us. */
+export function hasSavedLeague(store: TextStore): boolean {
+  try {
+    return [SETUP_KEY, CHEAT_SHEET_KEY, KEEPERS_KEY, BOARD_KEY].some(
+      (key) => store.getItem(key) !== null,
+    );
+  } catch {
+    return true; // blocked storage: never fill anything in unasked
+  }
+}
 
 /** The sizes every prep page can use (the board and practice start at 4, the sheet stops at
  * 16). */
@@ -43,7 +56,7 @@ export function sizeNote(teams: number): string {
 export type Source =
   | { readonly kind: "typed" }
   | { readonly kind: "sleeper"; readonly id: string }
-  | { readonly kind: "espn"; readonly id: string };
+  | { readonly kind: "espn"; readonly id: string; readonly name?: string };
 
 export type Lineup = "1qb" | "sf" | "2qb";
 export type Scoring = "ppr" | "half" | "std";
@@ -127,9 +140,14 @@ const whole = (v: unknown, low: number, high: number, fallback: number): number 
 
 function sourceOf(raw: unknown): Source {
   if (typeof raw === "object" && raw !== null) {
-    const v = raw as { kind?: unknown; id?: unknown };
+    const v = raw as { kind?: unknown; id?: unknown; name?: unknown };
     if ((v.kind === "sleeper" || v.kind === "espn") && typeof v.id === "string") {
-      if (/^\d{1,25}$/.test(v.id)) return { kind: v.kind, id: v.id };
+      if (/^\d{1,25}$/.test(v.id)) {
+        const name = typeof v.name === "string" ? v.name.trim().slice(0, MAX_LEAGUE_NAME) : "";
+        return v.kind === "espn" && name !== ""
+          ? { kind: "espn", id: v.id, name }
+          : { kind: v.kind, id: v.id };
+      }
     }
   }
   return DEFAULT_SETUP.source;
@@ -290,7 +308,8 @@ const LINEUP_WORDS: Record<Lineup, string> = { "1qb": "1 QB", sf: "superflex", "
 
 export const scoringWords = (scoring: Scoring): string => SCORING_WORDS[scoring];
 
-/** "10 teams · PPR · 1 QB · snake": the bar's one line. */
+/** "10 teams · PPR · 1 QB · snake · pick 5": the bar's one line (a snake draft's spot is
+ * left out while it isn't known). */
 export function describeSetup(setup: LeagueSetup): string {
   const scoring = !setup.settingsRead
     ? "settings: check these"
@@ -302,6 +321,7 @@ export function describeSetup(setup: LeagueSetup): string {
     scoring,
     LINEUP_WORDS[lineupOf(setup.slots)],
     setup.auction ? "auction" : "snake",
+    ...(setup.auction || setup.slot === 0 ? [] : [`pick ${setup.slot}`]),
   ].join(" · ");
 }
 

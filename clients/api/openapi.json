@@ -3133,6 +3133,28 @@
     "additionalProperties": false,
     "description": "An ESPN league the person's extension sent, to practice in.",
     "properties": {
+     "budget": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Budget"
+     },
+     "draftSlot": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Draftslot"
+     },
      "draftType": {
       "title": "Drafttype",
       "type": "string"
@@ -3145,9 +3167,61 @@
       "title": "Name",
       "type": "string"
      },
+     "passTd": {
+      "anyOf": [
+       {
+        "enum": [
+         4,
+         6
+        ],
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Passtd"
+     },
+     "scoring": {
+      "anyOf": [
+       {
+        "enum": [
+         "ppr",
+         "half",
+         "std"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Scoring"
+     },
      "season": {
       "title": "Season",
       "type": "integer"
+     },
+     "slots": {
+      "additionalProperties": {
+       "type": "integer"
+      },
+      "propertyNames": {
+       "$ref": "#/components/schemas/RosterSlot"
+      },
+      "title": "Slots",
+      "type": "object"
+     },
+     "tePremium": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Tepremium"
      },
      "teams": {
       "title": "Teams",

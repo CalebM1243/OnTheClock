@@ -8,15 +8,22 @@
 import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
-import type { EspnLeagueKept } from "../core/api.gen";
 import type { TextStore } from "../dashboard/remembered";
 import { leagueIdFrom, readLeague, type KeepersFetch } from "../keepers/load";
 import { currentPath, googleStartHref, useAccountProbe } from "./account-probe";
 import { sendLeagueToLeaguePage } from "./league-link";
-import { loadChoice, loadEspnLeagues, type LeagueFetch } from "../league/load";
+import { loadChoice, type LeagueFetch } from "../league/load";
+import {
+  syncWithEspn,
+  loadKnownEspn,
+  loadKnownRead,
+  rememberSeen,
+  setupFromKnown,
+  wordsAfterFill,
+  type EspnKnown,
+} from "./espn-known";
 import {
   MAX_TEAMS,
-  fitTeams,
   setupFromSleeper,
   sizeNote,
   MIN_TEAMS,
@@ -24,6 +31,7 @@ import {
   cleanSetup,
   loadSetup,
   describeSetup,
+  hasSavedLeague,
   scoringWords,
   flexOf,
   lineupOf,
@@ -300,7 +308,9 @@ async function readSleeperInto(
 
 const USERNAME = /^[A-Za-z0-9_]{1,40}$/;
 
-function SleeperFill(props: LeagueBarProps & Setter) {
+function SleeperFill(
+  props: LeagueBarProps & Setter & { readonly onKeyNote: (on: boolean) => void },
+) {
   const { storage, set } = props;
   const [link, setLink] = useState(
     props.setup.source.kind === "sleeper" ? props.setup.source.id : "",
@@ -308,6 +318,9 @@ function SleeperFill(props: LeagueBarProps & Setter) {
   const [user, setUser] = useState(() => savedUser(storage));
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
+  const { onKeyNote } = props;
+  // The key note shows once on the bar: here while this form says it, else with the ESPN list.
+  useEffect(() => onKeyNote(message === KEY_WORDS), [message]);
   const fill = async (): Promise<void> => {
     const id = leagueIdFrom(link);
     if (id === null) {
@@ -346,17 +359,94 @@ function SleeperFill(props: LeagueBarProps & Setter) {
   );
 }
 
-/** Fill in an ESPN league the extension read; the words to show (a size it can't take). */
-function applyEspn(set: SetupSetter, setup: LeagueSetup, league: EspnLeagueKept): string {
-  set({
-    source: { kind: "espn", id: league.leagueId },
-    platform: "espn",
-    teams: league.teams === null ? setup.teams : fitTeams(league.teams),
-    // ESPN's scoring isn't in what the extension reads: never guessed silently.
-    scoringChecked: false,
-    ...(Object.keys(league.slots).length > 0 ? { slots: league.slots } : {}),
-  });
-  return league.teams === null ? "" : sizeNote(league.teams);
+/** Fill in an ESPN league the extension read; the words to show (a size it can't take, a
+ * draft spot ESPN hasn't set). */
+function applyEspn(
+  set: SetupSetter,
+  setup: LeagueSetup,
+  storage: TextStore,
+  league: EspnKnown,
+): string {
+  set(setupFromKnown(league, setup));
+  rememberSeen(storage, league);
+  return wordsAfterFill(league);
+}
+
+/** "Using your ESPN league X." and what filling it in had to say. */
+const usedWords = (league: EspnKnown, note: string): string =>
+  `Using your ESPN league ${league.name ?? league.leagueId}. ${note}`.trim();
+
+const leagueName = (league: EspnKnown): string => league.name ?? `ESPN league ${league.leagueId}`;
+
+/** The one ESPN league to start from on a first visit, or one to offer later. */
+function onlyLeague(known: readonly EspnKnown[], setup: LeagueSetup): EspnKnown | undefined {
+  return setup.source.kind === "typed" && known.length === 1 ? known[0] : undefined;
+}
+
+/** Keeps the league named here in step with ESPN on every page: the only ESPN league is
+ * used on a first visit and offered otherwise, and a change ESPN made (draft spot, size,
+ * scoring) is taken and said once. A failed read changes nothing. */
+function EspnWatch(props: LeagueBarProps & Setter) {
+  const { setup, set, storage } = props;
+  const [known, setKnown] = useState<readonly EspnKnown[] | null>(null);
+  const [said, setSaid] = useState("");
+  useEffect(() => {
+    let live = true;
+    void loadKnownEspn(props.fetch as LeagueFetch, props.serverUrl, props.token).then((got) => {
+      if (live) setKnown(got);
+    });
+    return () => {
+      live = false;
+    };
+  }, [props.fetch, props.serverUrl, props.token]);
+  useEffect(() => {
+    if (known === null) return;
+    const only = onlyLeague(known, setup);
+    // Asked when the read is in, not when the page opened: anything the person set meanwhile
+    // is saved and stands.
+    if (!hasSavedLeague(storage) && only !== undefined) {
+      setSaid(usedWords(only, applyEspn(set, setup, storage, only)));
+      return;
+    }
+    const id = setup.source.kind === "espn" ? setup.source.id : null;
+    const mine = known.find((l) => l.leagueId === id);
+    if (mine === undefined) return;
+    if (!setup.settingsRead) {
+      // Named on the League page with the last league's numbers: fill in the whole league.
+      setSaid(usedWords(mine, applyEspn(set, setup, storage, mine)));
+      return;
+    }
+    const { patch, lines } = syncWithEspn(storage, mine, setup);
+    if (Object.keys(patch).length > 0) set(patch);
+    rememberSeen(storage, mine);
+    setSaid(lines.join(" "));
+    // Once per read: `set` and `setup` change with the fill itself.
+  }, [known]);
+  const only = known === null ? undefined : onlyLeague(known, setup);
+  return (
+    <>
+      {said === "" ? null : (
+        <p class="ots-league-note" role="status">
+          {said}
+        </p>
+      )}
+      {only === undefined || !hasSavedLeague(storage) ? null : (
+        <div class="ots-league-fill">
+          <p class="ots-league-note">
+            Your ESPN league {leagueName(only)}
+            {only.teams === null ? "" : ` (${only.teams} teams)`} isn't the one used here.
+          </p>
+          <button
+            type="button"
+            class="ot-btn"
+            onClick={() => setSaid(usedWords(only, applyEspn(set, setup, storage, only)))}
+          >
+            Use my ESPN league
+          </button>
+        </div>
+      )}
+    </>
+  );
 }
 
 /** The Sleeper username for a league: the one the League page chose it with, else the one
@@ -392,13 +482,13 @@ function UnreadNote(props: LeagueBarProps & Setter & { readonly onForm: () => vo
         props.onForm();
       }
     } else {
-      const got = await loadEspnLeagues(props.fetch as LeagueFetch, props.serverUrl, props.token);
-      const league = got.kind === "ok" ? got.leagues.find((l) => l.leagueId === source.id) : null;
+      const got = await loadKnownEspn(props.fetch as LeagueFetch, props.serverUrl, props.token);
+      const league = got.find((l) => l.leagueId === source.id);
       if (league === null || league === undefined) {
         setMessage("The extension hasn't read this league yet: set the numbers below.");
         props.onForm();
       } else {
-        setMessage(applyEspn(set, setup, league));
+        setMessage(applyEspn(set, setup, props.storage, league));
       }
     }
     setBusy(false);
@@ -427,25 +517,29 @@ function UnreadNote(props: LeagueBarProps & Setter & { readonly onForm: () => vo
   );
 }
 
-function EspnFill(props: LeagueBarProps & { readonly set: (p: Partial<LeagueSetup>) => void }) {
-  const [leagues, setLeagues] = useState<readonly EspnLeagueKept[]>([]);
+function EspnFill(
+  props: LeagueBarProps & {
+    readonly set: (p: Partial<LeagueSetup>) => void;
+    readonly quietKey: boolean;
+  },
+) {
+  const [leagues, setLeagues] = useState<readonly EspnKnown[]>([]);
   const [note, setNote] = useState("");
   useEffect(() => {
     let live = true;
-    void loadEspnLeagues(props.fetch as LeagueFetch, props.serverUrl, props.token).then((got) => {
+    void loadKnownRead(props.fetch as LeagueFetch, props.serverUrl, props.token).then((got) => {
       if (!live) return;
-      if (got.kind === "ok") {
-        setLeagues(got.leagues);
-        // A key put in since the refusal: its note (and the Google button) go.
-        setNote((was) => (was === KEY_WORDS ? "" : was));
-      } else if (got.kind === "needs-key") setNote(KEY_WORDS);
+      setLeagues(got.leagues);
+      // A key put in since the refusal: its note (and the Google button) go.
+      setNote(got.needsKey ? KEY_WORDS : (was) => (was === KEY_WORDS ? "" : was));
     });
     return () => {
       live = false;
     };
   }, [props.fetch, props.serverUrl, props.token]);
   const usable = leagues.filter((l) => l.teams !== null || Object.keys(l.slots).length > 0);
-  if (usable.length === 0 && note === "") return null;
+  const said = props.quietKey && note === KEY_WORDS ? "" : note;
+  if (usable.length === 0 && said === "") return null;
   return (
     <div class="ots-league-espn">
       {usable.map((league) => (
@@ -453,19 +547,20 @@ function EspnFill(props: LeagueBarProps & { readonly set: (p: Partial<LeagueSetu
           type="button"
           class="ot-btn"
           key={league.leagueId}
-          onClick={() => setNote(applyEspn(props.set, props.setup, league))}
+          onClick={() => setNote(applyEspn(props.set, props.setup, props.storage, league))}
         >
-          Use ESPN league {league.leagueId}
+          Use ESPN league {league.name ?? league.leagueId}
           {league.teams === null ? "" : ` (${league.teams} teams)`}
         </button>
       ))}
-      <Said message={note} />
+      <Said message={said} />
     </div>
   );
 }
 
 export function LeagueBar(props: LeagueBarProps): JSX.Element {
   const [open, setOpen] = useState(false);
+  const [sleeperKeyNote, setSleeperKeyNote] = useState(false);
   const set = useSetup(props);
   const { setup } = props;
   const from =
@@ -473,7 +568,7 @@ export function LeagueBar(props: LeagueBarProps): JSX.Element {
       ? ""
       : setup.source.kind === "sleeper"
         ? ` · Sleeper league ${setup.source.id}`
-        : ` · ESPN league ${setup.source.id}`;
+        : ` · ${setup.source.name ?? `ESPN league ${setup.source.id}`}`;
   return (
     <section class="ots-league" aria-label="Your league">
       <div class="ots-league-line">
@@ -495,6 +590,7 @@ export function LeagueBar(props: LeagueBarProps): JSX.Element {
       )}
       {props.note === undefined ? null : <p class="ots-league-note">{props.note}</p>}
       <UnreadNote {...props} set={set} onForm={() => setOpen(true)} />
+      <EspnWatch {...props} set={set} />
       {open ? (
         <>
           {setup.scoringChecked ? null : (
@@ -510,8 +606,8 @@ export function LeagueBar(props: LeagueBarProps): JSX.Element {
           <Fields {...props} set={set} />
           <div class="ots-league-fill">
             <strong class="ots-league-note">Fill in from a league</strong>
-            <EspnFill {...props} set={set} />
-            <SleeperFill {...props} set={set} />
+            <EspnFill {...props} set={set} quietKey={sleeperKeyNote} />
+            <SleeperFill {...props} set={set} onKeyNote={setSleeperKeyNote} />
           </div>
         </>
       ) : null}

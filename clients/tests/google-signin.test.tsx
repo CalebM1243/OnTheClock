@@ -354,13 +354,21 @@ describe("the league bar on the Keepers and Scouting pages", () => {
     await screen.findByText(/This server wants an access key/);
   }
 
+  /** Both reads have answered: the note's one button is on the page. */
+  const oneLink = (): Promise<HTMLElement> =>
+    waitFor(() => {
+      const links = screen.getAllByRole("link", { name: "Sign in with Google" });
+      expect(links).toHaveLength(1);
+      return links[0] as HTMLElement;
+    });
+
   it("offers Sign in with Google on Scouting, coming back to the page", async () => {
     serverSays(me(true));
     await fillIn(
       "/app/scouting/",
       <ScoutingApp serverUrl="https://x.test" storage={new Store()} fetch={refuse} />,
     );
-    const link = await screen.findByRole("link", { name: "Sign in with Google" });
+    const link = await oneLink();
     expect(link.getAttribute("href")).toBe(googleStartHref("/app/scouting/"));
   });
 
@@ -380,7 +388,7 @@ describe("the league bar on the Keepers and Scouting pages", () => {
       "/app/keepers/",
       <KeepersApp serverUrl="https://x.test" storage={new Store()} fetch={refuse} />,
     );
-    const link = await screen.findByRole("link", { name: "Sign in with Google" });
+    const link = await oneLink();
     expect(link.getAttribute("href")).toBe(googleStartHref("/app/keepers/"));
   });
 

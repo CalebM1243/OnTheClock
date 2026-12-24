@@ -83,6 +83,18 @@ players, no league to read past drafts from), so every computer seat starts from
 average drafter: past ESPN seasons are not used here yet. Deleting the account forgets
 its leagues. The extension must be rebuilt for the new message.
 
+**One league on every page (#993).** The same read also gives the prep pages their league.
+`GET /api/v1/practice/espn-leagues` carries, besides the name and teams, the person's
+real first-round draft spot (`draftSlot`: `null` until ESPN has set a whole order, and
+always `null` for an auction, never the practice draft's random one), the scoring
+(`ppr`, `half` or `std`, only when the league scores exactly that per reception; else
+`null`: "check this"), the tight end bonus, passing touchdown (4 or 6), the lineup and
+bench in the cheat sheet's slots and an auction's budget (`practice/espn.py:espn_facts`,
+which maps the league with the same code a practice draft uses). "Your league"
+(`clients/src/site/espn-known.ts`) merges this with the waivers read
+(`GET /api/v1/espn/leagues`) by league id and fills the setup from it, so Board, Cheat
+sheet, Keepers, Scouting and the practice draft show one spot, size and scoring.
+
 ## Auctions
 
 `practice/auction.py`. The player pool and its draft positions come from the pick models'

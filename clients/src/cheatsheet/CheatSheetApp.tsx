@@ -52,6 +52,8 @@ export interface CheatSheetProps {
 interface Made {
   readonly sheet: SheetBody;
   readonly slot: number;
+  /** True when the draft spot was not known and the sheet shows pick 1: it says so. */
+  readonly spotNotKnown?: boolean;
 }
 
 type Step =
@@ -68,6 +70,20 @@ export function teamLabel(snapshot: DraftSnapshot, slot: number): string {
   return name === undefined || name === null || name === "" ? `Slot ${slot}` : `${slot}. ${name}`;
 }
 
+function serverOf(props: CheatSheetProps, token: string): Server {
+  return {
+    fetch: props.fetch,
+    baseUrl: props.serverUrl,
+    token,
+    sleep: props.sleep ?? ((ms) => new Promise((done) => setTimeout(done, ms))),
+  };
+}
+
+const NOT_A_LINK: Step = {
+  kind: "problem",
+  message: "That isn't a Sleeper draft link or number.",
+};
+
 export function CheatSheetApp(props: CheatSheetProps): JSX.Element {
   const { storage } = props;
   const [token, setToken] = useState(() => loadRemembered(storage).token);
@@ -82,23 +98,16 @@ export function CheatSheetApp(props: CheatSheetProps): JSX.Element {
     saveSetup(storage, next);
     setSetup(next);
   };
-  const server = (): Server => ({
-    fetch: props.fetch,
-    baseUrl: props.serverUrl,
-    token,
-    sleep: props.sleep ?? ((ms) => new Promise((done) => setTimeout(done, ms))),
-  });
+  const server = (): Server => serverOf(props, token);
   const keep = (key: string): void => {
     saveRemembered(storage, { ...loadRemembered(storage), token: key });
+    setSetup(loadSetup(storage));
     setToken(key);
     setStep({ kind: "idle" });
   };
   const findTeams = async (): Promise<void> => {
     const draftId = draftIdFromInput(text);
-    if (draftId === null) {
-      setStep({ kind: "problem", message: "That isn't a Sleeper draft link or number." });
-      return;
-    }
+    if (draftId === null) return void setStep(NOT_A_LINK);
     setStep({ kind: "working", what: "Reading the draft" });
     const board = await loadBoard(server(), draftId);
     setStep(board.kind === "ok" ? { kind: "teams", draftId, snapshot: board.value } : board);
@@ -120,7 +129,14 @@ export function CheatSheetApp(props: CheatSheetProps): JSX.Element {
       setStep(answer);
       return;
     }
-    setStep({ kind: "sheet", made: { sheet: answer.value, slot: settings.slot } });
+    setStep({
+      kind: "sheet",
+      made: {
+        sheet: answer.value,
+        slot: settings.slot,
+        spotNotKnown: setup.slot === 0 && !setup.auction,
+      },
+    });
   };
   return (
     <div class="ots-frame cs-frame">
@@ -473,6 +489,43 @@ export function readAtLine(readAt: string | null | undefined, timeZone?: string)
   return `Player numbers read ${text}. Print again on draft day.`;
 }
 
+function SheetHead(props: {
+  readonly made: Made;
+  readonly onBack?: (() => void) | undefined;
+}): JSX.Element {
+  const { slot } = props.made;
+  const { snapshot, advice: served } = props.made.sheet;
+  const context = snapshot.context;
+  const auction = served.advice.auction;
+  return (
+    <header class="cs-head">
+      <h2>
+        {context.season} draft — {teamLabel(snapshot, slot)}
+      </h2>
+      {props.made.spotNotKnown === true && (
+        <p class="cs-spot-unknown" role="note">
+          Your draft spot isn't known, so this sheet is for pick {slot}. Press “Change settings”,
+          set your draft spot and make it again.
+        </p>
+      )}
+      <p>
+        {context.settings.teams} teams, {context.settings.rounds} rounds,{" "}
+        {context.settings.draftType}
+        {auction !== null && `, $${auction.budgetLeft} to spend, no bid above $${auction.maxBid}`}
+      </p>
+      <p class="cs-readat">{readAtLine(served.projections.readAt)}</p>
+      {props.onBack !== undefined && (
+        <button type="button" class="cs-noprint cs-back" onClick={props.onBack}>
+          Change settings
+        </button>
+      )}
+      <button type="button" class="cs-noprint" onClick={() => window.print()}>
+        Print
+      </button>
+    </header>
+  );
+}
+
 /** The sheet's marks: the key (only for marks that appear) and the targets who are out. */
 function MarksNote(props: {
   /** The players whose names are printed on the sheet (not all the server sent). */
@@ -534,25 +587,7 @@ export function Sheet(props: {
   const out = standsIn ? [] : targetsOut(rows, tags);
   return (
     <article class="cs-sheet" aria-label="Backup draft cheat sheet">
-      <header class="cs-head">
-        <h2>
-          {context.season} draft — {teamLabel(snapshot, slot)}
-        </h2>
-        <p>
-          {context.settings.teams} teams, {context.settings.rounds} rounds,{" "}
-          {context.settings.draftType}
-          {auction !== null && `, $${auction.budgetLeft} to spend, no bid above $${auction.maxBid}`}
-        </p>
-        <p class="cs-readat">{readAtLine(served.projections.readAt)}</p>
-        {props.onBack !== undefined && (
-          <button type="button" class="cs-noprint cs-back" onClick={props.onBack}>
-            Change settings
-          </button>
-        )}
-        <button type="button" class="cs-noprint" onClick={() => window.print()}>
-          Print
-        </button>
-      </header>
+      <SheetHead made={props.made} onBack={props.onBack} />
       <MarksNote printed={printed} out={out} tags={tags} taken={takenIds(snapshot)} />
       <div class="cs-grid">
         {groups.map((g) => (

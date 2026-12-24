@@ -5,6 +5,7 @@ export const CHEATSHEET_CSS = `
 @media (max-width: 640px) { .otl-form { grid-template-columns: 1fr; } }
 .cs-head button { min-height: var(--ot-control); padding: 0 var(--ot-space-4); border-radius: var(--ot-radius-md); border: 0; background: var(--ot-accent); color: var(--ot-accent-ink); font-weight: 700; cursor: pointer; }
 .cs-modes { margin-bottom: var(--ot-space-3); }
+.cs-head .cs-spot-unknown { flex: 1 0 100%; font-weight: 600; }
 .cs-modes button { white-space: normal; min-width: 0; padding: var(--ot-space-1) var(--ot-space-3); }
 .ots-card .cs-hint { color: var(--ot-muted); font-size: var(--ot-text-sm); }
 .cs-settings { display: grid; gap: var(--ot-space-3) var(--ot-space-4); grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); align-items: end; margin: var(--ot-space-3) 0; }

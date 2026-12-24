@@ -9,7 +9,7 @@ import type {
 } from "../src/core/api.gen";
 import type { PlayerTag } from "../src/core/tags";
 import { CheatSheetApp, readAtLine, Sheet } from "../src/cheatsheet/CheatSheetApp";
-import { loadSetup } from "../src/site/league-setup";
+import { DEFAULT_SETUP, loadSetup, saveSetup } from "../src/site/league-setup";
 import {
   cleanSettings,
   cleanSlots,
@@ -885,6 +885,47 @@ describe("when the numbers were read", () => {
     unused.unmount();
     show({ readAt: null });
     expect(screen.queryByText(/FantasyPros/)).toBeNull();
+  });
+});
+
+describe("a draft spot that isn't known", () => {
+  const snapshot = { version: 1, picksMade: 0, context: context() };
+  const body = {
+    snapshot,
+    advice: { advice: { auction: null, advice: { options: [] } }, projections: {} },
+    availability: null,
+    noOddsBecause: null,
+    board: [],
+  };
+  const fn: SheetFetch = () => Promise.resolve({ status: 200, json: () => Promise.resolve(body) });
+
+  it("says so before the sheet is made and on the sheet itself", async () => {
+    const store = memory();
+    saveSetup(store, { ...DEFAULT_SETUP, slot: 0 });
+    render(<CheatSheetApp serverUrl="https://otc.example" storage={store} fetch={fn} />);
+    expect(screen.getByText(/draft spot isn't set .*pick 1/)).toBeTruthy();
+    fireEvent.click(screen.getByText("Make my sheet"));
+    const note = await screen.findByText(
+      /Your draft spot isn't known, so this sheet is for pick 1/,
+    );
+    expect(note.closest("article")).toBeTruthy(); // inside the printed sheet
+  });
+
+  it("says nothing when the spot is known", async () => {
+    const store = memory();
+    saveSetup(store, { ...DEFAULT_SETUP, slot: 3 });
+    render(<CheatSheetApp serverUrl="https://otc.example" storage={store} fetch={fn} />);
+    expect(screen.queryByText(/draft spot isn't set/)).toBeNull();
+    fireEvent.click(screen.getByText("Make my sheet"));
+    await screen.findByLabelText("Backup draft cheat sheet");
+    expect(screen.queryByText(/isn't known, so this sheet/)).toBeNull();
+  });
+
+  it("is not said for an auction, which has no spot", () => {
+    const store = memory();
+    saveSetup(store, { ...DEFAULT_SETUP, slot: 0, auction: true });
+    render(<CheatSheetApp serverUrl="https://otc.example" storage={store} fetch={fn} />);
+    expect(screen.queryByText(/draft spot isn't set/)).toBeNull();
   });
 });
 

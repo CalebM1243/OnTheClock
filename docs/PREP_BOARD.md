@@ -3,6 +3,26 @@
 The pre-draft page at `/app/board/` (`clients/src/board/`, `backend/src/ontheclock/board/`,
 route `api/board.py`). It answers "who do I want, and when?" before the draft starts.
 
+## Where the league comes from
+
+"Your league" (one record in this browser, read by every prep page) is filled from the
+ESPN league the extension read, never from a guess (#993; `docs/PRACTICE.md`, "One league
+on every page"): the name, team count, scoring, lineup and the person's own draft spot
+from ESPN's draft order. On a first visit, with one ESPN league and nothing saved, that
+league is used without a press and the page says so; once settings are saved it is only
+offered. Every prep page that names an ESPN league reads the list once on opening and
+compares every field the fill-in sets (draft spot, size, scoring, draft type, lineup, tight
+end bonus, passing touchdown, budget) with what ESPN itself said last time (kept in
+`ontheclock.espn.seen.v1`, and only from a read that had the practice copy, so a failed read
+never counts as ESPN changing its mind). A change is taken and said once ("Your draft spot
+changed on ESPN: was 5, now 10."; when ESPN had said nothing before it reads "ESPN has your
+draft spot: 10. It was 3 here."); a value the person typed after ESPN's last word is kept,
+and a withdrawn order or a scoring that fits none of the three is said too. A league named on
+the League page whose settings were never read is filled in whole. A failed read changes
+nothing. A spot past the size the pages use is "not known". An unknown draft spot is never
+pick 1 unsaid: the bar shows no "pick N", and the cheat sheet says before it is made, and on
+the printed sheet, that it is for pick 1 (an auction has no spot, so nothing is said).
+
 ## What it shows
 
 * **Tiers.** Every projected player valued the way the live advice values him before any
