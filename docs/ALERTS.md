@@ -20,7 +20,10 @@ there. Adding the page copies the sign-in cookie (iOS 17.2 or newer) but never
 chosen league goes over in the `otc_carry` cookie (docs/DATA_MAP.md); an access key is
 typed again. The two share one session: signing out in Safari signs out the app too.
 
-**Still to check on a real iPhone**, once: sign in in Safari, add the page, open the app
+This week also offers it once, on a phone that hasn't added the page ("Keep Handcuff on
+your phone": a button on Android where the browser can ask, the steps otherwise).
+
+**Still to check on a real iPhone**, once: the Share words on the current iOS; sign in in Safari, add the page, open the app
 (signed in, on the right league?); then sign out in the app and sign in there. Write both
 outcomes here.
 
