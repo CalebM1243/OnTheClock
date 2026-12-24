@@ -24,7 +24,7 @@ ${RESET_CSS}
 .ots-header .ots-logoline .ots-brand { font-weight: inherit; }
 @media (max-width: 720px) {
   .ots-header .ots-logoline { flex: 1 1 0; min-width: 0; white-space: nowrap; }
-  .ots-header { padding-bottom: var(--ot-space-2); }
+  .ots-header { padding-bottom: var(--ot-space-2); min-height: 53px; box-sizing: border-box; }
 }
 /* A phone on its side: the page's head takes as little height as fingers allow. */
 @media ${SIDEWAYS} {
