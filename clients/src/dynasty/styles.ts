@@ -3,7 +3,6 @@ export const DYNASTY_CSS = `
 #app { height: auto; display: block; }
 .ots-card h2 { margin: 0 0 var(--ot-space-2); font-size: var(--ot-text-lg); line-height: 1.25; }
 .ots-card h3 { margin: 0 0 var(--ot-space-2); font-size: var(--ot-text-sm); font-weight: 650; color: var(--ot-text-2); }
-.ots-card { background: transparent; border-radius: var(--ot-radius-md); }
 .ots-head { margin: 0 0 var(--ot-space-4); }
 .ots-card h2.ots-head-kicker { margin: 0 0 var(--ot-space-2); font-size: var(--ot-text-xs); font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--ot-accent-text); }
 .ots-headline { margin: 0; font-size: var(--ot-text-xl); line-height: 1.25; font-weight: 650; letter-spacing: -0.01em; text-wrap: balance; max-width: 40ch; }
@@ -40,12 +39,12 @@ export const DYNASTY_CSS = `
 .otdy-filters { display: grid; grid-template-columns: 1fr auto; gap: var(--ot-space-2); margin-bottom: var(--ot-space-3); }
 .otdy-curve { position: relative; width: 100%; touch-action: pan-y; }
 .otdy-curve svg { display: block; max-width: 100%; }
-.otdy-tick { fill: var(--ot-muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.otdy-tick { fill: var(--ot-muted); font-size: var(--ot-text-xs); font-variant-numeric: tabular-nums; }
 .otdy-area { fill: var(--ot-accent-mark); opacity: .1; }
 .otdy-line { fill: none; stroke: var(--ot-accent-mark); stroke-width: 2; stroke-linejoin: round; }
 .otdy-cross { stroke: var(--ot-muted); stroke-dasharray: 3 3; }
 .otdy-dot { fill: var(--ot-accent-mark); stroke: var(--ot-bg); stroke-width: 2; }
-.otdy-tip { position: absolute; top: 6px; z-index: 2; pointer-events: none; display: flex; flex-direction: column; gap: 2px; min-width: 150px; padding: var(--ot-space-2) var(--ot-space-3); border-radius: 6px; background: var(--ot-raised); border: 1px solid var(--ot-line-strong); box-shadow: 0 6px 20px rgba(0,0,0,.45); font-size: var(--ot-text-xs); color: var(--ot-text-2); }
+.otdy-tip { position: absolute; top: 6px; z-index: 2; pointer-events: none; display: flex; flex-direction: column; gap: 2px; min-width: 150px; padding: var(--ot-space-2) var(--ot-space-3); border-radius: var(--ot-radius-sm); background: var(--ot-raised); border: 1px solid var(--ot-line-strong); box-shadow: 0 6px 20px rgba(0,0,0,.45); font-size: var(--ot-text-xs); color: var(--ot-text-2); }
 .otdy-tip strong { color: var(--ot-text); font-size: var(--ot-text-sm); }
 .otdy-tip b { color: var(--ot-accent-text); font-variant-numeric: tabular-nums; }
 .otdy-valcell { white-space: nowrap; }

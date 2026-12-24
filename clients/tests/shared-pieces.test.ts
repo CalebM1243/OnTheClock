@@ -1,0 +1,109 @@
+/**
+ * The shared pieces stay shared (#1230). Cards, buttons, segmented controls, chips, tabs,
+ * badges and position tags get their fill, border, corner and padding from src/site/ only;
+ * a page that needs another look picks a named variant there. Text sizes and corners come
+ * from the tokens. Reads the source, so a line that quietly restyles a card on every page
+ * (the see-through card that hid `--ot-surface` for months) fails here.
+ */
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { join, relative } from "node:path";
+import { describe, expect, it } from "vitest";
+
+const root = join(__dirname, "..", "src");
+const SHARED = /\.(ots-card|ot-btn|ot-seg|ot-chips|ot-tabbar|ot-badge|ot-pos)(?![\w-])/;
+const LOOK = /(^|;)\s*(background|border|padding)([\w-]*)\s*:/;
+
+/** Files whose styles are their own, and why. */
+const OWN_STYLES: Readonly<Record<string, string>> = {
+  "ui/styles.ts": "the draft panel, in a shadow root with its own variables",
+  "ui/Panel.tsx": "the draft panel",
+  "cheatsheet/styles.ts": "black on white, sized to print on one page",
+};
+/** Corners allowed to be a number: the ends of thin bars, and none or a circle. */
+const CORNER_OK = /^(0|50%|2px( 2px 0 0)?|4px 0 0 4px|0 4px 4px 0)$/;
+const CORNER_FILES: readonly string[] = ["demo/main.tsx"];
+
+function files(dir: string): string[] {
+  return readdirSync(dir).flatMap((name) => {
+    const path = join(dir, name);
+    if (statSync(path).isDirectory()) return files(path);
+    return /\.tsx?$/.test(name) ? [path] : [];
+  });
+}
+
+/** Page sources: not the shared site folder (where the pieces live), not the extension
+ * (its boxes sit on ESPN's and Sleeper's pages, where the tokens don't reach). */
+const pages = files(root)
+  .map((path) => ({ path, name: relative(root, path).replaceAll("\\", "/") }))
+  .filter(({ name }) => !name.startsWith("extension/") && !(name in OWN_STYLES));
+
+const read = (path: string): string => readFileSync(path, "utf8");
+
+/** The rules of the CSS inside a source file: the selector and its declarations. */
+function rules(source: string): { readonly selector: string; readonly body: string }[] {
+  const css = source.replace(/\/\*[\s\S]*?\*\//g, "");
+  return [...css.matchAll(/([^{}`;]+)\{([^{}]*)\}/g)].map((m) => ({
+    selector: (m[1] ?? "").trim(),
+    body: m[2] ?? "",
+  }));
+}
+
+/** True when the rule's subject (the last part of a selector) is a shared piece. */
+function restyles(selector: string, body: string): boolean {
+  if (!LOOK.test(body)) return false;
+  return selector.split(",").some((one) => {
+    const subject =
+      one
+        .trim()
+        .split(/[\s>+~]+/)
+        .pop() ?? "";
+    return SHARED.test(subject);
+  });
+}
+
+describe("the shared pieces", () => {
+  it("are not restyled by any page", () => {
+    const found = pages
+      .filter(({ name }) => !name.startsWith("site/"))
+      .flatMap(({ path, name }) =>
+        rules(read(path))
+          .filter(({ selector, body }) => restyles(selector, body))
+          .map(({ selector }) => `${name}: ${selector}`),
+      );
+    expect(found).toEqual([]);
+  });
+
+  it("would catch the see-through card", () => {
+    const line = ".ots-card { border-color: var(--ot-line); background: transparent; }";
+    expect(rules(line).some(({ selector, body }) => restyles(selector, body))).toBe(true);
+  });
+
+  it("leave what is inside a piece to the page", () => {
+    expect(restyles(".ots-card .otl-bar", "padding: 0;")).toBe(false);
+    expect(restyles(".ots-card h2", "margin: 0;")).toBe(false);
+    expect(restyles(".otk-grid + .ot-btn", "margin-top: 4px;")).toBe(false);
+    expect(restyles(".otl-go .ot-btn:hover", "background: red;")).toBe(true);
+  });
+
+  it("take every text size from the tokens", () => {
+    const found = pages.flatMap(({ path, name }) =>
+      [...read(path).matchAll(/font-size:\s*([^;"'}]+)/g)]
+        .map((m) => (m[1] ?? "").trim())
+        .filter((value) => !/^(var\(--ot-text-[a-z]+\)|inherit|\$\{)/.test(value))
+        .map((value) => `${name}: ${value}`),
+    );
+    expect(found).toEqual([]);
+  });
+
+  it("take every corner from the tokens", () => {
+    const found = pages
+      .filter(({ name }) => !CORNER_FILES.includes(name))
+      .flatMap(({ path, name }) =>
+        [...read(path).matchAll(/border-radius:\s*([^;"'}]+)/g)]
+          .map((m) => (m[1] ?? "").trim())
+          .filter((value) => !/^(0 0 )?var\(--ot-radius-/.test(value) && !CORNER_OK.test(value))
+          .map((value) => `${name}: ${value}`),
+      );
+    expect(found).toEqual([]);
+  });
+});

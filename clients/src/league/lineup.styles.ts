@@ -24,7 +24,6 @@ export const LINEUP_CSS = `
 .otl-rows > .otl-move:not(.otl-alert) { background: none; border-width: 0; border-radius: 0; padding-inline: 0; }
 .otl-rows > .otl-move + .otl-move:not(.otl-alert) { border-top-width: 1px; }
 .otl-hole { border-color: var(--ot-bad); }
-.ots-card.otl-danger { border: 2px solid var(--ot-bad); }
 .ots-card .otl-warning { margin: 0 0 var(--ot-space-3); color: var(--ot-bad); font-weight: 700; }
 .otl-mine td { font-weight: 700; }
 .ots-card .otl-line { margin: 0 0 var(--ot-space-1); overflow-wrap: anywhere; }

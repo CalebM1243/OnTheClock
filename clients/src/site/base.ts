@@ -40,11 +40,20 @@ html, body { margin: 0; min-height: 100%; background: var(--ot-bg); color: var(-
 .ots-pages a { display: inline-flex; align-items: center; min-height: var(--ot-control); padding: 0 var(--ot-space-3); border-bottom: 2px solid transparent; color: var(--ot-muted); font-size: var(--ot-text-sm); font-weight: 600; text-decoration: none; white-space: nowrap; }
 .ots-pages a:hover { color: var(--ot-text); }
 .ots-pages a[aria-current="page"] { color: var(--ot-text); border-bottom-color: var(--ot-accent-mark); }
-@media (max-width: 480px) { .ots-pages { gap: 0; } .ots-pages a { padding: 0 6px; font-size: 13px; } }
+@media (max-width: 480px) { .ots-pages { gap: 0; } .ots-pages a { padding: 0 6px; font-size: var(--ot-text-sm); } }
 .ots-header > a { font-size: var(--ot-text-sm); display: inline-flex; align-items: center; min-height: var(--ot-control); }
 .ots-page { display: flex; flex-direction: column; gap: var(--ot-space-4); }
 
-.ots-card { background: var(--ot-surface); border: 1px solid var(--ot-line); border-radius: var(--ot-radius-lg); padding: var(--ot-space-5); min-width: 0; box-sizing: border-box; }
+/* The fill shows a card's edge. The clear border keeps its size and shows in Windows'
+   contrast themes, where fills are dropped. A page never restyles this; it picks a
+   variant below (tests/shared-pieces.test.ts). */
+.ots-card { background: var(--ot-surface); border: 1px solid transparent; border-radius: var(--ot-radius-lg); padding: var(--ot-space-4); min-width: 0; box-sizing: border-box; }
+/* A section that is not a card: no fill, no inset (the Board's tier lists). */
+.ots-card[data-plain="true"] { background: transparent; border: 0; border-radius: 0; padding: var(--ot-space-2) 0 0; }
+/* The one number-strip under a page's title: a line under it instead of a fill. */
+.ots-card[data-plain="rule"] { background: transparent; border: 0; border-bottom: 1px solid var(--ot-line); border-radius: 0; padding: var(--ot-space-3) 0 var(--ot-space-4); }
+/* A warning keeps its red edge: the line carries meaning. */
+.ots-card[data-tone="danger"] { border: 2px solid var(--ot-bad); }
 .ots-card :where(h2) { margin: 0 0 var(--ot-space-3); font-size: var(--ot-text-md); font-weight: 650; }
 .ots-card :where(h3) { margin: 0 0 var(--ot-space-2); font-size: var(--ot-text-md); font-weight: 650; }
 .ots-card :where(h4) { margin: var(--ot-space-4) 0 var(--ot-space-1); font-size: var(--ot-text-sm); font-weight: 600; color: var(--ot-text-2); }
@@ -69,7 +78,7 @@ html, body { margin: 0; min-height: 100%; background: var(--ot-bg); color: var(-
 /* A card that is itself a fold: closed, it is one tap row. */
 @media (pointer: coarse) { :where(.ots-frame) :where(summary) { min-height: var(--ot-control); box-sizing: border-box; padding: 12px 0; line-height: 1.5; } }
 .ots-frame details.ots-card { padding-top: 0; padding-bottom: 0; }
-.ots-frame details.ots-card > summary { display: flex; align-items: center; min-height: 48px; padding: 0; line-height: 1.4; }
+.ots-frame details.ots-card > summary { display: flex; gap: 0 var(--ot-space-1); align-items: center; min-height: 48px; padding: 0; line-height: 1.4; }
 .ots-frame details.ots-card[open] { padding-bottom: var(--ot-space-4); }
 /* A closed fold that ends a card: its tap row is mostly air, so it sits in the card's own padding. */
 .ots-frame .ots-card > details:last-child:not([open]) { margin-bottom: calc(-1 * var(--ot-space-3)); }
@@ -93,7 +102,7 @@ a.ot-btn { text-decoration: none; }
 .ot-btn[data-kind="primary"] { background: var(--ot-accent); border-color: var(--ot-accent-mark); color: var(--ot-accent-ink); font-weight: 700; }
 .ot-btn[data-kind="primary"]:hover:not(:disabled) { background: var(--ot-accent-hover); border-color: var(--ot-accent-hover); }
 .ot-btn[data-kind="quiet"] { background: transparent; border-color: transparent; color: var(--ot-link); padding: 0 var(--ot-space-2); }
-.ot-btn:disabled { background: var(--ot-raised); border-color: var(--ot-line); color: var(--ot-muted); }
+.ot-btn:disabled, .ots-frame .ot-btn[aria-disabled="true"] { background: var(--ot-raised); border-color: var(--ot-line); color: var(--ot-muted); }
 `;
 
 /** Form fields: a label above its input or select, all 44 px high. */
@@ -101,7 +110,7 @@ const FIELDS = `
 :where(.ots-frame) :where(label) { color: var(--ot-text-2); font-size: var(--ot-text-sm); }
 :where(.ots-frame) :where(input:not([type="checkbox"], [type="radio"]), select, textarea) { box-sizing: border-box; min-height: var(--ot-control); padding: 0 var(--ot-space-3); border-radius: var(--ot-radius-md); border: 1px solid var(--ot-line-strong); background: var(--ot-inset); color: var(--ot-text); font: inherit; font-size: var(--ot-text-base); min-width: 0; }
 /* Safari on iPhone zooms the page in on a field whose text is under 16px, and stays there. */
-@media (pointer: coarse), (max-width: 480px) { :where(.ots-frame) :where(input:not([type="checkbox"], [type="radio"]), select, textarea) { font-size: 16px; } }
+@media (pointer: coarse), (max-width: 480px) { :where(.ots-frame) :where(input:not([type="checkbox"], [type="radio"]), select, textarea) { font-size: var(--ot-text-base); } }
 :where(.ots-frame) :where(input, textarea)::placeholder { color: var(--ot-muted); opacity: 1; }
 :where(.ots-frame) :where(input:hover, select:hover) { border-color: var(--ot-muted); }
 :where(.ots-frame) :where(input[aria-invalid="true"]) { border-color: var(--ot-bad); }
@@ -139,7 +148,7 @@ const BITS = `
 .ot-chips button:hover { border-color: var(--ot-muted); }
 .ot-chips button[aria-pressed="true"] { background: var(--ot-text); border-color: var(--ot-text); color: var(--ot-bg); }
 /* A player's position: the draft panel's tinted tag, on every page. */
-.ot-pos { --pos: var(--ot-pos-def); display: inline-flex; align-items: center; justify-content: center; flex: none; min-width: 34px; height: 20px; padding: 0 4px; box-sizing: border-box; border-radius: 5px; font-size: var(--ot-text-xs); font-weight: 700; background: var(--ot-raised); background: color-mix(in srgb, var(--pos) var(--ot-pos-tint), var(--ot-bg)); color: var(--pos); }
+.ot-pos { --pos: var(--ot-pos-def); display: inline-flex; align-items: center; justify-content: center; flex: none; min-width: 34px; height: 20px; padding: 0 4px; box-sizing: border-box; border-radius: var(--ot-radius-sm); font-size: var(--ot-text-xs); font-weight: 700; background: var(--ot-raised); background: color-mix(in srgb, var(--pos) var(--ot-pos-tint), var(--ot-bg)); color: var(--pos); }
 /* .ot-hue: only the position's color, as --pos, for a bar or a drawn cell. */
 .ot-hue { --pos: var(--ot-line-strong); } .ot-hue[data-pos="DEF"] { --pos: var(--ot-pos-def); }
 .ot-pos[data-pos="QB"], .ot-hue[data-pos="QB"] { --pos: var(--ot-pos-qb); } .ot-pos[data-pos="RB"], .ot-hue[data-pos="RB"] { --pos: var(--ot-pos-rb); } .ot-pos[data-pos="WR"], .ot-hue[data-pos="WR"] { --pos: var(--ot-pos-wr); } .ot-pos[data-pos="TE"], .ot-hue[data-pos="TE"] { --pos: var(--ot-pos-te); } .ot-pos[data-pos="K"], .ot-hue[data-pos="K"] { --pos: var(--ot-pos-k); }
@@ -150,7 +159,6 @@ const BITS = `
 
 @media (max-width: 520px) {
   .ots-frame { padding: var(--ot-space-3) var(--ot-space-3) var(--ot-space-7); gap: var(--ot-space-3); }
-  .ots-card { padding: var(--ot-space-4); }
 }
 `;
 
@@ -172,7 +180,7 @@ const TITLE_CSS = `
 
 /** The "Your league" bar the draft prep pages share (see LeagueBar.tsx). */
 const LEAGUE_BAR = `
-.ots-league { border: 1px solid var(--ot-line); border-radius: var(--ot-radius-lg); background: var(--ot-surface); padding: var(--ot-space-2) var(--ot-space-3); display: flex; flex-direction: column; gap: var(--ot-space-3); }
+.ots-league { border: 1px solid transparent; border-radius: var(--ot-radius-lg); background: var(--ot-surface); padding: var(--ot-space-2) var(--ot-space-3); display: flex; flex-direction: column; gap: var(--ot-space-3); }
 .ots-league-line { display: flex; align-items: center; gap: var(--ot-space-3); min-height: var(--ot-control); }
 .ots-league-line > div { flex: 1 1 0; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--ot-space-2); }
 .ots-league-line strong { font-size: var(--ot-text-sm); color: var(--ot-muted); font-weight: 600; }
@@ -187,7 +195,7 @@ const LEAGUE_BAR = `
 .ots-league-fill label { display: flex; flex-direction: column; gap: 4px; font-weight: 600; }
 .ots-league-fill > .ot-btn { align-self: flex-start; }
 .ots-league-espn { display: flex; flex-wrap: wrap; gap: var(--ot-space-2); }
-.ots-ready { border: 1px solid var(--ot-line); border-radius: var(--ot-radius-lg); background: var(--ot-surface); padding: 0 var(--ot-space-3); }
+.ots-ready { border: 1px solid transparent; border-radius: var(--ot-radius-lg); background: var(--ot-surface); padding: 0 var(--ot-space-3); }
 .ots-ready summary { display: list-item; list-style-position: inside; min-height: var(--ot-control); padding: var(--ot-space-2) 0; cursor: pointer; font-size: var(--ot-text-sm); }
 .ots-ready-head { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--ot-space-2); vertical-align: top; max-width: calc(100% - 1.6em); }
 .ots-ready summary strong { color: var(--ot-muted); font-weight: 600; }

@@ -12,12 +12,11 @@ export const REWIND_CSS = `
 .otw-draft:focus-visible, .otw-back:focus-visible, .otw-lineups button:focus-visible, .otw-bar:focus-visible { outline: 2px solid var(--ot-link); outline-offset: 2px; }
 .otw-why { margin: 0 0 var(--ot-space-2) var(--ot-space-2); color: var(--ot-muted); font-size: var(--ot-text-xs); }
 .otw-back { align-self: flex-start; min-height: 44px; padding: 0 var(--ot-space-3); border-radius: var(--ot-radius-md); border: 1px solid var(--ot-line); background: transparent; color: var(--ot-text-2); font: inherit; font-size: var(--ot-text-sm); cursor: pointer; }
-.ots-card { background: transparent; border-radius: var(--ot-radius-md); }
 .ots-card h2.otw-kicker, .otw-kicker { margin: 0 0 var(--ot-space-3); font-size: var(--ot-text-xs); font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--ot-accent-text); }
 .otw-lineups { display: flex; flex-wrap: wrap; margin: 0 0 var(--ot-space-4); }
 .otw-lineups button { min-width: 0; font-size: var(--ot-text-sm); }
 .otw-headline { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px var(--ot-space-3); margin: 0 0 var(--ot-space-4); color: var(--ot-text-2); }
-.otw-big { font-size: 48px; line-height: 1; font-weight: 700; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; color: var(--ot-text); }
+.otw-big { font-size: var(--ot-text-display); line-height: 1; font-weight: 700; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; color: var(--ot-text); }
 .otw-up .otw-big { color: var(--ot-good); }
 .otw-down .otw-big { color: var(--ot-bad); }
 .otw-numbers { max-width: 560px; }
@@ -57,6 +56,6 @@ export const REWIND_CSS = `
   .otw-who { grid-column: 1 / -1; }
   .otw-pos { grid-column: 1; }
   .otw-pts { grid-column: 2; grid-row: 2; }
-  .otw-big { font-size: 40px; }
+  .otw-big { font-size: var(--ot-text-display); }
 }
 `;

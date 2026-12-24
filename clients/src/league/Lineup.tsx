@@ -605,6 +605,7 @@ function ToDo(props: { readonly lineup: LineupOut; readonly go?: Go }): JSX.Elem
       {holes.length > 0 && (
         <section
           class={goal === "survival" ? "ots-card otl-danger" : "ots-card"}
+          data-tone={goal === "survival" ? "danger" : undefined}
           aria-labelledby="otl-lineup-holes"
         >
           <h2 id="otl-lineup-holes" tabIndex={-1}>

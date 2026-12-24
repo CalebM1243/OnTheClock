@@ -14,9 +14,9 @@ export const WEEK_CSS = `
 .otl-mside { display: flex; flex-direction: column; min-width: 0; flex: 1 1 0; }
 .otl-mside:last-child:not(:first-child) { text-align: right; align-items: flex-end; }
 .otl-mside-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; font-weight: 600; }
-.otl-mside-pts { font-size: 28px; line-height: 1.1; font-weight: 800; font-variant-numeric: tabular-nums; }
+.otl-mside-pts { font-size: var(--ot-text-xl); line-height: 1.1; font-weight: 800; font-variant-numeric: tabular-nums; }
 .otl-mside[data-you="false"] .otl-mside-pts { color: var(--ot-text-2); }
-.otl-chance { display: flex; height: 10px; border-radius: 5px; background: var(--ot-raised); overflow: hidden; }
+.otl-chance { display: flex; height: 10px; border-radius: var(--ot-radius-sm); background: var(--ot-raised); overflow: hidden; }
 .otl-chance-now { display: block; height: 100%; background: var(--ot-text-2); }
 .otl-chance-gain { display: block; height: 100%; background: var(--ot-good); }
 .otl-jobs { list-style: none; margin: 0; padding: 0; }

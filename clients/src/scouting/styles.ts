@@ -4,7 +4,6 @@ export const SCOUTING_CSS = `
 @media (max-width: 640px) { .osc-form { grid-template-columns: 1fr; } }
 .osc-notes { margin: var(--ot-space-2) 0 0; padding-left: 20px; color: var(--ot-text-2); font-size: var(--ot-text-sm); }
 .osc-notes li + li { margin-top: 4px; }
-.ots-card.osc-summary { border: 0; border-bottom: 1px solid var(--ot-line); border-radius: 0; background: transparent; padding: var(--ot-space-3) 0 var(--ot-space-4); }
 .ots-card h2.osc-kicker { margin: 0 0 var(--ot-space-2); font-size: var(--ot-text-xs); font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--ot-accent-text); }
 .osc-headline { margin: 0; font-size: var(--ot-text-xl); line-height: 1.25; font-weight: 650; letter-spacing: -0.01em; }
 .osc-fold { margin-top: var(--ot-space-2); }

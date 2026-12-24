@@ -87,13 +87,13 @@ export function ThemeToggle(): JSX.Element {
  * visually but stay in the tab order, and the chosen label has the filled look. */
 export const THEME_SWITCH_CSS = `
 .ot-theme { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--ot-space-1, 4px) var(--ot-space-2, 8px); margin: 0; padding: 0; border: 0; min-width: 0; }
-.ot-theme legend { float: left; padding: 0; margin-right: var(--ot-space-2, 8px); font-size: 14px; color: var(--ot-muted); }
+.ot-theme legend { float: left; padding: 0; margin-right: var(--ot-space-2, 8px); font-size: var(--ot-text-sm); color: var(--ot-muted); }
 .ot-theme-opt { position: relative; display: inline-flex; }
 .ot-theme-opt input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
-.ot-theme-opt span { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 44px; padding: 0 12px; box-sizing: border-box; border-radius: var(--ot-radius-pill, 999px); border: 1px solid var(--ot-line); color: var(--ot-text-2); font-size: 14px; font-weight: 600; white-space: nowrap; }
+.ot-theme-opt span { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 44px; padding: 0 12px; box-sizing: border-box; border-radius: var(--ot-radius-pill, 999px); border: 1px solid var(--ot-line); color: var(--ot-text-2); font-size: var(--ot-text-sm); font-weight: 600; white-space: nowrap; }
 .ot-theme-opt input:checked + span { background: var(--ot-raised); border-color: var(--ot-text-2); color: var(--ot-text); }
 .ot-theme-opt input:focus-visible + span { outline: 2px solid var(--ot-focus); outline-offset: 2px; }
-.ot-theme-toggle { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; margin-left: var(--ot-space-1, 4px); padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--ot-text-2); cursor: pointer; }
+.ot-theme-toggle { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; margin-left: var(--ot-space-1, 4px); padding: 0; border: 0; border-radius: var(--ot-radius-md); background: transparent; color: var(--ot-text-2); cursor: pointer; }
 .ot-theme-toggle:hover { color: var(--ot-text); background: var(--ot-raised); }
 .ot-theme-toggle:focus-visible { outline: 2px solid var(--ot-focus); outline-offset: -2px; }
 .ot-theme-menu { display: none; }

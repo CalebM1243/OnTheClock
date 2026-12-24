@@ -123,8 +123,31 @@ for adding players could not be confirmed from a public source, so both links us
   (blue: the real managers, or everyone else). Gains and losses are `--ot-gain` and
   `--ot-loss`, on either side of a zero line and always with a signed number beside the
   bar (never colour alone). Axis text `--ot-chart-label`, grid `--ot-grid`.
-- Sizes: text 12/13/15/17/20/24 px; spacing in steps of 4 px; radius 6 (small), 10
-  (controls), 14 (cards); anything tappable at least 44 px high on a phone.
+- Sizes, corners and shared pieces: see the visual standard below. `tests/shared-pieces.test.ts`
+  fails on a page rule that restyles a shared class, a fixed `font-size` or a fixed `border-radius`.
+
+## The visual standard
+
+- **Space:** steps of 4 px. 16 px at the page's edge on a phone, 12 between cards, 24 before a new
+  heading, 16 inside a card. Rows with a picture are 60 px, others 48. Anything tappable is at
+  least 44 px high.
+- **Type:** page title 32 and card heading 20 in the headline font; body 15; small 13; tags 12;
+  key numbers 24, the one key figure 40; digits in columns the same width. Nothing a person must
+  read is under 13 px. Use `var(--ot-text-*)`, never a number.
+- **Cards:** the fill shows the edge, no border (a warning's red edge is the exception, because it
+  carries meaning). No card inside a card. Rows are split by one thin line. Corners: 14 px cards,
+  10 px controls, 6 px tags; round only for pictures and filter chips. A page never restyles a
+  shared class; a real need becomes a named variant in `site/base.ts` (`data-plain`, `data-tone`).
+- **Pictures:** a player always has a picture or team logo at the start of the row, 40 px in lists
+  and 28 px in dense tables, from the shared component. A fantasy team has its lettered disc.
+- **Order of a page:** title, at most one line of text, then the thing the page is for within the
+  first 300 px on a phone. Explanations go in a fold at the end.
+- **Loading:** grey shapes of what is coming, never a lone sentence. **Nothing to show:** a small
+  drawing, one heading, one sentence, one button.
+- **Icons:** one line-drawn set, 20 to 24 px, always with a word beside or under it. No emoji.
+- **Amber:** the one next action, the chosen tab and your own numbers. Nothing else.
+- **Motion:** 120 to 200 ms, only on what the person touched or what just arrived; none when the
+  device asks for less motion.
 
 ## Icons
 

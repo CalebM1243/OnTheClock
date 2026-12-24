@@ -19,7 +19,7 @@ export const LEAGUE_CSS = `
 .otl-refresh:hover:not(:disabled) { border-color: var(--ot-muted); }
 .otl-refresh:disabled { color: var(--ot-muted); border-color: var(--ot-line); }
 /* Busy while saving, but still focusable: see hold() in PhoneAlerts.tsx. */
-.ots-frame .ot-btn[aria-disabled="true"], .ots-frame .otl-refresh[aria-disabled="true"] { background: var(--ot-raised); border-color: var(--ot-line); color: var(--ot-muted); cursor: not-allowed; }
+.ots-frame .otl-refresh[aria-disabled="true"] { background: var(--ot-raised); border-color: var(--ot-line); color: var(--ot-muted); cursor: not-allowed; }
 .ots-frame .otl-watch input[aria-disabled="true"] { cursor: not-allowed; opacity: 0.6; }
 .ots-frame h2[tabindex="-1"]:focus { outline: none; }
 .otl-age { color: var(--ot-muted); font-size: var(--ot-text-sm); display: flex; flex-wrap: wrap; align-items: center; gap: var(--ot-space-2) var(--ot-space-3); }
@@ -36,7 +36,7 @@ export const LEAGUE_CSS = `
 .ots-frame .otl-table th:first-child, .ots-frame .otl-table td:first-child { padding-left: 0; }
 .ots-frame .otl-table th:not(:first-child), .ots-frame .otl-table td.num { text-align: right; font-variant-numeric: tabular-nums; }
 @media (max-width: 480px) {
-  .otl-table { font-size: 13px; }
+  .otl-table { font-size: var(--ot-text-sm); }
   .ots-frame .otl-table th, .ots-frame .otl-table td { padding: 6px 4px; overflow-wrap: break-word; }
   /* Words stay whole, apart from a long name in the first column: "anywhere" on every
      cell let a column shrink until "Grade" read one letter per line. Small plain
@@ -73,6 +73,7 @@ export const LEAGUE_CSS = `
    bottom padding is all that is left under the words. */
 .ots-card > .otl-more:last-child:not([open]) { margin-bottom: calc((var(--ot-control) - 1.4em) / -2); }
 .ots-card .otl-more .otl-note { margin-top: 0; }
+.otl-sure-fold > summary { gap: 0 var(--ot-space-1); }
 .otl-sure { margin: 0 0 var(--ot-space-3); font-size: var(--ot-text-sm); color: var(--ot-text-2); font-weight: 600; }
 .otl-slow { color: var(--ot-muted); }
 .otl-draft-links { display: flex; flex-wrap: wrap; gap: 0.75rem; }

@@ -79,7 +79,7 @@ export function TiersView(props: ListProps): JSX.Element {
   const shown = visible(board.players, position, query);
   const tiers = tiersOf(shown, position);
   return (
-    <section class="ots-card otb-section" aria-labelledby="otb-tiers-title">
+    <section class="ots-card otb-section" data-plain="true" aria-labelledby="otb-tiers-title">
       <div class="otb-head">
         <h2 id="otb-tiers-title">{position === "all" ? "Overall tiers" : `${position} tiers`}</h2>
         <p class="otb-count" role="status">
@@ -186,7 +186,11 @@ export function GapsView(props: ListProps): JSX.Element {
   const { sleepers, overvalued } = gaps(board.players);
   return (
     <div class="ots-two">
-      <section class="ots-card otb-section otb-up" aria-labelledby="otb-sleepers-title">
+      <section
+        class="ots-card otb-section otb-up"
+        data-plain="true"
+        aria-labelledby="otb-sleepers-title"
+      >
         <h2 id="otb-sleepers-title">
           <span aria-hidden="true">▲ </span>Sleepers
         </h2>
@@ -201,7 +205,11 @@ export function GapsView(props: ListProps): JSX.Element {
           empty="No big sleepers in this format."
         />
       </section>
-      <section class="ots-card otb-section otb-down" aria-labelledby="otb-reaches-title">
+      <section
+        class="ots-card otb-section otb-down"
+        data-plain="true"
+        aria-labelledby="otb-reaches-title"
+      >
         <h2 id="otb-reaches-title">
           <span aria-hidden="true">▼ </span>Overvalued
         </h2>
@@ -224,7 +232,7 @@ export function MoversView(props: ListProps): JSX.Element {
   const { board, notes } = props;
   if (board.adpDays === null)
     return (
-      <section class="ots-card otb-section" aria-labelledby="otb-movers-title">
+      <section class="ots-card otb-section" data-plain="true" aria-labelledby="otb-movers-title">
         <h2 id="otb-movers-title">ADP movers</h2>
         <p>
           The server keeps one copy of Sleeper's ADP a day and has {board.historyDays} so far.
@@ -236,7 +244,11 @@ export function MoversView(props: ListProps): JSX.Element {
   const days = `over the last ${board.adpDays} day${board.adpDays === 1 ? "" : "s"}`;
   return (
     <div class="ots-two">
-      <section class="ots-card otb-section otb-up" aria-labelledby="otb-rising-title">
+      <section
+        class="ots-card otb-section otb-up"
+        data-plain="true"
+        aria-labelledby="otb-rising-title"
+      >
         <h2 id="otb-rising-title">
           <span aria-hidden="true">▲ </span>Rising
         </h2>
@@ -245,7 +257,11 @@ export function MoversView(props: ListProps): JSX.Element {
         </p>
         <Rows players={rising} board={board} notes={notes} empty="Nobody moved up much." />
       </section>
-      <section class="ots-card otb-section otb-down" aria-labelledby="otb-falling-title">
+      <section
+        class="ots-card otb-section otb-down"
+        data-plain="true"
+        aria-labelledby="otb-falling-title"
+      >
         <h2 id="otb-falling-title">
           <span aria-hidden="true">▼ </span>Falling
         </h2>

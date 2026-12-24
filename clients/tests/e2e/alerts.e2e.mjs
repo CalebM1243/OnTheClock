@@ -14,6 +14,8 @@ import { createServer } from "node:http";
 import { extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { themeInitHash } from "../../scripts/theme-init-plugin.mjs";
+
 import { chromium } from "playwright-core";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
@@ -42,7 +44,7 @@ const TYPES = {
 };
 /** As api/web.py sends it. */
 const CSP =
-    "default-src 'none'; script-src 'self'; connect-src 'self'; img-src 'self' data:; " +
+    `default-src 'none'; script-src 'self' '${themeInitHash()}'; connect-src 'self'; img-src 'self' data:; ` +
     "style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; " +
     "manifest-src 'self'; worker-src 'self'";
 
