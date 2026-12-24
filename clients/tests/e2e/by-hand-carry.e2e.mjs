@@ -187,7 +187,20 @@ async function main() {
             `the board starts at pick ${CARRIED + 1}, with the earlier ${CARRIED} picks in`,
         );
         check(!new URL(carried.url()).search.includes("from="), "the ask leaves the address");
-        check((await offer.count()) === 1, "the live draft is still running in the first tab");
+        check(
+            (await page.getByTestId("by-hand-offer").count()) === 1,
+            "the live draft is still running in the first tab",
+        );
+        check(
+            (await page.getByTestId("by-hand-offer").innerText()).includes(
+                "holds the picks you enter",
+            ),
+            "the first tab's notice says where the picks are",
+        );
+        check(
+            (await page.getByRole("button", { name: "Open another copy" }).count()) === 1,
+            "the button now offers another copy",
+        );
         // The next pick, by typing and Enter. No earlier pick is typed.
         await carried.keyboard.type("Player 100");
         await carried.getByText(/Enter takes Player 100/).waitFor();

@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { type DraftState, DraftStore } from "../src/core/state";
 import { buildView } from "../src/core/view";
 import { demoMessages } from "../src/demo/scenario";
+import { openPractice } from "../src/dashboard/app";
 import { LivePanel } from "../src/ui/LivePanel";
 import { NOW, auctionState, demo, demoState } from "./helpers";
 
@@ -140,6 +141,82 @@ describe("the Go on by hand button", () => {
       expect(offer()).toBeNull();
     } finally {
       vi.useRealTimers();
+    }
+  });
+
+  it("starts counting again from nothing each time the board falls behind", async () => {
+    vi.useFakeTimers();
+    try {
+      let now = NOW;
+      const panel = (stale: boolean) => (
+        <LivePanel
+          store={store(stale)}
+          slot={7}
+          now={() => now}
+          onChooseSlot={() => undefined}
+          onRetry={() => undefined}
+          onGoByHand={() => undefined}
+          initialTab="advice"
+        />
+      );
+      const shown = render(panel(true));
+      now = NOW + 15_000;
+      await tick();
+      expect(offer()).toBeNull();
+      shown.rerender(panel(false)); // live again
+      now = NOW + 16_000;
+      await tick();
+      shown.rerender(panel(true)); // behind again, for 10 seconds only
+      now = NOW + 26_000;
+      await tick();
+      expect(offer()).toBeNull();
+      now = NOW + 40_000;
+      await tick();
+      expect(offer()).not.toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("says the first tab holds the picks entered so far once it has been pressed", async () => {
+    vi.useFakeTimers();
+    try {
+      let now = NOW;
+      const onGoByHand = vi.fn();
+      render(
+        <LivePanel
+          store={store(true)}
+          slot={7}
+          now={() => now}
+          onChooseSlot={() => undefined}
+          onRetry={() => undefined}
+          onGoByHand={onGoByHand}
+          initialTab="advice"
+        />,
+      );
+      now = NOW + 21_000;
+      await tick();
+      fireEvent.click(screen.getByRole("button", { name: "Go on by hand" }));
+      expect(offer()?.textContent).toContain("holds the picks you enter");
+      fireEvent.click(screen.getByRole("button", { name: "Open another copy" }));
+      expect(onGoByHand).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe("opening the Practice page from the phone page", () => {
+  it("puts the draft and the team in the opened address, in a new tab", () => {
+    const open = vi.spyOn(window, "open").mockReturnValue(null);
+    try {
+      openPractice({ draftId: "1180000000000000990", slot: 7 });
+      expect(open).toHaveBeenCalledOnce();
+      const [address, target] = open.mock.calls[0] ?? [];
+      expect(String(address)).toBe("practice/?from=1180000000000000990&slot=7");
+      expect(target).toBe("_blank");
+    } finally {
+      open.mockRestore();
     }
   });
 });

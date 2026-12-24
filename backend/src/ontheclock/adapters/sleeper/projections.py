@@ -278,6 +278,29 @@ def rookie_season(row: SleeperStatRow) -> int | None:
 STAT_ROWS: TypeAdapter[list[SleeperStatRow]] = TypeAdapter(list[SleeperStatRow])
 
 
+def share_field_sets(rows: list[SleeperStatRow]) -> list[SleeperStatRow]:
+    """Make rows that were given the same fields share one record of which fields those
+    were. Every parsed model keeps its own ``set`` of them (about 89,000 sets, 43 MB,
+    for a season's rows), and rows are read-only here, so one set per distinct
+    combination does the same job. Nothing reads ``model_fields_set`` or
+    ``exclude_unset``; do not share a set for a model that is assigned to later. Returns
+    ``rows`` itself."""
+    shared: dict[frozenset[str], set[str]] = {}
+
+    def one(model: SleeperModel) -> None:
+        key = frozenset(model.__pydantic_fields_set__)
+        # frozen models refuse attribute assignment, so write the slot directly
+        object.__setattr__(model, "__pydantic_fields_set__", shared.setdefault(key, set(key)))
+
+    for row in rows:
+        one(row)
+        if row.player is not None:
+            one(row.player)
+            if row.player.metadata is not None:
+                one(row.player.metadata)
+    return rows
+
+
 # ----------------------------------------------------------- the draft room's list
 
 NOT_LISTED = 999.0
