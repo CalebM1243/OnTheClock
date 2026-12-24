@@ -8,6 +8,7 @@ import {
   heldOn,
   loadDrafts,
   loadRewind,
+  loadSeasons,
   looksLikeDraft,
   looksLikeRewind,
   percent,
@@ -275,11 +276,14 @@ describe("the page", () => {
   it("finds the drafts, greys out the ones it can't rewind, and rewinds one", async () => {
     const store = new Store();
     const fetch = answering({
+      "/api/v1/rewind": { status: 200, body: ["2025"] },
       "/api/v1/rewind/sleeper/drafts": { status: 200, body: DRAFTS },
       [`/api/v1/rewind/sleeper/${DRAFT}`]: { status: 200, body: REWIND },
     });
     render(<RewindApp serverUrl={SERVER} storage={store} fetch={fetch} />);
-    fireEvent.input(screen.getByLabelText("Sleeper username"), { target: { value: "caleb" } });
+    fireEvent.input(await screen.findByLabelText("Sleeper username"), {
+      target: { value: "caleb" },
+    });
     fireEvent.click(screen.getByRole("button", { name: "Find my drafts" }));
     await screen.findByText("Made-up league");
     const mock = screen.getByRole("button", { name: /Mock draft/ });
@@ -303,10 +307,58 @@ describe("the page", () => {
     await waitFor(() => expect(store.getItem("ontheclock.dashboard.v1")).toContain("k-123"));
   });
 
-  it("refuses a username Sleeper can't have", () => {
+  it("refuses a username Sleeper can't have", async () => {
     render(<RewindApp serverUrl={SERVER} storage={new Store()} fetch={answering({})} />);
-    fireEvent.input(screen.getByLabelText("Sleeper username"), { target: { value: "a b" } });
+    fireEvent.input(await screen.findByLabelText("Sleeper username"), { target: { value: "a b" } });
     fireEvent.click(screen.getByRole("button", { name: "Find my drafts" }));
     expect(screen.getByRole("alert").textContent).toBe("Enter your Sleeper username.");
+  });
+});
+
+describe("which seasons are ready", () => {
+  it("reads the list of seasons", async () => {
+    const seen: string[] = [];
+    const fetch = answering({ "/api/v1/rewind": { status: 200, body: ["2025", "2026"] } }, seen);
+    expect(await loadSeasons(fetch, SERVER, "k")).toEqual({
+      kind: "ok",
+      seasons: ["2025", "2026"],
+    });
+    expect(seen).toEqual([`${SERVER}/api/v1/rewind Bearer k`]);
+    expect(
+      await loadSeasons(answering({ "/api/v1/rewind": { status: 200, body: [] } }), SERVER, ""),
+    ).toEqual({ kind: "ok", seasons: [] });
+  });
+
+  it("refuses an answer of the wrong shape and says when a key is wanted", async () => {
+    const wrong = answering({ "/api/v1/rewind": { status: 200, body: { seasons: [] } } });
+    expect((await loadSeasons(wrong, SERVER, "")).kind).toBe("problem");
+    const numbers = answering({ "/api/v1/rewind": { status: 200, body: [2025] } });
+    expect((await loadSeasons(numbers, SERVER, "")).kind).toBe("problem");
+    const locked = answering({ "/api/v1/rewind": { status: 401, body: {} } });
+    expect(await loadSeasons(locked, SERVER, "")).toEqual({ kind: "needs-key", wrongKey: false });
+  });
+
+  it("says no season is ready and asks for nothing", async () => {
+    const seen: string[] = [];
+    const store = new Store();
+    store.setItem("ontheclock.rewind.user.v1", "caleb");
+    const fetch = answering({ "/api/v1/rewind": { status: 200, body: [] } }, seen);
+    render(<RewindApp serverUrl={SERVER} storage={store} fetch={fetch} />);
+    await screen.findByText("No past season is ready to replay yet.");
+    expect(screen.queryByLabelText("Sleeper username")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Find my drafts" })).toBeNull();
+    expect(seen.every((one) => one.includes("/api/v1/rewind "))).toBe(true);
+  });
+
+  it("asks for the key when the list of seasons needs one", async () => {
+    const fetch = answering({ "/api/v1/rewind": { status: 401, body: {} } });
+    render(<RewindApp serverUrl={SERVER} storage={new Store()} fetch={fetch} />);
+    expect(await screen.findByLabelText("Access key")).toBeTruthy();
+    expect(screen.queryByLabelText("Sleeper username")).toBeNull();
+  });
+
+  it("still offers the form when the list of seasons can't be read", async () => {
+    render(<RewindApp serverUrl={SERVER} storage={new Store()} fetch={answering({})} />);
+    expect(await screen.findByLabelText("Sleeper username")).toBeTruthy();
   });
 });

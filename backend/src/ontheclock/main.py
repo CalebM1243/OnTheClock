@@ -115,6 +115,7 @@ from ontheclock.lineups.sleeper import LineupService
 from ontheclock.log_privacy import redact_server_logs
 from ontheclock.model_upload import ModelSwapper
 from ontheclock.monitor import Monitor, counting_errors
+from ontheclock.playoffodds.espn_title import get_lines_store_of
 from ontheclock.powerrank.store import PowerStore
 from ontheclock.practice.drafts import PracticeDrafts, PracticeLimits
 from ontheclock.prediction.corpus import CorpusDraft
@@ -665,7 +666,8 @@ def _add_lineup_data(app: FastAPI, holders: AccountDataHolders) -> None:
         return get_lineup_store_of(app).count(caller_key(account_id))
 
     def forget(account_id: int) -> int:
-        return get_lineup_store_of(app).forget(caller_key(account_id))
+        gone = get_lines_store_of(app).forget(caller_key(account_id))
+        return get_lineup_store_of(app).forget(caller_key(account_id)) + gone
 
     holders.register(
         "espn-lineups",

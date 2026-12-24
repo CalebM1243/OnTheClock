@@ -7,6 +7,11 @@
 // dev-build.txt, no tabs permission, never reloads itself. --out <folder>
 // builds into another folder than dist/extension.
 //
+// --hand is the store build for a zip installed by hand (`npm run package:extension`):
+// no build id and no self-reload, but it carries the fingerprint of what goes into the
+// extension (scripts/extension-fingerprint.mjs), so it can tell when the server has a
+// newer one (src/extension/freshness.ts): nobody else updates a copy installed by hand.
+//
 // --webstore is the store build as the Chrome Web Store takes it
 // (`npm run package:webstore`): no "key" (the store gives the item its own id and
 // refuses a manifest with one) and the localhost addresses, which only a developer's
@@ -21,6 +26,7 @@ import { fileURLToPath } from "node:url";
 import preact from "@preact/preset-vite";
 import { build } from "vite";
 
+import { extensionFingerprint } from "./extension-fingerprint.mjs";
 import { ICON_SIZES } from "./icons.mjs";
 import { outFolder } from "./out-folder.mjs";
 import { sourceFingerprint } from "./source-fingerprint.mjs";
@@ -29,13 +35,16 @@ import { forWebStore } from "./webstore.mjs";
 const root = fileURLToPath(new URL("..", import.meta.url));
 const source = `${root}src/extension`;
 const webstore = process.argv.includes("--webstore");
-const store = webstore || process.argv.includes("--store");
+const hand = process.argv.includes("--hand");
+const store = webstore || hand || process.argv.includes("--store");
 // --out <folder>: build somewhere else than dist/extension (the folder a developer's
 // Chrome loads unpacked), as packaging does, so a package never replaces that build.
 // It must lie inside dist/: the folder is deleted first (see out-folder.mjs).
 const out = outFolder(root, process.argv.slice(2));
 // The source this build was made from (a store build is updated by the store: none).
 const sourceId = store ? null : sourceFingerprint(root);
+// The fingerprint of the extension's own code, only in a build installed by hand.
+const extensionId = hand ? extensionFingerprint(root) : null;
 const buildId = store ? null : `${Date.now().toString(36)}-${randomBytes(4).toString("hex")}`;
 
 rmSync(out, { recursive: true, force: true });
@@ -59,6 +68,7 @@ for (const [name, entry, format] of [
             "process.env.NODE_ENV": JSON.stringify("production"),
             __OTC_DEV_BUILD__: JSON.stringify(buildId),
             __OTC_SOURCE__: JSON.stringify(sourceId),
+            __OTC_EXT__: JSON.stringify(extensionId),
         },
         build: {
             outDir: out,
@@ -93,5 +103,5 @@ writeFileSync(`${out}/options.html`, page.replace('src="./options.ts"', 'src="./
 // files it names are all written.
 if (buildId !== null) writeFileSync(`${out}/dev-build.txt`, `${buildId}\n`);
 console.log(
-    `extension built in ${out} (${webstore ? "Chrome Web Store build" : store ? "store build" : `development build ${buildId}`})`,
+    `extension built in ${out} (${webstore ? "Chrome Web Store build" : hand ? "hand-install build" : store ? "store build" : `development build ${buildId}`})`,
 );

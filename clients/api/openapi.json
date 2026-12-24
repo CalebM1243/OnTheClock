@@ -3028,6 +3028,17 @@
    "EspnLeagueKept": {
     "additionalProperties": false,
     "properties": {
+     "drafted": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Drafted"
+     },
      "guillotine": {
       "default": false,
       "title": "Guillotine",
@@ -9236,9 +9247,53 @@
    "SleeperLeagueFormat": {
     "additionalProperties": false,
     "properties": {
+     "draftId": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Draftid"
+     },
      "guillotine": {
       "title": "Guillotine",
       "type": "boolean"
+     },
+     "hasPlayers": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Hasplayers"
+     },
+     "name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Name"
+     },
+     "status": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Status"
      }
     },
     "required": [
@@ -9250,6 +9305,17 @@
    "SleeperUserLeague": {
     "additionalProperties": false,
     "properties": {
+     "draftId": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Draftid"
+     },
      "guillotine": {
       "title": "Guillotine",
       "type": "boolean"
@@ -9261,6 +9327,17 @@
      "name": {
       "title": "Name",
       "type": "string"
+     },
+     "status": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Status"
      },
      "teams": {
       "anyOf": [
@@ -14050,6 +14127,32 @@
     "summary": "Practice Undo",
     "tags": [
      "practice"
+    ]
+   }
+  },
+  "/api/v1/rewind": {
+   "get": {
+    "description": "The seasons a draft can be rewound in right now; empty until the owner has put a\nseason's files on the server.",
+    "operationId": "rewind_seasons_api_v1_rewind_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "type": "string"
+         },
+         "title": "Response Rewind Seasons Api V1 Rewind Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Rewind Seasons",
+    "tags": [
+     "rewind"
     ]
    }
   },

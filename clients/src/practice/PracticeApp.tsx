@@ -44,6 +44,9 @@ export interface PracticeAppProps {
   readonly serverUrl: string;
   readonly storage: TextStore;
   readonly fetch: PracticeFetch;
+  /** A Sleeper league named in the page's address (`?league=`): the form opens on it and
+   * reads its teams. Anything that is not a league's number is ignored. */
+  readonly leagueFromAddress?: string | null;
   /** The live channel; a real one by default. Tests pass their own. */
   readonly createClient?: (options: ChannelOptions) => {
     start(): void;
@@ -279,6 +282,7 @@ export function PracticeApp(props: PracticeAppProps): JSX.Element {
     return (
       <SetupScreen
         api={api}
+        league={props.leagueFromAddress ?? null}
         keyForm={keyForm}
         onStarted={show}
         keptPicks={kept?.entered.length ?? 0}
@@ -347,6 +351,7 @@ function ResumeTrouble(props: {
  * to start it again). */
 function SetupScreen(props: {
   readonly api: Client;
+  readonly league: string | null;
   readonly keyForm: ComponentChildren;
   readonly onStarted: (draft: PracticeState, settings: PracticeSettings) => void;
   readonly keptPicks: number;
@@ -357,7 +362,12 @@ function SetupScreen(props: {
       <PageHeader page="practice" />
       <div class="otp-setup-wrap">
         {props.children}
-        <SetupForm api={props.api} onStarted={props.onStarted} keptPicks={props.keptPicks} />
+        <SetupForm
+          api={props.api}
+          league={props.league}
+          onStarted={props.onStarted}
+          keptPicks={props.keptPicks}
+        />
         {props.keyForm}
       </div>
       <SiteFooter />

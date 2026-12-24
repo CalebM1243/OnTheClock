@@ -593,10 +593,11 @@ def _mine(full: _Roster, notes: list[str]) -> _Mine:
             roster, replace(team, active=tuple(active)), team.starters
         )
         return _Mine(roster, current, by_seat, holes, active, best, locked)
-    notes.append(
-        "Your set lineup wasn't sent, so only the best lineup is shown. "
-        "Update the extension to compare them."
-    )
+    if not team.in_slot_order:  # only ESPN's read comes through the extension
+        notes.append(
+            "Your set lineup wasn't sent, so only the best lineup is shown. "
+            "Update the extension to compare them."
+        )
     by_seat = [p or EMPTY for _, p in roster.seating(best)]
     return _Mine(roster, sorted(best), by_seat, [], active, best, locked)
 

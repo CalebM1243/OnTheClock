@@ -12,6 +12,7 @@ import type { Loaded, StatsFetch } from "../stats/load";
 import { loadStrategies } from "./load";
 import { StrategiesPage } from "./StrategiesPage";
 import { PageHeader } from "../site/PageHeader";
+import { useRewindLinked } from "../rewind/ready";
 import { SiteFooter } from "../ui/SiteNav";
 
 export interface StrategiesAppProps {
@@ -25,6 +26,7 @@ export function StrategiesApp(props: StrategiesAppProps): JSX.Element {
   const [token, setToken] = useState(() => loadRemembered(storage).token);
   const [loaded, setLoaded] = useState<Loaded<Strategies> | null>(null);
   const [attempt, setAttempt] = useState(0);
+  const rewindLinked = useRewindLinked(fetch, serverUrl, token);
 
   useEffect(() => {
     let live = true;
@@ -45,7 +47,7 @@ export function StrategiesApp(props: StrategiesAppProps): JSX.Element {
 
   return (
     <div class="ots-frame">
-      <PageHeader page="strategies" />
+      <PageHeader page="strategies" hide={rewindLinked ? [] : ["rewind"]} />
       <Body loaded={loaded} onKey={useKey} onRetry={() => setAttempt((n) => n + 1)} />
       <SiteFooter />
     </div>

@@ -11,7 +11,7 @@ import {
   standingText,
 } from "../src/league/Lineup";
 import type { LeagueFetch } from "../src/league/load";
-import { LINEUP_409, loadLineup, looksLikeLineup } from "../src/league/lineup-load";
+import { loadLineup, looksLikeLineup } from "../src/league/lineup-load";
 
 afterEach(cleanup);
 
@@ -464,7 +464,7 @@ describe("the Lineup tab's data", () => {
   it.each([
     [401, "needs-key"],
     [404, "problem"],
-    [409, "problem"],
+    [409, "stale"],
     [503, "problem"],
     [200, "problem"],
   ])("reads a %i answer it cannot show as %s", async (status, kind) => {
@@ -477,7 +477,6 @@ describe("the Lineup tab's data", () => {
       "me",
     );
     expect(got.kind).toBe(kind);
-    if (status === 409) expect(got).toMatchObject({ message: LINEUP_409 });
   });
 
   it("knows a lineup answer", () => {
@@ -768,6 +767,18 @@ describe("how sure the lineup advice is", () => {
   it("makes no tested claim for a guillotine league", () => {
     expect(sure(SURVIVING, "sleeper")).toBe("How sure: estimates only.");
   });
+
+  // The server leaves `survive` out of the answer when there is none; it is never null.
+  it.each([["sleeper"], ["espn"]] as const)(
+    "still says tested when the server leaves survive out (%s)",
+    (platform) => {
+      const { survive: _gone, ...sent } = LINEUP;
+      void _gone;
+      const text = sure(sent as unknown as LineupOut, platform);
+      expect(text).not.toBe("How sure: estimates only.");
+      expect(text).toBe(sure(LINEUP, platform));
+    },
+  );
 
   it("is shown once, on the tab", async () => {
     const fetch: LeagueFetch = () => Promise.resolve(answer(200, LINEUP));

@@ -24,6 +24,7 @@ import {
 import { loadScouting, shareText, type Scouted } from "./load";
 import { PageHeader } from "../site/PageHeader";
 import { KeyForm } from "../site/KeyForm";
+import { GetExtension } from "../ui/GetExtension";
 import { SiteFooter } from "../ui/SiteNav";
 
 export interface ScoutingAppProps {
@@ -175,6 +176,7 @@ function EspnScouting(props: PartProps): JSX.Element {
         <p>
           No ESPN league yet. Open your league's page on ESPN with the extension: it sends the
           league's past drafts here (read with your own ESPN login), then look again.
+          <GetExtension />
         </p>
         <button type="button" class="otl-refresh" onClick={retry}>
           Look again

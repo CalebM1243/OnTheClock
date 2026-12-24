@@ -2,6 +2,8 @@
 import { render } from "preact";
 
 import { fetchTags } from "../core/tags";
+import { loadSleeperState } from "../league/draft-state";
+import { loadChoice } from "../league/load";
 import { PANEL_CSS } from "../ui/styles";
 import { SITE_NAV_CSS } from "../ui/SiteNav";
 import { App, type Account } from "./app";
@@ -33,6 +35,10 @@ if (host !== null) {
       serverUrl={location.origin}
       storage={localStorage}
       draftFromAddress={new URLSearchParams(location.search).get("draft")}
+      leagueId={loadChoice(localStorage)?.leagueId ?? null}
+      readLeague={(leagueId, token) =>
+        loadSleeperState((url, init) => fetch(url, init), location.origin, token, leagueId, 10_000)
+      }
       loadAccount={loadAccount}
       signOut={signOut}
       loadTags={(token) =>

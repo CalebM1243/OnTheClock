@@ -13,7 +13,7 @@ import type {
 import { hostAnswered, SERVER_OFF, type HostCheckable } from "../core/host-answer";
 import { checkServerUrl } from "../core/server-url";
 import { NEEDS_HTTPS } from "../stats/load";
-import { seasonOverOf } from "./season-over";
+import { seasonOverOf, seasonOverSentence, startsOnceOf } from "./season-over";
 
 export type LeagueFetch = (
   url: string,
@@ -35,10 +35,61 @@ export type Loaded =
   | { readonly kind: "needs-key"; readonly wrongKey: boolean }
   | { readonly kind: "problem"; readonly message: string }
   /** Not a failure: the answer is a week behind and only the person can bring it up to
-   * date (an ESPN league has to be opened on ESPN again). Shown calmly, not in red. */
-  | { readonly kind: "stale"; readonly message: string; readonly over?: true };
+   * date (an ESPN league has to be opened on ESPN again). Shown calmly, not in red.
+   * `over`: the season is over; `waiting`: the season starts with week 1. Neither has
+   * anything to try again, so neither has a button. */
+  | {
+      readonly kind: "stale";
+      readonly message: string;
+      readonly over?: true;
+      readonly waiting?: true;
+    };
 
 export const LOAD_TIMEOUT_MS = 30_000;
+
+/** What a page says of a drafted league the server calls not ready (before week 1). */
+export const BEFORE_WEEK_ONE = "Your season starts with week 1. This page opens then.";
+
+/** What a page says of a league whose season Sleeper's state has moved past. */
+export const SEASON_OVER_TEXT = "This season is over. The look-back pages under More still work.";
+
+/** The start of what the server says of a drafted league before week 1 when it knows the
+ * day of the first game ("Your season starts with week 1. The first game is Thursday,
+ * September 9."): shown as it is. */
+const WEEK_ONE_DATED = "your season starts with week 1.";
+
+/** What the server says (as `detail`) of a league that is drafted but not yet playing. */
+const BEFORE_SEASON_DETAILS = new Set([
+  "waiver advice is for the regular season",
+  "lineup advice is for the regular season",
+  "trades are analyzed in the regular season",
+  "trade ideas are for the current regular season",
+  "this league is not playing this season",
+]);
+
+/** What a 409 means: the season is over, it hasn't begun (nothing to do but wait), or
+ * the server wants a look again. */
+export interface NotReady {
+  readonly message: string;
+  readonly mode: "over" | "waiting" | "again";
+}
+
+/** A 409's words (its parsed JSON, read once): the calm sentence only when the server says
+ * the season hasn't begun; the season-over sentences as they are; otherwise the server's
+ * own words (an ESPN read a week behind), with a way to look again. */
+export function notReady(json: unknown): NotReady {
+  const over = seasonOverSentence(json);
+  if (over !== null) return { message: over, mode: "over" };
+  const text = (json as { detail?: unknown } | null)?.detail;
+  if (typeof text !== "string" || text === "" || text.length > 300) {
+    return { message: "The server says this isn't ready yet. Try again soon.", mode: "again" };
+  }
+  const said = text.trim().toLowerCase();
+  if (said === "this league's season is over") return { message: SEASON_OVER_TEXT, mode: "over" };
+  if (BEFORE_SEASON_DETAILS.has(said)) return { message: BEFORE_WEEK_ONE, mode: "waiting" };
+  if (said.startsWith(WEEK_ONE_DATED)) return { message: text, mode: "waiting" };
+  return { message: text, mode: "again" };
+}
 const LEAGUE_ID = /^\d{6,25}$/;
 const LEAGUE_IN_LINK = /\/leagues\/(\d{6,25})(?:[/?#]|$)/;
 const USERNAME = /^[A-Za-z0-9_]{1,40}$/;
@@ -104,19 +155,7 @@ export function loadAdvice(
     `/api/v1/sleeper/leagues/${encodeURIComponent(leagueId)}/waivers` +
     `?user=${encodeURIComponent(username.trim())}` +
     (refresh ? "&refresh=true" : "");
-  return request(
-    fetchFn,
-    baseUrl,
-    token,
-    path,
-    async (a, t) => {
-      const over = await seasonOverOf(a);
-      return over !== null
-        ? { kind: "stale", message: over, over: true }
-        : readAnswer(a, t, SLEEPER_404);
-    },
-    timeoutMs,
-  );
+  return request(fetchFn, baseUrl, token, path, (a, t) => readAnswer(a, t, SLEEPER_404), timeoutMs);
 }
 
 /** An ESPN league's advice, as the server kept it from the extension's last read. */
@@ -231,7 +270,23 @@ export function espnLeagueWasKnown(
 }
 
 export const EXPIRED_VISIT =
-  "Your last ESPN visit is more than a week old. Open your league on ESPN with the extension.";
+  "The last ESPN read has expired. Open your league on ESPN with the extension.";
+/** What a 410 from the league pages says: a read was kept and has run out (issue #997). */
+export const ESPN_EXPIRED =
+  "The last ESPN read of this league has expired. Open the league on ESPN in a browser with " +
+  "the OnTheClock extension.";
+
+const WEEK_MS = 7 * 24 * 3600 * 1000;
+
+/** "Last read on ESPN 9 days ago. ..." for a read more than a week old (kept for weeks
+ * because the league hasn't drafted, issue #997); "" for a newer one or an unreadable time. */
+export function oldReadText(readAt: string | null, now: number): string {
+  if (readAt === null) return "";
+  const at = Date.parse(readAt);
+  if (Number.isNaN(at) || now - at <= WEEK_MS) return "";
+  const days = Math.floor((now - at) / (24 * 3600 * 1000));
+  return `Last read on ESPN ${days} days ago. Open the league on your computer to refresh it.`;
+}
 
 /** The ESPN leagues the extension sent for this person. Never throws. */
 export function loadEspnLeagues(
@@ -304,13 +359,12 @@ export const ESPN_404 =
 export const ESPN_HISTORY_404 =
   "No season history from ESPN yet. The extension sends it after it reads your league on " +
   "ESPN: open any page of the league while signed in to ESPN and give it a minute, then " +
-  "press Try again. Also after the server restarts: open the league on ESPN again. " +
-  "If you built the extension yourself, it needs a build from after 16 Dec 2026: run " +
-  "npm run build:extension (it reloads itself within about half a minute).";
+  "press Try again. Also after the server restarts: open the league on ESPN again.";
 
 export const UNEXPECTED = "The server's answer wasn't what this page expects.";
 
 async function readAnswer(answer: Answer, token: string, notFound: string): Promise<Loaded> {
+  if (answer.status === 409) return staleFrom(await answer.json().catch(() => null));
   if (answer.status !== 200) return failure(answer.status, token, notFound);
   const body = await answer.json();
   if (!looksLikeAdvice(body)) return { kind: "problem", message: UNEXPECTED };
@@ -319,14 +373,24 @@ async function readAnswer(answer: Answer, token: string, notFound: string): Prom
   return { kind: "ok", advice: Array.isArray(alerts) ? body : { ...body, alerts: [] } };
 }
 
+/** A 409 as a calm line (with a way to look again unless there is nothing to wait for). */
+export function staleFrom(json: unknown): Failure {
+  const said = notReady(json);
+  if (said.mode === "over") return { kind: "stale", message: said.message, over: true };
+  if (said.mode === "waiting") return { kind: "stale", message: said.message, waiting: true };
+  return { kind: "stale", message: said.message };
+}
+
 export function failure(status: number, token: string, notFound: string): Failure {
   switch (status) {
     case 401:
       return { kind: "needs-key", wrongKey: token !== "" };
     case 404:
       return { kind: "problem", message: notFound };
+    case 410:
+      return { kind: "problem", message: ESPN_EXPIRED };
     case 409:
-      return { kind: "problem", message: "Waiver advice is for leagues in the regular season." };
+      return { kind: "problem", message: notReady(null).message };
     case 429:
       return { kind: "problem", message: "Too many tries from here. Wait a minute." };
     default:
@@ -457,6 +521,8 @@ export function loadTransactions(
     path,
     async (answer, sent) => {
       if (answer.status === 409) {
+        const starts = await startsOnceOf(answer);
+        if (starts !== null) return { kind: "stale", message: starts, waiting: true };
         return { kind: "problem", message: "No week of this league has been played yet." };
       }
       if (answer.status !== 200) return failure(answer.status, sent, notFound);
@@ -501,6 +567,8 @@ export function loadRivalries(
     path,
     async (answer, sent) => {
       if (answer.status === 409) {
+        const starts = await startsOnceOf(answer);
+        if (starts !== null) return { kind: "stale", message: starts, waiting: true };
         return { kind: "problem", message: "No game of this league has been played yet." };
       }
       if (answer.status !== 200) return failure(answer.status, sent, notFound);

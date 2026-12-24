@@ -24,6 +24,7 @@ import {
   historySnapshot,
   parseTransactions,
   parseGames,
+  parseBracket,
   parsePairings,
   rosterUrl,
   scheduleUrl,
@@ -472,6 +473,7 @@ export class LeagueReader {
       parseGames(schedule),
       drafted,
       parsePairings(schedule),
+      parseBracket(schedule),
     );
     if ("problem" in made) return `history: ${made.problem}`;
     const result = await this.sendHistory(page.leagueId, made.snapshot);

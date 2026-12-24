@@ -214,6 +214,10 @@ in is told only of players it can certainly add.
 
 ### The evening before the claims run
 
+It also works for a Sleeper league that drafted in late August: from 21 days before the opener
+its Waivers answer is week 1's (`docs/WAIVERS.md`, "Week 1 before Sleeper's calendar turns"), so
+the message comes before the first run. No kickoff message fires until a kickoff is near.
+
 **A convenience, not a points gain: nothing was measured for it.** It repeats what the
 Waivers tab already says, at a moment when it can still be used. It belongs to the same
 waiver checkbox (off at first, and for a league left out under "All my leagues" too);
