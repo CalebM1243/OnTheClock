@@ -10,6 +10,13 @@ import type { LineupLiveOut, LineupOut } from "../core/api.gen";
 import { chance } from "./Lineup";
 
 /** The sentence under the bar: the chance now, and once the lineup changes are made. */
+/** "under 1%" opens a sentence here, so it starts with a capital. */
+const opening = (value: number): string => {
+  const words = chance(value);
+  return words.charAt(0).toUpperCase() + words.slice(1);
+};
+
+/** The two sentences under the bar, and the first number in them (shown bold). */
 export function oddsSentence(lineup: LineupOut, changes: number): string | null {
   const once =
     changes === 1
@@ -18,15 +25,18 @@ export function oddsSentence(lineup: LineupOut, changes: number): string | null 
   const { survive } = lineup;
   if (survive) {
     if (survive.teamsLeft < 2) return null;
-    return `${chance(survive.chanceSet)} to survive this week.${
-      changes > 0 ? ` ${chance(survive.chanceBest)} ${once}.` : ""
+    return `${opening(survive.chanceSet)} to survive this week.${
+      changes > 0 ? ` ${opening(survive.chanceBest)} ${once}.` : ""
     }`;
   }
   if (lineup.oddsSet === null || lineup.oddsBest === null) return null;
-  return `${chance(lineup.oddsSet)} to win this week.${
-    changes > 0 ? ` ${chance(lineup.oddsBest)} ${once}.` : ""
+  return `${opening(lineup.oddsSet)} to win this week.${
+    changes > 0 ? ` ${opening(lineup.oddsBest)} ${once}.` : ""
   }`;
 }
+
+/** Where the first number ends: "58%", "Under 1%". */
+const leadLength = (sentence: string): number => sentence.indexOf("%") + 1;
 
 /** The two chances the bar draws: now, and with the changes made (never lower than now). */
 export function barChances(lineup: LineupOut): { now: number; best: number } | null {
@@ -138,8 +148,8 @@ export function MatchupCard(props: {
       <ChanceBar bar={bar} />
       {sentence !== null && (
         <p class="otl-odds-line">
-          <strong>{sentence.slice(0, sentence.indexOf(" "))}</strong>
-          {sentence.slice(sentence.indexOf(" "))}
+          <strong>{sentence.slice(0, leadLength(sentence))}</strong>
+          {sentence.slice(leadLength(sentence))}
         </p>
       )}
       {props.hideScore !== true && live !== undefined && <SoFar live={live} />}
