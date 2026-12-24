@@ -223,7 +223,7 @@ class PracticeTeams(DomainModel):
     teams: list[PracticeTeam]
     defenders: int = 0
     """Starting spots for individual defenders (DL, LB, DB, IDP flex); 0: none. A league
-    that starts any can be read but not practiced: we don't predict those drafts."""
+    that starts any: the page offers the settings instead, as we don't predict its draft."""
 
 
 class EspnPracticeLeague(DomainModel):
