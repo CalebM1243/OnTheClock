@@ -149,7 +149,7 @@ describe("the front page", () => {
     const block = screen.getByRole("region", { name: "Results from past seasons" });
     expect(block.querySelector(".otf-huge")?.textContent).toBe("69%");
     expect(block.textContent).toContain("more championships");
-    expect(block.textContent).toContain("14.3% v 8.5%");
+    expect(block.textContent).toContain("Won the title 14.3% of the time, vs 8.5%");
     expect(block.textContent).toContain("More trips to the playoffs");
     expect(block.querySelector(".otf-big-yes")?.textContent).toBe("63%");
     expect(block.textContent).toContain("with Handcuff's picks");
@@ -173,7 +173,7 @@ describe("the front page", () => {
     expect(cards.textContent).toContain("Guillotine leagues");
     expect(cards.textContent).toContain("Your chance of surviving the week");
     expect(cards.textContent).toContain(
-      "Bid advice only in ESPN leagues that bid with FAAB money.",
+      "Bid advice only in ESPN leagues that bid with waiver money (FAAB).",
     );
     // The weekly recap is not live yet.
     expect(cards.textContent).not.toMatch(/recap/i);
