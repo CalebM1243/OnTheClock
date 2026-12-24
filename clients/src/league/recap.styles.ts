@@ -9,7 +9,7 @@ export const RECAP_CSS = `
 .otr-winner { font-family: var(--ot-font-head); font-size: var(--ot-text-lg); line-height: 1.15; overflow-wrap: anywhere; }
 .otr-award.otl-leadcard .otr-winner { font-size: var(--ot-text-xl); }
 .otr-award.otl-leadcard .otl-fig-num { font-size: 32px; }
-@media (max-width: 520px) { .otr-award.otl-leadcard { flex-wrap: wrap; } .otr-award.otl-leadcard .otl-fig { flex: 1 0 100%; text-align: left; } }
+@media (max-width: 520px) { .otr-award.otl-leadcard .otl-fig-num { font-size: var(--ot-text-xl); } .otr-award.otl-leadcard .otr-winner { font-size: var(--ot-text-lg); } }
 .otr-recap .otl-note { color: var(--ot-muted); font-size: var(--ot-text-sm); margin: 0; }
 .otr-share { display: flex; align-items: center; gap: var(--ot-space-3); color: var(--ot-muted); font-size: var(--ot-text-sm); }
 `;

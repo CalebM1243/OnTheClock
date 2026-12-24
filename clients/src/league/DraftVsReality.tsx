@@ -44,9 +44,9 @@ export function pickText(pick: SeasonDraftPick, auction: boolean): string {
   return `${pick.name}${pick.position === null ? "" : ` (${pick.position})`}, ${where}`;
 }
 
-/** The short form for a team's row: "Star Back, #14", or "Star Back, $12". */
+/** The short form for a team's row: "Star Back, pick 14", or "Star Back, $12". */
 function pickShort(pick: SeasonDraftPick, auction: boolean): string {
-  const where = auction && pick.amount !== null ? `$${pick.amount}` : `#${pick.pickNo}`;
+  const where = auction && pick.amount !== null ? `$${pick.amount}` : `pick\u00a0${pick.pickNo}`;
   return `${pick.name}, ${where}`;
 }
 

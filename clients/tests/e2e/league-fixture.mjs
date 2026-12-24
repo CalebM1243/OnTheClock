@@ -315,7 +315,7 @@ export function powerRankings(extremes = false) {
                 blurb:
                     extremes && r < 2
                         ? "Has won every single week by an enormous margin and keeps climbing the all-play table while the rest of the league watches from far below."
-                        : `Scoring ${tenth(130 - r * 3)} a game, ${r < 6 ? "in" : "out of"} the playoff spots.`,
+                        : `${["Still on top at 131.2 points a game", "Climbs 1 spot", "3 straight weeks above the league median"][r] ?? "Holds at 118.4 points a game"}, ${tenth(Math.abs(12 - r * 2.3))} points a week ${r < 6 ? "above" : "below"} average over the last 3 weeks.`,
             };
         }),
     };
