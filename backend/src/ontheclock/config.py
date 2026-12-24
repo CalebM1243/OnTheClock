@@ -295,7 +295,7 @@ class Settings(BaseSettings):
     for longest leaves memory and comes back from its saved copy on the next page or alert
     (``ONTHECLOCK_ESPN_LEAGUES_IN_MEMORY``; only leagues whose copies are on disk;
     docs/CAPACITY.md)."""
-    espn_leagues_memory_mb: int = Field(default=250, ge=10, le=100_000)
+    espn_leagues_memory_mb: int = Field(default=120, ge=10, le=100_000)
     """The most the ESPN leagues in memory may take in all, in MB, worked out from the size
     of what was sent (10 bytes for each; a real league counts about 2.5 MB, the largest allowed
     about 5.4 MB). Past it the league unused for longest leaves memory like for the count

@@ -688,7 +688,9 @@ def _league_copies(app: FastAPI, settings: Settings) -> Iterator[None]:
             else Restorer(
                 store,
                 restore_read,
-                release=lambda caller, league_id: release_league(app, caller, league_id),
+                release=lambda caller, league_id, kinds: release_league(
+                    app, caller, league_id, kinds
+                ),
                 limit=settings.espn_leagues_in_memory,
                 memory_bytes=settings.espn_leagues_memory_mb * 1_000_000,
             )

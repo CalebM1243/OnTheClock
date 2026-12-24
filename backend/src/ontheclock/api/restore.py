@@ -31,17 +31,24 @@ async def restore_read(app: FastAPI, caller: str, copy: Copy, age: float) -> App
     return await work(app, caller, copy, age)
 
 
-def release_league(app: FastAPI, caller: str, league_id: str) -> None:
-    """Take one ESPN league out of every per-page memory store (issue #1122). It comes
-    back through :func:`restore_read` from the saved copies."""
-    waivers.get_espn_store_of(app).drop_league(caller, league_id)
-    transactions.get_card_store_of(app).drop_league(caller, league_id)
-    powerrank.get_store_of(app).drop_league(caller, league_id)
-    playoff_odds.get_odds_store_of(app).drop_league(caller, league_id)
-    get_trade_store_of(app).drop_league(caller, league_id)
-    rivalries.get_rivalry_store_of(app).drop_league(caller, league_id)
-    scouting.get_report_store_of(app).drop_league(caller, league_id)
-    get_lineup_store_of(app).drop_league(caller, league_id)
-    drafts = getattr(app.state, "practice_drafts", None)
-    if drafts is not None:
-        drafts.espn_leagues.drop_league(caller, league_id)
+def release_league(app: FastAPI, caller: str, league_id: str, kinds: frozenset[Kind]) -> None:
+    """Take what these kinds of read put in the memory stores out of them (issue #1122).
+    It comes back through :func:`restore_read` from the saved copies. A league's other
+    kinds stay: they may age at other times."""
+    if Kind.WAIVERS in kinds:
+        waivers.get_espn_store_of(app).drop_league(caller, league_id)
+        get_lineup_store_of(app).drop_league(caller, league_id)
+        get_trade_store_of(app).drop_league(caller, league_id, events=False)
+    if Kind.HISTORY in kinds or Kind.HISTORY_OVER in kinds:
+        transactions.get_card_store_of(app).drop_league(caller, league_id)
+        powerrank.get_store_of(app).drop_league(caller, league_id)
+        playoff_odds.get_odds_store_of(app).drop_league(caller, league_id)
+        get_trade_store_of(app).drop_events(caller, league_id)
+    if Kind.RIVALRIES in kinds:
+        rivalries.get_rivalry_store_of(app).drop_league(caller, league_id)
+    if Kind.SCOUTING in kinds:
+        scouting.get_report_store_of(app).drop_league(caller, league_id)
+    if Kind.PRACTICE in kinds:
+        drafts = getattr(app.state, "practice_drafts", None)
+        if drafts is not None:
+            drafts.espn_leagues.drop_league(caller, league_id)

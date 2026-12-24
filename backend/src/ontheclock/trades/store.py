@@ -110,10 +110,14 @@ class TradeLeagueStore(CallerLeagues[TradeLeague]):
         self._events.forget(caller)
         return super().forget(caller)
 
-    def drop_league(self, caller: str, league_id: str) -> bool:
-        """Let one league and its trade history go from memory."""
-        events = self._events.drop_league(caller, league_id)
-        return super().drop_league(caller, league_id) or events
+    def drop_league(self, caller: str, league_id: str, *, events: bool = True) -> bool:
+        """Let one league go from memory, and (``events``) its trade history."""
+        gone = self.drop_events(caller, league_id) if events else False
+        return super().drop_league(caller, league_id) or gone
+
+    def drop_events(self, caller: str, league_id: str) -> bool:
+        """Let the trade history of one league go from memory."""
+        return self._events.drop_league(caller, league_id)
 
 
 def get_trade_store_of(app: FastAPI) -> TradeLeagueStore:
