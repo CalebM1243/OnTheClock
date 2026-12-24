@@ -1,0 +1,246 @@
+/**
+ * The Week recap page: what happened in the last finished week, in fixed sentences filled
+ * from the week's checked facts (no model, no cost): every game with the lead one first,
+ * the awards, the power ranks, the next week, a copy for the league's group chat and a
+ * copy of the facts for the person's own AI assistant.
+ *
+ * Team names are typed by other people: they are shown as text, never as markup.
+ */
+import type { JSX } from "preact";
+import { useEffect, useState } from "preact/hooks";
+
+import type { GameOut, GameTextOut, WeekStory } from "../core/api.gen";
+import type { LeagueFetch, Platform } from "./load";
+import { Loading } from "./Loading";
+import { NeedsKey } from "./NeedsKey";
+import { movementText } from "./PowerRankings";
+import { loadStory, type LoadedStory } from "./story-load";
+
+export interface StoryProps {
+  readonly serverUrl: string;
+  readonly fetch: LeagueFetch;
+  readonly token: string;
+  readonly platform: Platform;
+  readonly leagueId: string;
+}
+
+export function Story(props: StoryProps): JSX.Element {
+  const { serverUrl, fetch, token, platform, leagueId } = props;
+  const [week, setWeek] = useState<number | null>(null);
+  const [loaded, setLoaded] = useState<LoadedStory | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    let live = true;
+    setLoaded(null);
+    void loadStory(fetch, serverUrl, token, platform, leagueId, week).then((result) => {
+      if (live) setLoaded(result);
+    });
+    return () => {
+      live = false;
+    };
+  }, [fetch, serverUrl, token, platform, leagueId, week, attempt]);
+  if (loaded === null) return <Loading>Reading last week's games…</Loading>;
+  if (loaded.kind === "needs-key") return <NeedsKey wrongKey={loaded.wrongKey} />;
+  if (loaded.kind === "none") return <p class="ots-status">{loaded.message}</p>;
+  if (loaded.kind !== "ok") {
+    return (
+      <div class="ots-status">
+        <p class="otd-problem" role="alert">
+          {loaded.message}
+        </p>
+        <button type="button" onClick={() => setAttempt((n) => n + 1)}>
+          Try again
+        </button>
+      </div>
+    );
+  }
+  return <StoryView story={loaded.story} onWeek={setWeek} />;
+}
+
+/** "115.7 – 115.5", the winner's score first. */
+export function scoreLine(g: GameOut): string {
+  return `${g.first.name} ${g.first.points.toFixed(1)}, ${g.second.name} ${g.second.points.toFixed(1)}`;
+}
+
+function StoryView(props: {
+  readonly story: WeekStory;
+  readonly onWeek: (week: number) => void;
+}): JSX.Element {
+  const { story, onWeek } = props;
+  const [lead, ...rest] = story.recap.games;
+  return (
+    <>
+      <section class="ots-card otw-lead" aria-labelledby="otw-title">
+        <h2 id="otw-title">Week {story.week} recap</h2>
+        <div class="otw-pick">
+          <label>
+            Week{" "}
+            <select
+              value={String(story.week)}
+              onChange={(e) => onWeek(Number(e.currentTarget.value))}
+            >
+              {[...story.finishedWeeks].reverse().map((w) => (
+                <option key={w} value={String(w)}>
+                  Week {w}
+                </option>
+              ))}
+            </select>
+          </label>
+          {story.playoff && <span class="otw-tag">Playoff week</span>}
+        </div>
+        {lead === undefined ? (
+          <p>{story.recap.headline}</p>
+        ) : (
+          <GameBlock story={story} text={lead} level={3} />
+        )}
+        {story.guillotine && (
+          <p class="otl-note">
+            This league has no head-to-head games, so this is scores and awards only.
+          </p>
+        )}
+        {story.playoff && (
+          <p class="otl-note">
+            Playoff week: records, luck and head-to-head stay as the regular season left them.
+          </p>
+        )}
+      </section>
+      {rest.length > 0 && (
+        <section class="ots-card" aria-labelledby="otw-games">
+          <h2 id="otw-games">The other games</h2>
+          {rest.map((t) => (
+            <GameBlock key={t.game} story={story} text={t} level={3} />
+          ))}
+        </section>
+      )}
+      <Awards story={story} />
+      <Power story={story} />
+      <NextWeek story={story} />
+      <Share story={story} />
+    </>
+  );
+}
+
+function GameBlock(props: {
+  readonly story: WeekStory;
+  readonly text: GameTextOut;
+  readonly level: 3;
+}): JSX.Element {
+  const game = props.story.games[props.text.game];
+  return (
+    <div class="otw-game">
+      <h3>{props.text.headline}</h3>
+      {game !== undefined && <p class="otw-score">{scoreLine(game)}</p>}
+      <p>{props.text.text}</p>
+    </div>
+  );
+}
+
+function Awards({ story }: { readonly story: WeekStory }): JSX.Element | null {
+  if (story.recap.awards.length === 0) return null;
+  return (
+    <section class="ots-card" aria-labelledby="otw-awards">
+      <h2 id="otw-awards">Awards</h2>
+      <ul class="otw-list">
+        {story.recap.awards.map((line) => (
+          <li key={line}>{line}</li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function Power({ story }: { readonly story: WeekStory }): JSX.Element | null {
+  const rows = story.table.filter((t) => t.rank !== null);
+  if (rows.length === 0) return null;
+  return (
+    <section class="ots-card" aria-labelledby="otw-power">
+      <h2 id="otw-power">Power rankings after week {story.week}</h2>
+      <table class="otw-power">
+        <thead>
+          <tr>
+            <th scope="col">Rank</th>
+            <th scope="col">Team</th>
+            <th scope="col">Record</th>
+            <th scope="col">Move</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((t) => (
+            <tr key={t.team}>
+              <td>{t.rank}</td>
+              <th scope="row">
+                {t.name}
+                {t.race !== null && (
+                  <>
+                    {" "}
+                    <span class="otw-tag">{t.race === "in" ? "In the playoffs" : "Out"}</span>
+                  </>
+                )}
+              </th>
+              <td>{t.record === null ? "–" : `${t.record.wins}-${t.record.losses}${t.record.ties > 0 ? `-${t.record.ties}` : ""}`}</td>
+              <td>{movementText(t.previousRank === null ? 0 : t.previousRank - (t.rank ?? 0))}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
+  );
+}
+
+function NextWeek({ story }: { readonly story: WeekStory }): JSX.Element | null {
+  if (story.recap.watch === null) return null;
+  return (
+    <section class="ots-card" aria-labelledby="otw-next">
+      <h2 id="otw-next">Next week</h2>
+      <p>{story.recap.watch}</p>
+    </section>
+  );
+}
+
+function useCopy(): { said: string; copy: (text: string, what: string) => void } {
+  const [said, setSaid] = useState("");
+  const copy = (text: string, what: string): void => {
+    const clipboard = typeof navigator === "undefined" ? undefined : navigator.clipboard;
+    if (clipboard === undefined) {
+      setSaid("Copying isn't available here.");
+      return;
+    }
+    clipboard.writeText(text).then(
+      () => setSaid(`Copied ${what}.`),
+      () => setSaid("Couldn't copy: the browser said no."),
+    );
+  };
+  return { said, copy };
+}
+
+function Share({ story }: { readonly story: WeekStory }): JSX.Element {
+  const { said, copy } = useCopy();
+  return (
+    <section class="ots-card" aria-labelledby="otw-share">
+      <h2 id="otw-share">Share it</h2>
+      <p class="otw-chat">{story.recap.chat}</p>
+      <div class="otw-copy">
+        <button
+          type="button"
+          class="otl-refresh"
+          onClick={() => copy(story.recap.chat, "the group chat version")}
+        >
+          Copy for the group chat
+        </button>
+        <button
+          type="button"
+          class="otl-refresh"
+          onClick={() => copy(story.recap.ai, "the facts for your AI")}
+        >
+          Copy for your own AI
+        </button>
+        <span role="status">{said}</span>
+      </div>
+      <p class="otl-note">
+        "Copy for your own AI" puts the week's facts and instructions on your clipboard, to paste
+        into an assistant you already use for a longer, funnier write-up. The team and player names
+        in them go with it, wherever you paste it.
+      </p>
+    </section>
+  );
+}

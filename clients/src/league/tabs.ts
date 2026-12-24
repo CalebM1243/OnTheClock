@@ -5,6 +5,7 @@ import { managersTab, movesTab, recapTab } from "./Moves";
 import { lineupTab } from "./Lineup";
 import { oddsTab } from "./Odds";
 import { regretTab } from "./RegretTab";
+import { storyTab } from "./StoryTab";
 import { rivalriesTab } from "./RivalriesTab";
 import { powerTab } from "./PowerRankings";
 import { tradeTab } from "./TradeAnalyzer";
@@ -34,6 +35,10 @@ export const MORE_GROUPS: readonly MoreGroup[] = [
   {
     title: "Looking back",
     items: [
+      {
+        tab: storyTab,
+        about: "What happened last week: every game, awards, and a version for the group chat.",
+      },
       { tab: movesTab, about: "Every trade and pickup, graded on the league's real weeks." },
       { tab: whatifTab, about: "How the standings look with the trades switched off." },
       { tab: regretTab, about: "Points each team left on its bench, and losses that cost." },
