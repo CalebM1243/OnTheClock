@@ -9,14 +9,16 @@ import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
 import type { LineupOut, WaiverAdvice } from "../core/api.gen";
-import { HowSure } from "./HowSure";
-import { chance, RAIN_RETRY_MS, ReadAt } from "./Lineup";
+import { BestLineupTable } from "./BestLineup";
+import { MatchupCard } from "./MatchupCard";
+import { RAIN_RETRY_MS, ReadAt } from "./Lineup";
 import { loadLineup, type LoadedLineup } from "./lineup-load";
 import { Loading } from "./Loading";
 import { Freshness, useLiveRead, type Fresh, type LiveRead } from "./keep-current";
 import { loadAdvice, loadChoice, loadEspnAdvice, type Failure, type Loaded } from "./load";
 import { NoLeague, useChosenLeague } from "./Moves";
 import { NeedsKey } from "./NeedsKey";
+import { Sure } from "./Sure";
 import { Stale } from "./Stale";
 import {
   changeCount,
@@ -87,37 +89,38 @@ function JobRow(props: { readonly job: Job; readonly onOpen: (id: string) => voi
   return (
     <li>
       <button type="button" class="otl-job" onClick={() => props.onOpen(job.from)}>
-        <span class="otl-job-text">{job.text}</span>
-        {job.points !== null && <span class="otl-job-pts">{job.points}</span>}
-        {job.by !== null && <span class="otl-job-by">{job.by}</span>}
+        {job.position !== null && (
+          <span class="ot-pos" data-pos={job.position} aria-hidden="true">
+            {job.position}
+          </span>
+        )}
+        <span class="otl-job-main">
+          <span class="otl-job-title">
+            {job.title}
+            {job.status !== null && job.points === null && (
+              <span class="otl-job-status"> {job.status}</span>
+            )}
+          </span>
+          {job.detail !== null && (
+            <span class="otl-job-detail">
+              {job.detail}
+              {job.status !== null && job.points !== null && (
+                <span class="otl-job-status"> {job.status}</span>
+              )}
+            </span>
+          )}
+          {job.by !== null && <span class="otl-job-by">{job.by}</span>}
+        </span>
+        {job.points !== null && (
+          <span class="otl-job-right">
+            <span class={`otl-job-pts${job.points.startsWith("+") ? " ot-up" : ""}`}>
+              {job.points}
+            </span>
+            {job.span !== null && <span class="otl-job-span">{job.span}</span>}
+          </span>
+        )}
       </button>
     </li>
-  );
-}
-
-/** The chance to win (or survive) this week, and what the lineup changes make it. */
-function Odds(props: { readonly lineup: LineupOut; readonly changes: number }): JSX.Element | null {
-  const { lineup, changes } = props;
-  const once =
-    changes === 1
-      ? "once you make the lineup change"
-      : `once you make the ${changes} lineup changes`;
-  const { survive } = lineup;
-  if (survive) {
-    if (survive.teamsLeft < 2) return null;
-    return (
-      <p class="otl-odds-line">
-        <strong>{chance(survive.chanceSet)}</strong> to survive this week.
-        {changes > 0 && ` ${chance(survive.chanceBest)} ${once}.`}
-      </p>
-    );
-  }
-  if (lineup.oddsSet === null || lineup.oddsBest === null) return null;
-  return (
-    <p class="otl-odds-line">
-      <strong>{chance(lineup.oddsSet)}</strong> to win this week.
-      {changes > 0 && ` ${chance(lineup.oddsBest)} ${once}.`}
-    </p>
   );
 }
 
@@ -138,38 +141,6 @@ function Missing(props: {
         Try again
       </button>
     </div>
-  );
-}
-
-function Sure(props: {
-  readonly lineup: LineupOut | null;
-  readonly advice: WaiverAdvice | null;
-  readonly platform: TabProps["platform"];
-}): JSX.Element {
-  const { lineup, advice } = props;
-  return (
-    <>
-      {lineup !== null && lineup.best.length > 0 && (
-        <HowSure
-          about="your lineup"
-          what={{
-            tab: "lineup",
-            platform: props.platform,
-            guillotine: Boolean(lineup.survive),
-            weeklySource: lineup.weeklySource,
-          }}
-        />
-      )}
-      {advice !== null && (
-        <HowSure
-          about="your pickups"
-          what={{
-            tab: "waivers",
-            lateBid: advice.moves.some((m) => typeof m.weeksLeft === "number"),
-          }}
-        />
-      )}
-    </>
   );
 }
 
@@ -224,12 +195,10 @@ function PickupNotes(props: {
   );
 }
 
-/** The week, the chance, and the reason a knocked-out team has nothing to do. */
+/** The title of the jobs, and the reason a knocked-out team has nothing to do. */
 function Head(props: {
   readonly week: number | undefined;
   readonly mine: LineupOut | null;
-  readonly changes: number;
-  readonly platform: TabProps["platform"];
 }): JSX.Element {
   const { mine } = props;
   return (
@@ -237,14 +206,7 @@ function Head(props: {
       <h2 id="otl-week-title">
         {props.week === undefined ? "This week" : `Do now, week ${props.week}`}
       </h2>
-      {mine !== null && <Odds lineup={mine} changes={props.changes} />}
       {mine !== null && mine.best.length === 0 && <p class="otl-note">{outLine(mine)}</p>}
-      {mine !== null && <ReadAt lineup={mine} platform={props.platform} />}
-      {mine?.notes.map((note) => (
-        <p key={note} class="otl-note">
-          {note}
-        </p>
-      ))}
     </>
   );
 }
@@ -265,8 +227,8 @@ function Rows(props: {
           ))}
         </ul>
       )}
-      {props.picked !== null && <PickupNotes picked={props.picked} onOpen={props.onOpen} />}
       {props.all.length > 0 && <GoLink go={props.go} what="lineup" />}
+      {props.picked !== null && <PickupNotes picked={props.picked} onOpen={props.onOpen} />}
     </>
   );
 }
@@ -279,12 +241,23 @@ function Foot(props: {
 }): JSX.Element {
   const { theirs } = props;
   const again = theirs?.lookAgain ?? null;
+  const { mine } = props;
   return (
     <>
+      {mine !== null && <ReadAt lineup={mine} platform={props.platform} />}
+      {mine?.notes.map((note) => (
+        <p key={note} class="otl-note">
+          {note}
+        </p>
+      ))}
       {theirs !== null && <LockNote hold={theirs.lockHold} />}
       {theirs?.guillotine?.over === true && <p class="otl-note">{LEAGUE_OVER}</p>}
       {again !== null && <p class="otl-window">{lookAgainText(again)}</p>}
-      <Sure lineup={props.mine} advice={theirs} platform={props.platform} />
+      <Sure
+        lineup={props.mine}
+        lateBid={theirs === null ? null : theirs.moves.some((m) => typeof m.weeksLeft === "number")}
+        platform={props.platform}
+      />
     </>
   );
 }
@@ -329,19 +302,31 @@ export function ThisWeekView(props: {
   const instead = blocked(lineup, advice, props.onAgain);
   if (instead !== null) return instead;
   const w = workOut(lineup, advice);
+  const best = w.mine !== null && w.mine.best.length > 0 ? w.mine : null;
   return (
-    <section class="ots-card otl-week" aria-labelledby="otl-week-title">
-      <Head week={w.week} mine={w.mine} changes={w.changes} platform={props.platform} />
-      {props.notice}
-      <Rows all={w.all} picked={w.picked} onOpen={props.onOpen} {...(go ? { go } : {})} />
-      {w.waiting && <Loading>Checking pickups against your lineup…</Loading>}
-      <Missing name="lineup" loaded={lineup} onAgain={props.onAgain} />
-      <Missing name="waiver moves" loaded={advice} onAgain={props.onAgain} />
-      {nothingToDo(w.mine, w.theirs, w.all.length) && (
-        <p class="otl-week-nothing">Nothing to do right now.</p>
+    <div class="otl-weekpage" data-wide={best !== null}>
+      <div class="otl-weekmain">
+        {w.mine !== null && <MatchupCard lineup={w.mine} changes={w.changes} />}
+        <section class="ots-card otl-week" aria-labelledby="otl-week-title">
+          <Head week={w.week} mine={w.mine} />
+          {props.notice}
+          <Rows all={w.all} picked={w.picked} onOpen={props.onOpen} {...(go ? { go } : {})} />
+          {w.waiting && <Loading>Checking pickups against your lineup…</Loading>}
+          <Missing name="lineup" loaded={lineup} onAgain={props.onAgain} />
+          <Missing name="waiver moves" loaded={advice} onAgain={props.onAgain} />
+          {nothingToDo(w.mine, w.theirs, w.all.length) && (
+            <p class="otl-week-nothing">Nothing to do right now.</p>
+          )}
+          <Foot mine={w.mine} theirs={w.theirs} platform={props.platform} />
+        </section>
+      </div>
+      {best !== null && (
+        <section class="ots-card otl-weekbest" aria-labelledby="otl-weekbest-title">
+          <h2 id="otl-weekbest-title">Best lineup</h2>
+          <BestLineupTable lineup={best} />
+        </section>
       )}
-      <Foot mine={w.mine} theirs={w.theirs} platform={props.platform} />
-    </section>
+    </div>
   );
 }
 

@@ -52,10 +52,31 @@ Each step waits for the one before it.
 A change to this plan after step 1 needs a dated amendment at the bottom saying what was known
 at the time. After step 5 starts there are no amendments, only notes.
 
+**Reading and audit** (steps 3 and 4). Extra usage off. The two `extract` runs print their run
+ids, which `audit` takes:
+
+```
+ontheclock news extract --out data/news --since 2026-07-01T00:00:00Z --cutoff 2026-08-01T00:00:00Z --week-1 2026-09-09 --model claude-sonnet-5-5
+ontheclock news extract --out data/news --since 2026-08-01T00:00:00Z --cutoff 2026-08-22T00:00:00Z --week-1 2026-09-09 --model claude-sonnet-5-5
+ontheclock news audit --out data/news --run JULY_RUN AUGUST_RUN
+```
+
+On a pass the audit writes one `final-<run id>.json` per run. Those two files are the final
+events files: their SHA-256 (printed by the audit) go into #429. If it does not pass, both
+months are read again with `--read 2` and the first read is audited with `--agree-with` the
+second (`--agree-with JULY_RUN_2 AUGUST_RUN_2`); if only classes outside injury, suspension and
+role_change are still under 90%, they are switched off with `--off`. If injury still fails after
+the second read, this test is switched off and #429 closes as "could not be read reliably". It is
+also switched off, the same way, if the audit still does not pass after the second read and
+`--off`, whatever the cause. The prompt is not tuned a third time on the same news.
+
+A run of the second read confirms only the first read of the same news (the same `--since` and
+`--cutoff`), so July's never confirms August's.
+
 **The scoring command** (#636, step 4):
 
 ```
-ontheclock news score-2026 --events july/events.json august/events.json --out data/news \
+ontheclock news score-2026 --events final-JULY_RUN.json final-AUGUST_RUN.json --out data/news \
     --projections 2026-season-projection.json --ranks ranks-2026-08-fpecr.csv \
     --playerids db_playerids.csv --collect-output collect.txt --check
 ```
@@ -284,3 +305,24 @@ changed. These are the details the plan left open.
 - **Players with news** are counted two ways: named by an August item, and with an August event.
 - **Old-article drop counts** are only printed by `news collect`, not kept in the log. Its output for
   July and August has to be saved and passed with `--collect-output`.
+
+2026-12-24, after the audit of the August run failed and with no 2026 results file opened. The audit
+failed because every injury had to name a length and most headlines give none.
+- **New injury detail `length_unknown`.** It counts as affected in the main question. #429 fixed
+  that question on 22 December, before any news was read, as an injury event of "any length except
+  `back_by_week_1`". The list of three details above was every such length the schema had then.
+- **Why this is said openly:** it matters to the result. The first run had 9 affected injured
+  players in the pool, and only about 2 of them have text that names a length. Without this detail
+  the test would end in "no verdict". That count was known when this was decided. The author (Claude
+  Opus 5.6) read the 36 failed quotes and may know parts of the season.
+- The July exclusion uses the same kinds as the main question, so it now also covers
+  `length_unknown`. The report says how many players that removes from the comparison.
+- The effect with only the three named lengths is reported beside the main result. Players affected
+  only through `length_unknown` are on neither side of it.
+- Prompt `extract_v2` and the new events files replace the first ones. Contract-listing pages are no
+  longer read. The audit covers July and August together and shows each month's share, so July,
+  whose events nobody read while the prompt was changed, is a fresh sample.
+- A second failure: the months are read again and the first read is audited with `--agree-with`
+  the second, month by month. If the audit still does not pass after that and `--off` (which
+  `injury`, `suspension` and `role_change` cannot use), this test is switched off. The prompt is
+  not tuned a third time on the same news.

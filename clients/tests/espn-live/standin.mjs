@@ -109,7 +109,7 @@ export async function installStandIn(context, bundle, { breakage = "", log = () 
         "access-control-allow-methods": "GET, OPTIONS",
     };
     // Nothing leaves the machine in a rehearsal: ESPN's other addresses and
-    // OnTheClock's own server (the extension's default before it is set up) get no
+    // Handcuff's own server (the extension's default before it is set up) get no
     // answer. Routes added later win, so the stand-in's own come after these.
     await context.route(/^https:\/\/([a-z0-9-]+\.)*espn\.com\//, (route) => route.abort());
     await context.route(/^https:\/\/ontheclock-production\.up\.railway\.app\//, (route) =>

@@ -44,7 +44,7 @@ from ontheclock.news.events import (
 from ontheclock.news.evidence import EvidenceError, EvidenceStore
 from ontheclock.news.gdelt import STALE
 
-SCRIPT_VERSION = "score2026_v1"
+SCRIPT_VERSION = "score2026_v2"
 SEASON = "2026"
 CUTOFF = datetime(2026, 8, 22, tzinfo=UTC)
 AUGUST = datetime(2026, 8, 1, tzinfo=UTC)
@@ -91,7 +91,9 @@ L1_CURVE: Mapping[str, tuple[float, float, float]] = {
     "TE": (24.97862224963498, -167.63475102104138, 402.38096994443174),
 }
 
-OUT_DETAILS = frozenset({"out_for_season", "out_long", "out_short"})
+NAMED_DETAILS = frozenset({"out_for_season", "out_long", "out_short"})
+"""The injuries whose length the text gives."""
+OUT_DETAILS = NAMED_DETAILS | {"length_unknown"}
 KINDS = ("injury", "suspension", "lost role")
 SIDES = (
     "role_change:up",
@@ -420,6 +422,14 @@ class Labels:
     newest: Bools
     """Affected when only a player's newest injury report counts."""
     sides: dict[str, Bools]
+    named: Bools
+    """Affected when an injury of unknown length does not count."""
+    july_unknown: Bools
+    """In ``july`` only because of an injury of unknown length."""
+
+
+def _unknown_length(event: Event) -> bool:
+    return event.event_class is EventClass.INJURY and event.detail not in NAMED_DETAILS
 
 
 def labels(pool: Sequence[Player], august: Sequence[Seen], july: Sequence[Seen]) -> Labels:
@@ -428,6 +438,11 @@ def labels(pool: Sequence[Player], august: Sequence[Seen], july: Sequence[Seen])
         if seen.event.player_id is not None:
             mine.setdefault(seen.event.player_id, []).append(seen)
     july_ids = {s.event.player_id for s in july if kind_of(s.event) is not None}
+    july_named = {
+        s.event.player_id
+        for s in july
+        if kind_of(s.event) is not None and not _unknown_length(s.event)
+    }
     n = len(pool)
 
     def flags(test: Callable[[Player], bool]) -> Bools:
@@ -465,13 +480,16 @@ def labels(pool: Sequence[Player], august: Sequence[Seen], july: Sequence[Seen])
     def of_kind(kind: str) -> Bools:
         return flags(lambda p: any(kind_of(s.event) == kind for s in main(p)))
 
+    excluded = flags(lambda p: p.id in july_ids) & ~affected
     return Labels(
         affected,
         {kind: of_kind(kind) for kind in KINDS},
-        flags(lambda p: p.id in july_ids) & ~affected,
+        excluded,
         flags(lambda p: bool(main(p)) and not any(s.dated for s in main(p))),
         flags(newest),
         {name: side(name) for name in SIDES},
+        flags(lambda p: any(not _unknown_length(s.event) for s in main(p))),
+        excluded & flags(lambda p: p.id not in july_named),
     )
 
 
@@ -770,6 +788,12 @@ def score(pool: Sequence[Player], found: Labels, scored: Totals, draws: int = DR
         drop=found.affected & ~found.newest,
     )
     lines.append(_line("newest injury report only", measure(shape, newest, draws)))
+    named = variant(
+        found.named,
+        out=found.july | shape.same_team(found.named),
+        drop=found.affected & ~found.named,
+    )
+    lines.append(_line("injuries with a named length only", measure(shape, named, draws)))
     back = variant(found.affected, out=found.july)
     lines.append(_line("same-team players back in comparison", measure(shape, back, draws)))
     late = variant(found.affected, scored.late / (projected * len(LATE_WEEKS) / 17))
@@ -801,6 +825,8 @@ def describe(pool: Sequence[Player], found: Labels, news: News, unprojected: int
         + (", ".join(p.name for p, a in zip(pool, found.affected, strict=True) if a) or "none"),
         f"left out of the comparison: {int(teammates.sum())} same-team, "
         f"{int(found.july.sum())} for July news",
+        f"left out for July news only because of an injury of unknown length: "
+        f"{int(found.july_unknown.sum())}",
     ]
     for pos, cells in zip(POSITIONS, shape.cells, strict=True):
         for band, members in zip(BAND_NAMES, cells, strict=True):

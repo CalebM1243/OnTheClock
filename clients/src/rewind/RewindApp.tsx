@@ -1,6 +1,6 @@
 /**
  * The draft rewind page: enter your Sleeper username, pick one of your past drafts, and
- * see it replayed with OnTheClock's advice in your seat, pick by pick, scored on the
+ * see it replayed with Handcuff's advice in your seat, pick by pick, scored on the
  * real season. Read-only.
  */
 import type { JSX } from "preact";
@@ -109,7 +109,7 @@ export function RewindApp(props: RewindAppProps): JSX.Element {
 function Intro(): JSX.Element {
   return (
     <p class="otw-intro">
-      Replay one of your past drafts with OnTheClock in your seat. Everyone else keeps their real
+      Replay one of your past drafts with Handcuff in your seat. Everyone else keeps their real
       picks, the advice knows only what was known on draft day, and both teams are scored on how the
       season really went.
     </p>

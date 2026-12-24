@@ -4,8 +4,8 @@ Each API request turns into several calls to a platform from this server's one I
 address, so an open, unlimited API would let anyone get that address blocked and break
 every user's live draft. The guards, all cheap:
 
-* a **key** per caller: an account's own key (:mod:`ontheclock.accounts`, invite only)
-  or the operator's shared ``ONTHECLOCK_API_TOKEN``, sent as
+* a **key** per caller: an account's own key (:mod:`ontheclock.accounts`; invite only
+  unless the operator opens sign-up) or the operator's shared ``ONTHECLOCK_API_TOKEN``, sent as
   ``Authorization: Bearer <key>`` (on the live channel, in its hello). In production
   the API refuses to work until one of the two is set up, so a fresh deploy is closed,
   not open. A blank token counts as none, and production refuses to start with one
@@ -35,6 +35,7 @@ from starlette.requests import HTTPConnection
 
 from ontheclock.account_data import caller_key
 from ontheclock.accounts import Account, AccountStore, key_hash, looks_like_session
+from ontheclock.adapters.fair import note_account
 from ontheclock.config import Settings
 from ontheclock.signin import SESSION_COOKIE
 
@@ -241,6 +242,7 @@ def require_token(request: Request) -> None:
             headers = {"Retry-After": "60"}
         raise HTTPException(status_code=status, detail=detail, headers=headers)
     request.state.caller = verdict
+    note_account(verdict.key)
 
 
 def holds_a_key(connection: HTTPConnection) -> bool:

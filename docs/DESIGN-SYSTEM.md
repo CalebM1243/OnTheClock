@@ -30,6 +30,28 @@ page) shares one look, defined in `clients/src/site/`:
 The draft panel (`clients/src/ui/styles.ts`) keeps its own variables on `.otc` because the
 extension puts it in a shadow root; the values match the tokens.
 
+## Guide, Privacy and Terms
+
+These three pages are plain HTML with no script, so they carry their own copy of the site header
+and footer. `tests/static-menu.test.ts` compares their menu, logo and name with the app's; the
+build (`scripts/static-pages-plugin.mjs`) removes their comments and indentation.
+
+## Chips and position tags
+
+Amber is only for actions and the chosen tab. A choice among a few filters is `<div class="ot-chips">`
+with `aria-pressed` buttons; the chosen chip is white (`site/base.ts`). A player's position is
+`<span class="ot-pos" data-pos="QB">`, the draft panel's tinted tag, with the colors in
+`site/tokens.ts` (`POSITION`). Pages define neither: `tests/position-tags.test.ts` fails if one
+does. Only the recommended player's large button on Practice is amber; the "Draft" buttons in
+the player rows are plain.
+
+## Folds
+
+A fold is `<details>` with a `<summary>`. A fold that is a card is `<details class="ots-card">`:
+closed, it drops the card's padding and is one 48 px tap row (the shared rule in `site/base.ts`;
+pages add no margin of their own). Open, it looks like any card. A fold inside a card stays a
+plain `<details>`. `tests/e2e/closed-folds.e2e.mjs` measures it on Keepers.
+
 ## League page buttons
 
 `clients/src/league/tabs.ts` says where each League tab lives: `MAIN_TABS` are the buttons
@@ -43,6 +65,30 @@ change (alert links use them). A new tab goes in one of the groups with its desc
 and words what the Lineup and Waivers answers already say (holes, changes, at most 3 pickups,
 the defense to stream), leaves out a pickup that would drop a player a lineup change starts,
 and each row opens the tab it came from.
+
+Amber is for the one next action: the link to ESPN or Sleeper is the page's only amber button
+(`data-kind="primary"`). Gains are green with a plus sign (`ot-up`); plain projections and counts
+use the text color. The build leaves comments out of `styles.ts` and `base.ts`
+(`scripts/css-comments-plugin.mjs`), so they cost nothing on a phone.
+
+`MatchupCard.tsx` is the matchup at the top of This week (and, in a later change, Lineup): your
+team and the opponent with projected points, a bar for the chance to win (green for what the
+lineup changes add) and the sentence under it. It shows only what is known: no opponent, no
+odds, a guillotine league or a knocked-out team each leave out what they lack. A job row is one
+button: a position tag (`ot-pos`), what to do in bold, the rest small, and the points on the
+right with how long they hold ("this week", "next weeks"). "How sure are we?" is one fold: its
+closed line (`howSureShort`) and its open sentences (`howSureText`) come from the same case. From
+900 px wide, the jobs sit left and "Best lineup" (`BestLineup.tsx`) on the right.
+
+The Lineup tab opens with `MatchupCard` (its heading is the card's title), then Fix first, Changes
+to make, the amber button inside that group, the "How sure are we?" fold (`Sure.tsx`), Best lineup,
+Close calls, the riskier-pick card and the notes. The page is one list in this order, so the
+keyboard order is the order read. From 900 px wide a grid puts Best lineup in a second column
+(`grid-row: 1 / -1`, with `margin-bottom` instead of a row gap so empty rows add nothing) and
+the rest in the first. On Waivers the news alerts stay on top, full width; below them the moves
+are on the left and the defense to stream and trending players on the right, so the page's order
+and the order seen agree. Rows in these cards are lines between rows, not boxes in a box; only an
+injury alert keeps its red edge.
 
 Lineup, Waivers and This week each end their list with a link to the league's team page on
 ESPN or Sleeper (`GoLink.tsx`, address in `platform-link.ts`, from the league id only). The pages
@@ -77,5 +123,32 @@ for adding players could not be confirmed from a public source, so both links us
   (blue: the real managers, or everyone else). Gains and losses are `--ot-gain` and
   `--ot-loss`, on either side of a zero line and always with a signed number beside the
   bar (never colour alone). Axis text `--ot-chart-label`, grid `--ot-grid`.
-- Sizes: text 12/13/15/17/20/24 px; spacing in steps of 4 px; radius 6 (small), 10
-  (controls), 14 (cards); anything tappable at least 44 px high on a phone.
+- Sizes, corners and shared pieces: see the visual standard below. `tests/shared-pieces.test.ts`
+  fails on a page rule that restyles a shared class, a fixed `font-size` or a fixed `border-radius`.
+
+## The visual standard
+
+- **Space:** steps of 4 px. 16 px at the page's edge on a phone, 12 between cards, 24 before a new
+  heading, 16 inside a card. Rows with a picture are 60 px, others 48. Anything tappable is at
+  least 44 px high.
+- **Type:** page title 32 and card heading 20 in the headline font; body 15; small 13; tags 12;
+  key numbers 24, the one key figure 40; digits in columns the same width. Nothing a person must
+  read is under 13 px. Use `var(--ot-text-*)`, never a number.
+- **Cards:** the fill shows the edge, no border (a warning's red edge is the exception, because it
+  carries meaning). No card inside a card. Rows are split by one thin line. Corners: 14 px cards,
+  10 px controls, 6 px tags; round only for pictures and filter chips. A page never restyles a
+  shared class; a real need becomes a named variant in `site/base.ts` (`data-plain`, `data-tone`).
+- **Pictures:** a player always has a picture or team logo at the start of the row, 40 px in lists
+  and 28 px in dense tables, from the shared component. A fantasy team has its lettered disc.
+- **Order of a page:** title, at most one line of text, then the thing the page is for within the
+  first 300 px on a phone. Explanations go in a fold at the end.
+- **Loading:** grey shapes of what is coming, never a lone sentence. **Nothing to show:** a small
+  drawing, one heading, one sentence, one button.
+- **Icons:** one line-drawn set, 20 to 24 px, always with a word beside or under it. No emoji.
+- **Amber:** the one next action, the chosen tab and your own numbers. Nothing else.
+- **Motion:** 120 to 200 ms, only on what the person touched or what just arrived; none when the
+  device asks for less motion.
+
+## Icons
+
+One line set: drawings copied from [Lucide](https://lucide.dev) (`lucide-static` 1.96.0, ISC license, text in `docs/LUCIDE-LICENSE.txt`), inline in `clients/src/site/Icon.tsx` (24 px grid, 2 px line, `currentColor`, `aria-hidden`). Add a drawing by copying its paths from that version; a test fails when one is used nowhere. Always beside a word, except close and back (those keep an `aria-label`).

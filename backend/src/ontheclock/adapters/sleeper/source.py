@@ -108,6 +108,11 @@ class PollingConfig:
     picks_seconds: float = 2.0
     draft_seconds: float = 30.0
     idle_seconds: float = 15.0
+    pre_draft_seconds: float = 60.0
+    """Before the draft has started, the draft is read this often (a draft that has not
+    started costs next to nothing and takes no reading place, so it is read rarely; it
+    is picked up within this long of starting). While paused it is read every
+    ``idle_seconds``."""
     nudged_polls_per_minute: float = 20.0
     """Extra picks reads a minute that :meth:`SleeperDraftSource.look_now` may ask for
     (follow-up reads included); in an auction, the picks reads after a sale. 0 turns
@@ -135,6 +140,7 @@ class PollingConfig:
             "picks_seconds",
             "draft_seconds",
             "idle_seconds",
+            "pre_draft_seconds",
             "max_backoff_seconds",
             "fed_fresh_seconds",
             "fed_draft_seconds",
@@ -220,6 +226,7 @@ class SleeperDraftSource:
         self._synced = asyncio.Event()
         self._polled = False
         """True once this stream has read the picks in full."""
+        self._slowdown = 1.0
         # Hints that a pick was just made (see look_now).
         self._wake = asyncio.Event()
         self._tokens = float(NUDGE_BURST)
@@ -390,7 +397,7 @@ class SleeperDraftSource:
 
     def _draft_interval(self) -> float:
         if not self._fed_in_use():
-            return self._config.draft_seconds
+            return self._config.draft_seconds * self._slowdown
         if self._is_auction:
             return self._config.verify_seconds  # its block is fed: check it as often
         return self._config.fed_draft_seconds
@@ -599,7 +606,7 @@ class SleeperDraftSource:
         return True
 
     def _take_token(self) -> bool:
-        rate = self._config.nudged_polls_per_minute / 60
+        rate = self._config.nudged_polls_per_minute / 60 / self._slowdown
         if rate <= 0:
             return False
         now = self._monotonic()
@@ -645,11 +652,22 @@ class SleeperDraftSource:
         events, self._pending = self._pending, []
         return events
 
+    def slow_by(self, factor: float) -> None:
+        """Read this draft ``factor`` times less often, picks, extra reads for hints and
+        the draft itself alike (the server reads more drafts than its call budget pays
+        for)."""
+        self._slowdown = max(1.0, factor)
+
     def _interval(self) -> float:
         if self._live_context.status is DraftStatus.DRAFTING:
-            return self._config.picks_seconds
+            return self._config.picks_seconds * self._slowdown
         # Waiting for the draft to start: a fed draft is looked at half as often.
-        return self._config.idle_seconds * (2 if self._fed_in_use() else 1)
+        base = (
+            self._config.pre_draft_seconds
+            if self._live_context.status is DraftStatus.PRE_DRAFT
+            else self._config.idle_seconds
+        )
+        return base * (2 if self._fed_in_use() else 1)
 
     def _backoff(self, failures: int) -> float:
         base = self._interval()

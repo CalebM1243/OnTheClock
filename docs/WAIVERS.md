@@ -1510,7 +1510,7 @@ what the server made of it.
   of the read, waivers and the Lineup tab answer 409 ("open it on ESPN again") instead of
   showing last week's moves; the trade analyzer still shows the league as read. `ONTHECLOCK_ESPN_INJURY_NEWS=false` turns all of this off.
 * **Kept**: the latest advice per account and league, in memory (at most 10 leagues an
-  account, dropped after 7 days), with what was sent, compressed (40 MB in all, oldest first), to apply newer news to. With a data key (`ONTHECLOCK_DATA_KEY`) and accounts, what
+  account, dropped after 7 days), with what was sent, compressed (40 MB in all, the account holding the most gives up its oldest first), to apply newer news to. With a data key (`ONTHECLOCK_DATA_KEY`) and accounts, what
   the extension sent is also kept sealed beside the accounts file, and the first ask after a
   restart works the advice out again from it; without one a restart forgets it until the
   extension sends again. The same holds for every ESPN league page (trades, report card,

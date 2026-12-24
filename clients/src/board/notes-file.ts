@@ -31,7 +31,7 @@ export type ParsedFile =
   | { readonly kind: "ok"; readonly notes: readonly FileNote[] }
   | { readonly kind: "bad"; readonly message: string };
 
-const NOT_OURS = "This isn't an OnTheClock notes file. Nothing was changed.";
+const NOT_OURS = "This isn't a Handcuff notes file. Nothing was changed.";
 
 /** The text to save: the notes and tags, with the player's name when it is known. */
 export function notesFileText(
@@ -101,7 +101,7 @@ function entriesOf(text: string): unknown[] | string {
   const file = body as Record<string, unknown>;
   if (file.kind !== FILE_KIND || !Array.isArray(file.notes)) return NOT_OURS;
   if (file.version !== FILE_VERSION)
-    return "This notes file is from a different version of OnTheClock. Nothing was changed.";
+    return "This notes file is from a different version of Handcuff. Nothing was changed.";
   if (file.notes.length > MAX_NOTES)
     return `This file has more than ${MAX_NOTES} notes, more than one account can hold. Nothing was changed.`;
   return file.notes as unknown[];

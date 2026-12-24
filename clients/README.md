@@ -1,6 +1,6 @@
-# OnTheClock clients
+# Handcuff clients
 
-The browser extension that puts the OnTheClock panel on a Sleeper or ESPN draft page, and
+The browser extension that puts the Handcuff panel on a Sleeper or ESPN draft page, and
 the dashboard: the same panel as a web page, for a phone, beside the site's other pages
 (the League page, practice drafts, the keeper calculator and more; see "The other
 pages"). TypeScript, [Preact](https://preactjs.com), Vite, Vitest.
@@ -79,7 +79,7 @@ address and nothing else from the page.
 
 **Giving it to someone.** `npm run package:extension` makes
 `dist/ontheclock-extension-<version>.zip`: the publishing build (no self-reload, fewest
-permissions) in a folder `OnTheClock-<version>/`, plus `HOW-TO-INSTALL.txt` with the steps
+permissions) in a folder `Handcuff-<version>/`, plus `HOW-TO-INSTALL.txt` with the steps
 in plain words (`scripts/install-steps.mjs`). The same sources always make the same bytes,
 and CI checks that. Raise `version` in both `package.json` and `src/extension/manifest.json`
 (a test holds them equal) before sending a new zip. The manifest's `key` keeps the

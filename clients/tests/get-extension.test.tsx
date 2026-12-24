@@ -44,9 +44,9 @@ describe("the extension page", () => {
     expect(link.hasAttribute("download")).toBe(true);
     await screen.findByText(new RegExp(`Version ${VERSION.replace(/\./g, "\\.")}, 140 KB`));
     const steps = [...document.querySelectorAll(".ote-steps li")].map((li) => li.textContent);
-    expect(steps).toEqual(installList(`OnTheClock-${VERSION}`));
+    expect(steps).toEqual(installList(`Handcuff-${VERSION}`));
     // The text file in the zip carries the same steps (wrapped).
-    const flat = installSteps(VERSION, `OnTheClock-${VERSION}`).replace(/\r\n\s*/g, " ");
+    const flat = installSteps(VERSION, `Handcuff-${VERSION}`).replace(/\r\n\s*/g, " ");
     for (const step of steps) expect(flat).toContain(step);
     expect(screen.getByText("Check it worked")).toBeTruthy();
     expect(screen.getByText("Updating it")).toBeTruthy();
@@ -232,7 +232,7 @@ describe("the zip the image serves", () => {
       // The hand-install build: it has its key (Google sign-in) and the fingerprint, and it
       // is not the web store zip.
       const text = made.toString("latin1");
-      expect(text).toContain(`OnTheClock-${VERSION}/manifest.json`);
+      expect(text).toContain(`Handcuff-${VERSION}/manifest.json`);
       // The folder the zip was made from: the pinned key, and the extension's fingerprint.
       const packaged = join(dist, "package", "extension");
       expect(JSON.parse(readFileSync(join(packaged, "manifest.json"), "utf8")).key).toMatch(
@@ -304,7 +304,7 @@ describe("a hand-installed copy that is out of date", () => {
     const lines = await t.f.check();
     expect(lines).toEqual([{ kind: "out-of-date", text: HAND_OUT_OF_DATE, link: "extension" }]);
     expect(HAND_OUT_OF_DATE).toBe(
-      "A newer OnTheClock is ready. Download it, replace the folder's contents, then press the round arrow on chrome://extensions.",
+      "A newer Handcuff is ready. Download it, replace the folder's contents, then press the round arrow on chrome://extensions.",
     );
     expect(t.badges.at(-1)).toBe("!");
   });
