@@ -52,4 +52,5 @@ export const STATS_CSS = `
 .ots-status button { min-height: var(--ot-control); padding: 0 18px; border-radius: var(--ot-radius-md); border: 0; background: var(--ot-accent); color: var(--ot-accent-ink); font: inherit; font-weight: 700; cursor: pointer; }
 .ots-two > .ots-card { min-width: 0; }
 @media (max-width: 520px) { .ots-headline { font-size: var(--ot-text-lg); } }
+@media (forced-colors: active) { .ots-seats i { border: 1px solid GrayText; } .ots-seats .ots-seat-on, .ots-pair i { forced-color-adjust: none; background: CanvasText; } .ots-pair i + i { background: GrayText; } }
 `;

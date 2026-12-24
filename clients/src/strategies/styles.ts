@@ -39,4 +39,5 @@ export const STRATEGIES_CSS = `
 }
 .otg-body { padding: 0 0 var(--ot-space-3); }
 .otg-fold > summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; font-weight: 600; }
+@media (forced-colors: active) { .otg-bars::before { border-left: 1px solid; } .otg-bars i, .otg-key span[class]::before { forced-color-adjust: none; background: CanvasText !important; } }
 `;

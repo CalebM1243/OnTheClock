@@ -349,7 +349,7 @@ function EarlyTable(props: {
                         size="s"
                       />
                       <span class="osc-lp-name">
-                        {player.name}
+                        {player.name}{" "}
                         <small>
                           {[player.position, player.nflTeam].filter((p) => p !== null).join(" · ")}
                         </small>
