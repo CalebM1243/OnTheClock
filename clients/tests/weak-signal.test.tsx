@@ -50,11 +50,13 @@ function open(platform: "sleeper" | "espn", fetch: LeagueFetch): void {
     savePlatform(storage, "espn");
     storage.setItem(ESPN_CHOICE_KEY, "1249989");
   }
+  const answered: LeagueFetch = (url, init) =>
+    url.endsWith("/format") ? Promise.resolve(answer(404)) : fetch(url, init);
   render(
     <LeagueApp
       serverUrl="https://x.test"
       storage={storage}
-      fetch={fetch}
+      fetch={answered}
       now={() => Date.now()}
       tabHistory={startOn("waivers")}
     />,
@@ -70,6 +72,7 @@ describe("Try again on a wait that never ends (#1007)", () => {
       urls.push(url);
       return hangs();
     });
+    await time(0);
     await time(STUCK_AFTER_MS - 1);
     expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
     expect(urls).toHaveLength(1);
@@ -115,6 +118,7 @@ describe("Try again on a wait that never ends (#1007)", () => {
 
   it("after a tap the first-look line starts over, and the button waits 15 seconds again", async () => {
     open("sleeper", hangs);
+    await time(0);
     await time(STUCK_AFTER_MS);
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     await time(0);

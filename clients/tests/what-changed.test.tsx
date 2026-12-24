@@ -57,6 +57,7 @@ const hole = (name: string | null, reason = "Out") => ({
 const BASE: LineupOut = {
   week: 16,
   team: "Little Lambs",
+  autoSubs: [],
   opponent: "Rams",
   noOdds: null,
   notes: [],
@@ -569,6 +570,7 @@ describe("the line on an open Waivers page goes when the status clears", () => {
           tabHistory={startOn("waivers")}
         />,
       );
+      await time(0);
       await time(0);
       await time(0);
       injury = "Out";

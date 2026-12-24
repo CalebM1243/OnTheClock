@@ -24,6 +24,7 @@ import {
   loadChoice,
   loadEspnAdvice,
   espnLeagueWasKnown,
+  dropEspnListRead,
   loadEspnLeagues,
   rememberEspnLeagues,
   newsWindowText,
@@ -170,7 +171,10 @@ export function EspnPanel(props: PanelProps): JSX.Element {
     waiverItemHolds,
   );
 
-  const retryList = (): void => setAttempt((n) => n + 1);
+  const retryList = (): void => {
+    dropEspnListRead(fetch);
+    setAttempt((n) => n + 1);
+  };
   if (leagues === null)
     return <Loading onAgain={retryList}>Looking for your ESPN leagues…</Loading>;
   if (leagues.kind !== "ok") {
