@@ -91,12 +91,7 @@ describe("a different key typed on an open page", () => {
     const store = saved();
     saveChoice(store, { leagueId: "1180000000000000009", username: "me" });
     render(
-      <LeagueApp
-        serverUrl={SERVER}
-        storage={store}
-        fetch={denied}
-        now={() => 1798113600000}
-      />,
+      <LeagueApp serverUrl={SERVER} storage={store} fetch={denied} now={() => 1798113600000} />,
     );
     await typeKey();
     await screen.findByRole("heading", { name: "Choose your league" });
