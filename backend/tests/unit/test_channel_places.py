@@ -171,6 +171,14 @@ async def test_an_open_channel_keeps_its_client_a_holder_of_the_draft() -> None:
         source.send(source.pick(1))
         await one.until(lambda: len(advice_versions(one)) >= 2)
         assert "c1" in session.holders  # the channel's own use says who still wants it
+        assert session.watchers == 1
+        await one.close()
+        await room.over(one)
+        for _ in range(100):  # the connection's own cleanup runs a moment later
+            if session.watchers == 0:
+                break
+            await asyncio.sleep(0.01)
+        assert session.watchers == 0
     finally:
         await room.close()
 

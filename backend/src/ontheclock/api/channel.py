@@ -684,7 +684,10 @@ class _Connection:
                 # first runs.)
                 if changed is None or watched is not self.session:
                     await stop_tasks(changed, bidding)
+                    if watched is not None:
+                        watched.watchers -= 1
                     watched = self.session
+                    watched.watchers += 1
                     changed = asyncio.create_task(watched.wait_changed())
                     bidding = asyncio.create_task(watched.wait_block_changed())
                 elif bidding is None or bidding.done():
@@ -721,6 +724,8 @@ class _Connection:
                 await self._collect()
         finally:
             channels._open.discard(self)
+            if watched is not None:
+                watched.watchers -= 1  # (nobody has this draft's panel open because of us)
             await stop_tasks(listening, closing, changed, bidding, self.asking, self.advising)
 
     async def send(self, text: str) -> None:

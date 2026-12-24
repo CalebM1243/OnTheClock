@@ -185,6 +185,18 @@ async def test_a_draft_not_being_drafted_goes_before_one_that_is(world: Places) 
     assert world.hub.get("a0") is not None
 
 
+async def test_a_draft_nobody_has_open_goes_before_one_that_is_watched(world: Places) -> None:
+    for n in range(3):
+        await read(world, f"a{n}", "big")
+        world.now += 1
+    await read(world, "b0", "other")
+    world.hub._sessions["a0"].watchers = 1  # the oldest is on someone's screen
+    world.hub._sessions["a1"].watchers = 1
+    await read(world, "newcomer", "nobody")
+    assert world.hub.get("a2") is None  # the only one nobody has open
+    assert world.hub.get("a0") is not None
+
+
 async def test_a_draft_that_is_anyones_only_one_is_never_let_go(world: Places) -> None:
     for n in range(3):
         session = await world.hub.open(f"s{n}", owner="big")

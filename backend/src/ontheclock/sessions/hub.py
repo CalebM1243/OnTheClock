@@ -134,6 +134,8 @@ class DraftSession:
         """Why the feed stopped, if it failed (``None`` for a finished draft)."""
         self.started_at = self.last_used = monotonic()
         self.ended_at: float | None = None
+        self.watchers = 0
+        """Live channels (open pages or panels) that have this draft up now."""
         self.holders: dict[str, float] = {}
         """Who asked for this draft (an account's key, an address), and when last: what
         a full hub looks at to let the account with most drafts give one up."""
@@ -486,7 +488,7 @@ class DraftHub:
         """Let go of one of ``members`` for an asker (``owner``, or nobody in particular).
         A draft can go only when every account holding it holds at least two of
         ``members`` and more than the asker plus one, so nobody loses their only draft.
-        One that is not being drafted right now goes first, then the one whose holders hold
+        One that is not being drafted right now goes first, then one nobody has open, then the one whose holders hold
         most, then the least recently used.
         True if one was let go."""
         now, idle = self._monotonic(), self.limits.idle_seconds
@@ -512,6 +514,7 @@ class DraftHub:
             gone,
             key=lambda s: (
                 s.drafting_now,  # one that is not being drafted right now goes first
+                s.watchers > 0,  # then one nobody has open
                 -min(counts[k] for k in holders(s)),
                 s.last_used,
             ),
