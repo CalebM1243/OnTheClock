@@ -30,14 +30,23 @@ if (host !== null) {
   const style = document.createElement("style");
   style.textContent = DASHBOARD_CSS + PANEL_CSS + SITE_NAV_CSS;
   document.head.append(style);
+  const choice = loadChoice(localStorage);
   render(
     <App
       serverUrl={location.origin}
       storage={localStorage}
       draftFromAddress={new URLSearchParams(location.search).get("draft")}
-      leagueId={loadChoice(localStorage)?.leagueId ?? null}
-      readLeague={(leagueId, token) =>
-        loadSleeperState((url, init) => fetch(url, init), location.origin, token, leagueId, 10_000)
+      leagueId={choice?.leagueId ?? null}
+      leagueUser={choice?.username ?? null}
+      readLeague={(leagueId, token, user) =>
+        loadSleeperState(
+          (url, init) => fetch(url, init),
+          location.origin,
+          token,
+          leagueId,
+          10_000,
+          user ?? null,
+        )
       }
       loadAccount={loadAccount}
       signOut={signOut}
