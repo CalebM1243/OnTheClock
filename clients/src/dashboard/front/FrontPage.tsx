@@ -80,22 +80,30 @@ export function Mark(props: { readonly size: number }): JSX.Element {
  * Replays of past seasons, not what users got; the page says so beside the numbers and the
  * full method is on the Stats page, which the link leads to. */
 export const RESULT = {
-  title: "More trips to the playoffs",
-  with: { value: "63%", label: "with Handcuff's picks" },
-  without: { value: "53%", label: "with the manager's own" },
+  championships: { value: "69%", label: "more championships", rates: "14.3% v 8.5%" },
+  playoffs: {
+    title: "More trips to the playoffs",
+    with: { value: "63%", label: "with Handcuff's picks" },
+    without: { value: "53%", label: "with the manager's own" },
+  },
   qualifier: "In replays of 1,200 real drafts, before any trades or pickups.",
-  lineup: "About 0.9 more points a week from your lineup.",
-  lineupNote: "On past Sleeper leagues, checking before every kickoff.",
   how: { label: "How we tested", href: "stats/#how-we-tested" },
 } as const;
 
-export type IconName = "clock" | "board" | "lineup" | "swap" | "chart";
+/** A number shown on a feature card, with its small print (docs/CLAIMS.md wording). */
+export const LINEUP_NUMBER = {
+  line: "About 3 more points a week than managers' own lineups.",
+  note: "On past Sleeper leagues, checking before every kickoff.",
+} as const;
+
+export type IconName = "clock" | "board" | "lineup" | "swap" | "chart" | "blade";
 
 const ICON_PATHS: Record<IconName, string> = {
   clock: "M12 7v5l3 2M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Z",
   board: "M5 4h14v16H5zM9 9h6M9 13h6M9 17h3",
   lineup: "M4 6h3l1.5 2L11 5M4 13h3l1.5 2L11 12M14 7h6M14 14h6",
   swap: "M5 8h13l-3-3M19 16H6l3 3",
+  blade: "M6 3h12M12 3v9M8 12h8l-4 8z",
   chart: "M4 20V10M10 20V4M16 20v-7M22 20H2",
 };
 
@@ -125,6 +133,7 @@ export const COVERS: readonly {
   readonly icon: IconName;
   readonly title: string;
   readonly text: string;
+  readonly number?: { readonly line: string; readonly note: string };
 }[] = [
   {
     icon: "clock",
@@ -140,11 +149,17 @@ export const COVERS: readonly {
     icon: "lineup",
     title: "Lineups, every week",
     text: "Your odds for the week, any starter who is out or on a bye, the swaps worth making, and a phone alert before kickoff only when something needs a change.",
+    number: LINEUP_NUMBER,
   },
   {
     icon: "swap",
     title: "Waivers and trades",
     text: "Free agents worth adding and a check on a trade offer. They are suggestions, and you make every move yourself.",
+  },
+  {
+    icon: "blade",
+    title: "Guillotine leagues",
+    text: "Your chance of surviving the week, on Sleeper and ESPN. Bid advice only in ESPN leagues that bid with FAAB money.",
   },
   {
     icon: "chart",
@@ -200,24 +215,31 @@ function KeyBox(props: {
 
 /** The results block: the playoff numbers big, the replay qualifier, and the way to the method. */
 function Result(): JSX.Element {
+  const { championships, playoffs } = RESULT;
   return (
     <section class="otf-result" aria-label="Results from past seasons">
-      <p class="otf-result-title">{RESULT.title}</p>
-      <div class="otf-result-numbers">
-        <p>
-          <strong class="otf-big otf-big-yes">{RESULT.with.value}</strong>
-          <span>{RESULT.with.label}</span>
-        </p>
-        <p>
-          <strong class="otf-big">{RESULT.without.value}</strong>
-          <span>{RESULT.without.label}</span>
-        </p>
+      <p class="otf-result-lead">
+        <strong class="otf-huge">{championships.value}</strong>
+        <span>
+          <b>{championships.label}</b>
+          <small>{championships.rates}</small>
+        </span>
+      </p>
+      <div class="otf-result-playoffs">
+        <p class="otf-result-title">{playoffs.title}</p>
+        <div class="otf-result-numbers">
+          <p>
+            <strong class="otf-big otf-big-yes">{playoffs.with.value}</strong>
+            <span>{playoffs.with.label}</span>
+          </p>
+          <p>
+            <strong class="otf-big">{playoffs.without.value}</strong>
+            <span>{playoffs.without.label}</span>
+          </p>
+        </div>
       </div>
       <p class="otf-result-print">
         {RESULT.qualifier} <a href={RESULT.how.href}>{RESULT.how.label}</a>
-      </p>
-      <p class="otf-result-lineup">
-        {RESULT.lineup} <span>{RESULT.lineupNote}</span>
       </p>
     </section>
   );
@@ -233,6 +255,11 @@ function Covers(): JSX.Element {
           <li key={item.title}>
             <Icon name={item.icon} />
             <strong>{item.title}</strong> <span>{item.text}</span>
+            {item.number === undefined ? null : (
+              <p class="otf-card-number">
+                {item.number.line} <small>{item.number.note}</small>
+              </p>
+            )}
           </li>
         ))}
       </ul>
@@ -381,18 +408,24 @@ export const FRONT_CSS = `
 .otf-secondary small { font-weight: 400; color: var(--ot-muted); }
 .otf-note { color: var(--ot-muted); font-size: 14px; }
 .otf-picture { width: 100%; height: auto; max-width: 390px; align-self: center; border-radius: 16px; border: 1px solid var(--ot-line); background: var(--ot-surface); margin-top: 6px; }
-.otf-result { border: 1px solid var(--ot-line); border-radius: 14px; background: var(--ot-surface); padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; }
+.otf-result { border: 1px solid var(--ot-line); border-radius: 14px; background: var(--ot-surface); padding: 16px; display: flex; flex-direction: column; gap: 14px; }
+.otf-result-lead { display: flex; align-items: center; gap: 14px; }
+.otf-huge { font-size: 64px; line-height: 1; font-weight: 800; letter-spacing: -0.04em; color: var(--ot-accent); }
+.otf-result-lead span { display: flex; flex-direction: column; }
+.otf-result-lead b { font-size: 19px; color: var(--ot-text); }
+.otf-result-lead small { font-size: 15px; color: var(--ot-text-2); }
+.otf-result-playoffs { border-top: 1px solid var(--ot-line); padding-top: 12px; display: flex; flex-direction: column; gap: 8px; }
 .otf-result-title { color: var(--ot-text-2); font-size: 15px; font-weight: 700; }
 .otf-result-numbers { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .otf-result-numbers p { display: flex; flex-direction: column; gap: 2px; }
 .otf-result-numbers span { color: var(--ot-muted); font-size: 14px; }
-.otf-big { font-size: 52px; line-height: 1; font-weight: 800; letter-spacing: -0.03em; color: var(--ot-muted); }
+.otf-big { font-size: 44px; line-height: 1; font-weight: 800; letter-spacing: -0.03em; color: var(--ot-muted); }
 .otf-big-yes { color: var(--ot-accent); }
-.otf-result-lineup span { color: var(--ot-muted); }
-.otf-result-lineup { color: var(--ot-text-2); font-size: 14px; border-top: 1px solid var(--ot-line); padding-top: 10px; }
 .otf-result-print { color: var(--ot-muted); font-size: 14px; }
 .otf-result-print a { display: inline-flex; align-items: center; min-height: 32px; }
 @media (pointer: coarse) { .otf-result-print a { min-height: 44px; } }
+.otf-card-number { margin-top: 8px !important; grid-column: 1 / -1; color: var(--ot-text); font-weight: 700; font-size: 15px; }
+.otf-card-number small { display: block; color: var(--ot-muted); font-weight: 400; font-size: 13px; }
 .otf-actions { display: flex; flex-direction: column; gap: 10px; }
 .otf-covers h2 { margin: 6px 0 10px; font-size: 20px; letter-spacing: -0.01em; }
 .otf-covers ul { padding: 0; list-style: none; display: flex; flex-direction: column; gap: 10px; }
@@ -420,16 +453,15 @@ export const FRONT_CSS = `
   .otf-actions { grid-column: 1; grid-row: 2; flex-direction: row; align-self: start; }
   .otf-actions > a { flex: 1; }
   .otf-result, .otf-covers, .otf-phone, .otf-again, .otf-foot { grid-column: 1 / -1; }
-  .otf-result { padding: 24px 32px; display: grid; grid-template-columns: auto 1fr; column-gap: 48px; align-items: center; }
-  .otf-result-title { grid-column: 1 / -1; font-size: 17px; }
-  .otf-big { font-size: 72px; }
-  .otf-result-numbers { grid-column: 1; grid-row: 2 / span 2; grid-template-columns: auto auto; column-gap: 48px; }
-  .otf-result-print, .otf-result-lineup { grid-column: 2; }
-  .otf-result-print { grid-row: 2; align-self: end; }
-  .otf-result-lineup { grid-row: 3; }
+  .otf-result { padding: 28px 32px 20px; display: grid; grid-template-columns: auto auto; justify-content: start; column-gap: 72px; row-gap: 12px; align-items: center; }
+  .otf-huge { font-size: 96px; }
+  .otf-result-lead b { font-size: 22px; }
+  .otf-result-playoffs { border-top: 0; padding-top: 0; border-left: 1px solid var(--ot-line); padding-left: 56px; }
+  .otf-big { font-size: 56px; }
+  .otf-result-numbers { column-gap: 40px; }
+  .otf-result-print { grid-column: 1 / -1; border-top: 1px solid var(--ot-line); padding-top: 8px; }
   .otf-covers ul { display: grid; grid-template-columns: repeat(6, 1fr); gap: 16px; }
   .otf-covers li { grid-column: span 2; grid-template-columns: 1fr; align-content: start; row-gap: 6px; padding: 20px; }
-  .otf-covers li:nth-child(n + 4) { grid-column: span 3; }
   .otf-icon { grid-row: auto; }
   .otf-again { flex-direction: row; align-items: flex-start; justify-content: center; gap: 24px; }
   .otf-again .otf-primary { min-width: 320px; padding: 0 24px; }
