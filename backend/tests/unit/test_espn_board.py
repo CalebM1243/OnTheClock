@@ -1376,3 +1376,12 @@ def test_a_dated_pick_reaches_the_engine() -> None:
         engine.apply(event)
     assert engine.snapshot().picks[-1].picked_at == board.picks[24].picked_at
     assert board.picks[24].picked_at is not None
+
+
+@pytest.mark.parametrize("early", [1, 3])
+def test_a_pick_heard_a_little_late_is_not_sent_again(early: int) -> None:
+    board = tracker()
+    play(board, 24)
+    timer = timer_of(board) * 1000
+    # The clock puts the start of the turn a few seconds before the pick's line came.
+    assert at(board, 0, clock_line(board, 25, timer - early * 1000)) == []

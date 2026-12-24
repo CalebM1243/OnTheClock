@@ -514,7 +514,6 @@ class PickTracker:
             or not timer
             or not 0 <= frame.millis <= timer * 1000
             or self.context.settings.draft_type is DraftType.AUCTION
-            or not self.context.has_pick_order
             or not self._owns_next_empty(self._cursor, frame.team_id)
         ):
             return []
