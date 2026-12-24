@@ -528,6 +528,7 @@ def advise(
     set_lineup: frozenset[str] | None = None,
     bench_locked: frozenset[str] = frozenset(),
     claims_after: bool = False,
+    min_bid: int = 0,
 ) -> LiveAdvice:
     """This week's lineup and best moves for a team. ``rostered``: every player on any
     team in the league (never offered). ``last_week``: the league's last regular-season
@@ -555,6 +556,8 @@ def advise(
     week's games are over (Sleeper's ``bench_lock``): frozen like the others, except that
     a claim, which runs after the games, may still drop them. ``claims_after``: Sunday's
     games have started, so claims are picked that way even with no game left today.
+    ``min_bid``: the league's smallest bid; a claim is never suggested under it, nor when the money left (after the
+    claims listed above it) is under it.
     ``leave_out``: positions nobody is added from, left out of the free players before
     any move is picked (the late Sunday and Monday looks leave out kickers and
     defenses); a player already on the team is unaffected."""
@@ -603,7 +606,10 @@ def advise(
     stash = [p for p in stash if p not in frozen]
     view, ir_returns = _activate(view, movable, stash, open_ir, players, helper)
     ahead = waiting if add_now_first or (claims_after and bench_locked) else frozenset[str]()
-    moves = _moves(view, players, budget_left, helper, started, ahead, bench_locked)
+    moves = _at_least(
+        _moves(view, players, budget_left, helper, started, ahead, bench_locked),
+        budget_left, min_bid, addable,
+    )  # fmt: skip
     stuck = len(movable) < len(returning)
     lock_hold: LockHold = ""
     if stuck:
@@ -658,7 +664,7 @@ def advise(
             *rising_alerts(view=view, trends=trends, helper=helper, last_week=end),
         ]
     )
-    pool = None if stuck else _stream_pool(roster_positions, view, players, unlisted)
+    pool = None if stuck else _stream_pool(roster_positions, view, players, unlisted, min_bid)
     return LiveAdvice(
         week, tuple(starters), known, moves, budget_left, projections_at, trends,
         None if trending is None else trending.read_at, alerts=alerts, season=season,
@@ -713,6 +719,7 @@ def _stream_pool(
     view: SeatView,
     players: Mapping[str, LivePlayer],
     unlisted: Mapping[str, LivePlayer],
+    min_bid: int,
 ) -> StreamPool:
     from ontheclock.waivers.spot_pool import SpotPool  # (imported here: it reads StreamPool)
 
@@ -725,6 +732,7 @@ def _stream_pool(
         tuple(players[p] for p in sorted(view.free) if players[p].position is Position.DEF),
         view.frozen,
         open_spots=max(0, spots),
+        min_bid=min_bid,
     )
 
 
@@ -791,6 +799,36 @@ def _moves(
         out.append(replace(move, after=tuple(out[j].add for j in earlier)))
         roster.add(claim.add)
         roster.discard(claim.drop or "")
+    return tuple(out)
+
+
+def _at_least(
+    moves: tuple[LiveMove, ...],
+    money: int | None,
+    min_bid: int,
+    addable: Mapping[str, Add],
+) -> tuple[LiveMove, ...]:
+    """``moves`` with no claim under the league's ``min_bid``. Each claim assumes those
+    above it are won, so the bids together stay within ``money``; a claim there is no
+    longer the minimum for is left out, with any move that only makes sense after it. A
+    player who can be added now costs nothing and stays."""
+    if not min_bid or money is None:
+        return moves
+    out: list[LiveMove] = []
+    gone: set[str] = set()
+    for move in moves:
+        now = addable.get(move.add.player_id) == Add.NOW
+        needs = {p.player_id for p in move.after}
+        if move.drop is not None:
+            needs.add(move.drop.player_id)
+        if needs & gone or (not now and money < min_bid):
+            gone.add(move.add.player_id)
+            continue
+        if not now:
+            bid = min(max(move.bid or 0, min_bid), money)
+            money -= bid
+            move = replace(move, bid=bid)
+        out.append(move)
     return tuple(out)
 
 

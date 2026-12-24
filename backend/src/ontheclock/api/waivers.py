@@ -431,12 +431,21 @@ async def streamed(
     moving = {m.add.player_id for m in advice.moves}
     moving |= {m.drop.player_id for m in advice.moves if m.drop is not None}
     # Each move with neither a drop nor a trip to IR takes one of the open spots.
-    spots = pool.open_spots if isinstance(pool, SpotPool) else int(not pool.full)
+    spots, min_bid = 0 if pool.full else 1, 0
+    if isinstance(pool, SpotPool):
+        spots, min_bid = pool.open_spots, pool.min_bid
     spots -= sum(1 for m in advice.moves if not (m.drop or m.to_ir))
+    money = _money_after(advice, min_bid)
     streams = []
     for s in found:
         if s.add in moving or s.drop in moving:
             continue
+        bid = None
+        if money is not None and advice.addable.get(s.add) != Add.NOW:
+            if money < min_bid:
+                continue
+            bid = min_bid
+            money -= bid
         streams.append(
             WaiverStream(
                 add=_player(players[s.add]),
@@ -445,15 +454,22 @@ async def streamed(
                 current_points=round(s.current_points, 1),
                 drop=None if s.drop is None else _player(players[s.drop]),
                 needs_drop=s.drop is None and spots <= 0,
-                bid=None
-                if advice.budget_left is None or advice.addable.get(s.add) == Add.NOW
-                else 0,
+                bid=bid,
                 addable=_addable(advice.addable, s.add),
             )
         )
         if s.drop is None:
             spots -= 1
     return out.model_copy(update={"streams": streams, "lines_at": week.read_at})
+
+
+def _money_after(advice: LiveAdvice, min_bid: int) -> int | None:
+    """What is left for a defense claim once the claims listed are won (``None``: no
+    bidding). Without a minimum a swap bids $0, so nothing is taken off."""
+    if advice.budget_left is None or not min_bid:
+        return advice.budget_left
+    claimed = (m for m in advice.moves if advice.addable.get(m.add.player_id) != Add.NOW)
+    return advice.budget_left - sum(m.bid or 0 for m in claimed)
 
 
 async def _settled(snapshot: EspnWaiverSnapshot, lines: GameLines) -> frozenset[str]:

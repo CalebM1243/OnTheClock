@@ -654,6 +654,7 @@ class WaiverService:
             started=started,
             locked=locked,
             bench_locked=bench_locked,
+            min_bid=_min_bid(settings),
             addable=addable,
             add_now_first=sunday,
             claims_after=played_sunday,
@@ -1242,6 +1243,14 @@ def _budget_total(settings: Mapping[str, float]) -> int | None:
     if settings.get("waiver_type") != 2:
         return None
     return int(settings.get("waiver_budget", 0))
+
+
+def _min_bid(settings: Mapping[str, float]) -> int:
+    """``waiver_bid_min``, the smallest bid a FAAB league takes; 0 without one."""
+    least = settings.get("waiver_bid_min", 0)
+    if settings.get("waiver_type") != 2 or least != int(least) or least < 0:
+        return 0
+    return int(least)
 
 
 def _budget_left(settings: Mapping[str, float], team: Mapping[str, Any]) -> int | None:

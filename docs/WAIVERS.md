@@ -286,7 +286,10 @@ was decided (a player who missed his last game is taken to return step by step).
 Claims the best pair worth at least 6 points (less in the league's last three weeks,
 see "The floor near the season's end"), then the next on the new roster (two at most a
 week). FAAB bid: $1 per point gained per $100 of the league's full budget (so $12 for a 12-point
-move in a $100 league and $120 in a $1,000 league), at most half the budget left.
+move in a $100 league and $120 in a $1,000 league), at most half the budget left. Where a Sleeper
+league sets a minimum bid (`waiver_bid_min`), no claim, defense swaps included, is under
+it, the bids shown together stay within the money left, and with less than the minimum
+left only players who can be added now are offered.
 
 Scaling by the budget is a units fix, **not a proven points gain**. Share of contested
 claims won, 2025 tune part, waiver floor 4, injury-report news:
