@@ -302,9 +302,9 @@ class OddsService:
                 done = min(done, through - start + 1)
             reseed = _week(settings.get("playoff_seed_type")) == 1
             decided, _ = parse_bracket(games, ids, done, raw=raw, reseed=reseed)
-            if decided.field is None:  # the final is played: no chances left to word
-                lines, lines_note = {}, None
-            else:
+            lines: Mapping[int, TeamLine] = {}
+            lines_note: str | None = None
+            if decided.field is not None:  # once the final is played there are no chances to word
                 lines, lines_note = await self._read_lines(league_id, start + done)
             extra: dict[str, Any] = {}
             if lines:
