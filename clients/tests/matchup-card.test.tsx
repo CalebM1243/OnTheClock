@@ -3,9 +3,15 @@ import { cleanup, render, screen } from "@testing-library/preact";
 import { afterEach, describe, expect, it } from "vitest";
 
 import type { LineupOut, LineupPlayerOut } from "../src/core/api.gen";
-import { howSureShort, howSureText, type Sureness } from "../src/league/HowSure";
+import { howSureText, type Sureness } from "../src/league/HowSure";
 import { WEEK_CSS } from "../src/league/week.styles";
-import { barChances, MatchupCard, oddsSentence } from "../src/league/MatchupCard";
+import {
+  barChances,
+  MatchupCard,
+  oddsSentence,
+  resultText,
+  stageOf,
+} from "../src/league/MatchupCard";
 
 afterEach(cleanup);
 
@@ -128,7 +134,35 @@ describe("the matchup card", () => {
         asOf: null,
       },
     });
-    expect(document.querySelector(".otl-score")?.textContent).toBe("So far 42.5 to 30.0");
+    const big = [...document.querySelectorAll(".otl-mside-pts")].map((n) => n.textContent);
+    expect(big).toEqual(["42.5", "30.0"]);
+    expect(document.querySelector(".otl-stage")?.textContent).toBe("Live");
+    expect(document.querySelector(".otl-mside-under")?.textContent).toMatch(/^projected /);
+  });
+
+  it("says who won, with no chance left to draw, once nobody is left to play", () => {
+    const live = {
+      known: true,
+      points: 138.7,
+      opponentPoints: 132.9,
+      left: 0,
+      opponentLeft: 0,
+      ended: false,
+      unscored: false,
+      rough: false,
+      asOf: null,
+    };
+    card({ ...BASE, live });
+    expect(document.querySelector(".otl-stage")?.textContent).toBe("Final");
+    expect(document.querySelector(".otl-odds-line")?.textContent).toBe("You won by 5.8.");
+    expect(document.querySelector(".otl-chance")).toBeNull();
+    const text = (points: number): string | null =>
+      resultText({ ...BASE, live: { ...live, points } });
+    expect(text(132.9)).toBe("You tied.");
+    expect(text(132.88)).toBe("You lost by 0.02.");
+    // An older ESPN read may miss the end of a game: no result from it.
+    expect(resultText({ ...BASE, live: { ...live, ended: true } })).toBeNull();
+    expect(stageOf({ ...BASE, live: { ...live, opponentLeft: 1 } })).toBe("live");
   });
 
   it("writes 0%, 100%, ties and sure things without a false certainty", () => {
@@ -151,48 +185,37 @@ describe("the matchup card", () => {
   });
 });
 
-describe("how sure are we: the closed line and the open sentence come from one case", () => {
-  const cases: [string, Sureness, string, RegExp][] = [
+describe("how sure are we: one sentence for each case", () => {
+  const cases: [string, Sureness, RegExp][] = [
     [
       "lineup, Sleeper",
       { tab: "lineup", platform: "sleeper", guillotine: false, weeklySource: "sleeper" },
-      "tested",
       /^How sure: tested\./,
     ],
     [
       "lineup, ESPN",
       { tab: "lineup", platform: "espn", guillotine: false, weeklySource: "sleeper" },
-      "tested on Sleeper leagues only",
       /Not tested on ESPN leagues/,
     ],
     [
       "lineup, own numbers",
       { tab: "lineup", platform: "sleeper", guillotine: false, weeklySource: "own" },
-      "estimates only",
       /^How sure: estimates only\.$/,
     ],
     [
       "lineup, season averages",
       { tab: "lineup", platform: "espn", guillotine: false, weeklySource: "form" },
-      "estimates only",
       /^How sure: estimates only\.$/,
     ],
     [
       "lineup, guillotine",
       { tab: "lineup", platform: "sleeper", guillotine: true, weeklySource: "sleeper" },
-      "estimates only",
       /^How sure: estimates only\.$/,
     ],
-    ["pickups", { tab: "waivers", lateBid: false }, "not proven", /^How sure: not proven/],
-    [
-      "pickups with a late bid",
-      { tab: "waivers", lateBid: true },
-      "tested on made-up and replayed leagues",
-      /made-up leagues and replayed/,
-    ],
+    ["pickups", { tab: "waivers", lateBid: false }, /^How sure: not proven/],
+    ["pickups with a late bid", { tab: "waivers", lateBid: true }, /made-up leagues and replayed/],
   ];
-  it.each(cases)("%s", (_name, what, short, open) => {
-    expect(howSureShort(what)).toBe(short);
+  it.each(cases)("%s", (_name, what, open) => {
     expect(howSureText(what)).toMatch(open);
   });
 });

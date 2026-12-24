@@ -6,6 +6,8 @@
  * Everything hangs off `.otc`, sizes are in px (a host page's root font size must not
  * resize the panel), and `all: initial` on the root stops inherited page styles.
  */
+import { PLAYER_PIC_CSS } from "./player-pic.styles";
+
 export const PANEL_CSS = `
 .otc, .otc-pill {
   color-scheme: dark;
@@ -126,15 +128,17 @@ export const PANEL_CSS = `
 .otc-pos[data-pos="DEF"] { background: var(--def-bg); color: var(--def); }
 
 .otc-table { display: flex; flex-direction: column; gap: 2px; }
-.otc-row, .otc-row-head { display: grid; gap: 10px; align-items: center; padding: 9px 10px; border-radius: 10px; }
+.otc-row, .otc-row-head { display: grid; gap: 8px; align-items: center; padding: 9px 10px; border-radius: 10px; }
 .otc-row-head { padding: 0 10px 6px; white-space: nowrap; }
 .otc-row:nth-child(even) { background: var(--row); }
-.otc-table[data-cols="options"] .otc-row, .otc-table[data-cols="options"] .otc-row-head { grid-template-columns: 20px minmax(0, 1fr) 50px 96px; }
-.otc-table[data-cols="options-plain"] .otc-row, .otc-table[data-cols="options-plain"] .otc-row-head { grid-template-columns: 20px minmax(0, 1fr) 50px; }
-.otc-table[data-cols="odds"] .otc-row, .otc-table[data-cols="odds"] .otc-row-head { grid-template-columns: minmax(0, 1fr) 34px 68px 68px; }
+.otc-table[data-cols="options"] .otc-row, .otc-table[data-cols="options"] .otc-row-head { grid-template-columns: 16px minmax(0, 1fr) 40px 72px; }
+.otc-table[data-cols="options-plain"] .otc-row, .otc-table[data-cols="options-plain"] .otc-row-head { grid-template-columns: 16px minmax(0, 1fr) 40px; }
+.otc-table[data-cols="odds"] .otc-row, .otc-table[data-cols="odds"] .otc-row-head { grid-template-columns: minmax(0, 1fr) 30px 60px 60px; }
 .otc-table[data-cols="odds-one"] .otc-row, .otc-table[data-cols="odds-one"] .otc-row-head { grid-template-columns: minmax(0, 1fr) 40px 110px; }
 .otc-table[data-cols="auction"] .otc-row, .otc-table[data-cols="auction"] .otc-row-head { grid-template-columns: minmax(0, 1fr) 52px 66px; }
 .otc-right { text-align: right; }
+/* A column head may take two lines: in a wider system font it does not fit on one at 320 px. */
+.otc-table[data-cols^="options"] .otc-row-head { white-space: normal; align-items: end; }
 .otc-table[data-cols^="options"] .otc-row { align-items: start; }
 .otc-table[data-cols^="options"] .otc-row > [role="cell"]:not(:nth-child(2)) { min-height: 35px; display: flex; align-items: center; }
 .otc-table[data-cols^="options"] .otc-row > .otc-right { justify-content: flex-end; }
@@ -163,7 +167,9 @@ export const PANEL_CSS = `
 .otc-block-verdict span { font-size: 12.5px; color: var(--muted); overflow-wrap: anywhere; }
 .otc-nominate { display: flex; flex-direction: column; gap: 8px; padding: 0 10px; }
 .otc-rank { font-size: 12px; color: var(--faint); }
-.otc-player { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.otc-player { display: flex; align-items: center; gap: 6px; min-width: 0; }
+/* In the narrow tables the name keeps the room: a small picture. */
+.otc-table .op-pic { --d: 28px; } .otc-player .op-lead { margin-right: 0; }
 .otc-player-text { min-width: 0; display: flex; flex-direction: column; }
 .otc-sofar { font-size: 12px; font-weight: 600; color: var(--muted); }
 .otc-name-line { display: flex; flex-wrap: wrap; align-items: center; column-gap: 6px; row-gap: 2px; min-width: 0; }
@@ -173,7 +179,7 @@ export const PANEL_CSS = `
 .otc .otc-injury[data-quiet="true"] { border-color: var(--line); color: var(--muted); background: transparent; font-weight: 600; }
 .otc-injury-detail { flex-basis: 100%; font-size: 12px; line-height: 1.4; color: var(--soft); }
 .otc-player-name { font-size: 14px; font-weight: 600; line-height: 1.3; overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
-.otc-player-sub { font-size: 11.5px; line-height: 1.35; color: var(--faint); overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.otc-player-sub { font-size: 11.5px; line-height: 1.35; color: var(--faint); overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
 .otc-behind { font-size: 13px; color: var(--soft); }
 .otc-chance { display: flex; align-items: center; gap: 7px; }
 .otc-bar { flex: 1 1 auto; height: 6px; border-radius: 3px; background: var(--chip); overflow: hidden; }
@@ -377,4 +383,4 @@ button.otc-foot:focus-visible { outline: 2px solid var(--link); outline-offset: 
 .otc-pill:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
 @media (prefers-color-scheme: light) { .otc:not([data-theme="dark"]), .otc-pill:not([data-theme="dark"]) { color-scheme: light; --bg: #f4f1ea; --raised: #ffffff; --row: #faf7f1; --line: #dcd4c6; --line-soft: #e6dfd2; --text: #1c1713; --soft: #3a322b; --muted: #5f5449; --faint: #675c50; --accent: #ffb224; --accent-text: #7a4d00; --accent-mark: #a86500; --accent-bg: #fff0cf; --accent-line: #e0b65c; --good: #0e6b43; --mid: #7a4d00; --low: #a03a0c; --link: #1a55a8; --chip: #ebe3d5; --live: #0e7a50; --notice-bg: #fdeee4; --notice-line: #e9b797; --notice-text: #7a2e0c; --clock-sub: #4d3c1c; --qb-bg: #fbe3ea; --qb: #a3123f; --rb-bg: #dcf1e5; --rb: #0b6b40; --wr-bg: #dfebf7; --wr: #0a5a94; --te-bg: #fbe8d3; --te: #8a4b00; --k-bg: #ede4fa; --k: #6a35ad; --def-bg: #eceff2; --def: #4a5560; --grade-b: #0a5a94; --grade-d-bg: #fde3d8; --grade-d: #8f2f0e; --bad: #b3261e; --bad-bg: #fde9e6; --news-bg: #fff3d1; --news-line: #e0c070; --major-bg: #fdeee4; --major-line: #e9b797; --sleeper: #0b6663; --sleeper-bg: #dff3f1; --watch: #6a35ad; --watch-bg: #efe6fa; --chip-2: #ebe3d5; --card-line: #dcd4c6; --strong-line: #8c7e6d; --shadow: rgba(60,40,20,0.25); --ot-mark-starter: #d98a00; --ot-mark-backup: #1c1713; } }
 .otc[data-theme="light"], .otc-pill[data-theme="light"] { color-scheme: light; --bg: #f4f1ea; --raised: #ffffff; --row: #faf7f1; --line: #dcd4c6; --line-soft: #e6dfd2; --text: #1c1713; --soft: #3a322b; --muted: #5f5449; --faint: #675c50; --accent: #ffb224; --accent-text: #7a4d00; --accent-mark: #a86500; --accent-bg: #fff0cf; --accent-line: #e0b65c; --good: #0e6b43; --mid: #7a4d00; --low: #a03a0c; --link: #1a55a8; --chip: #ebe3d5; --live: #0e7a50; --notice-bg: #fdeee4; --notice-line: #e9b797; --notice-text: #7a2e0c; --clock-sub: #4d3c1c; --qb-bg: #fbe3ea; --qb: #a3123f; --rb-bg: #dcf1e5; --rb: #0b6b40; --wr-bg: #dfebf7; --wr: #0a5a94; --te-bg: #fbe8d3; --te: #8a4b00; --k-bg: #ede4fa; --k: #6a35ad; --def-bg: #eceff2; --def: #4a5560; --grade-b: #0a5a94; --grade-d-bg: #fde3d8; --grade-d: #8f2f0e; --bad: #b3261e; --bad-bg: #fde9e6; --news-bg: #fff3d1; --news-line: #e0c070; --major-bg: #fdeee4; --major-line: #e9b797; --sleeper: #0b6663; --sleeper-bg: #dff3f1; --watch: #6a35ad; --watch-bg: #efe6fa; --chip-2: #ebe3d5; --card-line: #dcd4c6; --strong-line: #8c7e6d; --shadow: rgba(60,40,20,0.25); --ot-mark-starter: #d98a00; --ot-mark-backup: #1c1713; }
-`;
+${PLAYER_PIC_CSS}`;
