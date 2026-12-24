@@ -606,6 +606,16 @@ function canStart(
   return mode === "espn" ? espn !== null : league.league !== null && league.team !== null;
 }
 
+function Intro(): JSX.Element {
+  return (
+    <p>
+      Draft a whole league from your phone or computer, snake or auction. The other teams draft the
+      way our pick model expects people to (in an auction, they bid the way real rooms pay), and the
+      panel helps you just as it does live.
+    </p>
+  );
+}
+
 export function SetupForm(props: {
   readonly api: Client;
   readonly onStarted: (draft: PracticeState, settings: PracticeSettings) => void;
@@ -657,11 +667,7 @@ export function SetupForm(props: {
         else void start();
       }}
     >
-      <p>
-        Draft a whole league from your phone or computer, snake or auction. The other teams draft
-        the way our pick model expects people to (in an auction, they bid the way real rooms pay),
-        and the panel helps you just as it does live.
-      </p>
+      <Intro />
       <SetupBody
         api={props.api}
         mode={mode}

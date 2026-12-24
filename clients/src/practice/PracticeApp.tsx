@@ -397,29 +397,17 @@ export function PracticeApp(props: PracticeAppProps): JSX.Element {
   }
   const keyForm = refused && <KeyForm wrongKey={token !== ""} onKey={useKey} />;
   if (draft === null) {
-    const kept = lost ?? leftOver(props.storage);
     return (
-      <SetupScreen
+      <BeforeDraft
+        props={props}
         api={api}
-        league={props.leagueFromAddress ?? null}
-        espn={wantedEspn(props)}
         keyForm={keyForm}
-        onStarted={show}
-        keptPicks={kept?.entered.length ?? 0}
-      >
-        {carry.problem === null ? null : (
-          <ResumeTrouble message={carry.problem} onRetry={carry.retry} />
-        )}
-        {trouble === null ? null : <ResumeTrouble message={trouble} onRetry={retry} />}
-        {kept === null || trouble !== null ? null : (
-          <RestartOffer
-            copy={kept}
-            problem={restartProblem}
-            onRestart={startAgain}
-            onDrop={() => dropHand()}
-          />
-        )}
-      </SetupScreen>
+        show={show}
+        lost={lost}
+        carry={carry}
+        resume={{ trouble, retry }}
+        restart={{ restartProblem, startAgain, dropHand }}
+      />
     );
   }
   if (endedId !== null && endedId === draft.draftId) {
@@ -438,6 +426,46 @@ export function PracticeApp(props: PracticeAppProps): JSX.Element {
       onGone={gone}
       keyForm={keyForm}
     />
+  );
+}
+
+/** The setup screen, with what stands in the way of it: a board to carry over or start again. */
+function BeforeDraft(a: {
+  readonly props: PracticeAppProps;
+  readonly api: Client;
+  readonly keyForm: ComponentChildren;
+  readonly show: (next: PracticeState | null, settings?: PracticeSettings) => void;
+  readonly lost: HandCopy | null;
+  readonly carry: ReturnType<typeof useCarryOver>;
+  readonly resume: { readonly trouble: string | null; readonly retry: () => void };
+  readonly restart: ReturnType<typeof useRestart>;
+}): JSX.Element {
+  const { props, api, keyForm, show, lost, carry } = a;
+  const { trouble, retry } = a.resume;
+  const { restartProblem, startAgain, dropHand } = a.restart;
+  const kept = lost ?? leftOver(props.storage);
+  return (
+    <SetupScreen
+      api={api}
+      league={props.leagueFromAddress ?? null}
+      espn={wantedEspn(props)}
+      keyForm={keyForm}
+      onStarted={show}
+      keptPicks={kept?.entered.length ?? 0}
+    >
+      {carry.problem === null ? null : (
+        <ResumeTrouble message={carry.problem} onRetry={carry.retry} />
+      )}
+      {trouble === null ? null : <ResumeTrouble message={trouble} onRetry={retry} />}
+      {kept === null || trouble !== null ? null : (
+        <RestartOffer
+          copy={kept}
+          problem={restartProblem}
+          onRestart={startAgain}
+          onDrop={() => dropHand()}
+        />
+      )}
+    </SetupScreen>
   );
 }
 
@@ -527,7 +555,15 @@ function EndedDraft(props: {
     }
   };
   return (
-    <SetupScreen api={api} keyForm={props.keyForm} onStarted={onStarted} keptPicks={0} hideForm>
+    <SetupScreen
+      api={api}
+      league={null}
+      espn={null}
+      keyForm={props.keyForm}
+      onStarted={onStarted}
+      keptPicks={0}
+      hideForm
+    >
       <section class="otp-restart otp-ended" role="status" aria-label="Practice draft ended">
         <h1>This practice draft has ended</h1>
         <p>
