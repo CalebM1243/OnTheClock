@@ -21,8 +21,18 @@ from ontheclock.accounts import (
     AccountError,
     AccountNotFoundError,
     AccountStore,
+    key_hash,
 )
-from ontheclock.signin import FLOW_SECONDS, MAX_PENDING, GoogleUser, SignIn, SignInError
+from ontheclock.signin import (
+    FLOW_SECONDS,
+    HANDOFF_SECONDS,
+    MAX_PENDING,
+    Flow,
+    GoogleUser,
+    SignIn,
+    SignInError,
+    pkce_challenge,
+)
 from tests.unit import test_signin as google_tests
 
 FRIEND = "friend@example.com"
@@ -86,6 +96,17 @@ def test_sessions_that_ended_are_cleared_out_at_the_next_sign_in(
     assert store.session_for(old) is None
     store.start_session(account.id, "web")
     assert _sessions(store) == 1
+
+
+def test_an_open_page_is_cut_off_by_an_account_turned_off_from_another_process(
+    store: AccountStore, clock: Clock
+) -> None:
+    # `ontheclock admin accounts` writes to the same file while the server runs.
+    _, key = store.create("one")
+    assert store.still_valid(key_hash(key))
+    with AccountStore(store.path, now=clock) as admin:
+        admin.set_disabled("one", True)
+    assert not store.still_valid(key_hash(key))
 
 
 def test_noting_a_visit_does_not_leave_later_changes_in_a_hurry(store: AccountStore) -> None:
@@ -180,3 +201,37 @@ def test_sign_ins_nobody_finished_are_let_go(signin: SignIn, times: google_tests
     times.advance(timedelta(seconds=FLOW_SECONDS))
     signin.start_web(None)
     assert len(signin) == 1
+
+
+def _extension_code(signin: SignIn, account: int, verifier: str) -> str:
+    """The one-use code of an extension that started with ``verifier``."""
+    return signin.handoff(account, Flow("v", "nonce", 0.0, challenge=pkce_challenge(verifier)))
+
+
+def test_an_abandoned_extension_sign_in_does_not_end_a_newer_one(
+    signin: SignIn, times: google_tests.Clock
+) -> None:
+    old, new = "a" * 43, "b" * 43
+    abandoned = _extension_code(signin, 1, old)
+    times.advance(timedelta(seconds=HANDOFF_SECONDS - 1))
+    code = _extension_code(signin, 2, new)
+    times.advance(timedelta(seconds=1))
+    assert signin.redeem(code, new) == 2
+    assert signin.redeem(abandoned, old) is None
+
+
+def test_when_too_many_extension_codes_wait_the_newest_still_works(signin: SignIn) -> None:
+    verifier = "a" * 43
+    codes = [_extension_code(signin, n, verifier) for n in range(MAX_PENDING + 1)]
+    assert signin.redeem(codes[-1], verifier) == MAX_PENDING
+    assert signin.redeem(codes[0], verifier) is None
+
+
+def test_an_abandoned_sign_in_does_not_end_a_newer_one(
+    signin: SignIn, google: google_tests.FakeGoogle, times: google_tests.Clock
+) -> None:
+    signin.start_web(None)
+    times.advance(timedelta(seconds=FLOW_SECONDS - 1))
+    url, binding = signin.start_web(None)
+    times.advance(timedelta(seconds=1))
+    assert signin.take_flow(google.authorize(url)[0], binding).nonce

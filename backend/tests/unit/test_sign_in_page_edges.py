@@ -118,3 +118,15 @@ def test_a_refused_browser_sign_in_offers_another_try_and_a_missing_setup_does_n
     page = api.get("/auth/google/start")
     assert page.status_code == 404
     assert "Sign in again" not in page.text
+
+
+def test_only_the_operators_account_is_told_it_may_open_the_admin_page(
+    api: TestClient, google: FakeGoogle
+) -> None:
+    accounts(api).allow_email(FRIEND)
+    browser_sign_in(api, google)
+    friend = api.get("/auth/me").json()
+    assert (friend["signedIn"], friend["admin"]) == (True, False)
+    api.cookies.clear()
+    admin_signed_in(api, google)
+    assert api.get("/auth/me").json()["admin"] is True
