@@ -247,6 +247,16 @@ class EspnWaiverStore:
         leagues were dropped."""
         return len(self._by_caller.pop(caller, {}))
 
+    def drop_league(self, caller: str, league_id: str) -> bool:
+        """Let one league go from memory (it comes back from its saved copy). Whether it
+        was kept."""
+        leagues = self._by_caller.get(caller)
+        if leagues is None or leagues.pop(league_id, None) is None:
+            return False
+        if not leagues:
+            del self._by_caller[caller]
+        return True
+
     def _expire(self, caller: str) -> None:
         leagues = self._by_caller.get(caller)
         if leagues is None:

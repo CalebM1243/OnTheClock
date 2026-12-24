@@ -58,6 +58,16 @@ class CallerLeagues[L]:
         """Drop everything kept for ``caller`` (their account was deleted)."""
         return len(self._by_caller.pop(caller, {}))
 
+    def drop_league(self, caller: str, league_id: str) -> bool:
+        """Let one league go from memory (it comes back from its saved copy). Whether it
+        was kept."""
+        leagues = self._by_caller.get(caller)
+        if leagues is None or leagues.pop(league_id, None) is None:
+            return False
+        if not leagues:
+            del self._by_caller[caller]
+        return True
+
 
 class TradeLeagueStore(CallerLeagues[TradeLeague]):
     """The ESPN leagues kept for the trade analyzer, and (when the person's league
@@ -99,6 +109,11 @@ class TradeLeagueStore(CallerLeagues[TradeLeague]):
         """Drop everything kept for ``caller`` (their account was deleted)."""
         self._events.forget(caller)
         return super().forget(caller)
+
+    def drop_league(self, caller: str, league_id: str) -> bool:
+        """Let one league and its trade history go from memory."""
+        events = self._events.drop_league(caller, league_id)
+        return super().drop_league(caller, league_id) or events
 
 
 def get_trade_store_of(app: FastAPI) -> TradeLeagueStore:

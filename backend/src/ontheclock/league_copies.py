@@ -203,10 +203,11 @@ class LeagueCopies:
         kind: Kind,
         payload: bytes,
         read_at: datetime,
-    ) -> None:
-        """Keep the latest ``payload``. Never raises: it is a cache."""
+    ) -> bool:
+        """Keep the latest ``payload``. Never raises: it is a cache. Whether it is on the
+        file now (not when there is no key, the read is too big, or the file is full)."""
         if self._key is None:
-            return
+            return False
         try:
             league = self._key.tag(league_id)
             head = json.dumps({"league": league_id, "readAt": read_at.isoformat()})
@@ -215,7 +216,7 @@ class LeagueCopies:
                 self._context(account, league, kind),
             )
             if len(data) > MAX_ACCOUNT_BYTES:
-                return
+                return False
             with self._writing() as db:
                 self._expire(db)
                 for other in family(kind) - {kind}:
@@ -232,8 +233,11 @@ class LeagueCopies:
             self._erase()
         except _NoRoomError:
             log.warning("espn league copies: not saved (the file is full)")
+            return False
         except (sqlite3.Error, OSError) as exc:
             log.warning("espn league copies: not saved (%s)", type(exc).__name__)
+            return False
+        return True
 
     def _trim(self, db: sqlite3.Connection, account: int) -> int:
         """The oldest reads past the limits go; how many did."""
@@ -419,13 +423,52 @@ Work = Callable[[FastAPI, str, Copy, float], Awaitable[Apply]]
 """``(app, caller key, copy, age in seconds)``: work the read out again."""
 
 
+RECENT_SECONDS = 600.0
+"""A league used (sent, or a page read it) in this long is never let go of."""
+PROTECTED_PER_ACCOUNT = 2
+"""Of the leagues an account used in that time, only its two latest are held back."""
+MEMORY_PER_PAYLOAD_BYTE = 8
+"""What a league takes in memory for each byte its reads were sent with (measured on a real
+12-team league, 5.5 to 7.5, and on the largest a read may be, about 7 to 8; docs/CAPACITY.md)."""
+BACKGROUND_GRACE_SECONDS = 30.0
+"""A league only the server itself read (a phone alert, the daily look over everyone's
+leagues) is kept this long, so the read that asked for it finds it."""
+
+Release = Callable[[str, str], None]
+"""``(caller key, league id)``: take the league out of every memory store at once."""
+
+
 class Restorer:
     """Loads an account's saved reads back into memory, once each per process. A read
-    the extension has sent since the start is never overwritten by a saved one."""
+    the extension has sent since the start is never overwritten by a saved one.
 
-    def __init__(self, store: LeagueCopies, work: Work) -> None:
+    With ``limit`` (issue #1122) and ``release``, the leagues in memory are held to that
+    many: past it the league used longest ago leaves every store at once, and comes back
+    through :meth:`restore` the next time a page or alert asks. Only a league whose reads
+    are all on the file is let go of; a restart loses what such a league loses."""
+
+    def __init__(
+        self,
+        store: LeagueCopies,
+        work: Work,
+        *,
+        release: Release | None = None,
+        limit: int = 0,
+        memory_bytes: int = 0,
+        clock: Callable[[], float] = time.monotonic,
+        wall: Callable[[], float] = time.time,
+    ) -> None:
         self.store = store
         self._work = work
+        self._release = release
+        self._limit = limit
+        self._memory_bytes = memory_bytes
+        self._weight: dict[tuple[int, str, Kind], int] = {}
+        """Bytes each read in memory was sent with."""
+        self._clock = clock
+        self._wall = wall
+        self._read_at: dict[tuple[int, str, Kind], float] = {}
+        """When ESPN was read for each read in memory (wall clock)."""
         self._current: set[tuple[int, str, Kind]] = set()
         """Already in memory (sent or restored since the start)."""
         self._pending: dict[int, set[tuple[str, Kind]]] = {}
@@ -433,18 +476,98 @@ class Restorer:
         account's first ask; anything saved later is in memory already."""
         self._locks: dict[int, asyncio.Lock] = {}
         self._forgotten: dict[int, int] = {}
+        self._used: dict[tuple[int, str], float] = {}
+        """When each league in memory was last used (a send or a page), on ``clock``."""
+        self._safe: set[tuple[int, str, Kind]] = set()
+        """Reads in memory that the file holds as they are."""
+        self._sent: dict[tuple[int, str, Kind], int] = {}
+        self._saving: dict[tuple[int, str], int] = {}
+        self._trim_lock = asyncio.Lock()
+        self.restored_count = 0
+        """Leagues' reads brought back from the file because they had left memory (not
+        the first load after a start)."""
+        self.let_go_count = 0
+        self._left: set[tuple[int, str, Kind]] = set()
+
+    @property
+    def limit(self) -> int:
+        return self._limit
+
+    @property
+    def memory_bytes(self) -> int:
+        return self._memory_bytes
+
+    def estimated_bytes(self, only: tuple[int, str] | None = None) -> int:
+        """What the leagues in memory take, worked out from the size of what was sent
+        (all of them, or just ``only``)."""
+        total = 0
+        for key, size in self._weight.items():
+            if key in self._current and only in (None, key[:2]):
+                total += size
+        return MEMORY_PER_PAYLOAD_BYTE * total
+
+    def _over(self) -> bool:
+        if self._limit > 0 and self.in_memory() > self._limit:
+            return True
+        return self._memory_bytes > 0 and self.estimated_bytes() > self._memory_bytes
+
+    def in_memory(self) -> int:
+        """How many leagues are in memory now."""
+        return len({(account, league) for account, league, _ in self._current})
+
+    def _use(self, account: int, league_id: str, *, background: bool = False) -> None:
+        now = self._clock()
+        used = now - RECENT_SECONDS + BACKGROUND_GRACE_SECONDS if background else now
+        key = (account, league_id)
+        self._used[key] = max(self._used.get(key, float("-inf")), used)
 
     def fresh(self, account: int, league_id: str, kind: Kind) -> None:
         tag = self.store.tag(league_id)
+        self._use(account, league_id)
         for one in family(kind):
-            self._current.add((account, league_id, one))
+            key = (account, league_id, one)
+            self._current.add(key)
+            self._safe.discard(key)
+            self._sent[key] = self._sent.get(key, 0) + 1
+            self._left.discard(key)
             if tag is not None:
                 self._pending.get(account, set()).discard((tag, one))
 
     def forget(self, account: int) -> int:
         self._forgotten[account] = self._forgotten.get(account, 0) + 1
         self._pending.pop(account, None)
+        for table in (self._current, self._safe, self._left):
+            for key in [k for k in table if k[0] == account]:
+                table.discard(key)
+        for key in [k for k in self._weight if k[0] == account]:
+            del self._weight[key]
+        for key in [k for k in self._read_at if k[0] == account]:
+            del self._read_at[key]
+        for used in [k for k in self._used if k[0] == account]:
+            del self._used[used]
         return self.store.delete_account(account)
+
+    async def saved(
+        self, account: int, league_id: str, kind: Kind, payload: bytes, at: datetime
+    ) -> None:
+        """Save a read just sent (after :meth:`fresh`). While it is being written the
+        league is not let go of; if a newer send came meanwhile, this one doesn't make the
+        league safe."""
+        league = (account, league_id)
+        self._weight[(account, league_id, kind)] = len(payload)
+        self._read_at[(account, league_id, kind)] = at.timestamp()
+        version = self._sent.get((account, league_id, kind), 0)
+        self._saving[league] = self._saving.get(league, 0) + 1
+        try:
+            done = await asyncio.to_thread(self.store.save, account, league_id, kind, payload, at)
+        finally:
+            self._saving[league] -= 1
+            if not self._saving[league]:
+                del self._saving[league]
+        if done and self._sent.get((account, league_id, kind), 0) == version:
+            for one in family(kind):
+                self._safe.add((account, league_id, one))
+        await self.trim()
 
     async def restore(
         self,
@@ -454,11 +577,16 @@ class Restorer:
         kinds: Collection[Kind],
         *,
         exact: bool = False,
+        background: bool = False,
     ) -> None:
         """Restore what a route reads: these ``kinds``, of one league or of all. Kinds that
-        stand for the same upload are restored together unless ``exact``."""
+        stand for the same upload are restored together unless ``exact``. ``background``:
+        the server's own read (a phone alert, the daily look), which doesn't count as use
+        by a person and so is the first to be let go of."""
         async with self._locks.setdefault(account, asyncio.Lock()):
             generation = self._forgotten.get(account, 0)
+            if league_id is not None:
+                self._use(account, league_id, background=background)
             pending = self._pending.get(account)
             if pending is None:
                 pending = await asyncio.to_thread(self.store.rows, account)
@@ -482,6 +610,15 @@ class Restorer:
                     if key not in self._current and self._forgotten.get(account, 0) == generation:
                         apply()
                         self._current.add(key)
+                        self._weight[key] = len(copy.payload)
+                        self._read_at[key] = copy.read_at.timestamp()
+                        self._safe.add(key)
+                        self._use(
+                            account, copy.league_id, background=background or league_id is None
+                        )
+                        if key in self._left:
+                            self._left.discard(key)
+                            self.restored_count += 1
                 except Exception as exc:
                     log.warning(
                         "espn league copies: a %s read was not restored (%s)",
@@ -496,6 +633,107 @@ class Restorer:
                         tag_again = self.store.tag(copy.league_id)
                         if tag_again is not None:
                             pending.add((tag_again, copy.kind))
+        await self.trim()
+
+    def _protected(self, account: int, now: float) -> set[tuple[int, str]]:
+        """The account's leagues held back for being used lately: its latest two."""
+        lately = sorted(
+            (
+                (used, league)
+                for (who, league), used in self._used.items()
+                if who == account and used > now - RECENT_SECONDS
+            ),
+            reverse=True,
+        )
+        return {(account, league) for _, league in lately[:PROTECTED_PER_ACCOUNT]}
+
+    def _letable(self, league: tuple[int, str], now: float) -> bool:
+        """Whether nothing needs the league in memory right now."""
+        account, league_id = league
+        if league in self._protected(account, now):
+            return False
+        lock = self._locks.get(account)
+        if league in self._saving or (lock is not None and lock.locked()):
+            return False
+        kinds = [k for k in self._current if k[0] == account and k[1] == league_id]
+        return bool(kinds) and all(k in self._safe for k in kinds)
+
+    def _drop_aged(self) -> None:
+        """Stop counting reads that are past their keep time: the memory stores and the
+        file have dropped them too, so there is nothing left to hold or to bring back."""
+        now = self._wall()
+        for key in list(self._current):
+            read = self._read_at.get(key)
+            if read is not None and now - read >= KEEP_SECONDS[key[2]]:
+                self._current.discard(key)
+                self._safe.discard(key)
+                self._weight.pop(key, None)
+                self._read_at.pop(key, None)
+                self._left.discard(key)
+        for league in [lg for lg in self._used if not any(k[:2] == lg for k in self._current)]:
+            del self._used[league]
+
+    async def trim(self) -> None:
+        """Let go of the leagues used longest ago while more than ``limit`` are in memory.
+        Each is checked against the file first, and let go of with no ``await`` between that
+        check and the release, so a page never finds it half gone."""
+        self._drop_aged()
+        if self._release is None or not self._over():
+            return
+        async with self._trim_lock:
+            seen: dict[int, set[tuple[str, Kind]] | None] = {}
+            while self._over():
+                now = self._clock()
+                leagues = {(account, league) for account, league, _ in self._current}
+                order = sorted(
+                    (self._used.get(lg, float("-inf")), lg)
+                    for lg in leagues
+                    if self._letable(lg, now)
+                )
+                gone = False
+                for _, league in order:
+                    account, league_id = league
+                    if account not in seen:
+                        seen[account] = await asyncio.to_thread(self.store.rows, account)
+                    rows = seen[account]
+                    tag = self.store.tag(league_id)
+                    if rows is None or tag is None:
+                        continue
+                    # The file may have changed during the wait: check again, then go.
+                    if not self._letable(league, self._clock()):
+                        continue
+                    kinds = [k for k in self._current if k[0] == account and k[1] == league_id]
+                    if not all(any((tag, one) in rows for one in family(k[2])) for k in kinds):
+                        continue
+                    self._let_go(account, league_id, tag, kinds, rows)
+                    gone = True
+                    if not self._over():
+                        break
+                if not gone:
+                    return
+                seen.clear()
+
+    def _let_go(
+        self,
+        account: int,
+        league_id: str,
+        tag: str,
+        kinds: list[tuple[int, str, Kind]],
+        rows: set[tuple[str, Kind]],
+    ) -> None:
+        if self._release is not None:
+            self._release(f"account:{account}", league_id)
+        for key in kinds:
+            self._current.discard(key)
+            self._safe.discard(key)
+            self._weight.pop(key, None)
+            self._read_at.pop(key, None)
+            self._left.add(key)
+        self._used.pop((account, league_id), None)
+        pending = self._pending.get(account)
+        if pending is not None:
+            pending.update(row for row in rows if row[0] == tag)
+        self.let_go_count += 1
 
 
 def _unusable(exc: Exception) -> bool:
@@ -520,7 +758,7 @@ async def keep_copy(
     if restorer is None or account is None:
         return
     restorer.fresh(account, league_id, kind)
-    await asyncio.to_thread(restorer.store.save, account, league_id, kind, payload, read_at)
+    await restorer.saved(account, league_id, kind, payload, read_at)
 
 
 async def restore_kinds(

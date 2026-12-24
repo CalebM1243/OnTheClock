@@ -290,6 +290,16 @@ class Settings(BaseSettings):
     """The most the saved ESPN league pages (``espn_leagues.sqlite3``) hold in all, in MB.
     One account holds at most 8 MB of it; when the total is full the account that uses the
     most gives up its oldest read (docs/CAPACITY.md)."""
+    espn_leagues_in_memory: int = Field(default=150, ge=1, le=100_000)
+    """How many ESPN leagues stay in memory (about 1.6 MB each). Past it the league unused
+    for longest leaves memory and comes back from its saved copy on the next page or alert
+    (``ONTHECLOCK_ESPN_LEAGUES_IN_MEMORY``; only leagues whose copies are on disk;
+    docs/CAPACITY.md)."""
+    espn_leagues_memory_mb: int = Field(default=300, ge=10, le=100_000)
+    """The most the ESPN leagues in memory may take in all, in MB, worked out from the size
+    of what was sent (8 bytes for each; a real league is about 2.3 MB, the largest allowed
+    about 5.4 MB). Past it the league unused for longest leaves memory like for the count
+    above (``ONTHECLOCK_ESPN_LEAGUES_MEMORY_MB``; docs/CAPACITY.md)."""
     espn_uploads_total_mb: int = Field(default=40, ge=1, le=100_000)
     """The most the ESPN uploads kept in memory (for newer injury news) hold in all, in MB."""
     espn_numbers_total_mb: int = Field(default=20, ge=1, le=100_000)

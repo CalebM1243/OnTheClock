@@ -1,0 +1,559 @@
+"""ESPN leagues leave memory when unused and come back from their saved copy
+(:class:`ontheclock.league_copies.Restorer`, issue #1122)."""
+
+from __future__ import annotations
+
+import asyncio
+import sqlite3
+from collections.abc import Iterator
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+import pytest
+from fastapi import FastAPI
+
+from ontheclock import main as main_module
+from ontheclock.league_copies import (
+    BACKGROUND_GRACE_SECONDS,
+    COPIES_FILE,
+    MEMORY_PER_PAYLOAD_BYTE,
+    RECENT_SECONDS,
+    Apply,
+    Copy,
+    Kind,
+    LeagueCopies,
+    Restorer,
+)
+from ontheclock.sealing import DataKey
+from tests.unit.test_league_copies import (
+    DATA_KEY,
+    LEAGUE,
+    ROUTES,
+    _answers,
+    _send,
+    accounts,  # noqa: F401  (a fixture)
+    server,
+)
+
+NOW = datetime.now(UTC)
+
+
+class Clock:
+    def __init__(self) -> None:
+        self.now = 1_000_000.0
+
+    def __call__(self) -> float:
+        return self.now
+
+    def pass_(self, seconds: float) -> None:
+        self.now += seconds
+
+
+class Memory:
+    """Stands in for the per-page stores: what the restorer believes is in memory."""
+
+    def __init__(self) -> None:
+        self.held: set[tuple[str, str]] = set()
+        self.released: list[tuple[str, str]] = []
+
+    def release(self, caller: str, league_id: str) -> None:
+        self.held.discard((caller, league_id))
+        self.released.append((caller, league_id))
+
+    async def work(self, _: object, caller: str, copy: Copy, __: float) -> Apply:
+        return lambda: self.held.add((caller, copy.league_id))
+
+
+@pytest.fixture
+def store(tmp_path: Path) -> Iterator[LeagueCopies]:
+    copies = LeagueCopies(tmp_path / COPIES_FILE, key=DataKey(DATA_KEY))
+    yield copies
+    copies.close()
+
+
+@pytest.fixture
+def clock() -> Clock:
+    return Clock()
+
+
+@pytest.fixture
+def memory() -> Memory:
+    return Memory()
+
+
+def make(
+    store: LeagueCopies, memory: Memory, clock: Clock, limit: int = 0, memory_bytes: int = 0
+) -> Restorer:
+    return Restorer(
+        store,
+        memory.work,
+        release=memory.release,
+        limit=limit,
+        memory_bytes=memory_bytes,
+        clock=clock,
+    )
+
+
+async def send(
+    restorer: Restorer,
+    memory: Memory,
+    account: int,
+    league: str,
+    kind: Kind,
+    size: int = 1,
+    at: datetime = NOW,
+) -> None:
+    memory.held.add((f"account:{account}", league))
+    restorer.fresh(account, league, kind)
+    await restorer.saved(account, league, kind, b"x" * size, at)
+
+
+async def ask(
+    restorer: Restorer,
+    account: int,
+    league: str | None,
+    *,
+    kinds: tuple[Kind, ...] = (Kind.WAIVERS,),
+    background: bool = False,
+) -> None:
+    await restorer.restore(FastAPI(), account, league, kinds, background=background)
+
+
+def test_the_limit_holds_with_more_accounts_than_fit_and_the_longest_unused_goes_first(
+    store: LeagueCopies, memory: Memory, clock: Clock
+) -> None:
+    restorer = make(store, memory, clock, limit=3)
+
+    async def run() -> None:
+        for account in range(1, 6):
+            await send(restorer, memory, account, "a", Kind.WAIVERS)
+            clock.pass_(RECENT_SECONDS + 1)
+            assert restorer.in_memory() <= 3
+        # Account 3 is looked at again: it is now the most recently used.
+        await ask(restorer, 3, "a")
+        clock.pass_(RECENT_SECONDS + 1)
+        await send(restorer, memory, 6, "a", Kind.WAIVERS)
+
+    asyncio.run(run())
+    assert restorer.in_memory() == 3
+    assert memory.held == {("account:3", "a"), ("account:5", "a"), ("account:6", "a")}
+    assert [caller for caller, _ in memory.released] == [
+        "account:1",
+        "account:2",
+        "account:4",
+    ]
+    assert restorer.let_go_count == 3
+
+
+def test_a_league_used_in_the_last_ten_minutes_stays(
+    store: LeagueCopies, memory: Memory, clock: Clock
+) -> None:
+    restorer = make(store, memory, clock, limit=1)
+
+    async def run() -> None:
+        await send(restorer, memory, 1, "a", Kind.WAIVERS)
+        clock.pass_(RECENT_SECONDS - 1)
+        await send(restorer, memory, 2, "a", Kind.WAIVERS)
+        assert restorer.in_memory() == 2  # the limit is held back, not broken
+        clock.pass_(2)
+        await ask(restorer, 2, "a")
+        assert restorer.in_memory() == 1
+
+    asyncio.run(run())
+    assert memory.held == {("account:2", "a")}
+
+
+def test_a_league_that_left_comes_back_and_may_leave_again(
+    store: LeagueCopies, memory: Memory, clock: Clock
+) -> None:
+    restorer = make(store, memory, clock, limit=1)
+
+    async def run() -> None:
+        await send(restorer, memory, 1, "a", Kind.WAIVERS)
+        clock.pass_(RECENT_SECONDS + 1)
+        await send(restorer, memory, 2, "a", Kind.WAIVERS)
+        assert ("account:1", "a") not in memory.held
+        # The first ask after it left: the trap is a restorer that thinks it is current.
+        await ask(restorer, 1, "a")
+        assert ("account:1", "a") in memory.held
+        assert restorer.restored_count == 1
+        clock.pass_(RECENT_SECONDS + 1)
+        await ask(restorer, 2, "a")  # 2 is used, so 1 leaves again
+        assert ("account:1", "a") not in memory.held
+        await ask(restorer, 1, "a")
+        assert ("account:1", "a") in memory.held
+        assert restorer.restored_count == 2
+
+    asyncio.run(run())
+
+
+def test_a_league_whose_history_is_on_disk_under_the_other_kind_comes_back(
+    store: LeagueCopies, memory: Memory, clock: Clock
+) -> None:
+    """History is one upload kept as ``history`` or ``history_over``: the file may hold the
+    other kind than the one that was sent."""
+    restorer = make(store, memory, clock, limit=1)
+
+    async def run() -> None:
+        await send(restorer, memory, 1, "a", Kind.HISTORY_OVER)
+        clock.pass_(RECENT_SECONDS + 1)
+        await send(restorer, memory, 2, "a", Kind.WAIVERS)
+        assert ("account:1", "a") not in memory.held
+        await ask(restorer, 1, "a", kinds=(Kind.HISTORY,))
+        assert ("account:1", "a") in memory.held
+
+    asyncio.run(run())
+
+
+def test_nothing_is_let_go_without_a_copy_on_disk(
+    tmp_path: Path, memory: Memory, clock: Clock
+) -> None:
+    keyless = LeagueCopies(tmp_path / "keyless.sqlite3", key=None)
+    restorer = make(keyless, memory, clock, limit=1)
+
+    async def run() -> None:
+        await send(restorer, memory, 1, "a", Kind.WAIVERS)
+        clock.pass_(RECENT_SECONDS + 1)
+        await send(restorer, memory, 2, "a", Kind.WAIVERS)
+
+    asyncio.run(run())
+    assert memory.released == []
+    assert restorer.in_memory() == 2
+    keyless.close()
+
+
+def test_a_save_that_failed_keeps_the_league_in_memory(
+    store: LeagueCopies,
+    memory: Memory,
+    clock: Clock,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    restorer = make(store, memory, clock, limit=1)
+    real = store.save
+
+    def full_disk(account: int, *rest: object) -> bool:
+        return False if account == 1 else real(account, *rest)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(store, "save", full_disk)
+
+    async def run() -> None:
+        await send(restorer, memory, 1, "a", Kind.WAIVERS)
+        clock.pass_(RECENT_SECONDS + 1)
+        await send(restorer, memory, 2, "a", Kind.WAIVERS)
+
+    asyncio.run(run())
+    assert ("account:1", "a") in memory.held
+    assert memory.released == []
+
+
+def test_a_copy_the_file_dropped_for_its_total_keeps_the_league_in_memory(
+    store: LeagueCopies, memory: Memory, clock: Clock
+) -> None:
+    restorer = make(store, memory, clock, limit=1)
+
+    async def run() -> None:
+        await send(restorer, memory, 1, "a", Kind.WAIVERS)
+        store.drop(1, "a", Kind.WAIVERS)  # league_copies gave the row up
+        clock.pass_(RECENT_SECONDS + 1)
+        await send(restorer, memory, 2, "a", Kind.WAIVERS)
+
+    asyncio.run(run())
+    assert ("account:1", "a") in memory.held
+    assert memory.released == []
+
+
+def test_a_league_sent_again_whose_save_has_not_finished_is_not_let_go_of(
+    store: LeagueCopies, memory: Memory, clock: Clock
+) -> None:
+    restorer = make(store, memory, clock, limit=1)
+
+    async def run() -> None:
+        await send(restorer, memory, 1, "a", Kind.WAIVERS)
+        clock.pass_(RECENT_SECONDS + 1)
+        # Sent again; the older copy is on the file but the new one is not yet.
+        restorer.fresh(1, "a", Kind.WAIVERS)
+        clock.pass_(RECENT_SECONDS + 1)
+        await send(restorer, memory, 2, "a", Kind.WAIVERS)
+
+    asyncio.run(run())
+    assert ("account:1", "a") in memory.held
+
+
+def test_big_leagues_weigh_more_than_small_ones(
+    store: LeagueCopies, memory: Memory, clock: Clock
+) -> None:
+    budget = 10 * MEMORY_PER_PAYLOAD_BYTE * 1000
+    restorer = make(store, memory, clock, limit=1000, memory_bytes=budget)
+
+    async def run() -> None:
+        for account in range(1, 21):  # twenty small leagues of 400 bytes: 8,000 in all
+            await send(restorer, memory, account, "a", Kind.WAIVERS, size=400)
+            clock.pass_(RECENT_SECONDS + 1)
+        assert restorer.in_memory() == 20
+        # One league as big as all of them leaves room for few others.
+        await send(restorer, memory, 30, "a", Kind.WAIVERS, size=8000)
+
+    asyncio.run(run())
+    assert restorer.estimated_bytes() <= budget
+    assert ("account:30", "a") in memory.held
+    assert restorer.in_memory() < 20  # a count of 1000 alone would have kept all
+
+
+def test_one_account_cannot_hold_everything_by_using_all_its_leagues(
+    store: LeagueCopies, memory: Memory, clock: Clock
+) -> None:
+    """Only an account's latest two leagues are held back for being used lately."""
+    restorer = make(store, memory, clock, limit=3)
+
+    async def run() -> None:
+        for league in "abcdefghij":
+            await send(restorer, memory, 1, league, Kind.WAIVERS)
+            clock.pass_(1)
+        await send(restorer, memory, 2, "x", Kind.WAIVERS)
+
+    asyncio.run(run())
+    held_by_one = {league for caller, league in memory.held if caller == "account:1"}
+    assert held_by_one == {"i", "j"}
+    assert ("account:2", "x") in memory.held
+    assert restorer.in_memory() == 3
+
+
+def test_the_daily_look_over_everyone_does_not_push_out_the_leagues_in_use(
+    store: LeagueCopies, memory: Memory, clock: Clock
+) -> None:
+    restorer = make(store, memory, clock, limit=3)
+
+    async def run() -> None:
+        for account in range(1, 4):
+            await send(restorer, memory, account, "open", Kind.WAIVERS)
+        # Others' leagues, saved and gone from memory (as after a restart).
+        for account in range(10, 20):
+            store.save(account, "other", Kind.WAIVERS, b"x", NOW)
+        clock.pass_(RECENT_SECONDS - 5)
+        await ask(restorer, 2, "open")  # the person on 2 is looking
+        for account in range(10, 20):
+            await ask(restorer, account, None, background=True)
+            clock.pass_(BACKGROUND_GRACE_SECONDS + 1)
+            assert ("account:2", "open") in memory.held
+            assert restorer.in_memory() <= 4
+
+    asyncio.run(run())
+    assert ("account:2", "open") in memory.held
+
+
+def test_a_background_read_finds_the_league_it_just_brought_back(
+    store: LeagueCopies, memory: Memory, clock: Clock
+) -> None:
+    restorer = make(store, memory, clock, limit=1)
+
+    async def run() -> None:
+        await send(restorer, memory, 1, "a", Kind.WAIVERS)
+        clock.pass_(RECENT_SECONDS + 1)
+        await send(restorer, memory, 2, "a", Kind.WAIVERS)
+        clock.pass_(RECENT_SECONDS + 1)
+        await ask(restorer, 1, "a", background=True)
+        # Brought back for a phone alert: held long enough for the alert to read it.
+        assert ("account:1", "a") in memory.held
+        await ask(restorer, 2, "a", background=True)
+        assert ("account:1", "a") in memory.held or ("account:2", "a") in memory.held
+
+    asyncio.run(run())
+
+
+def test_deleting_the_account_after_it_left_leaves_nothing_to_come_back(
+    store: LeagueCopies, memory: Memory, clock: Clock
+) -> None:
+    restorer = make(store, memory, clock, limit=1)
+
+    async def run() -> None:
+        await send(restorer, memory, 1, "a", Kind.WAIVERS)
+        clock.pass_(RECENT_SECONDS + 1)
+        await send(restorer, memory, 2, "a", Kind.WAIVERS)
+        assert ("account:1", "a") not in memory.held
+        restorer.forget(1)
+        await ask(restorer, 1, "a")
+
+    asyncio.run(run())
+    assert ("account:1", "a") not in memory.held
+    assert store.count(1) == 0
+
+
+def test_leagues_past_their_keep_time_stop_counting(
+    store: LeagueCopies, memory: Memory, clock: Clock
+) -> None:
+    """The memory stores and the file drop a read after a week: the count must not keep
+    it, or a season of leagues nobody sent again would push out the ones in use."""
+    wall = [NOW.timestamp()]
+    restorer = Restorer(
+        store, memory.work, release=memory.release, limit=2, clock=clock, wall=lambda: wall[0]
+    )
+
+    async def run() -> None:
+        await send(restorer, memory, 1, "a", Kind.WAIVERS)
+        await send(restorer, memory, 2, "a", Kind.WAIVERS)
+        clock.pass_(RECENT_SECONDS + 1)
+        wall[0] += 8 * 24 * 3600
+        later = datetime.fromtimestamp(wall[0], UTC)
+        await send(restorer, memory, 3, "a", Kind.WAIVERS, at=later)
+        assert restorer.in_memory() == 1
+        await send(restorer, memory, 4, "a", Kind.WAIVERS, at=later)
+        assert restorer.in_memory() == 2
+
+    asyncio.run(run())
+    assert memory.released == []
+
+
+def test_without_a_limit_nothing_leaves(store: LeagueCopies, memory: Memory, clock: Clock) -> None:
+    restorer = Restorer(store, memory.work, clock=clock)
+
+    async def run() -> None:
+        for account in range(1, 5):
+            await send(restorer, memory, account, "a", Kind.WAIVERS)
+            clock.pass_(RECENT_SECONDS + 1)
+
+    asyncio.run(run())
+    assert restorer.in_memory() == 4
+
+
+def test_a_new_upload_during_a_restore_of_a_returning_league_wins(
+    store: LeagueCopies, memory: Memory, clock: Clock
+) -> None:
+    applied: list[str] = []
+
+    async def work(_: object, __: str, copy: Copy, ___: float) -> Apply:
+        restorer.fresh(1, "a", Kind.WAIVERS)  # sent while it was being worked out
+        return lambda: applied.append(copy.league_id)
+
+    restorer = Restorer(store, work, release=memory.release, limit=1, clock=clock)
+
+    async def run() -> None:
+        await send(restorer, memory, 1, "a", Kind.WAIVERS)
+        clock.pass_(RECENT_SECONDS + 1)
+        await send(restorer, memory, 2, "a", Kind.WAIVERS)
+        await ask(restorer, 1, "a")
+
+    asyncio.run(run())
+    assert applied == []
+
+
+# ------------------------------------------------------------ the whole server
+
+
+def _fake_clock(api: object, clock: Clock) -> Restorer:
+    restorer: Restorer = api.app.state.league_restorer  # type: ignore[attr-defined]
+    restorer._clock = clock
+    return restorer
+
+
+def _only_account(restorer: Restorer) -> int:
+    (account,) = {account for account, _, _ in restorer._current}
+    return account
+
+
+def _stores_hold(app: Any, account: int) -> bool:
+    from ontheclock.api import powerrank, rivalries, scouting, transactions, waivers
+
+    caller = f"account:{account}"
+    return any(
+        store.get(caller, LEAGUE) is not None
+        for store in (
+            waivers.get_espn_store_of(app),
+            transactions.get_card_store_of(app),
+            powerrank.get_store_of(app),
+            rivalries.get_rivalry_store_of(app),
+            scouting.get_report_store_of(app),
+        )
+    )
+
+
+def test_every_league_page_answers_the_same_after_the_league_left_memory(
+    tmp_path: Path,
+    accounts: dict[str, dict[str, str]],  # noqa: F811
+) -> None:
+    jake, sam = accounts["jake"], accounts["sam"]
+    clock = Clock()
+    with server(tmp_path, espn_leagues_in_memory=1) as api:
+        restorer = _fake_clock(api, clock)
+        _send(api, jake)
+        owner = _only_account(restorer)
+        before = _answers(api, jake)
+        assert {status for status, _ in before.values()} == {200}, before
+        clock.pass_(RECENT_SECONDS + 1)
+        _send(api, sam)
+        assert restorer.let_go_count == 1
+        assert not _stores_hold(api.app, owner)
+        assert restorer.in_memory() == 1
+        after = _answers(api, jake)
+        assert restorer.restored_count >= 1
+    for path, answer in before.items():
+        assert after[path] == answer, path
+
+
+def test_a_phone_alert_for_a_league_that_left_memory_is_still_sent(
+    tmp_path: Path,
+    accounts: dict[str, dict[str, str]],  # noqa: F811
+) -> None:
+    jake, sam = accounts["jake"], accounts["sam"]
+    clock = Clock()
+    with server(tmp_path, espn_leagues_in_memory=1) as api:
+        restorer = _fake_clock(api, clock)
+        _send(api, jake)
+        owner = _only_account(restorer)
+        clock.pass_(RECENT_SECONDS + 1)
+        _send(api, sam)
+        assert not _stores_hold(api.app, owner)
+        reader = main_module._espn_alert_reader(api.app)  # type: ignore[arg-type]
+
+        async def read() -> Any:
+            return await reader._kept(owner, LEAGUE)
+
+        kept = api.portal.call(read)  # type: ignore[union-attr]
+        assert kept is not None
+        assert kept.upload
+
+
+def test_deleting_the_account_after_its_league_left_leaves_nothing(
+    tmp_path: Path,
+    accounts: dict[str, dict[str, str]],  # noqa: F811
+) -> None:
+    jake, sam = accounts["jake"], accounts["sam"]
+    clock = Clock()
+    with server(tmp_path, espn_leagues_in_memory=1) as api:
+        restorer = _fake_clock(api, clock)
+        _send(api, jake)
+        clock.pass_(RECENT_SECONDS + 1)
+        _send(api, sam)
+        assert restorer.let_go_count == 1
+        said = api.request("DELETE", "/api/v1/account", json={"confirm": "jake"}, headers=jake)
+        assert said.status_code == 200, said.text
+        assert api.get(ROUTES + "waivers", headers=jake).status_code in (401, 403, 404)
+    rows = sqlite3.connect(tmp_path / COPIES_FILE)
+    assert rows.execute("SELECT COUNT(DISTINCT account) FROM copies").fetchone() == (1,)
+    rows.close()
+
+
+def test_the_health_details_show_the_leagues_in_memory(
+    tmp_path: Path,
+    accounts: dict[str, dict[str, str]],  # noqa: F811
+) -> None:
+    jake, sam = accounts["jake"], accounts["sam"]
+    clock = Clock()
+    with server(tmp_path, environment="test", espn_leagues_in_memory=1) as api:
+        restorer = _fake_clock(api, clock)
+        _send(api, jake)
+        clock.pass_(RECENT_SECONDS + 1)
+        _send(api, sam)
+        health = api.get("/healthz").json()
+        assert health["espnLeaguesLimit"] == 1
+        assert health["espnLeaguesInMemory"] == 1
+        assert health["espnLeaguesReleased"] == restorer.let_go_count == 1
+        assert health["espnReadsRestored"] == 0
+        _answers(api, jake)
+        assert api.get("/healthz").json()["espnReadsRestored"] >= 1
+
+
+def test_the_default_limit_is_a_hundred_and_fifty() -> None:
+    from ontheclock.config import Settings
+
+    assert Settings().espn_leagues_in_memory == 150

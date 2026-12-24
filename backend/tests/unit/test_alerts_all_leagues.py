@@ -899,7 +899,9 @@ def test_the_real_server_wires_the_finder_and_restores_before_reading_espn(
         asked: list[tuple[Any, ...]] = []
 
         class Restorer:
-            async def restore(self, app: Any, account: int, league: Any, kinds: Any) -> None:
+            async def restore(
+                self, app: Any, account: int, league: Any, kinds: Any, **_: Any
+            ) -> None:
                 asked.append((account, league))
 
         app.state.league_restorer = Restorer()  # type: ignore[attr-defined]

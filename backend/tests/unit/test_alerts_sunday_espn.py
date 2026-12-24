@@ -189,7 +189,9 @@ def test_the_server_reads_espn_leagues_for_the_sunday_alert(
     restored: list[tuple[int, str]] = []
 
     class Restorer:
-        async def restore(self, app_: object, account: int, league_id: str, kinds: object) -> None:
+        async def restore(
+            self, app_: object, account: int, league_id: str, kinds: object, **_: object
+        ) -> None:
             restored.append((account, league_id))
 
     app.state.league_restorer = Restorer()

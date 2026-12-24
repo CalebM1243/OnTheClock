@@ -1062,6 +1062,8 @@ file works too). See `src/ontheclock/config.py`.
 | `ONTHECLOCK_NEW_ACCOUNTS_PER_DAY` | `50` | With open sign-up, new accounts per UTC day (1 to 5000) |
 | `ONTHECLOCK_LEAGUE_COPIES_TOTAL_MB` | `50` | The most the saved ESPN league pages hold in all (MB); when full the account using the most gives up its oldest read |
 | `ONTHECLOCK_ESPN_UPLOADS_TOTAL_MB` | `40` | The most the ESPN uploads kept in memory (for newer injury news) hold in all (MB) |
+| `ONTHECLOCK_ESPN_LEAGUES_IN_MEMORY` | `150` | How many ESPN leagues stay in memory; past it the league unused for longest leaves memory and comes back from its saved copy on the next page or alert |
+| `ONTHECLOCK_ESPN_LEAGUES_MEMORY_MB` | `300` | The most the ESPN leagues in memory may take in all (MB), worked out from the size of what was sent; same effect as the count, whichever is reached first |
 | `ONTHECLOCK_ESPN_NUMBERS_TOTAL_MB` | `20` | The most the dated copies of ESPN's numbers hold in all (MB); kept for the operator's account only while sign-up is open |
 | `ONTHECLOCK_EXTENSION_IDS` | the store extension's id | Comma-separated ids of the browser extensions sign-in may hand a session to |
 | `ONTHECLOCK_PRACTICE_MAX_DRAFTS` | `60` | Practice drafts held at once (memory only; no platform calls). See `docs/PRACTICE.md` |
