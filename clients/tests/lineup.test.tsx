@@ -767,6 +767,18 @@ describe("how sure the lineup advice is", () => {
     expect(sure(SURVIVING, "sleeper")).toBe("How sure: estimates only.");
   });
 
+  // The server leaves `survive` out of the answer when there is none; it is never null.
+  it.each([["sleeper"], ["espn"]] as const)(
+    "still says tested when the server leaves survive out (%s)",
+    (platform) => {
+      const { survive: _gone, ...sent } = LINEUP;
+      void _gone;
+      const text = sure(sent as unknown as LineupOut, platform);
+      expect(text).not.toBe("How sure: estimates only.");
+      expect(text).toBe(sure(LINEUP, platform));
+    },
+  );
+
   it("is shown once, on the tab", async () => {
     const fetch: LeagueFetch = () => Promise.resolve(answer(200, LINEUP));
     const { container } = render(
