@@ -27,19 +27,35 @@ try {
         const handles = await folds.elementHandles();
         check(count > 0, `${path}: there is a closed fold card`);
         for (let i = 0; i < count; i++) {
-            const fold = page.locator("details.ots-card").nth(await handles[i].evaluate((e) => [...document.querySelectorAll("details.ots-card")].indexOf(e)));
+            const fold = page
+                .locator("details.ots-card")
+                .nth(
+                    await handles[i].evaluate((e) =>
+                        [...document.querySelectorAll("details.ots-card")].indexOf(e),
+                    ),
+                );
             const name = (await fold.locator("summary").innerText()).slice(0, 30);
             const closed = await fold.boundingBox();
             check(
                 closed !== null && closed.height >= 44 && closed.height <= 56,
                 `${path}: closed "${name}" is ${Math.round(closed?.height ?? 0)} px (44 to 56)`,
             );
-            const textBefore = await fold.locator("summary").evaluate((e) => e.getBoundingClientRect().left);
+            const textBefore = await fold
+                .locator("summary")
+                .evaluate((e) => e.getBoundingClientRect().left);
             await fold.locator("summary").click();
             const open = await fold.boundingBox();
-            const textAfter = await fold.locator("summary").evaluate((e) => e.getBoundingClientRect().left);
-            check(open !== null && (await fold.evaluate((e) => e.open)), `${path}: "${name}" opens`);
-            check(Math.abs(textBefore - textAfter) < 1, `${path}: "${name}" does not jump sideways`);
+            const textAfter = await fold
+                .locator("summary")
+                .evaluate((e) => e.getBoundingClientRect().left);
+            check(
+                open !== null && (await fold.evaluate((e) => e.open)),
+                `${path}: "${name}" opens`,
+            );
+            check(
+                Math.abs(textBefore - textAfter) < 1,
+                `${path}: "${name}" does not jump sideways`,
+            );
             await fold.locator("summary").click();
         }
         const wide = await page.evaluate(

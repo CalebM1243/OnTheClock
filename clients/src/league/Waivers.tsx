@@ -42,7 +42,7 @@ import { WhatChanged, useNews, waiverItemHolds, whatChangedWaivers } from "./wha
 import { Freshness, useLiveRead, type Fresh } from "./keep-current";
 import { orderText } from "./order";
 import { Stale } from "./Stale";
-import { HowSure } from "./HowSure";
+import { Sure } from "./Sure";
 import { More } from "./More";
 
 export interface PanelProps extends LeagueAppProps {
@@ -346,7 +346,7 @@ function MovesSection(props: {
           </p>
         )
       ) : (
-        <ol class="otl-moves">
+        <ol class="otl-moves otl-rows">
           {advice.moves.map((move) => (
             <MoveItem
               key={move.add.playerId}
@@ -411,7 +411,7 @@ function MovesNote(props: {
   const late = props.moves.some((move) => typeof move.weeksLeft === "number");
   return (
     <>
-      <HowSure what={{ tab: "waivers", lateBid: late }} />
+      <Sure lineup={null} lateBid={late} platform={undefined} />
       <More label="How these are worked out">
         <p class="otl-note">
           {late
@@ -447,30 +447,36 @@ export function AdviceView(props: {
   // The table of teams leads only when there's no advice of your own to put above it.
   const guillotineFirst = out || guillotine?.over === true;
   return (
-    <>
+    <div class="otl-wv">
       {props.fresh !== undefined && <Freshness read={props.fresh} what="newer moves" />}
       {guillotine !== null && guillotineFirst && <GuillotineSection league={guillotine} />}
       {!out && (
         <>
-          <AlertsSection
-            key={props.seen?.key}
-            advice={advice}
-            seen={props.seen}
-            now={props.now}
-            label={playerLabel}
-          />
-          <MovesSection
-            advice={advice}
-            now={props.now}
-            onRefresh={props.onRefresh}
-            readFailed={props.fresh?.failed === true}
-            {...(props.go ? { go: props.go } : {})}
-          />
-          <StreamSection advice={advice} now={props.now} />
+          <div class="otl-wv-top">
+            <AlertsSection
+              key={props.seen?.key}
+              advice={advice}
+              seen={props.seen}
+              now={props.now}
+              label={playerLabel}
+            />
+          </div>
+          <div class="otl-wv-left">
+            <MovesSection
+              advice={advice}
+              now={props.now}
+              onRefresh={props.onRefresh}
+              readFailed={props.fresh?.failed === true}
+              {...(props.go ? { go: props.go } : {})}
+            />
+          </div>
         </>
       )}
-      {guillotine !== null && !guillotineFirst && <GuillotineSection league={guillotine} />}
-      <TrendingSection advice={advice} now={props.now} />
+      <div class="otl-wv-right">
+        {!out && <StreamSection advice={advice} now={props.now} />}
+        {guillotine !== null && !guillotineFirst && <GuillotineSection league={guillotine} />}
+        <TrendingSection advice={advice} now={props.now} />
+      </div>
       <section class="ots-card" aria-labelledby="otl-roster-title">
         <h2 id="otl-roster-title">Your roster this week</h2>
         <table class="otl-table">
@@ -501,7 +507,7 @@ export function AdviceView(props: {
         <p class="otl-note">Who to start: see the Lineup tab.</p>
       </section>
       {props.news}
-    </>
+    </div>
   );
 }
 
@@ -519,7 +525,7 @@ function StreamSection(props: { readonly advice: WaiverAdvice; readonly now: num
       {streams.length === 0 ? (
         <p>No defense swap to make this week beyond any move above.</p>
       ) : (
-        <ul class="otl-moves">
+        <ul class="otl-moves otl-rows">
           {streams.map((stream) => (
             <StreamItem key={stream.add.playerId} stream={stream} />
           ))}
@@ -571,7 +577,7 @@ function TrendingSection(props: { readonly advice: WaiverAdvice; readonly now: n
       {advice.trending.length === 0 ? (
         <p>None of the players most added across Sleeper today is free here.</p>
       ) : (
-        <ol class="otl-moves">
+        <ol class="otl-moves otl-rows">
           {advice.trending.map((trend) => (
             <TrendItem
               key={trend.player.playerId}

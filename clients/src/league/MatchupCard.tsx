@@ -4,9 +4,9 @@
  * opponent, no odds (`noOdds`), a guillotine league or a knocked-out team each leave out
  * what they lack, and never print "null" or an empty bar.
  */
-import type { JSX } from "preact";
+import type { ComponentChildren, JSX } from "preact";
 
-import type { LineupOut } from "../core/api.gen";
+import type { LineupLiveOut, LineupOut } from "../core/api.gen";
 import { chance } from "./Lineup";
 
 /** The sentence under the bar: the chance now, and once the lineup changes are made. */
@@ -41,6 +41,41 @@ export function barChances(lineup: LineupOut): { now: number; best: number } | n
   return { now: clamp(now), best: Math.max(clamp(now), clamp(best)) };
 }
 
+function ChanceBar(props: {
+  readonly bar: { readonly now: number; readonly best: number } | null;
+}): JSX.Element | null {
+  const { bar } = props;
+  if (bar === null) return null;
+  return (
+    <div class="otl-chance" aria-hidden="true">
+      <span class="otl-chance-now" style={{ width: `${(bar.now * 100).toFixed(1)}%` }} />
+      {bar.best > bar.now && (
+        <span
+          class="otl-chance-gain"
+          style={{ width: `${((bar.best - bar.now) * 100).toFixed(1)}%` }}
+        />
+      )}
+    </div>
+  );
+}
+
+/** The score so far, once games have started and it is known. */
+function SoFar(props: { readonly live: LineupLiveOut }): JSX.Element | null {
+  const { live } = props;
+  if (!live.known) return null;
+  return (
+    <p class="otl-score">
+      So far <strong>{live.points.toFixed(1)}</strong>
+      {live.opponentPoints !== null && (
+        <>
+          {" "}
+          to <strong>{live.opponentPoints.toFixed(1)}</strong>
+        </>
+      )}
+    </p>
+  );
+}
+
 function Side(props: {
   readonly name: string;
   readonly points: number | null;
@@ -57,6 +92,14 @@ function Side(props: {
 export function MatchupCard(props: {
   readonly lineup: LineupOut;
   readonly changes: number;
+  /** The Lineup tab's heading ("Week 16 lineup") in place of the small "Week 16" line. */
+  readonly title?: string;
+  /** The score so far is shown elsewhere (the Lineup tab words it with the age of the read). */
+  readonly hideScore?: boolean;
+  /** What else the odds leave out, said right under them. */
+  readonly scope?: string;
+  /** More lines that belong to the matchup: a gap in their lineup, a note about no odds. */
+  readonly children?: ComponentChildren;
 }): JSX.Element {
   const { lineup, changes } = props;
   const out = lineup.best.length === 0;
@@ -65,8 +108,17 @@ export function MatchupCard(props: {
   const live = lineup.live;
   const showPoints = !out && lineup.startersKnown;
   return (
-    <section class="ots-card otl-match" aria-label={`Week ${lineup.week} matchup`}>
-      <p class="otl-match-week">Week {lineup.week}</p>
+    <section
+      class="ots-card otl-match"
+      {...(props.title === undefined
+        ? { "aria-label": `Week ${lineup.week} matchup` }
+        : { "aria-labelledby": "otl-lineup-title" })}
+    >
+      {props.title === undefined ? (
+        <p class="otl-match-week">Week {lineup.week}</p>
+      ) : (
+        <h2 id="otl-lineup-title">{props.title}</h2>
+      )}
       <div class="otl-msides">
         <Side name={lineup.team} points={showPoints ? lineup.pointsSet : null} you />
         {lineup.opponent !== null && (
@@ -78,34 +130,16 @@ export function MatchupCard(props: {
           </>
         )}
       </div>
-      {bar !== null && (
-        <div class="otl-chance" aria-hidden="true">
-          <span class="otl-chance-now" style={{ width: `${(bar.now * 100).toFixed(1)}%` }} />
-          {bar.best > bar.now && (
-            <span
-              class="otl-chance-gain"
-              style={{ width: `${((bar.best - bar.now) * 100).toFixed(1)}%` }}
-            />
-          )}
-        </div>
-      )}
+      <ChanceBar bar={bar} />
       {sentence !== null && (
         <p class="otl-odds-line">
           <strong>{sentence.slice(0, sentence.indexOf(" "))}</strong>
           {sentence.slice(sentence.indexOf(" "))}
         </p>
       )}
-      {live?.known === true && (
-        <p class="otl-score">
-          So far <strong>{live.points.toFixed(1)}</strong>
-          {live.opponentPoints !== null && (
-            <>
-              {" "}
-              to <strong>{live.opponentPoints.toFixed(1)}</strong>
-            </>
-          )}
-        </p>
-      )}
+      {props.hideScore !== true && live !== undefined && <SoFar live={live} />}
+      {props.scope !== undefined && props.scope !== "" && <p class="otl-note">{props.scope}</p>}
+      {props.children}
     </section>
   );
 }

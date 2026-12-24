@@ -80,6 +80,16 @@ right with how long they hold ("this week", "next weeks"). "How sure are we?" is
 closed line (`howSureShort`) and its open sentences (`howSureText`) come from the same case. From
 900 px wide, the jobs sit left and "Best lineup" (`BestLineup.tsx`) on the right.
 
+The Lineup tab opens with `MatchupCard` (its heading is the card's title), then Fix first, Changes
+to make, the amber button inside that group, the "How sure are we?" fold (`Sure.tsx`), Best lineup,
+Close calls, the riskier-pick card and the notes. The page is one list in this order, so the
+keyboard order is the order read. From 900 px wide a grid puts Best lineup in a second column
+(`grid-row: 1 / -1`, with `margin-bottom` instead of a row gap so empty rows add nothing) and
+the rest in the first. On Waivers the news alerts stay on top, full width; below them the moves
+are on the left and the defense to stream and trending players on the right, so the page's order
+and the order seen agree. Rows in these cards are lines between rows, not boxes in a box; only an
+injury alert keeps its red edge.
+
 Lineup, Waivers and This week each end their list with a link to the league's team page on
 ESPN or Sleeper (`GoLink.tsx`, address in `platform-link.ts`, from the league id only). The pages
 for adding players could not be confirmed from a public source, so both links use the team page.

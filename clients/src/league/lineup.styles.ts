@@ -1,14 +1,22 @@
 /** The Lineup tab's own styles (after the league page's shared ones). */
 export const LINEUP_CSS = `
-.otl-lineup { display: flex; flex-direction: column; gap: var(--ot-space-4); }
+.otl-lineup, .otl-wv, .otl-lineup-left, .otl-lineup-right { display: flex; flex-direction: column; gap: var(--ot-space-4); min-width: 0; }
+.otl-wv-left, .otl-wv-right { display: flex; flex-direction: column; gap: var(--ot-space-4); min-width: 0; }
+.otl-wv-top:empty { display: none; }
+@media (min-width: 900px) {
+  .otl-lineup[data-wide="true"], .otl-wv { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); align-items: start; }
+  .otl-lineup[data-wide="true"] > *, .otl-wv > * { grid-column: 1 / -1; }
+  .otl-lineup[data-wide="true"] > .otl-lineup-left, .otl-wv > .otl-wv-left { grid-column: 1; }
+  .otl-lineup[data-wide="true"] > .otl-lineup-right, .otl-wv > .otl-wv-right { grid-column: 2; }
+}
 .otl-lineup > p.ots-card { margin: 0; }
-.ots-card .otl-odds { margin: 0; font-size: var(--ot-text-md); }
-.otl-odds-number { display: block; font-size: 44px; line-height: 1.1; font-weight: 800; font-variant-numeric: tabular-nums; color: var(--ot-text); }
-.ots-card .otl-odds-after { margin: var(--ot-space-2) 0 0; color: var(--ot-good); }
 .ots-card .otl-score { margin: 0 0 var(--ot-space-1); font-size: var(--ot-text-md); font-variant-numeric: tabular-nums; }
 .otl-locked { color: var(--ot-muted); font-size: var(--ot-text-xs); }
-.otl-swaps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--ot-space-2); }
-.otl-swap { padding: var(--ot-space-3); border-radius: var(--ot-radius-md); background: var(--ot-inset); border: 1px solid var(--ot-line); min-width: 0; }
+.otl-swaps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.otl-swap { padding: var(--ot-space-3) 0; min-width: 0; }
+.otl-swap + .otl-swap, .otl-rows > .otl-move + .otl-move { border-top: 1px solid var(--ot-line); }
+.otl-rows > .otl-move:not(.otl-alert) { background: none; border-width: 0; border-radius: 0; padding-inline: 0; }
+.otl-rows > .otl-move + .otl-move:not(.otl-alert) { border-top-width: 1px; }
 .otl-hole { border-color: var(--ot-bad); }
 .ots-card.otl-danger { border: 2px solid var(--ot-bad); }
 .ots-card .otl-warning { margin: 0 0 var(--ot-space-3); color: var(--ot-bad); font-weight: 700; }

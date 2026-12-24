@@ -236,6 +236,94 @@ async function firstJobInView(browser, base) {
     return found;
 }
 
+/** Lineup and Waivers use the screen: short on a phone, two columns from 900 px, with the
+ * page's order (the keyboard's) the same as the order seen (a column at a time). */
+async function layoutWorks(browser, base) {
+    const found = [];
+    const laptop = { viewport: { width: 1366, height: 768 } };
+    for (const [device, settings, limit] of [
+        ["390 x 844", PHONE, 2400],
+        ["1366 x 768", laptop, 1400],
+    ]) {
+        for (const [tab, label] of [
+            ["lineup", "Lineup"],
+            ["waivers", "Waivers"],
+        ]) {
+            const page = await browser.newPage(settings);
+            page.setDefaultTimeout(WAIT);
+            try {
+                await answerAll(page, false);
+                await page.goto(`${base}/league/`);
+                await remember(page);
+                await page.reload();
+                await openTab(page, label);
+                await page.locator(tab === "lineup" ? ".otl-lineup" : ".otl-wv").waitFor();
+                const info = await page.evaluate((which) => {
+                    const root = document.querySelector(
+                        which === "lineup" ? ".otl-lineup" : ".otl-wv",
+                    );
+                    const cards = [
+                        ...root.querySelectorAll(
+                            ":scope > section, :scope > div > section, :scope > details, :scope > div > details",
+                        ),
+                    ].filter((el) => el.getBoundingClientRect().height > 0);
+                    const rect = (el) => el.getBoundingClientRect();
+                    // A full-width card ends a block: inside a block the order seen is a column
+                    // at a time, and the blocks follow each other.
+                    const wide = (el) => rect(el).width > rect(root).width * 0.7;
+                    const seen = [];
+                    let block = [];
+                    const flush = () => {
+                        block.sort(
+                            (a, b) =>
+                                Math.round(rect(a).left / 100) - Math.round(rect(b).left / 100) ||
+                                rect(a).top - rect(b).top,
+                        );
+                        seen.push(...block);
+                        block = [];
+                    };
+                    for (const el of cards) {
+                        if (wide(el)) {
+                            flush();
+                            seen.push(el);
+                        } else block.push(el);
+                    }
+                    flush();
+                    const change = root.querySelector("#otl-lineup-changes, #otl-lineup-holes");
+                    return {
+                        height: rect(root).height,
+
+                        sameOrder: cards.every((el, i) => el === seen[i]),
+                        changeBottom: change === null ? null : rect(change).bottom,
+                        sideways:
+                            document.documentElement.scrollWidth >
+                            document.documentElement.clientWidth,
+                    };
+                }, tab);
+                if (tab === "lineup" && info.height > limit)
+                    found.push(
+                        `${label} at ${device} is ${Math.round(info.height)} px (limit ${limit})`,
+                    );
+                if (!info.sameOrder)
+                    found.push(`${label} at ${device}: the order read is not the order seen`);
+                if (info.sideways) found.push(`${label} at ${device} scrolls sideways`);
+                if (
+                    tab === "lineup" &&
+                    device.startsWith("390") &&
+                    info.changeBottom !== null &&
+                    info.changeBottom > 844 + 300
+                )
+                    found.push(
+                        `${label} at ${device}: the first change is far down (${Math.round(info.changeBottom)} px)`,
+                    );
+            } finally {
+                await page.close();
+            }
+        }
+    }
+    return found;
+}
+
 /** Opens a League page by its name: straight from the buttons, or through "More". */
 async function openTab(page, label) {
     const name = label === "Trade analyzer" ? "Trades" : label;
@@ -854,6 +942,11 @@ async function newLineShown(browser, base, device) {
             "Show me and Dismiss are at least 44 px high",
         );
         const problems = await pageProblems(page, null, settings);
+        const layout = await layoutWorks(browser, base);
+        check(
+            layout.length === 0,
+            `Lineup and Waivers are short on a phone, in two columns on a laptop, in reading order${layout.length ? `: ${layout.join("; ")}` : ""}`,
+        );
         check(
             problems.length === 0,
             `the page with the line passes the checks: ${problems.join("; ")}`,
