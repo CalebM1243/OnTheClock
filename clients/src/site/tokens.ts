@@ -105,7 +105,9 @@ export const TYPE = {
   md: 17,
   lg: 20,
   xl: 24,
+  title: 32,
   display: 40,
+  hero: 72,
 } as const;
 
 /** The spacing scale, in px: everything is a multiple of 4. */
@@ -148,7 +150,7 @@ export const LIGHT = {
     badBg: "#fde9e6",
     badLine: "#e8b0a8",
     badInk: "#ffffff",
-    markStarter: "#a86500",
+    markStarter: "#d98a00",
     markBackup: "#1c1713",
     warn: "#7a4d00",
     posTint: "10%",

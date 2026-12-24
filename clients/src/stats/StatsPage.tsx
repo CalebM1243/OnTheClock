@@ -16,6 +16,7 @@ import type {
   Seasons,
   Speed,
 } from "../core/api.gen";
+import { PageTitle } from "../site/PageTitle";
 import { IntervalChart, Legend, PairedBars, Sized, type IntervalRow } from "./charts";
 
 export const REPO_URL = "https://github.com/CalebM1243/OnTheClock/blob/main/";
@@ -81,6 +82,19 @@ function Fold(props: {
   );
 }
 
+/** A hundred seats, the ones the advice did better in filled: the share as a picture. The
+ * words beside it say the number. */
+function SeatGrid(props: { readonly share: number }): JSX.Element {
+  const better = Math.round(props.share * 100);
+  return (
+    <span class="ots-seats" aria-hidden="true">
+      {Array.from({ length: 100 }, (_, i) => (
+        <i key={i} class={i < better ? "ots-seat-on" : undefined} />
+      ))}
+    </span>
+  );
+}
+
 function Hero(props: {
   readonly edge: Edge;
   readonly seasons: Seasons | null;
@@ -90,33 +104,42 @@ function Hero(props: {
   const titles = props.seasons?.rows.find((row) => row.season === main.season);
   return (
     <section class="ots-hero" aria-labelledby="ots-hero-title">
-      <p class="ots-kicker">Draft advice vs the real managers, {main.season} season</p>
-      <h2 id="ots-hero-title">
-        <span class="ots-big">{signed(main.withOdds.value)}</span>
-        <span class="ots-big-unit">points a season</span>
-      </h2>
-      <p class="ots-sub ots-who">
-        The real manager is whoever drafted that seat, of any skill. We have not shown that the
-        draft advice beats the most active managers.
-      </p>
-      <p class="ots-sub">
-        95% interval {signed(main.withOdds.low)} to {signed(main.withOdds.high)} ·{" "}
-        {count(main.drafts)} real Sleeper drafts, {count(main.seats)} seats
-      </p>
-      <p class="ots-sub">
-        In any season, with its own breakouts and busts: {signed(main.withOddsAnySeason.low)} to{" "}
-        {signed(main.withOddsAnySeason.high)}
-      </p>
+      <div class="ots-hero-main">
+        <div>
+          <p class="ots-kicker">Draft advice vs the real managers, {main.season} season</p>
+          <h3 id="ots-hero-title">
+            <span class="ots-big">{signed(main.withOdds.value)}</span>
+            <span class="ots-big-unit">points a season</span>
+          </h3>
+          <p class="ots-sub ots-who">
+            The real manager is whoever drafted that seat, of any skill. We have not shown that the
+            draft advice beats the most active managers.
+          </p>
+          <p class="ots-sub">
+            95% interval {signed(main.withOdds.low)} to {signed(main.withOdds.high)} ·{" "}
+            {count(main.drafts)} real Sleeper drafts, {count(main.seats)} seats
+          </p>
+          <p class="ots-sub">
+            In any season, with its own breakouts and busts: {signed(main.withOddsAnySeason.low)} to{" "}
+            {signed(main.withOddsAnySeason.high)}
+          </p>
+        </div>
+        <div class="ots-share">
+          <SeatGrid share={main.betterSeat} />
+          <Tile value={pct(main.betterSeat)} label="of seats did better with the advice" />
+        </div>
+      </div>
       <div class="ots-tiles">
-        <Tile value={pct(main.betterSeat)} label="of seats did better with the advice" />
         <Tile
           value={`${pct(main.firstPlaceAdvice, 1)} vs ${pct(main.firstPlaceManager, 1)}`}
           label="finished first: advice vs the real manager"
+          pair={[main.firstPlaceAdvice, main.firstPlaceManager]}
         />
         {titles !== undefined && (
           <Tile
             value={`${pct(titles.title.advice, 1)} vs ${pct(titles.title.manager, 1)}`}
             label="won the league title: advice vs the real manager"
+            pair={[titles.title.advice, titles.title.manager]}
           />
         )}
         {others.map((row) => (
@@ -131,10 +154,23 @@ function Hero(props: {
   );
 }
 
-function Tile(props: { readonly value: string; readonly label: string }): JSX.Element {
+/** One number with its words; `pair` draws the advice's share over the real manager's. */
+function Tile(props: {
+  readonly value: string;
+  readonly label: string;
+  readonly pair?: readonly [number, number];
+}): JSX.Element {
+  const most = Math.max(...(props.pair ?? [1]), 0.001);
   return (
     <div class="ots-tile">
       <strong>{props.value}</strong>
+      {props.pair !== undefined && (
+        <span class="ots-pair" aria-hidden="true">
+          {props.pair.map((share, i) => (
+            <i key={i} style={{ width: `${(share / most) * 100}%` }} />
+          ))}
+        </span>
+      )}
       <span>{props.label}</span>
     </div>
   );
@@ -630,9 +666,14 @@ function Highlights({ items }: { readonly items: readonly Highlight[] }): JSX.El
 export function StatsPage({ board }: { readonly board: Scoreboard }): JSX.Element {
   return (
     <div class="ots-page">
+      <PageTitle title="How it did">
+        What the advice would have done in past drafts, and how that was measured.
+      </PageTitle>
       <Hero edge={board.edge} seasons={board.seasons} />
-      <EdgeSection edge={board.edge} />
-      {board.seasons !== null && <SeasonsSection seasons={board.seasons} />}
+      <div class="ots-two">
+        <EdgeSection edge={board.edge} />
+        {board.seasons !== null && <SeasonsSection seasons={board.seasons} />}
+      </div>
       {board.auction !== null && <AuctionSection auction={board.auction} />}
       <div class="ots-two">
         <PredictionSection prediction={board.prediction} />

@@ -19,6 +19,8 @@
                 --ot-muted: #c0ae9b;
                 --ot-text-2: #e4d8c8;
                 --ot-accent-mark: #ffb224;
+                --ot-mark-starter: #ffb224;
+                --ot-mark-backup: #f6f1e6;
             }
             @media (prefers-color-scheme: light) {
                 :root:not([data-theme="dark"]) {
@@ -32,6 +34,8 @@
                     --ot-muted: #5f5449;
                     --ot-text-2: #3a322b;
                     --ot-accent-mark: #a86500;
+                    --ot-mark-starter: #d98a00;
+                    --ot-mark-backup: #1c1713;
                 }
             }
             :root[data-theme="light"] {
@@ -45,6 +49,8 @@
                 --ot-muted: #5f5449;
                 --ot-text-2: #3a322b;
                 --ot-accent-mark: #a86500;
+                --ot-mark-starter: #d98a00;
+                --ot-mark-backup: #1c1713;
             }
             body {
                 margin: 0;
@@ -259,14 +265,21 @@
                             <path d="M24 48Q48 21 72 48Q48 75 24 48Z" fill="black" />
                         </mask>
                         <g mask="url(#otp-a)">
-                            <rect x="17" y="16" width="17" height="64" rx="8.5" fill="#ffb224" />
+                            <rect
+                                x="17"
+                                y="16"
+                                width="17"
+                                height="64"
+                                rx="8.5"
+                                fill="var(--ot-mark-starter, #ffb224)"
+                            />
                             <rect
                                 x="62"
                                 y="16"
                                 width="17"
                                 height="64"
                                 rx="8.5"
-                                style="fill: var(--ot-text)"
+                                fill="var(--ot-mark-backup, #f6f1e6)"
                             />
                         </g>
                         <mask
@@ -290,7 +303,7 @@
                             y="30"
                             width="48"
                             height="36"
-                            fill="#ffb224"
+                            fill="var(--ot-mark-starter, #ffb224)"
                             mask="url(#otp-b)"
                         /></svg
                     ><b>Handcuff</b> <span>privacy</span></a

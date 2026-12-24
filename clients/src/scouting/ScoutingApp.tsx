@@ -13,9 +13,12 @@ import { ageText, type LeagueFetch, type Platform } from "../league/load";
 import { LeagueBar } from "../site/LeagueBar";
 import { loadSetupWithLeague } from "../site/league-link";
 import { loadScouting, shareText, type Scouted } from "./load";
+import { EmptyState, PageTitle } from "../site/PageTitle";
 import { PageHeader } from "../site/PageHeader";
 import { KeyForm } from "../site/KeyForm";
 import { GetExtension } from "../ui/GetExtension";
+import { PlayerPic } from "../ui/PlayerPic";
+import { teamWash } from "../ui/team-colors";
 import { SiteFooter } from "../ui/SiteNav";
 
 export interface ScoutingAppProps {
@@ -39,6 +42,9 @@ export function ScoutingApp(props: ScoutingAppProps): JSX.Element {
   return (
     <div class="ots-frame">
       <PageHeader page={"scouting"} />
+      <PageTitle title="Scouting">
+        How the people in your league draft, and who they may take first.
+      </PageTitle>
       <LeagueBar
         setup={setup}
         onChange={setSetup}
@@ -50,11 +56,13 @@ export function ScoutingApp(props: ScoutingAppProps): JSX.Element {
       />
       {source.kind === "typed" ? (
         <section class="ots-card osc-summary" data-plain="rule">
-          <p>
-            Choose your league above (a Sleeper league link, or an ESPN league the extension read)
-            and its leaguemates' draft habits show here.
-            <GetExtension />
-          </p>
+          <EmptyState>
+            <p>
+              Choose your league above (a Sleeper league link, or an ESPN league the extension read)
+              and its leaguemates' draft habits show here.
+              <GetExtension />
+            </p>
+          </EmptyState>
         </section>
       ) : (
         <Scout
@@ -127,9 +135,16 @@ function Body(props: {
   const { scouted } = props;
   if (scouted === null) {
     return (
-      <p class="ots-status" role="status">
-        {props.waiting}
-      </p>
+      <>
+        <p class="ots-status" role="status">
+          {props.waiting}
+        </p>
+        <div class="ots-skel osc-wait" aria-hidden="true">
+          {Array.from({ length: 6 }, (_, i) => (
+            <i key={i} />
+          ))}
+        </div>
+      </>
     );
   }
   if (scouted.kind === "needs-key") {
@@ -190,7 +205,12 @@ export function Report(props: {
           )}
         </details>
       </section>
-      <ul class="osc-grid" aria-label="Leaguemates">
+      <FirstRound report={report} />
+      <ul
+        class="osc-grid"
+        aria-label="Leaguemates"
+        data-no-past={report.leaguemates.every((m) => m.seasons === 0) || undefined}
+      >
         {report.leaguemates.map((mate) => (
           <li key={mate.managerId}>
             <Mate mate={mate} rounds={report.earlyRounds} teams={report.teams} />
@@ -198,6 +218,38 @@ export function Report(props: {
         ))}
       </ul>
     </>
+  );
+}
+
+/** Round 1 as a draft board: at each pick, who picks and the likeliest player. */
+function FirstRound(props: { readonly report: ScoutingReport }): JSX.Element | null {
+  const { report } = props;
+  const spots = report.leaguemates
+    .flatMap((mate) => mate.earlyPicks.map((pick) => ({ mate, pick, player: pick.likely[0] })))
+    .filter((s) => s.pick.round === 1 && s.player !== undefined)
+    .sort((a, b) => a.pick.pickNo - b.pick.pickNo);
+  if (spots.length < 2) return null;
+  return (
+    <section class="osc-first" aria-labelledby="osc-first-title">
+      <h2 id="osc-first-title">Round 1, likeliest player at each pick</h2>
+      <ol style={{ "--across": spots.length % 6 === 0 ? 6 : spots.length % 4 === 0 ? 4 : 5 }}>
+        {spots.map(
+          ({ mate, pick, player }) =>
+            player !== undefined && (
+              <li key={pick.pickNo} style={{ "--team": teamWash(player.nflTeam) }}>
+                <span class="osc-first-pick">
+                  <b>{pickLabel(pick, report.teams)}</b> {mate.teamName}
+                </span>
+                <PlayerPic source="sleeper" player={{ ...player, team: player.nflTeam }} />
+                <span class="osc-first-name">
+                  {player.name}
+                  <small>{shareText(player.probability)}</small>
+                </span>
+              </li>
+            ),
+        )}
+      </ol>
+    </section>
   );
 }
 
@@ -291,8 +343,13 @@ function EarlyTable(props: {
                 <div class="osc-likely">
                   {pick.likely.map((player) => (
                     <div key={player.name} class="osc-lp" title={likelyText(player)}>
+                      <PlayerPic
+                        source="sleeper"
+                        player={{ ...player, team: player.nflTeam }}
+                        size="s"
+                      />
                       <span class="osc-lp-name">
-                        {player.name}
+                        {player.name}{" "}
                         <small>
                           {[player.position, player.nflTeam].filter((p) => p !== null).join(" · ")}
                         </small>
