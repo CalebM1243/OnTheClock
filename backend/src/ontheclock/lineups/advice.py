@@ -332,11 +332,13 @@ def doesnt_rate_defenders(week: LineupWeek) -> bool:
     )
 
 
-def _reason(player: LivePlayer | None) -> str:
+def _reason(player: LivePlayer | None, week: int) -> str:
     if player is None:
         return "empty"
     if player.chance == 0.0 and player.injury:
         return player.injury
+    if player.bye_week == week:  # ``None`` when the schedule wasn't read
+        return "on a bye"
     return "no game or no points projected"
 
 
@@ -444,7 +446,7 @@ def _plan(
         return Hole(
             seats[seat].value,
             None if player == EMPTY else player,
-            _reason(roster.week.players.get(player)),
+            _reason(roster.week.players.get(player), roster.week.week),
             fix,
         )
 
@@ -974,7 +976,8 @@ def set_lineup_points(week: LineupWeek) -> SetPoints:
     for seat, player in mine.holes:
         slot = week.seats[seat].value
         known = None if player == EMPTY else week.players.get(player)
-        holes.append(f"no {slot} set" if known is None else f"{known.name} ({_reason(known)})")
+        why = _reason(known, week.week)
+        holes.append(f"no {slot} set" if known is None else f"{known.name} ({why})")
         bench = [p for p in mine.active if p not in taken and full.eligible(p, seat)]
         best = max(bench, key=lambda p: (full.points(p), p), default=None)
         if best is not None and full.points(best) > 0.0:

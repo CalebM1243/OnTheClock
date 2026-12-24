@@ -8,6 +8,7 @@
  */
 import type { TransactionCard } from "../core/api.gen";
 import type { Finish } from "./finish";
+import { stopped } from "./names";
 
 /** Points a team's bench scored above what its starters did, summed over the season. */
 export interface BenchRegret {
@@ -107,7 +108,7 @@ function bestTrade(week: number | undefined, side: Side | undefined, name: Namer
     winner: name(side.team),
     team: side.team,
     stat: signed(side.gain, "pts"),
-    detail: `Week ${week}: got ${side.gets.join(", ")} for ${side.gives.join(", ")}.`,
+    detail: stopped(`Week ${week}: got ${side.gets.join(", ")} for ${side.gives.join(", ")}`),
   };
 }
 
@@ -120,7 +121,9 @@ function worstTrade(week: number | undefined, side: Side | undefined, name: Name
     winner: name(side.team),
     team: side.team,
     stat: signed(side.gain, "pts"),
-    detail: `Week ${week}: got ${side.gets.join(", ") || "nothing"} for ${side.gives.join(", ") || "nothing"}.`,
+    detail: stopped(
+      `Week ${week}: got ${side.gets.join(", ") || "nothing"} for ${side.gives.join(", ") || "nothing"}`,
+    ),
   };
 }
 
@@ -138,7 +141,7 @@ function pickupAward(card: TransactionCard, name: Namer): Maybe {
     winner: name(side.team),
     team: side.team,
     stat: signed(pick.swing, "pts"),
-    detail: `Week ${pick.week}: picked up ${side.gets.join(", ") || "a player"}.`,
+    detail: stopped(`Week ${pick.week}: picked up ${side.gets.join(", ") || "a player"}`),
   };
 }
 

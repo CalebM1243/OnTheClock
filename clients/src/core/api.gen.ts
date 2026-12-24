@@ -1827,6 +1827,7 @@ export interface ShownHabit {
 
 export interface SleeperLeagueFormat {
   readonly defenders: number;
+  readonly draftDate?: number;
   readonly draftId: string | null;
   readonly draftSlot: number | null;
   readonly guillotine: boolean;

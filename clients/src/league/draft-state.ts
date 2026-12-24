@@ -18,6 +18,8 @@ export type LeagueState =
       readonly draftId: string | null;
       /** An ESPN league: when it was last read (the draft may have happened since). */
       readonly readAt?: string;
+      /** When Sleeper says the draft starts (epoch ms). */
+      readonly startsAt?: number;
     }
   | { readonly kind: "drafting"; readonly draftId: string | null }
   /** Drafted: the tabs work, or say that the season starts with week 1. */
@@ -117,8 +119,16 @@ export function readState(body: unknown): SleeperLeagueRead | null {
     case "drafting": {
       // A league that already has players (a dynasty league's rookie draft) keeps its tabs.
       if (value.hasPlayers === true) return { state: { kind: "drafted" }, name, draftSlot: null };
+      const startsAt = typeof value.draftDate === "number" ? value.draftDate : undefined;
       return {
-        state: { kind: value.status === "drafting" ? "drafting" : "pre-draft", draftId },
+        state:
+          value.status === "drafting"
+            ? { kind: "drafting", draftId }
+            : {
+                kind: "pre-draft",
+                draftId,
+                ...(startsAt === undefined ? {} : { startsAt }),
+              },
         name,
         draftSlot,
       };

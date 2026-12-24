@@ -175,6 +175,8 @@ class WaiverTrend(DomainModel):
 
 
 OMITTED: JsonDict = {"x-omitted": True}
+_MIN_DRAFT_MS = 1_577_836_800_000
+"""2020: an earlier draft date is a placeholder."""
 """Marks a flag that is left out of the answer while it is off (as in the Lineup answer)."""
 
 
@@ -662,6 +664,10 @@ class SleeperLeagueFormat(DomainModel):
     defenders: int = 0
     """Starting spots for individual defenders (DL, LB, DB, IDP flex): 0 in a league that
     starts none. We don't rate defenders, so the pages say so when this is above 0."""
+    draft_date: int | None = Field(
+        default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED
+    )
+    """Only when ``user`` was given: when the draft starts (epoch ms), if Sleeper has a date."""
 
 
 @router.get("/sleeper/leagues/{league_id}/format", response_model=SleeperLeagueFormat)
@@ -690,6 +696,11 @@ async def sleeper_league_format(
     name = league.get("name")
     status = league_status(league.get("status"))
     draft_id = league_draft_id(league.get("draft_id"))
+    seat, starts = (
+        await _draft_facts(request, service, user, draft_id)
+        if user is not None and draft_id is not None
+        else (None, None)
+    )
     return SleeperLeagueFormat(
         guillotine=is_sleeper_guillotine(league),
         name=name.strip()[:MAX_LEAGUE_NAME] or None if isinstance(name, str) else None,
@@ -699,9 +710,8 @@ async def sleeper_league_format(
         has_players=await _rosters_have_players(request, service, league_id)
         if status in ("pre_draft", "drafting")
         else None,
-        draft_slot=await _draft_slot(request, service, user, draft_id)
-        if user is not None and draft_id is not None
-        else None,
+        draft_slot=seat,
+        draft_date=starts if status == "pre_draft" else None,
     )
 
 
@@ -714,20 +724,23 @@ def _defenders_of(league: dict[str, object]) -> int:
     return min(defender_spots(p for p in listed if isinstance(p, str)), 20)
 
 
-async def _draft_slot(
+async def _draft_facts(
     request: Request, service: WaiverService, username: str, draft_id: str
-) -> int | None:
-    """The user's seat in the draft order, or ``None`` when the order isn't set, the user
-    isn't in it, or any read fails: extra reads never turn a good answer into an error.
-    Two more Sleeper calls, so it waits for the account's others (:func:`league_place`)."""
+) -> tuple[int | None, int | None]:
+    """The user's seat in the draft order (``None`` when the order isn't set or the user
+    isn't in it) and when the draft starts. Both ``None`` when a read fails: extra reads
+    never turn a good answer into an error. Two more Sleeper calls, so it waits for the
+    account's others (:func:`league_place`)."""
     try:
         async with places_of(request.app).place(_caller_key(request)):
             found = await service.client.get_user(username)
             draft = await service.client.get_draft(draft_id)
     except (TooManyWaiting, NotFoundError, UnexpectedPayloadError, PlatformUnavailableError):
-        return None
+        return None, None
     slot = (draft.draft_order or {}).get(found.user_id)
-    return slot if slot is not None and slot >= 1 else None
+    seat = slot if slot is not None and slot >= 1 else None
+    starts = draft.start_time
+    return seat, starts if starts is not None and starts >= _MIN_DRAFT_MS else None
 
 
 async def _rosters_have_players(

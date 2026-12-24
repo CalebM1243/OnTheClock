@@ -8,6 +8,7 @@ import { finishLine, useFinish, type FinishRead } from "./finish";
 import { useEffect, useState } from "preact/hooks";
 
 import { Empty } from "../site/Empty";
+import { loadKnownEspn } from "../site/espn-known";
 import { espnState, loadSleeperState, STATE_TIMEOUT_MS, type LeagueState } from "./draft-state";
 import {
   ESPN_CHOICE_KEY,
@@ -31,7 +32,7 @@ interface Known {
   readonly state: LeagueState | null;
   readonly name: string | null;
   /** The ESPN league the card is about (digits), when it is one. */
-  readonly espnId?: string | null;
+  readonly espnId?: string | null | undefined;
 }
 
 const ESPN_ID = /^\d{1,20}$/;
@@ -140,25 +141,86 @@ function Ended(props: TabProps & { readonly espnId: string | null }): JSX.Elemen
   );
 }
 
+function chosenUsername(storage: TabProps["storage"]): string | null {
+  return loadChoice(storage)?.username ?? null;
+}
+
 /** Where "Practice in this league" goes: Practice opens on the league (a Sleeper one as
  * `?league=`, an ESPN one as `?espn=`). */
 function practiceHref(props: {
   readonly platform: TabProps["platform"];
   readonly leagueId: string | null;
-  readonly espnId?: string | null;
+  readonly espnId?: string | null | undefined;
 }): string {
   const id = props.platform === "espn" ? props.espnId : props.leagueId;
   if (id === undefined || id === null) return "/app/practice/";
   return `/app/practice/?${new URLSearchParams({ [props.platform === "espn" ? "espn" : "league"]: id })}`;
 }
 
-/** What a league that hasn't played week 1 gets in place of the tab. */
-function BeforeDraft(props: {
+type BeforeDraftProps = {
   readonly state: Extract<LeagueState, { kind: "pre-draft" | "drafting" }>;
   readonly platform: TabProps["platform"];
   readonly leagueId: string | null;
-  readonly espnId?: string | null;
-}): JSX.Element {
+  readonly espnId?: string | null | undefined;
+  readonly username: string | null;
+  readonly serverUrl: string;
+  readonly fetch: LeagueFetch;
+  readonly token: string;
+};
+
+/** When the draft starts. Sleeper answers it only when asked with a username, so it is
+ * asked for here, before the draft only; for ESPN the extension's read has it. */
+function useDraftDate(props: BeforeDraftProps): number | null {
+  const { serverUrl, fetch, token, platform, espnId, leagueId, username, state } = props;
+  const [date, setDate] = useState<number | null>(null);
+  const known = state.kind === "pre-draft" ? (state.startsAt ?? null) : null;
+  const waiting = state.kind === "pre-draft" && known === null;
+  useEffect(() => {
+    if (!waiting) return undefined;
+    let live = true;
+    void readDraftDate({ serverUrl, fetch, token, platform, espnId, leagueId, username }).then(
+      (found) => {
+        if (live) setDate(found);
+      },
+    );
+    return () => {
+      live = false;
+    };
+  }, [fetch, serverUrl, token, platform, espnId, leagueId, username, waiting]);
+  return known ?? date;
+}
+
+async function readDraftDate(read: Omit<BeforeDraftProps, "state">): Promise<number | null> {
+  const { serverUrl, fetch, token, platform, espnId, leagueId, username } = read;
+  if (platform === "espn") {
+    if (!espnId) return null;
+    const leagues = await loadKnownEspn(fetch, serverUrl, token);
+    return leagues.find((l) => l.leagueId === espnId)?.draftDate ?? null;
+  }
+  if (leagueId === null || username === null) return null;
+  const got = await loadSleeperState(fetch, serverUrl, token, leagueId, undefined, username);
+  return got?.state.kind === "pre-draft" ? (got.state.startsAt ?? null) : null;
+}
+
+/** "Your draft is Sat, Aug 28, 7:00 PM", "was planned for" once that has passed. */
+export function draftHeading(startsAt: number | null, oldRead: boolean, now: number): string {
+  if (startsAt !== null) {
+    const when = new Date(startsAt).toLocaleString("en-US", {
+      weekday: "short",
+      month: "short",
+      day: "numeric",
+      hour: "numeric",
+      minute: "2-digit",
+    });
+    return startsAt < now ? `Your draft was planned for ${when}` : `Your draft is ${when}`;
+  }
+  return oldRead
+    ? "Your draft hadn't happened when ESPN was last read"
+    : "Your draft hasn't happened yet";
+}
+
+/** What a league that hasn't played week 1 gets in place of the tab. */
+function BeforeDraft(props: BeforeDraftProps): JSX.Element {
   const { state } = props;
   const drafting = state.kind === "drafting";
   // A read kept for weeks before the draft: the draft may have happened since.
@@ -166,11 +228,8 @@ function BeforeDraft(props: {
   const follow =
     state.draftId === null ? null : `/app/?${new URLSearchParams({ draft: state.draftId })}`;
   const practice = practiceHref(props);
-  const heading = drafting
-    ? "Your draft is on now"
-    : old
-      ? "Your draft hadn't happened when ESPN was last read"
-      : "Your draft hasn't happened yet";
+  const startsAt = useDraftDate(props);
+  const heading = drafting ? "Your draft is on now" : draftHeading(startsAt, old, Date.now());
   const sentence = `${
     drafting
       ? "This page starts with week 1. OnTheClock can help with the draft while it runs."
@@ -216,6 +275,10 @@ export function DraftGate(props: TabProps & { readonly children: () => JSX.Eleme
       platform={shared.platform}
       leagueId={leagueId}
       espnId={known.espnId ?? null}
+      username={chosenUsername(shared.storage)}
+      serverUrl={shared.serverUrl}
+      fetch={shared.fetch}
+      token={shared.token}
     />
   );
 }

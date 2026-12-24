@@ -32,3 +32,13 @@ export const YOU = " (you)";
 export function ownName(name: string): string {
   return /^Team \d+$/.test(name) ? "You" : name;
 }
+
+/** `text` with one closing full stop: a name ending in "Jr." or "Sr." has it already. */
+export function stopped(text: string): string {
+  return text.endsWith(".") ? text : `${text}.`;
+}
+
+/** A title without its closing full stop, but keeping the one of "Jr." and "Sr.". */
+export function bare(text: string): string {
+  return text.replace(/(?<!\b[JS]r)\.$/, "");
+}

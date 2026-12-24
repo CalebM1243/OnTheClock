@@ -6,6 +6,7 @@
  * Order: lineup holes, then lineup changes, then at most 3 waiver moves, then the defense
  * to stream. Within a group the server's order is kept.
  */
+import { bare, stopped } from "./names";
 import { DEFENDER_HOLE, DEFENDER_SLOTS } from "../core/idp";
 import { coverTexts } from "./cover";
 import { orderText } from "./order";
@@ -21,9 +22,6 @@ import type {
 import type { PicPlayer } from "../ui/PlayerPic";
 import { shownPoints } from "./counted";
 import { dayAndTime, deadline, swapPlayers } from "./Lineup";
-
-/** A title without its closing full stop. */
-const bare = (text: string): string => text.replace(/\.$/, "");
 
 const gain = (value: number): string =>
   `${value >= 0 ? "+" : "−"}${Math.abs(value).toFixed(1)} pts`;
@@ -81,7 +79,7 @@ function swapParts(swap: LineupSwapOut): string[] {
 /** "Start A, sit B." */
 function sentence(parts: readonly string[]): string {
   const text = parts.join(", ");
-  return `${text.charAt(0).toUpperCase()}${text.slice(1)}.`;
+  return stopped(`${text.charAt(0).toUpperCase()}${text.slice(1)}`);
 }
 
 /** A lineup player, with the number the advice counts him for. */
@@ -145,10 +143,9 @@ export function holeTitle(hole: LineupHoleOut): string {
 function holeJob(hole: LineupHoleOut, i: number, cover: string): Job {
   const key = `hole-${hole.slot}-${i}`;
   const seat = hole.player === null ? `${hole.slot} is empty` : `${hole.slot}: ${hole.player.name}`;
+  const why = hole.reason === "on a bye" ? " is on a bye" : ` (${hole.reason})`;
   const who =
-    hole.player === null
-      ? `${hole.slot} is empty`
-      : `${hole.slot}: ${hole.player.name} (${hole.reason})`;
+    hole.player === null ? `${hole.slot} is empty` : `${hole.slot}: ${hole.player.name}${why}`;
   if (hole.fix === null) {
     const defender = DEFENDER_SLOTS.includes(hole.slot);
     const none = defender
@@ -249,7 +246,7 @@ function moveJob(move: WaiverMove, lastWeek: boolean): Job {
         : "";
   return {
     key: `add-${move.add.playerId}`,
-    text: `${verb(move.addable)} ${move.add.name}${bidText(move.bid)}${what}.`,
+    text: stopped(`${verb(move.addable)} ${move.add.name}${bidText(move.bid)}${what}`),
     points: `+${move.gain.toFixed(1)} pts`,
     by: joined([orderText(move) || null, howNote(move.addable, move.add.name)]),
     title: `${verb(move.addable)} ${move.add.name}${bidText(move.bid)}`,
@@ -273,7 +270,7 @@ function streamJob(stream: WaiverStream): Job {
   const drop = stream.drop === null ? "" : `, drop ${stream.drop.name}`;
   return {
     key: `stream-${stream.add.playerId}`,
-    text: `${verb(stream.addable)} ${stream.add.name}${bidText(stream.bid)}${drop}.`,
+    text: stopped(`${verb(stream.addable)} ${stream.add.name}${bidText(stream.bid)}${drop}`),
     points: `${stream.addPoints.toFixed(1)} pts`,
     by: joined([
       howNote(stream.addable, stream.add.name),
@@ -310,10 +307,10 @@ export function irJobs(advice: WaiverAdvice): Job[] {
           : null;
     return {
       key: `ir-${back.player.playerId}`,
-      text: dropHim ? `Drop ${back.player.name}.` : `Move ${back.player.name} out of IR.`,
+      text: stopped(dropHim ? `Drop ${back.player.name}` : `Move ${back.player.name} out of IR`),
       points: null,
       by: "You can't add anyone until this is done",
-      title: bare(dropHim ? `Drop ${back.player.name}.` : `Move ${back.player.name} out of IR.`),
+      title: dropHim ? `Drop ${back.player.name}` : `Move ${back.player.name} out of IR`,
       who: plain(back.player),
       detail: room,
       other: plain(back.noRoom || dropHim ? null : (back.toIr ?? back.drop)),

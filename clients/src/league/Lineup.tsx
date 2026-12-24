@@ -347,7 +347,9 @@ function HoleItem(props: {
   const what =
     hole.player === null
       ? `${hole.slot} is empty`
-      : `${hole.slot}: ${hole.player.name} (${hole.reason})`;
+      : hole.reason === "on a bye"
+        ? `${hole.slot}: ${hole.player.name} is on a bye`
+        : `${hole.slot}: ${hole.player.name} (${hole.reason})`;
   const defender = DEFENDER_SLOTS.includes(hole.slot);
   if (hole.fix !== null) {
     return (

@@ -9647,6 +9647,18 @@
       "title": "Defenders",
       "type": "integer"
      },
+     "draftDate": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Draftdate",
+      "x-omitted": true
+     },
      "draftId": {
       "anyOf": [
        {
