@@ -104,7 +104,7 @@ async function first_summary(browser, base, device) {
     const v = await visit(browser, base, device, "2027-08-11T15:00:00Z");
     const display = await v.page
         .locator(".ots-ready summary")
-        .evaluate((e) => getComputedStyle(e).display);
+        .evaluate((e) => globalThis.getComputedStyle(e).display);
     await v.context.close();
     return display;
 }
