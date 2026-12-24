@@ -3,6 +3,7 @@ says so (issue #997). Fixed clocks throughout."""
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
@@ -154,9 +155,15 @@ def test_the_scouting_store_keeps_each_report_as_long_as_it_was_given() -> None:
 # --------------------------------------------------------------- the whole server
 
 
-def _send(api: TestClient, who: dict[str, str], *, drafted: bool | None) -> None:
+def _send(
+    api: TestClient, who: dict[str, str], *, drafted: bool | None, empty: bool = False
+) -> None:
     for name in ("waivers", "scouting"):
         body = _snapshot(name)
+        if empty and name == "waivers":  # week 1, every roster empty
+            body["period"] = 1
+            for team in body["teams"]:
+                team["players"], team["reserve"], team["starters"] = [], [], None
         if drafted is None:
             body.pop("drafted", None)  # an older extension
         else:
@@ -353,12 +360,30 @@ def test_a_read_from_before_the_draft_gives_no_advice_after_a_week_but_does_befo
     with _posted(clock, False) as (api, league):
         clock.pass_days(6)
         assert api.get(f"/api/v1/espn/leagues/{league}/waivers").status_code == 200
+        # The test client's reads are kept under "testclient". The phone alerts get a
+        # read now, so the None on day 9 means something.
+        assert asyncio.run(espn_tab(cast(FastAPI, api.app), "testclient", league)) is not None
         clock.pass_days(3)  # day 9
         said = api.get(f"/api/v1/espn/leagues/{league}/waivers")
         assert said.status_code == 409
         assert "before its draft" in said.json()["detail"]
         assert api.get("/api/v1/espn/leagues").json()[0]["drafted"] is False  # still listed
-        import asyncio
-
         # The phone alerts see no read, not an error.
-        assert asyncio.run(espn_tab(cast(FastAPI, api.app), "local", league)) is None
+        assert asyncio.run(espn_tab(cast(FastAPI, api.app), "testclient", league)) is None
+
+
+def test_an_older_extensions_empty_week_1_read_is_saved_as_before_the_draft(
+    tmp_path: Path, who: dict[str, str]
+) -> None:
+    """No flag, every roster empty in week 1: 45 days in memory and, the same, on the
+    volume after a restart (the kind saved on disk follows the same answer)."""
+    with server(tmp_path) as api:
+        _send(api, who, drafted=None, empty=True)
+    store = LeagueCopies(tmp_path / COPIES_FILE, key=DataKey(DATA_KEY))
+    try:
+        assert {kind for _, kind in store.rows(1) or set()} >= {Kind.WAIVERS_PRE}
+    finally:
+        store.close()
+    _age(tmp_path, 20)
+    with server(tmp_path) as api:
+        assert _answers(api, who)["leagues"] == [LEAGUE]
