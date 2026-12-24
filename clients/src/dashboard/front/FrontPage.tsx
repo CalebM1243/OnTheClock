@@ -142,12 +142,12 @@ export const COVERS: readonly {
   {
     icon: "clock",
     title: "Live drafts",
-    text: "Who to take now, and who will probably still be there at your next pick. Snake and auction, redraft and dynasty. This is our specialty.",
+    text: "Who to take now, and who will probably still be there at your next pick. Snake and auction drafts, with superflex, tight end premium and unusual scoring. This is our specialty.",
   },
   {
     icon: "board",
     title: "Before the draft",
-    text: "Practice drafts against computer teams, a board of player tiers for your scoring, a keeper calculator and a cheat sheet to print.",
+    text: "Practice drafts against computer teams, a board of player tiers, a keeper calculator and a cheat sheet to print.",
   },
   {
     icon: "lineup",
@@ -168,7 +168,7 @@ export const COVERS: readonly {
   {
     icon: "chart",
     title: "The whole season",
-    text: "Playoff odds, power rankings and rivalries for your league.",
+    text: "Power rankings and rivalries for your league, and playoff odds (Sleeper leagues).",
   },
 ];
 
