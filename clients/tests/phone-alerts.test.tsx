@@ -185,6 +185,13 @@ describe("the phone alerts card", () => {
   });
 });
 
+/** The `n`th league change has been sent and the box is free again (not busy). */
+async function saved(sent: { path: string }[], n: number, box: HTMLElement): Promise<void> {
+  await waitFor(() => expect(sent.filter((p) => p.path === "/leagues")).toHaveLength(n));
+  await screen.findByText("Saved.");
+  await waitFor(() => expect(box.getAttribute("aria-disabled")).toBeNull());
+}
+
 describe("alerts before kickoff for the league shown", () => {
   const held = browser({ current: () => Promise.resolve(DEVICE) });
   const box = () => screen.findByRole<HTMLInputElement>("checkbox", { name: /before kickoff/ });
@@ -196,10 +203,10 @@ describe("alerts before kickoff for the league shown", () => {
     const check = await box();
     expect(check.checked).toBe(false);
     fireEvent.click(check);
-    await waitFor(() => expect(check.disabled).toBe(false));
+    await saved(sent, 1, check);
     expect(check.checked).toBe(true);
     fireEvent.click(check);
-    await waitFor(() => expect(check.disabled).toBe(false));
+    await saved(sent, 2, check);
     expect(sent.filter((s) => s.path === "/leagues").map((s) => s.body)).toEqual([
       {
         platform: "sleeper",
@@ -228,9 +235,11 @@ describe("alerts before kickoff for the league shown", () => {
       name: "Also waiver moves: the evening before claims run, Sunday and Monday night",
     });
     expect(sunday.checked).toBe(false);
-    await waitFor(() => expect(sunday.disabled).toBe(false));
+    await screen.findByText("Saved.");
+    await waitFor(() => expect(sunday.getAttribute("aria-disabled")).toBeNull());
+    const before = sent.filter((p) => p.path === "/leagues").length;
     fireEvent.click(sunday);
-    await waitFor(() => expect(sunday.disabled).toBe(false));
+    await saved(sent, before + 1, sunday);
     expect(sunday.checked).toBe(true);
     expect(sent.filter((s) => s.path === "/leagues").at(-1)?.body).toEqual({
       platform: "sleeper",
@@ -926,5 +935,58 @@ describe("alerts card: what each guard is for", () => {
       await waitFor(() => expect(screen.queryByText("Saving…")).toBeNull());
       cleanup();
     }
+  });
+});
+
+describe("keyboard focus while a change saves", () => {
+  function gated(answers: Record<string, [number, unknown]> = {}) {
+    const s = server(ON, answers);
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((done) => (release = done));
+    const fetch: LeagueFetch = async (url, init) => {
+      if (url.endsWith("/leagues") && init.method === "POST") await gate;
+      return s.fetch(url, init);
+    };
+    return { fetch, sent: s.sent, release };
+  }
+  const leagueSaves = (sent: { path: string }[]) => sent.filter((p) => p.path === "/leagues");
+
+  it("keeps focus on the box, ignores a second press, and says Saved.", async () => {
+    const g = gated();
+    card(g.fetch, phone(DEVICE));
+    const box = await screen.findByRole<HTMLInputElement>("checkbox", { name: /before kickoff/ });
+    box.focus();
+    fireEvent.click(box);
+    await screen.findByText("Saving…");
+    expect(document.activeElement).toBe(box);
+    expect(box.disabled).toBe(false);
+    expect(box.getAttribute("aria-disabled")).toBe("true");
+    const test = screen.getByText<HTMLButtonElement>("Send a test alert");
+    expect(test.disabled).toBe(false);
+    expect(test.getAttribute("aria-disabled")).toBe("true");
+    // A second press while saving sends nothing, and the box stays as shown.
+    fireEvent.click(box);
+    fireEvent.click(test);
+    g.release();
+    await screen.findByText("Saved.");
+    expect(document.activeElement).toBe(box);
+    expect(box.getAttribute("aria-disabled")).toBeNull();
+    expect(leagueSaves(g.sent)).toHaveLength(1);
+    expect(g.sent.some((p) => p.path === "/test")).toBe(false);
+    expect(box.checked).toBe(true);
+  });
+
+  it("a refused save puts the box back, says why and keeps focus", async () => {
+    const g = gated({ "/leagues": [502, { detail: "Too many." }] });
+    card(g.fetch, phone(DEVICE));
+    const box = await screen.findByRole<HTMLInputElement>("checkbox", { name: /before kickoff/ });
+    box.focus();
+    fireEvent.click(box);
+    await screen.findByText("Saving…");
+    g.release();
+    await screen.findByText("Too many.");
+    expect(box.checked).toBe(false);
+    expect(document.activeElement).toBe(box);
+    expect(screen.queryByText("Saved.")).toBeNull();
   });
 });
