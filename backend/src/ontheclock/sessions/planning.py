@@ -69,9 +69,9 @@ NICENESS = 5
 """How much lower the planner's thread is scheduled than the server's others."""
 
 
-def memory_share(root: Path = CGROUP) -> float | None:
-    """How much of its memory limit this container is using, file pages the system can
-    take back not counted; ``None`` where there is no limit or it can't be read."""
+def _memory_use(root: Path) -> tuple[int, int] | None:
+    """(bytes in use with file pages the system can take back left out, the limit in
+    bytes) of this container; ``None`` where there is no limit or it can't be read."""
     for folder, limit_file, used_file, stat_key in (
         ("", "memory.max", "memory.current", "inactive_file"),  # cgroup v2
         ("memory", "memory.limit_in_bytes", "memory.usage_in_bytes", "total_inactive_file"),
@@ -84,8 +84,43 @@ def memory_share(root: Path = CGROUP) -> float | None:
         except (OSError, ValueError):
             continue
         if 0 < limit < 1 << 50:  # v1 says "no limit" with a huge number
-            return used / limit
+            return used, limit
     return None
+
+
+def memory_share(root: Path = CGROUP) -> float | None:
+    """How much of its memory limit this container is using, file pages the system can
+    take back not counted; ``None`` where there is no limit or it can't be read."""
+    use = _memory_use(root)
+    return None if use is None else use[0] / use[1]
+
+
+def memory_mb(root: Path = CGROUP) -> dict[str, int]:
+    """The container's memory limit and the most it has used since it started, in whole
+    MB, as ``memoryLimitMb`` and ``memoryPeakMb`` (for ``/healthz``), and what is in use
+    now (``memoryUsedMb``, file pages the system can take back left out). The peak is the
+    system's own and counts file pages too, so it can show the limit with nothing near a
+    kill; the used number is the one to read. Each is left out where it is not known: no
+    limit, or no file for it. cgroup v2 first, then v1."""
+    shown: dict[str, int] = {}
+    for folder, limit_file, peak_file in (
+        ("", "memory.max", "memory.peak"),  # cgroup v2
+        ("memory", "memory.limit_in_bytes", "memory.max_usage_in_bytes"),
+    ):
+        try:
+            limit = int((root / folder / limit_file).read_text())  # "max": no limit
+        except (OSError, ValueError):
+            limit = 0
+        if 0 < limit < 1 << 50:  # v1 says "no limit" with a huge number
+            shown["memoryLimitMb"] = limit >> 20
+        with contextlib.suppress(OSError, ValueError):
+            shown["memoryPeakMb"] = int((root / folder / peak_file).read_text()) >> 20
+        if shown:
+            break
+    use = _memory_use(root)
+    if use is not None:
+        shown["memoryUsedMb"] = max(0, use[0]) >> 20
+    return shown
 
 
 def not_planned(context: DraftContext) -> str | None:
