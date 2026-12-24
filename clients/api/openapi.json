@@ -1484,6 +1484,49 @@
     "title": "CardMoveOut",
     "type": "object"
    },
+   "CardPlayerOut": {
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "playerId": {
+      "title": "Playerid",
+      "type": "string"
+     },
+     "position": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Position"
+     },
+     "team": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Team"
+     }
+    },
+    "required": [
+     "playerId",
+     "name",
+     "position",
+     "team"
+    ],
+    "title": "CardPlayerOut",
+    "type": "object"
+   },
    "CardSideOut": {
     "additionalProperties": false,
     "properties": {
@@ -1509,11 +1552,11 @@
       "title": "Gets",
       "type": "array"
      },
-     "getsPhotos": {
+     "getsPlayers": {
       "items": {
-       "type": "string"
+       "$ref": "#/components/schemas/CardPlayerOut"
       },
-      "title": "Getsphotos",
+      "title": "Getsplayers",
       "type": "array"
      },
      "gives": {
@@ -1523,11 +1566,11 @@
       "title": "Gives",
       "type": "array"
      },
-     "givesPhotos": {
+     "givesPlayers": {
       "items": {
-       "type": "string"
+       "$ref": "#/components/schemas/CardPlayerOut"
       },
-      "title": "Givesphotos",
+      "title": "Givesplayers",
       "type": "array"
      },
      "team": {
@@ -1559,8 +1602,8 @@
      "gives",
      "gain",
      "weeks",
-     "getsPhotos",
-     "givesPhotos",
+     "getsPlayers",
+     "givesPlayers",
      "firstWeek",
      "trail",
      "trailWeeks"
