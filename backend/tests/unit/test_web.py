@@ -159,6 +159,7 @@ def test_the_pictures_switch_reaches_the_served_policy(tmp_path: Path) -> None:
             policy = client.get("/app/").headers["Content-Security-Policy"]
         assert ("espncdn" in policy) is expected
 
+
 def test_robots_txt_lists_only_the_front_page_guide_privacy_and_terms(dashboard: Path) -> None:
     with api(dashboard_dir=dashboard) as client:
         answer = client.get("/robots.txt")
