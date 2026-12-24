@@ -1230,6 +1230,20 @@ describe("the schedule", () => {
     expect(parseGames(null)).toEqual([]);
   });
 
+  it("leaves out a game that is still being played, and keeps a finished tie", () => {
+    const side = (teamId: number, totalPoints: number) => ({ teamId, totalPoints });
+    const made = (matchupPeriodId: number, winner: string) => ({
+      matchupPeriodId,
+      winner,
+      home: side(1, 12),
+      away: side(2, 31),
+    });
+    const payload = {
+      schedule: [made(1, "HOME"), made(2, "AWAY"), made(3, "TIE"), made(4, "UNDECIDED")],
+    };
+    expect(parseGames(payload).map((g) => g.week)).toEqual([1, 2, 3]);
+  });
+
   it("lists the pairings of unplayed games without any score", () => {
     const side = (teamId: number) => ({ teamId, totalPoints: 0 });
     const payload = {
