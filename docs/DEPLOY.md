@@ -313,10 +313,20 @@ or rolls back opens a `deploy-alert` issue, which GitHub emails
    drafts someone follows (`"liveDrafts"`; a practice draft used in the last 10 minutes
    and a by-hand board used in the last 30 count too), and a deploy restarts the server, which with
    a volume means a short outage and everyone's board and advice gone until it is back.
-   It looks every minute, for four hours at most (then deploys anyway, so a tab left
-   open on a paused draft can't hold deploys back for ever). To deploy mid-draft on
-   purpose: **Actions**, **deploy**, **Run workflow**, tick **Deploy now even if a
-   draft is under way**;
+   It looks every minute, for four hours at most. If drafts are still under way then, it
+   does **not** deploy (the run ends green with a notice, exit status 3) and leaves the
+   commit to the **quiet-hour run**: a scheduled run at **4:17 AM Central** all year
+   (two crons, 09:17 and 10:17 UTC; its first step lets through only the one that is
+   4 AM in Chicago, so a clock change day still has one run). It deploys the newest
+   commit on main whose checks passed (several waiting commits go as one deploy), after
+   waiting up to 20 minutes for zero drafts, then anyway if **five or fewer** are under
+   way. With more (or a count it can't read) it fails, opening the `deploy-alert`
+   issue, and tries again the next night. Nothing to deploy: it does nothing. To deploy
+   at once, mid-draft on purpose: **Actions**, **deploy**, **Run workflow**, tick
+   **Deploy now even if a draft is under way**. (A push waiting for drafts holds the
+   deploy queue for up to four hours, so a night run that starts meanwhile starts
+   when it ends.) Open panels show "Updating, back in a few seconds" while the server
+   restarts, and boards come back by themselves;
 3. it uploads that commit's code (no models) with the Railway CLI, the same way the
    script on your PC does, and waits for Railway's build and health check;
 4. it reads `/healthz` until the new commit answers, with `"models":"present"` (the

@@ -543,6 +543,20 @@ function waitingView(
   lostFor: number | null,
 ): ConnectionView {
   const left = waitLeft(status, timing);
+  // The server closed on purpose to update (1001 going away, 1012 restart): say so
+  // instead of showing a connection error. If it stays gone, the usual words take over.
+  if (isUpdateClose(status.code) && (lostFor === null || lostFor < UPDATE_SAYS_FOR_S)) {
+    return {
+      tone: "busy",
+      label: "Updating",
+      detail: hasBoard
+        ? "Updating, back in a few seconds. Check the draft room before you pick."
+        : "Updating, back in a few seconds.",
+      canRetry: true,
+      needsSettings: false,
+      retryLabel: "Try now",
+    };
+  }
   const counted = timing !== undefined && timing.statusAt !== null;
   const again = left <= 0 ? "Trying again now." : `Trying again in ${left} s.`;
   let detail = `${waitingReason(status.code)} ${again}`;
@@ -562,6 +576,15 @@ function waitingView(
     ...split,
   };
 }
+
+/** The server closes with 1001 or 1012 when it restarts, as an update does. */
+function isUpdateClose(code: number | undefined): boolean {
+  return code === 1001 || code === 1012;
+}
+
+/** How long "Updating" is believed; an update takes seconds, so after this a server
+ * that is still gone is a problem, not an update. */
+const UPDATE_SAYS_FOR_S = 90;
 
 function connectionBase(
   status: ChannelStatus,
@@ -604,7 +627,7 @@ export function waitingReason(code: number | undefined): string {
     case 1001:
     case 1012:
     case 4000:
-      return "The server is restarting.";
+      return "Updating, back in a few seconds.";
     case undefined:
     case 1006:
       return "Can't reach the server (no network, a blocked address, or the server is down).";

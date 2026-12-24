@@ -358,8 +358,10 @@ def main(argv: list[str], env: dict[str, str] | None = None) -> int:
         run = argv[2]
         problems = (
             [
-                "Deploy: the automatic deploy failed, was rolled back, or did not run "
-                "because a check failed on main. The server may be on an older commit."
+                "Deploy: the automatic deploy failed, was rolled back, did not run because a "
+                "check failed on main, or was held back at the 4:17 AM quiet hour because "
+                "more than five drafts were under way (it tries again the next night). "
+                "The server may be on an older commit."
             ]
             if argv[1] == "failed"
             else []

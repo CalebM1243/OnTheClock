@@ -710,11 +710,38 @@ describe("connectionView", () => {
     );
   });
 
+  it("says it is updating, not a connection error, when the server closes to restart", () => {
+    for (const code of [1001, 1012]) {
+      const status: ChannelStatus = {
+        phase: "waiting",
+        attempt: 1,
+        retryInMs: 3000,
+        why: "",
+        code,
+      };
+      expect(connectionView(status, false)).toMatchObject({
+        tone: "busy",
+        label: "Updating",
+        detail: "Updating, back in a few seconds.",
+      });
+      const withBoard = connectionView(status, true);
+      expect(withBoard.label).toBe("Updating");
+      expect(withBoard.detail).toContain("Updating, back in a few seconds.");
+    }
+    // A server that stays gone is a problem again after a while.
+    const long = connectionView(
+      { phase: "waiting", attempt: 9, retryInMs: 3000, why: "", code: 1012 },
+      false,
+      { now: 200_000, troubleSince: 0, statusAt: null },
+    );
+    expect(long.label).toBe("Reconnecting");
+  });
+
   it.each([
     [4429, "429"],
     [4503, "can't read this draft from Sleeper"],
     [4408, "first message in time"],
-    [1012, "restarting"],
+    [1012, "Updating, back in a few seconds"],
     [1006, "Can't reach the server"],
     [undefined, "Can't reach the server"],
     [4999, "code 4999"],
