@@ -11,8 +11,10 @@ The server runs Google's "authorization code" flow itself, as a confidential cli
 * the **ID token** comes straight from Google's token endpoint over TLS, which OpenID
   Connect (Core 3.1.3.7) accepts in place of checking its signature; its issuer,
   audience (this client), expiry, nonce and ``email_verified`` are all checked;
-* the email must then be **allowed** (:meth:`AccountStore.may_sign_in`): on the
-  operator's allowlist, or one of the operator's own.
+* the person must then be **allowed in** (:meth:`AccountStore.admit_google`): on the
+  operator's allowlist, or one of the operator's own, or, only when the operator has
+  opened sign-up (``ONTHECLOCK_SIGNUP=open``), anyone while the account and day caps
+  have room.
 
 A browser then gets a session cookie. The **extension** can't take cookies from this
 site, so it starts the flow through ``chrome.identity.launchWebAuthFlow`` with a PKCE

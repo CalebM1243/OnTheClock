@@ -33,6 +33,8 @@ and sign-in can send the extension's one-time code only to it."""
 MIN_PRODUCTION_TOKEN_LENGTH = 32
 """``secrets.token_urlsafe(32)`` gives 43 characters. Anything much shorter can be
 guessed by trying, and wrong guesses are not slowed down by the per-client limit."""
+MAX_ACCOUNTS_LIMIT = 5000
+"""The most accounts one server keeps (the largest ``max_accounts``)."""
 
 
 class Settings(BaseSettings):
@@ -274,6 +276,16 @@ class Settings(BaseSettings):
     """The Google OAuth client's id (Google Cloud console, "Credentials"). With
     ``google_client_secret`` and ``accounts_db`` it turns on Sign in with Google."""
     google_client_secret: SecretStr | None = None
+    signup: Literal["invite", "open"] = "invite"
+    """Who may make an account by signing in with Google. ``invite`` (the default): only
+    the operator's emails and the invite list. ``open``: anyone with a Google account,
+    up to ``max_accounts`` and ``new_accounts_per_day``; invited people and the
+    operator skip both caps (docs/DEPLOY.md, "Opening sign-up"). Closing it again signs
+    nobody out."""
+    max_accounts: int = Field(default=200, ge=1, le=MAX_ACCOUNTS_LIMIT)
+    """Accounts after which an open sign-up says the server is full."""
+    new_accounts_per_day: int = Field(default=50, ge=1, le=MAX_ACCOUNTS_LIMIT)
+    """New accounts an open sign-up makes per UTC day."""
     admin_emails: str = ""
     """Comma-separated emails of the operator. They may always sign in (no allowlist
     entry needed) and only they see the admin page (``/admin``), where the allowlist is
@@ -459,6 +471,17 @@ class Settings(BaseSettings):
         live_budget = self.sleeper_calls_per_minute - self.sleeper_background_calls_per_minute
         affordable = int(live_budget // PollingConfig().calls_per_minute)
         return max(1, min(self.max_live_drafts, affordable))
+
+    @property
+    def signup_problem(self) -> str | None:
+        """In production: why sign-up can't be open, if it can't. Open sign-up keeps
+        strangers' emails, which are sealed only with the data key."""
+        if self.environment == "production" and self.signup == "open" and self.data_key is None:
+            return (
+                "ONTHECLOCK_SIGNUP=open needs ONTHECLOCK_DATA_KEY in production: without it "
+                "the emails of everyone who signs up would be stored unsealed"
+            )
+        return None
 
     @property
     def api_token_problem(self) -> str | None:
