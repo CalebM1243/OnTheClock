@@ -358,3 +358,13 @@ def test_the_app_uses_the_volume_size_for_its_stores(
     with imports_api(tmp_path, imports_min_free_mb=0) as api:
         store = api.app.state.imports  # type: ignore[attr-defined]
         assert (store.max_account_bytes, store.max_total_bytes) == (3_000_000, 20_000_000)
+
+
+def test_the_reserve_is_written_again_when_an_accounts_share_grows(tmp_path: Path) -> None:
+    path = tmp_path / IMPORTS_FILE
+    with ImportStore(path, min_free_bytes=0, max_account_bytes=3_000_000) as small:
+        assert small.reserve_path.stat().st_size == 5_000_000
+    with ImportStore(path, min_free_bytes=0, max_account_bytes=10_000_000) as larger:
+        assert larger.reserve_path.stat().st_size == 12_000_000
+    with ImportStore(path, min_free_bytes=0, max_account_bytes=3_000_000) as smaller:
+        assert smaller.reserve_path.stat().st_size == 12_000_000, "a larger one is left"

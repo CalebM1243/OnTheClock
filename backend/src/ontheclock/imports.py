@@ -253,8 +253,11 @@ class ImportStore:
         and the floor. A delete that finds the disk full gives it back
         (:meth:`_deleting`). Best effort: never fails the store."""
         try:
-            if self.reserve_path.exists():
-                return
+            if (
+                self.reserve_path.exists()
+                and self.reserve_path.stat().st_size >= self.reserve_bytes
+            ):
+                return  # a larger one (a smaller share than before) is left as it is
             if self.free_bytes() < self.min_free_bytes + self.reserve_bytes:
                 return
             temporary = self.reserve_path.with_name(self.reserve_path.name + ".part")
