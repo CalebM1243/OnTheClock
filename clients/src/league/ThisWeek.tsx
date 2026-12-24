@@ -17,10 +17,11 @@ import { RAIN_RETRY_MS, ReadAt } from "./Lineup";
 import { loadLineup, type LoadedLineup } from "./lineup-load";
 import { Loading } from "./Loading";
 import { Freshness, useLiveRead, type Fresh, type LiveRead } from "./keep-current";
-import { loadAdvice, loadChoice, loadEspnAdvice, type Failure, type Loaded } from "./load";
+import { ageText, loadAdvice, loadChoice, loadEspnAdvice, type Failure, type Loaded } from "./load";
 import { NoLeague, useChosenLeague } from "./Moves";
 import { NeedsKey } from "./NeedsKey";
 import { Sure } from "./Sure";
+import { About } from "../site/About";
 import { Stale } from "./Stale";
 import {
   changeCount,
@@ -269,9 +270,6 @@ function PickupNotes(props: {
   const { picked } = props;
   return (
     <>
-      {picked.pickups.length > 0 && (
-        <p class="otl-note">Refresh after you make a pickup: your lineup may change.</p>
-      )}
       {picked.leftOut > 0 && (
         <p class="otl-note">
           See Waivers for{" "}
@@ -356,19 +354,20 @@ function Rows(props: {
   );
 }
 
-/** The next time to look, and how sure each part is. */
+/** The next time to look, what to know first, and the fold that explains the rest. */
 function Foot(props: {
   readonly mine: LineupOut | null;
   readonly theirs: WaiverAdvice | null;
   readonly platform: TabProps["platform"];
+  readonly now: number;
+  /** A pickup is listed above. */
+  readonly pickups: boolean;
 }): JSX.Element {
-  const { theirs } = props;
+  const { mine, theirs } = props;
   const again = theirs?.lookAgain ?? null;
-  const { mine } = props;
   return (
     <div class="otl-foot">
       {again !== null && <p class="otl-window">{lookAgainText(again)}</p>}
-      {mine !== null && <ReadAt lineup={mine} platform={props.platform} />}
       {mine?.notes.map((note) => (
         <p key={note} class="otl-note">
           {note}
@@ -376,12 +375,23 @@ function Foot(props: {
       ))}
       {theirs !== null && <LockNote hold={theirs.lockHold} />}
       {theirs?.guillotine?.over === true && <p class="otl-note">{LEAGUE_OVER}</p>}
-      <Sure
-        lineup={props.mine}
-        lateBid={theirs === null ? null : theirs.moves.some((m) => typeof m.weeksLeft === "number")}
-        platform={props.platform}
-      />
+      <AboutWeek {...props} />
     </div>
+  );
+}
+
+/** How old the numbers are, how sure we are, and the rest that explains the tab. */
+function AboutWeek(props: Parameters<typeof Foot>[0]): JSX.Element {
+  const { mine, theirs } = props;
+  const lateBid =
+    theirs === null ? null : theirs.moves.some((move) => typeof move.weeksLeft === "number");
+  return (
+    <About age={ageText((mine ?? theirs)?.projectionsAt ?? null, props.now)}>
+      <Sure lineup={mine} lateBid={lateBid} platform={props.platform} />
+      {mine !== null && <ReadAt lineup={mine} platform={props.platform} />}
+      {theirs?.lookAgain && <p>Late news often changes this: look again then.</p>}
+      {props.pickups && <p>Refresh after you make a pickup: your lineup may change.</p>}
+    </About>
   );
 }
 
@@ -421,6 +431,7 @@ export function ThisWeekView(props: {
   readonly leagueId?: string;
   readonly onOpen: (id: string) => void;
   readonly onAgain: () => void;
+  readonly now: number;
 }): JSX.Element {
   const { lineup, advice } = props;
   const go =
@@ -448,7 +459,13 @@ export function ThisWeekView(props: {
               <p class="otl-week-nothing">Nothing to do right now.</p>
             </div>
           )}
-          <Foot mine={w.mine} theirs={w.theirs} platform={props.platform} />
+          <Foot
+            mine={w.mine}
+            theirs={w.theirs}
+            platform={props.platform}
+            now={props.now}
+            pickups={(w.picked?.pickups.length ?? 0) > 0}
+          />
         </section>
       </div>
       {best !== null && (
@@ -513,6 +530,7 @@ function WeekLoaded(props: TabProps & { readonly leagueId: string }): JSX.Elemen
       leagueId={props.leagueId}
       onOpen={props.onOpenTab ?? (() => undefined)}
       onAgain={again}
+      now={props.now()}
     />
   );
 }

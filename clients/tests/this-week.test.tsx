@@ -347,7 +347,7 @@ describe.each([["sleeper"], ["espn"]] as const)("the This week tab on %s", (plat
     app(ok(quiet, advice), platform);
     await screen.findByText("Nothing to do right now.");
     expect(document.querySelector(".otl-jobs")).toBeNull();
-    expect(screen.getByText(/^Look again \w+ from \d+ (AM|PM): late news/)).toBeTruthy();
+    expect(screen.getByText(/^Look again \w+ from \d+ (AM|PM)\.$/)).toBeTruthy();
     expect(screen.queryByText(/to win this week.*once you make/)).toBeNull();
   });
 
@@ -405,16 +405,13 @@ describe.each([["sleeper"], ["espn"]] as const)("the This week tab on %s", (plat
     expect(lines[0]).toMatch(/^How sure about your lineup: /);
   });
 
-  it("says how sure we are in the closed fold's own line", async () => {
+  it("says how sure we are in the tab's one closed fold", async () => {
     app(ok(), platform);
     await screen.findByText(/How sure about your pickups/);
-    const summary = document.querySelector(".otl-sure-fold summary");
-    expect(summary?.textContent).toBe(
-      platform === "espn"
-        ? "How sure are we? Lineup: tested on Sleeper leagues only. Pickups: not proven."
-        : "How sure are we? Lineup: tested. Pickups: not proven.",
-    );
-    expect(document.querySelector(".otl-sure-fold")?.hasAttribute("open")).toBe(false);
+    const folds = document.querySelectorAll("details.ots-about");
+    expect(folds).toHaveLength(1);
+    expect(folds[0]?.hasAttribute("open")).toBe(false);
+    expect(folds[0]?.querySelectorAll(".otl-sure")).toHaveLength(2);
   });
 
   it("shows the matchup above the jobs and the best lineup beside them", async () => {

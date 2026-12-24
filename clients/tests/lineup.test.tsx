@@ -257,7 +257,7 @@ describe("the Lineup tab's words", () => {
     expect(text).toContain("SUPER FLEX");
     expect(text).toContain("never changes your lineup");
     expect(text).toContain("Move Shifted to SUPER FLEX");
-    expect(text).toContain("Projections 10 min old");
+    expect(text).toContain("About these numbers · updated 10 min ago");
   });
 
   it("says so when no riskier pick helps and nothing needs changing", () => {

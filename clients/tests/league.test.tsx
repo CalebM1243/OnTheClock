@@ -195,9 +195,7 @@ describe("league inputs", () => {
   it("says what a trending player is worth to this roster", () => {
     const rest = { adds: 5, drop: null, toIr: null, overLimit: null, addable: null };
     const base = { player: player("1", "Ann"), ...rest };
-    expect(trendWorth({ ...base, gain: -1, worthClaim: false })).toBe(
-      "Wouldn't improve your lineup",
-    );
+    expect(trendWorth({ ...base, gain: -1, worthClaim: false })).toBe("");
     expect(trendWorth({ ...base, gain: 2, worthClaim: true })).toBe("+2.0 pts for you");
     // The server says whether it clears the floor; a rounded 2.0 may not.
     expect(trendWorth({ ...base, gain: 2, worthClaim: false })).toBe(
@@ -359,9 +357,10 @@ describe("LeagueApp", () => {
     fireEvent.input(screen.getByLabelText("Access key"), { target: { value: TOKEN } });
     fireEvent.submit(screen.getByLabelText("Access key").closest("form")!);
     await waitFor(() => screen.getByText("Week 6 waiver moves"));
-    expect(screen.getByText(/Projections 2 h old\./).textContent).toContain(
-      "Waiver money (FAAB) left: $74.",
+    expect(document.querySelector(".ots-about summary")?.textContent).toBe(
+      "About these numbers · updated 2 h ago",
     );
+    expect(screen.getByText("Waiver money (FAAB) left: $74.")).toBeTruthy();
     expect(screen.getByText("+8.3 pts")).toBeTruthy();
     expect(screen.getByText("Drop Ben Bench")).toBeTruthy();
     expect(screen.getByText(/^Bid \$12/)).toBeTruthy();
@@ -369,16 +368,14 @@ describe("LeagueApp", () => {
     expect(screen.queryByText("Start")).toBeNull();
     expect(screen.queryByText("Bench")).toBeNull();
     expect(screen.queryByRole("columnheader", { name: "Lineup" })).toBeNull();
-    expect(screen.getByText("Who to start: see the Lineup tab.")).toBeTruthy();
     expect(screen.getByText("Trending on Sleeper, free in your league")).toBeTruthy();
     expect(screen.getByText("12,345").parentElement?.textContent).toBe("12,345 adds");
     expect(screen.getByText(/Trending data from Sleeper, 30 min old\./)).toBeTruthy();
     expect(screen.getByText("+4.5 pts for you, dropping Ben Bench (RB)")).toBeTruthy();
     expect(screen.getByText("+1.2 pts for you: not worth a claim yet")).toBeTruthy();
-    expect(screen.getByText("Wouldn't improve your lineup")).toBeTruthy();
+    expect(screen.queryByText("None of these would improve your lineup.")).toBeNull();
     const before = calls.length;
-    expect(screen.getByText("Sleeper's projection for him: 3 h old")).toBeTruthy();
-    expect(screen.getByText("Sleeper's projection for him: 12 min old")).toBeTruthy();
+    expect(screen.getByText(/^Sleeper's projection for .+: 3 h old\.$/)).toBeTruthy();
     expect(screen.queryByText(/injury news is checked/)).toBeNull(); // no news window
     expect(calls.at(-1)?.url).not.toContain("refresh");
     fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
@@ -403,7 +400,8 @@ describe("LeagueApp", () => {
       );
     app(store, fetch);
     await waitFor(() => screen.getByText(/No add beats your roster/));
-    expect(screen.getByText(/Projection age unknown\./).textContent).not.toContain("FAAB");
+    expect(screen.getByText("Projection age unknown.")).toBeTruthy();
+    expect(screen.queryByText(/FAAB/)).toBeNull();
     expect(screen.queryByText(/Trending on Sleeper/)).toBeNull();
   });
 
@@ -458,11 +456,12 @@ describe("injured reserve", () => {
         row("3", "Walt Worth", 3, true),
       ],
     });
-    expect(text).toContain("Wouldn't improve your lineup");
+    expect(text).not.toContain("would improve your lineup"); // one of them does
     expect(text).toContain("+0.4 pts for you: not worth a claim yet");
     expect(text).not.toContain("add Zed Zero now");
     expect(text).not.toContain("add Sam Small now");
-    expect(text).toContain("+3.0 pts for you · add Walt Worth now");
+    expect(text).toContain("Add Walt Worth now");
+    expect(text).toContain("+3.0 pts for you");
   });
 
   it("says a trending player is suggested above when a move or stream has him", () => {
@@ -496,7 +495,7 @@ describe("injured reserve", () => {
       trending: [row(inMove), row(stream), row(player("L", "Lee Loose"))],
     });
     expect(text?.match(/Suggested above/g)).toHaveLength(2);
-    expect(text).toContain("+3.0 pts for you · add Lee Loose");
+    expect(text).toContain("Add Lee Loose now");
     expect(text).not.toContain("add Cal Pickup now");
   });
 
@@ -885,21 +884,30 @@ describe("how sure the waiver advice is", () => {
     return container;
   };
 
-  it("is one short line, with the explanation folded and the no-claim line kept in view", async () => {
+  it("says each thing once, all of it in the tab's one closed fold", async () => {
     const page = await shown(ADVICE);
     expect(page.querySelector(".otl-sure")?.textContent).toBe(
       "How sure: not proven to beat competitive managers.",
     );
-    const fold = [...page.querySelectorAll("details.otl-more")].find((d) =>
-      d.textContent?.includes("Moves come from projected points"),
-    );
-    expect(fold?.querySelector("summary")?.textContent).toBe("How these are worked out");
-    expect(fold?.hasAttribute("open")).toBe(false);
-    const never = [...page.querySelectorAll("p")].find((p) =>
-      p.textContent?.includes("This page never makes a claim for you."),
-    );
-    expect(never).toBeTruthy();
-    expect(never?.closest("details")).toBeNull();
+    const folds = page.querySelectorAll("details.ots-about");
+    expect(folds).toHaveLength(1);
+    expect(folds[0]?.hasAttribute("open")).toBe(false);
+    for (const words of [
+      "How sure:",
+      "Moves come from projected points",
+      "This page never makes a claim for you.",
+      "Points are the best lineup your roster can field",
+    ]) {
+      expect(page.textContent?.split(words)).toHaveLength(2);
+      expect(folds[0]?.textContent).toContain(words);
+    }
+  });
+
+  it("says once that no trending player helps, not on every row", async () => {
+    const trending = ADVICE.trending.map((t) => ({ ...t, gain: 0, worthClaim: false }));
+    const page = await shown({ ...ADVICE, moves: [], trending });
+    expect(page.textContent?.split("None of these would improve your lineup.")).toHaveLength(2);
+    expect(page.textContent).not.toContain("Wouldn't improve");
   });
 
   it("keeps 'tested on made-up leagues' for the late guillotine bid rule", async () => {

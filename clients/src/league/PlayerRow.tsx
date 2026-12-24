@@ -48,6 +48,23 @@ export function Half(props: {
   );
 }
 
+/** A tag's words, and the whole sentence behind them where they are cut short. */
+export interface RowTag {
+  readonly short: string;
+  readonly full?: string;
+}
+
+/** A short word on a row. A screen reader hears the whole sentence, not the short form. */
+export function Tag({ short, full }: RowTag): JSX.Element {
+  if (full === undefined || full === short) return <span class="otl-tag">{short}</span>;
+  return (
+    <span class="otl-tag" title={full}>
+      <span aria-hidden="true">{short}</span>
+      <span class="ot-sr">{full}</span>
+    </span>
+  );
+}
+
 /** The two halves with what goes under them, and the number on the right. */
 export function PlayerRow(props: {
   readonly first: JSX.Element;
@@ -57,9 +74,12 @@ export function PlayerRow(props: {
   /** What it is worth ("+2.1 pts"): green with a plus. */
   readonly points?: string | null;
   readonly span?: string | null;
+  /** A few words each about this row ("Bid $7"), side by side. */
+  readonly tags?: readonly RowTag[];
 }): JSX.Element {
   const second = props.second ?? null;
   const points = props.points ?? null;
+  const tags = props.tags ?? [];
   const by = (props.by ?? []).filter((line) => line !== null && line !== "" && line !== false);
   return (
     <>
@@ -70,6 +90,13 @@ export function PlayerRow(props: {
         <span class="otl-job-right">
           <span class={`otl-job-pts${points.startsWith("+") ? " ot-up" : ""}`}>{points}</span>{" "}
           {(props.span ?? null) !== null && <span class="otl-job-span">{props.span}</span>}
+        </span>
+      )}{" "}
+      {tags.length > 0 && (
+        <span class="otl-job-tags">
+          {tags.map((tag) => (
+            <Tag key={tag.short} {...tag} />
+          ))}
         </span>
       )}{" "}
       {by.length > 0 && (
