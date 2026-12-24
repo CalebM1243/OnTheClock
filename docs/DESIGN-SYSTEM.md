@@ -30,6 +30,13 @@ page) shares one look, defined in `clients/src/site/`:
 The draft panel (`clients/src/ui/styles.ts`) keeps its own variables on `.otc` because the
 extension puts it in a shadow root; the values match the tokens.
 
+## Folds
+
+A fold is `<details>` with a `<summary>`. A fold that is a card is `<details class="ots-card">`:
+closed, it drops the card's padding and is one 48 px tap row (the shared rule in `site/base.ts`;
+pages add no margin of their own). Open, it looks like any card. A fold inside a card stays a
+plain `<details>`. `tests/e2e/closed-folds.e2e.mjs` measures it on Keepers.
+
 ## League page buttons
 
 `clients/src/league/tabs.ts` says where each League tab lives: `MAIN_TABS` are the buttons
