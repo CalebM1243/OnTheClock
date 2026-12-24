@@ -146,6 +146,37 @@ def test_taking_an_email_off_the_list_removes_the_phones(api: TestClient, world:
     assert _phones(api, world.sam_id) == 1
 
 
+def test_removal_from_the_list_takes_phones_with_no_session_left(
+    api: TestClient, world: World
+) -> None:
+    accounts: AccountStore = api.app.state.accounts  # type: ignore[attr-defined]
+    accounts.end_sessions(world.friend_name)
+    csrf = _admin(api, world)
+    api.post("/admin/disallow", data={"email": FRIEND, "csrf": csrf}, headers=SAME_SITE)
+    assert _phones(api, world.friend_id) == 0
+
+
+def test_a_phone_added_while_the_session_ends_is_not_kept(
+    api: TestClient, world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    accounts: AccountStore = api.app.state.accounts  # type: ignore[attr-defined]
+    store: PushStore = api.app.state.alerts_store  # type: ignore[attr-defined]
+    add = store.add
+
+    def add_then_sign_out(account: int, subscription: Subscription) -> None:
+        add(account, subscription)
+        accounts.end_session(world.first)
+
+    monkeypatch.setattr(store, "add", add_then_sign_out)
+    body = {
+        "endpoint": "https://web.push.apple.com/late",
+        "keys": {"p256dh": UA_PUBLIC, "auth": AUTH},
+    }
+    answer = api.post("/api/v1/alerts/devices", json=body, headers=_bearer(world.first))
+    assert answer.status_code == 401
+    assert _phones(api, world.friend_id) == 2
+
+
 def test_an_operator_staying_on_the_list_keeps_their_phones(api: TestClient, world: World) -> None:
     store: PushStore = api.app.state.alerts_store  # type: ignore[attr-defined]
     store.add(world.admin_id, _phone("boss"))

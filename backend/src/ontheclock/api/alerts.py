@@ -384,6 +384,10 @@ async def add_device(request: Request, device: DeviceIn) -> DevicesOut:
     await asyncio.to_thread(alerts.store.add, account.id, subscription)
     if await forget_if_deleted(request.app, account):
         raise HTTPException(status_code=401, detail="That account was deleted.")
+    if not request.app.state.gate.still_valid(request.state.caller):
+        # Signed out while this was on its way.
+        await asyncio.to_thread(alerts.store.remove, account.id, subscription.endpoint)
+        raise HTTPException(status_code=401, detail="Sign in again.")
     return DevicesOut(devices=await asyncio.to_thread(alerts.store.count, account.id))
 
 

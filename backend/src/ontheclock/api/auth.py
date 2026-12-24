@@ -46,6 +46,7 @@ from ontheclock.accounts import (
     AccountStore,
     SignInRefusedError,
     looks_like_session,
+    normal_email,
 )
 from ontheclock.alerts_push.store import PushStore
 from ontheclock.api.security import (
@@ -614,7 +615,7 @@ async def admin_disallow(request: Request) -> Response:
     try:
         account_id = await asyncio.to_thread(store.id_with_email, email)
         ended = await asyncio.to_thread(store.disallow_email, email)
-        if ended and account_id is not None:
+        if account_id is not None and normal_email(email) not in store.always_allowed:
             await asyncio.to_thread(_remove_phones, request, account_id)
     except AccountError as exc:
         return _back(str(exc), fields)
