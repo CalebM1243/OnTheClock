@@ -597,7 +597,8 @@ describe("the rain forecast still being read", () => {
       ),
     );
     expect(screen.getByRole("heading", { name: "Week 9 lineup" })).toBeTruthy();
-    expect(screen.queryByRole("alert")).toBeNull();
+    // The lost read is said out loud, with the time of the lineup that is still shown.
+    expect(screen.getByRole("alert").textContent).toContain("Couldn't get a newer lineup.");
     expect(screen.queryByText("Working out your lineup…")).toBeNull();
   });
 
