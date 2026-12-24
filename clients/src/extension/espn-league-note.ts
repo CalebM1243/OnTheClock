@@ -1,5 +1,5 @@
 /**
- * The note on an ESPN league page that says whether OnTheClock read the league, and the
+ * The note on an ESPN league page that says whether Handcuff read the league, and the
  * resend when the person signs in after opening it (issue #952).
  *
  * - `LeagueReader` (espn-league.ts) says how each read ended as a {@link NoteKind}.
@@ -50,7 +50,7 @@ export interface NoteView {
 
 export const NOTE_TEXT: Record<NoteKind, Omit<NoteView, "kind">> = {
   sent: {
-    title: "OnTheClock has this league",
+    title: "Handcuff has this league",
     lines: ["Read just now. It stays up to date while Chrome is open."],
     action: { label: "See this week's lineup", run: "league" },
   },
@@ -60,12 +60,12 @@ export const NOTE_TEXT: Record<NoteKind, Omit<NoteView, "kind">> = {
     action: { label: "See this week's lineup", run: "league" },
   },
   signin: {
-    title: "OnTheClock can't read this league yet",
-    lines: ["Sign in to OnTheClock so it can read this league."],
-    action: { label: "Open OnTheClock's settings", run: "settings" },
+    title: "Handcuff can't read this league yet",
+    lines: ["Sign in to Handcuff so it can read this league."],
+    action: { label: "Open Handcuff's settings", run: "settings" },
   },
   espn: {
-    title: "ESPN didn't let OnTheClock in",
+    title: "ESPN didn't let Handcuff in",
     lines: ["Log in to ESPN, then reload this page."],
     action: null,
   },
@@ -75,12 +75,12 @@ export const NOTE_TEXT: Record<NoteKind, Omit<NoteView, "kind">> = {
     action: null,
   },
   unreachable: {
-    title: "OnTheClock couldn't be reached",
-    lines: ["Couldn't reach OnTheClock. It will try again by itself."],
+    title: "Handcuff couldn't be reached",
+    lines: ["Couldn't reach Handcuff. It will try again by itself."],
     action: null,
   },
   off: {
-    title: "OnTheClock's server is off",
+    title: "Handcuff's server is off",
     lines: [SERVER_OFF],
     action: null,
   },

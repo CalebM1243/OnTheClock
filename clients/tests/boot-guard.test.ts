@@ -49,7 +49,7 @@ describe("the first screen of every page", () => {
       }
       const up = path === "/index.html" ? "./" : "../";
       expect(built, path).toContain(BOOT_APP);
-      expect(built, path).toContain("Opening OnTheClock…");
+      expect(built, path).toContain("Opening Handcuff…");
       expect(built, path).toContain("This is taking long. Your signal may be weak.");
       expect(built, path).toContain(`<script async src="${up}boot-guard.js"></script>`);
       // Before the app's own script, and no inline script or handler (the policy has none).

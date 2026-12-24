@@ -144,7 +144,7 @@ export async function callShare(
       };
     }
     if (reply.status === 401) {
-      return { ok: false, problem: "Sign in on the OnTheClock settings page first." };
+      return { ok: false, problem: "Sign in on the Handcuff settings page first." };
     }
     const detail = body?.detail;
     return {
@@ -153,7 +153,7 @@ export async function callShare(
         typeof detail === "string" ? detail.slice(0, 300) : `The server answered ${reply.status}.`,
     };
   } catch {
-    return { ok: false, problem: "Couldn't reach the OnTheClock server." };
+    return { ok: false, problem: "Couldn't reach the Handcuff server." };
   } finally {
     clearTimeout(timer);
   }

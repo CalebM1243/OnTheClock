@@ -376,7 +376,7 @@ describe("buildView: what can be missing or wrong", () => {
       (live.snapshot.context as { platform: string }).platform = "espn";
     });
     expect(buildView(espn, 7, NOW).notices).toEqual([
-      "OnTheClock isn't hearing everything from ESPN's draft room, so this board may be behind. Check ESPN's own board before you pick.",
+      "Handcuff isn't hearing everything from ESPN's draft room, so this board may be behind. Check ESPN's own board before you pick.",
     ]);
     const stopped = withLive(demoState(), (live) => {
       live.feed = "stopped";

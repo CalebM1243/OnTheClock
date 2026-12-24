@@ -55,7 +55,7 @@ export interface Attention {
 
 /** What a hand-install copy says when the server has a newer one. */
 export const HAND_OUT_OF_DATE =
-  "A newer OnTheClock is ready. Download it, replace the folder's contents, then press the " +
+  "A newer Handcuff is ready. Download it, replace the folder's contents, then press the " +
   "round arrow on chrome://extensions.";
 
 const FINGERPRINT = /^[0-9a-f]{64}$/;

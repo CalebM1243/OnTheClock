@@ -489,7 +489,7 @@ export class EspnCapture {
     try {
       port = this.deps.connect();
     } catch {
-      this.setProblem("OnTheClock was updated: reload this page.", true);
+      this.setProblem("Handcuff was updated: reload this page.", true);
       this.dead = true; // nothing read from here can reach the worker any more
       return;
     }

@@ -1,6 +1,6 @@
 /**
  * Keyboard focus and the browser title on the League page (issue #1017): a page opened from
- * More, or "‹ More", puts focus on that page's heading; the four tab buttons, a first load and
+ * More, or "Back to More", puts focus on that page's heading; the four tab buttons, a first load and
  * a timed re-read do not move it; the title follows the open page.
  */
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
@@ -102,7 +102,7 @@ describe("keyboard focus on the League page", () => {
     expect(heading.getAttribute("tabindex")).toBe("-1");
     expect(scroll).toHaveBeenCalledWith(0, 0);
     heading.remove();
-    press("‹ More");
+    press("Back to More");
     await waitFor(() => expect(document.activeElement?.textContent).toBe("More"));
   });
 
@@ -115,7 +115,7 @@ describe("keyboard focus on the League page", () => {
     screen.getByRole("button", { name: "More" }).click();
     await waitFor(() => expect(screen.getByRole("heading", { name: "More" })).toBeTruthy());
     screen.getByRole("button", { name: "Playoff odds" }).click();
-    await waitFor(() => expect(document.title).toBe("Playoff odds - OnTheClock"));
+    await waitFor(() => expect(document.title).toBe("Playoff odds - Handcuff"));
     const heading = document.createElement("h2");
     heading.textContent = "Your title chance";
     document.querySelector(".otl-tabs")?.after(heading);
@@ -137,18 +137,18 @@ describe("keyboard focus on the League page", () => {
 describe("the browser title on the League page", () => {
   it("follows the open page", async () => {
     open("lineup");
-    await waitFor(() => expect(document.title).toBe("Lineup - OnTheClock"));
+    await waitFor(() => expect(document.title).toBe("Lineup - Handcuff"));
     fireEvent.click(screen.getByRole("button", { name: "Waivers" }));
-    await waitFor(() => expect(document.title).toBe("Waivers - OnTheClock"));
+    await waitFor(() => expect(document.title).toBe("Waivers - Handcuff"));
     fireEvent.click(screen.getByRole("button", { name: "More" }));
-    await waitFor(() => expect(document.title).toBe("More - OnTheClock"));
+    await waitFor(() => expect(document.title).toBe("More - Handcuff"));
     press("Playoff odds");
-    await waitFor(() => expect(document.title).toBe("Playoff odds - OnTheClock"));
+    await waitFor(() => expect(document.title).toBe("Playoff odds - Handcuff"));
   });
 
   it("opens a page named by the history with that page's title", async () => {
     open("odds");
-    await waitFor(() => expect(document.title).toBe("Playoff odds - OnTheClock"));
+    await waitFor(() => expect(document.title).toBe("Playoff odds - Handcuff"));
   });
 });
 

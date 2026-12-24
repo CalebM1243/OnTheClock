@@ -1227,7 +1227,7 @@ describe("the history in the reader and the worker", () => {
     };
     const text = await sendSnapshot({ ok: true, url: "https://s.test", token: "" }, message, post);
     expect(calls).toEqual(["https://s.test/api/v1/espn/leagues/1111/transactions"]);
-    expect(text).toBe("history: sent this league to OnTheClock");
+    expect(text).toBe("history: sent this league to Handcuff");
     expect(snapshotMessage(message)).not.toBeNull();
     expect(snapshotMessage({ ...message, route: "../x" })).toBeNull();
   });
