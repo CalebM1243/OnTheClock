@@ -1018,6 +1018,19 @@ describe("the history in the reader and the worker", () => {
       },
     );
 
+    it.each([17, 18, 16])(
+      "a page opened after the season sends no week past the league's last one (%i)",
+      async (final) => {
+        // ESPN's period stands at 19 all winter, whatever week the league ended.
+        const league = { ...over(final), scoringPeriodId: 19 };
+        const { reader, sent } = run(true, { league });
+        await reader.check();
+        expect(weeksSent(sent)).toEqual(Array.from({ length: final }, (_, i) => i + 1));
+        const history = sent.find((m) => m.route === "transactions")?.snapshot as HistorySnapshot;
+        expect(history.finalScoringPeriod).toBe(final);
+      },
+    );
+
     it("says the history was not sent when a week can't be read, or the server refuses", async () => {
       const failing = run(true, { league: over(17), knownTeam: 1, failWeeks: () => true });
       expect(await failing.reader.readNow(PAGE)).toMatchObject({

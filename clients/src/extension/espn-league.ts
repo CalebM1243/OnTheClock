@@ -417,7 +417,10 @@ export class LeagueReader {
   ): Promise<void> {
     this.deps.log?.(got.result); // the waivers read is done: say so before the slower history
     this.loggedEarly = true;
-    this.historyOutcome = await this.readHistory(page, got.league, got.period, got.schedule);
+    // ESPN's week counter stands at 19 all winter: never read past the league's last week.
+    const last = finalPeriod(got.league as Json);
+    const before = last === null ? got.period : Math.min(got.period, last + 1);
+    this.historyOutcome = await this.readHistory(page, got.league, before, got.schedule);
     this.deps.log?.(this.historyOutcome);
     this.rivalriesOutcome = await this.readRivalries(page, got.league, got.team, got.schedule);
     this.deps.log?.(this.rivalriesOutcome);

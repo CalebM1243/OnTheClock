@@ -54,6 +54,7 @@ from ontheclock.transactions.espn import (
     league_last_week,
     team_names,
     tendency_events,
+    without_later_weeks,
 )
 from ontheclock.transactions.grade import grade_season
 from ontheclock.transactions.regret import RegretCard, regret_of
@@ -538,6 +539,8 @@ class _Graded:
     """The newest week in the history."""
     final_week: int = 0
     """The league's own last week (what "season ended after week N" says)."""
+    espn_last_week: int | None = None
+    """ESPN's word for the last week, when the extension sent it."""
     odds_inputs: EspnTitleInputs | None = None
     """What the title odds need to be worked out again on this week's lineups."""
 
@@ -545,6 +548,7 @@ class _Graded:
 async def _grade(snapshot: EspnHistorySnapshot, read_at: datetime) -> _Graded:
     """Everything the League page shows from a history. One at a time: the caller
     holds the grading slot."""
+    snapshot = without_later_weeks(snapshot)
     try:
         data, moves, names = espn_input(snapshot)
     except ValueError as exc:
@@ -585,12 +589,18 @@ async def _grade(snapshot: EspnHistorySnapshot, read_at: datetime) -> _Graded:
         events=tendency_events(snapshot),
         last_week=last_week_in(snapshot),
         final_week=league_last_week(snapshot),
+        espn_last_week=snapshot.final_scoring_period,
     )
 
 
 def _shorter_than_kept(app: FastAPI, caller: str, league_id: str, graded: _Graded) -> bool:
     kept = get_card_store_of(app).get(caller, league_id)
-    return kept is not None and kept.season == graded.season and kept.last_week > graded.last_week
+    if kept is None or kept.season != graded.season:
+        return False
+    # A kept card with weeks past the league's last one is wrong, not fuller (#1312).
+    if graded.espn_last_week is not None and kept.last_week > graded.espn_last_week:
+        return False
+    return kept.last_week > graded.last_week
 
 
 def _keep_history_reads(

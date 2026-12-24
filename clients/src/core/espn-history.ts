@@ -13,7 +13,7 @@
  * `?view=mRoster&scoringPeriodId=N` gives each team's roster and slot that period, with
  * the player's actual points in `stats` (season, period, source 0, split 1).
  */
-import { READS, teamNames, type LeaguePage } from "./espn-waivers";
+import { finalPeriod, READS, teamNames, type LeaguePage } from "./espn-waivers";
 
 export { teamNames };
 
@@ -68,6 +68,8 @@ export interface HistorySnapshot {
   readonly playoffRoundWeeks?: number[];
   readonly regularWeeks?: number;
   readonly playoffTeams?: number;
+  /** The league's last scoring week as ESPN names it (absent: not said). */
+  readonly finalScoringPeriod?: number;
 }
 /** One game of the winners bracket (a consolation game is never one). A bye has no
  * `away`. `winner` is ESPN's own word for who won. */
@@ -616,6 +618,11 @@ function schedulePart(
   };
 }
 
+function lastWeekPart(league: Record<string, unknown>): { finalScoringPeriod?: number } {
+  const last = finalPeriod(league);
+  return last === null ? {} : { finalScoringPeriod: last };
+}
+
 export function historySnapshot(
   season: number,
   league: unknown,
@@ -653,6 +660,7 @@ export function historySnapshot(
       ...(games.length > 0 ? { games: games.slice(0, MAX_GAMES) } : {}),
       ...schedulePart(pairings, bracket, finished, split.regularWeeks),
       ...split,
+      ...lastWeekPart(obj(league)),
       teams: teamNames(league),
       ...(draft !== undefined && draft.picks.length > 0
         ? { draft: draft.picks, draftAuction: draft.auction }
