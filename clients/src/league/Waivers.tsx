@@ -384,10 +384,12 @@ export function howToAdd(addable: WaiverMove["addable"] | undefined, name: strin
 }
 
 /** Why a move's points all come later: a claim runs later, or the game has started. */
-function fromNextWeek(addable: WaiverMove["addable"] | undefined, name: string): string {
-  return addable === "claim" || addable === "no"
-    ? " · from next week"
-    : ` · from next week (${name}'s game has started)`;
+function fromNextWeek(move: WaiverMove): string {
+  if (move.addable === "claim" || move.addable === "no") return " · from next week";
+  // A bye or no projection at all: nothing has started, there is just nothing this week.
+  return move.add.projected === 0
+    ? ` · from next week (nothing expected from ${move.add.name} this week)`
+    : ` · from next week (${move.add.name}'s game has started)`;
 }
 
 /** "Look again Sunday from 11 AM", in the reader's time zone. */
@@ -745,7 +747,7 @@ function MoveItem(props: {
             : "Into an open spot"}
         {move.bid !== null && ` · bid $${move.bid}`}
         {howToAdd(move.addable, move.add.name)}
-        {move.fromNextWeek && fromNextWeek(move.addable, move.add.name)}
+        {move.fromNextWeek && fromNextWeek(move)}
       </span>
       <OrderNote move={move} />
       <LimitNote limit={move.overLimit} player={move.add} />

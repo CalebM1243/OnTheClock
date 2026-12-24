@@ -93,6 +93,8 @@ SMALL_MOVES_HELPER = Helper(min_gain=2.0, max_moves=4)
 """The owner's Sleeper leagues where the lower floor was tested (issue #724,
 :mod:`ontheclock.waivers.small_moves`). :class:`Helper`'s own default stays."""
 MOVES_SHOWN = 5
+IDLE_WEEKS_AHEAD = 3
+"""How far ahead a free player with nothing this week is judged."""
 TRENDING_SHOWN = 5
 """How many of the players most added across Sleeper, and free in this league, are
 shown with what each would be worth to this roster."""
@@ -596,18 +598,14 @@ def advise(
         locked=locked,
         frozen=frozen,
     )
-    if started:
-        # A free agent who has played scores nothing more this week, so ranking by
-        # this week would never look at him; the best of them may still be a claim.
-        gone = replace(view, free=view.free & started, knowledge=before_kickoff)
-        view = replace(view, played=tuple(top_free(gone, helper.candidates_per_position)))
+    view, later = _with_looks(view, started, before_kickoff, helper)
     # A locked player can't be moved, in or out of injured reserve.
     movable = [p for p in returning if p not in frozen]
     stash = [p for p in stash if p not in frozen]
     view, ir_returns = _activate(view, movable, stash, open_ir, players, helper)
     ahead = waiting if add_now_first or (claims_after and bench_locked) else frozenset[str]()
     moves = _at_least(
-        _moves(view, players, budget_left, helper, started, ahead, bench_locked),
+        _moves(view, players, budget_left, helper, later, ahead, bench_locked),
         budget_left, min_bid, addable,
     )  # fmt: skip
     stuck = len(movable) < len(returning)
@@ -617,7 +615,7 @@ def advise(
         moves, lock_hold = (), "ir"
     elif frozen and not moves:
         unlocked = replace(view, frozen=frozenset())
-        if _moves(unlocked, players, budget_left, helper, started, ahead, bench_locked):
+        if _moves(unlocked, players, budget_left, helper, later, ahead, bench_locked):
             lock_hold = "drops"
     listed = [*roster, *returning]
     # The outlook that sets this week's starters has the same rule: who has played is
@@ -675,6 +673,56 @@ def advise(
         addable=addable,
         started=started & frozenset(listed),
     )  # fmt: skip
+
+
+def _with_looks(
+    view: SeatView, started: frozenset[str], before_kickoff: LiveOutlook, helper: Helper
+) -> tuple[SeatView, frozenset[str]]:
+    """``view`` with the free players ranking by this week would never look at, and
+    those whose points (with the played ones) only start next week."""
+    if started:
+        # A free agent who has played scores nothing more this week, so ranking by
+        # this week would never look at him; the best of them may still be a claim.
+        gone = replace(view, free=view.free & started, knowledge=before_kickoff)
+        view = replace(view, played=tuple(top_free(gone, helper.candidates_per_position)))
+    # Nor would it look at one whose team is off this week, however good he is after it.
+    idle = _idle(replace(view, knowledge=before_kickoff), started, helper)
+    return replace(view, played=(*view.played, *idle)), started | frozenset(idle)
+
+
+def _idle(view: SeatView, started: frozenset[str], helper: Helper) -> tuple[str, ...]:
+    """The free players who can play, haven't played and have nothing this week (a bye,
+    most often) but may still be worth a claim, judged by this week and the next
+    :data:`IDLE_WEEKS_AHEAD`: at each position the best few, and only those worth more
+    over those weeks than the weakest of the players with points this week who are
+    looked at anyway (each one looked at costs time)."""
+    weeks = view.remaining[1 : IDLE_WEEKS_AHEAD + 1]  # none once the season is over
+    if not weeks:
+        return ()
+
+    def total(pid: str) -> float:
+        later = sum(view.knowledge.outlook(pid, w, view.week) for w in weeks)
+        return view.knowledge.expected(pid, view.week) + later
+
+    bar: dict[Position, list[float]] = {}
+    for pid in top_free(view, helper.candidates_per_position):
+        bar.setdefault(view.positions[pid], []).append(total(pid))
+    startable: set[Position] = set().union(*(slot.eligible for slot in view.seats))
+    by_position: dict[Position, list[tuple[float, str]]] = {}
+    for pid in view.free - started:
+        position = view.positions.get(pid)
+        if position not in startable or view.knowledge.expected(pid, view.week) > 0:
+            continue
+        worth = total(pid)
+        others = bar.get(position, [])
+        least = min(others) if len(others) >= helper.candidates_per_position else 0.0
+        if worth > least:
+            by_position.setdefault(position, []).append((worth, pid))
+    return tuple(
+        pid
+        for entries in by_position.values()
+        for _, pid in sorted(entries, key=lambda e: (-e[0], e[1]))[: helper.candidates_per_position]
+    )
 
 
 def _shown(players: Mapping[str, LivePlayer], pid: str) -> float:
