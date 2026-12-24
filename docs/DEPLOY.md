@@ -657,6 +657,17 @@ long). Days are Central time. Your own account and the shared token are not coun
 are the extension's uploads. `ONTHECLOCK_USAGE_COUNTS=off` stops noting without a
 deploy; what is already kept is still deleted on time and with its account.
 
+**Read them:** sign in with an admin email, open `/admin` and follow "Usage" (or go to
+`/admin/usage`). `?days=7`, `30`, `90` or `365` picks how far back.
+
+* **New** counts accounts made by signing in; **active** is people who used any part.
+  "Before" is the same length of time just before, and shows once counting has run that long.
+* **Newcomers still here:** of the accounts made 8 to 35 days ago, how many used the app
+  in the last 7 days.
+* **What people used:** different people per part over the last 30 days, then how many
+  people used it on an average day of the chosen time (and the time before it).
+* Totals only: the page names nobody.
+
 ## If something goes wrong
 
 * **502 from the domain while the deploy is healthy**: the domain's target port is

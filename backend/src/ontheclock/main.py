@@ -53,6 +53,7 @@ from ontheclock.api import (
     admin_espn_numbers,
     admin_models,
     admin_problems,
+    admin_usage,
     admin_wednesday,
     alerts,
     auth,
@@ -1190,6 +1191,7 @@ def _add_signin(app: FastAPI, settings: Settings) -> None:
         logging.getLogger(__name__).warning("Sign in with Google is off: %s", problem)
     app.include_router(auth.router)
     app.include_router(admin_problems.router)
+    app.include_router(admin_usage.router)
     app.include_router(access.router)
     _add_account_data(app)
     app.include_router(account.router)

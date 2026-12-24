@@ -512,6 +512,7 @@ def _admin_html(
         else f'<p><a href="/admin/problems">Problem reports: {open_reports} open</a></p>'
     )
     body = f"""<h1>Handcuff admin</h1>{note_html}{reports_html}
+<p><a href="/admin/usage">Usage: sign-ups, active people and what they use</a></p>
 <h2>Invite list</h2>
 <p>People whose Google email is here can sign in. Removing one signs them out at once.
 {open_note}</p>
