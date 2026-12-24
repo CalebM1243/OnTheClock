@@ -18,7 +18,7 @@ from collections import OrderedDict
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, cast
 
 from ontheclock.adapters.errors import AdapterError, NotFoundError, UnexpectedPayloadError
 from ontheclock.adapters.sleeper import SleeperClient
@@ -121,6 +121,28 @@ _SEASON = re.compile(r"\d{4}")
 
 class LeagueNotReadyError(ValueError):
     """The league can't be advised now (not in season, the team not found, ...)."""
+
+
+SEASON_IS_OVER = "this league's season is over"
+
+
+def not_in_season(
+    state: Mapping[str, Any], season: str, week: object, before_season: str
+) -> str | None:
+    """Why a Sleeper league has no week to advise now, or ``None`` when it has one.
+    ``before_season`` is the page's own words for a season that hasn't begun. A league
+    whose season Sleeper's state has moved past (the NFL postseason, or a later season)
+    is over, which is not the same as one that hasn't started."""
+    now = str(state.get("season"))
+    if (now == season and state.get("season_type") == "post") or (
+        now.isdecimal() and season.isdecimal() and int(now) > int(season)
+    ):
+        return SEASON_IS_OVER
+    if state.get("season_type") != "regular" or not isinstance(week, int):
+        return before_season
+    if now != season or not 1 <= week <= MAX_WEEK:
+        return "this league is not playing this season"
+    return None
 
 
 async def _nothing() -> None:
@@ -396,10 +418,9 @@ class WaiverService:
         )
         league, rosters, state = obj(value(league_r)), value(rosters_r), obj(value(state_r))
         season, week = str(league.get("season") or ""), state.get("week")
-        if state.get("season_type") != "regular" or not isinstance(week, int):
-            raise LeagueNotReadyError("waiver advice is for the regular season")
-        if str(state.get("season")) != season or not 1 <= week <= MAX_WEEK:
-            raise LeagueNotReadyError("this league is not playing this season")
+        if why := not_in_season(state, season, week, "waiver advice is for the regular season"):
+            raise LeagueNotReadyError(why)
+        week = cast(int, week)  # not_in_season has refused any other
         if not _SEASON.fullmatch(season):
             raise UnexpectedPayloadError(f"not a season: {season!r}")
         if not isinstance(rosters, list):

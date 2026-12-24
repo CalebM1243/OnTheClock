@@ -91,13 +91,14 @@ const userLeagues = (extremes) => [
 ];
 
 /** Answers every API call the pages make, from the fixtures. */
-async function answerAll(page, extremes, guillotine = false, fine = false) {
+async function answerAll(page, extremes, guillotine = false, fine = false, state = null) {
     await page.route("https://sleepercdn.com/**", (route) =>
         route.fulfill({ status: 200, contentType: "image/svg+xml", body: SILHOUETTE }),
     );
     await page.route("**/api/v1/**", (route) => {
         const url = new URL(route.request().url());
         const path = url.pathname;
+        if (state !== null && path.endsWith("/format")) return json(route, state);
         if (path.includes("/sleeper/leagues/")) {
             if (path.endsWith("/lineup"))
                 return json(route, lineupAdvice(extremes, guillotine, fine));
@@ -572,6 +573,45 @@ function screens() {
                 await page.waitForTimeout(150);
             },
         });
+    // A league that hasn't drafted (#954): each tab leads to the draft, in one tap.
+    for (const [id, label] of [
+        ["lineup", "Lineup"],
+        ["waivers", "Waivers"],
+        ["trade", "Trade analyzer"],
+    ])
+        for (const [kind, status, title] of [
+            ["pre", "pre_draft", "Your draft hasn't happened yet"],
+            ["on", "drafting", "Your draft is on now"],
+            ["over", "complete", "This season is over"],
+        ])
+            list.push({
+                name: `league-${id}-${kind}-draft`,
+                path: "/league/",
+                extremes: false,
+                state: {
+                    guillotine: false,
+                    name: "Office",
+                    status,
+                    draftId: "9001",
+                    hasPlayers: false,
+                },
+                act: async (page) => {
+                    await openTab(page, label);
+                    await page.getByRole("heading", { name: title }).waitFor();
+                    if (status !== "complete") {
+                        const link = page.getByRole("link", { name: "Follow this league's draft" });
+                        check(
+                            (await link.getAttribute("href")) === "/app/?draft=9001",
+                            "follow link",
+                        );
+                    }
+                    check((await page.getByRole("alert").count()) === 0, `${id} ${kind}: no alert`);
+                    check(
+                        (await page.getByRole("button", { name: "Try again" }).count()) === 0,
+                        `${id} ${kind}: no Try again`,
+                    );
+                },
+            });
     list.push({
         name: "practice",
         path: "/practice/",
@@ -710,7 +750,13 @@ async function main() {
                 const errors = [];
                 page.on("pageerror", (error) => errors.push(`page error: ${error.message}`));
                 try {
-                    await answerAll(page, screen.extremes, screen.guillotine, screen.fine);
+                    await answerAll(
+                        page,
+                        screen.extremes,
+                        screen.guillotine,
+                        screen.fine,
+                        screen.state ?? null,
+                    );
                     await page.goto(`${base}${screen.path}`);
                     await remember(page);
                     await screen.act(page);
