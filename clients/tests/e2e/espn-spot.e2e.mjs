@@ -1,0 +1,130 @@
+// One ESPN league, one draft spot (issue #993): the Board, Cheat sheet, Keepers and
+// Scouting pages show the same league line for the one league the extension read, on a
+// phone and a laptop, before and after ESPN's draft order changes.
+//
+//   npm run build:dashboard && node tests/e2e/espn-spot.e2e.mjs
+//
+// Nothing here reaches the internet: every request the pages make is answered here.
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+import { chromium } from "playwright-core";
+
+import { PHONE, WAIT, check, serve } from "./audit.mjs";
+
+const LAPTOP = { viewport: { width: 1366, height: 768 } };
+
+const verify = (ok, what, detail) => {
+    if (!ok) console.log(`details: ${JSON.stringify(detail)}`);
+    check(ok, what);
+};
+
+const root = fileURLToPath(new URL("../..", import.meta.url));
+const PAGES = ["board", "cheatsheet", "keepers", "scouting"];
+
+const state = { spot: 5, order: true };
+const kept = {
+    leagueId: "424242",
+    season: 2027,
+    readAt: "2027-08-11T12:00:00Z",
+    teams: 12,
+    slots: { QB: 1, RB: 2, WR: 2, TE: 1, FLEX: 1, K: 1, DEF: 1, BN: 6 },
+    guillotine: false,
+    seasonOver: false,
+};
+const practice = () => ({
+    leagueId: "424242",
+    name: "Sunday League",
+    season: 2027,
+    teams: 12,
+    draftType: "snake",
+    yourTeam: "Me",
+    draftSlot: state.order ? state.spot : null,
+    scoring: "half",
+    tePremium: 0,
+    passTd: 4,
+    slots: kept.slots,
+    budget: null,
+});
+
+const lineOf = async (tab, wanted) => {
+    const line = tab.locator(".ots-league-line").first();
+    await line.waitFor({ timeout: WAIT });
+    await tab.waitForFunction(
+        (text) => document.querySelector(".ots-league-line")?.textContent?.includes(text),
+        wanted,
+        { timeout: WAIT },
+    );
+    return (await line.innerText()).replace(/\s+/g, " ");
+};
+
+const browser = await chromium.launch({ executablePath: process.env.OTC_CHROMIUM });
+const server = await serve(join(root, "dist/dashboard"));
+const base = `http://127.0.0.1:${server.address().port}`;
+try {
+    for (const [label, device] of [
+        ["390 px", PHONE],
+        ["1366 px", LAPTOP],
+    ]) {
+        // One browser, every page in turn: the first visit uses the only ESPN league.
+        const context = await browser.newContext(device);
+        const tab = await context.newPage();
+        await tab.route("**/api/v1/**", (route) => {
+            const url = route.request().url();
+            if (url.endsWith("/api/v1/espn/leagues")) return route.fulfill({ json: [kept] });
+            if (url.endsWith("/api/v1/practice/espn-leagues")) {
+                return route.fulfill({ json: [practice()] });
+            }
+            return route.fulfill({ json: [] });
+        });
+        state.spot = 5;
+        state.order = true;
+        const lines = [];
+        for (const page of PAGES) {
+            await tab.goto(`${base}/${page}/`, { waitUntil: "load" });
+            lines.push(await lineOf(tab, "pick 5"));
+        }
+        verify(
+            lines.every(
+                (l) =>
+                    l.includes("Sunday League") && l.includes("12 teams") && l.includes("half PPR"),
+            ),
+            `${label}: every page names the ESPN league, 12 teams, half PPR`,
+            lines,
+        );
+        verify(
+            lines.every((l) => l.includes("pick 5")),
+            `${label}: every page shows draft spot 5`,
+            lines,
+        );
+        // ESPN moves the person to pick 10: the next page opened says so once and uses it.
+        state.spot = 10;
+        await tab.goto(`${base}/cheatsheet/`, { waitUntil: "load" });
+        const moved = await lineOf(tab, "pick 10");
+        verify(moved.includes("pick 10"), `${label}: the cheat sheet now shows pick 10`, moved);
+        const said = await tab.getByText("Your draft spot changed on ESPN: was 5, now 10.").count();
+        verify(said === 1, `${label}: it says the spot changed, once`, said);
+        await tab.goto(`${base}/board/`, { waitUntil: "load" });
+        const board = await lineOf(tab, "pick 10");
+        verify(board.includes("pick 10"), `${label}: the board agrees on pick 10`, board);
+        verify(
+            (await tab.getByText("draft spot changed on ESPN").count()) === 0,
+            `${label}: and does not say it again`,
+        );
+        // No order set yet: no spot is shown anywhere, and the sheet says so before it is made.
+        state.order = false;
+        await context.clearCookies();
+        await tab.evaluate(() => globalThis.localStorage.clear());
+        await tab.goto(`${base}/cheatsheet/`, { waitUntil: "load" });
+        const none = await lineOf(tab, "Sunday League");
+        verify(!none.includes("pick "), `${label}: no draft order on ESPN shows no spot`, none);
+        await tab.getByText("Draft spot not set on ESPN yet").first().waitFor({ timeout: WAIT });
+        await tab.getByText("will be for pick 1").waitFor({ timeout: WAIT });
+        verify(true, `${label}: the sheet says before it is made that it will be for pick 1`);
+        await context.close();
+    }
+    console.log("e2e: passed");
+} finally {
+    await browser.close();
+    server.close();
+}

@@ -327,7 +327,7 @@ describe("the page", () => {
         search={`?k=${encodeURIComponent("5|Ann Back|1")}`}
       />,
     );
-    expect(screen.getByText("8 teams · half PPR · superflex · snake")).toBeTruthy();
+    expect(screen.getByText("8 teams · half PPR · superflex · snake · pick 5")).toBeTruthy();
     expect(screen.queryByLabelText("Lineup")).toBeNull();
     expect(screen.queryByLabelText("Scoring")).toBeNull();
     fireEvent.click(await screen.findByRole("button", { name: "Compare my keepers" }));

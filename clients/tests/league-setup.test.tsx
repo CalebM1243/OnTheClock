@@ -303,8 +303,9 @@ describe("the Your league bar", () => {
     fireEvent.click(await screen.findByRole("button", { name: /Use ESPN league 999/ }));
     expect(now().teams).toBe(16);
     expect(
-      screen.getByText("Your league has 20 teams; these pages take 4 to 16, so 16 is used."),
-    ).toBeTruthy();
+      screen.getAllByText(/Your league has 20 teams; these pages take 4 to 16, so 16 is used/)
+        .length,
+    ).toBeGreaterThan(0);
   });
 
   it("uses the nearest size for a Sleeper league the pages can't take", async () => {
@@ -383,7 +384,7 @@ describe("the Your league bar", () => {
     );
     expect(now()).toMatchObject({ teams: 10, scoring: "half", tePremium: 0.5, slot: 4 });
     expect(lineupOf(now().slots)).toBe("sf");
-    expect(describeSetup(now())).toBe("10 teams · half PPR · superflex · snake");
+    expect(describeSetup(now())).toBe("10 teams · half PPR · superflex · snake · pick 4");
     expect(asked.some((u) => u.includes("/keepers/sleeper/1180000000000000001"))).toBe(true);
   });
 

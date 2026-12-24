@@ -155,7 +155,8 @@ describe("ScoutingApp", () => {
     const fetchFn = answering(200, REPORT);
     render(<ScoutingApp serverUrl={SERVER} storage={memory()} fetch={fetchFn} />);
     expect(screen.getByText(/Choose your league above/)).toBeTruthy();
-    expect(fetchFn).not.toHaveBeenCalled();
+    // Only the bar looks at the kept ESPN leagues: nothing is scouted.
+    expect(fetchFn.mock.calls.some((call) => String(call[0]).includes("scouting"))).toBe(false);
   });
 
   it("asks for a key and retries with it", async () => {
