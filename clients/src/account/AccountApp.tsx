@@ -17,8 +17,7 @@ import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/rem
 import { useAccountProbe } from "../site/account-probe";
 import { PageHeader } from "../site/PageHeader";
 import { Loading } from "../league/Loading";
-import { clearSavedLeague } from "../site/saved-league";
-import { signOutHere } from "../site/sign-out";
+import { forgetOnDevice, signOutHere } from "../site/sign-out";
 import { EXTENSION_PAGE } from "../getext/load";
 import { GetExtension } from "../ui/GetExtension";
 import { SiteFooter } from "../ui/SiteNav";
@@ -30,10 +29,12 @@ import {
   loadAccount,
   loadAlerts,
   loadImports,
+  signOutOthers,
   splitKept,
   type AccountFetch,
   type LoadedAccount,
   type LoadedAlerts,
+  type OthersSignedOut,
   type LoadedImports,
 } from "./load";
 
@@ -82,8 +83,7 @@ export function AccountApp(props: AccountAppProps): JSX.Element {
   };
   const onDeleted = (result: DeletedOut): void => {
     // The key no longer works anywhere: don't keep it on this device.
-    saveRemembered(storage, { ...loadRemembered(storage), token: "" });
-    clearSavedLeague(storage);
+    forgetOnDevice(storage);
     setToken("");
     setDeleted(result);
   };
@@ -102,6 +102,7 @@ export function AccountApp(props: AccountAppProps): JSX.Element {
             loaded={loaded}
             alerts={alerts}
             onSignOut={signOut}
+            onOthers={() => signOutOthers(fetch, serverUrl, token)}
             onKey={useKey}
             onRetry={() => setAttempt((n) => n + 1)}
             onDelete={(confirm) => deleteAccount(fetch, serverUrl, token, confirm)}
@@ -168,6 +169,7 @@ function Body(props: {
   readonly loaded: LoadedAccount | null;
   readonly alerts: LoadedAlerts | null;
   readonly onSignOut: () => void;
+  readonly onOthers: () => ReturnType<typeof signOutOthers>;
   readonly onKey: (key: string) => void;
   readonly onRetry: () => void;
   readonly onDelete: DeleteCall;
@@ -182,6 +184,7 @@ function Body(props: {
         data={loaded.data}
         alerts={props.alerts}
         onSignOut={props.onSignOut}
+        onOthers={props.onOthers}
         onDelete={props.onDelete}
         onDeleted={props.onDeleted}
         shared={props.shared}
@@ -208,6 +211,7 @@ function Account(props: {
   readonly data: AccountDataOut;
   readonly alerts: LoadedAlerts | null;
   readonly onSignOut: () => void;
+  readonly onOthers: () => ReturnType<typeof signOutOthers>;
   readonly onDelete: DeleteCall;
   readonly onDeleted: (result: DeletedOut) => void;
   readonly shared: JSX.Element;
@@ -216,7 +220,7 @@ function Account(props: {
   return (
     <div class="ots-page ots-cards2">
       <YourAccount data={data} onSignOut={props.onSignOut} />
-      <OnYourDevices data={data} alerts={props.alerts} />
+      <OnYourDevices data={data} alerts={props.alerts} onOthers={props.onOthers} />
       {/* Room for the Colors control (#1168) and a later card (#1192). */}
       <div class="ota-slot" data-slot="after-devices" />
       <WhatWeKeep data={data} />
@@ -274,6 +278,7 @@ function phoneAlertsText(alerts: LoadedAlerts | null): string {
 function OnYourDevices(props: {
   readonly data: AccountDataOut;
   readonly alerts: LoadedAlerts | null;
+  readonly onOthers: () => ReturnType<typeof signOutOthers>;
 }): JSX.Element {
   const signedIn = props.data.sessions.length;
   return (
@@ -296,7 +301,58 @@ function OnYourDevices(props: {
       <p class="ota-more">
         <a href={EXTENSION_PAGE}>Get the Chrome extension</a>
       </p>
+      <SignOutOthers onOthers={props.onOthers} />
+      <p class="ots-meaning">
+        On an iPhone, signing out in Safari also signs out the Home Screen app. Access keys and
+        connected apps are separate: signing out doesn't change them. See and disconnect connected
+        apps on the <a href="/oauth/connections">connected apps page</a>.
+      </p>
     </section>
+  );
+}
+
+/** "Sign out everywhere else": every other browser and extension, and alerts on every phone.
+ * This browser stays signed in. */
+function SignOutOthers(props: { readonly onOthers: () => Promise<OthersSignedOut> }): JSX.Element {
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<OthersSignedOut | null>(null);
+  const text =
+    result === null
+      ? null
+      : result.kind === "done"
+        ? `Signed out ${result.sessionsEnded} other ${result.sessionsEnded === 1 ? "browser or extension" : "browsers and extensions"} and stopped alerts on ${result.phonesRemoved} ${result.phonesRemoved === 1 ? "phone" : "phones"}. This browser stays signed in.`
+        : result.kind === "problem"
+          ? result.message
+          : "You're no longer signed in. Reload the page and sign in again.";
+  return (
+    <>
+      <p class="ots-meaning">
+        Lost a phone, or left yourself signed in somewhere? This signs out every other browser and
+        extension and stops alerts on all your phones. This browser stays signed in.
+      </p>
+      <button
+        type="button"
+        class="ota-signout"
+        disabled={busy}
+        onClick={() => {
+          setBusy(true);
+          void props.onOthers().then((done) => {
+            setBusy(false);
+            setResult(done);
+          });
+        }}
+      >
+        {busy ? "Signing out…" : "Sign out everywhere else"}
+      </button>
+      {text !== null && (
+        <p
+          class={result?.kind === "done" ? "ots-meaning" : "otd-problem"}
+          role={result?.kind === "done" ? "status" : "alert"}
+        >
+          {text}
+        </p>
+      )}
+    </>
   );
 }
 
