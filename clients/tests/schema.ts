@@ -127,6 +127,7 @@ export function channelProblems(message: Record<string, unknown>): string[] {
       return problemsWith(body, "ServedAdvice");
     case "unavailable":
     case "adviceUnavailable":
+    case "busy":
     case "reportUnavailable":
       return typeof body.detail === "string" && Object.keys(body).length === 1 ? [] : ["detail"];
     case "block":
