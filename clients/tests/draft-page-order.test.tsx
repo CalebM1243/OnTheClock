@@ -62,7 +62,7 @@ describe("where the sign-in sits on the Draft page", () => {
     expect(before(submit, keyField())).toBe(true);
   });
 
-  it("comes before the link box, so the box and its button are side by side, with no key", async () => {
+  it("comes before the link box, so the box and its button are side by side, with no key", () => {
     const { container } = show(new Store(), { leagueId: LEAGUE });
     expect(container.querySelector(".otd-who-foot")).toBeNull();
     const box = screen.getByLabelText("Draft link or number", { exact: false });

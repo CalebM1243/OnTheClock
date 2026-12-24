@@ -89,7 +89,7 @@ const background = (page, selector) =>
     page
         .locator(selector)
         .first()
-        .evaluate((e) => getComputedStyle(e).backgroundColor);
+        .evaluate((e) => globalThis.getComputedStyle(e).backgroundColor);
 
 const browser = await chromium.launch({ executablePath: process.env.OTC_CHROMIUM });
 const server = await serve(join(root, "dist/dashboard"));
