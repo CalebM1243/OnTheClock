@@ -54,6 +54,24 @@ export function targetsOut(
     .sort((a, b) => b.value - a.value);
 }
 
+/** How many of the person's targets are not on the sheet at all: the server sends only
+ * the most valuable players, so a hurt or deep target can be missing. Players already
+ * taken in a draft that has begun are left out of the count (`takenIds`). */
+export function targetsMissing(
+  rows: readonly Row[],
+  tags: ReadonlyMap<string, PlayerTag>,
+  takenIds: ReadonlySet<string> = new Set(),
+): number {
+  const onSheet = new Set(rows.map((r) => bareId(r.id)));
+  let missing = 0;
+  for (const t of tags.values()) {
+    if (t.tag !== "target") continue;
+    const id = bareId(t.playerId);
+    if (!onSheet.has(id) && !takenIds.has(id)) missing += 1;
+  }
+  return missing;
+}
+
 export interface Tier {
   readonly number: number;
   readonly rows: readonly Row[];

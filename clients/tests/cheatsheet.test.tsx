@@ -1089,9 +1089,37 @@ describe("your targets and players to avoid on the sheet", () => {
     expect(empty.container.querySelector(".cs-mark")).toBeNull();
     expect(before).not.toContain("Key:");
     cleanup();
-    // Tags on players that are not on the sheet change nothing either.
-    const other = render(<Sheet made={made(BOARD)} tags={tags(tag("sleeper:999", "target"))} />);
+    // A tag on a player that isn't on the sheet changes no row.
+    const other = render(<Sheet made={made(BOARD)} tags={tags(tag("sleeper:999", "avoid"))} />);
     expect(other.container.textContent).toBe(before);
+  });
+
+  it("says when a target is not on the sheet at all, unless the draft already took him", () => {
+    const line = "1 of your targets isn't on this sheet. Look at My notes on the prep board.";
+    render(<Sheet made={made(BOARD)} tags={tags(tag("sleeper:999", "target"))} />);
+    expect(screen.getByText(line)).toBeTruthy();
+    cleanup();
+    render(
+      <Sheet
+        made={made(BOARD)}
+        tags={tags(tag("sleeper:999", "target"), tag("sleeper:998", "target"), tag("998", "avoid"))}
+      />,
+    );
+    expect(screen.getByText(/2 of your targets aren't on this sheet/)).toBeTruthy();
+    cleanup();
+    // Taken by a pick: not missing. Not a target: no line.
+    const begun = made(BOARD) as unknown as {
+      sheet: { snapshot: { picks?: unknown[] } };
+    };
+    begun.sheet.snapshot = {
+      ...begun.sheet.snapshot,
+      picks: [{ player: { playerKey: "sleeper:999", platformId: "999" } }],
+    };
+    render(<Sheet made={begun as never} tags={tags(tag("sleeper:999", "target"))} />);
+    expect(screen.queryByText(/isn't on this sheet/)).toBeNull();
+    cleanup();
+    render(<Sheet made={made(BOARD)} tags={tags(tag("sleeper:999", "watch"))} />);
+    expect(screen.queryByText(/isn't on this sheet/)).toBeNull();
   });
 
   it("lists every target who is out, even past the five shown per position", () => {

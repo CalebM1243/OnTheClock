@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/preact";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { BOARD_CSS } from "../src/board/styles";
 import { BoardApp } from "../src/board/BoardApp";
 import { barPercent, dropText } from "../src/board/views";
 import { boardPath, loadBoard, saveNote, type BoardFetch } from "../src/board/load";
@@ -505,6 +506,19 @@ describe("a hurt target", () => {
     const mine = screen.getByRole("region", { name: "My notes" });
     expect(within(mine).getByText(/1 of your 3 targets is out: Hurt 5 \(IR\)\./)).toBeTruthy();
     expect(within(mine).queryByRole("button", { name: "See my notes" })).toBeNull();
+  });
+
+  it("keeps the notice's class apart from the injury badge's", async () => {
+    await open(withHurt(hurt(5), player(6, { name: "Maybe Back", injury: "Questionable" })), [
+      note(5, "target"),
+    ]);
+    const notice = screen.getByText(/1 of your 1 target is out/);
+    expect(notice.className).toBe("otb-hurt-notice");
+    const badge = document.querySelector(".otb-badge.otb-hurt");
+    expect(badge).not.toBeNull();
+    // Each class has exactly one rule, so a badge never takes the notice's box.
+    expect(BOARD_CSS.match(/\.otb-hurt \{/g)).toHaveLength(1);
+    expect(BOARD_CSS.match(/\.otb-hurt-notice \{/g)).toHaveLength(1);
   });
 
   it("names three hurt targets", async () => {

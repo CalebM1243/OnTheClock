@@ -45,7 +45,7 @@ export function HurtTargetsNotice(props: {
   const text = hurtTargetsText(hurtTargets(props.board.players, props.notes.byId));
   if (text === "") return null;
   return (
-    <p class="otb-hurt" role="status">
+    <p class="otb-hurt-notice" role="status">
       {text}
       {props.onSeeNotes !== undefined && (
         <>

@@ -8,6 +8,7 @@ import type { JSX } from "preact";
 import { useState } from "preact/hooks";
 
 import type { DraftSnapshot, Sheet as SheetBody, SheetSettings } from "../core/api.gen";
+import { bareId } from "../core/player-id";
 import { draftIdFromInput } from "../core/sleeper";
 import { tagOf, type PlayerTag, type TagKind } from "../core/tags";
 import { projectionNotes } from "../core/view";
@@ -24,6 +25,7 @@ import {
 import {
   myPickNumbers,
   rowsOf,
+  targetsMissing,
   targetsOut,
   tiersByPosition,
   windowsOf,
@@ -298,6 +300,16 @@ function TeamPicker(props: {
 
 // ------------------------------------------------------------------ the sheet
 
+/** Bare ids of the players the draft has already taken. */
+function takenIds(snapshot: DraftSnapshot): ReadonlySet<string> {
+  const ids = new Set<string>();
+  for (const pick of snapshot.picks ?? []) {
+    ids.add(bareId(pick.player.playerKey));
+    ids.add(bareId(pick.player.platformId));
+  }
+  return ids;
+}
+
 const NO_TAGS: ReadonlyMap<string, PlayerTag> = new Map();
 
 function money(n: number | null): string {
@@ -465,10 +477,12 @@ export function readAtLine(readAt: string | null | undefined, timeZone?: string)
 function MarksNote(props: {
   readonly rows: readonly Row[];
   readonly tags: ReadonlyMap<string, PlayerTag>;
+  readonly taken: ReadonlySet<string>;
 }): JSX.Element | null {
+  const missing = targetsMissing(props.rows, props.tags, props.taken);
   const marks = new Set(props.rows.map((r) => markOf(props.tags, r)));
   const out = targetsOut(props.rows, props.tags);
-  if (!marks.has("target") && !marks.has("avoid") && out.length === 0) return null;
+  if (!marks.has("target") && !marks.has("avoid") && out.length === 0 && missing === 0) return null;
   const key = [marks.has("target") && "★ your target", marks.has("avoid") && "✕ player to avoid"]
     .filter((x) => x !== false)
     .join(" · ");
@@ -479,6 +493,14 @@ function MarksNote(props: {
         <p class="cs-hurt">
           Your targets who are out:{" "}
           {out.map((r) => `${r.name} (${(r.injury ?? "").trim()})`).join(", ")}
+        </p>
+      )}
+      {missing > 0 && (
+        <p class="cs-hurt">
+          {missing === 1
+            ? "1 of your targets isn't on this sheet."
+            : `${missing} of your targets aren't on this sheet.`}{" "}
+          Look at My notes on the prep board.
         </p>
       )}
     </div>
@@ -520,7 +542,7 @@ export function Sheet(props: {
           Print
         </button>
       </header>
-      <MarksNote rows={rows} tags={tags} />
+      <MarksNote rows={rows} tags={tags} taken={takenIds(snapshot)} />
       <div class="cs-grid">
         {groups.map((g) => (
           <PositionCard key={g.position} group={g} auction={auction !== null} tags={tags} />
