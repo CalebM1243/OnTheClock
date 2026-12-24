@@ -86,6 +86,10 @@ html, body { margin: 0; min-height: 100%; background: var(--ot-bg); color: var(-
 /* A card that is itself a fold: closed, it is one tap row. */
 @media (pointer: coarse) { :where(.ots-frame) :where(summary) { min-height: var(--ot-control); box-sizing: border-box; padding: 12px 0; line-height: 1.5; } }
 .ots-frame details.ots-card { padding-top: 0; padding-bottom: 0; }
+/* The one fold of explanations: a line above it, no fill of its own (never a card in a card). */
+.ots-about { margin-top: var(--ot-space-3); border-top: 1px solid var(--ot-line); font-size: var(--ot-text-sm); color: var(--ot-muted); }
+.ots-frame .ots-about > summary { display: flex; align-items: center; min-height: var(--ot-control); padding: 0; line-height: 1.4; color: var(--ot-muted); }
+.ots-frame .ots-about p { margin: 0 0 var(--ot-space-3); color: var(--ot-muted); font-size: var(--ot-text-sm); font-weight: 400; }
 .ots-frame details.ots-card > summary { display: flex; gap: 0 var(--ot-space-1); align-items: center; min-height: 48px; padding: 0; line-height: 1.4; }
 .ots-frame details.ots-card[open] { padding-bottom: var(--ot-space-4); }
 /* A closed fold that ends a card: its tap row is mostly air, so it sits in the card's own padding. */

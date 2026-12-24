@@ -49,11 +49,11 @@ export const ANALYZER_CSS = `
 .otl-analyze-bar .ot-btn { width: 100%; min-height: 48px; }
 .otl-picked { margin: 0; max-width: 100%; color: var(--ot-text-2); font-size: var(--ot-text-sm); overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 /* On a phone "Analyze trade" is always in reach, however long the roster above it. */
-@media (max-width: 699px) { .otl-analyze-bar { position: sticky; bottom: var(--ot-bottom-bar, 0px); z-index: 3; margin: 0 calc(-1 * var(--ot-space-3)); padding: var(--ot-space-3) var(--ot-space-3) max(var(--ot-space-3), env(safe-area-inset-bottom, 0px)); background: linear-gradient(transparent, var(--ot-bg) 12px); } }
+@media (max-width: 699px) { .otl-analyze-bar { position: sticky; bottom: 0; z-index: 3; margin: 0 calc(-1 * var(--ot-space-3)); padding: var(--ot-space-3) var(--ot-space-3) max(var(--ot-space-3), env(safe-area-inset-bottom, 0px)); background: linear-gradient(transparent, var(--ot-bg) 12px); } }
 @media (min-width: 700px) { .otl-analyze-bar .ot-btn { width: 320px; } }
 .otl-verdict { display: flex; align-items: center; gap: var(--ot-space-3); }
 .otl-verdict strong { font-family: var(--ot-font-head); font-size: var(--ot-text-xl); line-height: 1.15; }
-.ots-frame .otl-verdict .otl-fig-num { font-size: 40px; }
+.ots-frame .otl-verdict .otl-fig-num { font-size: var(--ot-text-display); }
 .otl-answer { display: flex; flex-direction: column; gap: var(--ot-space-4); scroll-margin: var(--ot-space-4); }
 .ots-card.otl-answer > h2, .ots-card.otl-answer > p { margin: 0; }
 .ots-card .otl-trade-confidence { color: var(--ot-text-2); font-size: var(--ot-text-sm); line-height: 1.45; }
@@ -67,8 +67,8 @@ export const ANALYZER_CSS = `
 .otl-weeks { list-style: none; margin: 0; padding: 0; }
 .otl-weeks li { display: grid; grid-template-columns: 64px 1fr 52px; gap: 8px; align-items: center; min-height: 28px; font-variant-numeric: tabular-nums; }
 .otl-weeks .otl-wk-bye { grid-column: 2 / 4; color: var(--ot-muted); font-size: var(--ot-text-sm); }
-.otl-week-bar { display: block; height: 10px; border-radius: 5px; background: var(--ot-raised); overflow: hidden; }
-.otl-week-up, .otl-week-down { display: block; height: 100%; border-radius: 5px; }
+.otl-week-bar { display: block; height: 10px; border-radius: var(--ot-radius-sm); background: var(--ot-raised); overflow: hidden; }
+.otl-week-up, .otl-week-down { display: block; height: 100%; border-radius: var(--ot-radius-sm); }
 .otl-week-up { background: var(--ot-gain); }
 .otl-week-down { background: var(--ot-loss); }
 .otl-wk-n { text-align: right; }

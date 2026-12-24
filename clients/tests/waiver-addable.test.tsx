@@ -73,12 +73,16 @@ function view(extra: Partial<WaiverAdvice>): string {
 
 describe("how a move is made", () => {
   it("says add now, claim, locked or unknown, and nothing from an older server", () => {
-    expect(howToAdd("now", "A B")).toBe(" · add A B now");
-    expect(howToAdd("claim", "A B")).toBe(" · claim A B");
-    expect(howToAdd("no", "A B")).toBe(" · A B can't be added today");
-    expect(howToAdd("unknown", "A B")).toBe(" · check that A B isn't on waivers");
-    expect(howToAdd(null, "A B")).toBe("");
-    expect(howToAdd(undefined, "A B")).toBe("");
+    expect(howToAdd("now", "A B")).toEqual([{ short: "Free now", full: "Add A B now" }]);
+    expect(howToAdd("claim", "A B")).toEqual([{ short: "On waivers", full: "Claim A B" }]);
+    expect(howToAdd("no", "A B")).toEqual([
+      { short: "Can't add today", full: "A B can't be added today" },
+    ]);
+    expect(howToAdd("unknown", "A B")).toEqual([
+      { short: "Check waivers", full: "Check that A B isn't on waivers" },
+    ]);
+    expect(howToAdd(null, "A B")).toEqual([]);
+    expect(howToAdd(undefined, "A B")).toEqual([]);
   });
 
   it("shows it on the move, with no bid for one added now", () => {
@@ -92,7 +96,7 @@ describe("how a move is made", () => {
 
   it("keeps the bid on a claim", () => {
     expect(view({ moves: [{ ...MOVE, addable: "claim", bid: 9 }] })).toContain(
-      `Bid $9 · claim ${PLAYER.name}`,
+      `Claim ${PLAYER.name}`,
     );
   });
 });
@@ -107,12 +111,12 @@ describe("look again on Sunday", () => {
       ...(when.getMinutes() === 0 ? {} : { minute: "2-digit" }),
     });
     const day = when.toLocaleDateString("en-US", { weekday: "long" });
-    expect(lookAgainText(at)).toBe(`Look again ${day} from ${hour}: late news often changes this.`);
+    expect(lookAgainText(at)).toBe(`Look again ${day} from ${hour}.`);
     expect(lookAgainText("nonsense")).toBe("");
   });
 
   it("is under the moves, also when there are none", () => {
-    expect(view({ moves: [], lookAgain: at })).toContain("late news often changes this");
+    expect(view({ moves: [], lookAgain: at })).toContain("Late news often changes this");
   });
 });
 

@@ -17,6 +17,7 @@ export const LINEUP_CSS = `
 }
 .otl-lineup p.ots-card { margin: 0; }
 .otl-notes:empty { display: none; }
+.otl-lineup-about { grid-column: 1 / -1; }
 .otl-locked { color: var(--ot-muted); font-size: var(--ot-text-xs); }
 .otl-lone { container-type: inline-size; }
 .ots-card > p + .otl-swaps, .ots-card > p + .otl-lone { margin-top: var(--ot-space-3); }
