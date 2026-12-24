@@ -3,6 +3,7 @@
  * league"), the tab buttons, then the chosen tab's panel. The tabs themselves are listed
  * in tabs.ts. The open tab is kept in the browser's history (tab-history.ts).
  */
+import { SignInPage, useSignedOut } from "../site/SignInGate";
 import type { JSX } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 
@@ -23,7 +24,7 @@ import {
   type LeagueChoice,
   type Platform,
 } from "./load";
-import { KeyContext } from "./NeedsKey";
+import { KeyContext, LockContext } from "./NeedsKey";
 import { StartPage } from "./StartPage";
 import { OpponentsGate } from "./OpponentsGate";
 import { TabBar } from "./TabBar";
@@ -253,6 +254,19 @@ function useStartLink(props: LeagueAppProps) {
 }
 
 export function LeagueApp(props: LeagueAppProps): JSX.Element {
+  const [locked, setLocked] = useState<boolean | null>(null);
+  const [token, useKey] = useRememberedKey(props.storage, () => setLocked(null));
+  if (useSignedOut(token, locked !== null)) {
+    return <SignInPage page="league" wrongKey={locked === true} onKey={useKey} />;
+  }
+  return (
+    <LockContext.Provider value={setLocked}>
+      <LeaguePage {...props} />
+    </LockContext.Provider>
+  );
+}
+
+function LeaguePage(props: LeagueAppProps): JSX.Element {
   const { storage, links, tabHistory, serverUrl, fetch } = props;
   const [token, useKey] = useRememberedKey(storage, () => changed());
   const { startLink, handedOver } = useStartLink(props);

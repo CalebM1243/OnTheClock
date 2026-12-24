@@ -76,8 +76,6 @@ export const LEAGUE_CSS = `
 .otl-gives { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--ot-space-4); }
 .otl-gives > li { display: flex; align-items: center; gap: var(--ot-space-3); }
 .otl-give-icon { flex: none; display: flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: var(--ot-radius-md); background: var(--ot-raised); color: var(--ot-text-2); }
-.otl-signin .otd-key:not([open]) { margin-bottom: calc(var(--ot-space-3) * -1); }
-.ots-frame .otl-signin .otd-setup { max-width: none; margin: 0; padding: 0; gap: var(--ot-space-3); }
 .otl-old-read { display: block; color: var(--ot-muted); font-size: var(--ot-text-sm); font-weight: 400; overflow-wrap: anywhere; }
 .otl-league-name { font-weight: 600; max-width: 100%; overflow-wrap: anywhere; }
 .otl-league-meta { color: var(--ot-muted); font-size: var(--ot-text-sm); }

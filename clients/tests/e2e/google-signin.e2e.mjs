@@ -35,6 +35,10 @@ const PAGES = [
     "/app/account/",
 ];
 const GOOGLE = { name: "Sign in with Google" };
+/** Pages that are nothing without an account: their title and the sign-in screen (#1304). */
+const GATED = ["league", "board", "scouting", "rewind", "dynasty", "account"].map(
+    (page) => `/app/${page}/`,
+);
 
 const watchdog = setTimeout(() => {
     console.error("e2e: still running after three minutes, giving up");
@@ -80,12 +84,6 @@ const FIRST_STEP = {
         await page.getByLabel("Your Sleeper username").fill("me_1");
         await page.getByRole("button", { name: "Read my league" }).click();
     },
-    "/app/scouting/": async (page) => {
-        await page.getByRole("button", { name: "Change", exact: true }).click();
-        await page.getByLabel("Sleeper league link").fill("1180208371531350016");
-        await page.getByLabel("Your Sleeper username").fill("me_1");
-        await page.getByRole("button", { name: "Fill in from Sleeper" }).click();
-    },
     "/app/cheatsheet/": async (page) => {
         await page.getByRole("button", { name: "A Sleeper draft" }).click();
         await page.getByLabel("Sleeper draft link or ID").fill("1180208371531350016");
@@ -122,6 +120,21 @@ async function main() {
                     const want = `/auth/google/start?next=${encodeURIComponent(path)}`;
                     const href = await link.getAttribute("href");
                     if (href !== want) problems.push(`${path} ${device}: link goes to ${href}`);
+                    if (GATED.includes(path)) {
+                        const shown = await on.evaluate(() => ({
+                            gate: document.querySelectorAll(".ots-gate").length,
+                            cards: document.querySelectorAll(".ots-frame > section, main").length,
+                            fields: [...document.querySelectorAll("input, select")].filter((el) =>
+                                el.checkVisibility(),
+                            ).length,
+                            buttons: document.querySelectorAll(".ots-gate a, .ots-gate button")
+                                .length,
+                            tabs: document.querySelectorAll('[role="tab"], form:not(.otd-setup)')
+                                .length,
+                        }));
+                        if (shown.gate !== 1 || shown.fields !== 0 || shown.tabs !== 0)
+                            problems.push(`${path} ${device}: ${JSON.stringify(shown)}`);
+                    }
                     const wide = await on.evaluate(
                         () => document.documentElement.scrollWidth - globalThis.innerWidth,
                     );
