@@ -34,6 +34,7 @@ import { FIRST_TAB, MAIN_TABS, TABS, isMoreTab } from "./tabs";
 import type { TabHistory } from "./tab-history";
 import type { LeagueAppProps } from "./types";
 import { PageHeader } from "../site/PageHeader";
+import type { ProblemFrom } from "../site/problem-from";
 import { SiteFooter } from "../ui/SiteNav";
 
 export type { LeagueAppProps } from "./types";
@@ -334,7 +335,7 @@ export function LeagueApp(props: LeagueAppProps): JSX.Element {
             onOpen={openPage}
           />
         )}
-        <SiteFooter />
+        <SiteFooter from={`league-${view}` as ProblemFrom} />
       </div>
     </KeyContext.Provider>
   );

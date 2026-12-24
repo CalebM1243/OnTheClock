@@ -28,6 +28,8 @@ export interface LivePanelProps {
   readonly onSayPresence?: SayPresence;
   readonly onRetry: () => void;
   readonly onCopyDiagnostics?: () => Promise<boolean>;
+  /** Opens "Report a problem" in a new tab. Left out: no link. */
+  readonly onReportProblem?: () => void;
   readonly onCollapse?: (collapsed: boolean) => void;
   readonly onOpenSettings?: () => void;
   /** Where "Go on by hand" leads (the Practice page, from this draft). Left out: no button. */
@@ -68,6 +70,11 @@ function shownView(
   return notice ? { ...shown, notices: [notice, ...shown.notices] } : shown;
 }
 
+/** The panel's "Report a problem" handler, when the page gives one. */
+function reportProps(onReport: (() => void) | undefined): { onReportProblem?: () => void } {
+  return onReport === undefined ? {} : { onReportProblem: onReport };
+}
+
 export function LivePanel(props: LivePanelProps): JSX.Element {
   const { store } = props;
   const now = props.now ?? Date.now;
@@ -102,6 +109,7 @@ export function LivePanel(props: LivePanelProps): JSX.Element {
         findingTeam={Boolean(props.findingTeam)}
         onRetry={props.onRetry}
         {...(props.onCopyDiagnostics ? { onCopyDiagnostics: props.onCopyDiagnostics } : {})}
+        {...reportProps(props.onReportProblem)}
         {...(props.onSayPresence ? { onSayPresence: props.onSayPresence } : {})}
         {...(onCollapse ? { onCollapse: () => onCollapse(true) } : {})}
         {...(props.onOpenSettings ? { onOpenSettings: props.onOpenSettings } : {})}

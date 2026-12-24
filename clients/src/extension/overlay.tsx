@@ -310,6 +310,7 @@ export class Overlay {
           onSayPresence={(slot, presence) => this.sayPresence(slot, presence)}
           onRetry={() => this.retry()}
           onCopyDiagnostics={() => this.copyDiagnostics()}
+          {...this.reportProblem()}
           onCollapse={(collapsed) => this.setCollapsed(collapsed)}
           onOpenSettings={() => this.say({ kind: "openSettings" })}
           onGoByHand={(offer) => this.say({ kind: "openPractice", ...offer })}
@@ -411,6 +412,14 @@ export class Overlay {
     } else {
       this.say({ kind: "retry" });
     }
+  }
+
+  /** The panel's "Report a problem" link, on the two sites it knows: it asks the worker to
+   * open the report page in a new tab (the page the panel sits on never sees the form). */
+  private reportProblem(): { onReportProblem?: () => void } {
+    const href = this.deps.href();
+    const site = /espn\./.test(href) ? "espn" : /sleeper\./.test(href) ? "sleeper" : null;
+    return site === null ? {} : { onReportProblem: () => this.say({ kind: "openProblem", site }) };
   }
 
   /** Put what a bug report needs on the clipboard (see `core/diagnostics.ts`: never

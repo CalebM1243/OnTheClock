@@ -662,3 +662,22 @@ describe("DraftRelay when the page moves on while a watch is being set up", () =
     expect(oldPosts()).toBe(before);
   });
 });
+
+describe("opening the report page", () => {
+  it("opens it for a site the page names, and for nothing the page makes up", () => {
+    const openProblem = vi.fn();
+    const relay = new DraftRelay({
+      loadSettings: () => Promise.resolve({ serverUrl: "https://example.test", token: "t" }),
+      openSettings: () => undefined,
+      openProblem,
+    });
+    const page = new Page();
+    relay.connected(page);
+    relay.received(page, { kind: "openProblem", site: "espn" });
+    relay.received(page, { kind: "openProblem", site: "sleeper", draftId: "123" });
+    expect(openProblem.mock.calls).toEqual([["espn"], ["sleeper"]]);
+    relay.received(page, { kind: "openProblem", site: "https://evil.example/" });
+    relay.received(page, { kind: "openProblem" });
+    expect(openProblem).toHaveBeenCalledTimes(2);
+  });
+});
