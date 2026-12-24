@@ -570,6 +570,17 @@ function StartFooter(props: {
   );
 }
 
+/** Whether a start is being sent, and why the last one was refused (cleared by a new key). */
+function useStartState(api: Client) {
+  const [{ problem, handOpen }, setRefused] = useState({
+    problem: null as string | null,
+    handOpen: false,
+  });
+  const [busy, setBusy] = useState(false);
+  useEffect(() => setRefused({ problem: null, handOpen: false }), [api]);
+  return { problem, handOpen, setRefused, busy, setBusy };
+}
+
 export function SetupForm(props: {
   readonly api: Client;
   /** The league as "Your league" has it: the settings practiced with, and the league
@@ -594,12 +605,7 @@ export function SetupForm(props: {
   const signing = useBeforeSignIn(props.tab, props.api, props.signIn);
   const settings = useMemo(() => settingsFromSetup(props.setup), [props.setup]);
   const [byHand, setByHand] = useState(signing.back?.byHand ?? false);
-  const [{ problem, handOpen }, setRefused] = useState({
-    problem: null as string | null,
-    handOpen: false,
-  });
-  const [busy, setBusy] = useState(false);
-  useEffect(() => setRefused({ problem: null, handOpen: false }), [props.api]); // from before a new key
+  const { problem, handOpen, setRefused, busy, setBusy } = useStartState(props.api);
   const spotMissing = byHand && settings.slot === null;
   const ownSettings = usesOwnSettings(place, espn);
   const ready = canStart(place, league, espn, spotMissing);
