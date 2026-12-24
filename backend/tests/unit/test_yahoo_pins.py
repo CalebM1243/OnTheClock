@@ -278,3 +278,59 @@ async def test_a_yahoo_room_list_is_offered_to_yahoo_drafts_only() -> None:
     assert await listed(other) is None  # a Sleeper draft with that id
     assert await room_lists.YahooRoomList(lambda: None)(created.source.context) is None
     feeds.close()
+
+
+def test_the_short_name_of_a_missed_kick_is_not_read_as_a_made_one() -> None:
+    raw, unread = scored(rule("FGM 0-19", -1, "K", stat_id=60), rule("FG 20-29", 3, "K"))
+    assert unread == ()
+    assert raw["fgmiss_0_19"] == -1
+    assert "fgm_0_19" not in raw
+    assert raw["fgm_20_29"] == 3
+
+
+def test_a_league_with_one_keeper_is_a_keeper_league() -> None:
+    from ontheclock.domain.enums import LeagueKind
+
+    one, _ = build_context(
+        YahooLeague.model_validate(yahoo_league(keeper_count=1)),
+        draft_id="d",
+        league_id="1",
+        season="2027",
+    )
+    assert one.league_kind is LeagueKind.KEEPER
+
+
+def test_columns_known_before_are_not_kept_when_the_room_names_other_teams() -> None:
+    from ontheclock.adapters.yahoo.mapping import context_for_order
+
+    positions = {team: team for team in range(1, 13)}
+    context, _ = build_context(
+        YahooLeague.model_validate(yahoo_league(draft_positions=positions)),
+        draft_id="d",
+        league_id="1",
+        season="2027",
+    )
+    assert context.slot_to_manager_id  # the league said where each team picks
+    # The room's first round has team 101 twice: no column can be read from it, and
+    # the columns known are of other teams than its order names.
+    owners = [101, *range(102, 112), 101] + [102] * 12
+    updated = context_for_order(context, owners)
+    assert updated is None or updated.slot_to_manager_id == {}
+
+
+def test_what_is_said_of_a_manager_is_kept_by_league_for_yahoo_and_espn_not_by_feed() -> None:
+    from types import SimpleNamespace
+
+    from ontheclock.domain.enums import Platform
+    from ontheclock.sessions.predictions import PredictionService
+    from tests.factories import make_context
+
+    def said(platform: Platform, draft_id: str, league: str | None) -> str:
+        context = make_context(platform=platform, draft_id=draft_id, league_id=league)
+        session = SimpleNamespace(engine=SimpleNamespace(context=context), draft_id=draft_id)
+        return PredictionService._said_for(session)  # type: ignore[arg-type]
+
+    assert said(Platform.YAHOO, "yahoo-a", "9") == said(Platform.YAHOO, "yahoo-b", "9")
+    assert said(Platform.YAHOO, "yahoo-a", "9") != said(Platform.ESPN, "yahoo-a", "9")
+    assert said(Platform.YAHOO, "yahoo-a", "9") != said(Platform.YAHOO, "yahoo-a", "8")
+    assert said(Platform.SLEEPER, "123", "9") == "123"

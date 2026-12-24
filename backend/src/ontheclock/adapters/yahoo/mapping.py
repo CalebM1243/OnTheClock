@@ -247,7 +247,8 @@ def _banded(group: str, name: str) -> tuple[tuple[str, float], ...] | None:
     if span is None:
         return None
     if group == "K" and ("field goal" in name or name.startswith("fg")):
-        prefix = "fgmiss_" if "miss" in name else "fgm_"
+        # Yahoo's short name for a missed kick is "FGM", as a made one is "FG".
+        prefix = "fgmiss_" if "miss" in name or name.startswith("fgm") else "fgm_"
         return tuple(
             (prefix + key, 1.0) for key in _covering(FIELD_GOAL_BANDS, span, FIELD_GOAL_NARROW)
         )

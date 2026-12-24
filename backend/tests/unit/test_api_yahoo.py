@@ -467,3 +467,66 @@ def test_a_finished_draft_is_not_one_of_the_accounts_open_drafts(
         )
         assert pushed.json()["complete"] is True
         assert api.get(f"{FEEDS}/mine", headers=headers).json() == {"feeds": []}
+
+
+class Ticking:
+    def __init__(self) -> None:
+        self.now = 1000.0
+
+    def __call__(self) -> float:
+        return self.now
+
+
+def test_a_push_keeps_the_feed_counted_as_one_of_the_accounts_drafts(
+    fake_sleeper: FakeSleeperAPI, tmp_path: Path
+) -> None:
+    path = tmp_path / "accounts.sqlite3"
+    with AccountStore(path) as store:
+        key = store.create("a")[1]
+    headers = {"Authorization": f"Bearer {key}"}
+    with yahoo_api(accounts_db=path, live_drafts_per_account=1) as api:
+        clock = Ticking()
+        allowance = api.app.state.draft_allowance  # type: ignore[attr-defined]
+        allowance._monotonic = clock
+        started = api.post(FEEDS, json=start_body(), headers=headers).json()
+        near_end = allowance.idle_seconds - 1
+        push = {"writeKey": started["writeKey"], "lines": []}
+        url = f"{FEEDS}/{started['feedId']}/frames"
+        for _ in range(2):  # twice the idle time in all, but the room kept talking
+            clock.now += near_end
+            assert api.post(url, json=push, headers=headers).status_code == 200
+        other = {**start_body(), "leagueId": "4242"}
+        assert api.post(FEEDS, json=other, headers=headers).status_code == 429
+
+
+def test_a_feed_the_hub_will_not_follow_gives_its_place_back(
+    fake_sleeper: FakeSleeperAPI, tmp_path: Path
+) -> None:
+    from ontheclock.adapters.errors import NotFoundError
+
+    path = tmp_path / "accounts.sqlite3"
+    with AccountStore(path) as store:
+        key = store.create("a")[1]
+    headers = {"Authorization": f"Bearer {key}"}
+    with yahoo_api(accounts_db=path, live_drafts_per_account=1) as api:
+        hub = api.app.state.yahoo_hub  # type: ignore[attr-defined]
+        real = hub.open
+
+        async def refuse(_draft_id: str) -> None:
+            raise NotFoundError("no")
+
+        hub.open = refuse
+        assert api.post(FEEDS, json=start_body(), headers=headers).status_code >= 400
+        assert len(api.app.state.yahoo_feeds) == 0  # type: ignore[attr-defined]
+        hub.open = real
+        assert api.post(FEEDS, json=start_body(), headers=headers).status_code == 201
+
+
+def test_a_yahoo_feed_started_without_sleepers_list_is_one_the_matcher_waits_on(
+    fake_sleeper: FakeSleeperAPI,
+) -> None:
+    fake_sleeper.broken["/players/nfl"] = 500
+    with yahoo_api(sleeper_retry_backoff_seconds=0) as api:
+        started = start(api)
+        waiting = api.app.state.espn_matcher._feeds.without_player_list()  # type: ignore[attr-defined]
+        assert [feed.feed_id for feed in waiting] == [started["feedId"]]
