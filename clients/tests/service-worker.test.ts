@@ -79,7 +79,7 @@ describe("the service worker", () => {
     await w.fire("push", data({ url: "http://[" }));
     expect(w.shown).toHaveBeenCalledTimes(5);
     for (const call of w.shown.mock.calls as unknown as [string, { data: { url: string } }][]) {
-      expect(call[0]).toBe("OnTheClock");
+      expect(call[0]).toBe("Handcuff");
       expect(call[1].data.url).toBe(`${SCOPE}league/`);
     }
   });

@@ -13,14 +13,14 @@ import { readShare, SHARE_MESSAGE, type ShareAnswer, type ShareRequest } from ".
 
 export const PANEL_ID = "ontheclock-espn-share";
 
-export const CONSENT_TITLE = "Share this league's past drafts with OnTheClock?";
+export const CONSENT_TITLE = "Share this league's past drafts with Handcuff?";
 export const CONSENT_LINES: readonly string[] = [
   "Sent: each finished draft of this league (this season's and up to three earlier ones): " +
     "every pick, the draft order, the league's settings and scoring, and a scrambled code " +
     "for each manager.",
   "Not sent: your ESPN password or cookies, ESPN account ids, or any person's, team's or " +
     "league's name.",
-  "The OnTheClock server keeps the drafts for your account, encrypted, with the league and " +
+  "The Handcuff server keeps the drafts for your account, encrypted, with the league and " +
     "managers replaced by codes. Whoever runs the server may use them to improve the pick " +
     "predictions.",
   "Delete them any time here or on your account page. Drafts already copied into a training " +
@@ -29,19 +29,20 @@ export const CONSENT_LINES: readonly string[] = [
 ];
 
 const CSS = `
+  :host { color-scheme: light dark; }
   button { font: inherit; cursor: pointer; border-radius: 8px; padding: 10px 14px;
-    border: 1px solid #2a323d; background: #161b22; color: #e6edf3; }
-  button.go { background: #238636; border-color: #238636; }
+    border: 1px solid light-dark(#dcd4c6, #443229); background: light-dark(#ffffff, #261b17); color: light-dark(#1c1713, #f8f1e6); }
+  button.go { background: #0e6b43; border-color: #0e6b43; color: #ffffff; }
   button:disabled { cursor: default; opacity: 0.6; }
   .box { width: min(360px, calc(100vw - 32px)); max-height: 70vh; overflow: auto;
-    margin-bottom: 8px; padding: 14px; border-radius: 12px; background: #161b22;
-    color: #e6edf3; border: 1px solid #2a323d; }
+    margin-bottom: 8px; padding: 14px; border-radius: 12px; background: light-dark(#ffffff, #261b17);
+    color: light-dark(#1c1713, #f8f1e6); border: 1px solid light-dark(#dcd4c6, #443229); }
   h2 { margin: 0 0 8px; font-size: 15px; }
   p { margin: 0 0 8px; }
   .row { display: flex; gap: 8px; flex-wrap: wrap; }
   .root { display: flex; flex-direction: column; align-items: flex-end; }
   .note { width: min(360px, calc(100vw - 32px)); margin-bottom: 8px; padding: 12px 14px;
-    border-radius: 12px; background: #161b22; color: #e6edf3; border: 1px solid #2a323d; }
+    border-radius: 12px; background: light-dark(#ffffff, #261b17); color: light-dark(#1c1713, #f8f1e6); border: 1px solid light-dark(#dcd4c6, #443229); }
   .note h2 { margin: 0 0 4px; font-size: 14px; }
   .note .row { margin-top: 8px; }
   .main { display: flex; flex-direction: column; align-items: flex-end; }

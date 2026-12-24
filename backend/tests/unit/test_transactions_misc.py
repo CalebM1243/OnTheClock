@@ -8,6 +8,7 @@ from datetime import UTC, datetime
 import pytest
 
 from ontheclock.adapters.errors import UnexpectedPayloadError
+from ontheclock.config import MAX_ACCOUNTS_LIMIT
 from ontheclock.transactions import store as store_module
 from ontheclock.transactions.espn import espn_photo
 from ontheclock.transactions.grade import (
@@ -332,8 +333,8 @@ def test_store_keeps_a_card_for_a_week() -> None:
     assert store.count("a") == 0
 
 
-def test_store_keeps_ten_leagues_and_a_thousand_callers() -> None:
-    assert (MAX_LEAGUES_PER_CALLER, MAX_CALLERS) == (10, 1000)
+def test_store_keeps_ten_leagues_and_as_many_callers_as_accounts() -> None:
+    assert (MAX_LEAGUES_PER_CALLER, MAX_CALLERS) == (10, MAX_ACCOUNTS_LIMIT)
     store = CardStore()
     for i in range(10):
         store.put("a", str(i), 2026, _card(), NOW)
@@ -341,10 +342,10 @@ def test_store_keeps_ten_leagues_and_a_thousand_callers() -> None:
     store.put("a", "10", 2026, _card(), NOW)
     assert store.get("a", "0") is None
     assert store.get("a", "1") is not None
-    for i in range(1, 1000):  # with "a": exactly a thousand callers
+    for i in range(1, MAX_CALLERS):  # with "a": exactly as many callers as may exist
         store.put(f"c{i}", "1", 2026, _card(), NOW)
     assert store.count("a") == 10
-    store.put("c1000", "1", 2026, _card(), NOW)
+    store.put(f"c{MAX_CALLERS}", "1", 2026, _card(), NOW)
     assert store.count("a") == 0  # the caller seen longest ago goes
     assert store.count("c1") == 1
 

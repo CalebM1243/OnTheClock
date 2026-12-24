@@ -1,5 +1,5 @@
 /**
- * The OnTheClock panel: one component for the in-page overlay and the dashboard.
+ * The Handcuff panel: one component for the in-page overlay and the dashboard.
  * It renders a `PanelView` and nothing else; all wording and numbers are decided in
  * `core/view.ts`.
  *
@@ -57,11 +57,16 @@ export { Logo };
 
 export type TabId = "advice" | "odds" | "opponents" | "report";
 
+/** The colour set the person chose for the panel (none: the device decides). */
+export type PanelTheme = "light" | "dark";
+
 /** The person's word on who makes the picks of the team in `slot`. */
 export type SayPresence = (slot: number, presence: Presence) => void;
 
 export interface PanelProps {
   readonly view: PanelView;
+  /** Light or dark when the person chose one; left out, the panel follows the device. */
+  readonly theme?: PanelTheme | undefined;
   readonly onChooseSlot: (slot: number) => void;
   /** The page is looking up which team is the person's: the picker says so, and waits. */
   readonly findingTeam?: boolean;
@@ -1207,8 +1212,9 @@ export function Panel(props: PanelProps): JSX.Element {
   return (
     <section
       class="otc"
+      data-theme={props.theme}
       data-testid="otc-panel"
-      aria-label="OnTheClock"
+      aria-label="Handcuff"
       onKeyDown={sheet.onKeyDown}
     >
       <Header
@@ -1332,7 +1338,7 @@ function Header(props: {
     <header class="otc-head">
       <div class="otc-brand display">
         <Logo />
-        <span>OnTheClock</span>
+        <span>Handcuff</span>
       </div>
       <div class="otc-head-right">
         <span class="otc-status" role="status">
@@ -1427,7 +1433,7 @@ function KeeperHint(props: { readonly query: string | null; readonly page: strin
       <span>
         Keeper league: see which of your players are worth the pick they cost on{" "}
         {props.page === undefined ? (
-          "the OnTheClock dashboard's Keepers page."
+          "the Handcuff dashboard's Keepers page."
         ) : (
           <a href={`${props.page}${props.query}`} target="_blank" rel="noopener noreferrer">
             the Keepers page
@@ -1611,6 +1617,7 @@ function youAreUp(view: PanelView): string | null {
 /** The collapsed panel: a small button that says whose turn it is. */
 export function Pill(props: {
   readonly view: PanelView;
+  readonly theme?: PanelTheme | undefined;
   readonly onExpand: () => void;
 }): JSX.Element {
   const { clock, connection, boardBehind } = props.view;
@@ -1633,9 +1640,10 @@ export function Pill(props: {
     <button
       type="button"
       class="otc-pill"
+      data-theme={props.theme}
       data-mode={trouble === null ? (clock?.mode ?? "") : ""}
       onClick={props.onExpand}
-      aria-label={`OnTheClock: ${text}. Open panel`}
+      aria-label={`Handcuff: ${text}. Open panel`}
     >
       <Logo size={18} />
       <span>{text}</span>

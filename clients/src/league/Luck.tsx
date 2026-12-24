@@ -179,7 +179,7 @@ export function LuckBars(props: {
 
 const CH = 280;
 const PAD = { left: 48, right: 26, top: 14, bottom: 30 };
-const LUCKY = "var(--ot-accent)";
+const LUCKY = "var(--ot-accent-mark)";
 const UNLUCKY = "var(--ot-series-2)";
 
 /** Cumulative luck by week: the luckiest and unluckiest teams in colour, the rest grey. */

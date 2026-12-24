@@ -56,7 +56,7 @@ export const ESPN_PASTED: Problem = {
   link: { href: EXTENSION_PAGE, label: "Get the extension" },
 };
 export const YAHOO_PASTED: Problem = {
-  message: "OnTheClock works with Sleeper and ESPN, not Yahoo.",
+  message: "Handcuff works with Sleeper and ESPN, not Yahoo.",
 };
 export const USERNAME_ON_DRAFT_PAGE: Problem = {
   message: "To find your league by username, use the League page.",

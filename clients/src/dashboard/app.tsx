@@ -10,6 +10,7 @@
  * draft, the team per draft) is kept in this browser's local storage, on this
  * device only.
  */
+import { useSiteTheme } from "../ui/useSiteTheme";
 import { type PlayerTag } from "../core/tags";
 import { useTags } from "./useTags";
 import type { JSX } from "preact";
@@ -636,6 +637,7 @@ export function App(props: AppProps): JSX.Element {
   const draftId = remembered.draftId;
   const slot = draftId === null ? null : (remembered.slots[draftId] ?? null);
   const tags = useTags(props.loadTags, following ? remembered.token : null);
+  const siteTheme = useSiteTheme();
 
   const update = (next: Remembered): void => {
     setRemembered(next);
@@ -679,6 +681,7 @@ export function App(props: AppProps): JSX.Element {
   }
   return (
     <LivePanel
+      theme={siteTheme}
       store={store}
       refind={refind}
       slot={slot}

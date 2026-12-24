@@ -1,25 +1,27 @@
 // A Vite plugin for the dashboard build: gives every page that starts from `<main
 // id="app">` a first screen that is never blank. Until the app starts (and replaces it) the
-// page says "Opening OnTheClock…", and after 8 seconds "This is taking long" with a
+// page says "Opening Handcuff…", and after 8 seconds "This is taking long" with a
 // Reload link; public/boot-guard.js (async, so a hanging guard can't block the page) reloads the page when a script is lost. No inline
 // script (the content security policy has none): the delay is a CSS animation.
 
 const EMPTY_APP = '<main id="app"></main>';
 
 export const BOOT_CSS = `<style>
-.otc-boot{box-sizing:border-box;min-height:100vh;padding:24px;background:#0f1318;color:#e8eaed;font:16px/1.5 system-ui,-apple-system,sans-serif}
+.otc-boot{box-sizing:border-box;min-height:100vh;padding:24px;background:#1a1210;color:#f8f1e6;font:16px/1.5 system-ui,-apple-system,sans-serif}
+@media(prefers-color-scheme:light){:root:not([data-theme=dark]) .otc-boot{background:#f4f1ea;color:#1c1713}}
+:root[data-theme=light] .otc-boot{background:#f4f1ea;color:#1c1713}
 .otc-boot:not(:only-child){display:none}
 .otc-boot p{margin:0 0 12px}
 .otc-boot-first,.otc-boot-slow{opacity:0;visibility:hidden;animation:otc-boot-show 0s forwards}
 .otc-boot-first{animation-delay:1s}
 .otc-boot-slow{animation-delay:8s}
-.otc-boot a{display:inline-block;padding:12px 20px;border-radius:8px;background:#ffb224;color:#0f1318;font-weight:600;text-decoration:none}
+.otc-boot a{display:inline-block;padding:12px 20px;border-radius:8px;background:#ffb224;color:#1f1204;font-weight:600;text-decoration:none}
 @keyframes otc-boot-show{to{opacity:1;visibility:visible}}
 </style>`;
 
 export const BOOT_APP =
     '<main id="app"><div class="otc-boot" data-boot>' +
-    '<p class="otc-boot-first" role="status">Opening OnTheClock…</p>' +
+    '<p class="otc-boot-first" role="status">Opening Handcuff…</p>' +
     '<div class="otc-boot-slow"><p>This is taking long. Your signal may be weak.</p>' +
     '<a href="" data-boot-reload>Reload</a></div></div></main>';
 

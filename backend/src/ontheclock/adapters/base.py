@@ -71,6 +71,16 @@ class FedSource(Protocol):
 
 
 @runtime_checkable
+class SlowableSource(Protocol):
+    """A source the server reads the platform for, which can be told to read the picks
+    less often when too many drafts are being read at once."""
+
+    def slow_by(self, factor: float) -> None:
+        """Read the picks ``factor`` times (1 or more) less often than usual."""
+        ...
+
+
+@runtime_checkable
 class HintedSource(Protocol):
     """A source that can be told a pick was probably just made, and look sooner
     (Sleeper: the draft page heard it). Only a hint: the source still reads the picks

@@ -129,6 +129,7 @@ from ontheclock.sessions.findings import FindingsSource, Researched, ResearchUse
 from ontheclock.sessions.hub import DraftSession
 from ontheclock.sessions.kept import KeptCopies
 from ontheclock.sessions.news import NewsChecks
+from ontheclock.sessions.places import AdvicePlaces
 from ontheclock.sessions.planning import Planning, PlanRequest
 from ontheclock.sessions.predictions import PlanningBasis, PredictionService
 from ontheclock.sessions.tasks import looked_at, stop_tasks
@@ -145,6 +146,10 @@ class AdviceNotSetUpError(AdviceUnavailableError):
 
 class ProjectionsUnavailableError(Exception):
     """The projections could not be read and none are held. Ask again later."""
+
+
+class AdviceFullError(Exception):
+    """Every place for advice is taken (:mod:`.places`): this draft is asked to wait."""
 
 
 class AdviceBusyError(Exception):
@@ -871,8 +876,11 @@ class AdviceService:
         news: NewsChecks | None = None,
         planner_seconds: float = 0.0,
         experts: ExpertMix | None = None,
+        places: AdvicePlaces | None = None,
     ) -> None:
         """``projections=None``: advice is not set up; every request says so.
+        ``places``: how many drafts may be advised on the live channel at once (none
+        without it: no limit).
         ``espn_places``: ESPN's own ranking for an ESPN draft, which prices its auction
         (see :func:`auction_list`); the ESPN feeds are made after this service, so it
         can be set later (``service.espn_places``).
@@ -890,6 +898,7 @@ class AdviceService:
         ``planner_seconds``: how long the whole-draft planner may take to reorder the
         advice for a pick on the clock (:mod:`.planning`); 0: no planner."""
         self.planning = Planning(planner_seconds)
+        self.places = places if places is not None else AdvicePlaces(0)
         self.news = news
         self.experts = experts
         """Expert ranks to mix into what a draft is advised on (none without it)."""

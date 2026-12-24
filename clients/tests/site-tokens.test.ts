@@ -99,7 +99,7 @@ describe("design tokens", () => {
 
   it("raises the greys when the person asks for more contrast", () => {
     expect(TOKENS_CSS).toMatch(
-      /@media \(prefers-contrast: more\) \{\s*:root \{[^}]*--ot-muted: var\(--ot-text-2\)[^}]*--ot-faint: var\(--ot-text-2\)/,
+      /@media \(prefers-contrast: more\) \{\s*:root:root:root \{[^}]*--ot-muted: var\(--ot-text-2\)[^}]*--ot-faint: var\(--ot-text-2\)/,
     );
   });
 });

@@ -35,6 +35,7 @@ from starlette.requests import HTTPConnection
 
 from ontheclock.account_data import caller_key
 from ontheclock.accounts import Account, AccountStore, key_hash, looks_like_session
+from ontheclock.adapters.fair import note_account
 from ontheclock.config import Settings
 from ontheclock.signin import SESSION_COOKIE
 
@@ -241,6 +242,7 @@ def require_token(request: Request) -> None:
             headers = {"Retry-After": "60"}
         raise HTTPException(status_code=status, detail=detail, headers=headers)
     request.state.caller = verdict
+    note_account(verdict.key)
 
 
 def holds_a_key(connection: HTTPConnection) -> bool:

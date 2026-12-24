@@ -71,7 +71,7 @@ if (window.top === window) {
     setInterval: (callback, ms) => setInterval(callback, ms),
     now: () => Date.now(),
     history: true,
-    log: (text) => console.info(`OnTheClock ${text}`),
+    log: (text) => console.info(`Handcuff ${text}`),
     onNote: (note, page, drafted) => {
       void notes.reported(page.leagueId, page.season, note, drafted);
       // Hold the port only while a sign-in or the server is what stops the read.

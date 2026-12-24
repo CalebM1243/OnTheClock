@@ -7,6 +7,7 @@
  * the list on the left; on the right is the same panel as in a live draft (who to take,
  * who will last, and the draft report at the end), on the draft's live channel.
  */
+import { useSiteTheme } from "../ui/useSiteTheme";
 import { SERVER_OFF } from "../core/host-answer";
 import type { ComponentChildren, JSX } from "preact";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
@@ -121,6 +122,7 @@ function Advice(props: {
     [store, onGone],
   );
   const [client, setClient] = useState<{ retry(): void } | null>(null);
+  const siteTheme = useSiteTheme();
   const finished = useRef(props.draft.complete);
   finished.current = props.draft.complete;
   const { serverUrl, createClient, loadTags } = props.props;
@@ -149,6 +151,7 @@ function Advice(props: {
   }, [serverUrl, createClient, draftId, slot, props.token, store]);
   return (
     <LivePanel
+      theme={siteTheme}
       store={store}
       slot={slot}
       tags={tags}

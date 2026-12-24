@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import os
 import re
+import shutil
 from decimal import Decimal
 from functools import lru_cache
 from pathlib import Path
@@ -33,6 +34,8 @@ and sign-in can send the extension's one-time code only to it."""
 MIN_PRODUCTION_TOKEN_LENGTH = 32
 """``secrets.token_urlsafe(32)`` gives 43 characters. Anything much shorter can be
 guessed by trying, and wrong guesses are not slowed down by the per-client limit."""
+SMALL_VOLUME_BYTES = 1_000_000_000
+"""A volume this size or smaller gets the smaller totals for the saved data."""
 MAX_ACCOUNTS_LIMIT = 5000
 """The most accounts one server keeps (the largest ``max_accounts``)."""
 
@@ -42,6 +45,10 @@ class Settings(BaseSettings):
 
     environment: Literal["local", "test", "production"] = "local"
     log_level: str = "INFO"
+    player_pictures: bool = True
+    """``ONTHECLOCK_PLAYER_PICTURES=off`` takes the player pictures and team logos out of the
+    pages: the content policy stops allowing the two image servers, so no picture is
+    requested and every player shows his letters on his team's color."""
     sleeper_base_url: str = "https://api.sleeper.app/v1"
     sleeper_timeout_seconds: float = 10.0
     sleeper_calls_per_minute: float = Field(
@@ -55,6 +62,10 @@ class Settings(BaseSettings):
     """Wait before the first retry of a failed Sleeper call; it doubles per retry."""
     sleeper_max_wait_seconds: float = Field(default=5.0, ge=0)
     """A Sleeper call that would wait longer than this for its turn fails instead."""
+    sleeper_share_reads: bool = True
+    """The season pages and alerts keep Sleeper's answers for a few seconds and share
+    them (``adapters/sleeper/shared.py``). Off: every page asks Sleeper itself (the load
+    measurement's "before" runs, and a way back if sharing is ever suspect)."""
     sleeper_background_share: float = Field(default=0.3, gt=0, lt=1)
     """The part of the budget that everything except following live drafts may use
     (one-off lookups, reading past drafts). The rest is kept for live polling, so a
@@ -62,6 +73,11 @@ class Settings(BaseSettings):
     max_live_drafts: int = Field(default=15, ge=1, le=100)
     """Drafts followed at once. The limit actually used is :attr:`live_drafts_limit`,
     which is lower if the Sleeper budget can't pay for this many."""
+    max_fed_drafts: int = Field(default=100, ge=1, le=500)
+    """``ONTHECLOCK_MAX_FED_DRAFTS``: drafts followed at once that a client feeds (the
+    extension reads the platform and posts the picks). They cost the server next to no
+    platform calls, so they have a limit of their own, apart from ``max_live_drafts``
+    (the drafts the server reads itself, 7 on the default budget)."""
     live_idle_seconds: float = Field(default=300.0, ge=10, le=3600)
     """A followed draft nobody has asked about for this long is dropped."""
     live_ready_timeout_seconds: float = Field(default=15.0, gt=0, le=60)
@@ -122,6 +138,14 @@ class Settings(BaseSettings):
     lets advice use more than one core (each process holds the season's rows and costs
     about 80 MB). Default 1, so a deploy changes nothing until this is raised. 0: one per
     core this process may run on, at most 4."""
+    max_advised_drafts: int | None = Field(default=None, ge=0, le=10000)
+    """``ONTHECLOCK_MAX_ADVISED_DRAFTS``: how many snake drafts get advice at once. A
+    draft takes a place when someone following it first asks for advice and keeps it
+    until it ends (through reloads and restarts); a draft that finds none keeps its
+    board, is told "Busy right now" and asks again every 30 s, so the drafts that have
+    a place stay fast. 0: no limit. Auctions need no place. Not set: 20 for each
+    advice worker (the CPUs advice runs on), at most 60: what docs/CAPACITY.md
+    measured with advice in about a second."""
     planner_seconds: float = Field(default=12.0, ge=0, le=30)
     """``ONTHECLOCK_PLANNER_SECONDS``: how long the whole-draft planner may take to
     reorder the advice for a pick on the clock (snake redrafts). 0 turns it off."""
@@ -286,6 +310,24 @@ class Settings(BaseSettings):
     """Accounts after which an open sign-up says the server is full."""
     new_accounts_per_day: int = Field(default=50, ge=1, le=MAX_ACCOUNTS_LIMIT)
     """New accounts an open sign-up makes per UTC day."""
+    league_copies_total_mb: int | None = Field(default=None, ge=1, le=100_000)
+    """The most the saved ESPN league pages (``espn_leagues.sqlite3``) hold in all, in MB.
+    Not set: 50, or 20 on a volume of 1 GB or less (:attr:`small_volume`). One account
+    holds at most 8 MB of it; when the total is full the account that uses the most gives
+    up its oldest read (docs/CAPACITY.md)."""
+    espn_uploads_total_mb: int = Field(default=40, ge=1, le=100_000)
+    """The most the ESPN uploads kept in memory (for newer injury news) hold in all, in MB."""
+    espn_numbers_total_mb: int = Field(default=20, ge=1, le=100_000)
+    """The most the dated copies of ESPN's numbers (``espn-numbers/``) hold in all, in MB."""
+    imports_account_mb: int | None = Field(default=None, ge=1, le=1000)
+    """The most the shared past drafts of one account hold, in MB (sealed, as stored).
+    Not set: 10, or 3 on a volume of 1 GB or less."""
+    imports_total_mb: int | None = Field(default=None, ge=1, le=100_000)
+    """The most the shared past drafts of all accounts hold, in MB. Not set: 100, or 20
+    on a volume of 1 GB or less."""
+    imports_min_free_mb: int = Field(default=100, ge=0, le=100_000)
+    """Nothing new is saved to the shared past drafts with less than this free on the
+    disk. A copy of that size is also held back, so deleting still works on a full disk."""
     admin_emails: str = ""
     """Comma-separated emails of the operator. They may always sign in (no allowlist
     entry needed) and only they see the admin page (``/admin``), where the allowlist is
@@ -471,6 +513,40 @@ class Settings(BaseSettings):
         live_budget = self.sleeper_calls_per_minute - self.sleeper_background_calls_per_minute
         affordable = int(live_budget // PollingConfig().calls_per_minute)
         return max(1, min(self.max_live_drafts, affordable))
+
+    @property
+    def small_volume(self) -> bool:
+        """Whether the volume the accounts file is on holds 1 GB or less (Railway's
+        0.5 GB volume), looked at when the server starts. The stores' totals are smaller
+        there, so the in-season captures keep their room (docs/CAPACITY.md). A volume
+        that can't be read counts as small."""
+        if self.accounts_db is None:
+            return False
+        folder = self.accounts_db.parent
+        while not folder.exists() and folder != folder.parent:
+            folder = folder.parent
+        try:
+            return shutil.disk_usage(folder).total <= SMALL_VOLUME_BYTES
+        except OSError:
+            return True
+
+    @property
+    def league_copies_limit_mb(self) -> int:
+        if self.league_copies_total_mb is not None:
+            return self.league_copies_total_mb
+        return 20 if self.small_volume else 50
+
+    @property
+    def imports_account_limit_mb(self) -> int:
+        if self.imports_account_mb is not None:
+            return self.imports_account_mb
+        return 3 if self.small_volume else 10
+
+    @property
+    def imports_total_limit_mb(self) -> int:
+        if self.imports_total_mb is not None:
+            return self.imports_total_mb
+        return 20 if self.small_volume else 100
 
     @property
     def signup_problem(self) -> str | None:

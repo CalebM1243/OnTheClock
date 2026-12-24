@@ -38,7 +38,14 @@ from importlib import resources
 from pathlib import Path
 
 from ontheclock.adapters.sleeper.projections import _is_amount
-from ontheclock.news.events import CLASSES, SEASON_GAMES, Confidence, Event, EventClass
+from ontheclock.news.events import (
+    CLASSES,
+    LENGTH_UNKNOWN,
+    SEASON_GAMES,
+    Confidence,
+    Event,
+    EventClass,
+)
 
 VOLUME_LOW, VOLUME_HIGH = 0.5, 1.5
 MAX_EFFECT_FILE_BYTES = 1_000_000
@@ -231,13 +238,23 @@ def _eligible(
 
 
 def _unconflicted(events: list[Event]) -> tuple[list[Event], list[Skipped]]:
-    """Drop every event of a class that the player has two different details for."""
+    """Drop every event of a class that the player has two different details for. An
+    injury report that names no length is not a different one: a report that names one
+    is used instead."""
     by_class: dict[EventClass, list[Event]] = {}
     for event in events:
         by_class.setdefault(event.event_class, []).append(event)
     keep: list[Event] = []
     skipped: list[Skipped] = []
     for group in by_class.values():
+        named = [e for e in group if e.detail != LENGTH_UNKNOWN]
+        if named and len(named) < len(group):
+            skipped += [
+                Skipped(e.id, "another report names the length")
+                for e in group
+                if e.detail == LENGTH_UNKNOWN
+            ]
+            group = named
         differing = len({(e.detail, e.games) for e in group}) > 1
         if differing:
             skipped += [Skipped(e.id, "conflicting reports of the same class") for e in group]
@@ -248,6 +265,8 @@ def _unconflicted(events: list[Event]) -> tuple[list[Event], list[Skipped]]:
 
 def _priced(event: Event, effects: EffectMap) -> Effect | None:
     """What the event is worth, or None when it has no price."""
+    if event.detail == LENGTH_UNKNOWN:  # no length, so no price, whatever a map says
+        return None
     if event.event_class is EventClass.SUSPENSION:
         return Effect(games_share=(SEASON_GAMES - (event.games or 0)) / SEASON_GAMES)
     effect = effects.effect_for(event)
