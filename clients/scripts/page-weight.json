@@ -1,5 +1,7 @@
 {
   ".": 77500,
+  ". +boot-app": 76000,
+  ". +open": 25000,
   "account": 31000,
   "board": 58000,
   "cheatsheet": 66100,

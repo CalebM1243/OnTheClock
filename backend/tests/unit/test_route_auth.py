@@ -31,6 +31,7 @@ from ontheclock.main import create_app
 # ONTHECLOCK_STATS_PUBLIC switch opens; off (the default, and here) they need a key.
 PUBLIC: dict[tuple[str, str], str] = {
     ("GET", "/"): "redirects to the dashboard",
+    ("GET", "/robots.txt"): "tells search engines which pages to list",
     ("GET", "/healthz"): "liveness; details only with the status token (#225)",
     ("GET", "/auth/google/start"): "starts Sign in with Google",
     ("GET", "/auth/google/callback"): "Google sends the person back here",

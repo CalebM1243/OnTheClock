@@ -7,7 +7,7 @@
  * 12-23; raise one in the same change that adds code on purpose.
  */
 import { readFileSync, readdirSync, statSync } from "node:fs";
-import { resolve, dirname, join, relative } from "node:path";
+import { resolve, dirname, join, relative, basename } from "node:path";
 import { gzipSync } from "node:zlib";
 
 /** Files a page's HTML pulls in before first paint: scripts, preloads and style sheets. */
@@ -33,6 +33,40 @@ export function staticImports(js) {
     return [...found];
 }
 
+/** Scripts a built script loads on demand (`import("./x.js")`), not at once. */
+export function dynamicImports(js) {
+    const found = new Set();
+    for (const m of js.matchAll(/\bimport\(\s*["'`](\.[^"'`]+)["'`]\s*\)/g)) found.add(m[1]);
+    return [...found];
+}
+
+/** The gzip size of `roots` and everything they load at once, each file counted once.
+ * Also returns the scripts they fetch later (`import()`), for the caller to weigh on top. */
+function weigh(roots, already = new Set()) {
+    const seen = new Set(already);
+    const queue = [...roots];
+    const later = [];
+    let bytes = 0;
+    while (queue.length > 0) {
+        const [current, isHtml] = queue.pop();
+        if (seen.has(current)) continue;
+        seen.add(current);
+        const body = readFileSync(current);
+        bytes += gzipSync(body).length;
+        const text = body.toString("utf8");
+        const refs = isHtml
+            ? referencedFiles(text)
+            : current.endsWith(".js")
+              ? staticImports(text)
+              : [];
+        for (const ref of refs) queue.push([resolve(dirname(current), ref), false]);
+        if (current.endsWith(".js")) {
+            for (const ref of dynamicImports(text)) later.push(resolve(dirname(current), ref));
+        }
+    }
+    return { bytes, seen, later };
+}
+
 export function pageWeights(dist) {
     const pages = {};
     const walk = (dir) => {
@@ -45,24 +79,15 @@ export function pageWeights(dist) {
     walk(dist);
     const out = {};
     for (const [page, file] of Object.entries(pages)) {
-        const seen = new Set();
-        const queue = [[file, true]];
-        let bytes = 0;
-        while (queue.length > 0) {
-            const [current, isHtml] = queue.pop();
-            if (seen.has(current)) continue;
-            seen.add(current);
-            const body = readFileSync(current);
-            bytes += gzipSync(body).length;
-            const text = body.toString("utf8");
-            const refs = isHtml
-                ? referencedFiles(text)
-                : current.endsWith(".js")
-                  ? staticImports(text)
-                  : [];
-            for (const ref of refs) queue.push([resolve(dirname(current), ref), false]);
+        const first = weigh([[file, true]]);
+        out[page] = first.bytes;
+        // A page that fetches more code once it has started (the home page fetches the
+        // front page or the draft page, whichever the visit needs) has one more weight for
+        // each piece: what that visit downloads in all. Named by the piece's file name.
+        for (const target of new Set(first.later)) {
+            const name = basename(target).replace(/-[A-Za-z0-9_-]{8}\.js$/, "");
+            out[`${page} +${name}`] = first.bytes + weigh([[target, false]], first.seen).bytes;
         }
-        out[page] = bytes;
     }
     return out;
 }
