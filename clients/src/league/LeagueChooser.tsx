@@ -15,6 +15,8 @@ import {
   ESPN_CHOICE_KEY,
   leagueIdFromInput,
   loadEspnLeagues,
+  loadEspnNames,
+  loadSleeperKind,
   loadUserLeagues,
   oldReadText,
   validUsername,
@@ -284,15 +286,37 @@ function LeagueList(props: {
   );
 }
 
-/** ESPN has no league names: "League 12345 (2026)". */
-export function espnLeagueLabel(league: EspnLeagueKept): string {
-  return `League ${league.leagueId} (${league.season})`;
+/** The league's own name with its season, or "League 12345 (2026)" while it isn't known. */
+export function espnLeagueLabel(league: EspnLeagueKept, name?: string): string {
+  return `${name ?? `League ${league.leagueId}`} (${league.season})`;
+}
+
+/** The names of the person's ESPN leagues, asked for once there is a league to name (so a
+ * page without one asks nothing, and the lineup is never kept waiting). */
+function useEspnNames(
+  props: Pick<ChooserProps, "serverUrl" | "fetch" | "token">,
+  wanted: boolean,
+): ReadonlyMap<string, string> {
+  const { serverUrl, fetch, token } = props;
+  const [names, setNames] = useState<ReadonlyMap<string, string>>(new Map());
+  useEffect(() => {
+    if (!wanted) return undefined;
+    let live = true;
+    void loadEspnNames(fetch, serverUrl, token).then((found) => {
+      if (live) setNames(found);
+    });
+    return () => {
+      live = false;
+    };
+  }, [fetch, serverUrl, token, wanted]);
+  return names;
 }
 
 function EspnChooser(props: ChooserProps): JSX.Element {
   const { serverUrl, fetch, token, storage } = props;
   const [leagues, setLeagues] = useState<LoadedLeagues | null>(null);
   const [attempt, setAttempt] = useState(0);
+  const names = useEspnNames(props, leagues?.kind === "ok" && leagues.leagues.length > 0);
   useEffect(() => {
     let live = true;
     setLeagues(null);
@@ -343,7 +367,9 @@ function EspnChooser(props: ChooserProps): JSX.Element {
             aria-pressed={league.leagueId === shown?.leagueId}
             onClick={() => props.onEspn(league.leagueId)}
           >
-            <span class="otl-league-name">{espnLeagueLabel(league)}</span>
+            <span class="otl-league-name">
+              {espnLeagueLabel(league, names.get(league.leagueId))}
+            </span>
           </button>
           <OldRead readAt={league.readAt} now={props.now} />
         </li>
@@ -384,6 +410,8 @@ export function LeagueBar(
       live = false;
     };
   }, [fetch, serverUrl, token, storage, platform, props.epoch]);
+  const names = useEspnNames(props, platform === "espn" && espn !== null);
+  const defenders = useDefenders(props);
   const button = useRef<HTMLButtonElement>(null);
   const wasOpen = useRef(false);
   useEffect(() => {
@@ -396,8 +424,10 @@ export function LeagueBar(
     ? (props.choice?.name ?? "Your Sleeper league")
     : espn === null
       ? "Your ESPN league"
-      : espnLeagueLabel(espn);
-  const where = sleeper ? ["Sleeper", props.choice?.username ?? ""] : ["ESPN"];
+      : (names.get(espn.leagueId) ?? espnLeagueLabel(espn));
+  const where = sleeper
+    ? ["Sleeper", props.choice?.username ?? ""]
+    : ["ESPN", espn === null ? "" : `${espn.season}`];
   return (
     <section class="otl-bar" aria-label="League">
       <div class="otl-bar-line">

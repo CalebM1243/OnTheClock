@@ -346,6 +346,68 @@ function readEspnLeagues(
   );
 }
 
+/** The names of the person's ESPN leagues, by league id. The waivers read keeps no name; the
+ * copy kept for practice drafts does. Empty when it can't be read. Never throws. */
+export async function loadEspnNames(
+  fetchFn: LeagueFetch,
+  baseUrl: string,
+  token: string,
+): Promise<ReadonlyMap<string, string>> {
+  const leagues = await request<unknown>(
+    fetchFn,
+    baseUrl,
+    token,
+    "/api/v1/practice/espn-leagues",
+    async (answer) => (answer.status === 200 ? answer.json() : []),
+    LOAD_TIMEOUT_MS,
+  );
+  const names = new Map<string, string>();
+  for (const league of Array.isArray(leagues) ? leagues : []) {
+    const { leagueId, name } = (league ?? {}) as { leagueId?: unknown; name?: unknown };
+    if (typeof leagueId !== "string" || typeof name !== "string") continue;
+    // A league without a name comes as "ESPN league 12345": no better than our own words.
+    if (name.trim() !== "" && name !== `ESPN league ${leagueId}`) names.set(leagueId, name.trim());
+  }
+  return names;
+}
+
+/** What the server says of a Sleeper league's kind: a guillotine league, and how many
+ * starting spots take individual defenders (IDP). `null` when the server can't say, so
+ * a tab is never hidden, nor a notice shown, on a failed read. Never throws. */
+export async function loadSleeperKind(
+  fetchFn: LeagueFetch,
+  baseUrl: string,
+  token: string,
+  leagueId: string,
+  timeoutMs = LOAD_TIMEOUT_MS,
+): Promise<{ readonly guillotine: boolean; readonly defenders: number } | null> {
+  const result = await request<{
+    kind: "ok";
+    found: { readonly guillotine: boolean; readonly defenders: number } | null;
+  }>(
+    fetchFn,
+    baseUrl,
+    token,
+    `/api/v1/sleeper/leagues/${encodeURIComponent(leagueId)}/format`,
+    async (answer) => {
+      const body = (await answer.json()) as { guillotine?: unknown; defenders?: unknown } | null;
+      const defenders = body?.defenders;
+      return {
+        kind: "ok",
+        found:
+          answer.status === 200
+            ? {
+                guillotine: body?.guillotine === true,
+                defenders: typeof defenders === "number" && defenders > 0 ? defenders : 0,
+              }
+            : null,
+      };
+    },
+    timeoutMs,
+  );
+  return result.kind === "ok" ? result.found : null;
+}
+
 /** Whether a Sleeper league is a guillotine one; `false` when the server can't say,
  * so a tab is never hidden on a failed read. Never throws. */
 export async function loadSleeperGuillotine(

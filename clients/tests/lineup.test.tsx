@@ -107,7 +107,7 @@ function view(lineup: LineupOut): string {
 describe("player pictures on the Lineup tab", () => {
   it("puts a picture before each player in a change, a hole, and the best lineup", () => {
     const { container } = render(<LineupView lineup={LINEUP} now={NOW} onRefresh={() => {}} />);
-    expect(container.querySelectorAll(".otl-swapline .op-pic").length).toBeGreaterThanOrEqual(4);
+    expect(container.querySelectorAll(".otl-row .op-pic").length).toBeGreaterThanOrEqual(4);
     expect(container.querySelector(".otl-hole .op-pic")).not.toBeNull();
     expect(container.querySelector(".otl-table .op-pic")).not.toBeNull();
     for (const pic of container.querySelectorAll(".op-pic")) {
@@ -337,7 +337,7 @@ describe("the Lineup tab's words", () => {
     };
     const best = [{ slot: "RB", player: played }];
     const text = view({ ...LINEUP, live, best });
-    expect(text).toContain("So far 14.2 to 38.2");
+    expect(text).toMatch(/LiveLittle Lambs14\.2.*Rams38\.2/);
     expect(text).toContain("Players still to finish: 1 of yours, 2 of theirs.");
     expect(text).toContain("these odds are rough");
     expect(text).toContain("You trail by 24.0 with 1 of your players left.");
@@ -381,7 +381,7 @@ describe("the Lineup tab's words", () => {
     const text = view({ ...LINEUP, live: ended });
     expect(text).toContain("Games have ended since ESPN was read (");
     expect(text).toContain("final scores aren't counted");
-    expect(text).toMatch(/So far, as of \w{3} [\d:]+ [AP]M 31\.0 to 32\.0/);
+    expect(text).toMatch(/Scores so farLittle Lambs31\.0.*Rams32\.0/);
     expect(text).toContain("as of ESPN's last read (some games have ended since)");
     expect(standingText(ended)).toBeNull();
   });
@@ -399,7 +399,7 @@ describe("the Lineup tab's words", () => {
       asOf: "2026-12-23T13:10:00Z",
     };
     const text = view({ ...LINEUP, live: some });
-    expect(text).toMatch(/So far, as of \w{3} [\d:]+ [AP]M 14\.2 to 9\.0/);
+    expect(text).toMatch(/Scores so farLittle Lambs14\.2.*Rams9\.0/);
     expect(text).toContain("Games have started since ESPN was read");
   });
 

@@ -5,6 +5,7 @@ import { useEffect, useState } from "preact/hooks";
 import type { WaiverAdvice, WaiverAlert, WaiverPlayer } from "../core/api.gen";
 import type { TextStore } from "../dashboard/remembered";
 import { More } from "./More";
+import { Pic } from "./pics";
 import {
   actionText,
   cleared,
@@ -68,7 +69,10 @@ export function AlertsSection(props: {
           ))}
           {back.map((p) => (
             <li key={p.playerId} class="otl-move otl-alert otl-alert-back">
-              <strong>{label(p)}</strong>
+              <strong>
+                <Pic player={p} />
+                {label(p)}
+              </strong>
               <span class="otl-tag otl-tag-new">New</span>
               <span class="otl-why">No longer on the injury report: back to a full week.</span>
             </li>
@@ -101,6 +105,7 @@ function AlertItem(props: {
   return (
     <li class={`otl-move otl-alert otl-alert-${alert.kind}`}>
       <strong>
+        <Pic player={alert.player} />
         {label(alert.player)} <span class="otl-tag">{status}</span>
         {fresh && <span class="otl-tag otl-tag-new">New</span>}
       </strong>
