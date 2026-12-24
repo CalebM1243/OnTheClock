@@ -143,3 +143,4 @@ if ($failures.Count -gt 0) {
 }
 Write-Output ""
 Write-Output "All checks passed."
+exit 0
