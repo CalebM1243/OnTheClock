@@ -313,6 +313,14 @@ class PushStore:
             self._erase()
         return bool(gone)
 
+    def remove_all(self, account: int) -> int:
+        """Forget every phone of the account (its leagues and settings stay). How many."""
+        with self._writing() as db:
+            gone = db.execute("DELETE FROM devices WHERE account = ?", (account,)).rowcount
+        if gone:
+            self._erase()
+        return gone
+
     def _league_key(self, platform: str, league_id: str) -> str:
         return self._key.tag(f"{platform}\n{league_id}")
 

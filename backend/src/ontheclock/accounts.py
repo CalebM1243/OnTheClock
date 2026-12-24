@@ -1246,6 +1246,30 @@ class AccountStore:
             account_id = self._id_of(db, name)
             return db.execute("DELETE FROM sessions WHERE account_id = ?", (account_id,)).rowcount
 
+    def end_other_sessions(self, account_id: int, keep_token: str) -> int:
+        """Sign the account out everywhere but the session ``keep_token`` is. How many
+        sessions ended."""
+        keep = key_hash(keep_token) if looks_like_session(keep_token) else ""
+        with self._writing() as db:
+            return db.execute(
+                "DELETE FROM sessions WHERE account_id = ? AND token_hash != ?",
+                (account_id, keep),
+            ).rowcount
+
+    def id_named(self, name: str) -> int | None:
+        """The account's number by its name (``None``: no such account)."""
+        with self._lock:
+            row = self._db.execute(
+                "SELECT id FROM accounts WHERE name = ?", (name.strip(),)
+            ).fetchone()
+        return None if row is None else int(row[0])
+
+    def id_with_email(self, email: str) -> int | None:
+        """The account's number by its email (``None``: no such account)."""
+        with self._lock:
+            self._reload()
+            return self._id_by_email.get(normal_email(email))
+
     def sessions_of(self, account_id: int) -> list[Session]:
         """The account's sessions that have not ended, oldest first."""
         with self._lock:

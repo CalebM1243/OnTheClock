@@ -160,7 +160,8 @@ keepers cost the round they sit in on the board.
 * Leagues whose keeper rule isn't "last season's round" (price + $5, round − 2 for a
   second year...) are the person's to apply: every cost is editable.
 * At most 16 candidates and 6 keepers (2,517 sets at 4 keepers; well under a second).
-  Two calculations run at a time; a third waits at most 5 seconds, then gets a 503.
+  Two calculations run at a time, one for each account; an account may have three running
+  or waiting, and a fourth gets a 429.
 
 Tests: `backend/tests/unit/test_recommend_keepers.py` (made-up league),
 `test_keeper_odds.py` (fitting, the check and the command), `test_keeper_league.py`,

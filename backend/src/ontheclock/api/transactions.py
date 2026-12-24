@@ -450,6 +450,16 @@ def get_service(request: Request) -> TransactionService:
     return service
 
 
+HISTORIES_READ_AT_ONCE = 20
+
+
+def _reading(app: FastAPI) -> set[str]:
+    reading: set[str] | None = getattr(app.state, "history_reading", None)
+    if reading is None:
+        reading = app.state.history_reading = set()
+    return reading
+
+
 def grading_slot(app: FastAPI) -> asyncio.Semaphore:
     slot: asyncio.Semaphore | None = getattr(app.state, "grading_slot", None)
     if slot is None:
@@ -507,25 +517,29 @@ async def espn_transactions_from_history(
 ) -> TransactionCard:
     # One history is held and graded at a time: a second is turned away before its body
     # is read, so queued requests can't pile up in memory.
-    slot = grading_slot(request.app)
-    if slot.locked():
+    # One upload an account is read at a time, and HISTORIES_READ_AT_ONCE in all (each at
+    # most MAX_HISTORY_BYTES). Grading follows, one at a time.
+    reading = _reading(request.app)
+    caller = _caller_key(request)
+    if caller in reading or len(reading) >= HISTORIES_READ_AT_ONCE:
         raise HTTPException(
             status_code=429,
             detail="Another league is being graded. Try again in a few seconds.",
             headers={"Retry-After": "10"},
         )
-    await slot.acquire()  # not locked: takes it at once
+    reading.add(caller)
     try:
         try:
             async with asyncio.timeout(BODY_SECONDS):
                 raw = await _body(request, MAX_HISTORY_BYTES)
         except TimeoutError:
             raise HTTPException(status_code=408, detail="the history came too slowly") from None
-        snapshot = _parse(EspnHistorySnapshot, raw)
-        read_at = datetime.now(UTC)
-        graded = await _grade(snapshot, read_at)
+        async with grading_slot(request.app):
+            snapshot = _parse(EspnHistorySnapshot, raw)
+            read_at = datetime.now(UTC)
+            graded = await _grade(snapshot, read_at)
     finally:
-        slot.release()
+        reading.discard(caller)
     newer = get_card_store_of(request.app).get(_caller_key(request), league_id)
     if newer is not None and newer.season > graded.season:
         # Last season's page changes nothing once this season's history is here (#1267).

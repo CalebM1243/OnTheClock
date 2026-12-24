@@ -93,7 +93,7 @@ import json
 import logging
 import math
 import time
-from collections import Counter
+from collections import Counter, OrderedDict
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Annotated, Any, Literal, Protocol
@@ -272,6 +272,8 @@ class ChannelLimits:
     Counted before the hello, when nothing else is known."""
     per_account: int = 6
     """Connections one account may hold (counted after its hello)."""
+    max_waiting: int = 200
+    """Connections waiting to sign in, counted apart from ``max_connections``."""
     hello_seconds: float = 5.0
     max_hello_bytes: int = 2048
     send_seconds: float = 10.0
@@ -382,6 +384,8 @@ class LiveChannels:
         self.monotonic = monotonic
         self._by_client: Counter[str] = Counter()
         self._by_account: Counter[str] = Counter()
+        self._waiting: OrderedDict[int, tuple[str, Socket]] = OrderedDict()
+        self._signed_in = 0
         self._closing = asyncio.Event()
         self._nobody = asyncio.Event()
         self._nobody.set()
@@ -449,12 +453,19 @@ class LiveChannels:
         if limited:
             await self.close_socket(socket, TOO_MANY, "too many requests; try again in a minute")
             return
-        if len(self) >= limits.max_connections or self._by_client[client] >= limits.per_client:
+        if self._by_client[client] >= limits.per_client:
             await self.close_socket(socket, TOO_MANY, "too many connections")
             return
         self._by_client[client] += 1
         self._nobody.clear()
+        self._waiting[id(socket)] = (client, socket)
         try:
+            if len(self._waiting) > limits.max_waiting:
+                held = Counter(who for who, _ in self._waiting.values())
+                most = max(held.values())
+                drop = next(k for k, (who, _) in self._waiting.items() if held[who] == most)
+                oldest = self._waiting.pop(drop)[1]
+                await self.close_socket(oldest, TOO_MANY, "too many connections")
             await self._serve(socket, draft_id, client, cookie_token)
         except _GoneError:
             pass
@@ -462,6 +473,7 @@ class LiveChannels:
             log.exception("live channel for draft %s failed (%s)", draft_id, type(exc).__name__)
             await self.close_socket(socket, UNAVAILABLE, "something went wrong; connect again")
         finally:
+            self._waiting.pop(id(socket), None)
             self._by_client[client] -= 1
             if self._by_client[client] <= 0:
                 del self._by_client[client]
@@ -481,6 +493,20 @@ class LiveChannels:
             code = {401: UNAUTHORIZED, 429: TOO_MANY}.get(status, UNAVAILABLE)
             await self.close_socket(socket, code, detail)
             return
+        if self._waiting.pop(id(socket), None) is None:
+            return  # closed while its key was being checked
+        if self._signed_in >= self.limits.max_connections:
+            await self.close_socket(socket, TOO_MANY, "too many connections")
+            return
+        self._signed_in += 1
+        try:
+            await self._serve_signed_in(socket, draft_id, hello, verdict)
+        finally:
+            self._signed_in -= 1
+
+    async def _serve_signed_in(
+        self, socket: Socket, draft_id: str, hello: Hello, verdict: Caller
+    ) -> None:
         if self._may_read is not None and not self._may_read(verdict, draft_id):
             # The same answer as for a draft that doesn't exist: an id says nothing.
             await self.close_socket(socket, NOT_FOUND, "no such draft")
