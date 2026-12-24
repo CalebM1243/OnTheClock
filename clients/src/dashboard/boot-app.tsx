@@ -32,7 +32,7 @@ async function signOut(): Promise<void> {
 
 export function bootApp(host: HTMLElement): void {
   // The page head names the front page's product; this page keeps the name it has always had.
-  document.title = "OnTheClock";
+  document.title = "Handcuff";
   const style = document.createElement("style");
   style.textContent = DASHBOARD_CSS + PANEL_CSS + SITE_NAV_CSS;
   document.head.append(style);
