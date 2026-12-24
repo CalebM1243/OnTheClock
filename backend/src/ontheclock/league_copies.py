@@ -1233,14 +1233,16 @@ async def restore_kinds(
         await restorer.restore(request.app, account, league_id, kinds, exact=exact)
 
 
-async def restore_each(request: Request, kind: Kind, visit: Callable[[str], None]) -> None:
+async def restore_each(
+    request: Request, kind: Kind, visit: Callable[[str], None], *, exact: bool = True
+) -> None:
     """Look at every league of this person that is only on the file, one at a time (``visit``
     is called with its id while it is in memory) and let each go again at once: for a list
     that needs a few fields and not every league in memory at the same time."""
     restorer: Restorer | None = getattr(request.app.state, "league_restorer", None)
     account = _account_id(request)
     if restorer is not None and account is not None:
-        await restorer.restore(request.app, account, None, (kind,), exact=True, each=visit)
+        await restorer.restore(request.app, account, None, (kind,), exact=exact, each=visit)
 
 
 def restored(*kinds: Kind) -> Any:

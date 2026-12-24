@@ -10,8 +10,8 @@ import time
 from collections import OrderedDict
 from collections.abc import Callable
 
-from ontheclock.keep_seconds import WEEK_SECONDS
 from ontheclock.config import MAX_ACCOUNTS_LIMIT
+from ontheclock.keep_seconds import WEEK_SECONDS
 from ontheclock.scouting.report import ScoutingReport
 
 KEEP_SECONDS = WEEK_SECONDS

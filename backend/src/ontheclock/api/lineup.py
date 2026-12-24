@@ -22,8 +22,8 @@ from ontheclock.adapters.errors import (
     UnexpectedPayloadError,
 )
 from ontheclock.adapters.hrrr import Hrrr
-from ontheclock.api.security import is_owner, limit_client, require_token
-from ontheclock.api.trades import NO_ESPN_READ, EspnId, SleeperId, SleeperUser
+from ontheclock.api.security import limit_client, require_token
+from ontheclock.api.trades import EspnId, SleeperId, SleeperUser
 from ontheclock.api.waivers import (
     _caller_key,
     counted_if_less,

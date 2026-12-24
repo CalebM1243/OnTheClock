@@ -1335,7 +1335,8 @@ async def espn_leagues_kept(
         if one is not None:
             kept.append((one.at, EspnLeagueKept.of(one)))
 
-    await restore_each(request, Kind.WAIVERS, look)
+    # (Not exact: a league read before its draft is kept as its own kind.)
+    await restore_each(request, Kind.WAIVERS, look, exact=False)
     kept.sort(key=lambda pair: pair[0], reverse=True)
     found = [one for _, one in kept]
     # After a restart the finished leagues' history copies are still on disk, whether or not

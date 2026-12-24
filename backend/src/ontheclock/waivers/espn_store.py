@@ -21,8 +21,8 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from datetime import datetime
 
-from ontheclock.keep_seconds import WEEK_SECONDS
 from ontheclock.config import MAX_ACCOUNTS_LIMIT
+from ontheclock.keep_seconds import WEEK_SECONDS
 from ontheclock.waivers.elimination import GuillotineView
 from ontheclock.waivers.espn import EspnWaiverSnapshot, SleeperStatus
 from ontheclock.waivers.live import LiveAdvice

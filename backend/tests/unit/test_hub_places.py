@@ -282,6 +282,9 @@ class FedFake(FakeSource):
     def accept_feed(self, picks: list[Any], draft: Any | None) -> bool:
         return True
 
+    def feed_unreadable(self, viewer: str | None = None) -> bool:
+        return False
+
 
 async def test_fed_drafts_have_their_own_limit_apart_from_the_reading_one() -> None:
     world = Places(max_sessions=20, max_polled=2, max_fed=3)
