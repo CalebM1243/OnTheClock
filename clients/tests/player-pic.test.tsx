@@ -69,7 +69,7 @@ describe("PlayerPic", () => {
     const { container } = render(<PlayerPic source="sleeper" player={JJ} />);
     fireEvent.error(container.querySelector(".op-head") as HTMLImageElement);
     expect(container.querySelector(".op-head")).toBeNull();
-    expect(container.querySelector(".op-letters")?.textContent).toBe("JJ");
+    expect(container.querySelector(".op-letters")?.getAttribute("data-letters")).toBe("JJ");
     expect(container.querySelector(".op-pic")).not.toBeNull();
   });
 
@@ -89,7 +89,7 @@ describe("PlayerPic", () => {
     expect(container.querySelector(".op-big-logo")).not.toBeNull();
     expect(container.querySelector(".op-head")).toBeNull();
     fireEvent.error(container.querySelector(".op-big-logo") as HTMLImageElement);
-    expect(container.querySelector(".op-letters")?.textContent).toBe("MIN");
+    expect(container.querySelector(".op-letters")?.getAttribute("data-letters")).toBe("MIN");
   });
 
   it("shows only letters for an id we cannot use", () => {
@@ -97,7 +97,7 @@ describe("PlayerPic", () => {
       <PlayerPic source="sleeper" player={{ ...JJ, playerId: "x", team: null }} />,
     );
     expect(container.querySelectorAll("img")).toHaveLength(0);
-    expect(container.querySelector(".op-letters")?.textContent).toBe("JJ");
+    expect(container.querySelector(".op-letters")?.getAttribute("data-letters")).toBe("JJ");
   });
 
   it("tries a new face when the row is reused for another player", () => {
@@ -115,6 +115,7 @@ describe("PlayerCell", () => {
     );
     expect(container.querySelector(".op-name")?.textContent).toBe("Justin Jefferson");
     expect(container.querySelector(".op-meta")?.textContent).toBe("WRMIN40 pts");
+    expect(container.textContent).not.toContain("JJ");
   });
 });
 
@@ -130,6 +131,6 @@ describe("the trades page's Avatar", () => {
     cleanup();
     const other = render(<Avatar name="A B" photo="https://evil.example/x.png" />);
     expect(other.container.querySelectorAll("img")).toHaveLength(0);
-    expect(other.container.textContent).toBe("AB");
+    expect(other.container.querySelector(".op-letters")?.getAttribute("data-letters")).toBe("AB");
   });
 });

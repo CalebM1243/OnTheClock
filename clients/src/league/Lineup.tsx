@@ -23,6 +23,7 @@ import type {
 import { BestLineupTable, range } from "./BestLineup";
 import { MatchupCard } from "./MatchupCard";
 import { Sure } from "./Sure";
+import { Pic, PicturesFrom } from "./pics";
 import { Counted, RainNote, shownPoints } from "./counted";
 import { LINEUP_CSS } from "./lineup.styles";
 import { coverTexts } from "./cover";
@@ -249,6 +250,7 @@ function Swap(props: {
     <p class="otl-line otl-swapline">
       <span class="otl-verb">{label}</span>{" "}
       <span>
+        <Pic player={player} />
         <strong>{who(player)}</strong>{" "}
         <span class="otl-proj">{shownPoints(player).toFixed(1)}</span>
         <Counted player={player} />
@@ -268,6 +270,7 @@ function Swap(props: {
         <p key={move.player.playerId} class="otl-line otl-swapline">
           <span class="otl-verb">Move</span>{" "}
           <span>
+            <Pic player={move.player} size="s" />
             {move.player.name} to {move.slot.replace("_", " ")}
           </span>
         </p>
@@ -352,6 +355,7 @@ function HoleItem(props: {
   return (
     <li class="otl-swap otl-hole">
       <p class="otl-line">
+        {hole.player !== null && <Pic player={hole.player} />}
         <strong>{what}</strong>
       </p>
       {hole.fix === null ? (
@@ -682,6 +686,7 @@ function AutoSubs(props: { readonly lineup: LineupOut }): JSX.Element | null {
         {pairs.map((pair) => (
           <li key={`${pair.starter.playerId}-${pair.sub.playerId}`} class="otl-swap">
             <p class="otl-line">
+              <Pic player={pair.sub} size="s" />
               Name <strong>{pair.sub.name}</strong> for <strong>{pair.starter.name}</strong>{" "}
               (Questionable). If he's ruled out, {pair.sub.name} goes in by himself.
             </p>
@@ -898,6 +903,10 @@ function LineupPanel(props: TabProps): JSX.Element {
 export const lineupTab: LeagueTab = {
   id: "lineup",
   label: "Lineup",
-  panel: (props) => <LineupPanel {...props} />,
+  panel: (props) => (
+    <PicturesFrom platform={props.platform}>
+      <LineupPanel {...props} />
+    </PicturesFrom>
+  ),
   css: LINEUP_CSS,
 };

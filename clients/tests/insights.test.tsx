@@ -153,7 +153,7 @@ describe("avatars", () => {
   it("shows letters when there is no picture", () => {
     const { container } = render(<Avatar name="Justin Jefferson" photo="" />);
     expect(container.querySelector("img")).toBeNull();
-    expect(container.textContent).toBe("JJ");
+    expect(container.querySelector(".op-letters")?.getAttribute("data-letters")).toBe("JJ");
     expect(container.querySelector("[aria-hidden='true']")).not.toBeNull();
   });
 
@@ -166,7 +166,7 @@ describe("avatars", () => {
     expect(img.getAttribute("alt")).toBe("");
     fireEvent.error(img);
     expect(container.querySelector("img")).toBeNull();
-    expect(container.textContent).toBe("JJ");
+    expect(container.querySelector(".op-letters")?.getAttribute("data-letters")).toBe("JJ");
   });
 
   it("shows three pictures and a +N chip for the rest", () => {

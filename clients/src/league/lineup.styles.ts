@@ -33,8 +33,9 @@ export const LINEUP_CSS = `
 .otl-proj { font-variant-numeric: tabular-nums; color: var(--ot-text-2); }
 .otl-range { display: block; color: var(--ot-muted); font-size: var(--ot-text-sm); }
 .ots-card .otl-effect { margin: 0; color: var(--ot-muted); font-size: var(--ot-text-sm); font-variant-numeric: tabular-nums; }
-.otl-seat { display: block; padding-left: 44px; text-indent: -44px; }
-.otl-seat .otl-slot { min-width: 44px; text-indent: 0; }
+.otl-seat { display: flex; align-items: center; }
+.otl-seat .otl-slot { flex: none; width: 44px; }
+.otl-seat-who { min-width: 0; }
 .otl-notes > * { margin: 0 0 var(--ot-space-2); font-size: var(--ot-text-sm); color: var(--ot-muted); }
 .otl-alertlink { background: none; border: 0; padding: 0 var(--ot-space-1); min-height: 44px; flex: none; color: var(--ot-link); font: inherit; font-size: var(--ot-text-sm); text-decoration: underline; cursor: pointer; }
 .otl-slot { display: inline-block; min-width: 3.4em; color: var(--ot-muted); font-size: var(--ot-text-xs); font-weight: 700; }

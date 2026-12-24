@@ -3,6 +3,7 @@
  * extension sent), then see this week's best adds (with the drop and a FAAB bid), your
  * expected lineup, and how old the projections behind it are. Read-only.
  */
+import { Pic, PicturesFrom } from "./pics";
 import { GoLink, type Go } from "./GoLink";
 import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
@@ -783,6 +784,7 @@ function PlayerName(props: {
   const { player } = props;
   return (
     <>
+      <Pic player={player} size={props.inTable === true ? "s" : "m"} />
       {playerLabel(player)}
       {player.injury !== null && <span class="otl-hurt"> ({player.injury})</span>}
       <Counted player={player} tag={player.injury === null} main={props.inTable !== true} />
@@ -804,6 +806,9 @@ export const waiversTab: LeagueTab = {
   id: "waivers",
   label: "Waivers",
   css: ALERTS_CSS,
-  panel: (props) =>
-    props.platform === "sleeper" ? <SleeperPanel {...props} /> : <EspnPanel {...props} />,
+  panel: (props) => (
+    <PicturesFrom platform={props.platform}>
+      {props.platform === "sleeper" ? <SleeperPanel {...props} /> : <EspnPanel {...props} />}
+    </PicturesFrom>
+  ),
 };
