@@ -20,6 +20,7 @@ from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from urllib.parse import quote
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from ontheclock.adapters.errors import NotFoundError
 from ontheclock.adapters.hrrr import Hrrr
@@ -963,16 +964,16 @@ class AlertLoop:
         await self._remember(account, due)
         now = self.clock()
         first = min(due, key=lambda d: d.kickoff)
-        minutes = max(1, round((first.kickoff - now).total_seconds() / 60.0))
+        when = kickoff_clock(first.kickoff, first.league.zone)
         lines = _compose(due, await self._names(account), "More in your lineup.")
         await self._deliver(
             account,
             due,
             {
                 "title": (
-                    f"Reminder, kickoff in {minutes} min"
+                    f"Reminder, kickoff at {when}"
                     if all(item.reminder for item in due)
-                    else f"Kickoff in {minutes} min"
+                    else f"Kickoff at {when}"
                 ),
                 "body": "\n".join(lines),
                 "url": _link(first.league, "lineup"),
@@ -1028,6 +1029,17 @@ class AlertLoop:
             except Exception:  # a bug or a slow run must not end the loop for the season
                 log.exception("phone alerts: a run failed")
             await asyncio.sleep(max(1.0, INTERVAL_SECONDS - (loop.time() - started)))
+
+
+def kickoff_clock(kickoff: datetime, zone: str) -> str:
+    """ "12:00 PM" in the person's time zone; "12:00 PM ET" (Eastern) when none is kept or
+    it is unknown. The title names the time, not the minutes left, because a message held
+    by the push service for a phone out of signal arrives late and minutes would be stale."""
+    try:
+        local, label = kickoff.astimezone(ZoneInfo(zone)), ""
+    except (ZoneInfoNotFoundError, ValueError, KeyError, OSError):
+        local, label = kickoff.astimezone(ZoneInfo("America/New_York")), " ET"
+    return f"{local.hour % 12 or 12}:{local.minute:02d} {'AM' if local.hour < 12 else 'PM'}{label}"
 
 
 def _evening_words(
