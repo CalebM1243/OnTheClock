@@ -696,6 +696,27 @@ server's own pages; the extension gets a one-use code at its own
 session. The database keeps only hashes of sessions, like keys. Details:
 `backend/src/ontheclock/signin.py` and `api/auth.py`.
 
+## Reading problem reports
+
+People write "Report a problem" at `/app/problem/` (linked from every page's footer). Reports go to `problems.sqlite3` beside the
+accounts file and nowhere else (the repository is public, so never to GitHub).
+
+* **Read them:** sign in with an admin email (`ONTHECLOCK_ADMIN_EMAILS`), then open
+  `/admin`: its first line says "Problem reports: N open" and links to `/admin/problems`.
+  Open reports come first, newest first, 50 a page. "Handled", "Open again" and "Delete"
+  are buttons on each report.
+* **Needs** the accounts file (`ONTHECLOCK_ACCOUNTS_DB`) and the data key
+  (`ONTHECLOCK_DATA_KEY`): the text is sealed with it. Without either, the page says
+  "Reports are switched off on this server" and the route answers 503. Reports stored
+  before the key went missing can still be deleted, and go with their account.
+* **Kept** 180 days; a report marked handled goes 30 days after that; 1,000 at most (a
+  full store drops handled ones first and never an open one, and tells the sender "We
+  have more reports than we can take right now"). Pruned at start and once a day.
+* **Limits:** 5 a day per account; signed out, 3 an hour per address (counted in memory
+  only) and 30 a day in all.
+* Someone's email shows next to a report only when they ticked "You may email me about
+  this"; it is looked up from the account, never stored with the report.
+
 ## Usage counts
 
 The server notes which parts of the app each account used on which day, for totals only
