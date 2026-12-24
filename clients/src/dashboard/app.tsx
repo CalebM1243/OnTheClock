@@ -21,7 +21,7 @@ import { sayPresence, type FetchLike } from "../core/presence";
 import { checkServerUrl } from "../core/server-url";
 import { draftIdFromInput } from "../core/sleeper";
 import { DraftStore } from "../core/state";
-import type { Refind } from "../core/view";
+import type { ByHandOffer, Refind } from "../core/view";
 import { LivePanel } from "../ui/LivePanel";
 import { SiteFooter } from "../ui/SiteNav";
 import { PageHeader } from "../site/PageHeader";
@@ -496,6 +496,13 @@ function useEspnRefind(
   return { refind, noteDraft };
 }
 
+/** Goes on by hand from the followed draft on the Practice page, in a new tab: this draft
+ * keeps running behind it. */
+function openPractice(offer: ByHandOffer): void {
+  const ask = new URLSearchParams({ from: offer.draftId, slot: String(offer.slot) });
+  window.open(`practice/?${ask.toString()}`, "_blank", "noopener");
+}
+
 export function App(props: AppProps): JSX.Element {
   const store = useMemo(() => new DraftStore(), []);
   // A draft named in the address, if it is one: nonsense there is as good as nothing.
@@ -565,11 +572,7 @@ export function App(props: AppProps): JSX.Element {
       slot={slot}
       tags={tags}
       keepersPage="keepers/"
-      onGoByHand={(offer) => {
-        // A new tab: this draft keeps running behind it.
-        const ask = new URLSearchParams({ from: offer.draftId, slot: String(offer.slot) });
-        window.open(`practice/?${ask.toString()}`, "_blank", "noopener");
-      }}
+      onGoByHand={openPractice}
       onChooseSlot={(chosen) => {
         if (chosen === slot) return;
         // What is held is another team's (or no team's): drop it now, not a frame later.
