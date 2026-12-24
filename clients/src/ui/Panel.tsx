@@ -173,11 +173,31 @@ function Player(props: {
   );
 }
 
+/** The rows to show now, and the "Show more" button. Pressing it moves focus to the first row
+ * it added (the button may be gone once everything shows, and focus would be lost). */
 function useShown(total: number): [number, JSX.Element | null] {
   const [shown, setShown] = useState(FIRST_ROWS);
+  const added = useRef<{ list: Element | null; from: number } | null>(null);
+  useEffect(() => {
+    const wanted = added.current;
+    if (wanted === null) return;
+    added.current = null;
+    const rows = wanted.list?.querySelectorAll<HTMLElement>(":scope > .otc-row, :scope > li");
+    const first = rows?.[wanted.from];
+    if (first === undefined) return;
+    first.tabIndex = -1;
+    first.focus();
+  }, [shown]);
   const more =
     total > shown ? (
-      <button type="button" class="otc-btn otc-more" onClick={() => setShown(shown + MORE_ROWS)}>
+      <button
+        type="button"
+        class="otc-btn otc-more"
+        onClick={(event) => {
+          added.current = { list: event.currentTarget.previousElementSibling, from: shown };
+          setShown(shown + MORE_ROWS);
+        }}
+      >
         Show more
       </button>
     ) : null;
@@ -189,7 +209,7 @@ function Clock({ clock }: { readonly clock: ClockView }) {
   return (
     <section class="otc-clock" data-mode={clock.mode} aria-label="Draft clock">
       <div class="otc-clock-text">
-        <span class="otc-clock-head display" role="status">
+        <span class="otc-clock-head display" tabIndex={-1}>
           {clock.headline}
         </span>
         {clock.sub ? <span class="otc-clock-sub">{clock.sub}</span> : null}
@@ -315,11 +335,7 @@ function PlanCard(props: {
           />
         </span>
       </div>
-      {advice.gone === null ? null : (
-        <p class="otc-gone" role="status">
-          {advice.gone}
-        </p>
-      )}
+      {advice.gone === null ? null : <p class="otc-gone">{advice.gone}</p>}
       <ol class="otc-plan-rows">
         {plan.rows.map((row, index) => (
           <li
@@ -698,24 +714,12 @@ function BestCard(props: {
           </li>
         ))}
       </ul>
-      <span class="otc-sr" role="status">
-        {spokenBest(advice, mine)}
-      </span>
       {best.changedFrom === null ? null : (
-        <p class="otc-was" role="status">
-          Was {best.changedFrom} a moment ago.
-        </p>
+        <p class="otc-was">Was {best.changedFrom} a moment ago.</p>
       )}
       <RowFindings findings={best.findings} named />
     </section>
   );
-}
-
-/** What a screen reader hears of the card: nothing while the answer is provisional or for
- * an earlier board, then the first player once, when it is the final one on your turn. */
-function spokenBest(advice: AdviceView, mine: boolean): string {
-  const ready = mine && advice.fresh && !advice.checking;
-  return ready && advice.best !== null ? `Best pick: ${advice.best.name}` : "";
 }
 
 function AdviceTab(props: {
@@ -955,14 +959,34 @@ function PresenceControl({
 }) {
   const slot = row.slot;
   if (slot === null) return null;
+  // One Tab stop for the group, and the arrow keys move and choose, as a radio group's do.
+  // While an answer is awaited the buttons stay (aria-disabled, not disabled), so focus
+  // is not dropped.
+  const at = PRESENCE_CHOICES.findIndex((choice) => choice.value === row.presence);
+  const choose = (index: number, group: HTMLElement | null): void => {
+    const choice = PRESENCE_CHOICES[index];
+    if (choice === undefined || busy) return;
+    if (choice.value !== row.presence) onSay(slot, choice.value);
+    group?.querySelectorAll<HTMLElement>('[role="radio"]')[index]?.focus();
+  };
+  const onKeyDown = (event: KeyboardEvent): void => {
+    const count = PRESENCE_CHOICES.length;
+    let to: number | null = null;
+    if (event.key === "ArrowRight" || event.key === "ArrowDown") to = (at + 1) % count;
+    else if (event.key === "ArrowLeft" || event.key === "ArrowUp") to = (at - 1 + count) % count;
+    if (to === null) return;
+    event.preventDefault();
+    choose(to, event.currentTarget as HTMLElement | null);
+  };
   return (
     <div
       class="otc-seg"
       role="radiogroup"
       aria-label={`Who picks for ${row.name}`}
       data-busy={row.saying ? "true" : "false"}
+      onKeyDown={onKeyDown}
     >
-      {PRESENCE_CHOICES.map((choice) => {
+      {PRESENCE_CHOICES.map((choice, index) => {
         const on = row.presence === choice.value;
         return (
           <button
@@ -971,10 +995,11 @@ function PresenceControl({
             class="otc-seg-btn"
             key={choice.value}
             aria-checked={on ? "true" : "false"}
+            aria-disabled={busy ? "true" : undefined}
+            tabIndex={on || (at < 0 && index === 0) ? 0 : -1}
             title={choice.title}
-            disabled={busy}
             onClick={() => {
-              if (!on) onSay(slot, choice.value);
+              if (!on && !busy) onSay(slot, choice.value);
             }}
           >
             {choice.label}
@@ -1390,6 +1415,7 @@ function Header(props: {
             type="button"
             class="otc-icon-btn"
             aria-label="Collapse panel"
+            data-otc-focus="fold"
             onClick={props.onCollapse}
           >
             <svg
@@ -1686,6 +1712,7 @@ export function Pill(props: {
       type="button"
       class="otc-pill"
       data-theme={props.theme}
+      data-otc-focus="pill"
       data-mode={trouble === null ? (clock?.mode ?? "") : ""}
       onClick={props.onExpand}
       aria-label={`Handcuff: ${text}. Open panel`}
