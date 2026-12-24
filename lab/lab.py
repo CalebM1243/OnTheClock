@@ -18,27 +18,35 @@ extendedKeyUsage=serverAuth
 sh("openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "90", "-keyout", "out/tls/key.pem", "-out", "out/tls/cert.pem", "-config", "out/tls/c.cnf")
 devs = json.loads(sh("xcrun", "simctl", "list", "devices", "available", "-j"))["devices"]
 pick = [(rt, d) for rt, l in sorted(devs.items()) for d in l if re.fullmatch(r"iPhone 1[67]( Pro)?", d["name"])]
-rt, dev = pick[-1]; U = dev["udid"]; print("DEVICE", rt, dev["name"], flush=True)
+rt, dev = next((x for x in pick if os.environ.get("IOS", "none") in x[0]), pick[-1]); U = dev["udid"]; print("DEVICE", rt, dev["name"], flush=True)
 sh("xcrun", "simctl", "boot", U); sh("xcrun", "simctl", "bootstatus", U, "-b", t=600)
 sh("xcrun", "simctl", "keychain", U, "add-root-cert", "out/tls/cert.pem")
 srv = sp.Popen([sys.executable, "lab/server.py"])
 app = sp.Popen(["appium", "--log", "out/appium.log", "--log-level", "error:info"], stdout=sp.DEVNULL, stderr=sp.DEVNULL)
-time.sleep(8)
 W = "http://127.0.0.1:4723"
+for i in range(120):
+    try: urllib.request.urlopen(W + "/status", timeout=5); print("appium up", i * 2, flush=True); break
+    except Exception: time.sleep(2)
 def call(m, p, b=None, t=600):
     r = urllib.request.Request(W + p, method=m, data=None if b is None else json.dumps(b).encode(), headers={"Content-Type": "application/json"})
     try: return json.load(urllib.request.urlopen(r, timeout=t))["value"]
     except urllib.error.HTTPError as e: 
         v = json.loads(e.read())["value"]; raise RuntimeError(v.get("error", "") + ": " + v.get("message", "")[:200])
 S = None
-for i in range(2):
+for i in range(3):
     try:
         S = "/session/" + call("POST", "/session", {"capabilities": {"alwaysMatch": {"platformName": "iOS", "appium:automationName": "XCUITest", "appium:udid": U, "appium:bundleId": "com.apple.mobilesafari", "appium:noReset": True, "appium:wdaLaunchTimeout": 600000, "appium:newCommandTimeout": 600}}}, 900)["sessionId"]; break
     except Exception as e: print("session", e, flush=True)
+if not S: print(open("out/appium.log").read()[-5000:]); sys.exit(1)
+print("SESSION UP", flush=True)
 n = 0
 def shot(name, src=True):
     global n; n += 1
     sh("xcrun", "simctl", "io", U, "screenshot", f"out/{n:02d}-{name}.png")
+    f = f"out/{n:02d}-{name}"
+    sh("sips", "-Z", "560", "-s", "format", "jpeg", "-s", "formatOptions", "45", f + ".png", "--out", f + ".jpg")
+    try: print("IMG", f"{n:02d}-{name}", base64.b64encode(open(f + ".jpg", "rb").read()).decode(), flush=True)
+    except OSError as e: print(e)
     if src:
         try: open(f"out/{n:02d}-{name}.xml", "w").write(call("GET", S + "/source"))
         except Exception as e: print("source", e)
@@ -52,6 +60,10 @@ def find(label, wait=6, exact=False):
             time.sleep(1)
 def tap(label, wait=6, exact=False):
     e = find(label, wait, exact); print("tap", label, "ok" if e else "NOT FOUND", flush=True)
+    if not e and label not in ("Continue", "Not Now", "Done"):
+        try:
+            x = call("GET", S + "/source"); print("   LABELS", sorted(set(re.findall(r'<XCUIElementType(?:Button|Cell|Link|Icon|TextField)[^>]*?label="([^"]+)"', x)))[:70], flush=True)
+        except Exception as z: print("   ", z)
     if e:
         try: call("POST", S + f"/element/{e}/click", {})
         except Exception as x: print("  ", x)
@@ -59,7 +71,14 @@ def tap(label, wait=6, exact=False):
 def mobile(cmd, **a):
     try: return call("POST", S + "/execute/sync", {"script": "mobile: " + cmd, "args": [a]})
     except Exception as e: print(cmd, e, flush=True)
-def go(url): sh("xcrun", "simctl", "openurl", U, url); time.sleep(5)
+def seen(): return open("out/server.log").read().count('"probe"')
+def go(url):
+    for k in range(4):
+        b = seen(); sh("xcrun", "simctl", "openurl", U, url)
+        for i in range(30):
+            time.sleep(1)
+            if seen() > b: return
+        shot(f"no-page-{k}"); tap("Continue", 1) or tap("Open", 1)
 def mark(t): print("==", t, flush=True); open("out/server.log", "a").write(json.dumps({"STEP": t}) + "\n")
 def rec(fn): 
     try: fn()

@@ -10,7 +10,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15-intel, macos-26-intel, macos-15]
+        include:
+          - { os: macos-15-intel, ios: iOS-26-2 }
+          - { os: macos-15-intel, ios: iOS-18-6 }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     steps:
@@ -24,10 +26,12 @@ jobs:
           npm install -g appium@3 && appium driver install xcuitest
       - name: Lab
         timeout-minutes: 30
+        env:
+          IOS: ${{ matrix.ios }}
         run: python3 lab/lab.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: iphone-lab-${{ matrix.os }}
+          name: iphone-lab-${{ matrix.ios }}
           path: out
           retention-days: 7
