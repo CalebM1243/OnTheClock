@@ -245,13 +245,20 @@ export interface CardMoveOut {
   readonly winner: number | null;
 }
 
+export interface CardPlayerOut {
+  readonly name: string;
+  readonly playerId: string;
+  readonly position: string | null;
+  readonly team: string | null;
+}
+
 export interface CardSideOut {
   readonly firstWeek: number | null;
   readonly gain: number;
   readonly gets: readonly string[];
-  readonly getsPhotos: readonly string[];
+  readonly getsPlayers: readonly CardPlayerOut[];
   readonly gives: readonly string[];
-  readonly givesPhotos: readonly string[];
+  readonly givesPlayers: readonly CardPlayerOut[];
   readonly team: number;
   readonly trail: readonly number[];
   readonly trailWeeks: readonly number[];

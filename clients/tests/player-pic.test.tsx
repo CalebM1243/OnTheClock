@@ -120,22 +120,6 @@ describe("PlayerCell", () => {
   });
 });
 
-describe("the trades page's Avatar", () => {
-  it("asks ESPN for the small picture, not the 235 kB one, and Sleeper for its thumb", async () => {
-    const { Avatar } = await import("../src/league/Avatars");
-    const espn = render(
-      <Avatar name="A B" photo="https://a.espncdn.com/i/headshots/nfl/players/full/4262921.png" />,
-    );
-    expect(espn.container.querySelector(".op-head")?.getAttribute("src")).toContain(
-      "/combiner/i?img=/i/headshots/nfl/players/full/4262921.png&w=96",
-    );
-    cleanup();
-    const other = render(<Avatar name="A B" photo="https://evil.example/x.png" />);
-    expect(other.container.querySelectorAll("img")).toHaveLength(0);
-    expect(other.container.querySelector(".op-letters")?.getAttribute("data-letters")).toBe("AB");
-  });
-});
-
 describe("where nobody asked for pictures (the extension)", () => {
   it("asks no server for anything and shows only letters", () => {
     const { container } = render(<Pic player={JJ} />);
