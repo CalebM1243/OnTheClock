@@ -6,6 +6,7 @@
 import type { JSX } from "preact";
 import { useState } from "preact/hooks";
 
+import { Icon } from "../site/Icon";
 import type { DynastyValuedPlayer, DynastyTradeOut, DynastyTradeValues } from "../core/api.gen";
 import {
   type Checked,
@@ -106,7 +107,7 @@ function SideEditor(props: {
                 onChange({ ...side, players: side.players.filter((p) => p !== player) })
               }
             >
-              ×
+              <Icon name="x" />
             </button>
           </li>
         ))}
@@ -119,7 +120,7 @@ function SideEditor(props: {
               aria-label={`Remove ${pickLabel(pick)}`}
               onClick={() => onChange({ ...side, picks: side.picks.filter((_, i) => i !== index) })}
             >
-              ×
+              <Icon name="x" />
             </button>
           </li>
         ))}

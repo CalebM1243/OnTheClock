@@ -106,7 +106,7 @@ def page(title: str, body: str, *, status: int = 200) -> HTMLResponse:
     text = f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{html.escape(title)} · OnTheClock</title>
+<title>{html.escape(title)} · Handcuff</title>
 <style>
 html{{background:#0f1318;color:#eef1f5;font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}}
 body{{margin:0 auto;max-width:640px;padding:48px 20px}}
@@ -234,7 +234,7 @@ async def callback(
 def _not_invited(email: str) -> tuple[str, str, str, int]:
     return (
         "not_invited",
-        "OnTheClock is invite only",
+        "Handcuff is invite only",
         f"{email} is not on the invite list. Ask the person who runs this "
         "server to add it, then sign in again.",
         403,
@@ -244,8 +244,8 @@ def _not_invited(email: str) -> tuple[str, str, str, int]:
 def _full(_email: str) -> tuple[str, str, str, int]:
     return (
         "full",
-        "OnTheClock is full right now",
-        "OnTheClock is full right now. It is not taking new people at the moment, so "
+        "Handcuff is full right now",
+        "Handcuff is full right now. It is not taking new people at the moment, so "
         "please check back later. Nothing about you was kept.",
         503,
     )
@@ -254,8 +254,8 @@ def _full(_email: str) -> tuple[str, str, str, int]:
 def _full_today(_email: str) -> tuple[str, str, str, int]:
     return (
         "full_today",
-        "OnTheClock is full for today",
-        "OnTheClock is full right now. Try again tomorrow. Nothing about you was kept.",
+        "Handcuff is full for today",
+        "Handcuff is full right now. Try again tomorrow. Nothing about you was kept.",
         503,
     )
 
@@ -461,7 +461,7 @@ def _admin_html(
         else ""
     )
     note_html = f'<p class="note" role="status">{html.escape(note)}</p>' if note else ""
-    body = f"""<h1>OnTheClock admin</h1>{note_html}
+    body = f"""<h1>Handcuff admin</h1>{note_html}
 <h2>Invite list</h2>
 <p>People whose Google email is here can sign in. Removing one signs them out at once.
 {open_note}</p>

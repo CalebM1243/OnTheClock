@@ -55,7 +55,7 @@ export function DynastyApp(props: DynastyAppProps): JSX.Element {
   return (
     <div class="ots-frame">
       <PageHeader page={"dynasty"} title="dynasty" />
-      <div class="otdy-formats" role="group" aria-label="League format">
+      <div class="ot-chips" role="group" aria-label="League format">
         {FORMATS.map((f) => (
           <button
             key={f.format}

@@ -21,6 +21,8 @@ export const PARTS = ["a11y", "league", "rest"];
 // here but gone, only changes the order: it is never an error.
 const SLOW_FIRST = ["boot-guard.e2e.mjs", "espn-league-note.e2e.mjs", "by-hand-carry.e2e.mjs"];
 const SIZE_LIMIT_MS = 4 * 60 * 1000;
+// a11y walks every screen in dark and in light (about 3.5 minutes on four cores).
+const LONGER_LIMITS_MS = { "a11y.e2e.mjs": 8 * 60 * 1000 };
 const AT_ONCE = 2;
 
 /** The check files of `part` (names, slowest first), from the file names in `names`. */
@@ -95,13 +97,7 @@ function runOne(command, args, file, limitMs, cwd) {
  */
 export async function runFiles(
     files,
-    {
-        dir,
-        atOnce = AT_ONCE,
-        limitMs = SIZE_LIMIT_MS,
-        log = console.log,
-        command = process.execPath,
-    } = {},
+    { dir, atOnce = AT_ONCE, limitMs, log = console.log, command = process.execPath } = {},
 ) {
     if (files.length === 0) {
         log("no browser check files found");
@@ -112,7 +108,8 @@ export async function runFiles(
     const failed = [];
     const worker = async () => {
         for (let file = queue.shift(); file !== undefined; file = queue.shift()) {
-            const result = await runOne(command, [resolve(dir, file)], file, limitMs, dirname(dir));
+            const limit = limitMs ?? LONGER_LIMITS_MS[file] ?? SIZE_LIMIT_MS;
+            const result = await runOne(command, [resolve(dir, file)], file, limit, dirname(dir));
             const verdict = result.ok ? "ok" : result.timedOut ? "TIMED OUT" : "FAILED";
             log(
                 `\n===== ${file}: ${verdict} in ${result.seconds.toFixed(1)} s =====\n${result.output.trimEnd()}`,
