@@ -27,6 +27,15 @@ export interface NoteActions {
   readonly byId: ReadonlyMap<string, NoteOut>;
   /** Save (both empty: remove); whether it worked. */
   readonly save: (playerId: string, tag: Tag | null, note: string) => Promise<boolean>;
+  /** The first read of the notes failed, and none has worked since. */
+  readonly readFailed: boolean;
+  /** Read the notes from the server again (and keep them); `null` when that failed. */
+  readonly readAll: () => Promise<ReadonlyMap<string, NoteOut> | null>;
+  /** Save these notes one after the other; stops at the first that fails, with why. */
+  readonly restore: (
+    notes: readonly { playerId: string; tag: Tag | null; note: string }[],
+    onWait?: () => void,
+  ) => Promise<{ readonly done: number; readonly failed: string | null }>;
 }
 
 interface ListProps {
