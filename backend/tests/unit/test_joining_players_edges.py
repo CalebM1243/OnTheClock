@@ -13,9 +13,9 @@ from typing import Any
 import pytest
 
 from ontheclock.adapters.consensus import Snapshot
-from ontheclock.adapters.espn.mapping import build_context, keeper_picks
+from ontheclock.adapters.espn.mapping import build_context, keeper_picks, map_scoring
 from ontheclock.adapters.espn.players import CatalogPlayer, PlayerResolver, SleeperIndex
-from ontheclock.adapters.espn.schemas import EspnLeague
+from ontheclock.adapters.espn.schemas import EspnLeague, EspnScoringItem
 from ontheclock.domain.enums import Position
 from ontheclock.domain.models import DraftContext
 from ontheclock.sessions.consensus import ConsensusSource, ExpertMix
@@ -214,3 +214,10 @@ async def test_the_ranks_are_read_once_a_day_on_a_machine_long_up() -> None:
     ranks.latest()
     await ranks.settled()
     assert ranks.reads == 1
+
+
+def test_a_kicking_rule_set_for_the_kicker_spot_is_the_rule() -> None:
+    # Some leagues write the points for a kick only on the kicker's spot.
+    items = [EspnScoringItem(statId=86, points=0, pointsOverrides={"17": 2})]
+    scoring, unread = map_scoring(items)
+    assert (scoring.raw["xpm"], unread) == (2.0, ())
