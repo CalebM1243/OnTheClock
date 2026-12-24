@@ -27,13 +27,13 @@ import { LivePanel } from "../ui/LivePanel";
 import { SiteFooter } from "../ui/SiteNav";
 import { GoogleOrKey } from "../site/KeyForm";
 import { PageHeader } from "../site/PageHeader";
-import { GetReadyLineLater } from "../site/GetReadyLine";
 import { EspnDrafts, type EspnDraft, type ReadFeeds } from "./espn-drafts";
 import { wasRead } from "../league/draft-state";
 import { leagueIdFromInput } from "../league/load";
 import { SIGN_IN_FIRST_TO_FOLLOW, type Problem } from "../league/pasted";
 import { useLeagueKind, type LeagueKind } from "./league-kind";
-import { DraftBox, FollowLeague, submitDraft, type ReadLeague } from "./league-draft";
+import { DraftBox, submitDraft, type ReadLeague } from "./league-draft";
+import { useDraftNight, type LoadLeagues } from "./draft-night";
 import { browserReadFeeds, useRefind, type DraftShape } from "./espn-refind";
 import { loadRemembered, saveRemembered, type Remembered, type TextStore } from "./remembered";
 import { clearSavedLeague } from "../site/saved-league";
@@ -84,6 +84,8 @@ export interface AppProps {
   /** The Sleeper username saved with that league: with it, a followed draft of that
    * league opens on the person's own team. Sent only to our own server. */
   readonly leagueUser?: string | null;
+  /** Lists the saved username's leagues, so the next drafts can be offered. */
+  readonly loadLeagues?: LoadLeagues;
   /** Reads the person's prep-board tags (badges in the panel); without it, none. */
   readonly loadTags?: (token: string) => Promise<readonly PlayerTag[] | null>;
 }
@@ -288,6 +290,10 @@ function Setup(props: {
   readonly onSignOut: () => void;
   readonly readLeague: ReadLeague | undefined;
   readonly leagueId: string | null;
+  readonly leagueUser: string | null;
+  readonly loadLeagues: LoadLeagues | undefined;
+  /** A draft followed by name, and the league it is of. */
+  readonly onFollowLeague: (draftId: string, token: string, leagueId: string) => void;
   readonly storage: TextStore;
   /** A league's number the person pasted before signing in. */
   readonly pasted?: string | null;
@@ -302,6 +308,16 @@ function Setup(props: {
   const signedIn = props.account?.signedIn === true;
   const sent = signedIn ? "" : token.trim();
   const league = useLeagueKind(props.storage);
+  const night = useDraftNight({
+    storage: props.storage,
+    token: sent,
+    ready: signedIn || (sent !== "" && sent.length <= 512),
+    leagueId: props.leagueId,
+    leagueUser: props.leagueUser,
+    readLeague: props.readLeague,
+    loadLeagues: props.loadLeagues,
+    onFollow: (draftId, leagueId) => props.onFollowLeague(draftId, sent, leagueId),
+  });
   // A Sleeper league's own draft comes first: the ESPN note goes under the link box.
   const espn = <EspnDraftsFor setup={props} token={token} signedIn={signedIn} league={league} />;
   // Whether this device already has a way in, when the page opened: then the sign-in sits at
@@ -330,17 +346,11 @@ function Setup(props: {
         }}
       >
         <p>Follow a draft from this device: who to take, and who will still be there.</p>
-        <GetReadyLineLater storage={props.storage} />
+        {night.line}
         <Place at="top" away={league?.platform === "sleeper"}>
           {espn}
         </Place>
-        <FollowLeague
-          leagueId={props.leagueId}
-          token={sent}
-          ready={signedIn || (sent !== "" && sent.length <= 512)}
-          read={props.readLeague}
-          onFollow={(draftId) => props.onGo(draftId, sent)}
-        />
+        {night.actions}
         <Place at="top" away={placed}>
           {who}
         </Place>
@@ -644,7 +654,12 @@ export function App(props: AppProps): JSX.Element {
 
   const now = { following, draftId, slot, remembered, update };
   const { refind, noteDraft } = useEspnRefind(props, store, now);
-  const findingTeam = useSeat(props, now);
+  // Of several leagues' drafts, the seat is looked up in the one that was followed.
+  const [followedLeague, setFollowedLeague] = useState<string | null>(null);
+  const findingTeam = useSeat(
+    { ...props, leagueId: followedLeague ?? props.leagueId ?? null },
+    now,
+  );
 
   useChannel(props, store, opened, setClient, {
     draftId: following ? draftId : null,
@@ -669,8 +684,16 @@ export function App(props: AppProps): JSX.Element {
         onSignOut={() => void signOutThen(props.signOut, props.storage, setAccount)}
         readLeague={props.readLeague}
         leagueId={props.leagueId ?? null}
+        leagueUser={props.leagueUser ?? null}
+        loadLeagues={props.loadLeagues}
+        onFollowLeague={(nextDraft, token, leagueId) => {
+          setFollowedLeague(leagueId);
+          update({ ...remembered, draftId: nextDraft, token });
+          setFollowing(true);
+        }}
         pasted={pastedNumber(props.pasteFromAddress)}
         onGo={(nextDraft, token) => {
+          setFollowedLeague(null);
           update({ ...remembered, draftId: nextDraft, token });
           setFollowing(true);
         }}

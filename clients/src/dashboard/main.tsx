@@ -3,10 +3,11 @@ import { render } from "preact";
 
 import { fetchTags } from "../core/tags";
 import { loadSleeperLeague } from "../league/draft-state";
-import { loadChoice } from "../league/load";
+import { loadChoice, loadUserLeagues } from "../league/load";
 import { PANEL_CSS } from "../ui/styles";
 import { SITE_NAV_CSS } from "../ui/SiteNav";
 import { App, type Account } from "./app";
+import { DRAFT_NIGHT_CSS } from "./draft-night";
 import { DASHBOARD_CSS } from "./styles";
 
 /** Who is signed in. The session is an HttpOnly cookie: this page never sees it. */
@@ -28,7 +29,7 @@ async function signOut(): Promise<void> {
 const host = document.getElementById("app");
 if (host !== null) {
   const style = document.createElement("style");
-  style.textContent = DASHBOARD_CSS + PANEL_CSS + SITE_NAV_CSS;
+  style.textContent = DASHBOARD_CSS + DRAFT_NIGHT_CSS + PANEL_CSS + SITE_NAV_CSS;
   document.head.append(style);
   const choice = loadChoice(localStorage);
   render(
@@ -48,6 +49,9 @@ if (host !== null) {
           10_000,
           user ?? null,
         )
+      }
+      loadLeagues={(username, token) =>
+        loadUserLeagues((url, init) => fetch(url, init), location.origin, token, username)
       }
       loadAccount={loadAccount}
       signOut={signOut}
