@@ -434,7 +434,7 @@ def create_app(
             "the API answers 503 until one is"
         )
     _add_signin(app, settings)
-    web.add_security_headers(app, hsts=production)
+    web.add_security_headers(app, hsts=production, pictures=settings.player_pictures)
     for router in (
         sleeper.router,
         dynasty.router,

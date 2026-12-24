@@ -208,7 +208,10 @@ tool PRs (300-333).
   errors name fields, never values.
 * **Pictures.** Player headshots on the trades page load from `a.espncdn.com` and
   `sleepercdn.com` only (the dashboard CSP's `img-src`), with no referrer; the privacy
-  notice says so. Addresses are built on the server from player ids.
+  notice says so. Addresses are built on the server or the page from player ids and checked
+  to be plain numbers. `ONTHECLOCK_PLAYER_PICTURES=off` drops both hosts from `img-src`: no
+  picture is requested and every player shows his letters on his team's color. ESPN faces are
+  asked for in their small size (about 8 kB, not 235). The extension never loads pictures.
 * **News links (paid news checks, off by default).** Links are kept only if they are
   http(s), on the server and again in the panel.
 * **The real-league fixture (PR 332).** Its 36 recorded ESPN answers were checked for
