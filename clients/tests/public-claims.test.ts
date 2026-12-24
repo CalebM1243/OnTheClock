@@ -17,6 +17,9 @@ const BANNED = [
   "twice as many titles",
   "trained on 100,000",
   "trained on 99,430",
+  "built for dynasty and keeper",
+  "playoff odds for every espn",
+  "for your exact league",
 ];
 
 /** Wordings docs/CLAIMS.md allows although they contain a banned phrase: a purpose, not a

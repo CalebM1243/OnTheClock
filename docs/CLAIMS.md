@@ -80,6 +80,20 @@ changed or dropped to match; nothing in a rerun row is published before then.
 | 15 | Allowed: "built from more than 30,000 real drafts" (29,905 for the draft-position averages plus 3,000 to fit and calibrate the model, about 32,900 in all; the old model's 45,000 no longer applies) or "we collected nearly 100,000 real drafts to build and test it". Never "trained on" 98,473, 99,430 or 100,000 drafts. |
 | 16, 17 | Held: auctions until the new bids are replayed, trades until the January test. |
 
+## League types (24 Dec 2026)
+
+From the league-types check (project files, quota-1224, league-types.md; made-up leagues
+only). Safe today: "Works with superflex, tight end premium, custom lineups and unusual
+scoring in your live draft"; "Snake and auction drafts, with budgets from $1 to $1,000";
+"Reads your own league's scoring for lineups and waivers".
+
+Held back until the issues are merged, in the store text, the front page, the guide and
+ads: "built for dynasty and keeper leagues" (#1289), "playoff odds for every ESPN league"
+(#1288), cheat sheets and tiers "for your exact league" (#1290, #1291), and best ball
+(#1227). Never claim support for defensive players. The playoff-odds line in the store text
+says "Sleeper leagues" until #1288 is merged. `public-claims.test.ts` bans the first three
+phrasings.
+
 ## Numbers on public pages
 
 | Number | Where | Row |

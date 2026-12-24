@@ -66,12 +66,13 @@ is published: no rebuild on anyone's computer.
 > • Best pick now, with the reasons and the runner-ups
 > • "Who lasts": each player's chance to be there at your next pick
 > • Opponents: who each team is likely to take before you pick again
-> • Snake, auction and keeper drafts, redraft and dynasty
+> • Snake and auction drafts, budgets from $1 to $1,000, in leagues with superflex, tight end
+> premium, custom lineups and unusual scoring
 > • A post-draft report: grades, power ranking and season odds
 > • Practice drafts, a keeper value calculator and a printable backup cheat sheet
 > • In season, a League page for your Sleeper and ESPN leagues: waiver suggestions,
 > a report card for every trade and pickup, a trade analyzer, power rankings,
-> playoff odds, rivalries and a luck score
+> playoff odds (Sleeper leagues), rivalries and a luck score
 > • A phone page for drafting away from your computer
 >
 > Its numbers are suggestions, and what we claim is limited to what past leagues showed
