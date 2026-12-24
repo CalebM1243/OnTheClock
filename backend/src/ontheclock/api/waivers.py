@@ -39,6 +39,7 @@ from ontheclock.domain.models import DomainModel
 from ontheclock.league_copies import Apply, Copy, Kind, keep_copy, restore_kinds, restored
 from ontheclock.lineups.espn import espn_week, keep_espn_week
 from ontheclock.lineups.league import LineupWeek
+from ontheclock.playoffodds.espn_title import keep_espn_lines
 from ontheclock.powerrank.store import KEEP_SECONDS, PowerStore
 from ontheclock.sessions.advice import AdviceService
 from ontheclock.sessions.espn_players import SleeperPlayerList
@@ -862,6 +863,7 @@ def _keep_waivers(
     )
     _keep_for_trades(app, caller, league_id, snapshot, read_at, age, statuses, byes, games, sleeper)
     keep_espn_week(app, caller, league_id, snapshot, read_at, age, statuses, byes, games, sleeper)
+    keep_espn_lines(app, caller, league_id, snapshot, read_at, age, statuses, byes, games, sleeper)
 
 
 async def restore_waivers(app: FastAPI, caller: str, copy: Copy, age: float) -> Apply:
@@ -1163,7 +1165,7 @@ async def _refreshed(
     if new is None:
         return store.get(caller, league_id)
     age = store.age(new)
-    for keep in (_keep_for_trades, keep_espn_week):
+    for keep in (_keep_for_trades, keep_espn_week, keep_espn_lines):
         keep(
             app,
             caller,
