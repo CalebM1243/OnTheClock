@@ -208,7 +208,7 @@ def code_form(code: str, verifier: str, **over: str) -> dict[str, str]:
     }
 
 
-async def connect(env: Env, **over: str | None) -> dict[str, Any]:
+async def connect(env: Env, **over: Any) -> dict[str, Any]:
     verifier = new_verifier()
     code = await get_code(env, verifier, **over)
     answer = await token(env, **code_form(code, verifier))
@@ -267,7 +267,7 @@ async def test_signing_in_and_calling_my_leagues_with_the_official_client(
         # An ESPN league the extension read, for the account that signed in.
         account = env.accounts.account_for_google("google-sub-1", ADMIN_EMAIL)
         env.app.state.espn_waivers.put(
-            f"account:{account.id}", "424242", 2026, None, datetime(2026, 12, 20, tzinfo=UTC),  # type: ignore[arg-type]
+            f"account:{account.id}", "424242", 2026, None, datetime(2026, 12, 20, tzinfo=UTC),
             LeagueShape(12, ()),
         )  # fmt: skip
         mcp_http = httpx2.AsyncClient(
@@ -1271,3 +1271,42 @@ async def test_the_connected_apps_page_shows_only_its_own_two_notes(open_env: Op
         text = (await env.api.get("/oauth/connections", params={"note": "Send money"})).text
         assert "Send money" not in text
         assert "Disconnected." in (await env.api.get("/oauth/connections?note=done")).text
+
+
+# ------------------------------------------ behaviours the review asked to pin
+
+
+async def test_a_connection_ends_when_its_account_may_no_longer_sign_in(
+    open_env: OpenEnv, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async with open_env() as env:
+        first = await connect(env)
+        assert await mcp_status(env, first["access_token"]) == 200
+        # Still an admin email, still an account, but not let in any more.
+        monkeypatch.setattr(env.accounts, "may_sign_in", lambda email: False)
+        assert await mcp_status(env, first["access_token"]) == 401
+        assert (await refresh(env, first["refresh_token"])).status_code == 400
+
+
+async def test_only_a_real_grant_in_the_scope_lets_a_request_in(open_env: OpenEnv) -> None:
+    from ontheclock.account_data import caller_key
+    from ontheclock.api.security import CONNECTOR_SCOPE_KEY, Caller, ConnectorGrant
+
+    async with open_env() as env:
+        await connect(env)
+        account = env.accounts.account_for_google("google-sub-1", ADMIN_EMAIL)
+        caller = Caller(caller_key(account.id), account)
+
+        async def status(value: object) -> int:
+            async def wrapped(scope: Any, receive: Any, send: Any) -> None:
+                scope[CONNECTOR_SCOPE_KEY] = value
+                await env.app(scope, receive, send)
+
+            async with httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=wrapped), base_url=ORIGIN
+            ) as plain:
+                return (await plain.get("/api/v1/espn/leagues")).status_code
+
+        assert await status(ConnectorGrant(caller)) == 200
+        for imposter in (caller, {"caller": caller}, True, 1, "grant", object()):
+            assert await status(imposter) == 401, imposter

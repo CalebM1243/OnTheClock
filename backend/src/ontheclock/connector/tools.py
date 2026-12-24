@@ -159,6 +159,11 @@ async def fetch(
     return answer, problem
 
 
+def now() -> float:
+    """The time (a function so a test can set it)."""
+    return time.time()
+
+
 def freshness(picked: Picked) -> list[str]:
     """ESPN answers come from what the browser extension last read."""
     if picked.platform != "espn":
@@ -171,7 +176,7 @@ def freshness(picked: Picked) -> list[str]:
         return []
     if read.tzinfo is None:
         read = read.replace(tzinfo=UTC)
-    age = time.time() - read.timestamp()
+    age = now() - read.timestamp()
     if age > ESPN_STALE_SECONDS:
         hours = int(age // 3600)
         return [
@@ -212,7 +217,6 @@ def package(
             break
         result[longest] = result[longest][:-1]
         left[longest] = left.get(longest, 0) + 1
-    if left:
         result["left_out"] = {k: f"{n} more not shown (answer too long)" for k, n in left.items()}
     return result
 
@@ -448,6 +452,15 @@ async def _check_trade(
         raise ToolError(_problem(answer.status, answer.detail))
     d = answer.data
     confidence: dict[str, Any] = d["confidence"] if isinstance(d.get("confidence"), dict) else {}
+    # The route names the favoured side by its team id; the sides carry labels.
+    favoured = next(
+        (
+            clean(side.get("label", ""))
+            for side in _rows(d.get("sides"))
+            if side.get("teamId") == confidence.get("favoured")
+        ),
+        None,
+    )
     data: dict[str, Any] = {
         "sides": [
             {
@@ -461,8 +474,9 @@ async def _check_trade(
             }
             for side in _rows(d.get("sides"))
         ],
-        "favours": clean(confidence.get("favoured", ""), 60) or None,
+        "favours": favoured,
         "gap": _num(confidence.get("gap")),
+        "how_often_such_trades_went_that_way": _num(confidence.get("rate")),
     }
     return package(picked, d.get("week"), data, ("sides",))
 
@@ -602,7 +616,7 @@ def register(server: MCPServer, ctx: Context) -> None:
         title="Lineup advice",
         description=(
             "This week's lineup check for one league: the starters' projected points and "
-            "win chance, and any change that would raise them."
+            "win chance (a fraction of 1), and any change that would raise them."
         ),
         annotations=note("Lineup advice"),
     )
@@ -683,7 +697,7 @@ def register(server: MCPServer, ctx: Context) -> None:
         title="Season outlook",
         description=(
             "Where each team stands in one league: power rankings with ratings, and the "
-            "chance of making the playoffs and winning the title."
+            "chances (fractions of 1) of making the playoffs and winning the title."
         ),
         annotations=note("Season outlook"),
     )

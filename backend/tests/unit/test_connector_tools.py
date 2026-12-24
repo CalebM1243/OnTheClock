@@ -31,13 +31,12 @@ from ontheclock.scouting.report import ScoutingReport
 from ontheclock.waivers.espn_store import LeagueShape
 from tests.conftest import FakeSleeperAPI
 from tests.unit.test_connector import (
-    ADMIN_EMAIL,
-    ORIGIN,
     Env,
     OpenEnv,
     connect,
     running,
 )
+from tests.unit.test_signin import ADMIN_EMAIL, ORIGIN
 
 ESPN = "424242"
 SLEEPER = "1180000000000000001"
@@ -67,7 +66,9 @@ def open_env(tmp_path: Path, fake_sleeper: FakeSleeperAPI) -> OpenEnv:
 # ------------------------------------------------------------ canned route data
 
 
-def lineup_player(name: str, position: str = "WR", team: str = "KC", points: float = 11.5) -> dict:
+def lineup_player(
+    name: str, position: str = "WR", team: str = "KC", points: float = 11.5
+) -> dict[str, Any]:
     return {
         "playerId": f"p-{name}", "name": name, "position": position, "team": team,
         "injury": None, "projected": points, "low": points - 4, "high": points + 6,
@@ -75,21 +76,21 @@ def lineup_player(name: str, position: str = "WR", team: str = "KC", points: flo
     }  # fmt: skip
 
 
-def trade_player(name: str, points: float, position: str = "RB") -> dict:
+def trade_player(name: str, points: float, position: str = "RB") -> dict[str, Any]:
     return {
         "playerId": f"t-{name}", "name": name, "position": position, "team": "DAL",
         "injury": None, "rosPoints": points,
     }  # fmt: skip
 
 
-def swap(start: str, sit: str, points: float, odds: float) -> dict:
+def swap(start: str, sit: str, points: float, odds: float) -> dict[str, Any]:
     return {
         "start": lineup_player(start), "sit": lineup_player(sit, points=5.0),
         "pointsChange": points, "oddsChange": odds, "moves": [],
     }  # fmt: skip
 
 
-def lineup_route() -> dict:
+def lineup_route() -> dict[str, Any]:
     out = LineupOut.model_validate({
         "week": 16, "team": "Gridiron Gang", "opponent": "The Opponents", "noOdds": None,
         "notes": ["Start order looks fine."], "startersKnown": True, "oddsSet": 0.52,
@@ -101,7 +102,7 @@ def lineup_route() -> dict:
     return out.model_dump(by_alias=True, mode="json")
 
 
-def waiver_player(name: str, points: float) -> dict:
+def waiver_player(name: str, points: float) -> dict[str, Any]:
     return {
         "playerId": f"w-{name}", "name": name, "position": "WR", "team": "SEA", "injury": None,
         "projected": points, "perGame": points, "updatedAt": None, "statusChanged": False,
@@ -109,7 +110,7 @@ def waiver_player(name: str, points: float) -> dict:
     }  # fmt: skip
 
 
-def waivers_route() -> dict:
+def waivers_route() -> dict[str, Any]:
     move = {
         "add": waiver_player("Free Agent One", 9.5), "drop": waiver_player("Dropped Guy", 4.0),
         "gain": 5.5, "bid": 7, "overLimit": None, "toIr": None, "weeksLeft": None,
@@ -123,7 +124,7 @@ def waivers_route() -> dict:
     return out.model_dump(by_alias=True, mode="json")
 
 
-def rosters_route(teams: int = 3, players: int = 3) -> dict:
+def rosters_route(teams: int = 3, players: int = 3) -> dict[str, Any]:
     rows = []
     for t in range(teams):
         rows.append({
@@ -138,10 +139,12 @@ def rosters_route(teams: int = 3, players: int = 3) -> dict:
     return out.model_dump(by_alias=True, mode="json")
 
 
-def trade_route() -> dict:
-    def side(label: str, gives: list, gets: list, delta: float) -> dict:
+def trade_route() -> dict[str, Any]:
+    def side(
+        label: str, gives: list[Any], gets: list[Any], delta: float, team_id: str
+    ) -> dict[str, Any]:
         return {
-            "teamId": label, "label": label, "gives": gives, "gets": gets, "dropped": [],
+            "teamId": team_id, "label": label, "gives": gives, "gets": gets, "dropped": [],
             "pointsGiven": 100.0, "pointsGot": 100.0 + delta, "pointsDelta": delta,
             "lineupBefore": 90.0, "lineupAfter": 92.5, "lineupDelta": 2.5, "value": delta + 2.5,
             "starts": [], "weekly": [],
@@ -149,17 +152,17 @@ def trade_route() -> dict:
 
     out = TradeAnalysisOut.model_validate({
         "week": 16, "weeksCounted": 15, "projectionsAt": None, "byesKnown": True,
-        "confidence": {"favoured": "Team 1", "gap": 12.5, "rate": 0.6},
+        "confidence": {"favoured": "2", "gap": 12.5, "rate": 0.6},
         "sides": [
-            side("Team 1", [trade_player("Player 0-0", 200.0)], [trade_player("Player 1-1", 220.0)], 20.0),  # noqa: E501
-            side("Team 2", [trade_player("Player 1-1", 220.0)], [trade_player("Player 0-0", 200.0)], -20.0),  # noqa: E501
+            side("Team 1", [trade_player("Player 0-0", 200.0)], [trade_player("Player 1-1", 220.0)], 20.0, "1"),  # noqa: E501
+            side("Team 2", [trade_player("Player 1-1", 220.0)], [trade_player("Player 0-0", 200.0)], -20.0, "2"),  # noqa: E501
         ],
     })  # fmt: skip
     return out.model_dump(by_alias=True, mode="json")
 
 
-def power_route() -> dict:
-    teams = [
+def power_route() -> dict[str, Any]:
+    teams: list[dict[str, Any]] = [
         {
             "team": i, "name": f"Team {i}", "rank": i, "previousRank": None, "movement": 0,
             "rating": 100.0 - i, "allPlayWins": 5.0, "allPlayGames": 10, "averagePoints": 110.5,
@@ -173,7 +176,7 @@ def power_route() -> dict:
     return out.model_dump(by_alias=True, mode="json")
 
 
-def odds_route() -> dict:
+def odds_route() -> dict[str, Any]:
     out = PlayoffOdds.model_validate({
         "weeks": [14, 15], "playoffTeams": 6, "regularWeeks": 14, "inSeason": True,
         "swings": [], "mine": 1, "readAt": "2026-12-20T12:00:00Z",
@@ -186,7 +189,7 @@ def odds_route() -> dict:
     return out.model_dump(by_alias=True, mode="json")
 
 
-def scouting_route() -> dict:
+def scouting_route() -> dict[str, Any]:
     out = ScoutingReport.model_validate({
         "platform": "sleeper", "seasonsRead": ["2025"], "teams": 3,
         "leaguemates": [{
@@ -199,7 +202,7 @@ def scouting_route() -> dict:
     return out.model_dump(by_alias=True, mode="json")
 
 
-def rivalries_route() -> dict:
+def rivalries_route() -> dict[str, Any]:
     out = RivalriesOut.model_validate({
         "teams": [1, 2], "closest": [], "blowouts": [], "games": 6, "seasons": 2, "leftOut": 0,
         "myTeam": 1, "teamNames": {"1": "Team 1", "2": "Team 2"}, "readAt": None,
@@ -211,7 +214,7 @@ def rivalries_route() -> dict:
     return out.model_dump(by_alias=True, mode="json")
 
 
-def transactions_route(count: int = 3, weeks: int = 3) -> dict:
+def transactions_route(count: int = 3, weeks: int = 3) -> dict[str, Any]:
     moves = [
         {
             "kind": "trade" if i % 2 else "waiver", "week": 16 - i % weeks, "winner": 1,
@@ -261,7 +264,7 @@ class Routes:
 def routes(monkeypatch: pytest.MonkeyPatch) -> Routes:
     fake = Routes()
     monkeypatch.setattr(tools, "call_api", fake)
-    monkeypatch.setattr(tools.time, "time", lambda: READ.timestamp() + 3600)
+    monkeypatch.setattr(tools, "now", lambda: READ.timestamp() + 3600)
     return fake
 
 
@@ -277,7 +280,7 @@ async def connected(env: Env, *, espn: bool = True) -> AsyncIterator[Client]:
             2026,
             None,
             READ,
-            LeagueShape(12, ()),  # type: ignore[arg-type]
+            LeagueShape(12, ()),
         )
     http = httpx2.AsyncClient(
         transport=httpx2.ASGITransport(app=env.app),
@@ -322,7 +325,7 @@ async def test_every_tool_is_read_only_titled_and_described_in_one_sentence(
             assert tool.description, name
         for name in NEW_TOOLS:
             description = listed[name].description or ""
-            assert description.count(".") == 1, name
+            assert description.count(". ") == 0, name
             assert description.endswith("."), name
 
 
@@ -403,8 +406,10 @@ async def test_check_trade_matches_names_and_posts_the_ids(
         mine = data["sides"][0]
         assert mine["rest_of_season_points_change"] == route["sides"][0]["pointsDelta"] == 20.0
         assert mine["weekly_lineup_points_change"] == route["sides"][0]["lineupDelta"]
-        assert data["favours"] == "Team 1"
+        assert data["favours"] == "Team 2"  # the route's id "2", as the side's name
         assert data["gap"] == 12.5
+        assert data["how_often_such_trades_went_that_way"] == 0.6
+        assert '"2"' not in json.dumps(data)
         method, path, _, sent = routes.calls[-1]
         assert method == "POST"
         assert path.endswith("/trade-analysis")
@@ -699,7 +704,7 @@ async def test_an_old_espn_read_is_called_old(
     async with open_env() as env, connected(env) as client:
         fresh = body(await client.call_tool("lineup_advice", league_kwargs("espn")))
         assert fresh["notes"][0].startswith("Start order")  # no warning an hour after a read
-        monkeypatch.setattr(tools.time, "time", lambda: READ.timestamp() + 10 * 3600)
+        monkeypatch.setattr(tools, "now", lambda: READ.timestamp() + 10 * 3600)
         old = body(await client.call_tool("lineup_advice", league_kwargs("espn")))
         assert "last read 10 hours ago" in old["notes"][0]
         assert old["espn_read_at"].startswith("2026-12-20")
@@ -722,3 +727,75 @@ def test_only_read_routes_and_the_one_analysis_post_are_on_the_list() -> None:
         ("PUT", f"/api/v1/espn/leagues/{ESPN}/trade-analysis"),
     ):
         assert not inproc.allowed(method, path), (method, path)
+
+
+# ----------------------------------------- behaviours the review asked to pin
+
+
+async def test_head_to_head_is_read_from_the_persons_side_and_skips_other_pairs(
+    open_env: OpenEnv, routes: Routes
+) -> None:
+    data = rivalries_route()
+    data["myTeam"] = 2  # the person is team B of the first pair
+    data["teamNames"]["3"] = "Team 3"
+    data["pairs"].append({**data["pairs"][0], "teamA": 1, "teamB": 3, "winsA": 9, "winsB": 0})
+    data["pairs"].append({**data["pairs"][0], "teamA": 3, "teamB": 4, "winsA": 7, "winsB": 7})
+    routes.answers["rivalries"] = Answer(200, data)
+    async with open_env() as env, connected(env) as client:
+        records = body(await client.call_tool("opponents", league_kwargs("espn")))[
+            "my_record_against"
+        ]
+        assert records == [{"against": "Team 1", "my_wins": 2, "their_wins": 4, "ties": 0}]
+
+
+@pytest.mark.parametrize("marked", [0, 2])
+async def test_a_trade_needs_exactly_one_team_marked_as_the_persons(
+    open_env: OpenEnv, routes: Routes, marked: int
+) -> None:
+    data = rosters_route()
+    for i, team in enumerate(data["teams"]):
+        team["mine"] = i < marked
+    routes.answers["trade-league"] = Answer(200, data)
+    async with open_env() as env, connected(env) as client:
+        result = await client.call_tool(
+            "check_trade", {**league_kwargs("espn"), "give": ["Player 0-0"], "get": ["Player 2-1"]}
+        )
+        assert result.is_error
+        assert "which team is the person's" in text_of(result)
+        assert not [c for c in routes.calls if c[0] == "POST"]
+
+
+async def test_each_teams_players_come_best_first_whatever_order_the_route_has(
+    open_env: OpenEnv, routes: Routes
+) -> None:
+    data = rosters_route()
+    for team in data["teams"]:
+        team["players"].reverse()
+        team["players"].sort(key=lambda p: p["rosPoints"])
+    routes.answers["trade-league"] = Answer(200, data)
+    async with open_env() as env, connected(env) as client:
+        shown = body(await client.call_tool("league_rosters", league_kwargs("espn")))
+        for team in shown["teams"]:
+            points = [p["rest_of_season_points"] for p in team["players"]]
+            assert points == sorted(points, reverse=True)
+            assert points[0] == 200.0
+
+
+async def test_a_league_id_beats_a_league_name_that_contains_it(
+    open_env: OpenEnv, routes: Routes, fake_sleeper: FakeSleeperAPI
+) -> None:
+    async with open_env() as env:
+        leagues = fake_sleeper.responses["/user/100000000000000001/leagues/nfl/2026"]
+        leagues[0]["name"] = f"The {ESPN} Club"
+        async with connected(env) as client:
+            data = body(await client.call_tool("lineup_advice", league_kwargs("espn")))
+            assert "choose_a_league" not in data
+            assert routes.calls[-1][1].split("/")[3] == "espn"
+            # And the name still works for the other one.
+            named = body(
+                await client.call_tool(
+                    "lineup_advice", {"league": "the 424242 club", "sleeper_username": "me_user"}
+                )
+            )
+            assert "choose_a_league" not in named
+            assert routes.calls[-1][1].split("/")[3] == "sleeper"
