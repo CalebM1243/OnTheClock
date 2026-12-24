@@ -2,6 +2,7 @@
 import type { JSX } from "preact";
 
 import type { BoardOut, BoardPlayer } from "../core/api.gen";
+import { NotesFile } from "./NotesFile";
 import { TAG_LABEL, TAGS, type Tag } from "./model";
 import { HurtTargetsNotice, PlayerRow, type NoteActions } from "./views";
 
@@ -12,6 +13,17 @@ export function NotesView(props: {
 }): JSX.Element {
   const { board, players, notes } = props;
   const noted = [...notes.byId.values()];
+  if (noted.length === 0 && notes.readFailed)
+    return (
+      <section class="ots-card otb-section" aria-labelledby="otb-mine-title">
+        <h2 id="otb-mine-title">My notes</h2>
+        <p role="alert" class="otd-problem">
+          Your notes couldn't be read just now, so this page can't show them. Reload in a moment.
+          Nothing is lost.
+        </p>
+        <NotesFile board={board} notes={notes} />
+      </section>
+    );
   if (noted.length === 0)
     return (
       <section class="ots-card otb-section" aria-labelledby="otb-mine-title">
@@ -21,6 +33,8 @@ export function NotesView(props: {
           My sleeper or Watch, with a line of your own. The draft panel shows your tags next to its
           picks.
         </p>
+        <p>Have a notes file from before? Load it here.</p>
+        <NotesFile board={board} notes={notes} />
       </section>
     );
   const groups: { tag: Tag | null; label: string }[] = [
@@ -31,6 +45,7 @@ export function NotesView(props: {
   return (
     <section class="ots-card otb-section" aria-labelledby="otb-mine-title">
       <h2 id="otb-mine-title">My notes</h2>
+      <NotesFile board={board} notes={notes} />
       <HurtTargetsNotice board={board} notes={notes} />
       {groups.map(({ tag, label }) => {
         const rows = noted

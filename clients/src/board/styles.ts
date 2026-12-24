@@ -80,6 +80,9 @@ export const BOARD_CSS = `
 .otb-editor-buttons { display: flex; gap: 8px; flex-wrap: wrap; }
 .otb-editor-buttons button { min-height: 44px; padding: 0 16px; border-radius: 10px; border: 0; background: var(--ot-accent); color: var(--ot-accent-ink); font: inherit; font-weight: 700; cursor: pointer; }
 .otb-editor-buttons .otb-quiet { background: transparent; color: var(--ot-text-2); border: 1px solid var(--ot-line); font-weight: 600; }
+.otb-file { margin: 0 0 var(--ot-space-3, 12px); }
+.otb-file-input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.otb-file-confirm { margin-top: 8px; padding: 10px 12px; border: 1px solid var(--ot-line); border-radius: 10px; }
 .otb-editor-buttons button:disabled { opacity: .6; cursor: wait; }
 .otb-chip[class*="otb-pos-"] { background: transparent; color: var(--ot-text-2); }
 .otb-chip[class*="otb-pos-"][aria-pressed="true"] { background: var(--ot-raised); border-color: var(--ot-text-2); color: var(--ot-text); }
