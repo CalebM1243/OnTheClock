@@ -35,6 +35,7 @@ Columns: **Deleted with the account** means `DELETE /api/v1/account` (and the op
 | Live news spend: today's and this month's dollars, per account under an HMAC tag | server | `<live news dir>/spend.json` (+ `.salt`) | the current day (account lines), month total | tags keyed | no (one day, a dollar figure under a keyed tag) | "who else sees it" |
 | Live news findings: time, draft tag, player id, outcome, cost, the finding | server | `<live news dir>/findings.jsonl` (+ one rotated `.1`) | until the size cap rotates it out | draft named by an HMAC under a per-run random key (fixed here) | no (holds no account) | "who else sees it" |
 | In-season captures of Sleeper (projections, player status, trending) | server, from Sleeper | `/data/captures` | for backtests | n/a | n/a: no person or league in them | not needed |
+| Daily copy from 1 August to kickoff of ESPN's named analysts' own pre-season ranks (`espn-rankers`: ESPN player id, position id, rank type, slot, analyst id, place) | server, from ESPN's open fantasy address (no login, nothing about a user) | `/data/captures` | for measuring whether the best rankers beat the crowd; never shown | n/a | n/a: no person or league in them, no names | not needed |
 | Models | operator | `/data/models` | until replaced | n/a | n/a: averages | not needed |
 | Weekly stand-in forecast (`waivers/own_week`, owner only): public nflverse, ffopportunity and DynastyProcess files, and the preseason FantasyPros ranks. **The ranks are for personal use only**: never committed, never sent in a response | server, downloaded from GitHub | `ONTHECLOCK_OWN_WEEK_DIR` (`/data/own_week`) | replaced daily in season; ranks one file a season | n/a | n/a: no person or league in them | not needed |
 | Wednesday forecast (`waivers/wednesday`, owner only): nflverse play by play, and copies of each Wednesday's betting lines, of the injured players it names, of Sleeper's preseason projections, and of **dated FantasyPros ranks** (weekly and rest of season, through DynastyProcess). **The ranks and anything made from them are for personal use only**: never committed, logged or sent to another account | server, downloaded from GitHub and Sleeper | `ONTHECLOCK_OWN_WEEK_DIR` (`wednesday-*`) | until removed; a few MB a season | n/a | n/a: no person or league in them | not needed |
@@ -107,6 +108,7 @@ Shared, not per account (public data, or counters):
 | ESPN / Sleeper image servers | the viewer's IP and the player ids pictured | the trades page, from the browser |
 | Apple, Google, Mozilla or Microsoft push service | an encrypted notification and the phone's push address | a test alert, kickoff alerts and Sunday waiver alerts, only for a phone turned on |
 | Sleeper API | league, draft and user ids the person asks about | Sleeper league pages and drafts (read by the server) |
+| Fantasy Football Calculator API | nothing about a person: public ADP lists, read by the `ffc snapshot` command | daily July to mid-September, run by the owner or a scheduled job, never by the server |
 
 ## In the browser (extension storage)
 

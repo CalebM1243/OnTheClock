@@ -392,7 +392,7 @@ function MovesNote(props: {
       <More label="How these are worked out">
         <p class="otl-note">
           {late
-            ? "Moves come from projected points over all the weeks left, and each one assumes you win those above it. A bid is a quarter of the money you'd have left for a player who adds 2 or more points a week, else $1."
+            ? "Moves come from projected points over the weeks left (only the next four while more than six teams are in), and each one assumes you win those above it. A bid is a quarter of the money you'd have left for a player who adds 2 or more points a week, else $1."
             : props.small
               ? "Moves come from projected points over the next few weeks. Small gains are listed too. These moves have not been shown to beat the most active managers' own."
               : "Moves come from projected points over the next few weeks. They are still being tested against real managers' waiver moves."}

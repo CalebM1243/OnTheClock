@@ -18,6 +18,11 @@ player lines, and keep each in the :class:`~ontheclock.inseason.store.CaptureSto
   :data:`LATER_WEEKS_THIN_SHARE` of the store's limit only every :attr:`Gaps.lines`, and
   none from :data:`LINES_STOP_SHARE`, so they can't fill it. The endpoint is
   unpublished: a failure or a new shape is logged and nothing else is affected;
+* **ESPN's analysts' own ranks** (``espn-rankers``, :func:`rankers_job`): once a day from
+  1 August until the season's first kickoff (10 September if the schedule can't be read),
+  whatever Sleeper's calendar says. The lists are wiped by ESPN when the next season
+  starts. A failure of this kind is logged and never makes the health ``late`` or
+  touches another kind;
 * anything else (``post``, ``off``): only the calendar itself, except from 1 August to
   7 September (:data:`PRESEASON_WINDOW`) while the calendar has not yet turned to this
   year's ``pre`` or ``regular``: then this calendar year's season projections are saved
@@ -54,6 +59,7 @@ from typing import Any, Literal, Protocol
 from zoneinfo import ZoneInfo
 
 from ontheclock.adapters.epoch import from_epoch_ms
+from ontheclock.adapters.espn.rankers import parse as parse_rankers
 from ontheclock.adapters.sleeper.projections import MAX_ROWS
 from ontheclock.adapters.sleeper.snapshots import in_window
 from ontheclock.inseason.store import CaptureError, CaptureStore, Kind, utc
@@ -64,6 +70,11 @@ SPRING_WINDOW = ("04-01", "07-31")
 PRESEASON_WINDOW = ("08-01", "09-07")
 """Until Sleeper's calendar says ``pre`` or ``regular`` for this year, this year's season
 projections are saved daily, whatever the calendar says (:func:`capture_once`)."""
+RANKERS_WINDOW_START = (8, 1)
+RANKERS_LAST_LOOK = (9, 20)
+"""After this day the schedule isn't even asked: no season starts later."""
+RANKERS_LAST_DAY = (9, 10)
+"""Without a schedule, the last day ESPN's analysts' ranks are read."""
 DYNASTY_LISTS = ("adp_dynasty_ppr", "adp_dynasty_2qb")
 UNLISTED = 999
 """Sleeper's place for a player who is not on a draft list."""
@@ -124,6 +135,9 @@ season."""
 
 Status = Literal["saved", "unchanged", "too soon", "outside window", "failed"]
 
+RankersFetch = Callable[[int], Awaitable[bytes]]
+"""season -> ESPN's answer with each analyst's ranks (raises on any failure)."""
+
 Kickoffs = Callable[[int, int], Awaitable[Collection[datetime]]]
 """(season, week) -> the week's kickoff times; empty when the schedule isn't known."""
 
@@ -155,6 +169,7 @@ class Gaps:
     spring_season: timedelta = timedelta(days=7)
     lines: timedelta = timedelta(hours=4)
     lines_game_day: timedelta = timedelta(hours=1)
+    rankers: timedelta = timedelta(hours=23)
 
 
 @dataclass(frozen=True)
@@ -388,6 +403,18 @@ def check_lines(raw: Any) -> Checked:
     )
 
 
+def check_rankers(raw: Any) -> Checked:
+    """ESPN's answer (bytes) cut to each player's id, position and pre-season rank
+    entries; raises if the shape is wrong or too few analysts rank enough players."""
+    if not isinstance(raw, bytes | bytearray):
+        raise CaptureError("expected ESPN's answer as bytes")
+    try:
+        players, info = parse_rankers(bytes(raw))
+    except ValueError as exc:  # includes bad JSON
+        raise CaptureError(str(exc)) from exc
+    return Checked(players, rows=len(players), info=info)
+
+
 # -------------------------------------------------------------------- the run
 
 
@@ -575,7 +602,7 @@ def _now() -> datetime:
     return datetime.now(UTC)
 
 
-async def capture_once(
+async def _capture_sleeper(
     reader: Reader,
     store: CaptureStore,
     *,
@@ -644,6 +671,56 @@ async def capture_once(
     return outcomes
 
 
+def rankers_open(now: datetime, kickoffs: Collection[datetime] | None) -> bool:
+    """Is ``now`` in the days ESPN's analysts' ranks are saved: from 1 August until the
+    season's first kickoff, or without one until 10 September?"""
+    day = (now.month, now.day)
+    if day < RANKERS_WINDOW_START:
+        return False
+    if kickoffs:
+        return now < min(kickoffs)
+    return day <= RANKERS_LAST_DAY
+
+
+async def rankers_outcome(
+    fetch: RankersFetch,
+    store: CaptureStore,
+    gaps: Gaps,
+    clock: Callable[[], datetime],
+    timeout_seconds: float,
+    kickoffs: Kickoffs | None,
+) -> Outcome | None:
+    """The day's read of the analysts' ranks; ``None`` outside its days. Never raises."""
+    now = utc(clock())
+    key = str(now.year)
+    try:
+        if not RANKERS_WINDOW_START <= (now.month, now.day) <= RANKERS_LAST_LOOK:
+            return None
+        last = await asyncio.to_thread(store.last, "espn-rankers", key)
+        if last is not None and now - last.taken_at < gaps.rankers:
+            return Outcome(
+                "espn-rankers", key, "too soon", f"last {last.taken_at:%Y-%m-%d %H:%M} UTC"
+            )
+        found: Collection[datetime] = ()
+        if kickoffs is not None:
+            try:
+                found = await asyncio.wait_for(kickoffs(now.year, 1), SCHEDULE_TIMEOUT_SECONDS)
+            except Exception:  # the schedule is another site's: use 10 September
+                found = ()
+        if not rankers_open(now, found):
+            return None
+        job = Job(
+            "espn-rankers",
+            key,
+            gaps.rankers,
+            partial(fetch, now.year),
+            check_rankers,
+        )
+        return await _run(job, store, clock, timeout_seconds)
+    except Exception as exc:  # an extra: never touches another kind
+        return Outcome("espn-rankers", key, "failed", _reason(exc, timeout_seconds))
+
+
 def _keep_state(
     store: CaptureStore, checked: Checked, clock: Callable[[], datetime], gaps: Gaps
 ) -> Outcome:
@@ -693,6 +770,39 @@ def _reason(exc: BaseException, timeout_seconds: float) -> str:
     if isinstance(exc, CaptureError | OSError):
         return str(exc)[:200]
     return f"{type(exc).__name__}: {exc}"[:200]
+
+
+async def capture_once(
+    reader: Reader,
+    store: CaptureStore,
+    *,
+    clock: Callable[[], datetime] = _now,
+    window: tuple[str, str] | None = DEFAULT_WINDOW,
+    gaps: Gaps | None = None,
+    timeout_seconds: float = FETCH_TIMEOUT_SECONDS,
+    kickoffs: Kickoffs | None = None,
+    rankers: RankersFetch | None = None,
+) -> list[Outcome]:
+    """Fetch and keep whatever is due (:func:`_capture_sleeper`), then, if ``rankers``
+    reads ESPN's analysts' lists, the day's copy of them. That read follows Sleeper's, in
+    its own step: its failure or its shape changing can't touch another kind."""
+    gaps = gaps or Gaps()
+    outcomes = await _capture_sleeper(
+        reader,
+        store,
+        clock=clock,
+        window=window,
+        gaps=gaps,
+        timeout_seconds=timeout_seconds,
+        kickoffs=kickoffs,
+    )
+    if rankers is None or (window is not None and not in_window(utc(clock()).date(), window)):
+        return outcomes
+    with store.locked():
+        found = await rankers_outcome(rankers, store, gaps, clock, timeout_seconds, kickoffs)
+    if found is not None:
+        outcomes.append(found)
+    return outcomes
 
 
 def failed(outcomes: Sequence[Outcome]) -> bool:

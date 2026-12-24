@@ -14,7 +14,6 @@ import asyncio
 import logging
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from ontheclock.alerts_push.store import League
 from ontheclock.api.waivers import WaiverAdvice
@@ -26,13 +25,21 @@ from ontheclock.waivers.matchup import Slate
 
 from .evening import OPEN_ESPN as EVENING_OPEN_ESPN
 from .evening import espn_run, is_due
-from .loop import MAX_AGE_SECONDS, READ_SECONDS, STALE, EveningLook, Read, WaiverRead
+from .loop import (
+    MAX_AGE_SECONDS,
+    READ_SECONDS,
+    STALE,
+    EveningLook,
+    Read,
+    WaiverRead,
+    clock_text,
+    in_zone,
+)
 
 log = logging.getLogger(__name__)
 
 FRESH_ENOUGH = timedelta(minutes=15)
 """A read this new needs no newer injury news to count as checked."""
-EASTERN = "America/New_York"
 TOO_OLD_FOR_WAIVERS = timedelta(hours=24)
 """Free players change too fast for an older read to name anyone."""
 OPEN_ESPN = "Open your league on ESPN to see Sunday's waiver moves."
@@ -54,11 +61,8 @@ TabReader = Callable[[int, str], Awaitable[tuple[WaiverAdvice, Kept] | None]]
 
 def read_note(read_at: datetime, zone: str) -> str:
     """ "As of ESPN at Sat 9:10 PM.", in the person's time zone when known."""
-    try:
-        local, label = read_at.astimezone(ZoneInfo(zone)), ""
-    except (ZoneInfoNotFoundError, ValueError):
-        local, label = read_at.astimezone(ZoneInfo(EASTERN)), " ET"
-    return f"As of ESPN at {local:%a} {local.hour % 12 or 12}:{local:%M %p}{label}."
+    local, label = in_zone(read_at, zone)
+    return f"As of ESPN at {local:%a} {clock_text(local)}{label}."
 
 
 class EspnReader:

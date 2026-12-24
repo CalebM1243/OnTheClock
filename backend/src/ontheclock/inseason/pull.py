@@ -13,6 +13,12 @@ server's. It only ever grows:
 * each file is checked against its line's hash, written under a temporary name and
   renamed, and only then is its line appended, so a stopped run goes on where it was.
 
+A record the server no longer continues (it started again on an empty disk) is refused
+and the copy left alone, but the ESPN numbers and Wednesday files are still copied and the
+run still exits 1. ``new_record=True`` (``--new-record``, only ever chosen by hand) closes
+the held copy as ``before-<date>/`` in the same folder (still a store :class:`CaptureStore`
+opens and verifies) and starts a fresh copy of the server's new record beside it.
+
 Nothing the server sends is trusted: paths must be capture file names inside the folder,
 sizes and times are bounded, redirects are not followed.
 """
@@ -30,6 +36,7 @@ import shutil
 import zlib
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 
@@ -37,6 +44,7 @@ import httpx
 
 from ontheclock.adapters.sleeper.snapshots import SnapshotError, content_hash
 from ontheclock.inseason.store import (
+    MANIFEST,
     MAX_FILE_BYTES,
     Capture,
     CaptureError,
@@ -62,6 +70,11 @@ TRIES_WHEN_LIMITED = 5
 MAX_WAIT_SECONDS = 120.0
 
 ROUTE = "/api/v1/admin/captures"
+ARCHIVE_PREFIX = "before-"
+USE_NEW_RECORD = (
+    "Only if the server is known to have lost its disk: run again with --new-record, "
+    "which keeps the held copy as before-<date>/ and starts a new one. Otherwise do not."
+)
 
 
 class PullError(Exception):
@@ -74,6 +87,20 @@ class PullError(Exception):
 
 class RateLimitedError(PullError):
     exit_code = RATE_LIMITED
+
+
+class RecordRefusedError(PullError):
+    """The server's record is not the one held here, or the one held is damaged. The
+    other files (ESPN numbers, Wednesday files) are still copied; the server is not told
+    "copied"."""
+
+    other_record = False
+    """The refusal of a record that does not continue the held one (cut, rebuilt, or
+    from an empty disk): the only kind ``--new-record`` may answer."""
+
+
+class OtherRecordError(RecordRefusedError):
+    other_record = True
 
 
 @dataclass
@@ -197,23 +224,23 @@ async def _new_lines(server: _Server, held: list[Capture], head: str) -> list[tu
         except (ValueError, KeyError, TypeError, OverflowError, RecursionError):
             raise PullError("manifest: not the answer expected (is --server right?)") from None
         if problems:
-            raise PullError(
+            raise RecordRefusedError(
                 f"the server says its record is damaged ({len(problems)} problem(s)); "
                 "nothing was changed"
             )
         if total < since:
-            raise PullError(
+            raise OtherRecordError(
                 f"the server has {total} lines, fewer than the {since} known here: its record "
-                "was cut or rebuilt; nothing was changed"
+                f"was cut or rebuilt; nothing was changed. {USE_NEW_RECORD}"
             )
         if not isinstance(entries, list):
             raise PullError("manifest: not the answer expected")
         for entry in entries:
             capture, line = _checked_line(entry)
             if capture.prev != head or (last_time is not None and capture.taken_at < last_time):
-                raise PullError(
+                raise OtherRecordError(
                     "the server's record does not continue the one here (rebuilt or edited); "
-                    "nothing was changed"
+                    f"nothing was changed. {USE_NEW_RECORD}"
                 )
             head, last_time = line_hash(line), capture.taken_at
             found.append((capture, line))
@@ -222,9 +249,9 @@ async def _new_lines(server: _Server, held: list[Capture], head: str) -> list[tu
         # A capture can be added between the server reading the lines and its head: ask
         # again from the new end. No further line then means the records differ.
         if not entries:
-            raise PullError(
+            raise OtherRecordError(
                 "the server's head is not the end of this record (rebuilt or edited); "
-                "nothing was changed"
+                f"nothing was changed. {USE_NEW_RECORD}"
             )
     raise PullError("the manifest has more pages than expected")
 
@@ -262,13 +289,116 @@ def _write(target: Path, data: bytes) -> None:
         temporary.unlink(missing_ok=True)
 
 
-async def _pull(server: _Server, store: CaptureStore, pulled: Pulled) -> None:
-    if store.verify():
-        raise PullError(f"the copy in {store.root} is damaged; move it aside and pull again")
+def _archive_name(root: Path, manifest: bytes, today: date) -> Path:
+    """The folder to close the held copy in: ``before-<date>``, or the one an earlier,
+    stopped run started for this same record, else the next free ``-2``, ``-3``..."""
+    for number in range(1, 1000):
+        suffix = "" if number == 1 else f"-{number}"
+        folder = root / f"{ARCHIVE_PREFIX}{today.isoformat()}{suffix}"
+        marker = folder / MANIFEST
+        if not folder.exists():
+            return folder
+        if not marker.exists() or marker.read_bytes() == manifest:
+            return folder  # started by a run that stopped, or finished for this record
+    raise PullError("too many before-<date> folders; remove old ones")
+
+
+def _archive_record(store: CaptureStore, today: date, pulled: Pulled) -> None:
+    """Closes the held record as ``before-<date>/``: its files and manifest are copied
+    there (the manifest last, which makes the folder complete), checked with the same
+    chain check, and only then removed from here. A stop at any point leaves either the
+    old copy whole in place or a complete one in the new folder; running it again
+    finishes."""
+    root = store.root
+    manifest = store.manifest.read_bytes()
     held = store.entries()
+    target = _archive_name(root, manifest, today)
+    # The old copy is whole until its manifest is removed, the last step but the cleanup.
+    for capture in held:
+        source = store.path_of(capture.file)
+        destination = target / capture.file
+        if not source.is_file():
+            if not destination.is_file():
+                pulled.notes.append(f"{capture.file} was already missing here; not archived")
+            continue
+        if not destination.is_file() or destination.read_bytes() != source.read_bytes():
+            _write(destination, source.read_bytes())
+    _write(target / MANIFEST, manifest)
+    closed = CaptureStore(target)
+    if closed.verify() or closed.head() != store.head():
+        raise PullError(f"the archived copy in {target.name} did not check out; nothing was moved")
+    store.manifest.unlink()
+    _remove_archived(root, closed)
+    pulled.notes.append(
+        f"the held record ({len(held)} lines) is closed as {target.name}/; a new copy starts here"
+    )
+
+
+def _remove_archived(root: Path, closed: CaptureStore) -> None:
+    """Removes from ``root`` the capture files an archive holds in the same form."""
+    for capture in closed.entries():
+        source = root / capture.file
+        kept = closed.path_of(capture.file)
+        try:
+            if source.is_file() and kept.is_file() and source.read_bytes() == kept.read_bytes():
+                source.unlink()
+                for parent in source.parents:
+                    if parent == root:
+                        break
+                    try:
+                        parent.rmdir()
+                    except OSError:
+                        break
+        except OSError:
+            continue  # tried again by the next run
+
+
+def _finish_archives(store: CaptureStore) -> None:
+    """A run stopped after the manifest moved but before the old files were removed: the
+    leftovers are removed now (only files an archive holds byte for byte)."""
+    root = store.root
+    if not root.is_dir():
+        return
+    held = store.manifest.read_bytes() if store.manifest.exists() else None
+    for folder in sorted(root.glob(f"{ARCHIVE_PREFIX}*")):
+        marker = folder / MANIFEST
+        if not folder.is_dir() or not marker.is_file() or marker.read_bytes() == held:
+            continue  # not an archive, or one still being made from this very record
+        closed = CaptureStore(folder)
+        try:
+            if closed.verify():
+                continue
+            _remove_archived(root, closed)
+        except SnapshotError:
+            continue
+
+
+async def _pull(
+    server: _Server,
+    store: CaptureStore,
+    pulled: Pulled,
+    *,
+    new_record: bool = False,
+    today: date | None = None,
+) -> None:
+    _finish_archives(store)
+    if store.verify():
+        raise RecordRefusedError(
+            f"the copy in {store.root} is damaged; move it aside and pull again"
+        )
+    held = store.entries()
+    try:
+        found = await _new_lines(server, held, store.head())
+    except OtherRecordError:
+        if not (new_record and held):
+            raise
+        # Asked for by hand: the server's record is another one. Close the old copy.
+        _archive_record(store, today or datetime.now(UTC).date(), pulled)
+        held = store.entries()
+        found = await _new_lines(server, held, store.head())
     hashes = {capture.file: capture.sha256 for capture in held}
     pulled.head = store.head()
-    for capture, line in await _new_lines(server, held, pulled.head):
+    for capture, line in found:
         target = store.path_of(capture.file)
         if hashes.get(capture.file, capture.sha256) != capture.sha256:
             raise PullError(f"{capture.file} is named again with other contents")
@@ -299,9 +429,12 @@ async def pull(
     transport: httpx.AsyncBaseTransport | None = None,
     sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
     trust_env: bool = True,
+    new_record: bool = False,
+    today: date | None = None,
 ) -> Pulled:
     """Brings the copy in ``out`` up to the server's record. Raises :class:`PullError`;
-    ``pulled`` (if given) says how far it got."""
+    ``pulled`` (if given) says how far it got. A record that is refused does not stop the
+    other stores being copied; the refusal is raised after them."""
     pulled = pulled if pulled is not None else Pulled()
     limits = limits or Limits()
     store = CaptureStore(out)
@@ -322,8 +455,20 @@ async def pull(
                 try:
                     async with asyncio.timeout(limits.run_seconds):
                         server = _Server(client, limits, sleep)
-                        await _pull(server, store, pulled)
-                        await _pull_stores(server, out, pulled)
+                        refused: RecordRefusedError | None = None
+                        try:
+                            await _pull(server, store, pulled, new_record=new_record, today=today)
+                        except RecordRefusedError as exc:
+                            refused = exc
+                        if refused is None:
+                            await _pull_stores(server, out, pulled)
+                        else:
+                            # The refusal is what is raised; a failing store only adds a note.
+                            try:
+                                await _pull_stores(server, out, pulled)
+                            except PullError as exc:
+                                pulled.notes.append(f"the other files were not all copied: {exc}")
+                            raise refused
                         await _tell_server(server, pulled)
                 except TimeoutError:
                     raise PullError("the run took too long; run it again to go on") from None
