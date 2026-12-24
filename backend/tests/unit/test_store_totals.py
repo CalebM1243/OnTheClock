@@ -371,24 +371,35 @@ def test_a_league_sent_again_a_little_larger_keeps_its_old_copy_when_it_does_not
 
 
 def test_a_save_into_a_full_file_takes_one_pass_however_many_accounts(
-    copies: LeagueCopies,
+    tmp_path: Path,
 ) -> None:
-    import time
+    """Counted, not timed: the number of statements does not grow with the accounts, and
+    the rows are read once however many reads must go."""
 
-    now = _now().timestamp()
-    rows = [
-        (account, f"l{n}", "waivers", now - 100 + n, b"x" * 400)
-        for account in range(1, 3001)
-        for n in range(2)
-    ]
-    with copies._writing() as db:
-        db.executemany("INSERT INTO copies VALUES (?, ?, ?, ?, ?)", rows)
-    copies._max_total = copies.used_bytes() - 100_000  # about 250 rows too many
-    started = time.perf_counter()
-    copies.save(1, "new", Kind.WAIVERS, b"y", _now())
-    assert time.perf_counter() - started < 0.5
-    assert copies.used_bytes() <= copies._max_total
-    assert all(copies.count(a) >= 1 for a in (1, 2, 3, 1500, 3000))
+    def statements(accounts: int) -> list[str]:
+        store = LeagueCopies(tmp_path / f"c{accounts}.sqlite3", key=DataKey("k" * 40))
+        now = _now().timestamp()
+        rows = [
+            (account, f"l{n}", "waivers", now - 100 + n, b"x" * 400)
+            for account in range(1, accounts + 1)
+            for n in range(2)
+        ]
+        with store._writing() as db:
+            db.executemany("INSERT INTO copies VALUES (?, ?, ?, ?, ?)", rows)
+        store._max_total = store.used_bytes() - 20 * 400  # twenty reads too many
+        seen: list[str] = []
+        store._db.set_trace_callback(seen.append)
+        store.save(1, "new", Kind.WAIVERS, b"y", _now())
+        store._db.set_trace_callback(None)
+        assert store.used_bytes() <= store._max_total
+        store.close()
+        return seen
+
+    few, many = statements(300), statements(3000)
+    assert len(few) == len(many), "the work does not grow with the accounts"
+    for seen in (few, many):
+        reads = [sql for sql in seen if sql.startswith("SELECT rowid, account")]
+        assert len(reads) == 1, "every row is read once, however many go"
 
 
 def test_a_lone_upload_over_the_accounts_share_is_still_kept(
