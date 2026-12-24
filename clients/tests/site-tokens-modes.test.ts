@@ -34,7 +34,7 @@ const SETS = {
 
 for (const [mode, set] of Object.entries(SETS)) {
   describe(`${mode} colours`, () => {
-    const c = set.color as Record<string, string>;
+    const c = set.color;
     const surfaces = ["bg", "surface", "raised", "inset"] as const;
     for (const text of [
       "text",
