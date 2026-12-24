@@ -10,6 +10,7 @@ import type { ComponentChildren, JSX } from "preact";
 import type { LineupOut } from "../core/api.gen";
 import { letters } from "../ui/PlayerPic";
 import { ownName } from "./names";
+import { playoffWords } from "./playoff-week";
 import { chance } from "./Lineup";
 
 /** The sentence under the bar: the chance now, and once the lineup changes are made. */
@@ -174,6 +175,18 @@ function Verdict(props: {
   );
 }
 
+/** The playoff round, over the score. A consolation game is not called a semifinal. */
+function Round(props: { readonly lineup: LineupOut }): JSX.Element | null {
+  const words = playoffWords(props.lineup);
+  if (words === null) return null;
+  return (
+    <div class="otl-round">
+      {props.lineup.playoffs?.state !== "out" && <p class="otl-round-name">{words.title}</p>}
+      {words.note !== null && <p class="otl-round-note">{words.note}</p>}
+    </div>
+  );
+}
+
 export function MatchupCard(props: {
   readonly lineup: LineupOut;
   readonly changes: number;
@@ -208,6 +221,7 @@ export function MatchupCard(props: {
         {words !== null && <span class="otl-stage">{words}</span>}
         {props.aside}
       </div>
+      <Round lineup={lineup} />
       <Sides lineup={lineup} stage={stage} />
       {stage !== "final" && <ChanceBar bar={barChances(lineup)} />}
       <Verdict lineup={lineup} changes={changes} />

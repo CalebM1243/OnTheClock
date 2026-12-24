@@ -22,6 +22,7 @@ import type {
 } from "../core/api.gen";
 import { BestLineupTable, range } from "./BestLineup";
 import { MatchupCard } from "./MatchupCard";
+import { BYE_HEADING, onBye } from "./playoff-week";
 import { Sure } from "./Sure";
 import { Pic, PicturesFrom } from "./pics";
 import { Half, PlayerRow } from "./PlayerRow";
@@ -762,6 +763,7 @@ export function LineupView(props: {
           aside={props.aside ?? null}
         />
         {/* No seats: a knocked-out team, with nothing to set. The matchup says why. */}
+        {!out && onBye(lineup) && <h2 class="otl-anyway">{BYE_HEADING}</h2>}
         {!out && <ToDo lineup={lineup} {...(go ? { go } : {})} />}
         <Sure lineup={lineup} lateBid={null} platform={props.platform} card />
       </div>

@@ -363,7 +363,11 @@ function MovesSection(props: {
       )}
       {advice.moves.length > 0 && <GoLink go={props.go} what="move" />}
       {advice.lookAgain && <p class="otl-window">{lookAgainText(advice.lookAgain)}</p>}
-      <MovesNote moves={advice.moves} small={advice.smallMoves} />
+      <MovesNote
+        moves={advice.moves}
+        small={advice.smallMoves}
+        lastWeek={advice.lastWeek === true}
+      />
       {advice.hasDefenders && (
         <p class="otl-note">
           We don't have projections for defensive players, so we never suggest dropping them.
@@ -410,9 +414,11 @@ export function lookAgainText(at: string): string {
 function MovesNote(props: {
   readonly moves: readonly WaiverMove[];
   readonly small: boolean;
+  readonly lastWeek: boolean;
 }): JSX.Element {
   // Missing from an answer saved or served before the field existed.
   const late = props.moves.some((move) => typeof move.weeksLeft === "number");
+  const span = props.lastWeek ? "for this week" : "over the next few weeks";
   return (
     <>
       <Sure lineup={null} lateBid={late} platform={undefined} />
@@ -421,8 +427,8 @@ function MovesNote(props: {
           {late
             ? "Moves come from projected points over the weeks left (only the next four while more than six teams are in), and each one assumes you win those above it. A bid is a quarter of the money you'd have left for a player who adds 2 or more points a week, else $1."
             : props.small
-              ? "Moves come from projected points over the next few weeks. Small gains are listed too. These moves have not been shown to beat the most active managers' own."
-              : "Moves come from projected points over the next few weeks. They are still being tested against real managers' waiver moves."}
+              ? `Moves come from projected points ${span}. Small gains are listed too. These moves have not been shown to beat the most active managers' own.`
+              : `Moves come from projected points ${span}. They are still being tested against real managers' waiver moves.`}
         </p>
       </More>
       <p class="otl-note">

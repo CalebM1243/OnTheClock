@@ -213,7 +213,8 @@ function keptByLineup(lineup: LineupOut): Set<string> {
 }
 
 /** How long the points hold, small, under them. */
-function weeksShort(move: WaiverMove): string {
+function weeksShort(move: WaiverMove, lastWeek: boolean): string {
+  if (lastWeek) return "this week";
   if (move.fromNextWeek) return "from next week";
   const weeks = move.weeksLeft;
   if (typeof weeks !== "number") return "next weeks";
@@ -239,7 +240,7 @@ const joined = (parts: readonly (string | null)[]): string | null => {
   return kept.length === 0 ? null : kept.join(" · ");
 };
 
-function moveJob(move: WaiverMove): Job {
+function moveJob(move: WaiverMove, lastWeek: boolean): Job {
   const what =
     move.drop !== null
       ? `, drop ${move.drop.name}`
@@ -261,7 +262,7 @@ function moveJob(move: WaiverMove): Job {
           : null,
     other: plain(move.drop ?? move.toIr ?? null),
     moves: null,
-    span: weeksShort(move),
+    span: weeksShort(move, lastWeek),
     status: null,
     from: "waivers",
   };
@@ -365,7 +366,10 @@ export function pickupJobs(advice: WaiverAdvice, lineup: LineupOut | null): Pick
   const stream = streams.find((s) => !clashes(s.drop));
   if (streams.length > 0 && stream === undefined) leftOut += 1;
   return {
-    pickups: [...listed.map(moveJob), ...(stream === undefined ? [] : [streamJob(stream)])],
+    pickups: [
+      ...listed.map((move) => moveJob(move, advice.lastWeek === true)),
+      ...(stream === undefined ? [] : [streamJob(stream)]),
+    ],
     leftOut,
     more,
   };

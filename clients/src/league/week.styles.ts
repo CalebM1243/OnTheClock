@@ -12,6 +12,9 @@ export const WEEK_CSS = `
 .otl-match p, .otl-match h2 { margin: 0; }
 .otl-match-head { display: flex; align-items: center; justify-content: space-between; gap: var(--ot-space-3); min-height: 24px; }
 .ots-card .otl-match-week { font-family: var(--ot-font-head); font-size: var(--ot-text-lg); font-weight: 700; color: var(--ot-text); }
+.otl-round { margin: var(--ot-space-1) 0 var(--ot-space-3); }
+.ots-card .otl-round-name { margin: 0; font-size: var(--ot-text-lg); font-weight: 700; color: var(--ot-text); }
+.ots-card .otl-round-note { margin: 0; color: var(--ot-text-2); }
 .otl-stage { padding: 3px 10px; border-radius: var(--ot-radius-sm); background: var(--ot-raised); color: var(--ot-text-2); font-size: var(--ot-text-xs); font-weight: 700; }
 .otl-match[data-stage="live"] .otl-stage { background: var(--ot-good-bg); color: var(--ot-good); }
 .otl-match[data-stage="live"] .otl-stage::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 6px; border-radius: 50%; background: currentColor; vertical-align: 1px; }
