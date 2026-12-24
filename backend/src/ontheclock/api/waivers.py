@@ -642,6 +642,8 @@ class SleeperLeagueFormat(DomainModel):
     draft_slot: int | None = None
     """Only when ``user`` was given: that user's seat in :attr:`draft_id`'s draft order;
     ``None``: no user, order not set, user not in the draft, or a read failed."""
+    teams: int | None = None
+    """How many teams the league has."""
 
 
 @router.get("/sleeper/leagues/{league_id}/format", response_model=SleeperLeagueFormat)
@@ -678,10 +680,15 @@ async def sleeper_league_format(
         has_players=await _rosters_have_players(request, service, league_id)
         if status in ("pre_draft", "drafting")
         else None,
+        teams=_team_count(league.get("total_rosters")),
         draft_slot=await _draft_slot(request, service, user, draft_id)
         if user is not None and draft_id is not None
         else None,
     )
+
+
+def _team_count(value: object) -> int | None:
+    return value if type(value) is int and 0 < value <= 64 else None
 
 
 async def _draft_slot(
@@ -732,6 +739,13 @@ class SleeperUserLeague(DomainModel):
     """``pre_draft``, ``drafting``, ``in_season`` or ``complete``; ``None``: not sent or odd."""
     draft_id: str | None = None
     """The league's draft, when Sleeper names one."""
+    draft_start: int | None = None
+    """When that draft is set to start (Unix epoch milliseconds); ``None``: no date, or
+    the user's drafts couldn't be read."""
+    season: str | None = None
+    """The season the league is for."""
+    previous_league_id: str | None = None
+    """Last season's number of this league, when it was renewed."""
 
 
 @router.get(
@@ -760,6 +774,7 @@ async def sleeper_user_leagues(
         raise HTTPException(status_code=502, detail="Unexpected data from Sleeper") from exc
     except PlatformUnavailableError as exc:
         raise HTTPException(status_code=503, detail="Sleeper is unavailable") from exc
+    starts = await _draft_starts(service, user.user_id, str(season))
     return [
         SleeperUserLeague(
             league_id=league.league_id,
@@ -768,10 +783,33 @@ async def sleeper_user_leagues(
             guillotine=league.settings.type == GUILLOTINE_TYPE,
             status=league_status(league.status),
             draft_id=league_draft_id(league.draft_id),
+            draft_start=starts.get(league.draft_id or ""),
+            season=str(season),
+            previous_league_id=_earlier_id(league.previous_league_id),
         )
         for league in found
         if league.sport in (None, "nfl")
     ][:MAX_LISTED_LEAGUES]
+
+
+def _earlier_id(value: str | None) -> str | None:
+    """Sleeper sends "0" or nothing for a league that wasn't renewed."""
+    found = league_draft_id(value)  # the same shape: digits, not too long
+    return None if found == "0" else found
+
+
+async def _draft_starts(service: WaiverService, user_id: str, season: str) -> dict[str, int]:
+    """Start times of the user's drafts this season, by draft id. One extra read, and never
+    a reason to fail the list: an unreadable answer or entry just leaves dates out."""
+    try:
+        drafts = await service.client.get_user_drafts(user_id, season, on_bad_entry=lambda _: None)
+    except (NotFoundError, UnexpectedPayloadError, PlatformUnavailableError):
+        return {}
+    return {
+        d.draft_id: d.start_time
+        for d in drafts
+        if d.start_time is not None and 1_500_000_000_000 < d.start_time < 4_100_000_000_000
+    }
 
 
 # ---------------------------------------------------------------------------- ESPN

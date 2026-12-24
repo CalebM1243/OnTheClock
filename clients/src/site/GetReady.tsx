@@ -17,6 +17,8 @@ export interface GetReadyProps {
   readonly now?: number;
   /** The reader's time zone; the browser's own by default. */
   readonly timeZone?: string;
+  /** The Draft page's line: the league's name, when the person has several. */
+  readonly name?: string;
 }
 
 const MARKS = { done: "✓", todo: "○", warn: "!" } as const;
@@ -109,11 +111,16 @@ export function GetReadyLine(props: GetReadyProps): JSX.Element | null {
   });
   if (!list.show) return null;
   const left = list.items.filter((i) => i.mark !== "done").length;
+  const whose = props.name === undefined ? "" : `${props.name}: `;
   // Nothing was read of this league here yet: counting what's "left" would be a guess.
   if (!list.checked) {
     return (
       <p class="ots-ready-line">
-        <a href="/app/board/">Get ready for your draft</a>
+        <a href="/app/board/">
+          {props.name === undefined
+            ? "Get ready for your draft"
+            : `Get ready for ${props.name}'s draft`}
+        </a>
         {" · open the Board to check your league"}
       </p>
     );
@@ -121,7 +128,8 @@ export function GetReadyLine(props: GetReadyProps): JSX.Element | null {
   return (
     <p class="ots-ready-line">
       <a href="/app/board/">
-        Get ready: {list.done ? "all set ✓" : left === 1 ? "1 thing left" : `${left} things left`}
+        {whose}Get ready:{" "}
+        {list.done ? "all set ✓" : left === 1 ? "1 thing left" : `${left} things left`}
       </a>
       {list.date === "" ? "" : ` · ${list.date}`}
     </p>

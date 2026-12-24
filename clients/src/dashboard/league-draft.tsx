@@ -1,10 +1,9 @@
 /**
  * Following a Sleeper league's draft from the Draft page: a league's link or number
- * is turned into the draft it holds, and a league chosen on the League page that has
- * not finished drafting is offered by name above the link box.
+ * is turned into the draft it holds. (The drafts offered by name above the link box are
+ * in draft-night.tsx.)
  */
 import type { JSX } from "preact";
-import { useEffect, useState } from "preact/hooks";
 
 import { draftIdFromInput } from "../core/sleeper";
 import { wasRead, type LeagueProblem, type SleeperLeagueRead } from "../league/draft-state";
@@ -85,40 +84,6 @@ export async function resolveInput(
   return state.draftId === null
     ? { kind: "problem", message: NO_DRAFT_YET }
     : { kind: "draft", draftId: state.draftId };
-}
-
-/** The league chosen on the League page, when it hasn't finished drafting: one button to
- * follow its draft. Nothing is shown while it is read, or when it can't be. */
-export function FollowLeague(props: {
-  readonly leagueId: string | null;
-  readonly token: string;
-  readonly ready: boolean;
-  readonly read: ReadLeague | undefined;
-  readonly onFollow: (draftId: string) => void;
-}): JSX.Element | null {
-  const { leagueId, token, ready, read } = props;
-  const [found, setFound] = useState<{ draftId: string; name: string | null } | null>(null);
-  useEffect(() => {
-    setFound(null);
-    if (leagueId === null || read === undefined || !ready) return undefined;
-    let live = true;
-    void read(leagueId, token).then((got) => {
-      const state = wasRead(got) ? got.state : undefined;
-      if (!live || state === undefined || state.kind === "drafted" || state.kind === "over") return;
-      if (state.draftId !== null && wasRead(got)) {
-        setFound({ draftId: state.draftId, name: got.name });
-      }
-    });
-    return () => {
-      live = false;
-    };
-  }, [leagueId, token, ready, read]);
-  if (found === null) return null;
-  return (
-    <button type="button" class="otd-follow-league" onClick={() => props.onFollow(found.draftId)}>
-      Follow {found.name ?? "your league"}'s draft
-    </button>
-  );
 }
 
 /** Follow what was typed: at once when no league has to be read, else after reading it.

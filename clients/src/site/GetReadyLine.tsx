@@ -8,7 +8,11 @@ import { useEffect, useState } from "preact/hooks";
 
 import type { TextStore } from "../dashboard/remembered";
 
-export function GetReadyLineLater(props: { readonly storage: TextStore }): JSX.Element | null {
+export function GetReadyLineLater(props: {
+  readonly storage: TextStore;
+  /** The league's name, said when there are several. */
+  readonly name?: string;
+}): JSX.Element | null {
   const [line, setLine] = useState<JSX.Element | null>(null);
   useEffect(() => {
     let live = true;
@@ -19,6 +23,7 @@ export function GetReadyLineLater(props: { readonly storage: TextStore }): JSX.E
           <page.GetReadyLine
             setup={setup.loadSetup(props.storage)}
             ready={ready.loadReady(props.storage)}
+            {...(props.name === undefined ? {} : { name: props.name })}
           />,
         );
       },
@@ -27,6 +32,6 @@ export function GetReadyLineLater(props: { readonly storage: TextStore }): JSX.E
     return () => {
       live = false;
     };
-  }, [props.storage]);
+  }, [props.storage, props.name]);
   return line;
 }

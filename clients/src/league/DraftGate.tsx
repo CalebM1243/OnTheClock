@@ -15,6 +15,8 @@ import {
   type LeagueFetch,
 } from "./load";
 import { chosenEspnLeague } from "./espn-choice";
+import { goToLeague, NewSeason } from "./NewSeason";
+import { checkRenewal, type Renewal } from "./renewal";
 import type { TabProps } from "./types";
 
 /** The tabs this stands in front of. */
@@ -99,13 +101,50 @@ function useLeagueState(props: TabProps): Known | null {
   return known !== null && known.league === league ? known : null;
 }
 
-function SeasonOver(props: { readonly onOpen?: ((id: string) => void) | undefined }): JSX.Element {
+/** This year's league, when the Sleeper one shown is over. */
+function useRenewal(props: TabProps, name: string | null): Renewal | null {
+  const { fetch, serverUrl, token, storage, platform } = props;
+  const choice = platform === "sleeper" ? loadChoice(storage) : null;
+  const [found, setFound] = useState<Renewal | null>(null);
+  useEffect(() => {
+    if (choice === null) return undefined;
+    let live = true;
+    void checkRenewal({
+      fetch,
+      serverUrl,
+      token,
+      username: choice.username,
+      old: { leagueId: choice.leagueId, name: name ?? choice.name ?? null, teams: null },
+      over: true,
+    }).then((got) => {
+      if (live) setFound(got);
+    });
+    return () => {
+      live = false;
+    };
+  }, [choice?.leagueId, choice?.username, name, token, fetch, serverUrl]);
+  return found;
+}
+
+function SeasonOver(props: TabProps & { readonly name: string | null }): JSX.Element {
+  const found = useRenewal(props, props.name);
   return (
     <section class="ots-card" aria-labelledby="otl-draft-title">
       <h2 id="otl-draft-title">{SEASON_OVER}</h2>
       <p>This league's games are all played.</p>
-      {props.onOpen === undefined ? null : (
-        <button type="button" class="ot-btn" onClick={() => props.onOpen?.("recap")}>
+      {found === null ? null : (
+        <NewSeason
+          found={found}
+          name={props.name}
+          onGo={(league) =>
+            goToLeague(props.storage, loadChoice(props.storage)?.username ?? "", league, () =>
+              props.onLeagueChanged?.(),
+            )
+          }
+        />
+      )}
+      {props.onOpenTab === undefined ? null : (
+        <button type="button" class="ot-btn" onClick={() => props.onOpenTab?.("recap")}>
           See the season recap
         </button>
       )}
@@ -180,7 +219,7 @@ export function DraftGate(props: TabProps & { readonly children: () => JSX.Eleme
   if (known === null) return beside ? children() : <p class="ots-status">Reading the league…</p>;
   const { state } = known;
   if (state === null || state.kind === "drafted") return children();
-  if (state.kind === "over") return <SeasonOver onOpen={shared.onOpenTab} />;
+  if (state.kind === "over") return <SeasonOver {...shared} name={known.name} />;
   const leagueId =
     shared.platform === "sleeper" ? (loadChoice(shared.storage)?.leagueId ?? null) : null;
   return (

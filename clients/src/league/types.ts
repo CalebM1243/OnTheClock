@@ -30,6 +30,8 @@ export interface TabProps extends LeagueAppProps {
   readonly platform: Platform;
   /** Open another tab by its id (the Lineup tab's way to the Waivers tab). */
   readonly onOpenTab?: (id: string) => void;
+  /** Another league was chosen from inside a tab: read what is saved now. */
+  readonly onLeagueChanged?: () => void;
 }
 
 /** One tab of /app/league/: its button and its panel. Add a tab by writing it in its own

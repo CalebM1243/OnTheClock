@@ -9488,6 +9488,17 @@
        }
       ],
       "title": "Status"
+     },
+     "teams": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Teams"
      }
     },
     "required": [
@@ -9510,6 +9521,17 @@
       ],
       "title": "Draftid"
      },
+     "draftStart": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Draftstart"
+     },
      "guillotine": {
       "title": "Guillotine",
       "type": "boolean"
@@ -9521,6 +9543,28 @@
      "name": {
       "title": "Name",
       "type": "string"
+     },
+     "previousLeagueId": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Previousleagueid"
+     },
+     "season": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Season"
      },
      "status": {
       "anyOf": [

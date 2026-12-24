@@ -189,6 +189,7 @@ function FindLeagues(
           user={user}
           leagues={done.leagues}
           current={props.choice?.leagueId ?? null}
+          saved={props.choice}
           onPick={(league) =>
             props.onSleeper({ leagueId: league.leagueId, username: user.trim(), name: league.name })
           }
@@ -266,10 +267,21 @@ function PasteLeague(props: {
   );
 }
 
+/** " · 2028" after a league with the saved one's name but another number: the season is
+ * what tells them apart. */
+function newerThan(
+  league: SleeperUserLeague,
+  saved: { readonly leagueId: string; readonly name?: string } | null,
+): string {
+  const same = saved !== null && league.leagueId !== saved.leagueId && league.name === saved.name;
+  return same && league.season ? ` · ${league.season}` : "";
+}
+
 function LeagueList(props: {
   readonly user: string;
   readonly leagues: readonly SleeperUserLeague[];
   readonly current: string | null;
+  readonly saved: { readonly leagueId: string; readonly name?: string } | null;
   readonly onPick: (league: SleeperUserLeague) => void;
 }): JSX.Element {
   if (props.leagues.length === 0) {
@@ -288,7 +300,10 @@ function LeagueList(props: {
             aria-pressed={league.leagueId === props.current}
             onClick={() => props.onPick(league)}
           >
-            <span class="otl-league-name">{league.name}</span>
+            <span class="otl-league-name">
+              {league.name}
+              {newerThan(league, props.saved)}
+            </span>
             <span class="otl-league-meta">{teamsText(league)}</span>
           </button>
         </li>
