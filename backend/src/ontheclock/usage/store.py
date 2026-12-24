@@ -20,6 +20,7 @@ import sqlite3
 import threading
 from collections import Counter
 from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -66,6 +67,16 @@ CREATE TABLE IF NOT EXISTS turned_away (
     PRIMARY KEY (day, reason)
 );
 """
+
+
+@dataclass(frozen=True)
+class Kept:
+    """The file's rows, days as ISO text."""
+
+    marks: list[tuple[str, int, int]]
+    totals: list[tuple[str, str, int]]
+    signups: list[tuple[str, str, int]]
+    refused: list[tuple[str, str, int]]
 
 
 class UsageStore:
@@ -269,6 +280,18 @@ class UsageStore:
         if not self._warned:
             self._warned = True
             log.error("usage counts could not be written (%s)", type(exc).__name__)
+
+    # ------------------------------------------------------------------ reading
+
+    def read(self) -> Kept:
+        """Everything written, for the usage page (flush first for what waits)."""
+        with self._disk:
+            return Kept(
+                marks=self._db.execute("SELECT day, account_id, features FROM marks").fetchall(),
+                totals=self._db.execute("SELECT day, feature, people FROM totals").fetchall(),
+                signups=self._db.execute("SELECT day, source, made FROM signups").fetchall(),
+                refused=self._db.execute("SELECT day, reason, times FROM turned_away").fetchall(),
+            )
 
     # ------------------------------------------------------------- one account
 

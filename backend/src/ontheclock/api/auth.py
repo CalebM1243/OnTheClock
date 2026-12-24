@@ -505,6 +505,7 @@ def _admin_html(
     )
     note_html = f'<p class="note" role="status">{html.escape(note)}</p>' if note else ""
     body = f"""<h1>Handcuff admin</h1>{note_html}
+<p><a href="/admin/usage">Usage: sign-ups, active people and what they use</a></p>
 <h2>Invite list</h2>
 <p>People whose Google email is here can sign in. Removing one signs them out at once.
 {open_note}</p>
