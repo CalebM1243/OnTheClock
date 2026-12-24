@@ -315,6 +315,36 @@ describe("changes made on ESPN", () => {
     ]);
   });
 
+  it("keeps a spot typed over ESPN's, when ESPN withdraws its own order", () => {
+    const store = new Memory();
+    rememberSeen(store, known());
+    const got = syncWithEspn(store, known({ draftSlot: null }), { ...setup, slot: 4 });
+    expect(got.patch).toEqual({});
+  });
+
+  it("keeps a snake draft typed over ESPN's auction, and its spot, on every visit", () => {
+    const store = new Memory();
+    const auction = known({ auction: true, draftSlot: null, budget: 200 });
+    rememberSeen(store, auction);
+    const typed = { ...setup, auction: false, slot: 4 };
+    expect(syncWithEspn(store, auction, typed)).toEqual({ patch: {}, lines: [] });
+  });
+
+  it("says what was taken, not 'changed', when nothing was remembered of the lineup or draft type", () => {
+    const superflex = { QB: 1, RB: 2, WR: 2, TE: 1, SUPER_FLEX: 1, BN: 6 };
+    const got = syncWithEspn(
+      new Memory(),
+      known({ slots: superflex, auction: true, draftSlot: null }),
+      {
+        ...setup,
+        slot: 0,
+      },
+    );
+    expect(got.lines).toContain("Your lineup now matches ESPN's.");
+    expect(got.lines).toContain("ESPN has this league as an auction.");
+    expect(got.lines.join(" ")).not.toContain("changed on ESPN");
+  });
+
   it("says nothing of the draft spot for an auction", () => {
     const got = syncWithEspn(new Memory(), known({ auction: true, draftSlot: null }), {
       ...setup,

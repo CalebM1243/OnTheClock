@@ -260,7 +260,8 @@ function says(
 
 function syncSpot(c: Sync): void {
   const { known, setup, was, patch, lines } = c;
-  if (known.auction === true) {
+  // The draft type the page ends up with (a snake draft typed over ESPN's auction stays).
+  if (patch.auction ?? setup.auction) {
     if (setup.slot !== 0) patch.slot = 0;
     return;
   }
@@ -273,7 +274,8 @@ function syncSpot(c: Sync): void {
       patch.slot = now;
       lines.push(says(was?.slot, setup.slot, now, "your draft spot"));
     }
-  } else if (was !== undefined && was.slot !== null && setup.slot !== 0) {
+  } else if (setup.slot !== 0 && setup.slot === was?.slot) {
+    // Only ESPN's own spot loses its source; one typed over it stays.
     patch.slot = 0;
     lines.push("ESPN no longer has a draft order, so your draft spot isn't known now.");
   }
@@ -321,14 +323,19 @@ function syncFormat(c: Sync): void {
     takes(known.auction, was?.auction ?? undefined, setup.auction, seen)
   ) {
     patch.auction = known.auction;
+    const kind = known.auction ? "an auction" : "a snake draft";
     lines.push(
-      `Your league's draft type changed on ESPN: it is ${known.auction ? "an auction" : "a snake draft"}.`,
+      (was?.auction ?? null) !== null && was?.auction !== known.auction
+        ? `Your league's draft type changed on ESPN: it is ${kind}.`
+        : `ESPN has this league as ${kind}.`,
     );
   }
   if (Object.keys(known.slots).length > 0 && lineupKey(known.slots) !== lineupKey(setup.slots)) {
     if (!seen || was.lineup !== lineupKey(known.slots)) {
       patch.slots = known.slots;
-      lines.push("Your league's lineup changed on ESPN.");
+      lines.push(
+        seen ? "Your league's lineup changed on ESPN." : "Your lineup now matches ESPN's.",
+      );
     }
   }
   const quiet: [keyof Seen & keyof LeagueSetup, number | null][] = [
@@ -357,9 +364,9 @@ export function syncWithEspn(
 ): { readonly patch: Partial<LeagueSetup>; readonly lines: readonly string[] } {
   const c: Sync = { known, setup, was: seenMap(store)[known.leagueId], patch: {}, lines: [] };
   if (!known.read) return { patch: {}, lines: [] };
+  syncFormat(c);
   syncSpot(c);
   syncSizeAndScoring(c);
-  syncFormat(c);
   const name = (known.name ?? "").trim();
   if (setup.source.kind === "espn" && setup.source.name === undefined && name !== "") {
     c.patch.source = { kind: "espn", id: known.leagueId, name };
