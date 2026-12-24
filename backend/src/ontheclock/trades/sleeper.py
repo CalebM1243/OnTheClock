@@ -73,10 +73,9 @@ class TradeService:
         users, state = value(users_r), obj(value(state_r))
         week = state.get("week")
         season = str(league.get("season") or "")
-        if state.get("season_type") != "regular" or not isinstance(week, int):
-            raise LeagueNotReadyError("trades are analyzed in the regular season")
-        if str(state.get("season")) != season or not 1 <= week <= MAX_WEEK:
-            raise LeagueNotReadyError("this league is not playing this season")
+        week = await self._waivers.week_for(
+            state, league, rosters, "trades are analyzed in the regular season", lines=self._lines
+        )
         if isinstance(rosters, list) and not is_guillotine(league):
             settings = finite_numbers(league.get("settings"))
             if over := sleeper_over(settings, week, len(rosters)):

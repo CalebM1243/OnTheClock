@@ -8,6 +8,8 @@
 import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
+import { GetExtension } from "../ui/GetExtension";
+
 import { ESPN_FEED_ID } from "../core/channel";
 import { checkServerUrl } from "../core/server-url";
 
@@ -130,7 +132,10 @@ export function EspnDrafts(props: {
   return (
     <section class="otd-espn" aria-live="polite">
       {drafts.length === 0 ? (
-        <p>Open your ESPN draft on your computer with the extension on. It will appear here.</p>
+        <p>
+          Open your ESPN draft on your computer with the extension on. It will appear here.
+          <GetExtension />
+        </p>
       ) : (
         <>
           <h2>Your ESPN draft is live. Follow it</h2>

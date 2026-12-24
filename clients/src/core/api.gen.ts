@@ -550,6 +550,7 @@ export interface EdgeRow {
 }
 
 export interface EspnLeagueKept {
+  readonly drafted: boolean | null;
   readonly guillotine: boolean;
   readonly leagueId: string;
   readonly readAt: string;
@@ -1757,13 +1758,19 @@ export interface ShownHabit {
 }
 
 export interface SleeperLeagueFormat {
+  readonly draftId: string | null;
   readonly guillotine: boolean;
+  readonly hasPlayers: boolean | null;
+  readonly name: string | null;
+  readonly status: string | null;
 }
 
 export interface SleeperUserLeague {
+  readonly draftId: string | null;
   readonly guillotine: boolean;
   readonly leagueId: string;
   readonly name: string;
+  readonly status: string | null;
   readonly teams: number | null;
 }
 

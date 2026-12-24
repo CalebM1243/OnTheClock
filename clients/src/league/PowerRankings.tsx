@@ -3,6 +3,7 @@
  * rate, recent weeks weighted more), with the move since last week, a one-line note
  * built from its numbers, and its rank week by week.
  */
+import { Stale } from "./Stale";
 import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
@@ -40,6 +41,7 @@ export function PowerRankings(props: PowerRankingsProps): JSX.Element {
   if (loaded.kind === "needs-key") {
     return <NeedsKey wrongKey={loaded.wrongKey} />;
   }
+  if (loaded.kind === "stale") return <Stale message={loaded.message} />;
   if (loaded.kind !== "ok") {
     return (
       <div class="ots-status">

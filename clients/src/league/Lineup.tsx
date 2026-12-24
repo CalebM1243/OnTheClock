@@ -5,6 +5,7 @@
  * survive the week instead, and every living team's risk. The odds are estimates from
  * projections, and nothing here ever changes a lineup on the platform.
  */
+import { GoLink, type Go } from "./GoLink";
 import type { JSX } from "preact";
 import { createContext } from "preact";
 import { useContext, useEffect, useState } from "preact/hooks";
@@ -21,7 +22,7 @@ import type {
 import { Counted, RainNote, shownPoints } from "./counted";
 import { LINEUP_CSS } from "./lineup.styles";
 import { coverTexts } from "./cover";
-import { LINEUP_409, loadLineup, type LoadedLineup } from "./lineup-load";
+import { loadLineup, type LoadedLineup } from "./lineup-load";
 import { WhatChanged, useNews, whatChanged } from "./what-changed";
 import { Freshness, useLiveRead } from "./keep-current";
 import {
@@ -98,8 +99,8 @@ export function Lineup(props: LineupProps): JSX.Element {
     key: [serverUrl, token, platform, leagueId, username ?? ""].join("\u0000"),
     read: () => loadLineup(fetch, serverUrl, token, platform, leagueId, username),
     now,
-    // The Sleeper-only "regular season" answer is a state, not a lost read.
-    replaces: (answer) => answer.kind !== "problem" || answer.message === LINEUP_409,
+    // A "not in season" answer is a state (stale), not a lost read.
+    replaces: (answer) => answer.kind !== "problem",
   });
   const { loaded, ask, refresh: again } = read;
   const news = useNews(loaded?.kind === "ok" ? loaded.lineup : null, read.arrivedAt, whatChanged);
@@ -126,7 +127,12 @@ export function Lineup(props: LineupProps): JSX.Element {
   if (loaded === null) return <Loading>Working out your lineup…</Loading>;
   if (loaded.kind === "needs-key") return <NeedsKey wrongKey={loaded.wrongKey} />;
   if (loaded.kind === "stale")
-    return <Stale message={loaded.message} onAgain={loaded.over === true ? undefined : again} />;
+    return (
+      <Stale
+        message={loaded.message}
+        onAgain={loaded.over === true || loaded.waiting === true ? undefined : again}
+      />
+    );
   if (loaded.kind !== "ok") {
     return (
       <div class="ots-status">
@@ -147,6 +153,7 @@ export function Lineup(props: LineupProps): JSX.Element {
         lineup={loaded.lineup}
         platform={platform}
         now={now()}
+        leagueId={leagueId}
         onRefresh={again}
         rainAsked={asked}
         notice={<Freshness read={read} what="a newer lineup" />}
@@ -232,7 +239,7 @@ function Swap(props: {
 }
 
 /** "Sun 12:00 PM" in the reader's time zone, "" when unreadable. */
-function dayAndTime(at: string): string {
+export function dayAndTime(at: string): string {
   const when = new Date(at);
   if (Number.isNaN(when.getTime())) return "";
   const day = when.toLocaleDateString("en-US", { weekday: "short" });
@@ -255,7 +262,7 @@ function By(props: { readonly players: readonly (LineupPlayerOut | null)[] }): J
   return at === null ? null : <p class="otl-window">Do this before {dayAndTime(at)}.</p>;
 }
 
-function swapPlayers(swap: LineupSwapOut): (LineupPlayerOut | null)[] {
+export function swapPlayers(swap: LineupSwapOut): (LineupPlayerOut | null)[] {
   return [swap.start, swap.sit, ...swap.moves.map((move) => move.player)];
 }
 
@@ -373,7 +380,7 @@ function Scoreboard(props: { readonly live: LineupLiveOut }): JSX.Element {
 
 /** ESPN's lineup is only as new as the extension's last read; `projectionsAt` is its time.
  * Without the set lineup (an old extension), no lineup was read to speak of. */
-function ReadAt(props: {
+export function ReadAt(props: {
   readonly lineup: LineupOut;
   readonly platform: Platform | undefined;
 }): JSX.Element | null {
@@ -543,7 +550,7 @@ function AtRisk(props: { readonly survive: LineupSurviveOut }): JSX.Element {
   );
 }
 
-function ToDo(props: { readonly lineup: LineupOut }): JSX.Element {
+function ToDo(props: { readonly lineup: LineupOut; readonly go?: Go }): JSX.Element {
   const { holes, changes, startersKnown } = props.lineup;
   const goal = goalOf(props.lineup);
   const covers = coverTexts(holes, useContext(PickupContext).advice);
@@ -587,6 +594,7 @@ function ToDo(props: { readonly lineup: LineupOut }): JSX.Element {
           </ul>
         </section>
       )}
+      {(holes.length > 0 || changes.length > 0) && <GoLink go={props.go} what="lineup" />}
       {startersKnown && holes.length === 0 && changes.length === 0 && (
         <p class="ots-card">
           {props.lineup.fine
@@ -644,6 +652,8 @@ function Risk(props: { readonly lineup: LineupOut }): JSX.Element | null {
 export function LineupView(props: {
   readonly lineup: LineupOut;
   readonly platform?: Platform;
+  /** The league's id, for the link to where the change is made. */
+  readonly leagueId?: string;
   readonly now: number;
   readonly onRefresh: () => void;
   /** The page has already asked once more for the rain forecast. */
@@ -653,22 +663,26 @@ export function LineupView(props: {
   readonly news?: JSX.Element | null;
 }): JSX.Element {
   const { lineup } = props;
+  const go =
+    props.platform === undefined || props.leagueId === undefined
+      ? undefined
+      : { platform: props.platform, leagueId: props.leagueId };
   return (
     <div class="otl-lineup">
       <Summary {...props} />
       {/* No seats: a knocked-out team, with nothing to set. The summary says why. */}
-      {lineup.best.length > 0 && <Advised lineup={lineup} />}
+      {lineup.best.length > 0 && <Advised lineup={lineup} {...(go ? { go } : {})} />}
       {props.news}
     </div>
   );
 }
 
-function Advised(props: { readonly lineup: LineupOut }): JSX.Element {
+function Advised(props: { readonly lineup: LineupOut; readonly go?: Go }): JSX.Element {
   const { lineup } = props;
   const { survive } = lineup;
   return (
     <>
-      <ToDo lineup={lineup} />
+      <ToDo lineup={lineup} {...(props.go ? { go: props.go } : {})} />
       <Risk lineup={lineup} />
       {lineup.closeCalls.length > 0 && (
         <section class="ots-card" aria-labelledby="otl-lineup-close">

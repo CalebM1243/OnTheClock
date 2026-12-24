@@ -4,6 +4,7 @@
  * is thick with round markers, a team you pick is thick with square markers, every
  * team is labelled at the end of its line, and a table gives the same numbers.
  */
+import { Stale } from "./Stale";
 import type { ComponentChildren, JSX } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 
@@ -86,6 +87,7 @@ export function PlayoffOdds(props: PlayoffOddsProps): JSX.Element {
   if (loaded.kind === "needs-key") {
     return <NeedsKey wrongKey={loaded.wrongKey} />;
   }
+  if (loaded.kind === "stale") return <Stale message={loaded.message} />;
   if (loaded.kind !== "ok") {
     return (
       <div class="ots-status">

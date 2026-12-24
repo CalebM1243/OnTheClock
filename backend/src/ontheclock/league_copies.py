@@ -39,7 +39,7 @@ from typing import Any
 
 from fastapi import Depends, FastAPI, HTTPException, Request
 
-from ontheclock.keep_seconds import SEASON_OVER_SECONDS
+from ontheclock.keep_seconds import SEASON_OVER_SECONDS, UNDRAFTED_SECONDS, WEEK_SECONDS
 from ontheclock.sealing import DataKey, SealError
 from ontheclock.sqlite_erase import erase_deleted, erase_earlier, erase_log
 
@@ -57,6 +57,8 @@ BUSY_TIMEOUT_MS = 2000
 
 class Kind(StrEnum):
     WAIVERS = "waivers"
+    WAIVERS_PRE = "waivers_pre"
+    """The same upload from a league that has not drafted (issue #997): kept for weeks."""
     HISTORY = "history"
     HISTORY_OVER = "history_over"
     """The same upload from a league whose season is over (issue #813): kept for months."""
@@ -64,21 +66,28 @@ class Kind(StrEnum):
     RIVALRIES_OVER = "rivalries_over"
     """The same upload from a league whose history is kept for months (issue #975)."""
     SCOUTING = "scouting"
+    SCOUTING_PRE = "scouting_pre"
     PRACTICE = "practice"
 
 
 KEEP_SECONDS: Mapping[Kind, float] = {
-    Kind.WAIVERS: 7 * DAY,
-    Kind.HISTORY: 7 * DAY,
+    Kind.WAIVERS: WEEK_SECONDS,
+    Kind.WAIVERS_PRE: UNDRAFTED_SECONDS,
+    Kind.HISTORY: WEEK_SECONDS,
     Kind.HISTORY_OVER: SEASON_OVER_SECONDS,
-    Kind.RIVALRIES: 7 * DAY,
+    Kind.RIVALRIES: WEEK_SECONDS,
     Kind.RIVALRIES_OVER: SEASON_OVER_SECONDS,
-    Kind.SCOUTING: 7 * DAY,
+    Kind.SCOUTING: WEEK_SECONDS,
+    Kind.SCOUTING_PRE: UNDRAFTED_SECONDS,
     Kind.PRACTICE: 14 * DAY,
 }
 """The same as the memory stores keep them."""
 
 _FAMILY: Mapping[Kind, frozenset[Kind]] = {
+    Kind.WAIVERS: frozenset({Kind.WAIVERS, Kind.WAIVERS_PRE}),
+    Kind.WAIVERS_PRE: frozenset({Kind.WAIVERS, Kind.WAIVERS_PRE}),
+    Kind.SCOUTING: frozenset({Kind.SCOUTING, Kind.SCOUTING_PRE}),
+    Kind.SCOUTING_PRE: frozenset({Kind.SCOUTING, Kind.SCOUTING_PRE}),
     Kind.HISTORY: frozenset({Kind.HISTORY, Kind.HISTORY_OVER}),
     Kind.HISTORY_OVER: frozenset({Kind.HISTORY, Kind.HISTORY_OVER}),
     Kind.RIVALRIES: frozenset({Kind.RIVALRIES, Kind.RIVALRIES_OVER}),
@@ -101,7 +110,24 @@ CREATE TABLE IF NOT EXISTS copies (
     data BLOB NOT NULL,
     PRIMARY KEY (account, league, kind)
 );
+CREATE TABLE IF NOT EXISTS gone (
+    account INTEGER NOT NULL,
+    league TEXT NOT NULL,
+    what TEXT NOT NULL,
+    at REAL NOT NULL,
+    PRIMARY KEY (account, league, what)
+);
 """
+WHAT: Mapping[Kind, str] = {
+    Kind.WAIVERS: "waivers",
+    Kind.WAIVERS_PRE: "waivers",
+    Kind.SCOUTING: "scouting",
+    Kind.SCOUTING_PRE: "scouting",
+}
+"""The reads whose running out is remembered (issue #997), so a page can say "expired"
+instead of "never read". The marker holds no data: a league tag, when it ran out."""
+GONE_SECONDS = 365 * DAY
+"""How long that is remembered."""
 
 
 @dataclass(frozen=True)
@@ -161,7 +187,14 @@ class LeagueCopies:
 
     def _expire(self, db: sqlite3.Connection) -> int:
         now, gone = self._clock(), 0
+        db.execute("DELETE FROM gone WHERE at <= ?", (now - GONE_SECONDS,))
         for kind, keep in KEEP_SECONDS.items():
+            if kind in WHAT:
+                db.execute(
+                    "INSERT OR REPLACE INTO gone SELECT account, league, ?, saved + ? "
+                    "FROM copies WHERE kind = ? AND saved <= ?",
+                    (WHAT[kind], keep, kind, now - keep),
+                )
             gone += db.execute(
                 "DELETE FROM copies WHERE kind = ? AND saved <= ?", (kind, now - keep)
             ).rowcount
@@ -207,6 +240,11 @@ class LeagueCopies:
                 return
             with self._writing() as db:
                 self._expire(db)
+                if kind in WHAT:
+                    db.execute(
+                        "DELETE FROM gone WHERE account = ? AND league = ? AND what = ?",
+                        (account, league, WHAT[kind]),
+                    )
                 for other in family(kind) - {kind}:
                     db.execute(
                         "DELETE FROM copies WHERE account = ? AND league = ? AND kind = ?",
@@ -320,8 +358,30 @@ class LeagueCopies:
                 ).fetchone()[0]
             )
 
+    def ran_out(self, account: int, league_id: str, what: str) -> bool:
+        """Whether a ``what`` read ("waivers", "scouting") of this league was kept and has
+        run out since, with no newer one. Never raises."""
+        if self._key is None:
+            return False
+        self.purge()
+        tag = self._key.tag(league_id)
+        try:
+            with self._lock:
+                found = self._db.execute(
+                    "SELECT 1 FROM gone WHERE account = ? AND what = ? "
+                    "AND league = ? "
+                    "AND NOT EXISTS (SELECT 1 FROM copies c WHERE c.account = gone.account "
+                    "AND c.league = gone.league AND c.kind IN (?, ?)) LIMIT 1",
+                    (account, what, tag, what, f"{what}_pre"),
+                ).fetchone()
+        except sqlite3.Error as exc:
+            log.warning("espn league copies: not read (%s)", type(exc).__name__)
+            return False
+        return found is not None
+
     def delete_account(self, account: int) -> int:
         with self._writing() as db:
+            db.execute("DELETE FROM gone WHERE account = ?", (account,))
             gone = db.execute("DELETE FROM copies WHERE account = ?", (account,)).rowcount
         self._erase()
         return gone
@@ -376,6 +436,9 @@ class Restorer:
             self._current.add((account, league_id, one))
             if tag is not None:
                 self._pending.get(account, set()).discard((tag, one))
+
+    async def ran_out(self, account: int, league_id: str, what: str) -> bool:
+        return await asyncio.to_thread(self.store.ran_out, account, league_id, what)
 
     def forget(self, account: int) -> int:
         self._forgotten[account] = self._forgotten.get(account, 0) + 1
@@ -457,6 +520,16 @@ async def keep_copy(
         return
     restorer.fresh(account, league_id, kind)
     await asyncio.to_thread(restorer.store.save, account, league_id, kind, payload, read_at)
+
+
+async def read_ran_out(request: Request, league_id: str, what: str) -> bool:
+    """Whether a read the server kept of this league ("waivers" or "scouting") has run
+    out (issue #997): the page then says "expired" and not "never read"."""
+    restorer: Restorer | None = getattr(request.app.state, "league_restorer", None)
+    account = _account_id(request)
+    if restorer is None or account is None:
+        return False
+    return await restorer.ran_out(account, league_id, what)
 
 
 async def restore_kinds(

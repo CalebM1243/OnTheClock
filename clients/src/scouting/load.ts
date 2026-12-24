@@ -24,6 +24,9 @@ const NOT_FOUND: Record<Platform, string> = {
     "No ESPN read of this league's past drafts yet. Open the league on ESPN with the " +
     "extension, then look again.",
 };
+const EXPIRED =
+  "The last ESPN read of this league's past drafts has expired. Open the league on ESPN with " +
+  "the extension, then look again.";
 const UNAVAILABLE: Record<Platform, string> = {
   sleeper: "Sleeper or the server is unavailable. Try again soon.",
   espn: "The server is unavailable. Try again soon.",
@@ -57,6 +60,7 @@ export async function loadScouting(
       return { kind: "needs-key", wrongKey: token !== "" };
     }
     if (answer.status === 404) return { kind: "problem", message: NOT_FOUND[platform] };
+    if (answer.status === 410 && platform === "espn") return { kind: "problem", message: EXPIRED };
     if (answer.status === 429) {
       return { kind: "problem", message: "Too many requests. Wait a minute and try again." };
     }

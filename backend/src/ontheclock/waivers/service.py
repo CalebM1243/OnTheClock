@@ -17,7 +17,7 @@ import time
 from collections import OrderedDict
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 from ontheclock.adapters.errors import AdapterError, NotFoundError, UnexpectedPayloadError
@@ -26,6 +26,7 @@ from ontheclock.adapters.sleeper.projections import (
     SleeperStatRow,
     league_points,
     league_table,
+    position_of,
 )
 from ontheclock.adapters.sleeper.seasons import log_guillotine_shape, obj
 from ontheclock.backtest.scoring import league_scoring
@@ -64,7 +65,7 @@ from ontheclock.waivers.live_form import (
     form_outlook,
     form_stats_of,
 )
-from ontheclock.waivers.matchup import GameLines, WeekLines, started_players
+from ontheclock.waivers.matchup import EASTERN, GameLines, WeekLines, started_players
 from ontheclock.waivers.news import CALM_SECONDS, NewsWindow, news_window, refresh_seconds
 from ontheclock.waivers.replay import NOT_ROSTER, ReplayError, lineup_seats
 from ontheclock.waivers.rules import position_limits
@@ -121,6 +122,103 @@ _SEASON = re.compile(r"\d{4}")
 
 class LeagueNotReadyError(ValueError):
     """The league can't be advised now (not in season, the team not found, ...)."""
+
+
+SEASON_IS_OVER = "this league's season is over"
+
+
+EARLY_DAYS = 21
+"""A drafted league gets week 1's advice from when the first game is this close."""
+BEFORE_WEEK_ONE = "Your season starts with week 1."
+"""What a drafted league is told before week 1 when the day of the first game is known
+(:func:`first_game_words`); else it is told the page's own words. The client matches on
+both."""
+_SKILL = (Position.QB, Position.RB, Position.WR, Position.TE)
+
+
+def first_game_words(day: date) -> str:
+    """The sentence before week 1, with the day of the first game."""
+    return f"{BEFORE_WEEK_ONE} The first game is {day:%A, %B} {day.day}."
+
+
+def _day(first_game: datetime | date | None) -> date | None:
+    """The day of a first game (Eastern, where the game has a time)."""
+    return first_game.astimezone(EASTERN).date() if isinstance(first_game, datetime) else first_game
+
+
+def opener_near(state: Mapping[str, Any], now: datetime) -> bool:
+    """Whether Sleeper's state is ``pre`` with its ``season_start_date`` at most
+    :data:`EARLY_DAYS` ahead (the week the schedule fallback may call week 1)."""
+    said = state.get("season_start_date")
+    if state.get("season_type") != "pre" or not isinstance(said, str):
+        return False
+    try:
+        start = date.fromisoformat(said[:10])
+    except ValueError:
+        return False
+    left = datetime.combine(start, datetime.min.time(), tzinfo=EASTERN) - now
+    return timedelta(0) <= left <= timedelta(days=EARLY_DAYS)
+
+
+def _early(state: Mapping[str, Any], season: str, league: Mapping[str, Any] | None) -> bool:
+    """A drafted league of the season Sleeper's calendar is about to start (still ``pre``)."""
+    return (
+        league is not None
+        and league.get("status") == "in_season"
+        and state.get("season_type") == "pre"
+        and str(state.get("season")) == season
+    )
+
+
+def week_to_advise(
+    state: Mapping[str, Any],
+    season: str,
+    week: object,
+    before_season: str,
+    *,
+    league: Mapping[str, Any] | None = None,
+    first_game: datetime | date | None = None,
+    now: datetime | None = None,
+) -> tuple[int | None, str | None]:
+    """The week a Sleeper league is advised for, and why there is none. Exactly one of the
+    two is ``None``. ``before_season`` is the page's own words for a season that hasn't
+    begun. A league whose season Sleeper's state has moved past (the NFL postseason, or a
+    later season) is over, which is not the same as one that hasn't started.
+
+    From the regular season on the answer is the state's own week. Before it (state
+    ``pre``) a league that has drafted (``league`` is given, its ``status`` is
+    ``in_season``) is advised for week 1 once ``first_game`` is at most
+    :data:`EARLY_DAYS` away from ``now``; otherwise it gets ``before_season``, followed by
+    the day of the first game where that is known (:func:`first_game_words`)."""
+    now_season = str(state.get("season"))
+    if (now_season == season and state.get("season_type") == "post") or (
+        now_season.isdecimal() and season.isdecimal() and int(now_season) > int(season)
+    ):
+        return None, SEASON_IS_OVER
+    if state.get("season_type") != "regular" or not isinstance(week, int):
+        if _early(state, season, league):
+            day = _day(first_game)
+            if first_game is not None and now is not None:
+                left = (
+                    first_game - now
+                    if isinstance(first_game, datetime)
+                    else datetime.combine(first_game, datetime.min.time(), tzinfo=EASTERN) - now
+                )
+                if timedelta(0) <= left <= timedelta(days=EARLY_DAYS):
+                    return 1, None
+            return None, before_season if day is None else first_game_words(day)
+        return None, before_season
+    if now_season != season or not 1 <= week <= MAX_WEEK:
+        return None, "this league is not playing this season"
+    return week, None
+
+
+def not_in_season(
+    state: Mapping[str, Any], season: str, week: object, before_season: str
+) -> str | None:
+    """Why a Sleeper league has no week to advise now, or ``None`` when it has one (the
+    state's own week; :func:`week_to_advise` also knows the days before week 1)."""
+    return week_to_advise(state, season, week, before_season)[1]
 
 
 async def _nothing() -> None:
@@ -249,6 +347,81 @@ class WaiverService:
             found = (str(state.get("season")), week)
         self._nfl = (found, self._monotonic())
         return found
+
+    async def week_for(
+        self,
+        state: Mapping[str, Any],
+        league: Mapping[str, Any],
+        rosters: object,
+        before_season: str,
+        *,
+        lines: GameLines | None = None,
+    ) -> int:
+        """The week to advise ``league`` for (:func:`week_to_advise`), or raise
+        :class:`LeagueNotReadyError` with why not. Before the regular season a drafted
+        league is advised for week 1 when the first game is near *and* Sleeper's week 1
+        projections hold points for at least half of the league's rostered quarterbacks,
+        backs, receivers and tight ends; otherwise it is told what it was told before."""
+        season = str(league.get("season") or "")
+        week = state.get("week")
+        early = _early(state, season, league) and state.get("season_type") != "regular"
+        first = await self._first_game(state, lines) if early else None
+        now = self._clock()
+        found, why = week_to_advise(
+            state, season, week, before_season, league=league, first_game=first, now=now
+        )
+        if found is None:
+            raise LeagueNotReadyError(why or before_season)
+        if early and not await self._week_one_usable(season, rosters):
+            day = _day(first)
+            raise LeagueNotReadyError(before_season if day is None else first_game_words(day))
+        return found
+
+    async def _first_game(
+        self, state: Mapping[str, Any], lines: GameLines | None
+    ) -> datetime | date | None:
+        """The first game of week 1: from the schedule, else the day in Sleeper's state."""
+        lines = lines if lines is not None else self._lines
+        season = str(state.get("season"))
+        if lines is not None and season.isdecimal():
+            try:
+                week_one = await lines.week(int(season), 1)
+            except Exception:  # an extra: the state's date will do
+                week_one = None
+            if week_one is not None and week_one.games:
+                return min(g.kickoff for g in week_one.games.values())
+        said = state.get("season_start_date")
+        if isinstance(said, str):
+            try:
+                return date.fromisoformat(said[:10])
+            except ValueError:
+                return None
+        return None
+
+    async def _week_one_usable(self, season: str, rosters: object) -> bool:
+        """Whether week 1's projections (and week 2's, which the page reads with them) can
+        be read and give points to at least half of the rostered QB, RB, WR and TE. A
+        missing number is never a zero in a move."""
+        try:
+            first, second, whole = await asyncio.gather(
+                self._rows(season, 1), self._rows(season, 2), self._rows(season, 0)
+            )
+        except AdapterError:
+            return False
+        kinds: dict[str, Position | None] = {}
+        for row in (*whole.rows, *first.rows):
+            if (kind := position_of(row)) is not None:
+                kinds[row.player_id] = kind
+        with_points = {r.player_id for r in first.rows if (r.stats.get("pts_std") or 0.0) > 0.0}
+        rostered = {
+            p
+            for r in (rosters if isinstance(rosters, list) else [])
+            if isinstance(r, dict)
+            for p in _players(r)
+            if kinds.get(p) in _SKILL
+        }
+        del second
+        return bool(rostered) and 2 * len(rostered & with_points) >= len(rostered)
 
     async def warm(self) -> None:
         """Read what the first page after a start would read, once: this and next week's
@@ -396,10 +569,9 @@ class WaiverService:
         )
         league, rosters, state = obj(value(league_r)), value(rosters_r), obj(value(state_r))
         season, week = str(league.get("season") or ""), state.get("week")
-        if state.get("season_type") != "regular" or not isinstance(week, int):
-            raise LeagueNotReadyError("waiver advice is for the regular season")
-        if str(state.get("season")) != season or not 1 <= week <= MAX_WEEK:
-            raise LeagueNotReadyError("this league is not playing this season")
+        week = await self.week_for(
+            state, league, rosters, "waiver advice is for the regular season", lines=lines
+        )
         if not _SEASON.fullmatch(season):
             raise UnexpectedPayloadError(f"not a season: {season!r}")
         if not isinstance(rosters, list):

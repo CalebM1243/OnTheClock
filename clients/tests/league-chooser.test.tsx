@@ -326,7 +326,8 @@ describe("review fixes", () => {
     for (const f of fake.hashchange) f();
     await waitFor(() => expect(screen.queryByText("Office League")).toBeNull());
     expect(await screen.findByText("Chopped 🏈")).toBeTruthy();
-    expect(urls.some((u) => u.includes(`/leagues/${TWO}/waivers`))).toBe(true);
+    // (The draft gate reads the league's state first, so the advice follows a moment later.)
+    await waitFor(() => expect(urls.some((u) => u.includes(`/leagues/${TWO}/waivers`))).toBe(true));
   });
 
   it("goes on with the search once a key is typed into the chooser", async () => {
@@ -402,7 +403,7 @@ describe("the open tab and the browser's Back button", () => {
     const { fetch } = server();
     const tabHistory = browserTabHistory(fake.page);
     const first = view(remembered(), fetch, { tabHistory });
-    expect(pressed("Lineup")).toBe(true);
+    expect(pressed("This week")).toBe(true);
     fireEvent.click(screen.getByRole("button", { name: "Waivers" }));
     fireEvent.click(screen.getByRole("button", { name: "Waivers" })); // same tab: no entry
     expect(fake.depth()).toBe(2);
@@ -418,7 +419,7 @@ describe("the open tab and the browser's Back button", () => {
         view(remembered(), fetch, { tabHistory: browserTabHistory(fake.page) });
         expect(pressed("Waivers")).toBe(true);
         fake.back();
-        return waitFor(() => expect(pressed("Lineup")).toBe(true));
+        return waitFor(() => expect(pressed("This week")).toBe(true));
       });
     });
   });
@@ -426,7 +427,7 @@ describe("the open tab and the browser's Back button", () => {
   it("opens the first tab on a fresh visit, whatever tab was open elsewhere", () => {
     const fake = fakePage();
     view(remembered(), server().fetch, { tabHistory: browserTabHistory(fake.page) });
-    expect(pressed("Lineup")).toBe(true);
+    expect(pressed("This week")).toBe(true);
   });
 
   it("opens an alert's tab and league, and takes them out of the address bar", async () => {

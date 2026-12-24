@@ -6,17 +6,30 @@
  * the page's own text.
  *
  * The start of the sentence is `season_over_text` in
- * `backend/src/ontheclock/waivers/season_end.py`; a backend test pins it.
+ * `backend/src/ontheclock/waivers/season_end.py`; the backend test and clients/tests/espn-starts-once.test.tsx use the same sentence.
  */
 import type { Answer } from "./load";
 
 export const SEASON_OVER_START = "This league's season ended after week";
+/** An ESPN look-back page before a week has been played (issue #1038): "This page starts
+ * once week 1 has been played." Start of `starts_text` in
+ * `backend/src/ontheclock/api/look_back.py`; the backend test and clients/tests/espn-starts-once.test.tsx use the same sentence. */
+export const STARTS_START = "This page starts once week";
 const MAX_LENGTH = 200;
 
 /** The server's season-over sentence in a 409's JSON, or `null` for any other answer. */
 export function seasonOverSentence(json: unknown): string | null {
+  return plainSentence(json, SEASON_OVER_START);
+}
+
+/** The server's "starts once week N has been played" sentence in a 409's JSON, or `null`. */
+export function startsSentence(json: unknown): string | null {
+  return plainSentence(json, STARTS_START);
+}
+
+function plainSentence(json: unknown, start: string): string | null {
   const detail = (json as { detail?: unknown } | null)?.detail;
-  if (typeof detail !== "string" || !detail.startsWith(SEASON_OVER_START)) return null;
+  if (typeof detail !== "string" || !detail.startsWith(start)) return null;
   // Plain text only, and never more than a short sentence or two.
   let clean = "";
   for (let i = 0; i < detail.length; i++) {
@@ -32,6 +45,17 @@ export async function seasonOverOf(answer: Answer): Promise<string | null> {
   if (answer.status !== 409) return null;
   try {
     return seasonOverSentence(await answer.json());
+  } catch {
+    return null;
+  }
+}
+
+/** The "starts once week N has been played" sentence of a 409 answer; `null` for any
+ * other answer. Its pages show it as a calm notice with nothing to try again. */
+export async function startsOnceOf(answer: Answer): Promise<string | null> {
+  if (answer.status !== 409) return null;
+  try {
+    return startsSentence(await answer.json());
   } catch {
     return null;
   }

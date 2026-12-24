@@ -20,7 +20,6 @@ from ontheclock.waivers.elimination_sleeper import elimination_state, is_guillot
 from ontheclock.waivers.live import MAX_SEATS, LivePlayer
 from ontheclock.waivers.season_end import sleeper_over
 from ontheclock.waivers.service import (
-    MAX_WEEK,
     LeagueNotReadyError,
     WaiverService,
     settled,
@@ -48,10 +47,9 @@ class LineupService:
         users, state = value(users_r), obj(value(state_r))
         week = state.get("week")
         season = str(league.get("season") or "")
-        if state.get("season_type") != "regular" or not isinstance(week, int):
-            raise LeagueNotReadyError("lineup advice is for the regular season")
-        if str(state.get("season")) != season or not 1 <= week <= MAX_WEEK:
-            raise LeagueNotReadyError("this league is not playing this season")
+        week = await self._waivers.week_for(
+            state, league, rosters, "lineup advice is for the regular season"
+        )
         if isinstance(rosters, list) and not is_guillotine(league):
             settings = finite_numbers(league.get("settings"))
             if over := sleeper_over(settings, week, len(rosters)):
@@ -90,10 +88,9 @@ class LineupService:
         users, state = value(users_r), obj(value(state_r))
         week = state.get("week")
         season = str(league.get("season") or "")
-        if state.get("season_type") != "regular" or not isinstance(week, int):
-            raise LeagueNotReadyError("lineup advice is for the regular season")
-        if str(state.get("season")) != season or not 1 <= week <= MAX_WEEK:
-            raise LeagueNotReadyError("this league is not playing this season")
+        week = await self._waivers.week_for(
+            state, league, rosters, "lineup advice is for the regular season"
+        )
         matchups_r, players_r = await settled(
             client.get_raw(f"/league/{league_id}/matchups/{week}"),
             self._waivers.league_players(league, season, week, rosters, owner=owner, average=True),

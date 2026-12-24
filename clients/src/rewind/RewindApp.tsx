@@ -27,6 +27,7 @@ import {
   type LoadedRewind,
   type RewindFetch,
 } from "./load";
+import { noSeasons, useSeasons } from "./ready";
 import { PageHeader } from "../site/PageHeader";
 import { KeyForm } from "../site/KeyForm";
 import { SiteFooter } from "../ui/SiteNav";
@@ -49,8 +50,10 @@ export function RewindApp(props: RewindAppProps): JSX.Element {
   const [drafts, setDrafts] = useState<LoadedDrafts | null>(null);
   const [chosen, setChosen] = useState<RewindDraftOut | null>(null);
   const [attempt, setAttempt] = useState(0);
+  const seasons = useSeasons(fetch, serverUrl, token);
+  const none = noSeasons(seasons);
   useEffect(() => {
-    if (user === "") return undefined;
+    if (user === "" || seasons === null || seasons.kind === "needs-key" || none) return undefined;
     let live = true;
     setDrafts(null);
     void loadDrafts(fetch, serverUrl, token, user).then((result) => {
@@ -59,7 +62,7 @@ export function RewindApp(props: RewindAppProps): JSX.Element {
     return () => {
       live = false;
     };
-  }, [fetch, serverUrl, token, user, attempt]);
+  }, [fetch, serverUrl, token, user, attempt, none, seasons]);
   const useKey = (key: string): void => {
     saveRemembered(storage, { ...loadRemembered(storage), token: key });
     setToken(key);
@@ -74,8 +77,13 @@ export function RewindApp(props: RewindAppProps): JSX.Element {
     <div class="ots-frame">
       <PageHeader page="rewind" />
       <Intro />
-      <UserForm user={user} onChoose={choose} />
-      {user !== "" && chosen === null && (
+      {seasons === null && <p class="ots-status">Checking which seasons are ready…</p>}
+      {seasons?.kind === "needs-key" && <KeyForm wrongKey={seasons.wrongKey} onKey={useKey} />}
+      {none && <p class="ots-status">No past season is ready to replay yet.</p>}
+      {seasons !== null && seasons.kind !== "needs-key" && !none && (
+        <UserForm user={user} onChoose={choose} />
+      )}
+      {!none && seasons?.kind !== "needs-key" && user !== "" && chosen === null && (
         <DraftsBody
           loaded={drafts}
           onKey={useKey}
@@ -83,7 +91,7 @@ export function RewindApp(props: RewindAppProps): JSX.Element {
           onPick={setChosen}
         />
       )}
-      {chosen !== null && (
+      {!none && chosen !== null && (
         <RewindPanel
           {...props}
           token={token}
