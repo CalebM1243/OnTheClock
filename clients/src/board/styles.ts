@@ -79,7 +79,7 @@ export const BOARD_CSS = `
 .otb-editor fieldset { border: 0; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 6px; }
 .otb-editor legend { font-size: var(--ot-text-sm); color: var(--ot-text-2); margin-bottom: 6px; padding: 0; }
 .otb-editor > label { font-size: var(--ot-text-sm); color: var(--ot-text-2); }
-.otb-editor textarea { border-radius: var(--ot-radius-md); border: 1px solid var(--ot-line); background: var(--ot-surface); color: var(--ot-text); font: inherit; padding: 8px 10px; resize: vertical; }
+.otb-editor textarea { border-radius: var(--ot-radius-md); border: 1px solid var(--ot-field); background: var(--ot-surface); color: var(--ot-text); font: inherit; padding: 8px 10px; resize: vertical; }
 .otb-editor-buttons { display: flex; gap: 8px; flex-wrap: wrap; }
 .otb-editor-buttons button { min-height: 44px; padding: 0 16px; border-radius: var(--ot-radius-md); border: 0; background: var(--ot-accent); color: var(--ot-accent-ink); font: inherit; font-weight: 700; cursor: pointer; }
 .otb-editor-buttons .otb-quiet { background: transparent; color: var(--ot-text-2); border: 1px solid var(--ot-line); font-weight: 600; }

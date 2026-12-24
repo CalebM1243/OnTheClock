@@ -25,7 +25,7 @@ export const LEAGUE_CSS = `
 .otl-age { color: var(--ot-muted); font-size: var(--ot-text-sm); display: flex; flex-wrap: wrap; align-items: center; gap: var(--ot-space-2) var(--ot-space-3); }
 .otl-age .otl-refresh { margin-left: auto; }
 .otl-moves { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--ot-space-2); }
-.otl-move { display: grid; grid-template-columns: 1fr auto; gap: var(--ot-space-1) var(--ot-space-3); padding: var(--ot-space-3) var(--ot-space-4); border-radius: var(--ot-radius-md); background: var(--ot-inset); border: 1px solid var(--ot-line); }
+.otl-move { display: grid; grid-template-columns: 1fr auto; gap: var(--ot-space-1) var(--ot-space-3); padding: var(--ot-space-3) var(--ot-space-4); border-radius: var(--ot-radius-md); background: var(--ot-inset); border: 1px solid transparent; }
 .otl-move strong { font-size: var(--ot-text-base); }
 .otl-gain { color: var(--ot-text); font-weight: 700; font-variant-numeric: tabular-nums; text-align: right; }
 .otl-why { color: var(--ot-muted); font-size: var(--ot-text-sm); grid-column: 1 / -1; }

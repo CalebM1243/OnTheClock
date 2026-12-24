@@ -4,7 +4,7 @@ export const LUCK_CSS = `${BARS_CSS}
 
 .otl-luckcards { display: grid; gap: 10px; grid-template-columns: 1fr 1fr; margin-bottom: 14px; }
 @media (max-width: 640px) { .otl-luckcards { grid-template-columns: 1fr; } }
-.otl-luckcard { display: flex; flex-direction: column; gap: 2px; padding: 12px 14px; border-radius: var(--ot-radius-lg); background: var(--ot-inset); border: 1px solid var(--ot-line); }
+.otl-luckcard { display: flex; flex-direction: column; gap: 2px; padding: 12px 14px; border-radius: var(--ot-radius-lg); background: var(--ot-inset); border: 1px solid transparent; }
 .otl-luckcard span { font-size: var(--ot-text-sm); color: var(--ot-muted); }
 .otl-luckcard strong { font-size: var(--ot-text-lg); }
 .otl-luckcard small { font-size: var(--ot-text-sm); color: var(--ot-text-2); }

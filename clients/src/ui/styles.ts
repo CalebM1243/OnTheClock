@@ -20,7 +20,7 @@ export const PANEL_CSS = `
   display: flex; flex-direction: column; box-sizing: border-box;
   width: 100%; height: 100%; min-height: 0; overflow: hidden;
   background: var(--bg); color: var(--text);
-  font: 400 14px/1.35 Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font: 400 14px/1.35 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   -webkit-font-smoothing: antialiased; text-align: left;
 }
 @media (prefers-contrast: more) { .otc { --muted: var(--soft); --faint: var(--soft); --line: var(--strong-line); --line-soft: var(--strong-line); } }
@@ -33,7 +33,7 @@ export const PANEL_CSS = `
 .otc a { color: var(--link); }
 .otc .num { font-variant-numeric: tabular-nums; }
 .otc .otc-sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
-.otc .display { font-family: "Space Grotesk", Inter, system-ui, sans-serif; letter-spacing: -0.01em; }
+.otc .display { font-family: system-ui, sans-serif; letter-spacing: -0.01em; }
 
 .otc-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 14px 16px 12px; flex-shrink: 0; }
 .otc-brand { display: flex; align-items: center; gap: 9px; font-weight: 700; font-size: 17px; }
@@ -371,7 +371,7 @@ button.otc-foot:focus-visible { outline: 2px solid var(--link); outline-offset: 
   .otc-report-row { min-height: 48px; }
 }
 
-.otc-pill { all: initial; display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 14px 0 12px; border-radius: 20px; background: var(--bg); color: var(--text); border: 1px solid var(--line); box-shadow: 0 8px 24px var(--shadow); font: 600 13px/1 Inter, system-ui, sans-serif; cursor: pointer; font-variant-numeric: tabular-nums; }
+.otc-pill { all: initial; display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 14px 0 12px; border-radius: 20px; background: var(--bg); color: var(--text); border: 1px solid var(--line); box-shadow: 0 8px 24px var(--shadow); font: 600 13px/1 system-ui, sans-serif; cursor: pointer; font-variant-numeric: tabular-nums; }
 .otc-pill > span { max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .otc-pill svg { color: var(--accent-text); }
 .otc-pill[data-mode="mine"] { background: var(--accent-bg); border-color: var(--accent-mark); color: var(--accent-text); }

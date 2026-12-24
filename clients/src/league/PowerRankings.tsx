@@ -201,7 +201,7 @@ function PowerPanel(props: TabProps): JSX.Element {
 
 export const POWER_CSS = `
 .otl-power { list-style: none; margin: 0 0 4px; padding: 0; display: flex; flex-direction: column; gap: 8px; }
-.otl-power-row { display: grid; grid-template-columns: 36px 52px 1fr auto; align-items: center; gap: 4px 12px; padding: 12px 14px; border-radius: var(--ot-radius-md); background: var(--ot-inset); border: 1px solid var(--ot-line); }
+.otl-power-row { display: grid; grid-template-columns: 36px 52px 1fr auto; align-items: center; gap: 4px 12px; padding: 12px 14px; border-radius: var(--ot-radius-md); background: var(--ot-inset); border: 1px solid transparent; }
 .otl-power-rank { font-size: var(--ot-text-xl); font-weight: 800; color: var(--ot-text); text-align: center; font-variant-numeric: tabular-nums; }
 .otl-power-move { font-size: var(--ot-text-sm); font-weight: 700; font-variant-numeric: tabular-nums; }
 .otl-up { color: var(--ot-good); }

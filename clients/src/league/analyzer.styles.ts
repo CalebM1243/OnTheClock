@@ -2,7 +2,7 @@
 export const ANALYZER_CSS = `
 .otl-trade-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
 @media (max-width: 640px) { .otl-trade-cols { grid-template-columns: minmax(0, 1fr); } }
-.otl-trade-team { margin: 0; padding: 12px; border: 1px solid var(--ot-line); border-radius: var(--ot-radius-lg); background: var(--ot-inset); min-width: 0; }
+.otl-trade-team { margin: 0; padding: 12px; border: 1px solid transparent; border-radius: var(--ot-radius-lg); background: var(--ot-inset); min-width: 0; }
 .otl-trade-team legend { padding: 0 6px; font-weight: 700; color: var(--ot-text); }
 .otl-trade-players { list-style: none; margin: 10px 0 0; padding: 0; max-height: 420px; overflow-y: auto; }
 .otl-trade-players label { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: center; min-height: 44px; padding: 4px 6px; border-radius: var(--ot-radius-md); cursor: pointer; }
@@ -23,7 +23,7 @@ export const ANALYZER_CSS = `
 .otl-small:focus-visible { outline: 2px solid var(--ot-link); outline-offset: 2px; }
 .otl-offers { margin-top: 18px; }
 .otl-ideas { list-style: none; margin: 12px 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
-.otl-trade-side { padding: 14px; border-radius: var(--ot-radius-lg); background: var(--ot-inset); border: 1px solid var(--ot-line); min-width: 0; overflow-wrap: anywhere; }
+.otl-trade-side { padding: 14px; border-radius: var(--ot-radius-lg); background: var(--ot-inset); border: 1px solid transparent; min-width: 0; overflow-wrap: anywhere; }
 .otl-trade-side h3 { margin: 0 0 8px; font-size: var(--ot-text-md); }
 .ots-card .otl-trade-side p { margin: 0 0 8px; }
 .ots-card .otl-trade-delta { font-size: var(--ot-text-xl); font-weight: 800; font-variant-numeric: tabular-nums; }

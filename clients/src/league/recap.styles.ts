@@ -3,7 +3,7 @@
 export const RECAP_CSS = `
 .otr-recap h2 { font-size: var(--ot-text-lg); margin: 0 0 var(--ot-space-3); }
 .otr-grid { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--ot-space-3); grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
-.otr-award { --tone: var(--ot-text); display: flex; flex-direction: column; gap: var(--ot-space-1); padding: var(--ot-space-4); border-radius: var(--ot-radius-lg); border: 1px solid var(--ot-line); background: var(--ot-surface); border-top: 3px solid var(--tone-edge, var(--ot-line-strong)); }
+.otr-award { --tone: var(--ot-text); display: flex; flex-direction: column; gap: var(--ot-space-1); padding: var(--ot-space-4); border-radius: var(--ot-radius-lg); border: 1px solid transparent; background: var(--ot-surface); border-top: 3px solid var(--tone-edge, var(--ot-line-strong)); }
 .otr-title { color: var(--ot-muted); font-size: var(--ot-text-xs); font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
 .otr-winner { font-size: var(--ot-text-lg); line-height: 1.2; color: var(--ot-text); }
 .otr-stat { font-size: var(--ot-text-md); font-weight: 700; color: var(--tone); font-variant-numeric: tabular-nums; }

@@ -6,6 +6,7 @@ import { defineConfig } from "vite";
 import { bootGuardPlugin } from "./scripts/boot-guard-plugin.mjs";
 import { staticPagesPlugin } from "./scripts/static-pages-plugin.mjs";
 import { cssCommentsPlugin } from "./scripts/css-comments-plugin.mjs";
+import { fontsPlugin } from "./scripts/fonts-plugin.mjs";
 import { themeInitPlugin } from "./scripts/theme-init-plugin.mjs";
 import { buildIdPlugin } from "./scripts/build-id-plugin.mjs";
 
@@ -36,6 +37,7 @@ export default defineConfig({
     bootGuardPlugin(),
     staticPagesPlugin(),
     themeInitPlugin(),
+    fontsPlugin(),
   ],
   build: {
     outDir: "../../dist/dashboard",

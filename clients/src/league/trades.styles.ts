@@ -7,7 +7,7 @@ export const TRADES_CSS = `${BARS_CSS}
 .otl-down { color: var(--ot-bad) !important; }
 .otl-flat { color: var(--ot-muted) !important; }
 .otl-tiles { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--ot-space-3); grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); }
-.otl-tile { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; padding: var(--ot-space-4); border-radius: var(--ot-radius-md); background: var(--ot-raised); border: 1px solid var(--ot-line); }
+.otl-tile { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; padding: var(--ot-space-4); border-radius: var(--ot-radius-md); background: var(--ot-raised); border: 1px solid transparent; }
 .otl-tile .otl-gain { text-align: left; font-size: var(--ot-text-md); }
 .otl-tile strong { font-size: var(--ot-text-md); }
 .otl-tile-label { color: var(--ot-muted); font-size: var(--ot-text-xs); font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
@@ -23,7 +23,7 @@ export const TRADES_CSS = `${BARS_CSS}
 .otl-gap { color: var(--ot-accent-text); font-weight: 700; font-variant-numeric: tabular-nums; }
 .otl-sides { display: grid; gap: var(--ot-space-3); grid-template-columns: 1fr 1fr; }
 @media (max-width: 640px) { .otl-sides { grid-template-columns: 1fr; } }
-.otl-side { padding: var(--ot-space-3); border-radius: var(--ot-radius-md); background: var(--ot-surface); border: 1px solid var(--ot-line); }
+.otl-side { padding: var(--ot-space-3); border-radius: var(--ot-radius-md); background: var(--ot-surface); border: 1px solid transparent; }
 .otl-side.otl-won { border-color: var(--ot-good-line); background: var(--ot-good-bg); }
 .otl-side-head { display: flex; justify-content: space-between; gap: var(--ot-space-2); margin-bottom: 6px; }
 .otl-team { font-weight: 700; }

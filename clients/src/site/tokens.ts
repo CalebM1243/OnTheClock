@@ -222,8 +222,8 @@ export const TOKENS_CSS = `
   --ot-radius-sm: ${RADIUS.sm}px; --ot-radius-md: ${RADIUS.md}px; --ot-radius-lg: ${RADIUS.lg}px; --ot-radius-pill: ${RADIUS.pill}px;
   --ot-control: ${CONTROL}px;
   --ot-fast: 120ms; --ot-slow: 200ms;
-  --ot-font: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  --ot-font-head: var(--ot-font);
+  --ot-font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --ot-font-head: "Barlow Condensed", "Barlow Condensed Fallback", "Arial Narrow", sans-serif;
 }
 @media (prefers-color-scheme: light) {
   :root:not([data-theme="dark"]) { color-scheme: light; ${LIGHT_VARS} }

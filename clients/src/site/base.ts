@@ -56,7 +56,10 @@ html, body { margin: 0; min-height: 100%; background: var(--ot-bg); color: var(-
 .ots-card[data-plain="rule"] { background: transparent; border: 0; border-bottom: 1px solid var(--ot-line); border-radius: 0; padding: var(--ot-space-3) 0 var(--ot-space-4); }
 /* A warning keeps its red edge: the line carries meaning. */
 .ots-card[data-tone="danger"] { border: 2px solid var(--ot-bad); }
-.ots-card :where(h2) { margin: 0 0 var(--ot-space-3); font-size: var(--ot-text-md); font-weight: 650; }
+.ots-card :where(h2) { margin: 0 0 var(--ot-space-3); font-size: var(--ot-text-lg); font-weight: 700; }
+/* The headline font: the name, headings and the big numbers. Body text stays the device's
+   own. Numbers keep equal widths. */
+.ots-header h1, .ots-frame h2, .ots-frame .otl-mside-pts, .ots-frame .otl-now-num, .ots-frame .otl-odds-number, .ots-frame .ots-big, .ots-frame .ots-hl-value, .ots-frame .ots-headline, .ots-frame .otw-big, .ots-frame .otl-trade-delta { font-family: var(--ot-font-head); font-variant-numeric: tabular-nums; letter-spacing: 0; }
 .ots-card :where(h3) { margin: 0 0 var(--ot-space-2); font-size: var(--ot-text-md); font-weight: 650; }
 .ots-card :where(h4) { margin: var(--ot-space-4) 0 var(--ot-space-1); font-size: var(--ot-text-sm); font-weight: 600; color: var(--ot-text-2); }
 .ots-card :where(p) { margin: 0 0 var(--ot-space-3); }
