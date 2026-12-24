@@ -90,6 +90,63 @@ exit 3
         $watch = [Diagnostics.Stopwatch]::StartNew()
         $code = Invoke-Run
         Check ($code -eq 124 -and $watch.Elapsed.TotalSeconds -lt 15) "a run that hangs is stopped"
+
+        # -------------------------------------------- the hourly resend (#1024)
+        $runMinutes = 20
+        Remove-Item (Join-Path $inbox "p1.json")
+        Write-Stub $python @"
+#!/usr/bin/env bash
+echo "`$*" > '$seen'
+echo "resend models-x: pushed: models-x is live on the server"
+exit 0
+"@
+        $state = Join-Path $inbox "state"
+        Remove-Item $seen -ErrorAction SilentlyContinue
+
+        # Nothing remembered: Python is not started; one log line a day says what to run.
+        $code = Invoke-Run
+        Check ($code -eq 0 -and -not (Test-Path $seen)) "no request, nothing remembered: Python is not started"
+        $note = (Get-Content $log -Raw)
+        Check ($note.Contains("Run once: ontheclock admin models push")) "nothing remembered: the log names the command to run once"
+        $before = ([regex]::Matches((Get-Content $log -Raw), "Run once:")).Count
+        $null = Invoke-Run
+        Check (([regex]::Matches((Get-Content $log -Raw), "Run once:")).Count -eq $before) "nothing remembered: the line is written once a day, not every run"
+        Check (-not (Test-Path $seen)) "nothing remembered, second run: Python is still not started"
+
+        # Remembered, never checked: it runs the resend command once.
+        New-Item -ItemType Directory -Force -Path $state | Out-Null
+        Set-Content (Join-Path $state "last-sent.json") '{"models": "models-x", "digest": "abc"}'
+        $code = Invoke-Run
+        Check ($code -eq 0 -and (Test-Path $seen)) "remembered, never checked: Python is started"
+        Check ((Get-Content $seen -Raw).Trim() -eq "-I -m ontheclock.cli admin models resend --data $data --server $Server") "the resend command, with the data folder and the server"
+        Check (-not (Get-Content $log -Raw).Contains($token)) "the token never reaches the log (resend)"
+
+        # Checked a moment ago, or 30 minutes ago: no Python. Two hours ago: it runs.
+        Remove-Item $seen
+        $null = Invoke-Run
+        Check (-not (Test-Path $seen)) "checked less than an hour ago: Python is not started"
+        (Get-Item (Join-Path $state "resend-checked.txt")).LastWriteTime = (Get-Date).AddMinutes(-30)
+        $null = Invoke-Run
+        Check (-not (Test-Path $seen)) "checked 30 minutes ago: Python is not started"
+        (Get-Item (Join-Path $state "resend-checked.txt")).LastWriteTime = (Get-Date).AddMinutes(-61)
+        $null = Invoke-Run
+        Check (Test-Path $seen) "checked over an hour ago: Python is started"
+
+        # A failed resend still waits the hour (the stamp is written first).
+        Write-Stub $python "#!/usr/bin/env bash`necho failed >&2`nexit 1`n"
+        (Get-Item (Join-Path $state "resend-checked.txt")).LastWriteTime = (Get-Date).AddMinutes(-90)
+        Check ((Invoke-Run) -eq 1) "a failed resend passes its exit code on"
+        Write-Stub $python "#!/usr/bin/env bash`ntouch '$seen.again'`nexit 0`n"
+        $null = Invoke-Run
+        Check (-not (Test-Path "$seen.again")) "after a failed resend the next run does not start Python"
+
+        # A waiting request still runs promote, not resend; the state folder is no request.
+        Write-Stub $python "#!/usr/bin/env bash`necho `"`$*`" > '$seen'`nexit 0`n"
+        Set-Content (Join-Path $inbox "p2.json") '{"id": "p2", "models": "models-x"}'
+        $null = Invoke-Run
+        Check ((Get-Content $seen -Raw).Contains("models promote")) "a waiting request runs promote"
+        Remove-Item (Join-Path $inbox "p2.json")
+        Check (@(Get-PendingRequests).Count -eq 0) "the remembered-send files are not mistaken for requests"
     }
     finally { Remove-Item Env:ONTHECLOCK_ADMIN_TOKEN -ErrorAction SilentlyContinue }
 

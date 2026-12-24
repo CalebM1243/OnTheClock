@@ -7,6 +7,8 @@ deploy (docs/DEPLOY.md, "New models without a deploy").
     ontheclock admin models rollback               back to the folder the last push replaced
     ontheclock admin models promote --data DIR     push what the requests in DIR\\promote ask
                                                    for (the PC's promote task runs this)
+    ontheclock admin models resend --data DIR      send the last folder again if the server
+                                                   lost its models (the PC's task, hourly)
     ontheclock admin models rewind DIR --season S  upload a draft-rewind pack (docs/REWIND.md)
 
 They talk to ``--server https://...`` (or ``ONTHECLOCK_SERVER``) with
@@ -23,6 +25,11 @@ Nothing in it is trusted: the folder must be a direct child of the data folder n
 ``models-...``, hold the model files and load here before anything is sent. Each
 request ends up in ``promote/done/<id>.json`` with what happened; one the server could
 not be reached for stays where it is and is tried again on the next run.
+
+After each send that worked, ``promote/state/last-sent.json`` remembers the folder and its
+hash. ``resend`` uses it when a server starts again on an empty disk (``/healthz`` says
+``models: missing``): it sends that folder once more, if it is unchanged, no draft is
+under way, and none was tried today (docs/DEPLOY.md, "A server that lost its models").
 """
 
 from __future__ import annotations
@@ -51,12 +58,16 @@ from ontheclock.model_upload import (
 from ontheclock.rewind.cli import push_pack
 
 TIMEOUT_SECONDS = 180.0
-ACTIONS = ("status", "push", "rollback", "promote", "rewind")
+ACTIONS = ("status", "push", "rollback", "promote", "resend", "rewind")
 PROMOTE_FOLDER = "promote"
 REQUEST_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
 MODELS_NAME = re.compile(r"^models-[A-Za-z0-9][A-Za-z0-9._-]{0,59}$")
 MAX_REQUEST_BYTES = 4096
 MAX_REQUESTS_PER_RUN = 5
+STATE_FOLDER = "state"  # inside promote/, so the request glob never sees it
+LAST_SENT_FILE = "last-sent.json"
+RESEND_FILE = "resend.json"
+FILES_REFUSED = (400, 413, 415, 422)  # the server says the files are no good
 
 
 class RequestRejectedError(ValueError):
@@ -96,7 +107,9 @@ def run(args: argparse.Namespace, base: str) -> int:
             raise SystemExit("`models push` needs the models FOLDER")
         return push(server, args.folder)
     if args.data is None:
-        raise SystemExit("`models promote` needs --data (the data folder)")
+        raise SystemExit(f"`models {args.action}` needs --data (the data folder)")
+    if args.action == "resend":
+        return resend(server, args.data)
     return promote(server, args.data)
 
 
@@ -108,17 +121,23 @@ class Server:
         self.url = f"{base}/api/v1/admin/models"
         self.headers = {"Authorization": f"Bearer {token}"}
 
-    def drafts_under_way(self) -> int | None:
-        """How many drafts the server is following now (its /healthz ``liveDrafts``);
-        ``None``: it could not be asked, or didn't say (a server that shows its details
-        only with a token, and didn't take this one): the promote then waits (#225).
-        The models token is sent; /healthz takes it as a status token."""
+    def health(self) -> dict[str, Any] | None:
+        """The server's /healthz details, read with the models token (it takes it as a
+        status token); ``None``: it could not be asked or gave no JSON object."""
         try:
             with httpx.Client(timeout=TIMEOUT_SECONDS, follow_redirects=False) as client:
                 response = client.get(self.health_url, headers=self.headers)
-            count = response.json().get("liveDrafts") if response.status_code == 200 else None
-        except (httpx.HTTPError, ValueError, AttributeError):
+            body = response.json() if response.status_code == 200 else None
+        except (httpx.HTTPError, ValueError):
             return None
+        return body if isinstance(body, dict) else None
+
+    def drafts_under_way(self) -> int | None:
+        """How many drafts the server is following now (its /healthz ``liveDrafts``);
+        ``None``: it could not be asked, or didn't say (a server that shows its details
+        only with a token, and didn't take this one): the promote then waits (#225)."""
+        health = self.health()
+        count = health.get("liveDrafts") if health else None
         ok = isinstance(count, int) and not isinstance(count, bool) and count >= 0
         return count if ok else None
 
@@ -191,7 +210,12 @@ def push(server: Server, folder: Path) -> int:
         print(f"error: {exc}", file=sys.stderr)
         return 1
     print(outcome["message"])
-    return 0 if outcome["status"] in ("pushed", "already-live") else 1
+    if outcome["status"] in ("pushed", "already-live"):
+        # Remembered for `resend` when the folder sits in a data folder of its own.
+        if MODELS_NAME.fullmatch(folder.resolve().name):
+            _remember_sent(folder.resolve().parent, folder.resolve().name, outcome["digest"])
+        return 0
+    return 1
 
 
 def push_folder(server: Server, folder: Path) -> dict[str, Any]:
@@ -217,7 +241,7 @@ def push_folder(server: Server, folder: Path) -> dict[str, Any]:
     if status == 0:
         return {"status": "unreachable", "message": str(answer)}
     if status != 200 or not isinstance(answer, dict):
-        return {"status": "rejected", "message": f"server ({status}): {answer}"}
+        return {"status": "rejected", "message": f"server ({status}): {answer}", "http": status}
     if (answer.get("models") or {}).get("digest") != digest:
         return {"status": "rejected", "message": "the server holds different files than sent"}
     return {"status": "pushed", "message": f"{folder.name} is live on the server", "digest": digest}
@@ -284,6 +308,8 @@ def promote(server: Server, data: Path) -> int:
             # Left in place: tried again on the next run.
             return 1
         failed += outcome["status"] not in ("pushed", "already-live")
+        if outcome["status"] in ("pushed", "already-live"):
+            _remember_sent(data, outcome["models"], outcome["digest"])
         _file_away(path, inbox, outcome)
     return 1 if failed else 0
 
@@ -316,3 +342,119 @@ def _file_away(path: Path, inbox: Path, outcome: dict[str, Any]) -> None:
         target = done / f"{path.stem}-{datetime.now(UTC):%Y%m%dT%H%M%S}.json"
     target.write_text(json.dumps(record, indent=1) + "\n", encoding="utf-8")
     path.unlink()
+
+
+# ---------------------------------------------------------------------- resend
+
+
+def _write_json(path: Path, body: dict[str, Any]) -> None:
+    """Written whole or not at all: a stop halfway leaves the old file."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_name(path.name + ".tmp")
+    temporary.write_text(json.dumps(body, indent=1) + "\n", encoding="utf-8")
+    temporary.replace(path)
+
+
+def _read_json(path: Path) -> dict[str, Any] | None:
+    try:
+        body = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError, UnicodeDecodeError):
+        return None
+    return body if isinstance(body, dict) else None
+
+
+def _remember_sent(data: Path, name: str, digest: str, now: datetime | None = None) -> None:
+    """Remembers the folder (by name) and hash the server now has, for :func:`resend`.
+    A failure to write it never fails the send."""
+    when = now or datetime.now(UTC)
+    try:
+        _write_json(
+            data / PROMOTE_FOLDER / STATE_FOLDER / LAST_SENT_FILE,
+            {"models": name, "digest": digest, "sent_at": when.isoformat(timespec="seconds")},
+        )
+    except OSError as exc:
+        print(f"could not remember what was sent ({type(exc).__name__})", file=sys.stderr)
+
+
+def remembered_send(data: Path) -> tuple[str, str] | None:
+    """The (folder name, hash) of the last send that worked, or ``None``."""
+    body = _read_json(data / PROMOTE_FOLDER / STATE_FOLDER / LAST_SENT_FILE)
+    if body is None:
+        return None
+    name, digest = body.get("models"), body.get("digest")
+    if not (isinstance(name, str) and MODELS_NAME.fullmatch(name)):
+        return None
+    if not (isinstance(digest, str) and digest):
+        return None
+    return name, digest
+
+
+def resend(server: Server, data: Path, now: datetime | None = None) -> int:
+    """Sends the remembered folder again when the server has lost its models. Exit 0
+    when nothing was needed or allowed, 1 when a send was tried and did not work.
+
+    Only when ``/healthz`` says exactly ``models: missing`` (no answer, "unknown" or an
+    older server that says nothing: nothing is sent), no draft is under way, the folder
+    is still the one that was sent, nothing was tried today, and the server has not
+    already turned this folder down."""
+    now = now or datetime.now(UTC)
+    remembered = remembered_send(data)
+    if remembered is None:
+        print(
+            "nothing remembered: no models folder was sent from here since this was added. "
+            "Run once: ontheclock admin models push <data folder>/models-<name> "
+            "(then a lost server disk is refilled by itself)"
+        )
+        return 0
+    name, digest = remembered
+    health = server.health()
+    if health is None:
+        print("not sent: the server did not answer /healthz")
+        return 0
+    if health.get("models") != "missing":
+        print(f"nothing to send: the server's models are {health.get('models')!r}")
+        return 0
+    drafts = health.get("liveDrafts")
+    if not isinstance(drafts, int) or isinstance(drafts, bool) or drafts != 0:
+        print("not sent: a draft is under way, or the server did not say how many")
+        return 0
+    folder = data / name
+    if folder.is_symlink() or not folder.is_dir():
+        print(f"not sent: {name} is gone; it was the last folder sent, so nothing is sent")
+        return 0
+    try:
+        current = check_folder(folder)
+    except RequestRejectedError as exc:
+        print(f"not sent: {exc}")
+        return 0
+    if current != digest:
+        print(f"not sent: {name} has changed since it was sent; nothing is sent")
+        return 0
+    state = _read_json(data / PROMOTE_FOLDER / STATE_FOLDER / RESEND_FILE) or {}
+    if state.get("rejected") == digest:
+        print(f"not sent: the server turned {name} down; it is not sent again")
+        return 0
+    today = now.date().isoformat()
+    if state.get("tried_on") == today:
+        print("not sent: one try a day, and one was made today")
+        return 0
+    # Written before the send: a run killed halfway still counts as today's try.
+    state = {"tried_on": today, "digest": digest}
+    try:
+        _write_json(data / PROMOTE_FOLDER / STATE_FOLDER / RESEND_FILE, state)
+    except OSError as exc:
+        print(f"not sent: could not write the day's note ({type(exc).__name__})")
+        return 1
+    try:
+        outcome = push_folder(server, folder)
+    except RequestRejectedError as exc:
+        print(f"not sent: {exc}")
+        return 1
+    # Turned down for good only by an answer that is about these files; a wrong token,
+    # a busy or a starting server is tried again tomorrow.
+    if outcome.get("http") in FILES_REFUSED:
+        _write_json(
+            data / PROMOTE_FOLDER / STATE_FOLDER / RESEND_FILE, {**state, "rejected": digest}
+        )
+    print(f"resend {name}: {outcome['status']}: {outcome['message']}")
+    return 0 if outcome["status"] in ("pushed", "already-live") else 1
