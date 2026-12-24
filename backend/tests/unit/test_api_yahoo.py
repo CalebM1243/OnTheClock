@@ -410,3 +410,60 @@ def test_a_yahoo_room_and_an_espn_room_make_the_same_board(fake_sleeper: FakeSle
             lambda body: len(body["snapshot"]["picks"]) == 2,
         )
         assert shape(yahoo_live) == shape(espn_live)
+
+
+def test_a_watched_yahoo_draft_is_a_draft_under_way(fake_sleeper: FakeSleeperAPI) -> None:
+    """What waits for a quiet server (a deploy, model uploads, rewinds) must wait."""
+    from ontheclock.api import rewind
+
+    fake_sleeper.responses["/players/nfl"] = sleeper_players_payload()
+    with yahoo_api() as api:
+        started = start(api)
+        assert api.get("/healthz").json()["liveDrafts"] == 0
+        with api.websocket_connect(f"{FEEDS}/{started['feedId']}/channel") as socket:
+            socket.send_json({})
+            socket.receive_json()
+            lines = [order_line(OWNERS), pick_line(1, 40001, 7)]
+            body = {"writeKey": started["writeKey"], "lines": lines}
+            api.post(f"{FEEDS}/{started['feedId']}/frames", json=body)
+            until(socket.receive_json, lambda m: len(m["snapshot"]["picks"]) == 1)
+            assert api.get("/healthz").json()["liveDrafts"] == 1
+            assert rewind.drafts_under_way(api.app) == 1  # type: ignore[arg-type]
+
+
+def test_only_the_account_that_started_a_feed_may_say_who_picks_for_a_team(
+    fake_sleeper: FakeSleeperAPI, tmp_path: Path
+) -> None:
+    path = tmp_path / "accounts.sqlite3"
+    with AccountStore(path) as store:
+        owner_key, other_key = (store.create(name)[1] for name in ("owner", "other"))
+    owner = {"Authorization": f"Bearer {owner_key}"}
+    other = {"Authorization": f"Bearer {other_key}"}
+    with yahoo_api(accounts_db=path) as api:
+        positions = {team: place for place, team in enumerate(ORDER, start=1)}
+        body = start_body(draft_positions=positions)
+        started = api.post(FEEDS, json=body, headers=owner).json()
+        url = f"{FEEDS}/{started['feedId']}/presence?slot=3"
+        assert api.put(url, json={"presence": "autopick"}, headers=other).status_code == 404
+        assert api.put(url, json={"presence": "autopick"}, headers=owner).status_code == 200
+
+
+def test_a_finished_draft_is_not_one_of_the_accounts_open_drafts(
+    fake_sleeper: FakeSleeperAPI, tmp_path: Path
+) -> None:
+    path = tmp_path / "accounts.sqlite3"
+    with AccountStore(path) as store:
+        key = store.create("a")[1]
+    headers = {"Authorization": f"Bearer {key}"}
+    with yahoo_api(accounts_db=path) as api:
+        body = {**start_body(team_ids=[1, 2]), "teamId": 1}
+        started = api.post(FEEDS, json=body, headers=headers).json()
+        assert len(api.get(f"{FEEDS}/mine", headers=headers).json()["feeds"]) == 1
+        lines = [order_line([1, 2]), pick_line(1, 40001, 1), pick_line(2, 40002, 2)]
+        pushed = api.post(
+            f"{FEEDS}/{started['feedId']}/frames",
+            json={"writeKey": started["writeKey"], "lines": lines},
+            headers=headers,
+        )
+        assert pushed.json()["complete"] is True
+        assert api.get(f"{FEEDS}/mine", headers=headers).json() == {"feeds": []}

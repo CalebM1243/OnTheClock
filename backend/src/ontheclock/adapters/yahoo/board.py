@@ -112,6 +112,8 @@ class YahooBoard:
         self.autopicked: set[int] = set()
         self.stats = FrameStats()
         self._missing_reported: tuple[int, ...] = ()
+        self._disagreed = False
+        """Whether a pick that disagrees with the order was logged since it last changed."""
 
     # ----------------------------------------------------------------- queries
 
@@ -146,6 +148,8 @@ class YahooBoard:
                 events += self._reset()
             case OnClock():
                 self.clock = Clocked(frame.team_id, frame.pick_no, frame.seconds, observed_at)
+                # A pick on the clock that we hold was taken back: an undo we missed.
+                events += self._undo(frame.pick_no)
                 events += self.drafting()
             case Status():
                 if frame.value == 1:
@@ -226,6 +230,7 @@ class YahooBoard:
         if updated is None or updated == self.context:
             return []
         self.context = updated
+        self._disagreed = False
         self.stats.order_changes += 1
         events: list[DraftEvent] = [ContextLoaded(context=updated)]
         if self.picks:
@@ -264,7 +269,8 @@ class YahooBoard:
             position = context.position_of(pick_no)
             round_no, round_pick, slot = position.round, position.round_pick, position.slot
             owner = context.owner_of_pick(pick_no)
-            if owner != manager.platform_id:
+            if owner != manager.platform_id and not self._disagreed:
+                self._disagreed = True  # once for each order, not for every pick
                 log.warning(
                     "draft %s: pick %d is by team %s, the board says team %s",
                     context.draft_id, pick_no, manager.platform_id, owner,
@@ -309,17 +315,14 @@ class YahooBoard:
     def _first_change(self, wanted: dict[int, PickRecord], *, complete: bool) -> int | None:
         found: list[int] = []
         last = max(wanted, default=0)
+        held_at: dict[str, int] = {p.player.platform_id: n for n, p in self.picks.items()}
         for pick_no, record in wanted.items():
             if self._differs(record):
                 found.append(pick_no)
             # The room's word is where the player went: held at another pick, he moves.
-            elsewhere = [
-                n
-                for n, p in self.picks.items()
-                if p.player.platform_id == str(record.player_id) and n != pick_no
-            ]
-            if elsewhere:
-                found.extend([pick_no, *elsewhere])
+            elsewhere = held_at.get(str(record.player_id))
+            if elsewhere is not None and elsewhere != pick_no:
+                found.extend([pick_no, elsewhere])
         if complete:
             # The room's whole record leaves out a pick we hold below its end: undone.
             found.extend(n for n in self.picks if n <= last and n not in wanted)

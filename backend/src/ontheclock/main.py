@@ -1256,11 +1256,7 @@ def _captures_health(app: FastAPI) -> dict[str, str]:
 
 
 def _drafts_under_way(app: FastAPI) -> int:
-    return sum(
-        channels.drafts_under_way()
-        for name in ("live_channels", "espn_channels")
-        if (channels := getattr(app.state, name, None)) is not None
-    )
+    return rewind.drafts_under_way(app)
 
 
 def _practice_in_use(app: FastAPI) -> int:

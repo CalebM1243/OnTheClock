@@ -19,6 +19,7 @@ import math
 import re
 from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
+from functools import cache
 from itertools import pairwise
 
 from pydantic import ValidationError
@@ -204,7 +205,7 @@ YARDS_ALLOWED_BANDS: Mapping[str, tuple[int, float]] = {
 _RANGE = re.compile(r"(\d+)\s*(?:-|\u2013|to)\s*(\d+)")
 _OPEN = re.compile(r"(\d+)\s*(?:\+|plus\b|or more\b)")
 _BELOW = re.compile(r"(?:less than|under|fewer than)\s*(\d+)")
-_ONE = re.compile(r"(?:allowed|made|missed)\s*(\d+)\s*$")
+_ONE = re.compile(r"(?:allow|made|missed?)\s*(\d+)(?:\s*pts)?\s*$")
 
 
 def _band(name: str) -> tuple[int, float] | None:
@@ -250,9 +251,9 @@ def _banded(group: str, name: str) -> tuple[tuple[str, float], ...] | None:
         return tuple(
             (prefix + key, 1.0) for key in _covering(FIELD_GOAL_BANDS, span, FIELD_GOAL_NARROW)
         )
-    if group == "DT" and ("points allowed" in name or "pts allow" in name):
+    if group == "DT" and "pts allow" in name:
         return tuple(("pts_allow_" + key, 1.0) for key in _covering(POINTS_ALLOWED_BANDS, span))
-    if group == "DT" and ("yards allowed" in name or "yds allow" in name):
+    if group == "DT" and "yds allow" in name:
         return tuple(("yds_allow_" + key, 1.0) for key in _covering(YARDS_ALLOWED_BANDS, span))
     return None
 
@@ -262,12 +263,39 @@ BONUS_KEYS: Mapping[str, str] = {
     "rush_yd": "bonus_rush_yd_",
     "rec_yd": "bonus_rec_yd_",
 }
-"""A yardage bonus is read only for these, at the targets Sleeper has a key for."""
+"""A yardage bonus is read only for these, at the targets Sleeper has a key for. Each
+target is its own key, read as the ESPN adapter reads its own pair (ESPN's 300 and 400
+bonus ids map to the two keys one for one): whether a 400-yard game earns both is
+Sleeper's scoring rule, and a Yahoo league that adds them up reads the same. Nothing
+shows yet whether Yahoo pays both (#1133)."""
 BONUS_TARGETS = {"pass_yd": (300, 400), "rush_yd": (100, 200), "rec_yd": (100, 200)}
 
 
+_WORDS: Mapping[str, str] = {
+    "fumbles": "fum", "fumble": "fum", "fumb": "fum", "fum": "fum",
+    "touchdowns": "td", "touchdown": "td", "tds": "td", "td": "td",
+    "yards": "yds", "yard": "yds", "yds": "yds", "yd": "yds",
+    "passing": "pass", "rushing": "rush", "receiving": "rec",
+    "attempts": "att", "attempt": "att", "returns": "ret", "return": "ret",
+    "allowed": "allow", "points": "pts", "point": "pts", "pt": "pts",
+    "2-points": "2-pts", "2-point": "2-pts", "2-pt": "2-pts",
+    "offensive": "off", "recovered": "recov", "interceptions": "int",
+    "interception": "int", "goals": "goal", "kicks": "kick",
+}  # fmt: skip
+"""Yahoo words that mean the same thing, to one spelling (short or long, singular or
+plural): names are compared after this, whichever way a league words them."""
+
+
 def _norm(text: str | None) -> str:
-    return re.sub(r"\s+", " ", (text or "").strip().lower())
+    words = re.sub(r"\s+", " ", (text or "").strip().lower()).split(" ")
+    return " ".join(_WORDS.get(word, word) for word in words if word)
+
+
+@cache
+def _table_of(group: str) -> Mapping[str, tuple[tuple[str, float], ...]] | None:
+    """A group's categories with the names spelled as :func:`_norm` spells a league's."""
+    table = _GROUPS.get(group)
+    return None if table is None else {_norm(name): keys for name, keys in table.items()}
 
 
 def _group(rule: YahooStatRule) -> str:
@@ -277,7 +305,7 @@ def _group(rule: YahooStatRule) -> str:
 def _keys(rule: YahooStatRule) -> tuple[tuple[str, float], ...]:
     group = _group(rule)
     names = [n for n in (_norm(rule.name), _norm(rule.display_name)) if n]
-    table = _GROUPS.get(group)
+    table = _table_of(group)
     if table is None:
         return ()
     for name in names:

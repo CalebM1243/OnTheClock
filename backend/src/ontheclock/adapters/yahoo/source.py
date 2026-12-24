@@ -38,7 +38,7 @@ from ontheclock.adapters.yahoo.frames import (
     FORWARDED,
     MAX_LINE_CHARS,
     PICK_COMMANDS,
-    Autopick,
+    Frame,
     Order,
     Pick,
     Picks,
@@ -101,7 +101,7 @@ class YahooDraftSource(LiveFeedSource):
             raise ValueError(f"at most {self.limits.max_lines} lines per batch")
         observed_at = self._now()
         events: list[DraftEvent] = []
-        read = 0
+        frames: list[Frame] = []
         for line in batch:
             if not isinstance(line, str) or len(line) > MAX_LINE_CHARS:
                 self.lines_refused += 1
@@ -109,21 +109,34 @@ class YahooDraftSource(LiveFeedSource):
             if command_of(line) not in FORWARDED:
                 self.lines_refused += 1
                 continue
-            read += 1
             frame = parse_line(line)
             self._heard(frame)
+            frames.append(frame)
+        # A whole record (``R``, ``P``) is the room's word as of its time, so of a batch
+        # only the newest of each is read: one of 500 would cost seconds, and a room
+        # that replays its record on every reconnect sends many. Picks and undos after
+        # it are read in order.
+        last_order = max((i for i, f in enumerate(frames) if isinstance(f, Order)), default=-1)
+        last_picks = max((i for i, f in enumerate(frames) if isinstance(f, Picks)), default=-1)
+        for i, frame in enumerate(frames):
+            if (isinstance(frame, Order) and i != last_order) or (
+                isinstance(frame, Picks) and i != last_picks
+            ):
+                continue
             events.extend(self.tracker.apply(frame, observed_at))
         self._finish_push(events)
-        return self._result(read)
+        return self._result(len(frames))
 
     def _heard(self, frame: object) -> None:
         """Count what the room said about picks: read, or a pick frame that could not be
-        read. Clock ticks and status lines don't count: a room whose pick frames Yahoo
+        read. Clock ticks, status lines and notes that a team is picked for hold no
+        pick, so they don't count (three unreadable picks with notes between them are
+        still three): a room whose pick frames Yahoo
         changed still ticks."""
         if isinstance(frame, Unknown):
             if frame.command in PICK_COMMANDS:
                 self.unreadable += 1
-        elif isinstance(frame, Order | Picks | Pick | Undone | Autopick):
+        elif isinstance(frame, Order | Picks | Pick | Undone):
             self.unreadable = 0
             self.last_heard = self._monotonic()
 

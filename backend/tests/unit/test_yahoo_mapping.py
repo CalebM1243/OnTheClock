@@ -451,3 +451,31 @@ def test_more_rounds_than_the_roster_gives_bench_spots() -> None:
     assert updated is not None
     assert updated.settings.rounds == ROUNDS + 2
     assert updated.roster.count(RosterSlot.BENCH) == 8
+
+
+@pytest.mark.parametrize(
+    ("group", "name", "key"),
+    [
+        ("O", "Fumbles Lost", "fum_lost"),
+        ("O", "Fum Lost", "fum_lost"),
+        ("O", "Fumble Lost", "fum_lost"),
+        ("DT", "Fum Rec", "fum_rec"),
+        ("DT", "Fumbles Recovered", "fum_rec"),
+        ("DT", "Points Allowed 0 points", "pts_allow_0"),
+        ("DT", "Pts Allow 0", "pts_allow_0"),
+        ("DT", "Points Allowed 0", "pts_allow_0"),
+        ("DT", "Points Allowed 1-6", "pts_allow_1_6"),
+        ("DT", "Pts Allow 35+", "pts_allow_35p"),
+        ("DT", "Ret TD", "def_st_td"),
+        ("DT", "Return Touchdowns", "def_st_td"),
+        ("DT", "Return Touchdown", "def_st_td"),
+        ("O", "Offensive Fumble Return TD", "fum_rec_td"),
+        ("O", "Receiving Touchdown", "rec_td"),
+        ("O", "Passing TDs", "pass_td"),
+        ("O", "Pass Yds", "pass_yd"),
+    ],
+)
+def test_names_are_read_however_a_league_words_them(group: str, name: str, key: str) -> None:
+    raw, unread = scored(rule(name, 1.0, group))
+    assert key in raw, (name, raw)
+    assert unread == ()

@@ -127,7 +127,7 @@ def has_cpu_seats(context: DraftContext) -> bool:
 def model_for_room(model: PickModel, context: DraftContext) -> PickModel:
     """``model`` as it should read ``context``'s room: in a room with computer seats
     (:func:`has_cpu_seats`) its autopick style is the computer's and a seat without an
-    account starts on it; in any other ESPN room its autopick style is the computer's
+    account starts on it; in any other ESPN or Yahoo room its autopick style is the computer's
     and every seat starts as usual; in any other room, and for a model without an
     autopick style, ``model`` itself. The seats people hold keep their usual start
     (autopick at the model's small share), so one who leaves is drafted for in the
@@ -144,7 +144,8 @@ def model_for_room(model: PickModel, context: DraftContext) -> PickModel:
             room_share=None,
             format_start=None,
         )
-    if context.platform is Platform.ESPN:
+    if context.platform in (Platform.ESPN, Platform.YAHOO):
+        # A Yahoo room's computer is taken to autopick as ESPN's does (#1134: the same
+        # picks give the same odds); its own style is measured once a room is recorded.
         return replace(model, autopick=cpu_style())
-    # Any other room (Yahoo's included): its computer's style has not been measured.
     return model
