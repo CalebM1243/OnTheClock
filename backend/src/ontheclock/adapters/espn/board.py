@@ -444,18 +444,23 @@ class PickTracker:
         return following is not None and self._owner(following) == str(team_id)
 
     def _confirm_undo(self, team_id: int) -> list[DraftEvent]:
-        """The first clock line after a replacement: it is for the owner of the next empty
-        pick if the room undid a pick. If not, the two lines between were missed instead and
-        the "replacement" is the same team's later pick: put the dropped pick back."""
+        """A clock line after a replacement. If the room undid a pick, the next clock line
+        is for the owner of the next empty pick. The one other story is that the two lines
+        between were missed and the "replacement" is the same team's later pick: that
+        predicts a clock for the owner of the empty pick after that later turn, and only
+        then is the dropped pick put back. Any other team leaves the board as it is, and
+        the replacement's own team (a repeated or late line) is waited out."""
         undone, number = self._undone, self._replacement
         if undone is None or number is None:
+            return []
+        team = undone.manager.platform_id
+        if team == str(team_id):
             return []
         self._undone = self._replacement = None
         following = self._next_empty(number)
         if following is None or self._owner(following) == str(team_id):
             return []
         replacement = self.picks.get(number)
-        team = undone.manager.platform_id
         later = next(
             (
                 n
@@ -464,7 +469,7 @@ class PickTracker:
             ),
             None,
         )
-        if replacement is None or later is None:
+        if replacement is None or later is None or not self._owns_next_empty(later, team_id):
             return []
         moved = self._pick(
             later,

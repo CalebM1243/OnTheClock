@@ -698,3 +698,49 @@ def test_two_picks_undone_at_once_wait_for_the_rooms_list() -> None:
     play(board, 4)
     feed(board, selecting(board, 5), selecting(board, 3))
     assert sorted(board.picks) == [1, 2, 3, 4]  # the clock jumped back two: not recovered
+
+
+def test_the_replacement_teams_clock_line_again_changes_nothing() -> None:
+    board = tracker()
+    play(board, 5)
+    feed(board, selecting(board, 6), selecting(board, 5), owner_line(board, 5, 8888))
+    events = feed(board, selecting(board, 5))  # repeated or late
+    assert not events
+    assert board.picks[5].player.platform_id == "8888"
+    feed(board, selecting(board, 6))
+    assert board.picks[5].player.platform_id == "8888"
+    assert board.missing() == ()
+    assert board._cursor == 5
+
+
+def test_a_missed_pick_and_clock_after_an_undo_leave_the_board_alone() -> None:
+    board = tracker()
+    play(board, 5)
+    feed(board, selecting(board, 6), selecting(board, 5), owner_line(board, 5, 8888))
+    events = feed(board, selecting(board, 7))  # pick 6 and its clock line were missed
+    assert not [e for e in events if isinstance(e, PicksInvalidated)]
+    assert board.picks[5].player.platform_id == "8888"
+    assert sorted(board.picks) == [1, 2, 3, 4, 5]
+
+
+def test_an_undo_undone_again_before_the_clock_moves_never_moves_old_picks() -> None:
+    board = tracker()
+    play(board, 5)
+    feed(board, selecting(board, 6), selecting(board, 5), owner_line(board, 5, 8888))
+    feed(board, selecting(board, 5), owner_line(board, 5, 7777), selecting(board, 6))
+    assert board.picks[1].player.platform_id == "1001"
+    assert {n: p.player.platform_id for n, p in board.picks.items() if n < 5} == {
+        n: str(1000 + n) for n in range(1, 5)
+    }
+    assert len(board.picks) <= 6  # no pick is sent a whole round away
+    assert max(board.picks) <= 6
+
+
+def test_an_undo_twice_with_a_clock_line_between_ends_on_the_last_replacement() -> None:
+    board = tracker()
+    play(board, 5)
+    feed(board, selecting(board, 6), selecting(board, 5), owner_line(board, 5, 8888))
+    feed(board, selecting(board, 6), selecting(board, 5), owner_line(board, 5, 7777))
+    feed(board, selecting(board, 6))
+    assert board.picks[5].player.platform_id == "7777"
+    assert board.missing() == ()
