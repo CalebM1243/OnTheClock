@@ -11,8 +11,6 @@ export const TEAM_CSS = `${TEAM_DISC_CSS}
 }
 .otl-col { display: flex; flex-direction: column; gap: var(--ot-space-3); min-width: 0; }
 @media (min-width: 900px) { .otl-col { gap: var(--ot-space-4); } }
-.ots-card.otl-leadcard { background: linear-gradient(100deg, var(--ot-accent-bg), var(--ot-surface) 55%); }
-.ots-card.otl-topcard { background: linear-gradient(170deg, var(--ot-accent-bg), var(--ot-surface) 180px); }
 .otl-headline { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--ot-space-2) var(--ot-space-3); margin-bottom: var(--ot-space-3); }
 .ots-card .otl-headline h2 { margin: 0; }
 .otl-teams { list-style: none; margin: 0; padding: 0; }
@@ -31,13 +29,13 @@ export const TEAM_CSS = `${TEAM_DISC_CSS}
 .otl-fig[data-tone="up"] .otl-fig-num { color: var(--ot-good); }
 .otl-fig[data-tone="down"] .otl-fig-num { color: var(--ot-bad); }
 .otl-fig-under { color: var(--ot-muted); font-size: var(--ot-text-xs); line-height: 1.3; }
-.otl-meter { display: block; height: 6px; margin-top: var(--ot-space-1); border-radius: 3px; background: var(--ot-raised); overflow: hidden; }
-.otl-meter > span { display: block; height: 100%; min-width: 2px; border-radius: 3px; background: var(--ot-other); }
+.otl-meter { display: block; height: 6px; margin-top: var(--ot-space-1); border-radius: var(--ot-radius-sm); background: var(--ot-raised); overflow: hidden; }
+.otl-meter > span { display: block; height: 100%; min-width: 2px; border-radius: var(--ot-radius-sm); background: var(--ot-other); }
 .otl-meter[data-mine] > span { background: var(--ot-accent); }
 @media (forced-colors: active) { .otl-meter { border: 1px solid CanvasText; } .otl-meter > span { forced-color-adjust: none; } }
 .otl-halves { display: grid; gap: var(--ot-space-3); margin: 0; padding: 0; list-style: none; }
 .otl-half-team { display: flex; align-items: center; gap: var(--ot-space-3); min-width: 0; }
-.otl-half-team .otl-fig-num { font-size: 32px; }
+.otl-half-team .otl-fig-num { font-size: var(--ot-text-title); }
 .otl-half-team .otl-team-name { font-size: var(--ot-text-md); }
 .otl-whole { white-space: nowrap; }
 .otl-kicker { color: var(--ot-muted); font-size: var(--ot-text-sm); font-weight: 600; }

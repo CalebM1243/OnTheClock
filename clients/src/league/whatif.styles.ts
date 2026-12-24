@@ -6,7 +6,7 @@ export const WHATIF_CSS = `
 .otw-trade { display: flex; align-items: flex-start; gap: var(--ot-space-3); width: 100%; min-height: 44px; cursor: pointer; }
 .otw-got { color: var(--ot-text-2); font-size: var(--ot-text-sm); overflow-wrap: anywhere; }
 /* A checkbox drawn as a switch: on means the trade counts. */
-.otw-trade input { appearance: none; position: relative; flex: none; width: 44px; height: 26px; margin: 0; border-radius: 13px; border: 1px solid var(--ot-line-strong); background: var(--ot-raised); cursor: pointer; transition: background .15s; }
+.otw-trade input { appearance: none; position: relative; flex: none; width: 44px; height: 26px; margin: 0; border-radius: var(--ot-radius-pill); border: 1px solid var(--ot-field); background: var(--ot-raised); cursor: pointer; transition: background .15s; }
 .otw-trade input::after { content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: var(--ot-muted); transition: transform .15s; }
 .otw-trade input:checked { background: var(--ot-text); border-color: var(--ot-text); }
 .otw-trade input:checked::after { transform: translateX(18px); background: var(--ot-bg); }

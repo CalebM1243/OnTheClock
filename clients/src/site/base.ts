@@ -51,6 +51,8 @@ html, body { margin: 0; min-height: 100%; background: var(--ot-bg); color: var(-
    contrast themes, where fills are dropped. A page never restyles this; it picks a
    variant below (tests/shared-pieces.test.ts). */
 .ots-card { background: var(--ot-surface); border: 1px solid transparent; border-radius: var(--ot-radius-lg); padding: var(--ot-space-4); min-width: 0; box-sizing: border-box; }
+.ots-card.otl-leadcard { background: linear-gradient(100deg, var(--ot-accent-bg), var(--ot-surface) 55%); }
+.ots-card.otl-topcard { background: linear-gradient(170deg, var(--ot-accent-bg), var(--ot-surface) 180px); }
 /* A section that is not a card: no fill, no inset (the Board's tier lists). */
 .ots-card[data-plain="true"] { background: transparent; border: 0; border-radius: 0; padding: var(--ot-space-2) 0 0; }
 /* The one number-strip under a page's title: a line under it instead of a fill. */

@@ -212,9 +212,9 @@ function PowerPanel(props: TabProps): JSX.Element {
 export const POWER_CSS = `
 .ots-card .otl-power-row { align-items: flex-start; }
 .otl-power-row .otl-place { padding-top: 9px; }
-.otl-power-row:first-child .otl-place { color: var(--ot-text); font-size: 32px; padding-top: 16px; }
+.otl-power-row:first-child .otl-place { color: var(--ot-text); font-size: var(--ot-text-title); padding-top: 16px; }
 .otl-power-row:first-child .otl-team-name { font-family: var(--ot-font-head); font-size: var(--ot-text-xl); font-weight: 700; line-height: 1.1; }
-.otl-power-row:first-child .otl-fig-num { font-size: 32px; }
+.otl-power-row:first-child .otl-fig-num { font-size: var(--ot-text-title); }
 .otl-power-move { font-family: var(--ot-font); font-size: var(--ot-text-xs); font-weight: 700; white-space: nowrap; }
 .otl-up { color: var(--ot-good); }
 .otl-down { color: var(--ot-bad); }

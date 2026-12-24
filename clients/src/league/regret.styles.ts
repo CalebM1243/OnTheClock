@@ -10,7 +10,7 @@ export const REGRET_CSS = `
 .ots-frame .otb-grid th[scope="col"]:first-child { text-align: left; }
 .ots-frame .otb-grid th[scope="row"] { position: sticky; left: 0; background: var(--ot-surface); text-align: left; color: var(--ot-text); padding-right: var(--ot-space-3); }
 .ots-frame .otb-grid td { padding: 0; border: 0; vertical-align: middle; }
-.otb-cell { min-width: 19px; height: 32px; text-align: center; border-radius: 4px; color: var(--ot-text); }
+.otb-cell { min-width: 19px; height: 32px; text-align: center; border-radius: var(--ot-radius-sm); color: var(--ot-text); }
 /* On a phone the disc alone names the row (the name stays for screen readers), so a whole
    season fits the width. */
 @media (max-width: 700px) {
@@ -19,6 +19,6 @@ export const REGRET_CSS = `
   .otb-team-head { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
   .otb-team { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 }
-.otb-empty { background: var(--ot-inset); border-radius: 4px; }
+.otb-empty { background: var(--ot-inset); border-radius: var(--ot-radius-sm); }
 .otb-lost { outline: 2px solid var(--ot-text); outline-offset: -2px; }
 `;

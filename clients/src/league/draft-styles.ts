@@ -9,7 +9,7 @@ export const DRAFT_CSS = `${CHARTKIT_CSS}
 .otv-dot-bad { fill: none; stroke: var(--ot-loss); stroke-width: 1.5; }
 .otv-keeper { fill: var(--ot-faint); }
 .otv-pick { color: var(--ot-text-2); }
-.otv-grade { font-size: 32px; line-height: 1; }
+.otv-grade { font-size: var(--ot-text-title); line-height: 1; }
 .otv-grade[data-grade="A"] { color: var(--ot-good); }
 .otv-grade[data-grade="D"], .otv-grade[data-grade="F"] { color: var(--ot-bad); }
 `;
