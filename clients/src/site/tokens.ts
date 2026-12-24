@@ -53,6 +53,8 @@ export const COLOR = {
   /** Text on a red fill (the delete button). */
   badInk: "#1f1204",
   warn: "#ffcb52",
+  /** How much of its colour a position tag mixes into its own background. */
+  posTint: "20%",
 } as const;
 
 /**
@@ -143,6 +145,7 @@ export const LIGHT = {
     badLine: "#e8b0a8",
     badInk: "#ffffff",
     warn: "#7a4d00",
+    posTint: "10%",
   },
   chart: {
     series: ["#b06a00", "#2f6fd0"] as const,

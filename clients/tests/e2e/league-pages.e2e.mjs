@@ -1039,6 +1039,10 @@ async function main() {
     const base = `http://127.0.0.1:${server.address().port}`;
     const executablePath = process.env.OTC_CHROMIUM;
     const browser = await chromium.launch({ ...(executablePath ? { executablePath } : {}) });
+    // OTC_COLOR_SCHEME=light runs every check with a light device (the default is dark).
+    const colorScheme = process.env.OTC_COLOR_SCHEME === "light" ? "light" : "dark";
+    const openPage = browser.newPage.bind(browser);
+    browser.newPage = (options = {}) => openPage({ colorScheme, ...options });
     try {
         const problems = [];
         let count = 0;
