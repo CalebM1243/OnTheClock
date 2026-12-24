@@ -71,6 +71,12 @@ describe("lineup regret", () => {
     expect(screen.queryByText(/lost win/)).toBeNull();
   });
 
+  it("says it doesn't apply in best ball, where the lineup sets itself", () => {
+    view({ ...REGRET, bestBall: true });
+    screen.getByText(/Best ball: Sleeper counts your best lineup by itself/);
+    expect(screen.queryByText(/left the most on its bench/)).toBeNull();
+  });
+
   it("says so when no week was scored", () => {
     view(null);
     expect(screen.getByText(/No lineups to compare yet/)).toBeTruthy();

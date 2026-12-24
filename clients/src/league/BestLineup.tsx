@@ -3,6 +3,7 @@
 import type { JSX } from "preact";
 
 import type { LineupOut, LineupPlayerOut } from "../core/api.gen";
+import { DEFENDER_SLOTS } from "../core/idp";
 import { Pic } from "./pics";
 import { Counted, shownPoints } from "./counted";
 
@@ -26,32 +27,38 @@ export function BestLineupTable(props: { readonly lineup: LineupOut }): JSX.Elem
         </tr>
       </thead>
       <tbody>
-        {lineup.best.map((seat, i) => (
-          <tr key={`${seat.slot}-${i}`}>
-            <td>
-              <span class="otl-seat">
-                <span class="otl-slot">{seat.slot.replace("_", " ")}</span>{" "}
-                {seat.player !== null && <Pic player={seat.player} size="s" />}
-                <span class="otl-seat-who">
-                  {seat.player === null ? "No one to start" : seat.player.name}
-                  {seat.player?.locked === true && (
-                    <span class="otl-locked">
-                      {typeof seat.player.scored === "number"
-                        ? ` locked, ${seat.player.scored.toFixed(1)} so far`
-                        : " locked"}
-                    </span>
-                  )}
-                  {(seat.player?.injury ?? null) !== null && (
-                    <span class="otl-hurt"> {seat.player?.injury}</span>
-                  )}
-                  {seat.player !== null && <Counted player={seat.player} tag={false} />}
+        {lineup.best
+          .filter((seat) => seat.player !== null || !DEFENDER_SLOTS.includes(seat.slot))
+          .map((seat, i) => (
+            <tr key={`${seat.slot}-${i}`}>
+              <td>
+                <span class="otl-seat">
+                  <span class="otl-slot">{seat.slot.replace("_", " ")}</span>{" "}
+                  {seat.player !== null && <Pic player={seat.player} size="s" />}
+                  <span class="otl-seat-who">
+                    {seat.player === null ? "No one to start" : seat.player.name}
+                    {seat.player?.locked === true && (
+                      <span class="otl-locked">
+                        {typeof seat.player.scored !== "number"
+                          ? " locked"
+                          : range(seat.player) === "final"
+                            ? " played"
+                            : ` locked, ${seat.player.scored.toFixed(1)} so far`}
+                      </span>
+                    )}
+                    {(seat.player?.injury ?? null) !== null && (
+                      <span class="otl-hurt"> {seat.player?.injury}</span>
+                    )}
+                    {seat.player !== null && <Counted player={seat.player} tag={false} />}
+                  </span>
                 </span>
-              </span>
-            </td>
-            <td class="num">{seat.player === null ? "–" : range(seat.player)}</td>
-            <td class="num">{seat.player === null ? "–" : shownPoints(seat.player).toFixed(1)}</td>
-          </tr>
-        ))}
+              </td>
+              <td class="num">{seat.player === null ? "–" : range(seat.player)}</td>
+              <td class="num">
+                {seat.player === null ? "–" : shownPoints(seat.player).toFixed(1)}
+              </td>
+            </tr>
+          ))}
       </tbody>
     </table>
   );

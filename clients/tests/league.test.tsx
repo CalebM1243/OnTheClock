@@ -359,7 +359,7 @@ describe("LeagueApp", () => {
     fireEvent.input(screen.getByLabelText("Access key"), { target: { value: TOKEN } });
     fireEvent.submit(screen.getByLabelText("Access key").closest("form")!);
     await waitFor(() => screen.getByText("Week 6 waiver moves"));
-    expect(screen.getByText(/Projections 2 h old\./).textContent).toContain("FAAB left: $74.");
+    expect(screen.getByText(/Projections 2 h old\./).textContent).toContain("Waiver money (FAAB) left: $74.");
     expect(screen.getByText("+8.3 pts")).toBeTruthy();
     expect(screen.getByText(/Drop Ben Bench \(RB\) · bid \$12/)).toBeTruthy();
     expect(screen.getByText("(Out)")).toBeTruthy();
