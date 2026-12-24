@@ -52,7 +52,31 @@ class Rules(unittest.TestCase):
             with self.subTest(name):
                 # The browser tests read what the clients tests read.
                 jobs = jobs - {"browser"} | ({"browser"} if "clients" in jobs else set())
-                self.assertEqual(jobs_for(name), jobs)
+                # "season" has its own list: see the test below.
+                self.assertEqual(jobs_for(name) - {"season"}, jobs - {"season"})
+
+    def test_what_runs_the_short_season(self) -> None:
+        for name in (
+            "clients/src/league/ThisWeek.tsx",
+            "clients/tests/season/season.ts",
+            "backend/src/ontheclock/waivers/service.py",
+            "backend/src/ontheclock/lineups/advice.py",
+            "backend/src/ontheclock/alerts_push/loop.py",
+            "backend/src/ontheclock/playoffodds/x.py",
+            "backend/src/ontheclock/api/lineup.py",
+            ".github/workflows/clients.yml",
+            ".github/scripts/affected.py",
+        ):
+            with self.subTest(name):
+                self.assertIn("season", jobs_for(name))
+        for name in (
+            "clients/src/core/view.ts",
+            "backend/src/ontheclock/api/auth.py",
+            "README.md",
+            ".github/workflows/backend.yml",
+        ):
+            with self.subTest(name):
+                self.assertNotIn("season", jobs_for(name))
 
     def test_everything_the_dockerfile_copies_builds_the_image(self) -> None:
         dockerfile = (REPO / "backend" / "Dockerfile").read_text(encoding="utf-8")
@@ -73,7 +97,9 @@ class Rules(unittest.TestCase):
                 self.assertTrue(affected.affected("docker", [name]))
 
     def test_any_one_file_is_enough_and_no_files_runs(self) -> None:
-        self.assertEqual(jobs_for("clients/a.ts", "backend/a.py"), set(affected.RULES))
+        self.assertEqual(
+            jobs_for("clients/a.ts", "backend/a.py"), set(affected.RULES) - {"season"}
+        )
         self.assertEqual(jobs_for(), set(affected.RULES))
 
     def test_what_the_tests_read_across_folders_runs_them(self) -> None:
@@ -81,7 +107,7 @@ class Rules(unittest.TestCase):
         must not be skippable when x changes."""
         found = 0
         for job, folder, other, skip in (
-            ("clients", "clients/tests", "backend", ("chaos", "espn-live")),
+            ("clients", "clients/tests", "backend", ("chaos", "espn-live", "season")),
             ("backend-tests", "backend/tests", "clients", ("chaos",)),
         ):
             for path in (REPO / folder).rglob("*"):

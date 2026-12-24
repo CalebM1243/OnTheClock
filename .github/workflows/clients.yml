@@ -199,6 +199,61 @@ jobs:
         timeout-minutes: 4
         run: npm run test:e2e:webkit
 
+  # Nine moments of a year of one made-up league in a real browser, against the real server
+  # with a moved clock: faults that depend on the date (clients/tests/season/README.md).
+  season:
+    name: season, short
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          fetch-depth: 2
+      - id: affected
+        name: Can these changes affect this job?
+        working-directory: .
+        run: python3 .github/scripts/affected.py season
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
+        if: steps.affected.outputs.run == 'true'
+        with:
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        if: steps.affected.outputs.run == 'true'
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: clients/package-lock.json
+      - name: Install
+        if: steps.affected.outputs.run == 'true'
+        run: |
+          npm ci --no-audit --no-fund
+          cd ../backend && uv sync --locked
+      - name: Install Chromium
+        if: steps.affected.outputs.run == 'true'
+        timeout-minutes: 10
+        run: |
+          # As in the browser job: leave out the package source that has answered 403.
+          sudo grep -rl packages.microsoft.com /etc/apt/sources.list.d 2>/dev/null \
+            | xargs -r sudo rm -f || true
+          npx playwright-core install --with-deps chromium
+      - name: Build the dashboard
+        if: steps.affected.outputs.run == 'true'
+        timeout-minutes: 3
+        run: npm run build:dashboard
+      - name: Play the season
+        if: steps.affected.outputs.run == 'true'
+        timeout-minutes: 5
+        run: npm run test:season
+      - name: Keep what every moment showed (7 days)
+        if: failure() && steps.affected.outputs.run == 'true'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: season-short
+          path: clients/test-results/season
+          retention-days: 7
+          if-no-files-found: ignore
+
   contract:
     name: types match the backend
     runs-on: ubuntu-latest
