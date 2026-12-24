@@ -142,7 +142,7 @@ from ontheclock.sessions.history import (
 )
 from ontheclock.sessions.kept import KeptCopies
 from ontheclock.sessions.news import checks_from_settings
-from ontheclock.sessions.planning import Planning
+from ontheclock.sessions.planning import Planning, memory_mb
 from ontheclock.sessions.predictions import (
     ModelStore,
     PredictionLimits,
@@ -1090,6 +1090,9 @@ def _add_healthz(app: FastAPI, settings: Settings) -> None:
             # Whether the whole-draft planner finishes its plans in time (#931): counts
             # and seconds since the server started, nothing about a draft or a person.
             **_planner_health(request.app),
+            # How much memory this container may use and the most it has used: plain
+            # numbers about the machine, left out where it can't tell (#1020).
+            **memory_mb(),
             # Whether the server's own outside reads last worked (off, ok, failed, or
             # not tried yet) and when they last did. They fail without a sign otherwise.
             **_outside_reads(request.app, settings),

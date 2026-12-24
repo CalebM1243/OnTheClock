@@ -1376,15 +1376,24 @@ function ByHandHint(props: {
   readonly onGo: ((offer: ByHandOffer) => void) | undefined;
 }) {
   const { offer, onGo } = props;
+  const [opened, setOpened] = useState(false);
   if (offer === null || onGo === undefined) return null;
   return (
     <div class="otc-notice" data-kind="info" data-testid="by-hand-offer">
       <span>
-        Still behind? Go on from this board by entering the picks yourself. It opens in a new tab
-        and this draft keeps running.
+        {opened
+          ? "Opened in a new tab, which holds the picks you enter. Pressing again makes another copy of the board as it is now."
+          : "Still behind? Go on from this board by entering the picks yourself. It opens in a new tab and this draft keeps running."}
       </span>
-      <button type="button" class="otc-btn" onClick={() => onGo(offer)}>
-        Go on by hand
+      <button
+        type="button"
+        class="otc-btn"
+        onClick={() => {
+          setOpened(true);
+          onGo(offer);
+        }}
+      >
+        {opened ? "Open another copy" : "Go on by hand"}
       </button>
     </div>
   );

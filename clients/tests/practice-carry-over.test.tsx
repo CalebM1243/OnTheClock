@@ -62,7 +62,11 @@ function server(answer: { status: number; body: unknown }): {
       return Promise.resolve({ status: 200, json: () => Promise.resolve({ players: [] }) });
     }
     if (path.endsWith(NEW) || path.endsWith(OLD)) {
-      return Promise.resolve({ status: 200, json: () => Promise.resolve(CARRIED) });
+      const older = { ...CARRIED, draftId: OLD, teams: 12, picksMade: 3, entered: ["1", "2", "3"] };
+      return Promise.resolve({
+        status: 200,
+        json: () => Promise.resolve(path.endsWith(OLD) ? older : CARRIED),
+      });
     }
     return Promise.resolve({ status: 404, json: () => Promise.resolve({ detail: "no" }) });
   };
@@ -138,5 +142,98 @@ describe("the Practice page carrying a followed draft over", () => {
     open(memory(), fetch, "");
     await screen.findByRole("button", { name: "Start the practice draft" });
     expect(calls.some((c) => c.url.endsWith("/from-draft"))).toBe(false);
+  });
+});
+
+describe("the ask is used once, and never mixes up another draft's settings", () => {
+  const OLDCOPY = {
+    draftId: OLD,
+    settings: { mode: "byHand", teams: 12, slot: 7, rounds: 16 },
+    entered: ["1", "2", "3"],
+    complete: false,
+  };
+
+  it("does not send the ask again when a new access key is typed", async () => {
+    const { fetch, calls } = server({ status: 201, body: CARRIED });
+    let refuse = false;
+    const flaky: PracticeFetch = (url, init) =>
+      refuse && url.includes("/players")
+        ? Promise.resolve({ status: 401, json: () => Promise.resolve({ detail: "no" }) })
+        : fetch(url, init);
+    open(memory(), flaky, `?from=${FEED}&slot=3`);
+    await screen.findByRole("region", { name: "Enter the picks" });
+    refuse = true;
+    fireEvent.input(await screen.findByLabelText("Player picked"), { target: { value: "ch" } });
+    const key = await waitFor(() => {
+      const found = document.querySelector<HTMLInputElement>('input[type="password"]');
+      if (found === null) throw new Error("no key box");
+      return found;
+    });
+    refuse = false;
+    fireEvent.input(key, { target: { value: "k".repeat(40) } });
+    fireEvent.submit(key.closest("form") as HTMLFormElement);
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    expect(calls.filter((c) => c.url.endsWith("/from-draft"))).toHaveLength(1);
+  });
+
+  it("keeps an older by-hand copy with its own settings after carrying over and a reload", async () => {
+    const { fetch } = server({ status: 201, body: CARRIED });
+    const storage = memory({
+      "ontheclock.practice.v1": OLD,
+      "ontheclock.practice.hand.v1": JSON.stringify(OLDCOPY),
+    });
+    open(storage, fetch, `?from=${FEED}&slot=3`);
+    await screen.findByRole("region", { name: "Enter the picks" });
+    expect(JSON.parse(storage.data["ontheclock.practice.hand.v1"] ?? "{}").draftId).toBe(OLD);
+    cleanup();
+    open(storage, fetch, "");
+    await screen.findByRole("region", { name: "Enter the picks" });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    const kept = JSON.parse(storage.data["ontheclock.practice.hand.v1"] ?? "{}");
+    expect(kept.draftId).toBe(OLD);
+    expect(kept.settings.teams).toBe(12);
+  });
+
+  it("asks for the key, not the failure text, when the server wants one", async () => {
+    const { fetch } = server({ status: 401, body: { detail: "no" } });
+    open(memory(), fetch, `?from=${FEED}&slot=3`);
+    await waitFor(() => expect(document.querySelector('input[type="password"]')).not.toBeNull());
+    expect(screen.queryByText(/isn't following that draft/)).toBeNull();
+    expect(screen.queryByText(/Carrying over/)).toBeNull();
+    expect(screen.queryByText("no")).toBeNull(); // the server's words are not shown
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+  });
+
+  it("drops only the picks on screen when New draft is pressed, not another draft's copy", async () => {
+    const { fetch } = server({ status: 201, body: CARRIED });
+    const storage = memory({
+      "ontheclock.practice.v1": OLD,
+      "ontheclock.practice.hand.v1": JSON.stringify(OLDCOPY),
+    });
+    open(storage, fetch, `?from=${FEED}&slot=3`);
+    await screen.findByRole("region", { name: "Enter the picks" });
+    fireEvent.click(screen.getByRole("button", { name: "New draft" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Yes, drop them" }));
+    await screen.findByRole("button", { name: "Start the practice draft" });
+    expect(JSON.parse(storage.data["ontheclock.practice.hand.v1"] ?? "null").draftId).toBe(OLD);
+  });
+
+  it("waits for the lookup of the earlier draft before asking, so the carried board wins", async () => {
+    const { fetch, calls } = server({ status: 201, body: CARRIED });
+    let answerLookup: () => void = () => undefined;
+    const slow: PracticeFetch = (url, init) =>
+      new URL(url).pathname.endsWith(OLD)
+        ? new Promise((resolve) => {
+            answerLookup = () => resolve(fetch(url, init));
+          })
+        : fetch(url, init);
+    const storage = memory({ "ontheclock.practice.v1": OLD });
+    open(storage, slow, `?from=${FEED}&slot=3`);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(calls.some((c) => c.url.endsWith("/from-draft"))).toBe(false);
+    answerLookup();
+    await screen.findByRole("region", { name: "Enter the picks" });
+    await waitFor(() => expect(storage.data["ontheclock.practice.v1"]).toBe(NEW));
+    expect(screen.getByTestId("pick-line").textContent).toContain("pick 78 of 150");
   });
 });
