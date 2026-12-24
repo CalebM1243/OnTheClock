@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type {
@@ -332,7 +332,9 @@ describe("trade analyzer page", () => {
         />,
       );
       await screen.findByText("Trade analyzer");
-      expect(screen.getByRole("status").textContent).toMatch(text);
+      // The ideas panel's own waiting line is a status too: look at the deadline note.
+      const notes = screen.getAllByRole("status").map((el) => el.textContent ?? "");
+      expect(notes.some((note) => text.test(note))).toBe(true);
       fireEvent.click(screen.getByLabelText(/Star Back/));
       const button = screen.getByRole("button", { name: "Analyze trade" });
       expect((button as HTMLButtonElement).disabled).toBe(false);
@@ -1204,5 +1206,71 @@ describe("checking an offer you received (#946)", () => {
     expect(screen.getByRole("heading", { name: "You" })).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Rams" })).toBeTruthy();
     expect(screen.getByText(/^You get/).textContent).toBe("You get Other Back for Star Back");
+  });
+});
+
+describe("Try again on a wait that never ends (#1007)", () => {
+  const sleeper = {
+    serverUrl: SERVER,
+    token: TOKEN,
+    platform: "sleeper" as const,
+    leagueId: LEAGUE,
+    username: "me",
+  };
+
+  it("the trade calculator: the button at 15 seconds sends a second request", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval"] });
+    try {
+      const urls: string[] = [];
+      const fetchFn: LeagueFetch = (url) => {
+        urls.push(url);
+        return new Promise(() => undefined);
+      };
+      render(<TradeAnalyzer {...sleeper} fetch={fetchFn} />);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(14_999);
+      });
+      expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1);
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      expect(urls).toHaveLength(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("the trade ideas: the button at 15 seconds sends a second request", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval"] });
+    try {
+      const ideas: string[] = [];
+      const fetchFn: LeagueFetch = (url) => {
+        if (url.includes("/trade-league")) return Promise.resolve(answer(200, TRADE_LEAGUE));
+        if (url.includes("/trade-ideas")) {
+          ideas.push(url);
+          return new Promise(() => undefined);
+        }
+        return Promise.resolve(answer(404));
+      };
+      render(<TradeAnalyzer {...sleeper} fetch={fetchFn} />);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      expect(ideas).toHaveLength(1);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(15_000);
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      expect(ideas).toHaveLength(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

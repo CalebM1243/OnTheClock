@@ -81,6 +81,7 @@ export function SleeperPanel(props: PanelProps): JSX.Element {
       onKey={props.onKey}
       onRetry={retry}
       go={{ platform: "sleeper", leagueId: choice.leagueId }}
+      onAgain={read.restart}
       seen={{ storage, key: `sleeper:${choice.leagueId}:${choice.username.toLowerCase()}` }}
     />
   );
@@ -168,7 +169,8 @@ export function EspnPanel(props: PanelProps): JSX.Element {
   );
 
   const retryList = (): void => setAttempt((n) => n + 1);
-  if (leagues === null) return <Loading>Looking for your ESPN leagues…</Loading>;
+  if (leagues === null)
+    return <Loading onAgain={retryList}>Looking for your ESPN leagues…</Loading>;
   if (leagues.kind !== "ok") {
     return <Body loaded={leagues} now={now()} onKey={props.onKey} onRetry={retryList} />;
   }
@@ -191,6 +193,7 @@ export function EspnPanel(props: PanelProps): JSX.Element {
         onKey={props.onKey}
         onRetry={read.refresh}
         go={{ platform: "espn", leagueId: league.leagueId }}
+        onAgain={read.restart}
         seen={{ storage, key: `espn:${league.leagueId}` }}
       />
     </>
@@ -244,9 +247,11 @@ function Body(props: {
   readonly now: number;
   readonly onKey: (key: string) => void;
   readonly onRetry: () => void;
+  /** Gives up on the read under way and sends a new one (the waiting line's button). */
+  readonly onAgain?: (() => void) | undefined;
 }): JSX.Element {
   const { loaded } = props;
-  if (loaded === null) return <Loading>Reading your league…</Loading>;
+  if (loaded === null) return <Loading onAgain={props.onAgain}>Reading your league…</Loading>;
   if (loaded.kind === "ok")
     return (
       <AdviceView
