@@ -33,13 +33,24 @@ from ontheclock.api.body_limit import BodyLimit
 from ontheclock.api.security import holds_a_key
 
 DASHBOARD_PATH = "/app"
-DASHBOARD_CSP = (
-    "default-src 'none'; script-src 'self'; connect-src 'self'; "
-    "img-src 'self' data: https://a.espncdn.com https://sleepercdn.com; "
-    "style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; "
-    # The home-screen app and the worker that shows phone alerts (docs/ALERTS.md).
-    "manifest-src 'self'; worker-src 'self'"
-)
+PICTURE_HOSTS = "https://a.espncdn.com https://sleepercdn.com"
+"""The two image servers the player pictures come from (``ONTHECLOCK_PLAYER_PICTURES``)."""
+
+
+def dashboard_csp(*, pictures: bool = True) -> str:
+    """The dashboard's policy. With ``pictures`` off, the two image servers are left out, so
+    the browser never asks them for anything and every player shows his letters."""
+    images = f"'self' data: {PICTURE_HOSTS}" if pictures else "'self' data:"
+    return (
+        "default-src 'none'; script-src 'self'; connect-src 'self'; "
+        f"img-src {images}; "
+        "style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; "
+        # The home-screen app and the worker that shows phone alerts (docs/ALERTS.md).
+        "manifest-src 'self'; worker-src 'self'"
+    )
+
+
+DASHBOARD_CSP = dashboard_csp()
 API_CSP = "default-src 'none'; frame-ancestors 'none'; base-uri 'none'"
 HSTS = "max-age=31536000"
 """A year. No ``includeSubDomains``: the server doesn't know what else its domain runs."""
@@ -58,8 +69,9 @@ def _is_dashboard(path: str) -> bool:
     return path == DASHBOARD_PATH or path.startswith(DASHBOARD_PATH + "/")
 
 
-def add_security_headers(app: FastAPI, *, hsts: bool) -> None:
+def add_security_headers(app: FastAPI, *, hsts: bool, pictures: bool = True) -> None:
     # The body ceiling first, so it runs inside the headers and a 413 carries them too.
+    dashboard_policy = dashboard_csp(pictures=pictures)
     app.add_middleware(BodyLimit, known=lambda scope: holds_a_key(HTTPConnection(scope)))
 
     @app.middleware("http")
@@ -74,7 +86,7 @@ def add_security_headers(app: FastAPI, *, hsts: bool) -> None:
             headers.setdefault("Strict-Transport-Security", HSTS)
         path = request.url.path
         if _is_dashboard(path):
-            headers["Content-Security-Policy"] = DASHBOARD_CSP
+            headers["Content-Security-Policy"] = dashboard_policy
             if path.startswith(DASHBOARD_PATH + "/assets/") and response.status_code == 200:
                 headers["Cache-Control"] = "public, max-age=31536000, immutable"
             else:
