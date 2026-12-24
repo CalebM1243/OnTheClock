@@ -575,11 +575,14 @@ export interface EspnLeagueKept {
  */
 export interface EspnPracticeLeague {
   readonly budget: number | null;
+  readonly draftDate: number | null;
   readonly draftSlot: number | null;
   readonly draftType: string;
+  readonly drafted: boolean;
   readonly leagueId: string;
   readonly name: string;
   readonly passTd: 4 | 6 | null;
+  readonly readAgeSeconds: number;
   readonly scoring: "ppr" | "half" | "std" | null;
   readonly season: number;
   readonly slots: Readonly<Partial<Record<RosterSlot, number>>>;
@@ -787,7 +790,9 @@ export interface LastSaleOut {
 export interface LeagueFormat {
   readonly bench: number;
   readonly budget: number;
+  readonly draftDate: number | null;
   readonly draftType: "snake" | "linear" | "auction";
+  readonly drafted: boolean;
   readonly flex: number;
   readonly kicker: boolean;
   readonly lineup: "1qb" | "sf" | "2qb";

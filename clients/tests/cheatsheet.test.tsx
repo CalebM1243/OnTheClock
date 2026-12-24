@@ -10,6 +10,7 @@ import type {
 import type { PlayerTag } from "../src/core/tags";
 import { CheatSheetApp, readAtLine, Sheet } from "../src/cheatsheet/CheatSheetApp";
 import { DEFAULT_SETUP, loadSetup, saveSetup } from "../src/site/league-setup";
+import { loadReady } from "../src/site/ready";
 import {
   cleanSettings,
   cleanSlots,
@@ -766,6 +767,49 @@ describe("the page from league settings", () => {
     expect(screen.queryByText("Your picks: who should still be there")).toBeNull();
     fireEvent.click(screen.getByText("Change settings"));
     expect(await screen.findByText("12 teams · half PPR · superflex · auction")).toBeTruthy();
+  });
+
+  it("keeps what the sheet was printed for, only for a league that was chosen", async () => {
+    const fn: SheetFetch = () =>
+      Promise.resolve({
+        status: 200,
+        json: () =>
+          Promise.resolve({
+            snapshot: auctionSnapshot,
+            advice: auctionAdvice,
+            availability: null,
+            noOddsBecause: "auction drafts are not predicted yet",
+            board: [],
+          }),
+      });
+    vi.stubGlobal("print", vi.fn());
+    const printFor = async (store: ReturnType<typeof memory>): Promise<void> => {
+      render(<CheatSheetApp serverUrl="https://otc.example" storage={store} fetch={fn} />);
+      fireEvent.click(screen.getByText("Make my sheet"));
+      await screen.findByLabelText("Backup draft cheat sheet");
+      fireEvent.click(screen.getByText("Print"));
+      cleanup();
+    };
+    const typed = memory();
+    await printFor(typed);
+    expect(loadReady(typed).printed).toEqual({});
+    const chosen = memory();
+    saveSetup(chosen, {
+      ...loadSetup(chosen),
+      source: { kind: "espn", id: "111" },
+      teams: 12,
+      slot: 7,
+      scoring: "half",
+    });
+    await printFor(chosen);
+    expect(loadReady(chosen).printed["espn:111"]).toMatchObject({
+      spot: 7,
+      teams: 12,
+      scoring: "half",
+      auction: false,
+      lineup: "1qb",
+    });
+    vi.unstubAllGlobals();
   });
 
   it("offers the ESPN league the extension read, and won't send a lineup with no starters", async () => {
