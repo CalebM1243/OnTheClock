@@ -17,6 +17,7 @@ import { LeagueApp } from "../src/league/LeagueApp";
 import { ESPN_CHOICE_KEY, ESPN_REOPEN, saveChoice, type LeagueFetch } from "../src/league/load";
 import { LINEUP_409 } from "../src/league/lineup-load";
 import { END_OF_SEASON } from "../src/league/ThisWeek";
+import { openTab } from "./more-tabs";
 import { lineupJobs, MAX_PICKUPS, pickupJobs } from "../src/league/this-week";
 
 afterEach(cleanup);
@@ -752,5 +753,59 @@ describe("This week when the phone wakes", () => {
     await screen.findByText(/Checking for newer news/);
     expect(screen.queryByText(/Couldn't get a newer lineup/)).toBeNull();
     release();
+  });
+});
+
+describe.each([
+  ["sleeper", "Sleeper", `https://sleeper.com/leagues/${LEAGUE}/team`],
+  ["espn", "ESPN", `https://fantasy.espn.com/football/team?leagueId=${ESPN_LEAGUE}`],
+] as const)("the link to where the change is made, on %s", (platform, site, href) => {
+  const link = (name: string) => screen.queryByRole("link", { name });
+  const quiet = { ...LINEUP, holes: [], changes: [] };
+  const nothing = { ...ADVICE, moves: [], streams: [] };
+
+  it("ends the This week list, opens in a new tab and says where it goes", async () => {
+    app(ok(), platform);
+    await waitFor(() => expect(rows().length).toBeGreaterThan(2));
+    const a = link(`Change it on ${site}`);
+    expect(a?.getAttribute("href")).toBe(href);
+    expect(a?.getAttribute("target")).toBe("_blank");
+    expect(a?.getAttribute("rel")).toBe("noopener noreferrer");
+    const list = document.querySelector(".otl-jobs");
+    expect(list?.compareDocumentPosition(a as Node)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
+  it("is not shown on This week when there is nothing to do", async () => {
+    app(ok(quiet, nothing), platform);
+    await screen.findByText("Nothing to do right now.");
+    expect(link(`Change it on ${site}`)).toBeNull();
+  });
+
+  it("is shown on the Lineup tab with changes to make, and not without", async () => {
+    app(ok(), platform);
+    await screen.findByRole("heading", { name: "Do now, week 16" });
+    openTab("Lineup");
+    await screen.findByRole("heading", { name: "Changes to make" });
+    expect(link(`Change it on ${site}`)?.getAttribute("href")).toBe(href);
+    cleanup();
+    app(ok(quiet, nothing), platform);
+    await screen.findByRole("heading", { name: "Do now, week 16" });
+    openTab("Lineup");
+    await screen.findByText(/already has the most projected points|Your lineup is fine/);
+    expect(link(`Change it on ${site}`)).toBeNull();
+  });
+
+  it("is shown on the Waivers tab under the moves, and not without any", async () => {
+    app(ok(), platform);
+    await screen.findByRole("heading", { name: "Do now, week 16" });
+    openTab("Waivers");
+    await screen.findByRole("heading", { name: /waiver moves/ });
+    expect(link(`Make the move on ${site}`)?.getAttribute("href")).toBe(href);
+    cleanup();
+    app(ok(LINEUP, { ...ADVICE, moves: [] }), platform);
+    await screen.findByRole("heading", { name: "Do now, week 16" });
+    openTab("Waivers");
+    await screen.findByRole("heading", { name: /waiver moves/ });
+    expect(link(`Make the move on ${site}`)).toBeNull();
   });
 });
