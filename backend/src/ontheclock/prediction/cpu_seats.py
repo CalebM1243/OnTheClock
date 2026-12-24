@@ -119,6 +119,8 @@ def has_cpu_seats(context: DraftContext) -> bool:
         return False
     if context.platform is Platform.SLEEPER:
         return context.league_id is None
+    # ESPN says it in a mock lobby. Yahoo's room has not been recorded (#1133), so no
+    # seat of a Yahoo draft is taken to be the computer's.
     return context.platform is Platform.ESPN
 
 
@@ -144,4 +146,5 @@ def model_for_room(model: PickModel, context: DraftContext) -> PickModel:
         )
     if context.platform is Platform.ESPN:
         return replace(model, autopick=cpu_style())
+    # Any other room (Yahoo's included): its computer's style has not been measured.
     return model

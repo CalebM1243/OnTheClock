@@ -36,6 +36,7 @@ from ontheclock.adapters.read_status import NOT_TRIED
 from ontheclock.adapters.sleeper import SleeperClient, SleeperDraftSource
 from ontheclock.adapters.sleeper.client import redacting_logs
 from ontheclock.adapters.sleeper.source import PollingConfig
+from ontheclock.adapters.yahoo.source import YahooFeed, YahooFeeds
 from ontheclock.alerts_push import espn as espn_alerts
 from ontheclock.alerts_push import loop as alert_loop
 from ontheclock.alerts_push.all_leagues import AppFinder
@@ -74,6 +75,7 @@ from ontheclock.api import (
     transactions,
     waivers,
     web,
+    yahoo,
 )
 from ontheclock.api.channel import ChannelLimits, LiveChannels, channels_for
 from ontheclock.api.lineup import hrrr_of
@@ -150,7 +152,7 @@ from ontheclock.sessions.predictions import (
     PredictionService,
 )
 from ontheclock.sessions.report import ReportService
-from ontheclock.sessions.room_list import EspnRoomList, RoomLists, SleeperRoomList
+from ontheclock.sessions.room_list import EspnRoomList, RoomLists, SleeperRoomList, YahooRoomList
 from ontheclock.signin import SignIn
 from ontheclock.trades.offers import OFFERS_FILE, OfferStore
 from ontheclock.trades.store import TradeLeagueStore, get_trade_store_of
@@ -387,13 +389,13 @@ def create_app(
             finally:
                 # First the people watching: they are told, then nothing asks any more.
                 await channels.close()
-                await espn_channels.close()
+                await _close_channels(app, espn_channels)
                 await _close_practice(practice)
                 await _close_advice(app, advice, reports)
                 await predictions.close()
                 await app.state.espn_matcher.close()
                 espn_feeds.close()
-                await espn_hub.close()
+                await _close_hubs(app, espn_hub)
                 await sleeper_players.close()
                 # Before the clients close: a feed must not poll with a closed client.
                 await hub.close()
@@ -446,10 +448,12 @@ def create_app(
         board.router,
         channel.router,
         espn.router,
+        yahoo.router,
         imports.router,
         scouting.router,
         share.router,
         espn.channel_router,
+        yahoo.channel_router,
         practice.router,
         practice.espn_router,
         practice.channel_router,
@@ -892,6 +896,28 @@ def _register_trade_offers(app: FastAPI, holders: AccountDataHolders) -> None:
     )
 
 
+def _add_yahoo_data(app: FastAPI, holders: AccountDataHolders) -> None:
+    """Yahoo drafts being followed, an account's own (in memory only)."""
+
+    def yahoo_feeds() -> YahooFeeds | None:
+        return getattr(app.state, "yahoo_feeds", None)
+
+    def yahoo_count(account_id: int) -> int:
+        live = yahoo_feeds()
+        return 0 if live is None else len(live.of_client(caller_key(account_id)))
+
+    def yahoo_forget(account_id: int) -> int:
+        live = yahoo_feeds()
+        return 0 if live is None else live.end_client(caller_key(account_id))
+
+    holders.register(
+        "yahoo-live-drafts",
+        "Yahoo drafts being followed live (server memory only)",
+        count=yahoo_count,
+        forget=yahoo_forget,
+    )
+
+
 def _add_account_data(app: FastAPI) -> None:
     """What the server keeps per account outside the accounts file, so deleting an
     account (the person's own ``DELETE /api/v1/account`` or the operator's) drops it
@@ -972,6 +998,7 @@ def _add_account_data(app: FastAPI) -> None:
         forget=drafts_forget,
     )
 
+    _add_yahoo_data(app, holders)
     _add_rewind_holder(app, holders)
     _add_league_copies_holder(app, holders)
     _add_alerts_holder(app, holders)
@@ -1255,7 +1282,12 @@ async def _predictions(
     # The scouting report reads past drafts at the same patient pace, from the same models.
     app.state.scouting = _scouting_service(settings, reader, store)
     return _prediction_service(
-        settings, reader, projections, store, lambda: getattr(app.state, "espn_feeds", None)
+        settings,
+        reader,
+        projections,
+        store,
+        lambda: getattr(app.state, "espn_feeds", None),
+        lambda: getattr(app.state, "yahoo_feeds", None),
     )
 
 
@@ -1569,6 +1601,7 @@ def _prediction_service(
     projections: ProjectionStore | None,
     store: ModelStore | None,
     espn_feeds: Callable[[], EspnFeeds | None] = lambda: None,
+    yahoo_feeds: Callable[[], YahooFeeds | None] = lambda: None,
 ) -> PredictionService:
     """Pick predictions from the models folder (none without one), starting each manager
     from the league's past drafts when the exclusion list is set; ``reader`` is the
@@ -1605,7 +1638,7 @@ def _prediction_service(
             history_timeout_seconds=settings.history_timeout_seconds,
         ),
         history=history,
-        room_list=_room_lists(settings, projections, espn_feeds),
+        room_list=_room_lists(settings, projections, espn_feeds, yahoo_feeds),
     )
 
 
@@ -1626,6 +1659,7 @@ def _room_lists(
     settings: Settings,
     projections: ProjectionStore | None,
     espn_feeds: Callable[[], EspnFeeds | None],
+    yahoo_feeds: Callable[[], YahooFeeds | None] = lambda: None,
 ) -> RoomLists | None:
     """The draft room's own list: Sleeper's from its projections (when held), ESPN's
     ranking as the extension sent it with the feed (``espn_feeds`` gives the feeds,
@@ -1633,7 +1667,7 @@ def _room_lists(
     if not settings.prediction_room_list:
         return None
     sleeper = [SleeperRoomList(projections)] if projections is not None else []
-    return RoomLists(*sleeper, EspnRoomList(espn_feeds))
+    return RoomLists(*sleeper, EspnRoomList(espn_feeds), YahooRoomList(yahoo_feeds))
 
 
 def _espn_places(feeds: EspnFeeds) -> Callable[[DraftContext], Mapping[str, float] | None]:
@@ -1743,37 +1777,20 @@ def _channel_limits(settings: Settings) -> ChannelLimits:
     )
 
 
-def espn_parts(
+def _followed_hub(
+    feeds: EspnFeeds | YahooFeeds,
     settings: Settings,
     predictions: PredictionService,
     advice: AdviceService,
     *,
     gate: Gate,
     drafts: DraftAllowance,
-    reports: ReportService | None = None,
-) -> tuple[EspnFeeds, DraftHub, LiveChannels, SleeperPlayerList]:
-    """The ESPN side of the server: the feeds the extension writes to, one hub
-    following them (one session per feed, like Sleeper's per draft), the live channel
-    on that hub, and Sleeper's player list for matching ESPN players (the advice's own,
-    shared). The same keys
-    (``gate``) and the same per-account allowance of live drafts (``drafts``) as
-    Sleeper's: an ESPN feed is one of the account's drafts."""
-    limits = FeedLimits(
-        max_feeds=settings.espn_max_feeds,
-        per_client=settings.espn_feeds_per_client,
-        give_up_seconds=settings.espn_give_up_seconds,
-    )
-
-    def given_back(feed: EspnFeed) -> None:
-        # A feed that ended (replaced by a reload, timed out, finished) stops counting
-        # as one of its account's drafts, unless a channel of that account holds it.
-        if isinstance(feed.owner, Caller):
-            drafts.forget(feed.owner, feed.feed_id)
-            # Still held by a viewer's channel (a phone about to be sent on to the
-            # feed that replaced this one): it no longer counts either.
-            drafts.end(feed.owner, feed.feed_id)
-
-    feeds = EspnFeeds(limits, on_end=given_back)
+    reports: ReportService | None,
+) -> tuple[DraftHub, LiveChannels]:
+    """One hub following a platform's feeds (one session per feed, like Sleeper's per
+    draft) and the live channel on it. The same keys (``gate``) and the same per-account
+    allowance of live drafts (``drafts``) as Sleeper's."""
+    limits = feeds.limits
     hub = DraftHub(
         feeds.source_for,
         SessionLimits(
@@ -1810,7 +1827,66 @@ def espn_parts(
         may_read=may_read,
         moved_to=moved_to,
     )
+    return hub, channels
+
+
+def _feed_limits(settings: Settings) -> FeedLimits:
+    return FeedLimits(
+        max_feeds=settings.espn_max_feeds,
+        per_client=settings.espn_feeds_per_client,
+        give_up_seconds=settings.espn_give_up_seconds,
+    )
+
+
+def _given_back(drafts: DraftAllowance) -> Callable[[EspnFeed | YahooFeed], None]:
+    def given_back(feed: EspnFeed | YahooFeed) -> None:
+        # A feed that ended (replaced by a reload, timed out, finished) stops counting
+        # as one of its account's drafts, unless a channel of that account holds it.
+        if isinstance(feed.owner, Caller):
+            drafts.forget(feed.owner, feed.feed_id)
+            # Still held by a viewer's channel (a phone about to be sent on to the
+            # feed that replaced this one): it no longer counts either.
+            drafts.end(feed.owner, feed.feed_id)
+
+    return given_back
+
+
+def espn_parts(
+    settings: Settings,
+    predictions: PredictionService,
+    advice: AdviceService,
+    *,
+    gate: Gate,
+    drafts: DraftAllowance,
+    reports: ReportService | None = None,
+) -> tuple[EspnFeeds, DraftHub, LiveChannels, SleeperPlayerList]:
+    """The ESPN side of the server: the feeds the extension writes to, one hub
+    following them, the live channel on that hub, and Sleeper's player list for matching
+    ESPN players (the advice's own, shared). An ESPN feed is one of the account's
+    drafts (see :func:`_followed_hub`)."""
+    feeds = EspnFeeds(_feed_limits(settings), on_end=_given_back(drafts))
+    hub, channels = _followed_hub(
+        feeds, settings, predictions, advice, gate=gate, drafts=drafts, reports=reports
+    )
     return feeds, hub, channels, advice.players
+
+
+def yahoo_parts(
+    settings: Settings,
+    predictions: PredictionService,
+    advice: AdviceService,
+    *,
+    gate: Gate,
+    drafts: DraftAllowance,
+    reports: ReportService | None = None,
+) -> tuple[YahooFeeds, DraftHub, LiveChannels]:
+    """The Yahoo side of the server, as :func:`espn_parts` is ESPN's. It has its own
+    feeds, hub and channel, and shares Sleeper's player list and the same limits."""
+    feeds = YahooFeeds(_feed_limits(settings), on_end=_given_back(drafts))
+    hub, channels = _followed_hub(
+        feeds, settings, predictions, advice, gate=gate, drafts=drafts, reports=reports
+    )
+    return feeds, hub, channels
 
 
 def _start_espn(
@@ -1836,7 +1912,50 @@ def _start_espn(
     app.state.espn_hub = espn_hub
     app.state.espn_channels = espn_channels
     app.state.sleeper_players = sleeper_players
+    # Yahoo's drafts are followed the same way, from the same player list.
+    _start_yahoo(app, settings, predictions, advice, reports)
     return espn_feeds, espn_hub, espn_channels, sleeper_players
+
+
+async def _close_channels(app: FastAPI, espn_channels: LiveChannels) -> None:
+    """The people watching ESPN and Yahoo drafts are told first."""
+    await espn_channels.close()
+    await app.state.yahoo_channels.close()
+
+
+async def _close_hubs(app: FastAPI, espn_hub: DraftHub) -> None:
+    app.state.yahoo_feeds.close()
+    await espn_hub.close()
+    await app.state.yahoo_hub.close()
+
+
+def _start_yahoo(
+    app: FastAPI,
+    settings: Settings,
+    predictions: PredictionService,
+    advice: AdviceService,
+    reports: ReportService,
+) -> None:
+    """Yahoo drafts: fed by the extension in the draft room like ESPN's, so they cost
+    no platform calls. Their players are matched on the same Sleeper list, and the
+    ESPN matcher gives it to Yahoo feeds that started without it."""
+    yahoo_feeds, yahoo_hub, yahoo_channels = yahoo_parts(
+        settings,
+        predictions,
+        advice,
+        reports=reports,
+        gate=app.state.gate,
+        drafts=app.state.draft_allowance,
+    )
+    app.state.yahoo_feeds = yahoo_feeds
+    app.state.yahoo_hub = yahoo_hub
+    app.state.yahoo_channels = yahoo_channels
+    app.state.espn_matcher = FeedMatcher(
+        app.state.sleeper_players,
+        app.state.espn_feeds,
+        rematched=predictions.reread,
+        also=(yahoo_feeds,),
+    )
 
 
 PracticeParts = tuple[PracticeDrafts, DraftHub, LiveChannels]

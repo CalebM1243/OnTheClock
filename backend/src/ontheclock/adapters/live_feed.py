@@ -418,7 +418,7 @@ class LiveFeed:
     source: LiveFeedSource
     players: Any
     """The platform's player resolver (it knows ``has_index``)."""
-    unmapped_scoring: tuple[int | str, ...] = ()
+    unmapped_scoring: tuple[int, ...] = ()
     created_at: float = field(default=0.0)
     league_key: tuple[str, str] = ("", "")
     """(league id, season): a client's new feed for the same league replaces its old

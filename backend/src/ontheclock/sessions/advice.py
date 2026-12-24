@@ -108,6 +108,7 @@ from ontheclock.adapters.sleeper.projections import (
     season_baselines,
     standard_points,
 )
+from ontheclock.adapters.yahoo.players import is_unnamed as is_unnamed_yahoo
 from ontheclock.domain.enums import DraftType, DynastyDraftKind, Platform, PlayerPool, Position
 from ontheclock.domain.models import DomainModel, DraftContext, PlayerRef, ScoringSettings
 from ontheclock.dynasty import live as dynasty_live
@@ -830,8 +831,12 @@ def check_advisable(context: DraftContext) -> None:
         # An ESPN league's scoring is translated into Sleeper's stat keys by the
         # adapter; without any, the projections would be scored as standard.
         raise AdviceUnavailableError("this ESPN league's scoring could not be read")
-    if context.platform not in (Platform.SLEEPER, Platform.ESPN):
-        raise AdviceUnavailableError("there are projections for Sleeper and ESPN drafts only")
+    if context.platform is Platform.YAHOO and not context.scoring.raw:
+        raise AdviceUnavailableError("this Yahoo league's scoring could not be read")
+    if context.platform not in (Platform.SLEEPER, Platform.ESPN, Platform.YAHOO):
+        raise AdviceUnavailableError(
+            "there are projections for Sleeper, ESPN and Yahoo drafts only"
+        )
 
 
 UNIDENTIFIED = (
@@ -840,10 +845,20 @@ UNIDENTIFIED = (
 )
 
 
+UNIDENTIFIED_YAHOO = (
+    "Yahoo's player list didn't load, so it isn't known who has been drafted. No "
+    "suggestions until it does: reload the draft room, and pick from Yahoo's own list."
+)
+
+
 def _check_identified(engine: DraftEngine) -> None:
     """No suggestions while more than one drafted player in ten is only a number (see
     :func:`~ontheclock.adapters.espn.players.is_unnamed`): most would be gone already."""
     picks = engine.picks
+    if engine.context.platform is Platform.YAHOO:
+        if sum(is_unnamed_yahoo(pick.player) for pick in picks) * 10 > len(picks):
+            raise AdviceUnavailableError(UNIDENTIFIED_YAHOO)
+        return
     if sum(is_unnamed(pick.player) for pick in picks) * 10 > len(picks):
         raise AdviceUnavailableError(UNIDENTIFIED)
 
