@@ -115,4 +115,16 @@ describe("the recap of a finished league", () => {
     expect(screen.getByText("Champion")).toBeTruthy();
     expect(screen.getByText("Out in the final")).toBeTruthy();
   });
+
+  it("shows one card when the champion is you", () => {
+    const awards = buildAwards({ ...input, finish: finishOf(odds(OVER, 1)) });
+    expect(awards.map((a) => a.id).slice(0, 2)).toEqual(["champion", "best-trade"]);
+    expect(awards[0]?.mine).toBe("Little Lambs");
+  });
+
+  it("keeps the expected wins small under the record", () => {
+    const luckiest = buildAwards(input).find((a) => a.id === "luckiest");
+    expect([luckiest?.stat, luckiest?.under]).toEqual(["11 wins", "earned 8.0"]);
+    expect(recapText(buildAwards(input))).toContain("(11 wins, earned 8.0)");
+  });
 });

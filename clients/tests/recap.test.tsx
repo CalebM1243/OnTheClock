@@ -313,7 +313,7 @@ describe("recap boundaries", () => {
       bench: [{ team: "A", pointsLeft: 0.04, winsCost: 0 }],
     });
     const text = recapText(awards);
-    expect(text).toContain("Most points left on the bench: A (0.0 pts)\n".slice(0, -1));
+    expect(text).toContain("Most bench points wasted: A (0.0 pts)\n".slice(0, -1));
     expect(text.endsWith("A (0.0 pts)")).toBe(true);
     expect(text).toContain("Most active manager: Team 1 (3 moves) Never met");
     const zero = buildAwards({ transactions: tradeCard(0.04, -0.04) });

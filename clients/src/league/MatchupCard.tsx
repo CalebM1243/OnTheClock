@@ -100,11 +100,13 @@ function Side(props: {
   readonly points: number | null;
   readonly under: string | null;
   readonly you?: boolean;
+  /** The team's own name, for the disc's letters when the side is called "You". */
+  readonly crest?: string;
 }): JSX.Element {
   const { name, points, under } = props;
   return (
     <div class="otl-mside" data-you={props.you === true}>
-      <span class="otl-crest" data-letters={letters(name)} aria-hidden="true" />
+      <span class="otl-crest" data-letters={letters(props.crest ?? name)} aria-hidden="true" />
       <span class="otl-mside-name">{name}</span>
       {points !== null && <span class="otl-mside-pts">{points.toFixed(1)}</span>}
       {points !== null && under !== null && <span class="otl-mside-under">{under}</span>}
@@ -130,6 +132,7 @@ function Sides(props: { readonly lineup: LineupOut; readonly stage: Stage }): JS
     <div class="otl-msides">
       <Side
         name={ownName(lineup.team)}
+        crest={lineup.team}
         points={side(live?.points, lineup.pointsSet)}
         under={under(lineup.pointsSet)}
         you

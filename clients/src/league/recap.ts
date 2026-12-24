@@ -71,7 +71,11 @@ export interface Award {
   /** The winner's number in the league, when known: it picks the disc's color. */
   readonly team?: number;
   readonly stat: string;
+  /** Small under the figure: what would make it too wide beside the name. */
+  readonly under?: string;
   readonly detail: string;
+  /** The person's own team: its disc wears the ring. */
+  readonly mine?: string;
 }
 
 const signed = (value: number, unit: string): string =>
@@ -194,15 +198,19 @@ function finishAwards(input: RecapInput, name: Namer): Maybe[] {
       tone: "gold",
       winner: input.teamName ? name(champion.team) : champion.name,
       team: champion.team,
+      // Your own title is one card, not two that say the same.
+      ...(mine?.team === champion.team ? { mine: name(champion.team) } : {}),
       ...shown(champion.team),
     },
-    mine === null
+    mine === null || mine.team === champion.team
       ? undefined
       : {
           id: "your-season",
           title: "Your season",
           tone: "blue",
           winner: mine.state,
+          team: mine.team,
+          mine: name(mine.team),
           ...shown(mine.team),
         },
   ];
@@ -213,7 +221,7 @@ function benchAward(bench: readonly BenchRegret[]): Maybe {
   if (worst === undefined || worst.pointsLeft <= 0) return undefined;
   return {
     id: "bench",
-    title: "Most points left on the bench",
+    title: "Most bench points wasted",
     tone: "red",
     winner: worst.team,
     ...(worst.teamNo === undefined ? {} : { team: worst.teamNo }),
@@ -232,7 +240,8 @@ function luckAward(luck: readonly Luck[], sign: 1 | -1): Maybe {
     tone: sign === 1 ? "green" : "blue",
     winner: pick.team,
     ...(pick.teamNo === undefined ? {} : { team: pick.teamNo }),
-    stat: `${pick.wins} wins, earned ${pick.expectedWins.toFixed(1)}`,
+    stat: `${pick.wins} wins`,
+    under: `earned ${pick.expectedWins.toFixed(1)}`,
     detail:
       sign === 1
         ? "More wins than their scores earned."
@@ -274,9 +283,9 @@ export function buildAwards(input: RecapInput): Award[] {
 
 /** The awards as plain text for pasting into a group chat. */
 export function recapText(awards: readonly Award[]): string {
-  const lines = awards.map(
-    (a) =>
-      `${a.title}: ${a.winner}${a.stat ? ` (${a.stat})` : ""}${a.detail ? ` ${a.detail}` : ""}`,
-  );
+  const lines = awards.map((a) => {
+    const figure = [a.stat, a.under].filter(Boolean).join(", ");
+    return `${a.title}: ${a.winner}${figure ? ` (${figure})` : ""}${a.detail ? ` ${a.detail}` : ""}`;
+  });
   return ["Season recap", "", ...lines].join("\n");
 }

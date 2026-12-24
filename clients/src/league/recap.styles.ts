@@ -6,6 +6,7 @@ export const RECAP_CSS = `
 .otr-grid { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--ot-space-3); }
 @media (min-width: 700px) { .otr-grid { grid-template-columns: 1fr 1fr; } .otr-grid > li:first-child:nth-last-child(odd) { grid-column: 1 / -1; } }
 .otr-award { display: flex; align-items: center; gap: var(--ot-space-3); }
+.otr-under { display: block; font-size: var(--ot-text-sm); font-weight: 500; color: var(--ot-text-2); text-align: right; }
 .otr-winner { font-family: var(--ot-font-head); font-size: var(--ot-text-lg); line-height: 1.15; overflow-wrap: anywhere; }
 .otr-award.otl-leadcard .otr-winner { font-size: var(--ot-text-xl); }
 .otr-award.otl-leadcard .otl-fig-num { font-size: 32px; }

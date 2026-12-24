@@ -119,8 +119,11 @@ function SeasonOver(
         ? {}
         : { action: { label: "See the season recap", onClick: () => onOpen("recap") } })}
     >
-      {line !== null && <strong class="otl-finish">{line}. </strong>}
-      This league's games are all played.
+      {line === null ? (
+        "This league's games are all played."
+      ) : (
+        <strong class="otl-finish">{line}.</strong>
+      )}
     </Empty>
   );
 }

@@ -6,6 +6,7 @@ import type { JSX } from "preact";
 import { useState } from "preact/hooks";
 
 import { TeamDisc } from "../site/TeamDisc";
+import { YOU } from "./names";
 import { Figure } from "./TeamRow";
 import { buildAwards, recapText, type RecapInput } from "./recap";
 
@@ -43,7 +44,11 @@ export function Recap({ input }: { readonly input: RecapInput }): JSX.Element {
         {awards.map((a, i) => (
           <li key={a.id} class={`ots-card otr-award${i === 0 ? " otl-leadcard" : ""}`}>
             {a.team !== undefined && (
-              <TeamDisc team={a.team} name={a.winner} size={i === 0 ? "l" : "m"} />
+              <TeamDisc
+                team={a.team}
+                name={a.mine === undefined ? a.winner : `${a.mine}${YOU}`}
+                size={i === 0 ? "l" : "m"}
+              />
             )}
             <span class="otl-team-words">
               <span class="otl-kicker">{a.title}</span>
@@ -55,6 +60,7 @@ export function Recap({ input }: { readonly input: RecapInput }): JSX.Element {
                 tone={a.stat.startsWith("+") ? "up" : a.stat.startsWith("-") ? "down" : "flat"}
               >
                 {a.stat}
+                {a.under !== undefined && <span class="otr-under">{a.under}</span>}
               </Figure>
             )}
           </li>

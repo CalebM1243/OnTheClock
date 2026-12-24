@@ -140,6 +140,10 @@ export function holeTitle(hole: LineupHoleOut): string {
   return `${name} is ${hole.reason}`;
 }
 
+/** The row's title already gives this reason, so it is not repeated in red. */
+const titleSays = (reason: string): boolean =>
+  reason === "on a bye" || reason === "no game or no points projected";
+
 function holeJob(hole: LineupHoleOut, i: number, cover: string): Job {
   const key = `hole-${hole.slot}-${i}`;
   const seat = hole.player === null ? `${hole.slot} is empty` : `${hole.slot}: ${hole.player.name}`;
@@ -162,7 +166,7 @@ function holeJob(hole: LineupHoleOut, i: number, cover: string): Job {
       other: null,
       moves: null,
       span: null,
-      status: hole.player === null ? null : hole.reason,
+      status: hole.player === null || titleSays(hole.reason) ? null : hole.reason,
       from: "lineup",
     };
   }
