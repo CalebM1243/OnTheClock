@@ -10,6 +10,7 @@ import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
+from ontheclock.luck.compute import TeamLuck
 from ontheclock.rivalry.compute import Game as HistoryGame
 from ontheclock.story.facts import (
     StoryBook,
@@ -20,7 +21,8 @@ from ontheclock.story.facts import (
     week_facts,
     with_history,
 )
-from ontheclock.transactions.whatif import Game
+from ontheclock.transactions.service import finished_through
+from ontheclock.transactions.whatif import Game, Schedule
 from tests.unit.story_helpers import League, league
 
 
@@ -407,6 +409,58 @@ def test_the_race_needs_the_playoff_size() -> None:
     lg = league(23, playoff_teams=None, weeks=6)
     assert not any(t.race for t in book(lg).weeks[5].table)
     assert _race({}, lg.schedule, 3) == {}
+
+
+def tl(team: int, wins: int, ties: int = 0) -> TeamLuck:
+    return TeamLuck(team, wins, 0, ties, 0, 0, 0, 0.0, 0.0, 0.0, 0.0, ())
+
+
+def race_rules(k: int, *, median: bool = False, regular: int = 10) -> Schedule:
+    return Schedule((), regular, k, median)
+
+
+def test_a_team_with_exactly_k_teams_out_of_its_reach_is_out_and_with_one_fewer_is_not() -> None:
+    # Nothing left to play; k = 2. Team 3 has 3 wins, team 4 ties it, 1 and 2 are above.
+    luck = {t.team: t for t in (tl(1, 9), tl(2, 8), tl(3, 3), tl(4, 3), tl(5, 1))}
+    assert _race(luck, race_rules(2), 10)[3] == "out"
+    # Only one team (1) above team 3: it still has a team level with it and two behind
+    # it could not catch up, so it is neither in nor out.
+    luck = {t.team: t for t in (tl(1, 9), tl(2, 3), tl(3, 3), tl(4, 3), tl(5, 1))}
+    assert 3 not in _race(luck, race_rules(2), 10)
+
+
+def test_a_median_league_has_two_games_a_week_left() -> None:
+    # Week 9 of 10 done, k = 1. With the median game each team can still win two more:
+    # the one with 6 wins can reach the leader's 8, so nobody is in and only the 0 is out.
+    luck = {t.team: t for t in (tl(1, 8), tl(2, 6), tl(3, 0))}
+    assert _race(luck, race_rules(1, median=True), 9) == {3: "out"}
+    # One game a week: the leader is already in and team 2 is out.
+    assert _race(luck, race_rules(1), 9) == {1: "in", 2: "out", 3: "out"}
+
+
+def test_a_tie_counts_as_half_a_win_in_the_race() -> None:
+    # Teams 1 (6 wins) and 2 (5 wins, 2 ties) are level at 6; team 3 has 5 and is out.
+    luck = {t.team: t for t in (tl(1, 6), tl(2, 5, 2), tl(3, 5))}
+    assert _race(luck, race_rules(1), 10) == {3: "out"}
+
+
+def test_a_game_after_the_finished_weeks_leaves_no_trace_in_the_facts() -> None:
+    lg = league(24, weeks=6, regular_weeks=4)
+    b4, b6 = book(lg, 4), book(lg, 6)
+    assert b4.weeks[4].playoff_scores_known is False
+    assert b6.weeks[6].playoff_scores_known is True
+    assert b4.weeks[4].table == book(lg, 4).weeks[4].table
+    # The regular season's last week reads the same whether or not later weeks have games.
+    assert b4.weeks[4] == replace(
+        b6.weeks[4], next_games=b4.weeks[4].next_games, playoff_scores_known=False
+    )
+
+
+def test_after_the_regular_season_every_week_read_is_finished() -> None:
+    state = {"season": "2026", "season_type": "post", "week": 2}
+    assert finished_through("2026", 17, state) == 17
+    assert finished_through("2026", 17, {**state, "season_type": "regular", "week": 5}) == 4
+    assert finished_through("2025", 17, {**state, "season_type": "regular", "week": 5}) == 17
 
 
 # ---------------------------------------------------------------- head-to-head history
