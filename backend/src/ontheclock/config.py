@@ -253,6 +253,10 @@ class Settings(BaseSettings):
     and the operator's pack: docs/REWIND.md), on the volume. The image's entrypoint
     sets it to ``/data/rewind``. Not set: rewinds answer 503."""
     kept_dir: Path | None = None
+    try_draft_pack: bool = False
+    """Make the saved answers of the try-draft (:mod:`ontheclock.trydraft`) now and then,
+    in quiet time. Needs ``kept_dir``, pick models and advice. Off until the routes
+    that show them are live."""
     """Where the server keeps a copy of Sleeper's season projections and player list, on
     the volume, so a restart while Sleeper is down still has them. The image's
     entrypoint sets it to ``/data/kept``. Not set: nothing is kept."""
