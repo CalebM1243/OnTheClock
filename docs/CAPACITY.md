@@ -86,6 +86,8 @@ own 350 to 450 MB. On the 1 GB server that is the number to watch (`/healthz`
 `memoryUsedMb`), well before any of the three totals. The memory stores are never
 trimmed by account count; only the 7-day timer and 10 leagues an account bound them.
 
+**Shared past drafts** (`imports.py`): size limits of a draft (32 teams, 60 rounds, 2,000 picks), 10 MB an account and 100 MB in all (`ONTHECLOCK_IMPORTS_ACCOUNT_MB`, `ONTHECLOCK_IMPORTS_TOTAL_MB`), nothing new with under 100 MB free (`ONTHECLOCK_IMPORTS_MIN_FREE_MB`). A real 10-team, 16-round league of 5 seasons is about 0.3 MB stored. A save that makes a season smaller is always allowed, and a reserve file the size of one account's share is given back when a delete finds the disk full. `storeUse.sharedDrafts` and `diskFreeMb` are in `/healthz`.
+
 **When a total is full**, the account that uses the most gives up its oldest read (or, in
 `espn_numbers`, its oldest file that has a newer one of the same league or season; the
 operator's own files never give way there).

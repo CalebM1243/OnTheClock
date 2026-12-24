@@ -137,15 +137,24 @@ _STORE_NAMES = {
     "leagueCopies": "Saved ESPN league pages",
     "espnUploads": "ESPN uploads kept in memory",
     "espnNumbers": "ESPN's dated numbers",
+    "sharedDrafts": "Shared past drafts",
 }
+LOW_DISK_MB = 200
+"""Free space under which the server alerts: the stores stop saving at 100 MB."""
 
 
 def _store_alerts(body: dict[str, Any]) -> list[str]:
     """A store holding 80% or more of its total (docs/CAPACITY.md)."""
+    found: list[str] = []
+    free = body.get("diskFreeMb")
+    if isinstance(free, int) and not isinstance(free, bool) and free < LOW_DISK_MB:
+        found.append(
+            f"Disk nearly full: {free} MB free (below {LOW_DISK_MB}). Saving stops at 100 MB "
+            "(docs/CAPACITY.md, 'Saved ESPN data')."
+        )
     use = body.get("storeUse")
     if not isinstance(use, dict):
-        return []
-    found: list[str] = []
+        return found
     for key, name in _STORE_NAMES.items():
         entry = use.get(key)
         share = entry.get("share") if isinstance(entry, dict) else None

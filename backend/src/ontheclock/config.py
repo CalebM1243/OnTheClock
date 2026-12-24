@@ -304,6 +304,13 @@ class Settings(BaseSettings):
     """The most the ESPN uploads kept in memory (for newer injury news) hold in all, in MB."""
     espn_numbers_total_mb: int = Field(default=20, ge=1, le=100_000)
     """The most the dated copies of ESPN's numbers (``espn-numbers/``) hold in all, in MB."""
+    imports_account_mb: int = Field(default=10, ge=1, le=1000)
+    """The most the shared past drafts of one account hold, in MB (sealed, as stored)."""
+    imports_total_mb: int = Field(default=100, ge=1, le=100_000)
+    """The most the shared past drafts of all accounts hold, in MB."""
+    imports_min_free_mb: int = Field(default=100, ge=0, le=100_000)
+    """Nothing new is saved to the shared past drafts with less than this free on the
+    disk. A copy of that size is also held back, so deleting still works on a full disk."""
     admin_emails: str = ""
     """Comma-separated emails of the operator. They may always sign in (no allowlist
     entry needed) and only they see the admin page (``/admin``), where the allowlist is

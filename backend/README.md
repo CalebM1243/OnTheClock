@@ -1065,6 +1065,9 @@ file works too). See `src/ontheclock/config.py`.
 | `ONTHECLOCK_ESPN_LEAGUES_IN_MEMORY` | `150` | How many ESPN leagues stay in memory; past it the league unused for longest leaves memory and comes back from its saved copy on the next page or alert |
 | `ONTHECLOCK_ESPN_LEAGUES_MEMORY_MB` | `300` | The most the ESPN leagues in memory may take in all (MB), worked out from the size of what was sent; same effect as the count, whichever is reached first |
 | `ONTHECLOCK_ESPN_NUMBERS_TOTAL_MB` | `20` | The most the dated copies of ESPN's numbers hold in all (MB); kept for the operator's account only while sign-up is open |
+| `ONTHECLOCK_IMPORTS_ACCOUNT_MB` | `10` | The most the shared past drafts of one account hold (MB) |
+| `ONTHECLOCK_IMPORTS_TOTAL_MB` | `100` | The most the shared past drafts of all accounts hold (MB) |
+| `ONTHECLOCK_IMPORTS_MIN_FREE_MB` | `100` | Nothing new is saved to the shared past drafts with less than this free on the disk (MB); a reserve of the account share is also held back for deleting |
 | `ONTHECLOCK_EXTENSION_IDS` | the store extension's id | Comma-separated ids of the browser extensions sign-in may hand a session to |
 | `ONTHECLOCK_PRACTICE_MAX_DRAFTS` | `60` | Practice drafts held at once (memory only; no platform calls). See `docs/PRACTICE.md` |
 | `ONTHECLOCK_PRACTICE_PER_CLIENT` | `2` | Practice drafts one account may have; a new one past this replaces its oldest |

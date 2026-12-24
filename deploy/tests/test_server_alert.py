@@ -158,6 +158,17 @@ class WhatIsWrong(unittest.TestCase):
         for odd in (None, "x", {"leagueCopies": "x"}, {"leagueCopies": {"share": True}}, {}):
             self.assertEqual(sa.problems_in({**HEALTHY, "storeUse": odd}), [])
 
+    def test_a_nearly_full_disk_and_the_shared_drafts_store_alert(self) -> None:
+        self.assertEqual(sa.problems_in({**HEALTHY, "diskFreeMb": 200}), [])
+        (low,) = sa.problems_in({**HEALTHY, "diskFreeMb": 199})
+        self.assertTrue(low.startswith("Disk nearly full: 199 MB free"))
+        self.assertEqual(sa.problems_in({**HEALTHY, "diskFreeMb": True}), [])
+        self.assertEqual(sa.problems_in({**HEALTHY, "diskFreeMb": "x"}), [])
+        (drafts,) = sa.problems_in(
+            {**HEALTHY, "storeUse": {"sharedDrafts": {"usedMb": 90, "share": 0.9}}}
+        )
+        self.assertTrue(drafts.startswith("Shared past drafts are 90% full"))
+
     def test_an_older_server_without_alerts_is_fine(self) -> None:
         self.assertEqual(sa.problems_in({"status": "ok", "commit": "abc"}), [])
 

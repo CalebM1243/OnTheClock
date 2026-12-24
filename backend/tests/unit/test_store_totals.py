@@ -60,7 +60,7 @@ def test_the_app_builds_its_stores_from_the_settings(tmp_path: Path) -> None:
         assert app.state.espn_waivers.max_upload_bytes == 3_000_000
         assert app.state.espn_numbers.max_bytes == 2_000_000
         use = TestClient(app).get("/healthz").json()["storeUse"]
-        assert set(use) == {"leagueCopies", "espnUploads", "espnNumbers"}
+        assert {"leagueCopies", "espnUploads", "espnNumbers"} <= set(use)
 
 
 def test_the_per_page_stores_hold_as_many_accounts_as_a_server_may_have() -> None:
@@ -284,7 +284,7 @@ def test_healthz_shows_each_stores_share_to_readers_of_the_details(tmp_path: Pat
     )
     with TestClient(app) as api:
         use = api.get("/healthz").json()["storeUse"]
-        assert set(use) == {"leagueCopies", "espnUploads", "espnNumbers"}
+        assert {"leagueCopies", "espnUploads", "espnNumbers"} <= set(use)
         assert all(v["share"] == 0 for v in use.values())
         store: EspnNumbers = app.state.espn_numbers
         store.max_bytes = store.root.parent.stat().st_size or 1
