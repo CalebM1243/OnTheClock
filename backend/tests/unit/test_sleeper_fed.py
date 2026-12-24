@@ -1584,8 +1584,14 @@ async def test_a_claim_whose_read_failed_is_tried_again(
 
 
 @pytest.mark.parametrize(
-    ("status", "kind", "shown"),
-    [("pre_draft", "snake", 0), ("paused", "snake", 0), ("drafting", "auction", 10)],
+    ("status", "kind", "shown", "said"),
+    [
+        ("pre_draft", "snake", 0, 0),
+        ("paused", "snake", 0, 0),
+        ("drafting", "auction", 10, 10),
+        ("pre_draft", "snake", 0, 3),  # names picks Sleeper doesn't have
+        ("paused", "snake", 0, 3),
+    ],
 )
 async def test_reads_that_follow_a_feed_are_paced(
     fake_sleeper: FakeSleeperAPI,
@@ -1594,6 +1600,7 @@ async def test_reads_that_follow_a_feed_are_paced(
     status: str,
     kind: str,
     shown: int,
+    said: int,
 ) -> None:
     fake_sleeper.load_scenario(SCENARIO)
     fake_sleeper.responses[PICKS] = all_picks[:shown]
@@ -1601,7 +1608,7 @@ async def test_reads_that_follow_a_feed_are_paced(
     driver = Wakeable(fake_sleeper)
     source = driver.source(sleeper_client)
     for at in range(1, 300):
-        driver.at(at, feed(source, all_picks[:shown]))
+        driver.at(at, feed(source, all_picks[:said]))
     spent: list[int] = []
     driver.at(300, lambda f: spent.append(len(f.calls)))
     driver.at(300, set_status("complete"), set_picks(all_picks))
