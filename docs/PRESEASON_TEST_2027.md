@@ -130,10 +130,7 @@ priced by the code the seal uses. The cutoffs are the 2026 dates that match the 
 (about 157 players). On average 1 player is out for a short time and 1 for a long time. They keep the
 share of their points found when the prices were checked against mid-July expectations (0.63 and
 0.35). The full pass rule below, at the 2.0% level of amendment 5, runs on 800 such seasons for each
-case, so a chance is good to about 3 points. 2019 to 2024 only; no dated Sleeper season projection
-exists from before 2025, so ESPN's dated ones stand in for it. The expert ranks are the dated ones
-of late August (early September in 2020); for 2019 there are none, so average draft position
-stands in.
+case, so a chance is good to about 3 points.
 
 Two things decide the result, and neither is known for Sleeper:
 
@@ -181,14 +178,6 @@ have the reader go through old Augusts and count the games those players went on
 new job that has not been done, and it could not add a price to this test: "No kind is added" above.
 So `length_unknown` stays unpriced in 2027.
 
-**What changed on the way.** The first rule for the preseason was the range alone plus the
-dealt check. Known-useless versions were then put through it, and Sleeper x 0.9 passed 32% of
-the time, because Sleeper projects season totals too high. Two other measures (a straight line
-per position, and scoring the order only) either let another useless version through or cost
-much of the power. The rule below stops every version that keeps Sleeper's order. Four rules
-were tried, all on 2019 to 2024. The scripts are in the shared project folder,
-`swarm-1222/test-plan-2027/` (the count and the redone table in `counts-1224/`).
-
 **Weekly.** Measured on Sleeper's own weekly numbers of 2020 to 2024, read on 22 December 2026.
 The change is in squared error, for about 3,170 player-weeks a season:
 
@@ -223,7 +212,7 @@ the time, because Sleeper projects season totals too high. Two other measures (a
 per position, and scoring the order only) either let another useless version through or cost
 much of the power. The rule below stops every version that keeps Sleeper's order. Four rules
 were tried, all on 2019 to 2024. The scripts are in the shared project folder,
-`swarm-1222/test-plan-2027/`.
+`swarm-1222/test-plan-2027/` (the count and the redone table in `counts-1224/`).
 
 ## The weekly test
 
