@@ -84,18 +84,21 @@ function holeJob(hole: LineupHoleOut, i: number, cover: string): Job {
     hole.player === null
       ? `${hole.slot} is empty`
       : `${hole.slot}: ${hole.player.name} (${hole.reason})`;
-  if (hole.fix === null && DEFENDER_SLOTS.includes(hole.slot)) {
-    return { key, text: `${who}. ${DEFENDER_HOLE}`, points: null, by: null, from: "lineup" };
-  }
   if (hole.fix === null) {
+    const defender = DEFENDER_SLOTS.includes(hole.slot);
+    const none = defender
+      ? DEFENDER_HOLE
+      : `Nobody on your bench can start there.${cover === "" ? "" : ` ${cover}`}`;
     return {
       key,
-      text: `${who}, and nobody on your bench can start there.${cover === "" ? "" : ` ${cover}`}`,
+      text: defender
+        ? `${who}. ${DEFENDER_HOLE}`
+        : `${who}, and nobody on your bench can start there.${cover === "" ? "" : ` ${cover}`}`,
       points: null,
       by: null,
       position: hole.player?.position ?? null,
       title: seat,
-      detail: `Nobody on your bench can start there.${cover === "" ? "" : ` ${cover}`}`,
+      detail: none,
       span: null,
       status: hole.player === null ? null : hole.reason,
       from: "lineup",

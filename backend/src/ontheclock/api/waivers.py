@@ -20,6 +20,7 @@ from weakref import WeakValueDictionary
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Path, Query, Request
 from pydantic import Field
+from pydantic.config import JsonDict
 
 from ontheclock.account_data import forget_if_deleted
 from ontheclock.accounts import Account
@@ -177,6 +178,10 @@ class WaiverTrend(DomainModel):
     it can't be told (``unknown``); ``None``: not worked out."""
 
 
+OMITTED: JsonDict = {"x-omitted": True}
+"""Marks a flag that is left out of the answer while it is off (as in the Lineup answer)."""
+
+
 class WaiverAlert(DomainModel):
     """News that changes a player's value (docs/WAIVERS.md)."""
 
@@ -202,6 +207,8 @@ class WaiverAlert(DomainModel):
     starters); ``None``: not known."""
     started: bool = False
     """``injury``: his game this week has started."""
+    best_ball: bool = Field(default=False, exclude_if=lambda v: not v, json_schema_extra=OMITTED)
+    """Sleeper best ball: the lineup sets itself, so he is never told to sit."""
     inactives_out: bool = False
     """``injury``, Questionable: the inactive list is out and his number is counted in full
     (the alert doesn't ask to check the inactives); not set for a number of 0."""
@@ -321,6 +328,8 @@ class WaiverAdvice(DomainModel):
     settled."""
     has_defenders: bool = False
     """The league starts, or the team holds, individual defensive players."""
+    best_ball: bool = Field(default=False, exclude_if=lambda v: not v, json_schema_extra=OMITTED)
+    """Sleeper best ball: the lineup sets itself, so no one is told to bench a player."""
     weekly_source: str = "sleeper"
     """Where this week's numbers came from: ``sleeper``; or, when Sleeper's can't be
     read, our ``own`` forecast or the season estimate (``form``)."""
@@ -380,11 +389,13 @@ class WaiverAdvice(DomainModel):
                     over_limit=a.over_limit,
                     in_set_lineup=a.in_set_lineup,
                     started=a.started,
+                    best_ball=advice.best_ball,
                     inactives_out=a.player.doubt_settled,
                 )
                 for a in advice.alerts
             ],
             has_defenders=advice.has_defenders,
+            best_ball=advice.best_ball,
             weekly_source=advice.weekly_source,
             small_moves=advice.small_moves,
             wednesday_forecast=advice.wednesday_forecast,
