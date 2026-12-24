@@ -5,7 +5,7 @@ export const REWIND_CSS = `
 @media (min-width: 760px) { .otw-start:has(.otw-art) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); padding: var(--ot-space-6); } }
 /* The drawing: your picks and the advice's in two columns, brighter where they part. */
 .otw-art { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px; } .otw-art b { font: 700 var(--ot-text-md)/1 var(--ot-font-head); color: var(--ot-text-2); text-align: center; padding-bottom: 4px; }
-.otw-art i { display: grid; place-items: center; height: 38px; border-radius: var(--ot-radius-md); background: color-mix(in srgb, var(--pos) 24%, var(--ot-bg)); color: var(--pos); font: 700 var(--ot-text-md)/1 var(--ot-font-head); } .otw-art i[data-same="true"] { background: var(--ot-inset); color: var(--ot-muted); }
+.otw-art i { display: grid; place-items: center; height: 38px; border-radius: var(--ot-radius-md); background: color-mix(in srgb, var(--pos) var(--ot-pos-tint), var(--ot-bg)); color: var(--pos); font: 700 var(--ot-text-md)/1 var(--ot-font-head); } .otw-art i[data-same="true"] { background: var(--ot-inset); color: var(--ot-muted); }
 .otw-drafts { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--ot-space-2); } @media (min-width: 760px) { .otw-drafts { grid-template-columns: 1fr 1fr; } }
 .otw-draft { width: 100%; min-height: 64px; display: grid; grid-template-columns: 48px minmax(0, 1fr); align-content: center; gap: 2px var(--ot-space-3); padding: var(--ot-space-2) var(--ot-space-3); border-radius: var(--ot-radius-md); border: 0; background: var(--ot-inset); color: var(--ot-text); font: inherit; text-align: left; cursor: pointer; }
 .otw-draft b { grid-row: 1 / span 2; display: grid; place-items: center; height: 48px; border-radius: var(--ot-radius-md); background: var(--ot-raised); font: 700 var(--ot-text-lg)/1 var(--ot-font-head); color: var(--ot-text-2); } .otw-draft strong { overflow-wrap: anywhere; }
@@ -55,4 +55,5 @@ export const REWIND_CSS = `
   .otw-pick { grid-template-columns: 1fr; }
   .otw-when { flex-direction: row; align-items: center; flex-wrap: wrap; gap: 4px var(--ot-space-3); }
 }
+@media (forced-colors: active) { .otw-bar i { forced-color-adjust: none; background: CanvasText; } .otw-bar-same i { background: GrayText; } .otw-art i { border: 1px solid; } }
 `;
