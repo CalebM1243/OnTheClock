@@ -54,7 +54,11 @@ beforeEach(() => {
       sendMessage: vi.fn(() => Promise.resolve({ first: false })),
       lastError: undefined,
     },
-    storage: { sync: { area: "sync" }, local: { area: "local" } },
+    storage: {
+      sync: { area: "sync" },
+      local: { area: "local" },
+      onChanged: { addListener: vi.fn() },
+    },
   });
   answer = {
     ok: true,
