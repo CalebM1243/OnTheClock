@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   SleeperFeeder,
+  DRAFT_SEEN_GAP_MS,
   HEARTBEAT_MS,
   type FeedDeps,
   type FeedFetch,
@@ -24,6 +25,8 @@ function rig(
     picksNull?: boolean;
     draftDown?: boolean;
     serverThrows?: boolean;
+    tradedDown?: boolean;
+    tradedThrows?: boolean;
   } = {},
 ) {
   const timers = new FakeTimers();
@@ -34,6 +37,7 @@ function rig(
     down: options.sleeperDown,
     /** Who Sleeper's draft says is up for bids. */
     nominated: "100",
+    traded: [] as unknown[],
   };
   const fetch: FeedFetch = (url, init) => {
     calls.push({ method: init.method, url, body: init.body });
@@ -43,6 +47,11 @@ function rig(
       if (state.down)
         return Promise.resolve({ ok: false, status: 503, text: () => Promise.resolve("") });
       if (options.picksNull && url.includes("/picks")) return reply(true, 200, null);
+      if (url.includes("/traded_picks")) {
+        if (options.tradedThrows) return Promise.reject(new TypeError("Failed to fetch"));
+        if (options.tradedDown) return reply(false, 503, {});
+        return reply(true, 200, state.traded);
+      }
       if (options.draftDown && !url.includes("/picks"))
         return Promise.resolve({ ok: false, status: 503, text: () => Promise.resolve("") });
       return reply(
@@ -82,6 +91,7 @@ describe("handing a Sleeper draft's picks to the server", () => {
     expect(JSON.parse(post?.body ?? "{}")).toEqual({
       picks: [{ pick_no: 1 }],
       draft: { type: "snake" },
+      tradedPicks: [],
     });
     expect(calls.every((c) => !c.url.includes("tok"))).toBe(true);
   });
@@ -95,7 +105,7 @@ describe("handing a Sleeper draft's picks to the server", () => {
       await settle();
     }
     expect(posts(calls).length).toBeGreaterThanOrEqual(6);
-    const drafts = sleeperReads(calls).filter((c) => !c.url.includes("/picks"));
+    const drafts = sleeperReads(calls).filter((c) => /\/draft\/\d+\?/.test(c.url));
     expect(drafts.length).toBeLessThanOrEqual(3);
     feeder.stop();
   });
@@ -522,5 +532,78 @@ describe("feed state words", () => {
     await feeder.prime();
     await feeder.prime();
     expect(seen).toHaveLength(1);
+  });
+});
+
+describe("the draft itself, between picks (#1213)", () => {
+  const bodies = (calls: Call[]) =>
+    posts(calls).map((p) => JSON.parse(p.body ?? "{}") as Record<string, unknown>);
+  const tradedReads = (calls: Call[]) => calls.filter((c) => c.url.includes("/traded_picks"));
+
+  it("sends the traded picks with the draft", async () => {
+    const { feeder, state, calls } = rig();
+    state.traded = [{ season: "2027", round: 2, roster_id: 3, owner_id: 8 }];
+    await feeder.prime();
+    expect(bodies(calls)[0]?.tradedPicks).toEqual(state.traded);
+  });
+
+  it("goes on with the picks and the draft when the trades can't be read", async () => {
+    for (const options of [{ tradedDown: true }, { tradedThrows: true }]) {
+      const { feeder, calls } = rig(options);
+      expect(await feeder.prime()).toBe(true);
+      expect(bodies(calls)).toEqual([{ picks: [{ pick_no: 1 }], draft: { type: "snake" } }]);
+      expect(feeder.state).toBe("ok");
+    }
+  });
+
+  it("reads the draft and its trades at once when the page says the draft changed", async () => {
+    const { feeder, timers, calls } = rig();
+    await feeder.prime();
+    feeder.start();
+    timers.advance(1_000);
+    feeder.draftSeen();
+    timers.advance(1);
+    await settle();
+    expect(tradedReads(calls)).toHaveLength(2);
+    expect(bodies(calls).at(-1)).toHaveProperty("draft");
+    feeder.stop();
+  });
+
+  it("reads once more after a gap, however often the page says so", async () => {
+    const { feeder, timers, calls } = rig();
+    await feeder.prime();
+    feeder.start();
+    for (let i = 0; i < 20; i += 1) {
+      feeder.draftSeen();
+      timers.advance(100);
+      await settle();
+    }
+    expect(tradedReads(calls)).toHaveLength(2);
+    timers.advance(DRAFT_SEEN_GAP_MS);
+    await settle();
+    expect(tradedReads(calls)).toHaveLength(3);
+    feeder.stop();
+  });
+
+  it("does not for an auction, whose draft is read every couple of seconds", async () => {
+    const { feeder, timers, calls } = rig({ auction: true });
+    await feeder.prime();
+    feeder.start();
+    const before = sleeperReads(calls).length;
+    feeder.draftSeen();
+    timers.advance(1);
+    await settle();
+    expect(sleeperReads(calls)).toHaveLength(before);
+    feeder.stop();
+  });
+
+  it("does nothing once stopped", async () => {
+    const { feeder, timers, calls } = rig();
+    await feeder.prime();
+    feeder.stop();
+    feeder.draftSeen();
+    timers.advance(60_000);
+    await settle();
+    expect(posts(calls)).toHaveLength(1);
   });
 });

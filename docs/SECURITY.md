@@ -140,6 +140,11 @@ It is the one place where a client writes into draft state that other people fol
   (`distrust_seconds`). A different auction block is a lie when Sleeper's
   `last_action_at` says nothing happened since, or the fed draft claims a later action
   than Sleeper knows of.
+* **The fed draft and traded picks** are never the board. When they differ from
+  Sleeper's last answer (status, order, settings or a trade), the server reads Sleeper
+  itself at once. One claim is looked into once in 30 s, and each read is paid from the
+  draft's hint allowance (two calls a claim), so a feed that keeps claiming what isn't
+  so costs no more than hints do. The list of traded picks is held to 1,000.
 * **What it costs.** A draft two people watch takes about 54 Sleeper calls a minute
   instead of about 1.4 (docs/CAPACITY.md). Anyone with a key can cause that for a draft
   they know the id of, within their account's draft allowance.

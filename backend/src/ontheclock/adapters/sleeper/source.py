@@ -37,7 +37,10 @@ the person's own browser, from their own address, and hands them over
 the feed, the draft is re-read only every ``fed_draft_seconds``, and one picks read in
 ``verify_seconds`` checks the feed against Sleeper itself. A feed can only *add* picks
 to the board: a list that disagrees with a pick already on it is dropped and Sleeper is
-asked at once. When the feed goes quiet the source is back to the polling above.
+asked at once. A fed draft or fed traded picks that say something else than Sleeper's
+last answer (the status, the order, the settings, a trade) make the server read Sleeper
+at once: they are a hint, never the board, and are paid from the hint allowance.
+When the feed goes quiet the source is back to the polling above.
 So a fed draft costs about 3 calls a minute (:attr:`PollingConfig.fed_calls_per_minute`);
 the budget only has to carry the drafts nobody is feeding.
 
@@ -82,6 +85,7 @@ from ontheclock.adapters.sleeper.schemas import (
     SleeperLeague,
     SleeperPick,
     SleeperRoster,
+    SleeperTradedPick,
     SleeperUser,
 )
 from ontheclock.domain.enums import DraftStatus, DraftType
@@ -252,6 +256,13 @@ class SleeperDraftSource:
         difference (see :attr:`_shared`)."""
         self._reread = False
         """The next tick reads everything from Sleeper (see :meth:`watched_by`)."""
+        self._doubted = False
+        """A feed said the draft changed: the next tick reads it (see :meth:`_weigh`)."""
+        self._claim: tuple[object, object] | None = None
+        self._claim_at = -math.inf
+        self._known: tuple[SleeperDraft, frozenset[_Trade] | None] | None = None
+        """Sleeper's last answer about the draft and its traded picks (``None``: a
+        draft of no league, whose trades are not read)."""
         self._distrust_until = -math.inf
         self._draft_read_at = -math.inf
         """When Sleeper itself last answered about the draft (see :meth:`_fed_draft`)."""
@@ -303,8 +314,10 @@ class SleeperDraftSource:
     def _fed_in_use(self) -> bool:
         return not self._shared and self._fed_fresh()
 
-    def accept_feed(self, picks: list[Any], draft: Any | None) -> bool:
-        """Take the picks (and the draft) a client read from Sleeper. Anything that
+    def accept_feed(
+        self, picks: list[Any], draft: Any | None, traded: list[Any] | None = None
+    ) -> bool:
+        """Take the picks (and the draft and traded picks) a client read from Sleeper. Anything that
         isn't what Sleeper sends is refused with :class:`UnexpectedPayloadError`: the
         data is only ever used in the way the source's own reads are, and a feed that
         is wrong is corrected by the next check against Sleeper."""
@@ -313,6 +326,9 @@ class SleeperDraftSource:
         try:
             parsed = [SleeperPick.model_validate(p) for p in picks]
             parsed_draft = None if draft is None else SleeperDraft.model_validate(draft)
+            trades = (
+                None if traded is None else [SleeperTradedPick.model_validate(t) for t in traded]
+            )
         except ValueError as exc:
             raise UnexpectedPayloadError("the fed draft data is not what Sleeper sends") from exc
         if any(p.draft_id != self._draft_id for p in parsed) or (
@@ -329,8 +345,36 @@ class SleeperDraftSource:
             self._fed = _Fed(parsed, before.draft, now, before.draft_at)
         else:
             self._fed = _Fed(parsed, None, now, now)
+        self._weigh(parsed_draft, trades)
         self._wake.set()
         return True
+
+    def _weigh(self, draft: SleeperDraft | None, traded: list[SleeperTradedPick] | None) -> None:
+        """A fed draft or traded picks that differ from Sleeper's last answer ask for a
+        read of Sleeper now. Nothing of them is used otherwise. One claim is looked
+        into once in ``draft_seconds``, and each costs two calls of the hint allowance,
+        so a feed that keeps claiming what isn't so costs no more than hints do."""
+        if self._known is None:
+            return
+        known, trades = self._known
+        said_draft = None
+        if draft is not None and _shape(draft) != _shape(known):
+            said_draft = _shape(draft)
+        said_trades = None
+        if traded is not None and trades is not None:
+            claimed = _trades(traded, known.season)
+            if claimed != trades:
+                said_trades = claimed
+        claim = (said_draft, said_trades)
+        if claim == (None, None):
+            return
+        now = self._monotonic()
+        if claim == self._claim and now - self._claim_at < self._config.draft_seconds:
+            return
+        if not self._take_token(2):
+            return  # asked again with the next feed
+        self._claim, self._claim_at = claim, now
+        self._doubted = True
 
     def feed_unreadable(self, viewer: str | None = None) -> bool:
         """The extension could not read Sleeper. What it fed stays true only until its
@@ -470,6 +514,7 @@ class SleeperDraftSource:
         if draft.league_id is not None:
             league_data = await self._load_league_data(draft.league_id)
             traded = await self._client.get_traded_picks(draft.draft_id, fresh=True)
+        self._known = (draft, None if traded is None else _trades(traded, draft.season))
         try:
             if league_data is None:
                 return build_context(draft)
@@ -529,6 +574,7 @@ class SleeperDraftSource:
         self._block, self._picks_mark, self._picks_tries = None, None, 0
         self._block_said = (None, None)
         self._checked_moment = 0
+        self._doubted, self._claim = False, None
         self._next_draft_check = self._monotonic() + self._draft_interval()
         yield ContextLoaded(context=context)
 
@@ -609,16 +655,16 @@ class SleeperDraftSource:
         self._wake.set()
         return True
 
-    def _take_token(self) -> bool:
+    def _take_token(self, calls: int = 1) -> bool:
         rate = self._config.nudged_polls_per_minute / 60 / self._slowdown
         if rate <= 0:
             return False
         now = self._monotonic()
         self._tokens = min(NUDGE_BURST, self._tokens + max(0.0, now - self._tokens_at) * rate)
         self._tokens_at = now
-        if self._tokens < 1:
+        if self._tokens < calls:
             return False
-        self._tokens -= 1
+        self._tokens -= calls
         return True
 
     def _next_wait(self) -> float:
@@ -688,15 +734,22 @@ class SleeperDraftSource:
         picks only when :meth:`_picks_due` says so."""
         status = self._live_context.status
         reread = self._reread  # set during this tick, it stays set for the next one
+        doubted = self._doubted
         refreshed = (
             reread
+            or doubted
             or status is not DraftStatus.DRAFTING
             or self._monotonic() >= self._next_draft_check
         )
         draft: SleeperDraft | None = None
         if refreshed:
             fed, read_at = self._fed, self._monotonic()
-            draft = await self._refresh_context()
+            self._doubted = False  # a feed during this read asks for another
+            try:
+                draft = await self._refresh_context()
+            except (PlatformUnavailableError, UnexpectedPayloadError):
+                self._doubted = self._doubted or doubted
+                raise
             status = self._live_context.status
             if self._is_auction:
                 self._check_fed_block(draft, fed, read_at)
@@ -925,6 +978,30 @@ MAX_NUDGED_POLLS_PER_MINUTE = 120.0
 SALE_READS = 2
 """Picks reads an auction spends on one sale the draft told of, at most."""
 _STATUS_RANK = {"drafting": 3, "paused": 3, "pre_draft": 2, "complete": 1}
+
+
+_Trade = tuple[int, int, int]
+
+
+def _trades(traded: list[SleeperTradedPick], season: str) -> frozenset[_Trade]:
+    """The trades of this season's picks that move a pick: round, whose, who has it."""
+    return frozenset(
+        (t.round, t.roster_id, t.owner_id)
+        for t in traded
+        if t.season == season and t.roster_id != t.owner_id
+    )
+
+
+def _shape(draft: SleeperDraft) -> tuple[object, ...]:
+    """What of a draft changes the board: not its metadata, which an auction changes
+    with every bid."""
+    return (
+        draft.type,
+        draft.status,
+        draft.settings.model_dump_json(),
+        tuple(sorted((draft.draft_order or {}).items())),
+        tuple(sorted((draft.slot_to_roster_id or {}).items())),
+    )
 
 
 def _currency(draft: SleeperDraft) -> tuple[int, str, int]:

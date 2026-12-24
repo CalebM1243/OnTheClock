@@ -2,6 +2,9 @@ import { describe, expect, it } from "vitest";
 
 import { SLEEPER_BLOCK, readBlockMessage } from "../src/core/auction-block";
 import {
+  SLEEPER_DRAFT_CHANGED,
+  draftChanged,
+  readDraftChanged,
   MAX_HINT_SCAN_CHARS,
   SLEEPER_PICK_SEEN,
   mentionsPick,
@@ -201,5 +204,37 @@ describe("installSleeperTap in an auction", () => {
     installSleeperTap(page, () => page.now);
     page.open().hear(text("team 1 now holds 4034 at $3"));
     expect(page.posted.filter((post) => readBlockMessage(post.message) !== null)).toEqual([]);
+  });
+});
+
+describe("news that the draft itself changed (#1213)", () => {
+  const frame = (event: string, topic = `draft:${DRAFT}`) =>
+    JSON.stringify([null, null, topic, event, { draft_id: DRAFT, status: "paused" }]);
+
+  it("is a draft_updated frame of this draft, other than for a pick", () => {
+    expect(draftChanged(frame("draft_updated"), DRAFT)).toBe(true);
+    expect(draftChanged(frame("draft_updated_by_pause"), DRAFT)).toBe(true);
+    expect(draftChanged(frame("draft_updated_by_pick"), DRAFT)).toBe(false);
+    expect(draftChanged(frame("draft_updated", "draft:42"), DRAFT)).toBe(false);
+    expect(draftChanged(frame("player_picked"), DRAFT)).toBe(false);
+    expect(draftChanged(`{"draft_updated": "${DRAFT}"}`, DRAFT)).toBe(false);
+    expect(draftChanged('["draft_updated', DRAFT)).toBe(false);
+    expect(draftChanged(null, DRAFT)).toBe(false);
+  });
+
+  it("is read from the tap's message and nothing else", () => {
+    expect(readDraftChanged({ kind: SLEEPER_DRAFT_CHANGED, draftId: DRAFT })).toBe(DRAFT);
+    expect(readDraftChanged({ kind: SLEEPER_DRAFT_CHANGED, draftId: "x" })).toBeNull();
+    expect(readDraftChanged({ kind: SLEEPER_PICK_SEEN, draftId: DRAFT })).toBeNull();
+  });
+
+  it("is passed on by the tap", () => {
+    const page = new Page();
+    installSleeperTap(page, () => page.now);
+    page.open().hear(frame("draft_updated"));
+    expect(page.posted.map((p) => p.message)).toContainEqual({
+      kind: SLEEPER_DRAFT_CHANGED,
+      draftId: DRAFT,
+    });
   });
 });

@@ -158,6 +158,13 @@ export class Overlay {
     this.say({ kind: "pickSeen" });
   }
 
+  /** The page has heard that `draftId` itself changed: the feed reads it at once.
+   * Ignored for any draft but the one shown. */
+  draftSeen(draftId: string): void {
+    if (this.dead || draftId !== this.draftId || this.port === null) return;
+    this.say({ kind: "draftSeen" });
+  }
+
   /** The browser says the network is back: the worker tries now rather than after
    * its wait. */
   online(): void {

@@ -282,13 +282,13 @@ class DraftSession:
         if isinstance(self._source, FedSource):
             self._source.watched_by(viewer)
 
-    def feed(self, picks: list[Any], draft: Any | None) -> bool:
+    def feed(self, picks: list[Any], draft: Any | None, traded: list[Any] | None = None) -> bool:
         """Hand over what a client read from the platform, to a source that takes it.
         True if the source took it; :class:`~ontheclock.adapters.errors.UnexpectedPayloadError`
         if it isn't what the platform sends."""
         if self.ended or not isinstance(self._source, FedSource):
             return False
-        return self._source.accept_feed(picks, draft)
+        return self._source.accept_feed(picks, draft, traded)
 
     def feed_unreadable(self, viewer: str | None = None) -> bool:
         """Pass on that the feeding client cannot read the platform (see
