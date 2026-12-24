@@ -51,6 +51,21 @@ const top = (page, selector) =>
         .first()
         .evaluate((e) => Math.round(e.getBoundingClientRect().top));
 
+/** Signed out (Google on): the server turns every league read away with a 401. */
+async function signedOut(browser, base, query = "") {
+    const context = await browser.newContext({ ...PHONE, locale: "en-US" });
+    const page = await context.newPage();
+    await page.route("**/auth/me", (route) =>
+        route.fulfill({ json: { google: true, signedIn: false, email: null } }),
+    );
+    await page.route("**/api/v1/**", (route) =>
+        route.fulfill({ status: 401, json: { detail: "no" } }),
+    );
+    await page.goto(`${base}/${query}`, { waitUntil: "load" });
+    await page.locator(".otd-setup").waitFor({ timeout: WAIT });
+    return { context, page };
+}
+
 const browser = await chromium.launch({ executablePath: process.env.OTC_CHROMIUM });
 const server = await serve(join(root, "dist/dashboard"));
 const base = `http://127.0.0.1:${server.address().port}`;
@@ -115,6 +130,31 @@ try {
     check(/Get the extension/.test(await form(none.page)), "No league: the install link stays");
     check(!(await none.page.locator(".ots-ready-line").count()), "No league: no Get ready line");
     await none.context.close();
+    // Signed out: a good league link is not called bad, it stays, and sign-in carries it back.
+    const LEAGUE = "1180208371531350016";
+    const out = await signedOut(browser, base);
+    await out.page.locator("input[name=draft]").fill(`https://sleeper.com/leagues/${LEAGUE}`);
+    await out.page.getByRole("button", { name: "Follow the draft" }).click();
+    const alert = await out.page.getByRole("alert").innerText();
+    check(/Sign in first, then follow the draft/.test(alert), "signed out: asks to sign in", alert);
+    check(
+        (await out.page.locator("input[name=draft]").inputValue()).includes(LEAGUE),
+        "signed out: the pasted link is still in the box",
+    );
+    const href = await out.page.getByRole("link", { name: /Google/ }).getAttribute("href");
+    check(
+        href === `/auth/google/start?next=${encodeURIComponent(`/app/?paste=${LEAGUE}`)}`,
+        "signed out: sign-in comes back with the league",
+        href,
+    );
+    await out.context.close();
+    // Back from sign-in: the number is in the box, and nothing is followed.
+    const back = await signedOut(browser, base, `?paste=${LEAGUE}`);
+    check(
+        (await back.page.locator("input[name=draft]").inputValue()) === LEAGUE,
+        "back from sign-in: the league is in the box",
+    );
+    await back.context.close();
     console.log("e2e: passed");
 } finally {
     await browser.close();

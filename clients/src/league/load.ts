@@ -91,7 +91,7 @@ export function notReady(json: unknown): NotReady {
   return { message: text, mode: "again" };
 }
 export const LOST_REQUEST = "Couldn't reach the server. Try again in a moment.";
-const TOO_MANY = "Too many tries from here. Wait a minute.";
+export const TOO_MANY = "Too many tries from here. Wait a minute.";
 const LEAGUE_ID = /^\d{6,25}$/;
 const LEAGUE_IN_LINK = /\/leagues\/(\d{6,25})(?:[/?#]|$)/;
 const USERNAME = /^[A-Za-z0-9_]{1,40}$/;

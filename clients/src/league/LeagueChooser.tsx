@@ -27,6 +27,7 @@ import {
 } from "./load";
 import { IDP_NOTICE } from "../core/idp";
 import { KeyForm } from "../site/KeyForm";
+import { noLeaguesYet, otherPlatform, whatWasPasted, type Problem } from "./pasted";
 import { GetExtension } from "../ui/GetExtension";
 import { useAccountProbe } from "../site/account-probe";
 
@@ -87,7 +88,7 @@ function SleeperChooser(props: ChooserProps): JSX.Element {
     setUser(next);
     props.onUserTyped?.(next);
   };
-  const [problem, setProblem] = useState("");
+  const [problem, setProblem] = useState<Problem | null>(null);
   const [found, setFound] = useState<LoadedUserLeagues | "loading" | null>(null);
   const done = found !== null && found !== "loading" ? found : null;
   return (
@@ -100,9 +101,15 @@ function SleeperChooser(props: ChooserProps): JSX.Element {
         onFound={setFound}
         onProblem={setProblem}
       />
-      {problem !== "" && (
+      {problem !== null && (
         <p class="otd-problem" role="alert">
-          {problem}
+          {problem.message}
+          {problem.link === undefined ? null : (
+            <>
+              {" "}
+              <a href={problem.link.href}>{problem.link.label}</a>
+            </>
+          )}
         </p>
       )}
       <PasteLeague
@@ -122,17 +129,17 @@ function FindLeagues(
     readonly onUser: (user: string) => void;
     readonly found: LoadedUserLeagues | "loading" | null;
     readonly onFound: (found: LoadedUserLeagues | "loading") => void;
-    readonly onProblem: (problem: string) => void;
+    readonly onProblem: (problem: Problem | null) => void;
   },
 ): JSX.Element {
   const { serverUrl, fetch, token, user, found, onFound } = props;
   const latest = useRef(0);
   const search = (): void => {
     if (!validUsername(user)) {
-      props.onProblem("Enter your Sleeper username.");
+      props.onProblem({ message: "Enter your Sleeper username." });
       return;
     }
-    props.onProblem("");
+    props.onProblem(null);
     onFound("loading");
     const mine = ++latest.current;
     void loadUserLeagues(fetch, serverUrl, token, user).then((result) => {
@@ -181,6 +188,7 @@ function FindLeagues(
       )}
       {done?.kind === "ok" && (
         <LeagueList
+          user={user}
           leagues={done.leagues}
           current={props.choice?.leagueId ?? null}
           onPick={(league) =>
@@ -214,7 +222,7 @@ function NeedsSignIn(props: {
 function PasteLeague(props: {
   readonly user: string;
   readonly known: readonly SleeperUserLeague[];
-  readonly onProblem: (problem: string) => void;
+  readonly onProblem: (problem: Problem | null) => void;
   readonly onSleeper: (choice: LeagueChoice) => void;
 }): JSX.Element {
   const [link, setLink] = useState("");
@@ -225,11 +233,15 @@ function PasteLeague(props: {
         event.preventDefault();
         const leagueId = leagueIdFromInput(link);
         if (leagueId === null) {
-          props.onProblem("Paste a Sleeper league link or its number.");
+          props.onProblem(
+            otherPlatform(whatWasPasted(link)) ?? {
+              message: "Paste a Sleeper league link or its number.",
+            },
+          );
         } else if (!validUsername(props.user)) {
-          props.onProblem("Enter your Sleeper username above.");
+          props.onProblem({ message: "Enter your Sleeper username above." });
         } else {
-          props.onProblem("");
+          props.onProblem(null);
           const username = props.user.trim();
           const name = props.known.find((l) => l.leagueId === leagueId)?.name;
           props.onSleeper(
@@ -257,6 +269,7 @@ function PasteLeague(props: {
 }
 
 function LeagueList(props: {
+  readonly user: string;
   readonly leagues: readonly SleeperUserLeague[];
   readonly current: string | null;
   readonly onPick: (league: SleeperUserLeague) => void;
@@ -264,7 +277,7 @@ function LeagueList(props: {
   if (props.leagues.length === 0) {
     return (
       <p class="ots-status">
-        No leagues for that username this season. Check the spelling, or paste a league link below.
+        {noLeaguesYet(props.user).message} <a href="/app/practice/">Go to Practice</a>
       </p>
     );
   }
