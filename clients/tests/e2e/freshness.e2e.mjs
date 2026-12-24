@@ -103,7 +103,7 @@ async function main() {
         await options.locator("#attention").waitFor({ state: "visible" });
         const line = await options.locator("#attention-lines").innerText();
         check(
-            /older than the server's \(since \w{3}\)/.test(line) &&
+            /older than the newest one \(since \w{3}\)/.test(line) &&
                 line.includes("chrome://extensions"),
             "an old copy shows the line on the settings page",
         );
