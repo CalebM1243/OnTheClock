@@ -9510,6 +9510,17 @@
       ],
       "title": "Draftid"
      },
+     "draftStart": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Draftstart"
+     },
      "guillotine": {
       "title": "Guillotine",
       "type": "boolean"
