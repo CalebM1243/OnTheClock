@@ -120,7 +120,9 @@ export function MatchupCard(props: {
         <p class="otl-match-week">Week {lineup.week}</p>
       ) : (
         <div class="otl-match-head">
-          <h2 id="otl-lineup-title">{props.title}</h2>
+          <h2 id="otl-lineup-title" data-page-heading>
+            {props.title}
+          </h2>
           {props.aside}
         </div>
       )}

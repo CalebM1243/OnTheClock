@@ -26,7 +26,9 @@ export function Recap({ input }: { readonly input: RecapInput }): JSX.Element {
   };
   return (
     <section class="otr-recap" aria-labelledby="otr-title">
-      <h2 id="otr-title">Season recap</h2>
+      <h2 id="otr-title" data-page-heading>
+        Season recap
+      </h2>
       <ul class="otr-grid">
         {awards.map((a) => (
           <li key={a.id} class={`otr-award otr-${a.tone}`}>

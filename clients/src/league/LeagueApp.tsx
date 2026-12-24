@@ -26,6 +26,8 @@ import {
 import { KeyForm } from "../site/KeyForm";
 import { useAccountProbe } from "../site/account-probe";
 import { KeyContext } from "./NeedsKey";
+import { usePageFocus } from "./page-focus";
+import { ReadyLine } from "./ready-line";
 import { OpponentsGate } from "./OpponentsGate";
 import { TabBar } from "./TabBar";
 import type { TabProps } from "./types";
@@ -71,56 +73,6 @@ function useTabTitle(view: string): void {
   }, [view]);
 }
 
-/** The heading a page opened from More (or by a jump) puts keyboard focus on. */
-const PAGE_HEADING = ".otl-tabs ~ h2, .otl-tabs ~ * h2";
-const FOCUS_WAIT_MS = 5000;
-
-/**
- * After a page is opened from inside the page (not with the four tab buttons, not on first
- * load, not by Back), focus moves to the page's first heading and the page is scrolled to the
- * top. The heading may not be there yet (a page that loads first shows its own heading), so
- * this waits for it, for a few seconds at most. `arm` marks the next view change.
- */
-function usePageFocus(view: string, frame: { readonly current: HTMLElement | null }) {
-  const armed = useRef(false);
-  useEffect(() => {
-    if (!armed.current) return undefined;
-    armed.current = false;
-    const root = frame.current;
-    if (root === null) return undefined;
-    const find = (): HTMLElement | null =>
-      Array.from(root.querySelectorAll<HTMLElement>(PAGE_HEADING)).find(
-        (h) => h.closest("footer") === null,
-      ) ?? null;
-    const focusIt = (heading: HTMLElement): void => {
-      if (!heading.hasAttribute("tabindex")) heading.setAttribute("tabindex", "-1");
-      heading.focus({ preventScroll: true });
-      globalThis.scrollTo?.(0, 0);
-    };
-    const now = find();
-    if (now !== null) {
-      focusIt(now);
-      return undefined;
-    }
-    const watcher = new MutationObserver(() => {
-      const found = find();
-      if (found === null) return;
-      watcher.disconnect();
-      clearTimeout(timer);
-      focusIt(found);
-    });
-    const timer = setTimeout(() => watcher.disconnect(), FOCUS_WAIT_MS);
-    watcher.observe(root, { childList: true, subtree: true });
-    return () => {
-      watcher.disconnect();
-      clearTimeout(timer);
-    };
-  }, [view]);
-  return (): void => {
-    armed.current = true;
-  };
-}
-
 /** The page's title and focus: the frame to put a ref on, and how a page opens from inside
  * the page (More, "‹ More", a jump), which takes focus; the tab buttons keep it. */
 function usePageBehaviour(view: string, open: (id: string) => void) {
@@ -131,7 +83,26 @@ function usePageBehaviour(view: string, open: (id: string) => void) {
     if (id !== view) arm();
     open(id);
   };
-  return { frame, openPage };
+  return { frame, openPage, arm };
+}
+
+/** Switching the platform in the chooser keeps focus on that platform's button; when the
+ * chooser goes away with the switch (the first choice), on "Switch league", never the body. */
+function useKeepPlatformFocus(
+  platform: Platform,
+  wanted: { current: Platform | null },
+  frame: { readonly current: HTMLElement | null },
+): void {
+  useEffect(() => {
+    const name = wanted.current;
+    wanted.current = null;
+    const root = frame.current;
+    if (name === null || root === null) return;
+    const button =
+      root.querySelector<HTMLElement>(`[data-platform="${name}"]`) ??
+      root.querySelector<HTMLElement>("[data-switch-league]");
+    button?.focus({ preventScroll: true });
+  }, [platform]);
 }
 
 /** The access key, kept in the browser as it is set. */
@@ -233,7 +204,9 @@ function SignInFirst(props: {
 function FirstChoice(props: Parameters<typeof LeagueChooser>[0]): JSX.Element {
   return (
     <section class="ots-card" aria-labelledby="otl-pick-title">
-      <h2 id="otl-pick-title">Choose your league</h2>
+      <h2 id="otl-pick-title" data-page-heading>
+        Choose your league
+      </h2>
       <SignInFirst token={props.token} onKey={props.onKey} />
       <LeagueChooser {...props} />
     </section>
@@ -264,25 +237,14 @@ function useStartLink(props: LeagueAppProps) {
   return { startLink, handedOver };
 }
 
-export function LeagueApp(props: LeagueAppProps): JSX.Element {
-  const { storage, links, tabHistory, serverUrl, fetch } = props;
-  const [token, setKey] = useRememberedKey(storage);
-  const { startLink, handedOver } = useStartLink(props); // before the saved league is read
-  const { platform, setPlatform, choice, setChoice, reload } = useSavedLeague(storage);
-  const [switching, setSwitching] = useState(false);
-  const { view, open, show } = useOpenTab(tabHistory, startLink?.tab ?? null);
-  const { frame, openPage } = usePageBehaviour(view, open);
-  // Counts league changes and tapped alerts: a tab already open reads the league again.
-  const [epoch, setEpoch] = useState(0);
-  const changed = (): void => {
-    reload(); // what is saved now: a different key may have cleared the league
-    setSwitching(false);
-    setEpoch((n) => n + 1);
-  };
-  const useKey = (key: string): void => {
-    setKey(key);
-    changed();
-  };
+/** A tapped alert's link while the page is open: its league and tab. */
+function useAlertLinks(
+  props: LeagueAppProps,
+  handedOver: (hash: string) => boolean,
+  show: (tab: string) => void,
+  changed: () => void,
+): void {
+  const { storage, links, tabHistory } = props;
   useEffect(() => {
     const opened = (hash: string): void => {
       const link = parseDeepLink(hash);
@@ -294,6 +256,29 @@ export function LeagueApp(props: LeagueAppProps): JSX.Element {
     };
     return links?.(opened);
   }, [links, storage, tabHistory]);
+}
+
+export function LeagueApp(props: LeagueAppProps): JSX.Element {
+  const { storage, tabHistory, serverUrl, fetch } = props;
+  const [token, setKey] = useRememberedKey(storage);
+  const { startLink, handedOver } = useStartLink(props); // before the saved league is read
+  const { platform, setPlatform, choice, setChoice, reload } = useSavedLeague(storage);
+  const [switching, setSwitching] = useState(false);
+  const { view, open, show } = useOpenTab(tabHistory, startLink?.tab ?? null);
+  const { frame, openPage, arm } = usePageBehaviour(view, open);
+  // Counts league changes and tapped alerts: a tab already open reads the league again.
+  const [epoch, setEpoch] = useState(0);
+  const platformFocus = useRef<Platform | null>(null);
+  const changed = (): void => {
+    reload(); // what is saved now: a different key may have cleared the league
+    setSwitching(false);
+    setEpoch((n) => n + 1);
+  };
+  const useKey = (key: string): void => {
+    setKey(key);
+    changed();
+  };
+  useAlertLinks(props, handedOver, show, changed);
   useLeagueName(props, token, choice, setChoice);
 
   const chooser = {
@@ -307,24 +292,29 @@ export function LeagueApp(props: LeagueAppProps): JSX.Element {
     choice,
     onPlatform: (next: Platform): void => {
       rememberPlatform(storage, next);
+      platformFocus.current = next;
       setPlatform(next);
     },
     onSleeper: (next: LeagueChoice): void => {
       rememberSleeper(storage, next);
+      arm(); // the page reads the league again: focus follows it
       changed();
     },
     ...rememberedUser(storage),
     onEspn: (leagueId: string): void => {
       rememberEspn(storage, leagueId);
+      arm();
       changed();
     },
   };
+  useKeepPlatformFocus(platform, platformFocus, frame);
   // A Sleeper league has to be chosen before any tab has anything to read: the chooser
   // takes the tab's place, so no tab has to send the person elsewhere.
   const needsLeague = platform === "sleeper" && choice === null;
   return (
     <KeyContext.Provider value={useKey}>
       <div class="ots-frame" ref={frame}>
+        <ReadyLine view={view} frame={frame} />
         <PageHeader page="league" title="league" />
         {!needsLeague && (
           <LeagueBar {...chooser} open={switching} onOpen={setSwitching} epoch={epoch} />

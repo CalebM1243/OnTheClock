@@ -107,7 +107,7 @@ function NoEspnLeague(props: {
 }): JSX.Element {
   return (
     <section class="ots-card" aria-labelledby="otl-espn-title">
-      <h2 id="otl-espn-title">
+      <h2 id="otl-espn-title" data-page-heading>
         {espnLeagueWasKnown(props.storage, props.token)
           ? EXPIRED_VISIT_TITLE
           : "No ESPN league yet"}
@@ -312,7 +312,7 @@ function MovesSection(props: {
   const sourceLine = weeklySourceText(advice.weeklySource);
   return (
     <section class="ots-card" aria-labelledby="otl-moves-title">
-      <h2 id="otl-moves-title" tabIndex={-1}>
+      <h2 id="otl-moves-title" data-page-heading tabIndex={-1}>
         Week {advice.week} waiver moves
       </h2>
       <p class="otl-age">

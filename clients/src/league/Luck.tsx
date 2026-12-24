@@ -70,7 +70,9 @@ function LuckView(props: { readonly luck: LuckOut; readonly label: Label }): JSX
   return (
     <>
       <section class="ots-card" aria-labelledby="otl-luck-title">
-        <h2 id="otl-luck-title">Who the schedule helped and hurt</h2>
+        <h2 id="otl-luck-title" data-page-heading>
+          Who the schedule helped and hurt
+        </h2>
         <div class="otl-luckcards">
           <div class="otl-luckcard otl-lucky">
             <span>Luckiest</span>

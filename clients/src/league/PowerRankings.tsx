@@ -93,7 +93,9 @@ function PowerView(props: { readonly power: Power }): JSX.Element {
   const teams = power.teams.length;
   return (
     <section class="ots-card" aria-labelledby="otl-power-title">
-      <h2 id="otl-power-title">Power rankings after week {power.week}</h2>
+      <h2 id="otl-power-title" data-page-heading>
+        Power rankings after week {power.week}
+      </h2>
       <ol class="otl-power">
         {power.teams.map((team) => (
           <PowerRow key={team.team} team={team} teams={teams} />
