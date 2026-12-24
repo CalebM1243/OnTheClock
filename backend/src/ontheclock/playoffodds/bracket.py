@@ -515,21 +515,27 @@ def _unlinked_rounds(
             and not lost & {_team_id(g.get("t1")), _team_id(g.get("t2"))}
         }
         out.update(found)
-        lost |= {t for g in found.values() if (t := _team_id(g.get("l"))) is not None}
+        lost |= {t for g in found.values() if (t := _loser(g)) is not None}
     return out
+
+
+def _loser(game: Mapping[str, Any]) -> int | None:
+    """Who lost a decided game: Sleeper's ``l``, else (not sent) the other side."""
+    winner = _team_id(game.get("w"))
+    if winner is None:
+        return None
+    loser = _team_id(game.get("l"))
+    if loser is None:
+        sides = [_team_id(game.get("t1")), _team_id(game.get("t2"))]
+        loser = next((t for t in sides if t is not None and t != winner), None)
+    return loser
 
 
 def _eliminated(tree: Mapping[int, Mapping[str, Any]], low: int) -> dict[int, int]:
     """Team -> the round (0-based) it lost in, from the decided games on the way to the title."""
     out: dict[int, int] = {}
     for g in tree.values():
-        winner = _team_id(g.get("w"))
-        if winner is None:
-            continue
-        loser = _team_id(g.get("l"))
-        if loser is None:  # not sent: the other side of the game
-            sides = [_team_id(g.get("t1")), _team_id(g.get("t2"))]
-            loser = next((t for t in sides if t is not None and t != winner), None)
+        loser = _loser(g)
         if loser is not None:
             out[loser] = int(g.get("r") or 0) - low
     return out
