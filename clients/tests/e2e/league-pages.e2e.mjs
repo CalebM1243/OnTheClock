@@ -213,10 +213,119 @@ async function firstJobInView(browser, base) {
             const height = settings.viewport.height;
             if (box === null || box.y + box.height > height)
                 found.push(`${device}: first job below the fold`);
+            // The matchup, every job (up to three) and the one amber button are all in view.
+            const every = await page.locator(".otl-job").count();
+            const all = await page
+                .locator(".otl-job")
+                .evaluateAll((els) =>
+                    els.slice(0, 3).map((el) => el.getBoundingClientRect().bottom),
+                );
+            const go = await page.locator('.otl-go a[data-kind="primary"]').first().boundingBox();
+            const match = await page.locator(".otl-match").first().boundingBox();
+            if (match === null || all.some((b) => b > height))
+                found.push(`${device}: the matchup or a job is below the fold`);
+            if (go === null) found.push(`${device}: no amber button on This week`);
+            else if (device === "390 x 844" && go.y + go.height > height && every <= 3)
+                found.push(`${device}: the amber button is below the fold`);
             if (bar.wide || bar.buttons !== 5)
                 found.push(`${device}: the buttons do not fit (${bar.buttons})`);
         } finally {
             await page.close();
+        }
+    }
+    return found;
+}
+
+/** Lineup and Waivers use the screen: short on a phone, two columns from 900 px, with the
+ * page's order (the keyboard's) the same as the order seen (a column at a time). */
+async function layoutWorks(browser, base) {
+    const found = [];
+    const laptop = { viewport: { width: 1366, height: 768 } };
+    for (const [device, settings, limit] of [
+        ["390 x 844", PHONE, 2400],
+        ["1366 x 768", laptop, 1400],
+    ]) {
+        for (const [tab, label] of [
+            ["lineup", "Lineup"],
+            ["waivers", "Waivers"],
+        ]) {
+            const page = await browser.newPage(settings);
+            page.setDefaultTimeout(WAIT);
+            try {
+                await answerAll(page, false);
+                await page.goto(`${base}/league/`);
+                await remember(page);
+                await page.reload();
+                await openTab(page, label);
+                await page.locator(tab === "lineup" ? ".otl-lineup" : ".otl-wv").waitFor();
+                const info = await page.evaluate((which) => {
+                    const root = document.querySelector(
+                        which === "lineup" ? ".otl-lineup" : ".otl-wv",
+                    );
+                    const cards = [
+                        ...root.querySelectorAll(
+                            ":scope > section, :scope > div > section, :scope > details, :scope > div > details",
+                        ),
+                    ].filter(
+                        // Only a card with something to tab to has a keyboard order.
+                        (el) =>
+                            el.getBoundingClientRect().height > 0 &&
+                            el.querySelector(
+                                "a[href], button, input, select, summary, [tabindex]",
+                            ) !== null,
+                    );
+                    const rect = (el) => el.getBoundingClientRect();
+                    // A full-width card ends a block: inside a block the order seen is a column
+                    // at a time, and the blocks follow each other.
+                    const wide = (el) => rect(el).width > rect(root).width * 0.7;
+                    const seen = [];
+                    let block = [];
+                    const flush = () => {
+                        block.sort(
+                            (a, b) =>
+                                Math.round(rect(a).left / 100) - Math.round(rect(b).left / 100) ||
+                                rect(a).top - rect(b).top,
+                        );
+                        seen.push(...block);
+                        block = [];
+                    };
+                    for (const el of cards) {
+                        if (wide(el)) {
+                            flush();
+                            seen.push(el);
+                        } else block.push(el);
+                    }
+                    flush();
+                    const change = root.querySelector(".otl-swap");
+                    return {
+                        height: rect(root).height,
+
+                        sameOrder: cards.every((el, i) => el === seen[i]),
+                        changeBottom: change === null ? null : rect(change).bottom,
+                        sideways:
+                            document.documentElement.scrollWidth >
+                            document.documentElement.clientWidth,
+                    };
+                }, tab);
+                if (tab === "lineup" && info.height > limit)
+                    found.push(
+                        `${label} at ${device} is ${Math.round(info.height)} px (limit ${limit})`,
+                    );
+                if (!info.sameOrder)
+                    found.push(`${label} at ${device}: the order read is not the order seen`);
+                if (info.sideways) found.push(`${label} at ${device} scrolls sideways`);
+                if (
+                    tab === "lineup" &&
+                    device.startsWith("390") &&
+                    info.changeBottom !== null &&
+                    info.changeBottom > 844
+                )
+                    found.push(
+                        `${label} at ${device}: the first change is not fully on the first screen (${Math.round(info.changeBottom)} px)`,
+                    );
+            } finally {
+                await page.close();
+            }
         }
     }
     return found;
@@ -850,6 +959,11 @@ async function newLineShown(browser, base, device) {
             "Show me and Dismiss are at least 44 px high",
         );
         const problems = await pageProblems(page, null, settings);
+        const layout = await layoutWorks(browser, base);
+        check(
+            layout.length === 0,
+            `Lineup and Waivers are short on a phone, in two columns on a laptop, in reading order${layout.length ? `: ${layout.join("; ")}` : ""}`,
+        );
         check(
             problems.length === 0,
             `the page with the line passes the checks: ${problems.join("; ")}`,

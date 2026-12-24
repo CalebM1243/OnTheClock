@@ -37,3 +37,26 @@ describe.each(["guide", "privacy", "terms"])("the %s page", (name) => {
     expect(labels).toEqual(SITE_FOOTER.map((f) => f.label));
   });
 });
+
+describe.each([
+  ["guide", "guide"],
+  ["privacy", "privacy"],
+  ["terms", "terms"],
+])("the %s page's logo and name", (name, label) => {
+  const doc = page(name);
+  const logo = readFileSync(resolve("src/ui/common.tsx"), "utf8");
+  it("has the app's logo", () => {
+    const svg = doc.querySelector(".site-name svg");
+    expect(svg?.getAttribute("viewBox")).toBe("0 0 24 24");
+    expect(svg?.querySelector("circle")?.getAttribute("r")).toBe("8");
+    const path = svg?.querySelector("path")?.getAttribute("d") ?? "";
+    expect(path).not.toBe("");
+    expect(logo).toContain(`d="${path}"`);
+  });
+  it("has the name and the page's own label, and links to the app", () => {
+    const link = doc.querySelector("a.site-name");
+    expect(link?.getAttribute("href")).toBe("/app/");
+    expect(link?.querySelector("b")?.textContent).toBe("OnTheClock");
+    expect(link?.querySelector("span")?.textContent).toBe(label);
+  });
+});

@@ -78,12 +78,13 @@ export function TiersView(props: ListProps): JSX.Element {
     <section class="ots-card otb-section" aria-labelledby="otb-tiers-title">
       <h2 id="otb-tiers-title">{position === "all" ? "Overall tiers" : `${position} tiers`}</h2>
       <div class="otb-filters">
-        <div class="otb-chips" role="group" aria-label="Position">
+        <div class="ot-chips otb-chips" role="group" aria-label="Position">
           {(["all", ...POSITIONS] as const).map((p) => (
             <button
               key={p}
               type="button"
-              class={`otb-chip otb-pos-${p}`}
+              class="otb-chip"
+              data-pos={p}
               aria-pressed={position === p}
               onClick={() => setPosition(p)}
             >
@@ -280,7 +281,7 @@ export function PlayerRow(props: {
       <span class="otb-main">
         <span class="otb-name">
           {player.name}
-          <span class={`otb-pos otb-pos-${player.position ?? "none"}`}>
+          <span class="ot-pos" data-pos={player.position ?? ""}>
             {player.position ?? "?"}
           </span>
           {player.team !== null && <span class="otb-team">{player.team}</span>}

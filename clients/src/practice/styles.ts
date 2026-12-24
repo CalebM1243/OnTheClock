@@ -34,23 +34,18 @@ export const PRACTICE_CSS = `
 .otp-note { margin: 0; color: var(--ot-muted); font-size: 13px; }
 .otp-filters { display: flex; flex-direction: column; gap: 8px; }
 .otp-filters input { height: 44px; border-radius: 12px; border: 1px solid var(--ot-line); background: var(--ot-surface); color: var(--ot-text); padding: 0 14px; font: inherit; }
-.otp-chips { display: flex; flex-wrap: wrap; gap: 6px; }
-.otp-chips button { min-height: 36px; min-width: 44px; border-radius: 18px; border: 1px solid var(--ot-line); background: var(--ot-surface); color: var(--ot-text-2); font: inherit; font-size: 14px; cursor: pointer; }
-.otp-chips button[aria-pressed="true"] { background: var(--ot-accent); color: var(--ot-accent-ink); border-color: var(--ot-accent); font-weight: 700; }
 .otp-players, .otp-picks ol { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
 .otp-players { max-height: 52dvh; overflow-y: auto; border: 1px solid var(--ot-line); border-radius: 12px; }
 .otp-players li, .otp-picks li { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-bottom: 1px solid var(--ot-line); }
 .otp-players li:last-child, .otp-picks li:last-child { border-bottom: 0; }
 .otp-name { flex: 1; min-width: 0; display: flex; flex-direction: column; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .otp-name small { font-weight: 400; color: var(--ot-muted); font-size: 13px; }
-.otp-pos { min-width: 38px; text-align: center; font-size: 12px; font-weight: 700; border-radius: 6px; padding: 3px 0; background: var(--ot-line); color: var(--ot-text); }
-.otp-pos[data-pos="QB"] { background: #5b2c3a; } .otp-pos[data-pos="RB"] { background: #1f4d3a; } .otp-pos[data-pos="WR"] { background: #1f3f5f; } .otp-pos[data-pos="TE"] { background: #5a4220; } .otp-pos[data-pos="K"], .otp-pos[data-pos="DEF"] { background: #3a3a48; }
-.otp-players button { height: 36px; padding: 0 14px; border-radius: 10px; border: 0; background: var(--ot-accent); color: var(--ot-accent-ink); font: inherit; font-weight: 700; cursor: pointer; }
-.otp-players button:disabled { background: var(--ot-line); color: var(--ot-faint); cursor: default; }
-.otp-players button:focus-visible, .otp-chips button:focus-visible, .otp-secondary:focus-visible, .otp-filters input:focus-visible { outline: 2px solid var(--ot-link); outline-offset: 2px; }
+.otp-players button { height: 36px; padding: 0 14px; border-radius: 10px; border: 1px solid var(--ot-line-strong); background: var(--ot-raised); color: var(--ot-text); font: inherit; font-size: var(--ot-text-sm); font-weight: 600; cursor: pointer; }
+.otp-players button:disabled { background: transparent; border-color: var(--ot-line); color: var(--ot-faint); cursor: default; }
+.otp-players button:focus-visible, .otp-secondary:focus-visible, .otp-filters input:focus-visible { outline: 2px solid var(--ot-link); outline-offset: 2px; }
 .otp-picks h2 { margin: 4px 0 6px; font-size: 15px; color: var(--ot-muted); }
 .otp-picks .otp-me { background: var(--ot-accent-bg); }
-@media (pointer: coarse) { .otp-chips button, .otp-players button { min-height: 44px; } }
+@media (pointer: coarse) { .otp-players button { min-height: 44px; } }
 .otp-no { min-width: 40px; color: var(--ot-muted); font-size: 13px; font-variant-numeric: tabular-nums; }
 .otp-empty { color: var(--ot-muted); }
 .otp-auction { display: flex; flex-direction: column; gap: 10px; }

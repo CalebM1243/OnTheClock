@@ -65,6 +65,14 @@ html, body { margin: 0; min-height: 100%; background: var(--ot-bg); color: var(-
 .ots-frame summary::-webkit-details-marker { display: none; }
 .ots-frame summary::before { content: ""; display: inline-block; flex: none; box-sizing: border-box; width: 7px; height: 7px; margin: 0 10px 2px 3px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(-45deg); transition: transform .12s; }
 .ots-frame details[open] > summary::before { transform: rotate(45deg); margin-bottom: 4px; }
+:where(.ots-frame) :where(details) { margin: 0; }
+/* A card that is itself a fold: closed, it is one tap row. */
+@media (pointer: coarse) { :where(.ots-frame) :where(summary) { min-height: var(--ot-control); box-sizing: border-box; padding: 12px 0; line-height: 1.5; } }
+.ots-frame details.ots-card { padding-top: 0; padding-bottom: 0; }
+.ots-frame details.ots-card > summary { display: flex; align-items: center; min-height: 48px; padding: 0; line-height: 1.4; }
+.ots-frame details.ots-card[open] { padding-bottom: var(--ot-space-4); }
+/* A closed fold that ends a card: its tap row is mostly air, so it sits in the card's own padding. */
+.ots-frame .ots-card > details:last-child:not([open]) { margin-bottom: calc(-1 * var(--ot-space-3)); }
 @media (prefers-reduced-motion: reduce) { .ots-frame summary::before { transition: none; } }
 :where(.ots-frame) :where(table) { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; font-size: var(--ot-text-sm); }
 :where(.ots-frame) :where(th, td) { text-align: left; padding: var(--ot-space-2) var(--ot-space-3) var(--ot-space-2) 0; border-bottom: 1px solid var(--ot-line); vertical-align: top; }
@@ -78,7 +86,8 @@ html, body { margin: 0; min-height: 100%; background: var(--ot-bg); color: var(-
 const BUTTONS = `
 :where(.ots-frame) :where(button) { font: inherit; color: inherit; cursor: pointer; }
 :where(.ots-frame) :where(button:disabled) { cursor: not-allowed; }
-.ot-btn, :where(.ots-card) :where(button:not([class])) { display: inline-flex; align-items: center; justify-content: center; gap: var(--ot-space-2); min-height: var(--ot-control); padding: 0 var(--ot-space-4); border-radius: var(--ot-radius-md); border: 1px solid var(--ot-line-strong); background: var(--ot-raised); color: var(--ot-text); font: inherit; font-size: var(--ot-text-sm); font-weight: 600; cursor: pointer; white-space: nowrap; }
+.ot-btn, :where(.ots-card) :where(button:not([class])) { display: inline-flex; align-items: center; justify-content: center; gap: var(--ot-space-2); min-height: var(--ot-control); padding: 0 var(--ot-space-4); border-radius: var(--ot-radius-md); border: 1px solid var(--ot-line-strong); background: var(--ot-raised); color: var(--ot-text); font: inherit; font-size: var(--ot-text-sm); font-weight: 600; cursor: pointer; white-space: nowrap; box-sizing: border-box; }
+a.ot-btn { text-decoration: none; }
 .ot-btn:hover:not(:disabled), :where(.ots-card) :where(button:not([class]):hover:not(:disabled)) { border-color: var(--ot-muted); }
 .ot-btn[data-wrap="true"] { white-space: normal; text-align: center; padding-top: var(--ot-space-1); padding-bottom: var(--ot-space-1); }
 .ot-btn[data-kind="primary"] { background: var(--ot-accent); border-color: var(--ot-accent); color: var(--ot-accent-ink); font-weight: 700; }
@@ -111,7 +120,7 @@ const SWITCHES = `
 
 .ot-tabbar { display: flex; gap: var(--ot-space-1); overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--ot-line); margin: 0 calc(-1 * var(--ot-space-1)); padding: 0 var(--ot-space-1); max-width: 100vw; box-sizing: border-box; }
 .ot-tabbar::-webkit-scrollbar { display: none; }
-.ot-tabbar button { flex: none; min-height: var(--ot-control); padding: 0 var(--ot-space-3); border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; background: transparent; color: var(--ot-muted); font: inherit; font-size: var(--ot-text-sm); font-weight: 600; white-space: nowrap; cursor: pointer; }
+.ot-tabbar button { flex: none; min-height: var(--ot-control); padding: 0 var(--ot-space-3); border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--ot-muted); font: inherit; font-size: var(--ot-text-sm); font-weight: 600; white-space: nowrap; cursor: pointer; }
 .ot-tabbar button:hover { color: var(--ot-text); }
 .ot-tabbar button[aria-pressed="true"], .ot-tabbar button[aria-selected="true"] { color: var(--ot-text); border-bottom-color: var(--ot-accent); }
 .ot-tabbar button:focus-visible { outline-offset: -2px; }
@@ -124,8 +133,16 @@ const BITS = `
 .ot-badge[data-tone="accent"] { background: var(--ot-accent-bg); border-color: var(--ot-accent-line); color: var(--ot-accent-text); }
 .ot-badge[data-tone="good"] { background: var(--ot-good-bg); border-color: var(--ot-good-line); color: var(--ot-good); }
 .ot-badge[data-tone="bad"] { background: var(--ot-bad-bg); border-color: var(--ot-bad-line); color: var(--ot-bad); }
-.ot-up { color: var(--ot-good); }
-.ot-down { color: var(--ot-bad); }
+/* Filter chips: one of a few, chosen white like .ot-seg. Amber is for actions only. */
+.ot-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.ot-chips button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: var(--ot-control); min-width: 48px; padding: 0 14px; border-radius: var(--ot-radius-pill); border: 1px solid var(--ot-line-strong); background: transparent; color: var(--ot-text-2); font: inherit; font-size: var(--ot-text-sm); font-weight: 600; cursor: pointer; }
+.ot-chips button:hover { border-color: var(--ot-muted); }
+.ot-chips button[aria-pressed="true"] { background: var(--ot-text); border-color: var(--ot-text); color: var(--ot-bg); }
+/* A player's position: the draft panel's tinted tag, on every page. */
+.ot-pos { --pos: var(--ot-pos-def); display: inline-flex; align-items: center; justify-content: center; flex: none; min-width: 34px; height: 20px; padding: 0 4px; box-sizing: border-box; border-radius: 5px; font-size: var(--ot-text-xs); font-weight: 700; background: var(--ot-raised); background: color-mix(in srgb, var(--pos) 20%, var(--ot-bg)); color: var(--pos); }
+.ot-pos[data-pos="QB"] { --pos: var(--ot-pos-qb); } .ot-pos[data-pos="RB"] { --pos: var(--ot-pos-rb); } .ot-pos[data-pos="WR"] { --pos: var(--ot-pos-wr); } .ot-pos[data-pos="TE"] { --pos: var(--ot-pos-te); } .ot-pos[data-pos="K"] { --pos: var(--ot-pos-k); }
+.ots-frame .ot-up { color: var(--ot-good); }
+.ots-frame .ot-down { color: var(--ot-bad); }
 .ot-flat { color: var(--ot-muted); }
 .ot-empty { padding: var(--ot-space-7) var(--ot-space-4); text-align: center; color: var(--ot-muted); border: 1px dashed var(--ot-line-strong); border-radius: var(--ot-radius-lg); }
 
