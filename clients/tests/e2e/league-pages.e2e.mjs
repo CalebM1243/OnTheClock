@@ -648,6 +648,60 @@ async function newLineShown(browser, base, device) {
     }
 }
 
+/** Keyboard focus and the title (#1017): a page opened from More takes focus on its heading,
+ * "‹ More" on More's, and a timed re-read moves nothing. The title follows the page. */
+async function focusKept(browser, base) {
+    const page = await browser.newPage(DESKTOP);
+    page.setDefaultTimeout(WAIT);
+    try {
+        await page.clock.install({ time: new Date("2026-12-27T15:50:00Z") });
+        await answerAll(page, false);
+        await page.goto(`${base}/league/`);
+        await remember(page);
+        const titled = async (title, what) => {
+            await page.waitForFunction((t) => document.title === t, title).catch(() => null);
+            check((await page.title()) === title, what);
+        };
+        const onHeading = (name) =>
+            page.evaluate(
+                (wanted) =>
+                    document.activeElement?.tagName === "H2" &&
+                    document.activeElement.textContent.includes(wanted),
+                name,
+            );
+        await page.getByRole("button", { name: "Lineup", exact: true }).click();
+        await titled("Lineup - OnTheClock", "the Lineup tab is titled Lineup");
+        await page.getByRole("button", { name: "Waivers", exact: true }).click();
+        await titled("Waivers - OnTheClock", "the Waivers tab is titled Waivers");
+        await page.getByRole("button", { name: "More", exact: true }).focus();
+        await page.keyboard.press("Enter");
+        await page.getByRole("heading", { name: "More", exact: true }).waitFor();
+        check(
+            await page.evaluate(() => document.activeElement?.textContent === "More"),
+            "the More button keeps focus when the list opens",
+        );
+        await page.getByRole("button", { name: "Playoff odds", exact: true }).focus();
+        await page.keyboard.press("Enter");
+        await page.locator("#otl-odds-title").waitFor();
+        await page.waitForFunction(() => document.activeElement?.id === "otl-odds-title");
+        check(await onHeading("week by week"), "Playoff odds: focus is on the page's heading");
+        await titled("Playoff odds - OnTheClock", "the page is titled Playoff odds");
+        const top = await page.evaluate(() => globalThis.scrollY);
+        await page.clock.fastForward("05:05");
+        check(
+            (await page.evaluate(() => document.activeElement?.id)) === "otl-odds-title" &&
+                (await page.evaluate(() => globalThis.scrollY)) === top,
+            "a timed re-read moves neither focus nor the page",
+        );
+        await page.getByRole("button", { name: "‹ More" }).focus();
+        await page.keyboard.press("Enter");
+        await page.waitForFunction(() => document.activeElement?.id === "otl-more-title");
+        await titled("More - OnTheClock", "the More list is titled More");
+    } finally {
+        await page.close();
+    }
+}
+
 async function main() {
     check(existsSync(join(root, "dist/dashboard/index.html")), "the dashboard has been built");
     if (SHOTS !== null) mkdirSync(SHOTS, { recursive: true });
@@ -694,6 +748,7 @@ async function main() {
             "on a phone held sideways the practice panel's advice still scrolls",
         );
         await wakeReadsAgain(browser, base);
+        await focusKept(browser, base);
         await newLineShown(browser, base, PHONE);
         await newLineShown(browser, base, SMALL_PHONE);
         check(
