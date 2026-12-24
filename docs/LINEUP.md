@@ -282,6 +282,9 @@ above 0 means no mark-down, a row without one means he is out (a hole). Details:
 docs/WAIVERS.md, "Questionable players" (#759). The 2026 league test reads its own numbers and does not
 use this.
 
+* **Who gets it.** While sign-up is by invite, everyone. Once it is open
+  (`ONTHECLOCK_SIGNUP=open`), only the operator's own Lineup tab and kickoff alert; other
+  accounts get Sleeper's number, and so do the playoff odds, which every account shares.
 * **ESPN's read.** One shared read for every league of the week's public projections
   (`lm-api-reads.fantasy.espn.com`, `leaguedefaults/3?view=kona_player_info`, no login, no
   user or league data sent; about 9 MB for 600 players in December 2026). Read only when a

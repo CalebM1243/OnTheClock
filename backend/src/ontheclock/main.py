@@ -576,7 +576,11 @@ def _alert_loop(app: FastAPI) -> contextlib.AbstractAsyncContextManager[None]:
             ready.sender,
             lines,
             {
-                "sleeper": alert_loop.SleeperReader(service, LineupService(service)),
+                "sleeper": alert_loop.SleeperReader(
+                    service,
+                    LineupService(service, espn_for_all=app.state.settings.signup != "open"),
+                    operator=owner,
+                ),
                 "espn": _espn_alert_reader(app),
             },
             active=active,

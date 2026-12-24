@@ -8,7 +8,7 @@ import asyncio
 import json
 from dataclasses import replace
 from datetime import timedelta
-from types import MappingProxyType
+from types import MappingProxyType, SimpleNamespace
 from typing import Any
 
 import pytest
@@ -27,7 +27,9 @@ from ontheclock.adapters.sleeper.projections import (
     league_points,
     league_table,
 )
-from ontheclock.api.lineup import AVERAGED_NOTE, lineup_out
+from ontheclock.alerts_push.loop import SleeperReader
+from ontheclock.alerts_push.store import League
+from ontheclock.api.lineup import AVERAGED_NOTE, get_lineups, lineup_out
 from ontheclock.domain.enums import Position
 from ontheclock.domain.models import ScoringSettings
 from ontheclock.lineups.sleeper import LineupService
@@ -40,6 +42,7 @@ from ontheclock.waivers.sleeper_average import (
     espn_row,
 )
 from tests.unit import test_sleeper_questionable as q
+from tests.unit.test_alerts_loop import SUNDAY, slate
 
 QB, RB, WR, TE = Position.QB, Position.RB, Position.WR, Position.TE
 
@@ -612,3 +615,45 @@ def test_the_server_wires_the_average_to_its_own_player_list() -> None:
     off = create_app(Settings(_env_file=None, sleeper_projection_average=False))
     off.state.sleeper_client = _Client(_rows())
     assert get_waivers_of(off)._average is None
+
+
+def test_once_sign_up_is_open_only_the_operator_gets_espns_number() -> None:
+    service, _ = _service(espn=_Espn(_espn_rows()))
+    lineups = LineupService(service, espn_for_all=False)
+    other = asyncio.run(lineups.week("1", "me"))
+    operator = asyncio.run(lineups.week("1", "me", operator=True))
+    assert not other.averaged
+    assert other.players["h12"].this_week == 12.0
+    assert operator.averaged
+    assert operator.players["h12"].this_week == pytest.approx((12.0 + 10.0) / 2)
+    # Shared by every account (the playoff odds): Sleeper's number.
+    assert not any(w.averaged for w in asyncio.run(lineups.team_weeks("1")).values())
+
+
+@pytest.mark.parametrize("operator", [False, True])
+def test_the_alert_reads_the_same_number_as_the_page(operator: bool) -> None:
+    service, _ = _service(espn=_Espn(_espn_rows()))
+    seen: list[bool] = []
+
+    class _Lineups(LineupService):
+        async def week(self, *args: Any, **kwargs: Any) -> Any:
+            week = await super().week(*args, **kwargs)
+            seen.append(week.averaged)
+            return week
+
+    reader = SleeperReader(
+        service,
+        _Lineups(service, espn_for_all=False),
+        clock=lambda: q.KICKOFF - timedelta(days=1),
+        operator=lambda _: operator,
+    )
+    asyncio.run(reader(1, League("sleeper", "1", "me"), slate(BUF=SUNDAY)))
+    assert seen == [operator]
+
+
+@pytest.mark.parametrize(("signup", "for_all"), [("invite", True), ("open", False)])
+def test_the_page_follows_the_sign_up_setting(signup: str, for_all: bool) -> None:
+    service, _ = _service()
+    state = SimpleNamespace(waivers=service, settings=SimpleNamespace(signup=signup))
+    request = SimpleNamespace(app=SimpleNamespace(state=state))
+    assert get_lineups(request)._espn_for_all is for_all  # type: ignore[arg-type]
