@@ -89,7 +89,7 @@ function useTabTitle(view: string): void {
 }
 
 /** The heading a page opened from More (or by a jump) puts keyboard focus on. */
-const PAGE_HEADING = ".otl-tabs ~ h2, .otl-tabs ~ * h2";
+const PAGE_HEADING = ".otl-tabs ~ h2, .otl-tabs ~ * h2:not(.ots-problem-title)";
 const FOCUS_WAIT_MS = 5000;
 
 /**

@@ -3,6 +3,7 @@
  * starting-lineup points its drafter's class lost without him) against what that
  * draft slot returned across the league, and a hindsight grade per team.
  */
+import { Problem } from "../site/Problem";
 import { Stale } from "./Stale";
 import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
@@ -104,14 +105,12 @@ export function DraftVsReality(props: DraftVsRealityProps): JSX.Element {
   if (loaded.kind === "stale") return <Stale message={loaded.message} />;
   if (loaded.kind !== "ok") {
     return (
-      <div class="ots-status">
-        <p class="otd-problem" role="alert">
-          {loaded.message}
-        </p>
-        <button type="button" onClick={() => setAttempt((n) => n + 1)}>
-          Try again
-        </button>
-      </div>
+      <Problem
+        page
+        what="your draft picks"
+        message={loaded.message}
+        onRetry={() => setAttempt((n) => n + 1)}
+      />
     );
   }
   return <ReportView report={loaded.report} names={loaded.report.teamNames} />;

@@ -530,7 +530,7 @@ describe("loading", () => {
     const failed = fetcher({ "/sheet": [{ status: 500, body: "<html>" }] });
     expect(await loadSleeperSheet(server(failed.fn), DRAFT, 1)).toEqual({
       kind: "problem",
-      message: "The server couldn't help (error 500).",
+      message: "The server answered 500.",
     });
   });
 });
@@ -888,7 +888,7 @@ describe("the page from league settings", () => {
       });
     render(<CheatSheetApp serverUrl="https://otc.example" storage={memory()} fetch={fn} />);
     fireEvent.click(screen.getByText("Make my sheet"));
-    expect((await screen.findByRole("alert")).textContent).toBe("no projections yet");
+    expect((await screen.findByRole("alert")).textContent).toContain("no projections yet");
   });
 });
 

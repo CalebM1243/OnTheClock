@@ -3,6 +3,7 @@
  * extension sent), then see this week's best adds (with the drop and a FAAB bid), your
  * expected lineup, and how old the projections behind it are. Read-only.
  */
+import { Problem } from "../site/Problem";
 import { Pic, PicturesFrom } from "./pics";
 import { Half, PlayerRow } from "./PlayerRow";
 import { GoLink, type Go } from "./GoLink";
@@ -281,16 +282,7 @@ function Body(props: {
         onAgain={loaded.over === true || loaded.waiting === true ? undefined : props.onRetry}
       />
     );
-  return (
-    <div class="ots-status">
-      <p class="otd-problem" role="alert">
-        {loaded.message}
-      </p>
-      <button type="button" onClick={props.onRetry}>
-        Try again
-      </button>
-    </div>
-  );
+  return <Problem page what="your waiver moves" message={loaded.message} onRetry={props.onRetry} />;
 }
 
 /** The defense swaps on the page: none from a server from before the stream. */

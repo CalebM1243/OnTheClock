@@ -3,6 +3,7 @@
  * see it replayed with Handcuff's advice in your seat, pick by pick, scored on the
  * real season. Read-only.
  */
+import { Problem } from "../site/Problem";
 import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
@@ -208,19 +209,6 @@ function UserForm(props: {
   );
 }
 
-function Problem(props: { readonly message: string; readonly onRetry: () => void }): JSX.Element {
-  return (
-    <div class="ots-status">
-      <p class="otd-problem" role="alert">
-        {props.message}
-      </p>
-      <button type="button" class="otl-refresh" onClick={props.onRetry}>
-        Try again
-      </button>
-    </div>
-  );
-}
-
 function DraftsBody(props: {
   readonly loaded: LoadedDrafts | null;
   readonly onKey: (key: string) => void;
@@ -232,7 +220,7 @@ function DraftsBody(props: {
   if (loaded.kind === "needs-key")
     return <KeyForm wrongKey={loaded.wrongKey} onKey={props.onKey} />;
   if (loaded.kind === "problem")
-    return <Problem message={loaded.message} onRetry={props.onRetry} />;
+    return <Problem page what="your drafts" message={loaded.message} onRetry={props.onRetry} />;
   if (loaded.drafts.length === 0) {
     return <p class="ots-status">No finished 2025 or 2026 Sleeper drafts for that username.</p>;
   }
@@ -310,7 +298,12 @@ function RewindPanel(props: {
       ) : loaded.kind === "needs-key" ? (
         <KeyForm wrongKey={loaded.wrongKey} onKey={props.onKey} />
       ) : loaded.kind === "problem" ? (
-        <Problem message={loaded.message} onRetry={() => setAttempt((n) => n + 1)} />
+        <Problem
+          page
+          what="this replay"
+          message={loaded.message}
+          onRetry={() => setAttempt((n) => n + 1)}
+        />
       ) : (
         <RewindView rewind={loaded.rewind} title={draftName(draft)} />
       )}

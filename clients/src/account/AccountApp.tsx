@@ -6,6 +6,8 @@
  * Deleting asks the person to type the account's name first (the server checks it
  * too). Afterwards the key this page remembered is forgotten, since it no longer works.
  */
+import { plainProblem } from "../site/Problem";
+import { Problem } from "../site/Problem";
 import { Fragment, type JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
@@ -131,16 +133,7 @@ function Body(props: {
         <GoogleLink />
       </div>
     );
-  return (
-    <div class="ots-status">
-      <p class="otd-problem" role="alert">
-        {loaded.message}
-      </p>
-      <button type="button" onClick={props.onRetry}>
-        Try again
-      </button>
-    </div>
-  );
+  return <Problem page what="your account" message={loaded.message} onRetry={props.onRetry} />;
 }
 
 type DeleteCall = (confirm: string) => ReturnType<typeof deleteAccount>;
@@ -243,7 +236,9 @@ function SharedDrafts(props: {
       {loaded === null && <p class="ots-status">Loading…</p>}
       {loaded !== null && loaded.kind !== "ok" && (
         <p class="ots-meaning">
-          {loaded.kind === "problem" ? loaded.message : "Reload the page and sign in."}
+          {loaded.kind === "problem"
+            ? plainProblem(loaded.message).sentence
+            : "Reload the page and sign in."}
         </p>
       )}
       {loaded?.kind === "ok" && loaded.leagues.length === 0 && (

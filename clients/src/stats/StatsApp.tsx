@@ -3,6 +3,7 @@
  * wants one, then shows the page. The key is the dashboard's own (same origin, same
  * stored settings), so a person who has used the dashboard here is not asked again.
  */
+import { Problem } from "../site/Problem";
 import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
@@ -68,14 +69,5 @@ function Body(props: {
   if (loaded.kind === "ok") return <StatsPage board={loaded.board} />;
   if (loaded.kind === "needs-key")
     return <KeyForm wrongKey={loaded.wrongKey} onKey={props.onKey} />;
-  return (
-    <div class="ots-status">
-      <p class="otd-problem" role="alert">
-        {loaded.message}
-      </p>
-      <button type="button" onClick={props.onRetry}>
-        Try again
-      </button>
-    </div>
-  );
+  return <Problem page what="the results" message={loaded.message} onRetry={props.onRetry} />;
 }

@@ -5,6 +5,7 @@
  * survive the week instead, and every living team's risk. The odds are estimates from
  * projections, and nothing here ever changes a lineup on the platform.
  */
+import { Problem } from "../site/Problem";
 import { GoLink, type Go } from "./GoLink";
 import type { JSX } from "preact";
 import { createContext } from "preact";
@@ -187,16 +188,7 @@ export function Lineup(props: LineupProps): JSX.Element {
       />
     );
   if (loaded.kind !== "ok") {
-    return (
-      <div class="ots-status">
-        <p class="otd-problem" role="alert">
-          {loaded.message}
-        </p>
-        <button type="button" class="ot-btn" onClick={again}>
-          Try again
-        </button>
-      </div>
-    );
+    return <Problem page what="your lineup" message={loaded.message} onRetry={again} />;
   }
   const { onOpenTab } = props;
   const open = onOpenTab === undefined ? undefined : (): void => onOpenTab("waivers");

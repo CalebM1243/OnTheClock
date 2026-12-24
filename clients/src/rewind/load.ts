@@ -3,6 +3,7 @@
  * `GET /api/v1/rewind/sleeper/{draft}?user=`), and what each answer means for the page.
  * No browser globals here: the page passes its own `fetch`.
  */
+import { readableDetail } from "../site/problem-words";
 import { hostAnswered, SERVER_OFF } from "../core/host-answer";
 import type { DraftRewindOut, RewindDraftOut } from "../core/api.gen";
 import { checkServerUrl } from "../core/server-url";
@@ -76,7 +77,7 @@ async function problem(answer: Answer): Promise<Failure> {
   } catch {
     detail = null;
   }
-  const words = typeof detail === "string" && detail.length <= 400 ? detail : null;
+  const words = readableDetail(answer.status, detail);
   switch (answer.status) {
     case 404:
     case 409:
