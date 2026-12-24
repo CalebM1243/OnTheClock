@@ -363,6 +363,7 @@ function PlanCard(props: {
             <span class="otc-plan-who">
               <Player
                 playerId={row.playerId}
+                size="s"
                 injury={row.injury}
                 name={row.name}
                 position={row.position}
@@ -582,6 +583,16 @@ function OnBlock({ block }: { readonly block: OnBlockView }) {
         )}
       </div>
       <div class="otc-best">
+        {block.name === null ? null : (
+          <Pic
+            player={{
+              playerId: block.playerId,
+              name: block.name,
+              position: block.position,
+              team: block.nflTeam,
+            }}
+          />
+        )}
         <Pos position={block.position} big />
         <div class="otc-best-main">
           <span class="otc-name-line">
