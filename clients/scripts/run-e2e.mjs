@@ -5,6 +5,11 @@
 // Files run a few at a time, each in its own process group. A file that fails does not stop
 // the others; a file that outlasts the limit is killed together with the browser it started
 // and counts as failed. Each file's output is printed in one piece when it ends.
+//
+// Two at a time, not more: these checks are timing-sensitive and a slow runner has made them
+// fail before. The process-group kill is for Linux (CI); on Windows only the file's own
+// process is killed, and a browser it started can outlive it. The 4-minute limit is also the
+// longest file's limit (league-pages ran about 3 minutes on CI): move it if that file grows.
 import { spawn } from "node:child_process";
 import { readdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
@@ -16,7 +21,7 @@ export const PARTS = ["a11y", "league", "rest"];
 // here but gone, only changes the order: it is never an error.
 const SLOW_FIRST = ["boot-guard.e2e.mjs", "espn-league-note.e2e.mjs", "by-hand-carry.e2e.mjs"];
 const SIZE_LIMIT_MS = 4 * 60 * 1000;
-const AT_ONCE = 3;
+const AT_ONCE = 2;
 
 /** The check files of `part` (names, slowest first), from the file names in `names`. */
 export function filesOf(part, names) {
