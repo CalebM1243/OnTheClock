@@ -446,68 +446,91 @@ export function AdviceView(props: {
   const guillotine = advice.guillotine ?? null;
   // The table of teams leads only when there's no advice of your own to put above it.
   const guillotineFirst = out || guillotine?.over === true;
+  const guillotineAside =
+    guillotine !== null && !guillotineFirst ? <GuillotineSection league={guillotine} /> : null;
   return (
     <div class="otl-wv">
       {props.fresh !== undefined && <Freshness read={props.fresh} what="newer moves" />}
       {guillotine !== null && guillotineFirst && <GuillotineSection league={guillotine} />}
       {!out && (
-        <>
-          <div class="otl-wv-top">
-            <AlertsSection
-              key={props.seen?.key}
-              advice={advice}
-              seen={props.seen}
-              now={props.now}
-              label={playerLabel}
-            />
-          </div>
-          <div class="otl-wv-left">
-            <MovesSection
-              advice={advice}
-              now={props.now}
-              onRefresh={props.onRefresh}
-              readFailed={props.fresh?.failed === true}
-              {...(props.go ? { go: props.go } : {})}
-            />
-          </div>
-        </>
+        <div class="otl-wv-top">
+          <AlertsSection
+            key={props.seen?.key}
+            advice={advice}
+            seen={props.seen}
+            now={props.now}
+            label={playerLabel}
+          />
+        </div>
       )}
-      <div class="otl-wv-right">
-        {!out && <StreamSection advice={advice} now={props.now} />}
-        {guillotine !== null && !guillotineFirst && <GuillotineSection league={guillotine} />}
-        <TrendingSection advice={advice} now={props.now} />
+      <div class="otl-wv-left">
+        {!out && (
+          <MovesSection
+            advice={advice}
+            now={props.now}
+            onRefresh={props.onRefresh}
+            readFailed={props.fresh?.failed === true}
+            {...(props.go ? { go: props.go } : {})}
+          />
+        )}
+        <RosterSection advice={advice} />
       </div>
-      <section class="ots-card" aria-labelledby="otl-roster-title">
-        <h2 id="otl-roster-title">Your roster this week</h2>
-        <table class="otl-table">
-          <thead>
-            <tr>
-              <th scope="col">Player</th>
-              <th scope="col">Pos</th>
-              <th scope="col">Projected</th>
-            </tr>
-          </thead>
-          <tbody>
-            {advice.roster.map((player) => (
-              <tr key={player.playerId}>
-                <td>
-                  <PlayerName player={player} inTable />
-                </td>
-                <td>{player.position ?? "?"}</td>
-                <td class="num">
-                  {shownPoints(player).toFixed(1)}
-                  {advice.played?.includes(player.playerId) && (
-                    <span class="otl-note"> played or playing</span>
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        <p class="otl-note">Who to start: see the Lineup tab.</p>
-      </section>
+      <div class="otl-wv-right">
+        <WaiverAside advice={advice} now={props.now} out={out} guillotine={guillotineAside} />
+      </div>
       {props.news}
     </div>
+  );
+}
+
+function WaiverAside(props: {
+  readonly advice: WaiverAdvice;
+  readonly now: number;
+  readonly out: boolean;
+  readonly guillotine: JSX.Element | null;
+}): JSX.Element {
+  const { advice } = props;
+  return (
+    <>
+      {!props.out && <StreamSection advice={advice} now={props.now} />}
+      {props.guillotine}
+      <TrendingSection advice={advice} now={props.now} />
+    </>
+  );
+}
+
+function RosterSection(props: { readonly advice: WaiverAdvice }): JSX.Element {
+  const { advice } = props;
+  return (
+    <section class="ots-card" aria-labelledby="otl-roster-title">
+      <h2 id="otl-roster-title">Your roster this week</h2>
+      <table class="otl-table">
+        <thead>
+          <tr>
+            <th scope="col">Player</th>
+            <th scope="col">Pos</th>
+            <th scope="col">Projected</th>
+          </tr>
+        </thead>
+        <tbody>
+          {advice.roster.map((player) => (
+            <tr key={player.playerId}>
+              <td>
+                <PlayerName player={player} inTable />
+              </td>
+              <td>{player.position ?? "?"}</td>
+              <td class="num">
+                {shownPoints(player).toFixed(1)}
+                {advice.played?.includes(player.playerId) && (
+                  <span class="otl-note"> played or playing</span>
+                )}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p class="otl-note">Who to start: see the Lineup tab.</p>
+    </section>
   );
 }
 

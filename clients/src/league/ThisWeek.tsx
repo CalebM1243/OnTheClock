@@ -95,11 +95,18 @@ function JobRow(props: { readonly job: Job; readonly onOpen: (id: string) => voi
           </span>
         )}
         <span class="otl-job-main">
-          <span class="otl-job-title">{job.title}</span>
+          <span class="otl-job-title">
+            {job.title}
+            {job.status !== null && job.points === null && (
+              <span class="otl-job-status"> {job.status}</span>
+            )}
+          </span>
           {job.detail !== null && (
             <span class="otl-job-detail">
               {job.detail}
-              {job.status !== null && <span class="otl-job-status"> {job.status}</span>}
+              {job.status !== null && job.points !== null && (
+                <span class="otl-job-status"> {job.status}</span>
+              )}
             </span>
           )}
           {job.by !== null && <span class="otl-job-by">{job.by}</span>}
@@ -220,8 +227,8 @@ function Rows(props: {
           ))}
         </ul>
       )}
-      {props.picked !== null && <PickupNotes picked={props.picked} onOpen={props.onOpen} />}
       {props.all.length > 0 && <GoLink go={props.go} what="lineup" />}
+      {props.picked !== null && <PickupNotes picked={props.picked} onOpen={props.onOpen} />}
     </>
   );
 }

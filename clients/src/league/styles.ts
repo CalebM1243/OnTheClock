@@ -89,12 +89,12 @@ export const LEAGUE_CSS = `
 .ots-frame .otl-menu button { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; min-height: var(--ot-control); padding: var(--ot-space-2) 0; box-sizing: border-box; border: 0; border-bottom: 1px solid var(--ot-line); border-radius: 0; white-space: normal; background: transparent; color: var(--ot-text); font: inherit; text-align: left; cursor: pointer; }
 .otl-menu button span { overflow-wrap: anywhere; color: var(--ot-muted); font-size: var(--ot-text-sm); }
 .otl-back { align-self: flex-start; }
-.otl-week { display: flex; flex-direction: column; gap: var(--ot-space-3); }
+.otl-week { display: flex; flex-direction: column; gap: var(--ot-space-2); }
 .otl-week h2, .otl-week p { margin: 0; }
 .otl-odds-line { color: var(--ot-muted); }
 .otl-odds-line strong { color: var(--ot-text); font-size: var(--ot-text-base); }
 .otl-week-nothing { font-weight: 600; }
-.ots-frame .otl-go { margin: var(--ot-space-3) 0; }
+.ots-frame .otl-go { margin: var(--ot-space-2) 0 0; }
 @media (max-width: 480px) { .otl-go .ot-btn { width: 100%; } }
 .otl-missing { display: flex; flex-direction: column; gap: var(--ot-space-2); align-items: flex-start; }
 ${NEWS_CSS}

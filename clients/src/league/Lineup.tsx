@@ -514,7 +514,7 @@ function Notes(props: {
   const { lineup } = props;
   const sourceLine = weeklySourceText(lineup.weeklySource);
   return (
-    <>
+    <div class="otl-notes">
       <ReadAt lineup={lineup} platform={props.platform} />
       {lineup.notes.map((note) => (
         <p key={note} class="otl-note">
@@ -529,8 +529,8 @@ function Notes(props: {
             : "Still reading the rain forecast. This page will update."}
         </p>
       )}
-      {sourceLine !== "" && <p class="otl-window">{sourceLine}</p>}
-    </>
+      {sourceLine !== "" && <p class="otl-note">{sourceLine}</p>}
+    </div>
   );
 }
 
@@ -633,9 +633,10 @@ function ToDo(props: { readonly lineup: LineupOut; readonly go?: Go }): JSX.Elem
               </li>
             ))}
           </ul>
+          <GoLink go={props.go} what="lineup" />
         </section>
       )}
-      {(holes.length > 0 || changes.length > 0) && <GoLink go={props.go} what="lineup" />}
+      {holes.length > 0 && changes.length === 0 && <GoLink go={props.go} what="lineup" />}
       <AutoSubs lineup={props.lineup} />
       {startersKnown && holes.length === 0 && changes.length === 0 && (
         <p class="ots-card">
@@ -824,6 +825,19 @@ function LineupPanel(props: TabProps): JSX.Element {
   const username = platform === "sleeper" ? (loadChoice(storage)?.username ?? null) : null;
   return (
     <div class="otl-lineup">
+      {push && (
+        <button
+          type="button"
+          class="otl-alertlink"
+          onClick={() => {
+            const title = document.getElementById("otl-alerts-title");
+            title?.scrollIntoView({ block: "start" });
+            title?.focus();
+          }}
+        >
+          Phone alerts
+        </button>
+      )}
       <Lineup
         serverUrl={serverUrl}
         fetch={fetch}

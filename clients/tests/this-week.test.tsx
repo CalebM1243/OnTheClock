@@ -217,12 +217,10 @@ describe.each([["sleeper"], ["espn"]] as const)("the This week tab on %s", (plat
     const list = rows();
     expect(list).toHaveLength(4);
     expect(list[0]).toMatch(
-      /^Start Fresh Back\. Fix RB: Hurt Back Out Before .* \+10\.2 pts this week$/,
+      /^Start Fresh Back Fix RB: Hurt Back Out Before .* \+10\.2 pts this week$/,
     );
-    expect(list[1]).toMatch(/^Start Good One, sit Poor One\. Before .* \+3\.4 pts this week$/);
-    expect(list[2]).toMatch(
-      /^Add Cal Pickup Drop Ben Bench\. Over the next weeks \+8\.3 pts next weeks$/,
-    );
+    expect(list[1]).toMatch(/^Start Good One, sit Poor One Before .* \+3\.4 pts this week$/);
+    expect(list[2]).toMatch(/^Add Cal Pickup Drop Ben Bench\. \+8\.3 pts next weeks$/);
     expect(list[3]).toMatch(/^Add Def A Drop Def B\. For this week only 8\.1 pts this week$/);
     // The deadline comes from the first kickoff, only where the Lineup tab has one.
     expect(list[0]).toMatch(/Before \w{3} \d{1,2}:\d{2} (AM|PM) /);
@@ -385,9 +383,9 @@ describe.each([["sleeper"], ["espn"]] as const)("the This week tab on %s", (plat
     ];
     app(ok(LINEUP, { ...ADVICE, moves, streams: [] }), platform);
     await waitFor(() => expect(rows()).toHaveLength(5));
-    expect(rows()[2]).toMatch(/Add Long One.*Over 3 weeks .*3 weeks$/);
-    expect(rows()[3]).toMatch(/Add Short One.*This week .*this week$/);
-    expect(rows()[4]).toMatch(/Add Later One.*From next week .*from next week$/);
+    expect(rows()[2]).toMatch(/Add Long One.*\+.* pts 3 weeks$/);
+    expect(rows()[3]).toMatch(/Add Short One.*\+.* pts this week$/);
+    expect(rows()[4]).toMatch(/Add Later One.*\+.* pts from next week$/);
   });
 
   it("lists no defense from a server that sent no betting lines", async () => {
@@ -432,7 +430,7 @@ describe.each([["sleeper"], ["espn"]] as const)("the This week tab on %s", (plat
     await waitFor(() => expect(rows().length).toBeGreaterThan(2));
     const first = document.querySelector(".otl-job") as HTMLElement;
     expect(first.querySelector(".ot-pos")?.getAttribute("data-pos")).toBe("RB");
-    expect(first.querySelector(".otl-job-title")?.textContent).toBe("Start Fresh Back.");
+    expect(first.querySelector(".otl-job-title")?.textContent).toBe("Start Fresh Back");
     expect(first.querySelector(".otl-job-status")?.textContent?.trim()).toBe("Out");
     expect(first.querySelector(".otl-job-right")?.textContent).toContain("+10.2 pts");
     expect(first.querySelector(".otl-job-span")?.textContent).toBe("this week");
@@ -491,7 +489,7 @@ describe("the This week tab keeps the caution the other tabs give", () => {
     app(ok(LINEUP, { ...ADVICE, irReturns: [back] }));
     await waitFor(() => expect(rows().length).toBeGreaterThan(2));
     expect(rows()[0]).toMatch(
-      /^Move Iris Reserve out of IR\. You can't add anyone until this is done$/,
+      /^Move Iris Reserve out of IR You can't add anyone until this is done$/,
     );
     cleanup();
     app(ok(quiet, { ...none, irReturns: [back] }));
@@ -519,9 +517,7 @@ describe("the This week tab keeps the caution the other tabs give", () => {
     app(ok(LINEUP, { ...ADVICE, moves: moves.slice(0, 3), streams: [] }));
     await waitFor(() => expect(rows()).toHaveLength(5));
     expect(rows()[2]).toMatch(/^Claim Cal Claim \(bid \$12\) Drop Ben Bench\./);
-    expect(rows()[3]).toMatch(
-      /Add Nan Never.*Nan Never can't be added today · Over the next weeks \+.* next weeks$/,
-    );
+    expect(rows()[3]).toMatch(/Add Nan Never.*Nan Never can't be added today \+.* next weeks$/);
     expect(rows()[4]).toMatch(/Add Una Unsure.*Check that Una Unsure isn't on waivers/);
     cleanup();
     app(ok(LINEUP, { ...ADVICE, moves: [moves[3] as WaiverMove], streams: [] }));
