@@ -36,6 +36,7 @@ const json = (route, body, status = 200) =>
 
 /** One run: choose the league, follow its draft, and look at the panel. */
 async function run(browser, serverUrl, hellos, device, label, seat) {
+    let named = seat;
     const context = await browser.newContext(device);
     context.setDefaultTimeout(WAIT);
     const page = await context.newPage();
@@ -65,16 +66,18 @@ async function run(browser, serverUrl, hellos, device, label, seat) {
                 draftId: DRAFT,
             };
             const wanted = url.searchParams.get("user") === USER;
-            return json(route, wanted && seat !== null ? { ...base, draftSlot: seat } : base);
+            return json(route, wanted && named !== null ? { ...base, draftSlot: named } : base);
         }
         return json(route, { detail: "Not in this test." }, 404);
     });
     await page.addInitScript((token) => {
         // The key the League page keeps; signing in is not what this test is about.
-        globalThis.localStorage.setItem(
-            "ontheclock.dashboard.v1",
-            JSON.stringify({ token, draftId: null, slots: {} }),
-        );
+        if (globalThis.localStorage.getItem("ontheclock.dashboard.v1") === null) {
+            globalThis.localStorage.setItem(
+                "ontheclock.dashboard.v1",
+                JSON.stringify({ token, draftId: null, slots: {} }),
+            );
+        }
     }, TOKEN);
     await page.goto(`${serverUrl}/app/league/`);
     await page.getByLabel("Your Sleeper username").fill(USER);
@@ -120,6 +123,17 @@ async function run(browser, serverUrl, hellos, device, label, seat) {
         formatAsks.some((search) => search.includes(`user=${USER}`)),
         `${label}: the username goes to our own server`,
     );
+    if (seat !== null) {
+        // The commissioner shuffles the order; the draft is opened again later.
+        named = seat === 1 ? 2 : 1; // the stand-in draft has two teams
+        hellos.length = 0;
+        await page.goto(`${serverUrl}/app/?draft=${DRAFT}`);
+        await page.getByText(`Your seat changed from ${seat} to ${named} in Sleeper.`).waitFor();
+        check(
+            hellos.some((h) => h.hello.slot === named),
+            `${label}: after a reshuffle the panel moves to the new seat and says so`,
+        );
+    }
     check(problems.length === 0, `${label}: no page errors ${problems.join(" | ")}`);
     await context.close();
 }

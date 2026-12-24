@@ -268,3 +268,94 @@ describe("what the lookup leaves alone", () => {
     expect(readLeague.mock.calls.filter((call) => call[2] !== undefined)).toEqual([]);
   });
 });
+
+describe("a seat found by the page is looked for again when the draft is opened", () => {
+  const remembered = (looked: boolean): Store => {
+    const store = new Store();
+    saveRemembered(store, {
+      token: TOKEN,
+      draftId: null,
+      slots: { [DRAFT]: 7 },
+      ...(looked ? { looked: [DRAFT] } : {}),
+    });
+    return store;
+  };
+  const saved = (store: Store): { slots: Record<string, number>; looked?: string[] } =>
+    JSON.parse(store.data.get("ontheclock.dashboard.v1") ?? "null");
+
+  it("opens on the saved seat at once, then moves and says so once", async () => {
+    const readLeague = vi.fn<ReadLeague>(() => Promise.resolve(read(9)));
+    const store = remembered(true);
+    const { clients, last } = show(readLeague, { store });
+    expect(clients[0]?.options.hello).toMatchObject({ slot: 7 });
+    expect(readLeague).toHaveBeenCalledWith(LEAGUE, TOKEN, USER);
+    last().feed();
+    await waitFor(() => expect(saved(store).slots).toEqual({ [DRAFT]: 9 }));
+    expect(saved(store).looked).toEqual([DRAFT]);
+    await waitFor(() => expect(clients).toHaveLength(2));
+    expect(last().options.hello).toMatchObject({ slot: 9 });
+    expect(await screen.findByText("Your seat changed from 7 to 9 in Sleeper.")).toBeTruthy();
+    expect(screen.queryByText("Finding your team…")).toBeNull();
+    expect(readLeague).toHaveBeenCalledTimes(1);
+  });
+
+  it("says nothing when the seat is the same", async () => {
+    const readLeague = vi.fn<ReadLeague>(() => Promise.resolve(read(7)));
+    const { clients, last } = show(readLeague, { store: remembered(true) });
+    last().feed();
+    await waitFor(() => expect(readLeague).toHaveBeenCalled());
+    await act(() => Promise.resolve());
+    expect(clients).toHaveLength(1);
+    expect(screen.queryByText(/Your seat changed/)).toBeNull();
+  });
+
+  it("keeps the saved seat when the read fails, has no seat, or is another draft", async () => {
+    for (const answer of [null, read(null), read(9, "5555")]) {
+      const store = remembered(true);
+      const { clients, last } = show(() => Promise.resolve(answer), { store });
+      last().feed();
+      await act(() => Promise.resolve());
+      expect(clients).toHaveLength(1);
+      expect(saved(store).slots).toEqual({ [DRAFT]: 7 });
+      expect(screen.queryByText(/Your seat changed/)).toBeNull();
+      cleanup();
+    }
+  });
+
+  it("never looks again for a team chosen by hand", () => {
+    const readLeague = vi.fn<ReadLeague>(() => Promise.resolve(read(9)));
+    const store = remembered(false);
+    const { last } = show(readLeague, { store });
+    expect(last().options.hello).toMatchObject({ slot: 7 });
+    expect(readLeague).not.toHaveBeenCalled();
+    expect(saved(store).slots).toEqual({ [DRAFT]: 7 });
+  });
+
+  it("drops a late answer once the person has left the draft", async () => {
+    let answer: (value: SleeperLeagueRead | null) => void = () => undefined;
+    const readLeague: ReadLeague = () => new Promise((resolve) => (answer = resolve));
+    const store = remembered(true);
+    const { last } = show(readLeague, { store });
+    last().feed();
+    fireEvent.click(await screen.findByRole("button", { name: "Settings" }));
+    await screen.findByRole("button", { name: "Follow the draft" });
+    await act(() => {
+      answer(read(9));
+      return Promise.resolve();
+    });
+    expect(saved(store).slots).toEqual({ [DRAFT]: 7 });
+  });
+
+  it("takes a team chosen by hand out of the looked-for ones", async () => {
+    const readLeague = vi.fn<ReadLeague>(() => Promise.resolve(read(7)));
+    const store = remembered(true);
+    const { last } = show(readLeague, { store });
+    last().feed();
+    await act(() => Promise.resolve());
+    fireEvent.click(document.querySelector(".otc-foot") as HTMLElement);
+    fireEvent.click(await screen.findByRole("button", { name: "Not my team?" }));
+    fireEvent.click((await screen.findAllByRole("button", { name: /^3/ }))[0] as HTMLElement);
+    await waitFor(() => expect(saved(store).slots).toEqual({ [DRAFT]: 3 }));
+    expect(saved(store).looked).toBeUndefined();
+  });
+});
