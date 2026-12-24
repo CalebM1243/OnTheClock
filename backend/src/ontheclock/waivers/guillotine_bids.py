@@ -1,11 +1,12 @@
-"""Waiver bids late in a guillotine league: the rule that won the most made-up leagues.
+"""Waiver bids in a guillotine league: the rule that won the most made-up leagues.
 
 Add the free player who lifts the best lineup most over the weeks left, bid a quarter of
 the money left if he adds two or more points a week (else $1), and repeat up to three
 times. In the test (docs/WAIVERS.md, "Guillotine leagues") it took more titles than
 today's helper, no claims, and a season-simulating engine.
 
-Tested from six teams down only, so nothing is said before that (:data:`MOST_TEAMS`).
+With :data:`MOST_TEAMS` or fewer teams left the lift is counted over every week left; with
+more, over this week and the next three only (:data:`EARLY_WEEKS`), as tested in #920.
 """
 
 from __future__ import annotations
@@ -40,7 +41,9 @@ if TYPE_CHECKING:
     from ontheclock.waivers.elimination import EliminationState
 
 MOST_TEAMS = 6
-"""Most teams still in for these bids: earlier in the season they are not tested."""
+"""Most teams still in for the whole-season horizon; with more, :data:`EARLY_WEEKS`."""
+EARLY_WEEKS = 4
+"""Weeks a free player's lift is counted over while more than :data:`MOST_TEAMS` are in."""
 MOST_CLAIMS = 3
 BID_SHARE = 0.25
 WORTH_A_SHARE = 2.0
@@ -170,9 +173,19 @@ def best_adds(view: SeatView, count: int) -> list[tuple[float, str]]:
     return sorted(out, key=lambda x: (-x[0], x[1]))[:count]
 
 
-def simple_claims(view: SeatView) -> list[Claim]:
+def horizon(view: SeatView, teams_left: int | None) -> SeatView:
+    """``view`` over the weeks the rule counts: all left, or only the first
+    :data:`EARLY_WEEKS` while more than :data:`MOST_TEAMS` teams are in."""
+    if teams_left is None or teams_left <= MOST_TEAMS:
+        return view
+    return replace(view, remaining=view.remaining[:EARLY_WEEKS])
+
+
+def simple_claims(view: SeatView, teams_left: int | None = None) -> list[Claim]:
     """The claims, most wanted first. Each add assumes those before it won; each drop
-    does not (:func:`safe_drop`). ``gain`` is points a week."""
+    does not (:func:`safe_drop`). ``gain`` is points a week. ``teams_left``: how many are
+    still in; more than :data:`MOST_TEAMS` counts the lift over four weeks only."""
+    view = horizon(view, teams_left)
     money = view.budget or 0
     out: list[Claim] = []
     roster = list(view.roster)
@@ -194,7 +207,7 @@ def simple_claims(view: SeatView) -> list[Claim]:
     return out
 
 
-def late_bids(
+def guillotine_bids(
     snapshot: EspnWaiverSnapshot,
     state: EliminationState,
     started: frozenset[str] = frozenset(),
@@ -207,9 +220,10 @@ def late_bids(
 ) -> tuple[LiveMove, ...] | None:
     """This run's claims for the person's team in an ESPN Knockout league.
 
-    ``None`` when the rule has nothing to say, so the usual moves stand: more than
-    :data:`MOST_TEAMS` teams still in, the season decided, the person's team out, or no
-    FAAB money known for it. A player in ``started`` scores nothing more this week;
+    ``None`` when the rule has nothing to say, so the usual moves stand: no FAAB money
+    known for the team, the season decided, or the person's team out. With more than
+    :data:`MOST_TEAMS` teams in, the lift counts over four weeks (:func:`horizon`). A
+    player in ``started`` scores nothing more this week;
     ``statuses``: injury news newer than the ESPN read; ``byes``, ``games``, ``read_at``:
     as for :func:`~ontheclock.waivers.espn.espn_players`. ``settled``: the NFL clubs whose
     playoff seed is settled before week 18 (:mod:`ontheclock.waivers.resting`).
@@ -218,7 +232,7 @@ def late_bids(
     if (
         mine is None
         or mine.budget_left is None
-        or not 2 <= len(state.alive) <= MOST_TEAMS
+        or len(state.alive) < 2
         or snapshot.period > (snapshot.final_scoring_period or NFL_WEEKS)
     ):
         return None
@@ -242,6 +256,7 @@ def late_bids(
         positions=positions,
         knowledge=knowledge,
     )
+    view = horizon(view, len(state.alive))
     weeks = len(view.remaining)
     return tuple(
         LiveMove(

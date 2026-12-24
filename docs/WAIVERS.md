@@ -1610,9 +1610,9 @@ history is still kept, and its Waivers, Lineup and Trade tabs answer with the pl
 keep their copy 180 days once the season is over (7 before), so they still open after
 the season; a visit older than that shows "Your last ESPN visit is more than a week old".
 
-## Guillotine leagues: late-season bids
+## Guillotine leagues: bids
 
-In an ESPN Knockout league with **six or fewer teams still in** and FAAB money, the Waivers
+In an ESPN Knockout league with FAAB money and **two or more teams still in**, the Waivers
 tab's moves come from a plain rule (`waivers/guillotine_bids.py`): add the free player who
 lifts the best lineup most over the weeks left, bid a quarter of the money left if he adds 2
 or more points a week (else $1), and repeat up to three times. Each claim's drop is
@@ -1629,8 +1629,26 @@ these five seasons, so it says nothing about how much another season could diffe
 The 72% was measured on years that include these, so this is not an independent check, and
 ESPN's own projections may already mark some of these players down. Both versions also set
 the last lineup without the discount, so the one without it starts resting stars a manager
-who reads the news would bench: the real gain is smaller. Earlier in the season, and on
-Sleeper, the moves are the usual ones: nothing else is tested.
+who reads the news would bench: the real gain is smaller. On Sleeper, the moves are the
+usual ones: nothing else is tested.
+
+**More than six teams left (#920).** The same rule, but a free player's lift is counted over
+this week and the next three only (never past the league's final week), not over all the
+weeks left; that was not tested early. Up to three claims, a quarter of the money left on
+each who adds 2 or more points a week, else $1. With six or fewer teams left nothing changes
+(a test checks every answer). Against active managers' own bids, early part only, titles per
+100 leagues (95% range): 2023-25 made-up leagues copying real bids, +5.7 [+4.3, +7.2]; 286
+real 2025 Sleeper Chopped leagues replayed, +7.2 [+5.1, +9.2]; if a quarter of the rivals do
+the same, +2.5 [+0.6, +4.2]. Independently rechecked with numbers known on Tuesday only: +9.1
+[+6.9, +11.4] on real leagues. Limits: one season of real bids, Sleeper managers only, ESPN
+managers untested, season luck is not in the ranges (2024 alone +1.9, and -0.8 with 18
+teams); only +2.9 [+1.3, +4.6] without the rule from six teams down; never bid over 40% on
+one player; real managers who bid 15-40% early did not win more (-4 [-9, 0]), so this is
+shown in replays, not yet in real life. Other bid sizes (6% a point up to 40%) looked level
+and are not used. The Waivers tab says so. The early-weeks simulation and its pre-registration
+are not in the repo: they are in the project files folder for the guillotine-early test (results,
+pre-registration and code), with the recheck in the edge-audit results; `guillotine_backtest`
+replays only the six-teams-down half.
 
 ### The test
 
