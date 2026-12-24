@@ -26,19 +26,19 @@ backend/src/ontheclock/scouting/repeatability.json` remakes the table the code r
 
 One season of history (870 league pairs, 7,950 manager pairs):
 
-| Habit                                                                                   | r         | 95% interval   | Shown      |
-| --------------------------------------------------------------------------------------- | --------- | -------------- | ---------- |
-| First QB (round)                                                                        | 0.235     | [0.205, 0.265] | no pattern |
-| First TE (round)                                                                        | 0.130     | [0.105, 0.157] | no pattern |
-| First K (round)                                                                         | 0.368     | [0.333, 0.402] | **yes**    |
-| First D/ST (round)                                                                      | 0.344     | [0.310, 0.375] | **yes**    |
-| RBs in rounds 1-5                                                                       | 0.127     | [0.102, 0.156] | no pattern |
-| WRs in rounds 1-5                                                                       | 0.112     | [0.087, 0.138] | no pattern |
-| Reach rate (rounds 1-8)                                                                 | 0.191     | [0.159, 0.221] | no pattern |
-| Rounds ahead of ADP (rounds 1-8)                                                        | 0.274     | [0.220, 0.326] | no pattern |
-| Players kept (keeper leagues)                                                           | 0.219     | [0.058, 0.381] | no pattern |
-| Favourite NFL teams (share)                                                             | 0.043     | [0.037, 0.048] | no pattern |
-| PR 147 lines (QB early, waits on QB, TE early, RB/WR-heavy start, reaches, K/DST early) | 0.03-0.24 |                | no pattern |
+| Habit | r | 95% interval | Shown |
+|---|---|---|---|
+| First QB (round) | 0.235 | [0.205, 0.265] | no pattern |
+| First TE (round) | 0.130 | [0.105, 0.157] | no pattern |
+| First K (round) | 0.368 | [0.333, 0.402] | **yes** |
+| First D/ST (round) | 0.344 | [0.310, 0.375] | **yes** |
+| RBs in rounds 1-5 | 0.127 | [0.102, 0.156] | no pattern |
+| WRs in rounds 1-5 | 0.112 | [0.087, 0.138] | no pattern |
+| Reach rate (rounds 1-8) | 0.191 | [0.159, 0.221] | no pattern |
+| Rounds ahead of ADP (rounds 1-8) | 0.274 | [0.220, 0.326] | no pattern |
+| Players kept (keeper leagues) | 0.219 | [0.058, 0.381] | no pattern |
+| Favourite NFL teams (share) | 0.043 | [0.037, 0.048] | no pattern |
+| PR 147 lines (QB early, waits on QB, TE early, RB/WR-heavy start, reaches, K/DST early) | 0.03-0.24 | | no pattern |
 
 Two seasons of history, averaged (281 league pairs, 2,390 managers): First K 0.431,
 First D/ST 0.448 and **Rounds ahead of ADP 0.332 [0.265, 0.402]** pass; First QB 0.276
@@ -60,11 +60,11 @@ started from the league's past drafts (the live predictions' own priors). Checke
 trained through 2025 (test season 2026, the half of drafts not used for ADP, only
 drafts with the same league's 2025 draft): 243 drafts, 5,458 picks, 2,000 runs each.
 
-| Version                             | Brier per pick | Actual pick among the 3 shown |
-| ----------------------------------- | -------------- | ----------------------------- |
-| Pick model + league history (shown) | 0.8774         | 41.1%                         |
-| Pick model, no history              | 0.8792         | 40.5%                         |
-| ADP only                            | 0.9227         | 37.8%                         |
+| Version | Brier per pick | Actual pick among the 3 shown |
+|---|---|---|
+| Pick model + league history (shown) | 0.8774 | 41.1% |
+| Pick model, no history | 0.8792 | 40.5% |
+| ADP only | 0.9227 | 37.8% |
 
 Model + history vs ADP only: -0.0453 [-0.0517, -0.0389]; vs no history: -0.0018
 [-0.0025, -0.0010]. Shown shares are close to what happened (8% -> 8%, 13% -> 13%,

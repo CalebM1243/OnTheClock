@@ -14,38 +14,38 @@ draft read through the API. On real 2025 drafts the two agree to the cent (Decem
 
 ## What it shows
 
-- **Per pick:** who you took, who the advice took in the replay, and the advice's
+* **Per pick:** who you took, who the advice took in the replay, and the advice's
   "draft-day edge": how much higher it scored its player than yours at that pick
   (`Option.behind_best`: what he adds to the team plus what the team's following picks
   were expected to add, as it saw things then; blank when your player was not among the
   options it scored that far). Each player's season points are shown too, labelled as hindsight.
-- **The season, three ways:** lineups set by preseason projection with waiver fill-ins
+* **The season, three ways:** lineups set by preseason projection with waiver fill-ins
   (`wire`, the headline, as in the backtests), by projection alone, and best ball
   (hindsight). A gain only best ball shows is not one to trust, and the page lets the
   reader see that.
-- **Head to head:** weekly wins against every other team, playoffs and title, over random
+* **Head to head:** weekly wins against every other team, playoffs and title, over random
   schedules against the league's real other teams (docs/BACKTEST.md, step 6).
 
 ## Keeping it fair
 
 The backtest's rules, unchanged:
 
-| Rule                                            | How                                                                                                                                                                                                                                                                                                                       |
-| ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Projections from before the draft               | Only 2025 and 2026 (`CLEAN_SEASONS`): older Sleeper payloads were revised during their season. And only drafts held from the week the payload's ADP dates it to (2025-W34, 2026-W34) up to the first games (W37): an earlier draft would get projections that know news from after it. Refused drafts say why.            |
-| Projections checked when loaded                 | The server reads Sleeper's season projections once and keeps that copy for good; on every load they must pass `adp-check`'s leak test against the season's stats (projections may not rank the season clearly better than their own ADP in two positions; a payload without ADP or PPR points to compare is refused too). |
-| ADP from before the draft                       | `AdpBook.table_for`: the corpus drafts of earlier weeks only. The server gets them in the season's pack (below).                                                                                                                                                                                                          |
-| Pick odds from a model that never saw the draft | Only a model whose report holds the season out (`predict train --test-season`). Otherwise the advice runs without odds and the page says why.                                                                                                                                                                             |
-| Everyone else as they really drafted            | Other teams take their real picks (a stand-in by ADP when the advice already took their player); your real players leave the board at your real pick.                                                                                                                                                                     |
-| Placed against the real league                  | Places and odds are against the league's real other teams.                                                                                                                                                                                                                                                                |
+| Rule | How |
+| --- | --- |
+| Projections from before the draft | Only 2025 and 2026 (`CLEAN_SEASONS`): older Sleeper payloads were revised during their season. And only drafts held from the week the payload's ADP dates it to (2025-W34, 2026-W34) up to the first games (W37): an earlier draft would get projections that know news from after it. Refused drafts say why. |
+| Projections checked when loaded | The server reads Sleeper's season projections once and keeps that copy for good; on every load they must pass `adp-check`'s leak test against the season's stats (projections may not rank the season clearly better than their own ADP in two positions; a payload without ADP or PPR points to compare is refused too). |
+| ADP from before the draft | `AdpBook.table_for`: the corpus drafts of earlier weeks only. The server gets them in the season's pack (below). |
+| Pick odds from a model that never saw the draft | Only a model whose report holds the season out (`predict train --test-season`). Otherwise the advice runs without odds and the page says why. |
+| Everyone else as they really drafted | Other teams take their real picks (a stand-in by ADP when the advice already took their player); your real players leave the board at your real pick. |
+| Placed against the real league | Places and odds are against the league's real other teams. |
 
 ## On the server
 
-- `GET /api/v1/rewind/sleeper/drafts?user=NAME`: your finished Sleeper drafts of 2025
+* `GET /api/v1/rewind/sleeper/drafts?user=NAME`: your finished Sleeper drafts of 2025
   and 2026, with why any can't be rewound.
-- `GET /api/v1/rewind/sleeper/{draftId}?user=NAME` (or `&seat=N`): the rewind. Read
+* `GET /api/v1/rewind/sleeper/{draftId}?user=NAME` (or `&seat=N`): the rewind. Read
   with the same key as the rest of the API.
-- `GET /api/v1/rewind/espn/...` answers 501: ESPN drafts the extension imported come in
+* `GET /api/v1/rewind/espn/...` answers 501: ESPN drafts the extension imported come in
   a follow-up.
 
 The replay runs in **one worker process** at low priority, one rewind at a time, under a
@@ -65,11 +65,11 @@ free memory or the container's room under its limit, the smaller): the rewind an
 plan, keep `ONTHECLOCK_ADVICE_WORKERS` at 1** (two advice workers measured +160 MB, PR 280).
 The worker's resident memory, measured on real 2025 and 2026 data (12-16):
 
-| After                        | Worker RSS |
-| ---------------------------- | ---------- |
-| a 2025 rewind (no odds)      | 246 MB     |
-| then a 2026 rewind with odds | 271 MB     |
-| then a 2025 rewind again     | 259 MB     |
+| After | Worker RSS |
+|---|---|
+| a 2025 rewind (no odds) | 246 MB |
+| then a 2026 rewind with odds | 271 MB |
+| then a 2025 rewind again | 259 MB |
 
 Before the slimming below, the same sequence reached 697 MB. A week's stats keep only the
 rows that score, and only the id and stats of each row. Of the pack's ADP tables, the
@@ -101,6 +101,6 @@ ontheclock admin models rewind data/rewind-pack-2025 --season 2025
 
 ## What it doesn't do (yet)
 
-- ESPN drafts (from the league-history import) and auctions.
-- Habits across seasons ("you took a TE early three years running").
-- Keepers, dynasty and traded picks are refused, as in the backtests.
+* ESPN drafts (from the league-history import) and auctions.
+* Habits across seasons ("you took a TE early three years running").
+* Keepers, dynasty and traded picks are refused, as in the backtests.

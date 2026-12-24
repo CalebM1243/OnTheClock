@@ -43,22 +43,22 @@ drafted players are in its top 254). Scratch scripts and the ranks are in projec
 
 How often the player taken was the first one left on each order:
 
-| Order                                        | Best left taken | In the best 3 left | In the best 10 left | Mean place |
-| -------------------------------------------- | --------------- | ------------------ | ------------------- | ---------- |
-| ESPN's PPR ranking                           | **36.5%**       | **63.0%**          | **82.3%**           | 6.8        |
-| Sleeper's PPR ADP (what the models stand in) | 9.9%            | 30.7%              | 56.2%               | 17.0       |
+| Order | Best left taken | In the best 3 left | In the best 10 left | Mean place |
+| --- | --- | --- | --- | --- |
+| ESPN's PPR ranking | **36.5%** | **63.0%** | **82.3%** | 6.8 |
+| Sleeper's PPR ADP (what the models stand in) | 9.9% | 30.7% | 56.2% | 17.0 |
 
 Through the pick model (`models-train2025`, the 2026 PPR table, every pick predicted
 with the posterior so far; log-loss change per pick on the 188 picks every variant
 knows, 95% bootstrap over picks; availability Brier on the next 60 players at 15
 points, 11 picks ahead):
 
-| Variant                                                                                      | Top-1     | Top-5     | Log-loss change             | Availability Brier |
-| -------------------------------------------------------------------------------------------- | --------- | --------- | --------------------------- | ------------------ |
-| No list (before)                                                                             | 15.6%     | 46.4%     |                             | 0.101              |
-| ESPN's ranking as the room's list, autopick style only                                       | 24.5%     | 62.0%     | -0.649 [-0.867, -0.437]     | 0.069              |
-| **The same, and the table refreshed half way (what a draft of the table's own season gets)** | **23.4%** | **67.7%** | **-0.670 [-0.847, -0.504]** | **0.068**          |
-| **The same, refreshed all the way (what a 2027 draft on the 2026 table gets)**               | **32.3%** | **73.4%** | **-0.822 [-1.022, -0.621]** | **0.066**          |
+| Variant | Top-1 | Top-5 | Log-loss change | Availability Brier |
+| --- | --- | --- | --- | --- |
+| No list (before) | 15.6% | 46.4% | | 0.101 |
+| ESPN's ranking as the room's list, autopick style only | 24.5% | 62.0% | -0.649 [-0.867, -0.437] | 0.069 |
+| **The same, and the table refreshed half way (what a draft of the table's own season gets)** | **23.4%** | **67.7%** | **-0.670 [-0.847, -0.504]** | **0.068** |
+| **The same, refreshed all the way (what a 2027 draft on the 2026 table gets)** | **32.3%** | **73.4%** | **-0.822 [-1.022, -0.621]** | **0.066** |
 
 The list is a `RoomList` (players named), so ESPN drafts get the table refresh and the
 rookie fill of `prediction.adp.fill_from_list` as Sleeper drafts do; the last two rows

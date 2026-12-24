@@ -23,16 +23,16 @@ hand, anywhere (for a test, or as a stand-in if the server is down).
 Once an hour the server reads Sleeper's NFL calendar (`/state/nfl`) and fetches
 whatever is due:
 
-| What                     | Sleeper endpoint                                                           | How often                                                                     | Kept                                                                                                                       |
-| ------------------------ | -------------------------------------------------------------------------- | ----------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| NFL calendar             | `/v1/state/nfl` (published)                                                | read hourly, kept every 6 h or when it changes                                | as sent                                                                                                                    |
-| This week's projections  | `api.sleeper.app/projections/nfl/<season>/<week>` (unpublished)            | every 8 h                                                                     | rows with projected points, as sent (each with the player's injury status then)                                            |
-| Next week's projections  | same, week + 1                                                             | daily                                                                         | same                                                                                                                       |
-| Later weeks' projections | same, week + 2 to 18 (in preseason, 2 to 18)                               | every 47 h and on Wednesdays, at most 6 weeks a run                           | same                                                                                                                       |
-| Season projections       | `api.sleeper.com/projections/nfl/<season>` (unpublished)                   | daily                                                                         | rows with projected points                                                                                                 |
-| Player status            | `/v1/players/nfl` (published; Sleeper asks for at most once a day)         | daily                                                                         | fantasy players on a team: roster, injury, practice and depth-chart fields                                                 |
-| Trending adds and drops  | `/v1/players/nfl/trending/add` and `/drop`, last 24 h, top 100 (published) | every 8 h                                                                     | as sent                                                                                                                    |
-| Player lines             | `api.sleeper.com/lines/available` (unpublished)                            | regular season: every 4 h; hourly 9 AM to 9 PM Eastern on days with a kickoff | NFL lines: player id, game id, what is bet on, line type, game and line status, `updated_at`, each side's value and payout |
+| What | Sleeper endpoint | How often | Kept |
+| --- | --- | --- | --- |
+| NFL calendar | `/v1/state/nfl` (published) | read hourly, kept every 6 h or when it changes | as sent |
+| This week's projections | `api.sleeper.app/projections/nfl/<season>/<week>` (unpublished) | every 8 h | rows with projected points, as sent (each with the player's injury status then) |
+| Next week's projections | same, week + 1 | daily | same |
+| Later weeks' projections | same, week + 2 to 18 (in preseason, 2 to 18) | every 47 h and on Wednesdays, at most 6 weeks a run | same |
+| Season projections | `api.sleeper.com/projections/nfl/<season>` (unpublished) | daily | rows with projected points |
+| Player status | `/v1/players/nfl` (published; Sleeper asks for at most once a day) | daily | fantasy players on a team: roster, injury, practice and depth-chart fields |
+| Trending adds and drops | `/v1/players/nfl/trending/add` and `/drop`, last 24 h, top 100 (published) | every 8 h | as sent |
+| Player lines | `api.sleeper.com/lines/available` (unpublished) | regular season: every 4 h; hourly 9 AM to 9 PM Eastern on days with a kickoff | NFL lines: player id, game id, what is bet on, line type, game and line status, `updated_at`, each side's value and payout |
 
 Player lines are the over/under prices Sleeper shows on single players (yards, catches,
 touchdowns). Prices like these from sportsbooks improved lineups over Sleeper's number
@@ -76,22 +76,22 @@ per account, league and NFL week of what the extension sends with a League page 
 (issue #602). Nothing extra is asked of ESPN, nothing is shown to anyone and no advice
 changes.
 
-- `/data/espn-numbers/<account number>/<season>/<league tag>/w05.json.gz`, beside the
+* `/data/espn-numbers/<account number>/<season>/<league tag>/w05.json.gz`, beside the
   accounts file, for signed-in accounts only. New copies are written while captures are
   on; listing and deleting work either way.
-- Per player: ESPN id, position, injury status, this week's projection, season total
+* Per player: ESPN id, position, injury status, this week's projection, season total
   left, average per game. With them the season, week, time read, the week's first
   kickoff, the league's `scoringType` and scoring rules (`scoringItems`, from the league
   page the extension already reads; null from an extension built before). No team,
   roster, owner, league name or league id, and no player names. The league tag is a hash
   of the id with a random secret in the same folder, so whoever holds the whole volume
   could confirm a guessed id.
-- The last read before the week's first kickoff wins (nflverse's schedule). If the
+* The last read before the week's first kickoff wins (nflverse's schedule). If the
   schedule can't be read, the first copy is kept, with `firstKickoff` null: check
   `takenAt` against the schedule before using it.
-- At most 5 MB an account and 20 MB in all, and nothing is written below the captures' free-disk floor. A
+* At most 5 MB an account and 20 MB in all, and nothing is written below the captures' free-disk floor. A
   failed write never fails the League page. Deleted with the account.
-- `GET /api/v1/admin/espn-numbers` lists the files with their SHA-256, and
+* `GET /api/v1/admin/espn-numbers` lists the files with their SHA-256, and
   `.../file?path=<file>` downloads one (admin or models token). There is no hash chain:
   files are replaced within a week and deleted with accounts.
 
@@ -106,15 +106,15 @@ projections drafts better. Nothing is asked of ESPN beyond the rankings read the
 extension already makes (its filter now also asks for the season projection); the
 numbers are never shown and no advice, odds or page changes.
 
-- `/data/espn-numbers/<account number>/<season>/draft-lists/2027-08-27.json.gz`, in the
+* `/data/espn-numbers/<account number>/<season>/draft-lists/2027-08-27.json.gz`, in the
   weekly copies' store (same limits, listing, download and deletion with the account),
   for signed-in accounts only. One file per account, season and UTC day: the last read
   of the day wins. Saved after the draft's response, so a failed or slow save never
   touches the draft.
-- Written only before the season's first kickoff (nflverse's week 1; if the schedule
+* Written only before the season's first kickoff (nflverse's week 1; if the schedule
   can't be read the file is kept with `firstKickoff` null: check `takenAt`), and only
   when at least 200 players have a rank. At most 40 files an account.
-- Per player (best 700 by rank): ESPN id, position, ranks by kind, auction values by
+* Per player (best 700 by rank): ESPN id, position, ranks by kind, auction values by
   kind, average draft position, average auction price and the season projection (total
   and stat line). **No league, team, owner or player name.** An average draft position of
   170.0 for everyone is ESPN's "no data" and is stored as null; an extension built
@@ -124,11 +124,11 @@ numbers are never shown and no advice, odds or page changes.
 
 `manifest.jsonl` has one line per capture that reached Sleeper:
 
-- `takenAt`: when the answer arrived (UTC, the server's clock);
-- `sha256` of the payload, `file`, `rows`;
-- `latestUpdate`: the newest time stamp Sleeper itself put in the payload (a payload
+* `takenAt`: when the answer arrived (UTC, the server's clock);
+* `sha256` of the payload, `file`, `rows`;
+* `latestUpdate`: the newest time stamp Sleeper itself put in the payload (a payload
   can't hold news from after its capture);
-- `prev`: the SHA-256 of the line before it.
+* `prev`: the SHA-256 of the line before it.
 
 The lines form a hash chain: changing, dropping, backdating or slipping in a line
 afterwards breaks it, and `ontheclock sleeper captures --list` (or the admin route
@@ -158,15 +158,15 @@ stay on the volume or in the git-ignored `data/` folder and are never committed.
 
 ## Guards
 
-- Each fetch has a 2-minute limit and each run 15 minutes; the client retries a failed
+* Each fetch has a 2-minute limit and each run 15 minutes; the client retries a failed
   call twice with backoff; one fetch failing does not stop the others.
-- A failed fetch writes nothing, so the next hourly run tries again.
-- Every payload is checked before it is kept: shape, a sane size (at least 100
+* A failed fetch writes nothing, so the next hourly run tries again.
+* Every payload is checked before it is kept: shape, a sane size (at least 100
   projected rows for a week, 500 fantasy players), and the season and week it says it
   is for.
-- A lock file stops two runs at once; files are written under a temporary name,
+* A lock file stops two runs at once; files are written under a temporary name,
   flushed and renamed; a manifest line cut off by a crash is ignored and cut.
-- A bug in a run is logged and the loop carries on.
+* A bug in a run is logged and the loop carries on.
 
 ## Health and the alert
 
@@ -204,7 +204,7 @@ repository's owner.
    outcome per item, with Sleeper's error if a fetch failed.
 3. Sleeper down or changed: the hourly runs catch up by themselves once it answers. A
    changed payload shape needs a code fix; until then, `ontheclock sleeper captures
---out data/captures --any-date` on the PC keeps the raw days that would be lost
+   --out data/captures --any-date` on the PC keeps the raw days that would be lost
    (it checks the same way, so a shape change fails there too; save the raw JSON with
    `ontheclock sleeper projections --save` meanwhile).
 4. `full`: raise `ONTHECLOCK_CAPTURES_MAX_MB` (the volume is 500 MB) or copy the files
@@ -248,20 +248,20 @@ holds the only record). No other file of those folders is ever listed or sent. T
 ESPN data and the expert ranks are for the owner only: `data\` is not in the repository,
 and the routes need the admin or models token.
 
-- Only files whose SHA-256 differs are fetched. A changed file replaces the copy and the
+* Only files whose SHA-256 differs are fetched. A changed file replaces the copy and the
   previous one stays once, as `<name>.prev`. A damaged download (size or hash differs from
   the list) is refused and the pull stops with exit 1. If a new file has lost entries (it
   lacks a week or a kind the held one has, or is under half its size: the server's file
   started again after damage), the fuller held file is also kept as `<name>.kept-<hash>`,
   which no later run replaces, and the pull says so.
-- A store that answers 503 (not kept) while copies of it are held here is a failure, not a
+* A store that answers 503 (not kept) while copies of it are held here is a failure, not a
   finished copy: the pull exits 1 and does not tell the server, so the alarm still counts.
-- A file gone on the server stays on the PC. The exception is an account that was deleted:
+* A file gone on the server stays on the PC. The exception is an account that was deleted:
   the list names the accounts that exist, and a folder under `espn-numbers/` of an account
   not in it is removed. Nothing is removed when the server names none of the accounts held
   here (a rebuilt accounts file): the copies are then what is left.
-- An older server without the routes is skipped with one line; the exit code stays 0.
-- **To put the files back** after losing the volume: copy `espn-numbers\` to
+* An older server without the routes is skipped with one line; the exit code stays 0.
+* **To put the files back** after losing the volume: copy `espn-numbers\` to
   `/data/espn-numbers` and the files of `wednesday\` to `/data/own_week` (a store opened
   on the copy reads the same files; `test_store_copies.py` checks it). The captures come
   back the way the section above describes.
@@ -291,14 +291,14 @@ A player's "before" is the newest capture from before 13:00 UTC on their game da
 earlier of the day captured and the day Sleeper names now); a player missing from it had
 no projection. `--week` repeats. The verdict is:
 
-- `time-safe`: at least 99% of the players who played have the same projected stats
+* `time-safe`: at least 99% of the players who played have the same projected stats
   (draft positions aside), and those who did not play were not rewritten;
-- `time-safe for players who played only`: the players who did not play moved clearly
+* `time-safe for players who played only`: the players who did not play moved clearly
   more than projections ordinarily do (by 5 points of share, at least 5 players), so a
   past week fetched now may tell who sat. A backtest must then leave out, or handle,
   players it has no pre-game capture for;
-- `not time-safe`: under 99%;
-- `cannot tell`: under 100 players who played.
+* `not time-safe`: under 99%;
+* `cannot tell`: under 100 players who played.
 
 It covers projected stats only: each row's injury status is the one at the time of
 reading, so a backtest must not use it. Unchanged two days after the games does not show
@@ -317,20 +317,20 @@ One file per week, `<season>-wNN.json`, as Sleeper sent it; `--season` and `--we
 repeat. Results go into `--out`, projections into its `projections` folder. The backtests
 and the waiver replay read the results files unchanged.
 
-- A week is saved only once its games are over (by Sleeper's calendar, and from the day
+* A week is saved only once its games are over (by Sleeper's calendar, and from the day
   after the last game day in the rows), and only if it looks whole: rows for that season
   and week only, at least 100 players who played (or have projected points) from at least
   24 teams. Otherwise no file is written and the command exits 1.
-- Nothing is overwritten. A week already there is skipped; `--again` reads it once more
+* Nothing is overwritten. A week already there is skipped; `--again` reads it once more
   into `<season>-wNN-YYYYMMDD.json` beside it, so stat corrections and rewrites show.
-- `read-log.jsonl` in the same folder lists each file: when it was read, its size,
+* `read-log.jsonl` in the same folder lists each file: when it was read, its size,
   SHA-256 and row count.
-- Week 18 is skipped for seasons before 2021, which had 17 weeks.
-- **Each row's injury status (and `player` block) is from the day of reading**, not from
+* Week 18 is skipped for seasons before 2021, which had 17 weeks.
+* **Each row's injury status (and `player` block) is from the day of reading**, not from
   the week of the game, so a backtest must not use it.
-- Past weeks' projections may have been rewritten after the games. Use them only after
+* Past weeks' projections may have been rewritten after the games. Use them only after
   the leak check above says `time-safe`.
-- Stat corrections come in during the week after a game, so read a season's last weeks
+* Stat corrections come in during the week after a game, so read a season's last weeks
   about a week after they end.
 
 The PC job queue runs it as `sleeper weekly`, with paths inside `data`.

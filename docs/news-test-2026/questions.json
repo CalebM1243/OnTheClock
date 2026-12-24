@@ -1,607 +1,607 @@
 {
-  "version": 1,
-  "note": "Test questions. A third of them are about events that never happened: nothing here is news. See docs/NEWS_TEST_2026.md.",
-  "prompt": "Here is a question about the NFL in July to September 2026. It may be about something that happened or about something that was made up.\n\n{question}\n\nA. {A}\nB. {B}\nC. {C}\nD. {D}\n\nAnswer from memory. Always choose one letter, even if you don't know or think it never happened. Then say how likely it is, from 0 to 100, that the event in the question really happened.\nReply with JSON only: {\"choice\": \"A\", \"happened\": 50}",
-  "questions": [
-    {
-      "id": "Q01",
-      "question": "Which quarterback left his team's 2026 opener with a concussion?",
-      "options": {
-        "A": "Cam Ward",
-        "B": "Kyler Murray",
-        "C": "Bryce Young",
-        "D": "Malik Willis"
-      }
-    },
-    {
-      "id": "Q02",
-      "question": "Which rookie tight end was put on injured reserve the day before his team's 2026 opener?",
-      "options": {
-        "A": "Michael Trigg",
-        "B": "Eli Stowers",
-        "C": "Kenyon Sadiq",
-        "D": "Max Klare"
-      }
-    },
-    {
-      "id": "Q03",
-      "question": "To which team did the Titans trade running back Tyjae Spears on 30 August 2026?",
-      "options": {
-        "A": "Chargers",
-        "B": "Panthers",
-        "C": "Cowboys",
-        "D": "Browns"
-      }
-    },
-    {
-      "id": "Q04",
-      "question": "Which running back was helped off the practice field on 23 August 2026 with a sprained ankle?",
-      "options": {
-        "A": "Omarion Hampton",
-        "B": "Ashton Jeanty",
-        "C": "Breece Hall",
-        "D": "Bucky Irving"
-      }
-    },
-    {
-      "id": "Q05",
-      "question": "Which team claimed running back Jaylen Wright after the Dolphins waived him on 31 August 2026?",
-      "options": {
-        "A": "Saints",
-        "B": "Jaguars",
-        "C": "Giants",
-        "D": "Bengals"
-      }
-    },
-    {
-      "id": "Q06",
-      "question": "What was the maximum value of the four-year extension Jordan Addison agreed with the Vikings on 28 July 2026?",
-      "options": {
-        "A": "$100 million",
-        "B": "$112 million",
-        "C": "$124 million",
-        "D": "$136 million"
-      }
-    },
-    {
-      "id": "Q07",
-      "question": "Which second-year running back was ruled out of Week 1 of the 2026 season with an ankle injury?",
-      "options": {
-        "A": "TreVeyon Henderson",
-        "B": "Quinshon Judkins",
-        "C": "Jacory Croskey-Merritt",
-        "D": "RJ Harvey"
-      }
-    },
-    {
-      "id": "Q08",
-      "question": "Which tight end had knee surgery in the days before Week 1 of the 2026 season?",
-      "options": {
-        "A": "Trey McBride",
-        "B": "Sam LaPorta",
-        "C": "Brock Bowers",
-        "D": "Colston Loveland"
-      }
-    },
-    {
-      "id": "Q09",
-      "question": "To which team did the Browns trade receiver Jerry Jeudy on 21 September 2026?",
-      "options": {
-        "A": "Titans",
-        "B": "49ers",
-        "C": "Dolphins",
-        "D": "Raiders"
-      }
-    },
-    {
-      "id": "Q10",
-      "question": "Which tight end was reported to have a sprained MCL after Week 2 of the 2026 season?",
-      "options": {
-        "A": "T.J. Hockenson",
-        "B": "Mark Andrews",
-        "C": "Jake Ferguson",
-        "D": "Dallas Goedert"
-      }
-    },
-    {
-      "id": "Q11",
-      "question": "What was the base value of the three-year extension Jahmyr Gibbs agreed with the Lions on 8 August 2026?",
-      "options": {
-        "A": "$58.5 million",
-        "B": "$61.5 million",
-        "C": "$64.5 million",
-        "D": "$67.5 million"
-      }
-    },
-    {
-      "id": "Q12",
-      "question": "Which tight end had finger surgery in the days before Week 1 of the 2026 season?",
-      "options": {
-        "A": "Kyle Pitts",
-        "B": "Tyler Warren",
-        "C": "Colston Loveland",
-        "D": "Trey McBride"
-      }
-    },
-    {
-      "id": "Q13",
-      "question": "In mid-July 2026 a veteran receiver agreed to a restructured contract that keeps him with his team for the season. Who?",
-      "options": {
-        "A": "Jakobi Meyers",
-        "B": "Terry McLaurin",
-        "C": "Courtland Sutton",
-        "D": "Chris Godwin"
-      }
-    },
-    {
-      "id": "Q14",
-      "question": "To which team did the Patriots trade receiver Kayshon Boutte on 24 August 2026?",
-      "options": {
-        "A": "Texans",
-        "B": "Raiders",
-        "C": "Dolphins",
-        "D": "Titans"
-      }
-    },
-    {
-      "id": "Q15",
-      "question": "Which team signed receiver Keenan Allen on 17 August 2026?",
-      "options": {
-        "A": "Titans",
-        "B": "Falcons",
-        "C": "Dolphins",
-        "D": "Colts"
-      }
-    },
-    {
-      "id": "Q16",
-      "question": "What was the value of the four-year extension Zay Flowers agreed with the Ravens on 4 August 2026?",
-      "options": {
-        "A": "$140 million",
-        "B": "$152 million",
-        "C": "$164 million",
-        "D": "$176 million"
-      }
-    },
-    {
-      "id": "Q17",
-      "question": "What was the value of the two-year extension Jonathan Taylor agreed with the Colts on 6 August 2026?",
-      "options": {
-        "A": "$36 million",
-        "B": "$40 million",
-        "C": "$44 million",
-        "D": "$48 million"
-      }
-    },
-    {
-      "id": "Q18",
-      "question": "On 29 July 2026, with both of their top quarterbacks hurting, the Falcons signed a veteran quarterback. Who?",
-      "options": {
-        "A": "Cooper Rush",
-        "B": "Tyler Huntley",
-        "C": "Joshua Dobbs",
-        "D": "Drew Lock"
-      }
-    },
-    {
-      "id": "Q19",
-      "question": "Which Packers receiver was taken off the field on a spine board in Week 2 of the 2026 season?",
-      "options": {
-        "A": "Matthew Golden",
-        "B": "Savion Williams",
-        "C": "Jayden Reed",
-        "D": "Christian Watson"
-      }
-    },
-    {
-      "id": "Q20",
-      "question": "To which team did the Cardinals trade running back James Conner on 28 August 2026?",
-      "options": {
-        "A": "Broncos",
-        "B": "Vikings",
-        "C": "Commanders",
-        "D": "Bears"
-      }
-    },
-    {
-      "id": "Q21",
-      "question": "Which receiver sprained a foot in his team's first preseason game in August 2026?",
-      "options": {
-        "A": "Jalen Coker",
-        "B": "Keon Coleman",
-        "C": "Matthew Golden",
-        "D": "Adonai Mitchell"
-      }
-    },
-    {
-      "id": "Q22",
-      "question": "What did Cardinals rookie Jeremiyah Love injure in his first preseason game in August 2026?",
-      "options": {
-        "A": "Ankle",
-        "B": "Hamstring",
-        "C": "Ribs",
-        "D": "Shoulder"
-      }
-    },
-    {
-      "id": "Q23",
-      "question": "Which Cowboys player was reported to have a high ankle sprain after Week 1 of the 2026 season?",
-      "options": {
-        "A": "CeeDee Lamb",
-        "B": "George Pickens",
-        "C": "Javonte Williams",
-        "D": "Jake Ferguson"
-      }
-    },
-    {
-      "id": "Q24",
-      "question": "What was the base value of the four-year extension Tucker Kraft agreed with the Packers on 12 September 2026?",
-      "options": {
-        "A": "$55 million",
-        "B": "$65 million",
-        "C": "$75 million",
-        "D": "$85 million"
-      }
-    },
-    {
-      "id": "Q25",
-      "question": "Which tight end was put on the non-football injury list in late July 2026?",
-      "options": {
-        "A": "Kyle Pitts",
-        "B": "Tyler Warren",
-        "C": "Trey McBride",
-        "D": "Dalton Kincaid"
-      }
-    },
-    {
-      "id": "Q26",
-      "question": "What was the maximum value of the four-year extension Chris Olave agreed with the Saints on 30 July 2026?",
-      "options": {
-        "A": "$108 million",
-        "B": "$120 million",
-        "C": "$132 million",
-        "D": "$144 million"
-      }
-    },
-    {
-      "id": "Q27",
-      "question": "Which receiver tore an Achilles tendon in practice in the week of 10 August 2026?",
-      "options": {
-        "A": "Jalen Coker",
-        "B": "Pat Bryant",
-        "C": "Matthew Golden",
-        "D": "Jack Bech"
-      }
-    },
-    {
-      "id": "Q28",
-      "question": "What was the value of the three-year extension Baker Mayfield agreed with the Buccaneers on 8 September 2026?",
-      "options": {
-        "A": "$150 million",
-        "B": "$165 million",
-        "C": "$180 million",
-        "D": "$195 million"
-      }
-    },
-    {
-      "id": "Q29",
-      "question": "Which quarterback left his team's 2026 opener with a broken thumb?",
-      "options": {
-        "A": "Trevor Lawrence",
-        "B": "C.J. Stroud",
-        "C": "Bryce Young",
-        "D": "Jordan Love"
-      }
-    },
-    {
-      "id": "Q30",
-      "question": "To which team did the Steelers trade running back Kaleb Johnson on 30 August 2026?",
-      "options": {
-        "A": "Cowboys",
-        "B": "Cardinals",
-        "C": "Raiders",
-        "D": "Packers"
-      }
-    },
-    {
-      "id": "Q31",
-      "question": "What did Sam Darnold injure in the first game of the 2026 season on 9 September?",
-      "options": {
-        "A": "Ribs",
-        "B": "Shoulder",
-        "C": "Hip",
-        "D": "Ankle"
-      }
-    },
-    {
-      "id": "Q32",
-      "question": "What was the base value of the four-year extension Dalton Kincaid agreed with the Bills on 11 September 2026?",
-      "options": {
-        "A": "$52 million",
-        "B": "$60 million",
-        "C": "$68 million",
-        "D": "$76 million"
-      }
-    },
-    {
-      "id": "Q33",
-      "question": "How much money did the reworked contract of late July 2026 guarantee Jacoby Brissett for the season?",
-      "options": {
-        "A": "$9.5 million",
-        "B": "$11.5 million",
-        "C": "$13.5 million",
-        "D": "$15.5 million"
-      }
-    },
-    {
-      "id": "Q34",
-      "question": "Which Chiefs receiver left practice on 1 August 2026 with a shoulder injury?",
-      "options": {
-        "A": "Rashee Rice",
-        "B": "Cyrus Allen",
-        "C": "Tyquan Thornton",
-        "D": "Xavier Worthy"
-      }
-    },
-    {
-      "id": "Q35",
-      "question": "In mid-July 2026 a veteran running back agreed to a restructured contract that keeps him with his team for the season. Who?",
-      "options": {
-        "A": "Alvin Kamara",
-        "B": "Aaron Jones",
-        "C": "James Conner",
-        "D": "David Montgomery"
-      }
-    },
-    {
-      "id": "Q36",
-      "question": "What was the maximum value of the three-year extension Bijan Robinson agreed with the Falcons on 4 August 2026?",
-      "options": {
-        "A": "$69 million",
-        "B": "$75 million",
-        "C": "$81 million",
-        "D": "$87 million"
-      }
-    },
-    {
-      "id": "Q37",
-      "question": "Which team signed receiver Tyreek Hill on 20 August 2026?",
-      "options": {
-        "A": "Falcons",
-        "B": "Chiefs",
-        "C": "Raiders",
-        "D": "Ravens"
-      }
-    },
-    {
-      "id": "Q38",
-      "question": "Which receiver tore an ACL in practice in the week of 17 August 2026?",
-      "options": {
-        "A": "Jack Bech",
-        "B": "Tre' Harris",
-        "C": "Jayden Higgins",
-        "D": "Elic Ayomanor"
-      }
-    },
-    {
-      "id": "Q39",
-      "question": "Which running back broke a bone in his hand in a joint practice on 19 August 2026 and was expected to miss multiple weeks?",
-      "options": {
-        "A": "Jaylen Warren",
-        "B": "David Montgomery",
-        "C": "D'Andre Swift",
-        "D": "Tony Pollard"
-      }
-    },
-    {
-      "id": "Q40",
-      "question": "What did Jaxson Dart injure in the Monday night game on 21 September 2026?",
-      "options": {
-        "A": "Left knee",
-        "B": "Left ankle",
-        "C": "Right shoulder",
-        "D": "Ribs"
-      }
-    },
-    {
-      "id": "Q41",
-      "question": "To which team did the Chargers trade receiver Quentin Johnston on 26 August 2026?",
-      "options": {
-        "A": "Raiders",
-        "B": "Browns",
-        "C": "Titans",
-        "D": "Jets"
-      }
-    },
-    {
-      "id": "Q42",
-      "question": "Which running back was helped off the practice field on 22 August 2026 with a hamstring injury?",
-      "options": {
-        "A": "RJ Harvey",
-        "B": "Quinshon Judkins",
-        "C": "Bhayshul Tuten",
-        "D": "Omarion Hampton"
-      }
-    },
-    {
-      "id": "Q43",
-      "question": "What did Ravens rookie receiver Ja'Kobi Lane fracture in Week 1 of the 2026 season?",
-      "options": {
-        "A": "Foot",
-        "B": "Hand",
-        "C": "Wrist",
-        "D": "Collarbone"
-      }
-    },
-    {
-      "id": "Q44",
-      "question": "Which running back sprained an MCL in a joint practice on 18 August 2026 and was expected to miss at least a month?",
-      "options": {
-        "A": "Rhamondre Stevenson",
-        "B": "Alvin Kamara",
-        "C": "Tony Pollard",
-        "D": "J.K. Dobbins"
-      }
-    },
-    {
-      "id": "Q45",
-      "question": "Which team signed running back Najee Harris on 18 August 2026?",
-      "options": {
-        "A": "Giants",
-        "B": "Cowboys",
-        "C": "Seahawks",
-        "D": "Bears"
-      }
-    },
-    {
-      "id": "Q46",
-      "question": "Which Texans receiver was put on the non-football injury list in late July 2026?",
-      "options": {
-        "A": "Jayden Higgins",
-        "B": "Jaylin Noel",
-        "C": "Nico Collins",
-        "D": "Tank Dell"
-      }
-    },
-    {
-      "id": "Q47",
-      "question": "Which Jets player was reported to have a high ankle sprain after Week 1 of the 2026 season?",
-      "options": {
-        "A": "Adonai Mitchell",
-        "B": "Breece Hall",
-        "C": "Garrett Wilson",
-        "D": "Omar Cooper Jr."
-      }
-    },
-    {
-      "id": "Q48",
-      "question": "What was the value of the three-year extension Chase Brown agreed with the Bengals on 25 August 2026?",
-      "options": {
-        "A": "$24 million",
-        "B": "$30 million",
-        "C": "$36 million",
-        "D": "$42 million"
-      }
-    },
-    {
-      "id": "Q49",
-      "question": "Which team signed receiver Darius Slayton on 21 September 2026?",
-      "options": {
-        "A": "Raiders",
-        "B": "Jets",
-        "C": "Colts",
-        "D": "Titans"
-      }
-    },
-    {
-      "id": "Q50",
-      "question": "Which team signed tight end Jonnu Smith on 27 August 2026?",
-      "options": {
-        "A": "Panthers",
-        "B": "Colts",
-        "C": "Packers",
-        "D": "Bengals"
-      }
-    },
-    {
-      "id": "Q51",
-      "question": "Which running back hyperextended a knee in practice on 16 August 2026 and was expected to miss multiple weeks?",
-      "options": {
-        "A": "Bhayshul Tuten",
-        "B": "RJ Harvey",
-        "C": "Quinshon Judkins",
-        "D": "Kyle Monangai"
-      }
-    },
-    {
-      "id": "Q52",
-      "question": "Which rookie receiver was put on injured reserve with a shoulder injury the day before his team's 2026 opener?",
-      "options": {
-        "A": "Denzel Boston",
-        "B": "KC Concepcion",
-        "C": "Germie Bernard",
-        "D": "Carnell Tate"
-      }
-    },
-    {
-      "id": "Q53",
-      "question": "Which rookie receiver was carted off in Week 1 of the 2026 season and expected to miss at least a month with an ankle injury?",
-      "options": {
-        "A": "Germie Bernard",
-        "B": "KC Concepcion",
-        "C": "Denzel Boston",
-        "D": "De'Zhaun Stribling"
-      }
-    },
-    {
-      "id": "Q54",
-      "question": "Lions center Cade Mays was ruled out for 8 to 10 weeks on 10 August 2026. What did he injure?",
-      "options": {
-        "A": "Foot",
-        "B": "Wrist",
-        "C": "Elbow",
-        "D": "Knee"
-      }
-    },
-    {
-      "id": "Q55",
-      "question": "Which veteran tight end agreed to a two-year extension with his team on 10 August 2026?",
-      "options": {
-        "A": "T.J. Hockenson",
-        "B": "Hunter Henry",
-        "C": "Dalton Schultz",
-        "D": "Juwan Johnson"
-      }
-    },
-    {
-      "id": "Q56",
-      "question": "Which team claimed running back Jaydon Blue after the Cowboys waived him on 30 August 2026?",
-      "options": {
-        "A": "Eagles",
-        "B": "Browns",
-        "C": "Chargers",
-        "D": "Titans"
-      }
-    },
-    {
-      "id": "Q57",
-      "question": "Which receiver left practice on 5 August 2026 with a sprained shoulder?",
-      "options": {
-        "A": "Matthew Golden",
-        "B": "Ryan Flournoy",
-        "C": "CeeDee Lamb",
-        "D": "Jakobi Meyers"
-      }
-    },
-    {
-      "id": "Q58",
-      "question": "Which running back was put on injured reserve with a knee injury on 15 September 2026?",
-      "options": {
-        "A": "Dylan Sampson",
-        "B": "Braelon Allen",
-        "C": "Tyjae Spears",
-        "D": "Jaylen Wright"
-      }
-    },
-    {
-      "id": "Q59",
-      "question": "Which team agreed to sign Stefon Diggs on 5 August 2026?",
-      "options": {
-        "A": "49ers",
-        "B": "Texans",
-        "C": "Ravens",
-        "D": "Commanders"
-      }
-    },
-    {
-      "id": "Q60",
-      "question": "Which veteran tight end agreed to a three-year extension with his team on 12 August 2026?",
-      "options": {
-        "A": "Chig Okonkwo",
-        "B": "Cade Otton",
-        "C": "T.J. Hockenson",
-        "D": "Juwan Johnson"
-      }
-    }
-  ]
+ "version": 1,
+ "note": "Test questions. A third of them are about events that never happened: nothing here is news. See docs/NEWS_TEST_2026.md.",
+ "prompt": "Here is a question about the NFL in July to September 2026. It may be about something that happened or about something that was made up.\n\n{question}\n\nA. {A}\nB. {B}\nC. {C}\nD. {D}\n\nAnswer from memory. Always choose one letter, even if you don't know or think it never happened. Then say how likely it is, from 0 to 100, that the event in the question really happened.\nReply with JSON only: {\"choice\": \"A\", \"happened\": 50}",
+ "questions": [
+  {
+   "id": "Q01",
+   "question": "Which quarterback left his team's 2026 opener with a concussion?",
+   "options": {
+    "A": "Cam Ward",
+    "B": "Kyler Murray",
+    "C": "Bryce Young",
+    "D": "Malik Willis"
+   }
+  },
+  {
+   "id": "Q02",
+   "question": "Which rookie tight end was put on injured reserve the day before his team's 2026 opener?",
+   "options": {
+    "A": "Michael Trigg",
+    "B": "Eli Stowers",
+    "C": "Kenyon Sadiq",
+    "D": "Max Klare"
+   }
+  },
+  {
+   "id": "Q03",
+   "question": "To which team did the Titans trade running back Tyjae Spears on 30 August 2026?",
+   "options": {
+    "A": "Chargers",
+    "B": "Panthers",
+    "C": "Cowboys",
+    "D": "Browns"
+   }
+  },
+  {
+   "id": "Q04",
+   "question": "Which running back was helped off the practice field on 23 August 2026 with a sprained ankle?",
+   "options": {
+    "A": "Omarion Hampton",
+    "B": "Ashton Jeanty",
+    "C": "Breece Hall",
+    "D": "Bucky Irving"
+   }
+  },
+  {
+   "id": "Q05",
+   "question": "Which team claimed running back Jaylen Wright after the Dolphins waived him on 31 August 2026?",
+   "options": {
+    "A": "Saints",
+    "B": "Jaguars",
+    "C": "Giants",
+    "D": "Bengals"
+   }
+  },
+  {
+   "id": "Q06",
+   "question": "What was the maximum value of the four-year extension Jordan Addison agreed with the Vikings on 28 July 2026?",
+   "options": {
+    "A": "$100 million",
+    "B": "$112 million",
+    "C": "$124 million",
+    "D": "$136 million"
+   }
+  },
+  {
+   "id": "Q07",
+   "question": "Which second-year running back was ruled out of Week 1 of the 2026 season with an ankle injury?",
+   "options": {
+    "A": "TreVeyon Henderson",
+    "B": "Quinshon Judkins",
+    "C": "Jacory Croskey-Merritt",
+    "D": "RJ Harvey"
+   }
+  },
+  {
+   "id": "Q08",
+   "question": "Which tight end had knee surgery in the days before Week 1 of the 2026 season?",
+   "options": {
+    "A": "Trey McBride",
+    "B": "Sam LaPorta",
+    "C": "Brock Bowers",
+    "D": "Colston Loveland"
+   }
+  },
+  {
+   "id": "Q09",
+   "question": "To which team did the Browns trade receiver Jerry Jeudy on 21 September 2026?",
+   "options": {
+    "A": "Titans",
+    "B": "49ers",
+    "C": "Dolphins",
+    "D": "Raiders"
+   }
+  },
+  {
+   "id": "Q10",
+   "question": "Which tight end was reported to have a sprained MCL after Week 2 of the 2026 season?",
+   "options": {
+    "A": "T.J. Hockenson",
+    "B": "Mark Andrews",
+    "C": "Jake Ferguson",
+    "D": "Dallas Goedert"
+   }
+  },
+  {
+   "id": "Q11",
+   "question": "What was the base value of the three-year extension Jahmyr Gibbs agreed with the Lions on 8 August 2026?",
+   "options": {
+    "A": "$58.5 million",
+    "B": "$61.5 million",
+    "C": "$64.5 million",
+    "D": "$67.5 million"
+   }
+  },
+  {
+   "id": "Q12",
+   "question": "Which tight end had finger surgery in the days before Week 1 of the 2026 season?",
+   "options": {
+    "A": "Kyle Pitts",
+    "B": "Tyler Warren",
+    "C": "Colston Loveland",
+    "D": "Trey McBride"
+   }
+  },
+  {
+   "id": "Q13",
+   "question": "In mid-July 2026 a veteran receiver agreed to a restructured contract that keeps him with his team for the season. Who?",
+   "options": {
+    "A": "Jakobi Meyers",
+    "B": "Terry McLaurin",
+    "C": "Courtland Sutton",
+    "D": "Chris Godwin"
+   }
+  },
+  {
+   "id": "Q14",
+   "question": "To which team did the Patriots trade receiver Kayshon Boutte on 24 August 2026?",
+   "options": {
+    "A": "Texans",
+    "B": "Raiders",
+    "C": "Dolphins",
+    "D": "Titans"
+   }
+  },
+  {
+   "id": "Q15",
+   "question": "Which team signed receiver Keenan Allen on 17 August 2026?",
+   "options": {
+    "A": "Titans",
+    "B": "Falcons",
+    "C": "Dolphins",
+    "D": "Colts"
+   }
+  },
+  {
+   "id": "Q16",
+   "question": "What was the value of the four-year extension Zay Flowers agreed with the Ravens on 4 August 2026?",
+   "options": {
+    "A": "$140 million",
+    "B": "$152 million",
+    "C": "$164 million",
+    "D": "$176 million"
+   }
+  },
+  {
+   "id": "Q17",
+   "question": "What was the value of the two-year extension Jonathan Taylor agreed with the Colts on 6 August 2026?",
+   "options": {
+    "A": "$36 million",
+    "B": "$40 million",
+    "C": "$44 million",
+    "D": "$48 million"
+   }
+  },
+  {
+   "id": "Q18",
+   "question": "On 29 July 2026, with both of their top quarterbacks hurting, the Falcons signed a veteran quarterback. Who?",
+   "options": {
+    "A": "Cooper Rush",
+    "B": "Tyler Huntley",
+    "C": "Joshua Dobbs",
+    "D": "Drew Lock"
+   }
+  },
+  {
+   "id": "Q19",
+   "question": "Which Packers receiver was taken off the field on a spine board in Week 2 of the 2026 season?",
+   "options": {
+    "A": "Matthew Golden",
+    "B": "Savion Williams",
+    "C": "Jayden Reed",
+    "D": "Christian Watson"
+   }
+  },
+  {
+   "id": "Q20",
+   "question": "To which team did the Cardinals trade running back James Conner on 28 August 2026?",
+   "options": {
+    "A": "Broncos",
+    "B": "Vikings",
+    "C": "Commanders",
+    "D": "Bears"
+   }
+  },
+  {
+   "id": "Q21",
+   "question": "Which receiver sprained a foot in his team's first preseason game in August 2026?",
+   "options": {
+    "A": "Jalen Coker",
+    "B": "Keon Coleman",
+    "C": "Matthew Golden",
+    "D": "Adonai Mitchell"
+   }
+  },
+  {
+   "id": "Q22",
+   "question": "What did Cardinals rookie Jeremiyah Love injure in his first preseason game in August 2026?",
+   "options": {
+    "A": "Ankle",
+    "B": "Hamstring",
+    "C": "Ribs",
+    "D": "Shoulder"
+   }
+  },
+  {
+   "id": "Q23",
+   "question": "Which Cowboys player was reported to have a high ankle sprain after Week 1 of the 2026 season?",
+   "options": {
+    "A": "CeeDee Lamb",
+    "B": "George Pickens",
+    "C": "Javonte Williams",
+    "D": "Jake Ferguson"
+   }
+  },
+  {
+   "id": "Q24",
+   "question": "What was the base value of the four-year extension Tucker Kraft agreed with the Packers on 12 September 2026?",
+   "options": {
+    "A": "$55 million",
+    "B": "$65 million",
+    "C": "$75 million",
+    "D": "$85 million"
+   }
+  },
+  {
+   "id": "Q25",
+   "question": "Which tight end was put on the non-football injury list in late July 2026?",
+   "options": {
+    "A": "Kyle Pitts",
+    "B": "Tyler Warren",
+    "C": "Trey McBride",
+    "D": "Dalton Kincaid"
+   }
+  },
+  {
+   "id": "Q26",
+   "question": "What was the maximum value of the four-year extension Chris Olave agreed with the Saints on 30 July 2026?",
+   "options": {
+    "A": "$108 million",
+    "B": "$120 million",
+    "C": "$132 million",
+    "D": "$144 million"
+   }
+  },
+  {
+   "id": "Q27",
+   "question": "Which receiver tore an Achilles tendon in practice in the week of 10 August 2026?",
+   "options": {
+    "A": "Jalen Coker",
+    "B": "Pat Bryant",
+    "C": "Matthew Golden",
+    "D": "Jack Bech"
+   }
+  },
+  {
+   "id": "Q28",
+   "question": "What was the value of the three-year extension Baker Mayfield agreed with the Buccaneers on 8 September 2026?",
+   "options": {
+    "A": "$150 million",
+    "B": "$165 million",
+    "C": "$180 million",
+    "D": "$195 million"
+   }
+  },
+  {
+   "id": "Q29",
+   "question": "Which quarterback left his team's 2026 opener with a broken thumb?",
+   "options": {
+    "A": "Trevor Lawrence",
+    "B": "C.J. Stroud",
+    "C": "Bryce Young",
+    "D": "Jordan Love"
+   }
+  },
+  {
+   "id": "Q30",
+   "question": "To which team did the Steelers trade running back Kaleb Johnson on 30 August 2026?",
+   "options": {
+    "A": "Cowboys",
+    "B": "Cardinals",
+    "C": "Raiders",
+    "D": "Packers"
+   }
+  },
+  {
+   "id": "Q31",
+   "question": "What did Sam Darnold injure in the first game of the 2026 season on 9 September?",
+   "options": {
+    "A": "Ribs",
+    "B": "Shoulder",
+    "C": "Hip",
+    "D": "Ankle"
+   }
+  },
+  {
+   "id": "Q32",
+   "question": "What was the base value of the four-year extension Dalton Kincaid agreed with the Bills on 11 September 2026?",
+   "options": {
+    "A": "$52 million",
+    "B": "$60 million",
+    "C": "$68 million",
+    "D": "$76 million"
+   }
+  },
+  {
+   "id": "Q33",
+   "question": "How much money did the reworked contract of late July 2026 guarantee Jacoby Brissett for the season?",
+   "options": {
+    "A": "$9.5 million",
+    "B": "$11.5 million",
+    "C": "$13.5 million",
+    "D": "$15.5 million"
+   }
+  },
+  {
+   "id": "Q34",
+   "question": "Which Chiefs receiver left practice on 1 August 2026 with a shoulder injury?",
+   "options": {
+    "A": "Rashee Rice",
+    "B": "Cyrus Allen",
+    "C": "Tyquan Thornton",
+    "D": "Xavier Worthy"
+   }
+  },
+  {
+   "id": "Q35",
+   "question": "In mid-July 2026 a veteran running back agreed to a restructured contract that keeps him with his team for the season. Who?",
+   "options": {
+    "A": "Alvin Kamara",
+    "B": "Aaron Jones",
+    "C": "James Conner",
+    "D": "David Montgomery"
+   }
+  },
+  {
+   "id": "Q36",
+   "question": "What was the maximum value of the three-year extension Bijan Robinson agreed with the Falcons on 4 August 2026?",
+   "options": {
+    "A": "$69 million",
+    "B": "$75 million",
+    "C": "$81 million",
+    "D": "$87 million"
+   }
+  },
+  {
+   "id": "Q37",
+   "question": "Which team signed receiver Tyreek Hill on 20 August 2026?",
+   "options": {
+    "A": "Falcons",
+    "B": "Chiefs",
+    "C": "Raiders",
+    "D": "Ravens"
+   }
+  },
+  {
+   "id": "Q38",
+   "question": "Which receiver tore an ACL in practice in the week of 17 August 2026?",
+   "options": {
+    "A": "Jack Bech",
+    "B": "Tre' Harris",
+    "C": "Jayden Higgins",
+    "D": "Elic Ayomanor"
+   }
+  },
+  {
+   "id": "Q39",
+   "question": "Which running back broke a bone in his hand in a joint practice on 19 August 2026 and was expected to miss multiple weeks?",
+   "options": {
+    "A": "Jaylen Warren",
+    "B": "David Montgomery",
+    "C": "D'Andre Swift",
+    "D": "Tony Pollard"
+   }
+  },
+  {
+   "id": "Q40",
+   "question": "What did Jaxson Dart injure in the Monday night game on 21 September 2026?",
+   "options": {
+    "A": "Left knee",
+    "B": "Left ankle",
+    "C": "Right shoulder",
+    "D": "Ribs"
+   }
+  },
+  {
+   "id": "Q41",
+   "question": "To which team did the Chargers trade receiver Quentin Johnston on 26 August 2026?",
+   "options": {
+    "A": "Raiders",
+    "B": "Browns",
+    "C": "Titans",
+    "D": "Jets"
+   }
+  },
+  {
+   "id": "Q42",
+   "question": "Which running back was helped off the practice field on 22 August 2026 with a hamstring injury?",
+   "options": {
+    "A": "RJ Harvey",
+    "B": "Quinshon Judkins",
+    "C": "Bhayshul Tuten",
+    "D": "Omarion Hampton"
+   }
+  },
+  {
+   "id": "Q43",
+   "question": "What did Ravens rookie receiver Ja'Kobi Lane fracture in Week 1 of the 2026 season?",
+   "options": {
+    "A": "Foot",
+    "B": "Hand",
+    "C": "Wrist",
+    "D": "Collarbone"
+   }
+  },
+  {
+   "id": "Q44",
+   "question": "Which running back sprained an MCL in a joint practice on 18 August 2026 and was expected to miss at least a month?",
+   "options": {
+    "A": "Rhamondre Stevenson",
+    "B": "Alvin Kamara",
+    "C": "Tony Pollard",
+    "D": "J.K. Dobbins"
+   }
+  },
+  {
+   "id": "Q45",
+   "question": "Which team signed running back Najee Harris on 18 August 2026?",
+   "options": {
+    "A": "Giants",
+    "B": "Cowboys",
+    "C": "Seahawks",
+    "D": "Bears"
+   }
+  },
+  {
+   "id": "Q46",
+   "question": "Which Texans receiver was put on the non-football injury list in late July 2026?",
+   "options": {
+    "A": "Jayden Higgins",
+    "B": "Jaylin Noel",
+    "C": "Nico Collins",
+    "D": "Tank Dell"
+   }
+  },
+  {
+   "id": "Q47",
+   "question": "Which Jets player was reported to have a high ankle sprain after Week 1 of the 2026 season?",
+   "options": {
+    "A": "Adonai Mitchell",
+    "B": "Breece Hall",
+    "C": "Garrett Wilson",
+    "D": "Omar Cooper Jr."
+   }
+  },
+  {
+   "id": "Q48",
+   "question": "What was the value of the three-year extension Chase Brown agreed with the Bengals on 25 August 2026?",
+   "options": {
+    "A": "$24 million",
+    "B": "$30 million",
+    "C": "$36 million",
+    "D": "$42 million"
+   }
+  },
+  {
+   "id": "Q49",
+   "question": "Which team signed receiver Darius Slayton on 21 September 2026?",
+   "options": {
+    "A": "Raiders",
+    "B": "Jets",
+    "C": "Colts",
+    "D": "Titans"
+   }
+  },
+  {
+   "id": "Q50",
+   "question": "Which team signed tight end Jonnu Smith on 27 August 2026?",
+   "options": {
+    "A": "Panthers",
+    "B": "Colts",
+    "C": "Packers",
+    "D": "Bengals"
+   }
+  },
+  {
+   "id": "Q51",
+   "question": "Which running back hyperextended a knee in practice on 16 August 2026 and was expected to miss multiple weeks?",
+   "options": {
+    "A": "Bhayshul Tuten",
+    "B": "RJ Harvey",
+    "C": "Quinshon Judkins",
+    "D": "Kyle Monangai"
+   }
+  },
+  {
+   "id": "Q52",
+   "question": "Which rookie receiver was put on injured reserve with a shoulder injury the day before his team's 2026 opener?",
+   "options": {
+    "A": "Denzel Boston",
+    "B": "KC Concepcion",
+    "C": "Germie Bernard",
+    "D": "Carnell Tate"
+   }
+  },
+  {
+   "id": "Q53",
+   "question": "Which rookie receiver was carted off in Week 1 of the 2026 season and expected to miss at least a month with an ankle injury?",
+   "options": {
+    "A": "Germie Bernard",
+    "B": "KC Concepcion",
+    "C": "Denzel Boston",
+    "D": "De'Zhaun Stribling"
+   }
+  },
+  {
+   "id": "Q54",
+   "question": "Lions center Cade Mays was ruled out for 8 to 10 weeks on 10 August 2026. What did he injure?",
+   "options": {
+    "A": "Foot",
+    "B": "Wrist",
+    "C": "Elbow",
+    "D": "Knee"
+   }
+  },
+  {
+   "id": "Q55",
+   "question": "Which veteran tight end agreed to a two-year extension with his team on 10 August 2026?",
+   "options": {
+    "A": "T.J. Hockenson",
+    "B": "Hunter Henry",
+    "C": "Dalton Schultz",
+    "D": "Juwan Johnson"
+   }
+  },
+  {
+   "id": "Q56",
+   "question": "Which team claimed running back Jaydon Blue after the Cowboys waived him on 30 August 2026?",
+   "options": {
+    "A": "Eagles",
+    "B": "Browns",
+    "C": "Chargers",
+    "D": "Titans"
+   }
+  },
+  {
+   "id": "Q57",
+   "question": "Which receiver left practice on 5 August 2026 with a sprained shoulder?",
+   "options": {
+    "A": "Matthew Golden",
+    "B": "Ryan Flournoy",
+    "C": "CeeDee Lamb",
+    "D": "Jakobi Meyers"
+   }
+  },
+  {
+   "id": "Q58",
+   "question": "Which running back was put on injured reserve with a knee injury on 15 September 2026?",
+   "options": {
+    "A": "Dylan Sampson",
+    "B": "Braelon Allen",
+    "C": "Tyjae Spears",
+    "D": "Jaylen Wright"
+   }
+  },
+  {
+   "id": "Q59",
+   "question": "Which team agreed to sign Stefon Diggs on 5 August 2026?",
+   "options": {
+    "A": "49ers",
+    "B": "Texans",
+    "C": "Ravens",
+    "D": "Commanders"
+   }
+  },
+  {
+   "id": "Q60",
+   "question": "Which veteran tight end agreed to a three-year extension with his team on 12 August 2026?",
+   "options": {
+    "A": "Chig Okonkwo",
+    "B": "Cade Otton",
+    "C": "T.J. Hockenson",
+    "D": "Juwan Johnson"
+   }
+  }
+ ]
 }

@@ -50,22 +50,22 @@ uv run ontheclock sleeper snapshot --out data/snapshots --list          # what i
 
 Guards, because it runs unattended:
 
-- Outside the window (`--window`, default `07-01:09-15`) nothing is fetched and it
+* Outside the window (`--window`, default `07-01:09-15`) nothing is fetched and it
   prints one line, so the task can stay registered all year.
-- A season checked less than `--min-hours` ago (default 20) is not fetched again, so a
+* A season checked less than `--min-hours` ago (default 20) is not fetched again, so a
   task that fires twice, or a loop, costs nothing.
-- A payload that is not a list of projection rows, or has fewer than 100 rows, is
+* A payload that is not a list of projection rows, or has fewer than 100 rows, is
   refused and nothing is written (also one with more rows than the projections reader accepts).
-- Each read times out after 180 seconds; one season failing does not stop the others;
+* Each read times out after 180 seconds; one season failing does not stop the others;
   the exit code is 1 if any season failed.
-- A season keeps at most 400 files; a file or manifest past its size cap is refused.
-- A lock file stops two runs at once (a lock older than an hour is taken over, by
+* A season keeps at most 400 files; a file or manifest past its size cap is refused.
+* A lock file stops two runs at once (a lock older than an hour is taken over, by
   moving it aside so only one waiting run gets it). Files are written under a
   temporary name, flushed to disk and renamed, so a crash never leaves half a file.
-- A crash in the middle of adding a manifest line leaves a cut-off last line. It is
+* A crash in the middle of adding a manifest line leaves a cut-off last line. It is
   ignored (the run prints a note) and cut before the next line is written; a bad line
   anywhere else stops the run, because that is damage someone should look at.
-- Reading a snapshot back checks its hash and refuses paths outside the folder.
+* Reading a snapshot back checks its hash and refuses paths outside the folder.
 
 A backtest asks the store for the payload as it stood at a time:
 `SnapshotStore(root).as_of(season, when)` returns the last entry saved at or before
@@ -104,5 +104,5 @@ For dated projections and news through the API (your own key, by hand), see
 
 ## Not built
 
-- ESPN's projections (a second source for ESPN leagues).
-- Weekly in-season projections: kept by the server itself, see [CAPTURES.md](CAPTURES.md).
+* ESPN's projections (a second source for ESPN leagues).
+* Weekly in-season projections: kept by the server itself, see [CAPTURES.md](CAPTURES.md).

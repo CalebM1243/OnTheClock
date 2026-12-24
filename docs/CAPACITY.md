@@ -8,13 +8,13 @@ the live channel with advice on, and made a pick every 30 seconds.
 
 ## The short answer
 
-| What                                                     | Limit on the free plan (1 vCPU, 0.5 GB)                                                                                                                                                                                                                                                   | Why                                                                                                                                                                                                                |
-| -------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Snake drafts drafting at once, Sleeper and ESPN together | **about 15** with advice in about 2 s (p90); 20 is too many                                                                                                                                                                                                                               | CPU: each pick costs about 2 CPU seconds (pick odds about 1.2 s, advice about 0.7 s)                                                                                                                               |
-| Sleeper drafts drafting at once (snake or auction)       | **no limit of their own while the extension feeds them** and one person watches each (15 measured, then the CPU limit above). A draft nobody feeds, or that two people watch, is read by the server: **7** of those at once, the 8th is told "already reading 7 drafts from the platform" | Sleeper's call limit: 600 calls a minute, 70% for live drafts, 54 a minute per polled draft. A fed draft with one viewer costs the server about 1.4 calls a minute                                                 |
-| ESPN drafts                                              | no limit of their own below the CPU one (200 feeds)                                                                                                                                                                                                                                       | the extension sends the board; no Sleeper calls                                                                                                                                                                    |
-| Auctions                                                 | nearly free in CPU (no pick odds); count toward the 7 on Sleeper                                                                                                                                                                                                                          |                                                                                                                                                                                                                    |
-| Memory                                                   | 225 MB at most in every run (512 MB on the plan), about 1 MB more per draft                                                                                                                                                                                                               | not a limit yet. The odds kept per draft are dropped once nobody has asked about it for `live_idle_seconds` (5 minutes), so they grow with drafts followed now, not with every draft seen since the server started |
+| What | Limit on the free plan (1 vCPU, 0.5 GB) | Why |
+|---|---|---|
+| Snake drafts drafting at once, Sleeper and ESPN together | **about 15** with advice in about 2 s (p90); 20 is too many | CPU: each pick costs about 2 CPU seconds (pick odds about 1.2 s, advice about 0.7 s) |
+| Sleeper drafts drafting at once (snake or auction) | **no limit of their own while the extension feeds them** and one person watches each (15 measured, then the CPU limit above). A draft nobody feeds, or that two people watch, is read by the server: **7** of those at once, the 8th is told "already reading 7 drafts from the platform" | Sleeper's call limit: 600 calls a minute, 70% for live drafts, 54 a minute per polled draft. A fed draft with one viewer costs the server about 1.4 calls a minute |
+| ESPN drafts | no limit of their own below the CPU one (200 feeds) | the extension sends the board; no Sleeper calls |
+| Auctions | nearly free in CPU (no pick odds); count toward the 7 on Sleeper | |
+| Memory | 225 MB at most in every run (512 MB on the plan), about 1 MB more per draft | not a limit yet. The odds kept per draft are dropped once nobody has asked about it for `live_idle_seconds` (5 minutes), so they grow with drafts followed now, not with every draft seen since the server started |
 
 Real drafts are usually slower than a pick every 30 seconds (60 to 90 second clocks),
 and the CPU cost follows picks per second, not drafts: the server handles about **0.5
@@ -55,14 +55,14 @@ the sum, rank and best player are one compiled loop (numba, loaded with the whol
 planner; without it, the same steps in numpy). `NUMBA_CPU_NAME=generic`, one 2.3 GHz
 cloud core, real 2025 models, old and new run in turns on the same calls:
 
-|                                                                                                   | Before              | After                        |
-| ------------------------------------------------------------------------------------------------- | ------------------- | ---------------------------- |
-| Odds for one pick, 12-team draft (mean)                                                           | 0.82 to 0.87 s      | 0.29 to 0.31 s (2.7 to 2.9x) |
-| The same without numba (numpy steps only)                                                         | 0.82 to 0.87 s      | 0.46 to 0.48 s (1.8x)        |
-| 3 Sleeper + 9 ESPN drafts, one core, a pick every 20 s, 4 picks each: ESPN advice p50 / p90 / max | 0.32 / 0.73 / 2.9 s | 0.26 / 0.38 / 0.5 s          |
-| The same, Sleeper snake advice p90                                                                | 8.6 s               | 2.5 s                        |
-| CPU used in that run                                                                              | 0.75                | 0.37                         |
-| Server memory peak                                                                                | 446 MB              | 355 MB (not higher)          |
+| | Before | After |
+|---|---|---|
+| Odds for one pick, 12-team draft (mean) | 0.82 to 0.87 s | 0.29 to 0.31 s (2.7 to 2.9x) |
+| The same without numba (numpy steps only) | 0.82 to 0.87 s | 0.46 to 0.48 s (1.8x) |
+| 3 Sleeper + 9 ESPN drafts, one core, a pick every 20 s, 4 picks each: ESPN advice p50 / p90 / max | 0.32 / 0.73 / 2.9 s | 0.26 / 0.38 / 0.5 s |
+| The same, Sleeper snake advice p90 | 8.6 s | 2.5 s |
+| CPU used in that run | 0.75 | 0.37 |
+| Server memory peak | 446 MB | 355 MB (not higher) |
 
 One run each, with the timed check's own start-up slowness (every draft connecting at
 once, the test server importing the app twice, issue 826) taken out of both sides; with
@@ -85,10 +85,10 @@ ESPN snake drafts, a pick every 30 s, 15 picks, real 2025 models, server pinned 
 CPUs named (memory counts pages shared between the server's processes once):
 
 | Drafts | CPUs | Advice workers | CPU used | Advice p50 / p90 / max | Memory peak | Health |
-| ------ | ---- | -------------- | -------- | ---------------------- | ----------- | ------ |
-| 20     | 2    | 1 (before)     | 0.97     | 0.75 / **5.8** / 141   | 268 MB      | ok     |
-| 20     | 2    | 2              | 1.33     | 0.73 / **1.6** / 3.1   | 428 MB      | ok     |
-| 30     | 3    | 3              | 1.78     | 0.61 / **2.0** / 8.0   | 440 MB      | ok     |
+|---|---|---|---|---|---|---|
+| 20 | 2 | 1 (before) | 0.97 | 0.75 / **5.8** / 141 | 268 MB | ok |
+| 20 | 2 | 2 | 1.33 | 0.73 / **1.6** / 3.1 | 428 MB | ok |
+| 30 | 3 | 3 | 1.78 | 0.61 / **2.0** / 8.0 | 440 MB | ok |
 
 Before, the second CPU stood idle (0.97 of 2 used) and 20 drafts were already past the
 limit. With the workers, 20 drafts on 2 CPUs and 30 on 3 are within it (30 drafts was
@@ -109,9 +109,9 @@ makes no regular reads for the draft: the draft is looked at every 2 minutes and
 picks are checked against Sleeper itself once a minute, which is about 1.4 calls a
 minute instead of 54.
 
-- **Final picks come from Sleeper.** Once a draft is complete its picks are read from
+* **Final picks come from Sleeper.** Once a draft is complete its picks are read from
   Sleeper, fed or not; if that read fails the board stays as it was and it is tried again.
-- **A feed can only add picks, and is not believed after it has been wrong.** If it
+* **A feed can only add picks, and is not believed after it has been wrong.** If it
   disagrees with a pick already on the board it is dropped and Sleeper is asked at once.
   A wrong or hostile feed can show an invented pick for up to one check (60 seconds);
   when the check removes it, feeds for that draft are refused for 5 minutes
@@ -119,10 +119,10 @@ minute instead of 54.
   so the same lie can't come straight back. In an auction the fed draft is used only
   within a minute of a read of Sleeper's own, and a fed block that Sleeper's read
   contradicts starts the same 5 minutes. The threat model is in docs/SECURITY.md.
-- **Two viewers, no saving.** What one person feeds is never shown to another
+* **Two viewers, no saving.** What one person feeds is never shown to another
   (docs/SECURITY.md), so a draft that two accounts watch is read by the server like one
   nobody feeds, and counts as one of those while it is followed.
-- **Fallback.** A draft nobody feeds (the phone page without the extension, an old
+* **Fallback.** A draft nobody feeds (the phone page without the extension, an old
   extension, a feed that stopped) is read by the server as before, and only those
   count against the 7 (`SessionLimits.max_polled`). A fed draft that goes quiet turns
   into one of them. A new feed is let in up to `max_live_drafts` in all (15 by default),
@@ -131,7 +131,7 @@ minute instead of 54.
   server under Sleeper's limit, and what people then see is slower boards (not refused
   drafts) until the quiet ones are dropped, 5 minutes after their last viewer
   (`live_idle_seconds`); a draft someone is watching is not dropped.
-- The extension feeds the server before it opens the channel, so the draft is fed from
+* The extension feeds the server before it opens the channel, so the draft is fed from
   its first moment.
 
 Measured with the load harness's `--fed` option (the harness plays the extension; not
@@ -147,14 +147,14 @@ Pick every 30 s, 15 picks per draft, one CPU. Advice: seconds from the pick to a
 a board that has it. Board: seconds from the pick to the board showing it (Sleeper's is
 the polling interval).
 
-| Drafts                                        | CPU used | Advice p50 / p90 / max                             | Board p90              | Health               |
-| --------------------------------------------- | -------- | -------------------------------------------------- | ---------------------- | -------------------- |
-| 6 ESPN                                        | 0.39     | 0.97 / 1.2 / 2.4                                   | 0.01                   | ok                   |
-| 12 ESPN                                       | 0.78     | 1.0 / 1.6 / 4.5                                    | 0.02                   | ok                   |
-| 16 ESPN                                       | 0.93     | 1.2 / 2.0 / 8.4                                    | 0.04                   | ok                   |
-| 20 ESPN                                       | 0.98     | 2.7 / **30** / 210                                 | 0.04                   | **slowAdvice**       |
-| 5 Sleeper snake + 2 Sleeper auction + 10 ESPN | 0.93     | snake 2.8 / 6.1, auction 1.7 / 2.6, ESPN 1.3 / 2.5 | Sleeper 1.9, ESPN 0.04 | ok                   |
-| 8 Sleeper snake                               | 0.48     | 2.6 / 4.3 / 4.5                                    | 1.9                    | ok (the 8th refused) |
+| Drafts | CPU used | Advice p50 / p90 / max | Board p90 | Health |
+|---|---|---|---|---|
+| 6 ESPN | 0.39 | 0.97 / 1.2 / 2.4 | 0.01 | ok |
+| 12 ESPN | 0.78 | 1.0 / 1.6 / 4.5 | 0.02 | ok |
+| 16 ESPN | 0.93 | 1.2 / 2.0 / 8.4 | 0.04 | ok |
+| 20 ESPN | 0.98 | 2.7 / **30** / 210 | 0.04 | **slowAdvice** |
+| 5 Sleeper snake + 2 Sleeper auction + 10 ESPN | 0.93 | snake 2.8 / 6.1, auction 1.7 / 2.6, ESPN 1.3 / 2.5 | Sleeper 1.9, ESPN 0.04 | ok |
+| 8 Sleeper snake | 0.48 | 2.6 / 4.3 / 4.5 | 1.9 | ok (the 8th refused) |
 
 The highest delays in the mixed run (about 40 s) were at the start, when every draft
 connected in the same second and each needed its first odds.
@@ -163,18 +163,18 @@ Raw results: the project's files, `load-test/f-*.json`.
 
 ## What the load test found and fixed
 
-- **The odds cache held too few drafts.** It was sized at twice the Sleeper limit (14
+* **The odds cache held too few drafts.** It was sized at twice the Sleeper limit (14
   on the live server), but ESPN drafts use it too. Past 14 drafts at once, a followed
   draft's odds were dropped and simulated again every few seconds, so the CPU filled
   with repeated work. With 12 drafts (and a small cache) advice p90 went from 46 s to
   1.6 s once the cache counts ESPN feeds too. Its bound is now 2 x (Sleeper limit +
   ESPN feeds), and a draft left alone for `live_idle_seconds` is dropped from it, so
   memory follows the drafts followed now.
-- **The slow-advice alert could not see an overloaded server.** It timed each advice
+* **The slow-advice alert could not see an overloaded server.** It timed each advice
   calculation, which stays short; people waited 80 s while the server said "ok". It now
   times what people wait: from a new board on the live channel to the first advice on
   it.
-- Tried and **not** kept: working advice out once per pick instead of twice (on the
+* Tried and **not** kept: working advice out once per pick instead of twice (on the
   previous odds at once, then on the new ones) when the server is busy. It saved 14% of
   the CPU but made advice slower, so it was left out.
 
@@ -184,10 +184,10 @@ Measured 2026-12-23 on a cloud machine pinned to one CPU (not Railway's own core
 2025 pick models, 5 Sleeper and 10 ESPN drafts, a pick every 30 s for 30 picks, compiled
 planner loaded from a ready cache.
 
-|                                     | planner off                         | planner on                                            |
-| ----------------------------------- | ----------------------------------- | ----------------------------------------------------- |
-| Today's advice, p90, ESPN / Sleeper | 1.47 s / 7.45 s                     | 1.10 s / 3.81 s                                       |
-| Peak memory of the server (RSS)     | 305 MB (without `MALLOC_ARENA_MAX`) | 407 MB (with `MALLOC_ARENA_MAX=2`, as the image sets) |
+| | planner off | planner on |
+|---|---|---|
+| Today's advice, p90, ESPN / Sleeper | 1.47 s / 7.45 s | 1.10 s / 3.81 s |
+| Peak memory of the server (RSS) | 305 MB (without `MALLOC_ARENA_MAX`) | 407 MB (with `MALLOC_ARENA_MAX=2`, as the image sets) |
 
 The planner did not slow today's advice (the differences are run-to-run noise). Memory is
 7 MB over the 400 MB the build aimed for, with 105 MB left on the 512 MB plan; about 60 MB
@@ -201,11 +201,11 @@ and 0.9 s for 16 (2 s at the slowest).
 **On a processor half as fast** (the server held to half of one core by a CPU quota, a 12 s
 limit, 30 picks):
 
-|                                 | 1 ESPN draft, a pick every 15 s | 3 ESPN and 2 Sleeper drafts, a pick every 30 s |
-| ------------------------------- | ------------------------------- | ---------------------------------------------- |
-| Plan times                      | 5.2 and 5.4 s (2 of 2 finished) | 4.3 to 10.9 s (12 of 12 finished)              |
-| Today's advice, p90 / slowest   | 1.7 / 4.1 s                     | ESPN 2.0 / 5.6 s, Sleeper 3.4 / 5.6 s          |
-| Peak memory of the server (RSS) | 338 MB                          | 432 MB                                         |
+| | 1 ESPN draft, a pick every 15 s | 3 ESPN and 2 Sleeper drafts, a pick every 30 s |
+|---|---|---|
+| Plan times | 5.2 and 5.4 s (2 of 2 finished) | 4.3 to 10.9 s (12 of 12 finished) |
+| Today's advice, p90 / slowest | 1.7 / 4.1 s | ESPN 2.0 / 5.6 s, Sleeper 3.4 / 5.6 s |
+| Peak memory of the server (RSS) | 338 MB | 432 MB |
 
 A 3 s limit would have dropped every one of those plans, so the limit is 12 s. Today's
 advice is sent first either way; a longer limit only means the order can change later in
@@ -235,9 +235,9 @@ minute.
 
 ## When more is needed
 
-- More CPU (a paid Railway plan) helps both: the pick odds (`ONTHECLOCK_PREDICTION_WORKERS`
+* More CPU (a paid Railway plan) helps both: the pick odds (`ONTHECLOCK_PREDICTION_WORKERS`
   threads, which numpy lets run side by side) and, since issue 272, the advice (worker
   processes, see above). Measured on 2 and 3 CPUs.
-- More drafts that nobody feeds needs a larger share of Sleeper's limit
+* More drafts that nobody feeds needs a larger share of Sleeper's limit
   (`ONTHECLOCK_SLEEPER_CALLS_PER_MINUTE`, at most about 1,000 a minute from one address)
   or fewer calls per draft. Fed drafts need neither.
