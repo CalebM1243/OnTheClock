@@ -251,6 +251,14 @@
                     draft can use them, for the person's account only, and deletes with the account.
                 </li>
                 <li>
+                    If the server's owner connects Claude to it, the server keeps a list of the apps
+                    connected to the account (the app's name, when it connected and when it was last
+                    used) and a hash of each sign-in token, never the token itself, and a Sleeper
+                    username if the owner typed one on the connect page, encrypted. The account page
+                    lists the connected apps and can disconnect each; deleting the account deletes
+                    all of it.
+                </li>
+                <li>
                     The trade analyzer uses the same read of your league, plus each team's record
                     (wins, losses and points so far) and the league's season length. On ESPN that
                     league read is kept in the server's memory for up to seven days so the analyzer

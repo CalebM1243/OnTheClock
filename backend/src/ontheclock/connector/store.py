@@ -50,6 +50,8 @@ is used later is noticed)."""
 SEEN_EVERY_SECONDS = 60.0
 BUSY_TIMEOUT_MS = 2000
 MAX_SLEEPER_NAME = 40
+TAG_LENGTH = 11
+MAX_ID = 2**62
 _TOKEN = re.compile(r"otmr?_[A-Za-z0-9_-]{43}")
 _SLEEPER_NAME = re.compile(r"[A-Za-z0-9_]{1,40}")
 
@@ -62,7 +64,8 @@ CREATE TABLE IF NOT EXISTS connections (
     resource TEXT NOT NULL,
     scope TEXT NOT NULL,
     created REAL NOT NULL,
-    last_used REAL NOT NULL
+    last_used REAL NOT NULL,
+    tag TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS connections_account ON connections (account);
 CREATE TABLE IF NOT EXISTS tokens (
@@ -125,8 +128,17 @@ def valid_sleeper_name(name: str) -> bool:
     return _SLEEPER_NAME.fullmatch(name) is not None
 
 
-def _new_token(prefix: str) -> str:
-    return prefix + secrets.token_urlsafe(TOKEN_BYTES)
+def _new_token(prefix: str, tag: str = "") -> str:
+    """A token: 256 random bits, of which a refresh token's first :data:`TAG_LENGTH`
+    characters are its connection's own tag (the same in every refresh token of one
+    connection, so a token whose row is gone is still known for whose it was)."""
+    if not tag:
+        return prefix + secrets.token_urlsafe(TOKEN_BYTES)
+    return prefix + tag + secrets.token_urlsafe(TOKEN_BYTES)[: 43 - len(tag)]
+
+
+def _tag_of(token: str) -> str:
+    return token[len(REFRESH_PREFIX) : len(REFRESH_PREFIX) + TAG_LENGTH]
 
 
 class ConnectorStore:
@@ -197,8 +209,8 @@ class ConnectorStore:
                     self._db.execute("ROLLBACK")
                 raise
 
-    def _issue(self, connection: int, generation: int, now: float, scope: str) -> Pair:
-        access, refresh = _new_token(ACCESS_PREFIX), _new_token(REFRESH_PREFIX)
+    def _issue(self, connection: int, generation: int, now: float, scope: str, tag: str) -> Pair:
+        access, refresh = _new_token(ACCESS_PREFIX), _new_token(REFRESH_PREFIX, tag)
         self._db.execute(
             "INSERT INTO tokens (hash, connection, kind, generation, expires) VALUES (?,?,?,?,?)",
             (digest(access), connection, "a", generation, now + ACCESS_SECONDS),
@@ -258,12 +270,13 @@ class ConnectorStore:
                 ).fetchall()
                 for (old,) in older[self._max_connections - 1 :]:
                     self._end(old)
+                tag = secrets.token_urlsafe(TAG_LENGTH)[:TAG_LENGTH]
                 cursor = self._db.execute(
                     "INSERT INTO connections (account, client_id, label, resource, scope,"
-                    " created, last_used) VALUES (?,?,?,?,?,?,?)",
-                    (account, client_id, label, resource, scope, now, now),
+                    " created, last_used, tag) VALUES (?,?,?,?,?,?,?,?)",
+                    (account, client_id, label, resource, scope, now, now, tag),
                 )
-                pair = self._issue(int(cursor.lastrowid or 0), 1, now, scope)
+                pair = self._issue(int(cursor.lastrowid or 0), 1, now, scope, tag)
                 self._db.execute("COMMIT")
             except BaseException:
                 if self._db.in_transaction:
@@ -329,8 +342,20 @@ class ConnectorStore:
                     " WHERE hash = ? AND kind = 'r'",
                     (digest(token),),
                 ).fetchone()
-                found = None if row is None else self._connection(row[0])
-                if row is None or found is None or row[2] <= now or found.client_id != client_id:
+                if row is None:
+                    # No such row. If it carries a connection's tag it is one that was
+                    # used and has since been dropped: a copy is in use, so end it.
+                    owner = self._db.execute(
+                        "SELECT id FROM connections WHERE tag = ?", (_tag_of(token),)
+                    ).fetchone()
+                    if owner is not None:
+                        self._end(owner[0])
+                        self._db.execute("COMMIT")
+                    else:
+                        self._db.execute("ROLLBACK")
+                    raise bad
+                found = self._connection(row[0])
+                if found is None or row[2] <= now or found.client_id != client_id:
                     self._db.execute("ROLLBACK")
                     raise bad
                 used = row[3]
@@ -339,17 +364,23 @@ class ConnectorStore:
                     self._end(found.id)
                     self._db.execute("COMMIT")
                     raise bad
-                else:
-                    if used is None:
-                        self._db.execute(
-                            "UPDATE tokens SET used = ? WHERE hash = ?", (now, digest(token))
-                        )
-                    pair = self._issue(found.id, row[1] + 1, now, found.scope)
-                    self._db.execute(
-                        "UPDATE connections SET last_used = ? WHERE id = ?", (now, found.id)
-                    )
-                    self._db.execute("COMMIT")
-                    return pair
+                tag = self._db.execute(
+                    "SELECT tag FROM connections WHERE id = ?", (found.id,)
+                ).fetchone()[0]
+                # This token and every other unused one of the same or an earlier
+                # generation are used up now: a sibling (from a retry within the grace)
+                # that is used later than a retry ends the connection.
+                self._db.execute(
+                    "UPDATE tokens SET used = ? WHERE connection = ? AND kind = 'r'"
+                    " AND used IS NULL AND generation <= ?",
+                    (now, found.id, row[1]),
+                )
+                pair = self._issue(found.id, row[1] + 1, now, found.scope, tag)
+                self._db.execute(
+                    "UPDATE connections SET last_used = ? WHERE id = ?", (now, found.id)
+                )
+                self._db.execute("COMMIT")
+                return pair
             except RefusedError:
                 raise
             except BaseException:
@@ -390,6 +421,8 @@ class ConnectorStore:
 
     def disconnect(self, account: int, connection: int) -> bool:
         """End one of ``account``'s connections (not anyone else's)."""
+        if not 0 <= connection < MAX_ID:
+            return False
         with self._lock:
             found = self._connection(connection)
             if found is None or found.account != account:

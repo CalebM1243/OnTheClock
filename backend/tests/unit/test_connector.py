@@ -28,7 +28,7 @@ from ontheclock.connector.clients import (
     find_client,
 )
 from ontheclock.connector.oauth import ConnectorAuth
-from ontheclock.connector.store import ConnectorStore
+from ontheclock.connector.store import ConnectorStore, RefusedError
 from ontheclock.main import create_app
 from ontheclock.signin import SignIn, pkce_challenge
 from ontheclock.waivers.espn_store import LeagueShape
@@ -1064,3 +1064,207 @@ async def test_without_its_setting_or_sign_in_every_connector_address_is_404(
             answer = await api.request(method, path)
             assert answer.status_code == 404, (method, path, answer.status_code)
         assert (await api.get("/healthz")).status_code == 200
+
+
+# ------------------------------------------- security check of PR 1152 (24 Dec 2026)
+
+
+def _store(tmp_path: Path, clock: Clock, request: pytest.FixtureRequest) -> ConnectorStore:
+    store = ConnectorStore(tmp_path / "s.sqlite3", now=clock.wall)
+    request.addfinalizer(store.close)
+    return store
+
+
+def test_a_stolen_refresh_token_pushed_out_by_many_refreshes_still_ends_the_connection(
+    tmp_path: Path, request: pytest.FixtureRequest
+) -> None:
+    clock = Clock()
+    store = _store(tmp_path, clock, request)
+    first = store.start(1, HOSTED, "Claude", f"{ORIGIN}/mcp", "leagues:read")
+    newest = first
+    for _ in range(12):  # far more than the rows kept per connection
+        clock.advance(timedelta(minutes=1))
+        newest = store.refresh(newest.refresh, HOSTED)
+    with pytest.raises(RefusedError):
+        store.refresh(first.refresh, HOSTED)  # the copy, long forgotten as a row
+    assert store.verify_access(newest.access) is None
+    with pytest.raises(RefusedError):
+        store.refresh(newest.refresh, HOSTED)
+    assert store.connections_of(1) == []
+
+
+def test_two_families_from_one_token_end_when_either_is_used_later(
+    tmp_path: Path, request: pytest.FixtureRequest
+) -> None:
+    for owner_first in (True, False):
+        clock = Clock()
+        store = _store(tmp_path / str(owner_first), clock, request)
+        first = store.start(1, HOSTED, "Claude", f"{ORIGIN}/mcp", "leagues:read")
+        one = store.refresh(first.refresh, HOSTED)
+        clock.advance(timedelta(seconds=2))
+        two = store.refresh(first.refresh, HOSTED)  # the thief's copy, inside the grace
+        mine, theirs = (one, two) if owner_first else (two, one)
+        clock.advance(timedelta(hours=1))
+        later = store.refresh(mine.refresh, HOSTED)
+        clock.advance(timedelta(hours=1))
+        with pytest.raises(RefusedError):
+            store.refresh(theirs.refresh, HOSTED)
+        assert store.verify_access(later.access) is None
+        assert store.verify_access(theirs.access) is None
+        with pytest.raises(RefusedError):
+            store.refresh(later.refresh, HOSTED)
+
+
+def test_a_refresh_token_of_nobodys_connection_is_just_refused(
+    tmp_path: Path, request: pytest.FixtureRequest
+) -> None:
+    store = _store(tmp_path, Clock(), request)
+    first = store.start(1, HOSTED, "Claude", f"{ORIGIN}/mcp", "leagues:read")
+    forged = "otmr_" + "A" * 43
+    with pytest.raises(RefusedError):
+        store.refresh(forged, HOSTED)
+    assert store.verify_access(first.access) is not None  # nobody else's was touched
+
+
+async def test_a_body_over_the_mcp_limit_is_a_413_not_a_500(open_env: OpenEnv) -> None:
+    async with open_env() as env:
+        first = await connect(env)
+        headers = {
+            "Authorization": f"Bearer {first['access_token']}",
+            "Accept": "application/json, text/event-stream",
+            "Content-Type": "application/json",
+        }
+        for size in (15 * 1024, 20 * 1024, 1_000_000):
+            sized = await env.api.post("/mcp", content=b" " * size, headers=headers)
+            assert sized.status_code == 413, size
+            assert "Traceback" not in sized.text
+
+        async def pieces() -> AsyncIterator[bytes]:
+            for _ in range(10):
+                yield b" " * 4096
+
+        chunked = await env.api.post("/mcp", content=pieces(), headers=headers)
+        assert chunked.status_code == 413
+        assert await mcp_status(env, first["access_token"]) == 200  # and it still works
+
+
+async def test_strangers_cannot_push_the_owners_pending_request_out(open_env: OpenEnv) -> None:
+    async with open_env() as env:
+        auth = env.auth
+        started = await env.api.get("/oauth/authorize", params=authorize_query(new_verifier()))
+        request_id = parse_qs(urlsplit(started.headers["location"]).query)["request"][0]
+        assert (await consent_page(env, request_id)).status_code == 200  # signed in: protected
+        checked = auth.check_authorize(authorize_query(new_verifier()))
+        for i in range(2500):
+            auth.remember(checked, f"2001:db8:{i:x}::1")
+        assert auth.pending(request_id) is not None
+
+
+def test_one_address_block_may_hold_only_a_few_pending_requests(tmp_path: Path) -> None:
+    from ontheclock.connector.oauth import address_block
+
+    assert address_block("2001:db8:1:2:aaaa::1") == address_block("2001:db8:1:2:bbbb::9")
+    assert address_block("2001:db8:1:2::1") != address_block("2001:db8:1:3::1")
+    assert address_block("203.0.113.9") == "203.0.113.9"
+    assert address_block("::ffff:203.0.113.9") == "203.0.113.9"
+    assert address_block("not an address") == "not an address"
+
+
+async def test_a_flood_from_one_ipv6_block_keeps_only_a_few_requests(open_env: OpenEnv) -> None:
+    from ontheclock.connector.oauth import MAX_PENDING_PER_ADDRESS
+
+    async with open_env() as env:
+        checked = env.auth.check_authorize(authorize_query(new_verifier()))
+        ids = [env.auth.remember(checked, f"2001:db8:1:2:{i:x}::1") for i in range(50)]
+        alive = [i for i in ids if env.auth.pending(i) is not None]
+        assert len(alive) == MAX_PENDING_PER_ADDRESS
+        assert alive == ids[-MAX_PENDING_PER_ADDRESS:]
+
+
+async def test_a_code_used_again_before_its_connection_exists_ends_it(
+    open_env: OpenEnv, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async with open_env() as env:
+        verifier = new_verifier()
+        code = await get_code(env, verifier)
+        form = code_form(code, verifier)
+        real = env.store.start
+        seconds: list[str] = []
+
+        def start_after_a_second_use(*args: Any, **kwargs: Any) -> Any:
+            try:
+                env.auth.exchange_code(form)  # the same code, at the same moment
+            except RefusedError as exc:
+                seconds.append(exc.code)
+            return real(*args, **kwargs)
+
+        monkeypatch.setattr(env.store, "start", start_after_a_second_use)
+        answer = await token(env, **form)
+        assert seconds == ["invalid_grant"]
+        assert (answer.status_code, answer.json()["error"]) == (400, "invalid_grant")
+        account = env.accounts.account_for_google("google-sub-1", ADMIN_EMAIL)
+        assert env.store.connections_of(account.id) == []
+
+
+async def test_twenty_uses_of_one_code_at_once_leave_no_connection(open_env: OpenEnv) -> None:
+    import asyncio
+
+    async with open_env() as env:
+        verifier = new_verifier()
+        code = await get_code(env, verifier)
+        answers = await asyncio.gather(
+            *[token(env, **code_form(code, verifier)) for _ in range(20)]
+        )
+        assert sorted({a.status_code for a in answers}) in ([400], [200, 400])
+        await asyncio.sleep(0.2)
+        account = env.accounts.account_for_google("google-sub-1", ADMIN_EMAIL)
+        assert env.store.connections_of(account.id) == []
+
+
+async def test_odd_input_is_a_plain_refusal_never_a_500(open_env: OpenEnv) -> None:
+    async with open_env() as env:
+        many = {f"f{i}": "x" for i in range(25)}
+        for path in ("/oauth/token", "/oauth/revoke"):
+            answer = await env.api.post(path, data=many)
+            assert answer.status_code == 400, path
+            assert answer.json()["error"] == "invalid_request"
+        first = await connect(env)
+        # Signed in: a csrf that is not ASCII, and ids too big for the database.
+        started = await env.api.get("/oauth/authorize", params=authorize_query(new_verifier()))
+        request_id = parse_qs(urlsplit(started.headers["location"]).query)["request"][0]
+        assert (await consent_page(env, request_id)).status_code == 200
+        odd = await env.api.post(
+            "/oauth/consent",
+            data={"request": request_id, "csrf": "é" * 64, "decision": "allow"},
+            headers={"Origin": ORIGIN},
+        )
+        assert odd.status_code == 403
+        odd = await env.api.post(
+            "/oauth/disconnect",
+            data={"csrf": "é" * 64, "connection": "1"},
+            headers={"Origin": ORIGIN},
+        )
+        assert odd.status_code == 403
+        page = await env.api.get("/oauth/connections")
+        csrf = re.search(r'name="csrf" value="([0-9a-f]+)"', page.text)
+        assert csrf is not None
+        for huge in ("9" * 40, "٣" * 3, "-1"):
+            done = await env.api.post(
+                "/oauth/disconnect",
+                data={"csrf": csrf.group(1), "connection": huge},
+                headers={"Origin": ORIGIN},
+            )
+            assert done.status_code == 303
+        gone = await env.api.delete(
+            f"/api/v1/account/connections/{'9' * 40}", headers={"Origin": ORIGIN}
+        )
+        assert gone.status_code in (404, 422)
+        assert await mcp_status(env, first["access_token"]) == 200  # none of it hurt
+
+
+async def test_the_connected_apps_page_shows_only_its_own_two_notes(open_env: OpenEnv) -> None:
+    async with open_env() as env:
+        await connect(env)
+        text = (await env.api.get("/oauth/connections", params={"note": "Send money"})).text
+        assert "Send money" not in text
+        assert "Disconnected." in (await env.api.get("/oauth/connections?note=done")).text

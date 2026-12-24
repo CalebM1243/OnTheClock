@@ -47,7 +47,9 @@ class _Endpoint:
         self._inner = inner
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        await self._inner(scope, receive, send)  # type: ignore[operator]
+        # A copy: the MCP app sets its own ``app`` in the scope, and the middlewares in
+        # front of it (which ask the real app) must keep seeing the real one.
+        await self._inner(dict(scope), receive, send)  # type: ignore[operator]
 
 
 def add(app: FastAPI, settings: Settings) -> None:

@@ -48,12 +48,14 @@ from ontheclock.connector.oauth import (
     ConnectorAuth,
     PageError,
     RedirectError,
+    address_block,
 )
 from ontheclock.connector.store import ConnectorStore, RefusedError, valid_sleeper_name
 from ontheclock.domain.models import DomainModel
 
 MAX_FORM_BYTES = 4096
 REQUESTS_PER_MINUTE = 60
+NOTES = {"done": "Disconnected.", "gone": "That app was already disconnected."}
 NO_STORE = {"Cache-Control": "no-store", "Pragma": "no-cache"}
 
 
@@ -82,13 +84,17 @@ def _auth(request: Request) -> ConnectorAuth:
 
 def _limited(request: Request) -> bool:
     limit: ClientRateLimit = request.app.state.connector_limit
-    return limit.retry_after(request_address(request)) is not None
+    return limit.retry_after(address_block(request_address(request))) is not None
 
 
 def _consent_token(session_token: str, request_id: str) -> str:
     return hmac.new(
         session_token.encode(), b"otc-connector-consent\n" + request_id.encode(), hashlib.sha256
     ).hexdigest()
+
+
+def _same(given: str, expected: str) -> bool:
+    return hmac.compare_digest(given.encode(), expected.encode())  # bytes: any text compares
 
 
 def _oauth_error(code: str, description: str, status: int = 400) -> JSONResponse:
@@ -126,7 +132,10 @@ async def _form(request: Request) -> dict[str, str] | None:
     if not request.headers.get("content-type", "").startswith("application/x-www-form-urlencoded"):
         return None
     body = (await request.body())[:MAX_FORM_BYTES].decode("utf-8", "replace")
-    pairs = parse_qsl(body, keep_blank_values=True, max_num_fields=20)
+    try:
+        pairs = parse_qsl(body, keep_blank_values=True, max_num_fields=20)
+    except ValueError:  # more fields than that
+        return None
     fields = dict(pairs)
     return fields if len(fields) == len(pairs) else None
 
@@ -183,7 +192,7 @@ def authorize(request: Request) -> Response:
         return RedirectResponse(
             exc.redirect_uri + separator + urlencode(fields, quote_via=quote), status_code=303
         )
-    request_id = auth.remember(checked)
+    request_id = auth.remember(checked, request_address(request))
     return RedirectResponse(f"/oauth/continue?request={request_id}", status_code=303)
 
 
@@ -219,6 +228,7 @@ def continue_(
             status=403,
             again=False,
         )
+    auth.protect(request_id)
     saved = auth.store.sleeper(account.id) or ""
     csrf = _consent_token(token, request_id)
     username = (
@@ -239,6 +249,7 @@ gives for them, as <strong>{who}</strong>.</p>
 touch a league.</li>
 <li>After you choose, your browser is sent to <strong>{host}</strong>.</li>
 <li>You can disconnect it any time from your account page.</li>
+<li>Only allow this if you just started it in Claude yourself.</li>
 </ul>
 <form method="post" action="/oauth/consent">
 <input type="hidden" name="request" value="{html.escape(request_id)}">
@@ -273,7 +284,7 @@ async def consent(request: Request) -> Response:
     if fields is None:
         return _message_page("Refused", "That form could not be read.", status=400, again=False)
     request_id = fields.get("request", "")
-    if not hmac.compare_digest(fields.get("csrf", ""), _consent_token(token, request_id)):
+    if not _same(fields.get("csrf", ""), _consent_token(token, request_id)):
         return _message_page(
             "Refused", "The page was out of date. Start again from Claude.", status=403, again=False
         )
@@ -358,7 +369,7 @@ def _disconnect_token(session_token: str) -> str:
 
 @router.get("/oauth/connections")
 async def connections_page(
-    request: Request, note: Annotated[str | None, Query(max_length=100)] = None
+    request: Request, note: Annotated[str | None, Query(max_length=20)] = None
 ) -> Response:
     """The apps connected to the signed-in person's account, each with a Disconnect."""
     auth = _auth(request)
@@ -386,7 +397,8 @@ async def connections_page(
         )
         or '<tr><td colspan="4">No apps are connected.</td></tr>'
     )
-    shown = f'<p class="note" role="status">{html.escape(note)}</p>' if note else ""
+    said = NOTES.get(note or "")
+    shown = f'<p class="note" role="status">{said}</p>' if said else ""
     body = f"""<h1>Connected apps</h1>{shown}
 <p>These apps can read your leagues through Handcuff. Disconnecting one ends its access at once.</p>
 <table><thead><tr><th>App</th><th>Connected</th><th>Last used</th><th></th></tr></thead>
@@ -405,16 +417,19 @@ async def disconnect_form(request: Request) -> Response:
     if session is None or fields is None:
         return _message_page("Refused", "Sign in and try again.", status=403, again=False)
     token, account = session
-    if not hmac.compare_digest(fields.get("csrf", ""), _disconnect_token(token)):
+    if not _same(fields.get("csrf", ""), _disconnect_token(token)):
         return _message_page(
             "Refused", "The page was out of date. Open it again.", status=403, again=False
         )
     wanted = fields.get("connection", "")
-    ended = wanted.isdecimal() and await asyncio.to_thread(
-        auth.store.disconnect, account.id, int(wanted)
+    ended = (
+        wanted.isascii()
+        and wanted.isdecimal()
+        and await asyncio.to_thread(auth.store.disconnect, account.id, int(wanted))
     )
-    note = "Disconnected." if ended else "That app was already disconnected."
-    return RedirectResponse(f"/oauth/connections?{urlencode({'note': note})}", status_code=303)
+    return RedirectResponse(
+        f"/oauth/connections?note={'done' if ended else 'gone'}", status_code=303
+    )
 
 
 class ConnectionOut(DomainModel):

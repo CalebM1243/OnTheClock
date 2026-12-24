@@ -46,6 +46,7 @@ connector again.
   Tokens stop working at once.
 * Deleting the account removes its connections and saved Sleeper username.
 * Removing the connector in Claude calls `/oauth/revoke`, which ends the connection too.
+* Signing out of Handcuff does not end connections; disconnect them from the connected apps page.
 
 ## The switch
 

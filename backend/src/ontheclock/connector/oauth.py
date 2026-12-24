@@ -22,6 +22,7 @@ a connection in progress has to be started again.
 from __future__ import annotations
 
 import hashlib
+import ipaddress
 import logging
 import secrets
 import threading
@@ -44,8 +45,41 @@ PENDING_SECONDS = 600.0
 CODE_SECONDS = 60.0
 USED_CODE_SECONDS = 600.0
 MAX_PENDING = 1000
+MAX_PENDING_PER_ADDRESS = 5
 MAX_STATE = 512
 MAX_CODE_LENGTH = 128
+
+
+def address_block(address: str) -> str:
+    """What counts as one place for a limit: an IPv4 address, or the /64 block of an IPv6
+    one (one home holds billions of addresses, but one /64)."""
+    try:
+        ip = ipaddress.ip_address(address.split("%")[0])
+    except ValueError:
+        return address
+    if isinstance(ip, ipaddress.IPv6Address):
+        if ip.ipv4_mapped is not None:
+            return str(ip.ipv4_mapped)
+        return str(ipaddress.ip_network(f"{ip}/64", strict=False))
+    return str(ip)
+
+
+@dataclass
+class _Pending:
+    request: AuthRequest
+    started: float
+    block: str
+    protected: bool = False
+
+
+@dataclass
+class _Used:
+    """A code that has been traded (or refused): who got tokens, once known."""
+
+    account: int
+    started: float
+    connection: int | None = None
+    reused: bool = False
 
 
 class PageError(Exception):
@@ -105,9 +139,9 @@ class ConnectorAuth:
         self._accounts = accounts
         self._monotonic = monotonic
         self._lock = threading.Lock()
-        self._pending: OrderedDict[str, tuple[AuthRequest, float]] = OrderedDict()
+        self._pending: OrderedDict[str, _Pending] = OrderedDict()
         self._codes: OrderedDict[str, _Code] = OrderedDict()
-        self._used: OrderedDict[str, tuple[int, int, float]] = OrderedDict()
+        self._used: OrderedDict[str, _Used] = OrderedDict()
         self._seen_clients: set[str] = set()
 
     @property
@@ -199,27 +233,52 @@ class ConnectorAuth:
             raise refuse("invalid_scope", f"The only scope is {SCOPE}.")
         return AuthRequest(client, redirect, state, challenge, resource, SCOPE)
 
-    def remember(self, request: AuthRequest) -> str:
-        """Keep a checked request while the person signs in and decides: its id."""
+    def remember(self, request: AuthRequest, address: str = "") -> str:
+        """Keep a checked request while the person signs in and decides: its id.
+        ``address`` is where it came from: one place may hold only
+        :data:`MAX_PENDING_PER_ADDRESS` (its oldest goes first), and when there are too
+        many in all, those whose signed-in owner has not shown up (see :meth:`protect`)
+        go before one that has."""
         request_id = secrets.token_urlsafe(32)
+        block = address_block(address)
         with self._lock:
             self._prune()
-            self._pending[request_id] = (request, self._monotonic())
-            while len(self._pending) > MAX_PENDING:
-                self._pending.popitem(last=False)
+            mine = [k for k, v in self._pending.items() if v.block == block]
+            for old in self._unprotected_first(mine)[
+                : max(0, len(mine) - MAX_PENDING_PER_ADDRESS + 1)
+            ]:
+                del self._pending[old]
+            self._pending[request_id] = _Pending(request, self._monotonic(), block)
+            over = len(self._pending) - MAX_PENDING
+            if over > 0:
+                for old in self._unprotected_first(list(self._pending))[:over]:
+                    del self._pending[old]
         return request_id
+
+    def _unprotected_first(self, keys: list[str]) -> list[str]:
+        return [k for k in keys if not self._pending[k].protected] + [
+            k for k in keys if self._pending[k].protected
+        ]
+
+    def protect(self, request_id: str) -> None:
+        """Note that the request's person is signed in as an account that may connect:
+        it is the last to be pushed out."""
+        with self._lock:
+            kept = self._pending.get(request_id)
+            if kept is not None:
+                kept.protected = True
 
     def pending(self, request_id: str) -> AuthRequest | None:
         with self._lock:
             self._prune()
             kept = self._pending.get(request_id)
-        return None if kept is None else kept[0]
+        return None if kept is None else kept.request
 
     def take_pending(self, request_id: str) -> AuthRequest | None:
         with self._lock:
             self._prune()
             kept = self._pending.pop(request_id, None)
-        return None if kept is None else kept[0]
+        return None if kept is None else kept.request
 
     def issue_code(self, request: AuthRequest, account: int, sleeper: str | None) -> str:
         code = secrets.token_urlsafe(32)
@@ -232,11 +291,11 @@ class ConnectorAuth:
 
     def _prune(self) -> None:
         now = self._monotonic()
-        while self._pending and now - next(iter(self._pending.values()))[1] >= PENDING_SECONDS:
-            self._pending.popitem(last=False)
+        for key in [k for k, v in self._pending.items() if now - v.started >= PENDING_SECONDS]:
+            del self._pending[key]
         while self._codes and now - next(iter(self._codes.values())).started >= CODE_SECONDS:
             self._codes.popitem(last=False)
-        while self._used and now - next(iter(self._used.values()))[2] >= USED_CODE_SECONDS:
+        while self._used and now - next(iter(self._used.values())).started >= USED_CODE_SECONDS:
             self._used.popitem(last=False)
 
     # ------------------------------------------------------------------ token
@@ -248,14 +307,26 @@ class ConnectorAuth:
         if not code or len(code) > MAX_CODE_LENGTH:
             raise RefusedError("invalid_request", "No code was sent.")
         key = _digest(code)
+        earlier: _Used | None = None
+        connection: int | None = None
         with self._lock:
             self._prune()
             kept = self._codes.pop(key, None)
-            used = self._used.get(key)
+            if kept is not None:
+                # Noted in the same step as taking it, so a second use at the same moment
+                # finds it: that one ends the connection as soon as it exists.
+                self._used[key] = _Used(kept.account, self._monotonic())
+                while len(self._used) > MAX_PENDING:
+                    self._used.popitem(last=False)
+            else:
+                earlier = self._used.get(key)
+                if earlier is not None:
+                    earlier.reused = True
+                    connection = earlier.connection
         if kept is None:
-            if used is not None:
+            if earlier is not None and connection is not None:
                 # A code used twice: whoever got tokens from it loses them.
-                self.store.disconnect(used[0], used[1])
+                self.store.disconnect(earlier.account, connection)
             raise RefusedError("invalid_grant", "That code is not valid or was already used.")
         request = kept.request
         verifier = form.get("code_verifier", "")
@@ -281,11 +352,16 @@ class ConnectorAuth:
             request.scope,
         )
         with self._lock:
-            self._used[key] = (kept.account, pair.connection, self._monotonic())
-            while len(self._used) > MAX_PENDING:
-                self._used.popitem(last=False)
+            mine = self._used.get(key)
+            twice = mine is not None and mine.reused
+            if mine is not None:
+                mine.connection = pair.connection
             first = request.client.client_id not in self._seen_clients
             self._seen_clients.add(request.client.client_id)
+        if twice:
+            # The code was used again while this one was being made.
+            self.store.disconnect(kept.account, pair.connection)
+            raise RefusedError("invalid_grant", "That code is not valid or was already used.")
         if first:
             # Claude's apps' own client id isn't in its documentation: log it once so it
             # can be pinned (docs/CONNECTOR.md). It is a fixed-shape public address.
