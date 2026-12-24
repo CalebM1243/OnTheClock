@@ -73,7 +73,7 @@ export function DivergingBars(props: {
 
 export const BARS_CSS = `${CHARTKIT_CSS}
 .otc-bars { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; --otc-pos: var(--ot-gain); --otc-neg: var(--ot-loss); }
-.otc-bars.otc-luck { --otc-pos: var(--ot-accent); --otc-neg: var(--ot-series-2); }
+.otc-bars.otc-luck { --otc-pos: var(--ot-accent-mark); --otc-neg: var(--ot-series-2); }
 .otc-row { display: grid; grid-template-columns: minmax(6.5em, 30%) 1fr; align-items: center; gap: 10px; min-height: 30px; }
 .otc-name { color: var(--ot-text-2); font-size: 14px; line-height: 1.25; text-align: right; overflow-wrap: anywhere; }
 .otc-track { display: grid; grid-template-columns: 1fr 1fr; align-items: center; min-height: 26px; }

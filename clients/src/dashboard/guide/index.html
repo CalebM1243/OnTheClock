@@ -3,17 +3,53 @@
     <head>
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-        <meta name="theme-color" content="#0f1318" />
+        <meta name="theme-color" content="#1a1210" media="(prefers-color-scheme: dark)" />
+        <meta name="theme-color" content="#f4f1ea" media="(prefers-color-scheme: light)" />
         <meta name="referrer" content="no-referrer" />
         <title>OnTheClock: user guide</title>
         <style>
             :root {
                 color-scheme: dark;
+                --ot-bg: #1a1210;
+                --ot-text: #f8f1e6;
+                --ot-raised: #33251f;
+                --ot-line: #443229;
+                --ot-line-strong: #5e473a;
+                --ot-link: #9cc4ff;
+                --ot-muted: #c0ae9b;
+                --ot-text-2: #e4d8c8;
+                --ot-accent-mark: #ffb224;
+            }
+            @media (prefers-color-scheme: light) {
+                :root:not([data-theme="dark"]) {
+                    color-scheme: light;
+                    --ot-bg: #f4f1ea;
+                    --ot-text: #1c1713;
+                    --ot-raised: #efe9dd;
+                    --ot-line: #dcd4c6;
+                    --ot-line-strong: #b9ad9b;
+                    --ot-link: #1a55a8;
+                    --ot-muted: #5f5449;
+                    --ot-text-2: #3a322b;
+                    --ot-accent-mark: #a86500;
+                }
+            }
+            :root[data-theme="light"] {
+                color-scheme: light;
+                --ot-bg: #f4f1ea;
+                --ot-text: #1c1713;
+                --ot-raised: #efe9dd;
+                --ot-line: #dcd4c6;
+                --ot-line-strong: #b9ad9b;
+                --ot-link: #1a55a8;
+                --ot-muted: #5f5449;
+                --ot-text-2: #3a322b;
+                --ot-accent-mark: #a86500;
             }
             body {
                 margin: 0;
-                background: #0f1318;
-                color: #eef1f5;
+                background: var(--ot-bg);
+                color: var(--ot-text);
                 font:
                     16px/1.6 system-ui,
                     -apple-system,
@@ -34,17 +70,17 @@
             h2 {
                 font-size: 1.15rem;
                 margin-top: 2rem;
-                color: #eef1f5;
+                color: var(--ot-text);
             }
             a {
-                color: #8ab8ff;
+                color: var(--ot-link);
             }
             li {
                 margin-bottom: 0.4rem;
             }
             .updated,
             figcaption {
-                color: #b6c2cf;
+                color: var(--ot-muted);
             }
             figure {
                 margin: 1.25rem 0;
@@ -55,7 +91,7 @@
                 max-width: 100%;
                 height: auto;
                 border-radius: 12px;
-                border: 1px solid #2a323d;
+                border: 1px solid var(--ot-line);
             }
             figure.panel img {
                 max-width: min(100%, 22rem);
@@ -74,7 +110,7 @@
                 margin-bottom: 0;
             }
             a:focus-visible {
-                outline: 2px solid #8ab8ff;
+                outline: 2px solid var(--ot-link);
                 outline-offset: 2px;
             }
             nav ol {
@@ -99,7 +135,7 @@
                 justify-content: space-between;
                 gap: 8px 16px;
                 padding-bottom: 12px;
-                border-bottom: 1px solid #2a323d;
+                border-bottom: 1px solid var(--ot-line);
             }
             .site-bar .site-name {
                 display: inline-flex;
@@ -110,23 +146,23 @@
                 font-size: 20px;
                 font-weight: 700;
                 letter-spacing: -0.01em;
-                color: #eef1f5;
+                color: var(--ot-text);
                 text-decoration: none;
             }
             .site-name svg {
-                color: #ffb224;
+                color: var(--ot-accent-mark);
             }
             .site-name b {
                 font-weight: inherit;
             }
             .site-name span {
-                color: #a7b1bf;
+                color: var(--ot-muted);
                 font-weight: 500;
             }
             .site-name span::before {
                 content: "/";
                 margin-right: 10px;
-                color: #3a4553;
+                color: var(--ot-line-strong);
             }
             .site-row {
                 display: flex;
@@ -138,19 +174,19 @@
                 min-height: 40px;
                 padding: 0 10px;
                 border-radius: 8px;
-                color: #cfd6df;
+                color: var(--ot-text-2);
                 font-weight: 500;
                 text-decoration: none;
             }
             .site-bar nav a:hover {
-                color: #eef1f5;
-                background: #1d242d;
+                color: var(--ot-text);
+                background: var(--ot-raised);
             }
             .site-bar nav a[aria-current="page"] {
-                color: #eef1f5;
-                background: #1d242d;
+                color: var(--ot-text);
+                background: var(--ot-raised);
                 font-weight: 650;
-                box-shadow: inset 0 -2px 0 #ffb224;
+                box-shadow: inset 0 -2px 0 var(--ot-accent-mark);
             }
             .site-foot {
                 padding: 12px 20px 32px;
@@ -158,18 +194,18 @@
                 flex-wrap: wrap;
                 justify-content: center;
                 gap: 2px 4px;
-                border-top: 1px solid #2a323d;
+                border-top: 1px solid var(--ot-line);
             }
             .site-foot a {
                 display: inline-flex;
                 align-items: center;
                 min-height: 44px;
                 padding: 0 12px;
-                color: #a7b1bf;
+                color: var(--ot-muted);
                 text-decoration: none;
             }
             .site-foot a:hover {
-                color: #eef1f5;
+                color: var(--ot-text);
             }
             .site-fold {
                 display: none;
@@ -207,9 +243,9 @@
                     min-height: 44px;
                     box-sizing: border-box;
                     padding: 0 14px;
-                    border: 1px solid #3a4553;
+                    border: 1px solid var(--ot-line-strong);
                     border-radius: 10px;
-                    background: #1d242d;
+                    background: var(--ot-raised);
                     font-weight: 600;
                     cursor: pointer;
                 }

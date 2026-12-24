@@ -13,7 +13,7 @@ export const REWIND_CSS = `
 .otw-why { margin: 0 0 var(--ot-space-2) var(--ot-space-2); color: var(--ot-muted); font-size: var(--ot-text-xs); }
 .otw-back { align-self: flex-start; min-height: 44px; padding: 0 var(--ot-space-3); border-radius: var(--ot-radius-md); border: 1px solid var(--ot-line); background: transparent; color: var(--ot-text-2); font: inherit; font-size: var(--ot-text-sm); cursor: pointer; }
 .ots-card { background: transparent; border-radius: var(--ot-radius-md); }
-.ots-card h2.otw-kicker, .otw-kicker { margin: 0 0 var(--ot-space-3); font-size: var(--ot-text-xs); font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--ot-accent); }
+.ots-card h2.otw-kicker, .otw-kicker { margin: 0 0 var(--ot-space-3); font-size: var(--ot-text-xs); font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--ot-accent-text); }
 .otw-lineups { display: flex; flex-wrap: wrap; margin: 0 0 var(--ot-space-4); }
 .otw-lineups button { min-width: 0; font-size: var(--ot-text-sm); }
 .otw-headline { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px var(--ot-space-3); margin: 0 0 var(--ot-space-4); color: var(--ot-text-2); }
@@ -30,7 +30,7 @@ export const REWIND_CSS = `
 .otw-strip-head .otw-kicker { margin: 0; }
 .otw-strip-bars { display: flex; align-items: flex-end; height: 72px; border-bottom: 1px solid var(--ot-line-strong); overflow-x: auto; }
 .ots-card .otw-bar, .otw-bar { flex: 1 0 24px; min-width: 24px; height: 100%; display: flex; align-items: flex-end; padding: 0 3px; border: 0; background: transparent; cursor: pointer; }
-.otw-bar i { display: block; width: 100%; min-height: 3px; border-radius: 2px 2px 0 0; background: var(--ot-accent); }
+.otw-bar i { display: block; width: 100%; min-height: 3px; border-radius: 2px 2px 0 0; background: var(--ot-accent-mark); }
 .otw-bar-same i { background: var(--ot-line-strong); }
 .otw-bar:hover, .otw-bar-on { background: var(--ot-surface); }
 .otw-strip-read { margin: var(--ot-space-2) 0 0; min-height: 2.6em; color: var(--ot-text-2); font-size: var(--ot-text-xs); line-height: 1.4; }

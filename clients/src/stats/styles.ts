@@ -13,7 +13,7 @@ export const STATS_CSS = `
 .ots-tile span { color: var(--ot-muted); font-size: var(--ot-text-sm); line-height: 1.35; }
 .ots-card { border-color: var(--ot-line); background: transparent; border-radius: var(--ot-radius-md); padding: var(--ot-space-5) var(--ot-space-5) var(--ot-space-4); }
 .ots-head { margin: 0 0 var(--ot-space-4); }
-.ots-card h3.ots-head-kicker { margin: 0 0 var(--ot-space-2); font-size: var(--ot-text-xs); font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--ot-accent); }
+.ots-card h3.ots-head-kicker { margin: 0 0 var(--ot-space-2); font-size: var(--ot-text-xs); font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--ot-accent-text); }
 .ots-headline { margin: 0; font-size: var(--ot-text-xl); line-height: 1.25; font-weight: 650; letter-spacing: -0.01em; text-wrap: balance; max-width: 40ch; }
 .ots-head-sub { margin: var(--ot-space-2) 0 0; color: var(--ot-muted); font-size: var(--ot-text-sm); }
 .ots-fold { margin-top: var(--ot-space-3); }

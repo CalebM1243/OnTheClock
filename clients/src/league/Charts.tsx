@@ -12,7 +12,7 @@ const GAIN = "var(--ot-gain)";
 // Series colours from the shared chart palette (the chart palette of the shared look); every line is
 // also named, with its final value, in the legend under the chart.
 const LINES = [
-  "var(--ot-accent)",
+  "var(--ot-accent-mark)",
   "var(--ot-series-2)",
   "var(--ot-pos-k)",
   "var(--ot-gain)",
