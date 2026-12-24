@@ -94,8 +94,8 @@ async function main() {
         const { page } = run;
         const heading = page.getByRole("heading", { level: 1 });
         await heading.waitFor();
-        const button = page.getByRole("link", { name: /Sign in with Google/ });
-        await page.getByText("Sign in with Google (invite only)").waitFor();
+        const button = page.getByRole("link", { name: /Sign in with Google/ }).first();
+        await page.getByText("Sign in with Google (invite only)").first().waitFor();
         check(
             (await page.title()) === "Handcuff: Fantasy Football Helper",
             "the page is titled for the front page",
@@ -183,12 +183,16 @@ async function main() {
         });
         phone2.setDefaultTimeout(WAIT);
         run = await open({ signedIn: false, google: true, signup: "open" }, phone2);
-        await run.page.getByRole("link", { name: "Sign in with Google", exact: true }).waitFor();
-        await run.page.getByText("Free. No invite needed.").waitFor();
+        await run.page
+            .getByRole("link", { name: "Sign in with Google", exact: true })
+            .first()
+            .waitFor();
+        await run.page.getByText("Free. No invite needed.").first().waitFor();
         check(true, "open sign-up: the button and a free, no-invite line");
         check(
             (await run.page
                 .getByRole("link", { name: "Sign in with Google", exact: true })
+                .first()
                 .getAttribute("href")) === "/auth/google/start?next=%2Fapp%2F",
             "the button starts Google sign-in and comes back to the app",
         );
@@ -200,8 +204,14 @@ async function main() {
         });
         phone3.setDefaultTimeout(WAIT);
         run = await open({ signedIn: false, google: true, signup: "full" }, phone3);
-        await run.page.getByText(/Sign in with Google \(full for new people\)/).waitFor();
-        await run.page.getByText(/full for new people right now/).waitFor();
+        await run.page
+            .getByText(/Sign in with Google \(full for new people\)/)
+            .first()
+            .waitFor();
+        await run.page
+            .getByText(/full for new people right now/)
+            .first()
+            .waitFor();
         check(true, "full: the button and the line say it is full for new people");
         await phone3.close();
         const phone4 = await browser.newContext({
@@ -224,7 +234,11 @@ async function main() {
         await run.page.waitForFunction(() => document.querySelector(".otf-picture")?.complete);
         check(
             (await within(run.page, run.page.getByText(SENTENCE), 800)) &&
-                (await within(run.page, run.page.getByRole("link", { name: /Sign in/ }), 800)) &&
+                (await within(
+                    run.page,
+                    run.page.getByRole("link", { name: /Sign in/ }).first(),
+                    800,
+                )) &&
                 (await within(
                     run.page,
                     run.page.getByRole("img", { name: /The Handcuff panel/ }),

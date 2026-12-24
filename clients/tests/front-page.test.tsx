@@ -93,20 +93,23 @@ describe("the sign-up words", () => {
     const words = (["open", "invite", "full"] as const).map(signInWords);
     expect(new Set(words.map((w) => w.button)).size).toBe(3);
     expect(words[0]!.note).toContain("No invite needed");
-    expect(words[1]!.note).toContain("Invite only");
+    expect(words[1]!.note).toContain("invite only");
     expect(words[2]!.note).toContain("full");
   });
 
   it("show on the page, with the button leading to Google sign-in and back", () => {
     page(probe("open"));
-    const button = screen.getByRole("link", { name: "Sign in with Google" });
+    // The button shows at the top and again after the features.
+    const buttons = screen.getAllByRole("link", { name: "Sign in with Google" });
+    expect(buttons).toHaveLength(2);
+    const button = buttons[0]!;
     expect(button.getAttribute("href")).toBe("/auth/google/start?next=%2Fapp%2F");
     cleanup();
     page(probe("invite"));
-    expect(screen.getByRole("link", { name: /invite only/ })).toBeTruthy();
+    expect(screen.getAllByRole("link", { name: /invite only/ })).toHaveLength(2);
     cleanup();
     page(probe("full"));
-    expect(screen.getByRole("link", { name: /full for new people/ })).toBeTruthy();
+    expect(screen.getAllByRole("link", { name: /full for new people/ })).toHaveLength(2);
   });
 });
 
@@ -125,7 +128,7 @@ describe("the front page", () => {
 
   it("lists what it covers, drafts first as the specialty, and what it does not cover yet", () => {
     page(probe("open"));
-    const list = screen.getByRole("region", { name: "An all-round helper: what it covers" });
+    const list = screen.getByRole("region", { name: "Help all season, not just on draft night" });
     const titles = [...list.querySelectorAll("li strong")].map((e) => e.textContent);
     expect(titles).toEqual([
       "Live drafts",
@@ -229,7 +232,7 @@ describe("the front page", () => {
 
   it("shows the sign-in button at once, before the server has answered", () => {
     page(null);
-    expect(screen.getByRole("link", { name: /Sign in with Google/ })).toBeTruthy();
+    expect(screen.getAllByRole("link", { name: /Sign in with Google/ }).length).toBeGreaterThan(0);
   });
 });
 
@@ -249,7 +252,7 @@ describe("Front", () => {
     render(
       <Front picture="p.jpg" phone={false} probe={ask} onSignedIn={onSignedIn} onKey={vi.fn()} />,
     );
-    await screen.findByRole("link", { name: /full for new people/ });
+    await screen.findAllByRole("link", { name: /full for new people/ });
     expect(onSignedIn).not.toHaveBeenCalled();
   });
 
@@ -261,6 +264,6 @@ describe("Front", () => {
     );
     await waitFor(() => expect(ask).toHaveBeenCalled());
     expect(onSignedIn).not.toHaveBeenCalled();
-    expect(screen.getByRole("link", { name: /Sign in with Google/ })).toBeTruthy();
+    expect(screen.getAllByRole("link", { name: /Sign in with Google/ }).length).toBeGreaterThan(0);
   });
 });
