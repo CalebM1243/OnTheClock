@@ -426,6 +426,18 @@ export function LeagueBar(
     : ["ESPN", espn === null ? "" : `${espn.season}`];
   return (
     <section class="otl-bar" aria-label="League">
+      {/* On a phone: the league's name at the top right, in place of the row below. */}
+      <button
+        type="button"
+        class="otl-headpick"
+        aria-expanded={props.open}
+        aria-controls="otl-chooser"
+        aria-label="Choose another league"
+        onClick={() => props.onOpen(!props.open)}
+      >
+        <span data-name={title} />
+        <Icon name="chevron-right" size={16} />
+      </button>
       <div class="otl-bar-line">
         <div class="otl-bar-text">
           {props.children}

@@ -96,13 +96,7 @@ export const THEME_SWITCH_CSS = `
 .ot-theme-toggle { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; margin-left: var(--ot-space-1, 4px); padding: 0; border: 0; border-radius: var(--ot-radius-md); background: transparent; color: var(--ot-text-2); cursor: pointer; }
 .ot-theme-toggle:hover { color: var(--ot-text); background: var(--ot-raised); }
 .ot-theme-toggle:focus-visible { outline: 2px solid var(--ot-focus); outline-offset: -2px; }
-.ot-theme-menu { display: none; }
 .ot-theme-foot { display: flex; justify-content: center; width: 100%; margin-bottom: var(--ot-space-2, 8px); }
-@media (max-width: 720px) {
-  .ot-theme-menu { display: block; padding: var(--ot-space-3, 12px) 12px 0; }
-  .ot-theme-foot { display: none; }
-  .ot-theme-toggle { display: none; }
-}
 @media (forced-colors: active) { .ot-theme-opt input:checked + span { background: Highlight; color: HighlightText; forced-color-adjust: none; } }
-@media print { .ot-theme-menu, .ot-theme-foot, .ot-theme-toggle { display: none; } }
+@media print { .ot-theme-foot, .ot-theme-toggle { display: none; } }
 `;

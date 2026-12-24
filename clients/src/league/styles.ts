@@ -58,6 +58,17 @@ export const LEAGUE_CSS = `
 .otl-bar-text p strong { margin-right: var(--ot-space-1); font-weight: 650; color: var(--ot-text); }
 .otl-bar-text p span { display: inline-block; max-width: 100%; color: var(--ot-muted); font-size: var(--ot-text-sm); }
 .otl-bar-line .ot-btn { flex: none; }
+.otl-headpick { display: none; }
+@media (max-width: 720px) {
+  .ots-frame:has(.otl-headpick) { position: relative; }
+  .ots-frame:has(.otl-headpick) .ots-header { min-height: 53px; box-sizing: border-box; }
+  .ots-frame .otl-headpick { display: inline-flex; align-items: center; gap: var(--ot-space-1); position: absolute; top: var(--ot-space-5); right: var(--ot-space-5); min-height: var(--ot-control); max-width: 55%; padding: 0 var(--ot-space-3); border: 1px solid var(--ot-line-strong); border-radius: var(--ot-radius-md); background: var(--ot-raised); color: var(--ot-text); font: inherit; font-size: var(--ot-text-sm); font-weight: 600; cursor: pointer; }
+  .otl-headpick span::after { content: attr(data-name); }
+  .otl-headpick span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .otl-headpick svg { flex: none; transform: rotate(90deg); }
+  .otl-bar-text p, .otl-bar-line > .ot-btn { display: none; }
+}
+@media (max-width: 520px) { .ots-frame .otl-headpick { top: var(--ot-space-3); right: var(--ot-space-3); } }
 .otl-chooser { display: flex; flex-direction: column; gap: var(--ot-space-3); }
 .otl-find { display: grid; grid-template-columns: 1fr auto; gap: var(--ot-space-3); align-items: end; }
 .otl-find label { display: flex; flex-direction: column; gap: var(--ot-space-1); min-width: 0; }
