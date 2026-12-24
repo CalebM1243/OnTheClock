@@ -41,7 +41,7 @@ from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from typing import Any, Literal
 
-from ontheclock.adapters.base import DraftSource, FedSource, HintedSource
+from ontheclock.adapters.base import DraftSource, FedSource, HintedSource, SlowableSource
 from ontheclock.adapters.errors import AdapterError, PlatformUnavailableError
 from ontheclock.domain.enums import DraftStatus
 from ontheclock.domain.events import AuctionBlockChanged, ContextLoaded
@@ -244,8 +244,17 @@ class DraftSession:
             raise SessionNotReadyError(f"draft {self.draft_id} has not been read yet")
         return self._engine
 
-    def touch(self) -> None:
+    def touch(self, holder: str | None = None) -> None:
+        """Note a use. ``holder``: who it is for (an account's key), kept as a holder
+        for as long as it keeps using the draft."""
         self.last_used = self._monotonic()
+        if holder is not None:
+            self.holders[holder] = self.last_used
+
+    def slow_by(self, factor: float) -> None:
+        """Ask a source the server reads to read the picks less often."""
+        if isinstance(self._source, SlowableSource):
+            self._source.slow_by(factor)
 
     @property
     def polling(self) -> bool:
@@ -368,6 +377,24 @@ class DraftHub:
                         session.draft_id, now - session.last_used,
                     )  # fmt: skip
                 await self._drop(session)
+        await self._balance()
+
+    async def _balance(self) -> None:
+        """Drafts that start were open without a reading place, so more may be read than
+        the limit says. Let the account with most go first (as for a new draft); if that
+        is not enough keep them all, and read every draft's picks less often by the
+        share they are over, so the platform's budget still holds."""
+        cap = self.limits.max_polled
+        if cap is None:
+            return
+        while self.polled > cap:
+            reading = [s for s in self._sessions.values() if s.polling and not s.waiting_to_start]
+            if not await self._give_way(None, reading):
+                break
+        factor = max(1.0, self.polled / cap)
+        for session in self._sessions.values():
+            if session.polling:
+                session.slow_by(factor)
 
     async def sweep(self) -> None:
         """Drop sessions that are no longer needed: idle ones, failed ones whose retry
@@ -420,9 +447,7 @@ class DraftHub:
                 )
                 self._sessions[draft_id] = session
                 session.start()
-            session.touch()
-            if owner is not None:
-                session.holders[owner] = self._monotonic()
+            session.touch(owner)
             if self._sweeper is None:
                 self._sweeper = asyncio.create_task(self._keep_sweeping(), name="draft-hub-sweep")
             return session
@@ -459,30 +484,36 @@ class DraftHub:
                 )
             else:
                 return
-            if not await self._give_way(owner, [s for s in self._sessions.values() if full(s)]):
+            members = [s for s in self._sessions.values() if full(s)]
+            if owner is None or not await self._give_way(owner, members):
                 raise self._refuse(text)
 
     async def _give_way(self, owner: str | None, members: list[DraftSession]) -> bool:
-        """The account holding most of ``members`` lets go of its least recently used
-        one that only it holds, if it holds at least two and more than the asker holds
-        plus one. True if one was let go."""
-        if owner is None:
-            return False
+        """Let go of one of ``members`` for an asker (``owner``, or nobody in particular).
+        A draft can go only when every account holding it holds at least two of
+        ``members`` and more than the asker plus one, so nobody loses their only draft.
+        The one whose holders hold most goes first, then the least recently used.
+        True if one was let go."""
         now, idle = self._monotonic(), self.limits.idle_seconds
 
         def holders(session: DraftSession) -> set[str]:
             return {key for key, seen in session.holders.items() if now - seen < idle}
 
         counts: Counter[str] = Counter(key for s in members for key in holders(s))
-        if not counts:
+        asked = counts[owner] if owner is not None else 0
+
+        def can_go(session: DraftSession) -> bool:
+            keys = holders(session)
+            return (
+                bool(keys)
+                and (owner is None or owner not in keys)
+                and all(counts[key] >= 2 and counts[key] > asked + 1 for key in keys)
+            )
+
+        gone = [s for s in members if can_go(s)]
+        if not gone:
             return False
-        top, most = counts.most_common(1)[0]
-        if top == owner or most < 2 or most <= counts[owner] + 1:
-            return False
-        mine = [s for s in members if holders(s) == {top}]
-        if not mine:
-            return False
-        victim = min(mine, key=lambda s: s.last_used)
+        victim = min(gone, key=lambda s: (-min(counts[k] for k in holders(s)), s.last_used))
         victim.error = TooManySessionsError(
             "this draft was let go to make room for someone with fewer drafts; try again"
         )

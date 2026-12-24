@@ -811,7 +811,7 @@ class _Connection:
         """Send what is new and start what is needed. False once the channel is closed."""
         channels, now = self.channels, self.channels.monotonic
         session = self.session
-        session.touch()  # a connected client is a reason to keep following the draft
+        session.touch(self.client)  # a connected client is a reason to keep following the draft
         engine = session.engine
         key, frame = channels.live_frame(session, engine)
         if (session, key) != self.sent_live:

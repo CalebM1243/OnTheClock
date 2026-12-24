@@ -11,7 +11,7 @@ person who reads their draft through the server needs (issue #1108, public versi
 from __future__ import annotations
 
 from collections.abc import AsyncIterator
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
@@ -21,6 +21,15 @@ from ontheclock.monitor import PLACES_FULL, Monitor
 from ontheclock.sessions.hub import TooManySessionsError
 from tests.factories import make_context
 from tests.unit.test_sessions import FakeSource, World, settle
+
+
+class ReadFake(FakeSource):
+    """A source the server reads, which can be told to read less often."""
+
+    slowed = 1.0
+
+    def slow_by(self, factor: float) -> None:
+        self.slowed = factor
 
 
 class Places(World):
@@ -35,8 +44,8 @@ class Places(World):
     def refused(self) -> None:
         self.refusals += 1
 
-    def _source_for(self, draft_id: str) -> FakeSource:
-        source = FakeSource(draft_id)
+    def _source_for(self, draft_id: str) -> ReadFake:
+        source = ReadFake(draft_id)
         status = DraftStatus.PRE_DRAFT if draft_id in self.unstarted else DraftStatus.DRAFTING
         source.context = make_context(teams=2, rounds=3, draft_id=draft_id, status=status)
         source.catch_up(0)
@@ -111,17 +120,91 @@ async def test_an_account_does_not_push_out_one_that_holds_as_much(world: Places
     assert world.hub.polled == 4
 
 
-async def test_a_draft_two_accounts_hold_is_not_taken_from_either(world: Places) -> None:
+async def test_a_draft_goes_only_when_every_account_holding_it_has_others(world: Places) -> None:
     for n in range(3):
         session = await world.hub.open(f"s{n}", owner="big")
         await session.ready(1.0)
-        await world.hub.open(f"s{n}", owner="friend")  # shared: not big's alone
+    await world.hub.open("s0", owner="friend")  # friend holds only s0
     await read(world, "own", "big")
     assert world.hub.polled == 4
-    # big holds 4, the only one it holds alone is "own": that one goes
     await read(world, "newcomer", "nobody")
-    assert world.hub.get("own") is None
+    # s0 is the friend's only draft: it stays, however many big holds
+    assert world.hub.get("s0") is not None
+    assert world.hub.get("s1") is None  # the least recently used of the rest went
+    assert world.hub.get("newcomer") is not None
+
+
+async def test_a_draft_that_is_anyones_only_one_is_never_let_go(world: Places) -> None:
+    for n in range(3):
+        session = await world.hub.open(f"s{n}", owner="big")
+        await session.ready(1.0)
+        await world.hub.open(f"s{n}", owner=f"friend{n}")  # each friend holds only this one
+    await read(world, "o", "other")
+    assert world.hub.polled == 4
+    with pytest.raises(TooManySessionsError):
+        await read(world, "newcomer", "nobody")
     assert all(world.hub.get(f"s{n}") is not None for n in range(3))
+
+
+async def test_accounts_in_pairs_on_the_same_drafts_still_give_way(world: Places) -> None:
+    for n in range(2):
+        for who in ("x", "y"):
+            session = await world.hub.open(f"p{n}", owner=who)
+            await session.ready(1.0)
+    for n in range(2):
+        for who in ("x", "y"):
+            await world.hub.open(f"q{n}", owner=who)
+    assert world.hub.polled == 4
+    await read(world, "newcomer", "nobody")  # x and y hold 4 each, all shared
+    assert world.hub.polled == 4
+    assert world.hub.get("p0") is None
+    assert world.hub.get("newcomer") is not None
+    assert world.refusals == 0
+
+
+async def test_holders_that_keep_a_channel_open_count_after_the_idle_time() -> None:
+    world = Places(max_sessions=20, max_polled=4, idle_seconds=100.0)
+    try:
+        for n in range(3):
+            await read(world, f"a{n}", "big")
+        await read(world, "b0", "other")
+        for _ in range(4):  # far longer than the idle time, kept in use all along
+            world.now += 60
+            for n in range(3):
+                world.hub._sessions[f"a{n}"].touch("big")
+            world.hub._sessions["b0"].touch("other")
+        await read(world, "newcomer", "nobody")
+        assert world.hub.get("a0") is None
+        assert world.hub.get("newcomer") is not None
+        assert world.refusals == 0
+    finally:
+        await world.hub.close()
+
+
+async def test_drafts_that_start_together_are_read_less_often_and_none_is_refused() -> None:
+    world = Places(max_sessions=60, max_polled=4)
+    try:
+        world.unstarted = {f"u{n}" for n in range(30)}
+        for n in range(30):
+            await read(world, f"u{n}", f"acct{n}")
+        assert world.hub.polled == 0
+        world.unstarted.clear()
+        for sources in world.sources.values():
+            sources[-1].send(
+                StatusChanged(previous=DraftStatus.PRE_DRAFT, current=DraftStatus.DRAFTING)
+            )
+        await settle()
+        assert world.hub.polled == 30
+        await world.advance(40)  # the hub looks: nobody holds two, so nobody goes
+        assert world.hub.polled == 30
+        assert world.refusals == 0
+        slowed = [
+            s for lst in world.sources.values() for s in lst if cast(ReadFake, s).slowed > 1.0
+        ]
+        assert len(slowed) == 30
+        assert {cast(ReadFake, s).slowed for s in slowed} == {30 / 4}
+    finally:
+        await world.hub.close()
 
 
 class FedFake(FakeSource):

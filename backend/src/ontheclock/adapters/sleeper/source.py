@@ -226,6 +226,7 @@ class SleeperDraftSource:
         self._synced = asyncio.Event()
         self._polled = False
         """True once this stream has read the picks in full."""
+        self._slowdown = 1.0
         # Hints that a pick was just made (see look_now).
         self._wake = asyncio.Event()
         self._tokens = float(NUDGE_BURST)
@@ -636,9 +637,14 @@ class SleeperDraftSource:
         events, self._pending = self._pending, []
         return events
 
+    def slow_by(self, factor: float) -> None:
+        """Read the picks ``factor`` times less often (the server reads more drafts than
+        its call budget pays for)."""
+        self._slowdown = max(1.0, factor)
+
     def _interval(self) -> float:
         if self._live_context.status is DraftStatus.DRAFTING:
-            return self._config.picks_seconds
+            return self._config.picks_seconds * self._slowdown
         # Waiting for the draft to start: a fed draft is looked at half as often.
         base = (
             self._config.pre_draft_seconds

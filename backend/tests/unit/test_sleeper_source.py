@@ -256,6 +256,19 @@ async def test_a_draft_that_has_not_started_is_read_once_a_minute_and_then_at_th
     assert picks_made(events)[:2] == [1, 2]  # and it is picked up once it starts
 
 
+async def test_a_source_told_to_slow_down_reads_the_picks_that_much_less_often(
+    driver: Driver, sleeper_client: SleeperClient, all_picks: list[dict[str, Any]]
+) -> None:
+    driver.fake.responses[PICKS] = all_picks[:2]
+    driver.at(40, set_picks(all_picks[:3]))
+    driver.at(50, set_status("complete"))
+    source = driver.source(sleeper_client)
+    source.slow_by(4.0)
+    await collect(source)
+    assert driver.sleeps[0] == 12  # 3 s, four times less often
+    assert min(driver.sleeps[:3]) >= 12
+
+
 async def test_waits_quietly_before_the_draft_starts(
     driver: Driver, sleeper_client: SleeperClient, all_picks: list[dict[str, Any]]
 ) -> None:
