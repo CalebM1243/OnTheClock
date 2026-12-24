@@ -767,6 +767,29 @@
     "title": "AuctionRow",
     "type": "object"
    },
+   "AutoSubOut": {
+    "additionalProperties": false,
+    "properties": {
+     "before": {
+      "format": "date-time",
+      "title": "Before",
+      "type": "string"
+     },
+     "starter": {
+      "$ref": "#/components/schemas/LineupPlayerOut"
+     },
+     "sub": {
+      "$ref": "#/components/schemas/LineupPlayerOut"
+     }
+    },
+    "required": [
+     "starter",
+     "sub",
+     "before"
+    ],
+    "title": "AutoSubOut",
+    "type": "object"
+   },
    "AvailabilityReport": {
     "additionalProperties": false,
     "properties": {
@@ -4667,6 +4690,13 @@
    "LineupOut": {
     "additionalProperties": false,
     "properties": {
+     "autoSubs": {
+      "items": {
+       "$ref": "#/components/schemas/AutoSubOut"
+      },
+      "title": "Autosubs",
+      "type": "array"
+     },
      "best": {
       "items": {
        "$ref": "#/components/schemas/LineupSeatOut"

@@ -24,6 +24,7 @@ import {
   loadChoice,
   loadEspnAdvice,
   espnLeagueWasKnown,
+  dropEspnListRead,
   loadEspnLeagues,
   rememberEspnLeagues,
   newsWindowText,
@@ -37,7 +38,7 @@ import { KeyForm } from "../site/KeyForm";
 import type { LeagueAppProps, LeagueTab } from "./types";
 import { Loading } from "./Loading";
 import { chosenEspnLeague } from "./espn-choice";
-import { WhatChanged, useNews, whatChangedWaivers } from "./what-changed";
+import { WhatChanged, useNews, waiverItemHolds, whatChangedWaivers } from "./what-changed";
 import { Freshness, useLiveRead, type Fresh } from "./keep-current";
 import { orderText } from "./order";
 import { Stale } from "./Stale";
@@ -70,17 +71,19 @@ export function SleeperPanel(props: PanelProps): JSX.Element {
     read.loaded?.kind === "ok" ? read.loaded.advice : null,
     read.arrivedAt,
     whatChangedWaivers,
+    waiverItemHolds,
   );
   if (choice === null) return <></>;
   return (
     <Body
       loaded={read.loaded}
       fresh={read}
-      news={<WhatChanged news={news.news} onDismiss={news.dismiss} />}
+      news={<WhatChanged news={news.news} now={now()} onDismiss={news.dismiss} />}
       now={now()}
       onKey={props.onKey}
       onRetry={retry}
       go={{ platform: "sleeper", leagueId: choice.leagueId }}
+      onAgain={read.restart}
       seen={{ storage, key: `sleeper:${choice.leagueId}:${choice.username.toLowerCase()}` }}
     />
   );
@@ -165,10 +168,15 @@ export function EspnPanel(props: PanelProps): JSX.Element {
     loaded?.kind === "ok" ? loaded.advice : null,
     read.arrivedAt,
     whatChangedWaivers,
+    waiverItemHolds,
   );
 
-  const retryList = (): void => setAttempt((n) => n + 1);
-  if (leagues === null) return <Loading>Looking for your ESPN leagues…</Loading>;
+  const retryList = (): void => {
+    dropEspnListRead(fetch);
+    setAttempt((n) => n + 1);
+  };
+  if (leagues === null)
+    return <Loading onAgain={retryList}>Looking for your ESPN leagues…</Loading>;
   if (leagues.kind !== "ok") {
     return <Body loaded={leagues} now={now()} onKey={props.onKey} onRetry={retryList} />;
   }
@@ -186,11 +194,12 @@ export function EspnPanel(props: PanelProps): JSX.Element {
       <Body
         loaded={loaded}
         fresh={read}
-        news={<WhatChanged news={news.news} onDismiss={news.dismiss} />}
+        news={<WhatChanged news={news.news} now={now()} onDismiss={news.dismiss} />}
         now={now()}
         onKey={props.onKey}
         onRetry={read.refresh}
         go={{ platform: "espn", leagueId: league.leagueId }}
+        onAgain={read.restart}
         seen={{ storage, key: `espn:${league.leagueId}` }}
       />
     </>
@@ -244,9 +253,11 @@ function Body(props: {
   readonly now: number;
   readonly onKey: (key: string) => void;
   readonly onRetry: () => void;
+  /** Gives up on the read under way and sends a new one (the waiting line's button). */
+  readonly onAgain?: (() => void) | undefined;
 }): JSX.Element {
   const { loaded } = props;
-  if (loaded === null) return <Loading>Reading your league…</Loading>;
+  if (loaded === null) return <Loading onAgain={props.onAgain}>Reading your league…</Loading>;
   if (loaded.kind === "ok")
     return (
       <AdviceView
