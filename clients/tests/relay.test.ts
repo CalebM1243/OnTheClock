@@ -662,3 +662,41 @@ describe("DraftRelay when the page moves on while a watch is being set up", () =
     expect(oldPosts()).toBe(before);
   });
 });
+
+describe("DraftRelay and a finished draft", () => {
+  const WATCHED = { kind: "watch", draftId: "123", slot: 2 } as const;
+
+  async function watching() {
+    const over: boolean[] = [];
+    let options: ChannelOptions | undefined;
+    const relay = new DraftRelay({
+      loadSettings: () =>
+        Promise.resolve({ serverUrl: "https://otc.example.test", token: "t".repeat(40) }),
+      openSettings: () => undefined,
+      over: (_port, is) => over.push(is),
+      createClient: (given) => {
+        options = given;
+        return new Client(given);
+      },
+    });
+    const page = new Page();
+    relay.connected(page);
+    relay.received(page, WATCHED);
+    await settle();
+    over.length = 0;
+    return { over, status: (s: Parameters<ChannelOptions["onStatus"]>[0]) => options?.onStatus(s) };
+  }
+
+  it("says the draft is over when its channel says so, and going again on a retry", async () => {
+    const { over, status } = await watching();
+    status({ phase: "stopped", reason: "finished", detail: "" });
+    status({ phase: "connecting", attempt: 1 });
+    expect(over).toEqual([true, false]);
+  });
+
+  it("takes a channel that gave up for a draft still going on", async () => {
+    const { over, status } = await watching();
+    status({ phase: "stopped", reason: "gaveUp", detail: "" });
+    expect(over).toEqual([]);
+  });
+});

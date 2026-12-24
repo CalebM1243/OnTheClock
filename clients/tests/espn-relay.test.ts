@@ -83,6 +83,7 @@ class Rig {
   settings: ServerSettings = { serverUrl: "https://otc.example.test", token: "t".repeat(40) };
   settingsFail = false;
   readonly logs: string[] = [];
+  readonly over: boolean[] = [];
   readonly relay: EspnRelay;
 
   constructor(
@@ -118,6 +119,7 @@ class Rig {
         }),
       timers: this.timers,
       log: (text) => this.logs.push(text),
+      over: (_port, over) => this.over.push(over),
       ...options,
     });
   }
@@ -522,6 +524,8 @@ describe("EspnRelay", () => {
     await rig.tick(10 * 60_000);
     expect(rig.calls).toHaveLength(count);
     expect(port.closed).toBe(false);
+    expect(port.told.at(-1)).toEqual({ kind: "espnFinished" });
+    expect(rig.over).toEqual([true]);
   });
 
   it("wakes a finished draft for a pick: one new feed, told every line", async () => {

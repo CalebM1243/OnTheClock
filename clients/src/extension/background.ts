@@ -9,7 +9,7 @@ import {
 } from "./dev-reload";
 import { BACKGROUND_ALARM, BackgroundLeagues } from "./espn-background";
 import {
-  draftIsOpen,
+  DraftPages,
   ensureAlarm,
   onStorageChange,
   readInBackground,
@@ -62,6 +62,10 @@ chrome.runtime.onInstalled.addListener((details) => {
   if (details.reason === "install") openSettingsWith("welcome");
 });
 
+/** The draft pages connected now: a development build reloads only when there are none,
+ * and the background reads wait while one of their drafts is going. */
+const draftPages = new DraftPages<chrome.runtime.Port>();
+
 const relay = new DraftRelay({
   loadSettings: () => loadServerSettings(chrome.storage.local),
   openSettings: () => void chrome.runtime.openOptionsPage(),
@@ -74,6 +78,7 @@ const relay = new DraftRelay({
       }
     }),
   log: (text) => console.warn(`OnTheClock: ${text}`),
+  over: (port, over) => draftPages.over(port as chrome.runtime.Port, over),
   fetch: (url, init) => fetch(url, { ...init, credentials: "omit", cache: "no-store" }),
   fetchTags: (url, init) => fetch(url, { ...init, credentials: "omit", cache: "no-store" }),
   // Sleeper's picks are read here, from the person's own address, and handed to the
@@ -89,6 +94,7 @@ const relay = new DraftRelay({
 // ESPN draft rooms: the league and the room's lines go to the server from here, where
 // the token and each feed's write key stay.
 const espn = new EspnRelay({
+  over: (port, over) => draftPages.over(port as chrome.runtime.Port, over),
   loadSettings: () => loadServerSettings(chrome.storage.local),
   fetch: (url, init): Promise<Reply> => fetch(url, init),
   timers: {
@@ -112,9 +118,6 @@ declare const __OTC_SOURCE__: string | null;
  * from /app/extension/); null in every other build. */
 declare const __OTC_EXT__: string | null;
 
-/** The draft pages connected now: a development build reloads only when there are none. */
-const draftPages = new Set<chrome.runtime.Port>();
-
 const draftTabs = () => chrome.tabs.query({ url: DRAFT_PAGE_PATTERNS });
 
 /** The server's address and token for a send, or why not. */
@@ -134,7 +137,7 @@ const background: BackgroundLeagues = new BackgroundLeagues({
   session: chrome.storage.session,
   now: () => Date.now(),
   signedIn: async () => (await serverNow()).ok,
-  draftOpen: () => draftIsOpen(draftPages.size, draftTabs),
+  draftOpen: () => Promise.resolve(draftPages.drafting),
   read: (league, withHistory) =>
     readInBackground(
       {

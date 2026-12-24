@@ -446,6 +446,26 @@ describe("EspnCapture", () => {
     expect(rig.port.said.some((m) => m.kind === "espnStart")).toBe(true);
   });
 
+  it("leaves a stopped worker alone once the draft is over, until a pick", async () => {
+    const rig = new Rig();
+    rig.capture.begin();
+    rig.win.tap([], true);
+    await settle();
+    rig.win.tap(["SELECTED 1 2 3"]);
+    rig.port.send({ kind: "espnFeed", feedId: FEED, slot: 3 });
+    rig.port.send({ kind: "espnFinished" });
+    rig.port.drop();
+    await rig.tick(10 * 60_000);
+    rig.win.tap(["CLOCK 1 0"]);
+    await rig.tick(1_000);
+    expect(rig.ports).toHaveLength(1);
+    rig.win.tap(["SELECTED 2 3 4"]);
+    await settle();
+    expect(rig.ports).toHaveLength(2);
+    expect(rig.port.said[0]).toMatchObject({ kind: "espnStart" });
+    expect(rig.port.lines()).toEqual(["SELECTED 1 2 3", "CLOCK 1 0", "SELECTED 2 3 4"]);
+  });
+
   it("stops trying at once when ESPN refuses", async () => {
     const rig = new Rig();
     rig.answers.league = answerWith(401);

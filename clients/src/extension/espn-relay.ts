@@ -67,6 +67,8 @@ export type WorkerToCapture =
   | { readonly kind: "espnFeed"; readonly feedId: string; readonly slot: number | null }
   /** The server can't take a newer start: the one before it stays in use. */
   | { readonly kind: "espnRefused" }
+  /** The draft is over: the page need not reconnect until a pick or a bid. */
+  | { readonly kind: "espnFinished" }
   | { readonly kind: "espnProblem"; readonly detail: string; readonly fatal: boolean };
 
 /** Check a message from an ESPN page before acting on it. */
@@ -144,6 +146,8 @@ export interface EspnRelayDeps {
     init: { method: "POST"; headers: Record<string, string>; body: string; signal: AbortSignal },
   ) => Promise<Reply>;
   readonly timers: Timers;
+  /** A page's draft ended (true), or goes on after all. */
+  readonly over?: (port: CapturePort, over: boolean) => void;
   readonly log?: (text: string) => void;
   readonly requestSeconds?: number;
   readonly maxFailures?: number;
@@ -456,7 +460,7 @@ export class EspnRelay {
     const start = capture.start;
     if (start === null || capture.stopped) return;
     this.clearTimer(capture);
-    capture.finished = false;
+    this.wake(port, capture);
     capture.generation += 1;
     const generation = capture.generation;
     capture.busy = true;
@@ -625,6 +629,14 @@ export class EspnRelay {
     capture.finished = true;
     capture.sent = capture.lines.length;
     this.clearTimer(capture);
+    this.deps.over?.(port, true);
+    this.tell(port, { kind: "espnFinished" });
+  }
+
+  private wake(port: CapturePort, capture: Capture): void {
+    if (!capture.finished) return;
+    capture.finished = false;
+    this.deps.over?.(port, false);
   }
 
   /** The server ended this page's feed for a newer page's: follow that one. */
@@ -707,7 +719,7 @@ export class EspnRelay {
     // Following: the lines are kept (for a take-over); the heartbeat asks, nothing else.
     if (capture.following !== null) return;
     if (capture.finished && !urgent) return;
-    capture.finished = false;
+    this.wake(port, capture);
     const now = this.deps.timers.now();
     const gap = capture.postedAt === null ? 0 : capture.postedAt + MIN_BATCH_GAP_MS - now;
     const ms = Math.max(urgent ? 0 : FLUSH_DELAY_MS, gap, capture.holdUntil - now);

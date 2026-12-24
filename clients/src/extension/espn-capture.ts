@@ -153,6 +153,8 @@ export class EspnCapture {
   private ownTurnAt: number | null = null;
   private backlogSeen = false;
   private dead = false;
+  /** The draft is over: a worker that stopped is left alone until a pick or a bid. */
+  private finished = false;
   /** Waiting for the person to come back to the page (ESPN refused the read). */
   private wake: (() => void) | null = null;
 
@@ -251,8 +253,14 @@ export class EspnCapture {
       this.lines.splice(0, drop);
       this.given = Math.max(0, this.given - drop);
     }
-    if (urgent) this.flushNow();
-    else this.scheduleFlush();
+    if (urgent) {
+      this.finished = false;
+      // A stopped worker knows nothing: opening says the league and every line again.
+      if (this.port === null && this.reconnectTimer === null && this.start !== null) {
+        this.openPort();
+      }
+      this.flushNow();
+    } else this.scheduleFlush();
   }
 
   private watchTurn(line: string): void {
@@ -500,7 +508,7 @@ export class EspnCapture {
 
   private portLost(): void {
     this.port = null;
-    if (this.dead || this.reconnectTimer !== null) return;
+    if (this.dead || this.finished || this.reconnectTimer !== null) return;
     this.portFailures += 1;
     // Before the league is read the worker has nothing to answer, and may be stopped
     // for being idle any number of times: keep connecting then.
@@ -531,8 +539,11 @@ export class EspnCapture {
       this.feedId = message.feedId;
       this.slot = Number.isInteger(message.slot) ? message.slot : null;
       this.accepted = this.sent();
+      this.finished = false;
       this.problem = null;
       this.deps.onChange?.();
+    } else if (message.kind === "espnFinished") {
+      this.finished = true;
     } else if (message.kind === "espnRefused" && this.earlier !== null) {
       // The worker went back to that start; say it again if the worker restarts.
       this.start = this.earlier.start;
