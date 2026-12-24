@@ -2,7 +2,7 @@
 
 A request counts when it is answered 2xx for a signed-in account that is not the
 operator. Every API route is in :data:`COUNTED` or, with the reason, in
-:data:`NOT_COUNTED` (or under :data:`NOT_COUNTED_UNDER`); ``test_usage_routes.py`` fails on
+:data:`NOT_COUNTED` (or under :data:`NOT_COUNTED_UNDER`); ``test_usage_app.py`` fails on
 one that is in neither, so a new page can't be forgotten. The two live channels are not
 HTTP requests and are noted where a channel is let in (:mod:`ontheclock.api.usage`).
 
