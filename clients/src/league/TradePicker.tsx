@@ -3,6 +3,7 @@
  * number, a remove button) and "Add a player", which opens the team's roster as a list with
  * a search field and closes again after Done. Choosing and removing only change the picks.
  */
+import { TeamDisc } from "../site/TeamDisc";
 import type { JSX } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 
@@ -48,6 +49,9 @@ export function TeamCard(props: TeamCardProps): JSX.Element {
         <h2 id={id} tabIndex={-1}>
           {props.title}
         </h2>
+        {team !== undefined && (
+          <TeamDisc team={Number(team.teamId)} name={team.label} mine={team.mine} />
+        )}
         <label class="otl-pick">
           Team
           <select value={team?.teamId ?? ""} onChange={(e) => props.onTeam(e.currentTarget.value)}>
