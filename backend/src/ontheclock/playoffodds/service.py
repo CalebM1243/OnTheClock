@@ -23,7 +23,7 @@ from ontheclock.adapters.sleeper.team_names import read_team_names
 from ontheclock.adapters.sleeper.weeks import read_week
 from ontheclock.playoffodds.convert import NotASeasonError, games_of
 from ontheclock.playoffodds.lineup_basis import TeamLine, fill_all, lineup_forecast
-from ontheclock.playoffodds.title import BASIS_LINEUP, BracketReport, bracket_report
+from ontheclock.playoffodds.title import BASIS_LINEUP, BracketReport, bracket_report, parse_bracket
 from ontheclock.playoffodds.weekly import SeasonGames, TeamOdds, odds_after, swing_weeks
 
 MAX_WEEK = 18
@@ -40,6 +40,11 @@ LineRead = Callable[[str], Awaitable[tuple[int, Mapping[int, TeamLine], str | No
 """League id -> the NFL week, each team's roster read for it (the Lineup tab's way, games
 already played included) and a note when the scores or the schedule could not be read."""
 _SEASON = re.compile(r"\d{4}")
+
+
+NO_PLAYOFFS = "This league has no playoffs, so there are no playoff odds."
+"""What a league with playoffs switched off (``playoff_week_start`` 0) is told. The start of
+the sentence is also in ``clients/src/league/season-over.ts``."""
 
 
 class OddsNotReadyError(ValueError):
@@ -210,6 +215,8 @@ class OddsService:
         settings = obj(league.get("settings"))
         start = _week(settings.get("start_week")) or 1
         playoff_start = _week(settings.get("playoff_week_start")) or 0
+        if _week(settings.get("playoff_week_start")) == 0:
+            raise OddsNotReadyError(NO_PLAYOFFS)
         # Weeks are read one call each from ``start``: a start outside the NFL season
         # (or a setting that is not a number) would read thousands of empty weeks.
         if not 1 <= start <= MAX_WEEK or playoff_start <= start:
@@ -293,7 +300,12 @@ class OddsService:
             games, done, ids = games_of(league_season, divisions)
             if through is not None:
                 done = min(done, through - start + 1)
-            lines, lines_note = await self._read_lines(league_id, start + done)
+            reseed = _week(settings.get("playoff_seed_type")) == 1
+            decided, _ = parse_bracket(games, ids, done, raw=raw, reseed=reseed)
+            if decided.field is None:  # the final is played: no chances left to word
+                lines, lines_note = {}, None
+            else:
+                lines, lines_note = await self._read_lines(league_id, start + done)
             extra: dict[str, Any] = {}
             if lines:
                 extra = {
@@ -311,7 +323,7 @@ class OddsService:
                     start=start,
                     now=datetime.now(UTC),
                     raw=raw,
-                    reseed=_week(settings.get("playoff_seed_type")) == 1,
+                    reseed=reseed,
                     note=" ".join(notes) or None,
                     **extra,
                 )
