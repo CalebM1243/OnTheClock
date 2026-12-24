@@ -107,10 +107,29 @@ exit 0
         $code = Invoke-Run
         Check ($code -eq 0 -and -not (Test-Path $seen)) "no request, nothing remembered: Python is not started"
         $note = (Get-Content $log -Raw)
-        Check ($note.Contains("Run once: ontheclock admin models push")) "nothing remembered: the log names the command to run once"
-        $before = ([regex]::Matches((Get-Content $log -Raw), "Run once:")).Count
+        Check ($note.Contains("To start remembering, once: Set-Content")) "nothing remembered: the log names the request file to write once"
+        $before = ([regex]::Matches((Get-Content $log -Raw), "To start remembering")).Count
         $null = Invoke-Run
-        Check (([regex]::Matches((Get-Content $log -Raw), "Run once:")).Count -eq $before) "nothing remembered: the line is written once a day, not every run"
+        Check (([regex]::Matches((Get-Content $log -Raw), "To start remembering")).Count -eq $before) "nothing remembered: the line is written once a day, not every run"
+
+        # The line in the log, run exactly as printed (with a real folder name), is a
+        # request the next task run acts on: promote starts.
+        $line = @((Get-Content $log) | Where-Object { $_ -like "*To start remembering, once: *" })[0]
+        $marker = "To start remembering, once: "
+        $command = $line.Substring($line.IndexOf($marker) + $marker.Length)
+        $command = $command.Substring(0, $command.LastIndexOf(" (")).Replace("models-<name>", "models-x")
+        Invoke-Expression $command
+        Check (Test-Path (Join-Path $inbox "again.json")) "the printed command writes the request file"
+        Write-Stub $python "#!/usr/bin/env bash`necho `"`$*`" > '$seen'`nexit 0`n"
+        $null = Invoke-Run
+        Check ((Test-Path $seen) -and (Get-Content $seen -Raw).Contains("models promote")) "after the printed command, promote starts"
+        Remove-Item (Join-Path $inbox "again.json"), $seen -ErrorAction SilentlyContinue
+        Write-Stub $python @"
+#!/usr/bin/env bash
+echo "`$*" > '$seen'
+echo "resend models-x: pushed: models-x is live on the server"
+exit 0
+"@
         Check (-not (Test-Path $seen)) "nothing remembered, second run: Python is still not started"
 
         # Remembered, never checked: it runs the resend command once.

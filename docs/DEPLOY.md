@@ -249,8 +249,18 @@ half-deleted folder is never sent; the log says so), no try was made today (one 
 whether it worked or not), and the server has not turned this very folder down (it is
 then not sent again). Each run logs one line in `data\promote\task.log`. Between those
 hourly runs the 15-minute runs start no Python. The first time after this was added
-nothing is remembered: the log says so once a day and names the command to run once,
-`ontheclock admin models push data\models-<name>` (it also remembers the send).
+nothing is remembered: the log says so once a day and names what to do once, which is
+to write a request for the folder the server uses now (the next run sees it is already
+live and remembers it):
+
+```powershell
+Set-Content "data\promote\again.json" '{"id": "again", "models": "models-<name>"}'
+```
+
+If the server has other models than the remembered ones (a rollback, or a send from
+elsewhere), the hourly run follows the server: it remembers the `models-*` folder here
+with the server's hash, or forgets the memory when there is none. A send that went
+through also clears an earlier "turned down" note.
 Copying the PC's `data\server-captures` back is a separate matter ([CAPTURES.md](CAPTURES.md)).
 
 It uses its own token, `ONTHECLOCK_MODELS_TOKEN`, which can replace models and nothing

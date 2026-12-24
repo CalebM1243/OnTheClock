@@ -65,6 +65,12 @@ MODELS_NAME = re.compile(r"^models-[A-Za-z0-9][A-Za-z0-9._-]{0,59}$")
 MAX_REQUEST_BYTES = 4096
 MAX_REQUESTS_PER_RUN = 5
 STATE_FOLDER = "state"  # inside promote/, so the request glob never sees it
+REMEMBER_HINT = (
+    'To start remembering, once: Set-Content "{inbox}\\again.json" '
+    '\'{{"id": "again", "models": "models-<name>"}}\' '
+    "(the models folder the server uses now; the next task run sees it is already live "
+    "and remembers it)"
+)
 LAST_SENT_FILE = "last-sent.json"
 RESEND_FILE = "resend.json"
 FILES_REFUSED = (400, 413, 415, 422)  # the server says the files are no good
@@ -368,6 +374,12 @@ def _remember_sent(data: Path, name: str, digest: str, now: datetime | None = No
     A failure to write it never fails the send."""
     when = now or datetime.now(UTC)
     try:
+        # A send that went through is proof the server takes these files: a "turned down"
+        # note from an earlier try no longer holds.
+        resend_file = data / PROMOTE_FOLDER / STATE_FOLDER / RESEND_FILE
+        earlier = _read_json(resend_file)
+        if earlier is not None and "rejected" in earlier:
+            _write_json(resend_file, {k: v for k, v in earlier.items() if k != "rejected"})
         _write_json(
             data / PROMOTE_FOLDER / STATE_FOLDER / LAST_SENT_FILE,
             {"models": name, "digest": digest, "sent_at": when.isoformat(timespec="seconds")},
@@ -389,6 +401,38 @@ def remembered_send(data: Path) -> tuple[str, str] | None:
     return name, digest
 
 
+def _follow_server(server: Server, data: Path, name: str, digest: str) -> None:
+    """The server has models: if they are not the remembered ones (a rollback, or a send
+    from another folder or computer), remember the folder here that holds them, or forget
+    the memory when there is none, so that a lost disk never brings back a model the owner
+    took off."""
+    status, answer = server.call("GET", "")
+    if status != 200 or not isinstance(answer, dict):
+        return
+    live = (answer.get("models") or {}).get("digest")
+    if not isinstance(live, str) or not live or live == digest:
+        return
+    for folder in sorted(data.glob("models-*")):
+        if folder.is_symlink() or not folder.is_dir() or not MODELS_NAME.fullmatch(folder.name):
+            continue
+        try:
+            held = folder_digest(folder)[1]
+        except (OSError, UploadRejectedError):
+            continue
+        if held == live:
+            _remember_sent(data, folder.name, live)
+            print(f"the server now has {folder.name} (not {name}): remembered that one")
+            return
+    try:
+        (data / PROMOTE_FOLDER / STATE_FOLDER / LAST_SENT_FILE).unlink()
+    except OSError:
+        return
+    print(
+        f"the server has models that are in no models-* folder here (not {name}): forgot "
+        "what was remembered, so nothing is sent until the next send"
+    )
+
+
 def resend(server: Server, data: Path, now: datetime | None = None) -> int:
     """Sends the remembered folder again when the server has lost its models. Exit 0
     when nothing was needed or allowed, 1 when a send was tried and did not work.
@@ -401,15 +445,19 @@ def resend(server: Server, data: Path, now: datetime | None = None) -> int:
     remembered = remembered_send(data)
     if remembered is None:
         print(
-            "nothing remembered: no models folder was sent from here since this was added. "
-            "Run once: ontheclock admin models push <data folder>/models-<name> "
-            "(then a lost server disk is refilled by itself)"
+            "nothing remembered: no models folder was sent from here since this was added, "
+            "so a server that lost its models can't be refilled. "
+            + REMEMBER_HINT.format(inbox=data / PROMOTE_FOLDER)
         )
         return 0
     name, digest = remembered
     health = server.health()
     if health is None:
         print("not sent: the server did not answer /healthz")
+        return 0
+    if health.get("models") == "present":
+        _follow_server(server, data, name, digest)
+        print("nothing to send: the server's models are 'present'")
         return 0
     if health.get("models") != "missing":
         print(f"nothing to send: the server's models are {health.get('models')!r}")

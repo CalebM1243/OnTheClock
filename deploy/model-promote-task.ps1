@@ -24,7 +24,7 @@ worked): then it runs
 which asks the server's /healthz and, only if the server says its models are missing (it
 started again on an empty disk), no draft is under way, the remembered folder is
 unchanged and no try was made today, sends that folder again. Nothing remembered yet:
-once a day a line in task.log says which command to run once.
+once a day a line in task.log says which request file to write once.
 
 The upload uses its own token, ONTHECLOCK_MODELS_TOKEN, which can replace models and
 nothing else (no accounts, no drafts). Register makes it once: it sets it on the Railway
@@ -262,7 +262,9 @@ function Invoke-Run([switch]$Print) {
             New-Item -ItemType Directory -Force -Path $inbox | Out-Null
             Add-Content -Path $log -Encoding UTF8 -Value ("--- " + (Get-Date).ToString("yyyy-MM-dd HH:mm:ss") +
                 "`nno models send is remembered here, so a server that lost its models can't be refilled. " +
-                "Run once: ontheclock admin models push `"$data\models-<name>`" (the folder the server uses now).")
+                "To start remembering, once: Set-Content `"$inbox\again.json`" " +
+                "'{`"id`": `"again`", `"models`": `"models-<name>`"}' " +
+                "(the models folder the server uses now; the next task run sees it is already live and remembers it)")
         }
         if ($Print) { Write-Host "No promote requests in $inbox." }
         return 0

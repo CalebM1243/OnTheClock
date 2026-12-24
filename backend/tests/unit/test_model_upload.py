@@ -621,7 +621,7 @@ def test_a_send_that_worked_is_remembered_with_its_hash(data: Path) -> None:
     )
     # A refused request remembers nothing new.
     request(data, "bad", models="models-nope")
-    models_cli.promote(FakeServer(), data)
+    models_cli.promote(FakeServer(), data)  # type: ignore[arg-type]
     assert models_cli.remembered_send(data) is not None
     assert models_cli.remembered_send(data)[0] == "models-good"  # type: ignore[index]
 
@@ -684,7 +684,9 @@ def test_resend_with_nothing_remembered_says_what_to_run(
     server = FakeServer()
     assert models_cli.resend(server, data, NOW) == 0  # type: ignore[arg-type]
     assert server.uploads == 0
-    assert "Run once: ontheclock admin models push" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert "Set-Content" in out
+    assert str(data / "promote") in out
 
 
 def test_resend_never_sends_a_changed_folder(
@@ -774,10 +776,106 @@ def test_models_the_server_turned_down_are_not_sent_every_day(data: Path) -> Non
     assert server.uploads == 2  # one in promote, one refused resend, none after
 
 
-def test_the_resend_command_runs_from_the_command_line(
-    data: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+def test_a_rolled_back_model_does_not_come_back_after_a_lost_disk(
+    data: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    server = sent_once(data)  # A is remembered
+    digest_a = folder_digest(data / "models-good")[1]
+    write_models(data / "models-newer", strength=4.0)
+    request(data, "p2", models="models-newer")
+    assert models_cli.promote(server, data) == 0  # type: ignore[arg-type]
+    assert models_cli.remembered_send(data)[0] == "models-newer"  # type: ignore[index]
+    server.digest = digest_a  # the owner rolled back to A on the server
+    assert models_cli.resend(server, data, NOW) == 0  # type: ignore[arg-type]
+    assert models_cli.remembered_send(data) == ("models-good", digest_a)
+    assert "remembered that one" in capsys.readouterr().out
+    lose_disk(server)
+    uploads = server.uploads
+    assert models_cli.resend(server, data, NOW + timedelta(hours=1)) == 0  # type: ignore[arg-type]
+    assert server.uploads == uploads + 1
+    assert server.digest == digest_a  # A came back, not the newer one
+
+
+def test_a_rolled_back_model_whose_folder_is_gone_forgets_the_memory(
+    data: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    server = sent_once(data)
+    digest_a = folder_digest(data / "models-good")[1]
+    write_models(data / "models-newer", strength=4.0)
+    request(data, "p2", models="models-newer")
+    models_cli.promote(server, data)  # type: ignore[arg-type]
+    server.digest = digest_a
+    shutil.rmtree(data / "models-good")
+    assert models_cli.resend(server, data, NOW) == 0  # type: ignore[arg-type]
+    assert models_cli.remembered_send(data) is None
+    assert "forgot what was remembered" in capsys.readouterr().out
+    lose_disk(server)
+    uploads = server.uploads
+    assert models_cli.resend(server, data, NOW + timedelta(hours=1)) == 0  # type: ignore[arg-type]
+    assert server.uploads == uploads
+    assert "nothing remembered" in capsys.readouterr().out
+
+
+def test_a_folder_turned_down_once_is_sent_again_after_a_push_that_went_through(
+    data: Path,
+) -> None:
+    server = sent_once(data)
+    lose_disk(server)
+    server.refuse = 422
+    assert models_cli.resend(server, data, NOW) == 1  # type: ignore[arg-type]
+    assert models_cli.resend(server, data, NOW + timedelta(days=1)) == 0  # type: ignore[arg-type]
+    assert server.uploads == 2  # blocked: not sent again
+    server.refuse = 0
+    assert models_cli.push(server, data / "models-good") == 0  # type: ignore[arg-type]
+    lose_disk(server)  # a month later
+    uploads = server.uploads
+    assert models_cli.resend(server, data, NOW + timedelta(days=30)) == 0  # type: ignore[arg-type]
+    assert server.uploads == uploads + 1
+
+
+def test_a_resend_through_the_command_line_against_the_real_server(
+    fake_sleeper: FakeSleeperAPI,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
     monkeypatch.setenv("ONTHECLOCK_MODELS_TOKEN", MODELS_TOKEN)
+    data = tmp_path / "pc"
+    folder = write_models(data / "models-cli", strength=4.0)
+    where = ["--server", "http://localhost"]
+
+    def settings(models_dir: Path) -> Settings:
+        return Settings(
+            environment="test",
+            models_dir=models_dir,
+            model_uploads=True,
+            models_token=SecretStr(MODELS_TOKEN),
+            deployed_commit="ab" * 32,
+            api_requests_per_minute=100_000,
+        )
+
+    # A server that has models: a send is remembered, a resend sends nothing.
+    first_dir = tmp_path / "first"
+    write_models(first_dir)
+    with TestClient(create_app(settings(first_dir))) as client:
+        monkeypatch.setattr(httpx, "Client", _Borrowed(client))
+        assert main(["admin", "models", "push", str(folder), *where]) == 0
+        assert models_cli.remembered_send(data) == ("models-cli", folder_digest(folder)[1])
+        capsys.readouterr()
+        assert main(["admin", "models", "resend", *where, "--data", str(data)]) == 0
+        assert "'present'" in capsys.readouterr().out
+    # The disk is lost: a new server with no models says "missing" and the command fills it.
+    empty = tmp_path / "empty"
+    with TestClient(create_app(settings(empty))) as client:
+        monkeypatch.setattr(httpx, "Client", _Borrowed(client))
+        assert client.get("/healthz", headers=auth()).json()["models"] == "missing"
+        assert main(["admin", "models", "resend", *where, "--data", str(data)]) == 0
+        assert "resend models-cli: pushed" in capsys.readouterr().out
+        health = client.get("/healthz", headers=auth()).json()
+        assert health["models"] == "present"
+        assert models_cli.Server("http://localhost", MODELS_TOKEN).health()["models"] == "present"  # type: ignore[index]
+        # The same day again: nothing sent, and the command says so.
+        assert main(["admin", "models", "resend", *where, "--data", str(data)]) == 0
     # Without --data the command says what it needs.
     with pytest.raises(SystemExit, match="needs --data"):
-        main(["admin", "models", "resend", "--server", "https://x.test"])
+        main(["admin", "models", "resend", *where])
