@@ -8,6 +8,7 @@ import { boardPath, loadBoard, saveNote, type BoardFetch } from "../src/board/lo
 import {
   changeText,
   gaps,
+  isBargain,
   gapText,
   hurtTargets,
   hurtTargetsText,
@@ -104,6 +105,14 @@ describe("board model", () => {
     const m = movers(BOARD.players);
     expect(m.rising.map((p) => p.valueRank)).toEqual([2]);
     expect(m.falling.map((p) => p.valueRank)).toEqual([3]);
+  });
+
+  it("calls nobody a bargain whose value is 0 or less", () => {
+    const worthless = player(9, { label: "sleeper", adpGap: 40, value: -13 });
+    const nothing = player(8, { label: "sleeper", adpGap: 30, value: 0 });
+    const good = player(2, { label: "sleeper", adpGap: 20, value: 5 });
+    expect(gaps([worthless, nothing, good]).sleepers).toEqual([good]);
+    expect([worthless, nothing, good].map(isBargain)).toEqual([false, false, true]);
   });
 
   it("says gaps, moves and draft slots in words", () => {
@@ -272,7 +281,9 @@ describe("BoardApp", () => {
     render(<BoardApp serverUrl="https://otc.example" storage={new Memory()} fetch={fetch} />);
     await screen.findByText("Overall tiers");
     expect(screen.getByText("Tier 1")).toBeTruthy();
-    expect(screen.getByText("4 players in 2 tiers")).toBeTruthy();
+    expect(
+      screen.getByText("4 players. Those in one tier are about equal: take any of them."),
+    ).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "Add note on Player 1" }));
     fireEvent.click(screen.getByLabelText("Target"));
@@ -283,10 +294,10 @@ describe("BoardApp", () => {
     await screen.findByText("“my guy”");
     expect(puts).toEqual([{ tag: "target", note: "my guy" }]);
 
-    fireEvent.click(screen.getByRole("button", { name: "Sleepers & reaches" }));
-    const sleepers = screen.getByRole("region", { name: /Sleepers/ });
+    fireEvent.click(screen.getByRole("button", { name: "Bargains & overpriced" }));
+    const sleepers = screen.getByRole("region", { name: /Bargains/ });
     expect(within(sleepers).getByText("Player 2")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "ADP movers" }));
+    fireEvent.click(screen.getByRole("button", { name: "Moving up & down" }));
     expect(
       within(screen.getByRole("region", { name: /Rising/ })).getByText("Player 2"),
     ).toBeTruthy();
@@ -299,7 +310,7 @@ describe("BoardApp", () => {
   it("draws an empty list for a search with no match, and compares no tiers while searching", async () => {
     const { fetch } = server();
     render(<BoardApp serverUrl="https://otc.example" storage={new Memory()} fetch={fetch} />);
-    await screen.findByText("4 players in 2 tiers");
+    await screen.findByText("4 players. Those in one tier are about equal: take any of them.");
     expect(screen.queryByText(/^next tier is/)).toBeTruthy();
     const search = screen.getByRole("searchbox");
     fireEvent.input(search, { target: { value: "player" } });
@@ -311,7 +322,7 @@ describe("BoardApp", () => {
   it("goes back to the list's top when the position changes far down it", async () => {
     const { fetch } = server();
     render(<BoardApp serverUrl="https://otc.example" storage={new Memory()} fetch={fetch} />);
-    await screen.findByText("4 players in 2 tiers");
+    await screen.findByText("4 players. Those in one tier are about equal: take any of them.");
     const section = document.querySelector(".otb-section") as HTMLElement;
     const scrolled = vi.fn();
     section.scrollIntoView = scrolled;
@@ -335,7 +346,9 @@ describe("BoardApp", () => {
     render(<BoardApp serverUrl="https://otc.example" storage={new Memory()} fetch={fetch} />);
     await screen.findByText("Overall tiers");
     expect(screen.getByText("Injured, not tiered")).toBeTruthy();
-    expect(screen.getByText("6 players in 2 tiers")).toBeTruthy(); // the unavailable one is no tier
+    expect(
+      screen.getByText("6 players. Those in one tier are about equal: take any of them."),
+    ).toBeTruthy(); // the unavailable one is no tier
     expect(screen.getByTitle(/Hurt Star is listed IR/)).toBeTruthy();
     expect(screen.getByText(/✚ Questionable/)).toBeTruthy();
     expect(screen.getByText(/kept out of the tiers/)).toBeTruthy();

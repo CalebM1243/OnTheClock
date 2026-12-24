@@ -36,8 +36,8 @@ const RATE_WAIT_MS = 65_000;
 type View = "tiers" | "gaps" | "movers" | "notes";
 const VIEWS: readonly { readonly id: View; readonly label: string }[] = [
   { id: "tiers", label: "Tiers" },
-  { id: "gaps", label: "Sleepers & reaches" },
-  { id: "movers", label: "ADP movers" },
+  { id: "gaps", label: "Bargains & overpriced" },
+  { id: "movers", label: "Moving up & down" },
   { id: "notes", label: "My notes" },
 ];
 
@@ -297,15 +297,17 @@ function About(props: { readonly board: BoardOut }): JSX.Element {
     <details class="otb-about">
       <summary>About these numbers and tiers</summary>
       <p>
-        {season}
-        {board.source ? ` (${board.source})` : ""}, valued for your format the way the live advice
-        does it{board.researchUsed ? ", with our research applied" : ""}. ADP is Sleeper's list for
-        the format.
+        Value is about how many more points a player should score this season than the best one you
+        could still find at his position once every team has its starters. Below 0, he is no better
+        than the players left over then.
       </p>
       <p>
-        Players in a tier are close enough in value that taking any of them is fine. When a tier is
-        nearly gone, the next pick matters more.
+        {season}
+        {board.source ? ` (${board.source})` : ""}, valued for your format the way the live advice
+        does it{board.researchUsed ? ", with our research applied" : ""}. The average pick, also
+        called ADP, is from Sleeper's list for the format.
       </p>
+      <p>When a tier is nearly gone, the next pick matters more.</p>
     </details>
   );
 }

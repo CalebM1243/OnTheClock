@@ -30,7 +30,7 @@ export function NotesView(props: {
         <h2 id="otb-mine-title">My notes</h2>
         <p>
           Nothing tagged yet. Press <strong>Note</strong> on any player to tag them Target, Avoid,
-          My sleeper or Watch, with a line of your own. The draft panel shows your tags next to its
+          My bargain or Watch, with a line of your own. The draft panel shows your tags next to its
           picks.
         </p>
         <p>Have a notes file from before? Load it here.</p>

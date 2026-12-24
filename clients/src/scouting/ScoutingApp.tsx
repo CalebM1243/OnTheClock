@@ -52,7 +52,7 @@ export function ScoutingApp(props: ScoutingAppProps): JSX.Element {
         serverUrl={props.serverUrl}
         token={token}
         fetch={props.fetch}
-        note="Scouting reads the league you choose here: its past drafts."
+        note="How your leaguemates drafted before, and who they are likely to take first."
       />
       {source.kind === "typed" ? (
         <section class="ots-card osc-summary" data-plain="rule">
@@ -329,7 +329,7 @@ function EarlyTable(props: {
       <thead>
         <tr>
           <th scope="col">Pick</th>
-          <th scope="col">Likeliest players (share of simulated drafts)</th>
+          <th scope="col">Most likely picks (how often in our test drafts)</th>
         </tr>
       </thead>
       <tbody>

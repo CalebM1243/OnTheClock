@@ -629,6 +629,12 @@ function EspnFill(
   );
 }
 
+/** A Sleeper league by its name, which the League page's own list gave; else by number. */
+function sleeperName(storage: TextStore, id: string): string {
+  const choice = loadChoice(storage);
+  return (choice?.leagueId === id && choice.name) || `Sleeper league ${id}`;
+}
+
 export function LeagueBar(props: LeagueBarProps): JSX.Element {
   const [open, setOpen] = useState(false);
   const [sleeperKeyNote, setSleeperKeyNote] = useState(false);
@@ -638,7 +644,7 @@ export function LeagueBar(props: LeagueBarProps): JSX.Element {
     setup.source.kind === "typed"
       ? ""
       : setup.source.kind === "sleeper"
-        ? ` · Sleeper league ${setup.source.id}`
+        ? ` · ${sleeperName(props.storage, setup.source.id)}`
         : ` · ${setup.source.name ?? `ESPN league ${setup.source.id}`}`;
   return (
     <section class="ots-league" aria-label="Your league">

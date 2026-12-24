@@ -6,6 +6,7 @@ import { BoardApp } from "../src/board/BoardApp";
 import { App } from "../src/dashboard/app";
 import { KeepersApp } from "../src/keepers/KeepersApp";
 import { GetReady } from "../src/site/GetReady";
+import { LeagueBar } from "../src/site/LeagueBar";
 import { DEFAULT_SETUP, lineupOf, saveSetup, type LeagueSetup } from "../src/site/league-setup";
 import {
   READY_KEY,
@@ -510,5 +511,38 @@ describe("on the other pages", () => {
     );
     await later();
     expect(screen.queryByText(/Get ready:/)).toBeNull();
+  });
+});
+
+describe("the league bar names a Sleeper league (#1198)", () => {
+  const setup: LeagueSetup = { ...DEFAULT_SETUP, source: { kind: "sleeper", id: "1190000" } };
+  const shown = (choice: object): string => {
+    const storage = new Memory();
+    storage.setItem("ontheclock.league.v1", JSON.stringify(choice));
+    const { container } = render(
+      <LeagueBar
+        setup={setup}
+        onChange={() => undefined}
+        storage={storage}
+        serverUrl="https://otc.example"
+        token=""
+        fetch={() => new Promise(() => undefined)}
+      />,
+    );
+    return container.textContent;
+  };
+
+  it("by its name, when the League page's list gave one", () => {
+    const text = shown({ leagueId: "1190000", username: "me", name: "Sunday <b>League</b>" });
+    expect(text).toContain("· Sunday <b>League</b>");
+    expect(text).not.toContain("1190000");
+  });
+
+  it("by its number when no name is known, or the name is another league's", () => {
+    expect(shown({ leagueId: "1190000", username: "me" })).toContain("Sleeper league 1190000");
+    cleanup();
+    expect(shown({ leagueId: "2", username: "me", name: "Other" })).toContain(
+      "Sleeper league 1190000",
+    );
   });
 });

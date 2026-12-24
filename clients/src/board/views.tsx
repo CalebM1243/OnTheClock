@@ -1,4 +1,4 @@
-/** The board's lists: tiers, sleepers and reaches, ADP movers, and one player's row. */
+/** The board's lists: tiers, bargains and overpriced, who is moving, and one player's row. */
 import type { JSX } from "preact";
 import { useRef, useState } from "preact/hooks";
 
@@ -11,6 +11,7 @@ import { TierStrip, tierHeadId } from "./TierStrip";
 import {
   changeText,
   gaps,
+  isBargain,
   gapText,
   hurtTargets,
   hurtTargetsText,
@@ -95,7 +96,7 @@ export function TiersView(props: ListProps): JSX.Element {
       <div class="otb-head">
         <h2 id="otb-tiers-title">{position === "all" ? "Overall tiers" : `${position} tiers`}</h2>
         <p class="otb-count" role="status">
-          {shown.length} players in {tiers.filter((t) => t.number > 0).length} tiers
+          {shown.length} players. Those in one tier are about equal: take any of them.
         </p>
       </div>
       <Filters position={position} onPosition={choose} query={query} onQuery={setQuery} />
@@ -248,7 +249,7 @@ export function GapsView(props: ListProps): JSX.Element {
         aria-labelledby="otb-sleepers-title"
       >
         <h2 id="otb-sleepers-title">
-          <span aria-hidden="true">▲ </span>Sleepers
+          <span aria-hidden="true">▲ </span>Bargains
         </h2>
         <p class="ots-meaning">
           The room drafts these players well after our value says they are worth: you can likely
@@ -258,7 +259,7 @@ export function GapsView(props: ListProps): JSX.Element {
           players={sleepers}
           board={board}
           notes={notes}
-          empty="No big sleepers in this format."
+          empty="No big bargains in this format."
         />
       </section>
       <section
@@ -267,7 +268,7 @@ export function GapsView(props: ListProps): JSX.Element {
         aria-labelledby="otb-reaches-title"
       >
         <h2 id="otb-reaches-title">
-          <span aria-hidden="true">▼ </span>Overvalued
+          <span aria-hidden="true">▼ </span>Overpriced
         </h2>
         <p class="ots-meaning">
           The room takes these players well before our value: someone else will likely pay the
@@ -277,7 +278,7 @@ export function GapsView(props: ListProps): JSX.Element {
           players={overvalued}
           board={board}
           notes={notes}
-          empty="Nobody is badly overvalued."
+          empty="Nobody is badly overpriced."
         />
       </section>
     </div>
@@ -289,10 +290,10 @@ export function MoversView(props: ListProps): JSX.Element {
   if (board.adpDays === null)
     return (
       <section class="ots-card otb-section" data-plain="true" aria-labelledby="otb-movers-title">
-        <h2 id="otb-movers-title">ADP movers</h2>
+        <h2 id="otb-movers-title">Moving up &amp; down</h2>
         <p>
-          The server keeps one copy of Sleeper's ADP a day and has {board.historyDays} so far.
-          Movers show once there are two days to compare; a week gives the clearest picture.
+          We compare average picks day by day. The first changes show{" "}
+          {board.historyDays > 0 ? "tomorrow" : "in two days"}.
         </p>
       </section>
     );
@@ -371,7 +372,7 @@ export function PlayerRow(props: {
             {player.points.toFixed(0)} pts
           </span>
           <span class="otb-num" title="Average draft position">
-            ADP {roundPick(player.adp, board.teams)}
+            avg pick {roundPick(player.adp, board.teams)}
           </span>
         </span>
         <Badges
@@ -438,9 +439,9 @@ function Badges(props: {
   const rising = (player.adpChange ?? 0) > 0;
   return (
     <span class="otb-badges">
-      {player.label !== null && (
+      {player.label !== null && (player.label !== "sleeper" || isBargain(player)) && (
         <span class={`otb-badge otb-${player.label}`} title={gap}>
-          {player.label === "sleeper" ? "▲ Sleeper" : "▼ Overvalued"}
+          {player.label === "sleeper" ? "▲ Bargain" : "▼ Overpriced"}
           <span class="otb-sr">: {gap}</span>
         </span>
       )}

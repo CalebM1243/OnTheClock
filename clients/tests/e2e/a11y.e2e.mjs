@@ -883,8 +883,8 @@ async function main(colorScheme) {
             "tiers",
             "editor",
             "league",
-            "Sleepers & reaches",
-            "ADP movers",
+            "Bargains & overpriced",
+            "Moving up & down",
             "My notes",
         ])
             for (const [name, device] of [

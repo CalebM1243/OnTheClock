@@ -70,13 +70,18 @@ export interface Gaps {
   readonly overvalued: BoardPlayer[];
 }
 
+/** A player the room takes late who is also worth having: with a value of 0 or less he is
+ * no bargain however late he goes. */
+export const isBargain = (player: BoardPlayer): boolean =>
+  player.label === "sleeper" && player.value > 0;
+
 /** Players the room takes much later (sleepers) or earlier (overvalued) than the model
  * would; the biggest gap first. */
 export function gaps(players: readonly BoardPlayer[], limit = 25): Gaps {
   const gap = (p: BoardPlayer): number => p.adpGap ?? 0;
   return {
     sleepers: players
-      .filter((p) => p.label === "sleeper")
+      .filter(isBargain)
       .sort((a, b) => gap(b) - gap(a))
       .slice(0, limit),
     overvalued: players
@@ -139,7 +144,7 @@ export type Tag = (typeof TAGS)[number];
 export const TAG_LABEL: Readonly<Record<Tag, string>> = {
   target: "Target",
   avoid: "Avoid",
-  sleeper: "My sleeper",
+  sleeper: "My bargain",
   watch: "Watch",
 };
 
