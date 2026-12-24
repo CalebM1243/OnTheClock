@@ -9,6 +9,7 @@ import {
   espnLeagues,
   leagueIdFromInput,
   leagueTeams,
+  endHandDrafts,
   startPractice,
   type Client,
   type EspnLeague,
@@ -536,6 +537,75 @@ function useStartMode(
   ];
 }
 
+/** A start the server refused because drafts entered by hand fill this account's places: end
+ * them from here, after asking (it can't be undone). */
+function HandOpenOffer(props: {
+  readonly api: Client;
+  readonly onEnded: () => void;
+  readonly onNo: () => void;
+}): JSX.Element {
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const end = async (): Promise<void> => {
+    setBusy(true);
+    const answer = await endHandDrafts(props.api);
+    setBusy(false);
+    if (answer.ok) props.onEnded();
+    else setProblem(answer.message);
+  };
+  return (
+    <div class="otp-confirm" role="group" aria-label="End your by-hand drafts">
+      <span>
+        End the drafts you entered by hand and start this one? They close on every device. The
+        browser you entered them in may still have the picks.
+      </span>
+      <button type="button" disabled={busy} onClick={() => void end()}>
+        Yes, end them and start
+      </button>
+      <button type="button" onClick={props.onNo}>
+        Keep them
+      </button>
+      {problem === null ? null : (
+        <div class="otd-problem" role="alert">
+          {problem}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Why a start was refused, and when drafts entered by hand are why, the way out. */
+export function StartProblem(props: {
+  readonly api: Client;
+  readonly problem: string | null;
+  readonly handOpen: boolean;
+  readonly onEnded: () => void;
+  readonly onNo: () => void;
+}): JSX.Element | null {
+  if (props.problem === null) return null;
+  return (
+    <>
+      <div class="otd-problem" role="alert">
+        {props.problem}
+      </div>
+      {props.handOpen ? (
+        <HandOpenOffer api={props.api} onEnded={props.onEnded} onNo={props.onNo} />
+      ) : null}
+    </>
+  );
+}
+
+function canStart(
+  mode: Mode,
+  byHand: boolean,
+  settings: PracticeSettings,
+  espn: string | null,
+  league: { league: string | null; team: string | null },
+): boolean {
+  if (mode === "settings") return !byHand || settings.slot !== null;
+  return mode === "espn" ? espn !== null : league.league !== null && league.team !== null;
+}
+
 export function SetupForm(props: {
   readonly api: Client;
   readonly onStarted: (draft: PracticeState, settings: PracticeSettings) => void;
@@ -556,11 +626,11 @@ export function SetupForm(props: {
   const [byHand, setByHand] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  useEffect(() => setProblem(null), [props.api]); // a message from before a new key
-  const ready =
-    (mode === "settings" && (!byHand || settings.slot !== null)) ||
-    (mode === "espn" ? espn !== null : league.league !== null && league.team !== null);
+  // A message from before a new key no longer holds.
+  useEffect(() => setProblem(null), [props.api]);
+  const ready = canStart(mode, byHand, settings, espn, league);
   const [asking, setAsking] = useState(false);
+  const [handOpen, setHandOpen] = useState(false);
   const kept = props.keptPicks ?? 0;
   const start = async (): Promise<void> => {
     setAsking(false);
@@ -570,7 +640,10 @@ export function SetupForm(props: {
     const answer = await startPractice(props.api, body);
     setBusy(false);
     if (answer.ok) props.onStarted(answer.value, body);
-    else setProblem(answer.message);
+    else {
+      setProblem(answer.message);
+      setHandOpen(answer.status === 409);
+    }
   };
   return (
     <form
@@ -607,11 +680,13 @@ export function SetupForm(props: {
         initialLeague={named}
         wantedEspn={wantedEspn}
       />
-      {problem === null ? null : (
-        <div class="otd-problem" role="alert">
-          {problem}
-        </div>
-      )}
+      <StartProblem
+        api={props.api}
+        problem={problem}
+        handOpen={handOpen}
+        onEnded={() => void start()}
+        onNo={() => setHandOpen(false)}
+      />
       {asking ? (
         <KeptConfirm kept={kept} onYes={() => void start()} onNo={() => setAsking(false)} />
       ) : null}
