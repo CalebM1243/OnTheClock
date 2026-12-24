@@ -63,7 +63,7 @@ describe("the site's addresses", () => {
 });
 
 describe("the access-key form", () => {
-  it("is written once outside the account page", () => {
+  it("is written once", () => {
     const found: string[] = [];
     const walk = (dir: string): void => {
       for (const name of readdirSync(dir)) {
@@ -77,11 +77,7 @@ describe("the access-key form", () => {
       }
     };
     walk(resolve("src"));
-    expect(found.sort()).toEqual(
-      ["src/account/AccountApp.tsx", "src/site/KeyForm.tsx"].map((p) =>
-        resolve(p).replace(/\\/g, "/"),
-      ),
-    );
+    expect(found).toEqual([resolve("src/site/KeyForm.tsx").replace(/\\/g, "/")]);
   });
 });
 

@@ -3,6 +3,7 @@
  * see it replayed with Handcuff's advice in your seat, pick by pick, scored on the
  * real season. Read-only.
  */
+import { SignInPage, useSignedOut } from "../site/SignInGate";
 import { Problem } from "../site/Problem";
 import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
@@ -79,14 +80,18 @@ export function RewindApp(props: RewindAppProps): JSX.Element {
     setUser(name);
     setAttempt((n) => n + 1);
   };
+  const signedOut = useSignedOut(token, seasons?.kind === "needs-key");
+  if (signedOut) {
+    const wrong = seasons?.kind === "needs-key" && seasons.wrongKey;
+    return <SignInPage page="rewind" wrongKey={wrong} onKey={useKey} />;
+  }
   return (
     <div class="ots-frame">
       <PageHeader page="rewind" heading={null} />
       <Intro />
       {seasons === null && <Loading shape="card">Checking which seasons are ready…</Loading>}
-      {seasons?.kind === "needs-key" && <KeyForm wrongKey={seasons.wrongKey} onKey={useKey} />}
       {chosen === null && <Start seasons={seasons} user={user} onChoose={choose} />}
-      {!none && seasons?.kind !== "needs-key" && user !== "" && chosen === null && (
+      {!none && user !== "" && chosen === null && (
         <DraftsBody
           loaded={drafts}
           onKey={useKey}

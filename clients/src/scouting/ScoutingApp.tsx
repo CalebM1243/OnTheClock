@@ -4,6 +4,7 @@
  * league's past drafts (only the ones that repeat year to year) and, for Sleeper, who
  * the model expects them to take in rounds 1-2. Read-only.
  */
+import { Locked, SignInPage, useSignedOut } from "../site/SignInGate";
 import { Problem } from "../site/Problem";
 import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
@@ -16,7 +17,6 @@ import { loadSetupWithLeague } from "../site/league-link";
 import { loadScouting, shareText, type Scouted } from "./load";
 import { EmptyState, PageTitle } from "../site/PageTitle";
 import { PageHeader } from "../site/PageHeader";
-import { KeyForm } from "../site/KeyForm";
 import { GetExtension } from "../ui/GetExtension";
 import { PlayerPic } from "../ui/PlayerPic";
 import { teamWash } from "../ui/team-colors";
@@ -34,12 +34,18 @@ export function ScoutingApp(props: ScoutingAppProps): JSX.Element {
   const { storage } = props;
   const [token, setToken] = useState(() => loadRemembered(storage).token);
   const [setup, setSetup] = useState(() => loadSetupWithLeague(storage));
+  const [locked, setLocked] = useState<boolean | null>(null);
+  const signedOut = useSignedOut(token, locked !== null);
   const useKey = (key: string): void => {
     saveRemembered(storage, { ...loadRemembered(storage), token: key });
     setSetup(loadSetupWithLeague(storage));
     setToken(key);
+    setLocked(null);
   };
   const { source } = setup;
+  if (signedOut) {
+    return <SignInPage page="scouting" wrongKey={locked === true} onKey={useKey} />;
+  }
   return (
     <div class="ots-frame">
       <PageHeader page={"scouting"} heading={null} />
@@ -70,6 +76,7 @@ export function ScoutingApp(props: ScoutingAppProps): JSX.Element {
           {...props}
           token={token}
           onKey={useKey}
+          onLock={setLocked}
           platform={source.kind}
           leagueId={source.id}
         />
@@ -108,7 +115,13 @@ function useScouting(
 
 /** The chosen league's report. A Sleeper one is made on request; an ESPN one is the
  * report the server kept from the extension's last read of the league page. */
-function Scout(props: PartProps & { readonly platform: Platform; readonly leagueId: string }) {
+function Scout(
+  props: PartProps & {
+    readonly platform: Platform;
+    readonly leagueId: string;
+    readonly onLock: (wrongKey: boolean) => void;
+  },
+) {
   const [attempt, setAttempt] = useState(0);
   const scouted = useScouting(props, props.platform, props.leagueId, attempt);
   return (
@@ -119,7 +132,7 @@ function Scout(props: PartProps & { readonly platform: Platform; readonly league
           ? "Reading the league's past drafts… the first look can take half a minute."
           : "Loading the report…"
       }
-      onKey={props.onKey}
+      onLock={props.onLock}
       onRetry={() => setAttempt((n) => n + 1)}
       now={props.now}
     />
@@ -129,7 +142,7 @@ function Scout(props: PartProps & { readonly platform: Platform; readonly league
 function Body(props: {
   readonly scouted: Scouted | null;
   readonly waiting: string;
-  readonly onKey: (key: string) => void;
+  readonly onLock: (wrongKey: boolean) => void;
   readonly onRetry: () => void;
   readonly now?: (() => number) | undefined;
 }): JSX.Element {
@@ -149,7 +162,7 @@ function Body(props: {
     );
   }
   if (scouted.kind === "needs-key") {
-    return <KeyForm wrongKey={scouted.wrongKey} onKey={props.onKey} />;
+    return <Locked wrongKey={scouted.wrongKey} onLock={props.onLock} />;
   }
   if (scouted.kind === "problem") {
     return (

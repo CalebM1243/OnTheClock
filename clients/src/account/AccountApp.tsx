@@ -6,6 +6,7 @@
  * Deleting asks the person to type the account's name first (the server checks it
  * too). Afterwards the key this page remembered is forgotten, since it no longer works.
  */
+import { SignInPage, useSignedOut } from "../site/SignInGate";
 import { plainProblem } from "../site/Problem";
 import { Problem } from "../site/Problem";
 import { Fragment, type JSX } from "preact";
@@ -71,6 +72,11 @@ export function AccountApp(props: AccountAppProps): JSX.Element {
     setDeleted(result);
   };
 
+  const signedOut = useSignedOut(token, loaded?.kind === "needs-key");
+  if (signedOut && deleted === null) {
+    const wrong = loaded?.kind === "needs-key" && loaded.wrongKey;
+    return <SignInPage page="account" wrongKey={wrong} onKey={useKey} current="/app/account/" />;
+  }
   return (
     <div class="ots-frame">
       <PageHeader page={null} heading="Account" />
@@ -109,7 +115,7 @@ function Body(props: {
   readonly onDelete: DeleteCall;
   readonly onDeleted: (result: DeletedOut) => void;
   readonly shared: JSX.Element;
-}): JSX.Element {
+}): JSX.Element | null {
   const { loaded } = props;
   if (loaded === null) return <Loading shape="card">Loading your account…</Loading>;
   if (loaded.kind === "ok")
@@ -121,7 +127,7 @@ function Body(props: {
         shared={props.shared}
       />
     );
-  if (loaded.kind === "needs-key") return <SignIn wrongKey={loaded.wrongKey} onKey={props.onKey} />;
+  if (loaded.kind === "needs-key") return null; // the page draws the sign-in gate
   if (loaded.kind === "no-account")
     return (
       <div class="ots-card">
@@ -362,45 +368,5 @@ function GoogleLink(): JSX.Element | null {
     <a class="otd-google" href={SIGN_IN_HREF}>
       Sign in with Google
     </a>
-  );
-}
-
-function SignIn(props: {
-  readonly wrongKey: boolean;
-  readonly onKey: (key: string) => void;
-}): JSX.Element {
-  const [value, setValue] = useState("");
-  // Google's button only where the server offers it; the key form is there at once.
-  const google = useAccountProbe()?.google === true;
-  return (
-    <form
-      class="otd-setup"
-      onSubmit={(event) => {
-        event.preventDefault();
-        const key = value.trim();
-        if (key !== "") props.onKey(key);
-      }}
-    >
-      <p>Sign in to see what Handcuff keeps about you, or to delete it.</p>
-      <GoogleLink />
-      <label>
-        {google ? "Or use your access key" : "Your access key"}
-        <input
-          name="key"
-          type="password"
-          autocomplete="off"
-          maxLength={512}
-          value={value}
-          onInput={(event) => setValue(event.currentTarget.value)}
-        />
-      </label>
-      {props.wrongKey && (
-        <p class="otd-problem" role="alert">
-          That key didn't work. Check you copied all of it (it starts with otc_), or ask the person
-          who invited you for a new one.
-        </p>
-      )}
-      <button type="submit">Show my account</button>
-    </form>
   );
 }
