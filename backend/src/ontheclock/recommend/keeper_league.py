@@ -40,6 +40,9 @@ Lineup = Literal["1qb", "sf", "2qb"]
 Scoring = Literal["ppr", "half", "std"]
 Kind = Literal["snake", "linear", "auction"]
 COMPLETE = "complete"
+MAX_PER_SLOT = 10
+"""The most the pages take of one starting spot (a larger count would be dropped)."""
+MAX_BENCH = 30
 SETUP_SLOTS = (
     RosterSlot.QB,
     RosterSlot.RB,
@@ -115,7 +118,11 @@ def slots_of(positions: Sequence[str]) -> dict[RosterSlot, int]:
     """Spots by kind from Sleeper's ``roster_positions`` (kinds the pages don't hold, such
     as defenders, are left out)."""
     count = Counter(positions)
-    return {slot: count[slot.value] for slot in SETUP_SLOTS if count[slot.value] > 0}
+    return {
+        slot: min(count[slot.value], MAX_BENCH if slot is RosterSlot.BENCH else MAX_PER_SLOT)
+        for slot in SETUP_SLOTS
+        if count[slot.value] > 0
+    }
 
 
 def pass_td_of(scoring: dict[str, float]) -> float | None:

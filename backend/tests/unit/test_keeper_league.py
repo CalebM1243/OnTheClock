@@ -49,6 +49,11 @@ def test_slots_of_counts_each_kind_and_leaves_out_defenders() -> None:
     assert (with_both[RosterSlot.K], with_both[RosterSlot.DEF]) == (1, 1)
 
 
+def test_slots_of_caps_counts_as_the_pages_take_them() -> None:
+    got = slots_of(["WR"] * 12 + ["BN"] * 35)
+    assert (got[RosterSlot.WR], got[RosterSlot.BENCH]) == (10, 30)
+
+
 def test_pass_td_of_reads_the_points_and_nothing_when_not_said() -> None:
     assert pass_td_of({"pass_td": 4.0}) == 4.0
     assert pass_td_of({"pass_td": 5.0}) == 5.0

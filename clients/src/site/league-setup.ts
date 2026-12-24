@@ -112,6 +112,9 @@ export function lineupOf(slots: Slots): Lineup {
 }
 
 export const flexOf = (slots: Slots): number => slots.FLEX ?? 0;
+/** Every kind of flex spot together, at most 3 (what the keeper calculator takes). */
+export const allFlexOf = (slots: Slots): number =>
+  Math.min(3, (slots.FLEX ?? 0) + (slots.WRRB_FLEX ?? 0) + (slots.REC_FLEX ?? 0));
 export const benchOf = (slots: Slots): number => slots.BN ?? 0;
 export const hasKicker = (slots: Slots): boolean => (slots.K ?? 0) > 0;
 
@@ -238,6 +241,25 @@ function fromBoard(v: Record<string, unknown>): Partial<LeagueSetup> {
   };
 }
 
+/** A Sleeper setup saved before the lineup and passing touchdown were read: the old fill
+ * always gave 4 points, 2 RB, 2 WR, 1 TE and no RB/WR or WR/TE flex, so anything else in
+ * the save is the person's own and counts as read (it is never read over). */
+function withFormatRead(saved: Record<string, unknown>): Record<string, unknown> {
+  if ("formatRead" in saved) return saved;
+  const source = saved.source as { kind?: unknown } | null | undefined;
+  if (source?.kind !== "sleeper") return saved;
+  const own = saved.passTd !== undefined && saved.passTd !== 4;
+  return own || lineupIsOwn(cleanSlots(saved.slots)) ? { ...saved, formatRead: true } : saved;
+}
+
+/** Whether a lineup is not the one the old Sleeper fill gave (2 RB, 2 WR, 1 TE, no RB/WR
+ * or WR/TE flex). */
+function lineupIsOwn(slots: Slots): boolean {
+  if (slots === ESPN_SLOTS) return false;
+  const usual = (slots.RB ?? 0) === 2 && (slots.WR ?? 0) === 2 && (slots.TE ?? 0) === 1;
+  return !usual || (slots.WRRB_FLEX ?? 0) + (slots.REC_FLEX ?? 0) > 0;
+}
+
 /** The setup to use: the saved one, else what the older pages saved, field by field (the
  * cheat sheet's first, then the keepers page's, then the board's: a field one of them
  * lacks or has damaged comes from the next), else ESPN's usual league. */
@@ -250,7 +272,7 @@ export function loadSetup(store: TextStore): LeagueSetup {
     }
   };
   const saved = read(SETUP_KEY);
-  if (saved !== null) return cleanSetup(saved);
+  if (saved !== null) return cleanSetup(withFormatRead(saved));
   const sheet = read(CHEAT_SHEET_KEY);
   const keepers = read(KEEPERS_KEY);
   const board = read(BOARD_KEY);

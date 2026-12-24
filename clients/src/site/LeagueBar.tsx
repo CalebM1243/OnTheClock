@@ -6,7 +6,7 @@
  * until the person has looked at it.
  */
 import type { JSX } from "preact";
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 
 import type { TextStore } from "../dashboard/remembered";
 import { leagueIdFrom, readLeague, type KeepersFetch } from "../keepers/load";
@@ -294,6 +294,9 @@ function SleeperRefresh(props: LeagueBarProps & Setter) {
   const { setup, set, storage } = props;
   const [said, setSaid] = useState("");
   const { source } = setup;
+  // What the read answers into is the newest setup and `set`, not the ones it started with.
+  const latest = useRef({ setup, set });
+  latest.current = { setup, set };
   useEffect(() => {
     const user = savedUser(storage).trim();
     if (source.kind !== "sleeper" || !setup.settingsRead || setup.formatRead) return;
@@ -308,8 +311,15 @@ function SleeperRefresh(props: LeagueBarProps & Setter) {
       0,
     ).then((answer) => {
       if (!live || answer.kind !== "ok") return;
-      set(sleeperFormat(answer.value.league));
-      setSaid("Your Sleeper league's lineup and passing touchdown were read: check them below.");
+      const now = latest.current;
+      // Edited while the read ran: it is the person's now.
+      if (now.setup.formatRead) return;
+      now.set(sleeperFormat(answer.value.league));
+      const notes = sleeperFillNote(answer.value.league).replace(
+        "Filled in from your Sleeper league.",
+        "Your Sleeper league's lineup and passing touchdown were read.",
+      );
+      setSaid(notes);
     });
     return () => {
       live = false;

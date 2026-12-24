@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { BoardApp } from "../src/board/BoardApp";
 import { CheatSheetApp } from "../src/cheatsheet/CheatSheetApp";
+import { formatFromSetup } from "../src/keepers/load";
 import { KeepersApp } from "../src/keepers/KeepersApp";
 import { ScoutingApp } from "../src/scouting/ScoutingApp";
 import { ESPN_CHOICE_KEY, loadChoice, loadPlatform } from "../src/league/load";
@@ -16,7 +17,9 @@ import {
   boardFormat,
   describeSetup,
   lineupOf,
+  cleanSetup,
   loadSetup,
+  setupFromSleeper,
   saveSetup,
   sheetSettings,
   type LeagueSetup,
@@ -694,5 +697,154 @@ describe("one setup for the prep pages", () => {
     cleanup();
     render(<ScoutingApp serverUrl="https://otc.example" storage={store} fetch={fetch} />);
     expect(screen.getByText("8 teams · PPR · superflex · snake")).toBeTruthy();
+  });
+});
+
+describe("a Sleeper league's lineup read over a saved setup", () => {
+  const L = {
+    teams: 12, lineup: "1qb", scoring: "ppr", bench: 6, flex: 2, tePremium: 0, kicker: false,
+    draftType: "snake", slot: null, budget: 200, reversalRound: 0, maxKeepers: 2,
+    slots: { QB: 1, RB: 2, WR: 3, TE: 1, FLEX: 1, WRRB_FLEX: 1, BN: 6 }, passTd: 6,
+  } as const; // prettier-ignore
+  const body = (league: unknown) => ({ league, players: [], costSeason: null, roundsEarlier: 0 });
+  const old: LeagueSetup = {
+    ...DEFAULT_SETUP,
+    source: { kind: "sleeper", id: "118" },
+    platform: "sleeper",
+    teams: 12,
+  };
+  const extras = { maxKeepers: 2, reversalRound: 0, linear: false };
+  const user = { "ontheclock.keepers.sleeperUser.v1": "someone" };
+  const reply = (b: unknown, status = 200) =>
+    Promise.resolve({ status, json: () => Promise.resolve(b) });
+
+  it("sends every kind of flex spot to the keeper calculator, at most 3", () => {
+    const one = cleanSetup({ ...DEFAULT_SETUP, ...setupFromSleeper(L, "118") });
+    expect(formatFromSetup(one, extras).flex).toBe(2);
+    const four = { ...L, flex: 3, slots: { QB: 1, RB: 2, WR: 2, TE: 1, FLEX: 4, BN: 6 } };
+    const many = cleanSetup({ ...DEFAULT_SETUP, ...setupFromSleeper(four, "118") });
+    expect(formatFromSetup(many, extras).flex).toBe(3);
+  });
+
+  it("keeps what is edited while the automatic read runs", async () => {
+    let answer: (() => void) | undefined;
+    const fetch = ((url: string) =>
+      url.includes("/keepers/sleeper/")
+        ? new Promise((resolve) => {
+            answer = () => resolve({ status: 200, json: () => Promise.resolve(body(L)) });
+          })
+        : reply([])) as never;
+    const { now } = bar(old, fetch, user);
+    await waitFor(() => expect(answer).toBeTruthy());
+    fireEvent.click(screen.getByRole("button", { name: "Change" }));
+    fireEvent.input(screen.getByLabelText("Teams"), { target: { value: "8" } });
+    fireEvent.change(screen.getByLabelText("Scoring"), { target: { value: "half" } });
+    answer?.();
+    await waitFor(() => expect(now().slots.WR).toBe(3));
+    expect([now().teams, now().scoring]).toEqual([8, "half"]);
+  });
+
+  it("does not read over a lineup or passing touchdown edited before the read ran", async () => {
+    let asked = 0;
+    const fetch = ((url: string) => {
+      if (url.includes("/keepers/sleeper/")) asked += 1;
+      return reply(url.includes("/keepers/sleeper/") ? body({ ...L, passTd: 5 }) : []);
+    }) as never;
+    let answer: (() => void) | undefined;
+    const slow = ((url: string) =>
+      url.includes("/keepers/sleeper/")
+        ? new Promise((resolve) => {
+            answer = () => resolve({ status: 200, json: () => Promise.resolve(body(L)) });
+          })
+        : reply([])) as never;
+    // Edited while the read runs: the touchdown alone marks it, and the answer is dropped.
+    const held = bar(old, slow, user);
+    await waitFor(() => expect(answer).toBeTruthy());
+    fireEvent.click(screen.getByRole("button", { name: "Change" }));
+    fireEvent.change(screen.getByLabelText("Passing TD"), { target: { value: "6" } });
+    expect(held.now().formatRead).toBe(true);
+    answer?.();
+    await new Promise((r) => setTimeout(r, 20));
+    expect(held.now().slots.WR).toBe(2);
+    cleanup();
+    // A save from before this change with its own numbers counts as read already.
+    const memory = new Memory();
+    memory.data = {
+      [SETUP_KEY]: JSON.stringify({
+        ...old,
+        formatRead: undefined,
+        passTd: 6,
+        slots: { ...DEFAULT_SETUP.slots, WR: 4 },
+      }),
+    };
+    const mine = bar(loadSetup(memory), fetch, user);
+    await new Promise((r) => setTimeout(r, 30));
+    expect([mine.now().passTd, mine.now().slots.WR, asked]).toEqual([6, 4, 0]);
+  });
+
+  it("reads a saved setup with the old fill's numbers, and says what had to change", async () => {
+    const memory = new Memory();
+    memory.data = { [SETUP_KEY]: JSON.stringify({ ...old, formatRead: undefined }) };
+    const saved = bar(
+      loadSetup(memory),
+      ((url: string) =>
+        reply(url.includes("/keepers/sleeper/") ? body({ ...L, passTd: 5 }) : [])) as never,
+      user,
+    );
+    expect(saved.now().formatRead).toBe(false);
+    await screen.findByText(/were read\..*pays 5 for a passing touchdown.*so 4 is used/);
+  });
+
+  it("reads nothing before the settings were read, after a failure, or after the page is gone", async () => {
+    const asks: string[] = [];
+    const failing = ((url: string) => {
+      asks.push(url);
+      return reply(url.includes("/keepers/sleeper/") ? { detail: "no" } : [], 500);
+    }) as never;
+    // A setup whose settings were never read waits for its own fill button.
+    const first = bar({ ...old, settingsRead: false }, failing, user);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(asks.some((u) => u.includes("/keepers/sleeper/"))).toBe(false);
+    expect(first.now().formatRead).toBe(false);
+    cleanup();
+    // A server problem changes nothing, and the next visit tries again.
+    const second = bar(old, failing, user);
+    await waitFor(() => expect(asks.some((u) => u.includes("/keepers/sleeper/"))).toBe(true));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(second.now().formatRead).toBe(false);
+    expect(second.now().slots.WR).toBe(2);
+    cleanup();
+    // The page is gone before the answer comes: it is dropped.
+    let answer: (() => void) | undefined;
+    const slow = ((url: string) =>
+      url.includes("/keepers/sleeper/")
+        ? new Promise((resolve) => {
+            answer = () => resolve({ status: 200, json: () => Promise.resolve(body(L)) });
+          })
+        : reply([])) as never;
+    const third = bar(old, slow, user);
+    await waitFor(() => expect(answer).toBeTruthy());
+    cleanup();
+    await new Promise((r) => setTimeout(r, 5)); // preact runs the effect cleanups a tick later
+    answer?.();
+    await new Promise((r) => setTimeout(r, 20));
+    expect(third.now().slots.WR).toBe(2);
+  });
+
+  it("marks a lineup typed on the cheat sheet as the person's own", () => {
+    const store = new Memory();
+    store.data = { [SETUP_KEY]: JSON.stringify(old) };
+    render(
+      <CheatSheetApp serverUrl="https://otc.example" storage={store} fetch={() => reply([])} />,
+    );
+    fireEvent.input(screen.getByLabelText("WR"), { target: { value: "4" } });
+    const now = loadSetup(store);
+    expect([now.slots.WR, now.formatRead]).toEqual([4, true]);
+  });
+
+  it("caps a bench deeper than 30", () => {
+    const deep = { ...L, bench: 30, slots: { ...L.slots, BN: 30 } };
+    const got = cleanSetup({ ...DEFAULT_SETUP, ...setupFromSleeper(deep, "1") });
+    expect(got.slots.BN).toBe(30);
   });
 });
