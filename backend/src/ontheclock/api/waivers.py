@@ -86,6 +86,7 @@ from ontheclock.waivers.resting import LAST_WEEK, settled_notes
 from ontheclock.waivers.season_end import season_over_text
 from ontheclock.waivers.service import LeagueNotReadyError, WaiverService, opener_near
 from ontheclock.waivers.sleeper_average import SleeperAverage
+from ontheclock.waivers.spot_pool import SpotPool
 
 router = APIRouter(
     prefix="/api/v1",
@@ -428,20 +429,29 @@ async def streamed(
     # A swap that shares a player with one of the helper's moves can't be made as well.
     moving = {m.add.player_id for m in advice.moves}
     moving |= {m.drop.player_id for m in advice.moves if m.drop is not None}
-    streams = [
-        WaiverStream(
-            add=_player(players[s.add]),
-            add_points=round(s.add_points, 1),
-            current=None if s.current is None else _player(players[s.current]),
-            current_points=round(s.current_points, 1),
-            drop=None if s.drop is None else _player(players[s.drop]),
-            needs_drop=s.drop is None and pool.full,
-            bid=None if advice.budget_left is None or advice.addable.get(s.add) == Add.NOW else 0,
-            addable=_addable(advice.addable, s.add),
+    # Each move with neither a drop nor a trip to IR takes one of the open spots.
+    spots = pool.open_spots if isinstance(pool, SpotPool) else int(not pool.full)
+    spots -= sum(1 for m in advice.moves if not (m.drop or m.to_ir))
+    streams = []
+    for s in found:
+        if s.add in moving or s.drop in moving:
+            continue
+        streams.append(
+            WaiverStream(
+                add=_player(players[s.add]),
+                add_points=round(s.add_points, 1),
+                current=None if s.current is None else _player(players[s.current]),
+                current_points=round(s.current_points, 1),
+                drop=None if s.drop is None else _player(players[s.drop]),
+                needs_drop=s.drop is None and spots <= 0,
+                bid=None
+                if advice.budget_left is None or advice.addable.get(s.add) == Add.NOW
+                else 0,
+                addable=_addable(advice.addable, s.add),
+            )
         )
-        for s in found
-        if s.add not in moving and s.drop not in moving
-    ]
+        if s.drop is None:
+            spots -= 1
     return out.model_copy(update={"streams": streams, "lines_at": week.read_at})
 
 
