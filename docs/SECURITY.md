@@ -193,7 +193,7 @@ tool PRs (300-333).
   Prep board notes are sealed on disk with `ONTHECLOCK_DATA_KEY`, at most 500 characters and
   400 players per account. The last ESPN league page reads are too
   (`ontheclock/league_copies.py`, issue #503), so a restart can work them out again; the
-  league id is a keyed hash and the oldest go past 8 MB an account or 50 MB in all.
+  league id is a keyed hash and the oldest of an account go past 8 MB, and past 50 MB in all the account holding the most gives up its oldest.
 * **What the extension sends.** ESPN account ids (SWID), owner ids and member names
   stay in the page: past-season teams are matched to this season's by owner id in the
   page, and the server gets team numbers and team names only. Team names are kept in

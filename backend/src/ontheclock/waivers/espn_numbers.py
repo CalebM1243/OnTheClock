@@ -22,8 +22,13 @@ could confirm a guessed league id with it.
 * When the schedule can't be read, the first copy of the week is kept and not replaced,
   with ``firstKickoff`` null: whoever measures it checks ``takenAt`` against the
   schedule then.
-* Nothing once the account's other files hold ``max_account_bytes`` or the store's other
-  files ``max_bytes``, and nothing with less than ``min_free_bytes`` left on the disk.
+* Nothing once the account's other files hold ``max_account_bytes``, and nothing with
+  less than ``min_free_bytes`` left on the disk. When the store's other files hold
+  ``max_bytes``, room is made from the account that uses the most (its oldest file that
+  isn't the newest of its league or season), never from the oldest row of anyone; an
+  account that has nothing to spare is never emptied, and the new file is not written.
+* ``keep_for`` (set while sign-up is open to anyone): only those accounts are kept; for the
+  others nothing is written.
 * ``keeping=False`` (captures switched off) writes nothing; listing and deleting work.
 
 **Draft day lists** (issue #761) share this store, its limits, its listing and its
@@ -55,7 +60,7 @@ import re
 import secrets
 import shutil
 import threading
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -213,8 +218,10 @@ class EspnNumbers:
         max_account_bytes: int = MAX_ACCOUNT_BYTES,
         min_free_bytes: int = 0,
         keeping: bool = True,
+        keep_for: Callable[[int], bool] | None = None,
     ) -> None:
         self.root = root
+        self.keep_for = keep_for
         self.max_account_bytes = max_account_bytes
         self.keeping = keeping
         self.max_bytes = max_bytes
@@ -245,7 +252,7 @@ class EspnNumbers:
         read_at: datetime,
         lines: WeekLines | None,
     ) -> bool:
-        if not self.keeping or snapshot.period > NFL_WEEKS:
+        if not self.keeping or snapshot.period > NFL_WEEKS or not self._wanted(account):
             return False
         kickoffs = [] if lines is None else [game.kickoff for game in lines.games.values()]
         first = min(kickoffs, default=None)
@@ -262,10 +269,9 @@ class EspnNumbers:
             if first is None and old is not None:
                 return False
             freed = old or 0  # a replacement frees the old file
-            if (
-                _bytes_under(self.root) - freed >= self.max_bytes
-                or _bytes_under(self.root / str(account)) - freed >= self.max_account_bytes
-            ):
+            if _bytes_under(
+                self.root / str(account)
+            ) - freed >= self.max_account_bytes or not self._room(target, freed):
                 log.warning("espn weekly numbers: not saved (the store or the account is full)")
                 return False
             if shutil.disk_usage(self.root).free < self.min_free_bytes:
@@ -299,7 +305,7 @@ class EspnNumbers:
         read_at: datetime,
         first_kickoff: datetime | None,
     ) -> bool:
-        if not self.keeping or not 2020 <= season <= read_at.year + 1:
+        if not self.keeping or not 2020 <= season <= read_at.year + 1 or not self._wanted(account):
             return False
         if first_kickoff is not None and read_at >= first_kickoff:
             return False
@@ -317,10 +323,9 @@ class EspnNumbers:
                 log.warning("espn draft list: not saved (the account has the most it may keep)")
                 return False
             freed = old or 0
-            if (
-                _bytes_under(self.root) - freed >= self.max_bytes
-                or _bytes_under(self.root / str(account)) - freed >= self.max_account_bytes
-            ):
+            if _bytes_under(
+                self.root / str(account)
+            ) - freed >= self.max_account_bytes or not self._room(target, freed):
                 log.warning("espn draft list: not saved (the store or the account is full)")
                 return False
             if shutil.disk_usage(self.root).free < self.min_free_bytes:
@@ -328,6 +333,41 @@ class EspnNumbers:
                 return False
             write_gzip_atomic(target, payload)
         return True
+
+    def _wanted(self, account: int) -> bool:
+        return self.keep_for is None or self.keep_for(account)
+
+    def _room(self, target: Path, freed: int) -> bool:
+        """Whether the store, minus the ``freed`` bytes of a file about to be replaced, is
+        under ``max_bytes``, making room first if it is not. Called under the lock."""
+        while _bytes_under(self.root) - freed >= self.max_bytes:
+            if not self._evict_heaviest(target):
+                return False
+        return True
+
+    def _evict_heaviest(self, keep: Path) -> bool:
+        """Delete one file from the account that uses the most: its oldest file that has a
+        newer one of the same league (weekly copies) or season (draft lists), so no one
+        loses their only league. Whether a file went."""
+        sizes: dict[Path, int] = {}
+        for folder in self.root.iterdir():
+            if folder.is_dir() and folder.name.isdigit():
+                sizes[folder] = _bytes_under(folder)
+        for folder in sorted(sizes, key=lambda f: sizes[f], reverse=True):
+            files = [p for p in folder.rglob("*.gz") if p != keep]
+            groups: dict[Path, list[Path]] = {}
+            for path in files:
+                groups.setdefault(path.parent, []).append(path)
+            spare = [
+                path
+                for group in groups.values()
+                for path in sorted(group, key=lambda p: (p.stat().st_mtime, p.name))[:-1]
+            ]
+            if spare:
+                oldest = min(spare, key=lambda p: (p.stat().st_mtime, p.name))
+                oldest.unlink()
+                return True
+        return False
 
     def _lists_of(self, account: int) -> int:
         return sum(1 for _ in (self.root / str(account)).glob(f"*/{DRAFT_LISTS}/*.gz"))
@@ -342,6 +382,11 @@ class EspnNumbers:
             temporary.write_bytes(salt)
             temporary.replace(path)
         return hmac.new(salt, league_id.encode(), hashlib.sha256).hexdigest()[:TAG_LENGTH]
+
+    def used_bytes(self) -> int:
+        """What the copies hold now, in all."""
+        with self._lock:
+            return _bytes_under(self.root) if self.root.exists() else 0
 
     def files(self) -> list[Kept]:
         with self._lock:

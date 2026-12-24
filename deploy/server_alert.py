@@ -125,10 +125,35 @@ def problems_in(body: dict[str, Any] | None) -> list[str]:
             "(docs/DEPLOY.md, 'If something goes wrong')."
         )
     found.extend(_signup_alerts(body))
+    found.extend(_store_alerts(body))
     alerts = body.get("alerts")
     if isinstance(alerts, list):
         for alert in alerts:
             found.append(ALERTS.get(str(alert), f"Alert: {str(alert)[:40]}."))
+    return found
+
+
+_STORE_NAMES = {
+    "leagueCopies": "Saved ESPN league pages",
+    "espnUploads": "ESPN uploads kept in memory",
+    "espnNumbers": "ESPN's dated numbers",
+}
+
+
+def _store_alerts(body: dict[str, Any]) -> list[str]:
+    """A store holding 80% or more of its total (docs/CAPACITY.md)."""
+    use = body.get("storeUse")
+    if not isinstance(use, dict):
+        return []
+    found: list[str] = []
+    for key, name in _STORE_NAMES.items():
+        entry = use.get(key)
+        share = entry.get("share") if isinstance(entry, dict) else None
+        if isinstance(share, (int, float)) and not isinstance(share, bool) and share >= 0.8:
+            found.append(
+                f"{name} are {share:.0%} full. Raise its total or the volume "
+                "(docs/CAPACITY.md, 'Saved ESPN data')."
+            )
     return found
 
 

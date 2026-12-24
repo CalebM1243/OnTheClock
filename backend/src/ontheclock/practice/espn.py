@@ -25,13 +25,14 @@ from dataclasses import dataclass
 from ontheclock.adapters.errors import UnexpectedPayloadError
 from ontheclock.adapters.espn.mapping import build_context
 from ontheclock.adapters.espn.schemas import EspnLeague
+from ontheclock.config import MAX_ACCOUNTS_LIMIT
 from ontheclock.domain.enums import DraftStatus, DraftType, LeagueKind, Platform
 from ontheclock.domain.models import DraftContext, ExtensionModel
 from ontheclock.practice.league import MIN_TEAMS, ORDER_NOT_SET, YOU, LeagueNotUsableError
 
 KEEP_SECONDS = 14 * 24 * 3600.0
 MAX_LEAGUES_PER_CALLER = 10
-MAX_CALLERS = 1000
+MAX_CALLERS = MAX_ACCOUNTS_LIMIT
 
 
 class EspnPracticeSnapshot(ExtensionModel):

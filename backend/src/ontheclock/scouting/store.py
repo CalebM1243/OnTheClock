@@ -10,11 +10,12 @@ import time
 from collections import OrderedDict
 from collections.abc import Callable
 
+from ontheclock.config import MAX_ACCOUNTS_LIMIT
 from ontheclock.scouting.report import ScoutingReport
 
 KEEP_SECONDS = 7 * 24 * 3600.0
 MAX_LEAGUES_PER_CALLER = 10
-MAX_CALLERS = 1000
+MAX_CALLERS = MAX_ACCOUNTS_LIMIT
 
 
 class ReportStore:

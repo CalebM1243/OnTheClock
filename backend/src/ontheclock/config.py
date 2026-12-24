@@ -286,6 +286,14 @@ class Settings(BaseSettings):
     """Accounts after which an open sign-up says the server is full."""
     new_accounts_per_day: int = Field(default=50, ge=1, le=MAX_ACCOUNTS_LIMIT)
     """New accounts an open sign-up makes per UTC day."""
+    league_copies_total_mb: int = Field(default=50, ge=1, le=100_000)
+    """The most the saved ESPN league pages (``espn_leagues.sqlite3``) hold in all, in MB.
+    One account holds at most 8 MB of it; when the total is full the account that uses the
+    most gives up its oldest read (docs/CAPACITY.md)."""
+    espn_uploads_total_mb: int = Field(default=40, ge=1, le=100_000)
+    """The most the ESPN uploads kept in memory (for newer injury news) hold in all, in MB."""
+    espn_numbers_total_mb: int = Field(default=20, ge=1, le=100_000)
+    """The most the dated copies of ESPN's numbers (``espn-numbers/``) hold in all, in MB."""
     admin_emails: str = ""
     """Comma-separated emails of the operator. They may always sign in (no allowlist
     entry needed) and only they see the admin page (``/admin``), where the allowlist is

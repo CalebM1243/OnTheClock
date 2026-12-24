@@ -13,8 +13,10 @@ upload holds past drafts, which are saved only with the person's consent
   compressed and sealed with it, bound to its row; the league id is a keyed hash, so the
   file shows no league, team or player.
 * Kept as long as the memory copy would be, at most :data:`MAX_LEAGUES` leagues and
-  :data:`MAX_ACCOUNT_BYTES` per account and :data:`MAX_TOTAL_BYTES` in all (the oldest
-  reads go first).
+  :data:`MAX_ACCOUNT_BYTES` per account (an account's oldest reads go first) and
+  :data:`MAX_TOTAL_BYTES` in all (``league_copies_total_mb``). When the total is full the
+  account that uses the most gives up its oldest read, never the oldest of anyone's;
+  every account keeps the league it saved last.
 * It is a cache: a damaged file is removed, and any failure to read or write it is
   logged without ids and leaves the server working from memory. Deleting is the
   exception: it raises, so an account is never deleted with its reads left behind.
@@ -112,9 +114,15 @@ class LeagueCopies:
     read, but what an earlier run saved can still be deleted."""
 
     def __init__(
-        self, path: Path, *, key: DataKey | None, clock: Callable[[], float] = time.time
+        self,
+        path: Path,
+        *,
+        key: DataKey | None,
+        clock: Callable[[], float] = time.time,
+        max_total_bytes: int | None = None,
     ) -> None:
         self.path = path
+        self._max_total = max_total_bytes
         self._key = key
         self._clock = clock
         self._lock = threading.Lock()
@@ -225,17 +233,44 @@ class LeagueCopies:
             "WHERE account = ? GROUP BY league ORDER BY MAX(saved) DESC LIMIT ?)",
             (account, account, MAX_LEAGUES),
         )
-        for where, args, most in (
-            (" WHERE account = ?", (account,), MAX_ACCOUNT_BYTES),
-            ("", (), MAX_TOTAL_BYTES),
-        ):
-            db.execute(
-                "DELETE FROM copies WHERE rowid IN (SELECT rowid FROM (SELECT rowid, "  # noqa: S608
-                "SUM(LENGTH(data)) OVER (ORDER BY saved DESC, rowid DESC) AS total "
-                f"FROM copies{where}) WHERE total > ?)",
-                (*args, most),
-            )
+        db.execute(
+            "DELETE FROM copies WHERE rowid IN (SELECT rowid FROM (SELECT rowid, "
+            "SUM(LENGTH(data)) OVER (ORDER BY saved DESC, rowid DESC) AS total "
+            "FROM copies WHERE account = ?) WHERE total > ?)",
+            (account, MAX_ACCOUNT_BYTES),
+        )
+        self._trim_total(db, account)
         return db.total_changes - before
+
+    def _trim_total(self, db: sqlite3.Connection, saver: int) -> None:
+        """While the file holds more than the total: the account that uses the most gives
+        up its oldest read. Every account keeps the league it saved last (all its kinds
+        of page), so no one is emptied by others' saves; when nothing else can go, the
+        read just saved is the one not kept."""
+        most = MAX_TOTAL_BYTES if self._max_total is None else self._max_total
+        while True:
+            rows = db.execute(
+                "SELECT rowid, account, league, saved, LENGTH(data) FROM copies"
+            ).fetchall()
+            if sum(row[4] for row in rows) <= most:
+                return
+            used: dict[int, int] = {}
+            newest: dict[int, tuple[int, str, float]] = {}
+            for rowid, account, league, saved, size in rows:
+                used[account] = used.get(account, 0) + size
+                best = newest.get(account)
+                if best is None or (saved, rowid) > (best[2], best[0]):
+                    newest[account] = (rowid, league, saved)
+            victim = None
+            for account in sorted(used, key=lambda a: used[a], reverse=True):
+                spare = [r for r in rows if r[1] == account and r[2] != newest[account][1]]
+                if spare:
+                    victim = min(spare, key=lambda r: (r[3], r[0]))
+                    break
+            if victim is None:
+                mine = [r for r in rows if r[1] == saver]
+                victim = max(mine, key=lambda r: (r[3], r[0])) if mine else rows[0]
+            db.execute("DELETE FROM copies WHERE rowid = ?", (victim[0],))
 
     def tag(self, league_id: str) -> str | None:
         """How the file names a league (``None``: no key, so nothing can be read)."""
@@ -306,6 +341,17 @@ class LeagueCopies:
         except sqlite3.Error as exc:
             log.warning("espn league copies: not dropped (%s)", type(exc).__name__)
 
+    def used_bytes(self) -> int:
+        """What the file's reads hold now, in all."""
+        with self._lock:
+            return int(
+                self._db.execute("SELECT COALESCE(SUM(LENGTH(data)), 0) FROM copies").fetchone()[0]
+            )
+
+    @property
+    def max_total_bytes(self) -> int:
+        return MAX_TOTAL_BYTES if self._max_total is None else self._max_total
+
     def count(self, account: int) -> int:
         self.purge()
         with self._lock:
@@ -323,13 +369,15 @@ class LeagueCopies:
 
 
 @contextlib.contextmanager
-def opened_copies(path: Path | None, key: DataKey | None) -> Iterator[LeagueCopies | None]:
+def opened_copies(
+    path: Path | None, key: DataKey | None, *, max_total_bytes: int | None = None
+) -> Iterator[LeagueCopies | None]:
     """The store for the server's life. ``None``: nothing is kept on disk. A damaged
     file is removed (everything in it comes back from ESPN) and replaced next start."""
     store = None
     if path is not None and (key is not None or path.exists()):
         try:
-            store = LeagueCopies(path, key=key)
+            store = LeagueCopies(path, key=key, max_total_bytes=max_total_bytes)
         except (sqlite3.OperationalError, OSError) as exc:
             log.warning("espn league copies: unavailable (%s)", type(exc).__name__)
         except sqlite3.DatabaseError as exc:

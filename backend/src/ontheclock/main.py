@@ -12,6 +12,7 @@ from contextlib import asynccontextmanager
 from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
+from typing import Any
 
 import httpx
 from fastapi import FastAPI, Request
@@ -678,7 +679,9 @@ def _league_copies(app: FastAPI, settings: Settings) -> Iterator[None]:
     empty the League page (:mod:`ontheclock.league_copies`)."""
     beside = settings.accounts_db
     path = None if beside is None else beside.with_name(COPIES_FILE)
-    with opened_copies(path, _data_key(settings)) as store:
+    with opened_copies(
+        path, _data_key(settings), max_total_bytes=settings.league_copies_total_mb * 1_000_000
+    ) as store:
         app.state.league_restorer = None if store is None else Restorer(store, restore_read)
         try:
             yield
@@ -712,6 +715,19 @@ def _add_league_copies_holder(app: FastAPI, holders: AccountDataHolders) -> None
     )
 
 
+def _numbers_keep_for(app: FastAPI) -> Callable[[int], bool]:
+    """Once sign-up is open the dated copies of ESPN's numbers are kept for the operator's
+    accounts only: they are there to check ESPN's projections later, one league is enough,
+    and other people's data is not ours to keep for that."""
+
+    def operator(account_id: int) -> bool:
+        accounts: AccountStore | None = app.state.accounts
+        account = None if accounts is None else accounts.account_by_id(account_id)
+        return account is not None and account.email in app.state.settings.admin_email_set
+
+    return operator
+
+
 def _add_espn_numbers(app: FastAPI, holders: AccountDataHolders) -> None:
     """The weekly copies of ESPN's numbers, beside the accounts file
     (:mod:`ontheclock.waivers.espn_numbers`). The store is there whenever accounts are,
@@ -724,8 +740,10 @@ def _add_espn_numbers(app: FastAPI, holders: AccountDataHolders) -> None:
         if beside is None
         else EspnNumbers(
             beside.with_name(ESPN_NUMBERS_FOLDER),
+            max_bytes=settings.espn_numbers_total_mb * 1_000_000,
             min_free_bytes=settings.captures_min_free_mb * 1_000_000,
             keeping=settings.captures_dir is not None,
+            keep_for=_numbers_keep_for(app) if settings.signup == "open" else None,
         )
     )
 
@@ -898,7 +916,10 @@ def _add_account_data(app: FastAPI) -> None:
     account (the person's own ``DELETE /api/v1/account`` or the operator's) drops it
     too. A new per-account store registers here (:mod:`ontheclock.account_data`)."""
     holders = AccountDataHolders()
-    app.state.espn_waivers = EspnWaiverStore()
+    settings: Settings = app.state.settings
+    app.state.espn_waivers = EspnWaiverStore(
+        max_upload_bytes=settings.espn_uploads_total_mb * 1_000_000
+    )
 
     def espn_count(account_id: int) -> int:
         return len(waivers.get_espn_store_of(app).leagues(caller_key(account_id)))
@@ -1056,7 +1077,7 @@ def _add_healthz(app: FastAPI, settings: Settings) -> None:
     app.state.models_status = None
 
     @app.get("/healthz", tags=["ops"])
-    async def healthz(request: Request) -> dict[str, str | int | list[str]]:
+    async def healthz(request: Request) -> dict[str, Any]:
         """Liveness probe for Railway / Docker. With ``ONTHECLOCK_STATUS_TOKEN`` set, only
         a reader with that token (or the admin or models token) gets the details."""
         if not _may_see_health_details(request, settings):
@@ -1092,6 +1113,8 @@ def _add_healthz(app: FastAPI, settings: Settings) -> None:
             # Numbers for the owner's alert (accounts near the cap, the day's cap
             # reached): counts only, and only for readers of the details.
             **_signup_health(request.app),
+            # How full the ESPN stores are against their totals (docs/CAPACITY.md).
+            "storeUse": _store_use(request.app),
             # Whether the whole-draft planner finishes its plans in time (#931): counts
             # and seconds since the server started, nothing about a draft or a person.
             **_planner_health(request.app),
@@ -1121,6 +1144,33 @@ def _accounts_status(app: FastAPI) -> str:
     """``none``: an accounts file with no account in it, so every key is refused."""
     accounts: AccountStore | None = getattr(app.state, "accounts", None)
     return "none" if accounts is not None and len(accounts) == 0 else "present"
+
+
+def _store_use(app: FastAPI) -> dict[str, dict[str, float]]:
+    """How full each ESPN store is, as a share of its total (``storeUse``): numbers only,
+    for the owner's alert at 80%. A store that can't be read is left out."""
+    use: dict[str, dict[str, float]] = {}
+    restorer: Restorer | None = getattr(app.state, "league_restorer", None)
+    parts: dict[str, Callable[[], tuple[int, int]]] = {}
+    if restorer is not None:
+        parts["leagueCopies"] = lambda: (
+            restorer.store.used_bytes(),
+            restorer.store.max_total_bytes,
+        )
+    uploads: EspnWaiverStore | None = getattr(app.state, "espn_waivers", None)
+    if uploads is not None:
+        parts["espnUploads"] = lambda: (uploads.upload_bytes(), uploads.max_upload_bytes)
+    numbers: EspnNumbers | None = getattr(app.state, "espn_numbers", None)
+    if numbers is not None:
+        parts["espnNumbers"] = lambda: (numbers.used_bytes(), numbers.max_bytes)
+    for name, read in parts.items():
+        try:
+            used, most = read()
+        except Exception as exc:  # a count for an alert is never worth failing the probe
+            log.warning("store use: %s not read (%s)", name, type(exc).__name__)
+            continue
+        use[name] = {"usedMb": round(used / 1e6, 2), "share": round(used / most, 3)}
+    return use
 
 
 def _signup_health(app: FastAPI) -> dict[str, str | int]:

@@ -38,12 +38,60 @@ of a draft starting (a rewind already running finishes first).
 
 **Kept ESPN uploads** (injury news, [WAIVERS.md](WAIVERS.md)): the server holds what the
 extension last sent for each kept league, compressed (about 13 KB for a real 12-team
-league), 40 MB in all; past that the oldest are dropped and keep their advice without
-newer news.
+league), 40 MB in all (`ONTHECLOCK_ESPN_UPLOADS_TOTAL_MB`); past that the heaviest account's
+oldest are dropped and keep their advice without newer news.
 
 **Auction sheets** add one process of about 85 MB, started at the first auction sheet
 and kept: the roster plan behind the bids runs in it ([ARCHITECTURE.md](ARCHITECTURE.md),
 auction advice). On the 512 MB plan that leaves less room beside a draft rewind's worker.
+
+## Saved ESPN data: accounts against disk and memory (issue #1109, 2026-12-24)
+
+Three stores hold what the extension sends from ESPN league pages, each with a total
+that is a setting. Bytes per account were measured by posting the test fixtures (a real
+12-team league's waiver, history, rivalries and scouting uploads and a practice league)
+as 1, 2 and 10 leagues of one account through the real app (`league_copies` and `espn_store`),
+and 18 weekly copies a league through `EspnNumbers`. Memory is the growth of Python's
+allocations (`tracemalloc`, a little above what the process shows) for those posts, the
+first 3.5 MB of which also includes caches loaded at first use.
+
+| Store | Setting (default) | 1 league | 2 leagues | 10 leagues | Where |
+|---|---|---|---|---|---|
+| `league_copies.py`: pages after a restart | `ONTHECLOCK_LEAGUE_COPIES_TOTAL_MB` (50) | 40 KB | 81 KB | 403 KB | disk, sealed; at most 8 MB an account |
+| `waivers/espn_store.py`: uploads, for newer injury news | `ONTHECLOCK_ESPN_UPLOADS_TOTAL_MB` (40) | 13 KB | 26 KB | 131 KB | memory; at most 4 MB an account |
+| `waivers/espn_numbers.py`: ESPN's dated numbers, a full 18-week season | `ONTHECLOCK_ESPN_NUMBERS_TOTAL_MB` (20) | 88 KB | 175 KB | 877 KB | disk; at most 5 MB an account |
+| Everything the server keeps in memory for those leagues (all pages) | none: 7 days after the last read | about 1.6 MB | about 3.3 MB | about 16 MB | memory |
+
+**Accounts that fit, at the defaults** (the total divided by one account's size; every
+account at the same size):
+
+| Accounts with | `league_copies` 50 MB | uploads 40 MB | `espn_numbers` 20 MB, invite-only |
+|---|---|---|---|
+| 1 league | 1,240 | 3,060 | 228 |
+| 2 leagues | 620 | 1,530 | 114 |
+| 10 leagues | 124 | 306 | 22 |
+
+With sign-up open, `espn_numbers` keeps the operator's account only (the table above is
+for an invite-only server): everyone else's league read writes nothing there.
+
+**The two volumes.** The three totals use at most 70 MB of disk (the uploads are in
+memory). On the **0.5 GB** volume the in-season captures need the rest (up to 300 MB, and
+the weekly files need 260 MB free, issue 859), so leave the defaults. On a **5 GB** volume
+set `ONTHECLOCK_LEAGUE_COPIES_TOTAL_MB=500`: that is 12,000 accounts of one league or 1,200
+of ten, so the 5,000 account limit is reached first for the usual one or two leagues.
+
+**Memory is the limit, not disk.** The leagues of accounts that sent something in the last
+7 days stay in memory: 200 accounts of two leagues is about 650 MB on top of the server's
+own 350 to 450 MB. On the 1 GB server that is the number to watch (`/healthz`
+`memoryUsedMb`), well before any of the three totals. The memory stores are never
+trimmed by account count; only the 7-day timer and 10 leagues an account bound them.
+
+**When a total is full**, the account that uses the most gives up its oldest read (or, in
+`espn_numbers`, its oldest file that has a newer one of the same league or season).
+Nobody loses their only league to someone else's saves, and an account at its own limit
+cannot push out another's. If nothing else can be given up, the new read is the one not
+kept. `/healthz` shows each store's `storeUse` (`usedMb`, `share`), and the server alert
+(`deploy/server_alert.py`) opens an issue when one reaches 80%.
 
 ## Faster pick odds (issue 827, 2026-12-23)
 
