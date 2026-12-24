@@ -201,3 +201,8 @@ every field). Expert ranks and live news are never asked. It is made once a day 
 models change; only while no draft is in use, at about half a CPU. A try that fails or
 takes over three hours keeps the last pack and waits a day. `ONTHECLOCK_TRY_DRAFT_PACK=true`
 turns the making on, and `/healthz` says when the pack was made (`tryDraftPack`).
+
+The page is `/app/try/` (`clients/src/try/`). Its place is in the address
+(`?d=<pack>.<path>`), so reload and Back work, and it stores nothing in the browser. It
+says the reasons with the live panel's own words (`reasonsFor`). It fills stand-ins for
+projected points, which a pack leaves out and the page never shows.

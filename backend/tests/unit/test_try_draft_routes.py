@@ -44,7 +44,7 @@ FIRST = "/api/v1/try"
 
 
 def pack(pack_id: str = "a" * 16) -> Pack:
-    seen = Seen(pick_no=1, name="Some Player", position=None, nfl_team=None)
+    seen = Seen(pick_no=1, player_id="1", name="Some Player", position=None, nfl_team=None)
 
     def choice(n: int) -> Choice:
         return Choice(
@@ -74,7 +74,14 @@ def pack(pack_id: str = "a" * 16) -> Pack:
     ending = Ending(
         since=(seen,),
         passed=tuple(
-            Passed(player_id=f"p{n}", name="N", position=None, chance=0.5, taken_at=None)
+            Passed(
+                player_id=f"p{n}",
+                name="N",
+                position=None,
+                nfl_team=None,
+                chance=0.5,
+                taken_at=None,
+            )
             for n in range(12)
         ),
         result=Result(

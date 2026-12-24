@@ -277,6 +277,7 @@ class PackBuilder:
                     player_id=c.player_id,
                     name=c.name,
                     position=c.position,
+                    nfl_team=c.nfl_team,
                     chance=c.stays,
                     taken_at=went.get(c.player_id),
                 )
@@ -332,6 +333,7 @@ async def _by_adp(draft: PracticeDraft) -> str:
 def _seen(pick: DraftPick) -> Seen:
     return Seen(
         pick_no=pick.pick_no,
+        player_id=pick.player.platform_id.split(":", 1)[-1],
         name=pick.player.name,
         position=pick.player.position,
         nfl_team=pick.player.nfl_team,
