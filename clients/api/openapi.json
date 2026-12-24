@@ -2933,6 +2933,17 @@
       ],
       "title": "Budget"
      },
+     "draftDate": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Draftdate"
+     },
      "draftSlot": {
       "anyOf": [
        {
@@ -2970,6 +2981,11 @@
        }
       ],
       "title": "Passtd"
+     },
+     "readAgeSeconds": {
+      "default": 0,
+      "title": "Readageseconds",
+      "type": "integer"
      },
      "scoring": {
       "anyOf": [
@@ -4011,6 +4027,17 @@
       "default": 200,
       "title": "Budget",
       "type": "integer"
+     },
+     "draftDate": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Draftdate"
      },
      "draftType": {
       "enum": [

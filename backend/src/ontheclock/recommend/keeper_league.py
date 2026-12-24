@@ -39,6 +39,8 @@ Lineup = Literal["1qb", "sf", "2qb"]
 Scoring = Literal["ppr", "half", "std"]
 Kind = Literal["snake", "linear", "auction"]
 COMPLETE = "complete"
+_MIN_DATE_MS = 1_577_836_800_000  # 2020-01-01
+_MAX_DATE_MS = 4_102_444_800_000  # 2100-01-01
 
 
 class LeagueFormat(DomainModel):
@@ -56,6 +58,8 @@ class LeagueFormat(DomainModel):
     slot: int | None = None
     budget: int = 200
     max_keepers: int | None = None
+    draft_date: int | None = None
+    """When Sleeper says the draft starts, epoch milliseconds; ``None`` when no date is set."""
 
 
 class ReadCandidate(DomainModel):
@@ -107,7 +111,10 @@ def format_of(league: SleeperLeague, upcoming: SleeperDraft | None, user_id: str
     reversal = 0
     slot = None
     budget = 200
+    draft_date = None
     if upcoming is not None:
+        start = upcoming.start_time
+        draft_date = start if start is not None and _MIN_DATE_MS <= start <= _MAX_DATE_MS else None
         kinds: dict[str, Kind] = {"snake": "snake", "linear": "linear", "auction": "auction"}
         draft_type = kinds.get(upcoming.type, "snake")
         reversal = upcoming.settings.reversal_round or 0
@@ -126,6 +133,7 @@ def format_of(league: SleeperLeague, upcoming: SleeperDraft | None, user_id: str
         reversal_round=reversal,
         slot=slot if slot is not None and 1 <= slot <= teams else None,
         budget=max(1, min(1000, budget)),
+        draft_date=draft_date,
         max_keepers=(
             max(1, min(MAX_KEEPERS, league.settings.max_keepers))
             if league.settings.max_keepers

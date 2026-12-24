@@ -50,7 +50,12 @@ from ontheclock.practice.drafts import (
     PracticeView,
     TooManyPracticeDraftsError,
 )
-from ontheclock.practice.espn import EspnPracticeSnapshot, KeptLeague, espn_facts
+from ontheclock.practice.espn import (
+    EspnPracticeSnapshot,
+    KeptLeague,
+    espn_draft_date,
+    espn_facts,
+)
 from ontheclock.practice.league import PracticeSettings
 from ontheclock.prediction.live import PredictionUnavailableError
 
@@ -205,12 +210,16 @@ class EspnPracticeLeague(DomainModel):
     """The lineup and bench in the cheat sheet's slots (empty: not readable)."""
     budget: int | None = None
     """An auction's budget."""
+    draft_date: int | None = None
+    """When ESPN says the draft starts, epoch milliseconds; ``None`` when no date is set."""
+    read_age_seconds: int = 0
+    """How long ago the extension sent this league."""
 
 
 MAX_ESPN_NAME = 60
 
 
-def _espn_out(kept: KeptLeague) -> EspnPracticeLeague:
+def _espn_out(kept: KeptLeague, age: float = 0.0) -> EspnPracticeLeague:
     """A kept ESPN league as the pages read it (what ESPN left unset is ``None``)."""
     mine = next((t for t in kept.league.teams if t.id == kept.team_id), None)
     facts = espn_facts(kept)
@@ -227,6 +236,8 @@ def _espn_out(kept: KeptLeague) -> EspnPracticeLeague:
         pass_td=facts.pass_td,
         slots=facts.slots,
         budget=facts.budget,
+        draft_date=espn_draft_date(kept),
+        read_age_seconds=max(0, int(age)),
     )
 
 
@@ -382,7 +393,8 @@ async def practice_league(league_id: SleeperLeagueId, drafts: Drafts) -> Practic
 async def espn_practice_leagues(request: Request, drafts: Drafts) -> list[EspnPracticeLeague]:
     """The ESPN leagues this person's extension sent from league pages, most recent
     first (kept in memory for two weeks)."""
-    return [_espn_out(kept) for kept in drafts.espn_leagues.leagues(client_address(request))]
+    leagues = drafts.espn_leagues
+    return [_espn_out(kept, leagues.age(kept)) for kept in leagues.leagues(client_address(request))]
 
 
 @router.get("/{draft_id}", response_model=PracticeState)

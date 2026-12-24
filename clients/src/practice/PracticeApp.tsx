@@ -15,6 +15,7 @@ import { DraftStore } from "../core/state";
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
 import { LivePanel } from "../ui/LivePanel";
 import { PageHeader } from "../site/PageHeader";
+import { rememberPracticeDone, rememberPracticeStart } from "../site/ready";
 import { SiteFooter } from "../ui/SiteNav";
 import { practiceState, type Client, type PracticeFetch, type PracticeState } from "./load";
 import { AdvisedButton } from "./Advised";
@@ -131,13 +132,24 @@ export function PracticeApp(props: PracticeAppProps): JSX.Element {
     remember(props.storage, next?.draftId ?? null);
     setDraft(next);
   };
+  const finished = draft?.complete === true ? draft.draftId : null;
+  // A finished practice draft counts for the league it was started for (Get ready list).
+  useEffect(() => {
+    if (finished !== null) rememberPracticeDone(props.storage, finished, Date.now());
+  }, [finished]);
   if (resuming) return <p class="otp-wait">Finding your practice draft…</p>;
   if (draft === null) {
     return (
       <div class="ots-frame">
         <PageHeader page="practice" />
         <div class="otp-setup-wrap">
-          <SetupForm api={api} onStarted={show} />
+          <SetupForm
+            api={api}
+            onStarted={(started, league) => {
+              if (league !== null) rememberPracticeStart(props.storage, started.draftId, league);
+              show(started);
+            }}
+          />
           {refused && <KeyForm wrongKey={token !== ""} onKey={useKey} />}
         </div>
         <SiteFooter />

@@ -90,6 +90,10 @@ class EspnPracticeLeagues:
         self._expire(caller)
         return self._by_caller.get(caller, OrderedDict()).get(league_id)
 
+    def age(self, kept: KeptLeague) -> float:
+        """Seconds since ``kept`` was sent."""
+        return max(0.0, self._monotonic() - kept.at)
+
     def count(self, caller: str) -> int:
         return len(self.leagues(caller))
 
@@ -139,6 +143,17 @@ def _whole_order(read: DraftContext) -> bool:
         and sorted(slot_map) == list(range(1, len(ids) + 1))
         and sorted(slot_map.values()) == ids
     )
+
+
+# A draft date outside these years is a placeholder (ESPN sends 0 or a far-off default).
+_MIN_DATE_MS = 1_577_836_800_000  # 2020-01-01
+_MAX_DATE_MS = 4_102_444_800_000  # 2100-01-01
+
+
+def espn_draft_date(kept: KeptLeague) -> int | None:
+    """When ESPN says the draft starts (epoch ms), or ``None`` when no sensible date is set."""
+    date = kept.league.settings.draft_settings.date
+    return date if date is not None and _MIN_DATE_MS <= date <= _MAX_DATE_MS else None
 
 
 def espn_facts(kept: KeptLeague) -> EspnFacts:

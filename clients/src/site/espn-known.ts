@@ -35,6 +35,10 @@ export interface EspnKnown {
   /** True when the practice read is there: only then are a null spot or scoring ESPN's
    * own word ("not set", "fits none of the three") and not just "not read". */
   readonly read: boolean;
+  /** When ESPN says the draft starts (epoch ms), or null when no date is set. */
+  readonly draftDate: number | null;
+  /** When the extension sent this league (epoch ms), or null when it isn't known. */
+  readonly readAt: number | null;
 }
 
 const LOAD_MS = 15_000;
@@ -63,6 +67,10 @@ function fromPractice(raw: unknown): EspnKnown | null {
     budget: orNull(raw.budget, isWhole),
     auction: typeof raw.draftType === "string" ? raw.draftType === "auction" : null,
     read: true,
+    draftDate: orNull(raw.draftDate, isNumber),
+    readAt: isNumber(raw.readAgeSeconds)
+      ? Date.now() - Math.max(0, raw.readAgeSeconds) * 1000
+      : null,
   };
 }
 
@@ -78,6 +86,8 @@ const fromKept = (k: EspnLeagueKept): EspnKnown => ({
   budget: null,
   auction: null,
   read: false,
+  draftDate: null,
+  readAt: null,
 });
 
 /** A draft spot past the size the pages use (an 18-team league's 18th) is "not known": the

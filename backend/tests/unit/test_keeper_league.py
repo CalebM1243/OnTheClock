@@ -129,3 +129,12 @@ async def test_read_league_refuses_a_stranger_and_an_unknown_league(
         await read_league(sleeper_client, "1999999999999999999", "tacotuesday")
     with pytest.raises(NotFoundError):
         await read_league(sleeper_client, LEAGUE_ID, "nobody-here")
+
+
+def test_format_of_gives_the_drafts_start_only_when_it_is_a_real_date() -> None:
+    league = SleeperLeague.model_validate(load_sleeper(SCENARIO, "league"))
+    raw = load_sleeper(SCENARIO, "draft")
+    for start, expected in ((1_787_000_000_000, 1_787_000_000_000), (None, None), (0, None)):
+        draft = SleeperDraft.model_validate({**raw, "start_time": start})
+        assert format_of(league, draft, ME).draft_date == expected
+    assert format_of(league, None, ME).draft_date is None

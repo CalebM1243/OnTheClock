@@ -135,6 +135,18 @@ const LEAGUE_BAR = `
 .ots-league-fill form { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: var(--ot-space-2); align-items: end; }
 .ots-league-fill label { display: flex; flex-direction: column; gap: 4px; font-weight: 600; }
 .ots-league-espn { display: flex; flex-wrap: wrap; gap: var(--ot-space-2); }
+.ots-ready { border: 1px solid var(--ot-line); border-radius: var(--ot-radius-lg); background: var(--ot-surface); padding: 0 var(--ot-space-3); }
+.ots-ready summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--ot-space-2); min-height: var(--ot-control); padding: var(--ot-space-2) 0; cursor: pointer; font-size: var(--ot-text-sm); }
+.ots-ready summary strong { color: var(--ot-muted); font-weight: 600; }
+.ots-ready summary span { min-width: 0; overflow-wrap: anywhere; }
+.ots-ready ul { list-style: none; margin: 0 0 var(--ot-space-2); padding: 0; display: flex; flex-direction: column; gap: var(--ot-space-2); }
+.ots-ready li { display: flex; gap: var(--ot-space-2); font-size: var(--ot-text-sm); }
+.ots-ready-mark { flex: none; width: 1.2em; text-align: center; font-weight: 700; }
+.ots-ready-done .ots-ready-mark { color: var(--ot-good); }
+.ots-ready-warn .ots-ready-mark { color: var(--ot-warn); }
+.ots-ready-text { min-width: 0; overflow-wrap: anywhere; }
+.ots-ready-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.ots-ready > .ots-league-note { margin-bottom: var(--ot-space-2); }
 `;
 
 /** The tokens and the shared look, for the top of every dashboard page's styles. */

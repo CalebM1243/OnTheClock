@@ -11,6 +11,7 @@ import { useEffect, useState } from "preact/hooks";
 import type { TextStore } from "../dashboard/remembered";
 import { leagueIdFrom, readLeague, type KeepersFetch } from "../keepers/load";
 import { sendLeagueToLeaguePage } from "./league-link";
+import type { Facts } from "./ready";
 import type { LeagueFetch } from "../league/load";
 import {
   syncWithEspn,
@@ -60,6 +61,8 @@ export interface LeagueBarProps {
   readonly fetch: BarFetch;
   /** One line about a setting this page can't use ("This page has no 2-QB list."). */
   readonly note?: string;
+  /** Told what a read of a league said of its draft date (the Get ready list keeps it). */
+  readonly onFacts?: (key: string, facts: Facts) => void;
 }
 
 function useSetup(props: LeagueBarProps): (patch: Partial<LeagueSetup>) => void {
@@ -278,6 +281,7 @@ async function readSleeperInto(
     // The username is only a convenience.
   }
   set(setupFromSleeper(answer.value.league, id));
+  props.onFacts?.(`sleeper:${id}`, { dateMs: answer.value.league.draftDate, readAt: Date.now() });
   return `${sizeNote(answer.value.league.teams)}${SLEEPER_FILLED}`;
 }
 
@@ -375,6 +379,9 @@ function EspnWatch(props: LeagueBarProps & Setter) {
   }, [props.fetch, props.serverUrl, props.token]);
   useEffect(() => {
     if (known === null) return;
+    for (const l of known) {
+      if (l.read) props.onFacts?.(`espn:${l.leagueId}`, { dateMs: l.draftDate, readAt: l.readAt });
+    }
     const only = onlyLeague(known, setup);
     // Asked when the read is in, not when the page opened: anything the person set meanwhile
     // is saved and stands.

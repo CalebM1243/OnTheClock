@@ -17,6 +17,7 @@ import {
   type PracticeState,
 } from "../src/practice/load";
 import { PracticeApp, rememberedDraft } from "../src/practice/PracticeApp";
+import { loadReady } from "../src/site/ready";
 import { NEEDS_HTTPS } from "../src/stats/load";
 
 afterEach(cleanup);
@@ -446,6 +447,49 @@ describe("practicing an ESPN league", () => {
     await screen.findByText("You're on the clock.");
     const started = seen.find((s) => s.method === "POST");
     expect(JSON.parse(started?.body ?? "{}")).toMatchObject({ espnLeague: "22" });
+  });
+
+  it("counts a finished practice draft for the ESPN league it was started for", async () => {
+    const leagues = [
+      {
+        leagueId: "22",
+        name: "Family",
+        season: 2026,
+        teams: 12,
+        draftType: "snake",
+        yourTeam: "Me",
+      },
+    ];
+    const done = state({ complete: true, yourTurn: false, clock: null });
+    const { fetch } = server((one) => {
+      if (one.url.endsWith("/espn-leagues")) return { status: 200, body: leagues };
+      if (one.url.includes("/players")) return { status: 200, body: { players: PLAYERS } };
+      if (one.url.endsWith("/pick")) return { status: 200, body: done };
+      return { status: 201, body: state() };
+    });
+    const storage = memory();
+    render(
+      <PracticeApp
+        serverUrl={BASE}
+        storage={storage}
+        fetch={fetch}
+        createClient={() => ({
+          start: () => undefined,
+          stop: () => undefined,
+          retry: () => undefined,
+        })}
+      />,
+    );
+    fireEvent.click(await screen.findByRole("radio", { name: "ESPN league" }));
+    fireEvent.change(await screen.findByLabelText("Which ESPN league?"), {
+      target: { value: "22" },
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "Start the practice draft" }));
+    await screen.findByText("You're on the clock.");
+    expect(loadReady(storage).practiced).toEqual({});
+    fireEvent.click(await screen.findByRole("button", { name: "Draft Ja'Marr Chase" }));
+    await waitFor(() => expect(Object.keys(loadReady(storage).practiced)).toEqual(["espn:22"]));
+    expect(loadReady(storage).practicing).toEqual({});
   });
 
   it("says how to send a league when there is none", async () => {

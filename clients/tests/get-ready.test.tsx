@@ -1,0 +1,353 @@
+/** The "Get ready" list on the Prep board (issue #998): what is done and what is left. */
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
+import { afterEach, describe, expect, it } from "vitest";
+
+import { BoardApp } from "../src/board/BoardApp";
+import { GetReady } from "../src/site/GetReady";
+import { DEFAULT_SETUP, saveSetup, type LeagueSetup } from "../src/site/league-setup";
+import {
+  READY_KEY,
+  changedSince,
+  dateWords,
+  leagueKey,
+  loadReady,
+  printedNow,
+  readyList,
+  rememberFacts,
+  rememberPracticeDone,
+  rememberPracticeStart,
+  rememberPrinted,
+  type Facts,
+  type ReadyInput,
+} from "../src/site/ready";
+
+afterEach(cleanup);
+
+class Memory {
+  data: Record<string, string> = {};
+  getItem(key: string): string | null {
+    return this.data[key] ?? null;
+  }
+  setItem(key: string, value: string): void {
+    this.data[key] = value;
+  }
+}
+
+const DAY = 86_400_000;
+const NOW = Date.UTC(2027, 7, 20, 15, 0); // Fri 20 Aug 2027
+const DRAFT = Date.UTC(2027, 7, 28, 0, 0); // Sat 28 Aug, 7 PM Chicago
+const TZ = "America/Chicago";
+
+const espn: LeagueSetup = {
+  ...DEFAULT_SETUP,
+  source: { kind: "espn", id: "111", name: "Sunday League" },
+  platform: "espn",
+  teams: 12,
+  slot: 10,
+  scoring: "half",
+};
+const facts = (over: Partial<Facts> = {}): Facts => ({
+  dateMs: DRAFT,
+  readAt: NOW - 2 * DAY,
+  ...over,
+});
+
+function input(over: Partial<ReadyInput> = {}): ReadyInput {
+  return {
+    setup: espn,
+    facts: facts(),
+    printed: undefined,
+    practicedAt: undefined,
+    now: NOW,
+    timeZone: TZ,
+    ...over,
+  };
+}
+
+const marks = (i: ReadyInput): string[] => readyList(i).items.map((x) => `${x.mark}:${x.text}`);
+const allDone = (): ReadyInput =>
+  input({
+    printed: printedNow(espn, facts(), NOW - DAY),
+    practicedAt: NOW - 3 * DAY,
+  });
+
+describe("the list", () => {
+  it("with nothing done says what to do first and shows the date in the reader's time zone", () => {
+    const list = readyList(input({ facts: undefined }));
+    expect(list.done).toBe(false);
+    expect(list.date).toBe("No date set on ESPN yet");
+    expect(marks(input({ facts: undefined }))).toEqual([
+      expect.stringMatching(/^todo:No read of this league from ESPN yet/),
+      "done:Scoring and lineup set: half PPR",
+      "done:Your draft spot: pick 10 of 12",
+      "todo:No finished practice draft yet from pick 10.",
+      "todo:Cheat sheet not printed yet.",
+    ]);
+    expect(readyList(input()).date).toBe("Your draft: Fri, Aug 27, 7:00 PM CDT (in 8 days)");
+  });
+
+  it("is done when the league was read, the spot known, a practice finished and the sheet printed", () => {
+    const list = readyList(allDone());
+    expect(list.done).toBe(true);
+    expect(list.items.every((i) => i.mark === "done")).toBe(true);
+    expect(list.items.map((i) => i.text)).toContain("Cheat sheet printed yesterday");
+    expect(list.items.map((i) => i.text)).toContain("League read from ESPN 2 days ago");
+  });
+
+  it("does not tick what can't be known: no spot, scoring not checked, a league not read", () => {
+    const items = marks(
+      input({
+        setup: { ...espn, slot: 0, scoringChecked: false },
+        facts: undefined,
+      }),
+    );
+    expect(items.some((m) => m.startsWith("todo:Your draft spot isn't set"))).toBe(true);
+    expect(items.some((m) => m.startsWith("todo:Scoring isn't confirmed"))).toBe(true);
+    expect(readyList(input({ setup: { ...espn, settingsRead: false } })).items[0]).toMatchObject({
+      mark: "todo",
+    });
+  });
+
+  it("says a read is old after a week", () => {
+    const [read] = readyList(input({ facts: facts({ readAt: NOW - 9 * DAY }) })).items;
+    expect(read).toMatchObject({ mark: "warn" });
+    expect(read?.text).toBe(
+      "League last read from ESPN 9 days ago: open it on ESPN to read it again.",
+    );
+  });
+
+  it("says what changed since the sheet was printed and offers to print again", () => {
+    const printed = printedNow({ ...espn, slot: 5 }, facts(), NOW - 4 * DAY);
+    const sheet = readyList(input({ printed, practicedAt: NOW })).items.at(-1);
+    expect(sheet).toMatchObject({ mark: "warn", link: { label: "Print again" } });
+    expect(sheet?.text).toBe(
+      "Changed since you printed the sheet 4 days ago: draft spot was 5, now 10.",
+    );
+    expect(readyList(input({ printed, practicedAt: NOW })).done).toBe(false);
+  });
+
+  it("tells a moved date, a new size and new scoring apart, and a spot that wasn't known", () => {
+    const printed = printedNow(espn, facts({ dateMs: DRAFT - 7 * DAY }), NOW - DAY);
+    expect(changedSince(input({ printed }), printed)).toBe(
+      "draft date was Fri, Aug 20, 7:00 PM CDT, now Fri, Aug 27, 7:00 PM CDT",
+    );
+    const other = { ...printed, dateMs: DRAFT, teams: 10, scoring: "ppr" as const, spot: 0 };
+    expect(changedSince(input({ printed: other }), other)).toBe(
+      "draft spot was not known, now 10; teams were 10, now 12; scoring was PPR, now half PPR",
+    );
+    expect(
+      changedSince(input({ printed: { ...other, ...printed, dateMs: null } }), {
+        ...printed,
+        dateMs: null,
+      }),
+    ).toBe("");
+  });
+
+  it("has no draft date wording to trust when the date is past: it says so, and goes after a day", () => {
+    const soon = readyList(input({ now: DRAFT + 3_600_000 }));
+    expect(soon.show).toBe(true);
+    expect(soon.date).toBe("The draft date on ESPN, Fri, Aug 27, 7:00 PM CDT, has passed");
+    expect(readyList(input({ now: DRAFT + 2 * DAY })).show).toBe(false);
+  });
+
+  it("for a Sleeper league says Sleeper, and for an auction leaves out the spot", () => {
+    const sleeper: LeagueSetup = {
+      ...espn,
+      source: { kind: "sleeper", id: "9" },
+      slot: 0,
+      auction: true,
+    };
+    const list = readyList(input({ setup: sleeper, facts: facts() }));
+    expect(list.items.map((i) => i.text).join(" | ")).not.toMatch(/draft spot/i);
+    expect(list.items[0]?.text).toBe("League read from Sleeper 2 days ago");
+    expect(list.items.at(-2)?.text).toBe("No finished practice draft yet.");
+    expect(readyList(input({ setup: sleeper, facts: undefined })).date).toBe(
+      "No date set on Sleeper yet",
+    );
+    expect(marks(input({ setup: sleeper, facts: undefined }))[0]).toMatch(/Fill in from Sleeper/);
+  });
+
+  it("formats a date without 'Invalid Date' whatever the zone", () => {
+    expect(dateWords(DRAFT, "UTC")).toBe("Sat, Aug 28, 12:00 AM UTC");
+  });
+});
+
+describe("what is kept", () => {
+  it("round-trips, keys leagues apart, and ignores damaged data", () => {
+    const store = new Memory();
+    rememberFacts(store, "espn:111", facts());
+    rememberFacts(store, "espn:222", facts({ dateMs: null }));
+    rememberPrinted(store, "espn:111", printedNow(espn, facts(), NOW));
+    const ready = loadReady(store);
+    expect(ready.facts["espn:111"]?.dateMs).toBe(DRAFT);
+    expect(ready.facts["espn:222"]?.dateMs).toBeNull();
+    expect(ready.printed["espn:222"]).toBeUndefined();
+    store.setItem(
+      READY_KEY,
+      JSON.stringify({
+        facts: { "espn:1": { dateMs: "soon", readAt: 5 }, oops: facts() },
+        printed: { "espn:1": { at: 1 } },
+        practiced: { "espn:1": "yesterday" },
+      }),
+    );
+    const bad = loadReady(store);
+    expect(bad.facts["espn:1"]).toEqual({ dateMs: null, readAt: null });
+    expect(Object.keys(bad.facts)).toEqual(["espn:1"]);
+    expect(bad.printed).toEqual({});
+    expect(bad.practiced).toEqual({});
+    store.setItem(READY_KEY, "{not json");
+    expect(loadReady(store).facts).toEqual({});
+  });
+
+  it("counts a practice draft for the league it was started for, once it finishes", () => {
+    const store = new Memory();
+    const id = `practice-${"a".repeat(32)}`;
+    rememberPracticeDone(store, id, NOW); // never started for a league: nothing
+    expect(loadReady(store).practiced).toEqual({});
+    rememberPracticeStart(store, id, "espn:111");
+    expect(loadReady(store).practiced).toEqual({});
+    rememberPracticeDone(store, id, NOW);
+    expect(loadReady(store).practiced).toEqual({ "espn:111": NOW });
+    expect(loadReady(store).practicing).toEqual({});
+  });
+
+  it("keeps at most ten leagues and a typed league has no key", () => {
+    const store = new Memory();
+    for (let n = 1; n <= 14; n += 1) rememberFacts(store, `espn:${n}`, facts());
+    expect(Object.keys(loadReady(store).facts)).toHaveLength(10);
+    expect(leagueKey({ kind: "typed" })).toBeNull();
+    expect(leagueKey({ kind: "sleeper", id: "5" })).toBe("sleeper:5");
+  });
+});
+
+describe("the card", () => {
+  const ready = (printed = false) => {
+    const store = new Memory();
+    rememberFacts(store, "espn:111", facts());
+    rememberFacts(store, "espn:222", facts({ dateMs: null, readAt: null }));
+    if (printed) {
+      rememberPrinted(store, "espn:111", printedNow(espn, facts(), NOW - DAY));
+      rememberPracticeStart(store, `practice-${"b".repeat(32)}`, "espn:111");
+      rememberPracticeDone(store, `practice-${"b".repeat(32)}`, NOW - DAY);
+    }
+    return loadReady(store);
+  };
+
+  it("is open with what is left, linked to the page that does it", () => {
+    const { container } = render(<GetReady setup={espn} ready={ready()} now={NOW} timeZone={TZ} />);
+    expect(container.querySelector("details")?.open).toBe(true);
+    expect(screen.getByText(/2 things left/)).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Practice" }).getAttribute("href")).toBe(
+      "/app/practice/",
+    );
+    expect(screen.getByRole("link", { name: "Make the sheet" })).toBeTruthy();
+    expect(screen.getByText(/open the ESPN draft room on your computer/)).toBeTruthy();
+  });
+
+  it("folds up to one line once everything is done, and opens on a press", () => {
+    const { container } = render(
+      <GetReady setup={espn} ready={ready(true)} now={NOW} timeZone={TZ} />,
+    );
+    const details = container.querySelector("details");
+    expect(details?.open).toBe(false);
+    expect(screen.getByText(/All set/)).toBeTruthy();
+    fireEvent.click(container.querySelector("summary") as Element);
+    expect(details?.open).toBe(true);
+    fireEvent.click(container.querySelector("summary") as Element);
+    expect(details?.open).toBe(false);
+  });
+
+  it("keeps two leagues apart", () => {
+    const other: LeagueSetup = { ...espn, source: { kind: "espn", id: "222" } };
+    render(<GetReady setup={other} ready={ready(true)} now={NOW} timeZone={TZ} />);
+    expect(screen.getByText(/No date set on ESPN yet/)).toBeTruthy();
+    expect(screen.getByText(/Cheat sheet not printed yet/)).toBeTruthy();
+  });
+
+  it("shows nothing for typed settings or after the draft", () => {
+    const { container, rerender } = render(
+      <GetReady setup={DEFAULT_SETUP} ready={ready()} now={NOW} />,
+    );
+    expect(container.children).toHaveLength(0);
+    rerender(<GetReady setup={espn} ready={ready()} now={DRAFT + 3 * DAY} />);
+    expect(container.children).toHaveLength(0);
+  });
+});
+
+describe("on the Prep board", () => {
+  const json = (status: number, body: unknown) =>
+    Promise.resolve({ status, json: () => Promise.resolve(body) });
+  const practiceRead = (over: Record<string, unknown> = {}) => ({
+    leagueId: "111",
+    name: "Sunday League",
+    season: 2027,
+    teams: 12,
+    draftType: "snake",
+    yourTeam: "Me",
+    draftSlot: 10,
+    scoring: "half",
+    tePremium: 0,
+    passTd: 4,
+    slots: { QB: 1, RB: 2, WR: 2, TE: 1, FLEX: 1, BN: 6 },
+    budget: null,
+    draftDate: Date.now() + 8 * DAY,
+    readAgeSeconds: 3600,
+    ...over,
+  });
+  const server = (status: number, leagues: unknown) =>
+    ((url: string) => {
+      if (url.endsWith("/api/v1/practice/espn-leagues")) return json(200, leagues);
+      if (url.endsWith("/api/v1/espn/leagues")) return json(200, []);
+      return json(status, {});
+    }) as never;
+  const app = (store: Memory, fetch: never) =>
+    render(<BoardApp serverUrl="https://otc.example" storage={store} fetch={fetch} />);
+
+  it("takes the date from the ESPN read and keeps it for the next visit, even signed out", async () => {
+    const store = new Memory();
+    saveSetup(store, { ...espn, slot: 10 });
+    app(store, server(401, [practiceRead()]));
+    await waitFor(() => expect(screen.getByText(/Your draft: /)).toBeTruthy());
+    expect(screen.getByText(/League read from ESPN today/)).toBeTruthy();
+    expect(loadReady(store).facts["espn:111"]?.dateMs).toBeGreaterThan(Date.now());
+    cleanup();
+    // The next visit with no read at all (the server is out of reach) still has it.
+    app(store, server(401, []));
+    expect(screen.getByText(/Your draft: /)).toBeTruthy();
+  });
+
+  it("shows nothing for a league that was only typed", async () => {
+    const store = new Memory();
+    app(store, server(200, [practiceRead({ leagueId: "999" })]));
+    await waitFor(() => expect(screen.queryByText(/Get ready/)).toBeNull());
+    expect(screen.queryByText(/Get ready/)).toBeNull();
+  });
+
+  it("takes the date from a Sleeper league when it is filled in", async () => {
+    const store = new Memory();
+    const fill = Date.now() + 5 * DAY;
+    saveSetup(store, {
+      ...DEFAULT_SETUP,
+      source: { kind: "sleeper", id: "55" },
+      settingsRead: false,
+    });
+    const fetch = ((url: string) => {
+      if (url.includes("/api/v1/keepers/sleeper/55")) {
+        return json(200, {
+          league: {
+            teams: 12, lineup: "1qb", scoring: "ppr", bench: 6, flex: 1, tePremium: 0, kicker: true,
+            draftType: "snake", reversalRound: 0, slot: 4, budget: 200, maxKeepers: null,
+            draftDate: fill,
+          },
+          players: [], costSeason: null, roundsEarlier: 0,
+        }); // prettier-ignore
+      }
+      return json(200, []);
+    }) as never;
+    store.setItem("ontheclock.keepers.sleeperUser.v1", "someone");
+    app(store, fetch);
+    fireEvent.click(await screen.findByRole("button", { name: /Fill in from this league/ }));
+    await waitFor(() => expect(loadReady(store).facts["sleeper:55"]?.dateMs).toBe(fill));
+    expect(screen.getByText(/League read from Sleeper today/)).toBeTruthy();
+  });
+});

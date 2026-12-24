@@ -23,6 +23,35 @@ nothing. A spot past the size the pages use is "not known". An unknown draft spo
 pick 1 unsaid: the bar shows no "pick N", and the cheat sheet says before it is made, and on
 the printed sheet, that it is for pick 1 (an auction has no spot, so nothing is said).
 
+## Get ready (#998)
+
+Under "Your league" the board shows a "Get ready for your draft" list for a league that was
+chosen (ESPN or Sleeper; settings that were only typed have no date, read or sheet to check,
+so nothing shows). `clients/src/site/GetReady.tsx` draws it and `clients/src/site/ready.ts`
+holds the facts and the words. Every line comes from something this browser already holds
+and nothing is asked of ESPN or Sleeper for it:
+
+* **The draft date**, in the reader's time zone ("Your draft: Fri, Aug 27, 7:00 PM CDT (in
+  8 days)"). ESPN: `draftDate` on `GET /api/v1/practice/espn-leagues` (ESPN's kept
+  `draftSettings.date`; 0, a past-of-2020 or a far-off placeholder is "no date"). Sleeper:
+  `draftDate` on the league read the Keepers/League bar already makes when a Sleeper league
+  is filled in (the coming draft's `start_time`). No date: "No date set on ESPN yet". A date
+  more than a day past removes the list (the draft has happened).
+* **League read**, with its age (`readAgeSeconds` for ESPN, the time of the fill-in for
+  Sleeper); after a week it says to read it again.
+* **Scoring and lineup** (ticked once the settings were read and the scoring confirmed) and
+  **draft spot** (not shown for an auction; when not known it says to set it).
+* **Practice**: ticked when a practice draft started for this league in this browser has
+  finished (the Practice page keeps the league each draft was started for).
+* **Cheat sheet**: ticked when it was printed for this league. The Print button keeps the
+  spot, size, scoring and date the sheet was made for; if any of them differs now the line
+  says what changed ("draft spot was 5, now 10") and links to print again.
+
+All of it is kept in `ontheclock.ready.v1` (ten leagues at most, every field checked on the
+way in). Open while something is left; once everything is done it is one line (tick, date)
+that opens to the list, so it takes about 60 to 80 px and the board starts where it did.
+No reminders, alerts or emails.
+
 ## What it shows
 
 * **Tiers.** Every projected player valued the way the live advice values him before any

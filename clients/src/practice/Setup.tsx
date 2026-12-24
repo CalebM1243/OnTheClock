@@ -302,9 +302,17 @@ function bodyFor(
   return { ...DEFAULT_SETTINGS, sleeperLeague: league.league ?? "", team: league.team ?? "" };
 }
 
+/** The league a practice draft is for, in the Get ready list's words (null: none). */
+function leagueOf(mode: Mode, sleeper: string | null, espn: string | null): string | null {
+  const id = mode === "espn" ? espn : mode === "league" ? sleeper : null;
+  if (id === null || !/^\d{1,25}$/.test(id)) return null;
+  return `${mode === "espn" ? "espn" : "sleeper"}:${id}`;
+}
+
 export function SetupForm(props: {
   readonly api: Client;
-  readonly onStarted: (draft: PracticeState) => void;
+  /** `league` is the league it was started for (`espn:123`, `sleeper:456`), if any. */
+  readonly onStarted: (draft: PracticeState, league: string | null) => void;
 }): JSX.Element {
   const [mode, setMode] = useState<Mode>("settings");
   const [settings, setSettings] = useState<PracticeSettings>(DEFAULT_SETTINGS);
@@ -325,7 +333,7 @@ export function SetupForm(props: {
     setProblem(null);
     const answer = await startPractice(props.api, bodyFor(mode, settings, league, espn));
     setBusy(false);
-    if (answer.ok) props.onStarted(answer.value);
+    if (answer.ok) props.onStarted(answer.value, leagueOf(mode, league.league, espn));
     else setProblem(answer.message);
   };
   return (

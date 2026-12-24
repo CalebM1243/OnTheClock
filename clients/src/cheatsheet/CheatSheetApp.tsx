@@ -33,6 +33,7 @@ import { PageHeader } from "../site/PageHeader";
 import { KeyForm } from "../site/KeyForm";
 import { LeagueBar, type LeagueBarProps } from "../site/LeagueBar";
 import { loadSetup, saveSetup, type LeagueSetup } from "../site/league-setup";
+import { leagueKey, loadReady, printedNow, rememberPrinted } from "../site/ready";
 import { SiteFooter } from "../ui/SiteNav";
 
 export interface CheatSheetProps {
@@ -193,7 +194,23 @@ function ModeSwitch(props: { readonly mode: Mode; readonly onMode: (mode: Mode) 
 function StepView(props: StepProps): JSX.Element {
   const { step } = props;
   if (step.kind === "sheet") {
-    return <Sheet made={step.made} onBack={() => props.onMode(props.mode)} />;
+    const { setup, storage } = props;
+    const key = leagueKey(setup.source);
+    // Printed for a league's settings (not for a Sleeper draft picked by link).
+    const onPrint =
+      props.mode === "settings" && key !== null
+        ? () => {
+            const facts = loadReady(storage).facts[key];
+            rememberPrinted(storage, key, printedNow(setup, facts, Date.now()));
+          }
+        : undefined;
+    return (
+      <Sheet
+        made={step.made}
+        onBack={() => props.onMode(props.mode)}
+        {...(onPrint === undefined ? {} : { onPrint })}
+      />
+    );
   }
   return (
     <section class="ots-card cs-noprint" aria-labelledby="cs-title">
@@ -397,6 +414,7 @@ export function readAtLine(readAt: string | null | undefined, timeZone?: string)
 function SheetHead(props: {
   readonly made: Made;
   readonly onBack?: (() => void) | undefined;
+  readonly onPrint?: (() => void) | undefined;
 }): JSX.Element {
   const { slot } = props.made;
   const { snapshot, advice: served } = props.made.sheet;
@@ -424,14 +442,26 @@ function SheetHead(props: {
           Change settings
         </button>
       )}
-      <button type="button" class="cs-noprint" onClick={() => window.print()}>
+      <button
+        type="button"
+        class="cs-noprint"
+        onClick={() => {
+          props.onPrint?.();
+          window.print();
+        }}
+      >
         Print
       </button>
     </header>
   );
 }
 
-export function Sheet(props: { readonly made: Made; readonly onBack?: () => void }): JSX.Element {
+export function Sheet(props: {
+  readonly made: Made;
+  readonly onBack?: () => void;
+  /** Told when Print is pressed (the Get ready list keeps what the sheet was printed for). */
+  readonly onPrint?: () => void;
+}): JSX.Element {
   const { slot } = props.made;
   const { snapshot, advice: served, availability: report, board } = props.made.sheet;
   const context = snapshot.context;
@@ -442,7 +472,7 @@ export function Sheet(props: { readonly made: Made; readonly onBack?: () => void
   const windows = windowsOf(upcoming, rows, report);
   return (
     <article class="cs-sheet" aria-label="Backup draft cheat sheet">
-      <SheetHead made={props.made} onBack={props.onBack} />
+      <SheetHead made={props.made} onBack={props.onBack} onPrint={props.onPrint} />
       <div class="cs-grid">
         {groups.map((g) => (
           <PositionCard key={g.position} group={g} auction={auction !== null} />
