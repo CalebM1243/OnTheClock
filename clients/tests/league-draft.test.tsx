@@ -1,5 +1,5 @@
 /** The Draft page takes a league's link or number too (issue #954). */
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/preact";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { App, type ClientLike, type TextStore } from "../src/dashboard/app";
@@ -41,7 +41,7 @@ describe("what the draft box takes", () => {
   });
 
   it("refuses nonsense with the old message", () => {
-    for (const text of ["", "hello", "https://example.com/leagues/1", "../.."]) {
+    for (const text of ["", "two words", "https://example.com/leagues/1", "../.."]) {
       expect(resolveAtOnce(text, read(null))).toEqual({ kind: "problem", message: NOT_A_DRAFT });
     }
   });
@@ -80,7 +80,10 @@ class Store implements TextStore {
   }
 }
 
-function show(readLeague: ReadLeague, extra: { leagueId?: string | null; store?: Store } = {}) {
+function show(
+  readLeague: ReadLeague,
+  extra: { leagueId?: string | null; store?: Store; paste?: string } = {},
+) {
   const created: { draftId: string }[] = [];
   const client: ClientLike = {
     start: () => undefined,
@@ -99,6 +102,7 @@ function show(readLeague: ReadLeague, extra: { leagueId?: string | null; store?:
       }}
       readLeague={readLeague}
       leagueId={extra.leagueId ?? null}
+      pasteFromAddress={extra.paste ?? null}
     />,
   );
   return created;
@@ -107,7 +111,73 @@ function show(readLeague: ReadLeague, extra: { leagueId?: string | null; store?:
 const type = (label: string, value: string) =>
   fireEvent.input(screen.getByLabelText(label, { exact: false }), { target: { value } });
 
+describe("what a wrong paste says", () => {
+  it("names an ESPN link, a Yahoo link and a username, each with its next step", () => {
+    const espn = resolveAtOnce("https://fantasy.espn.com/football/league?leagueId=1", read(null));
+    expect(espn).toMatchObject({ kind: "problem", message: expect.stringContaining("ESPN") });
+    expect(espn).toMatchObject({ link: { href: "/app/extension/" } });
+    expect(resolveAtOnce("https://football.fantasysports.yahoo.com/f1/1", read(null))).toEqual({
+      kind: "problem",
+      message: "OnTheClock works with Sleeper and ESPN, not Yahoo.",
+    });
+    expect(resolveAtOnce("me_user", read(null))).toEqual({
+      kind: "problem",
+      message: "To find your league by username, use the League page.",
+      link: { href: "/app/league/", label: "Open the League page" },
+    });
+  });
+
+  it("says to sign in, not that the link is bad, when the server answers 401", async () => {
+    const link = `https://sleeper.com/leagues/${LEAGUE}`;
+    const signedOut: ReadLeague = () => Promise.resolve({ problem: "signin", message: "" });
+    expect(await resolveInput(link, "", signedOut)).toEqual({
+      kind: "problem",
+      message: "Sign in first, then follow the draft.",
+    });
+    const off: ReadLeague = () => Promise.resolve({ problem: "offline", message: "Server off." });
+    expect(await resolveInput(link, "", off)).toEqual({ kind: "problem", message: "Server off." });
+    const busy: ReadLeague = () => Promise.resolve({ problem: "busy", message: "Wait." });
+    expect(await resolveInput(link, "", busy)).toEqual({ kind: "problem", message: "Wait." });
+  });
+});
+
 describe("the draft page", () => {
+  it("keeps a pasted league link through a signed-out try and sign-in, and says why", async () => {
+    const signedOut: ReadLeague = () => Promise.resolve({ problem: "signin", message: "" });
+    show(signedOut);
+    type("Draft link or number", `https://sleeper.com/leagues/${LEAGUE}`);
+    fireEvent.click(screen.getByRole("button", { name: "Follow the draft" }));
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "Sign in first, then follow the draft.",
+    );
+    const box = screen.getByLabelText<HTMLInputElement>("Draft link or number", { exact: false });
+    expect(box.value).toBe(`https://sleeper.com/leagues/${LEAGUE}`);
+  });
+
+  it("puts a league number carried back from sign-in into the box, and follows nothing", () => {
+    const created = show(read(null), { paste: LEAGUE });
+    const box = screen.getByLabelText<HTMLInputElement>("Draft link or number", { exact: false });
+    expect(box.value).toBe(LEAGUE);
+    expect(created).toEqual([]);
+  });
+
+  it("puts nothing in the box for a carried value that is not a league number", () => {
+    show(read(null), { paste: "<script>alert(1)</script>" });
+    const box = screen.getByLabelText<HTMLInputElement>("Draft link or number", { exact: false });
+    expect(box.value).toBe("");
+  });
+
+  it("links the ESPN words to the extension page", async () => {
+    show(read(null));
+    type("Draft link or number", "https://fantasy.espn.com/football/league?leagueId=1");
+    fireEvent.click(screen.getByRole("button", { name: "Follow the draft" }));
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("That's an ESPN league.");
+    expect(
+      within(alert).getByRole("link", { name: "Get the extension" }).getAttribute("href"),
+    ).toBe("/app/extension/");
+  });
+
   it("follows a pasted league link's draft", async () => {
     const created = show(read({ kind: "pre-draft", draftId: "777" }));
     type("Draft link or number", `https://sleeper.com/leagues/${LEAGUE}`);

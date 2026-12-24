@@ -83,8 +83,14 @@ describe("saving a key", () => {
   });
 });
 
-/** Kept on purpose: not part of a league (the key and the practice list). */
-const KEPT = ["ontheclock.dashboard.v1", "ontheclock.practice.v1", "ontheclock.practice.hand.v1"];
+/** Kept on purpose: not part of a league (the key, the practice list, and the practice
+ * settings that wait in this tab through a sign-in). */
+const KEPT = [
+  "ontheclock.dashboard.v1",
+  "ontheclock.practice.v1",
+  "ontheclock.practice.hand.v1",
+  "ontheclock.practice.before-sign-in.v1",
+];
 
 function sources(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {

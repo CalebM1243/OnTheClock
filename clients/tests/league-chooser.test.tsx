@@ -1,5 +1,5 @@
 import { openTab, startOn } from "./more-tabs";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/preact";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { TextStore } from "../src/dashboard/remembered";
@@ -65,6 +65,35 @@ async function findLeagues(user = "me") {
   fireEvent.click(screen.getByRole("button", { name: "Find my leagues" }));
   return screen.findByRole("list", { name: "Your Sleeper leagues" });
 }
+
+describe("the paste box", () => {
+  async function paste(text: string) {
+    const { fetch } = server();
+    view(new Store(), fetch);
+    await findLeagues();
+    fireEvent.input(screen.getByLabelText("Or paste a league link"), { target: { value: text } });
+    fireEvent.click(screen.getByRole("button", { name: "Use this league" }));
+  }
+
+  it("says ESPN works through the extension, with the link", async () => {
+    await paste("https://fantasy.espn.com/football/league?leagueId=1");
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("ESPN works through our Chrome extension");
+    expect(within(alert).getByRole("link", { name: "Get the extension" })).toBeTruthy();
+  });
+
+  it("says Yahoo isn't supported, and keeps the old words for anything else", async () => {
+    await paste("https://football.fantasysports.yahoo.com/f1/1");
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "OnTheClock works with Sleeper and ESPN, not Yahoo.",
+    );
+    fireEvent.input(screen.getByLabelText("Or paste a league link"), { target: { value: "hmm" } });
+    fireEvent.click(screen.getByRole("button", { name: "Use this league" }));
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "Paste a Sleeper league link or its number.",
+    );
+  });
+});
 
 describe("loadUserLeagues", () => {
   it("reads the list, asking with the key and an encoded username", async () => {
@@ -150,7 +179,12 @@ describe("choosing a league on the League page", () => {
     view(store, quiet.fetch);
     fireEvent.input(screen.getByLabelText("Your Sleeper username"), { target: { value: "me" } });
     fireEvent.click(screen.getByRole("button", { name: "Find my leagues" }));
-    expect(await screen.findByText(/No leagues for that username this season/)).toBeTruthy();
+    expect(
+      await screen.findByText(/me has no leagues for this season yet. Try a practice draft/),
+    ).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Go to Practice" }).getAttribute("href")).toBe(
+      "/app/practice/",
+    );
     cleanup();
     const nobody = server(() => answer(404));
     view(new Store(), nobody.fetch);

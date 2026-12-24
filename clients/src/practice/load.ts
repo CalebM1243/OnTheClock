@@ -81,7 +81,7 @@ const PRACTICE = "/api/v1/practice";
 /** What the server's answer `status` means for the person. */
 export function problemFor(status: number, detail: string | null): string {
   if (status === 401 || status === 403) {
-    return "Sign in first: enter your access key below, or sign in on the Draft panel page and come back.";
+    return "Sign in to start your practice draft.";
   }
   if (status === 404) return "That practice draft has ended. Start a new one.";
   if (status === 429 || status === 503) {

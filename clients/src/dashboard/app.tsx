@@ -29,6 +29,10 @@ import { GoogleOrKey } from "../site/KeyForm";
 import { PageHeader } from "../site/PageHeader";
 import { GetReadyLineLater } from "../site/GetReadyLine";
 import { EspnDrafts, type EspnDraft, type ReadFeeds } from "./espn-drafts";
+import { wasRead } from "../league/draft-state";
+import { leagueIdFromInput } from "../league/load";
+import { SIGN_IN_FIRST_TO_FOLLOW, type Problem } from "../league/pasted";
+import { useLeagueKind, type LeagueKind } from "./league-kind";
 import { DraftBox, FollowLeague, submitDraft, type ReadLeague } from "./league-draft";
 import { browserReadFeeds, useRefind, type DraftShape } from "./espn-refind";
 import { loadRemembered, saveRemembered, type Remembered, type TextStore } from "./remembered";
@@ -62,6 +66,8 @@ export interface AppProps {
   readonly storage: TextStore;
   /** A draft named in the page's address (`?draft=`), if any. */
   readonly draftFromAddress?: string | null;
+  /** A Sleeper league's number put back in the draft box after signing in (`?paste=`). */
+  readonly pasteFromAddress?: string | null;
   readonly createClient?: (options: ChannelOptions) => ClientLike;
   /** For the person's word on who makes a team's picks; the browser's by default. */
   readonly fetch?: FetchLike;
@@ -82,9 +88,20 @@ export interface AppProps {
   readonly loadTags?: (token: string) => Promise<readonly PlayerTag[] | null>;
 }
 
+/** The league number carried back from sign-in, if it is one (nothing else is kept). */
+function pastedNumber(text: string | null | undefined): string | null {
+  return text === null || text === undefined ? null : leagueIdFromInput(text);
+}
+
 /** The server's sign-in page, coming back to this page (and draft) after. */
-export function signInHref(draftId: string | null): string {
-  const back = draftId === null ? "/app/" : `/app/?${new URLSearchParams({ draft: draftId })}`;
+export function signInHref(draftId: string | null, leagueId: string | null = null): string {
+  // A draft is followed on the way back; a league that was pasted is only put in the box.
+  const back =
+    draftId !== null
+      ? `/app/?${new URLSearchParams({ draft: draftId })}`
+      : leagueId !== null
+        ? `/app/?${new URLSearchParams({ paste: leagueId })}`
+        : "/app/";
   return `/auth/google/start?${new URLSearchParams({ next: back })}`;
 }
 
@@ -147,6 +164,7 @@ function TokenField(props: {
 function Who(props: {
   readonly account: Account | null;
   readonly draftId: string | null;
+  readonly leagueId: string | null;
   readonly token: string;
   readonly onToken: (token: string) => void;
   readonly onSignOut: () => void;
@@ -164,7 +182,7 @@ function Who(props: {
   }
   if (account?.google === true) {
     return (
-      <GoogleOrKey href={signInHref(props.draftId)}>
+      <GoogleOrKey href={signInHref(props.draftId, props.leagueId)}>
         <TokenField token={props.token} onInput={props.onToken} />
       </GoogleOrKey>
     );
@@ -182,6 +200,84 @@ function PageLinks(): JSX.Element {
   );
 }
 
+/** What went wrong with the box, and a page to go to for it when there is one. */
+function ProblemLine(props: { readonly problem: Problem }): JSX.Element {
+  const { message, link } = props.problem;
+  return (
+    <div class="otd-problem" role="alert">
+      {message}
+      {link === undefined ? null : (
+        <>
+          {" "}
+          <a href={link.href}>{link.label}</a>
+        </>
+      )}
+    </div>
+  );
+}
+
+/** A part of the form shown at `at` ("top", before the link box, or "foot", after the button):
+ * where it is shown depends on `away` (false: top; true: foot). `foot` wraps it in the quiet
+ * style of the form's foot. */
+function Place(props: {
+  readonly at: "top" | "foot";
+  readonly away: boolean;
+  readonly quiet?: boolean;
+  readonly children: JSX.Element;
+}): JSX.Element | null {
+  if ((props.at === "foot") !== props.away) return null;
+  return props.quiet === true ? <div class="otd-who-foot">{props.children}</div> : props.children;
+}
+
+/** The account's ESPN drafts, asked for with the signed-in session or the typed key. */
+function EspnDraftsFor(props: {
+  readonly setup: {
+    readonly serverUrl: string;
+    readonly readFeeds: ReadFeeds | undefined;
+    readonly onFollowEspn: (found: EspnDraft, token: string) => void;
+  };
+  readonly token: string;
+  readonly signedIn: boolean;
+  readonly league: LeagueKind;
+}): JSX.Element {
+  const { setup, signedIn } = props;
+  const typed = props.token.trim();
+  return (
+    <EspnDrafts
+      serverUrl={setup.serverUrl}
+      token={signedIn ? "" : typed}
+      ready={signedIn || (typed !== "" && typed.length <= 512)}
+      read={setup.readFeeds}
+      onFollow={(found) => setup.onFollowEspn(found, signedIn ? "" : typed)}
+      league={props.league}
+    />
+  );
+}
+
+/** The "Follow the draft" press: a key too long to be right stops it, else the box is read. */
+function follow(
+  typed: { readonly draft: string; readonly token: string; readonly sent: string },
+  props: {
+    readonly readLeague: ReadLeague | undefined;
+    readonly onGo: (draftId: string, token: string) => void;
+  },
+  to: {
+    readonly setProblem: (problem: Problem | null) => void;
+    readonly setReading: (reading: boolean) => void;
+  },
+): void {
+  if (typed.token.trim().length > 512) {
+    to.setProblem({ message: "That key is too long to be right." });
+    return;
+  }
+  // Signed in: the session cookie goes with every request, no key needed.
+  submitDraft(typed.draft, typed.sent, props.readLeague, {
+    onGo: (draftId) => props.onGo(draftId, typed.sent),
+    onProblem: to.setProblem,
+    onReading: to.setReading,
+  });
+}
+
 function Setup(props: {
   readonly serverUrl: string;
   readonly readFeeds: ReadFeeds | undefined;
@@ -193,14 +289,35 @@ function Setup(props: {
   readonly readLeague: ReadLeague | undefined;
   readonly leagueId: string | null;
   readonly storage: TextStore;
+  /** A league's number the person pasted before signing in. */
+  readonly pasted?: string | null;
 }): JSX.Element {
   const last = props.remembered.draftId;
-  const [draft, setDraft] = useState(last === null || ESPN_FEED_ID.test(last) ? "" : last);
+  const [draft, setDraft] = useState(
+    props.pasted ?? (last === null || ESPN_FEED_ID.test(last) ? "" : last),
+  );
   const [token, setToken] = useState(props.remembered.token);
-  const [problem, setProblem] = useState<string | null>(null);
+  const [problem, setProblem] = useState<Problem | null>(null);
   const [reading, setReading] = useState(false);
   const signedIn = props.account?.signedIn === true;
   const sent = signedIn ? "" : token.trim();
+  const league = useLeagueKind(props.storage);
+  // A Sleeper league's own draft comes first: the ESPN note goes under the link box.
+  const espn = <EspnDraftsFor setup={props} token={token} signedIn={signedIn} league={league} />;
+  // Whether this device already has a way in, when the page opened: then the sign-in sits at
+  // the foot. A key the server turned away brings it back up, next to its message.
+  const known = signedIn || props.remembered.token.trim() !== "";
+  const placed = known && problem?.message !== SIGN_IN_FIRST_TO_FOLLOW.message;
+  const who = (
+    <Who
+      account={props.account}
+      draftId={draftIdFromInput(draft)}
+      leagueId={leagueIdFromInput(draft)}
+      token={token}
+      onToken={setToken}
+      onSignOut={props.onSignOut}
+    />
+  );
   return (
     <div class="ots-frame">
       <PageHeader page="panel" title="draft" />
@@ -209,28 +326,14 @@ function Setup(props: {
         noValidate
         onSubmit={(event) => {
           event.preventDefault();
-          if (reading) return;
-          if (token.trim().length > 512) {
-            setProblem("That key is too long to be right.");
-            return;
-          }
-          // Signed in: the session cookie goes with every request, no key needed.
-          submitDraft(draft, sent, props.readLeague, {
-            onGo: (draftId) => props.onGo(draftId, sent),
-            onProblem: setProblem,
-            onReading: setReading,
-          });
+          if (!reading) follow({ draft, token, sent }, props, { setProblem, setReading });
         }}
       >
         <p>Follow a draft from this device: who to take, and who will still be there.</p>
         <GetReadyLineLater storage={props.storage} />
-        <EspnDrafts
-          serverUrl={props.serverUrl}
-          token={signedIn ? "" : token.trim()}
-          ready={signedIn || (token.trim() !== "" && token.trim().length <= 512)}
-          read={props.readFeeds}
-          onFollow={(found) => props.onFollowEspn(found, signedIn ? "" : token.trim())}
-        />
+        <Place at="top" away={league?.platform === "sleeper"}>
+          {espn}
+        </Place>
         <FollowLeague
           leagueId={props.leagueId}
           token={sent}
@@ -238,22 +341,20 @@ function Setup(props: {
           read={props.readLeague}
           onFollow={(draftId) => props.onGo(draftId, sent)}
         />
+        <Place at="top" away={placed}>
+          {who}
+        </Place>
         <DraftBox value={draft} onInput={setDraft} />
-        <Who
-          account={props.account}
-          draftId={draftIdFromInput(draft)}
-          token={token}
-          onToken={setToken}
-          onSignOut={props.onSignOut}
-        />
-        {problem === null ? null : (
-          <div class="otd-problem" role="alert">
-            {problem}
-          </div>
-        )}
+        {problem === null ? null : <ProblemLine problem={problem} />}
         <button type="submit" disabled={reading}>
           Follow the draft
         </button>
+        <Place at="foot" away={league?.platform === "sleeper"}>
+          {espn}
+        </Place>
+        <Place at="foot" away={placed} quiet>
+          {who}
+        </Place>
         <PageLinks />
       </form>
       <SiteFooter />
@@ -568,6 +669,7 @@ export function App(props: AppProps): JSX.Element {
         onSignOut={() => void signOutThen(props.signOut, props.storage, setAccount)}
         readLeague={props.readLeague}
         leagueId={props.leagueId ?? null}
+        pasted={pastedNumber(props.pasteFromAddress)}
         onGo={(nextDraft, token) => {
           update({ ...remembered, draftId: nextDraft, token });
           setFollowing(true);
@@ -645,7 +747,7 @@ function useSeat(
     };
     void readLeague(leagueId, token, leagueUser).then((got) => {
       finish();
-      if (!live || got === null || got.draftSlot === null) return;
+      if (!live || !wasRead(got) || got.draftSlot === null) return;
       const { state } = got;
       if (state.kind === "drafted" || state.kind === "over" || state.draftId !== draftId) return;
       const cur = latest.current;

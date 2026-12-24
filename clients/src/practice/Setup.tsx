@@ -2,8 +2,17 @@
 import type { JSX } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 
+import { currentPath, googleStartHref, useAccountProbe } from "../site/account-probe";
 import { GetExtension } from "../ui/GetExtension";
 
+import {
+  clearKept,
+  loadKept,
+  saveKept,
+  tabStore,
+  type KeptForm,
+  type KeptStore,
+} from "./kept-settings";
 import {
   DEFAULT_SETTINGS,
   espnLeagues,
@@ -616,6 +625,80 @@ function Intro(): JSX.Element {
   );
 }
 
+/** The form's choices across a sign-in: what was kept before (put back once; it goes when the
+ * draft starts), whether the person is signed out with Google on (then Start signs in first),
+ * and the way to keep the choices, go and sign in, or drop them. */
+function useBeforeSignIn(
+  tabProp: KeptStore | null | undefined,
+  api: Client,
+  signIn: ((href: string) => void) | undefined,
+) {
+  const tab = tabProp === undefined ? tabStore() : tabProp;
+  const [back] = useState(() => loadKept(tab));
+  const probe = useAccountProbe();
+  return {
+    back,
+    signedOut: probe?.google === true && !probe.signedIn && api.token === "",
+    keep: (form: KeptForm): void => saveKept(tab, form),
+    clear: (): void => clearKept(tab),
+    goSignIn: (form: KeptForm): void => {
+      saveKept(tab, form);
+      (signIn ?? ((href) => location.assign(href)))(googleStartHref(currentPath()));
+    },
+  };
+}
+
+/** The settings and who picks, from what was kept before a sign-in or the usual ones. */
+function useChoices(back: KeptForm | null) {
+  const [settings, setSettings] = useState<PracticeSettings>(back?.settings ?? DEFAULT_SETTINGS);
+  const [byHand, setByHand] = useState(back?.byHand ?? false);
+  // By hand the draft spot is a fact about the real room, not a draw.
+  const chooseHand = (hand: boolean): void => {
+    setByHand(hand);
+    if (hand && settings.slot === null) setSettings({ ...settings, slot: 1 });
+  };
+  return [settings, setSettings, byHand, chooseHand] as const;
+}
+
+/** What follows the form's fields: why a start was refused, the question before a by-hand
+ * draft replaces kept picks, and the Start button (Sign in and start, when signed out). */
+function StartFooter(props: {
+  readonly api: Client;
+  readonly problem: string | null;
+  readonly handOpen: boolean;
+  readonly onEnded: () => void;
+  readonly onNo: () => void;
+  readonly asking: { readonly kept: number; readonly onNo: () => void } | null;
+  readonly button: {
+    readonly disabled: boolean;
+    readonly busy: boolean;
+    readonly signedOut: boolean;
+  };
+}): JSX.Element {
+  const { asking, button } = props;
+  return (
+    <>
+      <StartProblem
+        api={props.api}
+        problem={props.problem}
+        handOpen={props.handOpen}
+        onEnded={props.onEnded}
+        onNo={props.onNo}
+      />
+      {asking === null ? null : (
+        <KeptConfirm kept={asking.kept} onYes={props.onEnded} onNo={asking.onNo} />
+      )}
+      <button type="submit" disabled={button.disabled}>
+        {button.busy
+          ? "The other teams are drafting…"
+          : button.signedOut
+            ? "Sign in and start"
+            : "Start the practice draft"}
+      </button>
+    </>
+  );
+}
+
 export function SetupForm(props: {
   readonly api: Client;
   readonly onStarted: (draft: PracticeState, settings: PracticeSettings) => void;
@@ -626,22 +709,24 @@ export function SetupForm(props: {
   readonly league?: string | null;
   /** An ESPN league to open on (see `WantedEspn`). A Sleeper league in the address wins. */
   readonly espn?: WantedEspn | null;
+  /** Where the form's choices wait while the person signs in: this tab's session storage by
+   * default (null: none), and where to go to sign in (the browser's address by default). */
+  readonly tab?: KeptStore | null;
+  readonly signIn?: (href: string) => void;
 }): JSX.Element {
   const named = props.league ? leagueIdFromInput(props.league) : null;
   const wantedEspn = named === null ? (props.espn ?? null) : null;
   const [mode, setMode, touched] = useStartMode(props.api, named !== null, wantedEspn);
-  const [settings, setSettings] = useState<PracticeSettings>(DEFAULT_SETTINGS);
+  const signing = useBeforeSignIn(props.tab, props.api, props.signIn);
+  const [settings, setSettings, byHand, chooseHand] = useChoices(signing.back);
   const [league, setLeague] = useState<ChosenSleeper>({ league: null, team: null });
   const [espn, setEspn] = useState<string | null>(null);
-  const [byHand, setByHand] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  // A message from before a new key no longer holds.
-  useEffect(() => setProblem(null), [props.api]);
+  useEffect(() => setProblem(null), [props.api]); // a message from before a new key
   const ready = canStart(mode, byHand, settings, espn, league);
   const [asking, setAsking] = useState(false);
   const [handOpen, setHandOpen] = useState(false);
-  const kept = props.keptPicks ?? 0;
   const start = async (): Promise<void> => {
     setAsking(false);
     setBusy(true);
@@ -649,11 +734,15 @@ export function SetupForm(props: {
     const body = bodyFor(mode, settings, league, espn, byHand);
     const answer = await startPractice(props.api, body);
     setBusy(false);
-    if (answer.ok) props.onStarted(answer.value, body);
-    else {
-      setProblem(answer.message);
-      setHandOpen(answer.status === 409);
+    if (answer.ok) {
+      signing.clear();
+      props.onStarted(answer.value, body);
+      return;
     }
+    // Refused for sign-in: the choices wait here for the trip to sign in and back.
+    if (answer.status === 401 || answer.status === 403) signing.keep({ settings, byHand });
+    setProblem(answer.message);
+    setHandOpen(answer.status === 409);
   };
   return (
     <form
@@ -663,7 +752,8 @@ export function SetupForm(props: {
       onSubmit={(event) => {
         event.preventDefault();
         if (!ready || busy) return;
-        if (byHand && kept > 0 && !asking) setAsking(true);
+        if (signing.signedOut) signing.goSignIn({ settings, byHand });
+        else if (byHand && (props.keptPicks ?? 0) > 0 && !asking) setAsking(true);
         else void start();
       }}
     >
@@ -673,11 +763,7 @@ export function SetupForm(props: {
         mode={mode}
         onMode={setMode}
         byHand={byHand}
-        onByHand={(hand) => {
-          setByHand(hand);
-          // By hand the draft spot is a fact about the real room, not a draw.
-          if (hand && settings.slot === null) setSettings({ ...settings, slot: 1 });
-        }}
+        onByHand={chooseHand}
         settings={settings}
         onSettings={setSettings}
         espn={espn}
@@ -686,19 +772,15 @@ export function SetupForm(props: {
         initialLeague={named}
         wantedEspn={wantedEspn}
       />
-      <StartProblem
+      <StartFooter
         api={props.api}
         problem={problem}
         handOpen={handOpen}
         onEnded={() => void start()}
         onNo={() => setHandOpen(false)}
+        asking={asking ? { kept: props.keptPicks ?? 0, onNo: () => setAsking(false) } : null}
+        button={{ disabled: !ready || busy, busy, signedOut: signing.signedOut }}
       />
-      {asking ? (
-        <KeptConfirm kept={kept} onYes={() => void start()} onNo={() => setAsking(false)} />
-      ) : null}
-      <button type="submit" disabled={!ready || busy}>
-        {busy ? "The other teams are drafting…" : "Start the practice draft"}
-      </button>
     </form>
   );
 }
