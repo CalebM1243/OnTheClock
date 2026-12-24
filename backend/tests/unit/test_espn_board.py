@@ -10,7 +10,7 @@ from itertools import pairwise
 import pytest
 
 from ontheclock.adapters.espn.board import PickTracker
-from ontheclock.adapters.espn.frames import encode_init, parse_line
+from ontheclock.adapters.espn.frames import BoardPick, Init, InitPick, encode_init, parse_line
 from ontheclock.adapters.espn.mapping import build_context
 from ontheclock.adapters.espn.players import PlayerResolver
 from ontheclock.adapters.espn.schemas import EspnLeague
@@ -1065,3 +1065,167 @@ def test_a_sale_undone_in_the_middle_closes_the_gap_in_the_order_won() -> None:
     assert [e.from_pick_no for e in events if isinstance(e, PicksInvalidated)] == [2]
     assert [n for n, *_ in sales(board)] == list(range(1, 8))
     assert sales(board)[-1] == (7, "9", "1002", 99)
+
+
+# ------------------------------------------ signs a lost line cannot give (PR 1247 review)
+
+
+def removed(events: list[DraftEvent]) -> list[int]:
+    return [e.from_pick_no for e in events if isinstance(e, PicksInvalidated)]
+
+
+def lines_from(board: PickTracker, first: int, last: int, seconds: int) -> list[DraftEvent]:
+    events: list[DraftEvent] = []
+    for n in range(first, last + 1):
+        events += at(board, seconds, selecting(board, n), owner_line(board, n, 3000 + n))
+    return events
+
+
+def test_a_round_of_lost_lines_takes_time_and_removes_nothing() -> None:
+    board = tracker()
+    play(board, 30)
+    feed(board, selecting(board, 31))
+    events = lines_from(board, 46, 50, 90)  # picks 31..45 went by while we heard nothing
+    assert removed(events) == []
+    assert board.picks[30].player.platform_id == "1030"
+
+
+@pytest.mark.parametrize("list_line", ["", "empty"])
+def test_after_a_list_we_cannot_read_lines_alone_remove_nothing(list_line: str) -> None:
+    board = tracker()
+    play(board, 30)
+    feed(board, selecting(board, 31))
+    if list_line:
+        feed(board, f"INIT {encode_init([], league_id=LEAGUE)}")
+        feed(board, selecting(board, 31))
+    events = redo(board, 26, 30, 6000)
+    assert removed(events) == ([] if list_line else [26])
+
+
+def test_a_lagging_list_does_not_make_the_numbers_trusted_again() -> None:
+    board = tracker()
+    play(board, 30)
+    feed(board, f"INIT {encode_init([], league_id=LEAGUE)}")
+    records = [(int(board.context.owner_of_pick(n)), 1000 + n) for n in range(1, 21)]
+    feed(board, f"INIT {encode_init(records, league_id=LEAGUE)}", selecting(board, 31))
+    assert removed(redo(board, 26, 30, 6000)) == []
+
+
+def test_a_list_that_reaches_our_latest_pick_makes_the_numbers_trusted_again() -> None:
+    board = tracker()
+    play(board, 30)
+    records = [(int(board.context.owner_of_pick(n)), 1000 + n) for n in range(1, 31)]
+    feed(board, f"INIT {encode_init([], league_id=LEAGUE)}")
+    feed(board, f"INIT {encode_init(records, league_id=LEAGUE)}", selecting(board, 31))
+    assert removed(redo(board, 26, 30, 6000)) == [26]
+
+
+@pytest.mark.parametrize("whole_board", [False, True])
+def test_a_list_with_a_hole_in_it_removes_nothing(whole_board: bool) -> None:
+    board = tracker()
+    play(board, 25)
+    teams = [int(board.context.owner_of_pick(n)) for n in range(1, 161)]
+    listed = [InitPick(n, teams[n - 1], 1000 + n) for n in range(1, 26) if n != 7]
+    whole = tuple(
+        BoardPick(n, teams[n - 1], 1000 + n if n <= 25 and n != 7 else None) for n in range(1, 161)
+    )
+    board.apply(Init(picks=tuple(listed), board=whole if whole_board else ()), NOW)
+    events = feed(board, selecting(board, 7))
+    assert removed(events) == []
+    assert len(board.picks) == 25
+
+
+def test_a_clock_line_that_is_not_the_first_empty_picks_owners_removes_nothing() -> None:
+    board = tracker()
+    play(board, 25)
+    records = [(int(board.context.owner_of_pick(n)), 1000 + n) for n in range(1, 21)]
+    assert board.context.owner_of_pick(24) != board.context.owner_of_pick(21)
+    feed(board, f"INIT {encode_init(records, league_id=LEAGUE)}")
+    assert removed(feed(board, selecting(board, 24))) == []
+
+
+def test_a_first_empty_picks_owner_who_is_due_next_anyway_removes_nothing() -> None:
+    board = tracker()
+    owner = board.context.owner_of_pick
+    n = next(k for k in range(3, 30) if owner(k) == owner(k + 1))
+    play(board, n)
+    records = [(int(owner(k)), 1000 + k) for k in range(1, n)]
+    feed(board, f"INIT {encode_init(records, league_id=LEAGUE)}")
+    assert removed(feed(board, selecting(board, n))) == []
+
+
+def test_an_unreadable_list_then_the_first_picks_owner_removes_nothing() -> None:
+    board = tracker()
+    play(board, 25)
+    events = feed(board, f"INIT {encode_init([], league_id=LEAGUE)}", selecting(board, 1))
+    assert removed(events) == []
+
+
+def test_old_lines_replayed_later_in_the_draft_remove_nothing() -> None:
+    board = tracker()
+    play(board, 30)
+    feed(board, selecting(board, 31))
+    events = redo(board, 8, 9, 1000) + feed(board, selecting(board, 10))
+    assert removed(events) == []
+    assert len(board.picks) == 30
+
+
+def test_old_lines_that_are_where_the_clock_says_remove_nothing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    no_wide_undo(monkeypatch)  # the one-pick rule of #1075 may still act on these lines
+    board = tracker()
+    play(board, 12)
+    feed(board, selecting(board, 13))
+    redo(board, 8, 9, 1000)
+    feed(board, selecting(board, 10))
+
+
+def test_a_sale_known_without_a_price_is_not_sold_again_by_its_line() -> None:
+    board = tracker(draft_type="AUCTION")
+    records = [(1, 1001), (2, 1002)]
+    feed(board, "STATE 1", f"INIT {encode_init(records, league_id=LEAGUE)}")
+    assert board.picks[1].auction_amount is None
+    assert removed(feed(board, "SOLD 1 1001 0 20")) == []
+
+
+def test_a_resale_leaves_kept_players_where_they_are() -> None:
+    board = auction_board()
+    board.keepers([(10, 4, 7001, 20)], NOW)
+    feed(board, "SOLD 9 1006 0 40")
+    assert board.picks[10].player.platform_id == "7001"
+    assert [n for n, *_ in sales(board)] == [1, 2, 3, 4, 5, 6, 10, 11]
+
+
+def test_a_resale_in_a_finished_auction_reopens_it_and_closes_it_again() -> None:
+    board = tracker(draft_type="AUCTION")
+    total = board.context.settings.total_picks
+    feed(board, "STATE 1")
+    for i in range(1, total + 1):
+        feed(board, f"SOLD {1 + i % 10} {1000 + i} 0 1")
+    assert board.status is DraftStatus.COMPLETE
+    events = feed(board, "SOLD 9 1001 0 40")
+    statuses = [e.current for e in events if isinstance(e, StatusChanged)]
+    assert statuses == [DraftStatus.DRAFTING, DraftStatus.COMPLETE]
+
+
+def test_numbers_are_trusted_again_once_a_rewind_leaves_a_whole_board() -> None:
+    board = tracker()
+    play(board, 30)
+    feed(board, f"INIT {encode_init([], league_id=LEAGUE)}")  # not trusted from here
+    records = [(int(board.context.owner_of_pick(n)), 1000 + n) for n in range(1, 21)]
+    feed(board, f"INIT {encode_init(records, league_id=LEAGUE)}", selecting(board, 21))
+    redo(board, 21, 25, 6000)
+    feed(board, selecting(board, 26))
+    assert removed(redo(board, 22, 25, 7000)) == [22]
+
+
+def test_an_undone_sale_in_a_finished_auction_opens_it_again() -> None:
+    board = tracker(draft_type="AUCTION")
+    total = board.context.settings.total_picks
+    feed(board, "STATE 1")
+    for i in range(1, total + 1):
+        feed(board, f"SOLD {1 + i % 10} {1000 + i} 0 1")
+    events = at(board, 10, f"BID 3 {1000 + total} 5")
+    statuses = [e.current for e in events if isinstance(e, StatusChanged)]
+    assert statuses == [DraftStatus.DRAFTING]
