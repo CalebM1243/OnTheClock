@@ -37,6 +37,7 @@ export const PRACTICE_CSS = `
 .otp-players, .otp-picks ol { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
 .otp-players { max-height: 52dvh; overflow-y: auto; border: 1px solid var(--ot-line); border-radius: 12px; }
 .otp-players li, .otp-picks li { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-bottom: 1px solid var(--ot-line); }
+.otp-players .op-lead { margin-right: 0; }
 .otp-players li:last-child, .otp-picks li:last-child { border-bottom: 0; }
 .otp-name { flex: 1; min-width: 0; display: flex; flex-direction: column; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .otp-name small { font-weight: 400; color: var(--ot-muted); font-size: 13px; }

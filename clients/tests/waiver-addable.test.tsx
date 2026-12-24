@@ -3,6 +3,7 @@ import { cleanup, render, screen } from "@testing-library/preact";
 import { afterEach, describe, expect, it } from "vitest";
 
 import type { WaiverAdvice, WaiverMove, WaiverPlayer } from "../src/core/api.gen";
+import { PicturesFrom } from "../src/league/pics";
 import { AdviceView, howToAdd, lookAgainText } from "../src/league/Waivers";
 
 afterEach(cleanup);
@@ -35,8 +36,8 @@ const MOVE: WaiverMove = {
   dropStarts: false,
 };
 
-function view(extra: Partial<WaiverAdvice>): string {
-  const advice: WaiverAdvice = {
+function adviceWith(extra: Partial<WaiverAdvice>): WaiverAdvice {
+  return {
     week: 16,
     played: [],
     guillotine: null,
@@ -63,7 +64,10 @@ function view(extra: Partial<WaiverAdvice>): string {
     lockHold: "",
     ...extra,
   };
-  render(<AdviceView advice={advice} now={0} onRefresh={() => undefined} />);
+}
+
+function view(extra: Partial<WaiverAdvice>): string {
+  render(<AdviceView advice={adviceWith(extra)} now={0} onRefresh={() => undefined} />);
   return screen.getByRole("heading", { name: /waiver moves/ }).parentElement?.textContent ?? "";
 }
 
@@ -114,7 +118,11 @@ describe("look again on Sunday", () => {
 
 describe("player pictures on the Waivers tab", () => {
   it("puts the added player's picture and logo before his name", () => {
-    view({});
+    render(
+      <PicturesFrom platform="sleeper">
+        <AdviceView advice={adviceWith({})} now={0} onRefresh={() => undefined} />
+      </PicturesFrom>,
+    );
     const move = document.querySelector(".otl-advice") as HTMLElement;
     expect(move.querySelector(".op-pic")).not.toBeNull();
     expect(move.querySelector(".op-head")?.getAttribute("src")).toContain("/players/thumb/9.jpg");
