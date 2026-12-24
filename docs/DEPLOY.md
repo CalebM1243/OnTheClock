@@ -565,7 +565,12 @@ session. The database keeps only hashes of sessions, like keys. Details:
   token: `.\deploy\model-promote-task.ps1 -Action Register -NewToken`.
 * **New models are wrong**: `ontheclock admin models rollback` (above) puts the previous
   folder back; a deploy from the PC with `-Models` replaces them too.
-* **Lost the volume**: every account is gone; create them again (new keys).
+* **Lost the volume**: every account is gone; create them again (new keys). Models come
+  back by themselves from the PC's model task within the hour (`models: missing`, see
+  "A server that lost its models" above). The PC's copy of the in-season records stops
+  with "fewer than ... known here" until you either put the copy back on the new, still
+  empty server or run `captures-task.ps1 -Action RunNow -NewRecord` once: see
+  [CAPTURES.md](CAPTURES.md), "After the server lost its disk".
 * **Roll back**: in the service's **Deployments**, pick an earlier one, **Rollback**
   (or **Redeploy**).
 * **The deploy workflow failed**: open the run in **Actions**. "a check did not pass":
