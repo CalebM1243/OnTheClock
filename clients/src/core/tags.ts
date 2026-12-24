@@ -4,6 +4,8 @@
  * opened: notes are written before the draft, not during it. Never throws; anything
  * that is not a list of notes gives `null`, and the panel then shows no badges.
  */
+import { bareId } from "./player-id";
+
 export type TagKind = "target" | "avoid" | "sleeper" | "watch";
 
 export interface PlayerTag {
@@ -48,6 +50,20 @@ export function readTags(value: unknown): PlayerTag[] | null {
 /** The notes by player id, as the panel looks them up. */
 export function tagsById(tags: readonly PlayerTag[] | null): ReadonlyMap<string, PlayerTag> {
   return new Map((tags ?? []).map((t) => [t.playerId, t]));
+}
+
+/** The person's tag on a player, whichever way the id is spelled: our key
+ * (`sleeper:9221`) or the bare id inside it (`9221`). An id with another prefix is only
+ * matched as it is. */
+export function tagOf(
+  tags: ReadonlyMap<string, PlayerTag>,
+  playerId: string,
+): PlayerTag | undefined {
+  return (
+    tags.get(playerId) ??
+    tags.get(bareId(playerId)) ??
+    (playerId === bareId(playerId) ? tags.get(`sleeper:${playerId}`) : undefined)
+  );
 }
 
 /** Ask the server for the person's notes; `null` if that didn't work. */

@@ -1635,7 +1635,8 @@ def _room_lists(
     if not settings.prediction_room_list:
         return None
     sleeper = [SleeperRoomList(projections)] if projections is not None else []
-    return RoomLists(*sleeper, EspnRoomList(espn_feeds))
+    # ESPN's own ranking first: a feed that sent one beats any other list.
+    return RoomLists(EspnRoomList(espn_feeds), *sleeper)
 
 
 def _espn_places(feeds: EspnFeeds) -> Callable[[DraftContext], Mapping[str, float] | None]:

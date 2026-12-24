@@ -36,6 +36,7 @@ const STATES = [
     "tossup",
     "gone",
     "firstlook",
+    "took",
     "openspot",
     "checking",
     "nominate",
@@ -222,12 +223,15 @@ const BOARD = {
         boardPlayer(2, { label: "sleeper", adpGap: 20, adp: 22, adpChange: 6 }),
         boardPlayer(3, { label: "overvalued", adpGap: -15, adpChange: -4 }),
         ...Array.from({ length: 12 }, (_, i) => boardPlayer(i + 4)),
+        boardPlayer(16, { name: "Hurt Target", overallTier: 0, positionTier: 0, injury: "IR" }),
+        boardPlayer(17, { name: "Maybe Back", injury: "Questionable" }),
     ],
 };
 const NOTES = [
     { playerId: "sleeper:1", tag: "target", note: "my guy", updatedAt: "2026-12-16T00:00:00Z" },
     { playerId: "sleeper:3", tag: "avoid", note: "", updatedAt: "2026-12-16T00:00:00Z" },
     { playerId: "sleeper:4", tag: "sleeper", note: "", updatedAt: "2026-12-16T00:00:00Z" },
+    { playerId: "sleeper:16", tag: "target", note: "", updatedAt: "2026-12-16T00:00:00Z" },
     { playerId: "sleeper:5", tag: "watch", note: "", updatedAt: "2026-12-16T00:00:00Z" },
 ];
 const json = (body) => ({
@@ -245,7 +249,8 @@ const boardShown = (view) => ({
         if (view === "editor")
             await page.getByRole("button", { name: "Edit note on Player 1" }).click();
         else if (view === "league") await page.getByRole("button", { name: "Change" }).click();
-        else if (view !== "tiers") await page.getByRole("button", { name: view }).click();
+        else if (view !== "tiers")
+            await page.getByRole("button", { name: view, exact: true }).click();
     },
 });
 /** The draft rewind of a made-up league: the summary, the picks strip and every pick. */

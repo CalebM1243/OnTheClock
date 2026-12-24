@@ -138,6 +138,10 @@ export class DraftRelay {
         served.client?.pickSeen();
         served.feeder?.pickSeen();
         return true;
+      case "blockSeen":
+        // The feeder only: the server takes no hints in an auction, by design.
+        served.feeder?.blockSeen();
+        return true;
       case "online":
         served.client?.online();
         return true;

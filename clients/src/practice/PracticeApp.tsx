@@ -13,6 +13,8 @@ import { useEffect, useMemo, useState } from "preact/hooks";
 
 import { ChannelClient, type ChannelOptions } from "../core/channel";
 import { DraftStore } from "../core/state";
+import type { PlayerTag } from "../core/tags";
+import { useTags } from "../dashboard/useTags";
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
 import { LivePanel } from "../ui/LivePanel";
 import { PageHeader } from "../site/PageHeader";
@@ -38,7 +40,8 @@ import {
 import { AdvisedButton } from "./Advised";
 import { Board, useSender, type Sender } from "./Board";
 import { KeyForm } from "../site/KeyForm";
-import { SetupForm } from "./Setup";
+import { loadSetupWithLeague } from "../site/league-link";
+import { ESPN_ID, SetupForm, type WantedEspn } from "./Setup";
 
 export interface PracticeAppProps {
   readonly serverUrl: string;
@@ -47,6 +50,11 @@ export interface PracticeAppProps {
   /** A Sleeper league named in the page's address (`?league=`): the form opens on it and
    * reads its teams. Anything that is not a league's number is ignored. */
   readonly leagueFromAddress?: string | null;
+  /** An ESPN league named in the address (`?espn=`): the form opens on "ESPN league" with
+   * it chosen. Anything that is not digits is ignored. */
+  readonly espnFromAddress?: string | null;
+  /** Reads the person's prep-board tags (badges in the panel); without it, none. */
+  readonly loadTags?: (token: string) => Promise<readonly PlayerTag[] | null>;
   /** The live channel; a real one by default. Tests pass their own. */
   readonly createClient?: (options: ChannelOptions) => {
     start(): void;
@@ -57,6 +65,19 @@ export interface PracticeAppProps {
 
 const KEY = "ontheclock.practice.v1";
 const ADVICE = { top: 150, advice: true, adviceTop: 40, report: true } as const;
+
+/** The ESPN league the form should open on: the one in the address (said so when it can't
+ * be practiced), else, with no league in the address, the "Your league" bar's, if it is
+ * an ESPN league. */
+function wantedEspn(props: PracticeAppProps): WantedEspn | null {
+  const linked = props.espnFromAddress ?? "";
+  if (ESPN_ID.test(linked)) return { id: linked, fromLink: true };
+  if (props.leagueFromAddress) return null;
+  const { source } = loadSetupWithLeague(props.storage);
+  return source.kind === "espn" && ESPN_ID.test(source.id)
+    ? { id: source.id, fromLink: false }
+    : null;
+}
 
 /** The practice draft this browser was last in, if any. */
 export function rememberedDraft(storage: TextStore): string | null {
@@ -79,7 +100,8 @@ function Advice(props: {
   const { draftId, slot } = props.draft;
   const store = useMemo(() => new DraftStore(), [draftId]);
   const [client, setClient] = useState<{ retry(): void } | null>(null);
-  const { serverUrl, createClient } = props.props;
+  const { serverUrl, createClient, loadTags } = props.props;
+  const tags = useTags(loadTags, props.token);
   useEffect(() => {
     const options: ChannelOptions = {
       baseUrl: serverUrl,
@@ -97,6 +119,7 @@ function Advice(props: {
     <LivePanel
       store={store}
       slot={slot}
+      tags={tags}
       onChooseSlot={() => undefined}
       onRetry={() => client?.retry()}
       below={(view, state) => (
@@ -283,6 +306,7 @@ export function PracticeApp(props: PracticeAppProps): JSX.Element {
       <SetupScreen
         api={api}
         league={props.leagueFromAddress ?? null}
+        espn={wantedEspn(props)}
         keyForm={keyForm}
         onStarted={show}
         keptPicks={kept?.entered.length ?? 0}
@@ -352,6 +376,7 @@ function ResumeTrouble(props: {
 function SetupScreen(props: {
   readonly api: Client;
   readonly league: string | null;
+  readonly espn: WantedEspn | null;
   readonly keyForm: ComponentChildren;
   readonly onStarted: (draft: PracticeState, settings: PracticeSettings) => void;
   readonly keptPicks: number;
@@ -365,6 +390,7 @@ function SetupScreen(props: {
         <SetupForm
           api={props.api}
           league={props.league}
+          espn={props.espn}
           onStarted={props.onStarted}
           keptPicks={props.keptPicks}
         />

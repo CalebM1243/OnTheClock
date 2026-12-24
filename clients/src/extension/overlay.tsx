@@ -51,6 +51,10 @@ export interface OverlayDeps {
   /** The draft to show, where the address alone doesn't say (ESPN: the feed the
    * extension started). Without it, the Sleeper draft in the page's address. */
   readonly draftId?: () => string | null;
+  /** The server says another page of the same account took the draft over (ESPN: two
+   * tabs, the newest leads): follow its feed from now on, without waiting for the
+   * worker's own word, so the panel never shows a stopped draft in between. */
+  readonly moved?: (feedId: string, slot: number | null) => void;
   /** Something to tell the person about where the board comes from (ESPN: a list
    * still being read). Looked at with the address, once a second. */
   readonly notice?: () => string | null;
@@ -111,6 +115,8 @@ export class Overlay {
   /** Counts mounts, so a slow storage read for an earlier page is dropped. */
   private generation = 0;
   private dead = false;
+  /** Who the page's socket last said was up for bids (null: nobody). */
+  private blockPlayer: string | null = null;
   private facts: WorkerFacts | null = null;
   private tags: ReadonlyMap<string, PlayerTag> = new Map();
   private readonly onResize = (): void => this.layout();
@@ -170,6 +176,13 @@ export class Overlay {
    * `sleeper-tap.ts`). Ignored for any draft but the one shown. */
   block(draftId: string, news: BlockNews): void {
     if (this.dead || draftId !== this.draftId) return;
+    // A different player up (or the block empty) is worth a read of the draft now; a
+    // bid on the same player is not, so a bidding war adds no reads.
+    const player = news.block?.playerId ?? null;
+    if (player !== this.blockPlayer) {
+      this.blockPlayer = player;
+      if (this.port !== null) this.say({ kind: "blockSeen" });
+    }
     this.store.dispatch({ kind: "block", news, heardAt: (this.deps.now ?? Date.now)() });
   }
 
@@ -434,6 +447,14 @@ export class Overlay {
       this.portFailures = 0;
       if (message.kind === "status") this.status(message.status);
       else if (message.kind === "message") {
+        const heard = message.message;
+        if (heard.type === "moved" && this.deps.moved !== undefined) {
+          // The channel closes right after: leave it for the new feed before the close
+          // is shown as "Not found".
+          this.deps.moved(heard.draftId, heard.slot);
+          this.sync();
+          return;
+        }
         this.store.dispatch({
           kind: "message",
           message: message.message,

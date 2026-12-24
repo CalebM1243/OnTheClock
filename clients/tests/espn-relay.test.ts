@@ -1024,4 +1024,269 @@ describe("EspnRelay", () => {
     await rig.tick(60_000);
     expect(rig.calls.filter((c) => c.url.endsWith("/api/v1/espn/feeds"))).toHaveLength(2);
   });
+
+  describe("two pages of one league", () => {
+    const GRACE_MS = 3_000;
+
+    /** A server that behaves like the real one for one account and one league: a new
+     * feed ends the account's open one, an ended feed's batch gets a 409 naming the
+     * newest feed while that one leads, and a 404 once it was told goodbye (past the
+     * grace) or never existed. */
+    class Server {
+      private open: string | null = null;
+      private readonly moved = new Map<string, string>();
+      private byeAt: number | null = null;
+      private lastLines = 0;
+      private next = 0;
+      private answered = 0;
+      started = 0;
+      readonly lines = new Map<string, string[]>();
+
+      constructor(private readonly rig: Rig) {}
+
+      private id(): string {
+        this.next += 1;
+        return `espn-${this.next.toString(16).padStart(32, "0")}`;
+      }
+
+      private leaderOf(of: string): string | null {
+        let latest = of;
+        while (this.moved.has(latest)) latest = this.moved.get(latest) as string;
+        if (latest === of || latest !== this.open) return null;
+        const gone = this.byeAt !== null && this.rig.timers.now() - this.byeAt >= GRACE_MS;
+        return gone ? null : latest;
+      }
+
+      /** Forget everything, as a restart does. */
+      restart(): void {
+        this.open = null;
+        this.moved.clear();
+        this.byeAt = null;
+      }
+
+      /** The real server's rule: heartbeats alone keep a leader; a follower's line takes
+       * the lead only from one that has had none for 40 s. */
+      private leader(of: string, heard: boolean): string | null {
+        const lead = this.leaderOf(of);
+        if (lead === null) return null;
+        return heard && this.rig.timers.now() - this.lastLines >= 40_000 ? null : lead;
+      }
+
+      /** Answer every request that has come in since the last call. */
+      async pump(): Promise<void> {
+        while (this.answered < this.rig.calls.length) {
+          const call = this.rig.calls[this.answered] as Call;
+          this.answered += 1;
+          const path = call.url.replace("https://otc.example.test/api/v1/espn/feeds", "");
+          if (path === "") {
+            const feedId = this.id();
+            if (this.open !== null) this.moved.set(this.open, feedId);
+            this.open = feedId;
+            this.byeAt = null;
+            this.started += 1;
+            this.lastLines = this.rig.timers.now();
+            this.lines.set(feedId, []);
+            call.answer(201, started(feedId));
+          } else if (path.endsWith("/goodbye")) {
+            if (path.slice(1, -"/goodbye".length) === this.open) this.byeAt = this.rig.timers.now();
+            call.answer(204);
+          } else {
+            const feedId = path.slice(1, -"/frames".length);
+            if (feedId === this.open) {
+              this.byeAt = null;
+              const sent = call.body.lines as string[];
+              if (sent.length > 0) this.lastLines = this.rig.timers.now();
+              this.lines.get(feedId)?.push(...sent);
+              call.answer(200, { lines: 0 });
+            } else {
+              const leader = this.leader(feedId, (call.body.lines as string[]).length > 0);
+              if (leader !== null) call.answer(409, { movedTo: leader });
+              else call.answer(404, { detail: "no such feed" });
+            }
+          }
+          await settle();
+        }
+      }
+    }
+
+    async function run(
+      rig: Rig,
+      server: Server,
+      ms: number,
+      talk: () => void = () => undefined,
+      step = 1_000,
+    ): Promise<void> {
+      for (let t = 0; t < ms; t += step) {
+        // A live room says something every 5 seconds.
+        if (t % 5_000 === 0) talk();
+        await rig.tick(step);
+        await server.pump();
+      }
+    }
+
+    async function twoPages(): Promise<{ rig: Rig; server: Server; a: Port; b: Port }> {
+      const rig = new Rig();
+      const server = new Server(rig);
+      const a = new Port();
+      rig.relay.connected(a);
+      rig.relay.received(a, START);
+      await settle();
+      await server.pump();
+      rig.lines(a, ["A1", "A2"]);
+      const b = new Port();
+      rig.relay.connected(b);
+      rig.relay.received(b, START);
+      await settle();
+      await server.pump();
+      rig.lines(b, ["A1", "A2"]);
+      return { rig, server, a, b };
+    }
+
+    it("starts no more than two feeds in ten minutes, and both pages hold the same one", async () => {
+      const { rig, server, a, b } = await twoPages();
+      await run(rig, server, 600_000);
+      expect(server.started).toBe(2);
+      const newest = [...server.lines.keys()].at(-1);
+      expect(a.last).toEqual({ kind: "espnFeed", feedId: newest, slot: 3 });
+      expect(b.last).toEqual({ kind: "espnFeed", feedId: newest, slot: 3 });
+      expect(server.lines.get(newest as string)).toEqual(["A1", "A2"]);
+      // The follower sends nothing but an empty batch every heartbeat.
+      const asked = rig.calls.filter((c) => c.url.includes(`/${[...server.lines.keys()][0]}/`));
+      expect(asked.length).toBeGreaterThan(10);
+      expect(asked.slice(1).every((c) => (c.body.lines as unknown[]).length === 0)).toBe(true);
+    });
+
+    it("keeps a following page's lines, and sends them to its own feed when it takes over", async () => {
+      const { rig, server, a, b } = await twoPages();
+      await run(rig, server, 30_000);
+      rig.lines(a, ["A3"]);
+      rig.lines(b, ["A3"]);
+      await run(rig, server, 5_000);
+      const newest = [...server.lines.keys()].at(-1) as string;
+      expect(server.lines.get(newest)).toEqual(["A1", "A2", "A3"]);
+      // The leader's tab closes: the follower starts its own feed within a heartbeat
+      // plus the grace, with every line.
+      rig.relay.disconnected(b);
+      await run(rig, server, HEARTBEAT_MS + GRACE_MS + 2_000);
+      expect(server.started).toBe(3);
+      const mine = [...server.lines.keys()].at(-1) as string;
+      expect(mine).not.toBe(newest);
+      expect(server.lines.get(mine)).toEqual(["A1", "A2", "A3"]);
+      expect(a.last).toEqual({ kind: "espnFeed", feedId: mine, slot: 3 });
+      await run(rig, server, 120_000);
+      expect(server.started).toBe(3);
+    });
+
+    it("settles on one feed after a server restart with two pages open", async () => {
+      const { rig, server, a, b } = await twoPages();
+      await run(rig, server, 30_000);
+      server.restart();
+      await run(rig, server, 300_000);
+      // Each page may start one feed (the second ends the first), never more.
+      expect(server.started).toBeLessThanOrEqual(4);
+      const newest = [...server.lines.keys()].at(-1);
+      expect(a.last).toMatchObject({ kind: "espnFeed", feedId: newest });
+      expect(b.last).toMatchObject({ kind: "espnFeed", feedId: newest });
+      expect(server.lines.get(newest as string)).toEqual(["A1", "A2"]);
+    });
+
+    it("says no goodbye for another page's feed when a following page closes", async () => {
+      const { rig, server, a } = await twoPages();
+      await run(rig, server, 30_000);
+      const before = rig.calls.length;
+      rig.relay.disconnected(a);
+      await settle();
+      expect(rig.calls.slice(before).filter((c) => c.url.endsWith("/goodbye"))).toEqual([]);
+    });
+
+    it("backs off, and starts no feed, for a 409 it can't follow", async () => {
+      const rig = new Rig();
+      const port = await rig.page();
+      await rig.startFeed(port);
+      await rig.tick(HEARTBEAT_MS);
+      rig.call.answer(409, { movedTo: "../etc" });
+      await settle();
+      const asked = rig.calls.length;
+      await rig.tick(2_000);
+      expect(rig.calls.length).toBe(asked + 1);
+      expect(rig.calls.at(-1)?.url).toMatch(/\/frames$/);
+      expect(rig.calls.filter((c) => c.url.endsWith("/api/v1/espn/feeds"))).toHaveLength(1);
+    });
+
+    function say(rig: Rig, ...ports: Port[]): () => void {
+      let n = 0;
+      return () => {
+        n += 1;
+        for (const port of ports) rig.lines(port, [`TICK ${String(n)}`]);
+      };
+    }
+
+    it("changes nothing when both tabs hear their rooms, or neither does", async () => {
+      const live = await twoPages();
+      await run(live.rig, live.server, 600_000, say(live.rig, live.a, live.b));
+      expect(live.server.started).toBe(2);
+      const paused = await twoPages();
+      await run(paused.rig, paused.server, 600_000);
+      expect(paused.server.started).toBe(2);
+      const newest = [...paused.server.lines.keys()].at(-1);
+      expect(paused.a.last).toMatchObject({ feedId: newest });
+      expect(paused.b.last).toMatchObject({ feedId: newest });
+    });
+
+    it("moves the lead to the tab that hears its room when the newest tab's room is dead", async () => {
+      const { rig, server, a, b } = await twoPages();
+      // b leads but hears nothing (it still beats); a hears every tick.
+      await run(rig, server, 600_000, say(rig, a));
+      expect(server.started).toBe(3);
+      const newest = [...server.lines.keys()].at(-1);
+      expect(a.last).toMatchObject({ kind: "espnFeed", feedId: newest });
+      expect(b.last).toMatchObject({ kind: "espnFeed", feedId: newest });
+      // The dead tab follows a's feed and stays there: a's ticks reach it.
+      expect(server.lines.get(newest as string)?.includes("TICK 100")).toBe(true);
+    });
+
+    it("asks a followed feed with the newest line heard, and only when one came", async () => {
+      const rig = new Rig();
+      const port = await rig.page();
+      await rig.startFeed(port);
+      await rig.tick(HEARTBEAT_MS);
+      rig.call.answer(409, { movedTo: FEED_2 });
+      await settle();
+      expect(port.last).toEqual({ kind: "espnFeed", feedId: FEED_2, slot: 3 });
+      const asked = rig.calls.length;
+      // Lines are kept but cause no request of their own.
+      rig.lines(port, ["A", "B"]);
+      await rig.tick(2_000);
+      expect(rig.calls).toHaveLength(asked);
+      await rig.tick(HEARTBEAT_MS);
+      expect(rig.calls).toHaveLength(asked + 1);
+      expect(rig.call.body.lines).toEqual(["B"]);
+      // The same answer again does not tell the page again.
+      const told = port.told.length;
+      rig.call.answer(409, { movedTo: FEED_2 });
+      await settle();
+      expect(port.told).toHaveLength(told);
+      // Nothing heard since: an empty ask.
+      await rig.tick(HEARTBEAT_MS);
+      expect(rig.call.body.lines).toEqual([]);
+    });
+
+    it("counts takeovers afresh each time it follows, so a long draft never adds them up", async () => {
+      const rig = new Rig({ maxRestarts: 1 });
+      const port = await rig.page();
+      await rig.startFeed(port);
+      for (let i = 0; i < 4; i += 1) {
+        await rig.tick(HEARTBEAT_MS);
+        rig.call.answer(404, {});
+        await settle();
+        rig.call.answer(201, started(FEED_2));
+        await settle();
+        // Another tab leads again before this one's first batch is answered 200.
+        await rig.tick(1);
+        rig.call.answer(409, { movedTo: FEED });
+        await settle();
+        expect(port.told.some((m) => m.kind === "espnProblem")).toBe(false);
+      }
+    });
+  });
 });

@@ -8,6 +8,8 @@ import {
   changeText,
   gaps,
   gapText,
+  hurtTargets,
+  hurtTargetsText,
   injuryText,
   listedOut,
   movers,
@@ -25,15 +27,49 @@ export interface NoteActions {
   readonly byId: ReadonlyMap<string, NoteOut>;
   /** Save (both empty: remove); whether it worked. */
   readonly save: (playerId: string, tag: Tag | null, note: string) => Promise<boolean>;
+  /** The first read of the notes failed, and none has worked since. */
+  readonly readFailed: boolean;
+  /** Read the notes from the server again (and keep them); `null` when that failed. */
+  readonly readAll: () => Promise<ReadonlyMap<string, NoteOut> | null>;
+  /** Save these notes one after the other; stops at the first that fails, with why. */
+  readonly restore: (
+    notes: readonly { playerId: string; tag: Tag | null; note: string }[],
+    onWait?: () => void,
+  ) => Promise<{ readonly done: number; readonly failed: string | null }>;
 }
 
 interface ListProps {
   readonly board: BoardOut;
   readonly notes: NoteActions;
+  /** Opens My notes; the tiers' notice offers it. */
+  readonly onSeeNotes?: (() => void) | undefined;
+}
+
+/** One line when a player you want is hurt; nothing otherwise. Never reorders anything. */
+export function HurtTargetsNotice(props: {
+  readonly board: BoardOut;
+  readonly notes: NoteActions;
+  readonly onSeeNotes?: (() => void) | undefined;
+}): JSX.Element | null {
+  const text = hurtTargetsText(hurtTargets(props.board.players, props.notes.byId));
+  if (text === "") return null;
+  return (
+    <p class="otb-hurt-notice" role="status">
+      {text}
+      {props.onSeeNotes !== undefined && (
+        <>
+          {" "}
+          <button type="button" class="otb-link" onClick={props.onSeeNotes}>
+            See my notes
+          </button>
+        </>
+      )}
+    </p>
+  );
 }
 
 export function TiersView(props: ListProps): JSX.Element {
-  const { board, notes } = props;
+  const { board, notes, onSeeNotes } = props;
   const [position, setPosition] = useState<PositionFilter>("all");
   const [query, setQuery] = useState("");
   const shown = visible(board.players, position, query);
@@ -69,6 +105,7 @@ export function TiersView(props: ListProps): JSX.Element {
       <p class="otb-count" role="status">
         {shown.length} players in {tiers.filter((t) => t.number > 0).length} tiers
       </p>
+      <HurtTargetsNotice board={board} notes={notes} onSeeNotes={onSeeNotes} />
       {tiers.some((t) => t.number === 0) && <InjuredNote />}
       <div class="otb-cols" aria-hidden="true">
         <span>#</span>
