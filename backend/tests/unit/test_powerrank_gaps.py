@@ -26,7 +26,7 @@ from ontheclock.powerrank.service import (
     PowerService,
     weeks_from_sleeper,
 )
-from ontheclock.powerrank.store import PowerStore
+from ontheclock.powerrank.store import MAX_CALLERS, PowerStore
 from ontheclock.transactions.espn import EspnHistorySnapshot
 
 READ = datetime(2026, 10, 1, tzinfo=UTC)
@@ -90,11 +90,11 @@ def test_each_caller_keeps_their_ten_newest_leagues() -> None:
     assert store.get("me", "10") is not None
 
 
-def test_the_store_keeps_the_most_recent_thousand_callers() -> None:
+def test_the_store_keeps_the_most_recent_callers_up_to_the_account_limit() -> None:
     store = PowerStore(monotonic=lambda: 0.0)
-    for i in range(1000):
+    for i in range(MAX_CALLERS):
         store.put(f"c{i}", "1", 2026, _weeks(), READ)
-    assert all(store.count(f"c{i}") == 1 for i in range(1000))
+    assert all(store.count(f"c{i}") == 1 for i in range(MAX_CALLERS))
     store.put("c0", "2", 2026, _weeks(), READ)  # c0 is now the most recent caller
     store.put("new", "1", 2026, _weeks(), READ)
     assert store.count("c1") == 0  # the least recent went

@@ -135,7 +135,7 @@ describe("the matchup card", () => {
     expect(oddsSentence({ ...BASE, oddsSet: 0, oddsBest: 0 }, 0)).toBe("0% to win this week.");
     expect(oddsSentence({ ...BASE, oddsSet: 1, oddsBest: 1 }, 0)).toBe("100% to win this week.");
     expect(oddsSentence({ ...BASE, oddsSet: 0.999, oddsBest: 0.999 }, 0)).toBe(
-      "over 99% to win this week.",
+      "Over 99% to win this week.",
     );
     expect(barChances({ ...BASE, oddsSet: 0, oddsBest: 0 })).toEqual({ now: 0, best: 0 });
     expect(barChances({ ...BASE, oddsSet: 1, oddsBest: 1 })).toEqual({ now: 1, best: 1 });
@@ -194,5 +194,16 @@ describe("how sure are we: the closed line and the open sentence come from one c
   it.each(cases)("%s", (_name, what, short, open) => {
     expect(howSureShort(what)).toBe(short);
     expect(howSureText(what)).toMatch(open);
+  });
+});
+
+describe("a near-certain chance", () => {
+  it("starts each sentence with a capital and keeps the whole number bold", () => {
+    const lineup = { ...BASE, oddsSet: 0.004, oddsBest: 0.996 };
+    expect(oddsSentence(lineup, 2)).toBe(
+      "Under 1% to win this week. Over 99% once you make the 2 lineup changes.",
+    );
+    const { container } = render(<MatchupCard lineup={lineup} changes={2} />);
+    expect(container.querySelector(".otl-odds-line strong")?.textContent).toBe("Under 1%");
   });
 });

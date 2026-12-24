@@ -1065,9 +1065,8 @@ async function main(colorScheme) {
 // Every check runs twice, with a dark device and with a light one (the site follows the
 // device). OTC_COLOR_SCHEME=light or =dark runs only that one.
 const SCHEMES = process.env.OTC_COLOR_SCHEME ? [process.env.OTC_COLOR_SCHEME] : ["dark", "light"];
-(async () => {
-    for (const scheme of SCHEMES) await main(scheme === "light" ? "light" : "dark");
-})()
+// Side by side, not one after the other: the runner gives a file four minutes.
+Promise.all(SCHEMES.map((scheme) => main(scheme === "light" ? "light" : "dark")))
     .then(() => {
         clearTimeout(watchdog);
         console.log("e2e: passed");

@@ -257,10 +257,12 @@ async function layoutWorks(browser, base) {
                 await remember(page);
                 await page.reload();
                 await openTab(page, label);
-                await page.locator(tab === "lineup" ? ".otl-lineup" : ".otl-wv").waitFor();
+                await page
+                    .locator(tab === "lineup" ? ".otl-lineup[data-wide]" : ".otl-wv")
+                    .waitFor();
                 const info = await page.evaluate((which) => {
                     const root = document.querySelector(
-                        which === "lineup" ? ".otl-lineup" : ".otl-wv",
+                        which === "lineup" ? ".otl-lineup[data-wide]" : ".otl-wv",
                     );
                     const cards = [
                         ...root.querySelectorAll(

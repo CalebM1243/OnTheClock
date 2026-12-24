@@ -203,6 +203,21 @@ describe("reduce", () => {
     expect(after.saidAt).toBeNull();
   });
 
+  it("a busy server keeps the board and says why there is no advice yet", () => {
+    let state = demoState();
+    state = reduce(state, {
+      kind: "message",
+      message: { type: "busy", detail: "Busy right now: the board works, advice is waiting." },
+    });
+    expect(state).toMatchObject({
+      advice: null,
+      noAdvice: "Busy right now: the board works, advice is waiting.",
+    });
+    expect(state.live).not.toBeNull();
+    state = demoState({}, state); // advice comes once a place is free
+    expect(state.noAdvice).toBeNull();
+  });
+
   it("a refusal replaces what it refuses, and the next answer clears the refusal", () => {
     let state = demoState();
     state = reduce(state, {
