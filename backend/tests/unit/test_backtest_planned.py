@@ -343,3 +343,50 @@ def test_the_pool_command_reads_reports(tmp_path: Path, capsys: pytest.CaptureFi
     assert "titles" in capsys.readouterr().out
     with pytest.raises(SystemExit):
         cli.main(["backtest", "pool", "--reports", str(path), "--versus", "adp"])
+
+
+def test_a_player_on_most_seats_is_not_taken_out_even_if_that_leaves_the_lowest_gain() -> None:
+    # "big" is on three of four seats; without him one seat is left, at the lowest gain.
+    seats = [seat(f"s{n}", pair(0.6, 0.1), ["big", f"u{n}"], pair(1, 2)) for n in range(1, 4)]
+    seats.append(seat("s4", pair(0.1, 0.1), ["other"], pair(2, 2)))
+    assert most_helpful(seats, ADVICE_PLANNED, ADVICE) not in (None, "big")
+
+
+def test_a_player_only_the_other_side_had_can_be_the_one_taken_out() -> None:
+    def vs_actual(planned: float, real: float) -> dict[str, float]:
+        return {ADVICE_PLANNED: planned, "actual": real}
+
+    seats = [seat("a", vs_actual(0.9, 0.1), [], vs_actual(1, 5), manager=["mgr"])]
+    seats += [seat(f"f{n}", vs_actual(0.1, 0.1), [f"p{n}"], vs_actual(2, 2)) for n in range(4)]
+    assert most_helpful(seats, ADVICE_PLANNED, "actual") == "mgr"
+
+
+def test_the_range_is_a_95_percent_range_from_resampling_whole_drafts() -> None:
+    wins = np.random.default_rng(7).integers(0, 2, 200)
+    seats = [
+        seat(f"d{n}", {ADVICE_PLANNED: float(w), ADVICE: 0.0}, [f"p{n}"], pair(1, 2))
+        for n, w in enumerate(wins)
+    ]
+    row = next(r for r in pool([report("2025", seats)]).rows if r.name == "titles")
+    sd = float(np.std(wins)) / np.sqrt(len(wins))
+    half = (row.gain_high - row.gain_low) / 2
+    assert half == pytest.approx(1.96 * sd, rel=0.15)
+    assert row.gain_low < row.gain < row.gain_high
+
+
+def test_the_relative_range_is_left_out_when_the_other_side_can_be_zero() -> None:
+    seats = [
+        seat(f"d{n}", {ADVICE_PLANNED: 0.5, ADVICE: 1.0 if n == 0 else 0.0}, ["p"], pair(1, 2))
+        for n in range(20)
+    ]
+    row = next(r for r in pool([report("2025", seats)]).rows if r.name == "titles")
+    assert row.rel is not None
+    assert row.rel_low is None
+    assert row.rel_high is None
+    assert row.gain_low is not None
+
+
+def test_a_run_without_a_pick_model_drops_the_planned_strategy_too() -> None:
+    report_ = run_backtest(drafts(), season(model=False), config(ADVICE_PLANNED, ADP))
+    assert report_.strategies == (ADP,)
+    assert report_.planner_picks is None
