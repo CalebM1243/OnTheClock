@@ -90,7 +90,7 @@ async function main() {
             await new Promise((resolve) => setTimeout(resolve, 50));
         const welcome = context.pages().find(isSettings);
         check(welcome !== undefined, "a first install opens the settings page");
-        await welcome.getByText("Welcome to OnTheClock").waitFor();
+        await welcome.getByText("Welcome to Handcuff").waitFor();
         await welcome.getByText("Check my setup").waitFor();
         check(true, "a first install opens the settings page with a welcome");
         // The settings page meets the same accessibility rules as the panel (a11y.e2e.mjs).
@@ -115,7 +115,7 @@ async function main() {
         );
         await welcome.close();
 
-        // OnTheClock's own server without Google sign-in: the page asks for an access
+        // Handcuff's own server without Google sign-in: the page asks for an access
         // key instead of offering a sign-in that would only fail.
         await context.route(`${DEFAULT_SERVER}/auth/me`, (route) =>
             route.fulfill({
@@ -157,7 +157,7 @@ async function main() {
         await keyOnly.click("#save-key");
         await keyOnly.getByText("Paste your access key first.").waitFor();
         check(true, "Save key with an empty box asks for the key and saves nothing");
-        // Pasting the key in step 1 saves it for OnTheClock's server and checks it.
+        // Pasting the key in step 1 saves it for Handcuff's server and checks it.
         await keyOnly.fill("#key-quick", TOKEN);
         await keyOnly.click("#save-key");
         await keyOnly.getByText("Ready. Connected as tester.", { exact: false }).waitFor();
@@ -216,7 +216,7 @@ async function main() {
         check((await overlay.count()) === 0, "nothing is added to a page that is not a draft");
 
         // A draft page before anyone signed in: the panel says so, and connects to
-        // nothing (OnTheClock's own server would only refuse).
+        // nothing (Handcuff's own server would only refuse).
         await page.goto("https://sleeper.com/draft/nfl/123");
         await panel.see("Sign in first");
         check(hellos.length === 0, "without settings it connects nowhere");
@@ -232,7 +232,7 @@ async function main() {
         const options = await context.newPage();
         await options.goto(`chrome-extension://${extensionId}/options.html`);
         // A server of one's own and a key are under "Another server, or an access key".
-        // (It opens by itself when OnTheClock's server takes keys only, as above.)
+        // (It opens by itself when Handcuff's server takes keys only, as above.)
         if (!(await options.locator("#advanced").evaluate((d) => d.open)))
             await options.click("#advanced summary");
         await options.fill("#serverUrl", `${serverUrl}/`);

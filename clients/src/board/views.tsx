@@ -3,7 +3,10 @@ import type { JSX } from "preact";
 import { useState } from "preact/hooks";
 
 import type { BoardOut, BoardPlayer, NoteOut } from "../core/api.gen";
+import { PlayerPic } from "../ui/PlayerPic";
+import { teamWash } from "../ui/team-colors";
 import { MAX_NOTE } from "./load";
+import { TierStrip, tierHeadId } from "./TierStrip";
 import {
   changeText,
   gaps,
@@ -21,6 +24,7 @@ import {
   visible,
   type PositionFilter,
   type Tag,
+  type Tier,
 } from "./model";
 
 export interface NoteActions {
@@ -75,15 +79,21 @@ export function TiersView(props: ListProps): JSX.Element {
   const shown = visible(board.players, position, query);
   const tiers = tiersOf(shown, position);
   return (
-    <section class="ots-card otb-section" aria-labelledby="otb-tiers-title">
-      <h2 id="otb-tiers-title">{position === "all" ? "Overall tiers" : `${position} tiers`}</h2>
+    <section class="ots-card otb-section" data-plain="true" aria-labelledby="otb-tiers-title">
+      <div class="otb-head">
+        <h2 id="otb-tiers-title">{position === "all" ? "Overall tiers" : `${position} tiers`}</h2>
+        <p class="otb-count" role="status">
+          {shown.length} players in {tiers.filter((t) => t.number > 0).length} tiers
+        </p>
+      </div>
       <div class="otb-filters">
-        <div class="otb-chips" role="group" aria-label="Position">
+        <div class="ot-chips otb-chips" role="group" aria-label="Position">
           {(["all", ...POSITIONS] as const).map((p) => (
             <button
               key={p}
               type="button"
-              class={`otb-chip otb-pos-${p}`}
+              class="otb-chip"
+              data-pos={p}
               aria-pressed={position === p}
               onClick={() => setPosition(p)}
             >
@@ -102,25 +112,15 @@ export function TiersView(props: ListProps): JSX.Element {
           />
         </label>
       </div>
-      <p class="otb-count" role="status">
-        {shown.length} players in {tiers.filter((t) => t.number > 0).length} tiers
-      </p>
+      {query.trim() === "" && <TierStrip tiers={tiers} />}
       <HurtTargetsNotice board={board} notes={notes} onSeeNotes={onSeeNotes} />
       {tiers.some((t) => t.number === 0) && <InjuredNote />}
-      <div class="otb-cols" aria-hidden="true">
-        <span>#</span>
-        <span>Player</span>
-        <span class="otb-num">Pts</span>
-        <span>Value</span>
-        <span class="otb-num">ADP</span>
-        <span />
-      </div>
       {tiers.map((tier, at) => (
         <div
           key={tier.number}
-          class={`otb-tier ${tier.number === 0 ? "otb-tier-out" : `otb-tier-${((tier.number - 1) % 8) + 1}`}`}
+          class={`otb-tier ${tier.number === 0 ? "otb-tier-out" : `otb-tier-${Math.min(tier.number, 8)}`}${isTop(tier) ? " otb-tier-top" : ""}`}
         >
-          <h3>
+          <h3 id={tierHeadId(tier.number)} tabIndex={-1}>
             <span class="otb-tier-badge">
               {tier.number === 0 ? "Injured, not tiered" : `Tier ${tier.number}`}
             </span>
@@ -136,7 +136,13 @@ export function TiersView(props: ListProps): JSX.Element {
           </h3>
           <ol class="otb-rows">
             {tier.players.map((p) => (
-              <PlayerRow key={p.playerId} player={p} board={board} notes={notes} />
+              <PlayerRow
+                key={p.playerId}
+                player={p}
+                board={board}
+                notes={notes}
+                large={isTop(tier)}
+              />
             ))}
           </ol>
         </div>
@@ -144,6 +150,9 @@ export function TiersView(props: ListProps): JSX.Element {
     </section>
   );
 }
+
+/** The first tier gets large cards when it is as short as a first tier should be. */
+const isTop = (tier: Tier): boolean => tier.number === 1 && tier.players.length <= 3;
 
 function InjuredNote(): JSX.Element {
   return (
@@ -177,7 +186,11 @@ export function GapsView(props: ListProps): JSX.Element {
   const { sleepers, overvalued } = gaps(board.players);
   return (
     <div class="ots-two">
-      <section class="ots-card otb-section otb-up" aria-labelledby="otb-sleepers-title">
+      <section
+        class="ots-card otb-section otb-up"
+        data-plain="true"
+        aria-labelledby="otb-sleepers-title"
+      >
         <h2 id="otb-sleepers-title">
           <span aria-hidden="true">▲ </span>Sleepers
         </h2>
@@ -192,7 +205,11 @@ export function GapsView(props: ListProps): JSX.Element {
           empty="No big sleepers in this format."
         />
       </section>
-      <section class="ots-card otb-section otb-down" aria-labelledby="otb-reaches-title">
+      <section
+        class="ots-card otb-section otb-down"
+        data-plain="true"
+        aria-labelledby="otb-reaches-title"
+      >
         <h2 id="otb-reaches-title">
           <span aria-hidden="true">▼ </span>Overvalued
         </h2>
@@ -215,7 +232,7 @@ export function MoversView(props: ListProps): JSX.Element {
   const { board, notes } = props;
   if (board.adpDays === null)
     return (
-      <section class="ots-card otb-section" aria-labelledby="otb-movers-title">
+      <section class="ots-card otb-section" data-plain="true" aria-labelledby="otb-movers-title">
         <h2 id="otb-movers-title">ADP movers</h2>
         <p>
           The server keeps one copy of Sleeper's ADP a day and has {board.historyDays} so far.
@@ -227,7 +244,11 @@ export function MoversView(props: ListProps): JSX.Element {
   const days = `over the last ${board.adpDays} day${board.adpDays === 1 ? "" : "s"}`;
   return (
     <div class="ots-two">
-      <section class="ots-card otb-section otb-up" aria-labelledby="otb-rising-title">
+      <section
+        class="ots-card otb-section otb-up"
+        data-plain="true"
+        aria-labelledby="otb-rising-title"
+      >
         <h2 id="otb-rising-title">
           <span aria-hidden="true">▲ </span>Rising
         </h2>
@@ -236,7 +257,11 @@ export function MoversView(props: ListProps): JSX.Element {
         </p>
         <Rows players={rising} board={board} notes={notes} empty="Nobody moved up much." />
       </section>
-      <section class="ots-card otb-section otb-down" aria-labelledby="otb-falling-title">
+      <section
+        class="ots-card otb-section otb-down"
+        data-plain="true"
+        aria-labelledby="otb-falling-title"
+      >
         <h2 id="otb-falling-title">
           <span aria-hidden="true">▼ </span>Falling
         </h2>
@@ -267,23 +292,31 @@ export function PlayerRow(props: {
   readonly player: BoardPlayer;
   readonly board: BoardOut;
   readonly notes: NoteActions;
+  readonly large?: boolean;
 }): JSX.Element {
   const { player, board, notes } = props;
   const [editing, setEditing] = useState(false);
   const note = notes.byId.get(player.playerId);
   const top = Math.max(1, ...board.players.map((p) => p.value));
   return (
-    <li class="otb-row">
+    <li class="otb-row" style={{ "--team": teamWash(player.team) }}>
       <span class="otb-rank" title="Rank by our value">
         {player.valueRank}
       </span>
+      <PlayerPic player={player} source="sleeper" size={props.large === true ? "l" : "m"} />
       <span class="otb-main">
-        <span class="otb-name">
-          {player.name}
-          <span class={`otb-pos otb-pos-${player.position ?? "none"}`}>
+        <span class="otb-name">{player.name}</span>
+        <span class="otb-meta">
+          <span class="ot-pos" data-pos={player.position ?? ""}>
             {player.position ?? "?"}
           </span>
           {player.team !== null && <span class="otb-team">{player.team}</span>}
+          <span class="otb-num" title="Projected points">
+            {player.points.toFixed(0)} pts
+          </span>
+          <span class="otb-num" title="Average draft position">
+            ADP {roundPick(player.adp, board.teams)}
+          </span>
         </span>
         <Badges
           player={player}
@@ -293,36 +326,36 @@ export function PlayerRow(props: {
         />
         {note !== undefined && note.note !== "" && <span class="otb-note">“{note.note}”</span>}
       </span>
-      <span class="otb-nums">
-        <span class="otb-num" title="Projected points">
-          {player.points.toFixed(0)}
-          <small> pts</small>
+      <span
+        class="otb-val"
+        title={`Value ${player.value.toFixed(1)} (the top player is ${top.toFixed(0)})`}
+      >
+        <span class="otb-valnum">
+          <small>value </small>
+          {player.value.toFixed(0)}
         </span>
-        <span
-          class="otb-val"
-          title={`Value ${player.value.toFixed(1)} (the top player is ${top.toFixed(0)})`}
-        >
-          <span class="otb-bar" aria-hidden="true">
-            <i style={{ width: `${barPercent(player.value, top)}%` }} />
-          </span>
-          <span class="otb-valnum">
-            <small>value </small>
-            {player.value.toFixed(0)}
-          </span>
-        </span>
-        <span class="otb-num" title="Average draft position">
-          <small>ADP </small>
-          {roundPick(player.adp, board.teams)}
+        <span class="otb-bar" aria-hidden="true">
+          <i style={{ width: `${barPercent(player.value, top)}%` }} />
         </span>
       </span>
       <button
         type="button"
         class="otb-edit"
+        data-noted={note === undefined ? undefined : "true"}
         aria-expanded={editing}
         aria-label={`${note ? "Edit" : "Add"} note on ${player.name}`}
+        title={note ? "Edit note" : "Add a note"}
         onClick={() => setEditing(!editing)}
       >
-        {note ? "Edit" : "Note"}
+        <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+          <path
+            d="M2.5 13.5l.7-3L10.8 2.9a1.3 1.3 0 0 1 1.8 0l.5.5a1.3 1.3 0 0 1 0 1.8L5.5 12.8z"
+            fill={note ? "currentColor" : "none"}
+            stroke="currentColor"
+            stroke-width="1.4"
+            stroke-linejoin="round"
+          />
+        </svg>
       </button>
       {editing && (
         <NoteEditor

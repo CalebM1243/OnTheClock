@@ -32,6 +32,18 @@ export function howSureText(what: Sureness): string {
   return "How sure: tested. About +0.9 points a week against competitive managers, if you check before every kickoff.";
 }
 
+/** The short form of `howSureText`, for the one line of the closed fold on This week. Each
+ * case is decided in the same place as its sentence, so the two cannot differ. */
+export function howSureShort(what: Sureness): string {
+  if (what.tab === "waivers") {
+    return what.lateBid ? "tested on made-up and replayed leagues" : "not proven";
+  }
+  if (what.guillotine || what.weeklySource === "own" || what.weeklySource === "form") {
+    return "estimates only";
+  }
+  return what.platform === "espn" ? "tested on Sleeper leagues only" : "tested";
+}
+
 /** `about` names what the line is about, where two of them stand under each other. */
 export function HowSure(props: { readonly what: Sureness; readonly about?: string }): JSX.Element {
   const text = howSureText(props.what);

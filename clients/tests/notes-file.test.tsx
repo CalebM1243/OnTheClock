@@ -406,7 +406,9 @@ describe("saving and loading on My notes", () => {
     );
     fireEvent.click(await screen.findByRole("button", { name: "Load them" }));
     await screen.findByText("Loaded 1 note.");
-    expect(document.querySelector("img")).toBeNull();
+    // The only pictures are the player's own (ui/PlayerPic.tsx).
+    const others = [...document.querySelectorAll("img")].filter((i) => !i.closest(".op-pic"));
+    expect(others).toEqual([]);
     expect(screen.getByText(/<img src=x/)).toBeTruthy();
   });
 

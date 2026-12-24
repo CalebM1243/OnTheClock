@@ -435,7 +435,7 @@ describe("Pill", () => {
     const onExpand = vi.fn();
     render(<Pill view={buildView(demoState(), 7, NOW)} onExpand={onExpand} />);
     fireEvent.click(
-      screen.getByRole("button", { name: "OnTheClock: You're up: Trey McBride. Open panel" }),
+      screen.getByRole("button", { name: "Handcuff: You're up: Trey McBride. Open panel" }),
     );
     expect(onExpand).toHaveBeenCalled();
     cleanup();
@@ -681,7 +681,7 @@ describe("Panel: keyboard and screen readers", () => {
     expect(screen.getByRole("tabpanel").getAttribute("tabindex")).toBe("0");
     expect(screen.getByRole("timer").getAttribute("aria-label")).toBe("About 52 seconds left");
     // The panel is one named region, not a second banner on the draft page.
-    expect(screen.getByRole("region", { name: "OnTheClock" })).toBeTruthy();
+    expect(screen.getByRole("region", { name: "Handcuff" })).toBeTruthy();
   });
 });
 
