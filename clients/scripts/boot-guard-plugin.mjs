@@ -12,7 +12,7 @@ export const BOOT_CSS = `<style>
 :where(html,body){margin:0;background:#1a1210}
 @media(prefers-color-scheme:light){:where(:root:not([data-theme=dark])),:where(:root:not([data-theme=dark]) body){background:#f4f1ea}}
 :where(:root[data-theme=light]),:where(:root[data-theme=light] body){background:#f4f1ea}
-.otc-boot{box-sizing:border-box;min-height:100vh;padding:24px;background:#1a1210;color:#f8f1e6;font:16px/1.5 system-ui,-apple-system,sans-serif}
+.otc-boot{box-sizing:border-box;min-height:100vh;padding:max(24px,env(safe-area-inset-top)) max(24px,env(safe-area-inset-right)) max(24px,env(safe-area-inset-bottom)) max(24px,env(safe-area-inset-left));background:#1a1210;color:#f8f1e6;font:16px/1.5 system-ui,-apple-system,sans-serif}
 @media(prefers-color-scheme:light){:root:not([data-theme=dark]) .otc-boot{background:#f4f1ea;color:#1c1713}}
 :root[data-theme=light] .otc-boot{background:#f4f1ea;color:#1c1713}
 .otc-boot:not(:only-child){display:none}

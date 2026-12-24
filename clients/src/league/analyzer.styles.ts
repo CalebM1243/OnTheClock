@@ -42,7 +42,7 @@ export const ANALYZER_CSS = `
 @media (max-width: 640px) {
   .otl-trade-players { max-height: none; overflow: visible; }
   .otl-trade-players li:not(.otl-ticked) .otl-find-offers { display: none; }
-  .otl-analyze-bar.otl-picking { position: sticky; bottom: 0; z-index: 2; margin: 14px calc(-1 * var(--ot-space-4)) calc(-1 * var(--ot-space-4)); padding: 10px var(--ot-space-4); background: var(--ot-surface); border-top: 1px solid var(--ot-line); border-radius: 0 0 var(--ot-radius-lg) var(--ot-radius-lg); }
+  .otl-analyze-bar.otl-picking { position: sticky; bottom: env(safe-area-inset-bottom, 0px); z-index: 2; margin: 14px calc(-1 * var(--ot-space-4)) calc(-1 * var(--ot-space-4)); padding: 10px var(--ot-space-4); background: var(--ot-surface); border-top: 1px solid var(--ot-line); border-radius: 0 0 var(--ot-radius-lg) var(--ot-radius-lg); }
   .otl-trade-players li { scroll-margin-bottom: 140px; }
   .otl-analyze-bar .otl-analyze { margin-top: 0; width: 100%; }
 }

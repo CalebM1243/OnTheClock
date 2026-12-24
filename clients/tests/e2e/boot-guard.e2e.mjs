@@ -6,6 +6,7 @@
 //
 // Nothing reaches the internet: the build is served from 127.0.0.1. Every wait has a limit,
 // and the whole run is stopped after three minutes.
+/* global fetch */
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { createServer } from "node:http";
 import { join } from "node:path";

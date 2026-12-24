@@ -9,8 +9,11 @@ export const DASHBOARD_CSS =
 html, body { height: 100%; }
 #app { height: 100dvh; display: flex; justify-content: center; }
 #app > .otc { max-width: 520px; }
-@media (min-width: 560px) { #app { padding: 16px; box-sizing: border-box; } #app > .otc { border: 1px solid var(--ot-line); border-radius: var(--ot-radius-lg); } }
-.otd-setup { width: 100%; max-width: 440px; margin: auto; padding: 32px 22px; box-sizing: border-box; display: flex; flex-direction: column; gap: 18px; }
+@media (min-width: 560px) { #app { padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); box-sizing: border-box; } #app > .otc { border: 1px solid var(--ot-line); border-radius: var(--ot-radius-lg); } }
+/* The panel fills a phone's screen: keep its head and sides clear of the notch (its foot
+   keeps clear of the home bar itself). */
+@media (max-width: 559px) { #app > .otc { padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left); } }
+.otd-setup { width: 100%; max-width: 440px; margin: auto; padding: max(32px, env(safe-area-inset-top)) max(22px, env(safe-area-inset-right)) max(32px, env(safe-area-inset-bottom)) max(22px, env(safe-area-inset-left)); box-sizing: border-box; display: flex; flex-direction: column; gap: 18px; }
 .ots-frame > .otd-setup { margin: 0 auto; padding: var(--ot-space-2) 0 0; }
 .otd-setup h1 { margin: 0; font-size: var(--ot-text-xl); display: flex; gap: 10px; align-items: center; }
 .otd-setup h1 svg { color: var(--ot-accent-text); }

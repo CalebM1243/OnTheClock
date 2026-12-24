@@ -303,8 +303,7 @@ describe("the guard script", () => {
     vi.useFakeTimers();
     const fetch = vi.fn(answer);
     const { fire, reload } = page({ fetch });
-    const press = () =>
-      fire("click", { target: { closest: () => ({}) }, preventDefault: vi.fn() });
+    const press = () => fire("click", { target: { closest: () => ({}) }, preventDefault: vi.fn() });
     press();
     press();
     await vi.advanceTimersByTimeAsync(0);

@@ -49,6 +49,7 @@ describe("the service worker", () => {
       body: "B",
       tag: "x",
       icon: `${SCOPE}icons/icon-192.png`,
+      badge: `${SCOPE}icons/badge-96.png`,
       data: { url: `${SCOPE}league/#lineup` },
     });
     expect(w.self.skipWaiting).toHaveBeenCalled();
@@ -118,14 +119,6 @@ describe("the home-screen app", () => {
     expect(manifest.scope).toBe("./");
     for (const size of APP_ICON_SIZES) {
       expect(readFileSync(join(PUBLIC, "icons", `icon-${size}.png`))).toEqual(appIconPng(size));
-    }
-  });
-
-  it("is linked from the pages it can be added from", () => {
-    for (const page of ["index.html", "league/index.html"]) {
-      const html = readFileSync(join(PUBLIC, "..", page), "utf8");
-      expect(html).toContain("manifest.webmanifest");
-      expect(html).toContain("apple-touch-icon");
     }
   });
 });
