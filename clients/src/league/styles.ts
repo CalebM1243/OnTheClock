@@ -1,6 +1,7 @@
 /** The League page's shared styles (each tab adds its own, see tabs.ts), over the
  * shared site look (site/base.ts). The keeper and cheat sheet pages reuse the form,
  * table and button rules here. */
+import { PLAYER_PIC_CSS } from "../ui/player-pic.styles";
 import { NEWS_CSS } from "./news.styles";
 import { WEEK_CSS } from "./week.styles";
 
@@ -98,4 +99,5 @@ export const LEAGUE_CSS = `
 @media (max-width: 480px) { .otl-go .ot-btn { width: 100%; } }
 .otl-missing { display: flex; flex-direction: column; gap: var(--ot-space-2); align-items: flex-start; }
 ${NEWS_CSS}
-${WEEK_CSS}`;
+${WEEK_CSS}
+${PLAYER_PIC_CSS}`;
