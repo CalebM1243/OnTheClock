@@ -129,7 +129,9 @@ src/dashboard/       the dashboard page: a form (draft link, token), then the pa
 src/demo/            the demo page and the made-up draft (also the tests' fixture)
 tests/               Vitest; tests/fixtures/channel-recorded.json is what the backend really sent
 tests/e2e/           the built extension, and the built dashboard on a phone-sized screen,
-                     in Chromium against a stand-in server
+                     in Chromium against a stand-in server. A new browser check needs only its
+                     `tests/e2e/<name>.e2e.mjs` file: `scripts/run-e2e.mjs` finds it by itself
+                     (a file meant to be run by hand only belongs outside `tests/e2e/`)
 ```
 
 Things that are deliberate:
