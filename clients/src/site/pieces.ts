@@ -2,7 +2,7 @@
  * (`Skeleton`) and the empty page (`Empty`). Only tokens from tokens.ts; nothing here
  * restyles a shared class. */
 export const PIECES_CSS = `
-.ots-title { margin: var(--ot-space-3) 0 var(--ot-space-4); }
+.ots-title { margin: 0; }
 .ots-title :is(h1, h2) { margin: 0; font: 700 var(--ot-text-title)/1.1 var(--ot-font-head); color: var(--ot-text); overflow-wrap: anywhere; }
 .ots-title p { margin: var(--ot-space-1) 0 0; color: var(--ot-muted); font-size: var(--ot-text-base); }
 .ots-skel { display: flex; flex-direction: column; gap: var(--ot-space-3); width: 100%; box-sizing: border-box; }
@@ -33,5 +33,6 @@ export const PIECES_CSS = `
 .ots-empty-art { display: grid; gap: 8px; width: min(240px, 100%); }
 .ots-empty-art i { height: 36px; border-radius: var(--ot-radius-md); border: 1.5px dashed var(--ot-line-strong); background: radial-gradient(circle at 20px 50%, var(--ot-line-strong) 9px, transparent 9.5px), linear-gradient(var(--ot-line-strong), var(--ot-line-strong)) 40px 50% / 46% 6px no-repeat; }
 .ots-empty-art i:nth-child(2) { opacity: .7; } .ots-empty-art i:nth-child(3) { opacity: .4; }
+.ots-empty > a:not(.ot-btn) { display: inline-flex; align-items: center; min-height: 44px; padding: 0 var(--ot-space-3); }
 .ots-empty p { margin: 0; color: var(--ot-muted); max-width: 36ch; }
 `;

@@ -1,6 +1,7 @@
 /**
  * The header every dashboard page starts with: the logo, Handcuff and the site menu,
- * then the page's title (`PageTitle`, the page's one `h1`). One component so every page's header is the same size and shape.
+ * then the page's title (`PageTitle`, the page's one `h1`). One component so every page's
+ * header is the same size and shape.
  * A page of a group (Prep, Results) is named by its group, and a row of links to the
  * group's pages sits under the header with the page you are on marked: the pages stay
  * separate, each at its own address.
@@ -10,6 +11,10 @@ import type { JSX } from "preact";
 import { Logo } from "../ui/common";
 import { PageTitle } from "./PageTitle";
 import { ALL_PAGES, SiteNav, sectionOf, type SitePage } from "../ui/SiteNav";
+
+/** The tier list and the cheat sheet have their `h1` for screen readers only: the players
+ * stay within the first screen, and the cheat sheet's setup names itself. */
+const TITLE_UNSEEN: readonly (SitePage | null)[] = ["board", "cheatsheet"];
 
 export function PageHeader(props: {
   /** Which page this is (null: none, as on the account page). */
@@ -43,7 +48,13 @@ export function PageHeader(props: {
         </p>
         <SiteNav current={props.page} />
       </header>
-      {heading !== null && heading !== "" && <PageTitle line={props.line}>{heading}</PageTitle>}
+      {heading !== null &&
+        heading !== "" &&
+        (TITLE_UNSEEN.includes(props.page) ? (
+          <h1 class="ot-sr">{heading}</h1>
+        ) : (
+          <PageTitle line={props.line}>{heading}</PageTitle>
+        ))}
       {grouped && links !== undefined && (
         <nav class={`ots-pages${extra}`} aria-label={`${section.label} pages`}>
           {links.map((p) => (
