@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
 import { options } from "preact";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { LineupOut, LineupPlayerOut } from "../src/core/api.gen";
 import {
@@ -769,6 +769,25 @@ describe("by when", () => {
 
   it("is left out when no kickoff is known", () => {
     expect(view(LINEUP)).not.toContain("Do this before");
+  });
+
+  it("names its date when the kickoff is more than 6 days off, and not before", () => {
+    const lineup = {
+      ...QUIET,
+      changes: [
+        { start: at("Good", early), sit: p("Poor"), pointsChange: 2, oddsChange: 0.01, moves: [] },
+      ],
+    };
+    try {
+      vi.useFakeTimers();
+      vi.setSystemTime(Date.parse(early) - 8 * 86_400_000);
+      expect(view(lineup)).toMatch(/Do this before \w{3}, \w{3} \d{1,2}, \d{1,2}:\d{2} [AP]M\./);
+      cleanup();
+      vi.setSystemTime(Date.parse(early) - 3 * 86_400_000);
+      expect(view(lineup)).toMatch(/Do this before \w{3} \d{1,2}:\d{2} [AP]M\./);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("says when an ESPN lineup was read, and nothing of the kind for Sleeper", () => {
