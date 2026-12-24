@@ -89,6 +89,11 @@ class TooManyPracticeDraftsError(PracticeError):
     pass
 
 
+class HandDraftsOpenError(PracticeError):
+    """Drafts entered by hand fill the client's places; they are the person's own record
+    of real drafts, so a practice draft never ends them by itself."""
+
+
 class DraftFullError(PracticeError):
     """Every pick is already on the board."""
 
@@ -894,6 +899,13 @@ class PracticeDrafts:
             self.end(draft_id)
         return len(mine)
 
+    def end_by_hand(self, client: str) -> int:
+        """Ends the client's drafts entered by hand (the person asked); returns how many."""
+        mine = [d.draft_id for d in self.of_client(client) if d.by_hand]
+        for draft_id in mine:
+            self.end(draft_id)
+        return len(mine)
+
     def close(self) -> None:
         for draft_id in list(self._drafts):
             self.end(draft_id)
@@ -1134,7 +1146,7 @@ class PracticeDrafts:
         if by_hand:
             order += [d for d in mine if d.by_hand and not d.complete]
         if len(order) < excess:
-            raise PracticeError(
+            raise HandDraftsOpenError(
                 "a draft you are entering by hand is still open: finish it or end it "
                 "before starting a practice draft"
             )

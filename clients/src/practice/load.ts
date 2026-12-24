@@ -225,6 +225,12 @@ export async function endPractice(client: Client, draftId: string): Promise<Answ
   return call<null>(client, `/${encodeURIComponent(draftId)}`, "DELETE");
 }
 
+/** Ends every draft this person entered by hand (they confirmed; it can't be undone), so a
+ * practice draft can start. */
+export async function endHandDrafts(client: Client): Promise<Answer<{ ended: number }>> {
+  return call<{ ended: number }>(client, "/by-hand", "DELETE");
+}
+
 /** By hand: take the last pick back. */
 export function undoPick(
   client: Client,

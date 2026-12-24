@@ -45,6 +45,7 @@ from ontheclock.practice.auction import AuctionTurnError, AuctionView
 from ontheclock.practice.drafts import (
     PRACTICE_ID_PATTERN,
     DraftFullError,
+    HandDraftsOpenError,
     HeldDraft,
     NothingToUndoError,
     NotYourTurnError,
@@ -366,6 +367,7 @@ def _refused(exc: Exception) -> HTTPException:
         | AuctionTurnError
         | DraftFullError
         | NothingToUndoError
+        | HandDraftsOpenError
         | StaleBoardError,
     ):
         return HTTPException(status_code=409, detail=str(exc))
@@ -536,6 +538,17 @@ async def practice_bid(request: Request, draft_id: PracticeId, drafts: Drafts) -
         return _state(await draft.bid(body.max_bid))
     except (PracticeError, AuctionTurnError) as exc:
         raise _refused(exc) from exc
+
+
+class EndedByHand(DomainModel):
+    ended: int
+
+
+@router.delete("/by-hand", response_model=EndedByHand)
+async def practice_end_by_hand(request: Request, drafts: Drafts) -> EndedByHand:
+    """Ends this client's drafts entered by hand, so a practice draft can start (the
+    person confirmed: it can't be undone)."""
+    return EndedByHand(ended=drafts.end_by_hand(client_address(request)))
 
 
 @router.delete("/{draft_id}", status_code=204)

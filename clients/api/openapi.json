@@ -3025,6 +3025,20 @@
     "title": "EdgeRow",
     "type": "object"
    },
+   "EndedByHand": {
+    "additionalProperties": false,
+    "properties": {
+     "ended": {
+      "title": "Ended",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "ended"
+    ],
+    "title": "EndedByHand",
+    "type": "object"
+   },
    "EspnLeagueKept": {
     "additionalProperties": false,
     "properties": {
@@ -13640,6 +13654,28 @@
      }
     },
     "summary": "Start Practice",
+    "tags": [
+     "practice"
+    ]
+   }
+  },
+  "/api/v1/practice/by-hand": {
+   "delete": {
+    "description": "Ends this client's drafts entered by hand, so a practice draft can start (the\nperson confirmed: it can't be undone).",
+    "operationId": "practice_end_by_hand_api_v1_practice_by_hand_delete",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/EndedByHand"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Practice End By Hand",
     "tags": [
      "practice"
     ]

@@ -273,10 +273,16 @@ function useGone(
   draft: PracticeState | null,
   setLost: (kept: HandCopy | null) => void,
   setDraft: (draft: PracticeState | null) => void,
+  setEnded: (draftId: string | null) => void,
 ): (status: number) => void {
   return (status) => {
     const kept = loadHandCopy(storage);
-    if (status !== 404 || draft === null || !draft.byHand) return;
+    if (status !== 404 || draft === null) return;
+    // A practice draft the server no longer has: say so (it can't be started again).
+    if (!draft.byHand) {
+      setEnded(draft.draftId);
+      return;
+    }
     if (kept === null || kept.draftId !== draft.draftId) return;
     setLost(kept);
     setDraft(null);
@@ -292,7 +298,8 @@ export function PracticeApp(props: PracticeAppProps): JSX.Element {
     draft,
     setDraft,
   );
-  const gone = useGone(props.storage, draft, setLost, setDraft);
+  const [endedId, setEnded] = useState<string | null>(null);
+  const gone = useGone(props.storage, draft, setLost, setDraft, setEnded);
   const sender = useSender(api, (next) => setDraft(next), gone);
   // The browser's copy follows every change of a by-hand board.
   useEffect(() => {
@@ -346,6 +353,9 @@ export function PracticeApp(props: PracticeAppProps): JSX.Element {
       </SetupScreen>
     );
   }
+  if (endedId !== null && endedId === draft.draftId) {
+    return <EndedDraft api={api} settings={setup} onStarted={show} onChoose={() => show(null)} />;
+  }
   return (
     <ActiveDraft
       props={props}
@@ -376,6 +386,9 @@ function ActiveDraft(a: {
   readonly keyForm: ComponentChildren;
 }): JSX.Element {
   const { draft, api, sender } = a;
+  // A new draft opens at the top, where the advice is (the setup form was scrolled down on
+  // a phone). Once per draft: never again on a pick, so the page doesn't move under a finger.
+  useEffect(() => window.scrollTo(0, 0), [draft.draftId]);
   return (
     <div class="otp-draft">
       {draft.byHand ? (
@@ -401,6 +414,53 @@ function ActiveDraft(a: {
         <Advice props={a.props} token={a.token} draft={draft} api={api} sender={sender} />
       </div>
     </div>
+  );
+}
+
+/** The page's draft is gone from the server (a restart, three idle hours, or the same
+ * account starting others elsewhere): one card, and a way to go on. */
+function EndedDraft(props: {
+  readonly api: Client;
+  readonly settings: PracticeSettings | null;
+  readonly onStarted: (draft: PracticeState, settings: PracticeSettings) => void;
+  readonly onChoose: () => void;
+}): JSX.Element {
+  const { api, settings, onStarted } = props;
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const again = async (): Promise<void> => {
+    if (settings === null) return;
+    setBusy(true);
+    setProblem(null);
+    const answer = await startPractice(api, settings);
+    setBusy(false);
+    if (answer.ok) onStarted(answer.value, settings);
+    else setProblem(answer.message);
+  };
+  return (
+    <SetupScreen api={api} keyForm={null} onStarted={onStarted} keptPicks={0} hideForm>
+      <section class="otp-restart otp-ended" role="status" aria-label="Practice draft ended">
+        <h1>This practice draft has ended</h1>
+        <p>
+          The server lets a practice draft go after a restart, after three hours with nothing
+          picked, or when the same account starts others elsewhere.
+        </p>
+        {settings === null ? (
+          <button type="button" onClick={props.onChoose}>
+            Start a new one
+          </button>
+        ) : (
+          <button type="button" disabled={busy} onClick={() => void again()}>
+            {busy ? "The other teams are drafting…" : "Start a new one"}
+          </button>
+        )}
+        {problem === null ? null : (
+          <div class="otd-problem" role="alert">
+            {problem}
+          </div>
+        )}
+      </section>
+    </SetupScreen>
   );
 }
 
@@ -431,6 +491,7 @@ function SetupScreen(props: {
   readonly keyForm: ComponentChildren;
   readonly onStarted: (draft: PracticeState, settings: PracticeSettings) => void;
   readonly keptPicks: number;
+  readonly hideForm?: boolean;
   readonly children: ComponentChildren;
 }): JSX.Element {
   return (
@@ -438,7 +499,9 @@ function SetupScreen(props: {
       <PageHeader page="practice" />
       <div class="otp-setup-wrap">
         {props.children}
-        <SetupForm api={props.api} onStarted={props.onStarted} keptPicks={props.keptPicks} />
+        {props.hideForm === true ? null : (
+          <SetupForm api={props.api} onStarted={props.onStarted} keptPicks={props.keptPicks} />
+        )}
         {props.keyForm}
       </div>
       <SiteFooter />

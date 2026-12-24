@@ -44,7 +44,8 @@ on the page is the live one, fed by the same `PracticeSource`.
   whose draft order isn't set is refused by hand instead of shuffled; traded picks and keepers
   aren't read (said in the draft's notes).
 - **Registry**: a practice draft never ends a by-hand draft of the same account (it is refused
-  with a message if only by-hand drafts are left to make room); a finished by-hand draft makes room like a practice draft; a new by-hand draft ends the oldest
+  with a 409 and a message if only by-hand drafts are left to make room, and the page offers to end
+  them after asking: `DELETE .../by-hand` ends the account's by-hand drafts, 200 `{ended: n}`); a finished by-hand draft makes room like a practice draft; a new by-hand draft ends the oldest
   practice draft first, then the oldest by-hand one.
 - **Same advice**: with the same board, a by-hand draft's advice is equal to a practice draft's,
   and after pick, undo, other pick equal to a draft that never had the first pick
@@ -117,3 +118,13 @@ oldest), ended after 3 h idle or 12 h in all; one draft's work runs under its ow
 a run of computer picks longer than 20 s finishes on best-by-ADP. Memory only: nothing
 is written, and deleting the account ends its drafts. A league's id and names never
 leave the person's own draft.
+
+## When a draft has ended, and where a new one opens
+
+- A practice draft the server no longer has (a restart, three idle hours, the same account
+  starting others elsewhere) answers 404. The page then shows one card, "This practice draft has
+  ended", with one "Start a new one" button that starts with the same settings (the settings
+  screen when the page never had them, after a reload). No clock line, Draft buttons or report
+  line stay.
+- A new draft opens at the top of the page, once per draft and never on a pick, so the panel's
+  best pick is on the first screen of a phone (browser test `practice-top.e2e.mjs`).

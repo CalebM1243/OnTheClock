@@ -549,6 +549,10 @@ export interface EdgeRow {
   readonly withoutOddsAnySeason: Interval;
 }
 
+export interface EndedByHand {
+  readonly ended: number;
+}
+
 export interface EspnLeagueKept {
   readonly guillotine: boolean;
   readonly leagueId: string;
