@@ -40,6 +40,7 @@ import { Back, MORE_ID, MORE_TITLE_ID, MoreList } from "./MoreList";
 import { FIRST_TAB, MAIN_TABS, TABS, isMoreTab } from "./tabs";
 import type { LeagueAppProps } from "./types";
 import { PageHeader } from "../site/PageHeader";
+import { pageTitle } from "../site/name";
 import { PageTitle } from "../site/PageTitle";
 import { SiteFooter } from "../ui/SiteNav";
 
@@ -97,11 +98,11 @@ function Tabs(props: {
   return <TabBar tabs={MAIN_TABS} view={view} onPick={props.onPick} />;
 }
 
-/** The browser title follows the open page: "Lineup - Handcuff", "More - Handcuff". */
+/** The browser title follows the open page: "Lineup · League · Handcuff", "More · League · Handcuff". */
 function useTabTitle(view: string): void {
   useEffect(() => {
     if (typeof document === "undefined") return;
-    document.title = `${tabLabel(view)} - Handcuff`;
+    document.title = pageTitle(tabLabel(view), "League");
   }, [view]);
 }
 
