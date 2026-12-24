@@ -4820,7 +4820,8 @@
        "$ref": "#/components/schemas/AutoSubOut"
       },
       "title": "Autosubs",
-      "type": "array"
+      "type": "array",
+      "x-omitted": true
      },
      "best": {
       "items": {
@@ -4862,7 +4863,8 @@
        {
         "type": "null"
        }
-      ]
+      ],
+      "x-omitted": true
      },
      "noOdds": {
       "anyOf": [
@@ -4960,7 +4962,8 @@
      "rainPending": {
       "default": false,
       "title": "Rainpending",
-      "type": "boolean"
+      "type": "boolean",
+      "x-omitted": true
      },
      "startersKnown": {
       "title": "Startersknown",
@@ -4974,7 +4977,8 @@
        {
         "type": "null"
        }
-      ]
+      ],
+      "x-omitted": true
      },
      "team": {
       "title": "Team",
@@ -5063,12 +5067,14 @@
         "type": "null"
        }
       ],
-      "title": "Kickoff"
+      "title": "Kickoff",
+      "x-omitted": true
      },
      "locked": {
       "default": false,
       "title": "Locked",
-      "type": "boolean"
+      "type": "boolean",
+      "x-omitted": true
      },
      "low": {
       "title": "Low",
@@ -5100,7 +5106,8 @@
      "rain": {
       "default": false,
       "title": "Rain",
-      "type": "boolean"
+      "type": "boolean",
+      "x-omitted": true
      },
      "scored": {
       "anyOf": [
@@ -5111,7 +5118,8 @@
         "type": "null"
        }
       ],
-      "title": "Scored"
+      "title": "Scored",
+      "x-omitted": true
      },
      "team": {
       "anyOf": [
