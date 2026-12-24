@@ -60,6 +60,11 @@ class Settings(BaseSettings):
     max_live_drafts: int = Field(default=15, ge=1, le=100)
     """Drafts followed at once. The limit actually used is :attr:`live_drafts_limit`,
     which is lower if the Sleeper budget can't pay for this many."""
+    max_fed_drafts: int = Field(default=100, ge=1, le=500)
+    """``ONTHECLOCK_MAX_FED_DRAFTS``: drafts followed at once that a client feeds (the
+    extension reads the platform and posts the picks). They cost the server next to no
+    platform calls, so they have a limit of their own, apart from ``max_live_drafts``
+    (the drafts the server reads itself, 7 on the default budget)."""
     live_idle_seconds: float = Field(default=300.0, ge=10, le=3600)
     """A followed draft nobody has asked about for this long is dropped."""
     live_ready_timeout_seconds: float = Field(default=15.0, gt=0, le=60)

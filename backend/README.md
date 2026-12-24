@@ -998,7 +998,8 @@ file works too). See `src/ontheclock/config.py`.
 | `ONTHECLOCK_SLEEPER_BACKGROUND_SHARE` | `0.3` | The part of the Sleeper budget that one-off lookups may use. The rest is kept for following live drafts |
 | `ONTHECLOCK_SLEEPER_TIMEOUT_SECONDS` | `10` | How long one Sleeper call may take |
 | `ONTHECLOCK_SLEEPER_RETRY_BACKOFF_SECONDS` | `0.5` | Wait before the first retry of a failed Sleeper call; doubles per retry |
-| `ONTHECLOCK_MAX_LIVE_DRAFTS` | `15` | Drafts followed at once. Lowered automatically if the live part of the Sleeper budget can't pay for that many (a draft the server polls costs about 54 calls a minute; one the extension feeds, about 1.4: docs/CAPACITY.md) |
+| `ONTHECLOCK_MAX_LIVE_DRAFTS` | `15` | Drafts followed at once. Lowered automatically if the live part of the Sleeper budget can't pay for that many (a draft the server polls costs about 54 calls a minute: docs/CAPACITY.md). Drafts that have not started take no place |
+| `ONTHECLOCK_MAX_FED_DRAFTS` | `100` | Drafts followed at once that an extension feeds (about 1.4 calls a minute each), apart from `ONTHECLOCK_MAX_LIVE_DRAFTS`. When a limit is full, the account holding most places gives up its least recently used one for an account holding fewer. See `docs/CAPACITY.md` |
 | `ONTHECLOCK_LIVE_IDLE_SECONDS` | `300` | A followed draft nobody has asked about for this long is dropped |
 | `ONTHECLOCK_LIVE_READY_TIMEOUT_SECONDS` | `15` | How long the first request for a draft waits for the first full read before it is told to come back |
 | `ONTHECLOCK_MODELS_DIR` | none | Folder written by `predict train --out`. Without it the server follows drafts but has no predictions |

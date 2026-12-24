@@ -78,7 +78,15 @@ class Driver:
         return SleeperDraftSource(
             client,
             draft_id,
-            config=PollingConfig(picks_seconds=3, draft_seconds=30, idle_seconds=15, **config),
+            config=PollingConfig(
+                **{
+                    "picks_seconds": 3,
+                    "draft_seconds": 30,
+                    "idle_seconds": 15,
+                    "pre_draft_seconds": 15,  # (the default, 60, has its own test)
+                    **config,
+                }
+            ),
             clock=lambda: FIXED_NOW,
             monotonic=self.monotonic,
             sleep=self.sleep,
@@ -228,6 +236,24 @@ async def test_undo_invalidates_and_resends(
     assert picks_made(events) == [*range(1, 13), 10, 11, 12, 11, 12]
     last_11 = [e.pick for e in events if isinstance(e, PickMade) and e.pick.pick_no == 11][-1]
     assert last_11.player.platform_id == "9999"
+
+
+async def test_a_draft_that_has_not_started_is_read_once_a_minute_and_then_at_the_pace(
+    driver: Driver, sleeper_client: SleeperClient, all_picks: list[dict[str, Any]]
+) -> None:
+    driver.fake.responses[DRAFT] = driver.fake.responses[DRAFT] | {
+        "status": "pre_draft",
+        "draft_order": None,
+        "slot_to_roster_id": None,
+    }
+    driver.fake.responses[PICKS] = []
+    driver.at(130, set_status("drafting"))
+    driver.at(140, set_picks(all_picks[:2]))
+    driver.at(150, set_status("complete"))
+    events = await collect(driver.source(sleeper_client, pre_draft_seconds=60))
+    assert driver.sleeps[:2] == [60, 60]  # not every 15 s before the start
+    assert max(driver.sleeps[:3]) <= 60
+    assert picks_made(events)[:2] == [1, 2]  # and it is picked up once it starts
 
 
 async def test_waits_quietly_before_the_draft_starts(

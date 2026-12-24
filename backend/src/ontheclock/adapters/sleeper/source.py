@@ -108,6 +108,11 @@ class PollingConfig:
     picks_seconds: float = 2.0
     draft_seconds: float = 30.0
     idle_seconds: float = 15.0
+    pre_draft_seconds: float = 60.0
+    """Before the draft has started, the draft is read this often (a draft that has not
+    started costs next to nothing and takes no reading place, so it is read rarely; it
+    is picked up within this long of starting). While paused it is read every
+    ``idle_seconds``."""
     nudged_polls_per_minute: float = 20.0
     """Extra picks reads a minute that :meth:`SleeperDraftSource.look_now` may ask for
     (follow-up reads included); in an auction, the picks reads after a sale. 0 turns
@@ -135,6 +140,7 @@ class PollingConfig:
             "picks_seconds",
             "draft_seconds",
             "idle_seconds",
+            "pre_draft_seconds",
             "max_backoff_seconds",
             "fed_fresh_seconds",
             "fed_draft_seconds",
@@ -634,7 +640,12 @@ class SleeperDraftSource:
         if self._live_context.status is DraftStatus.DRAFTING:
             return self._config.picks_seconds
         # Waiting for the draft to start: a fed draft is looked at half as often.
-        return self._config.idle_seconds * (2 if self._fed_in_use() else 1)
+        base = (
+            self._config.pre_draft_seconds
+            if self._live_context.status is DraftStatus.PRE_DRAFT
+            else self._config.idle_seconds
+        )
+        return base * (2 if self._fed_in_use() else 1)
 
     def _backoff(self, failures: int) -> float:
         base = self._interval()
