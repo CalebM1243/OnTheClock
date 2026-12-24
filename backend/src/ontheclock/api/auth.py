@@ -331,6 +331,9 @@ class Me(DomainModel):
     signup: Literal["invite", "open", "full"] = "invite"
     """``invite``: only invited people may sign up; ``open``: anyone may; ``full``: open,
     but at a cap right now. Pages word themselves by it."""
+    front_results: bool = False
+    """Whether the public front page may show the replay results (a server setting, off by
+    default)."""
 
 
 def _session_account(request: Request, token: str | None) -> Account | None:
@@ -348,9 +351,10 @@ def me(request: Request) -> Me:
         raise HTTPException(status_code=429, detail="Too many requests; wait a minute.")
     store = _store(request)
     signup = store.signup_stats().state if store is not None else "invite"
+    results = request.app.state.settings.front_results
     account = _session_account(request, bearer(request) or cookie_session(request))
     if account is None:
-        return Me(signed_in=False, google=google, signup=signup)
+        return Me(signed_in=False, google=google, signup=signup, front_results=results)
     admins: frozenset[str] = request.app.state.settings.admin_email_set
     return Me(
         signed_in=True,
@@ -359,6 +363,7 @@ def me(request: Request) -> Me:
         admin=account.email in admins,
         google=google,
         signup=signup,
+        front_results=results,
     )
 
 

@@ -30,6 +30,7 @@ const probe = (
   google: true,
   signedIn: false,
   signup,
+  frontResults: false,
   ...extra,
 });
 
@@ -145,7 +146,7 @@ describe("the front page", () => {
   });
 
   it("leads with the championship number, then playoffs, with the replay qualifier and a link to how it was tested", () => {
-    page(probe("open"));
+    page(probe("open", { frontResults: true }));
     const block = screen.getByRole("region", { name: "Results from past seasons" });
     expect(block.querySelector(".otf-huge")?.textContent).toBe("69%");
     expect(block.textContent).toContain("more championships");
@@ -163,6 +164,20 @@ describe("the front page", () => {
     );
     // The long small print lives on the Stats page, not here.
     expect(block.textContent).not.toContain("no trades or waiver claims");
+  });
+
+  it("shows no results block unless the server says so, and is still a full page", () => {
+    page(probe("open"));
+    expect(screen.queryByRole("region", { name: "Results from past seasons" })).toBeNull();
+    expect(screen.queryByText(/championships|playoffs/i)).toBeNull();
+    expect(screen.queryByRole("link", { name: "How we tested" })).toBeNull();
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toMatch(/help you win/);
+    expect(
+      screen.getByRole("region", { name: "Help all season, not just on draft night" }),
+    ).toBeTruthy();
+    cleanup();
+    page(null);
+    expect(screen.queryByRole("region", { name: "Results from past seasons" })).toBeNull();
   });
 
   it("puts the lineup number on the Lineups card and describes guillotine leagues within the wording", () => {

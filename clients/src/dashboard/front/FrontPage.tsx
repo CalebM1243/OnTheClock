@@ -323,7 +323,7 @@ export function FrontPage(props: {
         height={520}
         alt="The Handcuff panel in a draft: the top pick for your team with its reasons, and the other options with each one's chance of still being there at your next pick."
       />
-      <Result />
+      {account?.frontResults === true ? <Result /> : null}
       <div class="otf-actions">
         <a class="otf-secondary" href="extension/">
           Get the Chrome extension

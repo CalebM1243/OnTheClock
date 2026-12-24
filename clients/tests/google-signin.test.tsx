@@ -180,7 +180,12 @@ describe("the key form with Google sign-in off, or no clear answer", () => {
     serverSays(() => json({}, 503));
     expect(await probeAccount()).toBeNull();
     serverSays(me(true));
-    expect(await probeAccount()).toEqual({ google: true, signedIn: false, signup: "invite" });
+    expect(await probeAccount()).toEqual({
+      google: true,
+      signedIn: false,
+      signup: "invite",
+      frontResults: false,
+    });
   });
 });
 
