@@ -29,6 +29,7 @@ from ontheclock.domain.models import DomainModel
 from ontheclock.league_copies import Kind, restored
 from ontheclock.rivalry.compute import Game
 from ontheclock.rivalry.service import RivalriesNotReadyError, RivalryService
+from ontheclock.story.builtin import recap_of
 from ontheclock.story.facts import StoryBook, WeekFacts, with_history
 from ontheclock.transactions.report import Card
 from ontheclock.transactions.service import TransactionService, TransactionsNotReadyError
@@ -137,6 +138,29 @@ class NextGameOut(DomainModel):
     series: SeriesOut | None = None
 
 
+class GameTextOut(DomainModel):
+    game: int
+    """Index into ``games``."""
+    situation: str
+    headline: str
+    text: str
+
+
+class RecapOut(DomainModel):
+    """The built-in recap (no model, no cost): sentences filled from the week's facts."""
+
+    headline: str
+    games: list[GameTextOut]
+    """The lead game first, then the others."""
+    awards: list[str]
+    watch: str | None
+    """The game to watch next week."""
+    chat: str
+    """Plain text for the league's group chat, under 700 characters."""
+    ai: str
+    """The facts and instructions, to paste into an assistant the person already uses."""
+
+
 class WeekStory(DomainModel):
     season: int
     week: int
@@ -154,12 +178,18 @@ class WeekStory(DomainModel):
     playoff_teams: int | None
     playoff_scores_known: bool
     guillotine: bool
+    recap: RecapOut
     read_at: datetime | None = None
 
     @classmethod
     def of(cls, facts: WeekFacts, book: StoryBook, read_at: datetime | None) -> WeekStory:
         return cls.model_validate(
-            {**dataclasses.asdict(facts), "finished_weeks": book.finished, "read_at": read_at}
+            {
+                **dataclasses.asdict(facts),
+                "finished_weeks": book.finished,
+                "recap": dataclasses.asdict(recap_of(facts)),
+                "read_at": read_at,
+            }
         )
 
 
