@@ -26,7 +26,7 @@ correct a date the NFL moves.
 | What | From | Until then |
 | --- | --- | --- |
 | Size of the news effect on 2026 | #429, January 2027 | not known |
-| Prompt version that passed the audit | #425 | `extract_v1` |
+| Prompt version that passed the audit | #425 | `extract_v2`, not yet audited |
 | Are Sleeper's saved weekly numbers free of later news? | the leak check, #337 | the weekly odds are provisional |
 | First kickoff of 2027 | the NFL schedule, in May | assumed 8 September or later |
 | Script and SHA-256 for the combined number (amendment 5) | #871 | no verdict on it |
@@ -64,7 +64,7 @@ most 14 days old. Personal, non-commercial use only.
 
 - Items: GDELT headlines and summaries (`gdelt.gal`) and the nflverse tables in the evidence
   log, fetched by the cutoff.
-- Reader: `claude-sonnet-5-5`, prompt `extract_v1`, on the plan's allowance.
+- Reader: `claude-sonnet-5-5`, prompt `extract_v2`, on the plan's allowance.
 - Prices: the packaged `backend/src/ontheclock/news/effects.json`. Priced are a season-ending
   injury, a retirement, a suspension, `injury:out_short` and `injury:out_long`. Everything else
   is reported and moves nothing.
@@ -311,7 +311,8 @@ CUTOFF and DEADLINE are the times of the table under "Dates", written like
 `2027-08-27T23:59:00+00:00`.
 
 1. `ontheclock news collect --out data/news`
-2. `ontheclock news extract --out data/news --cutoff CUTOFF`. If it stops at the usage limit, run
+2. `ontheclock news extract --out data/news --cutoff CUTOFF --week-1 WEEK1`, where WEEK1 is the day of
+   week 1's first game of 2027 (like `2027-09-09`). If it stops at the usage limit, run
    it again later. It goes on where it was.
 3. `ontheclock admin captures pull --out data/server-captures`, with `--server` and the server's
    address. The daily task does this too.
@@ -646,3 +647,9 @@ is written with the January 2028 scoring, next to TOP5; this paragraph is the wh
   switch anything on, so the main tests' error rates stay as they are. Anyone who wants a verdict for
   either row has to say so by amendment before 30 June 2027, and the preseason test's error rate is
   then split among everything that gets one, as "Ideas counted so far" says.
+
+**2026-12-24, the reader's prompt (#1245).** No 2027 data existed. The August 2026 audit failed
+because the reader had to give every injury a length. The prompt is now `extract_v2`: injuries have
+a fifth detail, `length_unknown`, which is unpriced like `back_by_week_1`; a few classes are defined
+more tightly; the reader is told when week 1 starts; and contract-listing pages are not read. The
+versions, prices, measures and pass rules are unchanged.
