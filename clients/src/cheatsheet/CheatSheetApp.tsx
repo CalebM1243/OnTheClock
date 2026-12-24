@@ -79,6 +79,11 @@ function serverOf(props: CheatSheetProps, token: string): Server {
   };
 }
 
+const NOT_A_LINK: Step = {
+  kind: "problem",
+  message: "That isn't a Sleeper draft link or number.",
+};
+
 export function CheatSheetApp(props: CheatSheetProps): JSX.Element {
   const { storage } = props;
   const [token, setToken] = useState(() => loadRemembered(storage).token);
@@ -102,10 +107,7 @@ export function CheatSheetApp(props: CheatSheetProps): JSX.Element {
   };
   const findTeams = async (): Promise<void> => {
     const draftId = draftIdFromInput(text);
-    if (draftId === null) {
-      setStep({ kind: "problem", message: "That isn't a Sleeper draft link or number." });
-      return;
-    }
+    if (draftId === null) return void setStep(NOT_A_LINK);
     setStep({ kind: "working", what: "Reading the draft" });
     const board = await loadBoard(server(), draftId);
     setStep(board.kind === "ok" ? { kind: "teams", draftId, snapshot: board.value } : board);
