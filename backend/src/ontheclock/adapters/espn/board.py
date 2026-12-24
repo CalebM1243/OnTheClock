@@ -30,6 +30,12 @@ out, and it does no I/O. The rules:
 * **No order yet** (the league was read before ESPN set it): once the first round's
   picks are on the board, made by as many different teams as the league has, their
   order is the board's columns.
+* **The room can undo several picks, or reset.** One pick (the clock goes back to the
+  team that made our latest) is dropped at once. Further back, two signs must agree
+  before anything is removed (see :meth:`_back_several`, :meth:`_rewind_to_init`); a
+  sign alone never removes a pick, and when they disagree the board is left as it is.
+  What a real room sends on an undo has never been recorded (#244): these are the
+  plausible lines, not ESPN's.
 * **Auctions** have no pick order: picks are numbered in the order they are won. A
   sale is a ``SOLD`` line, which carries the price; a keeper's price comes from the
   league (``bidAmount``). ``NOMINATION`` and ``BID`` lines say who is up for bids
@@ -40,9 +46,10 @@ out, and it does no I/O. The rules:
 from __future__ import annotations
 
 import logging
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
+from itertools import count, islice
 
 from ontheclock.adapters.espn.frames import (
     Autodraft,
@@ -78,6 +85,18 @@ from ontheclock.domain.models import DraftContext, DraftPick, Manager, TradedPic
 log = logging.getLogger(__name__)
 
 MAX_UNKNOWN_KINDS = 32
+
+RECENT_LINES = 16
+"""How many recent ``SELECTING`` / ``SELECTED`` lines are kept to spot an undo."""
+
+UNDO_SECONDS_PER_PICK = 5
+"""Lines lost for more than a round read exactly like the room going back, since a snake
+repeats every two rounds. A loss that long takes time: the clock lines of an undo are
+believed only if they follow the clock line for our next pick in less than a round of
+picks at this pace. A slower undo waits for the room's list."""
+
+REPEAT_WINDOW = timedelta(seconds=3)
+"""A bid line this soon after a sale is the room repeating itself, not the sale undone."""
 
 MAX_BLOCK_ID_CHARS = 12
 """The longest player id a block carries (``AuctionBlock.platform_id``)."""
@@ -122,6 +141,19 @@ class Clocked:
     observed_at: datetime
 
 
+@dataclass(frozen=True, slots=True)
+class _Line:
+    """One recent snake line: a clock line (``player`` is ``None``) or a pick."""
+
+    team: int
+    player: int | None
+    exact: bool
+    """Every pick before it was numbered without a gap or a fill."""
+    at: datetime
+    latest: int
+    """Our latest live pick when the line came."""
+
+
 class PickTracker:
     """The board of one ESPN draft, built from its frames."""
 
@@ -150,6 +182,15 @@ class PickTracker:
         whom to put up; ``None`` once a sale (or a bid) moves it on, until the next line."""
         self.stats = FrameStats()
         self._missing_reported: tuple[int, ...] = ()
+        self._lines: list[_Line] = []
+        """Recent snake lines, oldest first."""
+        self._exact = True
+        """Picks so far were each the board's next empty pick: the numbers can be trusted.
+        A pick that skipped one (a lost line) or filled one is not that, nor is a board
+        whose list could not be read, until a list that reaches our latest pick fills it."""
+        self._rewind: int | None = None
+        """The first empty pick of the room's last list when it is before our latest pick:
+        a clock line for that pick's owner then says the room went back to it."""
 
     # ----------------------------------------------------------------- queries
 
@@ -178,16 +219,21 @@ class PickTracker:
         events: list[DraftEvent] = []
         match frame:
             case Selected():
+                self._log(frame.team_id, frame.player_id, observed_at)
                 events += self._selected(frame.team_id, frame.player_id, observed_at)
             case Sold() | Nomination() | Bid():
                 events += self._auction_frame(frame, observed_at)
             case Init():
                 self._undone = self._replacement = None
+                self._lines.clear()
                 self._count_init(frame)
                 events += self._init_frame(frame, observed_at)
             case Selecting():
                 events += self._confirm_undo(frame.team_id)
+                events += self._rewind_to_init(frame.team_id, observed_at)
                 events += self._clock_back(frame.team_id)
+                self._log(frame.team_id, None, observed_at)
+                events += self._back_several(observed_at)
                 self.clock = Clocked(frame.team_id, frame.millis, observed_at)
                 events += self.drafting()
             case State():
@@ -320,16 +366,74 @@ class PickTracker:
                 return self.drafting() + self._set_block(None, observed_at, choosing)
             case Bid():
                 self.stats.bids += 1
+                undone = self._sale_undone(frame.player_id, observed_at)
                 if self._sold_already(frame.player_id):
                     return self.drafting()
                 block = self._block_of(frame, observed_at)
-                return self.drafting() + self._set_block(block, observed_at)
+                return undone + self.drafting() + self._set_block(block, observed_at)
 
     def _sold(self, frame: Sold, observed_at: datetime) -> list[DraftEvent]:
-        events = self._selected(frame.team_id, frame.player_id, observed_at, price=frame.price)
+        events = self._resale(frame, observed_at)
+        events += self._selected(frame.team_id, frame.player_id, observed_at, price=frame.price)
         if events:
             self.stats.sales += 1
         return events + self._set_block(None, observed_at)
+
+    def _drop_sale(self, number: int) -> list[DraftEvent]:
+        """Take the sale at ``number`` off the board; later sales move up to close the gap
+        (picks are numbered in the order won)."""
+        sold = {n: p for n, p in self.picks.items() if n >= number and not p.is_keeper}
+        for n in sold:
+            self._pick_of_player.pop(self.picks.pop(n).player.player_key, None)
+        events: list[DraftEvent] = [PicksInvalidated(from_pick_no=number)]
+        for n, old in sorted(sold.items()):
+            if n == number:
+                continue
+            moved = self._pick(
+                next(free for free in count(number) if free not in self.picks),
+                int(old.manager.platform_id),
+                int(old.player.platform_id),
+                old.observed_at,
+                price=old.auction_amount,
+            )
+            self._store(moved)
+            events.append(PickMade(pick=moved))
+        self._cursor = max(self.picks, default=0)
+        self.stats.picks = len(self.picks)
+        return events + self._reopen()
+
+    def _reopen(self) -> list[DraftEvent]:
+        """A draft that had every pick is not complete any more."""
+        if self.status is DraftStatus.COMPLETE and not self.complete:
+            return [self._status(DraftStatus.DRAFTING)]
+        return []
+
+    def _resale(self, frame: Sold, observed_at: datetime) -> list[DraftEvent]:
+        """A player already sold, sold again to another team or for another price: the
+        room undid the first sale. Replace it (later sales keep their order, the new one
+        is last). The same sale again (a replay) is not news."""
+        number = self._pick_of_player.get(self.players.resolve(frame.player_id).player_key)
+        old = None if number is None else self.picks.get(number)
+        if old is None or old.is_keeper:
+            return []
+        same_team = old.manager.platform_id == str(frame.team_id)
+        if same_team and old.auction_amount in (None, frame.price):
+            return []
+        return self._drop_sale(old.pick_no)
+
+    def _sale_undone(self, player_id: int, observed_at: datetime) -> list[DraftEvent]:
+        """Bidding on a player we have as sold: the room undid that sale. Only our latest
+        sale counts (a replay after a reconnect sends the bids of earlier sales again),
+        and a line right after the sale is the room repeating itself."""
+        if self.context.settings.draft_type is not DraftType.AUCTION:
+            return []
+        number = self._pick_of_player.get(self.players.resolve(player_id).player_key)
+        pick = None if number is None else self.picks.get(number)
+        if pick is None or pick.is_keeper or number != max(self.picks):
+            return []
+        if observed_at - pick.observed_at < REPEAT_WINDOW:
+            return []
+        return self._drop_sale(number)
 
     def _sold_already(self, player_id: int) -> bool:
         """A late bid clock tick or bid for a player already won (lines reordered, or
@@ -380,11 +484,13 @@ class PickTracker:
             or frame.player_id is None
             or frame.amount is None
             or self.status is not DraftStatus.DRAFTING
-            or self._sold_already(frame.player_id)
         ):
             return []
+        undone = self._sale_undone(frame.player_id, observed_at)
+        if self._sold_already(frame.player_id):
+            return undone
         bid = Bid(frame.team_id, frame.player_id, frame.amount, frame.millis)
-        return self._set_block(self._block_of(bid, observed_at), observed_at)
+        return undone + self._set_block(self._block_of(bid, observed_at), observed_at)
 
     def _set_block(
         self, block: AuctionBlock | None, observed_at: datetime, choosing: int | None = None
@@ -413,6 +519,8 @@ class PickTracker:
         if pick_no is None:
             log.warning("draft %s: a pick past the end of the board", self.context.draft_id)
             return []
+        if self.total_picks is not None and pick_no != self._next_empty(self._cursor):
+            self._exact = False
         self._cursor = max(self._cursor, pick_no)
         pick = self._pick(pick_no, team_id, player_id, observed_at, price=price)
         self._store(pick)
@@ -486,6 +594,134 @@ class PickTracker:
             PickMade(pick=undone),
             PickMade(pick=moved),
         ]
+
+    def _log(self, team_id: int, player_id: int | None, observed_at: datetime) -> None:
+        lines = self._lines
+        lines.append(_Line(team_id, player_id, self._exact, observed_at, self._cursor))
+        del lines[:-RECENT_LINES]
+
+    def _number_of(self, player_id: int | None) -> int | None:
+        if player_id is None:
+            return None
+        return self._pick_of_player.get(self.players.resolve(player_id).player_key)
+
+    def _remove_from(self, number: int) -> list[DraftEvent]:
+        """Take every pick from ``number`` on off a snake board (kept players stay)."""
+        for n in [n for n in self.picks if n >= number and not self.picks[n].is_keeper]:
+            self._pick_of_player.pop(self.picks.pop(n).player.player_key, None)
+        self._cursor = number - 1
+        self.stats.picks = len(self.picks)
+        self._undone = self._replacement = None
+        self._rewind = None
+        self._exact = True  # everything below was listed or followed the board
+        return [PicksInvalidated(from_pick_no=number)]
+
+    def _live_picks(self, first: int) -> Iterator[int]:
+        """Pick numbers from ``first`` on that the clock visits: not a kept player's."""
+        for number in count(first):
+            pick = self.picks.get(number)
+            if pick is None or not pick.is_keeper:
+                yield number
+
+    def _turns_from(self, first: int, turns: int) -> tuple[str | None, ...]:
+        """Who is on the clock for ``turns`` picks from ``first`` on (``None`` past the
+        end of the draft)."""
+        return tuple(self._owner(n) for n in islice(self._live_picks(first), turns))
+
+    def _clock_jump(self) -> tuple[_Line, list[_Line]] | None:
+        """The latest clock line for our next pick that was followed at once by another
+        clock line, with no pick between them and too soon for a round of picks to have
+        been lost (what an undo looks like, and lines lost for a round do not), and the
+        lines since it, a clock line repeated at once counted once."""
+        lines = self._lines
+        round_time = timedelta(seconds=UNDO_SECONDS_PER_PICK * self.context.settings.teams)
+        for i in range(len(lines) - 2, -1, -1):
+            waiting, after = lines[i], lines[i + 1]
+            if (
+                waiting.player is None
+                and after.player is None
+                and after.at - waiting.at < round_time
+                and self._owner(next(self._live_picks(waiting.latest + 1))) == str(waiting.team)
+            ):
+                since = [after]
+                for line in lines[i + 2 :]:
+                    if line.player is not None or (since[-1].team, since[-1].player) != (
+                        line.team,
+                        None,
+                    ):
+                        since.append(line)
+                return waiting, since
+        return None
+
+    def _back_several(self, observed_at: datetime) -> list[DraftEvent]:
+        """The clock went back more than one pick. The signs must agree: the room left our
+        next pick for another clock line at once (see :meth:`_clock_jump`); since then at
+        least three clock lines, each but the last with its pick, name the owners of as
+        many picks in a row at or before the pick we had reached; and those picks are not
+        on the board where those owners' picks are. Then everything from the first of them
+        is removed and the picks heard since are placed again. Kept players are skipped, as
+        the clock skips them. Anything less clean (a missing line, a board that already
+        fits, lines that also fit the picks still to come, or numbers that could not be
+        trusted when the clock left because a line had been lost) leaves the board as it
+        is."""
+        if self.total_picks is None or not self.context.has_pick_order:
+            return []
+        found = self._clock_jump()
+        if found is None:
+            return []
+        jump, since = found
+        clocks, picks = since[0::2], since[1::2]
+        if (
+            not jump.exact
+            or len(since) < 5
+            or len(since) % 2 == 0
+            or any(line.player is not None for line in clocks)
+            or any(
+                p.player is None or p.team != c.team for c, p in zip(clocks, picks, strict=False)
+            )
+        ):
+            return []
+        numbers = [self._number_of(line.player) for line in picks]
+        if any(number is None for number in numbers):
+            return []
+        teams = tuple(str(line.team) for line in clocks)
+        latest = jump.latest
+        ahead_of_us = islice(self._live_picks(latest + 1), self.context.settings.teams + 1)
+        for ahead in ahead_of_us:
+            owners = self._turns_from(ahead, len(teams))
+            if all(o is None or o == t for o, t in zip(owners, teams, strict=True)):
+                return []  # the clock lines fit the picks after our latest one
+        start = next(
+            (
+                m
+                for m in range(latest, 0, -1)
+                if next(self._live_picks(m)) == m and self._turns_from(m, len(teams)) == teams
+            ),
+            None,
+        )
+        if start is None or start > (numbers[0] or 0):
+            return []
+        if numbers == list(islice(self._live_picks(start), len(numbers))):
+            return []  # the picks are already where the clock says
+        events = self._remove_from(start)
+        self._lines = self._lines[-1:]
+        for line in picks:
+            events += self._selected(line.team, line.player or 0, observed_at)
+        return events + self._reopen()
+
+    def _rewind_to_init(self, team_id: int, observed_at: datetime) -> list[DraftEvent]:
+        """After the room's list ended before our latest pick, the next clock line for the
+        owner of its first empty pick (who is not due next on our board) says the room
+        went back to it: remove from there. The list alone removes nothing; with no pick
+        of ours that far back, or a clock line for anyone else, nothing changes."""
+        number, self._rewind = self._rewind, None
+        if number is None or self.total_picks is None:
+            return []
+        if self._owner(number) != str(team_id) or self._owns_next_empty(self._cursor, team_id):
+            return []
+        if not any(n >= number and not p.is_keeper for n, p in self.picks.items()):
+            return []
+        return self._remove_from(number) + self._reopen()
 
     def _last_by(self, team_id: int) -> DraftPick | None:
         """Our latest live pick, if this team made it (not a keeper, snake with known order)."""
@@ -604,8 +840,15 @@ class PickTracker:
     def _init_frame(self, frame: Init, observed_at: datetime) -> list[DraftEvent]:
         board = frame.board if self._whole_board(frame.board) else ()
         if not board:
-            return self._init(frame.picks, observed_at)
+            listed = {r.pick_no for r in frame.picks}
+            if listed:  # a list we could not read looks like an empty one: it says nothing
+                self._note_list_end(listed)
+            elif any(not p.is_keeper for p in self.picks.values()):
+                self._exact = False  # a list we should have had: picks may be missing
+            events = self._init(frame.picks, observed_at)
+            return events
         self.stats.boards += 1
+        self._note_list_end({b.pick_no for b in board if b.player_id is not None})
         events = self._adopt_order(board)
         made = [(b.pick_no, b.team_id, b.player_id) for b in board if b.player_id is not None]
         if self.status is DraftStatus.PRE_DRAFT and self.context.league_kind is LeagueKind.KEEPER:
@@ -617,6 +860,16 @@ class PickTracker:
         if first_empty is not None:
             events += self.keepers([m for m in made if m[0] > first_empty], observed_at)
         return events
+
+    def _note_list_end(self, listed: set[int]) -> None:
+        """Remember where the room's list ends if that is before our latest pick. It ends
+        at its first empty pick only if nothing but kept players comes after: a hole with
+        picks behind it is a pick we could not read."""
+        first_empty = next(n for n in count(1) if n not in listed)
+        kept = all(n in self.picks and self.picks[n].is_keeper for n in listed if n > first_empty)
+        past = any(n >= first_empty and not p.is_keeper for n, p in self.picks.items())
+        ends = kept and past and self.total_picks is not None
+        self._rewind = first_empty if ends else None
 
     def _whole_board(self, board: tuple[BoardPick, ...]) -> bool:
         total = self.total_picks
@@ -708,8 +961,10 @@ class PickTracker:
             for pick_no, pick in sorted(later.items()):
                 if pick_no not in wanted and pick_no not in self.picks:
                     self._add_unless_placed(pick, events)
+        reaches = max(wanted) >= self._cursor
         self._cursor = max(self._cursor, max(wanted))
         self.stats.picks = len(self.picks)
+        self._exact = self._exact or (reaches and not self.missing())
         return events
 
     def _first_change(

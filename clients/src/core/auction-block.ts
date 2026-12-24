@@ -193,8 +193,9 @@ export function readBlockMessage(data: unknown): { draftId: string; news: BlockN
   if (typeof draftId !== "string" || !DRAFT_ID.test(draftId) || !isRecord(news)) return null;
   const at = typeof news.at === "number" ? wholeNumber(news.at, 0, MAX_TIME) : null;
   const block = readBlock(news.block);
-  if (at === null || block === undefined) return null;
-  return { draftId, news: { block, at } };
+  const nominatingSlot = news.nominatingSlot === undefined ? null : postedSlot(news.nominatingSlot);
+  if (at === null || block === undefined || nominatingSlot === undefined) return null;
+  return { draftId, news: { block, at, ...choosing(block === null ? nominatingSlot : null) } };
 }
 
 /** Fetch as the content script has it; a parameter so the tests need no network. */

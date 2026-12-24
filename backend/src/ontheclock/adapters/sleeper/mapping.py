@@ -260,7 +260,9 @@ def map_divisions(league: SleeperLeague | None, rosters: Sequence[SleeperRoster]
     return divisions if len(set(divisions.values())) >= 2 else {}
 
 
-def map_roster(league: SleeperLeague | None, settings: SleeperDraftSettings) -> RosterRequirements:
+def map_roster(
+    league: SleeperLeague | None, settings: SleeperDraftSettings, *, auction: bool = False
+) -> RosterRequirements:
     slots: list[RosterSlot] = []
     reserve = 0
     if league is not None and league.roster_positions:
@@ -287,9 +289,24 @@ def map_roster(league: SleeperLeague | None, settings: SleeperDraftSettings) -> 
         raise UnexpectedPayloadError(f"draft lists {len(slots)} roster spots")
     # A draft with more rounds than the slots listed (a mock lists no bench): the rest
     # of the picks sit on the bench.
-    return RosterRequirements.from_slot_list(
+    roster = RosterRequirements.from_slot_list(
         slots, reserve_slots=reserve, position_limits=map_position_limits(settings)
     ).for_rounds(settings.rounds)
+    return _trim_bench(roster, settings.rounds) if auction else roster
+
+
+def _trim_bench(roster: RosterRequirements, rounds: int) -> RosterRequirements:
+    """An auction with fewer rounds than roster spots buys ``rounds`` players a team
+    (the rest come from waivers), so the bench shrinks: every open spot holds back a
+    dollar. With more starting spots than rounds the roster is left as it is."""
+    extra = roster.size - rounds
+    if extra <= 0 or roster.starters > rounds:
+        return roster
+    slots = dict(roster.slots)
+    bench = slots.pop(RosterSlot.BENCH, 0) - extra
+    if bench > 0:
+        slots[RosterSlot.BENCH] = bench
+    return roster.model_copy(update={"slots": slots})
 
 
 def starting_slots(settings: SleeperDraftSettings) -> int | None:
@@ -480,7 +497,9 @@ def build_context(
         managers=managers,
         slot_to_manager_id=slot_map,
         traded_picks=map_traded_picks(draft, traded_picks, manager_ids),
-        roster=map_roster(league, draft.settings),
+        roster=map_roster(
+            league, draft.settings, auction=map_draft_type(draft.type) is DraftType.AUCTION
+        ),
         scoring=map_scoring(league, draft),
         keepers=map_keepers(rosters),
         start_time=from_epoch_ms(draft.start_time),
@@ -503,6 +522,12 @@ def map_player(pick: SleeperPick) -> PlayerRef:
     )
 
 
+def _drafted(pick: SleeperPick, listed: Position | None, roster: RosterRequirements) -> PlayerRef:
+    player = map_player(pick)
+    position = fitting_position(player.position, listed, roster)
+    return player.model_copy(update={"position": position})
+
+
 def _manager_for_pick(pick: SleeperPick, context: DraftContext) -> str:
     known = {m.platform_id for m in context.managers}
     if pick.roster_id is not None and str(pick.roster_id) in known:
@@ -519,7 +544,33 @@ def _manager_for_pick(pick: SleeperPick, context: DraftContext) -> str:
     )
 
 
-def map_pick(pick: SleeperPick, context: DraftContext, observed_at: datetime) -> DraftPick:
+def fitting_position(
+    position: Position | None, listed: Position | None, roster: RosterRequirements
+) -> Position | None:
+    """The position a drafted player fills in this league. A pick carries one position;
+    Sleeper's player list may know another (a two-way player: a cornerback who also
+    plays receiver is a receiver where there is no spot for a cornerback). The pick's
+    own stands while a starting spot takes it."""
+    if listed is None or listed is position:
+        return position
+    starts = {
+        fills
+        for slot, count in roster.slots.items()
+        if count and slot.is_starter
+        for fills in slot.eligible
+    }
+    return listed if position not in starts and listed in starts else position
+
+
+def map_pick(
+    pick: SleeperPick,
+    context: DraftContext,
+    observed_at: datetime,
+    *,
+    listed: Position | None = None,
+) -> DraftPick:
+    """``listed``: the player's position in Sleeper's player list, when it is held (see
+    :func:`fitting_position`)."""
     teams = context.settings.teams
     round_pick = (pick.pick_no - 1) % teams + 1
     if context.settings.draft_type is not DraftType.AUCTION:
@@ -541,7 +592,7 @@ def map_pick(pick: SleeperPick, context: DraftContext, observed_at: datetime) ->
         round_pick=round_pick,
         draft_slot=pick.draft_slot,
         manager=manager,
-        player=map_player(pick),
+        player=_drafted(pick, listed, context.roster),
         is_keeper=bool(pick.is_keeper),
         auction_amount=(
             pick.metadata.amount if context.settings.draft_type is DraftType.AUCTION else None
