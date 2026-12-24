@@ -15,6 +15,7 @@ from ontheclock.adapters.sleeper.client import (
     DEFAULT_PROJECTIONS_URL,
     DEFAULT_WEEKLY_PROJECTIONS_URL,
 )
+from ontheclock.api.waivers import get_waivers_of
 from ontheclock.config import Settings
 from ontheclock.lineups.advice import advise
 from ontheclock.lineups.espn import (
@@ -275,6 +276,29 @@ def test_a_starter_on_bye_is_named_on_lineup_and_valued_on_trades(league: FakeSl
     shown = next(p for p in trade["teams"][0]["players"] if p["playerId"] == "bye")
     assert (shown["name"], shown["position"]) == ("Off Week", "WR")
     assert shown["rosPoints"] > 0
+
+
+def test_a_sleeper_starter_on_a_bye_is_said_to_be(league: FakeSleeperAPI) -> None:
+    class Byes(Rested):
+        async def byes(self, season: int) -> dict[str, int]:  # type: ignore[override]
+            return {"DET": 9}
+
+    rosters: Any = league.responses[f"/league/{LEAGUE}/rosters"]
+    rosters[0]["players"] = [*rosters[0]["players"], "bye"]
+    row = {"player_id": "bye", "stats": {"pts_std": 170.0},
+           "player": {"first_name": "Off", "last_name": "Week", "position": "WR",
+                      "team": "DET"}}  # fmt: skip
+    season = f"{DEFAULT_PROJECTIONS_URL}/projections/"
+    league.router.get(url__startswith=season).mock(
+        side_effect=lambda request: httpx.Response(200, json=[*PROJECTED, row])
+    )
+    league.responses[f"/league/{LEAGUE}/matchups/9"] = _matchups(["q1", "r1", "bye"], ["q2"])
+    with _api() as api:
+        api.app.state.game_lines = Byes()  # type: ignore[attr-defined]
+        get_waivers_of(api.app)._lines = Byes()  # type: ignore[assignment, arg-type]
+        lineup = api.get(f"{ROUTE}/lineup", params={"user": "me_user"}).json()
+    (hole, *_) = [h for h in lineup["holes"] if h["player"]]
+    assert hole["reason"] == "on a bye"
 
 
 @pytest.mark.parametrize(("status", "floor"), [("QUESTIONABLE", False), ("ACTIVE", True)])

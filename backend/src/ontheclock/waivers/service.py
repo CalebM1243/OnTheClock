@@ -528,6 +528,10 @@ class WaiverService:
         }
         return players, numbers.read_at, outlook, unseated, numbers.source
 
+    async def byes(self, season: str) -> Mapping[str, int] | None:
+        """Each team's bye week, ``None`` when the schedule can't be read."""
+        return await _byes(self._lines, season)
+
     async def season_rows(self, season: str, *, owner: bool = False) -> list[SleeperStatRow]:
         """The season projections (the copy kept for advice). ``owner``: as for
         :meth:`league_players`, an older or saved copy will do when they can't be read."""

@@ -276,6 +276,9 @@ class _Lines:
     async def week(self, season: int, week: int) -> WeekLines:
         return self._games
 
+    async def byes(self, season: int) -> None:
+        return None
+
 
 def test_the_sleeper_route_shows_the_score_and_the_locks(league: FakeSleeperAPI) -> None:
     teams = {t: THURSDAY for t in ("KC", "BUF", "SF", "DAL", "PHI", "MIA")}

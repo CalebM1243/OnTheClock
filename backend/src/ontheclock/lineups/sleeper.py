@@ -19,7 +19,7 @@ from ontheclock.lineups.subs import valid_max_subs
 from ontheclock.trades.league import TradeLeague, TradeTeam
 from ontheclock.trades.sleeper import sleeper_league
 from ontheclock.waivers.elimination_sleeper import elimination_state, is_guillotine
-from ontheclock.waivers.live import MAX_SEATS, LivePlayer
+from ontheclock.waivers.live import MAX_SEATS, LivePlayer, with_byes
 from ontheclock.waivers.season_end import sleeper_over, two_week_matchup
 from ontheclock.waivers.service import (
     LeagueNotReadyError,
@@ -64,6 +64,7 @@ class LineupService:
         )
         matchups = value(matchups_r)
         players, read_at, _, _, source = value(players_r)
+        players = with_byes(players, await self._waivers.byes(season))  # to say "on a bye"
         made = sleeper_week(
             league=league, rosters=rosters, users=users, matchups=matchups, week=week,
             players=players, projections_at=read_at, user_id=user_id,
@@ -112,6 +113,7 @@ class LineupService:
         )
         matchups = value(matchups_r)
         players, read_at, _, _, source = value(players_r)
+        players = with_byes(players, await self._waivers.byes(season))  # to say "on a bye"
         out: dict[int, LineupWeek] = {}
         for roster in rosters if isinstance(rosters, list) else []:
             owner_id = _owner_of(roster)
