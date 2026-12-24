@@ -17,15 +17,18 @@ export function engineName(env = process.env) {
  * Launch the browser for this run. OTC_CHROMIUM (a path) picks the Chromium to use and is
  * ignored for WebKit; `options` are passed on (Chromium-only ones are dropped for WebKit).
  */
-export function launchBrowser(options = {}, env = process.env) {
-    if (engineName(env) === "webkit") {
-        const { headless = true } = options;
-        return webkit.launch({ headless });
-    }
+export async function launchBrowser(options = {}, env = process.env) {
+    const name = engineName(env);
     const { headless = true, ...rest } = options;
-    return chromium.launch({
-        headless,
-        ...rest,
-        ...(env.OTC_CHROMIUM ? { executablePath: env.OTC_CHROMIUM } : {}),
-    });
+    const browser =
+        name === "webkit"
+            ? await webkit.launch({ headless })
+            : await chromium.launch({
+                  headless,
+                  ...rest,
+                  ...(env.OTC_CHROMIUM ? { executablePath: env.OTC_CHROMIUM } : {}),
+              });
+    // In the CI log this shows that a WebKit run really used WebKit.
+    console.log(`engine: ${name} ${browser.version()}`);
+    return browser;
 }

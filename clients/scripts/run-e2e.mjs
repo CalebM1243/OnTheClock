@@ -17,8 +17,6 @@ import { fileURLToPath } from "node:url";
 
 export const OWN_PARTS = { a11y: "a11y.e2e.mjs", league: "league-pages.e2e.mjs" };
 export const PARTS = ["a11y", "league", "rest"];
-// Slowest first, so the last file started is a short one. A name missing here, or listed
-// here but gone, only changes the order: it is never an error.
 // The checks that also run in WebKit (Safari's engine) as a part of their own, with
 // OTC_ENGINE=webkit: `node scripts/run-e2e.mjs webkit`. They are also in "rest", which runs
 // them in Chromium. Only checks that need no extension belong here. boot-guard joins once
@@ -29,6 +27,8 @@ export const WEBKIT_FILES = [
     "practice-top.e2e.mjs",
     "site-frame.e2e.mjs",
 ];
+// Slowest first, so the last file started is a short one. A name missing here, or listed
+// here but gone, only changes the order: it is never an error.
 const SLOW_FIRST = ["boot-guard.e2e.mjs", "espn-league-note.e2e.mjs", "by-hand-carry.e2e.mjs"];
 const SIZE_LIMIT_MS = 4 * 60 * 1000;
 const AT_ONCE = 2;
