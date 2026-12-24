@@ -118,7 +118,9 @@ function PlayerTable(props: { readonly players: readonly DynastyValuedPlayer[] }
                 </small>
               </td>
               <td class="otdy-wide">
-                <span class={`otdy-pos otdy-pos-${p.position}`}>{p.position}</span>
+                <span class="ot-pos" data-pos={p.position}>
+                  {p.position}
+                </span>
               </td>
               <td class="otdy-wide">{p.team ?? "FA"}</td>
               <td class="otdy-valcell">

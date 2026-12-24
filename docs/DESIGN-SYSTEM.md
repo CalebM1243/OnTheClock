@@ -30,6 +30,15 @@ page) shares one look, defined in `clients/src/site/`:
 The draft panel (`clients/src/ui/styles.ts`) keeps its own variables on `.otc` because the
 extension puts it in a shadow root; the values match the tokens.
 
+## Chips and position tags
+
+Amber is only for actions and the chosen tab. A choice among a few filters is `<div class="ot-chips">`
+with `aria-pressed` buttons; the chosen chip is white (`site/base.ts`). A player's position is
+`<span class="ot-pos" data-pos="QB">`, the draft panel's tinted tag, with the colors in
+`site/tokens.ts` (`POSITION`). Pages define neither: `tests/position-tags.test.ts` fails if one
+does. Only the recommended player's large button on Practice is amber; the "Draft" buttons in
+the player rows are plain.
+
 ## Folds
 
 A fold is `<details>` with a `<summary>`. A fold that is a card is `<details class="ots-card">`:

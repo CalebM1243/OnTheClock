@@ -78,6 +78,7 @@ export const POSITION = {
   qb: "#ff7b9a",
   rb: "#3ddc97",
   wr: "#5cb8ff",
+  te: "#ff9f6b",
   k: "#c89bff",
   def: "#b5c0cc",
   teal: "#7fe3e0",
