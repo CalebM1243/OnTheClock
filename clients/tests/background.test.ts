@@ -167,13 +167,18 @@ async function start(
 
 const inTab = (url: string) => ({ id: ME, tab: { url }, url });
 
+/** The ports of this test: closed after it, so its worker asks nothing in the next one. */
+let open: Port[] = [];
+
 function connect(name: string, sender: Port["sender"]): Port {
   const port = new Port(name, sender);
+  open.push(port);
   browser.runtime.onConnect.emit(port);
   return port;
 }
 
-/** Say something to the worker as `sender`; whether it will answer, and its answers. */
+/** Say something to the worker as `sender`; whether it will answer, and its answers. As in
+ * Chrome, an answer that comes later is lost unless a listener said one would. */
 async function say(
   message: unknown,
   sender: object,
@@ -182,11 +187,13 @@ async function say(
   const returned = browser.runtime.onMessage.emit(message, sender, (reply: unknown) =>
     replies.push(reply),
   );
+  const atOnce = replies.length;
   await vi.waitFor(() => {
     if (returned.includes(true)) expect(replies).toHaveLength(1);
   });
   await settle();
-  return { willAnswer: returned.includes(true), replies };
+  const heard = returned.includes(true) ? replies : replies.slice(0, atOnce);
+  return { willAnswer: returned.includes(true), replies: heard };
 }
 
 const waivers = {
@@ -223,7 +230,10 @@ beforeEach(() => {
   vi.spyOn(console, "warn").mockImplementation(() => undefined);
 });
 
-afterEach(() => {
+afterEach(async () => {
+  for (const port of open) port.gone();
+  open = [];
+  await settle();
   vi.unstubAllGlobals();
 });
 
@@ -392,9 +402,8 @@ describe("an ESPN draft room", () => {
     port.onMessage.emit(espnStart);
     await vi.waitFor(() => expect(port.said).not.toEqual([]));
     await browser.storage.local.set({ serverUrl: "https://other.test" });
-    await vi.waitFor(() =>
-      expect(askedFor("https://other.test/api/v1/espn/feeds")).not.toEqual([]),
-    );
+    await settle(); // at once, not at the feed's next try
+    expect(askedFor("https://other.test/api/v1/espn/feeds")).not.toEqual([]);
   });
 });
 
@@ -497,8 +506,13 @@ describe("what an ESPN league page may ask", () => {
       url: `${SERVER}/app/league/#lineup/espn/123`,
     });
     expect(browser.runtime.openOptionsPage).not.toHaveBeenCalled();
-    await ask("open-settings");
+    expect((await ask("open-settings")).replies).toEqual([{ first: false }]);
     expect(browser.runtime.openOptionsPage).toHaveBeenCalledTimes(1);
+    // Signed out meanwhile: there is no league to open, so the settings say what to do.
+    await browser.storage.local.set({ token: "", serverUrl: "nonsense" });
+    await ask("open-league");
+    expect(browser.runtime.openOptionsPage).toHaveBeenCalledTimes(2);
+    expect(browser.tabs.create).toHaveBeenCalledTimes(1);
   });
 });
 
