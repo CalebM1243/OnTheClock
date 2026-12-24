@@ -94,6 +94,9 @@ class RecentPickOut(DomainModel):
     position: str | None
     price: int | None = None
     """Auction only: what the team paid."""
+    player_id: str | None = None
+    """The platform's player id, for his picture."""
+    nfl_team: str | None = None
 
 
 class LeaguemateOut(DomainModel):

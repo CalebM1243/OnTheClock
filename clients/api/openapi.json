@@ -7518,9 +7518,31 @@
       "title": "Name",
       "type": "string"
      },
+     "nflTeam": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Nflteam"
+     },
      "pickNo": {
       "title": "Pickno",
       "type": "integer"
+     },
+     "playerId": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Playerid"
      },
      "position": {
       "anyOf": [

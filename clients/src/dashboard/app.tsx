@@ -573,6 +573,7 @@ export function App(props: AppProps): JSX.Element {
   }
   return (
     <LivePanel
+      wholePage
       theme={siteTheme}
       store={store}
       refind={refind}

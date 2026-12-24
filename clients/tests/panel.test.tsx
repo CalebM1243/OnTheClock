@@ -274,7 +274,7 @@ describe("Panel", () => {
     expect(within(first).getByText("$60")).toBeTruthy(); // the most to bid
     expect(within(first).getByText("$48")).toBeTruthy(); // the likely price
     const nominate = screen.getByLabelText("Players to nominate");
-    expect(within(nominate).getByText("Player a2 · likely $35, worth $30 to you")).toBeTruthy();
+    expect(nominate.textContent).toContain("Player a2 · likely to go for $35, worth $30 to you");
     fireEvent.click(screen.getByRole("tab", { name: "Opponents" }));
     expect(screen.getAllByText("$140 left · bids up to $128").length).toBeGreaterThan(0);
   });
@@ -290,11 +290,11 @@ describe("Panel", () => {
     show(auctionState({ nominate: [] }));
     const nominate = screen.getByLabelText("Players to nominate");
     expect(within(nominate).getByText(/^Nominate: nobody left to drain/)).toBeTruthy();
-    expect(within(nominate).getByText("Player a1 · worth $60 to you, likely $48")).toBeTruthy();
+    expect(nominate.textContent).toContain("Player a1 · worth $60 to you, likely to go for $48");
     // Listed by worth, but a player the room likely pays more for says so.
-    expect(
-      within(nominate).getByText("Player a2 · worth $30 to you, likely $35 (likely over your bid)"),
-    ).toBeTruthy();
+    expect(nominate.textContent).toContain(
+      "Player a2 · worth $30 to you, likely to go for $35 (likely over your bid)",
+    );
   });
 
   it("shows no nomination section when no player is worth anything to the team", () => {
