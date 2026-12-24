@@ -1,1 +1,0 @@
-function e(e){return e.startsWith(`sleeper:`)?e.slice(8):e}export{e as t};
