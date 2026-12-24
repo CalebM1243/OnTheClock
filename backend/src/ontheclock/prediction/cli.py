@@ -514,7 +514,10 @@ def _leans(args: argparse.Namespace) -> int:
     backup = path.with_name(path.name + ".before-leans")
     if not backup.exists():
         backup.write_bytes(path.read_bytes())
-    save_model(replace(model, leans=weights), path)
+    # Write beside the file and rename, so a crash leaves the live model whole.
+    staged = path.with_name(path.name + ".tmp")
+    save_model(replace(model, leans=weights), staged)
+    staged.replace(path)
     print("own-guys weights off" if weights is None else f"own-guys weights {weights.weights}")
     return 0
 
