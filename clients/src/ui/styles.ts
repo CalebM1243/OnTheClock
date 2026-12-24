@@ -19,6 +19,7 @@ export const PANEL_CSS = `
   font: 400 14px/1.35 Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   -webkit-font-smoothing: antialiased; text-align: left;
 }
+@media (prefers-contrast: more) { .otc { --muted: var(--soft); --faint: var(--soft); --line: #5a6676; --line-soft: #5a6676; } }
 .otc *, .otc *::before, .otc *::after { box-sizing: border-box; }
 .otc button, .otc select { font: inherit; color: inherit; }
 .otc button { cursor: pointer; }
@@ -82,7 +83,8 @@ export const PANEL_CSS = `
 
 .otc-label { font-size: 11px; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: var(--faint); }
 .otc-card { border-radius: 14px; background: var(--raised); border: 1px solid #2f3945; padding: 14px; display: flex; flex-direction: column; gap: 11px; }
-.otc-card-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.otc-card-top { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 4px 8px; }
+.otc-card-end { display: inline-flex; align-items: center; gap: 8px; }
 .otc-card-top .otc-label { color: var(--muted); font-weight: 700; letter-spacing: 0.08em; }
 .otc-tossup { margin: 0; align-self: flex-start; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--bg); color: var(--soft); font-size: 12.5px; font-weight: 600; overflow-wrap: anywhere; }
 .otc-was { margin: 0; font-size: 12.5px; color: var(--muted); }
@@ -92,6 +94,9 @@ export const PANEL_CSS = `
 .otc-plan-row[data-likely="true"] { background: var(--row); box-shadow: inset 3px 0 0 var(--accent); }
 .otc-plan-odds { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; min-height: 35px; justify-content: center; }
 .otc-plan-odds .otc-chance { width: 100%; }
+.otc-plan-row[data-apart="true"] { margin-top: 8px; }
+.otc-plan-apart { grid-column: 1 / -1; font-size: 12px; color: var(--muted); }
+.otc-plan-note { margin: 8px 2px 2px; font-size: 12px; line-height: 1.4; color: var(--muted); }
 .otc-plan-flag { font-size: 11px; font-weight: 700; color: var(--accent); }
 .otc-gone { margin: 0; font-size: 12px; font-weight: 600; color: var(--mid); }
 .otc-card[data-mine="true"] { border-color: var(--accent-line); box-shadow: inset 3px 0 0 var(--accent); }
@@ -179,6 +184,9 @@ export const PANEL_CSS = `
 .otc-more { align-self: center; }
 .otc-finder { display: flex; flex-direction: column; gap: 6px; }
 .otc-finder-top { display: flex; gap: 6px; align-items: center; }
+.otc-find-open { display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 9px; border-radius: 8px; border: 1px solid var(--line); background: var(--raised); color: var(--soft); font-size: 12px; font-weight: 600; }
+.otc-find-open[aria-expanded="true"] { background: var(--text); color: var(--bg); border-color: var(--text); }
+.otc-find-open:focus-visible { outline: 2px solid var(--accent-line, #8ab8ff); outline-offset: 1px; }
 .otc-find-input { flex: 1 1 auto; min-width: 0; height: 34px; padding: 0 10px; border-radius: 9px; border: 1px solid var(--line); background: var(--raised); color: var(--text); font-size: 16px; }
 .otc-find-input::placeholder { color: var(--muted); }
 .otc-find-input::-webkit-search-cancel-button { -webkit-appearance: none; appearance: none; }
@@ -318,6 +326,27 @@ button.otc-foot:focus-visible { outline: 2px solid var(--link); outline-offset: 
 .otc-report-share { display: flex; gap: 10px; align-items: center; padding: 0 2px; }
 .otc-report-said { font-size: 12px; color: var(--muted); }
 
+/* A short window (a laptop with the browser zoomed to 150-200% is 325-430 px high in
+   CSS pixels): header, clock, tabs and footer would leave the best pick a strip, or
+   none. So the panel scrolls as one, the clock stays on screen in one compact line,
+   and the padding shrinks. Placed before the touch rules, so a finger still gets its
+   bigger targets. The panel's floating size at 480 px and above is untouched. The phone
+   page held sideways (dashboard/styles.ts) gets the pinned clock too, though there the
+   page scrolls, not .otc. */
+@media (max-height: 479px) {
+  .otc { overflow-y: auto; scroll-padding-top: 52px; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+  .otc-head { padding: 6px 12px; }
+  .otc-tabs { padding-top: 8px; }
+  .otc-tab { height: 30px; }
+  .otc-body { flex: 1 0 auto; overflow: visible; }
+  .otc-sheet { flex: 1 0 auto; overflow: visible; }
+  .otc-clock { position: sticky; top: 0; z-index: 2; padding: 6px 12px; border-radius: 10px; box-shadow: 0 6px 0 var(--bg); }
+  .otc-clock[data-mode="mine"] { animation: none; }
+  .otc-clock-head, .otc-clock[data-mode="mine"] .otc-clock-head { font-size: 14px; }
+  .otc-clock-sub { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .otc-clock-time, .otc-clock[data-mode="mine"] .otc-clock-time { font-size: 20px; }
+}
+
 /* Fingers need bigger targets than a mouse does. */
 @media (pointer: coarse) {
   .otc button, .otc select { -webkit-tap-highlight-color: transparent; }
@@ -325,6 +354,7 @@ button.otc-foot:focus-visible { outline: 2px solid var(--link); outline-offset: 
   .otc-btn, .otc-select { height: 44px; }
   .otc-find-input { height: 44px; }
   .otc-find-btn { height: 40px; }
+  .otc-find-open { height: 40px; }
   .otc-icon-btn { width: 44px; height: 44px; }
   .otc-picker button { height: 48px; }
   .otc-row { padding-top: 12px; padding-bottom: 12px; }

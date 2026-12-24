@@ -18,7 +18,7 @@ import {
 const POSITIONS = ["QB", "RB", "WR", "TE", "K", "DEF"] as const;
 const SEARCH_WAIT_MS = 250;
 
-function Status({ draft }: { readonly draft: PracticeState }): JSX.Element {
+export function Status({ draft }: { readonly draft: PracticeState }): JSX.Element {
   if (draft.complete) {
     return (
       <div class="otp-status otp-done" role="status">
@@ -77,7 +77,7 @@ function usePlayers(
   return [players, problem];
 }
 
-function PlayerList(props: {
+export function PlayerList(props: {
   readonly players: readonly PracticePlayer[];
   readonly canPick: boolean;
   readonly action: string;
@@ -111,7 +111,7 @@ function PlayerList(props: {
   );
 }
 
-function Picks(props: {
+export function Picks(props: {
   readonly title: string;
   readonly picks: readonly PracticePick[];
   readonly teams: number;
@@ -148,22 +148,39 @@ export interface Sender {
   readonly busy: boolean;
   readonly problem: string | null;
   readonly setProblem: (problem: string | null) => void;
-  /** Sends the call; a successful answer's draft goes to the page. */
-  readonly send: (call: () => Promise<Answer<PracticeState>>) => void;
+  /** Sends the call; a successful answer's draft goes to the page. When it fails,
+   * `recover` may answer with the draft as it now stands (shown with the problem). */
+  readonly send: (
+    call: () => Promise<Answer<PracticeState>>,
+    recover?: (failed: Failure) => Promise<PracticeState | null> | PracticeState | null,
+  ) => void;
 }
 
-export function useSender(api: Client, onChange: (draft: PracticeState) => void): Sender {
+export type Failure = { readonly status: number; readonly message: string };
+
+export function useSender(
+  api: Client,
+  onChange: (draft: PracticeState) => void,
+  onRefused?: (status: number) => void,
+): Sender {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   // A message from before a new key no longer holds.
   useEffect(() => setProblem(null), [api]);
-  const send = (call: () => Promise<Answer<PracticeState>>): void => {
+  const send: Sender["send"] = (call, recover) => {
     setBusy(true);
     setProblem(null);
-    void call().then((answer) => {
+    void call().then(async (answer) => {
+      if (answer.ok) {
+        setBusy(false);
+        onChange(answer.value);
+        return;
+      }
+      const fresh = recover === undefined ? null : await recover(answer);
       setBusy(false);
-      if (answer.ok) onChange(answer.value);
-      else setProblem(answer.message);
+      if (fresh !== null) onChange(fresh);
+      setProblem(answer.message);
+      onRefused?.(answer.status);
     });
   };
   return { busy, problem, setProblem, send };
@@ -200,11 +217,86 @@ function usePick(
   return { most, setMost, pick };
 }
 
+/** The search box and the position chips above the list of players left. */
+function Filters(props: {
+  readonly query: string;
+  readonly position: string | null;
+  readonly onQuery: (query: string) => void;
+  readonly onPosition: (position: string | null) => void;
+}): JSX.Element {
+  return (
+    <div class="otp-filters">
+      <input
+        type="search"
+        value={props.query}
+        placeholder="Search players"
+        aria-label="Search players"
+        onInput={(e) => props.onQuery(e.currentTarget.value)}
+        autocomplete="off"
+        spellcheck={false}
+      />
+      <div class="otp-chips" role="group" aria-label="Position">
+        {[null, ...POSITIONS].map((p) => (
+          <button
+            type="button"
+            key={p ?? "all"}
+            aria-pressed={props.position === p}
+            onClick={() => props.onPosition(p)}
+          >
+            {p ?? "All"}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** "New draft": at once when nothing of the person's is on the board (or the draft is
+ * finished, its team and grade already seen). Otherwise it asks first: the page forgets the
+ * draft, so the players (and in an auction the money) are lost with one tap. */
+function NewDraft(props: {
+  readonly draft: PracticeState;
+  readonly onNew: () => void;
+}): JSX.Element {
+  const { draft } = props;
+  const [asking, setAsking] = useState(false);
+  const count = draft.mine.length;
+  const plain = (
+    <button
+      type="button"
+      class="otp-secondary"
+      onClick={count === 0 || draft.complete ? props.onNew : () => setAsking(true)}
+    >
+      New draft
+    </button>
+  );
+  if (!asking) return plain;
+  const auction = draft.auction;
+  const what = auction === null ? "draft" : "auction";
+  return (
+    <div class="otp-confirm" role="group" aria-label={`Leave this ${what}`}>
+      <span>
+        <strong>Leave this {what}?</strong> Your {count} {count === 1 ? "player" : "players"}
+        {auction === null ? "" : ` and $${auction.budgetLeft} left`}{" "}
+        {count === 1 && auction === null ? "is" : "are"} lost.
+      </span>
+      <button type="button" class="otp-secondary" onClick={props.onNew}>
+        Yes, leave
+      </button>
+      <button type="button" class="otp-secondary" onClick={() => setAsking(false)}>
+        Stay
+      </button>
+    </div>
+  );
+}
+
 export function Board(props: {
   readonly api: Client;
   readonly draft: PracticeState;
   readonly onChange: (draft: PracticeState) => void;
   readonly onNew: () => void;
+  /** The server no longer has the draft (a bid came back 404). */
+  readonly onGone?: (status: number) => void;
   readonly sender: Sender;
   /** Shown under the messages once the server has refused a request. */
   readonly keyForm?: ComponentChildren;
@@ -221,13 +313,17 @@ export function Board(props: {
     <section class="otp-board" aria-label="Practice draft">
       <header class="otp-head">
         <h1>Practice draft</h1>
-        <button type="button" class="otp-secondary" onClick={props.onNew}>
-          New draft
-        </button>
+        <NewDraft draft={draft} onNew={props.onNew} />
       </header>
       <Status draft={draft} />
       {auction === null || draft.complete ? null : (
-        <AuctionBox api={api} draft={draft} auction={auction} onChange={props.onChange} />
+        <AuctionBox
+          api={api}
+          draft={draft}
+          auction={auction}
+          onChange={props.onChange}
+          {...(props.onGone === undefined ? {} : { onGone: props.onGone })}
+        />
       )}
       {draft.notes.map((note) => (
         <p class="otp-note" key={note}>
@@ -245,29 +341,7 @@ export function Board(props: {
           {auction?.phase === "nominate" ? (
             <MostField value={most} most={auction.maxBid} onInput={setMost} />
           ) : null}
-          <div class="otp-filters">
-            <input
-              type="search"
-              value={query}
-              placeholder="Search players"
-              aria-label="Search players"
-              onInput={(e) => setQuery(e.currentTarget.value)}
-              autocomplete="off"
-              spellcheck={false}
-            />
-            <div class="otp-chips" role="group" aria-label="Position">
-              {[null, ...POSITIONS].map((p) => (
-                <button
-                  type="button"
-                  key={p ?? "all"}
-                  aria-pressed={position === p}
-                  onClick={() => setPosition(p)}
-                >
-                  {p ?? "All"}
-                </button>
-              ))}
-            </div>
-          </div>
+          <Filters query={query} position={position} onQuery={setQuery} onPosition={setPosition} />
           <PlayerList
             players={players}
             canPick={canPick}

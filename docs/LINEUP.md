@@ -39,6 +39,24 @@ beside it: "10.5 (Questionable, 16.7 if he plays)", or "(16.7 if he plays)" when
 already printed beside his name. The Waivers tab prints the same numbers and no longer has its
 own Start/Bench column; it points here.
 
+## A spot nobody on the bench can fill (issue #943)
+
+"No one on your bench to start there" now continues with the free player the Waivers tab
+lists for that spot: "Free now: Cam Ward (QB · TEN)." (he can be added now) or "Put in a
+claim for Cam Ward (QB · TEN)." (only claimed), with a button "See the pickup on Waivers".
+Each open spot gets the next move the Waivers answer lists whose position fits the slot
+(a flex takes a running back, receiver or tight end; a superflex also a quarterback), who
+counts above 0 this week (the gain covers four weeks, so a listed player can be out or on a
+bye now: `counted` when set, else `projected`), whose game hasn't started and who no earlier
+spot was given. If that one can only be claimed the page says "Put in a claim for" him; the
+phone message skips him and looks further, since it names only players who can be added now.
+A player who can't be added today or can't be told is passed over like one who scores
+nothing; nobody is named when none is left. The Waivers
+answer is read only when such a spot exists, so every other visit makes no extra request;
+while it loads or if it fails the page shows today's sentence and the button. The same
+rule, `cover_for` in `alerts_push/cover.py`, names him in the phone messages
+(docs/ALERTS.md); `clients/src/league/cover.ts` is the page's twin.
+
 ## Changes too small to act on
 
 * When all the changes together promise **under 1 point** and no starter is empty, out or on
@@ -306,6 +324,44 @@ use this.
   above, or search the logs for "ESPN's projections could not be read". If ESPN refuses
   the server, the page stays as it was and the note never shows.
 
+## Auto-subs (Sleeper, #1036)
+
+Sleeper's AutoSubs let a manager name a bench player for a starter; if the starter is
+inactive the sub goes in by himself. It is set in Sleeper's phone app only. In a Sleeper
+league with `settings.max_subs` a whole number of 1 or more (missing, 0, negative, a
+fraction or text: nothing is shown; never ESPN, best ball or guillotine), the tab adds an
+"Auto-subs" block under the changes, one line a pair: "Name B for A (Questionable). If he's
+ruled out, B goes in by himself." then once "Set this in Sleeper's phone app before
+<earliest kickoff>. We can't see which subs you've already named." No points figure.
+`LineupOut.auto_subs` carries `{starter, sub, before}` and is left out when empty.
+
+The rule (`lineups/subs.py`), on the lineup the page tells the manager to have: the set
+seats with the hole fixes and the listed changes made (`Advice.after`; not the best lineup,
+which also has swaps too small to list), so a starter's slot is where he is set:
+
+* **Starter:** Questionable, still marked down (`QUESTIONABLE_SHARE` applies, so the
+  inactive list isn't out), his game not started, his kickoff known. An Out starter is a
+  hole and keeps "Fix first".
+* **Sub:** on the bench of that lineup, not on IR, not started, counted above 0 this week
+  (a Questionable sub counts at his marked-down number), his position fits the starter's
+  slot, and his kickoff is the same time or later. The kickoff rule is always applied,
+  whatever `sub_start_time_eligibility` says: Sleeper's help page doesn't say what happens
+  to a sub who already played. A player the listed changes bring in is in the lineup, so
+  never a sub.
+* **Pairs:** one sub per starter, one starter per sub, at most `max_subs`, the set with the
+  largest sum of the subs' counted numbers (greedy over the best sub first is exact here:
+  the subs that can be paired form a matroid). Ties: the earlier starter kickoff first, then
+  player id.
+* **No schedule, no advice:** if either kickoff isn't known the pair is left out.
+
+Measured on 2019-2022 and 2025 leagues, competitive managers' rosters (held-back seasons):
+someone who sets the lineup once on Sunday morning gains **+0.26 points a week** from named
+subs, about 9 points each time a sub comes in (3 in 100 team-weeks); a manager who looks at
+Sunday noon Central gains +0.08, one who looks before every kickoff 0. Which bench player is
+named matters little (+0.03 over a random one who fits): naming one is what counts. It is
+a safety net, not an edge. Not built: starting Questionable players more boldly because a
+sub is named, subs who play before the starter.
+
 ## Rain
 
 At an open-air game with rain forecast, a quarterback, receiver or tight end counts for
@@ -408,3 +464,17 @@ behind (409) is plain text with a quiet "Look again" button, not an error.
 ## Alerts before kickoff
 
 The same advice is pushed to a phone when something needs doing: [ALERTS.md](ALERTS.md).
+
+## A page left open stays current (#1001)
+
+The Lineup tab and both panels of the Waivers tab share `clients/src/league/keep-current.tsx`.
+On waking (`visibilitychange` to visible, `pageshow`, `online`) the answer shown is read again
+when it arrived 2 minutes ago or more, one request at a time. While the page is visible it is
+read again every 5 minutes (Waivers keeps the server's own `refreshSeconds`), never while hidden.
+What is on screen stays while asking; only a real answer replaces it. A lost read says
+"Couldn't get a newer lineup. This one is from 9:50 AM." with a Try again button, and tries
+again after 5 and 15 seconds, then at the 5-minute pace.
+
+An ESPN league list that fails to load (#1002) is a failure, never "your last ESPN visit is more
+than a week old": with a league this browser chose, the tab goes on with it; without one, it
+shows the message and a Try again button (`clients/src/league/espn-choice.ts`).

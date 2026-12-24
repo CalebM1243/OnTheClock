@@ -4,6 +4,7 @@
  * one is the report the server kept from the extension's last read of the league page.
  * No browser globals here: the page passes its own `fetch`.
  */
+import { hostAnswered, SERVER_OFF } from "../core/host-answer";
 import type { ScoutingReport } from "../core/api.gen";
 import { checkServerUrl } from "../core/server-url";
 import type { LeagueFetch, Platform } from "../league/load";
@@ -23,6 +24,9 @@ const NOT_FOUND: Record<Platform, string> = {
     "No ESPN read of this league's past drafts yet. Open the league on ESPN with the " +
     "extension, then look again.",
 };
+const EXPIRED =
+  "The last ESPN read of this league's past drafts has expired. Open the league on ESPN with " +
+  "the extension, then look again.";
 const UNAVAILABLE: Record<Platform, string> = {
   sleeper: "Sleeper or the server is unavailable. Try again soon.",
   espn: "The server is unavailable. Try again soon.",
@@ -50,11 +54,13 @@ export async function loadScouting(
       signal: controller.signal,
       credentials: "same-origin",
     });
+    if (await hostAnswered(answer)) return { kind: "problem", message: SERVER_OFF };
     if (answer.status === 401) {
       if (!secure) return { kind: "problem", message: NEEDS_HTTPS };
       return { kind: "needs-key", wrongKey: token !== "" };
     }
     if (answer.status === 404) return { kind: "problem", message: NOT_FOUND[platform] };
+    if (answer.status === 410 && platform === "espn") return { kind: "problem", message: EXPIRED };
     if (answer.status === 429) {
       return { kind: "problem", message: "Too many requests. Wait a minute and try again." };
     }

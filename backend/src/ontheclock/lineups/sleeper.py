@@ -14,13 +14,13 @@ from ontheclock.adapters.sleeper.seasons import obj
 from ontheclock.inseason.seasons import finite_numbers
 from ontheclock.lineups.espn import GUILLOTINE, KNOCKED_OUT
 from ontheclock.lineups.league import EMPTY, Knockout, LineupTeam, LineupWeek
+from ontheclock.lineups.subs import valid_max_subs
 from ontheclock.trades.league import TradeLeague, TradeTeam
 from ontheclock.trades.sleeper import sleeper_league
 from ontheclock.waivers.elimination_sleeper import elimination_state, is_guillotine
 from ontheclock.waivers.live import MAX_SEATS, LivePlayer
 from ontheclock.waivers.season_end import sleeper_over
 from ontheclock.waivers.service import (
-    MAX_WEEK,
     LeagueNotReadyError,
     WaiverService,
     settled,
@@ -48,10 +48,9 @@ class LineupService:
         users, state = value(users_r), obj(value(state_r))
         week = state.get("week")
         season = str(league.get("season") or "")
-        if state.get("season_type") != "regular" or not isinstance(week, int):
-            raise LeagueNotReadyError("lineup advice is for the regular season")
-        if str(state.get("season")) != season or not 1 <= week <= MAX_WEEK:
-            raise LeagueNotReadyError("this league is not playing this season")
+        week = await self._waivers.week_for(
+            state, league, rosters, "lineup advice is for the regular season"
+        )
         if isinstance(rosters, list) and not is_guillotine(league):
             settings = finite_numbers(league.get("settings"))
             if over := sleeper_over(settings, week, len(rosters)):
@@ -73,6 +72,59 @@ class LineupService:
             averaged=any(p.averaged for p in players.values()),
             league_name=str(league.get("name") or ""),
         )
+
+    async def team_weeks(self, league_id: str, *, owner: bool = False) -> dict[int, LineupWeek]:
+        """Every team's week, each as that team's own Lineup tab would read it, keyed by
+        roster id (a roster without an owner has none).
+
+        Raises :class:`LeagueNotReadyError` outside the league's own season."""
+        client = self._waivers.client
+        league_r, rosters_r, users_r, state_r = await settled(
+            client.get_raw(f"/league/{league_id}"),
+            client.get_raw(f"/league/{league_id}/rosters"),
+            client.get_raw(f"/league/{league_id}/users"),
+            client.get_raw_nfl_state(),
+        )
+        league, rosters = obj(value(league_r)), value(rosters_r)
+        users, state = value(users_r), obj(value(state_r))
+        week = state.get("week")
+        season = str(league.get("season") or "")
+        week = await self._waivers.week_for(
+            state, league, rosters, "lineup advice is for the regular season"
+        )
+        matchups_r, players_r = await settled(
+            client.get_raw(f"/league/{league_id}/matchups/{week}"),
+            self._waivers.league_players(league, season, week, rosters, owner=owner, average=True),
+        )
+        matchups = value(matchups_r)
+        players, read_at, _, _, source = value(players_r)
+        out: dict[int, LineupWeek] = {}
+        for roster in rosters if isinstance(rosters, list) else []:
+            owner_id = _owner_of(roster)
+            number = roster.get("roster_id") if isinstance(roster, dict) else None
+            if owner_id is None or type(number) is not int:
+                continue
+            made = sleeper_week(
+                league=league, rosters=rosters, users=users, matchups=matchups, week=week,
+                players=players, projections_at=read_at, user_id=owner_id,
+            )  # fmt: skip
+            out[number] = replace(
+                made,
+                weekly_source=source,
+                averaged=any(p.averaged for p in players.values()),
+                league_name=str(league.get("name") or ""),
+            )
+        return out
+
+
+def _owner_of(roster: object) -> str | None:
+    """A roster's owner (or a co-owner), by Sleeper user id."""
+    if not isinstance(roster, dict):
+        return None
+    for candidate in (roster.get("owner_id"), *(roster.get("co_owners") or [])):
+        if isinstance(candidate, str) and candidate:
+            return candidate
+    return None
 
 
 def sleeper_week(
@@ -141,7 +193,16 @@ def sleeper_week(
         knockout=knockout,
         season=_season(league),
         scored=_scored(entries, own, None if opponent is None else opponent.team_id),
+        max_subs=_max_subs(league),
     )
+
+
+def _max_subs(league: Mapping[str, Any]) -> int | None:
+    """Auto-subs, where the league has them on: never a guillotine or best ball league."""
+    settings = league.get("settings")
+    if is_guillotine(league) or not isinstance(settings, Mapping) or settings.get("best_ball"):
+        return None
+    return valid_max_subs(settings)
 
 
 def _season(league: Mapping[str, Any]) -> int:

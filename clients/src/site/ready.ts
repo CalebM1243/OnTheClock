@@ -183,6 +183,17 @@ export function rememberPracticeDone(store: TextStore, draftId: string, now: num
   });
 }
 
+/** The league a practice draft's settings name (`espn:123`, `sleeper:456`), or null. */
+export function leagueOfPractice(settings: {
+  readonly espnLeague?: string | undefined;
+  readonly sleeperLeague?: string | undefined;
+}): string | null {
+  const id = (v: string | undefined): boolean => v !== undefined && /^\d{1,25}$/.test(v);
+  if (id(settings.espnLeague)) return `espn:${settings.espnLeague}`;
+  if (id(settings.sleeperLeague)) return `sleeper:${settings.sleeperLeague}`;
+  return null;
+}
+
 /** What a sheet made from `settings` is for. `spot` is 0 when the sheet had to assume pick 1.
  * Taken from the sheet that was made, not from the setup at the moment Print is pressed. */
 export function printedFor(

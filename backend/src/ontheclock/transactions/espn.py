@@ -104,6 +104,17 @@ class HistoryPairing(ExtensionModel):
     away: Annotated[int, Field(ge=0, le=1000)]
 
 
+class HistoryBracketGame(ExtensionModel):
+    """One game of the league's winners bracket (never a consolation game)."""
+
+    week: Annotated[int, Field(ge=1, le=MAX_WEEKS)]
+    """ESPN's matchup period."""
+    home: Annotated[int, Field(ge=0, le=1000)]
+    away: Annotated[int, Field(ge=0, le=1000)] | None = None
+    """Absent: a bye."""
+    winner: Literal["HOME", "AWAY", "UNDECIDED"] = "UNDECIDED"
+
+
 class HistoryGame(HistoryPairing):
     home_score: Points
     away_score: Points
@@ -131,6 +142,16 @@ class EspnHistorySnapshot(ExtensionModel):
     )
     """Who plays whom in regular weeks not finished yet, no scores (absent from older
     extensions: the playoff odds draw those opponents at random)."""
+    bracket: Annotated[list[HistoryBracketGame], Field(max_length=MAX_TEAMS * 4)] = Field(
+        default_factory=list
+    )
+    """The winners bracket as ESPN plays it, so far (absent from older extensions: the
+    bracket is rebuilt from the seeds)."""
+    playoff_reseed: bool | None = None
+    playoff_round_weeks: Annotated[list[Annotated[int, Field(ge=1, le=4)]], Field(max_length=8)] = (
+        Field(default_factory=list)
+    )
+    """Scoring weeks in each playoff matchup period, first round first."""
     regular_weeks: Annotated[int, Field(ge=1, le=MAX_WEEKS)] | None = None
     playoff_teams: Annotated[int, Field(ge=1, le=MAX_TEAMS)] | None = None
     teams: Annotated[list[HistoryTeam], Field(max_length=MAX_TEAMS)] = Field(default_factory=list)
@@ -144,16 +165,35 @@ class EspnHistorySnapshot(ExtensionModel):
         return self
 
 
+def league_last_week(snapshot: EspnHistorySnapshot) -> int:
+    """The league's last week: its regular season plus the playoff rounds its size gives
+    (capped at the NFL's last week)."""
+    teams = len(snapshot.teams) or snapshot.playoff_teams or 2
+    playoffs = playoff_weeks(min(snapshot.playoff_teams or DEFAULT_PLAYOFF_TEAMS, teams))
+    return min(LAST_NFL_WEEK, (snapshot.regular_weeks or DEFAULT_REGULAR_WEEKS) + playoffs)
+
+
+def last_week_in(snapshot: EspnHistorySnapshot) -> int:
+    """The newest week in the history."""
+    return max(w.week for w in snapshot.weeks)
+
+
 def season_is_over(snapshot: EspnHistorySnapshot, read_at: datetime) -> bool:
     """Whether the league's whole season is in this history (issue #813): its last week
     (the regular season and the playoff rounds the league's size gives) has been played,
     or the NFL's regular season is over (the middle of January)."""
-    teams = len(snapshot.teams) or snapshot.playoff_teams or 2
-    playoffs = playoff_weeks(min(snapshot.playoff_teams or DEFAULT_PLAYOFF_TEAMS, teams))
-    last = min(LAST_NFL_WEEK, (snapshot.regular_weeks or DEFAULT_REGULAR_WEEKS) + playoffs)
-    if max(w.week for w in snapshot.weeks) >= last:
+    if last_week_in(snapshot) >= league_last_week(snapshot):
         return True
     return read_at >= datetime(snapshot.season + 1, 1, 12, tzinfo=UTC)
+
+
+def kept_for_the_winter(snapshot: EspnHistorySnapshot, read_at: datetime) -> bool:
+    """Whether a history is kept for months (issue #960): every week but the league's
+    last is in it (the last visit is in the final week, when the final is not on ESPN yet
+    and the extension may never read again), or the season is over."""
+    if last_week_in(snapshot) >= league_last_week(snapshot) - 1:
+        return True
+    return season_is_over(snapshot, read_at)
 
 
 def espn_photo(player: str) -> str:

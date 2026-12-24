@@ -32,6 +32,8 @@ const PAGES = [
     "/terms/",
 ];
 const HEADER_MAX = 60;
+/** An Android phone with its text at 130% is about this narrow in CSS pixels. */
+const NARROW_PHONE = { viewport: { width: 320, height: 640 }, hasTouch: true, isMobile: true };
 /** The links in the row of pages under the header (Prep: 5, Results: 3), by page. */
 const ROWS = {
     "/board/": 5,
@@ -97,7 +99,13 @@ async function problemsOf(browser, base, path, [device, settings]) {
                             (e) => e.scrollWidth - e.clientWidth,
                         ),
                     ),
-                    wide: document.documentElement.scrollWidth - globalThis.innerWidth,
+                    // clientWidth, not innerWidth: a phone's innerWidth grows to fit the content.
+                    wide:
+                        document.documentElement.scrollWidth - document.documentElement.clientWidth,
+                    // The page's name after "OnTheClock /" must show whole (not "l…").
+                    nameCut: [...document.querySelectorAll(".ots-header h1 span")]
+                        .filter((e) => e.scrollWidth > e.clientWidth + 1)
+                        .map((e) => e.textContent),
                     cut: [...document.querySelectorAll("button, a")]
                         .filter((e) => visible(e))
                         .filter(
@@ -126,6 +134,8 @@ async function problemsOf(browser, base, path, [device, settings]) {
         if (found.rowLines > 2) lines.push(`the row of pages wraps onto ${found.rowLines} lines`);
         if (found.rowWide > 1) lines.push("the row of pages scrolls sideways");
         if (found.wide > 1) lines.push(`the page is ${found.wide} px wider than the screen`);
+        if (found.nameCut.length > 0)
+            lines.push(`the page's name is cut in the header: ${found.nameCut.join(", ")}`);
         if (found.cut.length > 0) lines.push(`text cut off in: ${found.cut.join(", ")}`);
         if (phone) {
             // Open: the list is under the title row, and the header grows to hold it.
@@ -154,6 +164,7 @@ async function main() {
                 ["desktop", DESKTOP],
                 ["phone", PHONE],
                 ["360px", SMALL_PHONE],
+                ["320px", NARROW_PHONE],
             ])
                 problems.push(...(await problemsOf(browser, base, path, device)));
         // Practice's three choices fit their buttons at 360 px.
@@ -171,13 +182,57 @@ async function main() {
                 .map((e) => e.textContent),
         );
         if (cut.length > 0) problems.push(`practice: choices cut off: ${cut.join(", ")}`);
-        check((await modes.count()) === 3, "practice has its three choices");
+        check(
+            (await page.getByRole("radiogroup", { name: "League" }).getByRole("radio").count()) ===
+                3,
+            "practice has its three choices",
+        );
+        check(
+            (await page
+                .getByRole("radiogroup", { name: "Who makes the picks" })
+                .getByRole("radio")
+                .count()) === 2,
+            "practice asks who makes the picks",
+        );
+        // Windows high contrast marks the chosen tab by its underline; "Increase contrast"
+        // brightens the grey notes (here on any page, with a stand-in tab bar).
+        await page.emulateMedia({ forcedColors: "active", contrast: "more" });
+        await page.goto(`${base}/board/`);
+        const looks = await page.evaluate(() => {
+            const bar = document.createElement("div");
+            bar.className = "ot-tabbar";
+            for (const label of ["a", "b"]) {
+                const button = document.createElement("button");
+                button.textContent = label;
+                if (label === "a") button.setAttribute("aria-pressed", "true");
+                bar.append(button);
+            }
+            document.body.append(bar);
+            const [chosen, other] = [...bar.querySelectorAll("button")].map(
+                (e) => globalThis.getComputedStyle(e).borderBottomColor,
+            );
+            const root = globalThis.getComputedStyle(document.documentElement);
+            return {
+                chosen,
+                other,
+                muted: root.getPropertyValue("--ot-muted"),
+                text2: root.getPropertyValue("--ot-text-2"),
+            };
+        });
+        check(
+            looks.chosen !== looks.other,
+            `with forced colors the chosen tab's underline differs from the others (${looks.chosen} / ${looks.other})`,
+        );
+        check(
+            looks.muted === looks.text2 && looks.muted !== "",
+            `with more contrast the muted text uses the brighter colour (${looks.muted})`,
+        );
         await page.close();
         if (problems.length > 0) {
             for (const line of problems) console.error(line);
             throw new Error(`e2e: ${problems.length} problems with the site frame`);
         }
-        check(true, `${PAGES.length} pages x 3 screens have the one-line header, menu and footer`);
+        check(true, `${PAGES.length} pages x 4 screens have the one-line header, menu and footer`);
     } finally {
         await browser.close();
         server.close();

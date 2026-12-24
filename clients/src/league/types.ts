@@ -14,6 +14,8 @@ export interface LeagueAppProps {
   /** Calls `open` with the address a tapped alert asks for (`deep-link.ts`), now and
    * later; returns how to stop. */
   readonly links?: (open: (hash: string) => void) => () => void;
+  /** The page's `#` part when it loaded: an alert's link is read before the first draw. */
+  readonly startHash?: string;
   /** What this browser can do about phone alerts; absent where there is none. */
   readonly push?: PushBrowser;
   /** Where the open tab is kept so Back and a reload work (`tab-history.ts`); absent
@@ -26,6 +28,8 @@ export interface TabProps extends LeagueAppProps {
   readonly token: string;
   readonly onKey: (key: string) => void;
   readonly platform: Platform;
+  /** Open another tab by its id (the Lineup tab's way to the Waivers tab). */
+  readonly onOpenTab?: (id: string) => void;
 }
 
 /** One tab of /app/league/: its button and its panel. Add a tab by writing it in its own

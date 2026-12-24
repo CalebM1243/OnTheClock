@@ -17,12 +17,14 @@
  *
  * Read-only on ESPN: nothing here writes to ESPN or to the page.
  */
+import { hostAnswered, SERVER_OFF_RESULT } from "../core/host-answer";
 import {
   draftOf,
   draftUrl,
   historySnapshot,
   parseTransactions,
   parseGames,
+  parseBracket,
   parsePairings,
   rosterUrl,
   scheduleUrl,
@@ -52,6 +54,7 @@ import {
   type LeaguePage,
   type WaiverSnapshot,
 } from "../core/espn-waivers";
+import { classifySend, retryable, type NoteKind } from "./espn-league-note";
 import { readScouting, type ScoutingSnapshot } from "./espn-scouting";
 
 export const LEAGUE_MESSAGE = "ontheclock-espn-waivers";
@@ -63,7 +66,7 @@ export type ReadKind =
   | "auth" // ESPN answered 401 or 403: signed out, or not this account's league
   | "gone" // ESPN has no such league (404 or 410)
   | "team-gone" // the remembered team is not in the league any more
-  | "season-over" // the league's last scoring period is past
+  | "season-over" // the league's last scoring period is past (its history was read once)
   | "failed"; // anything else: try again later
 export const REFRESH_MS = 30 * 60_000;
 export const CHECK_MS = 60_000;
@@ -127,6 +130,9 @@ export interface ReaderDeps {
    * background reader (`espn-background.ts`) passes it: it has no page, so no SWID to
    * look the team up by. The reader then also stops at a league whose season is over. */
   readonly knownTeam?: number;
+  /** How a read of the page's league ended, in the person's terms (the note on the
+   * page). Not called for a read that has nothing to say. */
+  readonly onNote?: (note: NoteKind | null, page: LeaguePage) => void;
 }
 
 /** How one {@link LeagueReader.readNow} ended. */
@@ -135,6 +141,9 @@ export interface ReadReport {
   readonly text: string;
   /** The server took the season's history (the report card, rivalries, past drafts). */
   readonly historySent: boolean;
+  /** A finished league whose final was not read now because this wake may not read a
+   * history (the reader was not asked for one): nothing was sent and nothing failed. */
+  readonly deferred?: true;
 }
 
 /** ESPN's account id from the page's cookies (`SWID={GUID}`), or null. */
@@ -167,9 +176,15 @@ export class LeagueReader {
   private scouted: { leagueId: string; at: number; snapshot: ScoutingSnapshot } | null = null;
   private rivalries: { leagueId: string; at: number; snapshot: RivalrySnapshot } | null = null;
   private busy = false;
+  /** How the last read ended for the note on the page, and whether the person signed in
+   * while it was running. */
+  private note: NoteKind | null = null;
+  private signedInMeanwhile = false;
+  private noteSent = false;
   /** How the last read ended, and the status of the last ESPN request that failed
    * (0: no answer at all). */
   private kind: ReadKind = "failed";
+  private finalDeferred = false;
   private failedStatus = 0;
   /** What happened on the last read, for the tests and the console. */
   outcome = "";
@@ -204,6 +219,34 @@ export class LeagueReader {
       this.busy = false;
     }
     if (!this.loggedEarly) this.deps.log?.(this.outcome);
+    this.emitNote(page);
+    // The person signed in while the read was failing for lack of it: once more.
+    const again = this.signedInMeanwhile && retryable(this.note);
+    this.signedInMeanwhile = false;
+    if (again) {
+      this.last = null;
+      await this.check();
+    }
+  }
+
+  /** Tell the page how this read ended, once per read. */
+  private emitNote(page: LeaguePage): void {
+    if (this.noteSent) return;
+    this.noteSent = true;
+    this.deps.onNote?.(this.note, page);
+  }
+
+  /** The person signed in to OnTheClock (the worker says so). A read that failed for lack
+   * of it, or because the server could not be reached, is made again: once for each
+   * sign-in, and never when the league was read fine. */
+  signedIn(): void {
+    if (this.busy) {
+      this.signedInMeanwhile = true;
+      return;
+    }
+    if (!retryable(this.note)) return;
+    this.last = null;
+    void this.check();
   }
 
   /** Read the league now, whether or not it was read lately, and say how it ended.
@@ -220,7 +263,12 @@ export class LeagueReader {
     } finally {
       this.busy = false;
     }
-    return { kind: this.kind, text, historySent: this.historyOutcome === HISTORY_SENT };
+    return {
+      kind: this.kind,
+      text,
+      historySent: this.historyOutcome === HISTORY_SENT,
+      ...(this.finalDeferred ? { deferred: true as const } : {}),
+    };
   }
 
   private end(kind: ReadKind, text: string): string {
@@ -232,8 +280,10 @@ export class LeagueReader {
    * or something else (a timeout, ESPN down). */
   private noLeague(): string {
     const status = this.failedStatus;
-    if (status === 401 || status === 403)
+    if (status === 401 || status === 403) {
+      this.note = "espn";
       return this.end("auth", "waivers: ESPN did not accept the login");
+    }
     if (status === 404 || status === 410) return this.end("gone", "waivers: the league is gone");
     return this.end("failed", "waivers: couldn't read the league from ESPN");
   }
@@ -247,23 +297,61 @@ export class LeagueReader {
         ? ownTeam(league, accountId(this.deps.cookies()))
         : hasTeam(league, known);
     if (team === null) {
+      // Without an ESPN login the league may still be readable (a public one): say to log in,
+      // not that the league isn't theirs.
+      if (known === undefined) {
+        this.note = accountId(this.deps.cookies()) === null ? "espn" : "not-yours";
+      }
       return this.end(
         known === undefined ? "failed" : "team-gone",
         "waivers: none of this league's teams is yours",
       );
     }
-    if (known !== undefined) {
-      const now = currentPeriod(league);
-      const last = finalPeriod(league as Json);
-      if (now !== null && last !== null && now > last) {
-        return this.end("season-over", "waivers: this league's season is over");
-      }
-    }
     return team;
+  }
+
+  /** The league's last scoring period when the background reader finds it already past
+   * (the season is over), else null. Only for a remembered team: a page a person opened
+   * reads on as before. */
+  private finalPeriodIfOver(league: unknown): number | null {
+    if (this.deps.knownTeam === undefined) return null;
+    const now = currentPeriod(league);
+    const last = finalPeriod(league as Json);
+    return now !== null && last !== null && now > last ? last : null;
+  }
+
+  /** The last read of a finished league: its history with every week up to and
+   * including the last one (the final is only in ESPN once the period has moved on, so
+   * this is the one read that can send it), then the Rivalries games. No waiver, lineup
+   * or scouting read follows. */
+  private async readFinal(
+    page: LeaguePage,
+    league: unknown,
+    last: number,
+    team: number,
+  ): Promise<string> {
+    // One history per wake (the background reader's limit): when this read was not
+    // asked for a history, say so and let the worker choose the wake that reads it.
+    if (this.deps.history !== true) {
+      this.finalDeferred = true;
+      this.kind = "season-over";
+      return "waivers: this league's season is over; its final is read in a history round";
+    }
+    this.deps.log?.("history: this league's season is over, reading the final");
+    const schedule = await this.json(scheduleUrl(page), {});
+    this.historyOutcome = await this.readHistory(page, league, last + 1, schedule);
+    // The games of the Rivalries tab, after the history (the server keeps them as long
+    // as the history). If only this fails the league is still marked over.
+    this.rivalriesOutcome = await this.readRivalries(page, league, team, schedule);
+    this.kind = "season-over";
+    return `waivers: this league's season is over; ${this.historyOutcome}`;
   }
 
   private async read(page: LeaguePage): Promise<string> {
     this.kind = "failed";
+    this.finalDeferred = false;
+    this.note = null;
+    this.noteSent = false;
     this.failedStatus = 0;
     this.historyOutcome = "";
     // Counted as read even if it fails, so a failing league is tried again only
@@ -275,6 +363,8 @@ export class LeagueReader {
     const checked = this.ownTeamOf(league);
     if (typeof checked === "string") return checked;
     const team = checked;
+    const over = this.finalPeriodIfOver(league);
+    if (over !== null) return this.readFinal(page, league, over, team);
     // Before the waivers' own checks: a league can be practiced before its season.
     this.practiceOutcome = await this.sendPractice(page, league, team);
     this.deps.log?.(this.practiceOutcome);
@@ -298,7 +388,11 @@ export class LeagueReader {
       return "waivers: the extension's worker didn't answer";
     }
     if (result === WAIVERS_SENT) this.kind = "sent";
-    if (this.deps.history === true) {
+    this.note = classifySend(result);
+    // Say so now, before the slower reads (about a minute late in the season).
+    this.emitNote(page);
+    // Nobody signed in, or no server: the slower reads would only be refused too.
+    if (this.deps.history === true && !retryable(this.note)) {
       await this.readSeason(page, { league, period: period as number, schedule, team, result });
     }
     return result;
@@ -379,6 +473,7 @@ export class LeagueReader {
       parseGames(schedule),
       drafted,
       parsePairings(schedule),
+      parseBracket(schedule),
     );
     if ("problem" in made) return `history: ${made.problem}`;
     const result = await this.sendHistory(page.leagueId, made.snapshot);
@@ -552,7 +647,11 @@ export function snapshotMessage(message: unknown): SnapshotMessage | null {
 export type PostFetch = (
   url: string,
   init: { method: "POST"; headers: Record<string, string>; body: string; signal: AbortSignal },
-) => Promise<{ status: number }>;
+) => Promise<{
+  status: number;
+  json?(): Promise<unknown>;
+  clone?(): { text(): Promise<string> };
+}>;
 
 /** Post a snapshot to the server (in the worker). Never throws; says what happened. */
 export async function sendSnapshot(
@@ -576,7 +675,14 @@ export async function sendSnapshot(
       body: JSON.stringify(message.snapshot),
       signal: controller.signal,
     });
-    if (reply.status !== 200) return `${label}: the server answered ${reply.status}`;
+    if (reply.status !== 200) {
+      if (
+        typeof reply.json === "function" &&
+        (await hostAnswered(reply as Parameters<typeof hostAnswered>[0]))
+      )
+        return `${label}: ${SERVER_OFF_RESULT}`;
+      return `${label}: the server answered ${reply.status}`;
+    }
     return {
       waivers: WAIVERS_SENT,
       transactions: HISTORY_SENT,

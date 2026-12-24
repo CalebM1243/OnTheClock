@@ -11,7 +11,7 @@
 // OTC_SHOTS=<folder> also saves a full-page screenshot of every screen there. Nothing
 // reaches the internet: the build is served from 127.0.0.1 and every API call and photo
 // is answered by the test. Every wait has a limit, and the whole run is stopped after
-// four minutes.
+// six minutes.
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -25,6 +25,7 @@ import {
     keeperPlan,
     lineupAdvice,
     playoffOdds,
+    playoffOddsInPlayoffs,
     powerRankings,
     rivalries,
     practicePlayers,
@@ -49,6 +50,7 @@ const DEVICES = [
     ["360px", SMALL_PHONE],
 ];
 const TABS = [
+    ["week", "This week", null],
     ["waivers", "Waivers", "Switch league"],
     ["lineup", "Lineup", "Best lineup"],
     ["moves", "Trades and pickups", "League leaderboard"],
@@ -66,9 +68,9 @@ const TABS = [
 const LEAGUE = "1180208371531350016";
 
 const watchdog = setTimeout(() => {
-    console.error("e2e: still running after four minutes, giving up");
+    console.error("e2e: still running after six minutes, giving up");
     process.exit(2);
-}, 240_000);
+}, 360_000);
 
 const json = (route, body, status = 200) =>
     route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
@@ -90,13 +92,14 @@ const userLeagues = (extremes) => [
 ];
 
 /** Answers every API call the pages make, from the fixtures. */
-async function answerAll(page, extremes, guillotine = false, fine = false) {
+async function answerAll(page, extremes, guillotine = false, fine = false, state = null) {
     await page.route("https://sleepercdn.com/**", (route) =>
         route.fulfill({ status: 200, contentType: "image/svg+xml", body: SILHOUETTE }),
     );
     await page.route("**/api/v1/**", (route) => {
         const url = new URL(route.request().url());
         const path = url.pathname;
+        if (state !== null && path.endsWith("/format")) return json(route, state);
         if (path.includes("/sleeper/leagues/")) {
             if (path.endsWith("/lineup"))
                 return json(route, lineupAdvice(extremes, guillotine, fine));
@@ -185,6 +188,40 @@ async function practiceSideways(browser, base) {
     }
 }
 
+/** On a 390 x 844 phone and a 360 x 780 one, the first job on "This week" is in view
+ * without scrolling, and the five buttons fit the width (nothing scrolls sideways). */
+async function firstJobInView(browser, base) {
+    const found = [];
+    for (const [device, settings] of [
+        ["390 x 844", PHONE],
+        ["360 x 780", SMALL_PHONE],
+    ]) {
+        const page = await browser.newPage(settings);
+        page.setDefaultTimeout(WAIT);
+        try {
+            await answerAll(page, false);
+            await page.goto(`${base}/league/`);
+            await remember(page);
+            await page.reload();
+            const job = page.locator(".otl-job").first();
+            await job.waitFor();
+            const box = await job.boundingBox();
+            const bar = await page.getByRole("group", { name: "Section" }).evaluate((el) => ({
+                wide: el.scrollWidth > el.clientWidth + 1,
+                buttons: el.querySelectorAll("button").length,
+            }));
+            const height = settings.viewport.height;
+            if (box === null || box.y + box.height > height)
+                found.push(`${device}: first job below the fold`);
+            if (bar.wide || bar.buttons !== 5)
+                found.push(`${device}: the buttons do not fit (${bar.buttons})`);
+        } finally {
+            await page.close();
+        }
+    }
+    return found;
+}
+
 /** Opens a League page by its name: straight from the buttons, or through "More". */
 async function openTab(page, label) {
     const name = label === "Trade analyzer" ? "Trades" : label;
@@ -210,12 +247,95 @@ async function leagueBarShowsWhole(page) {
     if (button === null || button.height < 40) throw new Error("Switch league is cut");
 }
 
+/** On a phone the trade analyzer has no box that scrolls inside the page, a player's
+ * "find" button shows only once he is ticked, and "Analyze trade" is in view with what is
+ * picked once each side has a player (#946). */
+async function phoneTradeFits(page) {
+    const boxes = await page
+        .locator(".otl-trade-players")
+        .evaluateAll((lists) => lists.map((el) => [el.clientHeight, el.scrollHeight]));
+    for (const [client, scroll] of boxes)
+        if (client < scroll)
+            throw new Error(`a player list scrolls inside: ${client} of ${scroll}`);
+    const shown = await page
+        .locator(".otl-trade-players li:not(.otl-ticked) .otl-find-offers")
+        .evaluateAll(
+            (buttons) => buttons.filter((b) => b.getBoundingClientRect().height > 0).length,
+        );
+    if (shown > 0) throw new Error("a find button shows for a player nobody ticked");
+    const bar = await page.locator(".otl-analyze-bar").boundingBox();
+    const height = page.viewportSize()?.height ?? 0;
+    if (bar === null || bar.y + bar.height > height + 1 || bar.y < 0)
+        throw new Error("the Analyze trade bar is not in view");
+    await page.getByText(/^You give .*, get /).waitFor();
+}
+
 /** A platform picked in the chooser the league bar opens. */
 async function switchTo(page, platform) {
     await leagueBarShowsWhole(page);
     await page.getByRole("button", { name: "Switch league" }).click();
     await leagueBarShowsWhole(page);
     await page.getByRole("button", { name: platform, exact: true }).click();
+}
+
+/** The Playoff odds page on a phone: the chance is on screen at once and the chart and
+ * table open on the newest week, not the oldest. */
+async function oddsProblems(page, device, extremes) {
+    const out = [];
+    const width = device.viewport.width;
+    const now = page.locator(".otl-now");
+    if ((await now.count()) !== 1) return ["odds: your own chance is not stated at the top"];
+    const box = await now.boundingBox();
+    // The extreme league name (about 100 W's) fills many lines above the card: only an
+    // ordinary league must show the chance on the first screen.
+    if (!extremes && width <= 420 && (box === null || box.y + box.height > 664))
+        out.push(
+            "odds: the chance and its sentence are not on screen without scrolling at 390 x 664",
+        );
+    const atEnd = (locator) =>
+        locator.evaluate((el) => el.scrollWidth - el.clientWidth - el.scrollLeft <= 1);
+    const chart = page.locator(".otl-scroll").first();
+    if (!(await atEnd(chart))) out.push("odds: the chart does not open on the newest week");
+    await page.getByText("Show as a table").click();
+    await page.waitForTimeout(100);
+    if (!(await atEnd(page.locator(".otl-scroll").nth(1))))
+        out.push("odds: the table does not open on the newest week");
+    const shown = (await now.locator(".otl-now-num").textContent())
+        ?.trim()
+        .replace("over 99%", ">99%")
+        .replace("under 1%", "<1%");
+    const numBox = await now.locator(".otl-now-num").boundingBox();
+    if (numBox && numBox.height > 60) out.push("odds: the big number breaks across lines");
+    const last = await page
+        .locator(".otl-odds-table tbody tr")
+        .evaluateAll((rows) => rows.map((r) => [r.textContent, r.lastElementChild?.textContent]));
+    if (!last.some(([, cell]) => cell?.trim() === shown))
+        out.push(`odds: the number ${shown} is not the last value in the table`);
+    return out;
+}
+
+/** The Playoff odds page once the playoffs have started: the chance at the title and its
+ * sentence are on a phone's first screen, with the teams still in under them. */
+async function playoffsProblems(page, device, extremes) {
+    const out = [];
+    const now = page.locator(".otl-now");
+    if ((await now.count()) !== 1)
+        return ["odds playoffs: your own chance is not stated at the top"];
+    const box = await now.boundingBox();
+    // An extreme league name fills many lines above the card: only an ordinary one must
+    // show the chance on the first screen.
+    if (!extremes && device.viewport.width <= 420 && (box === null || box.y + box.height > 664))
+        out.push("odds playoffs: the chance is not on screen without scrolling at 390 x 664");
+    const numBox = await now.locator(".otl-now-num").boundingBox();
+    if (numBox === null || numBox.height > 60)
+        out.push("odds playoffs: the big number breaks across lines");
+    if (!(await now.textContent())?.includes("to win the title, from the semifinals"))
+        out.push("odds playoffs: the big number does not say it is the title chance");
+    if ((await page.locator(".otl-bk-row").count()) !== 4)
+        out.push("odds playoffs: the teams still in are not listed");
+    if (!(await page.locator(".otl-bk-out").textContent())?.includes("out in the quarterfinals"))
+        out.push("odds playoffs: the teams out are not listed");
+    return out;
 }
 
 /** The screens: a page, what to do on it, and what shows it has its data. */
@@ -227,15 +347,29 @@ function screens() {
                 name: `league-${id}${extremes ? "-extremes" : ""}`,
                 path: "/league/",
                 extremes,
+                verify:
+                    id === "odds" ? (page, device) => oddsProblems(page, device, extremes) : null,
                 act: async (page) => {
                     await openTab(page, label);
                     if (id === "trade") {
-                        // One player from each side, then the analysis.
+                        // One tap from the top to the analyzer, then one player from each
+                        // side, then the analysis.
                         await page.locator(".otl-trade-players input").first().waitFor();
-                        for (const team of await page.locator(".otl-trade-team").all())
+                        await page.getByRole("button", { name: "Got an offer? Check it" }).click();
+                        const phone = (page.viewportSize()?.width ?? 1000) <= 640;
+                        for (const team of await page.locator(".otl-trade-team").all()) {
                             await team.locator(".otl-trade-players input").first().check();
+                            // The last player of a long list can be reached under the bar.
+                            await team.locator(".otl-trade-players input").last().check();
+                            await team.locator(".otl-trade-players input").last().uncheck();
+                        }
+                        if (phone) await phoneTradeFits(page);
                         await page.getByRole("button", { name: "Analyze trade" }).click();
                         await page.getByRole("heading", { name: shown }).waitFor();
+                        await page
+                            .getByText(/^(Good for you|Costs you|About even for you)/)
+                            .first()
+                            .waitFor();
                         // A suggested trade fills both sides of the analyzer.
                         await page.locator(".otl-ideas button").first().click();
                         await page.getByRole("button", { name: "Analyze trade" }).click();
@@ -251,11 +385,27 @@ function screens() {
                         await page.getByRole("heading", { name: /waiver moves/ }).waitFor();
                     } else {
                         await page.locator(".ots-frame h2").first().waitFor();
+                        if (id === "odds")
+                            await page.locator(".otl-now, .otl-now-none").first().waitFor();
                         if (shown !== null)
                             await page.getByRole("heading", { name: shown }).waitFor();
                     }
                 },
             });
+    for (const extremes of [false, true])
+        list.push({
+            name: `league-odds-playoffs${extremes ? "-extremes" : ""}`,
+            path: "/league/",
+            extremes,
+            verify: (page, device) => playoffsProblems(page, device, extremes),
+            act: async (page) => {
+                await page.route("**/playoff-odds**", (route) =>
+                    json(route, playoffOddsInPlayoffs(extremes)),
+                );
+                await openTab(page, "Playoff odds");
+                await page.locator(".otl-bk").waitFor();
+            },
+        });
     for (const extremes of [false, true])
         list.push({
             name: `league-switch${extremes ? "-extremes" : ""}`,
@@ -297,6 +447,16 @@ function screens() {
                         : json(route, tradeIdeas(extremes)),
                 );
                 await openTab(page, "Trade analyzer");
+                // (On a phone the button shows once the player is ticked.)
+                const theirs = page.locator(".otl-trade-team").nth(1).locator("input");
+                for (let k = 0; k < 12; k += 1) {
+                    if (
+                        (await page.getByRole("button", { name: /^Find offers for him/ }).count()) >
+                        0
+                    )
+                        break;
+                    await theirs.nth(k).check();
+                }
                 await page
                     .getByRole("button", { name: /^Find offers for him/ })
                     .first()
@@ -364,6 +524,96 @@ function screens() {
                 await page.getByText(text).first().waitFor();
             },
         });
+    // An ESPN league read 9 days ago, before its draft (issue #997): the bar and the
+    // chooser both say how old the read is, and the advice tab explains instead of
+    // showing a stale lineup.
+    list.push({
+        name: "league-espn-read-9-days-old",
+        path: "/league/",
+        extremes: false,
+        act: async (page) => {
+            const readAt = new Date(Date.now() - 9 * 24 * 3600 * 1000).toISOString();
+            await page.route("**/api/v1/espn/leagues**", (route) => {
+                const path = new URL(route.request().url()).pathname;
+                if (path.endsWith("/api/v1/espn/leagues"))
+                    return json(route, [{ leagueId: "111", season: 2027, readAt }]);
+                return json(route, { detail: "last read before its draft" }, 409);
+            });
+            await switchTo(page, "ESPN");
+            await page
+                .getByText(/Last read on ESPN 9 days ago/)
+                .first()
+                .waitFor();
+            // The chooser stays open after switching platform; open it if it is not.
+            const chooser = page.getByRole("list", { name: "Your ESPN leagues" });
+            if ((await chooser.count()) === 0)
+                await page.getByRole("button", { name: "Switch league" }).click();
+            await chooser.waitFor();
+        },
+        verify: async (page) => {
+            const lines = await page.getByText(/Last read on ESPN 9 days ago/).count();
+            return lines === 2
+                ? []
+                : [`expected the age in the bar and the chooser, found ${lines}`];
+        },
+    });
+    // The same league on day 9 on the Scouting page (its report, with its age) and the
+    // Practice page (still listed: its copy lives two weeks).
+    list.push({
+        name: "scouting-espn-read-9-days-old",
+        path: "/scouting/",
+        extremes: false,
+        act: async (page) => {
+            const readAt = new Date(Date.now() - 9 * 24 * 3600 * 1000).toISOString();
+            const report = JSON.parse(
+                readFileSync(join(root, "tests/fixtures/scouting-report.json"), "utf8"),
+            );
+            await page.route("**/api/v1/espn/leagues**", (route) =>
+                json(
+                    route,
+                    new URL(route.request().url()).pathname.endsWith("/api/v1/espn/leagues")
+                        ? [{ leagueId: "111", season: 2027, readAt }]
+                        : { ...report, platform: "espn", readAt },
+                ),
+            );
+            // The League page's choice is what Scouting's bar reads (an ESPN league: its id).
+            await page.evaluate(() => {
+                globalThis.localStorage.setItem("ontheclock.league.platform.v1", "espn");
+                globalThis.localStorage.setItem("ontheclock.league.espn.v1", "111");
+            });
+            await page.reload();
+            await page
+                .getByText(/9 days old/)
+                .first()
+                .waitFor();
+        },
+    });
+    list.push({
+        name: "practice-espn-league-day-9",
+        path: "/practice/",
+        extremes: false,
+        act: async (page) => {
+            await page.route("**/api/v1/practice/espn-leagues", (route) =>
+                json(route, [
+                    {
+                        leagueId: "111",
+                        name: "Office League",
+                        teams: 12,
+                        draftType: "snake",
+                        yourTeam: null,
+                    },
+                ]),
+            );
+            // Without the practice draft `remember` saved, the page opens on its setup.
+            await page.evaluate(() => globalThis.localStorage.removeItem("ontheclock.practice.v1"));
+            await page.reload();
+            await page.getByRole("radio", { name: "ESPN league" }).click();
+            await page
+                .getByText(/Office League/)
+                .first()
+                .waitFor({ state: "attached" });
+        },
+    });
     for (const extremes of [false, true])
         list.push({
             name: `league-lineup-fine${extremes ? "-extremes" : ""}`,
@@ -386,6 +636,54 @@ function screens() {
                 await page.getByRole("heading", { name: "Who could go out" }).waitFor();
             },
         });
+    // The hosting is off: its own 404 (and a 502 page) on every call. No page may blame the
+    // league, the Sleeper name or ESPN; each says the server is switched off.
+    for (const [tab, platform, host] of [
+        ["Lineup", "Sleeper", "404"],
+        ["Power rankings", "Sleeper", "404"],
+        ["Playoff odds", "Sleeper", "502"],
+        ["Lineup", "ESPN", "404"],
+    ])
+        list.push({
+            name: `league-server-off-${tab.toLowerCase().replace(" ", "-")}-${platform.toLowerCase()}-${host}`,
+            path: "/league/",
+            extremes: false,
+            act: async (page) => {
+                await page.route("**/api/v1/**", (route) =>
+                    host === "404"
+                        ? route.fulfill({
+                              status: 404,
+                              contentType: "application/json",
+                              headers: { "x-railway-fallback": "true" },
+                              body: JSON.stringify({
+                                  status: "error",
+                                  code: 404,
+                                  message: "Application not found",
+                              }),
+                          })
+                        : route.fulfill({
+                              status: 502,
+                              contentType: "text/html",
+                              body: "<html><body>Bad Gateway</body></html>",
+                          }),
+                );
+                if (platform === "ESPN") await switchTo(page, "ESPN");
+                await openTab(page, tab);
+                await page.getByText("switched off or restarting").first().waitFor();
+            },
+            verify: async (page) => {
+                const text = await page.locator("body").innerText();
+                return [
+                    "wasn't found",
+                    "Open the league on ESPN",
+                    "No ESPN read",
+                    "No Sleeper user",
+                    "No season history from ESPN",
+                ]
+                    .filter((wrong) => text.includes(wrong))
+                    .map((wrong) => `the page says "${wrong}" when the server is off`);
+            },
+        });
     for (const extremes of [false, true])
         list.push({
             name: `keepers${extremes ? "-extremes" : ""}`,
@@ -401,6 +699,45 @@ function screens() {
                 await page.waitForTimeout(150);
             },
         });
+    // A league that hasn't drafted (#954): each tab leads to the draft, in one tap.
+    for (const [id, label] of [
+        ["lineup", "Lineup"],
+        ["waivers", "Waivers"],
+        ["trade", "Trade analyzer"],
+    ])
+        for (const [kind, status, title] of [
+            ["pre", "pre_draft", "Your draft hasn't happened yet"],
+            ["on", "drafting", "Your draft is on now"],
+            ["over", "complete", "This season is over"],
+        ])
+            list.push({
+                name: `league-${id}-${kind}-draft`,
+                path: "/league/",
+                extremes: false,
+                state: {
+                    guillotine: false,
+                    name: "Office",
+                    status,
+                    draftId: "9001",
+                    hasPlayers: false,
+                },
+                act: async (page) => {
+                    await openTab(page, label);
+                    await page.getByRole("heading", { name: title }).waitFor();
+                    if (status !== "complete") {
+                        const link = page.getByRole("link", { name: "Follow this league's draft" });
+                        check(
+                            (await link.getAttribute("href")) === "/app/?draft=9001",
+                            "follow link",
+                        );
+                    }
+                    check((await page.getByRole("alert").count()) === 0, `${id} ${kind}: no alert`);
+                    check(
+                        (await page.getByRole("button", { name: "Try again" }).count()) === 0,
+                        `${id} ${kind}: no Try again`,
+                    );
+                },
+            });
     list.push({
         name: "practice",
         path: "/practice/",
@@ -415,6 +752,170 @@ function screens() {
             act: (page) => page.locator(".ots-frame h2").first().waitFor(),
         });
     return list;
+}
+
+/** A Lineup page left open on a phone that sleeps for an hour (#1001): back on the page it
+ * reads again by itself, and a starter ruled out meanwhile is under "Fix first" with no tap. */
+async function wakeReadsAgain(browser, base) {
+    const page = await browser.newPage(PHONE);
+    page.setDefaultTimeout(WAIT);
+    try {
+        await page.clock.install({ time: new Date("2026-12-27T15:50:00Z") });
+        await answerAll(page, false);
+        let reads = 0;
+        let ruledOut = false;
+        await page.route("**/sleeper/leagues/*/lineup*", (route) => {
+            reads += 1;
+            // The lineup as it was at 9:50 AM, then the one with the starter ruled out.
+            return json(route, lineupAdvice(false, false, !ruledOut));
+        });
+        await page.goto(`${base}/league/`);
+        await remember(page);
+        await openTab(page, "Lineup");
+        await page.getByRole("heading", { name: "Best lineup" }).waitFor();
+        check(
+            (await page.getByRole("heading", { name: "Fix first" }).count()) === 0,
+            "at 9:50 nobody needs fixing",
+        );
+        const setVisibility = (state) =>
+            page.evaluate((value) => {
+                Object.defineProperty(document, "visibilityState", {
+                    configurable: true,
+                    get: () => value,
+                });
+                document.dispatchEvent(new Event("visibilitychange"));
+            }, state);
+        // The page opened on This week, which read the lineup too; count from here.
+        const before = reads;
+        await setVisibility("hidden");
+        ruledOut = true;
+        await page.clock.fastForward("01:05:00");
+        check(reads === before, "a hidden Lineup page sends no request");
+        await setVisibility("visible");
+        await page.getByRole("heading", { name: "Fix first" }).waitFor();
+        check(
+            reads === before + 1,
+            "waking after 65 minutes asks once, and the starter is under Fix first",
+        );
+    } finally {
+        await page.close();
+    }
+}
+
+/** A starter ruled out while the page is open and scrolled to "Best lineup" (#1015): the
+ * re-read says so in a line that is on screen, "Show me" brings "Fix first" into view with
+ * focus on its heading, and the page still passes the accessibility checks with it showing. */
+async function newLineShown(browser, base, device) {
+    const settings = { ...device, viewport: { width: device.viewport.width, height: 664 } };
+    const page = await browser.newPage(settings);
+    page.setDefaultTimeout(WAIT);
+    try {
+        await page.clock.install({ time: new Date("2026-12-27T15:50:00Z") });
+        await answerAll(page, false);
+        let ruledOut = false;
+        await page.route("**/sleeper/leagues/*/lineup*", (route) =>
+            json(route, lineupAdvice(false, false, !ruledOut)),
+        );
+        await page.goto(`${base}/league/`);
+        await remember(page);
+        await openTab(page, "Lineup");
+        const best = page.getByRole("heading", { name: "Best lineup" });
+        await best.waitFor();
+        await best.scrollIntoViewIfNeeded();
+        ruledOut = true;
+        await page.clock.fastForward("05:05");
+        const line = page.getByRole("status").filter({ hasText: "New since" });
+        await line.waitFor();
+        const inView = (locator) =>
+            locator.evaluate((el) => {
+                const box = el.getBoundingClientRect();
+                return box.top >= -1 && box.bottom <= globalThis.innerHeight;
+            });
+        check(await inView(line), `${settings.viewport.width} px: the new line is on screen`);
+        const sizes = await page
+            .getByRole("button", { name: /Show me|Dismiss/ })
+            .evaluateAll((els) => els.map((el) => el.getBoundingClientRect().height));
+        check(
+            sizes.every((h) => h >= 44),
+            "Show me and Dismiss are at least 44 px high",
+        );
+        const problems = await pageProblems(page, null, settings);
+        check(
+            problems.length === 0,
+            `the page with the line passes the checks: ${problems.join("; ")}`,
+        );
+        await page.getByRole("button", { name: "Show me" }).click();
+        const fix = page.getByRole("heading", { name: "Fix first" });
+        // The scroll may be smooth: give it a moment, and say where the heading was if it fails.
+        let where = null;
+        for (let i = 0; i < 20 && !(await inView(fix)); i += 1) {
+            await page.waitForTimeout(100);
+            where = await fix.evaluate((el) => JSON.stringify(el.getBoundingClientRect()));
+        }
+        check(await inView(fix), `Show me brings Fix first into view ${where ?? ""}`);
+        check(
+            await fix.evaluate((el) => document.activeElement === el),
+            "and puts the focus on its heading",
+        );
+        await page.getByRole("button", { name: "Dismiss" }).click();
+        check((await page.getByText("New since").count()) === 0, "Dismiss removes the line");
+    } finally {
+        await page.close();
+    }
+}
+
+/** Keyboard focus and the title (#1017): a page opened from More takes focus on its heading,
+ * "‹ More" on More's, and a timed re-read moves nothing. The title follows the page. */
+async function focusKept(browser, base) {
+    const page = await browser.newPage(DESKTOP);
+    page.setDefaultTimeout(WAIT);
+    try {
+        await page.clock.install({ time: new Date("2026-12-27T15:50:00Z") });
+        await answerAll(page, false);
+        await page.goto(`${base}/league/`);
+        await remember(page);
+        const titled = async (title, what) => {
+            await page.waitForFunction((t) => document.title === t, title).catch(() => null);
+            check((await page.title()) === title, what);
+        };
+        const onHeading = (name) =>
+            page.evaluate(
+                (wanted) =>
+                    document.activeElement?.tagName === "H2" &&
+                    document.activeElement.textContent.includes(wanted),
+                name,
+            );
+        await page.getByRole("button", { name: "Lineup", exact: true }).click();
+        await titled("Lineup - OnTheClock", "the Lineup tab is titled Lineup");
+        await page.getByRole("button", { name: "Waivers", exact: true }).click();
+        await titled("Waivers - OnTheClock", "the Waivers tab is titled Waivers");
+        await page.getByRole("button", { name: "More", exact: true }).focus();
+        await page.keyboard.press("Enter");
+        await page.getByRole("heading", { name: "More", exact: true }).waitFor();
+        check(
+            await page.evaluate(() => document.activeElement?.textContent === "More"),
+            "the More button keeps focus when the list opens",
+        );
+        await page.getByRole("button", { name: "Playoff odds", exact: true }).focus();
+        await page.keyboard.press("Enter");
+        await page.locator("#otl-odds-title").waitFor();
+        await page.waitForFunction(() => document.activeElement?.id === "otl-odds-title");
+        check(await onHeading("week by week"), "Playoff odds: focus is on the page's heading");
+        await titled("Playoff odds - OnTheClock", "the page is titled Playoff odds");
+        const top = await page.evaluate(() => globalThis.scrollY);
+        await page.clock.fastForward("05:05");
+        check(
+            (await page.evaluate(() => document.activeElement?.id)) === "otl-odds-title" &&
+                (await page.evaluate(() => globalThis.scrollY)) === top,
+            "a timed re-read moves neither focus nor the page",
+        );
+        await page.getByRole("button", { name: "‹ More" }).focus();
+        await page.keyboard.press("Enter");
+        await page.waitForFunction(() => document.activeElement?.id === "otl-more-title");
+        await titled("More - OnTheClock", "the More list is titled More");
+    } finally {
+        await page.close();
+    }
 }
 
 async function main() {
@@ -434,7 +935,13 @@ async function main() {
                 const errors = [];
                 page.on("pageerror", (error) => errors.push(`page error: ${error.message}`));
                 try {
-                    await answerAll(page, screen.extremes, screen.guillotine, screen.fine);
+                    await answerAll(
+                        page,
+                        screen.extremes,
+                        screen.guillotine,
+                        screen.fine,
+                        screen.state ?? null,
+                    );
                     await page.goto(`${base}${screen.path}`);
                     await remember(page);
                     await screen.act(page);
@@ -443,6 +950,7 @@ async function main() {
                         ...errors,
                         ...(await pageProblems(page, null, settings)),
                         ...(await brokenHeadings(page)),
+                        ...(screen.verify ? await screen.verify(page, settings) : []),
                     ];
                     for (const line of found) problems.push(`${screen.name} ${device}: ${line}`);
                     if (SHOTS !== null)
@@ -460,6 +968,15 @@ async function main() {
         check(
             await practiceSideways(browser, base),
             "on a phone held sideways the practice panel's advice still scrolls",
+        );
+        await wakeReadsAgain(browser, base);
+        await focusKept(browser, base);
+        await newLineShown(browser, base, PHONE);
+        await newLineShown(browser, base, SMALL_PHONE);
+        const notInView = await firstJobInView(browser, base);
+        check(
+            notInView.length === 0,
+            `the first job on This week is in view and the five buttons fit${notInView.length ? `: ${notInView.join("; ")}` : ""}`,
         );
         check(
             problems.length === 0,

@@ -2,8 +2,15 @@
  * Geometry and wording for the playoff-odds chart: pure functions, so the picture can
  * be tested without a browser.
  */
-import type { OddsSwingOut, OddsTeamOut, PlayoffOdds } from "../core/api.gen";
+import type {
+  BracketOut,
+  BracketTeamOut,
+  OddsSwingOut,
+  OddsTeamOut,
+  PlayoffOdds,
+} from "../core/api.gen";
 import { teamLabel, teamLabelFor } from "./names";
+import { plural } from "./plural";
 
 export const CHART = { width: 720, height: 360, left: 44, right: 64, top: 16, bottom: 36 } as const;
 
@@ -27,8 +34,11 @@ export function pathOf(values: readonly number[]): string {
     .join(" ");
 }
 
-export function percent(chance: number): string {
+export function percent(chance: number, settled = false): string {
   const value = chance * 100;
+  // The odds are simulated: 0 or 1 is not proof, unless every game is played.
+  if (!settled && value < 1) return "<1%";
+  if (!settled && value > 99) return ">99%";
   if (value > 0 && value < 1) return "<1%";
   if (value > 99 && value < 100) return ">99%";
   return `${Math.round(value)}%`;
@@ -82,7 +92,208 @@ export function chartSummary(odds: PlayoffOdds, metric: Metric): string {
   const lead = last[0];
   const what = metric === "title" ? "title" : "playoff";
   return (
-    `Line chart of each team's ${what} chances after each of ${odds.weeks.length} weeks.` +
+    `Line chart of each team's ${what} chances after each of ${plural(odds.weeks.length, "week")}.` +
     (lead ? ` Highest now: ${teamLabel(odds.teamNames, lead.team)} at ${percent(lead.value)}.` : "")
   );
+}
+
+/** What the page says about one team's chance right now. */
+export interface OwnChance {
+  /** Whose chance: yours, or the team picked with the buttons. */
+  readonly team: number;
+  readonly isMine: boolean;
+  /** The big text: "29%", "under 1%", "over 99%", "Made it" or "Missed". */
+  readonly big: string;
+  /** What the big text is about, with the week it is after. */
+  readonly about: string;
+  /** The small line under it: the move since last week, the cut-off, the other chance. */
+  readonly detail: string;
+  /** The same sentence for a screen reader, whole. */
+  readonly spoken: string;
+}
+
+/**
+ * A chance in words. The odds are simulated, so 0 or 1 after rounding is not proof the
+ * thing is settled: those read "under 1%" and "over 99%". Only a finished regular
+ * season (every game played, so the answer is exactly 0 or 1) says "missed" or "made it".
+ */
+export function chanceWords(chance: number, settled: boolean): string {
+  if (settled && chance <= 0) return "Missed";
+  if (settled && chance >= 1) return "Made it";
+  const text = percent(chance);
+  return text === "<1%" ? "under 1%" : text === ">99%" ? "over 99%" : text;
+}
+
+function moveText(now: number, before: number | undefined): string {
+  if (before === undefined) return "";
+  const a = Math.round(now * 100);
+  const b = Math.round(before * 100);
+  const was = chanceWords(before, false);
+  if (a === b) return `Same as last week (${was}).`;
+  if (was === chanceWords(now, false)) return `Same as last week (${was}).`;
+  return `${a > b ? "Up" : "Down"} from ${was} last week.`;
+}
+
+/** Whose chance the page is about: yours when the answer knows it, else the picked team. */
+export function subjectOf(odds: PlayoffOdds, picked: number | null): number | null {
+  const known = (n: number | null): n is number =>
+    n !== null && odds.teams.some((t) => t.team === n);
+  if (known(odds.mine)) return odds.mine;
+  return known(picked) ? picked : null;
+}
+
+/** The small line: the move since last week, the cut-off, and the other chance. */
+function detailOf(odds: PlayoffOdds, row: OddsTeamOut, metric: Metric, settled: boolean): string {
+  const curve = curveOf(row, metric);
+  const now = curve.at(-1) ?? 0;
+  const parts: string[] = [];
+  if (!settled) parts.push(moveText(now, curve.at(-2)));
+  if (metric === "playoffs") {
+    parts.push(`${odds.playoffTeams} of ${odds.teams.length} make it.`);
+    const title = row.title.at(-1);
+    if (title !== undefined && !(settled && now <= 0)) {
+      parts.push(`Title: ${chanceWords(title, false)}.`);
+    }
+  } else {
+    const made = row.playoffs.at(-1);
+    if (made !== undefined) parts.push(`Playoffs: ${chanceWords(made, false)}.`);
+  }
+  return parts.filter((p) => p !== "").join(" ");
+}
+
+/** How a round reads in a sentence: "the semifinals", "the final", "round 2". */
+export function roundText(round: string): string {
+  return round.startsWith("round ") ? round : `the ${round}`;
+}
+
+function projectedLine(
+  bracket: BracketOut,
+  own: BracketTeamOut,
+  odds: PlayoffOdds,
+  isMine: boolean,
+): string {
+  const when = bracket.twoWeek ? "over the two weeks" : "this week";
+  const who = isMine ? "You're" : `${teamLabelFor(odds.teamNames, own.team, odds.mine)} is`;
+  if (own.opponent === null && own.winThis !== null) return `${who} on a bye ${when}.`;
+  const other = bracket.teams.find((t) => t.team === own.opponent);
+  if (own.projected === null || other === undefined || other.projected === null) return "";
+  if (own.winThis === null) return "";
+  return (
+    `${who} projected ${Math.round(own.projected)} to ${Math.round(other.projected)} ${when}, ` +
+    `a ${chanceWords(own.winThis, false).replace("under 1%", "<1%").replace("over 99%", ">99%")} chance.`
+  );
+}
+
+/** The gaps in the set lineups that move this chance: the team's own and this round's
+ * opponent's, and what every gap filled would make of it. */
+function gapsLine(
+  bracket: BracketOut,
+  own: BracketTeamOut,
+  ownName: string,
+  nameOf: (team: number) => string,
+): string {
+  const other = bracket.teams.find((t) => t.team === own.opponent);
+  const parts: string[] = [];
+  if (own.holes.length > 0) parts.push(`${ownName} lineup has gaps: ${own.holes.join("; ")}.`);
+  if (other !== undefined && other.holes.length > 0) {
+    parts.push(`${nameOf(other.team)}'s lineup has gaps: ${other.holes.join("; ")}.`);
+  }
+  if (parts.length > 0 && own.titleIfFilled !== null) {
+    parts.push(`If every gap is filled: ${chanceWords(own.titleIfFilled, false)}.`);
+  }
+  return parts.join(" ");
+}
+
+/** Once the playoffs have started: the chance to win the title from where the bracket stands. */
+function bracketChance(
+  odds: PlayoffOdds,
+  bracket: BracketOut,
+  picked: number | null,
+): OwnChance | null {
+  const team = subjectOf(odds, picked);
+  const row = bracket.teams.find((t) => t.team === team);
+  if (team === null || row === undefined) return null;
+  const isMine = team === odds.mine;
+  const name = isMine ? "" : `${teamLabelFor(odds.teamNames, team, odds.mine)}: `;
+  const subject = isMine ? "Your chance" : "Chance";
+  const who = isMine ? "You" : teamLabelFor(odds.teamNames, team, odds.mine);
+  if (row.state === "champion") {
+    const text = `${who} won the title`;
+    return {
+      team,
+      isMine,
+      big: "Champion",
+      about: `${name}${text}`,
+      detail: "",
+      spoken: `${text}.`,
+    };
+  }
+  if (row.state === "out") {
+    const when =
+      row.outRound === null ? "Missed the playoffs" : `Out in ${roundText(row.outRound)}`;
+    return {
+      team,
+      isMine,
+      big: "Out",
+      about: `${name}${when}`,
+      detail: "",
+      spoken: `${who}: ${when}.`,
+    };
+  }
+  const big = chanceWords(row.title, false);
+  const about = `${name}to win the title, from ${roundText(bracket.round)}`;
+  const basis = bracket.basis === "points" ? "From points so far. " : "";
+  const nameOf = (t: number): string => teamLabelFor(odds.teamNames, t, odds.mine);
+  const owner = isMine ? "Your" : `${nameOf(team)}'s`;
+  const gaps = gapsLine(bracket, row, owner, nameOf);
+  const detail = `${basis}${projectedLine(bracket, row, odds, isMine)} ${gaps}`
+    .replace(/\s+/g, " ")
+    .trim();
+  return { team, isMine, big, about, detail, spoken: `${subject} ${about}: ${big}. ${detail}` };
+}
+
+/** What the big number is about, with the week it is after. */
+function aboutOf(
+  odds: PlayoffOdds,
+  metric: Metric,
+  name: string,
+  week: number,
+  settled: boolean,
+): string {
+  const what = settled
+    ? "the playoffs"
+    : metric === "title"
+      ? "to win the title"
+      : "to make the playoffs";
+  // After the regular season the answer holds no playoff results: say the number is from before.
+  const stale = !odds.inSeason && !settled ? ", before the playoffs started" : "";
+  return `${name}${what}, after week ${week}${stale}`;
+}
+
+/**
+ * Your own chance now (or the picked team's, when yours isn't known), for the chart
+ * showing `metric`. `null` when no team is known: the page then asks to pick one.
+ */
+export function ownChance(
+  odds: PlayoffOdds,
+  metric: Metric,
+  picked: number | null,
+): OwnChance | null {
+  if (odds.bracket) return bracketChance(odds, odds.bracket, picked);
+  const team = subjectOf(odds, picked);
+  const row = odds.teams.find((t) => t.team === team);
+  const now = row ? curveOf(row, metric).at(-1) : undefined;
+  const week = odds.weeks.at(-1);
+  if (team === null || row === undefined || now === undefined || week === undefined) return null;
+  const isMine = team === odds.mine;
+  const big = chanceWords(now, !odds.inSeason && metric === "playoffs");
+  const settled = big === "Made it" || big === "Missed";
+  const name = isMine ? "" : `${teamLabelFor(odds.teamNames, team, odds.mine)}: `;
+  const about = aboutOf(odds, metric, name, week, settled);
+  const detail = detailOf(odds, row, metric, settled);
+  const subject = isMine ? "Your chance" : "Chance";
+  const spoken = settled
+    ? `${subject}: ${big === "Made it" ? "made the playoffs" : "missed the playoffs"}. ${detail}`
+    : `${subject} ${about}: ${big}. ${detail}`;
+  return { team, isMine, big, about, detail, spoken };
 }

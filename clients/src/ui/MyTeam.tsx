@@ -31,7 +31,12 @@ export function useTeamSheet(id: string, myTurn: boolean, hasTeam: boolean): Tea
   const sheetRef = useRef<HTMLElement | null>(null);
   const shown = open && hasTeam;
   useEffect(() => {
-    if (shown) sheetRef.current?.focus();
+    if (!shown) return;
+    // Focus without scrolling (it would scroll every box around the sheet, the Practice
+    // page included), then bring the title row into view: in a window shorter than the
+    // sheet, focus alone would show its end.
+    sheetRef.current?.focus({ preventScroll: true });
+    sheetRef.current?.querySelector(".otc-sheet-head")?.scrollIntoView?.({ block: "nearest" });
   }, [shown]);
   useEffect(() => {
     if (myTurn) setOpen(false);
@@ -53,11 +58,21 @@ export function useTeamSheet(id: string, myTurn: boolean, hasTeam: boolean): Tea
   return { open: shown, toggle, close, footerRef, sheetRef, id, onKeyDown };
 }
 
+/** What the bar says about open starting slots: during the draft they are needs, once
+ * it is over they are for the waiver wire. */
+export function footerNeeds(me: MyTeamView): string {
+  if (me.needs.length === 0) return "Lineup filled";
+  if (!me.finished) return `Need ${me.needs.join(", ")}`;
+  if (me.bestBall) return `${me.needs.join(", ")} open`; // no waivers to fill it from
+  const them = me.needs.length === 1 && !/^\d/.test(me.needs[0] ?? "") ? "it" : "them";
+  return `${me.needs.join(", ")} open: fill ${them} from waivers`;
+}
+
 /** The bar under the panel: how full the team is and what it still needs. The whole bar
  * opens the sheet. */
 export function TeamFooter(props: { readonly me: MyTeamView; readonly sheet: TeamSheetControl }) {
   const { me, sheet } = props;
-  const needs = me.needs.length === 0 ? "Lineup filled" : `Need ${me.needs.join(", ")}`;
+  const needs = footerNeeds(me);
   return (
     <button
       type="button"

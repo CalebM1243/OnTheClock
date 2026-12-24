@@ -1,4 +1,5 @@
 /** What the settings page does, without `chrome` or a page around it. */
+import { hostAnswered, SERVER_OFF } from "../core/host-answer";
 import {
   checkServerUrl,
   DEFAULT_SERVER_URL,
@@ -127,6 +128,7 @@ function reachServer(deps: OptionsDeps, url: string): Promise<Outcome> {
   return timed(async (signal) => {
     const response = await deps.fetch(`${url}/healthz`, { signal });
     if (response.ok) return { kind: "good", text: "The server answered." };
+    if (await hostAnswered(response)) return { kind: "bad", text: SERVER_OFF };
     return {
       kind: "bad",
       text: `The server is having trouble (error ${response.status}). Try again in a few minutes.`,
@@ -171,6 +173,7 @@ export async function checkSetup(
   const answer = await timed(async (signal) => {
     const headers: Record<string, string> = key === "" ? {} : { Authorization: `Bearer ${key}` };
     const response = await deps.fetch(`${checked.url}/api/v1/access`, { signal, headers });
+    if (!response.ok && (await hostAnswered(response))) return { kind: "bad", text: SERVER_OFF };
     return accessOutcome(response.status, response.ok ? await readAccount(response) : null);
   }, UNREACHABLE);
   if (answer.kind === "good") return { ...answer, ready: true };
@@ -200,8 +203,8 @@ function accessOutcome(status: number, account: string | null): Outcome {
       kind: "good",
       text:
         account === null
-          ? "Ready. The server answered and let you in. Open a draft room to see the panel."
-          : `Ready. Connected as ${account}. Open a draft room to see the panel.`,
+          ? "Ready. The server answered and let you in. Open a draft room to see the panel, or in the season your ESPN league page (Sleeper: the website)."
+          : `Ready. Connected as ${account}. Open a draft room to see the panel, or in the season your ESPN league page (Sleeper: the website).`,
     };
   }
   switch (status) {
@@ -312,6 +315,7 @@ export async function signIn(deps: SignInDeps): Promise<Outcome> {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ code: answer.code, verifier }),
     });
+    if (!response.ok && (await hostAnswered(response))) return { kind: "bad", text: SERVER_OFF };
     if (!response.ok) return { kind: "bad", text: "The server refused the sign-in. Try again." };
     const body = (await response.json()) as { token?: unknown; email?: unknown };
     if (typeof body.token !== "string" || typeof body.email !== "string") {

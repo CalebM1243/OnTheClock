@@ -10,12 +10,14 @@ import { useEffect, useState } from "preact/hooks";
 
 import type { TextStore } from "../dashboard/remembered";
 import { leagueIdFrom, readLeague, type KeepersFetch } from "../keepers/load";
+import { currentPath, googleStartHref, useAccountProbe } from "./account-probe";
 import { sendLeagueToLeaguePage } from "./league-link";
+import { loadChoice, type LeagueFetch } from "../league/load";
 import { rememberFacts } from "./ready";
-import type { LeagueFetch } from "../league/load";
 import {
   syncWithEspn,
   loadKnownEspn,
+  loadKnownRead,
   rememberSeen,
   setupFromKnown,
   wordsAfterFill,
@@ -28,6 +30,7 @@ import {
   MIN_TEAMS,
   benchOf,
   cleanSetup,
+  loadSetup,
   describeSetup,
   hasSavedLeague,
   scoringWords,
@@ -238,12 +241,31 @@ function DraftFields(props: LeagueBarProps & Setter) {
   );
 }
 
+const KEY_WORDS = "This server wants an access key: put it in on the Account page.";
+
 function failureWords(
   failure: { kind: "needs-key"; wrongKey: boolean } | { kind: "problem"; message: string },
 ): string {
-  return failure.kind === "needs-key"
-    ? "This server wants an access key: put it in on the Account page."
-    : failure.message;
+  return failure.kind === "needs-key" ? KEY_WORDS : failure.message;
+}
+
+/** What a fill or read says. When the server wants a key, Sign in with Google is offered
+ * too (when the server has it on), as on the other pages. */
+function Said(props: { readonly message: string }): JSX.Element | null {
+  const google = useAccountProbe()?.google === true;
+  if (props.message === "") return null;
+  return (
+    <>
+      <p class="ots-league-note" role="status">
+        {props.message}
+      </p>
+      {props.message === KEY_WORDS && google ? (
+        <a class="otd-google" style={{ padding: "0 16px" }} href={googleStartHref(currentPath())}>
+          Sign in with Google
+        </a>
+      ) : null}
+    </>
+  );
 }
 
 /** A league filled in from Sleeper: its link and your username. */
@@ -266,6 +288,8 @@ async function readSleeperInto(
   set: SetupSetter,
   id: string,
   user: string,
+  /** An automatic read only lands if this still holds when the answer arrives. */
+  stillWanted: () => boolean = () => true,
 ): Promise<string> {
   const answer = await readLeague(
     props.fetch as KeepersFetch,
@@ -275,6 +299,7 @@ async function readSleeperInto(
     user,
     0,
   );
+  if (!stillWanted()) return "";
   if (answer.kind !== "ok") return failureWords(answer);
   try {
     props.storage.setItem(USER_KEY, user.trim());
@@ -294,7 +319,9 @@ async function readSleeperInto(
 
 const USERNAME = /^[A-Za-z0-9_]{1,40}$/;
 
-function SleeperFill(props: LeagueBarProps & Setter) {
+function SleeperFill(
+  props: LeagueBarProps & Setter & { readonly onKeyNote: (on: boolean) => void },
+) {
   const { storage, set } = props;
   const [link, setLink] = useState(
     props.setup.source.kind === "sleeper" ? props.setup.source.id : "",
@@ -302,6 +329,9 @@ function SleeperFill(props: LeagueBarProps & Setter) {
   const [user, setUser] = useState(() => savedUser(storage));
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
+  const { onKeyNote } = props;
+  // The key note shows once on the bar: here while this form says it, else with the ESPN list.
+  useEffect(() => onKeyNote(message === KEY_WORDS), [message]);
   const fill = async (): Promise<void> => {
     const id = leagueIdFrom(link);
     if (id === null) {
@@ -335,11 +365,7 @@ function SleeperFill(props: LeagueBarProps & Setter) {
       <button type="submit" class="ot-btn" disabled={busy}>
         {busy ? "Reading…" : "Fill in from Sleeper"}
       </button>
-      {message === "" ? null : (
-        <p class="ots-league-note" role="status">
-          {message}
-        </p>
-      )}
+      <Said message={message} />
     </form>
   );
 }
@@ -444,21 +470,36 @@ function EspnWatch(props: LeagueBarProps & Setter) {
   );
 }
 
+/** The Sleeper username for a league: the one the League page chose it with, else the one
+ * typed last. */
+function knownUser(storage: LeagueBarProps["storage"], leagueId: string): string {
+  const choice = loadChoice(storage);
+  if (choice !== null && choice.leagueId === leagueId) return choice.username;
+  return savedUser(storage).trim();
+}
+
 /** A league named without its settings (chosen on the League page): say so, and fill them
  * in from that league in one press. */
 function UnreadNote(props: LeagueBarProps & Setter & { readonly onForm: () => void }) {
   const { setup, set } = props;
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
-  const fill = async (): Promise<void> => {
+  const fill = async (auto = false): Promise<void> => {
     const { source } = setup;
     if (source.kind === "typed") return;
     setBusy(true);
     if (source.kind === "sleeper") {
-      const user = savedUser(props.storage).trim();
-      if (USERNAME.test(user)) setMessage(await readSleeperInto(props, set, source.id, user));
-      else {
-        setMessage("Type your Sleeper username below, then fill in.");
+      const user = knownUser(props.storage, source.id);
+      // Read by itself, the answer is used only if the saved setup still names this league
+      // with its settings unread (nothing was typed or picked meanwhile).
+      const same = (): boolean => {
+        const now = loadSetup(props.storage);
+        return now.source.kind === "sleeper" && now.source.id === source.id && !now.settingsRead;
+      };
+      if (USERNAME.test(user)) {
+        setMessage(await readSleeperInto(props, set, source.id, user, auto ? same : undefined));
+      } else {
+        setMessage('Type your Sleeper username below and press "Fill in from Sleeper".');
         props.onForm();
       }
     } else {
@@ -473,44 +514,56 @@ function UnreadNote(props: LeagueBarProps & Setter & { readonly onForm: () => vo
     }
     setBusy(false);
   };
+  const { source } = setup;
+  const named = source.kind === "sleeper" && !setup.settingsRead ? source.id : null;
+  // A league named on the League page is read by itself once, when the name is known.
+  useEffect(() => {
+    if (named !== null && USERNAME.test(knownUser(props.storage, named))) void fill(true);
+  }, [named]);
   if (setup.settingsRead && message === "") return null;
   return (
     <div class="ots-league-fill">
       {setup.settingsRead ? null : (
         <>
           <p class="ots-league-note">
-            This league's settings were not read: the numbers above are from your last league.
+            This league's settings were not read: the numbers above are only a starting guess.
           </p>
           <button type="button" class="ot-btn" disabled={busy} onClick={() => void fill()}>
             {busy ? "Reading…" : "Fill in from this league"}
           </button>
         </>
       )}
-      {message === "" ? null : (
-        <p class="ots-league-note" role="status">
-          {message}
-        </p>
-      )}
+      <Said message={message} />
     </div>
   );
 }
 
-function EspnFill(props: LeagueBarProps & { readonly set: (p: Partial<LeagueSetup>) => void }) {
+function EspnFill(
+  props: LeagueBarProps & {
+    readonly set: (p: Partial<LeagueSetup>) => void;
+    readonly quietKey: boolean;
+  },
+) {
   const [leagues, setLeagues] = useState<readonly EspnKnown[]>([]);
   const [note, setNote] = useState("");
   useEffect(() => {
     let live = true;
-    void loadKnownEspn(props.fetch as LeagueFetch, props.serverUrl, props.token).then((got) => {
-      if (live) setLeagues(got);
+    void loadKnownRead(props.fetch as LeagueFetch, props.serverUrl, props.token).then((got) => {
+      if (!live) return;
+      setLeagues(got.leagues);
+      // A key put in since the refusal: its note (and the Google button) go.
+      setNote(got.needsKey ? KEY_WORDS : (was) => (was === KEY_WORDS ? "" : was));
     });
     return () => {
       live = false;
     };
   }, [props.fetch, props.serverUrl, props.token]);
-  if (leagues.length === 0) return null;
+  const usable = leagues.filter((l) => l.teams !== null || Object.keys(l.slots).length > 0);
+  const said = props.quietKey && note === KEY_WORDS ? "" : note;
+  if (usable.length === 0 && said === "") return null;
   return (
     <div class="ots-league-espn">
-      {leagues.map((league) => (
+      {usable.map((league) => (
         <button
           type="button"
           class="ot-btn"
@@ -521,17 +574,14 @@ function EspnFill(props: LeagueBarProps & { readonly set: (p: Partial<LeagueSetu
           {league.teams === null ? "" : ` (${league.teams} teams)`}
         </button>
       ))}
-      {note === "" ? null : (
-        <p class="ots-league-note" role="status">
-          {note}
-        </p>
-      )}
+      <Said message={said} />
     </div>
   );
 }
 
 export function LeagueBar(props: LeagueBarProps): JSX.Element {
   const [open, setOpen] = useState(false);
+  const [sleeperKeyNote, setSleeperKeyNote] = useState(false);
   const set = useSetup(props);
   const { setup } = props;
   const from =
@@ -577,8 +627,8 @@ export function LeagueBar(props: LeagueBarProps): JSX.Element {
           <Fields {...props} set={set} />
           <div class="ots-league-fill">
             <strong class="ots-league-note">Fill in from a league</strong>
-            <EspnFill {...props} set={set} />
-            <SleeperFill {...props} set={set} />
+            <EspnFill {...props} set={set} quietKey={sleeperKeyNote} />
+            <SleeperFill {...props} set={set} onKeyNote={setSleeperKeyNote} />
           </div>
         </>
       ) : null}

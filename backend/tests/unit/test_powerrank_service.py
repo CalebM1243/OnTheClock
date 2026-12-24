@@ -18,7 +18,7 @@ class FakeClient:
     def __init__(self, season: str = "2026", state: dict[str, Any] | None = None) -> None:
         self.paths: list[str] = []
         self.season = season
-        self.state = state or {"season": season, "season_type": "regular", "week": 2}
+        self.state = state or {"season": season, "season_type": "regular", "week": 3}
         self.gate: asyncio.Event | None = None
         self.fail: Exception | None = None
         self.weeks: Any = None
@@ -63,7 +63,7 @@ def test_reads_each_week_up_to_the_current_one_and_cuts_long_names() -> None:
 @pytest.mark.parametrize(
     "state",
     [
-        {"season": "2025", "season_type": "regular", "week": 2},  # another season
+        {"season": "2027", "season_type": "regular", "week": 2},  # a later season
         {"season": "2026", "season_type": "post", "week": 2},  # playoffs: read all scored
         {"season": "2026", "season_type": "regular", "week": None},
     ],
@@ -175,3 +175,54 @@ def test_names_come_only_from_a_team_name() -> None:
         [{"roster_id": i, "owner_id": o} for i, o in ((1, "a"), (2, "b"), (3, "c"))],
     )
     assert league.names == {1: "Aces"}
+
+
+def _state(season_type: str, week: Any, season: str = "2026") -> dict[str, Any]:
+    return {"season": season, "season_type": season_type, "week": week}
+
+
+@pytest.mark.parametrize(
+    "state",
+    [
+        _state("pre", 1),
+        _state("pre", 0),
+        _state("regular", 1),  # week 1 before or during its games
+        _state("regular", 0),
+        _state("regular", 5, season="2025"),  # the state is in an earlier season
+    ],
+)
+def test_nothing_is_read_for_a_league_without_a_finished_week(state: dict[str, Any]) -> None:
+    client = FakeClient(state=state)
+    league = asyncio.run(_service(client).league("1"))
+    assert _weeks(client) == []
+    assert league.weekly == {}
+
+
+def test_without_a_scored_week_the_running_week_is_not_read() -> None:
+    client = FakeClient(state=_state("regular", 2))
+    client_league = client.get_raw
+
+    async def no_scored(path: str) -> Any:
+        found = await client_league(path)
+        if path == "/league/1":
+            return {"season": "2026", "settings": {}}
+        return found
+
+    client.get_raw = no_scored  # type: ignore[method-assign]
+    asyncio.run(_service(client).league("1"))
+    assert _weeks(client) == ["/league/1/matchups/1"]
+
+
+def test_week_ten_reads_the_nine_scored_weeks() -> None:
+    client = FakeClient(state=_state("regular", 10))
+    client_league = client.get_raw
+
+    async def nine(path: str) -> Any:
+        found = await client_league(path)
+        return (
+            {"season": "2026", "settings": {"last_scored_leg": 9}} if path == "/league/1" else found
+        )
+
+    client.get_raw = nine  # type: ignore[method-assign]
+    asyncio.run(_service(client).league("1"))
+    assert len(_weeks(client)) == 9

@@ -1,0 +1,810 @@
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
+import { afterEach, describe, expect, it } from "vitest";
+
+import type {
+  LineupOut,
+  LineupPlayerOut,
+  LineupSwapOut,
+  WaiverAdvice,
+  WaiverMove,
+  WaiverPlayer,
+  WaiverStream,
+} from "../src/core/api.gen";
+import type { TextStore } from "../src/dashboard/remembered";
+import { AdviceView } from "../src/league/Waivers";
+import { LineupView } from "../src/league/Lineup";
+import { LeagueApp } from "../src/league/LeagueApp";
+import { ESPN_CHOICE_KEY, ESPN_REOPEN, saveChoice, type LeagueFetch } from "../src/league/load";
+import { openTab } from "./more-tabs";
+import { lineupJobs, MAX_PICKUPS, pickupJobs } from "../src/league/this-week";
+
+afterEach(cleanup);
+
+const TOKEN = "league-token-0123456789";
+const LEAGUE = "1180208371531350016";
+const ESPN_LEAGUE = "1754697";
+const NOW = Date.parse("2026-12-27T15:00:00Z");
+const KICKOFF = "2026-12-27T18:00:00Z";
+
+function lp(name: string, kickoff: string | null = KICKOFF): LineupPlayerOut {
+  return {
+    playerId: name,
+    name,
+    position: "RB",
+    team: "KC",
+    injury: null,
+    projected: 10,
+    low: 3,
+    high: 18,
+    locked: false,
+    rain: false,
+    scored: null,
+    counted: null,
+    kickoff,
+  };
+}
+
+function swap(start: string, sit: string | null, pointsChange: number): LineupSwapOut {
+  return {
+    start: lp(start),
+    sit: sit === null ? null : lp(sit),
+    pointsChange,
+    oddsChange: 0.02,
+    moves: [],
+  };
+}
+
+const LINEUP: LineupOut = {
+  week: 16,
+  team: "Little Lambs",
+  autoSubs: [],
+  opponent: "Rams",
+  noOdds: null,
+  notes: [],
+  startersKnown: true,
+  fine: false,
+  oddsSet: 0.65,
+  oddsBest: 0.68,
+  oddsIfTheyFix: null,
+  pointsSet: 96.4,
+  pointsBest: 110.2,
+  weeklySource: "sleeper",
+  opponentPoints: 118.6,
+  holes: [
+    {
+      slot: "RB",
+      player: lp("Hurt Back"),
+      reason: "Out",
+      fix: swap("Fresh Back", null, 10.2),
+    },
+  ],
+  changes: [swap("Good One", "Poor One", 3.4)],
+  upside: null,
+  closeCalls: [],
+  best: [{ slot: "RB", player: lp("Good One") }],
+  projectionsAt: "2026-12-27T12:00:00Z",
+  survive: null,
+  live: null,
+  rainPending: false,
+};
+
+const wp = (name: string, id = name): WaiverPlayer => ({
+  playerId: id,
+  name,
+  position: "WR",
+  team: "KC",
+  injury: null,
+  perGame: 10,
+  updatedAt: null,
+  statusChanged: false,
+  averaged: false,
+  counted: null,
+  projected: 11.5,
+});
+
+function move(add: string, drop: string | null, gain: number): WaiverMove {
+  return {
+    add: wp(add),
+    drop: drop === null ? null : wp(drop),
+    after: [],
+    dropStarts: false,
+    bid: null,
+    overLimit: null,
+    weeksLeft: null,
+    gain,
+    toIr: null,
+    fromNextWeek: false,
+    addable: null,
+  };
+}
+
+const STREAM: WaiverStream = {
+  add: wp("Def A"),
+  addPoints: 8.1,
+  addable: null,
+  bid: null,
+  current: wp("Def B"),
+  currentPoints: 5.4,
+  drop: wp("Def B"),
+  needsDrop: false,
+};
+
+const ADVICE: WaiverAdvice = {
+  played: [],
+  lookAgain: null,
+  guillotine: null,
+  week: 16,
+  budgetLeft: null,
+  projectionsAt: "2026-12-27T12:00:00Z",
+  starters: [],
+  roster: [],
+  moves: [move("Cal Pickup", "Ben Bench", 8.25)],
+  streams: [STREAM],
+  linesAt: "2026-12-27T12:00:00Z",
+  injuriesAt: null,
+  hasDefenders: false,
+  weeklySource: "sleeper",
+  smallMoves: false,
+  wednesdayForecast: false,
+  lockHold: "",
+  trendingAt: null,
+  newsWindow: null,
+  refreshSeconds: null,
+  alerts: [],
+  irReturns: [],
+  resting: [],
+  trending: [],
+};
+
+class Store implements TextStore {
+  readonly data = new Map<string, string>();
+  getItem(key: string): string | null {
+    return this.data.get(key) ?? null;
+  }
+  setItem(key: string, value: string): void {
+    this.data.set(key, value);
+  }
+}
+
+type Reply = { status: number; body?: unknown; wait?: Promise<void> };
+
+/** Answers the lineup and waiver calls (and ESPN's league list) with what each test gives. */
+function fake(replies: { lineup: Reply; waivers: Reply }): LeagueFetch {
+  return async (url) => {
+    const espn = url.endsWith("/api/v1/espn/leagues");
+    if (url.endsWith("/format")) return { status: 404, json: () => Promise.resolve({}) };
+    const reply = espn
+      ? {
+          status: 200,
+          body: [{ leagueId: ESPN_LEAGUE, season: 2026, readAt: "2026-12-27T12:00:00Z" }],
+        }
+      : url.includes("/lineup")
+        ? replies.lineup
+        : replies.waivers;
+    await reply.wait;
+    return { status: reply.status, json: () => Promise.resolve(reply.body ?? {}) };
+  };
+}
+
+function app(
+  fetch: LeagueFetch,
+  platform: "sleeper" | "espn" = "sleeper",
+  now: () => number = () => NOW,
+) {
+  const store = new Store();
+  store.setItem("ontheclock.dashboard.v1", JSON.stringify({ token: TOKEN }));
+  if (platform === "sleeper") saveChoice(store, { leagueId: LEAGUE, username: "me", name: "L" });
+  else {
+    store.setItem("ontheclock.league.platform.v1", "espn");
+    store.setItem(ESPN_CHOICE_KEY, ESPN_LEAGUE);
+  }
+  return render(<LeagueApp serverUrl="https://x.test" storage={store} fetch={fetch} now={now} />);
+}
+
+const ok = (lineup: LineupOut = LINEUP, advice: WaiverAdvice = ADVICE) =>
+  fake({ lineup: { status: 200, body: lineup }, waivers: { status: 200, body: advice } });
+
+const rows = (): string[] =>
+  [...document.querySelectorAll(".otl-job")].map((row) => row.textContent ?? "");
+const pressed = (name: string): boolean =>
+  screen.getByRole("button", { name }).getAttribute("aria-pressed") === "true";
+
+describe.each([["sleeper"], ["espn"]] as const)("the This week tab on %s", (platform) => {
+  it("lists lineup holes, then lineup changes, then pickups, then the defense", async () => {
+    app(ok(), platform);
+    await screen.findByRole("heading", { name: "Do now, week 16" });
+    const list = rows();
+    expect(list).toHaveLength(4);
+    expect(list[0]).toMatch(/^Fix RB: Hurt Back \(Out\)\. Start Fresh Back\.\+10\.2 pts/);
+    expect(list[1]).toMatch(/^Start Good One, sit Poor One\.\+3\.4 pts/);
+    expect(list[2]).toMatch(/^Add Cal Pickup, drop Ben Bench\.\+8\.3 ptsOver the next weeks$/);
+    expect(list[3]).toMatch(/^Add Def A, drop Def B\.8\.1 ptsFor this week only/);
+    // The deadline comes from the first kickoff, only where the Lineup tab has one.
+    expect(list[0]).toMatch(/Before \w{3} \d{1,2}:\d{2} (AM|PM)$/);
+    expect(list[1]).toMatch(/Before \w{3} \d{1,2}:\d{2} (AM|PM)$/);
+    expect(list[2]).not.toContain("Before");
+  });
+
+  it("says the win chance now, and once the lineup change is made", async () => {
+    app(ok(), platform);
+    await screen.findByText(/to win this week/);
+    expect(document.querySelector(".otl-odds-line")?.textContent).toBe(
+      "65% to win this week. 68% once you make the 2 lineup changes.",
+    );
+  });
+
+  it("opens the tab a row came from", async () => {
+    app(ok(), platform);
+    await screen.findByRole("heading", { name: "Do now, week 16" });
+    fireEvent.click(screen.getAllByRole("button", { name: /Start Good One/ })[0] as HTMLElement);
+    expect(pressed("Lineup")).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "This week" }));
+    fireEvent.click(await screen.findByRole("button", { name: /Add Cal Pickup/ }));
+    expect(pressed("Waivers")).toBe(true);
+  });
+
+  it("lists at most three pickups, then points to all of them", async () => {
+    const many = [1, 2, 3, 4, 5].map((n) => move(`Add ${n}`, `Drop ${n}`, 20 - n));
+    app(ok(LINEUP, { ...ADVICE, moves: many, streams: [] }), platform);
+    await screen.findByRole("heading", { name: "Do now, week 16" });
+    expect(rows().filter((r) => r.startsWith("Add Add"))).toHaveLength(MAX_PICKUPS);
+    fireEvent.click(screen.getByRole("button", { name: "All pickups" }));
+    expect(pressed("Waivers")).toBe(true);
+  });
+
+  it("tells you to refresh after a pickup, and not when there is none", async () => {
+    app(ok(), platform);
+    await screen.findByText("Refresh after you make a pickup: your lineup may change.");
+    cleanup();
+    app(ok(LINEUP, { ...ADVICE, moves: [], streams: [] }), platform);
+    await screen.findByRole("heading", { name: "Do now, week 16" });
+    expect(screen.queryByText(/Refresh after you make a pickup/)).toBeNull();
+  });
+
+  it("leaves out a pickup that drops a player a lineup change starts", async () => {
+    const advice = {
+      ...ADVICE,
+      moves: [move("Cal Pickup", "Good One", 9), move("Dee Pickup", "Ben Bench", 5)],
+      streams: [],
+    };
+    app(ok(LINEUP, advice), platform);
+    await screen.findByText("See Waivers for one more pickup.");
+    expect(rows().some((r) => r.includes("Cal Pickup"))).toBe(false);
+    expect(rows().some((r) => r.includes("Dee Pickup"))).toBe(true);
+  });
+
+  it("counts several left out, and leaves out a defense that drops a started player", async () => {
+    const advice = {
+      ...ADVICE,
+      moves: [move("A", "Good One", 9), move("B", "Fresh Back", 8)],
+      streams: [{ ...STREAM, drop: wp("Good One"), current: wp("Good One") }],
+    };
+    app(ok(LINEUP, advice), platform);
+    await screen.findByText("See Waivers for 3 more pickups.");
+    expect(rows().some((r) => r.startsWith("Add"))).toBe(false);
+    expect(rows().some((r) => r.includes("Def A"))).toBe(false);
+  });
+
+  it("shows the lineup part first, and holds pickups until it can check them", async () => {
+    let release: () => void = () => undefined;
+    const wait = new Promise<void>((resolve) => (release = resolve));
+    app(
+      fake({
+        lineup: { status: 200, body: LINEUP, wait },
+        waivers: { status: 200, body: ADVICE },
+      }),
+      platform,
+    );
+    await screen.findByText("Checking pickups against your lineup…");
+    expect(rows()).toHaveLength(0);
+    release();
+    await waitFor(() => expect(rows()).toHaveLength(4));
+    expect(screen.queryByText("Checking pickups against your lineup…")).toBeNull();
+  });
+
+  it("shows the lineup at once while the waiver moves are still on the way", async () => {
+    let release: () => void = () => undefined;
+    const wait = new Promise<void>((resolve) => (release = resolve));
+    app(
+      fake({
+        lineup: { status: 200, body: LINEUP },
+        waivers: { status: 200, body: ADVICE, wait },
+      }),
+      platform,
+    );
+    await waitFor(() => expect(rows()).toHaveLength(2));
+    expect(screen.getByText("Reading your waiver moves…")).toBeTruthy();
+    release();
+    await waitFor(() => expect(rows()).toHaveLength(4));
+  });
+
+  it("shows the other part and says which is missing when one fails", async () => {
+    app(fake({ lineup: { status: 200, body: LINEUP }, waivers: { status: 500 } }), platform);
+    await screen.findByText(/The waiver moves part is missing/);
+    expect(rows()).toHaveLength(2);
+    expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
+    cleanup();
+    app(fake({ lineup: { status: 500 }, waivers: { status: 200, body: ADVICE } }), platform);
+    await screen.findByText(/The lineup part is missing/);
+    await waitFor(() => expect(rows()).toHaveLength(2));
+    expect(screen.queryByText("Nothing to do right now.")).toBeNull();
+  });
+
+  it("says nothing to do, and when to look again, instead of an empty list", async () => {
+    const quiet = { ...LINEUP, holes: [], changes: [] };
+    const advice = {
+      ...ADVICE,
+      moves: [],
+      streams: [],
+      lookAgain: "2026-12-27T17:00:00Z",
+    };
+    app(ok(quiet, advice), platform);
+    await screen.findByText("Nothing to do right now.");
+    expect(document.querySelector(".otl-jobs")).toBeNull();
+    expect(screen.getByText(/^Look again \w+ from \d+ (AM|PM): late news/)).toBeTruthy();
+    expect(screen.queryByText(/to win this week.*once you make/)).toBeNull();
+  });
+
+  it("gives a guillotine league its chance to survive, and a knocked-out team its own line", async () => {
+    const survive = {
+      chanceSet: 0.7,
+      chanceBest: 0.8,
+      chanceIfTheyFix: null,
+      teams: [],
+      teamsLeft: 8,
+    };
+    app(ok({ ...LINEUP, survive }), platform);
+    await screen.findByText(/to survive this week/);
+    expect(document.querySelector(".otl-odds-line")?.textContent).toBe(
+      "70% to survive this week. 80% once you make the 2 lineup changes.",
+    );
+    cleanup();
+    const out = {
+      ...LINEUP,
+      best: [],
+      holes: [],
+      changes: [],
+      noOdds: "Your team was knocked out in week 9.",
+    };
+    app(ok(out, { ...ADVICE, moves: [], streams: [] }), platform);
+    await screen.findByText("Your team was knocked out in week 9.");
+    expect(screen.queryByText("Nothing to do right now.")).toBeNull();
+    expect(document.querySelector(".otl-jobs")).toBeNull();
+  });
+
+  it("says how many weeks a late guillotine pickup counts for, and what is from next week", async () => {
+    const moves = [
+      { ...move("Long One", "Ben Bench", 6), weeksLeft: 3 },
+      { ...move("Short One", "Dan Bench", 5), weeksLeft: 1 },
+      { ...move("Later One", "Eve Bench", 4), fromNextWeek: true },
+    ];
+    app(ok(LINEUP, { ...ADVICE, moves, streams: [] }), platform);
+    await waitFor(() => expect(rows()).toHaveLength(5));
+    expect(rows()[2]).toMatch(/Add Long One.*Over 3 weeks$/);
+    expect(rows()[3]).toMatch(/Add Short One.*This week$/);
+    expect(rows()[4]).toMatch(/Add Later One.*From next week$/);
+  });
+
+  it("lists no defense from a server that sent no betting lines", async () => {
+    app(ok(LINEUP, { ...ADVICE, linesAt: null }), platform);
+    await waitFor(() => expect(rows()).toHaveLength(3));
+    expect(rows().some((r) => r.includes("Def A"))).toBe(false);
+  });
+
+  it("names how sure each part is", async () => {
+    app(ok(), platform);
+    await screen.findByText(/How sure about your pickups: not proven to beat competitive managers/);
+    const lines = [...document.querySelectorAll(".otl-sure")].map((l) => l.textContent ?? "");
+    expect(lines).toHaveLength(2);
+    expect(lines[0]).toMatch(/^How sure about your lineup: /);
+  });
+
+  it("says how many lineup changes the chance after them counts", async () => {
+    const one = { ...LINEUP, holes: [] };
+    app(ok(one), platform);
+    const odds = (): string => document.querySelector(".otl-odds-line")?.textContent ?? "";
+    await waitFor(() =>
+      expect(odds()).toBe("65% to win this week. 68% once you make the lineup change."),
+    );
+    cleanup();
+    const three = { ...LINEUP, changes: [swap("A", "B", 1), swap("C", "D", 1)] };
+    app(ok(three), platform);
+    await waitFor(() =>
+      expect(odds()).toBe("65% to win this week. 68% once you make the 3 lineup changes."),
+    );
+  });
+
+  it("names the pickup that fills a seat nobody on the bench can, on its own row", async () => {
+    const stuck = {
+      ...LINEUP,
+      changes: [],
+      holes: [{ slot: "WR", player: null, reason: "empty", fix: null }],
+    };
+    const cover = { ...move("Cal Cover", "Ben Bench", 20), addable: "now" as const };
+    app(ok(stuck, { ...ADVICE, moves: [cover], streams: [] }), platform);
+    await waitFor(() =>
+      expect(rows()[0]).toContain("nobody on your bench can start there. Free now: Cal Cover"),
+    );
+    // With no claimable player at that position, the row says no more than before.
+    cleanup();
+    app(ok(stuck, { ...ADVICE, moves: [], streams: [] }), platform);
+    await waitFor(() => expect(rows().length).toBeGreaterThan(0));
+    expect(rows()[0]).toMatch(/nobody on your bench can start there\.$/);
+  });
+});
+
+describe("the This week tab keeps the caution the other tabs give", () => {
+  const quiet = { ...LINEUP, holes: [], changes: [] };
+  const none = { ...ADVICE, moves: [], streams: [] };
+
+  it("does not say nothing to do when the set ESPN lineup was not read, and shows its note", async () => {
+    app(
+      ok({ ...quiet, startersKnown: false, notes: ["We could not read your set lineup."] }, none),
+      "espn",
+    );
+    await screen.findByText("We could not read your set lineup.");
+    expect(screen.queryByText("Nothing to do right now.")).toBeNull();
+  });
+
+  it("puts a player who must leave IR first, and does not say nothing to do", async () => {
+    const back = { player: wp("Iris Reserve"), drop: null, toIr: null, noRoom: false };
+    app(ok(LINEUP, { ...ADVICE, irReturns: [back] }));
+    await waitFor(() => expect(rows().length).toBeGreaterThan(2));
+    expect(rows()[0]).toMatch(
+      /^Move Iris Reserve out of IR\.You can't add anyone until this is done$/,
+    );
+    cleanup();
+    app(ok(quiet, { ...none, irReturns: [back] }));
+    await waitFor(() => expect(rows()).toHaveLength(1));
+    expect(screen.queryByText("Nothing to do right now.")).toBeNull();
+  });
+
+  it("says why the moves are held back by locked players, not nothing to do", async () => {
+    app(ok(quiet, { ...none, lockHold: "drops" }));
+    await screen.findByText(/The players you would drop have games that have started/);
+    expect(screen.queryByText("Nothing to do right now.")).toBeNull();
+    cleanup();
+    app(ok(quiet, { ...none, lockHold: "ir" }));
+    await screen.findByText(/A player in injured reserve has to come out/);
+    expect(screen.queryByText("Nothing to do right now.")).toBeNull();
+  });
+
+  it("starts a claim with Claim and the bid, and says when a pickup can't be added today", async () => {
+    const moves = [
+      { ...move("Cal Claim", "Ben Bench", 8), addable: "claim" as const, bid: 12 },
+      { ...move("Nan Never", "Dan Bench", 7), addable: "no" as const },
+      { ...move("Una Unsure", "Eve Bench", 6), addable: "unknown" as const },
+      { ...move("Now Nate", "Fay Bench", 5), addable: "now" as const },
+    ];
+    app(ok(LINEUP, { ...ADVICE, moves: moves.slice(0, 3), streams: [] }));
+    await waitFor(() => expect(rows()).toHaveLength(5));
+    expect(rows()[2]).toMatch(/^Claim Cal Claim \(bid \$12\), drop Ben Bench\./);
+    expect(rows()[3]).toMatch(
+      /Add Nan Never.*Nan Never can't be added today · Over the next weeks$/,
+    );
+    expect(rows()[4]).toMatch(/Add Una Unsure.*Check that Una Unsure isn't on waivers/);
+    cleanup();
+    app(ok(LINEUP, { ...ADVICE, moves: [moves[3] as WaiverMove], streams: [] }));
+    await waitFor(() => expect(rows()).toHaveLength(3));
+    expect(rows()[2]).toMatch(/^Add Now Nate, drop Fay Bench\./);
+  });
+
+  it("says the same for the defense, and when the roster is full", async () => {
+    const streams = [{ ...STREAM, addable: "claim" as const, bid: 3 }];
+    app(ok(LINEUP, { ...ADVICE, moves: [], streams }));
+    await waitFor(() => expect(rows()).toHaveLength(3));
+    expect(rows()[2]).toMatch(/^Claim Def A \(bid \$3\), drop Def B\./);
+    cleanup();
+    const full = [{ ...STREAM, drop: null, needsDrop: true, addable: "no" as const }];
+    app(ok(LINEUP, { ...ADVICE, moves: [], streams: full }));
+    await waitFor(() => expect(rows()).toHaveLength(3));
+    expect(rows()[2]).toMatch(/^Add Def A\./);
+    expect(rows()[2]).toContain("Def A can't be added today");
+    expect(rows()[2]).toContain("Your roster is full, so drop someone to make room");
+  });
+
+  it("counts only changes that can be made for the chance after the changes", async () => {
+    const stuck = {
+      ...LINEUP,
+      changes: [],
+      holes: [{ slot: "K", player: null, reason: "empty", fix: null }],
+    };
+    app(ok(stuck, none));
+    await screen.findByText(/K is empty, and nobody on your bench can start there/);
+    expect(document.querySelector(".otl-odds-line")?.textContent).toBe("65% to win this week.");
+  });
+
+  it("shows when the ESPN lineup was read, and the lineup's own notes", async () => {
+    app(ok({ ...LINEUP, notes: ["Check the weather."] }), "espn");
+    await screen.findByText(/Your ESPN lineup as read \w{3} \d{1,2}:\d{2} (AM|PM)\./);
+    expect(screen.getByText("Check the weather.")).toBeTruthy();
+  });
+
+  it("asks once more for the rain forecast, as the Lineup tab does", async () => {
+    let calls = 0;
+    const fetch: LeagueFetch = (url) => {
+      if (url.includes("/lineup")) {
+        calls += 1;
+        const body = calls === 1 ? { ...LINEUP, changes: [], rainPending: true } : LINEUP;
+        return Promise.resolve({ status: 200, json: () => Promise.resolve(body) });
+      }
+      return Promise.resolve({ status: 200, json: () => Promise.resolve(ADVICE) });
+    };
+    app(fetch);
+    await screen.findByRole("heading", { name: "Do now, week 16" });
+    await waitFor(() => expect(calls).toBe(2), { timeout: 6000 });
+    // The second answer replaces the first: its lineup change is now listed.
+    await waitFor(() => expect(rows().some((r) => r.startsWith("Start Good One"))).toBe(true));
+  }, 10000);
+
+  it("shows no pickups for a knocked-out team or a league that is over", async () => {
+    const guillotine = {
+      finalWeek: 16,
+      outWeek: null,
+      over: false,
+      teams: [],
+      teamsOut: 3,
+      usesFaab: false,
+      weeksLeft: 1,
+      youAreOut: true,
+    };
+    app(ok(LINEUP, { ...ADVICE, guillotine }));
+    await waitFor(() => expect(rows()).toHaveLength(2));
+    expect(rows().some((r) => r.startsWith("Add"))).toBe(false);
+    cleanup();
+    app(ok(LINEUP, { ...ADVICE, guillotine: { ...guillotine, youAreOut: false, over: true } }));
+    await screen.findByText("This league is over, so there are no more moves to make.");
+    cleanup();
+    const back = { player: wp("Iris Reserve"), drop: null, toIr: null, noRoom: false };
+    app(ok(LINEUP, { ...ADVICE, irReturns: [back], guillotine }));
+    await waitFor(() => expect(rows()).toHaveLength(2));
+    expect(rows().some((r) => r.includes("out of IR"))).toBe(false);
+    cleanup();
+    app(ok(LINEUP, { ...ADVICE, guillotine: { ...guillotine, youAreOut: false, over: true } }));
+    await screen.findByText("This league is over, so there are no more moves to make.");
+    expect(rows().some((r) => r.startsWith("Add"))).toBe(false);
+    expect(screen.queryByText("Nothing to do right now.")).toBeNull();
+  });
+});
+
+describe("the This week tab when a part cannot be read", () => {
+  it("says a league not ready is not ready, not an empty list", async () => {
+    app(fake({ lineup: { status: 409 }, waivers: { status: 409 } }));
+    await screen.findByText(/isn't ready yet/);
+    expect(screen.queryByText("Nothing to do right now.")).toBeNull();
+  });
+
+  it("says an old ESPN read is old, with a way to look again", async () => {
+    app(fake({ lineup: { status: 409 }, waivers: { status: 409 } }), "espn");
+    await screen.findByText(ESPN_REOPEN);
+    expect(screen.getByRole("button", { name: "Look again" })).toBeTruthy();
+    expect(screen.queryByText("Nothing to do right now.")).toBeNull();
+  });
+
+  it("asks for the key once when either part needs it", async () => {
+    app(fake({ lineup: { status: 401 }, waivers: { status: 401 } }));
+    await screen.findByLabelText("Access key");
+    expect(screen.getAllByLabelText("Access key")).toHaveLength(1);
+  });
+
+  it("asks for a league first when none is chosen", () => {
+    const store = new Store();
+    store.setItem("ontheclock.dashboard.v1", JSON.stringify({ token: TOKEN }));
+    render(<LeagueApp serverUrl="https://x.test" storage={store} fetch={ok()} now={() => NOW} />);
+    expect(screen.getByLabelText("Your Sleeper username")).toBeTruthy();
+  });
+});
+
+describe("every row is on the tab it came from, with the same points", () => {
+  it("finds each lineup row's players and points on the Lineup tab", () => {
+    const { container } = render(
+      <LineupView lineup={LINEUP} now={NOW} onRefresh={() => undefined} />,
+    );
+    for (const job of lineupJobs(LINEUP)) {
+      expect(job.points).not.toBeNull();
+      expect(container.textContent).toContain(job.points?.replace("+", "+") as string);
+    }
+    expect(container.textContent).toContain("Fresh Back");
+    expect(container.textContent).toContain("Good One");
+  });
+
+  it("finds each pickup and its points on the Waivers tab", () => {
+    const { container } = render(
+      <AdviceView advice={ADVICE} now={NOW} onRefresh={() => undefined} />,
+    );
+    for (const job of pickupJobs(ADVICE, LINEUP).pickups) {
+      expect(container.textContent).toContain(job.points as string);
+    }
+    expect(container.textContent).toContain("Cal Pickup");
+    expect(container.textContent).toContain("Def A");
+    // Defense: the same number the Waivers tab shows, and who it replaces.
+    expect(container.textContent).toContain("8.1 pts");
+  });
+});
+
+describe("This week and a pickup that only makes sense after another", () => {
+  const newQb = move("New QB", "Bench Guy", 6);
+  const oldQb = { ...move("Backup RB", "Old QB", 5), after: [wp("New QB")], dropStarts: true };
+  const quiet = { ...LINEUP, holes: [], changes: [] };
+
+  it("says what it waits for, on the row", async () => {
+    app(ok(quiet, { ...ADVICE, moves: [newQb, oldQb], streams: [] }));
+    await waitFor(() => expect(rows()).toHaveLength(2));
+    expect(rows()[0]).not.toContain("Only after");
+    expect(rows()[1]).toContain("Only after you get New QB: until then you need Old QB.");
+  });
+
+  it("never lists it without the pickup it waits for", async () => {
+    app(ok(quiet, { ...ADVICE, moves: [oldQb], streams: [] }));
+    await screen.findByText("See Waivers for one more pickup.");
+    expect(rows()).toHaveLength(0);
+  });
+
+  it("leaves it out when the pickup it waits for is left out", () => {
+    // New QB would drop a player the lineup change starts, so it is left out, and so is its follower.
+    const starts = { ...newQb, drop: wp(LINEUP.changes[0]?.start?.playerId ?? "x") };
+    const picked = pickupJobs({ ...ADVICE, moves: [starts, oldQb], streams: [] }, LINEUP);
+    expect(picked.pickups).toHaveLength(0);
+    expect(picked.leftOut).toBe(2);
+  });
+
+  it("lists it only below the pickup it waits for", () => {
+    const picked = pickupJobs({ ...ADVICE, moves: [oldQb, newQb], streams: [] }, quiet);
+    expect(picked.pickups.map((p) => p.key)).toEqual(["add-New QB"]);
+    expect(picked.leftOut).toBe(1);
+  });
+});
+
+describe("This week when the phone wakes", () => {
+  const visibility = (state: "visible" | "hidden"): void => {
+    Object.defineProperty(document, "visibilityState", { configurable: true, get: () => state });
+    document.dispatchEvent(new Event("visibilitychange"));
+  };
+  afterEach(() => visibility("visible"));
+
+  it("reads both answers again after a long sleep, and shows what changed", async () => {
+    let clock = NOW;
+    let lineup: LineupOut = LINEUP;
+    const calls = { lineup: 0, waivers: 0 };
+    const base = ok();
+    const fetch: LeagueFetch = (url, init) => {
+      if (url.includes("/lineup")) calls.lineup += 1;
+      else if (url.includes("/waivers")) calls.waivers += 1;
+      return url.includes("/lineup")
+        ? Promise.resolve({ status: 200, json: () => Promise.resolve(lineup) })
+        : base(url, init);
+    };
+    app(fetch, "sleeper", () => clock);
+    await waitFor(() => expect(rows().some((r) => r.includes("Fresh Back"))).toBe(true));
+    expect(calls).toEqual({ lineup: 1, waivers: 1 });
+    visibility("hidden");
+    clock += 10 * 60_000;
+    lineup = { ...LINEUP, holes: [], changes: [] };
+    visibility("visible");
+    await waitFor(() => expect(rows().some((r) => r.includes("Fresh Back"))).toBe(false));
+    expect(calls.lineup).toBe(2);
+    expect(calls.waivers).toBe(2);
+  });
+
+  it("does not read again for a wake soon after the last read", async () => {
+    const calls = { n: 0 };
+    const base = ok();
+    const fetch: LeagueFetch = (url, init) => {
+      calls.n += 1;
+      return base(url, init);
+    };
+    app(fetch, "sleeper");
+    await waitFor(() => expect(rows().length).toBeGreaterThan(0));
+    const before = calls.n;
+    visibility("hidden");
+    visibility("visible");
+    await Promise.resolve();
+    expect(calls.n).toBe(before);
+  });
+
+  it("says it is checking once, not once for each answer", async () => {
+    let clock = NOW;
+    let release: () => void = () => undefined;
+    let hold: Promise<void> | null = null;
+    const base = ok();
+    const fetch: LeagueFetch = async (url, init) => {
+      if (hold !== null) await hold;
+      return base(url, init);
+    };
+    app(fetch, "sleeper", () => clock);
+    await waitFor(() => expect(rows().length).toBeGreaterThan(2));
+    hold = new Promise<void>((resolve) => (release = resolve));
+    clock += 10 * 60_000;
+    visibility("hidden");
+    visibility("visible");
+    await waitFor(() => expect(screen.getAllByText(/Checking for newer news/)).toHaveLength(1));
+    expect(screen.getByText(/Checking for newer news\. This is from/)).toBeTruthy();
+    release();
+    await waitFor(() => expect(screen.queryByText(/Checking for newer news/)).toBeNull());
+  });
+
+  it("says so when a newer read fails, and keeps what was shown", async () => {
+    let clock = NOW;
+    let fail = false;
+    let holdNext: Promise<void> | null = null;
+    const base = ok();
+    const fetch: LeagueFetch = async (url, init) => {
+      if (holdNext !== null) await holdNext;
+      return fail && url.includes("/lineup")
+        ? Promise.reject(new Error("offline"))
+        : base(url, init);
+    };
+    app(fetch, "sleeper", () => clock);
+    await waitFor(() => expect(rows().length).toBeGreaterThan(2));
+    const shown = rows();
+    fail = true;
+    clock += 10 * 60_000;
+    visibility("hidden");
+    visibility("visible");
+    await screen.findByText(/Couldn't get a newer lineup/);
+    expect(rows()).toEqual(shown);
+    // Trying again: the failure notice gives way to the checking line while that read runs.
+    let release: () => void = () => undefined;
+    const hold = new Promise<void>((resolve) => (release = resolve));
+    fail = false;
+    holdNext = hold;
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await screen.findByText(/Checking for newer news/);
+    expect(screen.queryByText(/Couldn't get a newer lineup/)).toBeNull();
+    release();
+  });
+});
+
+describe.each([
+  ["sleeper", "Sleeper", `https://sleeper.com/leagues/${LEAGUE}/team`],
+  ["espn", "ESPN", `https://fantasy.espn.com/football/team?leagueId=${ESPN_LEAGUE}`],
+] as const)("the link to where the change is made, on %s", (platform, site, href) => {
+  const link = (name: string) => screen.queryByRole("link", { name });
+  const quiet = { ...LINEUP, holes: [], changes: [] };
+  const nothing = { ...ADVICE, moves: [], streams: [] };
+
+  it("ends the This week list, opens in a new tab and says where it goes", async () => {
+    app(ok(), platform);
+    await waitFor(() => expect(rows().length).toBeGreaterThan(2));
+    const a = link(`Change it on ${site}`);
+    expect(a?.getAttribute("href")).toBe(href);
+    expect(a?.getAttribute("target")).toBe("_blank");
+    expect(a?.getAttribute("rel")).toBe("noopener noreferrer");
+    const list = document.querySelector(".otl-jobs");
+    expect(list?.compareDocumentPosition(a as Node)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
+  it("is not shown on This week when there is nothing to do", async () => {
+    app(ok(quiet, nothing), platform);
+    await screen.findByText("Nothing to do right now.");
+    expect(link(`Change it on ${site}`)).toBeNull();
+  });
+
+  it("is shown on the Lineup tab with changes to make, and not without", async () => {
+    app(ok(), platform);
+    await screen.findByRole("heading", { name: "Do now, week 16" });
+    openTab("Lineup");
+    await screen.findByRole("heading", { name: "Changes to make" });
+    expect(link(`Change it on ${site}`)?.getAttribute("href")).toBe(href);
+    cleanup();
+    app(ok(quiet, nothing), platform);
+    await screen.findByRole("heading", { name: "Do now, week 16" });
+    openTab("Lineup");
+    await screen.findByText(/already has the most projected points|Your lineup is fine/);
+    expect(link(`Change it on ${site}`)).toBeNull();
+  });
+
+  it("is shown on the Waivers tab under the moves, and not without any", async () => {
+    app(ok(), platform);
+    await screen.findByRole("heading", { name: "Do now, week 16" });
+    openTab("Waivers");
+    await screen.findByRole("heading", { name: /waiver moves/ });
+    expect(link(`Make the move on ${site}`)?.getAttribute("href")).toBe(href);
+    cleanup();
+    app(ok(LINEUP, { ...ADVICE, moves: [] }), platform);
+    await screen.findByRole("heading", { name: "Do now, week 16" });
+    openTab("Waivers");
+    await screen.findByRole("heading", { name: /waiver moves/ });
+    expect(link(`Make the move on ${site}`)).toBeNull();
+  });
+});

@@ -152,7 +152,7 @@ describe("loading the chart and checking a trade", () => {
     [500, "answered 500"],
   ])("explains a %i", async (status, words) => {
     const loaded = await loadValues(
-      () => Promise.resolve(answer(status)),
+      () => Promise.resolve(answer(status, { detail: "x" })),
       "https://x.test",
       "",
       "1qb",
@@ -299,7 +299,7 @@ describe("DynastyApp", () => {
     let fail = true;
     const good = server(true).fetch;
     const fetch: DynastyFetch = (url, init) =>
-      fail ? Promise.resolve(answer(503)) : good(url, init);
+      fail ? Promise.resolve(answer(503, { detail: "x" })) : good(url, init);
     app(true, fetch);
     await screen.findByText(/can't be read right now/);
     fail = false;

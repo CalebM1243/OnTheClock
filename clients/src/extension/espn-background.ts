@@ -38,6 +38,8 @@ export const WAKE_MINUTES = 5;
 export const NORMAL_MS = 30 * 60_000;
 export const PEAK_MS = 15 * 60_000;
 export const HISTORY_MS = 24 * 3_600_000;
+/** A finished league whose final could not be sent is tried again for this long. */
+export const SEASON_OVER_RETRY_MS = 7 * 24 * 3_600_000;
 export const BACKOFF_MS = [30 * 60_000, 3_600_000, 2 * 3_600_000, 4 * 3_600_000] as const;
 
 /** How long to wait after the `fails`-th failure in a row: 30 minutes, then 1, 2, 4 hours. */
@@ -245,8 +247,18 @@ export class BackgroundLeagues {
       if (due === null) continue;
       if (due === "history") historyDone = true;
       await this.progress();
-      const report = await this.deps.read(league, due === "history");
-      await this.finish(league, report, due === "history");
+      let askedHistory = due === "history";
+      let report = await this.deps.read(league, askedHistory);
+      if (report.deferred === true && !historyDone) {
+        // A finished league: its final is this wake's history. Read it now.
+        historyDone = true;
+        askedHistory = true;
+        await this.progress();
+        report = await this.deps.read(league, true);
+      }
+      // A finished league left for the next wake (one history per wake): no change.
+      if (report.deferred === true) continue;
+      await this.finish(league, report, askedHistory);
     }
     return "done";
   }
@@ -294,8 +306,17 @@ export class BackgroundLeagues {
       auth: AUTH_PROBLEM,
       gone: GONE_PROBLEM,
       "team-gone": TEAM_PROBLEM,
-      "season-over": "Season over.",
     };
+    if (report.kind === "season-over") {
+      // The final's history went: done. If not, try again next round, but only for a
+      // week after the league's last send (the server keeps a history for a week).
+      if (!report.historySent && now - (league.lastSentAt ?? 0) < SEASON_OVER_RETRY_MS) {
+        const fails = ((await this.waits())[id]?.fails ?? 0) + 1;
+        await this.setWait(id, { fails, until: now + backoff(fails), historyUntil: 0 });
+        return;
+      }
+      stop["season-over"] = "Season over.";
+    }
     const problem = stop[report.kind];
     if (problem !== undefined) {
       await this.update((all) => withLeague(all, id, { problem }));

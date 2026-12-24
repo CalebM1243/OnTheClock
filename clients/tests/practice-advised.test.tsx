@@ -26,6 +26,9 @@ function practice(extra: Partial<PracticeState> = {}): PracticeState {
     mine: [],
     recent: [],
     auction: null,
+    byHand: false,
+    entered: [],
+    canUndo: false,
     ...extra,
   } as PracticeState;
 }

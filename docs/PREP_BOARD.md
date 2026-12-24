@@ -125,6 +125,14 @@ No reminders, alerts or emails.
   500 characters). Deleted with the account (`board-notes` holder). The live panel
   (extension and phone page) reads them once when a draft opens and shows the tag next
   to the player.
+  The practice page and the printed cheat sheet read them the same way: the sheet marks a
+  target with a star and a player to avoid with a cross (readable in black and white, with a
+  one-line key, and in the pick table too), and adds a line "Your targets who are out"
+  when a target is listed IR, out or PUP. The board adds one line above the tiers and at the
+  top of My notes when a target is listed out ("1 of your 6 targets is out: Name (IR)").
+  Questionable and doubtful don't count, and an injured player who isn't a target causes no
+  notice. Tags are only shown: they never change the advice, values or order, a failed read
+  leaves every page as it was, and tags are matched by `sleeper:<id>` or the bare id.
 
 ## Format, not league
 

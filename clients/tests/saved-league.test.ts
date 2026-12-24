@@ -84,7 +84,7 @@ describe("saving a key", () => {
 });
 
 /** Kept on purpose: not part of a league (the key and the practice list). */
-const KEPT = ["ontheclock.dashboard.v1", "ontheclock.practice.v1"];
+const KEPT = ["ontheclock.dashboard.v1", "ontheclock.practice.v1", "ontheclock.practice.hand.v1"];
 
 function sources(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
