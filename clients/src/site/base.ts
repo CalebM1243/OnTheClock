@@ -165,7 +165,7 @@ const BITS = `
 /** A page's own title and one line, its empty state and its loading rows (PageTitle.tsx). */
 const TITLE_CSS = `
 .ots-title { display: flex; flex-direction: column; gap: 2px; margin-top: var(--ot-space-2); }
-.ots-title h2 { margin: 0; font: 700 32px/1.1 var(--ot-font-head); color: var(--ot-text); letter-spacing: 0; }
+.ots-title h2 { margin: 0; font: 700 var(--ot-text-title)/1.1 var(--ot-font-head); color: var(--ot-text); letter-spacing: 0; }
 .ots-title p { margin: 0; color: var(--ot-text-2); font-size: var(--ot-text-base); max-width: 62ch; }
 .ots-empty { display: flex; flex-direction: column; align-items: center; gap: var(--ot-space-4); padding: var(--ot-space-6) var(--ot-space-4); text-align: center; }
 .ots-empty p { margin: 0; max-width: 34ch; color: var(--ot-text-2); }

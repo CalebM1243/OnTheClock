@@ -298,7 +298,7 @@ function Candidates(
         <ul class="otk-list">
           {candidates.map((c) => (
             <li key={c.playerId} style={{ "--team": teamWash(c.team) }}>
-              <PlayerCell player={c} />
+              <PlayerCell source="sleeper" player={c} />
               <label>
                 {snake ? "Costs round" : "Costs $"}
                 <input
@@ -403,7 +403,7 @@ function Search(
                   setFound(null);
                 }}
               >
-                <PlayerCell player={p} />
+                <PlayerCell source="sleeper" player={p} />
                 <span class="otk-plus" aria-hidden="true">
                   +
                 </span>
@@ -558,7 +558,7 @@ function KeptCards(props: {
     <ul class="otk-kept" aria-label="Players to keep">
       {kept.map((o) => (
         <li key={o.playerId} style={{ "--team": teamWash(o.nflTeam) }}>
-          <PlayerPic player={{ ...o, team: o.nflTeam }} size="l" />
+          <PlayerPic source="sleeper" player={{ ...o, team: o.nflTeam }} size="l" />
           <span class="otk-kept-who">
             <strong>{o.name}</strong>
             <span>{snake ? `Costs round ${o.round}` : `Costs $${o.price}`}</span>
@@ -583,7 +583,7 @@ function Row(props: {
   return (
     <tr>
       <th scope="row">
-        <PlayerCell player={{ ...o, team: o.nflTeam }} size="s" />
+        <PlayerCell source="sleeper" player={{ ...o, team: o.nflTeam }} size="s" />
       </th>
       <td>
         {snake ? (

@@ -240,7 +240,7 @@ function FirstRound(props: { readonly report: ScoutingReport }): JSX.Element | n
                 <span class="osc-first-pick">
                   <b>{pickLabel(pick, report.teams)}</b> {mate.teamName}
                 </span>
-                <PlayerPic player={{ ...player, team: player.nflTeam }} />
+                <PlayerPic source="sleeper" player={{ ...player, team: player.nflTeam }} />
                 <span class="osc-first-name">
                   {player.name}
                   <small>{shareText(player.probability)}</small>
@@ -343,7 +343,11 @@ function EarlyTable(props: {
                 <div class="osc-likely">
                   {pick.likely.map((player) => (
                     <div key={player.name} class="osc-lp" title={likelyText(player)}>
-                      <PlayerPic player={{ ...player, team: player.nflTeam }} size="s" />
+                      <PlayerPic
+                        source="sleeper"
+                        player={{ ...player, team: player.nflTeam }}
+                        size="s"
+                      />
                       <span class="osc-lp-name">
                         {player.name}
                         <small>
