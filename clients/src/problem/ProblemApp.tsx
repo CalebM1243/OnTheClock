@@ -248,7 +248,7 @@ export function ProblemApp(props: ProblemProps): JSX.Element {
 
   return (
     <div class="ots-frame">
-      <PageHeader page={null} title="report a problem" />
+      <PageHeader page={null} heading="Report a problem" />
       <section class="ots-card" aria-labelledby="otp-title">
         <h2 id="otp-title">Report a problem</h2>
         {!sent && !off && (

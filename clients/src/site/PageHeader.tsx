@@ -1,6 +1,6 @@
 /**
- * The header every dashboard page starts with: the logo, OnTheClock, the page's name
- * and the site menu. One component so every page's header is the same size and shape.
+ * The header every dashboard page starts with: the logo, OnTheClock and the site menu,
+ * then the page's title (`PageTitle`, the page's one `h1`). One component so every page's header is the same size and shape.
  * A page of a group (Prep, Results) is named by its group, and a row of links to the
  * group's pages sits under the header with the page you are on marked: the pages stay
  * separate, each at its own address.
@@ -8,14 +8,23 @@
 import type { JSX } from "preact";
 
 import { Logo } from "../ui/common";
-import { SiteNav, sectionOf, type SitePage } from "../ui/SiteNav";
+import { PageTitle } from "./PageTitle";
+import { ALL_PAGES, SiteNav, sectionOf, type SitePage } from "../ui/SiteNav";
+
+/** The preparation pages' redesign owns how their title looks. Until then their `h1` is
+ * there for screen readers only, so the players stay within the first screen. */
+const TITLE_UNSEEN: readonly (SitePage | null)[] = ["board", "cheatsheet", "keepers", "scouting"];
 
 export function PageHeader(props: {
   /** Which page this is (null: none, as on the account page). */
   readonly page: SitePage | null;
-  /** The page's name after "OnTheClock", in lower case ("account"). Not needed for a page
-   * of a group: the group's name is used. */
+  /** The page's name when it is not one of the menu's pages ("Account"). */
   readonly title?: string;
+  /** The page's own title in the `h1`; by default its name in the menu. `null`: the page
+   * draws its own `PageTitle` (the League page, whose title follows its tab). */
+  readonly heading?: string | null;
+  /** The one line under the title. */
+  readonly line?: string;
   /** Pages of the group to leave out of the row of links (Draft rewind, until a season is
    * ready to replay). The page you are on is never left out. */
   readonly hide?: readonly SitePage[];
@@ -27,16 +36,24 @@ export function PageHeader(props: {
   const links = section?.pages.filter(
     (p) => p.page === props.page || !(props.hide ?? []).includes(p.page),
   );
-  const title = grouped ? section.label.toLowerCase() : (props.title ?? "");
+  const named = ALL_PAGES.find((p) => p.page === props.page)?.label;
+  const heading = props.heading === undefined ? (props.title ?? named ?? "") : props.heading;
   const extra = props.class === undefined ? "" : ` ${props.class}`;
   return (
     <>
       <header class={`ots-header${extra}`}>
-        <h1>
-          <Logo size={24} /> <b class="ots-brand">OnTheClock</b> <span>{title}</span>
-        </h1>
+        <p class="ots-logoline">
+          <Logo size={24} /> <b class="ots-brand">OnTheClock</b>
+        </p>
         <SiteNav current={props.page} />
       </header>
+      {heading !== null &&
+        heading !== "" &&
+        (TITLE_UNSEEN.includes(props.page) ? (
+          <h1 class="ot-sr">{heading}</h1>
+        ) : (
+          <PageTitle line={props.line}>{heading}</PageTitle>
+        ))}
       {grouped && links !== undefined && (
         <nav class={`ots-pages${extra}`} aria-label={`${section.label} pages`}>
           {links.map((p) => (

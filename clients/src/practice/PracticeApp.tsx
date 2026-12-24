@@ -589,7 +589,7 @@ function EndedDraft(props: {
       hideForm
     >
       <section class="otp-restart otp-ended" role="status" aria-label="Practice draft ended">
-        <h1>This practice draft has ended</h1>
+        <h2>This practice draft has ended</h2>
         <p>
           The server lets a practice draft go after a restart, after three hours with nothing
           picked, or when the same account starts others elsewhere.

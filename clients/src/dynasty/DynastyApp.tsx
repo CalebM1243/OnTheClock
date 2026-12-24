@@ -12,6 +12,7 @@ import { type DynastyFetch, type LoadedValues, loadValues } from "./load";
 import { TradeBuilder } from "./TradeBuilder";
 import { ValueTables } from "./ValueTables";
 import { PageHeader } from "../site/PageHeader";
+import { Loading } from "../league/Loading";
 import { KeyForm } from "../site/KeyForm";
 import { SiteFooter } from "../ui/SiteNav";
 
@@ -54,7 +55,7 @@ export function DynastyApp(props: DynastyAppProps): JSX.Element {
 
   return (
     <div class="ots-frame">
-      <PageHeader page={"dynasty"} title="dynasty" />
+      <PageHeader page={"dynasty"} heading="Dynasty trades" />
       <div class="ot-chips" role="group" aria-label="League format">
         {FORMATS.map((f) => (
           <button
@@ -89,7 +90,7 @@ function Body(p: {
   readonly onRetry: () => void;
 }): JSX.Element {
   const { loaded } = p;
-  if (loaded === null) return <p class="ots-status">Loading the values…</p>;
+  if (loaded === null) return <Loading shape="rows">Loading the values…</Loading>;
   if (loaded.kind === "needs-key") return <KeyForm wrongKey={loaded.wrongKey} onKey={p.onKey} />;
   if (loaded.kind === "problem")
     return (

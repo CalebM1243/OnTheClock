@@ -136,7 +136,7 @@ export function CheatSheetApp(props: CheatSheetProps): JSX.Element {
   };
   return (
     <div class="ots-frame cs-frame">
-      <PageHeader page="cheatsheet" class="cs-noprint" />
+      <PageHeader page="cheatsheet" heading="Cheat sheet" class="cs-noprint" />
       <StepView
         step={step}
         text={text}

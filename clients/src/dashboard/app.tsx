@@ -321,7 +321,7 @@ function Setup(props: {
   );
   return (
     <div class="ots-frame">
-      <PageHeader page="panel" title="draft" />
+      <PageHeader page="panel" heading="Draft" />
       <form
         class="otd-setup"
         noValidate

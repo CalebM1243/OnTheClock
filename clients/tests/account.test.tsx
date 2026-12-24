@@ -254,6 +254,23 @@ describe("the page", () => {
     ).toBeTruthy();
   });
 
+  it("puts everything it holds none of in one line, leaving nothing out (#1231)", async () => {
+    const store = new Store();
+    store.setItem("ontheclock.dashboard.v1", JSON.stringify({ token: TOKEN }));
+    const kept = [
+      { what: "Shared drafts", count: 1 },
+      { what: "Saved notes", count: 0 },
+      { what: "Past drafts", count: 0 },
+      { what: "Alerts", count: -1 },
+    ];
+    const fetch: AccountFetch = (url) =>
+      Promise.resolve(answer(200, url.includes(IMPORTS_PATH) ? [] : { ...DATA, kept }));
+    render(<AccountApp serverUrl={BASE} storage={store} fetch={fetch} />);
+    await screen.findByText("Nothing stored for: Saved notes, Past drafts.");
+    expect(screen.getByText("Shared drafts")).toBeTruthy();
+    expect(screen.getByText("couldn't be counted just now")).toBeTruthy();
+  });
+
   it("shows no Google button where the server doesn't offer it (and the key form still works)", async () => {
     stubGoogle(false);
     render(<AccountApp serverUrl={BASE} storage={new Store()} fetch={server().fetch} />);

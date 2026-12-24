@@ -29,7 +29,9 @@ import {
   type RewindFetch,
 } from "./load";
 import { noSeasons, useSeasons } from "./ready";
+import { Empty } from "../site/Empty";
 import { PageHeader } from "../site/PageHeader";
+import { Loading } from "../league/Loading";
 import { KeyForm } from "../site/KeyForm";
 import { SiteFooter } from "../ui/SiteNav";
 
@@ -78,9 +80,16 @@ export function RewindApp(props: RewindAppProps): JSX.Element {
     <div class="ots-frame">
       <PageHeader page="rewind" />
       <Intro />
-      {seasons === null && <p class="ots-status">Checking which seasons are ready…</p>}
+      {seasons === null && <Loading shape="card">Checking which seasons are ready…</Loading>}
       {seasons?.kind === "needs-key" && <KeyForm wrongKey={seasons.wrongKey} onKey={useKey} />}
-      {none && <p class="ots-status">No past season is ready to replay yet.</p>}
+      {none && (
+        <Empty
+          heading="No past season is ready to replay yet"
+          action={{ label: "Practice a draft", href: "/app/practice/" }}
+        >
+          Your past draft replays here, pick by pick, once a season's results are in.
+        </Empty>
+      )}
       {seasons !== null && seasons.kind !== "needs-key" && !none && (
         <UserForm user={user} onChoose={choose} />
       )}
@@ -177,7 +186,7 @@ function DraftsBody(props: {
   readonly onPick: (draft: RewindDraftOut) => void;
 }): JSX.Element {
   const { loaded } = props;
-  if (loaded === null) return <p class="ots-status">Looking for your drafts…</p>;
+  if (loaded === null) return <Loading shape="rows">Looking for your drafts…</Loading>;
   if (loaded.kind === "needs-key")
     return <KeyForm wrongKey={loaded.wrongKey} onKey={props.onKey} />;
   if (loaded.kind === "problem")
