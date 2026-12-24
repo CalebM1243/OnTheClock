@@ -147,6 +147,10 @@ export class DraftRelay {
         // The feeder only: the server takes no hints in an auction, by design.
         served.feeder?.blockSeen();
         return true;
+      case "draftSeen":
+        // The feeder only: the server reads Sleeper itself when the fed draft differs.
+        served.feeder?.draftSeen();
+        return true;
       case "online":
         served.client?.online();
         return true;

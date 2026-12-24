@@ -20,12 +20,12 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
-from ontheclock.adapters.espn.players import SleeperIndex
+from ontheclock.adapters.espn.players import SleeperIndex, SleeperPlayer
 from ontheclock.adapters.espn.source import EspnFeeds
 from ontheclock.adapters.live_feed import FeedRegistry
 from ontheclock.sessions.kept import KeptCopies
@@ -107,6 +107,12 @@ class SleeperPlayerList:
             self._reading = asyncio.create_task(self._read(self._fetch), name="sleeper-players")
             self._reading.add_done_callback(looked_at)
         return self._index
+
+    def positions(self) -> Mapping[str, SleeperPlayer] | None:
+        """The players by Sleeper id as held now (each knows the position he fills),
+        for reading drafted players' positions."""
+        index = self.index_now()
+        return None if index is None else index.players
 
     @property
     def can_arrive(self) -> bool:
