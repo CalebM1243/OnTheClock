@@ -6,6 +6,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+import logging
 import re
 import secrets
 import sqlite3
@@ -692,6 +693,52 @@ def test_a_sign_in_finished_in_another_browser_or_twice_is_refused(
     assert refused.status_code == 400
     assert google.requests == []  # Google was never asked
     assert api.get("/auth/google/callback", params={"state": "made-up"}).status_code == 400
+
+
+def test_a_sign_in_that_came_back_without_its_cookie_says_what_an_iphone_does(
+    api: TestClient, google: FakeGoogle
+) -> None:
+    start = api.get("/auth/google/start")
+    state, code = google.authorize(start.headers["location"])
+    api.cookies.clear()  # an iPhone's sign-in sheet has its own, empty, cookies
+    refused = api.get("/auth/google/callback", params={"state": state, "code": code})
+    assert refused.status_code == 400
+    assert SESSION_COOKIE not in api.cookies
+    assert "started in another browser" in refused.text
+    assert (
+        "On an iPhone: close this page, then sign in in Safari, remove the app from your "
+        "Home Screen and add it again."
+    ) in refused.text
+
+
+def test_another_failed_sign_in_keeps_to_its_own_words(api: TestClient, google: FakeGoogle) -> None:
+    """The iPhone sentence is only for a missing cookie: not for a wrong one, nor for a
+    link that is used up while the browser still has its cookie."""
+    start = api.get("/auth/google/start")
+    state, code = google.authorize(start.headers["location"])
+    api.cookies.clear()
+    api.cookies.set(FLOW_COOKIE, "someone-elses-cookie")
+    wrong = api.get("/auth/google/callback", params={"state": state, "code": code})
+    api.cookies.set(FLOW_COOKIE, "someone-elses-cookie")
+    used = api.get("/auth/google/callback", params={"state": "made-up", "code": code})
+    for answer in (wrong, used):
+        assert answer.status_code == 400
+        assert "On an iPhone" not in answer.text
+
+
+def test_no_cookie_a_browser_sends_reaches_the_log(
+    api: TestClient, google: FakeGoogle, caplog: pytest.LogCaptureFixture
+) -> None:
+    """The League page's carry cookie holds a league and a username, and comes with every
+    request for that page's files; the sign-in cookies are secrets."""
+    caplog.set_level(logging.DEBUG)
+    carried = "lineup%2Fsleeper%2F1179000000000000001%2FSomeManager42"
+    headers = {"Cookie": f"otc_carry={carried}; {SESSION_COOKIE}=secret-session-value"}
+    api.get("/app/league/", headers=headers)
+    api.get("/auth/google/callback", params={"state": "made-up"}, headers=headers)
+    api.get("/auth/me", headers=headers)
+    for value in (carried, "SomeManager42", "secret-session-value"):
+        assert value not in caplog.text
 
 
 def test_a_cancelled_sign_in_changes_nothing(api: TestClient, google: FakeGoogle) -> None:

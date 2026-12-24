@@ -60,6 +60,7 @@ from ontheclock.signin import (
     FLOW_SECONDS,
     SESSION_COOKIE,
     Flow,
+    MissingFlowCookieError,
     SignIn,
     SignInError,
 )
@@ -69,6 +70,10 @@ log = logging.getLogger(__name__)
 SIGNIN_REQUESTS_PER_MINUTE = 30
 """Sign-in steps one address may take a minute (each start holds a little memory)."""
 MAX_FORM_BYTES = 4096
+IPHONE_WAY = (
+    "On an iPhone: close this page, then sign in in Safari, remove the app from your "
+    "Home Screen and add it again."
+)
 PAGE_CSP = (
     "default-src 'none'; style-src 'unsafe-inline'; img-src data:; form-action 'self'; "
     "frame-ancestors 'none'; base-uri 'none'"
@@ -198,6 +203,8 @@ async def callback(
         )
     try:
         flow = signin.take_flow(state, request.cookies.get(FLOW_COOKIE))
+    except MissingFlowCookieError as exc:
+        return _message_page("Sign-in didn't finish", f"{exc} {IPHONE_WAY}", status=400)
     except SignInError as exc:
         return _message_page("Sign-in didn't finish", str(exc), status=400)
     if error is not None:
