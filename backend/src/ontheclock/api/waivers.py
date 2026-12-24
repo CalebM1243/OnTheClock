@@ -19,7 +19,7 @@ from typing import Annotated, Literal
 from weakref import WeakValueDictionary
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Path, Query, Request
-from pydantic import Field
+from pydantic import Field, ValidationError
 
 from ontheclock.account_data import forget_if_deleted
 from ontheclock.accounts import Account
@@ -37,7 +37,7 @@ from ontheclock.api.security import Caller, is_owner, limit_client, require_toke
 from ontheclock.api.turns import TooManyWaiting, places_of, turns_of
 from ontheclock.config import Settings
 from ontheclock.domain.enums import RosterSlot
-from ontheclock.domain.models import DomainModel
+from ontheclock.domain.models import DomainModel, ExtensionModel
 from ontheclock.keep_seconds import keep_for
 from ontheclock.league_copies import (
     Apply,
@@ -782,6 +782,8 @@ MAX_SNAPSHOT_BYTES = 1_000_000
 
 class EspnLeagueKept(DomainModel):
     league_id: str
+    name: str | None = None
+    """The league's own name; ``None`` when not known (an older extension)."""
     season: int
     read_at: datetime
     """When the extension last read the league on ESPN."""
@@ -804,6 +806,7 @@ class EspnLeagueKept(DomainModel):
         shape = kept.shape
         return cls(
             league_id=kept.league_id,
+            name=None if shape is None else shape.name,
             season=kept.season,
             read_at=kept.read_at,
             teams=None if shape is None else shape.teams,
@@ -926,6 +929,25 @@ async def _keep_numbers(
     await asyncio.to_thread(store.keep, account.id, league_id, snapshot, read_at, week)
 
 
+MAX_LEAGUE_NAME = 100
+
+
+class _LeagueName(ExtensionModel):
+    """The league's own name (ESPN's ``settings.name``) in the extension's upload; older
+    extensions send none. Read apart from the snapshot, which the advice and the January
+    test work from. People write it: shown as text only, never logged."""
+
+    name: str | None = None
+
+
+def _league_name(upload: bytes) -> str | None:
+    try:
+        name = _LeagueName.model_validate_json(upload).name
+    except ValidationError:
+        return None  # not text: the number is shown, as without a name
+    return (name or "").strip()[:MAX_LEAGUE_NAME].strip() or None
+
+
 def _drafted(snapshot: EspnWaiverSnapshot) -> bool | None:
     """Whether the league has drafted, as far as this read can say. Players on any team
     mean yes. Teams with no players mean "not yet" only in scoring period 1 (ESPN
@@ -964,6 +986,7 @@ def _keep_waivers(
         lineup_slot_counts=tuple(sorted(snapshot.lineup_slot_counts.items())),
         guillotine=is_guillotine(snapshot),
         drafted=_drafted(snapshot),
+        name=_league_name(upload),
     )
     view = guillotine_view(snapshot)
     get_espn_store_of(app).put(

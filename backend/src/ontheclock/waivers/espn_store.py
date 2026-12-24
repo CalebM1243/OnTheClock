@@ -51,6 +51,8 @@ class LeagueShape:
     drafted: bool | None = None
     """``True``: a team had players; ``False``: none did before week 2; ``None``: not known
     (an empty read in season is never taken for "not drafted")."""
+    name: str | None = None
+    """The league's own name; ``None`` when the read had none."""
 
 
 @dataclass(frozen=True)
