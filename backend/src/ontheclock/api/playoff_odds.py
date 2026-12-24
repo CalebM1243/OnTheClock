@@ -36,6 +36,7 @@ from ontheclock.lineups.live import live_week
 from ontheclock.lineups.sleeper import LineupService
 from ontheclock.playoffodds.convert import NotASeasonError
 from ontheclock.playoffodds.espn import EspnGame, EspnPairing, espn_games
+from ontheclock.playoffodds.espn_bracket import EspnBracketGame
 from ontheclock.playoffodds.lineup_basis import TeamLine, team_line
 from ontheclock.playoffodds.service import (
     LineRead,
@@ -286,7 +287,7 @@ def espn_report(snapshot: Any, now: datetime) -> OddsReport | None:
         )
         report = report_of_games(season_games, done, ids, start=1, sims=ESPN_SIMULATIONS, now=now)
         if not report.in_season:
-            report = replace(report, bracket=_espn_bracket(season_games, ids, done, now))
+            report = replace(report, bracket=_espn_bracket(season_games, ids, done, now, snapshot))
         return replace(report, team_names=team_names(snapshot))
     except (NotASeasonError, OddsNotReadyError, ValueError) as exc:
         log.info("ESPN history makes no playoff odds: %s", exc)
@@ -294,18 +295,56 @@ def espn_report(snapshot: Any, now: datetime) -> OddsReport | None:
 
 
 def _espn_bracket(
-    games: SeasonGames, ids: Sequence[int], done: int, now: datetime
+    games: SeasonGames, ids: Sequence[int], done: int, now: datetime, snapshot: Any = None
 ) -> BracketReport | None:
-    """Who is still in an ESPN league's bracket, rebuilt from the seeds and the playoff
-    weeks played: ESPN's own bracket is not read yet, and these have not been tested on a
-    real ESPN league."""
+    """Who is still in an ESPN league's bracket. From the league's own winners-bracket
+    games when the extension sent them and they make sense; otherwise rebuilt from the
+    seeds and the playoff weeks played, which has not been tested on a real ESPN league
+    (the page says so)."""
+    listed = [
+        EspnBracketGame(g.week, g.home, g.away, g.winner)
+        for g in getattr(snapshot, "bracket", None) or ()
+    ]
+    reseed = bool(getattr(snapshot, "playoff_reseed", None))
+    weeks = tuple(getattr(snapshot, "playoff_round_weeks", None) or ())
     try:
+        if listed:
+            report = bracket_report(
+                games,
+                ids,
+                done,
+                start=1,
+                now=now,
+                reseed=reseed,
+                espn=listed,
+                round_weeks=weeks,
+                finished=max((w.week for w in getattr(snapshot, "weeks", ())), default=0),
+                week_scores=_week_scores(snapshot),
+            )
+            if "rebuilt from the seeds" not in report.caveats:
+                return report
         return bracket_report(
-            games, ids, done, start=1, now=now, extra_caveats=("ESPN brackets are untested",)
+            games,
+            ids,
+            done,
+            start=1,
+            now=now,
+            reseed=reseed,
+            extra_caveats=("ESPN brackets are untested",),
         )
     except (ValueError, KeyError, IndexError) as exc:
         log.info("ESPN history makes no title odds: %s", exc)
         return None
+
+
+def _week_scores(snapshot: Any) -> dict[tuple[int, int], float]:
+    """(team, scoring week) -> what the team's starters scored, from the history's weeks."""
+    return {
+        (t.id, w.week): sum(float(t.points.get(str(p), 0.0)) for p in t.starters)
+        for w in getattr(snapshot, "weeks", ())
+        for t in w.teams
+        if hasattr(t, "starters") and hasattr(t, "points")
+    }
 
 
 def keep_espn_odds(
