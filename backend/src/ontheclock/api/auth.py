@@ -7,7 +7,8 @@ Routes (all exist on every server; without Google set up they say so):
   sign-in and is sent to Google;
 * ``GET /auth/google/callback``: Google sends the person back here. An allowed email
   gets a session (a browser: an HttpOnly cookie; the extension: a one-use code sent to
-  its own address); anyone else gets the "invite only" page;
+  its own address); anyone else gets the "invite only" page, or, when sign-up is open
+  and full, the "full right now" page;
 * ``POST /auth/extension/token``: the extension trades that code and its PKCE
   verifier for a session token;
 * ``GET /auth/me``: who is signed in (cookie or bearer), and whether Google sign-in
@@ -31,7 +32,7 @@ import hashlib
 import hmac
 import html
 import logging
-from typing import Annotated
+from typing import Annotated, Literal
 from urllib.parse import parse_qs, urlencode
 
 from fastapi import APIRouter, HTTPException, Query, Request, Response
@@ -43,6 +44,7 @@ from ontheclock.accounts import (
     Account,
     AccountError,
     AccountStore,
+    SignInRefusedError,
     looks_like_session,
 )
 from ontheclock.api.security import (
@@ -204,17 +206,10 @@ async def callback(
         user = await signin.google_user(code or "", flow)
     except SignInError as exc:
         return _refused(flow, "failed", "Sign-in didn't finish", str(exc), 400)
-    if not await asyncio.to_thread(store.may_sign_in, user.email):
-        return _refused(
-            flow,
-            "not_invited",
-            "OnTheClock is invite only",
-            f"{user.email} is not on the invite list. Ask the person who runs this "
-            "server to add it, then sign in again.",
-            403,
-        )
     try:
-        account = await asyncio.to_thread(store.account_for_google, user.subject, user.email)
+        account = await asyncio.to_thread(store.admit_google, user.subject, user.email)
+    except SignInRefusedError as exc:
+        return _refused(flow, *_REFUSALS[exc.reason](user.email))
     except AccountError as exc:
         return _refused(flow, "failed", "Sign-in didn't finish", str(exc), 409)
     if account.disabled:
@@ -234,6 +229,39 @@ async def callback(
     _set_cookie(response, SESSION_COOKIE, token, int(SESSION_MAX.total_seconds()))
     _clear_cookie(response, FLOW_COOKIE)
     return response
+
+
+def _not_invited(email: str) -> tuple[str, str, str, int]:
+    return (
+        "not_invited",
+        "OnTheClock is invite only",
+        f"{email} is not on the invite list. Ask the person who runs this "
+        "server to add it, then sign in again.",
+        403,
+    )
+
+
+def _full(_email: str) -> tuple[str, str, str, int]:
+    return (
+        "full",
+        "OnTheClock is full right now",
+        "OnTheClock is full right now. Try again tomorrow. Nothing about you was kept.",
+        503,
+    )
+
+
+def _full_today(_email: str) -> tuple[str, str, str, int]:
+    return (
+        "full_today",
+        "OnTheClock is full for today",
+        "OnTheClock is full right now. Try again tomorrow. Nothing about you was kept.",
+        503,
+    )
+
+
+_REFUSALS = {"not_invited": _not_invited, "full": _full, "full_today": _full_today}
+"""A sign-in check's refusal -> the reason the extension is told, and the page's title,
+text and status. No waiting list: nothing about a refused person is stored."""
 
 
 def _refused(flow: Flow, reason: str, title: str, text: str, status: int) -> Response:
@@ -285,6 +313,9 @@ class Me(DomainModel):
     admin: bool = False
     google: bool
     """Whether Sign in with Google is set up on this server."""
+    signup: Literal["invite", "open", "full"] = "invite"
+    """``invite``: only invited people may sign up; ``open``: anyone may; ``full``: open,
+    but at a cap right now. Pages word themselves by it."""
 
 
 def _session_account(request: Request, token: str | None) -> Account | None:
@@ -300,9 +331,11 @@ def me(request: Request) -> Me:
     google = _signin(request) is not None
     if _limited(request):
         raise HTTPException(status_code=429, detail="Too many requests; wait a minute.")
+    store = _store(request)
+    signup = store.signup_stats().state if store is not None else "invite"
     account = _session_account(request, bearer(request) or cookie_session(request))
     if account is None:
-        return Me(signed_in=False, google=google)
+        return Me(signed_in=False, google=google, signup=signup)
     admins: frozenset[str] = request.app.state.settings.admin_email_set
     return Me(
         signed_in=True,
@@ -310,6 +343,7 @@ def me(request: Request) -> Me:
         name=account.name,
         admin=account.email in admins,
         google=google,
+        signup=signup,
     )
 
 
@@ -345,18 +379,26 @@ def _admin(request: Request) -> tuple[AccountStore, str] | Response:
     return store, token
 
 
+ADMIN_PAGE_SIZE = 100
+"""Accounts shown at once on ``/admin``: it stays usable with thousands."""
+
+
 @router.get("/admin")
 def admin_page(
-    request: Request, note: Annotated[str | None, Query(max_length=200)] = None
+    request: Request,
+    note: Annotated[str | None, Query(max_length=200)] = None,
+    page: Annotated[int, Query(ge=0, le=1000)] = 0,
 ) -> Response:
     checked = _admin(request)
     if isinstance(checked, Response):
         return checked
     store, token = checked
-    return _admin_html(store, form_token(token), note)
+    return _admin_html(store, form_token(token), note, page)
 
 
-def _admin_html(store: AccountStore, csrf: str, note: str | None) -> HTMLResponse:
+def _admin_html(
+    store: AccountStore, csrf: str, note: str | None, page_number: int = 0
+) -> HTMLResponse:
     def form(action: str, label: str, fields: dict[str, str], *, quiet: bool = True) -> str:
         hidden = "".join(
             f'<input type="hidden" name="{html.escape(k)}" value="{html.escape(v)}">'
@@ -377,7 +419,10 @@ def _admin_html(store: AccountStore, csrf: str, note: str | None) -> HTMLRespons
         or '<tr><td colspan="2">Nobody yet. Your own email is always allowed.</td></tr>'
     )
     rows = []
-    for account in store.accounts():
+    shown, pages = store.accounts_page(page_number, ADMIN_PAGE_SIZE)
+    page_number = min(max(page_number, 0), pages - 1)
+    stats = store.signup_stats()
+    for account in shown:
         sessions = len(store.sessions_of(account.id))
         seen = account.last_seen_at.strftime("%b %d") if account.last_seen_at else "never"
         toggle = (
@@ -403,11 +448,27 @@ def _admin_html(store: AccountStore, csrf: str, note: str | None) -> HTMLRespons
 <button class="button" type="submit">Add</button></form>
 <table><thead><tr><th>Email</th><th></th></tr></thead><tbody>{allowed}</tbody></table>
 <h2>Accounts</h2>
+<p>Sign-up is <strong>{"open" if stats.open else "invite only"}</strong>.
+{stats.accounts} of {stats.max_accounts} places used (invited people skip the cap);
+{stats.new_today} of {stats.new_per_day} new today (UTC); {stats.seen_7_days} seen in the
+last 7 days. To change these, see docs/DEPLOY.md, "Opening sign-up".</p>
 <table><thead><tr><th>Name</th><th>Email</th><th>Last seen</th><th>Signed in</th><th></th>
 </tr></thead>
 <tbody>{"".join(rows) or '<tr><td colspan="5">No accounts yet.</td></tr>'}</tbody></table>
+{_pager(page_number, pages)}
 <p><a href="/app/">Back to the draft page</a></p>"""
     return page("Admin", body)
+
+
+def _pager(page: int, pages: int) -> str:
+    if pages <= 1:
+        return ""
+    links = []
+    if page > 0:
+        links.append(f'<a href="/admin?page={page - 1}">Previous 100</a>')
+    if page < pages - 1:
+        links.append(f'<a href="/admin?page={page + 1}">Next 100</a>')
+    return f"<p>Page {page + 1} of {pages}. {' · '.join(links)}</p>"
 
 
 async def _admin_form(request: Request) -> tuple[AccountStore, dict[str, str]] | Response:

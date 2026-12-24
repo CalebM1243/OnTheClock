@@ -124,10 +124,34 @@ def problems_in(body: dict[str, Any] | None) -> list[str]:
             "No accounts: the accounts file holds no account, so every key is refused "
             "(docs/DEPLOY.md, 'If something goes wrong')."
         )
+    found.extend(_signup_alerts(body))
     alerts = body.get("alerts")
     if isinstance(alerts, list):
         for alert in alerts:
             found.append(ALERTS.get(str(alert), f"Alert: {str(alert)[:40]}."))
+    return found
+
+
+def _signup_alerts(body: dict[str, Any]) -> list[str]:
+    """Open sign-up near or at its caps (docs/MONITORING.md). Only while it is open."""
+    if body.get("signup") not in ("open", "full"):
+        return []
+    found: list[str] = []
+    count, maximum = body.get("accountCount"), body.get("accountMax")
+    if isinstance(count, int) and isinstance(maximum, int) and maximum > 0:
+        if count >= maximum:
+            found.append(
+                f"Accounts full: {count} of {maximum}. New people are told it is full "
+                "(docs/DEPLOY.md, 'Opening sign-up')."
+            )
+        elif count * 5 >= maximum * 4:
+            found.append(
+                f"Accounts at 80%: {count} of {maximum}. Raise the cap or close sign-up "
+                "(docs/DEPLOY.md, 'Opening sign-up')."
+            )
+    today, day_max = body.get("newToday"), body.get("newTodayMax")
+    if isinstance(today, int) and isinstance(day_max, int) and day_max > 0 and today >= day_max:
+        found.append(f"Day cap reached: {today} new accounts today (cap {day_max}).")
     return found
 
 

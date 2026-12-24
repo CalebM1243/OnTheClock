@@ -268,6 +268,8 @@ function base64url(bytes: Uint8Array): string {
 const REFUSALS: Readonly<Record<string, string>> = {
   not_invited:
     "That Google account is not on the invite list. Ask the person who runs OnTheClock to add your email.",
+  full: "OnTheClock is full right now. Try again tomorrow.",
+  full_today: "OnTheClock is full right now. Try again tomorrow.",
   disabled: "That account has been turned off.",
   cancelled: "Sign-in was cancelled.",
 };

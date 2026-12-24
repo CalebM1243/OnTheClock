@@ -13,8 +13,9 @@ What you end up with:
   from your PC brought;
 * automatic deploys of `main` after every merge whose checks all pass, once you add one
   GitHub secret (see [Automatic deploys](#automatic-deploys)).
-* **invite-only accounts**: nobody can sign up. Only someone you give a key to gets in.
-  At first that is only you.
+* **invite-only accounts** (until you open sign-up, see
+  [Opening sign-up](#opening-sign-up-to-anyone)): only someone you give a key to, or
+  invite, gets in. At first that is only you.
 
 ## After time away: one command
 
@@ -467,6 +468,39 @@ In Railway, open the service **OnTheClock** > **Variables** > **New Variable**, 
 Deploy the change Railway offers; the server restarts. It works out
 its own address from Railway (`RAILWAY_PUBLIC_DOMAIN`); set
 `ONTHECLOCK_PUBLIC_URL=https://<your domain>` only for a custom domain.
+
+### Opening sign-up to anyone
+
+The server ships **closed** (`ONTHECLOCK_SIGNUP=invite`): only your emails and your
+invite list can sign in. To let anyone with a Google account in, in Railway **Variables**
+set:
+
+| Name | Value |
+| --- | --- |
+| `ONTHECLOCK_SIGNUP` | `open` (or `invite` to close it again) |
+| `ONTHECLOCK_MAX_ACCOUNTS` | accounts in all after which new people are told it is full (default 200, at most 5000) |
+| `ONTHECLOCK_NEW_ACCOUNTS_PER_DAY` | new accounts per UTC day (default 50) |
+
+and deploy what Railway offers. In production the server **refuses to start** with
+`open` unless `ONTHECLOCK_DATA_KEY` is set: strangers' emails would otherwise be stored
+unsealed. Do this only after the security recheck in [SECURITY.md](SECURITY.md).
+
+* **Raising the cap**: change `ONTHECLOCK_MAX_ACCOUNTS` and deploy. Nobody is signed out.
+* **Closing**: set `ONTHECLOCK_SIGNUP=invite`. Nobody is signed out, and everyone who is in
+  can still sign in again, because the open door puts each new person on the invite list.
+  New people are refused until you open it again.
+* **Who skips the caps**: your own emails and everyone on the invite list. An account that
+  exists already always gets in (unless turned off).
+* **The page**: when open and at a cap, a new person is told "OnTheClock is full right now.
+  Try again tomorrow." There is no waiting list and no email is kept for them.
+* **Watching it**: `/admin` shows accounts used, new today, seen in the last 7 days and
+  the caps, and lists accounts 100 at a time. The server alert warns at 80% of the cap,
+  at 100% and when the day's cap is reached ([MONITORING.md](MONITORING.md)).
+* **Banning**: turn an account off on `/admin`. A turned-off account can't sign in, use its
+  key, or delete itself, and signing in again finds the same account, so a new one can't be
+  made to escape it.
+* A person who deletes their own account comes off the invite list; while sign-up is open
+  they may come straight back with a new account.
 
 ### 12. Use it
 
