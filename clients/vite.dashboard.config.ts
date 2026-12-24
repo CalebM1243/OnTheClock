@@ -11,7 +11,7 @@ import { themeInitPlugin } from "./scripts/theme-init-plugin.mjs";
 import { buildIdPlugin } from "./scripts/build-id-plugin.mjs";
 
 // The dashboard page, built into dist/dashboard: static files for the backend to
-// serve from its own origin. Fifteen pages: the draft panel (index.html, at /app/), the
+// serve from its own origin. Sixteen pages: the draft panel (index.html, at /app/), the
 // stats page (stats/index.html, at /app/stats/), the strategies page
 // (strategies/index.html, at /app/strategies/), the waiver page (league/index.html,
 // at /app/league/), the dynasty trade values (dynasty/index.html, at /app/dynasty/), the keeper page (keepers/index.html, at /app/keepers/), the
@@ -24,7 +24,8 @@ import { buildIdPlugin } from "./scripts/build-id-plugin.mjs";
 // (practice/index.html, at /app/practice/: a draft against computer leaguemates) and
 // the draft rewind (rewind/index.html, at /app/rewind/: a past draft replayed with
 // the advice) and the scouting report (scouting/index.html, at /app/scouting/:
-// leaguemates' habits before a draft).
+// leaguemates' habits before a draft) and the try-a-draft page (try/index.html, at
+// /app/try/: four picks without an account).
 const root = resolve(import.meta.dirname, "src/dashboard");
 
 export default defineConfig({
@@ -63,6 +64,7 @@ export default defineConfig({
         account: resolve(root, "account/index.html"),
         extension: resolve(root, "extension/index.html"),
         practice: resolve(root, "practice/index.html"),
+        try: resolve(root, "try/index.html"),
         rewind: resolve(root, "rewind/index.html"),
       },
     },

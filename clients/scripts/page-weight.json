@@ -23,5 +23,6 @@
   "dynasty+later": 4500,
   "keepers+later": 5500,
   "practice+later": 5000,
-  "scouting+later": 5500
+  "scouting+later": 5500,
+  "try": 60000
 }
