@@ -2,9 +2,22 @@
 export const ANALYZER_CSS = `
 .otl-trade-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
 @media (max-width: 640px) { .otl-trade-cols { grid-template-columns: minmax(0, 1fr); } }
-.otl-trade-team { margin: 0; padding: 12px; border: 1px solid var(--ot-line); border-radius: 12px; background: var(--ot-inset); min-width: 0; }
-.otl-trade-team legend { padding: 0 6px; font-weight: 700; color: var(--ot-text); }
-.otl-trade-players { list-style: none; margin: 10px 0 0; padding: 0; max-height: 420px; overflow-y: auto; }
+.otl-trade-team { min-width: 0; display: flex; flex-direction: column; gap: var(--ot-space-3); align-self: start; }
+.otl-team-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: var(--ot-space-2); }
+.otl-team-head h2 { margin: 0; }
+.otl-team-head .otl-pick { flex: 1 1 12em; max-width: 320px; }
+.otl-chosen { list-style: none; margin: 0; padding: 0; }
+.otl-chosen li { display: grid; grid-template-columns: auto 1fr auto auto; gap: 10px; align-items: center; min-height: 60px; }
+.otl-chosen li + li { border-top: 1px solid var(--ot-line); }
+.otl-remove { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; padding: 0; }
+.otl-add, .otl-done { align-self: flex-start; }
+.otl-roster { display: flex; flex-direction: column; gap: var(--ot-space-2); }
+.otl-analyzer { display: flex; flex-direction: column; gap: var(--ot-space-3); }
+.otl-how summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; font-weight: 600; }
+.otl-verdict { display: flex; flex-direction: column; gap: 2px; margin: 0 0 var(--ot-space-3); }
+.otl-verdict strong { font-size: var(--ot-text-md); }
+.otl-verdict-num { font-size: 40px; font-weight: 800; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.otl-trade-players { list-style: none; margin: 0; padding: 0; max-height: 420px; overflow-y: auto; }
 .otl-trade-players label { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: center; min-height: 44px; padding: 4px 6px; border-radius: 8px; cursor: pointer; }
 .otl-trade-players label:hover { background: var(--ot-raised); }
 .otl-trade-players input { width: 20px; height: 20px; accent-color: var(--ot-accent-mark); }
@@ -37,12 +50,11 @@ export const ANALYZER_CSS = `
 .otl-week-up { background: var(--ot-good); }
 .otl-week-down { background: var(--ot-bad); }
 .otl-wk-n { text-align: right; }
-.otl-check { margin: 0 0 12px; }
 .otl-picked { margin: 0 0 6px; font-size: 14px; overflow-wrap: anywhere; }
 @media (max-width: 640px) {
   .otl-trade-players { max-height: none; overflow: visible; }
   .otl-trade-players li:not(.otl-ticked) .otl-find-offers { display: none; }
-  .otl-analyze-bar.otl-picking { position: sticky; bottom: 0; z-index: 2; margin: 14px calc(-1 * var(--ot-space-4)) calc(-1 * var(--ot-space-4)); padding: 10px var(--ot-space-4); background: var(--ot-surface); border-top: 1px solid var(--ot-line); border-radius: 0 0 12px 12px; }
+  .otl-analyze-bar.otl-picking { position: sticky; bottom: 0; z-index: 2; padding: 10px 0; background: var(--ot-bg); border-top: 1px solid var(--ot-line); }
   .otl-trade-players li { scroll-margin-bottom: 140px; }
   .otl-analyze-bar .otl-analyze { margin-top: 0; width: 100%; }
 }
