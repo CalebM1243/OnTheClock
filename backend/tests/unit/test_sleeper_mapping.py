@@ -833,3 +833,32 @@ def test_a_league_with_db_spots_keeps_him_a_db() -> None:
 def test_without_a_listing_that_fills_a_spot_the_pick_says(listed: Position | None) -> None:
     context, pick = with_db_defender("league_snake_3rr")
     assert map_pick(pick, context, FIXED_NOW, listed=listed).player.position is Position.DB
+
+
+# ----------------------------------------- an auction shorter than the roster (#1278)
+
+FIFTEEN = ["QB", "RB", "RB", "WR", "WR", "TE", "FLEX", "K", "DEF", *["BN"] * 6]
+
+
+@pytest.mark.parametrize(
+    ("kind", "rounds", "size", "bench"),
+    [
+        ("auction", 13, 13, 4),  # the rest are filled from waivers
+        ("auction", 9, 9, 0),
+        ("auction", 17, 17, 8),
+        ("auction", 4, 15, 6),  # fewer rounds than starting spots: as it was
+        ("snake", 13, 15, 6),  # a snake draft counts picks, not spots
+    ],
+)
+def test_an_auction_buys_only_as_many_players_as_it_has_rounds(
+    kind: str, rounds: int, size: int, bench: int
+) -> None:
+    draft = load_sleeper("league_auction", "draft")
+    draft = draft | {"type": kind, "settings": draft["settings"] | {"rounds": rounds}}
+    league = load_sleeper("league_auction", "league") | {"roster_positions": FIFTEEN}
+    context = build_context(
+        SleeperDraft.model_validate(draft), league=SleeperLeague.model_validate(league)
+    )
+    assert context.roster.size == size
+    assert context.roster.starters == 9
+    assert context.roster.slots.get(RosterSlot.BENCH, 0) == bench

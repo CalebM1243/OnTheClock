@@ -156,3 +156,48 @@ async def test_the_player_list_arriving_later_corrects_the_board_once(
     assert engine.snapshot().anomalies == ()
     first = next(p for p in engine.snapshot().picks if p.pick_no == 1)
     assert first.player.position is Position.WR
+
+
+async def test_a_short_auction_shows_the_right_spots_and_top_bid(
+    fake_sleeper: FakeSleeperAPI, sleeper_client: SleeperClient
+) -> None:
+    """15 roster spots, 13 rounds: 12 bought leaves one, for all the money left."""
+    fake_sleeper.load_scenario("league_auction")
+    draft = load_sleeper("league_auction", "draft")
+    path = f"/draft/{draft['draft_id']}"
+    budget = draft["settings"]["budget"]
+    fake_sleeper.responses[path] = draft | {"settings": draft["settings"] | {"rounds": 13}}
+    league = load_sleeper("league_auction", "league")
+    positions = ["QB", "RB", "RB", "WR", "WR", "TE", "FLEX", "K", "DEF", *["BN"] * 6]
+    fake_sleeper.responses[f"/league/{draft['league_id']}"] = league | {
+        "roster_positions": positions
+    }
+    sale = load_sleeper("league_auction", "picks")[0]
+    teams = draft["settings"]["teams"]
+
+    def sold(count: int) -> list[dict[str, object]]:
+        """``count`` players to each team, $1 each."""
+        return [
+            sale
+            | {
+                "pick_no": n + 1,
+                "player_id": str(7000 + n),
+                "roster_id": n % teams + 1,
+                "draft_slot": n % teams + 1,
+                "metadata": sale["metadata"] | {"amount": "1"},
+            }
+            for n in range(count * teams)
+        ]
+
+    source = SleeperDraftSource(sleeper_client, draft["draft_id"], clock=lambda: FIXED_NOW)
+    context = await source.load_context()
+    for bought in (12, 13):
+        fake_sleeper.responses[f"{path}/picks"] = sold(bought)
+        engine = DraftEngine(context)
+        for pick in await source.fetch_picks(context):
+            engine.apply(PickMade(pick=pick))
+        team = engine.snapshot().teams[0]
+        assert team.roster_spots_left == 13 - bought
+        if bought == 12:
+            assert team.max_bid == budget - 12
+    assert engine.is_complete()

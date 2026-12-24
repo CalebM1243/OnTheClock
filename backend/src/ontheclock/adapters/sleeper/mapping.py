@@ -260,7 +260,9 @@ def map_divisions(league: SleeperLeague | None, rosters: Sequence[SleeperRoster]
     return divisions if len(set(divisions.values())) >= 2 else {}
 
 
-def map_roster(league: SleeperLeague | None, settings: SleeperDraftSettings) -> RosterRequirements:
+def map_roster(
+    league: SleeperLeague | None, settings: SleeperDraftSettings, *, auction: bool = False
+) -> RosterRequirements:
     slots: list[RosterSlot] = []
     reserve = 0
     if league is not None and league.roster_positions:
@@ -287,9 +289,24 @@ def map_roster(league: SleeperLeague | None, settings: SleeperDraftSettings) -> 
         raise UnexpectedPayloadError(f"draft lists {len(slots)} roster spots")
     # A draft with more rounds than the slots listed (a mock lists no bench): the rest
     # of the picks sit on the bench.
-    return RosterRequirements.from_slot_list(
+    roster = RosterRequirements.from_slot_list(
         slots, reserve_slots=reserve, position_limits=map_position_limits(settings)
     ).for_rounds(settings.rounds)
+    return _trim_bench(roster, settings.rounds) if auction else roster
+
+
+def _trim_bench(roster: RosterRequirements, rounds: int) -> RosterRequirements:
+    """An auction with fewer rounds than roster spots buys ``rounds`` players a team
+    (the rest come from waivers), so the bench shrinks: every open spot holds back a
+    dollar. With more starting spots than rounds the roster is left as it is."""
+    extra = roster.size - rounds
+    if extra <= 0 or roster.starters > rounds:
+        return roster
+    slots = dict(roster.slots)
+    bench = slots.pop(RosterSlot.BENCH, 0) - extra
+    if bench > 0:
+        slots[RosterSlot.BENCH] = bench
+    return roster.model_copy(update={"slots": slots})
 
 
 def starting_slots(settings: SleeperDraftSettings) -> int | None:
@@ -480,7 +497,9 @@ def build_context(
         managers=managers,
         slot_to_manager_id=slot_map,
         traded_picks=map_traded_picks(draft, traded_picks, manager_ids),
-        roster=map_roster(league, draft.settings),
+        roster=map_roster(
+            league, draft.settings, auction=map_draft_type(draft.type) is DraftType.AUCTION
+        ),
         scoring=map_scoring(league, draft),
         keepers=map_keepers(rosters),
         start_time=from_epoch_ms(draft.start_time),
