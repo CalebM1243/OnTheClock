@@ -4,6 +4,7 @@
  * is thick with round markers, a team you pick is thick with square markers, every
  * team is labelled at the end of its line, and a table gives the same numbers.
  */
+import { Problem } from "../site/Problem";
 import { Stale } from "./Stale";
 import type { ComponentChildren, JSX } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
@@ -95,14 +96,12 @@ export function PlayoffOdds(props: PlayoffOddsProps): JSX.Element {
   if (loaded.kind === "stale") return <Stale message={loaded.message} />;
   if (loaded.kind !== "ok") {
     return (
-      <div class="ots-status">
-        <p class="otd-problem" role="alert">
-          {loaded.message}
-        </p>
-        <button type="button" onClick={() => setAttempt((n) => n + 1)}>
-          Try again
-        </button>
-      </div>
+      <Problem
+        page
+        what="the playoff odds"
+        message={loaded.message}
+        onRetry={() => setAttempt((n) => n + 1)}
+      />
     );
   }
   return <OddsView odds={loaded.odds} storage={storage} leagueId={leagueId} />;

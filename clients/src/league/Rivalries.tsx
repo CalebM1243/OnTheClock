@@ -2,6 +2,7 @@
  * Rivalries: one team's record against every leaguemate over the seasons the server
  * could read, plus the league's closest games and biggest blowouts.
  */
+import { Problem } from "../site/Problem";
 import { Stale } from "./Stale";
 import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
@@ -48,14 +49,12 @@ export function Rivalries(props: RivalriesProps): JSX.Element {
   if (loaded.kind === "stale") return <Stale message={loaded.message} />;
   if (loaded.kind !== "ok") {
     return (
-      <div class="ots-status">
-        <p class="otd-problem" role="alert">
-          {loaded.message}
-        </p>
-        <button type="button" onClick={() => setAttempt((n) => n + 1)}>
-          Try again
-        </button>
-      </div>
+      <Problem
+        page
+        what="the rivalries"
+        message={loaded.message}
+        onRetry={() => setAttempt((n) => n + 1)}
+      />
     );
   }
   return <RivalryView data={loaded.rivalries} storage={storage} />;

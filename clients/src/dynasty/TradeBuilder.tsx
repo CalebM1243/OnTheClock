@@ -3,6 +3,7 @@
  * picks; the server values both and says which gets more, and how often a lead that
  * size really held up on seasons the chart never saw.
  */
+import { plainProblem } from "../site/Problem";
 import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
@@ -323,7 +324,9 @@ function Verdict(props: { readonly checked: Checked }): JSX.Element {
   if (checked.kind !== "ok")
     return (
       <p class="otd-problem" role="alert">
-        {checked.kind === "problem" ? checked.message : "Your access key didn't work."}
+        {checked.kind === "problem"
+          ? plainProblem(checked.message).sentence
+          : "Your access key didn't work."}
       </p>
     );
   return (

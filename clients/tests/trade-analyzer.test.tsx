@@ -416,7 +416,7 @@ describe("trade analyzer page", () => {
         username={null}
       />,
     );
-    await screen.findByText(/answered 500/);
+    await screen.findByText("Error 500");
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     await screen.findByText(/access key/);
   });

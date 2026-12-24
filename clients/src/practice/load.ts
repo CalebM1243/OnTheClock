@@ -3,6 +3,7 @@
  * page passes its own `fetch`. Every call answers, never throws, and gives up after
  * `timeoutMs`.
  */
+import { OUR_SIDE, readableDetail } from "../site/problem-words";
 import { hostAnswered, SERVER_OFF } from "../core/host-answer";
 import type {
   EspnPracticeLeague,
@@ -79,7 +80,8 @@ export const TIMEOUT_MS = 45_000;
 const PRACTICE = "/api/v1/practice";
 
 /** What the server's answer `status` means for the person. */
-export function problemFor(status: number, detail: string | null): string {
+export function problemFor(status: number, sent: string | null): string {
+  const detail = readableDetail(status, sent);
   if (status === 401 || status === 403) {
     return "Sign in first: enter your access key below, or sign in on the Draft panel page and come back.";
   }
@@ -87,7 +89,7 @@ export function problemFor(status: number, detail: string | null): string {
   if (status === 429 || status === 503) {
     return detail ?? "The server is busy. Try again in a minute.";
   }
-  return detail ?? `The server answered ${status}.`;
+  return detail ?? (status >= 500 ? OUR_SIDE : `The server answered ${status}.`);
 }
 
 async function detailOf(answer: { json(): Promise<unknown> }): Promise<string | null> {

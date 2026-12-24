@@ -4,6 +4,7 @@
  * league's past drafts (only the ones that repeat year to year) and, for Sleeper, who
  * the model expects them to take in rounds 1-2. Read-only.
  */
+import { Problem } from "../site/Problem";
 import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
@@ -152,14 +153,7 @@ function Body(props: {
   }
   if (scouted.kind === "problem") {
     return (
-      <div class="ots-status">
-        <p class="otd-problem" role="alert">
-          {scouted.message}
-        </p>
-        <button type="button" class="otl-refresh" onClick={props.onRetry}>
-          Try again
-        </button>
-      </div>
+      <Problem page what="the scouting report" message={scouted.message} onRetry={props.onRetry} />
     );
   }
   return <Report report={scouted.report} now={(props.now ?? Date.now)()} />;

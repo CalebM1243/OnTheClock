@@ -149,6 +149,23 @@ for adding players could not be confirmed from a public source, so both links us
 - **Motion:** 120 to 200 ms, only on what the person touched or what just arrived; none when the
   device asks for less motion.
 
+## When something doesn't load
+
+One shared piece, `clients/src/site/Problem.tsx`; no page draws its own.
+
+- **Block** (`Problem`): a whole page or card failed. Icon, "We couldn't load this week", one
+  sentence of ours, one "Try again" (amber only when it is the page's one action), and the status
+  ("Error 500") in small grey for a report.
+
+  ![The error block](images/problem-block.png)
+
+- **Row** (`ProblemRow`): one part of a card failed while the rest shows: "Waiver moves didn't
+  load." and a "Try again" link. Never two blocks in one card.
+
+The server's own text is shown only where it wrote a refusal for people (4xx, or a 503 that
+says something like "your account was kept"), and never for 500, 502 or 504 (`readableDetail`
+in `site/problem-words.ts`).
+
 ## Icons
 
 One line set: drawings copied from [Lucide](https://lucide.dev) (`lucide-static` 1.96.0, ISC license, text in `docs/LUCIDE-LICENSE.txt`), inline in `clients/src/site/Icon.tsx` (24 px grid, 2 px line, `currentColor`, `aria-hidden`). Add a drawing by copying its paths from that version; a test fails when one is used nowhere. Always beside a word, except close and back (those keep an `aria-label`).

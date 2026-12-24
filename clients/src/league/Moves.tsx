@@ -1,5 +1,6 @@
 /** The Trades and pickups, Season recap and Managers tabs: all read the graded moves of
  * the league chosen on the Waivers tab (Sleeper) or the ESPN league the extension sent. */
+import { Problem } from "../site/Problem";
 import type { JSX } from "preact";
 
 import { GetExtension } from "../ui/GetExtension";
@@ -57,14 +58,12 @@ export function NoLeague(props: {
       return <NeedsKey wrongKey={leagueId.failure.wrongKey} />;
     }
     return (
-      <div class="ots-status">
-        <p class="otd-problem" role="alert">
-          {leagueId.failure.message}
-        </p>
-        <button type="button" class="ot-btn" onClick={leagueId.retry}>
-          Try again
-        </button>
-      </div>
+      <Problem
+        page
+        what="your league"
+        message={leagueId.failure.message}
+        onRetry={leagueId.retry}
+      />
     );
   }
   return (

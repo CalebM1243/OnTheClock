@@ -3,6 +3,7 @@
  * (`GET /api/v1/account`) and deleting it (`DELETE /api/v1/account`). No browser
  * globals here: the page passes its own `fetch`.
  */
+import { readableDetail } from "../site/problem-words";
 import { isHostAnswer, SERVER_OFF } from "../core/host-answer";
 import type { AccountDataOut, DeletedOut, ImportedLeagueOut, KeptOut } from "../core/api.gen";
 import { checkServerUrl } from "../core/server-url";
@@ -85,19 +86,14 @@ function isFailure(value: unknown): value is Failure {
   return kind === "needs-key" || kind === "no-account" || kind === "problem";
 }
 
-/** The server's own words for a refusal, when it sent some; else `fallback`. */
-function detail(body: unknown, fallback: string): string {
-  const text = (body as { detail?: unknown } | null)?.detail;
-  return typeof text === "string" && text.length > 0 && text.length <= 300 ? text : fallback;
-}
-
 function failure(status: number, body: unknown, sentKey: boolean): Failure {
   if (status === 401) return { kind: "needs-key", wrongKey: sentKey };
   if (status === 409) return { kind: "no-account" };
   if (status === 429) return { kind: "problem", message: "Too many requests. Wait a minute." };
   if (status === 403)
     return { kind: "problem", message: "The server refused this request. Reload the page." };
-  return { kind: "problem", message: detail(body, `The server answered ${status}.`) };
+  const said = readableDetail(status, (body as { detail?: unknown } | null)?.detail);
+  return { kind: "problem", message: said ?? `The server answered ${status}.` };
 }
 
 export function looksLikeAccountData(body: unknown): body is AccountDataOut {

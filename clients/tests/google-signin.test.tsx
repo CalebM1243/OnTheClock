@@ -238,7 +238,7 @@ describe("the League page, set to ESPN, signed out", () => {
   it("says why when the server fails, instead of 'No ESPN league yet'", async () => {
     serverSays(me(true));
     signedOutLeague("lineup", 503);
-    await screen.findByText(/The server answered 503/);
+    await screen.findByText(/Something went wrong on our side/);
     expect(screen.queryByText(/No ESPN league yet/)).toBeNull();
   });
 });

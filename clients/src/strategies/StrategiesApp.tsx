@@ -2,6 +2,7 @@
  * The strategies page's frame: loads the data, asks for the access key when the
  * server wants one (the dashboard's own key, as on the stats page), then shows it.
  */
+import { Problem } from "../site/Problem";
 import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
@@ -70,14 +71,5 @@ function Body(props: {
   if (loaded.kind === "ok") return <StrategiesPage page={loaded.board} />;
   if (loaded.kind === "needs-key")
     return <KeyForm wrongKey={loaded.wrongKey} onKey={props.onKey} />;
-  return (
-    <div class="ots-status">
-      <p class="otd-problem" role="alert">
-        {loaded.message}
-      </p>
-      <button type="button" onClick={props.onRetry}>
-        Try again
-      </button>
-    </div>
-  );
+  return <Problem page what="the strategies" message={loaded.message} onRetry={props.onRetry} />;
 }

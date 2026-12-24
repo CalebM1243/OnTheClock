@@ -3,6 +3,7 @@
  * and what the page remembers of the league's format. No browser globals here: the
  * page passes its own `fetch` and storage.
  */
+import { readableDetail } from "../site/problem-words";
 import { hostAnswered, SERVER_OFF } from "../core/host-answer";
 import type { FoundPlayer, KeeperPlanOut, LeagueReadOut } from "../core/api.gen";
 import { checkServerUrl } from "../core/server-url";
@@ -82,7 +83,10 @@ function failure(status: number, sent: string, detail: string | null): Failure {
     case 422:
     case 502:
     case 503:
-      return { kind: "problem", message: detail ?? `The server answered ${status}.` };
+      return {
+        kind: "problem",
+        message: readableDetail(status, detail) ?? `The server answered ${status}.`,
+      };
     case 429:
       return { kind: "problem", message: "Too many tries from here. Wait a minute." };
     default:

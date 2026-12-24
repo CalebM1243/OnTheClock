@@ -7,6 +7,7 @@
  * the other team, so no idea is ever said to help both, and nothing says how likely it
  * is to be accepted.
  */
+import { plainProblem } from "../site/Problem";
 import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
@@ -115,7 +116,7 @@ export function TradeIdeas(props: TradeIdeasProps): JSX.Element | null {
           <p class="otd-problem" role="alert">
             {loaded.kind === "needs-key"
               ? "Enter your access key on the Waivers tab first."
-              : loaded.message}
+              : plainProblem(loaded.message).sentence}
           </p>
           <button type="button" class="otl-analyze" onClick={retry}>
             Look again
