@@ -62,6 +62,8 @@ export type SayPresence = (slot: number, presence: Presence) => void;
 export interface PanelProps {
   readonly view: PanelView;
   readonly onChooseSlot: (slot: number) => void;
+  /** The page is looking up which team is the person's: the picker says so, and waits. */
+  readonly findingTeam?: boolean;
   /** Left out where there is no server to tell (still pictures): no control is shown. */
   readonly onSayPresence?: SayPresence;
   readonly onRetry: () => void;
@@ -1087,7 +1089,15 @@ function OpponentsTab({
 function TeamPicker(props: {
   readonly view: PanelView;
   readonly onChooseSlot: (slot: number) => void;
+  readonly finding?: boolean;
 }) {
+  if (props.finding === true) {
+    return (
+      <div class="otc-empty" role="status">
+        <div>Finding your team…</div>
+      </div>
+    );
+  }
   return (
     <div class="otc-empty">
       <div>{props.view.slotProblem ?? "Which team is yours?"}</div>
@@ -1228,7 +1238,7 @@ export function Panel(props: PanelProps): JSX.Element {
           </div>
         ) : null}
         {view.hasBoard ? (
-          bodyFor(view, tab, needsTeam, props.onChooseSlot, props.onSayPresence, finder)
+          bodyFor(view, tab, needsTeam, props, finder)
         ) : (
           <Start
             connection={view.connection}
@@ -1243,7 +1253,13 @@ export function Panel(props: PanelProps): JSX.Element {
         <MySheet
           me={view.me}
           sheet={sheet}
-          picker={<TeamPicker view={view} onChooseSlot={props.onChooseSlot} />}
+          picker={
+            <TeamPicker
+              view={view}
+              onChooseSlot={props.onChooseSlot}
+              finding={props.findingTeam === true}
+            />
+          }
         />
       ) : null}
 
@@ -1272,12 +1288,16 @@ function bodyFor(
   view: PanelView,
   tab: TabId,
   needsTeam: boolean,
-  onChooseSlot: (slot: number) => void,
-  onSayPresence: SayPresence | undefined,
+  props: Pick<PanelProps, "onChooseSlot" | "onSayPresence" | "findingTeam">,
   finder: FinderCtx,
 ): JSX.Element {
+  const { onChooseSlot, onSayPresence } = props;
   if (tab === "report" && view.report !== null) return <ReportTab report={view.report} />;
-  if (needsTeam) return <TeamPicker view={view} onChooseSlot={onChooseSlot} />;
+  if (needsTeam) {
+    return (
+      <TeamPicker view={view} onChooseSlot={onChooseSlot} finding={props.findingTeam === true} />
+    );
+  }
   if (tab === "advice") {
     return (
       <AdviceTab

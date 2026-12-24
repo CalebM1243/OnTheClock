@@ -72,6 +72,9 @@ export interface AppProps {
   readonly readLeague?: ReadLeague;
   /** The league chosen on the League page, if any: its draft is offered by name. */
   readonly leagueId?: string | null;
+  /** The Sleeper username saved with that league: with it, a followed draft of that
+   * league opens on the person's own team. Sent only to our own server. */
+  readonly leagueUser?: string | null;
   /** Reads the person's prep-board tags (badges in the panel); without it, none. */
   readonly loadTags?: (token: string) => Promise<readonly PlayerTag[] | null>;
 }
@@ -524,13 +527,9 @@ export function App(props: AppProps): JSX.Element {
     saveRemembered(props.storage, next);
   };
 
-  const { refind, noteDraft } = useEspnRefind(props, store, {
-    following,
-    draftId,
-    slot,
-    remembered,
-    update,
-  });
+  const now = { following, draftId, slot, remembered, update };
+  const { refind, noteDraft } = useEspnRefind(props, store, now);
+  const findingTeam = useSeat(props, store, now);
 
   useChannel(props, store, opened, setClient, {
     draftId: following ? draftId : null,
@@ -566,6 +565,7 @@ export function App(props: AppProps): JSX.Element {
       store={store}
       refind={refind}
       slot={slot}
+      findingTeam={findingTeam}
       tags={tags}
       keepersPage="keepers/"
       onChooseSlot={(chosen) => {
@@ -583,6 +583,67 @@ export function App(props: AppProps): JSX.Element {
       onOpenSettings={() => setFollowing(false)}
     />
   );
+}
+
+/** How long the panel says "Finding your team…" before it asks, as it always has. */
+export const SEAT_WAIT_MS = 2_000;
+
+/** A followed Sleeper draft of the league chosen on the League page, with no team
+ * remembered for it: ask the server for the saved username's seat in its draft order
+ * and take it. The follow itself has started already; this only fills the team in.
+ * Returns whether the panel should still say it is finding the team (for at most
+ * :data:`SEAT_WAIT_MS`, or until the answer comes). A late answer is used only while
+ * the same draft is followed with no team chosen; a team chosen by hand always wins. */
+function useSeat(
+  props: AppProps,
+  store: DraftStore,
+  now: {
+    readonly following: boolean;
+    readonly draftId: string | null;
+    readonly slot: number | null;
+    readonly remembered: Remembered;
+    readonly update: (next: Remembered) => void;
+  },
+): boolean {
+  const { following, draftId, slot, remembered } = now;
+  const { leagueId, leagueUser, readLeague } = props;
+  const token = remembered.token;
+  const [done, setDone] = useState<string | null>(null);
+  const latest = useRef(now);
+  latest.current = now;
+  const asking =
+    following &&
+    draftId !== null &&
+    slot === null &&
+    !ESPN_FEED_ID.test(draftId) &&
+    typeof leagueId === "string" &&
+    typeof leagueUser === "string" &&
+    readLeague !== undefined;
+  useEffect(() => {
+    if (!asking || draftId === null || !leagueId || !leagueUser || readLeague === undefined) {
+      return undefined;
+    }
+    let live = true;
+    const timer = setTimeout(() => setDone(draftId), SEAT_WAIT_MS);
+    const finish = (): void => {
+      if (live) setDone(draftId);
+    };
+    void readLeague(leagueId, token, leagueUser).then((got) => {
+      finish();
+      if (!live || got === null || got.draftSlot === null) return;
+      const { state } = got;
+      if (state.kind === "drafted" || state.kind === "over" || state.draftId !== draftId) return;
+      const cur = latest.current;
+      if (!cur.following || cur.draftId !== draftId || cur.slot !== null) return;
+      store.dispatch({ kind: "reset" });
+      cur.update(withSlot(cur.remembered, draftId, got.draftSlot));
+    }, finish);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [asking, draftId, leagueId, leagueUser, readLeague, token, store]);
+  return asking && done !== draftId;
 }
 
 /** The person's prep-board tags, read once per key while a draft is followed. */

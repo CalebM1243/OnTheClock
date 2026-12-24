@@ -22,6 +22,9 @@ export type LeagueState =
 export interface SleeperLeagueRead {
   readonly state: LeagueState;
   readonly name: string | null;
+  /** The asked user's seat in the league's draft (only when `user` was given and the
+   * order is set); `null` otherwise. */
+  readonly draftSlot: number | null;
 }
 
 const DRAFT_ID = /^\d{1,25}$/;
@@ -33,12 +36,15 @@ export async function loadSleeperState(
   token: string,
   leagueId: string,
   timeoutMs = STATE_TIMEOUT_MS,
+  user: string | null = null,
 ): Promise<SleeperLeagueRead | null> {
   const result = await request<{ kind: "ok"; read: SleeperLeagueRead | null }>(
     fetchFn,
     baseUrl,
     token,
-    `/api/v1/sleeper/leagues/${encodeURIComponent(leagueId)}/format`,
+    `/api/v1/sleeper/leagues/${encodeURIComponent(leagueId)}/format${
+      user === null ? "" : `?user=${encodeURIComponent(user)}`
+    }`,
     async (answer) => {
       if (answer.status !== 200) return { kind: "ok", read: null };
       return { kind: "ok", read: readState(await answer.json()) };
@@ -48,26 +54,35 @@ export async function loadSleeperState(
   return "read" in result ? result.read : null;
 }
 
+/** A seat in the draft order: a whole number from 1 to 64, else `null`. */
+function seatOf(seat: unknown): number | null {
+  return typeof seat === "number" && Number.isInteger(seat) && seat >= 1 && seat <= 64
+    ? seat
+    : null;
+}
+
 export function readState(body: unknown): SleeperLeagueRead | null {
   if (typeof body !== "object" || body === null) return null;
   const value = body as Record<string, unknown>;
   const name = typeof value.name === "string" && value.name !== "" ? value.name : null;
   const draftId =
     typeof value.draftId === "string" && DRAFT_ID.test(value.draftId) ? value.draftId : null;
+  const draftSlot = seatOf(value.draftSlot);
   switch (value.status) {
     case "pre_draft":
     case "drafting": {
       // A league that already has players (a dynasty league's rookie draft) keeps its tabs.
-      if (value.hasPlayers === true) return { state: { kind: "drafted" }, name };
+      if (value.hasPlayers === true) return { state: { kind: "drafted" }, name, draftSlot: null };
       return {
         state: { kind: value.status === "drafting" ? "drafting" : "pre-draft", draftId },
         name,
+        draftSlot,
       };
     }
     case "in_season":
-      return { state: { kind: "drafted" }, name };
+      return { state: { kind: "drafted" }, name, draftSlot: null };
     case "complete":
-      return { state: { kind: "over" }, name };
+      return { state: { kind: "over" }, name, draftSlot: null };
     default:
       return null; // not sent or odd: don't guess
   }
