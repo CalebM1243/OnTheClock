@@ -31,10 +31,13 @@ export const PROBE_TIMEOUT_MS = 6000;
 type ProbeFetch = (url: string, init: RequestInit) => Promise<Response>;
 
 let pending: Promise<AccountProbe | null> | null = null;
+/** The last answer, so that a part of the page drawn later starts from it. */
+let last: AccountProbe | null | undefined;
 
 /** Forget the answer so the next ask goes to the server (tests, and after a failure). */
 export function forgetAccountProbe(): void {
   pending = null;
+  last = undefined;
 }
 
 async function ask(fetchFn: ProbeFetch, timeoutMs: number): Promise<AccountProbe | null> {
@@ -78,15 +81,23 @@ export function probeAccount(
   if (fetchFn === undefined) return Promise.resolve(null);
   const asked = ask(fetchFn, timeoutMs).then((found) => {
     if (found === null && pending === asked) pending = null;
+    if (found !== null && pending === asked) last = found;
     return found;
   });
   pending = asked;
   return asked;
 }
 
-/** The server's answer once it arrives; `null` until then, and for good if it never does. */
-export function useAccountProbe(): AccountProbe | null {
-  const [found, setFound] = useState<AccountProbe | null>(null);
+/** Start pages as if the server had already not said, so that nothing waits for it
+ * (tests of the pages themselves). */
+export function skipAccountWait(): void {
+  last = null;
+}
+
+/** `undefined` while the server is being asked, then its answer, or `null` where it
+ * can't say. */
+export function useProbeState(): AccountProbe | null | undefined {
+  const [found, setFound] = useState<AccountProbe | null | undefined>(last);
   useEffect(() => {
     let live = true;
     void probeAccount().then((answer) => {
@@ -97,6 +108,11 @@ export function useAccountProbe(): AccountProbe | null {
     };
   }, []);
   return found;
+}
+
+/** The server's answer once it arrives; `null` until then, and for good if it never does. */
+export function useAccountProbe(): AccountProbe | null {
+  return useProbeState() ?? null;
 }
 
 /** The server's sign-in address, coming back to `path` (a page under /app/) after.

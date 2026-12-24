@@ -1,7 +1,7 @@
 {
   ".": 81100,
-  "account": 33000,
-  "board": 64100,
+  "account": 33200,
+  "board": 64400,
   "cheatsheet": 70200,
   "dynasty": 40700,
   "extension": 33000,
@@ -12,7 +12,7 @@
   "practice": 94600,
   "privacy": 9000,
   "rewind": 40700,
-  "scouting": 56100,
+  "scouting": 56400,
   "stats": 34000,
   "strategies": 37900,
   "terms": 4000
