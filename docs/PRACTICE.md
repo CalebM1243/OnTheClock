@@ -125,6 +125,14 @@ Routes: `POST /api/v1/practice/{id}/nominate {playerId, maxBid}` and
 `POST /api/v1/practice/{id}/bid {maxBid}`; the state's `auction` holds the money, the
 phase (`nominate` / `bid` / none), the player up and the last sale.
 
+On the page: a bid or the live channel finding no such draft (a server restart) shows the
+"ended" card below, not the bid form and the panel's Sleeper/ESPN hint. "New draft" in the
+middle of an auction asks first ("Leave this auction? Your N players and $X left are
+lost"); a snake draft or a finished auction goes straight on. "0" typed in the bid box is
+refused like any other number that can't be a bid (the Pass button is the pass). A player the
+pick models' table lists with no fantasy position (a two-way player Sleeper calls a
+defensive back) gets the position the projections read for him, when they name him.
+
 Limits (`practice/drafts.py`): 60 drafts held, 2 per account (a third replaces the
 oldest), ended after 3 h idle or 12 h in all; one draft's work runs under its own lock and
 a run of computer picks longer than 20 s finishes on best-by-ADP. Memory only: nothing

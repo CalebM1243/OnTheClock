@@ -221,7 +221,7 @@ class HeldDraft:
         return self._monotonic() - self.last_used < limit
 
     def _set_pool(self, players: Sequence[PlayerRef], adp: Mapping[str, float]) -> None:
-        pool = [(p, adp.get(p.platform_id, math.inf)) for p in players]
+        pool = [(p, adp.get(p.platform_id, math.inf)) for p in self._positioned(players)]
         pool.sort(key=lambda entry: (entry[1], entry[0].platform_id))
         # The extra players follow, in the order they were given (best projected first),
         # at a position later than anyone's.
@@ -235,6 +235,18 @@ class HeldDraft:
             self._extra[p.platform_id] = p
             pool.append((p, late + len(self._extra) / 1000))
         self._pool = pool
+
+    def _positioned(self, players: Sequence[PlayerRef]) -> list[PlayerRef]:
+        """``players``, those the pick models' table has no position for (a two-way player
+        Sleeper lists as a defensive back, who is a receiver in fantasy) given the one the
+        projections read for them, when the projections name the same player."""
+        known = {p.platform_id: p.position for p in self._extra_given if p.position is not None}
+        return [
+            p.model_copy(update={"position": known[p.platform_id]})
+            if p.position is None and p.platform_id in known
+            else p
+            for p in players
+        ]
 
     def _place(self, clock: UpcomingPick, player: PlayerRef) -> DraftPick:
         """Put ``player`` on the board at the pick on the clock (the caller holds the
@@ -415,7 +427,7 @@ class PracticeDraft(HeldDraft):
             return self._view()
 
     def _player(self, j: int) -> PlayerRef:
-        return _player_of(self._live.universe, j)
+        return self._positioned([_player_of(self._live.universe, j)])[0]
 
     def _apply(self, clock: UpcomingPick, player: PlayerRef) -> DraftPick:
         """Put ``player`` on the board at the pick on the clock (on the loop thread or
@@ -639,7 +651,7 @@ class PracticeAuction(HeldDraft):
             context=context,
             me=me,
             engine=self.engine,
-            players=[_player_of(room, j) for j in range(room.size)],
+            players=self._positioned([_player_of(room, j) for j in range(room.size)]),
             room_adp={
                 f"sleeper:{pid}": float(a) for pid, a in zip(room.player_ids, room.adp, strict=True)
             },
