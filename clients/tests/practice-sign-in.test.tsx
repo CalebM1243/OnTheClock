@@ -14,6 +14,7 @@ import {
 } from "../src/practice/kept-settings";
 import { DEFAULT_SETTINGS, type PracticeFetch } from "../src/practice/load";
 import { SetupForm } from "../src/practice/Setup";
+import { DEFAULT_SETUP } from "../src/site/league-setup";
 
 afterEach(() => {
   cleanup();
@@ -112,38 +113,40 @@ const refusing: PracticeFetch = () =>
 const form = (props: Record<string, unknown> = {}) =>
   render(
     <SetupForm
+      setup={DEFAULT_SETUP}
       api={{ fetch: refusing, baseUrl: "https://otc.example", token: "" }}
       onStarted={() => undefined}
       {...props}
     />,
   );
-const pick = (label: string, value: string) =>
-  fireEvent.change(screen.getByLabelText(label), { target: { value } });
 
 describe("the practice form, signed out", () => {
   it("says 'Sign in and start', and keeps the choices for the trip to Google", async () => {
     me({ google: true, signedIn: false });
     const tab = new Tab();
     const signIn = vi.fn();
-    form({ tab, signIn });
-    pick("Teams", "10");
-    pick("Your draft spot", "7");
-    pick("Scoring", "half");
+    // The league's settings live in "Your league" and stay through the trip; the form keeps
+    // who makes the picks.
+    form({ tab, signIn, setup: { ...DEFAULT_SETUP, teams: 10, slot: 7, scoring: "half" } });
+    fireEvent.click(screen.getByRole("radio", { name: "I enter every pick" }));
     fireEvent.click(await screen.findByRole("button", { name: "Sign in and start" }));
     expect(signIn).toHaveBeenCalledWith("/auth/google/start?next=%2Fapp%2F");
-    expect(loadKept(tab)?.settings).toMatchObject({ teams: 10, slot: 7, scoring: "half" });
+    expect(loadKept(tab)).toMatchObject({
+      settings: { teams: 10, slot: 7, scoring: "half" },
+      byHand: true,
+    });
   });
 
   it("fills the same choices in again after sign-in, and a draft never starts by itself", async () => {
     me({ google: true, signedIn: true });
     const tab = new Tab();
-    saveKept(tab, { settings: MINE, byHand: false });
+    saveKept(tab, { settings: MINE, byHand: true });
     const started = vi.fn();
     const fetch = vi.fn<PracticeFetch>(() => Promise.reject(new Error("no request expected")));
     form({ tab, onStarted: started, api: { fetch, baseUrl: "https://otc.example", token: "" } });
-    expect(screen.getByLabelText<HTMLSelectElement>("Teams").value).toBe("10");
-    expect(screen.getByLabelText<HTMLSelectElement>("Your draft spot").value).toBe("7");
-    expect(screen.getByLabelText<HTMLSelectElement>("Scoring").value).toBe("half");
+    expect(
+      screen.getByRole("radio", { name: "I enter every pick" }).getAttribute("aria-checked"),
+    ).toBe("true");
     await waitFor(() =>
       expect(screen.getByRole("button", { name: "Start the practice draft" })).toBeTruthy(),
     );
@@ -154,8 +157,7 @@ describe("the practice form, signed out", () => {
   it("keeps the choices when a start is refused for sign-in, and drops them once a draft starts", async () => {
     me({ google: false, signedIn: false });
     const tab = new Tab();
-    form({ tab });
-    pick("Teams", "14");
+    form({ tab, setup: { ...DEFAULT_SETUP, teams: 14 } });
     fireEvent.click(screen.getByRole("button", { name: "Start the practice draft" }));
     await screen.findByText("Sign in to start your practice draft.");
     expect(loadKept(tab)?.settings.teams).toBe(14);

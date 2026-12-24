@@ -586,10 +586,12 @@ export function SetupForm(props: {
   const signing = useBeforeSignIn(props.tab, props.api, props.signIn);
   const settings = useMemo(() => settingsFromSetup(props.setup), [props.setup]);
   const [byHand, setByHand] = useState(signing.back?.byHand ?? false);
-  const [problem, setProblem] = useState<string | null>(null);
-  const [handOpen, setHandOpen] = useState(false);
+  const [{ problem, handOpen }, setRefused] = useState({
+    problem: null as string | null,
+    handOpen: false,
+  });
   const [busy, setBusy] = useState(false);
-  useEffect(() => setProblem(null), [props.api]); // a message from before a new key
+  useEffect(() => setRefused({ problem: null, handOpen: false }), [props.api]); // from before a new key
   const spotMissing = byHand && settings.slot === null;
   const ownSettings = usesOwnSettings(place, espn);
   const ready = canStart(place, league, espn, spotMissing);
@@ -598,7 +600,7 @@ export function SetupForm(props: {
   const start = async (): Promise<void> => {
     setAsking(false);
     setBusy(true);
-    setProblem(null);
+    setRefused({ problem: null, handOpen: false });
     const body = bodyFor(place, settings, league, espn.id, byHand);
     const answer = await startPractice(props.api, body);
     setBusy(false);
@@ -609,8 +611,7 @@ export function SetupForm(props: {
     }
     // Refused for sign-in: the choice waits here for the trip to sign in and back.
     if (answer.status === 401 || answer.status === 403) signing.keep({ settings, byHand });
-    setProblem(answer.message);
-    setHandOpen(answer.status === 409);
+    setRefused({ problem: answer.message, handOpen: answer.status === 409 });
   };
   return (
     <form
@@ -649,7 +650,7 @@ export function SetupForm(props: {
         problem={problem}
         handOpen={handOpen}
         onEnded={() => void start()}
-        onNo={() => setHandOpen(false)}
+        onNo={() => setRefused({ problem, handOpen: false })}
         asking={asking ? { kept, onNo: () => setAsking(false) } : null}
         button={{ disabled: !ready || busy, busy, signedOut: signing.signedOut }}
       />

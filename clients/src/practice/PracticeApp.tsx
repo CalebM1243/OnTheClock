@@ -349,6 +349,19 @@ function useGone(
   return [gone, endedId];
 }
 
+/** The browser's copy follows every change of a by-hand board. */
+function useHandCopy(
+  storage: TextStore,
+  draft: PracticeState | null,
+  setup: ReturnType<typeof useResume>["setup"],
+): void {
+  useEffect(() => {
+    if (draft === null || !draft.byHand || setup === null) return;
+    if (setup.draftId !== null && setup.draftId !== draft.draftId) return;
+    saveHandCopy(storage, copyOf(draft, setup.settings));
+  }, [draft, setup]);
+}
+
 export function PracticeApp(props: PracticeAppProps): JSX.Element {
   const { api, token, refused, useKey } = useKeyedClient(props);
   const [draft, setDraft] = useState<PracticeState | null>(null);
@@ -364,12 +377,7 @@ export function PracticeApp(props: PracticeAppProps): JSX.Element {
   useEffect(() => {
     if (finishedId !== null) rememberPracticeDone(props.storage, finishedId, Date.now());
   }, [finishedId]);
-  useEffect(() => {
-    // The browser's copy follows every change of a by-hand board.
-    if (draft === null || !draft.byHand || setup === null) return;
-    if (setup.draftId !== null && setup.draftId !== draft.draftId) return;
-    saveHandCopy(props.storage, copyOf(draft, setup.settings));
-  }, [draft, setup]);
+  useHandCopy(props.storage, draft, setup);
   const show = (next: PracticeState | null, settings?: PracticeSettings): void => {
     remember(props.storage, next?.draftId ?? null);
     if (settings !== undefined) setSetup({ draftId: next?.draftId ?? null, settings });

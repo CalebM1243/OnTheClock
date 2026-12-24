@@ -251,6 +251,7 @@ describe("Practice", () => {
         serverUrl="https://otc.example"
         storage={new Store()}
         fetch={fetch as never}
+        leagueFromAddress={LEAGUE}
         createClient={() => ({
           start: () => undefined,
           stop: () => undefined,
@@ -258,11 +259,6 @@ describe("Practice", () => {
         })}
       />,
     );
-    fireEvent.click(screen.getByRole("radio", { name: "Sleeper league" }));
-    fireEvent.input(screen.getByLabelText(/Sleeper league link/), {
-      target: { value: `https://sleeper.com/leagues/${LEAGUE}/team` },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Find my league's teams" }));
   };
 
   it("says so when the league is read, before any team is chosen, and offers the settings", async () => {
@@ -273,9 +269,13 @@ describe("Practice", () => {
       screen.getByRole<HTMLButtonElement>("button", { name: "Start the practice draft" }).disabled,
     ).toBe(true);
     fireEvent.click(screen.getByRole("button", { name: "Practice from the settings" }));
-    expect(screen.getByRole("radio", { name: "Settings" }).getAttribute("aria-checked")).toBe(
-      "true",
-    );
+    expect(screen.queryByText(IDP_NOTICE)).toBeNull();
+    expect(
+      screen.getByRole("radio", { name: "Your league's settings" }).getAttribute("aria-checked"),
+    ).toBe("true");
+    expect(
+      screen.getByRole<HTMLButtonElement>("button", { name: "Start the practice draft" }).disabled,
+    ).toBe(false);
   });
 
   it("asks which team is yours in a league that starts no defenders", async () => {

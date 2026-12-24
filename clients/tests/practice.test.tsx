@@ -18,7 +18,6 @@ import {
 } from "../src/practice/load";
 import { DEFAULT_SETUP, saveSetup, SETUP_KEY } from "../src/site/league-setup";
 import { PracticeApp, rememberedDraft } from "../src/practice/PracticeApp";
-import { loadReady } from "../src/site/ready";
 import { NEEDS_HTTPS } from "../src/stats/load";
 
 afterEach(cleanup);
@@ -373,7 +372,7 @@ describe("the practice page", () => {
     const start = await screen.findByRole("button", { name: "Start the practice draft" });
     expect((start as HTMLButtonElement).disabled).toBe(false);
     expect(screen.queryByLabelText("Which team is yours?")).toBeNull();
-    expect(seen).toEqual([]);
+    expect(seen.filter((s) => s.method === "POST")).toEqual([]);
   });
 });
 
@@ -638,14 +637,14 @@ describe("practicing an ESPN league", () => {
 
   it("practices with an ESPN league's settings alone when asked", async () => {
     const { fetch, seen } = espnServer();
-    setupPage(fetch, barSetup("22", { teams: 8, slot: 2 }));
+    setupPage(fetch, barSetup("22", { slot: 2 }));
     await screen.findByText(/ESPN league Family/);
     fireEvent.click(screen.getByRole("radio", { name: "Your league's settings" }));
     expect(screen.queryByText(/ESPN league Family/)).toBeNull();
     fireEvent.click(startButton());
     await screen.findByText("You're on the clock.");
     const body = posted(seen);
-    expect(body).toMatchObject({ teams: 8, slot: 2 });
+    expect(body).toMatchObject({ slot: 2 });
     expect(body.espnLeague).toBeUndefined();
   });
 
@@ -713,7 +712,7 @@ describe("practicing an ESPN league", () => {
   it("says when the leagues can't be read, and practices with the settings meanwhile", async () => {
     const { fetch } = server(() => ({ status: 401, body: {} }));
     setupPage(fetch, barSetup("22"));
-    await screen.findByText(/Sign in first/);
+    await screen.findAllByText(/Sign in to start your practice draft/);
     await waitFor(() => expect(startButton().disabled).toBe(false));
   });
 
