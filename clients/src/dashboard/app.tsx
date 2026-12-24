@@ -27,6 +27,7 @@ import { LivePanel } from "../ui/LivePanel";
 import { SiteFooter } from "../ui/SiteNav";
 import { GoogleOrKey } from "../site/KeyForm";
 import { PageHeader } from "../site/PageHeader";
+import { GetReadyLineLater } from "../site/GetReadyLine";
 import { EspnDrafts, type EspnDraft, type ReadFeeds } from "./espn-drafts";
 import { DraftBox, FollowLeague, submitDraft, type ReadLeague } from "./league-draft";
 import { browserReadFeeds, useRefind, type DraftShape } from "./espn-refind";
@@ -191,6 +192,7 @@ function Setup(props: {
   readonly onSignOut: () => void;
   readonly readLeague: ReadLeague | undefined;
   readonly leagueId: string | null;
+  readonly storage: TextStore;
 }): JSX.Element {
   const last = props.remembered.draftId;
   const [draft, setDraft] = useState(last === null || ESPN_FEED_ID.test(last) ? "" : last);
@@ -221,6 +223,7 @@ function Setup(props: {
         }}
       >
         <p>Follow a draft from this device: who to take, and who will still be there.</p>
+        <GetReadyLineLater storage={props.storage} />
         <EspnDrafts
           serverUrl={props.serverUrl}
           token={signedIn ? "" : token.trim()}
@@ -553,6 +556,7 @@ export function App(props: AppProps): JSX.Element {
     return (
       <Setup
         serverUrl={props.serverUrl}
+        storage={props.storage}
         readFeeds={props.readFeeds}
         onFollowEspn={(found, token) => {
           noteDraft(found);

@@ -18,6 +18,7 @@ import { useTags } from "../dashboard/useTags";
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
 import { LivePanel } from "../ui/LivePanel";
 import { PageHeader } from "../site/PageHeader";
+import { rememberPracticeDone, rememberPracticeStart } from "../site/ready";
 import { SiteFooter } from "../ui/SiteNav";
 import {
   carryOverAsk,
@@ -353,6 +354,31 @@ function useGone(
   };
 }
 
+/** Notes which league a new practice draft is for (the Get ready list). */
+function startedFor(
+  storage: TextStore,
+  draft: PracticeState | null,
+  settings: PracticeSettings | undefined,
+): void {
+  if (draft === null || settings === undefined) return;
+  for (const [platform, id] of [
+    ["espn", settings.espnLeague],
+    ["sleeper", settings.sleeperLeague],
+  ] as const) {
+    if (typeof id === "string" && /^\d{1,25}$/.test(id)) {
+      rememberPracticeStart(storage, draft.draftId, `${platform}:${id}`);
+    }
+  }
+}
+
+/** A finished practice draft counts for the league it was started for (Get ready list). */
+function useReadyList(storage: TextStore, draft: PracticeState | null): void {
+  const finished = draft?.complete === true ? draft.draftId : null;
+  useEffect(() => {
+    if (finished !== null) rememberPracticeDone(storage, finished, Date.now());
+  }, [finished]);
+}
+
 export function PracticeApp(props: PracticeAppProps): JSX.Element {
   const { api, token, refused, useKey } = useKeyedClient(props);
   const [draft, setDraft] = useState<PracticeState | null>(null);
@@ -374,9 +400,11 @@ export function PracticeApp(props: PracticeAppProps): JSX.Element {
   const show = (next: PracticeState | null, settings?: PracticeSettings): void => {
     remember(props.storage, next?.draftId ?? null);
     if (settings !== undefined) setSetup({ draftId: next?.draftId ?? null, settings });
+    startedFor(props.storage, next, settings);
     setLost(null);
     setDraft(next);
   };
+  useReadyList(props.storage, draft);
   const [, setDropped] = useState(0);
   const { restartProblem, startAgain, dropHand } = useRestart(api, props.storage, show, () =>
     setDropped((n) => n + 1),
