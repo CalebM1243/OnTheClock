@@ -236,6 +236,16 @@ function useStartLink(props: LeagueAppProps) {
   return { startLink, handedOver };
 }
 
+function FirstChoice(props: Parameters<typeof LeagueChooser>[0]): JSX.Element {
+  return (
+    <section class="ots-card" aria-labelledby="otl-pick-title">
+      <h2 id="otl-pick-title">Choose your league</h2>
+      <SignInFirst token={props.token} onKey={props.onKey} />
+      <LeagueChooser {...props} />
+    </section>
+  );
+}
+
 export function LeagueApp(props: LeagueAppProps): JSX.Element {
   const { storage, links, tabHistory, serverUrl, fetch } = props;
   const [token, useKey] = useRememberedKey(storage);
@@ -302,11 +312,7 @@ export function LeagueApp(props: LeagueAppProps): JSX.Element {
         )}
         <TabBar tabs={MAIN_TABS} view={view} onPick={open} />
         {needsLeague ? (
-          <section class="ots-card" aria-labelledby="otl-pick-title">
-            <h2 id="otl-pick-title">Choose your league</h2>
-            <SignInFirst token={token} onKey={useKey} />
-            <LeagueChooser {...chooser} />
-          </section>
+          <FirstChoice {...chooser} />
         ) : (
           <OpenPage
             key={epoch}
