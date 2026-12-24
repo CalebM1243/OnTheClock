@@ -479,6 +479,17 @@ describe("buildView: what can be missing or wrong", () => {
       "2 drafted players are unknown to the model.",
     ]);
   });
+
+  it("says when the account's autopick marks are waiting for a place", () => {
+    const state = demoState();
+    const waiting = { ...state.report!, marksWaiting: true };
+    expect(buildView({ ...state, report: waiting }, 7, NOW).odds.notes).toEqual([
+      "Your autopick marks are waiting: these odds don't have them yet.",
+    ]);
+    expect(
+      buildView({ ...state, report: { ...waiting, marksWaiting: false } }, 7, NOW).odds.notes,
+    ).toEqual([]);
+  });
 });
 
 describe("leaguemates' habits", () => {

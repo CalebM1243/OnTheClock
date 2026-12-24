@@ -246,9 +246,6 @@ machine was attacked with two accounts, a signed-in browser session and no key a
 
 Known and accepted while sign-up is closed (the default); decide again before turning on open sign-up (`ONTHECLOCK_SIGNUP=open`, [DEPLOY.md](DEPLOY.md#opening-sign-up-to-anyone)):
 
-* **Who is picking.** Anyone with an account who watches a Sleeper draft can say that a
-  team is on autopick or back, and that changes the predictions of everyone watching the
-  same draft on this server. ESPN drafts take it only from the account that started them.
 * **Imported ESPN drafts are believed.** Any account can send past drafts for any league
   id, and the operator's export keeps the newest copy of a season. Nothing trains on them
   today. Before anything does, have the export compare copies from different accounts.
@@ -341,6 +338,18 @@ The merges after PR 835 (through PR 897) were read and tried on a local server.
 * **Copies to the PC** need the admin or models token and take only exact file names.
 * **The draft-night backup** listens on that PC only and runs without accounts or secrets.
 * **Dependencies and secrets.** `pip-audit`, `npm audit` and the secret scan find nothing.
+
+### Fixed for open sign-up: who is picking
+
+What an account says about who is picking for a team (on autopick, or there) used to be
+shared by everyone watching the same draft, so a leaguemate could mark teams wrongly to
+spoil your odds. It is now kept per account and draft (issue #1110): it changes only the
+odds and advice of the account that said it, accounts with the same marks share one
+simulation, at most four different sets are simulated per draft at once, and it is
+dropped with the account. The numbers are constants, not settings (`MAX_WORD_SETS = 4`
+sets per draft, `PRESENCE_PER_ACCOUNT = 8` drafts per account, both in
+`sessions/predictions.py`), so changing either is a deliberate edit. `test_marks_per_account.py` covers two accounts on one Sleeper
+draft and on one ESPN league.
 
 ## Live news checks between picks (money)
 
