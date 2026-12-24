@@ -77,7 +77,7 @@ type State =
     };
 
 export const BLOCKED =
-  "Notifications are blocked for OnTheClock. Allow them in your phone's settings, then try again.";
+  "Notifications are blocked for Handcuff. Allow them in your phone's settings, then try again.";
 const FAILED = "This browser couldn't turn alerts on. Try again in a moment.";
 export const ESPN_NOTE =
   "ESPN alerts use your lineup from the last time the league was open on ESPN, and say when " +
@@ -161,8 +161,8 @@ function allBody(props: PhoneAlertsProps, on: boolean, waivers: boolean): object
 
 function InstallSteps(): JSX.Element {
   return (
-    <>
-      <p>An iPhone only sends alerts to apps on your Home Screen. Do this once:</p>
+    <details class="otl-more">
+      <summary>An iPhone only sends alerts to apps on your Home Screen. Do this once</summary>
       <ol class="otl-steps">
         <li>
           In Safari, tap the <strong>Share</strong> button.
@@ -170,11 +170,11 @@ function InstallSteps(): JSX.Element {
         <li>
           Choose <strong>Add to Home Screen</strong>, then <strong>Add</strong>.
         </li>
-        <li>Open OnTheClock from your Home Screen and sign in again there.</li>
+        <li>Open Handcuff from your Home Screen and sign in again there.</li>
         <li>Come back to the Lineup tab and turn alerts on.</li>
       </ol>
       <p class="otl-note">Needs iOS 16.4 or newer.</p>
-    </>
+    </details>
   );
 }
 
@@ -551,7 +551,9 @@ export function PhoneAlerts(props: PhoneAlertsProps): JSX.Element | null {
   const unread = state.kind === "check-failed" || state.kind === "unsure";
   return (
     <section class="ots-card otl-alerts" aria-labelledby="otl-alerts-title">
-      <h2 id="otl-alerts-title">Phone alerts</h2>
+      <h2 id="otl-alerts-title" tabIndex={-1}>
+        Phone alerts
+      </h2>
       {unread && (
         <>
           <p class="otl-note">{state.kind === "unsure" ? UNSURE_PHONE : CHECK_FAILED}</p>

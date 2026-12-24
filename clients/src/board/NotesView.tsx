@@ -15,7 +15,7 @@ export function NotesView(props: {
   const noted = [...notes.byId.values()];
   if (noted.length === 0 && notes.readFailed)
     return (
-      <section class="ots-card otb-section" aria-labelledby="otb-mine-title">
+      <section class="ots-card otb-section" data-plain="true" aria-labelledby="otb-mine-title">
         <h2 id="otb-mine-title">My notes</h2>
         <p role="alert" class="otd-problem">
           Your notes couldn't be read just now, so this page can't show them. Reload in a moment.
@@ -26,7 +26,7 @@ export function NotesView(props: {
     );
   if (noted.length === 0)
     return (
-      <section class="ots-card otb-section" aria-labelledby="otb-mine-title">
+      <section class="ots-card otb-section" data-plain="true" aria-labelledby="otb-mine-title">
         <h2 id="otb-mine-title">My notes</h2>
         <p>
           Nothing tagged yet. Press <strong>Note</strong> on any player to tag them Target, Avoid,
@@ -43,7 +43,7 @@ export function NotesView(props: {
   ];
   const offBoard = noted.filter((n) => !players.has(n.playerId)).length;
   return (
-    <section class="ots-card otb-section" aria-labelledby="otb-mine-title">
+    <section class="ots-card otb-section" data-plain="true" aria-labelledby="otb-mine-title">
       <h2 id="otb-mine-title">My notes</h2>
       <NotesFile board={board} notes={notes} />
       <HurtTargetsNotice board={board} notes={notes} />

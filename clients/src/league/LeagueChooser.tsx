@@ -322,8 +322,8 @@ function EspnChooser(props: ChooserProps): JSX.Element {
     return (
       <>
         <p class="ots-status">
-          No ESPN league yet: open your league on ESPN in a browser where the OnTheClock extension
-          is signed in.
+          No ESPN league yet: open your league on ESPN in a browser where the Handcuff extension is
+          signed in.
           <GetExtension />
         </p>
         <button type="button" class="ot-btn" onClick={() => setAttempt((n) => n + 1)}>

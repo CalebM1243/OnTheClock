@@ -611,7 +611,7 @@ describe("Overlay", () => {
     r.port.drop();
     r.timers.advance(1000);
     await settle();
-    await r.see("OnTheClock was updated. Reload this page to reconnect.");
+    await r.see("Handcuff was updated. Reload this page to reconnect.");
     r.timers.advance(600_000);
     expect(r.ports).toHaveLength(1);
   });
@@ -947,6 +947,27 @@ describe("Overlay docked beside the page (ESPN)", () => {
     (r.overlay.panel?.querySelector(".otc-pill") as HTMLButtonElement).click();
     await settle();
     expect(pageStyle()).toBe(pageCss(PANEL_WIDTH));
+  });
+
+  it("draws in the colours the person chose for the panel, from the first draw", async () => {
+    extraDeps = { draftId: () => FEED, defaultSlot: () => 4 };
+    const r = rig();
+    r.storage.data = { theme: "light" };
+    await r.start();
+    expect(r.overlay.panel?.querySelector(".otc")?.getAttribute("data-theme")).toBe("light");
+    r.overlay.setTheme("dark");
+    await settle();
+    expect(r.overlay.panel?.querySelector(".otc")?.getAttribute("data-theme")).toBe("dark");
+    r.overlay.setTheme("device");
+    await settle();
+    expect(r.overlay.panel?.querySelector(".otc")?.hasAttribute("data-theme")).toBe(false);
+  });
+
+  it("follows the device when no colours were chosen", async () => {
+    extraDeps = { draftId: () => FEED, defaultSlot: () => 4 };
+    const r = rig();
+    await r.start();
+    expect(r.overlay.panel?.querySelector(".otc")?.hasAttribute("data-theme")).toBe(false);
   });
 
   it("starts folded without taking room when it was left folded", async () => {

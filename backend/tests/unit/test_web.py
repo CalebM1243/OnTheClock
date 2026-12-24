@@ -2,14 +2,18 @@
 
 from __future__ import annotations
 
+import base64
+import hashlib
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 
-from ontheclock.api.web import API_CSP, DASHBOARD_CSP
+from ontheclock.api.web import API_CSP, DASHBOARD_CSP, THEME_INIT_HASH, dashboard_csp
 from ontheclock.config import Settings
 from ontheclock.main import create_app
+
+REPO_ROOT = Path(__file__).resolve().parents[3]
 
 
 @pytest.fixture
@@ -105,6 +109,21 @@ def test_the_dashboard_policy_is_what_the_clients_expect() -> None:
         assert rule in DASHBOARD_CSP
 
 
+def test_the_script_policy_is_self_plus_the_one_colour_script_by_its_hash() -> None:
+    rule = next(r for r in DASHBOARD_CSP.split("; ") if r.startswith("script-src"))
+    sources = rule.split()[1:]
+    assert sources == ["'self'", f"'{THEME_INIT_HASH}'"]
+    assert "unsafe-inline" not in DASHBOARD_CSP.split("style-src")[0]
+
+
+def test_the_colour_script_hash_is_that_of_the_file_the_build_puts_inline() -> None:
+    # One shared file: scripts/theme-init-plugin.mjs inlines it, and clients/tests/
+    # theme-init.test.ts makes the same comparison from the other side.
+    script = (REPO_ROOT / "clients/src/site/theme-init.js").read_text(encoding="utf-8").strip()
+    digest = base64.b64encode(hashlib.sha256(script.encode("utf-8")).digest()).decode("ascii")
+    assert f"sha256-{digest}" == THEME_INIT_HASH
+
+
 def test_a_dashboard_folder_without_its_page_is_refused_at_start(tmp_path: Path) -> None:
     with pytest.raises(RuntimeError, match=r"index\.html"):
         create_app(Settings(environment="test", dashboard_dir=tmp_path))
@@ -114,3 +133,22 @@ def test_without_a_dashboard_there_is_no_home_page() -> None:
     with api() as client:
         assert client.get("/").status_code == 404
         assert client.get("/app/").status_code == 404
+
+
+def test_pictures_off_leaves_both_image_servers_out_of_the_policy() -> None:
+    off = dashboard_csp(pictures=False)
+    assert "img-src 'self' data:;" in off
+    assert "espncdn" not in off
+    assert "sleepercdn" not in off
+    assert dashboard_csp(pictures=True) == DASHBOARD_CSP
+
+
+def test_the_pictures_switch_reaches_the_served_policy(tmp_path: Path) -> None:
+    (tmp_path / "index.html").write_text("<p>hi</p>")
+    for value, expected in (("off", False), ("on", True)):
+        settings = Settings.model_validate(
+            {"environment": "test", "dashboard_dir": tmp_path, "player_pictures": value}
+        )
+        with TestClient(create_app(settings)) as client:
+            policy = client.get("/app/").headers["Content-Security-Policy"]
+        assert ("espncdn" in policy) is expected

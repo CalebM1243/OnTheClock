@@ -89,12 +89,12 @@ async function readLeague(): Promise<{
       (message.route === "practice" ? practice : sent).push(message);
       return Promise.resolve(
         message.route === "transactions"
-          ? "history: sent this league to OnTheClock"
+          ? "history: sent this league to Handcuff"
           : message.route === "rivalries"
             ? RIVALRIES_SENT
             : message.route === "scouting"
               ? SCOUTING_SENT
-              : "waivers: sent this league to OnTheClock",
+              : "waivers: sent this league to Handcuff",
       );
     },
     setTimeout: () => 0,

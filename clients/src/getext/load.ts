@@ -58,7 +58,7 @@ export interface ShareDeps {
 export async function shareLink(deps: ShareDeps): Promise<string> {
   if (deps.share !== undefined) {
     try {
-      await deps.share({ title: "OnTheClock for Chrome", url: deps.url });
+      await deps.share({ title: "Handcuff for Chrome", url: deps.url });
       return "Link shared.";
     } catch (error) {
       // Closing the share sheet is not a failure; anything else falls back to copying.

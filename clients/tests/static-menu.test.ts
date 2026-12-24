@@ -37,3 +37,28 @@ describe.each(["guide", "privacy", "terms"])("the %s page", (name) => {
     expect(labels).toEqual(SITE_FOOTER.map((f) => f.label));
   });
 });
+
+describe.each([
+  ["guide", "guide"],
+  ["privacy", "privacy"],
+  ["terms", "terms"],
+])("the %s page's logo and name", (name, label) => {
+  const doc = page(name);
+  const logo = readFileSync(resolve("src/ui/common.tsx"), "utf8");
+  it("has the app's logo", () => {
+    const svg = doc.querySelector(".site-name svg");
+    expect(svg?.getAttribute("viewBox")).toBe("12 12 72 72");
+    const paths = [...(svg?.querySelectorAll("path") ?? [])].map((p) => p.getAttribute("d") ?? "");
+    expect(paths.length).toBeGreaterThan(0);
+    // The same drawing as the shared Logo component: the cut and the football.
+    for (const path of paths.filter((p) => p.startsWith("M24") || p.startsWith("M29.5")))
+      expect(logo).toContain(`d="${path}"`);
+    expect(svg?.querySelectorAll("rect[rx='8.5']").length).toBe(2);
+  });
+  it("has the name and the page's own label, and links to the app", () => {
+    const link = doc.querySelector("a.site-name");
+    expect(link?.getAttribute("href")).toBe("/app/");
+    expect(link?.querySelector("b")?.textContent).toBe("Handcuff");
+    expect(link?.querySelector("span")?.textContent).toBe(label);
+  });
+});

@@ -57,8 +57,11 @@ export function GetReady(props: GetReadyProps): JSX.Element | null {
     ...(props.timeZone === undefined ? {} : { timeZone: props.timeZone }),
   });
   if (!list.show) return null;
-  // Open until everything is done, unless the person chose otherwise.
-  const open = chosen ?? !list.done;
+  // Open until everything is done, unless the person chose otherwise. On a phone it is one
+  // line until something needs a look, so the page's own list is on the first screen.
+  const small = globalThis.matchMedia?.("(max-width: 520px)").matches ?? false;
+  const warns = list.items.some((i) => i.mark === "warn");
+  const open = chosen ?? (!list.done && (!small || warns));
   const left = list.items.filter((i) => i.mark !== "done").length;
   return (
     <details class="ots-ready" open={open}>

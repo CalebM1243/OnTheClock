@@ -1,0 +1,139 @@
+// Runs the browser checks (tests/e2e/*.e2e.mjs) of one part: `node scripts/run-e2e.mjs <part>`.
+// A new check needs only its file: it joins "rest" by itself. a11y and league-pages are
+// parts of their own (they are the two long ones); everything else is "rest".
+//
+// Files run a few at a time, each in its own process group. A file that fails does not stop
+// the others; a file that outlasts the limit is killed together with the browser it started
+// and counts as failed. Each file's output is printed in one piece when it ends.
+//
+// Two at a time, not more: these checks are timing-sensitive and a slow runner has made them
+// fail before. The process-group kill is for Linux (CI); on Windows only the file's own
+// process is killed, and a browser it started can outlive it. The 4-minute limit is also the
+// longest file's limit (league-pages ran about 3 minutes on CI): move it if that file grows.
+import { spawn } from "node:child_process";
+import { readdirSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+export const OWN_PARTS = { a11y: "a11y.e2e.mjs", league: "league-pages.e2e.mjs" };
+export const PARTS = ["a11y", "league", "rest"];
+// Slowest first, so the last file started is a short one. A name missing here, or listed
+// here but gone, only changes the order: it is never an error.
+const SLOW_FIRST = ["boot-guard.e2e.mjs", "espn-league-note.e2e.mjs", "by-hand-carry.e2e.mjs"];
+const SIZE_LIMIT_MS = 4 * 60 * 1000;
+// a11y walks every screen in dark and in light (about 3.5 minutes on four cores).
+const LONGER_LIMITS_MS = { "a11y.e2e.mjs": 8 * 60 * 1000 };
+const AT_ONCE = 2;
+
+/** The check files of `part` (names, slowest first), from the file names in `names`. */
+export function filesOf(part, names) {
+    if (!PARTS.includes(part))
+        throw new Error(`unknown part "${part}" (one of ${PARTS.join(", ")})`);
+    const all = names.filter((name) => name.endsWith(".e2e.mjs")).sort();
+    const owned = new Set(Object.values(OWN_PARTS));
+    const mine =
+        part === "rest"
+            ? all.filter((name) => !owned.has(name))
+            : all.filter((name) => name === OWN_PARTS[part]);
+    const rank = (name) =>
+        SLOW_FIRST.includes(name) ? SLOW_FIRST.indexOf(name) : SLOW_FIRST.length;
+    return mine.sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
+}
+
+/** Kill `child` and everything it started (the browser outlives a killed Node process). */
+function killGroup(child) {
+    try {
+        process.kill(-child.pid, "SIGKILL");
+    } catch {
+        try {
+            child.kill("SIGKILL");
+        } catch {
+            /* already gone */
+        }
+    }
+}
+
+/** Run one file; resolves with { file, ok, seconds, output, timedOut }. Never rejects. */
+function runOne(command, args, file, limitMs, cwd) {
+    return new Promise((done) => {
+        const started = Date.now();
+        let output = "";
+        let timedOut = false;
+        let settled = false;
+        const finish = (ok) => {
+            if (settled) return;
+            settled = true;
+            clearTimeout(timer);
+            done({
+                file,
+                ok: ok && !timedOut,
+                seconds: (Date.now() - started) / 1000,
+                output,
+                timedOut,
+            });
+        };
+        const child = spawn(command, args, {
+            cwd,
+            detached: true,
+            stdio: ["ignore", "pipe", "pipe"],
+        });
+        const timer = setTimeout(() => {
+            timedOut = true;
+            killGroup(child);
+        }, limitMs);
+        child.stdout.on("data", (chunk) => (output += chunk));
+        child.stderr.on("data", (chunk) => (output += chunk));
+        child.on("error", (error) => {
+            output += `\n${error.message}`;
+            finish(false);
+        });
+        child.on("close", (code) => finish(code === 0));
+    });
+}
+
+/**
+ * Run `files` (each a path under `dir`) with `node`, `atOnce` at a time. Returns the list of
+ * failed file names. `log` gets each file's report as it ends.
+ */
+export async function runFiles(
+    files,
+    { dir, atOnce = AT_ONCE, limitMs, log = console.log, command = process.execPath } = {},
+) {
+    if (files.length === 0) {
+        log("no browser check files found");
+        return { failed: ["(no files found)"], seconds: 0 };
+    }
+    const started = Date.now();
+    const queue = [...files];
+    const failed = [];
+    const worker = async () => {
+        for (let file = queue.shift(); file !== undefined; file = queue.shift()) {
+            const limit = limitMs ?? LONGER_LIMITS_MS[file] ?? SIZE_LIMIT_MS;
+            const result = await runOne(command, [resolve(dir, file)], file, limit, dirname(dir));
+            const verdict = result.ok ? "ok" : result.timedOut ? "TIMED OUT" : "FAILED";
+            log(
+                `\n===== ${file}: ${verdict} in ${result.seconds.toFixed(1)} s =====\n${result.output.trimEnd()}`,
+            );
+            if (!result.ok) failed.push(file);
+        }
+    };
+    await Promise.all(Array.from({ length: Math.min(atOnce, files.length) }, worker));
+    return { failed: failed.sort(), seconds: (Date.now() - started) / 1000 };
+}
+
+async function main() {
+    const part = process.argv[2] ?? "";
+    const dir = resolve(dirname(fileURLToPath(import.meta.url)), "../tests/e2e");
+    const files = filesOf(part, readdirSync(dir));
+    const { failed, seconds } = await runFiles(files, { dir });
+    console.log(
+        `\n${part}: ${files.length - failed.length} of ${files.length} passed in ${seconds.toFixed(0)} s`,
+    );
+    if (failed.length > 0) {
+        console.log(`FAILED: ${failed.join(", ")}`);
+        process.exit(1);
+    }
+}
+
+if (process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(import.meta.url))
+    await main();
