@@ -33,6 +33,8 @@ export interface LivePanelProps {
   readonly onReportProblem?: () => void;
   readonly onCollapse?: (collapsed: boolean) => void;
   readonly onOpenSettings?: () => void;
+  /** Back to where a draft is named, offered when this one can't be found. */
+  readonly onChooseAnotherDraft?: () => void;
   /** Where "Go on by hand" leads (the Practice page, from this draft). Left out: no button. */
   readonly onGoByHand?: (offer: ByHandOffer) => void;
   readonly initialTab?: TabId;
@@ -158,7 +160,7 @@ export function LivePanel(props: LivePanelProps): JSX.Element {
         {...reportProps(props.onReportProblem)}
         {...(props.onSayPresence ? { onSayPresence: props.onSayPresence } : {})}
         {...(fold ? { onCollapse: fold } : {})}
-        {...(props.onOpenSettings ? { onOpenSettings: props.onOpenSettings } : {})}
+        {...settingsProps(props)}
         {...(props.onGoByHand ? { onGoByHand: props.onGoByHand } : {})}
         {...(props.initialTab ? { initialTab: props.initialTab } : {})}
         {...(props.initialFinder ? { initialFinder: props.initialFinder } : {})}
@@ -167,4 +169,14 @@ export function LivePanel(props: LivePanelProps): JSX.Element {
       {props.below?.(view, state)}
     </TagsContext.Provider>
   );
+}
+
+/** The two ways out of the panel to the page's setup, each only where the page has one. */
+function settingsProps(
+  props: Pick<LivePanelProps, "onOpenSettings" | "onChooseAnotherDraft">,
+): Pick<LivePanelProps, "onOpenSettings" | "onChooseAnotherDraft"> {
+  return {
+    ...(props.onOpenSettings ? { onOpenSettings: props.onOpenSettings } : {}),
+    ...(props.onChooseAnotherDraft ? { onChooseAnotherDraft: props.onChooseAnotherDraft } : {}),
+  };
 }

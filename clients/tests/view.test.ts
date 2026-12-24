@@ -809,8 +809,12 @@ describe("connectionView", () => {
 
   it("says what to do about a lost draft on either platform", () => {
     const view = connectionView({ phase: "stopped", reason: "notFound", detail: "" }, true);
-    expect(view.detail).toContain("sleeper.com/draft/nfl/");
-    expect(view.detail).toContain("ESPN: open Settings and tap the draft again");
+    expect(view.detail).toContain("We can't find this draft");
+    expect(view.detail).toContain("For ESPN, open the draft room on your computer first.");
+    expect(view.chooseAnother).toBe(true);
+    expect(
+      connectionView({ phase: "stopped", reason: "unauthorized", detail: "" }, true),
+    ).not.toHaveProperty("chooseAnother");
   });
 
   it("counts down to the next try, never below 0, and says 'now' at 0 and while connecting", () => {

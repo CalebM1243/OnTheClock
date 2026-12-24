@@ -132,7 +132,7 @@ describe("every 'no ESPN league' text links to the page", () => {
     "src/account/AccountApp.tsx",
   ];
   it.each(FILES)("%s has the link", (file) => {
-    expect(readFileSync(join(root, file), "utf8")).toContain("<GetExtension />");
+    expect(readFileSync(join(root, file), "utf8")).toMatch(/<GetExtension( brief)? \/>/);
   });
 
   it("is one component with the address of the page", () => {

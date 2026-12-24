@@ -21,6 +21,7 @@ import { ChannelClient, ESPN_FEED_ID, type ChannelOptions } from "../core/channe
 import type { Hello } from "../core/messages";
 import { sayPresence, type FetchLike } from "../core/presence";
 import { checkServerUrl } from "../core/server-url";
+import { clearDraftFromAddress } from "./draft-address";
 import { checkSeat } from "../core/seat-follow";
 import { draftIdFromInput } from "../core/sleeper";
 import { DraftStore } from "../core/state";
@@ -34,7 +35,7 @@ import { EspnDrafts, type EspnDraft, type ReadFeeds } from "./espn-drafts";
 import { wasRead } from "../league/draft-state";
 import { leagueIdFromInput } from "../league/load";
 import { SIGN_IN_FIRST_TO_FOLLOW, type Problem } from "../league/pasted";
-import { useLeagueKind, type LeagueKind } from "./league-kind";
+import { noLeagueYet, useLeagueAnswer, useLeagueKind, type LeagueKind } from "./league-kind";
 import { DraftBox, FollowLeague, submitDraft, type ReadLeague } from "./league-draft";
 import { browserReadFeeds, useRefind, type DraftShape } from "./espn-refind";
 import { loadRemembered, saveRemembered, type Remembered, type TextStore } from "./remembered";
@@ -331,7 +332,7 @@ function Setup(props: {
           if (!reading) follow({ draft, token, sent }, props, { setProblem, setReading });
         }}
       >
-        <p>Follow a draft from this device: who to take, and who will still be there.</p>
+        <SetupIntro signedIn={signedIn} storage={props.storage} />
         <GetReadyLineLater storage={props.storage} />
         <Place at="top" away={league?.platform === "sleeper"}>
           {espn}
@@ -672,6 +673,25 @@ export function openPractice(offer: ByHandOffer): void {
   window.open(`practice/?${ask.toString()}`, "_blank", "noopener");
 }
 
+/** The line under the title; for someone signed in with no league, the way to choose one. */
+function SetupIntro(props: {
+  readonly signedIn: boolean;
+  readonly storage: TextStore;
+}): JSX.Element {
+  const answer = useLeagueAnswer(props.storage);
+  if (!props.signedIn || !noLeagueYet(answer)) {
+    return <p>Follow a draft from this device: who to take, and who will still be there.</p>;
+  }
+  return (
+    <>
+      <p>On draft night this page tells you who to take, and who will still be there next time.</p>
+      <a class="otd-choose-league" href="/app/league/">
+        Choose your league
+      </a>
+    </>
+  );
+}
+
 /** The page before a draft is followed: where to name it, or pick one. */
 function SetupScreen(screen: {
   readonly props: AppProps;
@@ -791,6 +811,12 @@ export function App(props: AppProps): JSX.Element {
       }}
       onRetry={() => client?.retry()}
       onOpenSettings={() => setFollowing(false)}
+      onChooseAnotherDraft={() => {
+        // Back to the link box, with the draft taken out of the address so a reload
+        // does not bring the same error back.
+        clearDraftFromAddress(window.location, window.history);
+        setFollowing(false);
+      }}
     />
   );
 }

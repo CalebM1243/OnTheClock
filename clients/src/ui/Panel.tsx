@@ -80,6 +80,9 @@ export interface PanelProps {
   readonly onReportProblem?: () => void;
   readonly onCollapse?: () => void;
   readonly onOpenSettings?: () => void;
+  /** Back to where a draft is named, offered when this one can't be found. Left out
+   * (the extension's panel): no button. */
+  readonly onChooseAnotherDraft?: () => void;
   /** Where "Go on by hand" leads, offered while the board is behind in a draft that can be
    * entered by hand. Left out: no button. */
   readonly onGoByHand?: (offer: ByHandOffer) => void;
@@ -1297,6 +1300,7 @@ export function Panel(props: PanelProps): JSX.Element {
             connection={view.connection}
             onRetry={props.onRetry}
             onOpenSettings={props.onOpenSettings}
+            onChooseAnother={props.onChooseAnotherDraft}
             onCopy={props.onCopyDiagnostics}
             onReport={props.onReportProblem}
           />
@@ -1606,10 +1610,14 @@ function Start(props: {
   readonly connection: ConnectionView;
   readonly onRetry: () => void;
   readonly onOpenSettings: (() => void) | undefined;
+  readonly onChooseAnother?: (() => void) | undefined;
   readonly onCopy: (() => Promise<boolean>) | undefined;
   readonly onReport?: (() => void) | undefined;
 }) {
   const { connection } = props;
+  // A draft that can't be found is not mended by trying it again: the way back to the
+  // link box is the main button, and "Try again" is the plain one.
+  const another = connection.chooseAnother === true ? props.onChooseAnother : undefined;
   if (connection.tone !== "problem" && connection.tone !== "ended") {
     return <Empty busy>Connecting to the draft…</Empty>;
   }
@@ -1617,8 +1625,18 @@ function Start(props: {
   const actions =
     connection.canRetry || settings || props.onCopy || props.onReport ? (
       <div class="otc-empty-actions">
+        {another ? (
+          <button type="button" class="otc-btn" data-primary="true" onClick={another}>
+            Choose another draft
+          </button>
+        ) : null}
         {connection.canRetry ? (
-          <button type="button" class="otc-btn" data-primary="true" onClick={props.onRetry}>
+          <button
+            type="button"
+            class="otc-btn"
+            {...(another ? {} : { "data-primary": "true" })}
+            onClick={props.onRetry}
+          >
             Try again
           </button>
         ) : null}

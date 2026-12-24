@@ -122,7 +122,11 @@ describe("the phone's list of ESPN drafts", () => {
     const read = answering(() => ({ feeds }));
     show(read);
     await pass(1000);
-    expect(screen.getByText(/Open your ESPN draft on your computer/)).toBeTruthy();
+    const note = screen.getByText(/In an ESPN league\?/);
+    expect(note.textContent).toBe(
+      "In an ESPN league? Your draft shows up here once our Chrome extension is on your computer. Get the extension.",
+    );
+    expect(note.querySelector("a")?.textContent).toBe("Get the extension");
     visibility("hidden");
     await pass(LOOK_EVERY_MS * 4);
     expect(read).toHaveBeenCalledTimes(1);

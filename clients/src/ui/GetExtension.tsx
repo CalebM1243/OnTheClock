@@ -5,7 +5,15 @@ import type { JSX } from "preact";
 import { EXTENSION_PAGE } from "../getext/load";
 
 /** A short sentence with the link, for the end of a paragraph. */
-export function GetExtension(): JSX.Element {
+export function GetExtension(props: { readonly brief?: boolean } = {}): JSX.Element {
+  if (props.brief === true) {
+    return (
+      <>
+        {" "}
+        <a href={EXTENSION_PAGE}>Get the extension</a>.
+      </>
+    );
+  }
   return (
     <>
       {" "}

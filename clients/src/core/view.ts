@@ -72,6 +72,9 @@ export interface ConnectionView {
   /** The settings button's words when it is not "Open settings" (also shown over a
    * board that is still on screen). */
   readonly settingsLabel?: string;
+  /** The draft can't be found: where the page can lead back to the link box, that
+   * button comes first. */
+  readonly chooseAnother?: true;
 }
 
 /** An ESPN draft the phone has lost after a server restart: still looking for it
@@ -674,9 +677,10 @@ function stoppedView(reason: StopReason, detail: string): ConnectionView {
         tone: "problem",
         label: "Not found",
         detail:
-          "The server can't find this draft, or the team you chose is not in it. Sleeper: check the draft's link (sleeper.com/draft/nfl/…). ESPN: open Settings and tap the draft again.",
+          "We can't find this draft, or your team isn't in it. Check the link and enter it again. For ESPN, open the draft room on your computer first.",
         canRetry: true,
         needsSettings: false,
+        chooseAnother: true,
       };
     case "refused":
       return {

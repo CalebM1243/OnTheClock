@@ -141,8 +141,9 @@ export function EspnDrafts(props: {
             "Your ESPN draft appears here when you open the draft room on your computer."
           ) : (
             <>
-              Open your ESPN draft on your computer with the extension on. It will appear here.
-              <GetExtension />
+              In an ESPN league? Your draft shows up here once our Chrome extension is on your
+              computer.
+              <GetExtension brief />
             </>
           )}
         </p>
