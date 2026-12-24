@@ -124,6 +124,28 @@ class WhatIsWrong(unittest.TestCase):
         (none,) = sa.problems_in({**HEALTHY, "data": "ok", "accounts": "none"})
         self.assertTrue(none.startswith("No accounts:"))
         self.assertEqual(sa.problems_in({**HEALTHY, "data": "ok", "accounts": "present"}), [])
+
+    def test_open_signup_alerts_at_80_percent_at_the_cap_and_at_the_day_cap(self) -> None:
+        def open_with(count: int, today: int = 0) -> dict[str, object]:
+            return {
+                **HEALTHY,
+                "signup": "open",
+                "accountCount": count,
+                "accountMax": 200,
+                "newToday": today,
+                "newTodayMax": 50,
+            }
+
+        self.assertEqual(sa.problems_in(open_with(159)), [])
+        (near,) = sa.problems_in(open_with(160))
+        self.assertTrue(near.startswith("Accounts at 80%"))
+        (full,) = sa.problems_in({**open_with(200), "signup": "full"})
+        self.assertTrue(full.startswith("Accounts full"))
+        (day,) = sa.problems_in({**open_with(10, today=50), "signup": "full"})
+        self.assertTrue(day.startswith("Day cap reached"))
+        # Closed sign-up, or a server that sends no numbers, raises nothing.
+        self.assertEqual(sa.problems_in({**open_with(200), "signup": "invite"}), [])
+        self.assertEqual(sa.problems_in({**HEALTHY, "signup": "open"}), [])
         self.assertEqual(sa.problems_in(HEALTHY), [])  # a server without the fields
 
     def test_an_older_server_without_alerts_is_fine(self) -> None:
