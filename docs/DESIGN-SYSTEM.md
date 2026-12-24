@@ -30,6 +30,12 @@ page) shares one look, defined in `clients/src/site/`:
 The draft panel (`clients/src/ui/styles.ts`) keeps its own variables on `.otc` because the
 extension puts it in a shadow root; the values match the tokens.
 
+## Guide, Privacy and Terms
+
+These three pages are plain HTML with no script, so they carry their own copy of the site header
+and footer. `tests/static-menu.test.ts` compares their menu, logo and name with the app's; the
+build (`scripts/static-pages-plugin.mjs`) removes their comments and indentation.
+
 ## Chips and position tags
 
 Amber is only for actions and the chosen tab. A choice among a few filters is `<div class="ot-chips">`
