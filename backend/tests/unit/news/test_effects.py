@@ -464,3 +464,28 @@ def test_ranks_draft_positions_and_bye_weeks_are_never_scaled() -> None:
         assert out.stats[key] == stats[key], key
     for key in ("pts_ppr", "rec_yd", "pts_allow_7_13"):
         assert out.stats[key] == 0.0, key
+
+
+def test_an_injury_of_unknown_length_is_reported_and_moves_nothing() -> None:
+    unknown = event("injury", "length_unknown")
+    out = run(STATS, [unknown])
+    assert out.stats == STATS
+    assert reasons(out) == ["unpriced: no effect for this class"]
+    priced_anyway = EffectMap("x", {"injury": Effect(games_share=0.1)})
+    assert run(STATS, [unknown], priced_anyway).stats == STATS
+
+
+@pytest.mark.parametrize("order", [1, -1])
+def test_a_report_with_a_length_is_used_over_one_without(order: int) -> None:
+    named, unknown = event("injury", "out_long"), event("injury", "length_unknown")
+    out = run(STATS, [named, unknown][::order])
+    assert [a.event_id for a in out.applied] == [named.id]
+    assert reasons(out) == ["another report names the length"]
+    assert out.stats == run(STATS, [named]).stats
+
+
+def test_two_named_lengths_still_conflict_beside_an_unknown_one() -> None:
+    reports = [event("injury", d) for d in ("length_unknown", "out_long", "out_short")]
+    out = run(STATS, reports)
+    assert out.stats == STATS
+    assert reasons(out).count("conflicting reports of the same class") == 2

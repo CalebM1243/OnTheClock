@@ -383,6 +383,9 @@ describe("signing in with Google", () => {
 
   it.each([
     [{ error: "not_invited" }, /not on the invite list/],
+    [{ error: "full" }, /full right now and not taking new people/],
+    [{ error: "full_today" }, /full right now\. Try again tomorrow/],
+    [{ error: "made_today" }, /account was deleted today/],
     [{ error: "disabled" }, /turned off/],
     [{ error: "cancelled" }, /cancelled/],
     [{ error: "something" }, /did not finish/],

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import os
 import re
+import shutil
 from decimal import Decimal
 from functools import lru_cache
 from pathlib import Path
@@ -33,6 +34,10 @@ and sign-in can send the extension's one-time code only to it."""
 MIN_PRODUCTION_TOKEN_LENGTH = 32
 """``secrets.token_urlsafe(32)`` gives 43 characters. Anything much shorter can be
 guessed by trying, and wrong guesses are not slowed down by the per-client limit."""
+SMALL_VOLUME_BYTES = 1_000_000_000
+"""A volume this size or smaller gets the smaller totals for the saved data."""
+MAX_ACCOUNTS_LIMIT = 5000
+"""The most accounts one server keeps (the largest ``max_accounts``)."""
 
 
 class Settings(BaseSettings):
@@ -291,6 +296,34 @@ class Settings(BaseSettings):
     """The Google OAuth client's id (Google Cloud console, "Credentials"). With
     ``google_client_secret`` and ``accounts_db`` it turns on Sign in with Google."""
     google_client_secret: SecretStr | None = None
+    signup: Literal["invite", "open"] = "invite"
+    """Who may make an account by signing in with Google. ``invite`` (the default): only
+    the operator's emails and the invite list. ``open``: anyone with a Google account,
+    up to ``max_accounts`` and ``new_accounts_per_day``; invited people and the
+    operator skip both caps (docs/DEPLOY.md, "Opening sign-up"). Closing it again signs
+    nobody out."""
+    max_accounts: int = Field(default=200, ge=1, le=MAX_ACCOUNTS_LIMIT)
+    """Accounts after which an open sign-up says the server is full."""
+    new_accounts_per_day: int = Field(default=50, ge=1, le=MAX_ACCOUNTS_LIMIT)
+    """New accounts an open sign-up makes per UTC day."""
+    league_copies_total_mb: int | None = Field(default=None, ge=1, le=100_000)
+    """The most the saved ESPN league pages (``espn_leagues.sqlite3``) hold in all, in MB.
+    Not set: 50, or 20 on a volume of 1 GB or less (:attr:`small_volume`). One account
+    holds at most 8 MB of it; when the total is full the account that uses the most gives
+    up its oldest read (docs/CAPACITY.md)."""
+    espn_uploads_total_mb: int = Field(default=40, ge=1, le=100_000)
+    """The most the ESPN uploads kept in memory (for newer injury news) hold in all, in MB."""
+    espn_numbers_total_mb: int = Field(default=20, ge=1, le=100_000)
+    """The most the dated copies of ESPN's numbers (``espn-numbers/``) hold in all, in MB."""
+    imports_account_mb: int | None = Field(default=None, ge=1, le=1000)
+    """The most the shared past drafts of one account hold, in MB (sealed, as stored).
+    Not set: 10, or 3 on a volume of 1 GB or less."""
+    imports_total_mb: int | None = Field(default=None, ge=1, le=100_000)
+    """The most the shared past drafts of all accounts hold, in MB. Not set: 100, or 20
+    on a volume of 1 GB or less."""
+    imports_min_free_mb: int = Field(default=100, ge=0, le=100_000)
+    """Nothing new is saved to the shared past drafts with less than this free on the
+    disk. A copy of that size is also held back, so deleting still works on a full disk."""
     admin_emails: str = ""
     """Comma-separated emails of the operator. They may always sign in (no allowlist
     entry needed) and only they see the admin page (``/admin``), where the allowlist is
@@ -476,6 +509,51 @@ class Settings(BaseSettings):
         live_budget = self.sleeper_calls_per_minute - self.sleeper_background_calls_per_minute
         affordable = int(live_budget // PollingConfig().calls_per_minute)
         return max(1, min(self.max_live_drafts, affordable))
+
+    @property
+    def small_volume(self) -> bool:
+        """Whether the volume the accounts file is on holds 1 GB or less (Railway's
+        0.5 GB volume), looked at when the server starts. The stores' totals are smaller
+        there, so the in-season captures keep their room (docs/CAPACITY.md). A volume
+        that can't be read counts as small."""
+        if self.accounts_db is None:
+            return False
+        folder = self.accounts_db.parent
+        while not folder.exists() and folder != folder.parent:
+            folder = folder.parent
+        try:
+            return shutil.disk_usage(folder).total <= SMALL_VOLUME_BYTES
+        except OSError:
+            return True
+
+    @property
+    def league_copies_limit_mb(self) -> int:
+        if self.league_copies_total_mb is not None:
+            return self.league_copies_total_mb
+        return 20 if self.small_volume else 50
+
+    @property
+    def imports_account_limit_mb(self) -> int:
+        if self.imports_account_mb is not None:
+            return self.imports_account_mb
+        return 3 if self.small_volume else 10
+
+    @property
+    def imports_total_limit_mb(self) -> int:
+        if self.imports_total_mb is not None:
+            return self.imports_total_mb
+        return 20 if self.small_volume else 100
+
+    @property
+    def signup_problem(self) -> str | None:
+        """In production: why sign-up can't be open, if it can't. Open sign-up keeps
+        strangers' emails, which are sealed only with the data key."""
+        if self.environment == "production" and self.signup == "open" and self.data_key is None:
+            return (
+                "ONTHECLOCK_SIGNUP=open needs ONTHECLOCK_DATA_KEY in production: without it "
+                "the emails of everyone who signs up would be stored unsealed"
+            )
+        return None
 
     @property
     def api_token_problem(self) -> str | None:
