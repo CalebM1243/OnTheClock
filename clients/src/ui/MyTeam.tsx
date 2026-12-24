@@ -31,7 +31,12 @@ export function useTeamSheet(id: string, myTurn: boolean, hasTeam: boolean): Tea
   const sheetRef = useRef<HTMLElement | null>(null);
   const shown = open && hasTeam;
   useEffect(() => {
-    if (shown) sheetRef.current?.focus();
+    if (!shown) return;
+    // Focus without scrolling (it would scroll every box around the sheet, the Practice
+    // page included), then bring the title row into view: in a window shorter than the
+    // sheet, focus alone would show its end.
+    sheetRef.current?.focus({ preventScroll: true });
+    sheetRef.current?.querySelector(".otc-sheet-head")?.scrollIntoView?.({ block: "nearest" });
   }, [shown]);
   useEffect(() => {
     if (myTurn) setOpen(false);
