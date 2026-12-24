@@ -326,9 +326,7 @@ describe("the practice page", () => {
         createClient={quiet}
       />,
     );
-    await screen.findByText(
-      "Practice uses 20 bench spots (yours has 25).",
-    );
+    await screen.findByText("Practice uses 20 bench spots (yours has 25).");
     view.unmount();
     render(
       <PracticeApp
