@@ -1,0 +1,73 @@
+/** The saved league is cleared on sign out and when a different key replaces the saved one. */
+import { describe, expect, it } from "vitest";
+
+import { loadRemembered, saveRemembered } from "../src/dashboard/remembered";
+import { clearSavedLeague, SAVED_LEAGUE_KEYS } from "../src/site/saved-league";
+
+class Memory {
+  data = new Map<string, string>();
+  getItem(key: string): string | null {
+    return this.data.get(key) ?? null;
+  }
+  setItem(key: string, value: string): void {
+    this.data.set(key, value);
+  }
+  removeItem(key: string): void {
+    this.data.delete(key);
+  }
+}
+
+const filled = (): Memory => {
+  const store = new Memory();
+  for (const key of SAVED_LEAGUE_KEYS) store.setItem(key, "x");
+  return store;
+};
+const saved = (token: string) => ({ token, draftId: null, slots: {} });
+
+describe("clearSavedLeague", () => {
+  it("removes every league key and nothing else", () => {
+    const store = filled();
+    store.setItem("ontheclock.dashboard.v1", "keep");
+    clearSavedLeague(store);
+    expect(SAVED_LEAGUE_KEYS.every((k) => store.getItem(k) === null)).toBe(true);
+    expect(store.getItem("ontheclock.dashboard.v1")).toBe("keep");
+  });
+
+  it("blanks the keys on a store that can't remove, and never throws", () => {
+    const plain = {
+      data: new Map<string, string>(),
+      getItem: (k: string) => plain.data.get(k) ?? null,
+      setItem: (k: string, v: string) => void plain.data.set(k, v),
+    };
+    plain.setItem("ontheclock.setup.v1", "x");
+    clearSavedLeague(plain);
+    expect(plain.getItem("ontheclock.setup.v1")).toBe("");
+    const broken = {
+      getItem: () => null,
+      setItem: () => {
+        throw new Error("full");
+      },
+    };
+    expect(() => clearSavedLeague(broken)).not.toThrow();
+  });
+});
+
+describe("saving a key", () => {
+  it("clears the saved league when a different key replaces the saved one", () => {
+    const store = filled();
+    saveRemembered(store, saved("key-a"));
+    store.setItem("ontheclock.setup.v1", "A's league");
+    saveRemembered(store, saved("key-b"));
+    expect(store.getItem("ontheclock.setup.v1")).toBeNull();
+    expect(loadRemembered(store).token).toBe("key-b");
+  });
+
+  it("clears nothing when the same key is saved again, or when there was no key before", () => {
+    const store = new Memory();
+    saveRemembered(store, saved(""));
+    store.setItem("ontheclock.setup.v1", "kept");
+    saveRemembered(store, saved("key-a")); // the first key: nothing was tied to another
+    saveRemembered(store, { ...saved("key-a"), draftId: "123" });
+    expect(store.getItem("ontheclock.setup.v1")).toBe("kept");
+  });
+});

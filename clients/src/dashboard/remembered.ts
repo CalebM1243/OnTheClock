@@ -12,6 +12,8 @@ function followed(text: string): string | null {
 }
 
 /** The least of `localStorage` that is used; tests pass their own. */
+import { clearSavedLeague } from "../site/saved-league";
+
 export interface TextStore {
   getItem(key: string): string | null;
   setItem(key: string, value: string): void;
@@ -58,6 +60,9 @@ function rememberedSlots(raw: unknown): Record<string, number> {
 }
 
 export function saveRemembered(store: TextStore, remembered: Remembered): void {
+  // A different key (or none) than the one saved: whatever league was saved with it goes.
+  const before = loadRemembered(store).token;
+  if (before !== "" && before !== remembered.token) clearSavedLeague(store);
   const slots = Object.fromEntries(Object.entries(remembered.slots).slice(-MAX_DRAFTS));
   try {
     store.setItem(KEY, JSON.stringify({ ...remembered, slots }));
