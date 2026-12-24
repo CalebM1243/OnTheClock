@@ -418,10 +418,7 @@ def create_app(
     app.state.settings = settings
     # The accounts file is opened when the server starts (the lifespan): until then the
     # gate has no accounts, which in production means closed.
-    app.state.accounts = None
-    app.state.features = Features(
-        settings.feature_levels, settings.admin_email_set, lambda: app.state.accounts
-    )
+    _start_without_accounts(app, settings)
     app.state.imports = None
     app.state.gate = Gate(settings, None)
     app.state.client_limit = ClientRateLimit(settings.api_requests_per_minute)
@@ -541,6 +538,15 @@ async def _phone_alerts(app: FastAPI, settings: Settings) -> AsyncIterator[None]
                 yield
             finally:
                 app.state.alerts = app.state.alerts_store = None
+
+
+def _start_without_accounts(app: FastAPI, settings: Settings) -> None:
+    """No accounts until the lifespan opens the file; the feature switches read them
+    from ``app.state`` once it has."""
+    app.state.accounts = None
+    app.state.features = Features(
+        settings.feature_levels, settings.admin_email_set, lambda: app.state.accounts
+    )
 
 
 def _alert_loop(app: FastAPI) -> contextlib.AbstractAsyncContextManager[None]:
