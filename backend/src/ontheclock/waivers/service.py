@@ -65,7 +65,7 @@ from ontheclock.waivers.live_form import (
     form_stats_of,
 )
 from ontheclock.waivers.matchup import GameLines, WeekLines, started_players
-from ontheclock.waivers.news import CALM_SECONDS, news_window, refresh_seconds
+from ontheclock.waivers.news import CALM_SECONDS, NewsWindow, news_window, refresh_seconds
 from ontheclock.waivers.replay import NOT_ROSTER, ReplayError, lineup_seats
 from ontheclock.waivers.rules import position_limits
 from ontheclock.waivers.season_end import final_week, sleeper_over, sleeper_season
@@ -359,6 +359,19 @@ class WaiverService:
         saved = await stand_in.kept_season_rows(season)
         return None if saved is None else _Kept(saved, self._clock(), self._monotonic())
 
+    async def _news_window(
+        self, settings: Mapping[str, Any], lines: GameLines | None, season: int, week: int
+    ) -> NewsWindow | None:
+        """The league's news window now; a game day needs a kickoff of this week near."""
+        run_day = settings.get("waiver_day_of_week")
+        games = None if lines is None else await lines.week(season, week)
+        return news_window(
+            self._clock(),
+            kickoffs=None if games is None else [g.kickoff for g in games.games.values()],
+            run_day=None if run_day is None else int(run_day),
+            daily=bool(settings.get("daily_waivers")),
+        )
+
     async def advice(
         self,
         league_id: str,
@@ -395,14 +408,7 @@ class WaiverService:
         user = value(user_r)
         team = _team_of(rosters, user.user_id)
         lineup = _lineup(league)
-        run_day = settings.get("waiver_day_of_week")
-        games = None if lines is None else await lines.week(int(season), week)
-        window = news_window(
-            self._clock(),
-            kickoffs=None if games is None else [g.kickoff for g in games.games.values()],
-            run_day=None if run_day is None else int(run_day),
-            daily=bool(settings.get("daily_waivers")),
-        )
+        window = await self._news_window(settings, lines, int(season), week)
         fresh = refresh_seconds(window)
         numbers = await self._numbers(
             season,
