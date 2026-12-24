@@ -32,6 +32,14 @@ export function howSureText(what: Sureness): string {
   return "How sure: tested. About +0.9 points a week against competitive managers, if you check before every kickoff.";
 }
 
-export function HowSure(props: { readonly what: Sureness }): JSX.Element {
-  return <p class="otl-sure">{howSureText(props.what)}</p>;
+/** `about` names what the line is about, where two of them stand under each other. */
+export function HowSure(props: { readonly what: Sureness; readonly about?: string }): JSX.Element {
+  const text = howSureText(props.what);
+  return (
+    <p class="otl-sure">
+      {props.about === undefined
+        ? text
+        : text.replace("How sure:", `How sure about ${props.about}:`)}
+    </p>
+  );
 }

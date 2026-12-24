@@ -18,7 +18,7 @@ import { NoLeague, useChosenLeague } from "./Moves";
 import { NeedsKey } from "./NeedsKey";
 import { Stale } from "./Stale";
 import {
-  hasChange,
+  changeCount,
   irJobs,
   LEAGUE_OVER,
   lineupJobs,
@@ -97,15 +97,19 @@ function JobRow(props: { readonly job: Job; readonly onOpen: (id: string) => voi
 }
 
 /** The chance to win (or survive) this week, and what the lineup changes make it. */
-function Odds(props: { readonly lineup: LineupOut; readonly todo: boolean }): JSX.Element | null {
-  const { lineup, todo } = props;
+function Odds(props: { readonly lineup: LineupOut; readonly changes: number }): JSX.Element | null {
+  const { lineup, changes } = props;
+  const once =
+    changes === 1
+      ? "once you make the lineup change"
+      : `once you make the ${changes} lineup changes`;
   const { survive } = lineup;
   if (survive) {
     if (survive.teamsLeft < 2) return null;
     return (
       <p class="otl-odds-line">
         <strong>{chance(survive.chanceSet)}</strong> to survive this week.
-        {todo && ` ${chance(survive.chanceBest)} once you make the lineup change.`}
+        {changes > 0 && ` ${chance(survive.chanceBest)} ${once}.`}
       </p>
     );
   }
@@ -113,7 +117,7 @@ function Odds(props: { readonly lineup: LineupOut; readonly todo: boolean }): JS
   return (
     <p class="otl-odds-line">
       <strong>{chance(lineup.oddsSet)}</strong> to win this week.
-      {todo && ` ${chance(lineup.oddsBest)} once you make the lineup change.`}
+      {changes > 0 && ` ${chance(lineup.oddsBest)} ${once}.`}
     </p>
   );
 }
@@ -148,6 +152,7 @@ function Sure(props: {
     <>
       {lineup !== null && lineup.best.length > 0 && (
         <HowSure
+          about="your lineup"
           what={{
             tab: "lineup",
             platform: props.platform,
@@ -158,6 +163,7 @@ function Sure(props: {
       )}
       {advice !== null && (
         <HowSure
+          about="your pickups"
           what={{
             tab: "waivers",
             lateBid: advice.moves.some((m) => typeof m.weeksLeft === "number"),
@@ -220,7 +226,7 @@ function PickupNotes(props: {
 function Head(props: {
   readonly week: number | undefined;
   readonly mine: LineupOut | null;
-  readonly todo: boolean;
+  readonly changes: number;
   readonly platform: TabProps["platform"];
 }): JSX.Element {
   const { mine } = props;
@@ -229,7 +235,7 @@ function Head(props: {
       <h2 id="otl-week-title">
         {props.week === undefined ? "This week" : `Do now, week ${props.week}`}
       </h2>
-      {mine !== null && <Odds lineup={mine} todo={props.todo} />}
+      {mine !== null && <Odds lineup={mine} changes={props.changes} />}
       {mine !== null && mine.best.length === 0 && <p class="otl-note">{outLine(mine)}</p>}
       {mine !== null && <ReadAt lineup={mine} platform={props.platform} />}
       {mine?.notes.map((note) => (
@@ -286,14 +292,14 @@ const weekOf = (mine: LineupOut | null, theirs: WaiverAdvice | null): number | u
 function workOut(lineup: LoadedLineup | null, advice: Loaded | null) {
   const mine = lineup?.kind === "ok" ? lineup.lineup : null;
   const theirs = advice?.kind === "ok" ? advice.advice : null;
-  const jobs = mine === null ? [] : lineupJobs(mine);
+  const jobs = mine === null ? [] : lineupJobs(mine, theirs);
   // A pickup is checked against the lineup changes, so it waits for the lineup's answer.
   const picked = theirs !== null && lineup !== null ? pickupJobs(theirs, mine) : null;
   return {
     mine,
     theirs,
     picked,
-    todo: mine !== null && hasChange(mine),
+    changes: mine === null ? 0 : changeCount(mine),
     all: [...(theirs === null ? [] : irJobs(theirs)), ...jobs, ...(picked?.pickups ?? [])],
     week: weekOf(mine, theirs),
     waiting: theirs !== null && lineup === null,
@@ -315,7 +321,7 @@ export function ThisWeekView(props: {
   const w = workOut(lineup, advice);
   return (
     <section class="ots-card otl-week" aria-labelledby="otl-week-title">
-      <Head week={w.week} mine={w.mine} todo={w.todo} platform={props.platform} />
+      <Head week={w.week} mine={w.mine} changes={w.changes} platform={props.platform} />
       {props.notice}
       <Rows all={w.all} picked={w.picked} onOpen={props.onOpen} />
       {w.waiting && <Loading>Checking pickups against your lineup…</Loading>}

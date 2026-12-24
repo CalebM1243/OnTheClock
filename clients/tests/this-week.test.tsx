@@ -228,7 +228,7 @@ describe.each([["sleeper"], ["espn"]] as const)("the This week tab on %s", (plat
     app(ok(), platform);
     await screen.findByText(/to win this week/);
     expect(document.querySelector(".otl-odds-line")?.textContent).toBe(
-      "65% to win this week. 68% once you make the lineup change.",
+      "65% to win this week. 68% once you make the 2 lineup changes.",
     );
   });
 
@@ -355,7 +355,7 @@ describe.each([["sleeper"], ["espn"]] as const)("the This week tab on %s", (plat
     app(ok({ ...LINEUP, survive }), platform);
     await screen.findByText(/to survive this week/);
     expect(document.querySelector(".otl-odds-line")?.textContent).toBe(
-      "70% to survive this week. 80% once you make the lineup change.",
+      "70% to survive this week. 80% once you make the 2 lineup changes.",
     );
     cleanup();
     const out = {
@@ -392,8 +392,43 @@ describe.each([["sleeper"], ["espn"]] as const)("the This week tab on %s", (plat
 
   it("names how sure each part is", async () => {
     app(ok(), platform);
-    await screen.findByText(/How sure: not proven to beat competitive managers/);
-    expect(document.querySelectorAll(".otl-sure")).toHaveLength(2);
+    await screen.findByText(/How sure about your pickups: not proven to beat competitive managers/);
+    const lines = [...document.querySelectorAll(".otl-sure")].map((l) => l.textContent ?? "");
+    expect(lines).toHaveLength(2);
+    expect(lines[0]).toMatch(/^How sure about your lineup: /);
+  });
+
+  it("says how many lineup changes the chance after them counts", async () => {
+    const one = { ...LINEUP, holes: [] };
+    app(ok(one), platform);
+    const odds = (): string => document.querySelector(".otl-odds-line")?.textContent ?? "";
+    await waitFor(() =>
+      expect(odds()).toBe("65% to win this week. 68% once you make the lineup change."),
+    );
+    cleanup();
+    const three = { ...LINEUP, changes: [swap("A", "B", 1), swap("C", "D", 1)] };
+    app(ok(three), platform);
+    await waitFor(() =>
+      expect(odds()).toBe("65% to win this week. 68% once you make the 3 lineup changes."),
+    );
+  });
+
+  it("names the pickup that fills a seat nobody on the bench can, on its own row", async () => {
+    const stuck = {
+      ...LINEUP,
+      changes: [],
+      holes: [{ slot: "WR", player: null, reason: "empty", fix: null }],
+    };
+    const cover = { ...move("Cal Cover", "Ben Bench", 20), addable: "now" as const };
+    app(ok(stuck, { ...ADVICE, moves: [cover], streams: [] }), platform);
+    await waitFor(() =>
+      expect(rows()[0]).toContain("nobody on your bench can start there. Free now: Cal Cover"),
+    );
+    // With no claimable player at that position, the row says no more than before.
+    cleanup();
+    app(ok(stuck, { ...ADVICE, moves: [], streams: [] }), platform);
+    await waitFor(() => expect(rows().length).toBeGreaterThan(0));
+    expect(rows()[0]).toMatch(/nobody on your bench can start there\.$/);
   });
 });
 

@@ -6,6 +6,7 @@
  * Order: lineup holes, then lineup changes, then at most 3 waiver moves, then the defense
  * to stream. Within a group the server's order is kept.
  */
+import { coverTexts } from "./cover";
 import { orderText } from "./order";
 import type {
   LineupHoleOut,
@@ -63,7 +64,7 @@ const by = (players: readonly (LineupPlayerOut | null)[]): string | null => {
   return at === null ? null : `Before ${dayAndTime(at)}`;
 };
 
-function holeJob(hole: LineupHoleOut, i: number): Job {
+function holeJob(hole: LineupHoleOut, i: number, cover: string): Job {
   const key = `hole-${hole.slot}-${i}`;
   const who =
     hole.player === null
@@ -72,7 +73,7 @@ function holeJob(hole: LineupHoleOut, i: number): Job {
   if (hole.fix === null) {
     return {
       key,
-      text: `${who}, and nobody on your bench can start there.`,
+      text: `${who}, and nobody on your bench can start there.${cover === "" ? "" : ` ${cover}`}`,
       points: null,
       by: null,
       from: "lineup",
@@ -201,13 +202,22 @@ export function irJobs(advice: WaiverAdvice): Job[] {
 
 /** Whether the lineup has anything to change: a hole nobody can fill is not a change. */
 export function hasChange(lineup: LineupOut): boolean {
-  return lineup.changes.length > 0 || lineup.holes.some((hole) => hole.fix !== null);
+  return changeCount(lineup) > 0;
+}
+
+/** How many lineup changes there are to make: the swaps, and the holes that have a fix. */
+export function changeCount(lineup: LineupOut): number {
+  return lineup.changes.length + lineup.holes.filter((hole) => hole.fix !== null).length;
 }
 
 /** The lineup's jobs. Nothing for a knocked-out team (no seats): its tab says why. */
-export function lineupJobs(lineup: LineupOut): Job[] {
+export function lineupJobs(lineup: LineupOut, advice: WaiverAdvice | null = null): Job[] {
   if (lineup.best.length === 0) return [];
-  return [...lineup.holes.map(holeJob), ...lineup.changes.map(changeJob)];
+  const covers = coverTexts(lineup.holes, advice);
+  return [
+    ...lineup.holes.map((hole, i) => holeJob(hole, i, covers[i] ?? "")),
+    ...lineup.changes.map(changeJob),
+  ];
 }
 
 /** The pickups, worked out apart from the lineup: one that would drop a player a listed
