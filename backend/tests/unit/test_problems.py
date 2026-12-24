@@ -439,6 +439,13 @@ def test_a_wrong_key_is_just_signed_out_and_is_not_counted_against_the_address(
     assert counted == []
 
 
+def test_a_stale_key_does_not_hide_a_valid_session_cookie(api: TestClient) -> None:
+    admin_session(api, FRIEND)
+    stale = {"Authorization": "Bearer otc_not-a-key-of-anyone", **SAME}
+    assert send(api, stale).status_code == 201
+    assert reports(api).page(1)[0].account is not None
+
+
 def test_may_email_counts_only_for_someone_signed_in(api: TestClient) -> None:
     assert send(api, mayEmail=True).status_code == 201
     assert send(api, key_for(api, "jake"), mayEmail=True).status_code == 201
