@@ -238,6 +238,31 @@ waits while a draft is under way (the server's `/healthz` `liveDrafts`): the req
 stays and the next run tries again. What happened goes to
 `data\promote\done\<id>.json` and `data\promote\task.log`.
 
+**A server that lost its models.** If the server ever starts on an empty disk, its
+`/healthz` says `models: missing` and predictions get weaker until models are put back.
+After each send that worked the task remembers the folder and its hash
+(`data\promote\state\last-sent.json`). Once an hour it then runs
+`ontheclock admin models resend`, which sends that folder again if, and only if:
+`/healthz` says exactly `missing` (no answer, `unknown` or an older server: nothing is
+sent), no draft is under way, the folder still exists with the same hash (a changed or
+half-deleted folder is never sent; the log says so), no try was made today (one a day,
+whether it worked or not), and the server has not turned this very folder down (it is
+then not sent again). Each run logs one line in `data\promote\task.log`. Between those
+hourly runs the 15-minute runs start no Python. The first time after this was added
+nothing is remembered: the log says so once a day and names what to do once, which is
+to write a request for the folder the server uses now (the next run sees it is already
+live and remembers it):
+
+```powershell
+Set-Content "data\promote\again.json" '{"id": "again", "models": "models-<name>"}'
+```
+
+If the server has other models than the remembered ones (a rollback, or a send from
+elsewhere), the hourly run follows the server: it remembers the `models-*` folder here
+with the server's hash, or forgets the memory when there is none. A send that went
+through also clears an earlier "turned down" note.
+Copying the PC's `data\server-captures` back is a separate matter ([CAPTURES.md](CAPTURES.md)).
+
 It uses its own token, `ONTHECLOCK_MODELS_TOKEN`, which can replace models and nothing
 else. **Set it up once**, from your repository folder (the one linked to Railway):
 
@@ -612,7 +637,8 @@ models or does not answer, leaves alone an old server Railway kept running, and 
 on bad settings before uploading.
 
 `deploy/tests/model-promote-task.tests.ps1` runs the promote task with stand-ins: it
-starts Python only when a request waits, hands the token to it through the environment
+starts Python only when a request waits or, once an hour, when a send is remembered,
+hands the token to it through the environment
 only (never a command line or the log), and stops a run that hangs; the token reaches
 Railway through stdin. `backend/tests/unit/test_model_upload.py` covers the server side
 (zip checks, load check before the swap, rollback, which token opens which route) and
