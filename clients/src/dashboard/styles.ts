@@ -35,7 +35,8 @@ html, body { height: 100%; }
 .otd-privacy a:hover { color: var(--ot-text); background: var(--ot-raised); }
 .otd-setup .otd-link { height: auto; padding: 0; background: none; color: var(--ot-link); font-weight: 600; text-decoration: underline; border-radius: 0; min-height: 24px; }
 /* A phone on its side: header, clock, tabs and footer would leave the advice a strip
-   a few lines high, or none, so the whole page scrolls instead. The panel's styles
+   a few lines high, or none, so the whole page scrolls instead (the panel's short-window
+   rule also pins its clock in one compact line here). The panel's styles
    come after these, hence the #app in front. Only the dashboard's own panel: the
    practice page's sits deeper in its own box, and keeps scrolling inside it. */
 @media (pointer: coarse) and (max-height: 500px) {
@@ -45,5 +46,7 @@ html, body { height: 100%; }
   #app > .otc .otc-clock { padding-top: 7px; padding-bottom: 7px; }
   #app > .otc .otc-tabs { padding-top: 8px; }
   #app > .otc .otc-body { flex: 1 0 auto; overflow: visible; }
+  /* The page scrolls here (not .otc), and the panel's short-window rule pins the clock: keep focus from landing under it. */
+  html { scroll-padding-top: 52px; }
 }
 `;
