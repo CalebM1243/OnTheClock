@@ -631,6 +631,50 @@ function Highlights({ items }: { readonly items: readonly Highlight[] }): JSX.El
   );
 }
 
+/** The complete small print for every claim made elsewhere in short form (ads, the front
+ * page, the store): who the comparison was with, what was and was not included, and the
+ * numbers we keep out of headlines. Linked as "How we tested" (docs/CLAIMS.md). */
+function HowWeTested({ seasons }: { readonly seasons: Seasons | null }): JSX.Element {
+  const rows = seasons?.rows.filter((row) => row.scope.startsWith("test part")) ?? [];
+  return (
+    <section class="ots-card" id="how-we-tested" aria-labelledby="ots-how">
+      <Head
+        id="ots-how"
+        kicker="How we tested"
+        headline="What each claim rests on, and what it does not show"
+        sub="Short claims elsewhere (the store, the front page) point here for the full detail."
+      />
+      <ul class="ots-notes">
+        <li>
+          Draft claims come from replays of real Sleeper drafts: one team in each draft is drafted
+          by our advice instead of the real manager, scored on real results. Same draft spot, no
+          trades or waiver claims for either side. The real managers are of any skill. We have not
+          shown that the draft advice beats the most active managers, and the replays are not
+          results users got.
+        </li>
+        {rows.map((row) => (
+          <li key={`${row.season} ${row.scope}`}>
+            {row.season}: {count(row.drafts)} drafts, made the playoffs {pct(row.playoffs.advice)}{" "}
+            vs {pct(row.playoffs.manager)}, won the title {pct(row.title.advice, 1)} vs{" "}
+            {pct(row.title.manager, 1)} ({row.regularWeeks + row.playoffWeeks} weeks). Title shares
+            are not a headline: one season's gap came mostly from one finish.
+          </li>
+        ))}
+        <li>
+          Lineups: on past Sleeper leagues, checking before every kickoff gained about 0.9 points a
+          week over managers who check often; about half that with ESPN's lineup spots. It needs you
+          to act on the messages.
+        </li>
+        <li>
+          Waivers and trades are suggestions. They are not shown to beat active managers. Nothing
+          here is a promise or a guarantee.
+        </li>
+      </ul>
+      <SourceLink path="docs/CLAIMS.md" />
+    </section>
+  );
+}
+
 export function StatsPage({ board }: { readonly board: Scoreboard }): JSX.Element {
   return (
     <div class="ots-page">
@@ -643,6 +687,7 @@ export function StatsPage({ board }: { readonly board: Scoreboard }): JSX.Elemen
         <SpeedSection speed={board.speed} />
       </div>
       <Highlights items={board.highlights} />
+      <HowWeTested seasons={board.seasons} />
       <footer class="ots-footer">
         Updated {board.updated} from the scoreboard at commit {board.commit.slice(0, 7)}. Every
         number is a measurement of past drafts and seasons, not a promise; intervals are 95%.
