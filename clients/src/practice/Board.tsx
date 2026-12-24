@@ -113,6 +113,7 @@ export function PlayerList(props: {
               position: player.position,
               team: player.nflTeam,
             }}
+            size="s"
           />
           <span class="ot-pos" data-pos={player.position ?? ""}>
             {player.position ?? "?"}
