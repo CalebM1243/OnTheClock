@@ -16,6 +16,10 @@ export const LEAGUE_CSS = `
 .otl-refresh { display: inline-flex; align-items: center; justify-content: center; min-height: 40px; padding: 0 var(--ot-space-4); border-radius: var(--ot-radius-md); border: 1px solid var(--ot-line-strong); background: var(--ot-raised); color: var(--ot-text); font-size: var(--ot-text-sm); font-weight: 600; }
 .otl-refresh:hover:not(:disabled) { border-color: var(--ot-muted); }
 .otl-refresh:disabled { color: var(--ot-muted); border-color: var(--ot-line); }
+/* Busy while saving, but still focusable: see hold() in PhoneAlerts.tsx. */
+.ots-frame .ot-btn[aria-disabled="true"], .ots-frame .otl-refresh[aria-disabled="true"] { background: var(--ot-raised); border-color: var(--ot-line); color: var(--ot-muted); cursor: not-allowed; }
+.ots-frame .otl-watch input[aria-disabled="true"] { cursor: not-allowed; opacity: 0.6; }
+.ots-frame h2[tabindex="-1"]:focus { outline: none; }
 .otl-age { color: var(--ot-muted); font-size: var(--ot-text-sm); display: flex; flex-wrap: wrap; align-items: center; gap: var(--ot-space-2) var(--ot-space-3); }
 .otl-age .otl-refresh { margin-left: auto; }
 .otl-moves { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--ot-space-2); }
@@ -57,7 +61,7 @@ export const LEAGUE_CSS = `
 @media (max-width: 480px) { .otl-find { grid-template-columns: 1fr; } }
 .otl-paste { padding-top: var(--ot-space-2); border-top: 1px solid var(--ot-line); }
 .otl-leagues { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--ot-space-2); }
-.ots-frame .otl-leagues button { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; min-height: 48px; padding: var(--ot-space-2) var(--ot-space-4); border-radius: var(--ot-radius-md); border: 1px solid var(--ot-line-strong); background: var(--ot-inset); color: var(--ot-text); font: inherit; text-align: left; cursor: pointer; }
+.ots-frame .otl-leagues button { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; min-height: 48px; padding: var(--ot-space-2) var(--ot-space-4); border-radius: var(--ot-radius-md); border: 1px solid var(--ot-line-strong); background: var(--ot-inset); color: var(--ot-text); font: inherit; text-align: left; white-space: normal; cursor: pointer; }
 .ots-frame .otl-leagues button[aria-pressed="true"] { border-color: var(--ot-accent); box-shadow: inset 0 0 0 1px var(--ot-accent); }
 .otl-old-read { display: block; color: var(--ot-muted); font-size: var(--ot-text-sm); font-weight: 400; overflow-wrap: anywhere; }
 .otl-league-name { font-weight: 600; max-width: 100%; overflow-wrap: anywhere; }

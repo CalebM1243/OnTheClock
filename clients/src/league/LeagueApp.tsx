@@ -4,7 +4,7 @@
  * in tabs.ts. The open tab is kept in the browser's history (tab-history.ts).
  */
 import type { JSX } from "preact";
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
 import { chooseLinked, parseDeepLink } from "./deep-link";
@@ -58,6 +58,79 @@ function useOpenTab(tabHistory: TabHistory | undefined) {
     setView(id);
   };
   return { view, open, show };
+}
+
+/** The browser title follows the open page: "Lineup - OnTheClock", "More - OnTheClock". */
+function useTabTitle(view: string): void {
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    const label =
+      view === MORE_ID ? "More" : (TABS.find((tab) => tab.id === view) ?? FIRST_TAB).label;
+    document.title = `${label} - OnTheClock`;
+  }, [view]);
+}
+
+/** The heading a page opened from More (or by a jump) puts keyboard focus on. */
+const PAGE_HEADING = ".otl-tabs ~ h2, .otl-tabs ~ * h2";
+const FOCUS_WAIT_MS = 5000;
+
+/**
+ * After a page is opened from inside the page (not with the four tab buttons, not on first
+ * load, not by Back), focus moves to the page's first heading and the page is scrolled to the
+ * top. The heading may not be there yet (a page that loads first shows its own heading), so
+ * this waits for it, for a few seconds at most. `arm` marks the next view change.
+ */
+function usePageFocus(view: string, frame: { readonly current: HTMLElement | null }) {
+  const armed = useRef(false);
+  useEffect(() => {
+    if (!armed.current) return undefined;
+    armed.current = false;
+    const root = frame.current;
+    if (root === null) return undefined;
+    const find = (): HTMLElement | null =>
+      Array.from(root.querySelectorAll<HTMLElement>(PAGE_HEADING)).find(
+        (h) => h.closest("footer") === null,
+      ) ?? null;
+    const focusIt = (heading: HTMLElement): void => {
+      if (!heading.hasAttribute("tabindex")) heading.setAttribute("tabindex", "-1");
+      heading.focus({ preventScroll: true });
+      globalThis.scrollTo?.(0, 0);
+    };
+    const now = find();
+    if (now !== null) {
+      focusIt(now);
+      return undefined;
+    }
+    const watcher = new MutationObserver(() => {
+      const found = find();
+      if (found === null) return;
+      watcher.disconnect();
+      clearTimeout(timer);
+      focusIt(found);
+    });
+    const timer = setTimeout(() => watcher.disconnect(), FOCUS_WAIT_MS);
+    watcher.observe(root, { childList: true, subtree: true });
+    return () => {
+      watcher.disconnect();
+      clearTimeout(timer);
+    };
+  }, [view]);
+  return (): void => {
+    armed.current = true;
+  };
+}
+
+/** The page's title and focus: the frame to put a ref on, and how a page opens from inside
+ * the page (More, "‹ More", a jump), which takes focus; the tab buttons keep it. */
+function usePageBehaviour(view: string, open: (id: string) => void) {
+  const frame = useRef<HTMLDivElement>(null);
+  const arm = usePageFocus(view, frame);
+  useTabTitle(view);
+  const openPage = (id: string): void => {
+    if (id !== view) arm();
+    open(id);
+  };
+  return { frame, openPage };
 }
 
 /** The access key, kept in the browser as it is set. */
@@ -172,6 +245,7 @@ export function LeagueApp(props: LeagueAppProps): JSX.Element {
   const { platform, setPlatform, choice, setChoice, reload } = useSavedLeague(storage);
   const [switching, setSwitching] = useState(false);
   const { view, open, show } = useOpenTab(tabHistory);
+  const { frame, openPage } = usePageBehaviour(view, open);
   // Counts league changes and tapped alerts: a tab already open reads the league again.
   const [epoch, setEpoch] = useState(0);
   const changed = (): void => {
@@ -224,7 +298,7 @@ export function LeagueApp(props: LeagueAppProps): JSX.Element {
   const needsLeague = platform === "sleeper" && choice === null;
   return (
     <KeyContext.Provider value={useKey}>
-      <div class="ots-frame">
+      <div class="ots-frame" ref={frame}>
         <PageHeader page="league" title="league" />
         {!needsLeague && (
           <LeagueBar {...chooser} open={switching} onOpen={setSwitching} epoch={epoch} />
@@ -240,7 +314,7 @@ export function LeagueApp(props: LeagueAppProps): JSX.Element {
             token={token}
             onKey={useKey}
             view={view}
-            onOpen={open}
+            onOpen={openPage}
           />
         )}
         <SiteFooter />

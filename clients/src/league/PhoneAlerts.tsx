@@ -16,6 +16,18 @@ import {
   type Status,
 } from "./phone-alerts";
 
+/**
+ * While a change is saving the controls are marked busy but not `disabled`: a disabled control
+ * loses keyboard focus, which throws the person back to the top of the page. A press while busy
+ * is cancelled (a box stays as it was) and sends nothing.
+ */
+function hold(busy: boolean): {
+  readonly "aria-disabled"?: "true";
+  readonly onClick?: (event: Event) => void;
+} {
+  return busy ? { "aria-disabled": "true", onClick: (event: Event) => event.preventDefault() } : {};
+}
+
 const ALL_LABEL = "Alert me for all my leagues";
 const ALL_WAIVERS_LABEL =
   "Also waiver moves: the evening before claims run, Sunday and Monday night, in all leagues";
@@ -78,6 +90,7 @@ export const ALMOST_UNREAD = "Couldn't check which leagues are chosen.";
 export const ALMOST = "Almost done: this phone is on, but no league is chosen yet.";
 export const NO_LEAGUE = "This phone can get alerts, but no league is chosen, so none will come.";
 export const TEST_SENT = "Sent. It should arrive in a few seconds.";
+export const SAVED = "Saved.";
 
 async function find(props: PhoneAlertsProps): Promise<State> {
   const { serverUrl, fetch, token, browser } = props;
@@ -333,6 +346,9 @@ function usePhoneAlerts(props: PhoneAlertsProps) {
       const problem = await send("all", allBody(props, on, waivers));
       if (problem === null || problem === LOST) await recheck();
       else setNote(problem);
+      // A clean save says so; a read that failed has already put its own words there.
+      // (`act` cleared the note when this started, so only words from this save can be there.)
+      if (problem === null) setNote((now) => now ?? SAVED);
     }, box);
   const show = (watching: boolean, waivers: boolean): void =>
     setState((now) => (now.kind === "on" ? { ...now, watching, waivers } : now));
@@ -342,7 +358,10 @@ function usePhoneAlerts(props: PhoneAlertsProps) {
       // Shown at once (with "Saving…"), and put back if the server says no.
       show(on, on && waivers);
       const problem = await send("leagues", leagueBody(props, on, waivers));
-      if (problem === null) return;
+      if (problem === null) {
+        setNote(SAVED);
+        return;
+      }
       if (problem === LOST) return recheck();
       setNote(problem);
       show(state.watching, state.waivers);
@@ -381,8 +400,8 @@ function AllLeagues(props: {
         <input
           type="checkbox"
           checked={props.all}
-          disabled={busy}
-          onChange={(event) => setAll(event.currentTarget.checked, props.waivers, "all")}
+          {...hold(busy)}
+          onChange={(event) => !busy && setAll(event.currentTarget.checked, props.waivers, "all")}
         />
         <span>{ALL_LABEL}</span>
       </label>
@@ -392,8 +411,8 @@ function AllLeagues(props: {
           <input
             type="checkbox"
             checked={props.waivers}
-            disabled={busy}
-            onChange={(event) => setAll(true, event.currentTarget.checked, "allWaivers")}
+            {...hold(busy)}
+            onChange={(event) => !busy && setAll(true, event.currentTarget.checked, "allWaivers")}
           />
           <span>{ALL_WAIVERS_LABEL}</span>
         </label>
@@ -422,8 +441,8 @@ function League(props: {
         <input
           type="checkbox"
           checked={props.watching}
-          disabled={busy}
-          onChange={(event) => watch(event.currentTarget.checked, props.waivers, "league")}
+          {...hold(busy)}
+          onChange={(event) => !busy && watch(event.currentTarget.checked, props.waivers, "league")}
         />
         <span>Alert me before kickoff for this league</span>
       </label>
@@ -433,8 +452,8 @@ function League(props: {
           <input
             type="checkbox"
             checked={props.waivers}
-            disabled={busy}
-            onChange={(event) => watch(true, event.currentTarget.checked, "leagueWaivers")}
+            {...hold(busy)}
+            onChange={(event) => !busy && watch(true, event.currentTarget.checked, "leagueWaivers")}
           />
           <span>Also waiver moves: the evening before claims run, Sunday and Monday night</span>
         </label>
@@ -461,8 +480,8 @@ function Switch(props: {
         <button
           type="button"
           class="ot-btn"
-          disabled={busy}
-          onClick={() => turnOn(state.publicKey)}
+          {...hold(busy)}
+          onClick={() => !busy && turnOn(state.publicKey)}
         >
           Turn on alerts
         </button>
@@ -475,7 +494,12 @@ function Switch(props: {
     <>
       <p>{state.almost ? ALMOST : noLeague ? NO_LEAGUE : "Alerts are on for this phone."}</p>
       {state.almost && (
-        <button type="button" class="ot-btn" disabled={busy} onClick={() => props.alerts.retry()}>
+        <button
+          type="button"
+          class="ot-btn"
+          {...hold(busy)}
+          onClick={() => !busy && props.alerts.retry()}
+        >
           Finish
         </button>
       )}
@@ -499,14 +523,19 @@ function Switch(props: {
         </>
       )}
       <p class="otl-alert-actions">
-        <button type="button" class="ot-btn" disabled={busy} onClick={() => test(state.device)}>
+        <button
+          type="button"
+          class="ot-btn"
+          {...hold(busy)}
+          onClick={() => !busy && test(state.device)}
+        >
           Send a test alert
         </button>
         <button
           type="button"
           class="otl-refresh"
-          disabled={busy}
-          onClick={() => turnOff(state.device)}
+          {...hold(busy)}
+          onClick={() => !busy && turnOff(state.device)}
         >
           Turn off
         </button>
@@ -529,7 +558,12 @@ export function PhoneAlerts(props: PhoneAlertsProps): JSX.Element | null {
           {state.kind === "unsure" && state.reason !== null && (
             <p class="otl-note">{state.reason}</p>
           )}
-          <button type="button" class="ot-btn" disabled={alerts.busy} onClick={alerts.retry}>
+          <button
+            type="button"
+            class="ot-btn"
+            {...hold(alerts.busy)}
+            onClick={() => !alerts.busy && alerts.retry()}
+          >
             Try again
           </button>
         </>
@@ -540,13 +574,14 @@ export function PhoneAlerts(props: PhoneAlertsProps): JSX.Element | null {
         <p class="otl-note">This browser can't receive alerts. Try Chrome or Safari on a phone.</p>
       )}
       <Switch alerts={alerts} platform={props.platform} username={props.username} />
-      {note !== null && (
-        <p class="otl-note" role="status">
-          {note}
-        </p>
-      )}
+      <div role="status">{note !== null && <p class="otl-note">{note}</p>}</div>
       {alerts.unclear && state.kind === "on" && !state.almost && (
-        <button type="button" class="ot-btn" disabled={alerts.busy} onClick={alerts.retry}>
+        <button
+          type="button"
+          class="ot-btn"
+          {...hold(alerts.busy)}
+          onClick={() => !alerts.busy && alerts.retry()}
+        >
           Try again
         </button>
       )}
