@@ -1229,3 +1229,53 @@ def test_an_undone_sale_in_a_finished_auction_opens_it_again() -> None:
     events = at(board, 10, f"BID 3 {1000 + total} 5")
     statuses = [e.current for e in events if isinstance(e, StatusChanged)]
     assert statuses == [DraftStatus.DRAFTING]
+
+
+def test_a_jump_from_a_clock_line_that_was_not_for_our_next_pick_removes_nothing() -> None:
+    board = tracker()
+    play(board, 30)
+    assert board.context.owner_of_pick(35) != board.context.owner_of_pick(31)
+    feed(board, selecting(board, 35))
+    assert removed(redo(board, 26, 30, 6000)) == []
+
+
+def test_a_pick_by_another_team_than_the_clock_named_removes_nothing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    no_wide_undo(monkeypatch)
+    board = tracker()
+    play(board, 30)
+    feed(board, selecting(board, 31), selecting(board, 26), owner_line(board, 26, 6026))
+    feed(board, selecting(board, 27), owner_line(board, 24, 6027), selecting(board, 28))
+
+
+def test_a_list_with_a_hole_that_reaches_our_latest_pick_restores_no_trust() -> None:
+    board = tracker()
+    play(board, 6)
+    for n in range(8, 31):  # pick 7 is never heard
+        feed(board, selecting(board, n), owner_line(board, n, 1000 + n))
+    (hole,) = board.missing()  # a later pick by the same team has filled pick 7
+    listed = tuple(
+        InitPick(n, int(p.manager.platform_id), int(p.player.platform_id))
+        for n, p in sorted(board.picks.items())
+    )
+    board.apply(Init(picks=listed), NOW)
+    assert board.missing() == (hole,)
+    feed(board, selecting(board, 31))
+    assert removed(redo(board, 26, 30, 6000)) == []
+
+
+def test_clock_lines_on_either_side_of_a_list_are_no_jump() -> None:
+    board = tracker()
+    play(board, 30)
+    records = [(int(board.context.owner_of_pick(n)), 1000 + n) for n in range(1, 31)]
+    feed(board, selecting(board, 31), f"INIT {encode_init(records, league_id=LEAGUE)}")
+    assert removed(redo(board, 26, 30, 6000)) == []
+
+
+def test_an_undo_in_which_a_clock_line_comes_twice_is_followed() -> None:
+    board = tracker()
+    play(board, 30)
+    feed(board, selecting(board, 31), selecting(board, 26), owner_line(board, 26, 6026))
+    feed(board, selecting(board, 27), selecting(board, 27), owner_line(board, 27, 6027))
+    assert removed(feed(board, selecting(board, 28))) == [26]

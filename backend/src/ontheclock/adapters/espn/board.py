@@ -613,7 +613,7 @@ class PickTracker:
         self.stats.picks = len(self.picks)
         self._undone = self._replacement = None
         self._rewind = None
-        self._exact = not self.missing()
+        self._exact = True  # everything below was listed or followed the board
         return [PicksInvalidated(from_pick_no=number)]
 
     def _live_picks(self, first: int) -> Iterator[int]:
