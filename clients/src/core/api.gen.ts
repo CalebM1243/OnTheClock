@@ -877,7 +877,7 @@ export interface LineupOut {
   readonly closeCalls: readonly LineupSwapOut[];
   readonly fine: boolean;
   readonly holes: readonly LineupHoleOut[];
-  readonly live: LineupLiveOut | null;
+  readonly live?: LineupLiveOut;
   readonly noOdds: string | null;
   readonly notes: readonly string[];
   readonly oddsBest: number | null;
@@ -888,9 +888,9 @@ export interface LineupOut {
   readonly pointsBest: number;
   readonly pointsSet: number;
   readonly projectionsAt: string | null;
-  readonly rainPending: boolean;
+  readonly rainPending?: boolean;
   readonly startersKnown: boolean;
-  readonly survive: LineupSurviveOut | null;
+  readonly survive?: LineupSurviveOut;
   readonly team: string;
   readonly upside: LineupUpsideOut | null;
   readonly week: number;
@@ -901,15 +901,15 @@ export interface LineupPlayerOut {
   readonly counted: number | null;
   readonly high: number;
   readonly injury: string | null;
-  readonly kickoff: string | null;
-  readonly locked: boolean;
+  readonly kickoff?: string;
+  readonly locked?: boolean;
   readonly low: number;
   readonly name: string;
   readonly playerId: string;
   readonly position: string | null;
   readonly projected: number;
-  readonly rain: boolean;
-  readonly scored: number | null;
+  readonly rain?: boolean;
+  readonly scored?: number;
   readonly team: string | null;
 }
 
@@ -1328,7 +1328,7 @@ export type Presence = (typeof Presence_VALUES)[number];
 export interface ProjectionsUsed {
   readonly asOf: string | null;
   readonly daysOld: number | null;
-  readonly expertRanks?: ExpertRanksUsed | null;
+  readonly expertRanks?: ExpertRanksUsed;
   readonly players: number;
   readonly readAt: string | null;
   readonly rulesNotApplied: Readonly<Partial<Record<string, number>>>;
@@ -2177,7 +2177,7 @@ export interface WhatIfMedianOut {
 export interface WhatIfOut {
   readonly cells: readonly WhatIfCellOut[];
   readonly games: readonly WhatIfGameOut[];
-  readonly median?: WhatIfMedianOut | null;
+  readonly median?: WhatIfMedianOut;
   readonly playoffTeams: number | null;
   readonly regularWeeks: number;
   readonly teams: readonly number[];

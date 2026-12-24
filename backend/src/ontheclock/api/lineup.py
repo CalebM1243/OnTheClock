@@ -15,6 +15,7 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request
 from pydantic import Field
+from pydantic.config import JsonDict
 
 from ontheclock.adapters.errors import (
     NotFoundError,
@@ -45,6 +46,10 @@ from ontheclock.waivers.matchup import GameLines
 from ontheclock.waivers.resting import LAST_WEEK, settled_notes
 from ontheclock.waivers.service import LeagueNotReadyError
 
+OMITTED: JsonDict = {"x-omitted": True}
+"""Marks a field the server leaves out of the answer (``exclude_if``): ``gen-api.mjs`` types it
+as optional and never null, so a page test can't spell out ``null`` for a key that never comes."""
+
 router = APIRouter(
     prefix="/api/v1",
     tags=["lineup"],
@@ -68,13 +73,17 @@ class LineupPlayerOut(DomainModel):
     """1 in 10 weeks he scores more than this."""
     counted: float | None = None
     """What the advice counts him for where that isn't ``projected``."""
-    rain: bool = Field(default=False, exclude_if=lambda v: not v)
+    rain: bool = Field(default=False, exclude_if=lambda v: not v, json_schema_extra=OMITTED)
     """Rain is forecast at his open-air game, so ``counted`` is lower (docs/LINEUP.md)."""
-    locked: bool = Field(default=False, exclude_if=lambda v: not v)
+    locked: bool = Field(default=False, exclude_if=lambda v: not v, json_schema_extra=OMITTED)
     """His game has started, so he can't be moved."""
-    scored: float | None = Field(default=None, exclude_if=lambda v: v is None)
+    scored: float | None = Field(
+        default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED
+    )
     """What he has scored; ``projected`` and the range then are for his final score."""
-    kickoff: datetime | None = Field(default=None, exclude_if=lambda v: v is None)
+    kickoff: datetime | None = Field(
+        default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED
+    )
     """When his game starts and he can no longer be moved; left out once it has, and when
     the week's schedule isn't known."""
 
@@ -196,11 +205,15 @@ class LineupOut(DomainModel):
     projections_at: datetime | None
     weekly_source: str = "sleeper"
     """As for waiver advice: where this week's numbers came from."""
-    survive: LineupSurviveOut | None = Field(default=None, exclude_if=lambda v: v is None)
+    survive: LineupSurviveOut | None = Field(
+        default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED
+    )
     """Guillotine leagues with my team still in; left out of every other answer."""
-    live: LineupLiveOut | None = Field(default=None, exclude_if=lambda v: v is None)
+    live: LineupLiveOut | None = Field(
+        default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED
+    )
     """Once games have started and their scores are counted."""
-    rain_pending: bool = Field(default=False, exclude_if=lambda v: not v)
+    rain_pending: bool = Field(default=False, exclude_if=lambda v: not v, json_schema_extra=OMITTED)
     """The rain forecast was still being read, so this answer has no rain in it; ask again
     in a few seconds."""
 

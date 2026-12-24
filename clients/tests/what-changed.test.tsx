@@ -23,9 +23,7 @@ function player(name: string, injury: string | null = null): LineupPlayerOut {
     high: 18,
     locked: false,
     rain: false,
-    scored: null,
     counted: null,
-    kickoff: null,
   };
 }
 
@@ -65,8 +63,6 @@ const BASE: LineupOut = {
   closeCalls: [],
   best: [{ slot: "RB", player: player("Bijan Robinson", "Questionable") }],
   projectionsAt: new Date(START).toISOString(),
-  survive: null,
-  live: null,
   rainPending: false,
 };
 
