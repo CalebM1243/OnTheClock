@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from ontheclock.api.web import API_CSP, DASHBOARD_CSP, THEME_INIT_HASH, dashboard_csp
+from ontheclock.api.web import API_CSP, DASHBOARD_CSP, ROBOTS_TXT, THEME_INIT_HASH, dashboard_csp
 from ontheclock.config import Settings
 from ontheclock.main import create_app
 
@@ -152,3 +152,27 @@ def test_the_pictures_switch_reaches_the_served_policy(tmp_path: Path) -> None:
         with TestClient(create_app(settings)) as client:
             policy = client.get("/app/").headers["Content-Security-Policy"]
         assert ("espncdn" in policy) is expected
+
+
+def test_robots_txt_lists_only_the_front_page_guide_privacy_and_terms(dashboard: Path) -> None:
+    with api(dashboard_dir=dashboard) as client:
+        answer = client.get("/robots.txt")
+    assert answer.status_code == 200
+    assert answer.headers["content-type"].startswith("text/plain")
+    assert answer.text == ROBOTS_TXT
+    rules = [line for line in answer.text.splitlines() if line.startswith(("Allow", "Disallow"))]
+    assert rules == [
+        "Allow: /app/$",
+        "Allow: /app/guide/",
+        "Allow: /app/privacy/",
+        "Allow: /app/terms/",
+        "Disallow: /",
+    ]
+    # Nothing a person's account or league lives at is allowed.
+    for private in ("/app/league", "/app/account", "/api", "/auth", "/admin"):
+        assert not any(rule.split(": ")[1].startswith(private) for rule in rules[:-1])
+
+
+def test_without_a_dashboard_there_is_no_robots_txt() -> None:
+    with api() as client:
+        assert client.get("/robots.txt").status_code == 404

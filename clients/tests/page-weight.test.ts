@@ -7,8 +7,13 @@ import { gzipSync } from "node:zlib";
 
 import { describe, expect, it } from "vitest";
 
-// @ts-expect-error plain .mjs script with no type file
-import { pageWeights, referencedFiles, staticImports } from "../scripts/page-weight.mjs";
+import {
+  dynamicImports,
+  pageWeights,
+  referencedFiles,
+  staticImports,
+  // @ts-expect-error plain .mjs script with no type file
+} from "../scripts/page-weight.mjs";
 
 describe("referencedFiles", () => {
   it("lists scripts, preloads and style sheets, not icons or other sites", () => {
@@ -27,7 +32,39 @@ describe("staticImports", () => {
   });
 });
 
+describe("dynamicImports", () => {
+  it("finds code fetched on demand, in any quote style, and not static imports", () => {
+    const js = 'import"./a.js";x=()=>import("./b.js");y=import(`./c.js`);z=import(\'./d.js\')';
+    expect(dynamicImports(js).sort()).toEqual(["./b.js", "./c.js", "./d.js"]);
+  });
+});
+
 describe("pageWeights", () => {
+  it("weighs each piece a page fetches later on its own, the page's code included once", () => {
+    const dist = mkdtempSync(join(tmpdir(), "weight-"));
+    mkdirSync(join(dist, "assets"));
+    const noise = (n: number): string => randomBytes(n).toString("hex");
+    const files = {
+      shared: `/*${noise(3000)}*/`,
+      front: `import"./shared.js";/*${noise(1000)}*/`,
+      app: `import"./shared.js";/*${noise(4000)}*/`,
+      main: `import"./shared.js";import("./front-AbCd1234.js");import("./app-WxYz5678.js");/*${noise(500)}*/`,
+      html: `<script type="module" src="./assets/main.js"></script>`,
+    };
+    writeFileSync(join(dist, "assets", "shared.js"), files.shared);
+    writeFileSync(join(dist, "assets", "front-AbCd1234.js"), files.front);
+    writeFileSync(join(dist, "assets", "app-WxYz5678.js"), files.app);
+    writeFileSync(join(dist, "assets", "main.js"), files.main);
+    writeFileSync(join(dist, "index.html"), files.html);
+    const size = (text: string): number => gzipSync(text).length;
+    const entry = size(files.html) + size(files.main) + size(files.shared);
+    const weights = pageWeights(dist);
+    expect(weights["."]).toBe(entry);
+    // A visit that needs the front page downloads the entry and the front page, never the app.
+    expect(weights[". +front"]).toBe(entry + size(files.front));
+    expect(weights[". +app"]).toBe(entry + size(files.app));
+  });
+
   it("counts each file once, with what the script imports, and leaves lazy code out", () => {
     const dist = mkdtempSync(join(tmpdir(), "weight-"));
     mkdirSync(join(dist, "assets"));
