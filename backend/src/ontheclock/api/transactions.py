@@ -26,7 +26,9 @@ from ontheclock.adapters.errors import (
     UnexpectedPayloadError,
 )
 from ontheclock.api.espn import _body, _parse
+from ontheclock.api.league_names import own_team
 from ontheclock.api.look_back import history_is_current
+from ontheclock.api.my_team import MyUser, sleeper_my_team
 from ontheclock.api.playoff_odds import espn_report_and_inputs, keep_espn_odds
 from ontheclock.api.powerrank import get_store_of as get_power_store_of
 from ontheclock.api.security import limit_client, require_token
@@ -388,6 +390,8 @@ class TransactionCard(DomainModel):
     profiles: list[ManagerProfileOut] = Field(default_factory=list)
     team_names: dict[str, str] = Field(default_factory=dict)
     """Team number (as text) to the name the platform shows; missing = "Team N"."""
+    my_team: int | None = None
+    """The person's own team, when it is known."""
     read_at: datetime | None = None
     luck: LuckOut | None = None
     """Schedule luck of the regular season; absent when the schedule is not known."""
@@ -481,9 +485,13 @@ def get_card_store(request: Request) -> CardStore:
 async def sleeper_transactions(
     league_id: Annotated[str, Path(pattern=r"^\d{1,25}$")],
     service: Annotated[TransactionService, Depends(get_service)],
+    request: Request,
+    user: MyUser = None,
 ) -> TransactionCard:
     try:
-        return TransactionCard.of(await service.report(league_id), datetime.now(UTC))
+        card = TransactionCard.of(await service.report(league_id), datetime.now(UTC))
+        mine = await sleeper_my_team(request.app.state.sleeper_client, league_id, user)
+        return card.model_copy(update={"my_team": mine})
     except NotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except TransactionsNotReadyError as exc:
@@ -495,6 +503,12 @@ async def sleeper_transactions(
 
 
 EspnLeagueId = Annotated[str, Path(pattern=r"^\d{1,12}$")]
+
+
+def _mine(request: Request, league_id: str, card: TransactionCard) -> TransactionCard:
+    """The card with the person's own ESPN team, from their waivers read."""
+    mine = own_team(request.app, _caller_key(request), league_id)
+    return card.model_copy(update={"my_team": mine})
 
 
 @router.post(
@@ -531,12 +545,12 @@ async def espn_transactions_from_history(
         slot.release()
     if _shorter_than_kept(request.app, _caller_key(request), league_id, graded):
         # A read with fewer weeks never replaces a fuller one of the same season (#960).
-        return TransactionCard.of(graded.card, read_at)
+        return _mine(request, league_id, TransactionCard.of(graded.card, read_at))
     _keep_history_reads(request.app, _caller_key(request), league_id, graded, read_at)
     kind = Kind.HISTORY_OVER if graded.over else Kind.HISTORY
     await keep_copy(request, league_id, kind, raw, read_at)
     await forget_if_deleted(request.app, _caller_account(request))
-    return TransactionCard.of(graded.card, read_at)
+    return _mine(request, league_id, TransactionCard.of(graded.card, read_at))
 
 
 @dataclasses.dataclass(frozen=True)
@@ -672,4 +686,4 @@ def espn_transactions_kept(
             status_code=404,
             detail="No ESPN read of this league's moves yet: open it on ESPN with the extension.",
         )
-    return TransactionCard.of(kept.card, kept.read_at)
+    return _mine(request, league_id, TransactionCard.of(kept.card, kept.read_at))
