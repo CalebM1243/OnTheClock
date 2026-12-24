@@ -191,6 +191,37 @@ def last_week(league: Mapping[str, Json], *, max_week: int) -> int:
     return max_week
 
 
+def finished_week(league: Mapping[str, Json], state: Mapping[str, Json], *, max_week: int) -> int:
+    """The last week of the league that is over: 0 when none is.
+
+    :func:`last_week` alone counts weeks nobody has played (18 for a league that has not
+    scored a week, and the running week itself). With Sleeper's NFL state (``season``,
+    ``season_type``, ``week``) this cuts it to what a look-back page may grade:
+
+    * the state is in the league's season and ``pre``: 0;
+    * ``regular``: up to the week before the running one (its games are not all played);
+    * ``post``/``off`` or anything else: :func:`last_week` as it is;
+    * the state is in a later season: :func:`last_week`; in an earlier one: 0.
+
+    A season or ``week`` that isn't a whole number keeps :func:`last_week`.
+    """
+    upto = last_week(league, max_week=max_week)
+    league_season, state_season = _int(league.get("season")), _int(state.get("season"))
+    if league_season is None or state_season is None:
+        return upto
+    if state_season > league_season:
+        return upto
+    if state_season < league_season:
+        return 0
+    kind = state.get("season_type")
+    if kind == "pre":
+        return 0
+    week = state.get("week")
+    if kind == "regular" and isinstance(week, int) and not isinstance(week, bool):
+        return min(upto, max(week - 1, 0))
+    return upto
+
+
 # ------------------------------------------------------------------- pieces
 
 
