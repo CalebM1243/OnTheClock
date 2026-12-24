@@ -150,8 +150,3 @@ def test_another_account_is_not_told_by_this_ones_read(
         _last_season(api, sam)
         _new_season_read(api, jake)
         assert api.get(ROUTES + "power", headers=sam).status_code == 200
-
-
-def test_the_client_matches_the_same_start() -> None:
-    client = Path(__file__).parents[3] / "clients" / "src" / "league" / "season-over.ts"
-    assert f'STARTS_START = "{STARTS_START}"' in client.read_text(encoding="utf-8")

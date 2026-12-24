@@ -6,14 +6,14 @@
  * the page's own text.
  *
  * The start of the sentence is `season_over_text` in
- * `backend/src/ontheclock/waivers/season_end.py`; a backend test pins it.
+ * `backend/src/ontheclock/waivers/season_end.py`; the backend test and clients/tests/espn-starts-once.test.tsx use the same sentence.
  */
 import type { Answer } from "./load";
 
 export const SEASON_OVER_START = "This league's season ended after week";
 /** An ESPN look-back page before a week has been played (issue #1038): "This page starts
  * once week 1 has been played." Start of `starts_text` in
- * `backend/src/ontheclock/api/look_back.py`; a backend test pins it. */
+ * `backend/src/ontheclock/api/look_back.py`; the backend test and clients/tests/espn-starts-once.test.tsx use the same sentence. */
 export const STARTS_START = "This page starts once week";
 const MAX_LENGTH = 200;
 
