@@ -42,43 +42,43 @@ router = APIRouter(
 )
 
 
-class PlayerLineOut(DomainModel):
+class StoryPlayerLineOut(DomainModel):
     name: str
     position: str | None
     points: float
 
 
-class SwapOut(DomainModel):
-    out: PlayerLineOut
-    into: PlayerLineOut
+class StorySwapOut(DomainModel):
+    out: StoryPlayerLineOut
+    into: StoryPlayerLineOut
     gain: float
     flips: bool
     """The side lost (or tied) and this change alone makes it win."""
 
 
-class RecordOut(DomainModel):
+class StoryRecordOut(DomainModel):
     wins: int
     losses: int
     ties: int
 
 
-class SideOut(DomainModel):
+class StorySideOut(DomainModel):
     team: int
     name: str
     points: float
-    record: RecordOut | None
+    record: StoryRecordOut | None
     """After the week, regular season only (a weekly median game included)."""
-    starters: list[PlayerLineOut]
-    bench: list[PlayerLineOut]
+    starters: list[StoryPlayerLineOut]
+    bench: list[StoryPlayerLineOut]
     best_points: float | None
     """The best legal lineup from the roster, in hindsight; absent: no lineup known."""
     left_on_bench: float | None
     best_lineup_wins: bool
-    swap: SwapOut | None
+    swap: StorySwapOut | None
     above_median: bool | None = None
 
 
-class SeriesOut(DomainModel):
+class StorySeriesOut(DomainModel):
     first_wins: int
     second_wins: int
     ties: int
@@ -89,18 +89,18 @@ class SeriesOut(DomainModel):
     """Meetings in a row the loser had won before this game ended it."""
 
 
-class GameOut(DomainModel):
+class StoryGameOut(DomainModel):
     week: int
     playoff: bool
-    first: SideOut
+    first: StorySideOut
     """The winner; with a tie, the lower-numbered team."""
-    second: SideOut
+    second: StorySideOut
     winner: int | None
     margin: float
-    series: SeriesOut | None = None
+    series: StorySeriesOut | None = None
 
 
-class AwardEntryOut(DomainModel):
+class StoryAwardEntryOut(DomainModel):
     team: int
     name: str
     points: float
@@ -108,17 +108,17 @@ class AwardEntryOut(DomainModel):
     count: int | None = None
 
 
-class AwardOut(DomainModel):
+class StoryAwardOut(DomainModel):
     kind: str
-    entries: list[AwardEntryOut]
+    entries: list[StoryAwardEntryOut]
     """Every team tied for the award."""
 
 
-class TeamLineOut(DomainModel):
+class StoryTeamLineOut(DomainModel):
     team: int
     name: str
     points: float | None
-    record: RecordOut | None
+    record: StoryRecordOut | None
     points_for: float | None
     expected_wins: float | None
     luck: float | None
@@ -128,14 +128,14 @@ class TeamLineOut(DomainModel):
     """"in" / "out": the playoffs are certain / out of reach on wins alone."""
 
 
-class NextGameOut(DomainModel):
+class StoryNextGameOut(DomainModel):
     first: int
     second: int
     first_name: str
     second_name: str
-    first_record: RecordOut | None
-    second_record: RecordOut | None
-    series: SeriesOut | None = None
+    first_record: StoryRecordOut | None
+    second_record: StoryRecordOut | None
+    series: StorySeriesOut | None = None
 
 
 class GameTextOut(DomainModel):
@@ -167,14 +167,14 @@ class WeekStory(DomainModel):
     finished_weeks: list[int]
     playoff: bool
     regular_weeks: int
-    games: list[GameOut]
+    games: list[StoryGameOut]
     """Closest game first."""
     idle: list[int]
-    awards: list[AwardOut]
-    table: list[TeamLineOut]
+    awards: list[StoryAwardOut]
+    table: list[StoryTeamLineOut]
     """Every team, best power rank first."""
     median: float | None
-    next_games: list[NextGameOut]
+    next_games: list[StoryNextGameOut]
     playoff_teams: int | None
     playoff_scores_known: bool
     guillotine: bool

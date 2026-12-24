@@ -161,19 +161,6 @@ export interface AvailabilityReport {
   readonly upcomingPicks: readonly UpcomingPickOutlook[];
 }
 
-export interface AwardEntryOut {
-  readonly count: number | null;
-  readonly name: string;
-  readonly player: string | null;
-  readonly points: number;
-  readonly team: number;
-}
-
-export interface AwardOut {
-  readonly entries: readonly AwardEntryOut[];
-  readonly kind: string;
-}
-
 export interface BlockOut {
   readonly name: string;
   readonly nflTeam: string | null;
@@ -617,6 +604,16 @@ export interface FramesApplied {
   readonly lines: number;
   readonly missing: readonly number[];
   readonly picks: number;
+}
+
+export interface GameOut {
+  readonly margin: number;
+  readonly pointsA: number;
+  readonly pointsB: number;
+  readonly season: number;
+  readonly teamA: number;
+  readonly teamB: number;
+  readonly week: number;
 }
 
 export interface GameTextOut {
@@ -1075,16 +1072,6 @@ export interface MyFeeds {
   readonly feeds: readonly MyFeed[];
 }
 
-export interface NextGameOut {
-  readonly first: number;
-  readonly firstName: string;
-  readonly firstRecord: RecordOut | null;
-  readonly second: number;
-  readonly secondName: string;
-  readonly secondRecord: RecordOut | null;
-  readonly series: SeriesOut | null;
-}
-
 export interface NoteIn {
   readonly note: string;
   readonly tag: "target" | "avoid" | "sleeper" | "watch" | null;
@@ -1196,12 +1183,6 @@ export interface PairOut {
 
 export const Platform_VALUES = ["sleeper", "espn"] as const;
 export type Platform = (typeof Platform_VALUES)[number];
-
-export interface PlayerLineOut {
-  readonly name: string;
-  readonly points: number;
-  readonly position: string | null;
-}
 
 export interface PlayerOdds {
   readonly adp: number;
@@ -1401,12 +1382,6 @@ export interface RecentPickOut {
   readonly team: string;
 }
 
-export interface RecordOut {
-  readonly losses: number;
-  readonly ties: number;
-  readonly wins: number;
-}
-
 export interface RegretBlunderOut {
   readonly benched: readonly string[];
   readonly lostWin: boolean;
@@ -1508,8 +1483,8 @@ export interface RewindTotalsOut {
 }
 
 export interface RivalriesOut {
-  readonly blowouts: readonly ontheclock__api__rivalries__GameOut[];
-  readonly closest: readonly ontheclock__api__rivalries__GameOut[];
+  readonly blowouts: readonly GameOut[];
+  readonly closest: readonly GameOut[];
   readonly games: number;
   readonly leftOut: number;
   readonly myTeam: number | null;
@@ -1726,15 +1701,6 @@ export interface SentOut {
   readonly sent: boolean;
 }
 
-export interface SeriesOut {
-  readonly endedRun: number;
-  readonly firstWins: number;
-  readonly runAfter: number;
-  readonly runBefore: number;
-  readonly secondWins: number;
-  readonly ties: number;
-}
-
 export interface ServedAdvice {
   readonly advice: DraftAdvice;
   readonly dynasty: DynastyView | null;
@@ -1809,20 +1775,6 @@ export interface ShownHabit {
   readonly value: number;
 }
 
-export interface SideOut {
-  readonly aboveMedian: boolean | null;
-  readonly bench: readonly PlayerLineOut[];
-  readonly bestLineupWins: boolean;
-  readonly bestPoints: number | null;
-  readonly leftOnBench: number | null;
-  readonly name: string;
-  readonly points: number;
-  readonly record: RecordOut | null;
-  readonly starters: readonly PlayerLineOut[];
-  readonly swap: SwapOut | null;
-  readonly team: number;
-}
-
 export interface SleeperLeagueFormat {
   readonly guillotine: boolean;
 }
@@ -1870,6 +1822,94 @@ export interface StartOut {
 export const Status_VALUES = ["offered", "accepted", "refused", "not_interested"] as const;
 export type Status = (typeof Status_VALUES)[number];
 
+export interface StoryAwardEntryOut {
+  readonly count: number | null;
+  readonly name: string;
+  readonly player: string | null;
+  readonly points: number;
+  readonly team: number;
+}
+
+export interface StoryAwardOut {
+  readonly entries: readonly StoryAwardEntryOut[];
+  readonly kind: string;
+}
+
+export interface StoryGameOut {
+  readonly first: StorySideOut;
+  readonly margin: number;
+  readonly playoff: boolean;
+  readonly second: StorySideOut;
+  readonly series: StorySeriesOut | null;
+  readonly week: number;
+  readonly winner: number | null;
+}
+
+export interface StoryNextGameOut {
+  readonly first: number;
+  readonly firstName: string;
+  readonly firstRecord: StoryRecordOut | null;
+  readonly second: number;
+  readonly secondName: string;
+  readonly secondRecord: StoryRecordOut | null;
+  readonly series: StorySeriesOut | null;
+}
+
+export interface StoryPlayerLineOut {
+  readonly name: string;
+  readonly points: number;
+  readonly position: string | null;
+}
+
+export interface StoryRecordOut {
+  readonly losses: number;
+  readonly ties: number;
+  readonly wins: number;
+}
+
+export interface StorySeriesOut {
+  readonly endedRun: number;
+  readonly firstWins: number;
+  readonly runAfter: number;
+  readonly runBefore: number;
+  readonly secondWins: number;
+  readonly ties: number;
+}
+
+export interface StorySideOut {
+  readonly aboveMedian: boolean | null;
+  readonly bench: readonly StoryPlayerLineOut[];
+  readonly bestLineupWins: boolean;
+  readonly bestPoints: number | null;
+  readonly leftOnBench: number | null;
+  readonly name: string;
+  readonly points: number;
+  readonly record: StoryRecordOut | null;
+  readonly starters: readonly StoryPlayerLineOut[];
+  readonly swap: StorySwapOut | null;
+  readonly team: number;
+}
+
+export interface StorySwapOut {
+  readonly flips: boolean;
+  readonly gain: number;
+  readonly into: StoryPlayerLineOut;
+  readonly out: StoryPlayerLineOut;
+}
+
+export interface StoryTeamLineOut {
+  readonly expectedWins: number | null;
+  readonly luck: number | null;
+  readonly name: string;
+  readonly points: number | null;
+  readonly pointsFor: number | null;
+  readonly previousRank: number | null;
+  readonly race: string | null;
+  readonly rank: number | null;
+  readonly record: StoryRecordOut | null;
+  readonly team: number;
+}
+
 /**
  * What `GET /api/v1/strategies` answers.
  */
@@ -1889,26 +1929,6 @@ export interface Strategy {
   readonly rule: string;
   readonly verdict: Verdict;
   readonly withOdds: readonly SeasonResult[];
-}
-
-export interface SwapOut {
-  readonly flips: boolean;
-  readonly gain: number;
-  readonly into: PlayerLineOut;
-  readonly out: PlayerLineOut;
-}
-
-export interface TeamLineOut {
-  readonly expectedWins: number | null;
-  readonly luck: number | null;
-  readonly name: string;
-  readonly points: number | null;
-  readonly pointsFor: number | null;
-  readonly previousRank: number | null;
-  readonly race: string | null;
-  readonly rank: number | null;
-  readonly record: RecordOut | null;
-  readonly team: number;
 }
 
 export interface TeamPresence {
@@ -2220,13 +2240,13 @@ export interface WeekOut {
 }
 
 export interface WeekStory {
-  readonly awards: readonly AwardOut[];
+  readonly awards: readonly StoryAwardOut[];
   readonly finishedWeeks: readonly number[];
-  readonly games: readonly ontheclock__api__story__GameOut[];
+  readonly games: readonly StoryGameOut[];
   readonly guillotine: boolean;
   readonly idle: readonly number[];
   readonly median: number | null;
-  readonly nextGames: readonly NextGameOut[];
+  readonly nextGames: readonly StoryNextGameOut[];
   readonly playoff: boolean;
   readonly playoffScoresKnown: boolean;
   readonly playoffTeams: number | null;
@@ -2234,7 +2254,7 @@ export interface WeekStory {
   readonly recap: RecapOut;
   readonly regularWeeks: number;
   readonly season: number;
-  readonly table: readonly TeamLineOut[];
+  readonly table: readonly StoryTeamLineOut[];
   readonly week: number;
 }
 
@@ -2299,24 +2319,4 @@ export interface WhatIfSideOut {
 export interface WhatIfTradeOut {
   readonly sides: readonly WhatIfSideOut[];
   readonly week: number;
-}
-
-export interface ontheclock__api__rivalries__GameOut {
-  readonly margin: number;
-  readonly pointsA: number;
-  readonly pointsB: number;
-  readonly season: number;
-  readonly teamA: number;
-  readonly teamB: number;
-  readonly week: number;
-}
-
-export interface ontheclock__api__story__GameOut {
-  readonly first: SideOut;
-  readonly margin: number;
-  readonly playoff: boolean;
-  readonly second: SideOut;
-  readonly series: SeriesOut | null;
-  readonly week: number;
-  readonly winner: number | null;
 }
