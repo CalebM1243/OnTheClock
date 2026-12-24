@@ -629,6 +629,7 @@ function RosterSection(props: { readonly advice: WaiverAdvice }): JSX.Element {
     <section class="ots-card" aria-labelledby="otl-roster-title">
       <h2 id="otl-roster-title">Your roster this week</h2>
       <table class="otl-table">
+        <caption class="ot-sr">Your roster this week</caption>
         <thead>
           <tr>
             <th scope="col">Player</th>

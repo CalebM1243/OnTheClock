@@ -18,6 +18,7 @@ export function BestLineupTable(props: { readonly lineup: LineupOut }): JSX.Elem
   const { lineup } = props;
   return (
     <table class="otl-table">
+      <caption class="ot-sr">Your best lineup</caption>
       <thead>
         <tr>
           <th scope="col">Slot and player</th>

@@ -601,6 +601,7 @@ function AtRisk(props: { readonly survive: LineupSurviveOut }): JSX.Element {
         Each team's chance of the lowest score this week, with lineups as set now.
       </p>
       <table class="otl-table">
+        <caption class="ot-sr">Each team's chance of going out</caption>
         <thead>
           <tr>
             <th scope="col">Team</th>
