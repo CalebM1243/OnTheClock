@@ -36,6 +36,7 @@ from ontheclock.domain.events import (
     SourceRecovered,
     StatusChanged,
 )
+from ontheclock.engine import DraftEngine
 from tests.conftest import FIXED_NOW, FakeSleeperAPI, load_sleeper
 
 SCENARIO = "league_snake_3rr"
@@ -338,7 +339,7 @@ async def test_waits_quietly_before_the_draft_starts(
     assert picks_made(events) == [1, 2]
 
 
-async def test_paused_draft_stops_pick_polling(
+async def test_a_paused_draft_reads_the_picks_at_the_idle_pace(
     driver: Driver, sleeper_client: SleeperClient
 ) -> None:
     driver.at(10, set_status("paused"))
@@ -353,10 +354,80 @@ async def test_paused_draft_stops_pick_polling(
     ]
     assert driver.sleeps.count(15) == 2  # paused at t=30, 45; drafting again at t=60
     calls = [c for c in driver.fake.calls if c in (DRAFT, PICKS)]
-    # After the load and the one read for the latest pick's time: t=30 sees "paused",
-    # so no pick polls at t=30 or t=45; t=60 sees "drafting" again.
-    assert calls[:4] == [DRAFT, PICKS, DRAFT, PICKS]
-    assert calls[calls.index(DRAFT, 3) :][:4] == [DRAFT, DRAFT, DRAFT, PICKS]
+    # t=30 sees "paused": the draft and the picks then, and again at t=45.
+    # t=30 sees "paused" (draft, picks), t=45 the same, t=60 the draft says drafting.
+    pattern = [DRAFT, PICKS, DRAFT, PICKS, DRAFT, PICKS]
+    assert any(calls[i : i + 6] == pattern for i in range(3, len(calls)))
+
+
+async def test_a_draft_opened_while_paused_has_every_pick_before_it_is_synced(
+    driver: Driver, sleeper_client: SleeperClient, all_picks: list[dict[str, Any]]
+) -> None:
+    driver.fake.responses[PICKS] = all_picks[:10]
+    set_status("paused")(driver.fake)
+    driver.at(20, set_status("complete"))
+    source = driver.source(sleeper_client)
+    made: list[int] = []
+    async for event in source.events():
+        if isinstance(event, PickMade):
+            assert not source.synced
+            made.append(event.pick.pick_no)
+    assert made[:10] == list(range(1, 11))
+
+
+async def test_picks_undone_while_paused_leave_the_board(
+    driver: Driver, sleeper_client: SleeperClient, all_picks: list[dict[str, Any]]
+) -> None:
+    driver.fake.responses[PICKS] = all_picks[:10]
+    driver.at(10, set_status("paused"))
+    driver.at(40, set_picks(all_picks[:7]))
+    driver.at(90, set_status("complete"))
+    removed: list[tuple[float, int]] = []
+    async for event in driver.source(sleeper_client).events():
+        if isinstance(event, PicksInvalidated):
+            removed.append((driver.now, event.from_pick_no))
+    assert removed[0][1] == 8
+    assert removed[0][0] <= 40 + 15
+
+
+async def test_an_auction_opened_while_paused_has_every_sale(
+    fake_sleeper: FakeSleeperAPI, sleeper_client: SleeperClient
+) -> None:
+    fake_sleeper.load_scenario("league_auction")
+    draft_id = load_sleeper("league_auction", "draft")["draft_id"]
+    path = f"/draft/{draft_id}"
+    fake_sleeper.responses[path] = fake_sleeper.responses[path] | {"status": "paused"}
+    sales = load_sleeper("league_auction", "picks")
+    driver = Driver(fake_sleeper)
+    driver.at(
+        20, lambda f: f.responses.__setitem__(path, f.responses[path] | {"status": "complete"})
+    )
+    events: list[DraftEvent] = []
+    async for event in driver.source(sleeper_client, draft_id).events():
+        if driver.now == 0:
+            events.append(event)
+    context = events[0]
+    assert isinstance(context, ContextLoaded)
+    engine = DraftEngine(context.context)
+    engine.apply_all(events[1:])
+    assert engine.snapshot().picks_made == len(sales)
+    spent = sum(int(p["metadata"]["amount"]) for p in sales)
+    budget = context.context.settings.auction_budget
+    assert budget is not None
+    left = sum(team.budget_left or 0 for team in engine.snapshot().teams)
+    assert left == budget * context.context.settings.teams - spent
+
+
+async def test_a_keeper_is_not_given_the_time_of_the_latest_pick(
+    driver: Driver, sleeper_client: SleeperClient, all_picks: list[dict[str, Any]]
+) -> None:
+    keeper = all_picks[29] | {"is_keeper": True}
+    driver.fake.responses[PICKS] = [*all_picks[:10], keeper]
+    set_last_picked(epoch_ms(-60))(driver.fake)
+    driver.at(5, set_status("complete"))
+    times = picked_at(await collect(driver.source(sleeper_client)))
+    assert times[10] == FIXED_NOW - timedelta(seconds=60)
+    assert times[30] is None
 
 
 async def test_trade_during_draft_reloads_context(
@@ -535,10 +606,10 @@ def test_what_following_one_draft_costs() -> None:
     assert PollingConfig().calls_per_minute == pytest.approx(54)
     no_hints = PollingConfig(picks_seconds=1, draft_seconds=60, nudged_polls_per_minute=0)
     assert no_hints.calls_per_minute == pytest.approx(62)
-    # A slow picks cadence: waiting for the draft to start is then the dearer state,
-    # and a hint there reads the draft and its traded picks.
+    # A slow picks cadence: waiting is then the dearer state (a paused draft reads the
+    # draft, its traded picks and its picks), and a hint there reads the first two.
     slow = PollingConfig(picks_seconds=60, draft_seconds=600, idle_seconds=10)
-    assert slow.calls_per_minute == pytest.approx(12 + 40)
+    assert slow.calls_per_minute == pytest.approx(18 + 40)
 
 
 # ------------------------------------------------------------- termination

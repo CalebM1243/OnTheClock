@@ -6,7 +6,9 @@ Sleeper has no public push feed for drafts, so this polls:
   diffing by ``pick_no`` to find new picks and commissioner undos;
 * ``GET /draft/<id>`` (+ traded picks) every ``draft_seconds`` (30 s) while drafting, and
   every ``idle_seconds`` (15 s) before the draft starts or while paused, to catch status
-  changes, the draft order being set, and pick trades.
+  changes, the draft order being set, and pick trades;
+* while paused, the picks too, every ``idle_seconds``: a draft can be opened during a
+  pause, and a commissioner undoes picks during one.
 
 **Looking sooner when told to.** The Sleeper draft page itself hears each pick the
 moment it is made, and the browser extension says so (it sends no pick, only "look
@@ -165,12 +167,12 @@ class PollingConfig:
         ``draft_seconds``, and a picks read per hint. (An auction reads the draft
         instead of the picks every ``picks_seconds``, and the picks at each regular
         refresh and after a sale from the same allowance as the hints: the same sum.)
-        Before the draft starts or while it is paused: the draft and traded picks every
-        ``idle_seconds``, and those two per hint. League data is read once. This takes
-        the dearer of the two."""
+        While it is paused: the draft, traded picks and picks every ``idle_seconds``,
+        and the draft with its traded picks per hint. (Before it starts, the first two
+        only.) League data is read once. This takes the dearer of the two."""
         hints = self.nudged_polls_per_minute
         drafting = 60 / self.picks_seconds + 2 * 60 / self.draft_seconds + hints
-        waiting = 2 * 60 / self.idle_seconds + 2 * hints
+        waiting = 3 * 60 / self.idle_seconds + 2 * hints
         return max(drafting, waiting)
 
     @property
@@ -257,6 +259,8 @@ class SleeperDraftSource:
         """Sleeper's time of the latest action at the last check of the fed block; a
         fed draft from before it is not used (see :func:`_moment`)."""
         self._verified_at = -math.inf
+        self._paused_read_at = -math.inf
+        """When a paused draft's picks were last read (see :meth:`_paused_picks_due`)."""
 
     @property
     def draft_id(self) -> str:
@@ -701,12 +705,16 @@ class SleeperDraftSource:
         if draft is not None and self._is_auction:
             self._note_block(draft)
 
-        if status is DraftStatus.COMPLETE or (
-            status is DraftStatus.DRAFTING and self._picks_due(draft, refreshed)
+        if (
+            status is DraftStatus.COMPLETE
+            or (status is DraftStatus.DRAFTING and self._picks_due(draft, refreshed))
+            or (status is DraftStatus.PAUSED and self._paused_picks_due())
         ):
             changed = await self._poll_picks()
             if draft is not None and self._is_auction:
                 self._picks_read(draft, changed)
+        if status is not DraftStatus.PAUSED:
+            self._paused_read_at = -math.inf  # the next pause reads at once
         if reread:
             self._reread = False
         # An empty answer not yet believed is not the final board: look again.
@@ -731,6 +739,17 @@ class SleeperDraftSource:
         if draft.last_picked == self._picks_mark:
             return False
         return self._fed_picks() is not None or self._take_token()
+
+    def _paused_picks_due(self) -> bool:
+        """While paused the picks are read every ``idle_seconds``, however often the
+        stream is woken; fed picks cost nothing and are always looked at."""
+        if self._fed_picks() is not None:
+            return True
+        now = self._monotonic()
+        if now - self._paused_read_at < self._config.idle_seconds:
+            return False
+        self._paused_read_at = now
+        return True
 
     def _picks_read(self, draft: SleeperDraft, changed: bool) -> None:
         """An auction's picks were just read, with ``draft`` read before them. The sale
@@ -820,7 +839,12 @@ class SleeperDraftSource:
         # Only the picks already on the board when the stream starts (someone opening
         # the panel mid-draft) need the platform's time: a pick seen live is seen
         # within one poll of being made.
-        latest = max(current, default=None) if not self._polled else None
+        # A keeper sits on a late pick number but was not the latest pick made.
+        latest = (
+            max((no for no, p in current.items() if not p.is_keeper), default=None)
+            if not self._polled
+            else None
+        )
         stamp: int | None = None
         for pick_no in sorted(current.keys() - self._seen.keys()):
             sleeper_pick = current[pick_no]
