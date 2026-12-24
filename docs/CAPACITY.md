@@ -106,23 +106,41 @@ kept (a league sent again that no longer fits keeps its older copy). `/healthz` 
 ## ESPN leagues in memory (issue #1122, 2026-12-24)
 
 The leagues of accounts that sent something in the last 7 days used to stay in memory all
-that time. Now a league is held to a count (`ONTHECLOCK_ESPN_LEAGUES_IN_MEMORY`, default 150)
-and a size (`ONTHECLOCK_ESPN_LEAGUES_MEMORY_MB`, default 250), whichever is reached first. The
-size is worked out from what was sent: 10 bytes of memory for each byte of the reads (a real
-12-team league sends about 250 KB and counts about 2.5 MB; the largest a read may be, about
-540 KB, counts about 5.4 MB). Past either, the league **unused for longest** leaves every
-per-page store at once and comes back from its saved copy (`espn_leagues.sqlite3`) on the
-next page or phone alert that needs it.
+that time. Now they are held to a count (`ONTHECLOCK_ESPN_LEAGUES_IN_MEMORY`, default 150)
+and a size (`ONTHECLOCK_ESPN_LEAGUES_MEMORY_MB`, default 120). The size is worked out from
+what was sent: 10 bytes of memory for each byte of the reads (a real 12-team league sends
+about 250 KB and counts about 2.5 MB; the largest a read may be, about 540 KB, counts about
+5.4 MB). The process grows by about twice the worked-out size (pages freed by leagues that
+came and went are not all returned), so 120 MB of leagues is about 250 MB of process.
+
+**Order of letting go.** Past the count or the size, the league **unused for longest** leaves
+every per-page store at once and comes back from its saved copy (`espn_leagues.sqlite3`) on
+the next page or phone alert that needs it. Past the size only, and when that is not
+enough, the rounds reach further, each longest unused first:
+
+1. leagues with a copy on the file that nothing needs: not used in the last 10 minutes
+   (an account's latest two leagues are held back for that) and not just asked for;
+2. the same, holding back only an account's latest one;
+3. any league with a copy on the file, in use or not, except one being saved or restored
+   right now;
+4. leagues with **no copy on the file** (the file dropped it for its own total, or a save
+   failed), longest unused first, never an account's latest league. That league's page then
+   asks for ESPN to be opened again, as after a restart.
+
+The count alone never touches a league in use (rounds 2 to 4 are for the size).
 
 - **Used** is: sent, or read by a page. A phone alert and the daily look over everyone's
-  leagues count as the server's own reads: they bring a league back and keep it for 30 seconds,
-  and those leagues are the first to go again, so they never push out a league someone has open.
-- **Held back**: a league used in the last 10 minutes stays, but only an account's latest two;
-  its other leagues can go. The limits are held back by those, not broken: if every league is
-  in use, memory goes past the limit until one is not.
-- **Only with copies on disk.** A league leaves only if every read of it is on the file as it
-  is in memory. With no data key, a full file, or a copy the file dropped for its own total,
-  it stays in memory as before. A read past its keep time (7 days) stops counting.
+  leagues are the server's own reads: they bring a league back and hold it for 30 seconds,
+  and those are the first to go again. What an ask for all of an account's leagues (the
+  league list, "Alert me for all my leagues", starting a practice draft) listed or brought
+  back stays 30 seconds whatever the held back two, so the ask can read it.
+- **Counted**: an account's latest ten leagues (the stores and the file keep ten), and a
+  read until its keep time (7 days; `history_over` 180 days, the practice league 14). When
+  a read passes its time it is taken out of the memory stores at once (they otherwise drop
+  it only when its account asks again); the account's other reads of the league stay.
+- **Only with copies on disk, in the first three rounds.** A league leaves only if every read
+  of it is on the file as it is in memory. One found to have no copy is remembered until
+  it is sent again, so a full file does not make every page open look them up again.
 - **What a restart loses today, and so what leaving loses**: the time of the last background
   check, the players whose games have started, Sleeper's injury statuses and projections the
   lineup was last checked with, and newer injury corrections. They are worked out again when
@@ -134,27 +152,28 @@ next page or phone alert that needs it.
 
 **Measured** (one 1-CPU cloud machine, the real app, the real 12-team test league sent
 through the extension's routes, one account a league, memory is the process's RSS after the
-sends; the process starts at about 415 MB here, 340 to 450 on the server):
+sends; the process starts at about 420 MB here, 340 to 450 on the server):
 
-| Leagues sent (accounts of two) | Before: all stay | After: process | Leagues in memory after |
+| Leagues sent | Before: all stay | After (defaults) | Leagues in memory after |
 |---|---|---|---|
-| 200 (100) | 737 MB | 612 MB | 118 |
-| 400 (200) | 1,062 MB | 612 MB | 118 |
-| 1,000 (500) | about 2,050 MB (worked out: 1.64 MB a league) | 613 MB | 118 |
+| 200 | 737 MB | 514 MB | 56 |
+| 400 | 1,062 MB | 509 MB | 56 |
+| 1,000 | about 2,050 MB (worked out: 1.64 MB a league) | flat (not rerun at 120 MB; 613 MB at the earlier 250 MB) | |
 
 | Largest leagues the extension may send (2,000 players, 540 KB), 150 of them | Before | After |
 |---|---|---|
-| Process | about 1,300 MB (worked out) | 708 MB, 48 leagues in memory |
+| Process | about 1,300 MB (worked out) | 558 MB, 23 leagues in memory |
 
 **First open after a league left**: the first League page that needs the history read takes
-about 0.6 s (grading it again), the waiver page about 0.05 to 0.14 s, once; the next ask is 5
+about 0.7 s (grading it again), the waiver page about 0.05 to 0.16 s, once; the next ask is 5
 to 30 ms, as before.
 
 The disk is now what holds everyone's leagues: keep the 5 GB volume advice for
 `ONTHECLOCK_LEAGUE_COPIES_TOTAL_MB` below. Memory stays about level past the limit; only the
-count of reads brought back from disk grows with use. The largest-league run is 150 accounts
-of one league each: how a single account's own leagues are held back is tested in
-`tests/unit/test_league_memory.py`.
+count of reads brought back from disk grows with use. The measured runs have one league an
+account; how an account's own leagues are held back, and every round above, are tested in
+`tests/unit/test_league_memory.py` (including 60 accounts with two large leagues each and a
+small file).
 
 ## Faster pick odds (issue 827, 2026-12-23)
 

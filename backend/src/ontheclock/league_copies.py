@@ -520,10 +520,15 @@ class Restorer:
                 total += size
         return MEMORY_PER_PAYLOAD_BYTE * total
 
-    def _over(self) -> bool:
-        if self._limit > 0 and self.in_memory() > self._limit:
-            return True
+    def _over_budget(self) -> bool:
         return self._memory_bytes > 0 and self.estimated_bytes() > self._memory_bytes
+
+    def _over(self, hard: bool = False) -> bool:
+        """Over the limits: the count and the size, or (``hard``) the size alone, which is
+        the one that holds whatever else is in use."""
+        if not hard and self._limit > 0 and self.in_memory() > self._limit:
+            return True
+        return self._over_budget()
 
     def in_memory(self) -> int:
         """How many leagues are in memory now."""
@@ -761,40 +766,59 @@ class Restorer:
         if self._release is None or not self._over():
             return
         async with self._trim_lock:
-            for per_account, hold, without_copy in self._ROUNDS:
-                if not self._over():
+            for number, (per_account, hold, without_copy) in enumerate(self._ROUNDS):
+                # Leagues in use give way only to the size, never to the count.
+                if not self._over(hard=number > 0):
                     return
-                await self._round(per_account, hold, without_copy)
+                await self._round(per_account, hold, without_copy, hard=number > 0)
 
-    async def _round(self, per_account: int, hold: bool, without_copy: bool) -> None:
+    def _candidates(
+        self, per_account: int, hold: bool, without_copy: bool
+    ) -> list[tuple[float, tuple[int, str]]]:
+        """The leagues this round may let go of, longest unused first."""
+        held = self._protected(self._clock(), per_account, hold)
+        kinds_of: dict[tuple[int, str], list[tuple[int, str, Kind]]] = {}
+        for key in self._current:
+            kinds_of.setdefault(key[:2], []).append(key)
+        newest: dict[int, tuple[float, int]] = {}
+        for account, name in kinds_of:
+            at = (
+                self._used.get((account, name), float("-inf")),
+                self._stamp.get((account, name), 0),
+            )
+            newest[account] = max(newest.get(account, at), at)
+        order = []
+        for league, kinds in kinds_of.items():
+            if league in held or self._busy(league):
+                continue
+            used = self._used.get(league, float("-inf"))
+            if without_copy:
+                if (used, self._stamp.get(league, 0)) == newest[league[0]]:
+                    continue  # an account's latest league stays
+            elif league in self._nocopy or not all(k in self._safe for k in kinds):
+                continue
+            order.append((used, league))
+        order.sort()
+        return order
+
+    def _on_file(
+        self, league: tuple[int, str], tag: str, rows: set[tuple[str, Kind]]
+    ) -> list[tuple[int, str, Kind]] | None:
+        """The league's reads, if every one of them is on the file as it is in memory."""
+        kinds = self._kinds(*league)
+        if not all(k in self._safe for k in kinds):
+            return None
+        if not all(any((tag, one) in rows for one in family(k[2])) for k in kinds):
+            # Nothing to bring it back from: it stays until it is sent again.
+            self._nocopy.add(league)
+            return None
+        return kinds
+
+    async def _round(self, per_account: int, hold: bool, without_copy: bool, *, hard: bool) -> None:
         seen: dict[int, set[tuple[str, Kind]] | None] = {}
-        while self._over():
-            now = self._clock()
-            held = self._protected(now, per_account, hold)
-            kinds_of: dict[tuple[int, str], list[tuple[int, str, Kind]]] = {}
-            for key in self._current:
-                kinds_of.setdefault(key[:2], []).append(key)
-            newest: dict[int, tuple[float, int]] = {}
-            for account, name in kinds_of:
-                at = (
-                    self._used.get((account, name), float("-inf")),
-                    self._stamp.get((account, name), 0),
-                )
-                newest[account] = max(newest.get(account, at), at)
-            order = []
-            for league, kinds in kinds_of.items():
-                if league in held or self._busy(league):
-                    continue
-                used = self._used.get(league, float("-inf"))
-                if without_copy:
-                    if (used, self._stamp.get(league, 0)) == newest[league[0]]:
-                        continue  # an account's latest league stays
-                elif league in self._nocopy or not all(k in self._safe for k in kinds):
-                    continue
-                order.append((used, league))
-            order.sort()
+        while self._over(hard):
             gone = False
-            for _, league in order:
+            for _, league in self._candidates(per_account, hold, without_copy):
                 account, league_id = league
                 tag = self.store.tag(league_id)
                 rows: set[tuple[str, Kind]] = set()
@@ -816,15 +840,14 @@ class Restorer:
                     continue
                 kinds = self._kinds(account, league_id)
                 if not without_copy:
-                    if not all(k in self._safe for k in kinds):
+                    assert tag is not None  # noqa: S101
+                    found_kinds = self._on_file(league, tag, rows)
+                    if found_kinds is None:
                         continue
-                    if not all(any((tag, one) in rows for one in family(k[2])) for k in kinds):
-                        # Nothing to bring it back from: it stays until it is sent again.
-                        self._nocopy.add(league)
-                        continue
+                    kinds = found_kinds
                 self._let_go(account, league_id, tag, kinds, rows)
                 gone = True
-                if not self._over():
+                if not self._over(hard):
                     return
             if not gone:
                 return
