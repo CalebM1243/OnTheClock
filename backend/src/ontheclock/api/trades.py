@@ -49,6 +49,7 @@ from ontheclock.api.waivers import (
     get_game_lines,
     get_waivers,
     league_place,
+    no_espn_read,
 )
 from ontheclock.domain.enums import RosterSlot
 from ontheclock.domain.models import DomainModel
@@ -858,7 +859,6 @@ NO_OFFERS = "Offers are kept for signed-in accounts only."
 # ----------------------------------------------------------------------------- ESPN
 
 EspnId = Annotated[str, Path(pattern=r"^\d{1,12}$")]
-NO_ESPN_READ = "No ESPN read of this league yet: open the league on ESPN with the extension."
 
 
 async def _kept(request: Request, league_id: str) -> TradeLeague:
@@ -867,7 +867,7 @@ async def _kept(request: Request, league_id: str) -> TradeLeague:
     await current_league(request, league_id, this_week_only=False)
     league = get_trade_store_of(request.app).get(_caller_key(request), league_id)
     if league is None:
-        raise HTTPException(status_code=404, detail=NO_ESPN_READ)
+        raise await no_espn_read(request, league_id)
     return league
 
 
@@ -911,7 +911,7 @@ async def espn_trade_ideas(
     await current_league(request, league_id, this_week_only=False)  # today's injury news
     read = get_espn_store_of(app).get(caller, league_id)
     if read is None or read.snapshot is None:
-        raise HTTPException(status_code=404, detail=NO_ESPN_READ)
+        raise await no_espn_read(request, league_id)
     snapshot = read.snapshot
     byes = await get_game_lines(request).byes(snapshot.season)
     league = get_trade_store_of(app).labelled(

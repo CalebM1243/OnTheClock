@@ -358,21 +358,21 @@ class LeagueCopies:
                 ).fetchone()[0]
             )
 
-    def ran_out(self, account: int, league_id: str | None, what: str) -> bool:
-        """Whether a ``what`` read ("waivers", "scouting") of this league (of any league:
-        ``None``) was kept and has run out since, with no newer one. Never raises."""
+    def ran_out(self, account: int, league_id: str, what: str) -> bool:
+        """Whether a ``what`` read ("waivers", "scouting") of this league was kept and has
+        run out since, with no newer one. Never raises."""
         if self._key is None:
             return False
         self.purge()
-        tag = None if league_id is None else self._key.tag(league_id)
+        tag = self._key.tag(league_id)
         try:
             with self._lock:
                 found = self._db.execute(
                     "SELECT 1 FROM gone WHERE account = ? AND what = ? "
-                    "AND (? IS NULL OR league = ?) "
+                    "AND league = ? "
                     "AND NOT EXISTS (SELECT 1 FROM copies c WHERE c.account = gone.account "
                     "AND c.league = gone.league AND c.kind IN (?, ?)) LIMIT 1",
-                    (account, what, tag, tag, f"{what}", f"{what}_pre"),
+                    (account, what, tag, what, f"{what}_pre"),
                 ).fetchone()
         except sqlite3.Error as exc:
             log.warning("espn league copies: not read (%s)", type(exc).__name__)
@@ -437,7 +437,7 @@ class Restorer:
             if tag is not None:
                 self._pending.get(account, set()).discard((tag, one))
 
-    async def ran_out(self, account: int, league_id: str | None, what: str) -> bool:
+    async def ran_out(self, account: int, league_id: str, what: str) -> bool:
         return await asyncio.to_thread(self.store.ran_out, account, league_id, what)
 
     def forget(self, account: int) -> int:
@@ -522,7 +522,7 @@ async def keep_copy(
     await asyncio.to_thread(restorer.store.save, account, league_id, kind, payload, read_at)
 
 
-async def read_ran_out(request: Request, league_id: str | None, what: str) -> bool:
+async def read_ran_out(request: Request, league_id: str, what: str) -> bool:
     """Whether a read the server kept of this league ("waivers" or "scouting") has run
     out (issue #997): the page then says "expired" and not "never read"."""
     restorer: Restorer | None = getattr(request.app.state, "league_restorer", None)

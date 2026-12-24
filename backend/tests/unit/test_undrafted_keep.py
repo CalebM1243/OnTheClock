@@ -4,6 +4,7 @@ says so (issue #997). Fixed clocks throughout."""
 from __future__ import annotations
 
 from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -98,7 +99,6 @@ def test_a_read_that_ran_out_is_told_apart_from_one_never_sent(
     assert not copies.ran_out(1, "a", "waivers")  # still kept
     clock.pass_days(16)
     assert copies.ran_out(1, "a", "waivers")
-    assert copies.ran_out(1, None, "waivers")
     assert not copies.ran_out(1, "a", "scouting")  # another read
     assert not copies.ran_out(1, "other", "waivers")  # another league
     assert not copies.ran_out(2, "a", "waivers")  # another account
@@ -185,6 +185,8 @@ def _answers(api: TestClient, who: dict[str, str]) -> dict[str, Any]:
         "leagues": [one["leagueId"] for one in leagues.json()],
         "waivers": waivers.status_code,
         "scouting": scouting.status_code,
+        "lineup": api.get(ROUTES + "lineup", headers=who).status_code,
+        "trades": api.get(ROUTES + "trade-league", headers=who).status_code,
         "waivers_text": waivers.json().get("detail", ""),
         "scouting_text": scouting.json().get("detail", ""),
     }
@@ -219,6 +221,8 @@ def test_after_45_days_it_says_expired_not_never_read(tmp_path: Path, who: dict[
         found = _answers(api, who)
     assert found["leagues"] == []
     assert (found["waivers"], found["scouting"]) == (410, 410)
+    # Every page that reads the same upload says the same.
+    assert (found["lineup"], found["trades"]) == (410, 410)
     assert "expired" in found["waivers_text"]
     assert "expired" in found["scouting_text"]
 
@@ -229,6 +233,7 @@ def test_a_league_that_never_sent_anything_says_never_read(
     with server(tmp_path) as api:
         found = _answers(api, who)
     assert (found["waivers"], found["scouting"]) == (404, 404)
+    assert (found["lineup"], found["trades"]) == (404, 404)
     assert "No ESPN read" in found["scouting_text"]
 
 
@@ -272,3 +277,87 @@ def test_deleting_the_account_removes_the_reads_and_the_markers(
         assert not store.ran_out(1, LEAGUE, "waivers")
     finally:
         store.close()
+
+
+# ------------------------------------------- which answer decides "has it drafted"
+
+
+class Monotonic:
+    def __init__(self) -> None:
+        self.value = 1000.0
+
+    def __call__(self) -> float:
+        return self.value
+
+    def pass_days(self, days: float) -> None:
+        self.value += days * DAY
+
+
+@contextmanager
+def _posted(
+    clock: Monotonic, flag: bool | None, *, empty: bool = False, period: int | None = None
+) -> Iterator[tuple[TestClient, str]]:
+    """A server whose ESPN waivers store runs on ``clock``, after one read of the test
+    league: ESPN's ``drafted`` flag (``None``: an older extension sends none), with every
+    roster empty or not."""
+    from ontheclock.config import Settings
+    from ontheclock.main import create_app
+    from ontheclock.waivers.espn import EspnWaiverSnapshot
+    from ontheclock.waivers.espn_store import EspnWaiverStore
+    from tests.unit.test_waiver_espn import LEAGUE as ESPN
+    from tests.unit.test_waiver_espn import _snapshot as espn_snapshot
+
+    body = EspnWaiverSnapshot.model_validate(espn_snapshot()).model_dump(by_alias=True)
+    body.pop("drafted", None)
+    if flag is not None:
+        body["drafted"] = flag
+    if period is not None:
+        body["period"] = period
+    if empty:
+        for team in body["teams"]:
+            team["players"], team["reserve"], team["starters"] = [], [], None
+    api = TestClient(create_app(Settings(environment="test", api_requests_per_minute=100_000)))
+    with api:
+        api.app.state.espn_waivers = EspnWaiverStore(monotonic=clock)  # type: ignore[attr-defined]
+        sent = api.post(f"/api/v1/espn/leagues/{ESPN}/waivers", json=body)
+        assert sent.status_code == 200, sent.text
+        yield api, ESPN
+
+
+@pytest.mark.parametrize(
+    ("flag", "empty", "period", "lives_days"),
+    [
+        (False, False, 1, 45),  # a keeper league: players on rosters, ESPN says not drafted
+        (True, True, 1, 7),  # ESPN's flag over the empty rosters
+        (None, True, 1, 45),  # an older extension, empty before week 2
+        (None, False, 1, 7),  # an older extension, players on teams
+        (None, True, 5, 7),  # an older extension, an empty read in season says nothing
+    ],
+)
+def test_one_answer_decides_how_long_a_read_lives(
+    flag: bool | None, empty: bool, period: int, lives_days: int
+) -> None:
+    clock = Monotonic()
+    with _posted(clock, flag, empty=empty, period=period) as (api, league):
+        clock.pass_days(lives_days - 1)
+        assert [one["leagueId"] for one in api.get("/api/v1/espn/leagues").json()] == [league]
+        clock.pass_days(1.5)
+        assert api.get("/api/v1/espn/leagues").json() == []
+
+
+def test_a_read_from_before_the_draft_gives_no_advice_after_a_week_but_does_before() -> None:
+    from ontheclock.api.waivers import espn_tab
+
+    clock = Monotonic()
+    with _posted(clock, False) as (api, league):
+        clock.pass_days(6)
+        assert api.get(f"/api/v1/espn/leagues/{league}/waivers").status_code == 200
+        clock.pass_days(3)  # day 9
+        said = api.get(f"/api/v1/espn/leagues/{league}/waivers")
+        assert said.status_code == 409
+        assert "before its draft" in said.json()["detail"]
+        assert api.get("/api/v1/espn/leagues").json()[0]["drafted"] is False  # still listed
+        import asyncio
+
+        # The phone alerts see no read, not an error.
+        assert asyncio.run(espn_tab(api.app, "local", league)) is None

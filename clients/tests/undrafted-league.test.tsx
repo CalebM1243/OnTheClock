@@ -193,22 +193,24 @@ describe("an ESPN league that hasn't drafted", () => {
     store.setItem("ontheclock.dashboard.v1", JSON.stringify({ token: TOKEN }));
     return store;
   }
-  const kept = (drafted: boolean | null) => ({
+  const kept = (drafted: boolean | null, readAt = new Date().toISOString()) => ({
     leagueId: "4455",
     name: "ESPN league",
     season: 2026,
-    readAt: "2026-08-01T00:00:00Z",
+    readAt,
     teams: 10,
     slots: {},
     guillotine: false,
     seasonOver: false,
     drafted,
   });
-  const espnServer = (drafted: boolean | null) => {
+  const espnServer = (drafted: boolean | null, readAt?: string) => {
     const urls: string[] = [];
     const fetch: LeagueFetch = (url) => {
       urls.push(url);
-      return url.endsWith("/api/v1/espn/leagues") ? reply(200, [kept(drafted)]) : reply(409);
+      return url.endsWith("/api/v1/espn/leagues")
+        ? reply(200, [kept(drafted, readAt)])
+        : reply(409);
     };
     return { urls, fetch };
   };
@@ -221,6 +223,14 @@ describe("an ESPN league that hasn't drafted", () => {
       screen.getByText(/Open the draft room on your computer with the extension on/),
     ).toBeTruthy();
     expect(screen.queryByRole("link", { name: "Follow this league's draft" })).toBeNull();
+  });
+
+  it("says it as of the read when the read is more than a week old (issue #997)", async () => {
+    const old = new Date(Date.now() - 9 * 24 * 3600 * 1000).toISOString();
+    const { fetch } = espnServer(false, old);
+    open("lineup", espnStore(), fetch);
+    await screen.findByText("Your draft hadn't happened when ESPN was last read");
+    expect(screen.queryByText("Your draft hasn't happened yet")).toBeNull();
   });
 
   it("keeps today's text when the kept data can't say", async () => {

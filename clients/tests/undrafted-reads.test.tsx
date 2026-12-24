@@ -8,6 +8,7 @@ import { readScouting, type ReadJson } from "../src/extension/espn-scouting";
 import type { TextStore } from "../src/dashboard/remembered";
 import { LeagueApp } from "../src/league/LeagueApp";
 import { ESPN_EXPIRED, failure, oldReadText, type LeagueFetch } from "../src/league/load";
+import { loadTradeLeague } from "../src/league/trade-load";
 import { loadScouting } from "../src/scouting/load";
 
 afterEach(cleanup);
@@ -39,6 +40,16 @@ describe("what a 410 means", () => {
     expect(failure(410, TOKEN, "never read")).toEqual({ kind: "problem", message: ESPN_EXPIRED });
     expect(failure(404, TOKEN, "never read")).toEqual({ kind: "problem", message: "never read" });
     expect(ESPN_EXPIRED).toContain("expired");
+  });
+
+  it("is told apart on the trades pages", async () => {
+    const reply = (status: number) => () =>
+      Promise.resolve({ status, json: () => Promise.resolve({}) });
+    const gone = await loadTradeLeague(reply(410), "https://x.test", "k", "espn", "111", null);
+    const never = await loadTradeLeague(reply(404), "https://x.test", "k", "espn", "111", null);
+    expect(gone).toEqual({ kind: "problem", message: ESPN_EXPIRED });
+    expect(never).toMatchObject({ kind: "problem" });
+    expect(never).not.toEqual(gone);
   });
 
   it("is told apart on the scouting page", async () => {

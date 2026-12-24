@@ -1855,8 +1855,12 @@ After a week away from the computer (a holiday in August), the phone used to say
 ESPN league was ever read. Past drafts and the league's shape don't change before the draft, so:
 
 - The extension sends ESPN's `draftDetail.drafted` with the waivers read and the scouting read
-  (`drafted`, `null` when ESPN doesn't say; an older extension sends nothing and is treated as
-  drafted).
+  (`drafted`, `null` when ESPN doesn't say). One answer decides the League page's "hasn't
+  drafted" card, the kind kept on disk and how long the read lives (`api/waivers._drafted`):
+  ESPN's flag when it is there (a keeper league has players before its draft), else the rule
+  above (no player on any team in week 1; an empty read later says nothing, so a week). The
+  scouting read has only the flag. A read over a week old says "hadn't happened when ESPN was
+  last read".
 - With `drafted: false` the waivers and scouting reads live 45 days
   (`UNDRAFTED_SECONDS`), kept on disk as the kinds `waivers_pre` and `scouting_pre`
   (`ontheclock.league_copies`). One place decides each life: `ontheclock.keep_seconds`
@@ -1866,7 +1870,8 @@ ESPN league was ever read. Past drafts and the league's shape don't change befor
   Lineup, Trades) never answer from a read over a week old that was kept for weeks: 409, "last
   read before its draft". The scouting report (past drafts) is still shown, with its age.
 - A waivers or scouting read that was kept and has run out leaves a marker without data; the
-  routes then answer **410** ("expired"), not 404 ("never read"). The marker lasts a year and
+  routes then answer **410** ("expired"), not 404 ("never read"): Waivers, Lineup, the trade
+  routes and Scouting alike (`api.waivers.no_espn_read`). The marker lasts a year and
   goes with the account.
 
 ## A league that hasn't drafted (issue #954)

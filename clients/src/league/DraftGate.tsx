@@ -7,7 +7,13 @@ import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
 import { espnState, loadSleeperState, STATE_TIMEOUT_MS, type LeagueState } from "./draft-state";
-import { ESPN_CHOICE_KEY, loadChoice, loadEspnLeagues, type LeagueFetch } from "./load";
+import {
+  ESPN_CHOICE_KEY,
+  loadChoice,
+  loadEspnLeagues,
+  oldReadText,
+  type LeagueFetch,
+} from "./load";
 import type { TabProps } from "./types";
 
 /** The tabs this stands in front of. */
@@ -101,6 +107,8 @@ function BeforeDraft(props: {
 }): JSX.Element {
   const { state } = props;
   const drafting = state.kind === "drafting";
+  // A read kept for weeks before the draft: the draft may have happened since.
+  const old = state.kind === "pre-draft" && oldReadText(state.readAt ?? null, Date.now()) !== "";
   const follow =
     state.draftId === null ? null : `/app/?${new URLSearchParams({ draft: state.draftId })}`;
   const practice =
@@ -110,7 +118,11 @@ function BeforeDraft(props: {
   return (
     <section class="ots-card" aria-labelledby="otl-draft-title">
       <h2 id="otl-draft-title">
-        {drafting ? "Your draft is on now" : "Your draft hasn't happened yet"}
+        {drafting
+          ? "Your draft is on now"
+          : old
+            ? "Your draft hadn't happened when ESPN was last read"
+            : "Your draft hasn't happened yet"}
       </h2>
       <p>
         {drafting
