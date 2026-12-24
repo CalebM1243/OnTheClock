@@ -1,0 +1,732 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+        <meta name="theme-color" content="#0f1318" />
+        <meta name="referrer" content="no-referrer" />
+        <title>OnTheClock: user guide</title>
+        <style>:root{--lightningcss-light: ;--lightningcss-dark:initial;color-scheme:dark}body{color:#e8edf2;background:#0f1318;margin:0;font:16px/1.6 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}main{max-width:44rem;margin:0 auto;padding:2rem 1.25rem 4rem}h1{font-size:1.6rem;line-height:1.25}h2{color:#ffb224;margin-top:2rem;font-size:1.15rem}a{color:#ffcf70}li{margin-bottom:.4rem}.updated,figcaption{color:#b6c2cf}figure{margin:1.25rem 0}figure img{border:1px solid #2a323d;border-radius:12px;max-width:100%;height:auto;display:block}figure.panel img{max-width:22rem}figcaption{margin-top:.4rem;font-size:.9rem}a{align-items:center;min-height:44px;display:inline-flex}nav li{margin-bottom:0}a:focus-visible{outline-offset:2px;outline:2px solid #8ab8ff}nav ol{padding-left:1.25rem}.site-bar{border-bottom:1px solid #2a323c;flex-wrap:wrap;align-items:center;gap:.25rem 1rem;max-width:44rem;margin:0 auto;padding:.75rem 1.25rem 0;display:flex}.site-bar .site-name{color:#e8edf2;align-items:center;min-height:44px;padding:0;font-weight:700;text-decoration:none;display:inline-flex}.site-bar nav a,.site-foot a{color:#b6c2cf;align-items:center;min-height:44px;padding:0 .6rem;text-decoration:none;display:inline-flex}.site-bar a:hover,.site-foot a:hover{color:#e8edf2}.site-bar a[aria-current=page]{color:#e8edf2;font-weight:650}.site-fold{flex:1 1 0;min-width:0;display:none}.site-fold summary{cursor:pointer;background:#1d242d;border:1px solid #3a4552;border-radius:10px;align-items:center;width:-moz-fit-content;width:fit-content;min-height:44px;margin-left:auto;padding:0 .9rem;display:flex}.site-fold nav{flex-direction:column;width:100%;display:flex}.site-foot{border-top:1px solid #2a323c;flex-wrap:wrap;justify-content:center;max-width:44rem;margin:0 auto;padding:0 1.25rem 2rem;display:flex}@media (max-width:720px){.site-row{display:none}.site-fold{display:block}}@media print{.site-bar,.site-foot{display:none}}</style>
+    </head>
+    <body>
+        <header class="site-bar">
+            <a class="site-name" href="/app/">OnTheClock</a>
+            <nav class="site-row" aria-label="OnTheClock pages">
+                <a href="/app/league/">League</a>
+                <a href="/app/">Draft</a>
+                <a href="/app/board/">Prep</a>
+                <a href="/app/stats/">Results</a>
+                <a href="/app/guide/" aria-current="page">Guide</a>
+            </nav>
+            <details class="site-fold">
+                <summary>Menu</summary>
+                <nav aria-label="OnTheClock pages">
+                    <a href="/app/league/">League</a>
+                    <a href="/app/">Draft</a>
+                    <a href="/app/board/">Prep</a>
+                    <a href="/app/stats/">Results</a>
+                    <a href="/app/guide/" aria-current="page">Guide</a>
+                </nav>
+            </details>
+        </header>
+        <main>
+            <h1>OnTheClock user guide</h1>
+            <p class="updated">Last updated December 23, 2026.</p>
+            <p>
+                OnTheClock helps you draft in fantasy football on Sleeper and ESPN. While you draft,
+                it guesses who the other managers will take before your next turn, and tells you who
+                to take now. Before the draft you can practice, value your keepers and print a
+                backup sheet; during the season the League page looks back at your league's moves.
+                This guide takes about ten minutes to read.
+            </p>
+            <nav aria-label="On this page">
+                <ol>
+                    <li><a href="#install">Install it</a></li>
+                    <li><a href="#sign-in">Sign in and check your setup</a></li>
+                    <li><a href="#draft">In the draft room</a></li>
+                    <li><a href="#panel">Reading the panel</a></li>
+                    <li><a href="#phone">On a phone</a></li>
+                    <li><a href="#before">Before the draft</a></li>
+                    <li><a href="#league">The League page, during the season</a></li>
+                    <li><a href="#alerts">Phone alerts</a></li>
+                    <li><a href="#trust">Which numbers are tested</a></li>
+                    <li><a href="#trouble">If something is wrong</a></li>
+                </ol>
+            </nav>
+
+            <h2 id="install">1. Install it</h2>
+            <p>
+                OnTheClock is an extension for Google Chrome (Edge, Brave and other Chrome-based
+                browsers work too) on a computer. Download it as a zip file from
+                <a href="/app/extension/">the extension page</a> (on a phone, that page lets you
+                send the link to your computer). It is only needed for ESPN leagues and ESPN draft
+                rooms.
+            </p>
+            <ol>
+                <li>
+                    Download and unzip it, and keep the <strong>OnTheClock-…</strong> folder
+                    somewhere it will stay, such as Documents. Chrome runs the extension from that
+                    folder.
+                </li>
+                <li>In Chrome, go to <strong>chrome://extensions</strong>.</li>
+                <li>Switch on <strong>Developer mode</strong> (top right).</li>
+                <li>
+                    Click <strong>Load unpacked</strong> and choose the OnTheClock folder (the one
+                    with manifest.json in it).
+                </li>
+                <li>
+                    Optional: pin OnTheClock from the puzzle piece next to the address bar, so its
+                    button is always there.
+                </li>
+            </ol>
+            <p>
+                The zip also has these steps in HOW-TO-INSTALL.txt. Chrome may warn about "developer
+                mode extensions" when it starts. That is expected for an extension installed this
+                way.
+            </p>
+            <h3 id="update">Updating to a new version</h3>
+            <p>
+                New features in the draft panel need the new extension. When you get a new zip,
+                unzip it, replace the old folder's contents with the new folder's, then on
+                chrome://extensions click the round reload arrow on OnTheClock, and reload any open
+                draft page. You stay signed in. The web pages (League, Practice, Keepers and the
+                rest) update by themselves. A copy installed this way is not updated by Chrome: a
+                day after a newer one is ready, its toolbar button shows a <strong>!</strong> and
+                its settings page says to download the new zip from
+                <a href="/app/extension/">the extension page</a>.
+            </p>
+
+            <h2 id="sign-in">2. Sign in and check your setup</h2>
+            <p>
+                Right after you install it, OnTheClock opens its settings page. You can open it
+                again any time from its button in the toolbar. In the season, your ESPN league page
+                works as well as a draft room: open it and a note in the corner says whether
+                OnTheClock read the league.
+            </p>
+            <figure>
+                <img
+                    loading="lazy"
+                    decoding="async"
+                    src="../assets/settings-welcome-VKpODc8N.png"
+                    width="760"
+                    height="967"
+                    alt="The settings page: a welcome note, then three numbered steps. 1, Sign in, with a Sign in with Google button. 2, Check your setup, with a Check my setup button. 3, Open your draft room, with what to expect on Sleeper and ESPN."
+                />
+                <figcaption>The settings page right after installing.</figcaption>
+            </figure>
+            <ol>
+                <li>
+                    <strong>Sign in</strong> with the Google account you were invited with. If you
+                    were given an access key (it starts with otc_) instead, open "Another server, or
+                    an access key" at the bottom, paste it in the access key box and click Save.
+                </li>
+                <li>
+                    <strong>Check my setup</strong> makes sure the server answers and lets you in.
+                    It runs by itself after you sign in or save a key. When it says
+                    <strong>Ready</strong>, you're set.
+                </li>
+            </ol>
+            <p>
+                If the toolbar button ever shows a <strong>!</strong>, click it. The
+                <strong>Needs a look</strong> box at the top of the settings page says what to do,
+                such as signing in again, opening an ESPN league once, or reloading the extension
+                after an update. Nothing else needs you: when everything is fine the mark goes away
+                by itself.
+            </p>
+
+            <h2 id="draft">3. In the draft room</h2>
+            <p>
+                Open your draft room as you normally would. The panel appears on the right side of
+                the page by itself. Mock drafts work too, and are the best way to try OnTheClock
+                before your real draft.
+            </p>
+            <ul>
+                <li>
+                    <strong>Sleeper:</strong> open the draft page (its address looks like
+                    sleeper.com/draft/nfl/…). The first time, the panel asks which team is yours:
+                    choose it, and it remembers. In a mock draft the teams have no names, so count
+                    your column on the board: the third column is Team 3.
+                </li>
+                <li>
+                    <strong>ESPN:</strong> join the draft room from your league page. The panel
+                    finds your team from the room. It reads your league's settings with your ESPN
+                    login, which stays in your browser.
+                </li>
+            </ul>
+            <figure class="panel">
+                <img
+                    loading="lazy"
+                    decoding="async"
+                    src="../assets/panel-choose-team-Bqij5CWX.png"
+                    width="414"
+                    height="828"
+                    alt="The panel before a team is chosen, asking Which team is yours? with a button for each team in the draft."
+                />
+                <figcaption>
+                    On Sleeper, choose your team once. (All pictures use made-up numbers.)
+                </figcaption>
+            </figure>
+            <p>
+                The arrow at the top of the panel folds it into a small button at the bottom right
+                of the page. Click that button to open it again.
+            </p>
+
+            <h2 id="panel">4. Reading the panel</h2>
+            <p>
+                The top of the panel shows whose turn it is and the pick clock. When it's your turn,
+                it turns amber and says <strong>You're on the clock</strong>. Below it are three
+                tabs. A fourth, Report, appears when the draft is over.
+            </p>
+            <p>
+                A tag beside a name (<strong>IR</strong>, <strong>PUP</strong>,
+                <strong>Out</strong>, <strong>Doubtful</strong>, <strong>Suspended</strong> or
+                <strong>Questionable</strong>) is the player's injury status. Tap it, or point at
+                it, to see what it has meant. The tag is for your information: it does not itself
+                change any number or the order of the advice. If your league has scoring rules the
+                projected points leave out, the panel names them.
+            </p>
+            <p>
+                The bar at the bottom of the panel shows how full your team is and what it still
+                needs (for example <strong>Need RB, WR</strong>). Tap it to open
+                <strong>My team</strong>: your starters, then your bench, with
+                <strong>Close</strong> to go back. If it follows the wrong team, press
+                <strong>Not my team?</strong> at the bottom of that sheet and choose yours.
+            </p>
+            <p>
+                To check a player who is not near the top, type part of his name in the
+                <strong>Find a player</strong> box on the Advice tab (or pick a position). It shows
+                him with his true rank, or says who took him and when, and it never moves the best
+                pick; <strong>Clear</strong> puts the list back.
+            </p>
+            <h3>Advice</h3>
+            <figure class="panel">
+                <img
+                    loading="lazy"
+                    decoding="async"
+                    src="../assets/panel-advice-B4Z4ZDtf.png"
+                    width="414"
+                    height="828"
+                    alt="The Advice tab: the best pick now, with its position, projected points, team value and plain-word reasons, then a list of other options with how far behind the best they are and the chance each is still there at your next pick, and the My team bar at the bottom."
+                />
+                <figcaption>The Advice tab when you're on the clock.</figcaption>
+            </figure>
+            <ul>
+                <li>
+                    Before your turn the top card is headed <strong>Plan for</strong> and your next
+                    pick's number: it is the advice as things stand, and it changes as others pick.
+                    It is a <strong>first look</strong>: the top three, each with the chance he is
+                    still there at your pick, and the first player likely to last (75% or more) is
+                    marked <strong>Likely still there</strong>. If none of the three is likely to
+                    last, one later player who is is added. On your turn the rest of the draft is
+                    checked, which can put another of them first. When the player at the top of your
+                    list is taken, a line says who took him and at which pick.
+                </li>
+                <li>
+                    <strong>Best pick now</strong> is the player who adds the most to your team if
+                    you take him now, with the reasons in plain words. When the players just behind
+                    him are too close to tell apart (within 3 points a season for the check of the
+                    whole draft, 1 point for a quick answer), the card says
+                    <strong>Toss-up with</strong> and their names: any of them is a good pick, so
+                    choose on what you know that the numbers don't.
+                </li>
+                <li>
+                    <strong>Team value</strong> is how much the pick adds to your team's season, in
+                    fantasy points. It counts the players you could still get later, so a player who
+                    will surely last to your next pick is worth little now.
+                </li>
+                <li>
+                    <strong>Other options</strong> shows how far behind the best pick each one is
+                    (<strong>vs best</strong>) and the chance he is still there at your next pick.
+                </li>
+            </ul>
+            <h3>Who lasts</h3>
+            <figure class="panel">
+                <img
+                    loading="lazy"
+                    decoding="async"
+                    src="../assets/panel-who-lasts-BcSP2saf.png"
+                    width="414"
+                    height="828"
+                    alt="The Who lasts tab: a list of players with the chance each one is still available at your next pick and the pick after."
+                />
+                <figcaption>The Who lasts tab.</figcaption>
+            </figure>
+            <p>
+                Every player's chance to still be there at your next pick, and the one after. Use it
+                to see whether you can wait on a player.
+            </p>
+            <h3>Opponents</h3>
+            <figure class="panel">
+                <img
+                    loading="lazy"
+                    decoding="async"
+                    src="../assets/panel-opponents-DYEHz643.png"
+                    width="414"
+                    height="828"
+                    alt="The Opponents tab: the teams that pick before your next turn, what each has drafted, and the likeliest picks of the team on the clock."
+                />
+                <figcaption>The Opponents tab.</figcaption>
+            </figure>
+            <p>
+                The teams that pick before your next turn: what they have drafted, who is likely on
+                autopick, and the likeliest picks of the team on the clock. If you know a manager is
+                away (or there in person), press <strong>On autopick</strong> or
+                <strong>Here</strong> on their row; <strong>Auto</strong> lets OnTheClock judge from
+                their picks. In a league with past drafts, each manager's habits from those drafts
+                show under their name.
+            </p>
+            <p>
+                The guesses come from how people draft, and get better as the draft goes on and each
+                manager shows their habits. They are chances, not promises.
+            </p>
+            <h3>Report, after the draft</h3>
+            <p>
+                When the board is full, a Report tab opens by itself. Every team gets a grade, a
+                projected season (points, with the range 80% of seasons fall in), and its chance to
+                make the playoffs and win the title, from 2,000 simulated seasons that use your
+                league's own schedule and playoff settings. Grades compare the teams in your league
+                with each other. If you followed the advice, read your own grade as a bit generous:
+                it is judged by the same projections the advice picks by, and the tab says by how
+                much.
+            </p>
+            <h3>Auctions</h3>
+            <p>
+                In an auction draft the Advice tab becomes a price list.
+                <strong>Worth to you</strong> is what a player adds to your team, in dollars.
+                <strong>Likely</strong> is what the room will probably pay, and
+                <strong>Bid up to</strong> is the most worth paying.
+                <strong>On the block</strong> shows the player being bid on with a verdict, and
+                <strong>Nominate</strong> lists players the others will likely pay more for than
+                they are worth to you, so naming them drains rival budgets.
+            </p>
+            <h3>Extra notes in the panel</h3>
+            <ul>
+                <li>
+                    <strong>News</strong> badge: between picks the server may check fresh news on a
+                    player near your pick and show what it found, with links. It does not change any
+                    number. These checks cost money, so they are off unless the server's owner turns
+                    them on.
+                </li>
+                <li>
+                    <strong>Keeper league</strong> note: before a keeper draft, the panel links to
+                    the Keepers page (below).
+                </li>
+            </ul>
+
+            <h2 id="phone">5. On a phone</h2>
+            <p>
+                For a Sleeper draft on a phone, open OnTheClock on the web, sign in (or enter your
+                access key), and paste the draft's link. Both boxes need to be filled before
+                <strong>Follow the draft</strong> remembers your key. You get the same panel, full
+                screen.
+            </p>
+            <p>
+                For an ESPN draft, join the draft room on your computer with the extension on, then
+                open OnTheClock on the web on your phone, signed in to the same account (or with the
+                same access key). <strong>Your ESPN draft is live. Follow it</strong> appears above
+                the Sleeper box: tap your league. If you reload the draft room, the phone finds the
+                draft again by itself. The computer must stay open in the draft room: the phone gets
+                the picks through it.
+            </p>
+            <p>
+                If your draft doesn't appear, press <strong>Look again</strong>. If the phone stops
+                getting picks, reload the page and tap your league again.
+            </p>
+            <p><a href="/app/">Open OnTheClock on the web</a></p>
+            <figure class="panel">
+                <img
+                    loading="lazy"
+                    decoding="async"
+                    src="../assets/phone-setup-CZX69SWj.png"
+                    width="390"
+                    height="700"
+                    alt="The web page on a phone: a box for the draft link or number, a box for the access key, a Follow the draft button, and links to Your league this week and Get ready for a draft."
+                />
+                <figcaption>The web page on a phone.</figcaption>
+            </figure>
+
+            <h2 id="before">6. Before the draft</h2>
+            <p>
+                The menu at the top has five links: League, Draft, Prep, Results and Guide. Prep and
+                Results are groups: each page in them is still its own page, and a row of links
+                under the header moves between them. A footer has the rest (Dynasty trades, your
+                account, privacy and terms). Pages that use your account show a
+                <strong>Sign in with Google</strong> button (use the Google account you were invited
+                with), with "Use an access key instead" under it, and bring you back to the same
+                page after. A browser sign-in ends after 30 days unused, so you may see it again
+                later.
+            </p>
+            <h3>Prep</h3>
+            <ul>
+                <li>
+                    <a href="/app/board/">Prep board</a>: before the draft, every player in value
+                    tiers for your scoring and league size, the players the room takes much earlier
+                    or later than our value (sleepers and overvalued), whose ADP has moved in the
+                    last week, and your own tags and notes, which show as badges in the draft panel.
+                    It asks for settings only, never a league link.
+                </li>
+                <li>
+                    <a href="/app/practice/">Practice</a>: draft a whole league, snake or auction,
+                    against computer teams, with the live panel helping you. Pick the settings
+                    yourself, give a Sleeper league's link, or choose an ESPN league you have opened
+                    with the extension. With a Sleeper league, the computer teams draft like your
+                    real leaguemates did in past drafts.
+                </li>
+                <li>
+                    <a href="/app/keepers/">Keepers</a>: list the players you could keep with the
+                    round (or price) each would cost, or fill them in from your Sleeper league. For
+                    each player, <strong>Surplus</strong> is what he adds over the best player you
+                    could expect at that pick, in season points (in an auction: what a room would
+                    pay for him, less his keeper price, in dollars).
+                    <strong>Chance still there</strong>
+                    is the chance he would last to that pick anyway. Players kept together are
+                    weighed together, so the best set can differ from the top surpluses.
+                </li>
+                <li>
+                    <a href="/app/scouting/">Scouting</a>: before the draft, what each leaguemate
+                    has done in this league's past drafts (only the habits that repeat from year to
+                    year, such as when they take a kicker or defense) and, for Sleeper, who they are
+                    likely to take in rounds 1 and 2. Sleeper: paste the league. ESPN: open your
+                    league page with the extension and it sends the past drafts.
+                </li>
+                <li>
+                    <a href="/app/cheatsheet/">Cheat sheet</a>: a one-page printout in case your
+                    screen or connection fails mid-draft: tiers by position, who should still be
+                    there at each of your picks, and in an auction what to pay.
+                </li>
+            </ul>
+            <h3>Results</h3>
+            <ul>
+                <li>
+                    <a href="/app/stats/">How it did</a> (the Stats page): how well the advice and
+                    the pick guesses did on real past drafts.
+                </li>
+                <li>
+                    <a href="/app/strategies/">Strategies</a>: popular draft strategies (Robust RB,
+                    late quarterback, early tight end and more), each tested on real drafts against
+                    the advice, with a verdict.
+                </li>
+                <li>
+                    <a href="/app/rewind/">Draft rewind</a> (Sleeper): replay one of your past
+                    drafts with the advice in your seat, and compare the two teams on how the season
+                    really went. Everyone else keeps their real picks.
+                </li>
+            </ul>
+            <h3>Also in the footer</h3>
+            <ul>
+                <li>
+                    <a href="/app/dynasty/">Dynasty trades</a>: values for dynasty players and
+                    rookie picks, and a trade checker. Pick your league's format (1 QB or
+                    superflex), put players and picks on each side, and it says which side gets more
+                    and how often a lead that size held up on past seasons. A value is the points
+                    above a starter over three seasons; under a 10% lead it calls the trade about
+                    even. It has not been checked against real trades.
+                </li>
+            </ul>
+
+            <h3 id="share">Sharing an ESPN league's past drafts</h3>
+            <p>
+                Sharing lets the pick guesses start from how your ESPN leaguemates drafted before.
+                Open your league on ESPN in Chrome with the extension signed in, press
+                <strong>Share past drafts</strong> at the bottom right, read what is sent, and press
+                <strong>Share</strong>. It saves the finished drafts of this season and up to three
+                earlier ones, without anyone's name. It needs your own account, not a shared access
+                key. The drafts include your leaguemates' picks, so only share if your league is
+                fine with it. To remove them, press the same button and
+                <strong>Delete them</strong>, or use <a href="/app/account/">your account page</a>.
+            </p>
+
+            <h2 id="league">7. The League page, during the season</h2>
+            <p>
+                <a href="/app/league/">The League page</a> looks at your league's season. Choose
+                Sleeper or ESPN. For Sleeper, type your Sleeper username and press
+                <strong>Find my leagues</strong>, then pick your league (or paste its link instead);
+                every tab then uses that league, and its name stays on top. To change it, press
+                <strong>Switch league</strong>. For ESPN, open your league on ESPN (your team or the
+                league home) in Chrome with the extension signed in; it sends the league to
+                OnTheClock, and a note in the corner of the ESPN page says so. If you open the
+                league before signing in to the extension, the note says to sign in, and the league
+                is sent as soon as you do. The OnTheClock toolbar button on a league page says when
+                the league was last read. Unless it says otherwise, every number is
+                <strong>starting-lineup points</strong>: what a team's best lineup scored, with an
+                open spot filled by a typical waiver pickup.
+            </p>
+            <p>
+                The buttons under the league name are <strong>This week</strong>,
+                <strong>Lineup</strong>, <strong>Waivers</strong>, <strong>Trades</strong> (the
+                trade analyzer) and <strong>More</strong>. More opens a list of the other pages in
+                two groups, the race for the title and looking back, each with a line on what it
+                answers; pick one and press <strong>‹ More</strong> to go back to the list. The page
+                opens on This week.
+            </p>
+            <p>
+                An ESPN league's rosters and projections are from the last time you opened it on
+                ESPN. Injury news is newer: it comes from Sleeper, and players whose status changed
+                since then are marked. After you open a league once, the extension also keeps
+                reading it in the background while Chrome is running (every half hour, every quarter
+                hour on game days), so you rarely need to open it again. Open each league once every
+                season, or if the extension's settings say it stopped. The extension's settings page
+                lists these leagues, with a Stop button for each and a switch for all of them. A
+                second switch there, off at first, keeps this going when Chrome is closed: Chrome
+                then starts when you sign in to your computer and stays in the tray. Turning it off
+                restores the usual way.
+            </p>
+            <ul>
+                <li>
+                    <strong>Waivers</strong>: who to add and drop this week, from projected points
+                    over the next few weeks, and the players Sleeper managers are adding fastest. A
+                    separate list suggests a defense to stream for this week only, from the betting
+                    line. Kickers are left alone. News alerts at the top list your injured and
+                    questionable players and what each costs you this week. It never makes a claim
+                    for you.
+                </li>
+                <li>
+                    <strong>This week</strong>: everything to do now on one screen, from the Lineup
+                    and Waivers pages: lineup fixes and changes first, then up to three pickups and
+                    a defense to stream, each with its points and, for lineup changes, the kickoff
+                    to beat. It adds no advice of its own: each row opens the page it came from. A
+                    pickup that would drop a player a lineup change starts is left off, and the page
+                    says to see Waivers. Under the list, the Lineup and the Waivers there is a link
+                    to your league's team page on ESPN or Sleeper, where you make the change.
+                </li>
+                <li>
+                    <strong>Lineup</strong>: your chance to beat this week's opponent, any empty or
+                    injured starter, and the changes to make. A riskier or safer player is suggested
+                    only when that really raises your chance. Once games start it counts the real
+                    scores, locks whoever has played and updates the odds when you refresh. The odds
+                    are estimates, and it never changes your lineup. At a game with rain forecast,
+                    quarterbacks, receivers and tight ends count for 10% less (running backs 5%),
+                    and a note on the tab says so. It only tips a close call; rain at an indoor game
+                    or a roof that is closed changes nothing.
+                </li>
+                <li>
+                    <strong>Trades and pickups</strong>: every trade and pickup, graded by replaying
+                    the league's real weeks with and without it. A trade's <strong>gap</strong> is
+                    how far apart the two sides came out.
+                </li>
+                <li>
+                    <strong>What if</strong>: switch trades off to see how the standings would look
+                    without them.
+                </li>
+                <li>
+                    <strong>Lineup regret</strong>: the points each team left on its bench, and the
+                    losses its best lineup would have won.
+                </li>
+                <li>
+                    <strong>Luck</strong>: a team's real wins minus the wins its scores earned,
+                    where each week a team's score is played against every other team's (all-play).
+                    Positive means the schedule handed it wins its scores didn't earn.
+                </li>
+                <li>
+                    <strong>Season recap</strong>: awards such as best and worst trade, best pickup,
+                    most active manager and draft steal, ready to copy as text.
+                </li>
+                <li>
+                    <strong>Managers</strong>: each manager's habits (trades, pickups, lineup
+                    accuracy) and badges for clear leaders. Lineup accuracy is points started over
+                    the points of the best lineup the roster allowed.
+                </li>
+                <li>
+                    <strong>Rivalries</strong>: your record, streak and points against each
+                    leaguemate over the seasons the server could read, plus the five closest games
+                    and the five biggest blowouts. Regular season only; games with managers who left
+                    the league are not counted.
+                </li>
+                <li>
+                    <strong>Playoff odds</strong>: each team's chance of making the playoffs and of
+                    winning the title after every week, from the points scored so far and the
+                    league's schedule.
+                </li>
+                <li>
+                    <strong>Draft vs reality</strong>: each team's draft graded on the real season.
+                    <strong>Over expected</strong> is what its picks returned minus what the same
+                    draft slots returned across the league; an average draft is a B.
+                </li>
+                <li>
+                    <strong>Power rankings</strong>: teams ranked by all-play (how many of the other
+                    teams each would have beaten each week), with recent weeks counting more.
+                </li>
+                <li>
+                    <strong>Trade analyzer</strong>: pick the players each team would give and see
+                    what the trade is worth to each team, in projected points over the rest of the
+                    regular season: the change in the projected points of its best starting lineup.
+                    Nothing is sent to your league. Near your league's trade deadline, the tab says
+                    when trades close.
+                </li>
+            </ul>
+
+            <h3 id="guillotine">Guillotine leagues</h3>
+            <p>
+                OnTheClock recognizes an ESPN guillotine (Knockout) league. What if, Luck,
+                Rivalries, Playoff odds, Power rankings and Trade analyzer need head-to-head games,
+                so they say they don't apply. The waiver moves do not yet allow for teams being
+                eliminated, so don't rely on their bids in this format.
+            </p>
+
+            <h2 id="alerts">8. Phone alerts</h2>
+            <p>
+                OnTheClock can send a message to your phone shortly before a kickoff, only when your
+                lineup needs a change: a starter who is out or on a bye, or a swap worth a point or
+                more. The one other message says a league couldn't be read and its lineup wasn't
+                checked, so silence means nothing needed doing. It works for Sleeper and ESPN
+                leagues, costs nothing, and never changes your lineup itself.
+            </p>
+            <ol>
+                <li>
+                    On your phone, open <a href="/app/league/">the League page</a>, signed in, and
+                    stay on the <strong>Lineup</strong> tab.
+                </li>
+                <li>
+                    iPhone or iPad only: Apple only allows alerts from an app on your Home Screen.
+                    The <strong>Phone alerts</strong> card shows the steps: Share, Add to Home
+                    Screen, then open OnTheClock from there. It opens on the League page: press
+                    <strong>Sign in with Google</strong> there and you come back to the same page.
+                </li>
+                <li>
+                    Press <strong>Turn on alerts</strong>. That one tap also switches on
+                    <strong>Alert me for all my leagues</strong>, so every league you play in this
+                    season is covered, up to ten, and a league you join later is added by itself. If
+                    you have more than ten, the card names the ones left out.
+                </li>
+                <li>Press <strong>Send a test alert</strong> to see one arrive.</li>
+            </ol>
+            <p>
+                To leave one league out, untick
+                <strong>Alert me before kickoff for this league</strong> on its Lineup tab. The
+                optional box
+                <strong
+                    >Also waiver moves: the evening before claims run, Sunday and Monday
+                    night</strong
+                >
+                adds waiver messages: one the evening before your league's waiver claims run, and
+                others on game days.
+            </p>
+            <p>What you get:</p>
+            <ul>
+                <li>
+                    <strong>Before each kickoff</strong>, a message for what locks then, and one
+                    reminder a little later if the change is still open. Tapping it opens that
+                    league's Lineup tab.
+                </li>
+                <li>
+                    <strong>Saturday evening</strong>, once, about 8 PM Eastern: the changes to make
+                    for Sunday, all in one message, when the final injury reports are out. Nothing
+                    to change means no message.
+                </li>
+                <li>With two or more leagues on, each league's lines come under its name.</li>
+                <li>
+                    For an ESPN league the message ends with when the extension last read the
+                    league. After you change your lineup on ESPN, open the league once more so the
+                    next message knows. The extension keeps ESPN leagues up to date while Chrome is
+                    running; if a league needs a visit, the toolbar <strong>!</strong> says so.
+                </li>
+            </ul>
+            <p>
+                On past Sleeper leagues, checking your lineup before every kickoff beat managers who
+                check often by about 0.9 points a week (about half that under ESPN's lineup spots).
+                That is a small, tested gain for the lineup only, not for the draft, waivers or
+                trades, and it needs you to act on the messages.
+            </p>
+            <h2 id="trust">9. Which numbers are tested</h2>
+            <p>
+                Some numbers were checked against what really happened in past seasons. Others only
+                describe what already happened. Both are useful, but only the first kind is a
+                forecast you can lean on.
+            </p>
+            <ul>
+                <li>
+                    <strong>Tested on real past drafts and seasons:</strong> the lineup advice and
+                    phone alerts (a small gain, see Phone alerts), the pick advice, the chances in
+                    Who lasts and Opponents, the Report tab's playoff odds (they came true at about
+                    the rates they said), the weekly playoff odds, the trade analyzer (on 8,116 real
+                    trades with a clear winner it named the side that gained more 60% of the time,
+                    so far from a sure call), the keeper surplus (it tracked what keeping really
+                    gained clearly better than "round kept minus ADP": correlation 0.50 against
+                    0.23), the strategy verdicts, and power rankings (they predicted the rest of the
+                    season better than the win-loss record, though no better than total points). The
+                    <a href="/app/stats/">Stats</a> and
+                    <a href="/app/strategies/">Strategies</a>
+                    pages show the numbers.
+                </li>
+                <li>
+                    <strong>Not shown to beat sharp managers:</strong> the Waivers tab's add and
+                    drop moves. Check the news before you claim. The defense stream did well on past
+                    seasons, but the gain is small and it uses default scoring, not your league's.
+                </li>
+                <li>
+                    <strong>Hindsight, not forecasts:</strong> Trades and pickups, What if, Luck,
+                    Lineup regret, Season recap, Managers and Draft vs reality. They replay what
+                    happened using the best lineup each roster allowed, which nobody could have
+                    known at kickoff, so they judge results, not the decisions when they were made.
+                </li>
+            </ul>
+
+            <h2 id="trouble">10. If something is wrong</h2>
+            <ul>
+                <li>
+                    <strong>No panel on the page.</strong> Click OnTheClock's toolbar button on that
+                    page. The settings page says whether you're in a draft room and, if not, where
+                    to find it. Then click Check my setup and reload the draft page.
+                </li>
+                <li>
+                    <strong>"Not signed in"</strong> in the panel. Your sign-in ended or your key
+                    was not accepted. Open the settings (the sliders button in the panel) and sign
+                    in again, or check the key.
+                </li>
+                <li>
+                    <strong>"Reconnecting" or "Offline".</strong> The panel lost the server. It
+                    tries again by itself; check your internet connection, or press Try again.
+                </li>
+                <li>
+                    <strong>"Reload needed".</strong> OnTheClock was updated. Reload the draft page.
+                </li>
+                <li>
+                    <strong>"Not found".</strong> Check you are on the draft's own page, or that the
+                    link you pasted is the draft's (sleeper.com/draft/nfl/…), not the league's.
+                </li>
+                <li>
+                    <strong>The panel can't read the draft room.</strong> If the room changed and
+                    the panel stays stale, you can still use the advice: open
+                    <a href="/app/practice/">Practice</a>, choose
+                    <strong>I enter every pick</strong>, set your league and your draft spot, and
+                    start. Type each team's pick as it happens and press Enter (the page says who
+                    Enter takes first; <strong>Undo</strong> takes the last pick back). The panel on
+                    that page gives its advice on the board you make. Your picks are also kept in
+                    this browser, so if the server restarts the page offers to start again from
+                    them. Snake drafts only.
+                </li>
+                <li>
+                    <strong>The server is down on draft night.</strong> The panel reconnects by
+                    itself when it comes back. Print the
+                    <a href="/app/cheatsheet/">Cheat sheet</a> the day before as a paper backup. If
+                    you run your own copy, it can be started on your own PC in about a minute
+                    (docs/DRAFT_DAY.md); otherwise tell the person who invited you.
+                </li>
+                <li>
+                    <strong>The wrong team.</strong> Tap the My team bar at the bottom of the panel,
+                    then <strong>Not my team?</strong>, and choose yours.
+                </li>
+            </ul>
+            <p>
+                Still stuck? Tell the person who invited you what the panel or the settings page
+                says. When the panel shows a problem, <strong>Copy diagnostics</strong> copies the
+                details to send them.
+            </p>
+            <h2 id="your-data">Your data</h2>
+            <p>
+                OnTheClock only reads your draft and league pages, and never your Sleeper or ESPN
+                password. The <a href="/app/privacy/">privacy policy</a> says what it keeps and why,
+                and the <a href="/app/terms/">terms of use</a> cover the rest. To see what is kept
+                for your account, or to delete all of it, open
+                <a href="/app/account/">your account page</a>. To remove the extension, click
+                <strong>Remove</strong> on it at chrome://extensions.
+            </p>
+        </main>
+        <footer class="site-foot" aria-label="More OnTheClock pages">
+            <a href="/app/dynasty/">Dynasty trades</a>
+            <a href="/app/account/">Account</a>
+            <a href="/app/privacy/">Privacy</a>
+            <a href="/app/terms/">Terms</a>
+        </footer>
+    </body>
+</html>

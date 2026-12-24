@@ -10,7 +10,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15, macos-15-intel, macos-26]
+        os: [macos-15-intel, macos-26-intel, macos-15]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     steps:
@@ -18,7 +18,6 @@ jobs:
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: 22
-      - run: cd clients && npm ci --no-audit --no-fund && npm run build:dashboard
       - run: |
           xcrun simctl list runtimes
           xcrun simctl list devices available | grep -i iphone

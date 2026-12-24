@@ -1,7 +1,7 @@
 """A stand-in for our server (https://localhost:8443) and for Google (https://127.0.0.1:9443).
 Same cookies as the real sign-in: __Host-, Secure, HttpOnly, SameSite=Lax."""
 import http.server, json, os, re, ssl, sys, threading, time, urllib.parse as u
-ROOT = os.path.abspath("clients/dist/dashboard")
+ROOT = os.path.abspath("lab/site")
 LOG = open("out/server.log", "a", buffering=1)
 TYPES = {".html": "text/html", ".js": "text/javascript", ".png": "image/png", ".webmanifest": "application/manifest+json", ".json": "application/json", ".css": "text/css"}
 PROBE = """

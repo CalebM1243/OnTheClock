@@ -1,0 +1,1 @@
+import{t as e}from"./load-DVMoqquu.js";import{u as t,y as n}from"./styles-DWDYHtvb.js";function r(){return t(n,{children:[` `,`ESPN leagues are read by OnTheClock's Chrome extension, which you install once on a computer.`,` `,t(`a`,{href:e,style:{display:`inline-flex`,minHeight:`44px`,alignItems:`center`},children:`Get the extension`}),`.`]})}export{r as t};
