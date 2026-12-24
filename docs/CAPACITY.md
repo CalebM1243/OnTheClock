@@ -121,8 +121,8 @@ enough, the rounds reach further, each longest unused first:
 1. leagues with a copy on the file that nothing needs: not used in the last 10 minutes
    (an account's latest two leagues are held back for that) and not just asked for;
 2. the same, holding back only an account's latest one;
-3. any league with a copy on the file, in use or not, except one being saved or restored
-   right now;
+3. any league with a copy on the file, in use or not, except one being saved, restored or
+   read by an ask right now;
 4. leagues with **no copy on the file** (the file dropped it for its own total, or a save
    failed), longest unused first, never an account's latest league. That league's page then
    asks for ESPN to be opened again, as after a restart.
@@ -130,14 +130,17 @@ enough, the rounds reach further, each longest unused first:
 The count alone never touches a league in use (rounds 2 to 4 are for the size).
 
 - **Used** is: sent, or read by a page. A phone alert and the daily look over everyone's
-  leagues are the server's own reads: they bring a league back and hold it for 30 seconds,
-  and those are the first to go again. What an ask for all of an account's leagues (the
-  league list, "Alert me for all my leagues", starting a practice draft) listed or brought
-  back stays 30 seconds whatever the held back two, so the ask can read it.
-- **Counted**: an account's latest ten leagues (the stores and the file keep ten), and a
-  read until its keep time (7 days; `history_over` 180 days, the practice league 14). When
-  a read passes its time it is taken out of the memory stores at once (they otherwise drop
-  it only when its account asks again); the account's other reads of the league stay.
+  leagues are the server's own reads: they bring a league back, count as used 570 seconds
+  ago, and are the first to go again. What any ask brings back or lists (a page, the league
+  list, an alert, "Alert me for all my leagues", starting a practice draft) is busy until that
+  ask has read it, like a league being saved: nothing lets it go meanwhile, whatever the size.
+  So the size can be passed only by asks running at that moment.
+- **Counted**: an account's latest ten leagues (the stores and the file keep ten; the eleventh
+  takes the oldest out of the stores), and a read until its keep time (7 days; `history_over`
+  180 days, the practice league 14). History is one upload, kept as `history` or
+  `history_over`: only the kind that was sent is in memory, and it ages by its own time. When a
+  read passes its time it is taken out of the memory stores at once (they otherwise drop it only
+  when its account asks again); the account's other reads of the league stay.
 - **Only with copies on disk, in the first three rounds.** A league leaves only if every read
   of it is on the file as it is in memory. One found to have no copy is remembered until
   it is sent again, so a full file does not make every page open look them up again.

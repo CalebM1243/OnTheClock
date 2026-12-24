@@ -33,7 +33,7 @@ import sqlite3
 import threading
 import time
 import zlib
-from collections.abc import Awaitable, Callable, Collection, Iterator, Mapping
+from collections.abc import AsyncIterator, Awaitable, Callable, Collection, Iterator, Mapping
 from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
@@ -427,6 +427,8 @@ Work = Callable[[FastAPI, str, Copy, float], Awaitable[Apply]]
 
 RECENT_SECONDS = 600.0
 """A league used (sent, or a page read it) in this long is never let go of."""
+MAX_REMEMBERED = 5000
+"""Reads let go of that are remembered to be counted when they come back."""
 PROTECTED_PER_ACCOUNT = 2
 """Of the leagues an account used in that time, only its two latest are held back."""
 MEMORY_PER_PAYLOAD_BYTE = 10
@@ -483,9 +485,9 @@ class Restorer:
         """When ESPN was read for each read in memory (wall clock)."""
         self._used: dict[tuple[int, str], float] = {}
         """When each league in memory was last used (a send or a page), on ``clock``."""
-        self._hold: dict[tuple[int, str], float] = {}
-        """Leagues an ask has just brought back or listed: kept until this time, so what
-        asked for them can read them."""
+        self._asks: dict[tuple[int, str | None], int] = {}
+        """Asks that are bringing back and reading leagues right now (:meth:`reading`),
+        by account and league (``None``: all the account's): those leagues are busy."""
         self._stamp: dict[tuple[int, str], int] = {}
         """The order leagues were put in the stores (the stores keep an account's latest
         ten)."""
@@ -501,7 +503,9 @@ class Restorer:
         """Reads brought back from the file because they had left memory (not the first
         load after a start)."""
         self.let_go_count = 0
-        self._left: set[tuple[int, str, Kind]] = set()
+        self._left: dict[tuple[int, str, Kind], None] = {}
+        """Reads let go of and not yet back (the latest few thousand), to count the ones that
+        come back."""
 
     @property
     def limit(self) -> int:
@@ -551,6 +555,9 @@ class Restorer:
             oldest = min(mine, key=lambda lg: self._stamp.get((account, lg), 0))
             if oldest == league_id:
                 break
+            if self._release is not None:
+                kinds = frozenset(k[2] for k in self._kinds(account, oldest))
+                self._release(f"account:{account}", oldest, kinds)
             self._untrack(account, oldest)
             mine.discard(oldest)
 
@@ -566,41 +573,48 @@ class Restorer:
             self._safe.discard(key)
             self._weight.pop(key, None)
             self._read_at.pop(key, None)
-            self._left.discard(key)
+            self._left.pop(key, None)
+            if key[:2] not in self._saving:
+                self._sent.pop(key, None)
         if not any(k[:2] == (account, league_id) for k in self._current):
             league = (account, league_id)
-            for table in (self._used, self._hold, self._stamp):
+            for table in (self._used, self._stamp):
                 table.pop(league, None)
             self._nocopy.discard(league)
 
     def fresh(self, account: int, league_id: str, kind: Kind) -> None:
         tag = self.store.tag(league_id)
-        self._use(account, league_id)
-        self._nocopy.discard((account, league_id))
         for one in family(kind):
-            key = (account, league_id, one)
-            self._current.add(key)
-            self._safe.discard(key)
-            self._sent[key] = self._sent.get(key, 0) + 1
-            self._left.discard(key)
+            if one != kind:
+                # One upload kept as either kind: the other kind is no longer in memory.
+                self._untrack(account, league_id, {one})
             if tag is not None:
                 self._pending.get(account, set()).discard((tag, one))
+        self._use(account, league_id)
+        self._nocopy.discard((account, league_id))
+        key = (account, league_id, kind)
+        self._current.add(key)
+        self._safe.discard(key)
+        self._sent[key] = self._sent.get(key, 0) + 1
+        self._left.pop(key, None)
         self._put(account, league_id)
 
     def forget(self, account: int) -> int:
         self._forgotten[account] = self._forgotten.get(account, 0) + 1
         self._pending.pop(account, None)
-        for table in (self._current, self._safe, self._left, self._nocopy):
+        for table in (self._current, self._safe, self._nocopy):
             for key in [k for k in table if k[0] == account]:
                 table.discard(key)
+        for key in [k for k in self._left if k[0] == account]:
+            del self._left[key]
+        for key in [k for k in self._sent if k[0] == account]:
+            del self._sent[key]
         for key in [k for k in self._weight if k[0] == account]:
             del self._weight[key]
         for key in [k for k in self._read_at if k[0] == account]:
             del self._read_at[key]
         for league in [k for k in self._used if k[0] == account]:
             del self._used[league]
-        for league in [k for k in self._hold if k[0] == account]:
-            del self._hold[league]
         for league in [k for k in self._stamp if k[0] == account]:
             del self._stamp[league]
         return self.store.delete_account(account)
@@ -612,10 +626,7 @@ class Restorer:
         league is not let go of; if a newer send came meanwhile, this one doesn't make the
         league safe."""
         league = (account, league_id)
-        for one in family(kind):
-            # One upload, kept as either kind: it has one size and one age.
-            self._read_at[(account, league_id, one)] = at.timestamp()
-            self._weight.pop((account, league_id, one), None)
+        self._read_at[(account, league_id, kind)] = at.timestamp()
         self._weight[(account, league_id, kind)] = len(payload)
         version = self._sent.get((account, league_id, kind), 0)
         self._saving[league] = self._saving.get(league, 0) + 1
@@ -626,17 +637,34 @@ class Restorer:
             if not self._saving[league]:
                 del self._saving[league]
         if done and self._sent.get((account, league_id, kind), 0) == version:
-            for one in family(kind):
-                self._safe.add((account, league_id, one))
+            self._safe.add((account, league_id, kind))
         await self.trim()
 
-    def _keep_for_caller(self, account: int, league_id: str | None) -> None:
-        """What an ask brought back or listed stays for a while (whatever each account's
-        two held back), long enough for it to be read."""
-        until = self._clock() + BACKGROUND_GRACE_SECONDS
-        for who, league, _ in self._current:
-            if who == account and league_id in (None, league):
-                self._hold[(who, league)] = until
+    @contextlib.asynccontextmanager
+    async def reading(
+        self,
+        app: FastAPI,
+        account: int,
+        league_id: str | None,
+        kinds: Collection[Kind],
+        *,
+        exact: bool = False,
+        background: bool = False,
+    ) -> AsyncIterator[None]:
+        """Restore (see :meth:`restore`) and keep what the ask reads busy until the block
+        ends: a league it asked for (or all the account's) is never let go of meanwhile, so
+        what it brought back or listed is there to read. Read inside the block."""
+        ask = (account, league_id)
+        self._asks[ask] = self._asks.get(ask, 0) + 1
+        try:
+            await self.restore(app, account, league_id, kinds, exact=exact, background=background)
+            yield
+        finally:
+            left = self._asks[ask] - 1
+            if left:
+                self._asks[ask] = left
+            else:
+                del self._asks[ask]
 
     async def restore(
         self,
@@ -651,15 +679,12 @@ class Restorer:
         """Restore what a route reads: these ``kinds``, of one league or of all. Kinds that
         stand for the same upload are restored together unless ``exact``. ``background``:
         the server's own read (a phone alert, the daily look), which doesn't count as use
-        by a person and so is the first to be let go of. The leagues an ask for all of an
-        account's, or a background ask, brings back stay for 30 seconds."""
-        holding = background or league_id is None
+        by a person and so is the first to be let go of. To read what it brings back, use
+        :meth:`reading`."""
         async with self._locks.setdefault(account, asyncio.Lock()):
             generation = self._forgotten.get(account, 0)
             if league_id is not None:
                 self._use(account, league_id, background=background)
-            if holding:
-                self._keep_for_caller(account, league_id)
             pending = self._pending.get(account)
             if pending is None:
                 pending = await asyncio.to_thread(self.store.rows, account)
@@ -675,23 +700,27 @@ class Restorer:
             pending -= wanted
             for copy in copies:
                 key = (account, copy.league_id, copy.kind)
-                if key in self._current:
+                if any(
+                    (account, copy.league_id, one) in self._current for one in family(copy.kind)
+                ):
                     continue
                 age = max(0.0, time.time() - copy.read_at.timestamp())
                 try:
                     apply = await self._work(app, f"account:{account}", copy, age)
-                    if key not in self._current and self._forgotten.get(account, 0) == generation:
+                    if self._forgotten.get(account, 0) == generation and not any(
+                        (account, copy.league_id, one) in self._current for one in family(copy.kind)
+                    ):
                         apply()
                         self._current.add(key)
                         self._weight[key] = len(copy.payload)
                         self._read_at[key] = copy.read_at.timestamp()
                         self._safe.add(key)
-                        self._use(account, copy.league_id, background=holding)
+                        self._use(
+                            account, copy.league_id, background=background or league_id is None
+                        )
                         self._put(account, copy.league_id)
-                        if holding:
-                            self._keep_for_caller(account, copy.league_id)
                         if key in self._left:
-                            self._left.discard(key)
+                            self._left.pop(key, None)
                             self.restored_count += 1
                 except Exception as exc:
                     log.warning(
@@ -724,14 +753,13 @@ class Restorer:
                 self._release(f"account:{account}", league_id, frozenset(kinds))
             self._untrack(account, league_id, kinds)
 
-    def _protected(self, now: float, per_account: int, hold: bool) -> set[tuple[int, str]]:
-        """Leagues held back: an account's latest ``per_account`` used lately, and (``hold``)
-        those an ask has just brought back or listed."""
+    def _protected(self, now: float, per_account: int) -> set[tuple[int, str]]:
+        """Leagues held back: an account's latest ``per_account`` used lately."""
         by_account: dict[int, list[tuple[float, str]]] = {}
         for (account, league), used in self._used.items():
             if used > now - RECENT_SECONDS:
                 by_account.setdefault(account, []).append((used, league))
-        held = {lg for lg, until in self._hold.items() if hold and until > now}
+        held: set[tuple[int, str]] = set()
         for account, lately in by_account.items():
             lately.sort(reverse=True)
             held.update((account, league) for _, league in lately[:per_account])
@@ -741,18 +769,14 @@ class Restorer:
         return [k for k in self._current if k[:2] == (account, league_id)]
 
     def _busy(self, league: tuple[int, str]) -> bool:
-        """A save or a restore of the league is going on: it is never let go of then."""
+        """A save, a restore or an ask reading it is going on: it is never let go of then."""
         lock = self._locks.get(league[0])
-        return league in self._saving or (lock is not None and lock.locked())
+        asked = (league[0], None) in self._asks or league in self._asks
+        return league in self._saving or asked or (lock is not None and lock.locked())
 
-    # How far each round of letting go reaches: the leagues held back per account, whether
-    # the ones just asked for are, and whether a league with no copy on the file may go.
-    _ROUNDS = (
-        (PROTECTED_PER_ACCOUNT, True, False),
-        (1, True, False),
-        (0, False, False),
-        (0, False, True),
-    )
+    # How far each round of letting go reaches: the leagues held back per account, and
+    # whether a league with no copy on the file may go.
+    _ROUNDS = ((PROTECTED_PER_ACCOUNT, False), (1, False), (0, False), (0, True))
 
     async def trim(self) -> None:
         """Let go of the leagues used longest ago while memory is over its limits. First those
@@ -766,17 +790,17 @@ class Restorer:
         if self._release is None or not self._over():
             return
         async with self._trim_lock:
-            for number, (per_account, hold, without_copy) in enumerate(self._ROUNDS):
+            for number, (per_account, without_copy) in enumerate(self._ROUNDS):
                 # Leagues in use give way only to the size, never to the count.
                 if not self._over(hard=number > 0):
                     return
-                await self._round(per_account, hold, without_copy, hard=number > 0)
+                await self._round(per_account, without_copy, hard=number > 0)
 
     def _candidates(
-        self, per_account: int, hold: bool, without_copy: bool
+        self, per_account: int, without_copy: bool
     ) -> list[tuple[float, tuple[int, str]]]:
         """The leagues this round may let go of, longest unused first."""
-        held = self._protected(self._clock(), per_account, hold)
+        held = self._protected(self._clock(), per_account)
         kinds_of: dict[tuple[int, str], list[tuple[int, str, Kind]]] = {}
         for key in self._current:
             kinds_of.setdefault(key[:2], []).append(key)
@@ -814,11 +838,11 @@ class Restorer:
             return None
         return kinds
 
-    async def _round(self, per_account: int, hold: bool, without_copy: bool, *, hard: bool) -> None:
+    async def _round(self, per_account: int, without_copy: bool, *, hard: bool) -> None:
         seen: dict[int, set[tuple[str, Kind]] | None] = {}
         while self._over(hard):
             gone = False
-            for _, league in self._candidates(per_account, hold, without_copy):
+            for _, league in self._candidates(per_account, without_copy):
                 account, league_id = league
                 tag = self.store.tag(league_id)
                 rows: set[tuple[str, Kind]] = set()
@@ -835,7 +859,7 @@ class Restorer:
                 if (
                     league not in {k[:2] for k in self._current}
                     or self._busy(league)
-                    or league in self._protected(self._clock(), per_account, hold)
+                    or league in self._protected(self._clock(), per_account)
                 ):
                     continue
                 kinds = self._kinds(account, league_id)
@@ -865,7 +889,9 @@ class Restorer:
             self._release(f"account:{account}", league_id, frozenset(k[2] for k in kinds))
         self._untrack(account, league_id)
         for key in kinds:
-            self._left.add(key)
+            self._left[key] = None
+        while len(self._left) > MAX_REMEMBERED:
+            del self._left[next(iter(self._left))]
         pending = self._pending.get(account)
         if pending is not None:
             pending.update(row for row in rows if row[0] == tag)
@@ -909,13 +935,17 @@ async def restore_kinds(
 
 
 def restored(*kinds: Kind) -> Any:
-    """A route dependency for a route that reads these kinds from the memory stores."""
+    """A route dependency for a route that reads these kinds from the memory stores: what
+    it brings back is kept until the route has answered."""
 
-    async def restore(request: Request) -> None:
+    async def restore(request: Request) -> AsyncIterator[None]:
         restorer: Restorer | None = getattr(request.app.state, "league_restorer", None)
         account = _account_id(request)
-        if restorer is not None and account is not None:
-            league = request.path_params.get("league_id")
-            await restorer.restore(request.app, account, league, kinds)
+        if restorer is None or account is None:
+            yield
+            return
+        league = request.path_params.get("league_id")
+        async with restorer.reading(request.app, account, league, kinds):
+            yield
 
     return Depends(restore)

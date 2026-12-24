@@ -561,9 +561,8 @@ def _alert_loop(app: FastAPI) -> contextlib.AbstractAsyncContextManager[None]:
 
     async def espn_kept(account_id: int) -> list[Kept]:
         restorer: Restorer | None = app.state.league_restorer
-        if restorer is not None:
-            await restorer.restore(app, account_id, None, (Kind.WAIVERS,), background=True)
-        return waivers.get_espn_store_of(app).leagues(caller_key(account_id))
+        async with _reading(app, restorer, account_id, None):
+            return waivers.get_espn_store_of(app).leagues(caller_key(account_id))
 
     # "Alert me for all my leagues": the card and the daily look find leagues with this.
     finder = AppFinder(service, espn_kept)
@@ -592,12 +591,24 @@ def _alert_loop(app: FastAPI) -> contextlib.AbstractAsyncContextManager[None]:
     )
 
 
+@contextlib.asynccontextmanager
+async def _reading(
+    app: FastAPI, restorer: Restorer | None, account_id: int, league_id: str | None
+) -> AsyncIterator[None]:
+    """A phone alert's read of saved ESPN leagues: brought back as the server's own read,
+    and kept until the read is done."""
+    if restorer is None:
+        yield
+        return
+    async with restorer.reading(app, account_id, league_id, (Kind.WAIVERS,), background=True):
+        yield
+
+
 def _espn_alert_reader(app: FastAPI) -> espn_alerts.EspnReader:
     async def kept(account_id: int, league_id: str) -> Kept | None:
         restorer: Restorer | None = app.state.league_restorer
-        if restorer is not None:
-            await restorer.restore(app, account_id, league_id, (Kind.WAIVERS,), background=True)
-        return waivers.get_espn_store_of(app).get(caller_key(account_id), league_id)
+        async with _reading(app, restorer, account_id, league_id):
+            return waivers.get_espn_store_of(app).get(caller_key(account_id), league_id)
 
     async def news(season: int, week: int, max_age: float) -> News | None:
         service = waivers.get_espn_news(app)
@@ -614,9 +625,8 @@ def _espn_alert_reader(app: FastAPI) -> espn_alerts.EspnReader:
 def _espn_waiver_reader(app: FastAPI) -> espn_alerts.EspnWaiverReader:
     async def tab(account_id: int, league_id: str) -> tuple[waivers.WaiverAdvice, Kept] | None:
         restorer: Restorer | None = app.state.league_restorer
-        if restorer is not None:
-            await restorer.restore(app, account_id, league_id, (Kind.WAIVERS,), background=True)
-        return await waivers.espn_tab(app, caller_key(account_id), league_id)
+        async with _reading(app, restorer, account_id, league_id):
+            return await waivers.espn_tab(app, caller_key(account_id), league_id)
 
     return espn_alerts.EspnWaiverReader(tab)
 
