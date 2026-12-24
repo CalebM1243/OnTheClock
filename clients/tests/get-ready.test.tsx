@@ -182,7 +182,9 @@ describe("the list", () => {
     const none = readyList(input({ setup: sleeper, facts: facts({ dateMs: null }) }));
     expect(none.date).toBe("No date set on Sleeper yet"); // read, and it had none
     expect(none.checked).toBe(true);
-    expect(readyList(input({ setup: sleeper, facts: facts() })).date).toMatch(/^Your draft: Fri, Aug 27/);
+    expect(readyList(input({ setup: sleeper, facts: facts() })).date).toMatch(
+      /^Your draft: Fri, Aug 27/,
+    );
     expect(marks(input({ setup: sleeper, facts: undefined }))[0]).toMatch(/Fill in from Sleeper/);
   });
 

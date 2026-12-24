@@ -29,6 +29,9 @@ import { GoogleOrKey } from "../site/KeyForm";
 import { PageHeader } from "../site/PageHeader";
 import { GetReadyLineLater } from "../site/GetReadyLine";
 import { EspnDrafts, type EspnDraft, type ReadFeeds } from "./espn-drafts";
+import { wasRead } from "../league/draft-state";
+import { leagueIdFromInput } from "../league/load";
+import type { Problem } from "../league/pasted";
 import { useLeagueKind, type LeagueKind } from "./league-kind";
 import { DraftBox, FollowLeague, submitDraft, type ReadLeague } from "./league-draft";
 import { browserReadFeeds, useRefind, type DraftShape } from "./espn-refind";
@@ -63,6 +66,8 @@ export interface AppProps {
   readonly storage: TextStore;
   /** A draft named in the page's address (`?draft=`), if any. */
   readonly draftFromAddress?: string | null;
+  /** A Sleeper league's number put back in the draft box after signing in (`?paste=`). */
+  readonly pasteFromAddress?: string | null;
   readonly createClient?: (options: ChannelOptions) => ClientLike;
   /** For the person's word on who makes a team's picks; the browser's by default. */
   readonly fetch?: FetchLike;
@@ -83,9 +88,20 @@ export interface AppProps {
   readonly loadTags?: (token: string) => Promise<readonly PlayerTag[] | null>;
 }
 
+/** The league number carried back from sign-in, if it is one (nothing else is kept). */
+function pastedNumber(text: string | null | undefined): string | null {
+  return text === null || text === undefined ? null : leagueIdFromInput(text);
+}
+
 /** The server's sign-in page, coming back to this page (and draft) after. */
-export function signInHref(draftId: string | null): string {
-  const back = draftId === null ? "/app/" : `/app/?${new URLSearchParams({ draft: draftId })}`;
+export function signInHref(draftId: string | null, leagueId: string | null = null): string {
+  // A draft is followed on the way back; a league that was pasted is only put in the box.
+  const back =
+    draftId !== null
+      ? `/app/?${new URLSearchParams({ draft: draftId })}`
+      : leagueId !== null
+        ? `/app/?${new URLSearchParams({ paste: leagueId })}`
+        : "/app/";
   return `/auth/google/start?${new URLSearchParams({ next: back })}`;
 }
 
@@ -148,6 +164,7 @@ function TokenField(props: {
 function Who(props: {
   readonly account: Account | null;
   readonly draftId: string | null;
+  readonly leagueId: string | null;
   readonly token: string;
   readonly onToken: (token: string) => void;
   readonly onSignOut: () => void;
@@ -165,7 +182,7 @@ function Who(props: {
   }
   if (account?.google === true) {
     return (
-      <GoogleOrKey href={signInHref(props.draftId)}>
+      <GoogleOrKey href={signInHref(props.draftId, props.leagueId)}>
         <TokenField token={props.token} onInput={props.onToken} />
       </GoogleOrKey>
     );
@@ -219,11 +236,15 @@ function Setup(props: {
   readonly readLeague: ReadLeague | undefined;
   readonly leagueId: string | null;
   readonly storage: TextStore;
+  /** A league's number the person pasted before signing in. */
+  readonly pasted?: string | null;
 }): JSX.Element {
   const last = props.remembered.draftId;
-  const [draft, setDraft] = useState(last === null || ESPN_FEED_ID.test(last) ? "" : last);
+  const [draft, setDraft] = useState(
+    props.pasted ?? (last === null || ESPN_FEED_ID.test(last) ? "" : last),
+  );
   const [token, setToken] = useState(props.remembered.token);
-  const [problem, setProblem] = useState<string | null>(null);
+  const [problem, setProblem] = useState<Problem | null>(null);
   const [reading, setReading] = useState(false);
   const signedIn = props.account?.signedIn === true;
   const sent = signedIn ? "" : token.trim();
@@ -240,7 +261,7 @@ function Setup(props: {
           event.preventDefault();
           if (reading) return;
           if (token.trim().length > 512) {
-            setProblem("That key is too long to be right.");
+            setProblem({ message: "That key is too long to be right." });
             return;
           }
           // Signed in: the session cookie goes with every request, no key needed.
@@ -266,13 +287,20 @@ function Setup(props: {
         <Who
           account={props.account}
           draftId={draftIdFromInput(draft)}
+          leagueId={leagueIdFromInput(draft)}
           token={token}
           onToken={setToken}
           onSignOut={props.onSignOut}
         />
         {problem === null ? null : (
           <div class="otd-problem" role="alert">
-            {problem}
+            {problem.message}
+            {problem.link === undefined ? null : (
+              <>
+                {" "}
+                <a href={problem.link.href}>{problem.link.label}</a>
+              </>
+            )}
           </div>
         )}
         <button type="submit" disabled={reading}>
@@ -592,6 +620,7 @@ export function App(props: AppProps): JSX.Element {
         onSignOut={() => void signOutThen(props.signOut, props.storage, setAccount)}
         readLeague={props.readLeague}
         leagueId={props.leagueId ?? null}
+        pasted={pastedNumber(props.pasteFromAddress)}
         onGo={(nextDraft, token) => {
           update({ ...remembered, draftId: nextDraft, token });
           setFollowing(true);
@@ -669,7 +698,7 @@ function useSeat(
     };
     void readLeague(leagueId, token, leagueUser).then((got) => {
       finish();
-      if (!live || got === null || got.draftSlot === null) return;
+      if (!live || !wasRead(got) || got.draftSlot === null) return;
       const { state } = got;
       if (state.kind === "drafted" || state.kind === "over" || state.draftId !== draftId) return;
       const cur = latest.current;

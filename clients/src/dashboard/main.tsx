@@ -2,7 +2,7 @@
 import { render } from "preact";
 
 import { fetchTags } from "../core/tags";
-import { loadSleeperState } from "../league/draft-state";
+import { loadSleeperLeague } from "../league/draft-state";
 import { loadChoice } from "../league/load";
 import { PANEL_CSS } from "../ui/styles";
 import { SITE_NAV_CSS } from "../ui/SiteNav";
@@ -36,10 +36,11 @@ if (host !== null) {
       serverUrl={location.origin}
       storage={localStorage}
       draftFromAddress={new URLSearchParams(location.search).get("draft")}
+      pasteFromAddress={new URLSearchParams(location.search).get("paste")}
       leagueId={choice?.leagueId ?? null}
       leagueUser={choice?.username ?? null}
       readLeague={(leagueId, token, user) =>
-        loadSleeperState(
+        loadSleeperLeague(
           (url, init) => fetch(url, init),
           location.origin,
           token,
