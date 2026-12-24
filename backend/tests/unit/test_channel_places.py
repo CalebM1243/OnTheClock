@@ -159,6 +159,30 @@ async def test_with_two_places_the_third_draft_gets_its_board_and_the_busy_word(
     assert second.closed is None  # the second kept its place all along
 
 
+async def test_an_open_channel_keeps_its_client_a_holder_of_the_draft() -> None:
+    room = Advised()
+    try:
+        one = room.connect(HELLO, draft_id="d1", client="c1")
+        await one.until(lambda: one.of("advice"))
+        session = room.channels.hub.get("d1")
+        assert session is not None
+        session.holders.clear()  # as if the opening had been a long time ago
+        source = room.world.source("d1")
+        source.send(source.pick(1))
+        await one.until(lambda: len(advice_versions(one)) >= 2)
+        assert "c1" in session.holders  # the channel's own use says who still wants it
+        assert session.watchers == 1
+        await one.close()
+        await room.over(one)
+        for _ in range(100):  # the connection's own cleanup runs a moment later
+            if session.watchers == 0:
+                break
+            await asyncio.sleep(0.01)
+        assert session.watchers == 0
+    finally:
+        await room.close()
+
+
 async def test_a_second_device_on_a_draft_with_a_place_is_not_turned_away(
     advised: Advised,
 ) -> None:

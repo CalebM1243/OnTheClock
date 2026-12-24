@@ -786,7 +786,7 @@ def test_only_so_many_drafts_are_followed_and_the_refusal_says_when_to_retry(
         refused = api.get(f"/api/v1/sleeper/drafts/{other}/live")
         assert refused.status_code == 503
         assert refused.headers["Retry-After"] == "60"
-        assert "already following 1 drafts" in refused.json()["detail"]
+        assert "already reading 1 drafts" in refused.json()["detail"]
         assert "Sleeper is unavailable" not in refused.json()["detail"]
         assert [c for c in fake_sleeper.calls if other in c] == calls == []
         assert api.get(LIVE).status_code == 200  # the one it follows is unaffected
@@ -915,7 +915,10 @@ def test_the_number_of_live_drafts_follows_from_the_budget() -> None:
 def test_the_app_follows_drafts_within_its_settings(fake_sleeper: FakeSleeperAPI) -> None:
     with live_api(max_live_drafts=4, live_idle_seconds=77, live_ready_timeout_seconds=3) as api:
         limits = api.app.state.draft_hub.limits  # type: ignore[attr-defined]
-        assert limits.max_sessions == 4
+        assert limits.max_sessions == 4 + 100  # reading limit 4, fed drafts their own 100
+        assert limits.max_fed == 100
+        # a draft refused for want of a place raises the alert in the app as built
+        assert api.app.state.draft_hub._on_refused == api.app.state.monitor.places_full  # type: ignore[attr-defined]
         assert limits.idle_seconds == 77
         assert limits.ready_timeout_seconds == 3
 
@@ -1141,7 +1144,7 @@ def test_the_app_predicts_within_its_settings(models_dir: Path) -> None:
         # Room for every Sleeper draft and every ESPN feed (twice over, as the hubs
         # keep sessions): an ESPN draft dropped while followed is simulated again
         # at every ask.
-        assert limits.max_drafts == 2 * (4 + 10)
+        assert limits.max_drafts == 2 * (4 + 100 + 10)
         assert limits.idle_seconds == 300  # live_idle_seconds: none kept once idle
         assert (limits.per_client, limits.capacity) == (5, 9)  # 3 working, 6 waiting
 

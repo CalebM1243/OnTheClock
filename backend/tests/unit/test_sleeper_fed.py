@@ -167,8 +167,8 @@ def test_feeding_through_the_api_lets_more_drafts_run_than_the_server_can_poll(
     fake_sleeper.responses[f"/draft/{other}"] = draft | {"draft_id": other, "league_id": None}
     fake_sleeper.responses[f"/draft/{other}/picks"] = []
     picks = copy.deepcopy(fake_sleeper.responses[PICKS_PATH])
-    # Room for two drafts in all, one of them read by the server itself.
-    with live_api(max_live_drafts=2, sleeper_calls_per_minute=100) as api:
+    # Room for one draft the server reads itself and one the extension feeds.
+    with live_api(max_live_drafts=2, max_fed_drafts=1, sleeper_calls_per_minute=100) as api:
         assert api.get(LIVE).status_code == 200  # polled: takes the one polled place
         refused = api.get(f"/api/v1/sleeper/drafts/{other}/live")
         assert refused.status_code == 503
@@ -177,9 +177,10 @@ def test_feeding_through_the_api_lets_more_drafts_run_than_the_server_can_poll(
         fed = api.post(f"/api/v1/sleeper/drafts/{other}/feed", json={"picks": []})
         assert fed.status_code == 200
         assert api.get(f"/api/v1/sleeper/drafts/{other}/live").status_code == 200
-        # And the total still has its limit.
+        # And the fed drafts have their limit.
         third = api.post(f"/api/v1/sleeper/drafts/{LIVE_ID}1/feed", json={"picks": picks})
-        assert third.status_code in (404, 503)
+        assert third.status_code == 503
+        assert "fed by an extension" in third.json()["detail"]
 
 
 def test_the_feed_endpoint_checks_what_it_is_given(fake_sleeper: FakeSleeperAPI) -> None:

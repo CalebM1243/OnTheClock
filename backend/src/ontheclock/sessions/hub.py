@@ -35,13 +35,15 @@ import asyncio
 import contextlib
 import logging
 import time
+from collections import Counter
 from collections.abc import Awaitable, Callable, Coroutine
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from typing import Any, Literal
 
-from ontheclock.adapters.base import DraftSource, FedSource, HintedSource
+from ontheclock.adapters.base import DraftSource, FedSource, HintedSource, SlowableSource
 from ontheclock.adapters.errors import AdapterError, PlatformUnavailableError
+from ontheclock.domain.enums import DraftStatus
 from ontheclock.domain.events import AuctionBlockChanged, ContextLoaded
 from ontheclock.engine import DraftEngine
 from ontheclock.sessions.tasks import stop_tasks
@@ -65,6 +67,10 @@ class SessionLimits:
     nobody feeds): that is what the platform's call budget pays for. ``None``: all of
     them. A draft whose client feeds it (see :class:`~ontheclock.adapters.base.FedSource`)
     costs next to nothing and only counts against ``max_sessions``."""
+    max_fed: int | None = None
+    """Of those, how many may be drafts a client feeds (the extension reads the platform;
+    they cost the server next to nothing): their own limit, apart from the drafts the
+    server reads itself. ``None``: only ``max_sessions`` bounds them."""
     idle_seconds: float = 300.0
     ended_ttl_seconds: float = 600.0
     retry_seconds: float = 10.0
@@ -79,6 +85,8 @@ class SessionLimits:
             raise ValueError("max_sessions must be >= 1")
         if self.max_polled is not None and not 1 <= self.max_polled <= self.max_sessions:
             raise ValueError("max_polled must be between 1 and max_sessions")
+        if self.max_fed is not None and not 1 <= self.max_fed <= self.max_sessions:
+            raise ValueError("max_fed must be between 1 and max_sessions")
         for name in (
             "idle_seconds",
             "ended_ttl_seconds",
@@ -126,6 +134,11 @@ class DraftSession:
         """Why the feed stopped, if it failed (``None`` for a finished draft)."""
         self.started_at = self.last_used = monotonic()
         self.ended_at: float | None = None
+        self.watchers = 0
+        """Live channels (open pages or panels) that have this draft up now."""
+        self.holders: dict[str, float] = {}
+        """Who asked for this draft (an account's key, an address), and when last: what
+        a full hub looks at to let the account with most drafts give one up."""
 
     # ---------------------------------------------------------------- lifecycle
 
@@ -230,8 +243,17 @@ class DraftSession:
             raise SessionNotReadyError(f"draft {self.draft_id} has not been read yet")
         return self._engine
 
-    def touch(self) -> None:
+    def touch(self, holder: str | None = None) -> None:
+        """Note a use. ``holder``: who it is for (an account's key), kept as a holder
+        for as long as it keeps using the draft."""
         self.last_used = self._monotonic()
+        if holder is not None:
+            self.holders[holder] = self.last_used
+
+    def slow_by(self, factor: float) -> None:
+        """Ask a source the server reads to read the picks less often."""
+        if isinstance(self._source, SlowableSource):
+            self._source.slow_by(factor)
 
     @property
     def polling(self) -> bool:
@@ -240,6 +262,19 @@ class DraftSession:
             return False
         source = self._source
         return source.polling if isinstance(source, FedSource) else True
+
+    @property
+    def waiting_to_start(self) -> bool:
+        """True while the server reads the platform for a draft that has not started: it
+        is read once a minute and costs next to nothing, so it takes no reading place."""
+        engine = self._engine
+        return self.polling and engine is not None and engine.status is DraftStatus.PRE_DRAFT
+
+    @property
+    def drafting_now(self) -> bool:
+        """True while the draft is under way (not paused, not over)."""
+        engine = self._engine
+        return not self.ended and engine is not None and engine.status is DraftStatus.DRAFTING
 
     def watched_by(self, viewer: str) -> None:
         """Tell a source that takes feeds who is watching or feeding (see
@@ -274,7 +309,10 @@ class DraftHub:
         monotonic: Callable[[], float] = time.monotonic,
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
         feed_scope: FeedScope = contextlib.nullcontext,
+        on_refused: Callable[[], None] | None = None,
     ) -> None:
+        """``on_refused``: told each time a new draft is refused for want of a place."""
+        self._on_refused = on_refused
         self._source_for = source_for
         self._feed_scope = feed_scope
         self.limits = limits or SessionLimits()
@@ -302,8 +340,13 @@ class DraftHub:
     @property
     def polled(self) -> int:
         """Sessions the server reads the platform for itself, which the call budget pays
-        for (a fed draft isn't one)."""
-        return sum(1 for session in self._sessions.values() if session.polling)
+        for (a fed draft isn't one, and neither is a draft that has not started)."""
+        return sum(1 for s in self._sessions.values() if s.polling and not s.waiting_to_start)
+
+    @property
+    def fed(self) -> int:
+        """Running sessions a client feeds."""
+        return sum(1 for s in self._sessions.values() if not s.ended and not s.polling)
 
     # ----------------------------------------------------------------- dropping
 
@@ -331,6 +374,24 @@ class DraftHub:
                         session.draft_id, now - session.last_used,
                     )  # fmt: skip
                 await self._drop(session)
+        await self._balance()
+
+    async def _balance(self) -> None:
+        """Drafts that start were open without a reading place, so more may be read than
+        the limit says. Let the account with most go first (as for a new draft); if that
+        is not enough keep them all, and read every draft's picks less often by the
+        share they are over, so the platform's budget still holds."""
+        cap = self.limits.max_polled
+        if cap is None:
+            return
+        while self.polled > cap:
+            reading = [s for s in self._sessions.values() if s.polling and not s.waiting_to_start]
+            if not await self._give_way(None, reading):
+                break
+        factor = max(1.0, self.polled / cap)
+        for session in self._sessions.values():
+            if session.polling:
+                session.slow_by(factor)
 
     async def sweep(self) -> None:
         """Drop sessions that are no longer needed: idle ones, failed ones whose retry
@@ -351,11 +412,16 @@ class DraftHub:
 
     # ------------------------------------------------------------------ opening
 
-    async def open(self, draft_id: str, *, fed: bool = False) -> DraftSession:
+    async def open(
+        self, draft_id: str, *, fed: bool = False, owner: str | None = None
+    ) -> DraftSession:
         """The session for ``draft_id``, started if there is none. Does not wait for it
         to be ready (see :meth:`DraftSession.ready`). ``fed``: the caller is about to
         feed it (it is the client that reads the platform), so a new session is not held
-        to the limit on drafts the server reads for itself."""
+        to the limit on drafts the server reads for itself. ``owner``: who asks (an
+        account's key): when every place is taken, the account holding most of them
+        gives up its least recently used draft for one that holds fewer (never its only
+        one)."""
         async with self._lock:
             if self._closed:
                 raise PlatformUnavailableError("the server is shutting down")
@@ -366,18 +432,7 @@ class DraftHub:
                 raise PlatformUnavailableError("the server is shutting down")
             session = self._sessions.get(draft_id)
             if session is None:
-                if self.following >= self.limits.max_sessions:
-                    raise TooManySessionsError(
-                        f"already following {self.following} drafts, which is this "
-                        "server's limit; try again in a few minutes"
-                    )
-                limit = self.limits.max_polled
-                if not fed and limit is not None and self.polled >= limit:
-                    raise TooManySessionsError(
-                        f"already reading {self.polled} drafts from the platform, which is "
-                        "this server's limit; the extension, open on the draft page, "
-                        "takes the load off the server. Try again in a few minutes"
-                    )
+                await self._make_places(owner, fed)
                 # Ended sessions are only kept for their last answer; they must not
                 # pile up either.
                 while len(self._sessions) >= 2 * self.limits.max_sessions:
@@ -389,17 +444,94 @@ class DraftHub:
                 )
                 self._sessions[draft_id] = session
                 session.start()
-            session.touch()
+            session.touch(owner)
             if self._sweeper is None:
                 self._sweeper = asyncio.create_task(self._keep_sweeping(), name="draft-hub-sweep")
             return session
+
+    def _refuse(self, text: str) -> TooManySessionsError:
+        if self._on_refused is not None:
+            self._on_refused()
+        return TooManySessionsError(text)
+
+    async def _make_places(self, owner: str | None, fed: bool) -> None:
+        """Make sure a new draft fits every limit, or raise why not. A full limit first
+        asks the account with most drafts in it to give one up."""
+        limits = self.limits
+        while True:
+            if self.following >= limits.max_sessions:
+                full: Callable[[DraftSession], bool] = lambda s: not s.ended  # noqa: E731
+                text = (
+                    f"already following {self.following} drafts, which is this "
+                    "server's limit; try again in a few minutes"
+                )
+            elif fed and limits.max_fed is not None and self.fed >= limits.max_fed:
+                full = lambda s: not s.ended and not s.polling  # noqa: E731
+                text = (
+                    f"already following {self.fed} drafts fed by an extension, which is "
+                    "this server's limit; try again in a few minutes"
+                )
+            elif not fed and limits.max_polled is not None and self.polled >= limits.max_polled:
+                full = lambda s: s.polling and not s.waiting_to_start  # noqa: E731
+                text = (
+                    f"already reading {self.polled} drafts from the platform, which is "
+                    "this server's limit; the extension, open on the draft page, "
+                    "takes the load off the server. Try again in a few minutes"
+                )
+            else:
+                return
+            members = [s for s in self._sessions.values() if full(s)]
+            if owner is None or not await self._give_way(owner, members):
+                raise self._refuse(text)
+
+    async def _give_way(self, owner: str | None, members: list[DraftSession]) -> bool:
+        """Let go of one of ``members`` for an asker (``owner``, or nobody in particular).
+        A draft can go only when every account holding it holds at least two of
+        ``members`` and more than the asker plus one, so nobody loses their only draft.
+        One that is not being drafted right now goes first, then one nobody has open,
+        then the one whose holders hold most, then the least recently used.
+        True if one was let go."""
+        now, idle = self._monotonic(), self.limits.idle_seconds
+
+        def holders(session: DraftSession) -> set[str]:
+            return {key for key, seen in session.holders.items() if now - seen < idle}
+
+        counts: Counter[str] = Counter(key for s in members for key in holders(s))
+        asked = counts[owner] if owner is not None else 0
+
+        def can_go(session: DraftSession) -> bool:
+            keys = holders(session)
+            return (
+                bool(keys)
+                and (owner is None or owner not in keys)
+                and all(counts[key] >= 2 and counts[key] > asked + 1 for key in keys)
+            )
+
+        gone = [s for s in members if can_go(s)]
+        if not gone:
+            return False
+        victim = min(
+            gone,
+            key=lambda s: (
+                s.drafting_now,  # one that is not being drafted right now goes first
+                s.watchers > 0,  # then one nobody has open
+                -min(counts[k] for k in holders(s)),
+                s.last_used,
+            ),
+        )
+        victim.error = TooManySessionsError(
+            "this draft was let go to make room for someone with fewer drafts; try again"
+        )
+        log.info("draft session %s: let go to make room for an account with fewer", victim.draft_id)
+        await self._drop(victim)
+        return True
 
     async def engine(
         self, draft_id: str, *, viewer: str | None = None
     ) -> tuple[DraftSession, DraftEngine]:
         """Open the session and wait for its first full read. ``viewer``: who it is
         for (see :meth:`DraftSession.watched_by`)."""
-        session = await self.open(draft_id)
+        session = await self.open(draft_id, owner=viewer)
         if viewer is not None:
             session.watched_by(viewer)
         engine = await session.ready(self.limits.ready_timeout_seconds)
