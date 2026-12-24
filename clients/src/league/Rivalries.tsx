@@ -83,7 +83,9 @@ function RivalryView(props: {
   return (
     <>
       <section class="ots-card" aria-labelledby="otv-title">
-        <h2 id="otv-title">Your record against each leaguemate</h2>
+        <h2 id="otv-title" data-page-heading>
+          Your record against each leaguemate
+        </h2>
         <label class="otl-pick">
           Your team
           <select

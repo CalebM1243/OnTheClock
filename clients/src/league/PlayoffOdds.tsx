@@ -118,7 +118,9 @@ function OddsView(props: {
   const label = metric === "title" ? "Title chances" : "Playoff chances";
   return (
     <section class="ots-card" aria-labelledby="otl-odds-title">
-      <h2 id="otl-odds-title">{odds.bracket ? "Your title chance" : `${label}, week by week`}</h2>
+      <h2 id="otl-odds-title" data-page-heading>
+        {odds.bracket ? "Your title chance" : `${label}, week by week`}
+      </h2>
       <OwnChance odds={odds} metric={metric} picked={picked} />
       <BracketList odds={odds} picked={picked} />
       {odds.bracket ? <h3 class="otl-before">Before the playoffs started, week by week</h3> : null}

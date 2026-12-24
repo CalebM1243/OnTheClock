@@ -57,6 +57,7 @@ function Platforms(props: ChooserProps): JSX.Element {
         <button
           key={name}
           type="button"
+          data-platform={name}
           aria-pressed={props.platform === name}
           onClick={() => props.onPlatform(name)}
         >
@@ -177,6 +178,7 @@ function FindLeagues(
           Find my leagues
         </button>
       </form>
+      <FoundCount found={done} />
       {found === "loading" && <p class="ots-status">Looking for your leagues…</p>}
       {done?.kind === "needs-key" && (
         <NeedsSignIn wrongKey={done.wrongKey} token={token} onKey={props.onKey} />
@@ -197,6 +199,16 @@ function FindLeagues(
         />
       )}
     </>
+  );
+}
+
+/** "3 leagues found", for screen readers: the line is always there, so the count is spoken. */
+function FoundCount(props: { readonly found: LoadedUserLeagues | null }): JSX.Element {
+  const count = props.found?.kind === "ok" ? props.found.leagues.length : 0;
+  return (
+    <p class="otl-sr" role="status">
+      {count === 0 ? "" : `${count} ${count === 1 ? "league" : "leagues"} found`}
+    </p>
   );
 }
 
@@ -446,6 +458,7 @@ export function LeagueBar(
           ref={button}
           type="button"
           class="ot-btn"
+          data-switch-league
           aria-expanded={props.open}
           aria-controls="otl-chooser"
           onClick={() => props.onOpen(!props.open)}

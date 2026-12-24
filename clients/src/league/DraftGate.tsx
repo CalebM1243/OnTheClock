@@ -102,7 +102,9 @@ function useLeagueState(props: TabProps): Known | null {
 function SeasonOver(props: { readonly onOpen?: ((id: string) => void) | undefined }): JSX.Element {
   return (
     <section class="ots-card" aria-labelledby="otl-draft-title">
-      <h2 id="otl-draft-title">{SEASON_OVER}</h2>
+      <h2 id="otl-draft-title" data-page-heading>
+        {SEASON_OVER}
+      </h2>
       <p>This league's games are all played.</p>
       {props.onOpen === undefined ? null : (
         <button type="button" class="ot-btn" onClick={() => props.onOpen?.("recap")}>
@@ -141,7 +143,7 @@ function BeforeDraft(props: {
   const practice = practiceHref(props);
   return (
     <section class="ots-card" aria-labelledby="otl-draft-title">
-      <h2 id="otl-draft-title">
+      <h2 id="otl-draft-title" data-page-heading>
         {drafting
           ? "Your draft is on now"
           : old
@@ -177,7 +179,14 @@ export function DraftGate(props: TabProps & { readonly children: () => JSX.Eleme
   const known = useLeagueState(shared);
   // A league this browser chose is read beside its state (#1008), not after it.
   const beside = shared.platform === "espn" && chosenEspnLeague(shared.storage) !== null;
-  if (known === null) return beside ? children() : <p class="ots-status">Reading the league…</p>;
+  if (known === null)
+    return beside ? (
+      children()
+    ) : (
+      <p class="ots-status" role="status" data-loading tabIndex={-1}>
+        Reading the league…
+      </p>
+    );
   const { state } = known;
   if (state === null || state.kind === "drafted") return children();
   if (state.kind === "over") return <SeasonOver onOpen={shared.onOpenTab} />;

@@ -41,7 +41,7 @@ export function Loading(props: {
     onAgain?.();
   };
   return (
-    <p class="ots-status" role="status">
+    <p class="ots-status" role="status" data-loading tabIndex={-1}>
       {props.children}
       {stuck && canAsk ? (
         <>

@@ -10,7 +10,9 @@ export const MORE_ID = "more";
 export function MoreList(props: { readonly onPick: (id: string) => void }): JSX.Element {
   return (
     <section class="ots-card otl-menu" aria-labelledby="otl-more-title">
-      <h2 id="otl-more-title">More</h2>
+      <h2 id="otl-more-title" data-page-heading>
+        More
+      </h2>
       {MORE_GROUPS.map((group) => (
         <div key={group.title} class="otl-menu-group">
           <h3>{group.title}</h3>

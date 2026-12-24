@@ -85,7 +85,7 @@ describe("the paste box", () => {
   it("says Yahoo isn't supported, and keeps the old words for anything else", async () => {
     await paste("https://football.fantasysports.yahoo.com/f1/1");
     expect((await screen.findByRole("alert")).textContent).toBe(
-      "OnTheClock works with Sleeper and ESPN, not Yahoo.",
+      "Handcuff works with Sleeper and ESPN, not Yahoo.",
     );
     fireEvent.input(screen.getByLabelText("Or paste a league link"), { target: { value: "hmm" } });
     fireEvent.click(screen.getByRole("button", { name: "Use this league" }));
@@ -217,10 +217,13 @@ describe("choosing a league on the League page", () => {
     await findLeagues();
     fireEvent.click(screen.getByRole("button", { name: /Chopped/ }));
     await waitFor(() => expect(urls.some((u) => u.includes(`/leagues/${TWO}/waivers`))).toBe(true));
-    // The chooser closed, and focus went back to the button that opened it.
+    // The chooser closed, and focus follows the page that reads the new league (#1204):
+    // its loading line, then its heading, or its error. Never the page body.
     expect(screen.queryByLabelText("Your Sleeper username")).toBeNull();
     await waitFor(() =>
-      expect(document.activeElement).toBe(screen.getByRole("button", { name: "Switch league" })),
+      expect(
+        document.activeElement?.matches("[data-loading], [data-page-heading], [role='alert']"),
+      ).toBe(true),
     );
   });
 

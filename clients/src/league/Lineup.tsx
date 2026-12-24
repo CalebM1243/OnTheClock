@@ -54,6 +54,8 @@ export const RAIN_RETRY_MS = 4000;
 export interface LineupProps {
   /** Show the small "Phone alerts" link in the heading (the card is below). */
   readonly alertsLink?: boolean;
+  /** Called once the lineup has arrived or failed (the page below it waits for that). */
+  readonly onSettled?: (() => void) | undefined;
   readonly serverUrl: string;
   readonly fetch: LeagueFetch;
   readonly token: string;
@@ -175,6 +177,10 @@ export function Lineup(props: LineupProps): JSX.Element {
       clearTimeout(timer);
     };
   }, [pending, asked, props.rainRetryMs, ask, loaded]);
+  const settled = loaded !== null;
+  useEffect(() => {
+    if (settled) props.onSettled?.();
+  }, [settled]);
   if (loaded === null) return <Loading onAgain={read.restart}>Working out your lineup…</Loading>;
   if (loaded.kind === "needs-key") return <NeedsKey wrongKey={loaded.wrongKey} />;
   if (loaded.kind === "stale")
@@ -850,6 +856,9 @@ function Lower(props: { readonly lineup: LineupOut }): JSX.Element {
 
 function LineupPanel(props: TabProps): JSX.Element {
   const leagueId = useChosenLeague(props);
+  // The alerts card is drawn once the lineup has arrived (or failed): before that it would
+  // be the only thing on the page, and jump down when the lineup comes (#1204).
+  const [lineupIn, setLineupIn] = useState(false);
   if (typeof leagueId !== "string") {
     return (
       <NoLeague
@@ -873,9 +882,10 @@ function LineupPanel(props: TabProps): JSX.Element {
         username={username}
         now={now}
         onOpenTab={props.onOpenTab}
+        onSettled={() => setLineupIn(true)}
         {...(push ? { alertsLink: true } : {})}
       />
-      {push && (
+      {push && lineupIn && (
         <PhoneAlerts
           serverUrl={serverUrl}
           fetch={fetch}

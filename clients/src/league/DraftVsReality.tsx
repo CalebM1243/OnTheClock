@@ -177,7 +177,9 @@ export function ReportView(props: { readonly report: SeasonDraftReport; readonly
   return (
     <>
       <section class="ots-card" aria-labelledby="otv-teams-title">
-        <h2 id="otv-teams-title">Draft grades in hindsight</h2>
+        <h2 id="otv-teams-title" data-page-heading>
+          Draft grades in hindsight
+        </h2>
         <TeamBars teams={report.teamDrafts} names={names} />
         <TeamTable report={report} names={names} auction={auction} />
         <p class="otl-note">

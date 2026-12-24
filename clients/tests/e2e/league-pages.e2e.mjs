@@ -257,7 +257,11 @@ async function layoutWorks(browser, base) {
                 await remember(page);
                 await page.reload();
                 await openTab(page, label);
-                await page.locator(tab === "lineup" ? ".otl-lineup" : ".otl-wv").waitFor();
+                // The panel's box and the lineup in it share a class: either one will do.
+                await page
+                    .locator(tab === "lineup" ? ".otl-lineup" : ".otl-wv")
+                    .first()
+                    .waitFor();
                 const info = await page.evaluate((which) => {
                     const root = document.querySelector(
                         which === "lineup" ? ".otl-lineup" : ".otl-wv",
@@ -447,6 +451,21 @@ async function playoffsProblems(page, device, extremes) {
     return out;
 }
 
+/** The pages the four buttons open: they leave keyboard focus on the button. */
+const BUTTON_TABS = new Set(["week", "lineup", "waivers", "trade"]);
+
+/** Every page names its own heading (`data-page-heading`, issue #1204), and a page opened
+ * from the More list has taken keyboard focus there: not on the body, not on a card below. */
+async function headingProblems(page, id) {
+    if ((await page.locator("[data-page-heading]").count()) === 0)
+        return [`${id}: no heading is marked data-page-heading`];
+    if (BUTTON_TABS.has(id)) return [];
+    const onIt = await page.evaluate(
+        () => document.activeElement?.matches("[data-page-heading]") ?? false,
+    );
+    return onIt ? [] : [`${id}: keyboard focus is not on the page's heading`];
+}
+
 /** The screens: a page, what to do on it, and what shows it has its data. */
 function screens() {
     const list = [];
@@ -456,8 +475,10 @@ function screens() {
                 name: `league-${id}${extremes ? "-extremes" : ""}`,
                 path: "/league/",
                 extremes,
-                verify:
-                    id === "odds" ? (page, device) => oddsProblems(page, device, extremes) : null,
+                verify: async (page, device) => [
+                    ...(await headingProblems(page, id)),
+                    ...(id === "odds" ? await oddsProblems(page, device, extremes) : []),
+                ],
                 act: async (page) => {
                     await openTab(page, label);
                     if (id === "trade") {
