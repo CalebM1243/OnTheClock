@@ -14,6 +14,7 @@ from typing import Any
 
 import pytest
 
+from ontheclock.accounts import Account
 from ontheclock.adapters.errors import PlatformUnavailableError
 from ontheclock.adapters.sleeper.projections import SleeperStatRow
 from ontheclock.api.security import Caller
@@ -391,21 +392,17 @@ def test_counting_projected_players_and_the_season() -> None:
 # ------------------------------------------------------------- who is the owner
 
 
+def _account(number: int, email: str) -> Account:
+    return Account(number, f"a{number}", "otc_xxxx", datetime(2026, 1, 1, tzinfo=UTC), email=email)
+
+
 @pytest.mark.parametrize(
     ("caller", "owner"),
     [
         (None, False),
         (Caller("ip"), True),  # the shared token, or a local server with no keys
-        (
-            Caller("account:1", account=SimpleNamespace(email="me@example.com", disabled=False)),
-            True,
-        ),  # type: ignore[arg-type]
-        (
-            Caller(
-                "account:2", account=SimpleNamespace(email="friend@example.com", disabled=False)
-            ),
-            False,
-        ),  # type: ignore[arg-type]
+        (Caller("account:1", account=_account(1, "me@example.com")), True),
+        (Caller("account:2", account=_account(2, "friend@example.com")), False),
     ],
 )
 def test_only_the_operator_is_the_owner(caller: Caller | None, owner: bool) -> None:
