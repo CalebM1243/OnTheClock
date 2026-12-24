@@ -69,12 +69,17 @@ function Picture(props: {
   );
 }
 
+/** His face; a defense has none (its logo is the picture). */
+function headOf(player: PicPlayer, source: PicSource, size: PicSize): string {
+  return player.position === "DEF" ? "" : headUrl(player.playerId, source, size);
+}
+
 export function PlayerPic(props: {
   readonly player: PicPlayer;
-  readonly source?: PicSource;
+  readonly source: PicSource;
   readonly size?: PicSize;
 }): JSX.Element {
-  const { player, source = "sleeper", size = "m" } = props;
+  const { player, source, size = "m" } = props;
   // The addresses that failed, so a row reused for another player tries his picture.
   const [failed, setFailed] = useState<readonly string[]>([]);
   const fail = (src: string) => () => setFailed((was) => [...was, src]);
@@ -82,7 +87,7 @@ export function PlayerPic(props: {
   const logo = logoUrl(player.team);
   const showLogo = logo !== "" && !failed.includes(logo);
   const defense = player.position === "DEF";
-  const head = defense ? "" : headUrl(player.playerId, source, size);
+  const head = headOf(player, source, size);
   const showHead = head !== "" && !failed.includes(head);
   return (
     <span
@@ -111,7 +116,7 @@ export function PlayerPic(props: {
 /** Picture, name, and "position · team" under it; `children` follow the name. */
 export function PlayerCell(props: {
   readonly player: PicPlayer;
-  readonly source?: PicSource;
+  readonly source: PicSource;
   readonly size?: PicSize;
   /** More words for the second line ("40.1 pts"). */
   readonly more?: ComponentChildren;
@@ -120,7 +125,7 @@ export function PlayerCell(props: {
   const { player } = props;
   return (
     <span class="op-cell">
-      <PlayerPic player={player} source={props.source ?? "sleeper"} size={props.size ?? "m"} />
+      <PlayerPic player={player} source={props.source} size={props.size ?? "m"} />
       <span class="op-words">
         <span class="op-name">
           {player.name}

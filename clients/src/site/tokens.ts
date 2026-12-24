@@ -148,6 +148,8 @@ export const LIGHT = {
     badBg: "#fde9e6",
     badLine: "#e8b0a8",
     badInk: "#ffffff",
+    markStarter: "#a86500",
+    markBackup: "#1c1713",
     warn: "#7a4d00",
     posTint: "10%",
   },

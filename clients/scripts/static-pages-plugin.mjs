@@ -11,14 +11,14 @@ export function withoutIndent(html) {
     const saved = [];
     const masked = html.replace(keep, (block) => {
         saved.push(block);
-        return `\u0000${saved.length - 1}\u0000`;
+        return `\uE000${saved.length - 1}\uE000`;
     });
     const flat = masked
         .replace(/<!--[\s\S]*?-->\n?/g, "")
         .replace(/<[a-z][^>]*>/gi, (tag) => tag.replace(/\s*\n\s*/g, " "))
         .replace(/^[ \t]+/gm, "")
         .replace(/\n{2,}/g, "\n");
-    return flat.replace(/\u0000(\d+)\u0000/g, (_all, i) => saved[Number(i)]);
+    return flat.replace(/\uE000(\d+)\uE000/g, (_all, i) => saved[Number(i)]);
 }
 
 export function staticPagesPlugin() {
@@ -26,7 +26,8 @@ export function staticPagesPlugin() {
         name: "ontheclock-static-pages",
         transformIndexHtml: {
             order: "post",
-            handler: (html, context) => (STATIC_PAGES.has(context.path) ? withoutIndent(html) : html),
+            handler: (html, context) =>
+                STATIC_PAGES.has(context.path) ? withoutIndent(html) : html,
         },
     };
 }

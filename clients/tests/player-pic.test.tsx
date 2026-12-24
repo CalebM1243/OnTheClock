@@ -54,7 +54,7 @@ describe("letters and colors", () => {
 
 describe("PlayerPic", () => {
   it("is hidden from screen readers and has a face and a logo", () => {
-    const { container } = render(<PlayerPic player={JJ} />);
+    const { container } = render(<PlayerPic source="sleeper" player={JJ} />);
     expect(container.firstElementChild?.getAttribute("aria-hidden")).toBe("true");
     const imgs = container.querySelectorAll("img");
     expect(imgs).toHaveLength(2);
@@ -66,7 +66,7 @@ describe("PlayerPic", () => {
   });
 
   it("falls back to his letters when the face fails, keeping the box", () => {
-    const { container } = render(<PlayerPic player={JJ} />);
+    const { container } = render(<PlayerPic source="sleeper" player={JJ} />);
     fireEvent.error(container.querySelector(".op-head") as HTMLImageElement);
     expect(container.querySelector(".op-head")).toBeNull();
     expect(container.querySelector(".op-letters")?.textContent).toBe("JJ");
@@ -74,18 +74,18 @@ describe("PlayerPic", () => {
   });
 
   it("drops the logo badge when the logo fails, and shows nothing for a dense row's badge", () => {
-    const { container } = render(<PlayerPic player={JJ} />);
+    const { container } = render(<PlayerPic source="sleeper" player={JJ} />);
     fireEvent.error(container.querySelector(".op-logo-img") as HTMLImageElement);
     expect(container.querySelector(".op-logo")).toBeNull();
     cleanup();
-    const small = render(<PlayerPic player={JJ} size="s" />);
+    const small = render(<PlayerPic source="sleeper" player={JJ} size="s" />);
     expect(small.container.querySelector(".op-logo")).toBeNull();
     expect(small.container.querySelector(".op-s")).not.toBeNull();
   });
 
   it("shows a defense as its whole logo, then its team code if that fails", () => {
     const def = { playerId: "MIN", name: "Minnesota Vikings", position: "DEF", team: "MIN" };
-    const { container } = render(<PlayerPic player={def} />);
+    const { container } = render(<PlayerPic source="sleeper" player={def} />);
     expect(container.querySelector(".op-big-logo")).not.toBeNull();
     expect(container.querySelector(".op-head")).toBeNull();
     fireEvent.error(container.querySelector(".op-big-logo") as HTMLImageElement);
@@ -93,22 +93,26 @@ describe("PlayerPic", () => {
   });
 
   it("shows only letters for an id we cannot use", () => {
-    const { container } = render(<PlayerPic player={{ ...JJ, playerId: "x", team: null }} />);
+    const { container } = render(
+      <PlayerPic source="sleeper" player={{ ...JJ, playerId: "x", team: null }} />,
+    );
     expect(container.querySelectorAll("img")).toHaveLength(0);
     expect(container.querySelector(".op-letters")?.textContent).toBe("JJ");
   });
 
   it("tries a new face when the row is reused for another player", () => {
-    const { container, rerender } = render(<PlayerPic player={JJ} />);
+    const { container, rerender } = render(<PlayerPic source="sleeper" player={JJ} />);
     fireEvent.error(container.querySelector(".op-head") as HTMLImageElement);
-    rerender(<PlayerPic player={{ ...JJ, playerId: "1", name: "Other Guy" }} />);
+    rerender(<PlayerPic source="sleeper" player={{ ...JJ, playerId: "1", name: "Other Guy" }} />);
     expect(container.querySelector(".op-head")?.getAttribute("src")).toContain("/1.jpg");
   });
 });
 
 describe("PlayerCell", () => {
   it("writes the name, position and team beside the picture", () => {
-    const { container } = render(<PlayerCell player={JJ} more={<span>40 pts</span>} />);
+    const { container } = render(
+      <PlayerCell source="sleeper" player={JJ} more={<span>40 pts</span>} />,
+    );
     expect(container.querySelector(".op-name")?.textContent).toBe("Justin Jefferson");
     expect(container.querySelector(".op-meta")?.textContent).toBe("WRMIN40 pts");
   });
