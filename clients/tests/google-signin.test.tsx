@@ -257,6 +257,17 @@ describe("the League page with no league chosen", () => {
     expect(screen.getByLabelText("Your Sleeper username")).toBeTruthy();
   });
 
+  it("shows the sign-in block once, also after Find my leagues", async () => {
+    serverSays(me(true));
+    noLeague(null);
+    await screen.findByRole("link", { name: "Sign in with Google" });
+    fireEvent.input(screen.getByLabelText("Your Sleeper username"), { target: { value: "me_1" } });
+    fireEvent.click(screen.getByRole("button", { name: "Find my leagues" }));
+    await screen.findByText(/Sign in above first/);
+    expect(screen.getAllByRole("link", { name: "Sign in with Google" })).toHaveLength(1);
+    expect(screen.getAllByLabelText("Access key")).toHaveLength(1);
+  });
+
   it("signed in: no sign-in form", async () => {
     serverSays(me(true, true));
     noLeague(null);

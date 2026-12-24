@@ -24,6 +24,7 @@ import {
   type Platform,
 } from "./load";
 import { KeyForm } from "../site/KeyForm";
+import { useAccountProbe } from "../site/account-probe";
 
 export interface ChooserProps {
   readonly serverUrl: string;
@@ -164,7 +165,9 @@ function FindLeagues(
         </button>
       </form>
       {found === "loading" && <p class="ots-status">Looking for your leagues…</p>}
-      {done?.kind === "needs-key" && <KeyForm wrongKey={done.wrongKey} onKey={props.onKey} />}
+      {done?.kind === "needs-key" && (
+        <NeedsSignIn wrongKey={done.wrongKey} token={token} onKey={props.onKey} />
+      )}
       {done?.kind === "problem" && (
         <p class="otd-problem" role="alert">
           {done.message}
@@ -181,6 +184,24 @@ function FindLeagues(
       )}
     </>
   );
+}
+
+/** What a search answers when it needs a sign-in. The League page already shows the
+ * sign-in form above the chooser when Google is on (`SignInFirst`): not shown twice. */
+function NeedsSignIn(props: {
+  readonly wrongKey: boolean;
+  readonly token: string;
+  readonly onKey: (key: string) => void;
+}): JSX.Element {
+  const probe = useAccountProbe();
+  if (props.token === "" && probe?.google === true && !probe.signedIn) {
+    return (
+      <p class="ots-status" role="status">
+        Sign in above first, then find your leagues.
+      </p>
+    );
+  }
+  return <KeyForm wrongKey={props.wrongKey} onKey={props.onKey} />;
 }
 
 /** "Or paste a league link": for a league the list does not show, or when it is down. */
