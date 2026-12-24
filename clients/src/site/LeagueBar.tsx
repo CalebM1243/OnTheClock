@@ -21,6 +21,7 @@ import {
   MIN_TEAMS,
   benchOf,
   cleanSetup,
+  loadSetup,
   describeSetup,
   scoringWords,
   flexOf,
@@ -255,6 +256,8 @@ async function readSleeperInto(
   set: SetupSetter,
   id: string,
   user: string,
+  /** An automatic read only lands if this still holds when the answer arrives. */
+  stillWanted: () => boolean = () => true,
 ): Promise<string> {
   const answer = await readLeague(
     props.fetch as KeepersFetch,
@@ -264,6 +267,7 @@ async function readSleeperInto(
     user,
     0,
   );
+  if (!stillWanted()) return "";
   if (answer.kind !== "ok") return failureWords(answer);
   try {
     props.storage.setItem(USER_KEY, user.trim());
@@ -339,8 +343,6 @@ function applyEspn(set: SetupSetter, setup: LeagueSetup, league: EspnLeagueKept)
   return league.teams === null ? "" : sizeNote(league.teams);
 }
 
-/** A league named without its settings (chosen on the League page): say so, and fill them
- * in from that league in one press. */
 /** The Sleeper username for a league: the one the League page chose it with, else the one
  * typed last. */
 function knownUser(storage: LeagueBarProps["storage"], leagueId: string): string {
@@ -349,18 +351,27 @@ function knownUser(storage: LeagueBarProps["storage"], leagueId: string): string
   return savedUser(storage).trim();
 }
 
+/** A league named without its settings (chosen on the League page): say so, and fill them
+ * in from that league in one press. */
 function UnreadNote(props: LeagueBarProps & Setter & { readonly onForm: () => void }) {
   const { setup, set } = props;
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
-  const fill = async (): Promise<void> => {
+  const fill = async (auto = false): Promise<void> => {
     const { source } = setup;
     if (source.kind === "typed") return;
     setBusy(true);
     if (source.kind === "sleeper") {
       const user = knownUser(props.storage, source.id);
-      if (USERNAME.test(user)) setMessage(await readSleeperInto(props, set, source.id, user));
-      else {
+      // Read by itself, the answer is used only if the saved setup still names this league
+      // with its settings unread (nothing was typed or picked meanwhile).
+      const same = (): boolean => {
+        const now = loadSetup(props.storage);
+        return now.source.kind === "sleeper" && now.source.id === source.id && !now.settingsRead;
+      };
+      if (USERNAME.test(user)) {
+        setMessage(await readSleeperInto(props, set, source.id, user, auto ? same : undefined));
+      } else {
         setMessage('Type your Sleeper username below and press "Fill in from Sleeper".');
         props.onForm();
       }
@@ -380,7 +391,7 @@ function UnreadNote(props: LeagueBarProps & Setter & { readonly onForm: () => vo
   const named = source.kind === "sleeper" && !setup.settingsRead ? source.id : null;
   // A league named on the League page is read by itself once, when the name is known.
   useEffect(() => {
-    if (named !== null && USERNAME.test(knownUser(props.storage, named))) void fill();
+    if (named !== null && USERNAME.test(knownUser(props.storage, named))) void fill(true);
   }, [named]);
   if (setup.settingsRead && message === "") return null;
   return (

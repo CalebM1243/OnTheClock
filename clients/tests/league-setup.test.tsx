@@ -553,6 +553,92 @@ describe("the Your league bar", () => {
     expect(screen.getByText(/12 teams · PPR/)).toBeTruthy();
   });
 
+  it("keeps what is typed while the automatic read is still running", async () => {
+    for (const status of [200, 503]) {
+      cleanup();
+      const store = new Memory();
+      rememberSleeper(store, { leagueId: "1180000000000000001", username: "me" });
+      const slow = ((url: string) =>
+        new Promise((resolve) =>
+          setTimeout(() => {
+            const keepers = url.includes("/keepers/sleeper/");
+            resolve({
+              status: keepers ? status : 200,
+              json: () => Promise.resolve(keepers ? READ_12 : []),
+            });
+          }, 60),
+        )) as never;
+      let current = loadSetup(store);
+      function Held(): JSX.Element {
+        const [setup, setSetup] = useState(current);
+        return (
+          <LeagueBar
+            setup={setup}
+            onChange={(next) => {
+              current = next;
+              setSetup(next);
+            }}
+            storage={store}
+            serverUrl="https://otc.example"
+            token=""
+            fetch={slow}
+          />
+        );
+      }
+      render(<Held />);
+      fireEvent.click(screen.getByRole("button", { name: "Change" }));
+      fireEvent.input(screen.getByLabelText("Teams"), { target: { value: "8" } });
+      fireEvent.input(screen.getByLabelText("Your draft spot"), { target: { value: "7" } });
+      await new Promise((r) => setTimeout(r, 200));
+      expect(current).toMatchObject({ teams: 8, slot: 7, settingsRead: true });
+      // The answer is not used, and says nothing.
+      expect(screen.queryByText(/Filled in from your Sleeper league/)).toBeNull();
+      expect(screen.queryByText(/couldn't|server answered|Try again/i)).toBeNull();
+    }
+  });
+
+  it("ignores an automatic read that lands after another league was picked", async () => {
+    const store = new Memory();
+    rememberSleeper(store, { leagueId: "1180000000000000001", username: "me" });
+    const slow = ((url: string) =>
+      new Promise((resolve) =>
+        setTimeout(
+          () =>
+            resolve({
+              status: 200,
+              json: () => Promise.resolve(url.includes("/keepers/sleeper/") ? READ_12 : []),
+            }),
+          60,
+        ),
+      )) as never;
+    let current = loadSetup(store);
+    function Held(): JSX.Element {
+      const [setup, setSetup] = useState(current);
+      return (
+        <LeagueBar
+          setup={setup}
+          onChange={(next) => {
+            current = next;
+            setSetup(next);
+          }}
+          storage={store}
+          serverUrl="https://otc.example"
+          token=""
+          fetch={slow}
+        />
+      );
+    }
+    render(<Held />);
+    // Meanwhile another league is named on the League page.
+    rememberSleeper(store, { leagueId: "1180000000000000009", username: "me" });
+    await new Promise((r) => setTimeout(r, 200));
+    expect(loadSetup(store)).toMatchObject({
+      source: { kind: "sleeper", id: "1180000000000000009" },
+      settingsRead: false,
+      teams: 10,
+    });
+  });
+
   it("fills in with a username typed in the form when none is known", async () => {
     const { now } = bar(
       { source: { kind: "sleeper", id: "1180000000000000001" }, settingsRead: false },
