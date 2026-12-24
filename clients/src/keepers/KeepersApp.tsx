@@ -469,12 +469,20 @@ function Compare(
   },
 ): JSX.Element {
   const { serverUrl, fetch, token, format, candidates } = props;
-  const [result, setResult] = useState<Result>({ state: "idle" });
   const body = requestBody(format, candidates);
+  // An answer belongs to the question it was asked for: a change hides it, and only the
+  // newest request is ever shown.
+  const question = JSON.stringify(body);
+  const [asked, setAsked] = useState<{ readonly question: string; readonly result: Result }>();
+  const result: Result = asked?.question === question ? asked.result : { state: "idle" };
+  const latest = useRef(0);
   const run = (): void => {
     if (body === null) return;
+    const mine = ++latest.current;
+    const setResult = (next: Result): void => setAsked({ question, result: next });
     setResult({ state: "working" });
     void loadPlan(fetch, serverUrl, token, body).then((loaded) => {
+      if (mine !== latest.current) return;
       if (loaded.kind === "ok") {
         props.onKeyProblem(null);
         setResult({ state: "ok", plan: loaded.value, snake: format.draftType !== "auction" });
