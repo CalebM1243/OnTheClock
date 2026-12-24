@@ -306,7 +306,8 @@ def test_past_the_cap_the_browser_and_the_extension_are_told_it_is_full(
     google.email, google.subject = "late@example.com", "late-sub"
     page = browser_sign_in(open_api, google)
     assert page.status_code == 503
-    assert "full right now. Try again tomorrow" in page.text
+    assert "full right now" in page.text
+    assert "Try again tomorrow" not in page.text  # that fits only the day cap
     assert "late@example.com" not in page.text  # nothing about them is shown or kept
     assert "set-cookie" not in {key.lower() for key in page.headers} or (
         "ots_" not in page.headers.get("set-cookie", "")

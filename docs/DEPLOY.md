@@ -491,8 +491,8 @@ unsealed. Do this only after the security recheck in [SECURITY.md](SECURITY.md).
   New people are refused until you open it again.
 * **Who skips the caps**: your own emails and everyone on the invite list. An account that
   exists already always gets in (unless turned off).
-* **The page**: when open and at a cap, a new person is told "OnTheClock is full right now.
-  Try again tomorrow." There is no waiting list and no email is kept for them.
+* **The page**: when open and at a cap, a new person is told "OnTheClock is full right now".
+  At the day cap it adds "Try again tomorrow"; at the account cap it says check back later. There is no waiting list and no email is kept for them.
 * **Watching it**: `/admin` shows accounts used, new today, seen in the last 7 days and
   the caps, and lists accounts 100 at a time. The server alert warns at 80% of the cap,
   at 100% and when the day's cap is reached ([MONITORING.md](MONITORING.md)).

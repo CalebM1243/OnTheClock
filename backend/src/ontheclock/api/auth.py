@@ -245,7 +245,8 @@ def _full(_email: str) -> tuple[str, str, str, int]:
     return (
         "full",
         "OnTheClock is full right now",
-        "OnTheClock is full right now. Try again tomorrow. Nothing about you was kept.",
+        "OnTheClock is full right now. It is not taking new people at the moment, so "
+        "please check back later. Nothing about you was kept.",
         503,
     )
 
