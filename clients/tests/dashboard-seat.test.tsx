@@ -12,6 +12,7 @@ import {
   type ClientLike,
   type TextStore,
 } from "../src/dashboard/app";
+import type { ReadFeeds } from "../src/dashboard/espn-drafts";
 import type { ReadLeague } from "../src/dashboard/league-draft";
 import type { SleeperLeagueRead } from "../src/league/draft-state";
 import { demo } from "./helpers";
@@ -64,7 +65,12 @@ const read = (draftSlot: number | null, draftId: string | null = DRAFT): Sleeper
 
 function show(
   readLeague: ReadLeague | undefined,
-  extra: { store?: Store; draft?: string | null; league?: boolean } = {},
+  extra: {
+    store?: Store;
+    draft?: string | null;
+    league?: boolean;
+    readFeeds?: ReadFeeds;
+  } = {},
 ) {
   const store = extra.store ?? new Store();
   const clients: Client[] = [];
@@ -80,6 +86,7 @@ function show(
       draftFromAddress={extra.draft === undefined ? DRAFT : extra.draft}
       {...(extra.league === false ? {} : { leagueId: LEAGUE, leagueUser: USER })}
       {...(readLeague === undefined ? {} : { readLeague })}
+      {...(extra.readFeeds === undefined ? {} : { readFeeds: extra.readFeeds })}
     />,
   );
   const last = (): Client => {
@@ -236,5 +243,28 @@ describe("a team the person chose always wins", () => {
       return Promise.resolve();
     });
     expect(store.saved.slots).toEqual({});
+  });
+});
+
+describe("what the lookup leaves alone", () => {
+  it("asks nothing for an ESPN draft and never says it is finding the team", async () => {
+    const readLeague = vi.fn<ReadLeague>(() => Promise.resolve(read(7)));
+    const feed = {
+      feedId: `espn-${"e".repeat(32)}`,
+      leagueName: "Work",
+      teams: 10,
+      slot: null,
+      picks: 1,
+    };
+    const readFeeds = () =>
+      Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ feeds: [feed] }) });
+    const { last } = show(readLeague, { store: withToken(), draft: null, readFeeds });
+    fireEvent.click(await screen.findByRole("button", { name: /Work/ }));
+    await screen.findByTestId("otc-panel");
+    last().feed({ slot: null });
+    expect(await screen.findByText("Which team is yours?")).toBeTruthy();
+    expect(screen.queryByText("Finding your team…")).toBeNull();
+    // The Draft page's own button read of the league may ask; nothing asks for a seat.
+    expect(readLeague.mock.calls.filter((call) => call[2] !== undefined)).toEqual([]);
   });
 });

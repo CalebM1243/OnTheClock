@@ -529,7 +529,7 @@ export function App(props: AppProps): JSX.Element {
 
   const now = { following, draftId, slot, remembered, update };
   const { refind, noteDraft } = useEspnRefind(props, store, now);
-  const findingTeam = useSeat(props, store, now);
+  const findingTeam = useSeat(props, now);
 
   useChannel(props, store, opened, setClient, {
     draftId: following ? draftId : null,
@@ -596,7 +596,6 @@ export const SEAT_WAIT_MS = 2_000;
  * the same draft is followed with no team chosen; a team chosen by hand always wins. */
 function useSeat(
   props: AppProps,
-  store: DraftStore,
   now: {
     readonly following: boolean;
     readonly draftId: string | null;
@@ -635,14 +634,13 @@ function useSeat(
       if (state.kind === "drafted" || state.kind === "over" || state.draftId !== draftId) return;
       const cur = latest.current;
       if (!cur.following || cur.draftId !== draftId || cur.slot !== null) return;
-      store.dispatch({ kind: "reset" });
       cur.update(withSlot(cur.remembered, draftId, got.draftSlot));
     }, finish);
     return () => {
       live = false;
       clearTimeout(timer);
     };
-  }, [asking, draftId, leagueId, leagueUser, readLeague, token, store]);
+  }, [asking, draftId, leagueId, leagueUser, readLeague, token]);
   return asking && done !== draftId;
 }
 
