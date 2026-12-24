@@ -29,7 +29,7 @@ const BACKEND_TEXT = [
     ".github/workflows/clients.yml",
 ];
 const TEXT_EXT = /\.(ts|tsx|mjs|js|json|html|md|txt|webmanifest|css|yml)$/;
-const SKIP = /(^|\/)(node_modules|package-lock\.json|rename-handcuff\.mjs)(\/|$)/;
+const SKIP = /(^|\/)(node_modules|package-lock\.json|rename-handcuff\.mjs|rename-handcuff\.test\.tsx)(\/|$)/;
 
 // Protect what must keep the old name, swap, restore.
 const KEEP = ["github.com/CalebM1243/OnTheClock", "ONTHECLOCK"];

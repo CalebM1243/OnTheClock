@@ -73,7 +73,7 @@ const relay = new DraftRelay({
         void chrome.tabs.create({ url: `${server.url}/app/practice/?${ask.toString()}` });
       }
     }),
-  log: (text) => console.warn(`OnTheClock: ${text}`),
+  log: (text) => console.warn(`Handcuff: ${text}`),
   fetch: (url, init) => fetch(url, { ...init, credentials: "omit", cache: "no-store" }),
   fetchTags: (url, init) => fetch(url, { ...init, credentials: "omit", cache: "no-store" }),
   // Sleeper's picks are read here, from the person's own address, and handed to the
