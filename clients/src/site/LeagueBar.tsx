@@ -248,7 +248,7 @@ function Said(props: { readonly message: string }): JSX.Element | null {
         {props.message}
       </p>
       {props.message === KEY_WORDS && google ? (
-        <a class="otd-google" href={googleStartHref(currentPath())}>
+        <a class="otd-google" style={{ padding: "0 16px" }} href={googleStartHref(currentPath())}>
           Sign in with Google
         </a>
       ) : null}
@@ -434,8 +434,11 @@ function EspnFill(props: LeagueBarProps & { readonly set: (p: Partial<LeagueSetu
     let live = true;
     void loadEspnLeagues(props.fetch as LeagueFetch, props.serverUrl, props.token).then((got) => {
       if (!live) return;
-      if (got.kind === "ok") setLeagues(got.leagues);
-      else if (got.kind === "needs-key") setNote(KEY_WORDS);
+      if (got.kind === "ok") {
+        setLeagues(got.leagues);
+        // A key put in since the refusal: its note (and the Google button) go.
+        setNote((was) => (was === KEY_WORDS ? "" : was));
+      } else if (got.kind === "needs-key") setNote(KEY_WORDS);
     });
     return () => {
       live = false;
