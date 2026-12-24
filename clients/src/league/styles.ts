@@ -63,7 +63,7 @@ export const LEAGUE_CSS = `
 .otl-find { display: grid; grid-template-columns: 1fr auto; gap: var(--ot-space-3); align-items: end; }
 .otl-find label { display: flex; flex-direction: column; gap: var(--ot-space-1); min-width: 0; }
 @media (max-width: 480px) { .otl-find { grid-template-columns: 1fr; } }
-.ots-frame .otl-platforms button { flex: 1 1 0; }
+.otl-chooser .otl-platforms button { flex: 1 1 0; }
 .otl-chooser .otl-platforms { align-self: stretch; margin-bottom: var(--ot-space-1); }
 .otl-chooser .ots-status { padding: var(--ot-space-3) 0; }
 .otl-paste .otl-find { padding-bottom: var(--ot-space-2); }
