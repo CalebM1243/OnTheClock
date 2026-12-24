@@ -587,7 +587,12 @@ export function App(props: AppProps): JSX.Element {
       tags={tags}
       keepersPage="keepers/"
       onChooseSlot={(chosen) => {
-        if (chosen === slot) return;
+        if (chosen === slot) {
+          // Confirmed by hand: never looked for again, and the channel stays as it is.
+          if ((remembered.looked ?? []).includes(draftId))
+            update(withoutLooked(remembered, draftId));
+          return;
+        }
         // What is held is another team's (or no team's): drop it now, not a frame later.
         store.dispatch({ kind: "reset" });
         update(withSlot(remembered, draftId, chosen));
@@ -622,7 +627,7 @@ function useSeat(
   const { leagueId, leagueUser, readLeague } = props;
   const token = remembered.token;
   const [done, setDone] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [said, setSaid] = useState<{ draftId: string; seat: number; text: string } | null>(null);
   const latest = useRef(now);
   latest.current = now;
   const asking =
@@ -648,14 +653,19 @@ function useSeat(
       if (!live || got === null || got.draftSlot === null) return;
       const { state } = got;
       if (state.kind === "drafted" || state.kind === "over" || state.draftId !== draftId) return;
-      const said = takeSeat(latest.current, draftId, asked, got.draftSlot);
-      if (said !== null) setNotice(said);
+      const text = takeSeat(latest.current, draftId, asked, got.draftSlot);
+      if (text !== null) setSaid({ draftId, seat: got.draftSlot, text });
     }, finish);
     return () => {
       live = false;
       clearTimeout(timer);
     };
   }, [asking, draftId, leagueId, leagueUser, readLeague, token]);
+  // Said while that draft is followed with that seat, and once: leaving ends it.
+  useEffect(() => {
+    if (!following) setSaid(null);
+  }, [following]);
+  const notice = said !== null && said.draftId === draftId && said.seat === slot ? said.text : null;
   return { finding: asking && slot === null && done !== draftId, notice };
 }
 

@@ -129,6 +129,13 @@ async function run(browser, serverUrl, hellos, device, label, seat) {
         hellos.length = 0;
         await page.goto(`${serverUrl}/app/?draft=${DRAFT}`);
         await page.getByText(`Your seat changed from ${seat} to ${named} in Sleeper.`).waitFor();
+        for (
+            let waited = 0;
+            !hellos.some((h) => h.hello.slot === named) && waited < WAIT;
+            waited += 50
+        ) {
+            await page.waitForTimeout(50);
+        }
         check(
             hellos.some((h) => h.hello.slot === named),
             `${label}: after a reshuffle the panel moves to the new seat and says so`,

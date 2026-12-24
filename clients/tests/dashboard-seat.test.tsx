@@ -358,4 +358,60 @@ describe("a seat found by the page is looked for again when the draft is opened"
     await waitFor(() => expect(saved(store).slots).toEqual({ [DRAFT]: 3 }));
     expect(saved(store).looked).toBeUndefined();
   });
+
+  const moved = async (store: Store) => {
+    const shown = show(() => Promise.resolve(read(9)), { store });
+    shown.last().feed();
+    await screen.findByText("Your seat changed from 7 to 9 in Sleeper.");
+    return shown;
+  };
+
+  it("says so only while that seat is held, not after another team is chosen", async () => {
+    const { last } = await moved(remembered(true));
+    await waitFor(() => expect(last().options.hello).toMatchObject({ slot: 9 }));
+    last().feed({ slot: 9 });
+    await waitFor(() => expect(document.querySelector(".otc-foot")).not.toBeNull());
+    fireEvent.click(document.querySelector(".otc-foot") as HTMLElement);
+    fireEvent.click(await screen.findByRole("button", { name: "Not my team?" }));
+    fireEvent.click((await screen.findAllByRole("button", { name: /^3/ }))[0] as HTMLElement);
+    await waitFor(() => expect(screen.queryByText(/Your seat changed/)).toBeNull());
+  });
+
+  it("says it once: not in another draft, and not again when the draft is reopened", async () => {
+    const store = remembered(true);
+    saveRemembered(store, {
+      token: TOKEN,
+      draftId: null,
+      slots: { [DRAFT]: 7, "8002": 9 },
+      looked: [DRAFT],
+    });
+    const { last } = await moved(store);
+    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    const box = await screen.findByLabelText("Draft link or number");
+    fireEvent.input(box, { target: { value: "8002" } });
+    fireEvent.click(screen.getByRole("button", { name: "Follow the draft" }));
+    await screen.findByTestId("otc-panel");
+    last().feed();
+    expect(screen.queryByText(/Your seat changed/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    fireEvent.input(await screen.findByLabelText("Draft link or number"), {
+      target: { value: DRAFT },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Follow the draft" }));
+    await screen.findByTestId("otc-panel");
+    expect(screen.queryByText(/Your seat changed/)).toBeNull();
+  });
+
+  it("takes a team confirmed by hand out of the looked-for ones, as it is", async () => {
+    const store = remembered(true);
+    const { clients, last } = show(() => Promise.resolve(read(7)), { store });
+    last().feed();
+    await act(() => Promise.resolve());
+    fireEvent.click(document.querySelector(".otc-foot") as HTMLElement);
+    fireEvent.click(await screen.findByRole("button", { name: "Not my team?" }));
+    fireEvent.click((await screen.findAllByRole("button", { name: /^7/ }))[0] as HTMLElement);
+    await waitFor(() => expect(saved(store).looked).toBeUndefined());
+    expect(saved(store).slots).toEqual({ [DRAFT]: 7 });
+    expect(clients).toHaveLength(1);
+  });
 });
