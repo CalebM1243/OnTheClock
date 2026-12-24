@@ -23,7 +23,7 @@ const OWN_LOOK = new Set([join("ui", "styles.ts"), join("site", "base.ts")]);
 describe("the shared fold mark", () => {
   it("is in the site CSS, turns when open, and hides the browser's own marker", () => {
     expect(SITE_CSS).toContain(".ots-frame summary::before");
-    expect(SITE_CSS).toContain('details[open] > summary::before');
+    expect(SITE_CSS).toContain("details[open] > summary::before");
     expect(SITE_CSS).toContain("::-webkit-details-marker { display: none; }");
   });
 
@@ -34,7 +34,8 @@ describe("the shared fold mark", () => {
       if (OWN_LOOK.has(rel)) continue;
       const rules = readFileSync(file, "utf8").match(/[^{}]*summary[^{}]*\{[^}]*\}/g) ?? [];
       for (const rule of rules) {
-        if (/::before|::after|list-style|details-marker|::marker/.test(rule)) bad.push(`${rel}: ${rule.trim()}`);
+        if (/::before|::after|list-style|details-marker|::marker/.test(rule))
+          bad.push(`${rel}: ${rule.trim()}`);
       }
     }
     expect(bad).toEqual([]);

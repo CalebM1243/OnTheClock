@@ -53,6 +53,8 @@ html, body { margin: 0; min-height: 100%; background: var(--ot-bg); color: var(-
 
 :where(.ots-frame) :where(details) { font-size: var(--ot-text-sm); }
 :where(.ots-frame) :where(summary) { cursor: pointer; color: var(--ot-text-2); min-height: 32px; display: list-item; line-height: 32px; }
+/* Only pages inside .ots-frame get this. The static Guide, Terms and Privacy pages, the extension
+   options page and the draft overlay's news fold (.otc-news) keep their own marks on purpose. */
 /* One mark for everything that opens: a chevron that turns when open. It is a ::before so it
    survives a page giving its own summary display:flex, which hides the browser's marker. */
 .ots-frame summary { list-style: none; }
