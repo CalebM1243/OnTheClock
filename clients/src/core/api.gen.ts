@@ -644,6 +644,13 @@ export interface GameOut {
   readonly week: number;
 }
 
+export interface GameTextOut {
+  readonly game: number;
+  readonly headline: string;
+  readonly situation: string;
+  readonly text: string;
+}
+
 /**
  * A guillotine league: who is still in and what each can bid.
  */
@@ -1427,6 +1434,18 @@ export interface ReadPlayer {
   readonly price: number | null;
   readonly round: number | null;
   readonly team: string | null;
+}
+
+/**
+ * The built-in recap (no model, no cost): sentences filled from the week's facts.
+ */
+export interface RecapOut {
+  readonly ai: string;
+  readonly awards: readonly string[];
+  readonly chat: string;
+  readonly games: readonly GameTextOut[];
+  readonly headline: string;
+  readonly watch: string | null;
 }
 
 export interface RecentPickOut {
@@ -2350,6 +2369,7 @@ export interface WeekStory {
   readonly playoffScoresKnown: boolean;
   readonly playoffTeams: number | null;
   readonly readAt: string | null;
+  readonly recap: RecapOut;
   readonly regularWeeks: number;
   readonly season: number;
   readonly table: readonly StoryTeamLineOut[];

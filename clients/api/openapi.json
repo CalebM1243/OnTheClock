@@ -3526,6 +3526,35 @@
     "title": "GameOut",
     "type": "object"
    },
+   "GameTextOut": {
+    "additionalProperties": false,
+    "properties": {
+     "game": {
+      "title": "Game",
+      "type": "integer"
+     },
+     "headline": {
+      "title": "Headline",
+      "type": "string"
+     },
+     "situation": {
+      "title": "Situation",
+      "type": "string"
+     },
+     "text": {
+      "title": "Text",
+      "type": "string"
+     }
+    },
+    "required": [
+     "game",
+     "situation",
+     "headline",
+     "text"
+    ],
+    "title": "GameTextOut",
+    "type": "object"
+   },
    "Guillotine": {
     "additionalProperties": false,
     "description": "A guillotine league: who is still in and what each can bid.",
@@ -7732,6 +7761,59 @@
      "drafted"
     ],
     "title": "ReadPlayer",
+    "type": "object"
+   },
+   "RecapOut": {
+    "additionalProperties": false,
+    "description": "The built-in recap (no model, no cost): sentences filled from the week's facts.",
+    "properties": {
+     "ai": {
+      "title": "Ai",
+      "type": "string"
+     },
+     "awards": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Awards",
+      "type": "array"
+     },
+     "chat": {
+      "title": "Chat",
+      "type": "string"
+     },
+     "games": {
+      "items": {
+       "$ref": "#/components/schemas/GameTextOut"
+      },
+      "title": "Games",
+      "type": "array"
+     },
+     "headline": {
+      "title": "Headline",
+      "type": "string"
+     },
+     "watch": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Watch"
+     }
+    },
+    "required": [
+     "headline",
+     "games",
+     "awards",
+     "watch",
+     "chat",
+     "ai"
+    ],
+    "title": "RecapOut",
     "type": "object"
    },
    "RecentPickOut": {
@@ -12767,6 +12849,9 @@
       ],
       "title": "Readat"
      },
+     "recap": {
+      "$ref": "#/components/schemas/RecapOut"
+     },
      "regularWeeks": {
       "title": "Regularweeks",
       "type": "integer"
@@ -12801,7 +12886,8 @@
      "nextGames",
      "playoffTeams",
      "playoffScoresKnown",
-     "guillotine"
+     "guillotine",
+     "recap"
     ],
     "title": "WeekStory",
     "type": "object"

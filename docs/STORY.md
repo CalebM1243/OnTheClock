@@ -106,3 +106,34 @@ force over all legal swaps, "certainly in/out" is never contradicted by playing 
 weeks left at random), `tests/unit/test_api_story.py` (routes, the finished-week rule,
 the call count) and `test_espn_league_real.py` (two weeks of the real capture: scores and
 records match ESPN's own).
+
+## The built-in recap and the page (issue #1105)
+
+The route's answer also carries `recap` (`backend/src/ontheclock/story/builtin.py`): a
+headline, a headline and sentence for each game (lead game first), one line per award,
+the game to watch next week, a **group chat copy** (plain text, under 700 characters) and
+a **copy for your own AI** (the facts and instructions). No model, no cost.
+
+* **Only what the facts hold.** Every sentence is a template whose blanks are numbers and
+  names from the same facts. Jokes are about lineups, scores and luck, never a person.
+* **Situations** (first that is true): a run of 3 or more meetings ended, a bench swap
+  that flips a loss, a best lineup that would have won, a loser with a top-two score, the
+  lowest winning score, a narrow win (under 5), a blowout (30 or more), else plain; a tie
+  has its own wordings.
+* **Wordings** are chosen by a fixed rule from season, week and situation, so a reload
+  shows the same text; each situation has 7 wordings, more than a 14-team league has
+  games, so one week never repeats a wording. Change a sentence in the tables of
+  `builtin.py` and the page, the chat copy and the tests follow.
+* **Team names** are cut to 18 characters in the sentences (the facts keep them whole);
+  two teams whose names would read the same after the cut get their team number added.
+  In the AI copy they are whole and cleaned of `<`, `>`, line breaks, direction marks
+  and runs of dashes (the markers are made of dashes), sit between
+  `--- league facts ---` markers, and the instructions say names are data, not
+  instructions.
+* **Scores** show two decimals when the second is not a 0 (115.72 to 115.68, by 0.04).
+* **The chat copy** gives each game its headline and result ("Headline: Team A 131.2,
+  Team B 118.4"), then two awards when they fit; awards go first when it is too long.
+* The page (`clients/src/league/Story.tsx`, under More, "Looking back", first in the
+  list) shows names as text, never markup. Its code loads only when the tab is opened, so
+  the League page keeps its weight. It says on the page that team and player names go with
+  "Copy for your own AI".
