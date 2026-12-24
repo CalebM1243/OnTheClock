@@ -406,7 +406,6 @@ def create_app(
                 app, settings, predictions, advice, reports
             )
             practice = _start_practice(app, settings, predictions, advice, client, reports)
-            usage.watch_channels(app)
             try:
                 yield
             finally:
@@ -442,9 +441,7 @@ def create_app(
         openapi_url=None if production else "/openapi.json",
     )
     app.state.settings = settings
-    app.add_middleware(usage.CountUse)  # innermost: it reads the route and the caller
-    # Gives each request a place to say who it is from, so Sleeper calls can take turns.
-    app.add_middleware(AccountScope)
+    _add_request_notes(app)
     # The accounts file is opened when the server starts (the lifespan): until then the
     # gate has no accounts, which in production means closed.
     _start_without_accounts(app, settings)
@@ -496,6 +493,13 @@ def create_app(
     _add_healthz(app, settings)
 
     return app
+
+
+def _add_request_notes(app: FastAPI) -> None:
+    """The innermost layers, which note who a request is from."""
+    app.add_middleware(usage.CountUse)  # first: it reads the route and the caller
+    # Gives each request a place to say who it is from, so Sleeper calls can take turns.
+    app.add_middleware(AccountScope)
 
 
 def _data_key(settings: Settings) -> DataKey | None:
@@ -2168,6 +2172,7 @@ def _start_practice(
         settings, predictions, advice, sleeper, reports=reports, gate=app.state.gate
     )
     app.state.practice_drafts, _hub, app.state.practice_channels = parts
+    usage.watch_channels(app)  # the last of the channels to be made
     return parts
 
 
