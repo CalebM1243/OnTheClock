@@ -19,32 +19,37 @@ pages.
 
 ## Marketing wording (owner's decision, 24 Dec 2026)
 
-Marketing may say what the app is *for* and show our past results as results, never as a
-promise. Allowed, each only with its small print:
+Marketing may say what the app is *for* and show our past results as results, never as
+what users got and never as a promise. In ads, the front page and the store a number
+keeps only a few plain words saying what it was, and a "How we tested" link where a link
+is possible (the Stats page, section `#how-we-tested`). The complete small print is
+below and on that Stats section.
+
+Allowed short forms (the words about trades and pickups stay: the lead shrinks once
+managers make real moves):
 
 * "Built to help you win your league" (also "...your fantasy league", "...your fantasy
   football league") and the question "Will it win me my league?". A purpose, not a result.
-* "More trips to the playoffs: 63% with Handcuff's picks, 53% with the manager's own."
-  Ad small print: "Replays of 1,200 real Sleeper drafts from 2025 and 2026 (first 13 weeks),
-  one team in each, scored on real results, against real Sleeper managers of any skill.
-  Same draft spot, no trades or waiver claims for either side." Source:
-  [SCOREBOARD.md](SCOREBOARD.md) head to head (63.2% v 51.9% in 2025, 63.2% v 53.9% in 2026,
-  600 drafts each).
-* "Our picks outscored the manager's own in nearly two out of three drafts", same kind of
-  small print, 3,000 drafts, against real Sleeper managers of any skill. Source:
-  SCOREBOARD.md advice edge (67% and 62%, 1,500 each).
-* "About 0.9 more points a week from your lineup". Small print: "On past Sleeper leagues,
-  checking before every kickoff, against managers who check often. About half that with
-  ESPN's lineup spots." Lineups row above; source [LINEUP.md](LINEUP.md#how-sure-the-page-says-it-is).
+* "More trips to the playoffs: 63% with Handcuff's picks, 53% with the manager's own" +
+  "In replays of 1,200 real drafts, before any trades or pickups". Source: [SCOREBOARD.md](SCOREBOARD.md) head
+  to head (63.2% v 51.9% in 2025, 63.2% v 53.9% in 2026, 600 drafts each).
+* "Our picks outscored the manager's own in nearly two out of three drafts" + "in replays
+  of 3,000 real Sleeper drafts". Source: SCOREBOARD.md advice edge (67% and 62%, 1,500
+  each).
+* "About 0.9 more points a week from your lineup" + "On past Sleeper leagues, checking before every kickoff".
+  Source: [LINEUP.md](LINEUP.md#how-sure-the-page-says-it-is).
 
-The ad line names who the comparison was with (managers of any skill), which keeps it
-true. The longer sentence, "not shown against the most active managers", lives in this
-file, the guide and the Stats page, where someone looking for detail will read it.
+Complete small print (kept here and on the Stats page, not in the ad line): 2025 and 2026,
+first 13 weeks; one team in each draft, scored on real results; same draft spot, no trades
+or waiver claims for either side; the real managers are of any skill and the advice is
+not shown against the most active managers; the lineup gain needs a check before every
+kickoff and is about half as large with ESPN's lineup spots. Both seasons' title numbers
+are on the Stats page but never in a headline.
 
-Not to be said: any title number (a similar gap came mostly from one finish), that it
-beats sharp or active managers, any waiver or trade gain, "proven to win", "guaranteed",
-"beats the experts", or any other "win your league". The test allows only the two
-wordings above.
+Not to be said: any title number as a headline (a similar gap came mostly from one
+finish), that it beats sharp or active managers, any waiver or trade gain, a result worded
+as what users got, "proven to win", "guaranteed", "beats the experts", or any other "win
+your league". The phrase test allows only the two wordings in the first bullet.
 
 ## Numbers on public pages
 

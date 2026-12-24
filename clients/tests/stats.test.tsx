@@ -395,3 +395,21 @@ describe("the headline is every season together", () => {
     expect(document.querySelectorAll(".ots-hero h2 .ots-big").length).toBe(2);
   });
 });
+
+describe("How we tested", () => {
+  it("holds the complete small print and both seasons' title numbers", async () => {
+    render(
+      <StatsApp serverUrl="https://x.test" storage={new Store()} fetch={server(true).fetch} />,
+    );
+    await screen.findByText("Who the other managers take");
+    const section = document.getElementById("how-we-tested")!;
+    const text = section.textContent ?? "";
+    expect(text).toContain("of any skill");
+    expect(text).toContain("most active managers");
+    expect(text).toContain("0.9 points a week");
+    for (const row of BOARD.seasons!.rows.filter((r) => r.scope.startsWith("test part"))) {
+      expect(text).toContain(`${row.season}:`);
+      expect(text).toContain(`won the title ${pct(row.title.advice, 1)} vs`);
+    }
+  });
+});
