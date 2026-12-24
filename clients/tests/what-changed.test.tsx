@@ -3,9 +3,11 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/preact
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { LineupOut, LineupPlayerOut, LineupSwapOut, WaiverAdvice } from "../src/core/api.gen";
+import { LeagueApp } from "../src/league/LeagueApp";
 import { clockText } from "../src/league/keep-current";
 import { Lineup } from "../src/league/Lineup";
-import type { LeagueFetch } from "../src/league/load";
+import { savePlatform, type LeagueFetch } from "../src/league/load";
+import { startOn } from "./more-tabs";
 import {
   WhatChanged,
   lineupItemHolds,
@@ -137,6 +139,65 @@ describe("whatChanged", () => {
     const one = { ...BASE, holes: [hole(null)] };
     expect(lineupItemHolds(found[0] as Item, one)).toBe(true);
     expect(lineupItemHolds(found[1] as Item, one)).toBe(false);
+  });
+});
+
+describe("what the line keeps and how it is read", () => {
+  const mk = (key: string, text: string, target = "otl-lineup-holes"): Item => ({
+    key,
+    text,
+    target,
+  });
+
+  it("shows a kept item with the older 'since' time, in the status region that speaks only for additions", () => {
+    const news = { items: [mk("hole:a", "A is Out")], since: START };
+    render(<WhatChanged news={news} now={START + MIN} onDismiss={() => {}} />);
+    const region = document.querySelector(".otl-whatsnew");
+    expect(region?.getAttribute("aria-relevant")).toBe("additions");
+    expect(region?.getAttribute("role")).toBe("status");
+    expect(region?.textContent).toContain(`New since ${clockText(START)}: A is Out.`);
+    cleanup();
+  });
+
+  it("names the day from Saturday 7:34 PM to Sunday 10:35 AM", () => {
+    const sat = new Date(2026, 11, 26, 19, 34).getTime();
+    const sun = new Date(2026, 11, 27, 10, 35).getTime();
+    expect(sinceText(sat, sun)).toBe(`Sat ${clockText(sat)}`);
+  });
+
+  it("Show me goes to the item's own heading, then to a fallback when none is there", () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    for (const id of ["otl-lineup-holes", "otl-lineup-changes", "otl-lineup-best"]) {
+      const heading = document.createElement("h2");
+      heading.id = id;
+      heading.tabIndex = -1;
+      heading.scrollIntoView = () => undefined;
+      document.body.append(heading);
+    }
+    const items = [mk("swap:a>b", "start A, sit B", "otl-lineup-changes")];
+    render(<WhatChanged news={{ items, since: START }} now={START} onDismiss={() => {}} />, {
+      container: host,
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Show me" }));
+    expect(document.activeElement?.id).toBe("otl-lineup-changes"); // its own, not Fix first
+    document.getElementById("otl-lineup-changes")?.remove();
+    fireEvent.click(screen.getByRole("button", { name: "Show me" }));
+    expect(document.activeElement?.id).toBe("otl-lineup-holes"); // the first fallback
+    cleanup();
+    for (const el of document.querySelectorAll("h2")) el.remove();
+    host.remove();
+  });
+
+  it("sorts injuries and empty spots before changes", () => {
+    const after = { ...BASE, changes: [swap("A", "B")], holes: [hole(null)] };
+    expect(whatChanged(BASE, after).map((i) => i.key)[0]).toBe("empty:RB#0");
+  });
+
+  it("a change with a locked starter no longer holds", () => {
+    const [item] = whatChanged(BASE, { ...BASE, changes: [swap("A", "B")] }) as [Item];
+    const locked = { ...swap("A", "B"), start: { ...player("A"), locked: true } };
+    expect(lineupItemHolds(item, { ...BASE, changes: [locked] })).toBe(false);
   });
 });
 
@@ -365,6 +426,32 @@ describe("the line on an open Lineup page", () => {
     expect(line()).not.toContain("Tyler");
   });
 
+  it("keeps the older 'since' time for an item that stays, and the sort puts injuries first", async () => {
+    render(<Lineup {...props()} leagueId="1180208371531350016" />);
+    await time(0);
+    body = { ...BASE, changes: [swap("A", "B")] };
+    await time(5 * MIN + 100);
+    const first = clockText(START);
+    body = { ...BASE, changes: [swap("A", "B")], holes: [hole("Bijan Robinson")] };
+    await time(5 * MIN + 100);
+    expect(line()).toContain("Bijan Robinson is Out, start A, sit B");
+    body = { ...BASE, changes: [swap("A", "B")] }; // Bijan fixed; the change remains
+    await time(5 * MIN + 100);
+    expect(line()).toContain(`New since ${first}: start A, sit B`);
+  });
+
+  it("Show me goes to the change's own heading while Fix first is on the page", async () => {
+    body = { ...BASE, holes: [hole("Bijan Robinson")] }; // already out when the page opened
+    render(<Lineup {...props()} leagueId="1180208371531350016" />);
+    await time(0);
+    body = { ...body, changes: [swap("A", "B")] };
+    await time(5 * MIN + 100);
+    expect(line()).toContain("start A, sit B");
+    expect(line()).not.toContain("Bijan");
+    fireEvent.click(screen.getByRole("button", { name: "Show me" }));
+    expect(document.activeElement?.id).toBe("otl-lineup-changes");
+  });
+
   it("drops an item whose game has started", async () => {
     render(<Lineup {...props()} leagueId="1180208371531350016" />);
     await time(0);
@@ -389,4 +476,99 @@ describe("the line on an open Lineup page", () => {
     fireEvent.click(screen.getByRole("button", { name: "Show me" }));
     expect(document.activeElement?.id).toBe("otl-lineup-changes");
   });
+});
+
+describe("the line on an open Waivers page goes when the status clears", () => {
+  const TOKEN = "league-token-0123456789";
+  const LEAGUE = "1180208371531350016";
+  const advice = (injury: string | null) => ({
+    week: 16,
+    roster: [
+      {
+        playerId: "r1",
+        name: "Roster Guy",
+        injury,
+        position: "WR",
+        team: "KC",
+        perGame: 9,
+        projected: 9,
+        averaged: false,
+        counted: null,
+        statusChanged: false,
+        updatedAt: null,
+      },
+    ],
+    moves: [],
+    starters: [],
+    trending: [],
+    alerts: [],
+    streams: [],
+    newsWindow: null,
+    refreshSeconds: null,
+    projectionsAt: new Date(START).toISOString(),
+    budgetLeft: null,
+    irReturns: [],
+    lockHold: false,
+  });
+
+  function store(platform: "sleeper" | "espn") {
+    const data = new Map<string, string>();
+    const storage = {
+      getItem: (k: string) => data.get(k) ?? null,
+      setItem: (k: string, v: string) => void data.set(k, v),
+    };
+    storage.setItem("ontheclock.dashboard.v1", JSON.stringify({ token: TOKEN }));
+    storage.setItem(
+      "ontheclock.league.v1",
+      JSON.stringify({ leagueId: LEAGUE, username: "me", name: "T" }),
+    );
+    savePlatform(storage, platform);
+    return storage;
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers({
+      toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"],
+    });
+    vi.setSystemTime(START);
+  });
+  afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
+  });
+
+  for (const platform of ["sleeper", "espn"] as const) {
+    it(`${platform}: a new status shows the line, and it goes when the status clears`, async () => {
+      let injury: string | null = null;
+      const fetch: LeagueFetch = (url) => {
+        if (url.endsWith("/api/v1/espn/leagues")) {
+          return Promise.resolve(
+            answer(200, [
+              { leagueId: "555111", season: 2026, readAt: new Date(START).toISOString() },
+            ]),
+          );
+        }
+        return Promise.resolve(answer(200, advice(injury)));
+      };
+      render(
+        <LeagueApp
+          serverUrl="https://x.test"
+          storage={store(platform)}
+          fetch={fetch}
+          now={() => Date.now()}
+          tabHistory={startOn("waivers")}
+        />,
+      );
+      await time(0);
+      await time(0);
+      injury = "Out";
+      await time(5 * MIN + 100);
+      expect(document.querySelector(".otl-whatsnew")?.textContent).toContain(
+        "Roster Guy is now Out",
+      );
+      injury = null; // cleared on the site
+      await time(5 * MIN + 100);
+      expect(document.querySelector(".otl-whatsnew")?.textContent).toBe("");
+    });
+  }
 });
