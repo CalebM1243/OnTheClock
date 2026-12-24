@@ -173,6 +173,7 @@ export function LeagueApp(props: LeagueAppProps): JSX.Element {
     storage,
     fetch,
     token,
+    now: props.now,
     onKey: useKey,
     platform,
     choice,

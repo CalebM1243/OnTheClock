@@ -93,7 +93,7 @@ export function autoRefreshMs(advice: WaiverAdvice): number | null {
 
 export { ESPN_CHOICE_KEY } from "./load";
 
-const EXPIRED_VISIT_TITLE = "Your last ESPN visit is more than a week old";
+const EXPIRED_VISIT_TITLE = "The last ESPN read has expired";
 
 function NoEspnLeague(props: {
   readonly onRetry: () => void;

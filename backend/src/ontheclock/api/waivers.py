@@ -36,7 +36,16 @@ from ontheclock.api.turns import TooManyWaiting, places_of, turns_of
 from ontheclock.config import Settings
 from ontheclock.domain.enums import RosterSlot
 from ontheclock.domain.models import DomainModel
-from ontheclock.league_copies import Apply, Copy, Kind, keep_copy, restore_kinds, restored
+from ontheclock.keep_seconds import keep_for
+from ontheclock.league_copies import (
+    Apply,
+    Copy,
+    Kind,
+    keep_copy,
+    read_ran_out,
+    restore_kinds,
+    restored,
+)
 from ontheclock.lineups.espn import espn_week, keep_espn_week
 from ontheclock.lineups.league import LineupWeek
 from ontheclock.playoffodds.espn_title import keep_espn_lines
@@ -856,7 +865,8 @@ async def espn_waivers_from_snapshot(
         games=games,
         settled=settled,
     )
-    await keep_copy(request, league_id, Kind.WAIVERS, raw, read_at)
+    kind = Kind.WAIVERS_PRE if _drafted(snapshot) is False else Kind.WAIVERS
+    await keep_copy(request, league_id, kind, raw, read_at)
     await _keep_numbers(request, league_id, snapshot, read_at, lines)
     await forget_if_deleted(request.app, _caller_account(request))
     return await streamed(advice, lines, guillotine_view(snapshot))
@@ -882,7 +892,12 @@ async def _keep_numbers(
 def _drafted(snapshot: EspnWaiverSnapshot) -> bool | None:
     """Whether the league has drafted, as far as this read can say. Players on any team
     mean yes. Teams with no players mean "not yet" only in scoring period 1 (ESPN
-    never goes lower): later, an empty read is a degraded one, and nothing is guessed."""
+    never goes lower): later, an empty read is a degraded one, and nothing is guessed.
+    ESPN's own flag (``snapshot.drafted``, from an extension that sends it) wins: a keeper
+    league has players on its rosters before its draft. This one answer decides the page,
+    the kind kept on disk and how long the read lives (issue #997)."""
+    if snapshot.drafted is not None:
+        return snapshot.drafted
     if any(team.players for team in snapshot.teams):
         return True
     return False if snapshot.period <= 1 else None
@@ -932,6 +947,7 @@ def _keep_waivers(
         sleeper=sleeper,
         corrected=corrected,
         settled=settled,
+        keep=keep_for(_drafted(snapshot)),
     )
     _keep_for_trades(app, caller, league_id, snapshot, read_at, age, statuses, byes, games, sleeper)
     keep_espn_week(app, caller, league_id, snapshot, read_at, age, statuses, byes, games, sleeper)
@@ -992,6 +1008,10 @@ def _keep_for_trades(
     get_trade_store_of(app).put(caller, league_id, league, age=age)
 
 
+BEFORE_DRAFT = (
+    "This league was last read on ESPN before its draft, more than a week ago: open it on "
+    "ESPN again (with the extension) to see this week."
+)
 REOPEN = (
     "The NFL week has moved on since this league was read: open it on ESPN again "
     "(with the extension) to see this week. Once the NFL regular season is over there "
@@ -1128,9 +1148,16 @@ async def _current_of(
     app: FastAPI, caller: str, league_id: str, *, this_week_only: bool, ended_ok: bool = False
 ) -> Kept | None:
     """:func:`current_league` without a request (the phone alerts)."""
-    kept = get_espn_store_of(app).get(caller, league_id)
+    store = get_espn_store_of(app)
+    kept = store.get(caller, league_id)
     if kept is None:
         return None
+    if kept.keep > KEEP_SECONDS and store.age(kept) >= KEEP_SECONDS:
+        # Kept for weeks because the league had not drafted: a read from before the draft
+        # is never this week's advice (issue #997). The League page still lists it.
+        if ended_ok:
+            return None
+        raise HTTPException(status_code=409, detail=BEFORE_DRAFT)
     if not ended_ok:
         await _check_season_over(app, kept)
     if get_espn_news(app) is None:
@@ -1288,11 +1315,22 @@ async def espn_waivers_kept(
 ) -> WaiverAdvice:
     kept = await current_league(request, league_id)
     if kept is None:
-        raise HTTPException(
-            status_code=404,
-            detail="No ESPN read of this league yet: open the league on ESPN with the extension.",
-        )
+        raise await no_espn_read(request, league_id)
     return await _kept_answer(request.app, _caller_key(request), kept, lines)
+
+
+NO_ESPN_READ = "No ESPN read of this league yet: open the league on ESPN with the extension."
+EXPIRED_ESPN_READ = (
+    "The last ESPN read of this league has expired: open the league on ESPN with the extension."
+)
+
+
+async def no_espn_read(request: Request, league_id: str) -> HTTPException:
+    """The answer for a league page that has no waivers read: 410 when one was kept and
+    has run out, else 404 (issue #997). Every page that reads the same upload says the same."""
+    if await read_ran_out(request, league_id, "waivers"):
+        return HTTPException(status_code=410, detail=EXPIRED_ESPN_READ)
+    return HTTPException(status_code=404, detail=NO_ESPN_READ)
 
 
 async def espn_tab(app: FastAPI, caller: str, league_id: str) -> tuple[WaiverAdvice, Kept] | None:
