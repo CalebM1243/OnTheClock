@@ -8,6 +8,7 @@ import logging
 import secrets
 import shutil
 import sqlite3
+import threading
 from collections.abc import AsyncIterator, Callable, Iterator, Mapping, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import replace
@@ -1090,6 +1091,9 @@ def _add_healthz(app: FastAPI, settings: Settings) -> None:
         a reader with that token (or the admin or models token) gets the details."""
         if not _may_see_health_details(request, settings):
             return {"status": "ok"}
+        # In a thread: it reads the whole record of captures, about a second late in the
+        # season, which must not hold up every other page (#1298).
+        captured = await asyncio.to_thread(_captures_health, request.app)
         return {
             # Drafts under way that someone follows: an automatic deploy waits for none
             # (deploy/ci-deploy.sh), as a restart would cut them off mid-draft. A count
@@ -1109,7 +1113,7 @@ def _add_healthz(app: FastAPI, settings: Settings) -> None:
             "history": "on" if _history_on(settings) else "off",
             # Live news checks between picks (#307): "on" only while they may spend.
             "liveNews": _live_news(request.app),
-            **_captures_health(request.app),
+            **captured,
             **_monitor_health(request.app),
             # The weekly files (#859): off, ok, or late when the last full refresh is
             # over 36 hours old. A fact about the server only; names no one.
@@ -1288,6 +1292,10 @@ def _monitor_health(app: FastAPI) -> dict[str, str | list[str]]:
     return {"health": found.status, "alerts": list(found.alerts)}
 
 
+_CAPTURES_HEALTH = threading.Lock()
+"""One reader at a time: the loop keeps its answer in several steps."""
+
+
 def _captures_health(app: FastAPI) -> dict[str, str]:
     """Whether the in-season captures keep up (off, ok, late, full; "disabled" when
     the server keeps none), why, the record's chain head and when player lines were last
@@ -1306,17 +1314,19 @@ def _captures_health(app: FastAPI) -> dict[str, str]:
             ),
             "",
         ) | {"captures": "disabled"}
-    found = loop.health()
-    marker: CopyMarker | None = getattr(app.state, "copy_marker", None)
-    since, copied = ("", "") if marker is None else marker.read()
+    with _CAPTURES_HEALTH:
+        found = loop.health()
+        head, lines_at, rankers_at = loop.head, loop.lines_at, loop.rankers_at
+        marker: CopyMarker | None = getattr(app.state, "copy_marker", None)
+        since, copied = ("", "") if marker is None else marker.read()
     # The record's chain head (a hash; it names no one): the workflow logs it daily, so
     # the record up to each logged head can't be rebuilt unnoticed (docs/CAPTURES.md).
     return {
         "captures": found.status,
         "capturesNote": found.note,
-        "capturesHead": loop.head,
-        "capturesLinesAt": loop.lines_at,
-        "capturesRankersAt": loop.rankers_at,
+        "capturesHead": head,
+        "capturesLinesAt": lines_at,
+        "capturesRankersAt": rankers_at,
         # When the operator's PC last finished copying the server's irreplaceable files,
         # and since when the server has been looking (#862).
         "capturesWatchedSince": since,
@@ -1346,10 +1356,11 @@ async def _predictions(
     prediction: code and models are deployed separately (docs/DEPLOY.md), and the
     deploy's check (/healthz) must see a models folder this code can't read."""
     store = _model_store(settings)
-    if settings.environment == "production" or settings.deployed_commit:
-        app.state.models_status = await _check_models(store, settings.models_dir)
+    # Before the models are read: it puts back a folder that a stop left renamed (#1298).
     if store is not None and settings.models_dir is not None and _uploads_on(settings):
         app.state.model_swapper = ModelSwapper(settings.models_dir, store)
+    if settings.environment == "production" or settings.deployed_commit:
+        app.state.models_status = await _check_models(store, settings.models_dir)
     # The scouting report reads past drafts at the same patient pace, from the same models.
     app.state.scouting = _scouting_service(settings, reader, store)
     return _prediction_service(
