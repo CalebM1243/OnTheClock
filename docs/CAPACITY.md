@@ -1,6 +1,6 @@
 # Capacity: how many drafts one server handles
 
-> **Set the sign-up cap to at most 50 accounts that may open Lineup and Waivers in the same five minutes (100 refuses 1% and takes 5 s at the slowest tenth), and `ONTHECLOCK_MAX_ADVISED_DRAFTS` to 20 per CPU of advice, because on a Sunday morning Sleeper's call budget breaks first and on a draft evening the CPU does.** (The account cap is the constant `MAX_ACCOUNTS = 1000` in `accounts.py`, not a setting; it counts all accounts, not the ones awake at once.)
+> **Set `ONTHECLOCK_MAX_ACCOUNTS` (added by PR 1118, default 200) to at most 50 for accounts that may all open Lineup and Waivers in the same five minutes on this plan (100 refuses 1% and the slowest tenth waits 5 s), and `ONTHECLOCK_MAX_ADVISED_DRAFTS` to 20 per CPU of advice, because on a Sunday morning our Sleeper call queue breaks first and on a draft evening the CPU does.** The account cap counts all accounts, not the ones awake at once, so it is a guide: issue #1123 is the fix that lets it go higher.
 
 Measured 2026-12-15 with the load test (`backend/tests/load/run.py`) against a server
 process of its own, never production. The server ran as it does on Railway (the same app
