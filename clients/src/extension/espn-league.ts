@@ -321,8 +321,14 @@ export class LeagueReader {
 
   /** The last read of a finished league: its history with every week up to and
    * including the last one (the final is only in ESPN once the period has moved on, so
-   * this is the one read that can send it). No waiver, lineup or other read follows. */
-  private async readFinal(page: LeaguePage, league: unknown, last: number): Promise<string> {
+   * this is the one read that can send it), then the Rivalries games. No waiver, lineup
+   * or scouting read follows. */
+  private async readFinal(
+    page: LeaguePage,
+    league: unknown,
+    last: number,
+    team: number,
+  ): Promise<string> {
     // One history per wake (the background reader's limit): when this read was not
     // asked for a history, say so and let the worker choose the wake that reads it.
     if (this.deps.history !== true) {
@@ -333,6 +339,9 @@ export class LeagueReader {
     this.deps.log?.("history: this league's season is over, reading the final");
     const schedule = await this.json(scheduleUrl(page), {});
     this.historyOutcome = await this.readHistory(page, league, last + 1, schedule);
+    // The games of the Rivalries tab, after the history (the server keeps them as long
+    // as the history). If only this fails the league is still marked over.
+    this.rivalriesOutcome = await this.readRivalries(page, league, team, schedule);
     this.kind = "season-over";
     return `waivers: this league's season is over; ${this.historyOutcome}`;
   }
@@ -354,7 +363,7 @@ export class LeagueReader {
     if (typeof checked === "string") return checked;
     const team = checked;
     const over = this.finalPeriodIfOver(league);
-    if (over !== null) return this.readFinal(page, league, over);
+    if (over !== null) return this.readFinal(page, league, over, team);
     // Before the waivers' own checks: a league can be practiced before its season.
     this.practiceOutcome = await this.sendPractice(page, league, team);
     this.deps.log?.(this.practiceOutcome);
