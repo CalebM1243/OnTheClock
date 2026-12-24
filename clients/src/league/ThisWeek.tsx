@@ -10,7 +10,6 @@ import { useEffect, useState } from "preact/hooks";
 
 import type { LineupOut, WaiverAdvice } from "../core/api.gen";
 import { BestLineupTable } from "./BestLineup";
-import { howSureShort, howSureText, type Sureness } from "./HowSure";
 import { MatchupCard } from "./MatchupCard";
 import { RAIN_RETRY_MS, ReadAt } from "./Lineup";
 import { loadLineup, type LoadedLineup } from "./lineup-load";
@@ -19,6 +18,7 @@ import { Freshness, useLiveRead, type Fresh, type LiveRead } from "./keep-curren
 import { loadAdvice, loadChoice, loadEspnAdvice, type Failure, type Loaded } from "./load";
 import { NoLeague, useChosenLeague } from "./Moves";
 import { NeedsKey } from "./NeedsKey";
+import { Sure } from "./Sure";
 import { Stale } from "./Stale";
 import {
   changeCount,
@@ -137,58 +137,6 @@ function Missing(props: {
   );
 }
 
-/** One fold for how sure the advice is: closed, its line says it ("Lineup: tested.
- * Pickups: not proven."); open, the full sentences of the Lineup and Waivers tabs. */
-export function Sure(props: {
-  readonly lineup: LineupOut | null;
-  readonly advice: WaiverAdvice | null;
-  readonly platform: TabProps["platform"];
-}): JSX.Element | null {
-  const { lineup, advice } = props;
-  const parts: { readonly name: string; readonly what: Sureness }[] = [
-    ...(lineup !== null && lineup.best.length > 0
-      ? [
-          {
-            name: "lineup",
-            what: {
-              tab: "lineup",
-              platform: props.platform,
-              guillotine: Boolean(lineup.survive),
-              weeklySource: lineup.weeklySource,
-            } as Sureness,
-          },
-        ]
-      : []),
-    ...(advice !== null
-      ? [
-          {
-            name: "pickups",
-            what: {
-              tab: "waivers",
-              lateBid: advice.moves.some((m) => typeof m.weeksLeft === "number"),
-            } as Sureness,
-          },
-        ]
-      : []),
-  ];
-  if (parts.length === 0) return null;
-  const closed = parts
-    .map((p) => `${p.name.charAt(0).toUpperCase()}${p.name.slice(1)}: ${howSureShort(p.what)}.`)
-    .join(" ");
-  return (
-    <details class="otl-sure-fold">
-      <summary>
-        <strong>How sure are we?</strong> {closed}
-      </summary>
-      {parts.map((p) => (
-        <p key={p.name} class="otl-sure">
-          {howSureText(p.what).replace("How sure:", `How sure about your ${p.name}:`)}
-        </p>
-      ))}
-    </details>
-  );
-}
-
 /** A knocked-out team has no seats: its own line says why, not an empty list. */
 function outLine(lineup: LineupOut): string {
   return lineup.noOdds ?? lineup.notes[0] ?? "Your team has no lineup to set this week.";
@@ -298,7 +246,11 @@ function Foot(props: {
       {theirs !== null && <LockNote hold={theirs.lockHold} />}
       {theirs?.guillotine?.over === true && <p class="otl-note">{LEAGUE_OVER}</p>}
       {again !== null && <p class="otl-window">{lookAgainText(again)}</p>}
-      <Sure lineup={props.mine} advice={theirs} platform={props.platform} />
+      <Sure
+        lineup={props.mine}
+        lateBid={theirs === null ? null : theirs.moves.some((m) => typeof m.weeksLeft === "number")}
+        platform={props.platform}
+      />
     </>
   );
 }

@@ -11,15 +11,20 @@ describe("withoutIndent", () => {
   });
   it("keeps the line breaks and spaces inside pre and textarea", () => {
     const html = "<main>\n  <pre>\n    a\n      b\n</pre>\n  <textarea>\n  c</textarea>\n</main>";
-    expect(withoutIndent(html)).toBe("<main>\n<pre>\n    a\n      b\n</pre>\n<textarea>\n  c</textarea>\n</main>");
+    expect(withoutIndent(html)).toBe(
+      "<main>\n<pre>\n    a\n      b\n</pre>\n<textarea>\n  c</textarea>\n</main>",
+    );
   });
 });
 
 describe("the plugin", () => {
   const { handler } = staticPagesPlugin().transformIndexHtml;
-  it.each(["/guide/index.html", "/privacy/index.html", "/terms/index.html"])("changes %s", (path) => {
-    expect(handler("<p>\n   x</p>", { path })).toBe("<p>\nx</p>");
-  });
+  it.each(["/guide/index.html", "/privacy/index.html", "/terms/index.html"])(
+    "changes %s",
+    (path) => {
+      expect(handler("<p>\n   x</p>", { path })).toBe("<p>\nx</p>");
+    },
+  );
   it("leaves every other page alone", () => {
     expect(handler("<p>\n   x</p>", { path: "/league/index.html" })).toBe("<p>\n   x</p>");
   });

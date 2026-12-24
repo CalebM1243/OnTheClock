@@ -28,7 +28,11 @@ describe("the position tag", () => {
     it(`reads at 4.5:1 for ${name}: its color on 20% of it over the page`, () => {
       const fg = rgb(color);
       const bg = rgb(COLOR.bg);
-      const tint = fg.map((v, i) => Math.round(v * 0.2 + (bg[i] as number) * 0.8)) as [number, number, number];
+      const tint = fg.map((v, i) => Math.round(v * 0.2 + (bg[i] as number) * 0.8)) as [
+        number,
+        number,
+        number,
+      ];
       expect(ratio(fg, tint)).toBeGreaterThanOrEqual(4.5);
     });
   }
@@ -40,7 +44,8 @@ describe("the position tag", () => {
   });
 
   it("knows every position the pages show", () => {
-    for (const pos of ["QB", "RB", "WR", "TE", "K"]) // DEF is the default look
+    for (const pos of ["QB", "RB", "WR", "TE", "K"])
+      // DEF is the default look
       expect(SITE_CSS).toContain(`.ot-pos[data-pos="${pos}"]`);
   });
 });
@@ -64,17 +69,23 @@ describe("page styles", () => {
   // The draft panel keeps its own variables (it lives in a shadow root); the shared files
   // define the tag.
   const OWN = new Set(["ui", "site", "demo", "extension"]);
-  const pages = sources(SRC).filter((f) => !OWN.has(f.slice(SRC.length + 1).split(/[\\/]/)[0] ?? ""));
+  const pages = sources(SRC).filter(
+    (f) => !OWN.has(f.slice(SRC.length + 1).split(/[\\/]/)[0] ?? ""),
+  );
 
   it("define no position color of their own", () => {
     const bad = pages.filter((file) =>
-      /\.[a-z]+-pos-(QB|RB|WR|TE|K|DEF)\b|\[data-pos=["']?(QB|RB|WR|TE|K|DEF)/.test(readFileSync(file, "utf8")),
+      /\.[a-z]+-pos-(QB|RB|WR|TE|K|DEF)\b|\[data-pos=["']?(QB|RB|WR|TE|K|DEF)/.test(
+        readFileSync(file, "utf8"),
+      ),
     );
     expect(bad).toEqual([]);
   });
 
   it("define no filter chip look of their own", () => {
-    const bad = pages.filter((file) => /\.[a-z]+-chips? ?button|\.[a-z]+-chip\[aria-pressed/.test(readFileSync(file, "utf8")));
+    const bad = pages.filter((file) =>
+      /\.[a-z]+-chips? ?button|\.[a-z]+-chip\[aria-pressed/.test(readFileSync(file, "utf8")),
+    );
     expect(bad).toEqual([]);
   });
 });
