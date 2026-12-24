@@ -19,7 +19,8 @@ import logging
 import sqlite3
 import threading
 from collections import Counter
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
@@ -60,6 +61,16 @@ CREATE TABLE IF NOT EXISTS signups (
     made INTEGER NOT NULL,
     PRIMARY KEY (day, source)
 );
+CREATE TABLE IF NOT EXISTS waiting (
+    source TEXT PRIMARY KEY,
+    people INTEGER NOT NULL,
+    since TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS telling (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    last_try TEXT,
+    off INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS turned_away (
     day TEXT NOT NULL,
     reason TEXT NOT NULL,
@@ -79,6 +90,20 @@ class Kept:
     refused: list[tuple[str, str, int]]
 
 
+@dataclass(frozen=True)
+class Waiting:
+    """New accounts the owner has not been told about."""
+
+    sources: dict[str, int]
+    since: datetime | None
+    last_try: datetime | None
+    on: bool
+
+    @property
+    def people(self) -> int:
+        return sum(self.sources.values())
+
+
 class UsageStore:
     """Safe to call from any thread. ``counting=False``: nothing new is noted, but what is
     kept is still deleted on time and with its account."""
@@ -95,6 +120,8 @@ class UsageStore:
         self._now = now
         self.writes = 0
         """Transactions :meth:`flush` has committed (for tests)."""
+        self.on_signup: Callable[[], object] | None = None
+        """Called after a new account is noted (wakes the phone message)."""
         # Two locks, so noting a mark never waits for a write under way.
         self._memory = threading.Lock()
         self._disk = threading.Lock()
@@ -148,20 +175,87 @@ class UsageStore:
 
     def signed_up(self, source: str) -> None:
         """A new account was made. Written at once (rare, and not to be lost); off the
-        event loop."""
+        event loop. With the phone message on, it also waits to be told."""
         if not self.counting:
             return
-        with self._disk:
-            if self._closed:
-                return
-            try:
-                self._db.execute(
+        now = self._now()
+        try:
+            with self._writing() as db:
+                db.execute(
                     "INSERT INTO signups (day, source, made) VALUES (?, ?, 1) "
                     "ON CONFLICT (day, source) DO UPDATE SET made = made + 1",
                     (self.today().isoformat(), source),
                 )
-            except (sqlite3.Error, OSError) as exc:
-                self._warn(exc)
+                off = db.execute("SELECT off FROM telling").fetchone()
+                if off is None or not off[0]:
+                    db.execute(
+                        "INSERT INTO waiting (source, people, since) VALUES (?, 1, ?) "
+                        "ON CONFLICT (source) DO UPDATE SET people = people + 1",
+                        (source, now.isoformat()),
+                    )
+        except (sqlite3.Error, OSError) as exc:  # a closed store raises sqlite3.Error too
+            self._warn(exc)
+            return
+        if self.on_signup is not None:
+            self.on_signup()
+
+    @contextmanager
+    def _writing(self) -> Iterator[sqlite3.Connection]:
+        """One transaction, under the disk lock. A closed store raises."""
+        with self._disk:
+            self._db.execute("BEGIN IMMEDIATE")
+            try:
+                yield self._db
+            except BaseException:
+                self._db.execute("ROLLBACK")
+                raise
+            self._db.execute("COMMIT")
+
+    # ------------------------------------------------------------------ telling
+
+    def waiting(self) -> Waiting:
+        with self._disk:
+            rows = self._db.execute("SELECT source, people, since FROM waiting").fetchall()
+            state = self._db.execute("SELECT last_try, off FROM telling").fetchone()
+        last_try, off = state or (None, 0)
+        return Waiting(
+            sources={source: people for source, people, _ in rows},
+            since=min((datetime.fromisoformat(since) for _, _, since in rows), default=None),
+            last_try=None if last_try is None else datetime.fromisoformat(last_try),
+            on=not off,
+        )
+
+    def tried(self, told: Waiting | None) -> None:
+        """A message was tried now. ``told``: what it said, if it arrived; that much no
+        longer waits (who signed up while it was on its way still does)."""
+        now = self._now().isoformat()
+        with self._writing() as db:
+            db.execute(
+                "INSERT INTO telling (id, last_try, off) VALUES (1, ?, 0) "
+                "ON CONFLICT (id) DO UPDATE SET last_try = excluded.last_try",
+                (now,),
+            )
+            for source, people in (told.sources if told else {}).items():
+                db.execute(
+                    "UPDATE waiting SET people = people - ?, since = ? WHERE source = ?",
+                    (people, now, source),
+                )
+            db.execute("DELETE FROM waiting WHERE people <= 0")
+
+    def drop_waiting(self) -> None:
+        """Nobody to tell: a phone turned on later is not told of these."""
+        with self._writing() as db:
+            db.execute("DELETE FROM waiting")
+
+    def tell_phone(self, on: bool) -> None:
+        """The owner's switch. Either way nothing from before stays waiting."""
+        with self._writing() as db:
+            db.execute(
+                "INSERT INTO telling (id, last_try, off) VALUES (1, NULL, ?) "
+                "ON CONFLICT (id) DO UPDATE SET off = excluded.off",
+                (int(not on),),
+            )
+            db.execute("DELETE FROM waiting")
 
     # ------------------------------------------------------------------ writing
 

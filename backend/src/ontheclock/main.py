@@ -330,6 +330,7 @@ def create_app(
                 async with (
                     usage.counting(app, settings),
                     _phone_alerts(app, settings),
+                    usage.telling_the_owner(app),
                     connector.running(app, settings),
                     serving(app),
                     _warming(app, settings),

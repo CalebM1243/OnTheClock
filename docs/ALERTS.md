@@ -382,6 +382,15 @@ zone.
   an account with ten slow leagues can't starve the others; reads that finished are
   still sent.
 
+## Telling the owner about sign-ups
+
+When someone signs up, the phones turned on for alerts by an account in
+`ONTHECLOCK_ADMIN_EMAILS` get a message. The first in an hour goes at once; after that at
+most one an hour, which counts everything since the last; nothing from 10 PM to 8 AM
+Central (it goes at 8). It holds numbers only, never a name or an email. The switch and a
+test button are on `/admin/usage`, and a tap opens that page. It needs the accounts file,
+the data key and `ONTHECLOCK_USAGE_COUNTS` on.
+
 ## Limits that keep it safe
 
 * Only https addresses of the browser makers' push services are accepted

@@ -13,11 +13,16 @@ import logging
 import sqlite3
 from datetime import date
 from typing import Annotated
+from urllib.parse import urlencode
 
 from fastapi import APIRouter, Query, Request, Response
+from fastapi.responses import RedirectResponse
 
 from ontheclock.accounts import AccountStore
-from ontheclock.api.auth import _admin, _message_page, page
+from ontheclock.alerts_push.webpush import Delivery
+from ontheclock.api.auth import _admin, _admin_form, _message_page, form_token, page
+from ontheclock.api.usage import owners
+from ontheclock.usage import telling
 from ontheclock.usage.features import Feature
 from ontheclock.usage.report import (
     DEFAULT_PERIOD,
@@ -161,7 +166,42 @@ def _pairs(title: str, pairs: list[tuple[str, int]], none: str) -> str:
     return f"<h2>{html.escape(title)}</h2>{table}"
 
 
-def render(numbers: UsageNumbers, *, places: str, phones: str) -> str:
+NO_PHONE = "No phone is turned on yet. Open the League page on your phone and press Turn on alerts."
+
+
+def switch(on: bool, phones: int | None, csrf: str, note: str | None) -> str:
+    """The sign-up message's switch and state in words. ``phones``: the operator's phones
+    turned on; ``None``: phone alerts are off on this server."""
+    if phones is None:
+        state = "Phone alerts are off on this server."
+    elif not on:
+        state = "Off."
+    elif not phones:
+        state = NO_PHONE
+    else:
+        state = f"On, {phones} phone{'' if phones == 1 else 's'}."
+
+    def button(action: str, label: str, fields: dict[str, str]) -> str:
+        hidden = "".join(
+            f'<input type="hidden" name="{name}" value="{html.escape(value)}">'
+            for name, value in {**fields, "csrf": csrf}.items()
+        )
+        return (
+            f'<form class="inline" method="post" action="/admin/usage/{action}">{hidden}'
+            f'<button class="button quiet" type="submit">{label}</button></form> '
+        )
+
+    told = f'<p class="note" role="status">{html.escape(note)}</p>' if note else ""
+    buttons = button("tell", "Turn off" if on else "Turn on", {"on": "0" if on else "1"})
+    if phones:
+        buttons += button("test", "Send a test message", {})
+    return (
+        f"<h2>Tell my phone when someone signs up</h2>{told}<p>{html.escape(state)}</p>"
+        f"<p>{buttons}</p>"
+    )
+
+
+def render(numbers: UsageNumbers, *, places: str, phones: str, extra: str = "") -> str:
     links = "".join(
         f'<a href="/admin/usage?days={days}"'
         f"{' aria-current="page"' if days == numbers.days else ''}>{PERIOD_WORDS[days]}</a>"
@@ -179,6 +219,7 @@ def render(numbers: UsageNumbers, *, places: str, phones: str) -> str:
         + _chart(f"New people per {per}", numbers.new_bars, numbers.weekly)
         + _chart(f"Active people per {per}", numbers.active_bars, numbers.weekly)
         + f"<p>{places}</p><p>{phones}</p>"
+        + extra
         + _parts(numbers.parts)
         + f"<p>{platforms}</p>"
         + _pairs(
@@ -216,12 +257,14 @@ def _off(text: str) -> Response:
 
 @router.get("/admin/usage")
 async def usage_page(
-    request: Request, days: Annotated[str | None, Query(max_length=8)] = None
+    request: Request,
+    days: Annotated[str | None, Query(max_length=8)] = None,
+    note: Annotated[str | None, Query(max_length=200)] = None,
 ) -> Response:
     checked = _admin(request)
     if isinstance(checked, Response):
         return checked
-    accounts, _token = checked
+    accounts, token = checked
     store: UsageStore | None = getattr(request.app.state, "usage", None)
     if store is None:
         return _off("Usage counts are not available on this server.")
@@ -244,7 +287,60 @@ async def usage_page(
         if with_phone is None
         else f"{with_phone} accounts have phone alerts on."
     )
-    body = render(numbers, places=places, phones=phones)
+    mine = None
+    if push is not None:
+        mine = len(await asyncio.to_thread(telling.owner_phones, push, owners(request.app)))
+    on = (await asyncio.to_thread(store.waiting)).on
+    extra = switch(on, mine, form_token(token), note)
+    body = render(numbers, places=places, phones=phones, extra=extra)
     if not store.counting:
         body = f'<p class="bad">Counting is turned off; nothing new is noted.</p>{body}'
     return page("Usage", f"<main>{body}</main>", extra_css=CSS)
+
+
+def _back(note: str) -> RedirectResponse:
+    return RedirectResponse(f"/admin/usage?{urlencode({'note': note})}", status_code=303)
+
+
+@router.post("/admin/usage/tell")
+async def tell(request: Request) -> Response:
+    checked = await _admin_form(request)
+    if isinstance(checked, Response):
+        return checked
+    _accounts, fields = checked
+    store: UsageStore | None = getattr(request.app.state, "usage", None)
+    if store is None or fields.get("on") not in ("0", "1"):
+        return _back("That couldn't be changed.")
+    on = fields["on"] == "1"
+    try:
+        await asyncio.to_thread(store.tell_phone, on)
+    except (sqlite3.Error, OSError) as exc:
+        log.error("the sign-up message switch could not be saved (%s)", type(exc).__name__)
+        return _back("That couldn't be saved. Try again in a minute.")
+    return _back(f"Messages about sign-ups are {'on' if on else 'off'}.")
+
+
+@router.post("/admin/usage/test")
+async def test_message(request: Request) -> Response:
+    checked = await _admin_form(request)
+    if isinstance(checked, Response):
+        return checked
+    alerts = getattr(request.app.state, "alerts", None)
+    if alerts is None:
+        return _back("Phone alerts are off on this server.")
+    phones = await asyncio.to_thread(telling.owner_phones, alerts.store, owners(request.app))
+    if not phones:
+        return _back(NO_PHONE)
+    outcomes = await telling.send(
+        alerts.store,
+        alerts.sender,
+        phones,
+        {
+            "title": "Handcuff test",
+            "body": "Sign-up messages reach this phone.",
+            "url": telling.URL,
+            "tag": telling.TAG,
+        },
+    )
+    sent = outcomes.count(Delivery.SENT)
+    return _back(f"Sent to {sent} of {len(phones)} phone{'' if len(phones) == 1 else 's'}.")
