@@ -409,7 +409,7 @@ class PracticeDraft(HeldDraft):
             return self._view()
 
     def _player(self, j: int) -> PlayerRef:
-        return _player_of(self._live.universe, j)
+        return self._positioned([_player_of(self._live.universe, j)])[0]
 
     def _apply(self, clock: UpcomingPick, player: PlayerRef) -> DraftPick:
         """Put ``player`` on the board at the pick on the clock (on the loop thread or

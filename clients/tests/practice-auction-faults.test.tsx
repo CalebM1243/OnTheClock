@@ -177,7 +177,7 @@ describe("New draft in the middle of an auction", () => {
     page(normal(auction({ mine: [two, { ...two, pickNo: 2, name: "Other Player" }] })));
     fireEvent.click(await screen.findByRole("button", { name: "New draft" }));
     const ask = await screen.findByRole("group", { name: "Leave this auction" });
-    expect(ask.textContent).toMatch(/Your 2 players and/);
+    expect(ask.textContent).toMatch(/Your 2 players and \$160 left are lost/);
   });
 
   it("goes straight away once the auction is complete", async () => {
@@ -186,13 +186,54 @@ describe("New draft in the middle of an auction", () => {
     await screen.findByRole("button", { name: "Start the practice draft" });
   });
 
-  it("goes straight away in a snake draft", async () => {
-    page(normal(auction({ auction: null, clock: auction().clock, yourTurn: true, picksMade: 2 })));
+  it("asks in a snake draft half played too, and goes straight on with no player yet", async () => {
+    const snake = auction({
+      auction: null,
+      clock: { pickNo: 3, round: 1, roundPick: 3, slot: 3, managerId: "m3" },
+      yourTurn: true,
+    });
+    page(normal(snake));
     fireEvent.click(await screen.findByRole("button", { name: "New draft" }));
-    await waitFor(() =>
-      expect(screen.queryByRole("group", { name: "Leave this auction" })).toBeNull(),
-    );
+    const ask = await screen.findByRole("group", { name: "Leave this draft" });
+    expect(ask.textContent).toMatch(/Your 1 player is lost/);
+    fireEvent.click(screen.getByRole("button", { name: "Stay" }));
+    expect(screen.queryByRole("group", { name: "Leave this draft" })).toBeNull();
+    cleanup();
+    page(normal({ ...snake, mine: [] }));
+    fireEvent.click(await screen.findByRole("button", { name: "New draft" }));
     await screen.findByRole("button", { name: "Start the practice draft" });
+  });
+
+  it("goes straight away in an auction with no player bought yet", async () => {
+    page(normal(auction({ mine: [] })));
+    fireEvent.click(await screen.findByRole("button", { name: "New draft" }));
+    await screen.findByRole("button", { name: "Start the practice draft" });
+  });
+});
+
+describe("a finished draft the server has let go", () => {
+  async function stillShown(state: PracticeState): Promise<void> {
+    const { options } = page(normal(state));
+    await screen.findByText("Bijan Robinson");
+    await waitFor(() => expect(options()).not.toBeNull());
+    options()?.onStatus({ phase: "stopped", reason: "notFound", detail: "no such draft" });
+    await new Promise((r) => setTimeout(r, 30));
+    expect(screen.queryByText("This practice draft has ended")).toBeNull();
+    expect(screen.queryByText(/Sleeper: check/)).toBeNull();
+    expect(screen.queryByText("Not found")).toBeNull();
+    screen.getByText("Bijan Robinson");
+  }
+
+  it("keeps a finished auction's team", async () => {
+    await stillShown(auction({ complete: true }));
+  });
+
+  it("keeps a finished snake draft's team", async () => {
+    await stillShown(auction({ complete: true, auction: null }));
+  });
+
+  it("keeps a finished by-hand draft's team", async () => {
+    await stillShown(auction({ complete: true, auction: null, byHand: true }));
   });
 });
 

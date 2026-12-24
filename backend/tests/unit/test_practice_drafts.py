@@ -469,6 +469,28 @@ async def test_a_player_the_table_has_no_position_for_gets_the_one_the_projectio
     assert await _position_shown("p007", [twoway]) == "WR"
 
 
+async def test_a_two_way_player_drafted_is_on_the_board_with_the_projections_position() -> None:
+    twoway = PlayerRef(
+        platform_id="p007",
+        player_key="sleeper:p007",
+        name="Player 7",
+        position=Position.WR,
+        nfl_team=None,
+    )
+
+    async def extra(_season: str) -> list[PlayerRef]:
+        return [twoway]
+
+    held = drafts(_service_with_no_position_for("p007"), extra_players=extra)
+    draft = await held.create(SETTINGS, owner=None, client="c")
+    assert isinstance(draft, PracticeDraft)
+    view = await draft.pick("p007")
+    assert [p.position for p in view.mine if p.name == "Player 7"] == ["WR"]
+    assert [p.player.position for p in draft.engine.picks if p.player.platform_id == "p007"] == [
+        Position.WR
+    ]
+
+
 async def test_a_player_with_no_position_anywhere_stays_without_one() -> None:
     assert await _position_shown("p007", extras(2)) is None
 

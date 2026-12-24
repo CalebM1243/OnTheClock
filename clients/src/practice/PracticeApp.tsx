@@ -8,7 +8,7 @@
  * who will last, and the draft report at the end), on the draft's live channel.
  */
 import type { ComponentChildren, JSX } from "preact";
-import { useEffect, useMemo, useState } from "preact/hooks";
+import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 
 import { ChannelClient, type ChannelOptions } from "../core/channel";
 import { DraftStore } from "../core/state";
@@ -95,13 +95,20 @@ function Advice(props: {
     [store, onGone],
   );
   const [client, setClient] = useState<{ retry(): void } | null>(null);
+  const finished = useRef(props.draft.complete);
+  finished.current = props.draft.complete;
   const { serverUrl, createClient } = props.props;
   useEffect(() => {
     const options: ChannelOptions = {
       baseUrl: serverUrl,
       draftId,
       hello: { token: props.token, slot, ...ADVICE },
-      onStatus: (status) => store.dispatch({ kind: "status", status, at: Date.now() }),
+      onStatus: (status) => {
+        // A finished draft's board and report stay readable when the server lets the
+        // draft go: the panel keeps what it has instead of showing a "not found" hint.
+        if (finished.current && status.phase === "stopped" && status.reason === "notFound") return;
+        store.dispatch({ kind: "status", status, at: Date.now() });
+      },
       onMessage: (message) => store.dispatch({ kind: "message", message, heardAt: Date.now() }),
     };
     const made = (createClient ?? ((o: ChannelOptions) => new ChannelClient(o)))(options);

@@ -251,35 +251,34 @@ function Filters(props: {
   );
 }
 
-/** "New draft": at once for a snake draft (the picks are the server's to keep or drop), but
- * in the middle of an auction it asks first, since the players and money are gone with it. */
+/** "New draft": at once when nothing of the person's is on the board (or the draft is
+ * finished, its team and grade already seen). Otherwise it asks first: the page forgets the
+ * draft, so the players (and in an auction the money) are lost with one tap. */
 function NewDraft(props: {
   readonly draft: PracticeState;
   readonly onNew: () => void;
 }): JSX.Element {
   const { draft } = props;
   const [asking, setAsking] = useState(false);
-  const auction = draft.auction;
-  if (auction === null || draft.complete) {
-    return (
-      <button type="button" class="otp-secondary" onClick={props.onNew}>
-        New draft
-      </button>
-    );
-  }
   const count = draft.mine.length;
-  if (!asking) {
-    return (
-      <button type="button" class="otp-secondary" onClick={() => setAsking(true)}>
-        New draft
-      </button>
-    );
-  }
+  const plain = (
+    <button
+      type="button"
+      class="otp-secondary"
+      onClick={count === 0 || draft.complete ? props.onNew : () => setAsking(true)}
+    >
+      New draft
+    </button>
+  );
+  if (!asking) return plain;
+  const auction = draft.auction;
+  const what = auction === null ? "draft" : "auction";
   return (
-    <div class="otp-confirm" role="group" aria-label="Leave this auction">
+    <div class="otp-confirm" role="group" aria-label={`Leave this ${what}`}>
       <span>
-        <strong>Leave this auction?</strong> Your {count} {count === 1 ? "player" : "players"} and $
-        {auction.budgetLeft} left are lost.
+        <strong>Leave this {what}?</strong> Your {count} {count === 1 ? "player" : "players"}
+        {auction === null ? "" : ` and $${auction.budgetLeft} left`}{" "}
+        {count === 1 && auction === null ? "is" : "are"} lost.
       </span>
       <button type="button" class="otp-secondary" onClick={props.onNew}>
         Yes, leave
