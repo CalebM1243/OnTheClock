@@ -236,6 +236,39 @@ On the PC, `deploy\setup-pc.ps1 -Action Register` (or `deploy\captures-task.ps1 
 Register` after the model promote task has made the token) does this every day into
 `data\server-captures`; output goes to `task.log` there.
 
+### After the server lost its disk (#1023)
+
+A server that starts again on an empty disk starts a new record. The pull refuses it, as
+it must (a record that was cut or rebuilt is what the check exists to catch): exit 1, with
+the old copy left byte for byte as it was. Since #1023 the refusal no longer ends the run:
+the ESPN numbers and the Wednesday files are still copied, but the server is not told
+"copied" (so the 14-day alarm keeps counting).
+
+**Better, while the new server is still empty: put the old copy back.** Before anything
+records on the new server, copy the PC's `data\server-captures` onto its volume:
+`manifest.jsonl` and the capture folders (not `task.log` or `before-*`) into
+`/data/captures`, `espn-numbers\` into `/data/espn-numbers`, and the files of `wednesday\`
+into `/data/own_week`. The chain then goes on where it stopped and the next pull sees a
+record that continues the held one (tried 23 December 2026: it worked). Once the new
+server has recorded something of its own, this no longer fits; use the option below.
+
+**Otherwise, `--new-record`, by hand, only if the server is known to have lost its disk:**
+
+```
+ontheclock admin captures pull --out data/server-captures --server https://<the server> --new-record
+```
+
+(on the PC: `.\deploy\captures-task.ps1 -Action RunNow -NewRecord`). It moves nothing of the
+server and deletes nothing of the old record: the held manifest and capture files are
+copied into `before-<date>/` inside the `--out` folder (a second closing on the same day
+gets `-2`), checked there with the same chain check (`CaptureStore("before-<date>").verify()`
+passes), and only then removed from the folder's root; the new record is copied beside
+them. The ESPN numbers and Wednesday files are untouched. The daily task never passes the
+option, and neither does anything else: a stop at any step leaves the old copy whole in
+the root or a complete one in `before-<date>/`, and the next run (with or without the
+option) finishes the cleanup. If the server's record does continue the held one, the
+option changes nothing.
+
 ### The other two files that exist nowhere else (#862)
 
 The same command, after the captures, also copies two stores into `espn-numbers/` and
