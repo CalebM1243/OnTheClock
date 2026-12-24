@@ -37,7 +37,7 @@ export function retryable(kind: NoteKind | null): boolean {
   return kind === "signin" || kind === "unreachable" || kind === "off";
 }
 
-export type NoteAction = "settings" | "league";
+export type NoteAction = "settings" | "league" | "board";
 
 export interface NoteView {
   readonly kind: NoteKind;
@@ -79,8 +79,13 @@ export const NOTE_TEXT: Record<NoteKind, Omit<NoteView, "kind">> = {
   },
 };
 
-export function noteView(kind: NoteKind): NoteView {
-  return { kind, ...NOTE_TEXT[kind] };
+/** The note for `kind`. Before the league's draft the "sent" note leads to the Board's
+ * "Get ready" list, not to this week's lineup (which says the draft hasn't happened). */
+export function noteView(kind: NoteKind, drafted: boolean | null = null): NoteView {
+  const view = { kind, ...NOTE_TEXT[kind] };
+  return kind === "sent" && drafted === false
+    ? { ...view, action: { label: "Get ready for your draft", run: "board" } }
+    : view;
 }
 
 // ---- messages between the page and the worker ----
@@ -97,7 +102,7 @@ export const SIGN_IN_COUNT_KEY = "espnSignInCount";
 
 export type NoteRequest = {
   readonly kind: typeof NOTE_MESSAGE;
-  readonly action: "first-time" | "open-settings" | "open-league";
+  readonly action: "first-time" | "open-settings" | "open-league" | "open-board";
   readonly leagueId: string;
   readonly season: number;
 };
@@ -108,9 +113,8 @@ export function noteMessage(message: unknown): NoteRequest | null {
   if (typeof message !== "object" || message === null) return null;
   const v = message as Record<string, unknown>;
   if (v.kind !== NOTE_MESSAGE) return null;
-  if (v.action !== "first-time" && v.action !== "open-settings" && v.action !== "open-league") {
-    return null;
-  }
+  const actions = ["first-time", "open-settings", "open-league", "open-board"];
+  if (typeof v.action !== "string" || !actions.includes(v.action)) return null;
   if (typeof v.leagueId !== "string" || !/^\d{1,12}$/.test(v.leagueId)) return null;
   if (!Number.isInteger(v.season) || (v.season as number) < 2000 || (v.season as number) > 2100) {
     return null;
@@ -238,6 +242,12 @@ export interface LeagueNotesDeps {
   readonly ask: (request: NoteRequest) => Promise<NoteAnswer | undefined>;
 }
 
+const OPEN: Record<NoteAction, NoteRequest["action"]> = {
+  settings: "open-settings",
+  league: "open-league",
+  board: "open-board",
+};
+
 export class LeagueNotes {
   /** Leagues whose problem note was closed on this page. */
   private readonly closed = new Set<string>();
@@ -251,7 +261,12 @@ export class LeagueNotes {
 
   /** A read of the league ended as `kind` (null: nothing to say, which also takes away a
    * problem note an earlier read left). */
-  async reported(leagueId: string, season: number, kind: NoteKind | null): Promise<void> {
+  async reported(
+    leagueId: string,
+    season: number,
+    kind: NoteKind | null,
+    drafted: boolean | null = null,
+  ): Promise<void> {
     const mine = (this.latest += 1);
     if (kind === null) {
       if (this.shown !== null && this.shown !== "sent") this.show(null, undefined);
@@ -270,7 +285,7 @@ export class LeagueNotes {
         .then((answer) => answer?.first === true)
         .catch(() => false);
       if (mine !== this.latest) return;
-      this.show(first ? noteView("sent") : null, handlers);
+      this.show(first ? noteView("sent", drafted) : null, handlers);
       return;
     }
     if (this.closed.has(leagueId)) return;
@@ -291,9 +306,7 @@ export class LeagueNotes {
 
   private async run(action: NoteAction, leagueId: string, season: number): Promise<void> {
     try {
-      await this.deps.ask(
-        this.request(action === "settings" ? "open-settings" : "open-league", leagueId, season),
-      );
+      await this.deps.ask(this.request(OPEN[action], leagueId, season));
     } catch {
       // The extension was reloaded under this page: nothing to open.
     }

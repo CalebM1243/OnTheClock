@@ -75,8 +75,8 @@ export function GetReady(props: GetReadyProps): JSX.Element | null {
         <span class="ots-ready-head">
           <strong>Get ready</strong>
           <span>
-            {list.done ? "✓ All set · " : left === 1 ? "1 thing left · " : `${left} things left · `}
-            {list.date}
+            {list.done ? "✓ All set" : left === 1 ? "1 thing left" : `${left} things left`}
+            {list.date === "" ? "" : ` · ${list.date}`}
           </span>
         </span>
       </summary>
@@ -88,7 +88,7 @@ export function GetReady(props: GetReadyProps): JSX.Element | null {
       <p class="ots-league-note">
         {setup.source.kind === "espn"
           ? "On draft night, open the ESPN draft room on your computer. The panel appears by itself."
-          : "On draft night, open the Draft page and paste your Sleeper draft link."}
+          : "On draft night, open the Draft page and press Follow your league's draft."}
       </p>
     </details>
   );
@@ -109,13 +109,21 @@ export function GetReadyLine(props: GetReadyProps): JSX.Element | null {
   });
   if (!list.show) return null;
   const left = list.items.filter((i) => i.mark !== "done").length;
+  // Nothing was read of this league here yet: counting what's "left" would be a guess.
+  if (!list.checked) {
+    return (
+      <p class="ots-ready-line">
+        <a href="/app/board/">Get ready for your draft</a>
+        {" · open the Board to check your league"}
+      </p>
+    );
+  }
   return (
     <p class="ots-ready-line">
       <a href="/app/board/">
         Get ready: {list.done ? "all set ✓" : left === 1 ? "1 thing left" : `${left} things left`}
       </a>
-      {" · "}
-      {list.date}
+      {list.date === "" ? "" : ` · ${list.date}`}
     </p>
   );
 }
