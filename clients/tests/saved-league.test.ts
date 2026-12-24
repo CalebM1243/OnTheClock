@@ -91,6 +91,8 @@ const KEPT = [
   "ontheclock.practice.hand.v1",
   "ontheclock.practice.before-sign-in.v1",
 ];
+/** The colour choice stays on this device when someone signs out (#1168), so it is kept too. */
+KEPT.push("ontheclock.theme.v1");
 
 function sources(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {

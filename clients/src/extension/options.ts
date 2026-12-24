@@ -28,7 +28,15 @@ import {
   type KeepRunningDeps,
 } from "./keep-running";
 import { hintText, PAGE_HINT_KEY, PAGE_READ_KEY, readHint } from "./page-hint";
-import { DEFAULT_SERVER_URL, loadServerSettings, serverFor } from "./settings";
+import {
+  DEFAULT_SERVER_URL,
+  loadPanelMemory,
+  loadServerSettings,
+  parsePanelTheme,
+  rememberTheme,
+  serverFor,
+  THEME_STORAGE_KEY,
+} from "./settings";
 import { problemPath } from "../site/problem-path";
 
 // See background.ts: the worker closes the saved settings to content scripts when it
@@ -335,3 +343,27 @@ chrome.storage.onChanged.addListener((changes, area) => {
 void showAttention();
 // A look at the server now, as the page opens; the line appears when the worker has written it.
 void chrome.runtime.sendMessage({ kind: CHECK_MESSAGE }).catch(() => undefined);
+
+/** The colours: the panel on draft pages and this page follow the choice kept in
+ * `chrome.storage.sync`. "Same as device" leaves `data-theme` off. */
+function showTheme(choice: string): void {
+  const theme = parsePanelTheme(choice);
+  if (theme === "device") document.documentElement.removeAttribute("data-theme");
+  else document.documentElement.dataset.theme = theme;
+  for (const radio of document.querySelectorAll<HTMLInputElement>('input[name="colors"]'))
+    radio.checked = radio.value === theme;
+}
+void loadPanelMemory(chrome.storage.sync)
+  .then((memory) => showTheme(memory.theme))
+  .catch(() => undefined);
+for (const radio of document.querySelectorAll<HTMLInputElement>('input[name="colors"]')) {
+  radio.addEventListener("change", () => {
+    if (!radio.checked) return;
+    showTheme(radio.value);
+    void rememberTheme(chrome.storage.sync, parsePanelTheme(radio.value)).catch(() => undefined);
+  });
+}
+chrome.storage.onChanged.addListener((changes, area) => {
+  const change = changes[THEME_STORAGE_KEY];
+  if (area === "sync" && change !== undefined) showTheme(String(change.newValue));
+});

@@ -7,13 +7,13 @@ export const ANALYZER_CSS = `
 .otl-trade-players { list-style: none; margin: 10px 0 0; padding: 0; max-height: 420px; overflow-y: auto; }
 .otl-trade-players label { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: center; min-height: 44px; padding: 4px 6px; border-radius: 8px; cursor: pointer; }
 .otl-trade-players label:hover { background: var(--ot-raised); }
-.otl-trade-players input { width: 20px; height: 20px; accent-color: var(--ot-accent); }
+.otl-trade-players input { width: 20px; height: 20px; accent-color: var(--ot-accent-mark); }
 .otl-trade-players input:focus-visible { outline: 2px solid var(--ot-link); outline-offset: 2px; }
 .otl-trade-name { display: flex; flex-wrap: wrap; gap: 2px 8px; align-items: baseline; }
 .otl-trade-meta { color: var(--ot-muted); font-size: 13px; font-weight: 400; }
 .otl-trade-pts { font-variant-numeric: tabular-nums; color: var(--ot-text-2); }
 .otl-analyze { margin-top: 14px; min-height: 44px; padding: 0 20px; border-radius: 10px; border: 0; background: var(--ot-accent); color: var(--ot-accent-ink); font: inherit; font-weight: 700; cursor: pointer; }
-.otl-find-offers { display: inline-flex; align-items: center; box-sizing: border-box; line-height: 1.2; margin: 0 0 6px 36px; min-height: 44px; padding: 0 14px; border-radius: 10px; border: 1px solid var(--ot-accent); background: transparent; color: var(--ot-link); font: inherit; font-weight: 600; cursor: pointer; }
+.otl-find-offers { display: inline-flex; align-items: center; box-sizing: border-box; line-height: 1.2; margin: 0 0 6px 36px; min-height: 44px; padding: 0 14px; border-radius: 10px; border: 1px solid var(--ot-accent-mark); background: transparent; color: var(--ot-link); font: inherit; font-weight: 600; cursor: pointer; }
 .otl-find-offers[aria-pressed="true"] { background: var(--ot-raised); }
 .otl-find-offers:focus-visible { outline: 2px solid var(--ot-link); outline-offset: 2px; }
 .otl-analyze:disabled { background: var(--ot-raised); color: var(--ot-muted); cursor: not-allowed; }

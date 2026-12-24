@@ -14,11 +14,11 @@ export const BOARD_CSS = `
 .otb-search { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--ot-text-2); min-width: 220px; }
 .otb-search input { min-height: 44px; padding: 0 12px; border-radius: var(--ot-radius-md); border: 1px solid var(--ot-line); background: transparent; color: var(--ot-text); font: inherit; }
 .otb-count { color: var(--ot-muted); font-size: 13px; margin: 6px 0 0 !important; }
-.otb-tier { --tier: var(--ot-accent); margin-top: var(--ot-space-5); }
-.otb-tier-1 { --tier: var(--ot-accent); } .otb-tier-2 { --tier: var(--ot-pos-qb); } .otb-tier-3 { --tier: var(--ot-pos-wr); } .otb-tier-4 { --tier: var(--ot-pos-rb); }
+.otb-tier { --tier: var(--ot-accent-mark); margin-top: var(--ot-space-5); }
+.otb-tier-1 { --tier: var(--ot-accent-mark); --tier-text: var(--ot-accent-text); } .otb-tier-2 { --tier: var(--ot-pos-qb); } .otb-tier-3 { --tier: var(--ot-pos-wr); } .otb-tier-4 { --tier: var(--ot-pos-rb); }
 .otb-tier-5 { --tier: var(--ot-pos-k); } .otb-tier-6 { --tier: var(--ot-accent-text); } .otb-tier-7 { --tier: var(--ot-pos-teal); } .otb-tier-8 { --tier: var(--ot-pos-orange); }
 .otb-tier h3, .otb-group h3 { margin: 0; padding: var(--ot-space-2) 0; display: flex; align-items: baseline; gap: var(--ot-space-3); font-size: var(--ot-text-sm); border-bottom: 2px solid var(--tier); }
-.otb-tier-badge { color: var(--tier); font-weight: 800; letter-spacing: .1em; text-transform: uppercase; font-size: var(--ot-text-xs); }
+.otb-tier-badge { color: var(--tier-text, var(--tier)); font-weight: 800; letter-spacing: .1em; text-transform: uppercase; font-size: var(--ot-text-xs); }
 .otb-tier-drop { margin-left: auto; color: var(--ot-muted); font-size: var(--ot-text-xs); font-variant-numeric: tabular-nums; }
 .otb-tier-out { --tier: var(--ot-muted); opacity: .85; }
 .otb-injured { color: var(--ot-text); border: 1px solid var(--ot-line-strong); font-weight: 700; }
@@ -33,7 +33,7 @@ export const BOARD_CSS = `
 .otb-num small, .otb-valnum small { display: none; color: var(--ot-muted); font-size: var(--ot-text-xs); }
 .otb-val { display: flex; align-items: center; gap: var(--ot-space-2); }
 .otb-bar { flex: 1; height: 4px; border-radius: 2px; background: var(--ot-line); overflow: hidden; }
-.otb-bar i { display: block; height: 100%; background: var(--tier, var(--ot-accent)); border-radius: 2px; }
+.otb-bar i { display: block; height: 100%; background: var(--tier, var(--ot-accent-mark)); border-radius: 2px; }
 .otb-valnum { width: 32px; text-align: right; font-variant-numeric: tabular-nums; font-size: var(--ot-text-sm); font-weight: 650; }
 .otb-row:hover { background: var(--ot-surface); }
 .otb-rank { font-variant-numeric: tabular-nums; color: var(--ot-muted); font-weight: 600; font-size: var(--ot-text-sm); text-align: right; }
@@ -48,13 +48,13 @@ export const BOARD_CSS = `
 .otb-overvalued, .otb-fall { color: var(--ot-bad); background: var(--ot-bad-bg); }
 .otb-hurt-notice { margin: var(--ot-space-2) 0; padding: var(--ot-space-2) var(--ot-space-3); border-left: 3px solid var(--ot-bad); background: var(--ot-bad-bg); color: var(--ot-text); font-weight: 600; }
 .otb-link { background: none; border: 0; padding: 0 var(--ot-space-2); min-height: 44px; min-width: 44px; color: var(--ot-link); text-decoration: underline; cursor: pointer; font: inherit; }
-.otb-tag-target { color: var(--ot-accent); background: var(--ot-accent-bg); }
+.otb-tag-target { color: var(--ot-accent-text); background: var(--ot-accent-bg); }
 .otb-tag-avoid { color: var(--ot-bad); background: var(--ot-bad-bg); }
 .otb-tag-sleeper { color: var(--ot-pos-teal); background: var(--ot-good-bg); }
 .otb-tag-watch { color: var(--ot-pos-k); background: var(--ot-raised); }
 .otb-note { color: var(--ot-text-2); font-size: 13px; font-style: italic; overflow-wrap: anywhere; }
 .otb-edit { min-height: 44px; min-width: 56px; padding: 0 var(--ot-space-3); border-radius: var(--ot-radius-md); border: 1px solid transparent; background: transparent; color: var(--ot-muted); font: inherit; font-size: var(--ot-text-sm); font-weight: 600; cursor: pointer; }
-.otb-edit:hover, .otb-edit[aria-expanded="true"] { color: var(--ot-accent); border-color: var(--ot-accent-line); }
+.otb-edit:hover, .otb-edit[aria-expanded="true"] { color: var(--ot-accent-text); border-color: var(--ot-accent-line); }
 .otb-editor { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 8px; padding: 10px 0 2px; border-top: 1px solid var(--ot-line); margin-top: 6px; }
 .otb-editor fieldset { border: 0; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 6px; }
 .otb-editor legend { font-size: 13px; color: var(--ot-text-2); margin-bottom: 6px; padding: 0; }
