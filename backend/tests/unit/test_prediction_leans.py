@@ -432,3 +432,63 @@ def test_no_lean_is_built_when_history_is_not_kept_apart() -> None:
         replace(PriorConfig(), apart=False),
     )
     assert not isinstance(priors, Starts)  # a plain dict: no leans carried
+
+
+def test_the_switch_turns_the_weights_off_without_touching_the_file(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from ontheclock.prediction.leans import OFF_ENV, Lean, leans_enabled
+
+    one = lean_draft(_earlier(), "alice")
+    assert one is not None
+    weights = LeanWeights(np.array([1.0, 0.0, 0.0]))
+    assert lean_offset(weights, Lean((one,)), _universe()) is not None
+    for word in ("off", "0", "False", " no "):
+        monkeypatch.setenv(OFF_ENV, word)
+        assert not leans_enabled()
+        assert lean_offset(weights, Lean((one,)), _universe()) is None
+    monkeypatch.setenv(OFF_ENV, "on")
+    assert leans_enabled()
+    priors, _ = starting_points(
+        _model_with(weights), live_context(), [_past()], book("2027", "2026")
+    )
+    assert isinstance(priors, Starts)
+    assert priors.leans
+    monkeypatch.setenv(OFF_ENV, "off")
+    priors, _ = starting_points(
+        _model_with(weights), live_context(), [_past()], book("2027", "2026")
+    )
+    assert isinstance(priors, Starts)
+    assert not priors.leans
+
+
+def test_the_command_writes_and_removes_the_weights(tmp_path: Path) -> None:
+    import argparse
+
+    from ontheclock.prediction.cli import run
+
+    save_model(_mixture(), tmp_path / "archetypes.json")
+
+    ns = {"weights": [1.4, -0.7, 0.9]}
+    assert run(argparse.Namespace(command="leans", models=tmp_path, off=False, **ns)) == 0
+    on = load_model(tmp_path / "archetypes.json")
+    assert isinstance(on, LogitMixture)
+    assert on.leans is not None
+    assert on.leans.weights.tolist() == [1.4, -0.7, 0.9]
+    assert (tmp_path / "archetypes.json.before-leans").is_file()
+    assert run(argparse.Namespace(command="leans", models=tmp_path, weights=None, off=True)) == 0
+    off = load_model(tmp_path / "archetypes.json")
+    assert isinstance(off, LogitMixture)
+    assert off.leans is None
+    # The first copy is kept: it still has no weights, and a second write leaves it alone.
+    before = load_model(tmp_path / "archetypes.json.before-leans")
+    assert isinstance(before, LogitMixture)
+    assert before.leans is None
+    with pytest.raises(SystemExit, match="within"):
+        run(argparse.Namespace(command="leans", models=tmp_path, weights=[9, 0, 0], off=False))
+    with pytest.raises(SystemExit, match=r"no archetypes\.json"):
+        run(
+            argparse.Namespace(
+                command="leans", models=tmp_path / "nope", weights=[1, 0, 0], off=False
+            )
+        )
