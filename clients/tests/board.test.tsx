@@ -326,6 +326,8 @@ describe("BoardApp", () => {
     const { fetch } = server(injured);
     render(<BoardApp serverUrl="https://otc.example" storage={new Memory()} fetch={fetch} />);
     await screen.findByText("Overall tiers");
+    // Said above the list too, not only in the fold under it.
+    expect(screen.getByText(/These are 2026 season projections/)).toBeTruthy();
     expect(screen.getByText(/✚ IR \(as of 2026\)/)).toBeTruthy();
     expect(screen.getByTitle(/Hurt Star was listed IR last season: still ranked/)).toBeTruthy();
     expect(screen.queryByText("Injured, not tiered")).toBeNull();

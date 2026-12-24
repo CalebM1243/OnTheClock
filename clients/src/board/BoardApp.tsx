@@ -238,6 +238,7 @@ function Body(props: {
           {notes.problem}
         </p>
       )}
+      <StandIn board={board.value} />
       <Chosen board={board.value} view={props.view} notes={notes} onSeeNotes={props.onSeeNotes} />
       <About board={board.value} />
     </>
@@ -265,6 +266,21 @@ function Chosen(props: {
     case "notes":
       return <NotesView board={board} players={byId} notes={notes} />;
   }
+}
+
+/** Said above the list, not only in the fold under it, when another season's numbers stand in. */
+function StandIn(props: { readonly board: BoardOut }): JSX.Element | null {
+  const { board } = props;
+  if (!board.standsInFor) return null;
+  return (
+    <p class="otb-count">
+      These are {board.season ?? "last"} season projections,{" "}
+      {board.unread
+        ? `because ${board.standsInFor}'s could not be read`
+        : `until ${board.standsInFor}'s are out`}
+      .
+    </p>
+  );
 }
 
 /** One line on where the numbers come from, so nobody mistakes them for magic. */
