@@ -7,7 +7,8 @@ Routes (all exist on every server; without Google set up they say so):
   sign-in and is sent to Google;
 * ``GET /auth/google/callback``: Google sends the person back here. An allowed email
   gets a session (a browser: an HttpOnly cookie; the extension: a one-use code sent to
-  its own address); anyone else gets the "invite only" page;
+  its own address); anyone else gets the "invite only" page, or, when sign-up is open
+  and full, the "full right now" page;
 * ``POST /auth/extension/token``: the extension trades that code and its PKCE
   verifier for a session token;
 * ``GET /auth/me``: who is signed in (cookie or bearer), and whether Google sign-in
@@ -31,7 +32,7 @@ import hashlib
 import hmac
 import html
 import logging
-from typing import Annotated
+from typing import Annotated, Literal
 from urllib.parse import parse_qs, urlencode
 
 from fastapi import APIRouter, HTTPException, Query, Request, Response
@@ -43,6 +44,7 @@ from ontheclock.accounts import (
     Account,
     AccountError,
     AccountStore,
+    SignInRefusedError,
     looks_like_session,
 )
 from ontheclock.api.security import (
@@ -53,6 +55,7 @@ from ontheclock.api.security import (
     same_origin,
 )
 from ontheclock.domain.models import DomainModel
+from ontheclock.features import Features
 from ontheclock.signin import (
     FLOW_COOKIE,
     FLOW_SECONDS,
@@ -204,17 +207,10 @@ async def callback(
         user = await signin.google_user(code or "", flow)
     except SignInError as exc:
         return _refused(flow, "failed", "Sign-in didn't finish", str(exc), 400)
-    if not await asyncio.to_thread(store.may_sign_in, user.email):
-        return _refused(
-            flow,
-            "not_invited",
-            "OnTheClock is invite only",
-            f"{user.email} is not on the invite list. Ask the person who runs this "
-            "server to add it, then sign in again.",
-            403,
-        )
     try:
-        account = await asyncio.to_thread(store.account_for_google, user.subject, user.email)
+        account = await asyncio.to_thread(store.admit_google, user.subject, user.email)
+    except SignInRefusedError as exc:
+        return _refused(flow, *_REFUSALS[exc.reason](user.email))
     except AccountError as exc:
         return _refused(flow, "failed", "Sign-in didn't finish", str(exc), 409)
     if account.disabled:
@@ -234,6 +230,54 @@ async def callback(
     _set_cookie(response, SESSION_COOKIE, token, int(SESSION_MAX.total_seconds()))
     _clear_cookie(response, FLOW_COOKIE)
     return response
+
+
+def _not_invited(email: str) -> tuple[str, str, str, int]:
+    return (
+        "not_invited",
+        "OnTheClock is invite only",
+        f"{email} is not on the invite list. Ask the person who runs this "
+        "server to add it, then sign in again.",
+        403,
+    )
+
+
+def _full(_email: str) -> tuple[str, str, str, int]:
+    return (
+        "full",
+        "OnTheClock is full right now",
+        "OnTheClock is full right now. It is not taking new people at the moment, so "
+        "please check back later. Nothing about you was kept.",
+        503,
+    )
+
+
+def _full_today(_email: str) -> tuple[str, str, str, int]:
+    return (
+        "full_today",
+        "OnTheClock is full for today",
+        "OnTheClock is full right now. Try again tomorrow. Nothing about you was kept.",
+        503,
+    )
+
+
+def _made_today(_email: str) -> tuple[str, str, str, int]:
+    return (
+        "made_today",
+        "Your account was deleted today",
+        "Your account was deleted today. You can sign up again tomorrow.",
+        403,
+    )
+
+
+_REFUSALS = {
+    "not_invited": _not_invited,
+    "full": _full,
+    "full_today": _full_today,
+    "made_today": _made_today,
+}
+"""A sign-in check's refusal -> the reason the extension is told, and the page's title,
+text and status. No waiting list: nothing about a refused person is stored."""
 
 
 def _refused(flow: Flow, reason: str, title: str, text: str, status: int) -> Response:
@@ -285,6 +329,12 @@ class Me(DomainModel):
     admin: bool = False
     google: bool
     """Whether Sign in with Google is set up on this server."""
+    signup: Literal["invite", "open", "full"] = "invite"
+    """``invite``: only invited people may sign up; ``open``: anyone may; ``full``: open,
+    but at a cap right now. Pages word themselves by it."""
+    features: list[str] = Field(default_factory=list)
+    """The switchable features that are on for this person, sorted; none when signed out.
+    A page uses it only to show or hide things: the server checks every feature itself."""
 
 
 def _session_account(request: Request, token: str | None) -> Account | None:
@@ -300,16 +350,21 @@ def me(request: Request) -> Me:
     google = _signin(request) is not None
     if _limited(request):
         raise HTTPException(status_code=429, detail="Too many requests; wait a minute.")
+    store = _store(request)
+    signup = store.signup_stats().state if store is not None else "invite"
     account = _session_account(request, bearer(request) or cookie_session(request))
     if account is None:
-        return Me(signed_in=False, google=google)
+        return Me(signed_in=False, google=google, signup=signup)
     admins: frozenset[str] = request.app.state.settings.admin_email_set
+    features: Features = request.app.state.features
     return Me(
         signed_in=True,
+        features=features.names_on(account),
         email=account.email,
         name=account.name,
         admin=account.email in admins,
         google=google,
+        signup=signup,
     )
 
 
@@ -345,22 +400,34 @@ def _admin(request: Request) -> tuple[AccountStore, str] | Response:
     return store, token
 
 
+ADMIN_PAGE_SIZE = 100
+"""Accounts shown at once on ``/admin``: it stays usable with thousands."""
+
+
 @router.get("/admin")
 def admin_page(
-    request: Request, note: Annotated[str | None, Query(max_length=200)] = None
+    request: Request,
+    note: Annotated[str | None, Query(max_length=200)] = None,
+    page: Annotated[int, Query(ge=0, le=1000)] = 0,
 ) -> Response:
     checked = _admin(request)
     if isinstance(checked, Response):
         return checked
     store, token = checked
-    return _admin_html(store, form_token(token), note)
+    return _admin_html(store, form_token(token), note, page, request.app.state.features)
 
 
-def _admin_html(store: AccountStore, csrf: str, note: str | None) -> HTMLResponse:
+def _admin_html(
+    store: AccountStore,
+    csrf: str,
+    note: str | None,
+    page_number: int = 0,
+    features: Features | None = None,
+) -> HTMLResponse:
     def form(action: str, label: str, fields: dict[str, str], *, quiet: bool = True) -> str:
         hidden = "".join(
             f'<input type="hidden" name="{html.escape(k)}" value="{html.escape(v)}">'
-            for k, v in {**fields, "csrf": csrf}.items()
+            for k, v in {**fields, "csrf": csrf, "page": str(page_number)}.items()
         )
         css = "button quiet" if quiet else "button"
         return (
@@ -368,16 +435,25 @@ def _admin_html(store: AccountStore, csrf: str, note: str | None) -> HTMLRespons
             f'<button class="{css}" type="submit">{html.escape(label)}</button></form>'
         )
 
+    shown, pages = store.accounts_page(page_number, ADMIN_PAGE_SIZE)
+    page_number = min(max(page_number, 0), pages - 1)
+    stats = store.signup_stats()
     allowed = (
         "".join(
             f"<tr><td>{html.escape(entry.email)}</td>"
             f"<td>{form('/admin/disallow', 'Remove', {'email': entry.email})}</td></tr>"
-            for entry in store.allowed_emails()
+            for entry in store.owner_invites()
         )
         or '<tr><td colspan="2">Nobody yet. Your own email is always allowed.</td></tr>'
     )
+    chosen = (
+        []
+        if features is None
+        else [name for name in sorted(features.catalog) if features.level(name) == "chosen"]
+    )
+    ticked = store.features_of([account.id for account in shown]) if chosen else {}
     rows = []
-    for account in store.accounts():
+    for account in shown:
         sessions = len(store.sessions_of(account.id))
         seen = account.last_seen_at.strftime("%b %d") if account.last_seen_at else "never"
         toggle = (
@@ -388,26 +464,65 @@ def _admin_html(store: AccountStore, csrf: str, note: str | None) -> HTMLRespons
         signout_form = (
             form("/admin/signout", "Sign out", {"name": account.name}) if sessions else ""
         )
+        marks = " ".join(
+            form(
+                "/admin/feature",
+                f"{name}: {'on' if name in ticked.get(account.id, ()) else 'off'}",
+                {
+                    "name": account.name,
+                    "feature": name,
+                    "on": "0" if name in ticked.get(account.id, ()) else "1",
+                },
+            )
+            for name in chosen
+        )
         rows.append(
             f"<tr><td>{html.escape(account.name)}</td>"
             f"<td>{html.escape(account.email or 'key only')}</td>"
-            f"<td>{seen}</td><td>{sessions}</td><td>{signout_form} {toggle}</td></tr>"
+            f"<td>{seen}</td><td>{sessions}</td><td>{marks}</td>"
+            f"<td>{signout_form} {toggle}</td></tr>"
         )
+    open_note = (
+        "<strong>Sign-up is open</strong>: people let in by the open door are not listed here, "
+        "and removing someone only signs them out; they can sign in again. To keep someone "
+        "out, use <em>Turn off</em> on their account below."
+        if stats.open
+        else ""
+    )
     note_html = f'<p class="note" role="status">{html.escape(note)}</p>' if note else ""
     body = f"""<h1>OnTheClock admin</h1>{note_html}
 <h2>Invite list</h2>
-<p>People whose Google email is here can sign in. Removing one signs them out at once.</p>
+<p>People whose Google email is here can sign in. Removing one signs them out at once.
+{open_note}</p>
 <form method="post" action="/admin/allow">
 <input type="hidden" name="csrf" value="{html.escape(csrf)}">
+<input type="hidden" name="page" value="{page_number}">
 <label>Email <input type="email" name="email" required maxlength="254" autocomplete="off"></label>
 <button class="button" type="submit">Add</button></form>
 <table><thead><tr><th>Email</th><th></th></tr></thead><tbody>{allowed}</tbody></table>
 <h2>Accounts</h2>
-<table><thead><tr><th>Name</th><th>Email</th><th>Last seen</th><th>Signed in</th><th></th>
+<p>Sign-up is <strong>{"open" if stats.open else "invite only"}</strong>.
+{stats.accounts} of {stats.max_accounts} places used (invited people skip the cap);
+{stats.new_today} of {stats.new_per_day} new today (UTC); {stats.seen_7_days} seen in the
+last 7 days. To change these, see docs/DEPLOY.md, "Opening sign-up".</p>
+<table><thead><tr><th>Name</th><th>Email</th><th>Last seen</th><th>Signed in</th>
+<th>{"Features" if chosen else ""}</th><th></th>
 </tr></thead>
-<tbody>{"".join(rows) or '<tr><td colspan="5">No accounts yet.</td></tr>'}</tbody></table>
+<tbody>{"".join(rows) or '<tr><td colspan="6">No accounts yet.</td></tr>'}</tbody></table>
+{_pager(page_number, pages)}
 <p><a href="/app/">Back to the draft page</a></p>"""
     return page("Admin", body)
+
+
+def _pager(page: int, pages: int) -> str:
+    if pages <= 1:
+        return ""
+    links = []
+    if page > 0:
+        links.append(f'<a href="/admin?page={page - 1}">Previous 100</a>')
+    if page < pages - 1:
+        links.append(f'<a href="/admin?page={page + 1}">Next 100</a>')
+    return f"<p>Page {page + 1} of {pages}. {' · '.join(links)}</p>"
 
 
 async def _admin_form(request: Request) -> tuple[AccountStore, dict[str, str]] | Response:
@@ -431,8 +546,13 @@ async def _admin_form(request: Request) -> tuple[AccountStore, dict[str, str]] |
     return store, fields
 
 
-def _back(note: str) -> RedirectResponse:
-    return RedirectResponse(f"/admin?{urlencode({'note': note})}", status_code=303)
+def _back(note: str, fields: dict[str, str] | None = None) -> RedirectResponse:
+    """Back to the admin page, on the page of accounts the person was looking at."""
+    query = {"note": note}
+    page = (fields or {}).get("page", "")
+    if page.isdecimal() and 0 < int(page) <= 1000:
+        query["page"] = page
+    return RedirectResponse(f"/admin?{urlencode(query)}", status_code=303)
 
 
 @router.post("/admin/allow")
@@ -444,8 +564,8 @@ async def admin_allow(request: Request) -> Response:
     try:
         entry = await asyncio.to_thread(store.allow_email, fields.get("email", ""))
     except AccountError as exc:
-        return _back(str(exc))
-    return _back(f"Added {entry.email}.")
+        return _back(str(exc), fields)
+    return _back(f"Added {entry.email}.", fields)
 
 
 @router.post("/admin/disallow")
@@ -457,8 +577,8 @@ async def admin_disallow(request: Request) -> Response:
     try:
         ended = await asyncio.to_thread(store.disallow_email, fields.get("email", ""))
     except AccountError as exc:
-        return _back(str(exc))
-    return _back(f"Removed. {ended} sign-in(s) ended.")
+        return _back(str(exc), fields)
+    return _back(f"Removed. {ended} sign-in(s) ended.", fields)
 
 
 @router.post("/admin/signout")
@@ -470,8 +590,32 @@ async def admin_signout(request: Request) -> Response:
     try:
         ended = await asyncio.to_thread(store.end_sessions, fields.get("name", ""))
     except AccountError as exc:
-        return _back(str(exc))
-    return _back(f"Signed out of {ended} place(s).")
+        return _back(str(exc), fields)
+    return _back(f"Signed out of {ended} place(s).", fields)
+
+
+@router.post("/admin/feature")
+async def admin_feature(request: Request) -> Response:
+    """Tick or untick a feature for one account. Only a feature whose level is ``chosen``
+    can be ticked: the page offers nothing else, and a hand-made post gets the same
+    answer."""
+    checked = await _admin_form(request)
+    if isinstance(checked, Response):
+        return checked
+    store, fields = checked
+    features: Features = request.app.state.features
+    feature = fields.get("feature", "")
+    if feature not in features.catalog or features.level(feature) != "chosen":
+        return _back("That feature can't be given to chosen accounts.", fields)
+    if fields.get("on") not in ("0", "1"):
+        return _back("Say whether to turn it on or off.", fields)
+    on = fields["on"] == "1"
+    try:
+        await asyncio.to_thread(store.set_feature, fields.get("name", ""), feature, on)
+    except AccountError as exc:
+        return _back(str(exc), fields)
+    name = fields.get("name", "").strip()
+    return _back(f"{feature} turned {'on' if on else 'off'} for {name}.", fields)
 
 
 @router.post("/admin/disable")
@@ -492,5 +636,5 @@ async def _toggle(request: Request, *, disabled: bool) -> Response:
     try:
         account = await asyncio.to_thread(store.set_disabled, fields.get("name", ""), disabled)
     except AccountError as exc:
-        return _back(str(exc))
-    return _back(f"{account.name} turned {'off' if disabled else 'on'}.")
+        return _back(str(exc), fields)
+    return _back(f"{account.name} turned {'off' if disabled else 'on'}.", fields)

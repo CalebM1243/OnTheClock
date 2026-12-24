@@ -23,7 +23,7 @@ from ontheclock.adapters.errors import (
 )
 from ontheclock.adapters.hrrr import Hrrr
 from ontheclock.api.security import is_owner, limit_client, require_token
-from ontheclock.api.trades import EspnId, SleeperId, SleeperUser
+from ontheclock.api.trades import NO_ESPN_READ, EspnId, SleeperId, SleeperUser
 from ontheclock.api.waivers import (
     _caller_key,
     counted_if_less,
@@ -34,6 +34,7 @@ from ontheclock.api.waivers import (
     no_espn_read,
 )
 from ontheclock.domain.models import DomainModel
+from ontheclock.features import STAND_IN, feature_on
 from ontheclock.league_copies import Kind, restored
 from ontheclock.lineups.advice import Advice, Swap, advise
 from ontheclock.lineups.espn import get_lineup_store_of
@@ -421,7 +422,7 @@ async def sleeper_lineup(
 ) -> LineupOut:
     try:
         week = await asyncio.wait_for(
-            service.week(league_id, user, owner=is_owner(request)), ADVICE_SECONDS
+            service.week(league_id, user, owner=feature_on(request, STAND_IN)), ADVICE_SECONDS
         )
     except NotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc

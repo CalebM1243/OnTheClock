@@ -90,6 +90,7 @@ from ontheclock.board.adp_history import ADP_FILE, AdpHistory
 from ontheclock.board.notes import NOTES_FILE, NoteStore
 from ontheclock.board.snapshots import AdpSnapshotLoop
 from ontheclock.config import Settings, get_settings
+from ontheclock.connector import wiring as connector
 from ontheclock.damaged import (
     DataHealth,
     highest_account_number,
@@ -101,6 +102,7 @@ from ontheclock.damaged import (
 )
 from ontheclock.domain.enums import Platform
 from ontheclock.domain.models import DraftContext
+from ontheclock.features import STAND_IN, Features
 from ontheclock.imports import IMPORTS_FILE, ImportStore
 from ontheclock.inseason import service as captures
 from ontheclock.inseason.copied import CopyMarker
@@ -313,6 +315,7 @@ def create_app(
             try:
                 async with (
                     _phone_alerts(app, settings),
+                    connector.running(app, settings),
                     serving(app),
                     _warming(app, settings),
                     _probing(app, settings),
@@ -399,8 +402,9 @@ def create_app(
                 # Before the clients close: a feed must not poll with a closed client.
                 await hub.close()
 
-    if problem := settings.api_token_problem:
-        # Refuse to start with a token that could be guessed; the message has no token.
+    if problem := settings.api_token_problem or settings.signup_problem:
+        # Refuse to start with a token that could be guessed or sign-up open without
+        # the data key; the message has no secret.
         raise RuntimeError(problem)
     production = settings.environment == "production"
     # The interactive docs and the schema are for development; a deployed server keeps
@@ -416,7 +420,7 @@ def create_app(
     app.state.settings = settings
     # The accounts file is opened when the server starts (the lifespan): until then the
     # gate has no accounts, which in production means closed.
-    app.state.accounts = None
+    _start_without_accounts(app, settings)
     app.state.imports = None
     app.state.gate = Gate(settings, None)
     app.state.client_limit = ClientRateLimit(settings.api_requests_per_minute)
@@ -538,6 +542,15 @@ async def _phone_alerts(app: FastAPI, settings: Settings) -> AsyncIterator[None]
                 app.state.alerts = app.state.alerts_store = None
 
 
+def _start_without_accounts(app: FastAPI, settings: Settings) -> None:
+    """No accounts until the lifespan opens the file; the feature switches read them
+    from ``app.state`` once it has."""
+    app.state.accounts = None
+    app.state.features = Features(
+        settings.feature_levels, settings.admin_email_set, lambda: app.state.accounts
+    )
+
+
 def _alert_loop(app: FastAPI) -> contextlib.AbstractAsyncContextManager[None]:
     """The kickoff alerts (:mod:`ontheclock.alerts_push.loop`), once the Sleeper client
     is up. Nothing runs when phone alerts are off."""
@@ -547,11 +560,11 @@ def _alert_loop(app: FastAPI) -> contextlib.AbstractAsyncContextManager[None]:
     service = waivers.get_waivers_of(app)
     lines = waivers.game_lines_of(app)
 
+    features: Features = app.state.features
+
     def owner(account_id: int) -> bool:
-        accounts: AccountStore | None = app.state.accounts
-        account = None if accounts is None else accounts.account_by_id(account_id)
-        settings: Settings = app.state.settings
-        return account is not None and account.email in settings.admin_email_set
+        """Who may be given the stand-in's numbers: the same rule as a request's."""
+        return features.on_for_id(account_id, STAND_IN)
 
     def active(account_id: int) -> bool:
         accounts: AccountStore | None = app.state.accounts
@@ -626,6 +639,11 @@ def _push_subject(settings: Settings) -> str:
     if origin is not None and origin.startswith("https://"):
         return origin
     return "https://github.com/CalebM1243/OnTheClock"
+
+
+def _add_phone_and_connector_holders(app: FastAPI, holders: AccountDataHolders) -> None:
+    _add_alerts_holder(app, holders)
+    connector.add_holder(app, holders)
 
 
 def _add_alerts_holder(app: FastAPI, holders: AccountDataHolders) -> None:
@@ -976,7 +994,7 @@ def _add_account_data(app: FastAPI) -> None:
 
     _add_rewind_holder(app, holders)
     _add_league_copies_holder(app, holders)
-    _add_alerts_holder(app, holders)
+    _add_phone_and_connector_holders(app, holders)
 
     # Imported league drafts (:mod:`ontheclock.imports`), kept on disk.
     def imported() -> ImportStore | None:
@@ -1047,6 +1065,7 @@ def _add_signin(app: FastAPI, settings: Settings) -> None:
     app.include_router(access.router)
     _add_account_data(app)
     app.include_router(account.router)
+    connector.add(app, settings)  # the Claude connector needs sign-in
 
 
 def _add_healthz(app: FastAPI, settings: Settings) -> None:
@@ -1090,6 +1109,9 @@ def _add_healthz(app: FastAPI, settings: Settings) -> None:
             # can't be opened, and whether any account exists (#860). No names or counts.
             "data": _data_status(request.app, settings),
             "accounts": _accounts_status(request.app),
+            # Numbers for the owner's alert (accounts near the cap, the day's cap
+            # reached): counts only, and only for readers of the details.
+            **_signup_health(request.app),
             # Whether the whole-draft planner finishes its plans in time (#931): counts
             # and seconds since the server started, nothing about a draft or a person.
             **_planner_health(request.app),
@@ -1119,6 +1141,20 @@ def _accounts_status(app: FastAPI) -> str:
     """``none``: an accounts file with no account in it, so every key is refused."""
     accounts: AccountStore | None = getattr(app.state, "accounts", None)
     return "none" if accounts is not None and len(accounts) == 0 else "present"
+
+
+def _signup_health(app: FastAPI) -> dict[str, str | int]:
+    accounts: AccountStore | None = getattr(app.state, "accounts", None)
+    if accounts is None:
+        return {}
+    stats = accounts.signup_stats()
+    return {
+        "signup": stats.state,
+        "accountCount": stats.accounts,
+        "accountMax": stats.max_accounts,
+        "newToday": stats.new_today,
+        "newTodayMax": stats.new_per_day,
+    }
 
 
 def _outside_reads(app: FastAPI, settings: Settings) -> dict[str, str]:
@@ -1283,6 +1319,9 @@ def _account_store(
             always_allowed=settings.admin_email_set,
             key=_data_key(settings),
             first_number=floor,
+            signup_open=settings.signup == "open",
+            max_accounts=settings.max_accounts,
+            new_per_day=settings.new_accounts_per_day,
         )
 
     try:

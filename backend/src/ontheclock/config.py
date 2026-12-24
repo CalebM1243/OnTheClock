@@ -19,6 +19,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 from ontheclock.adapters.ratelimit import MAX_ALLOWED_PER_MINUTE, SHARED_BURST
 from ontheclock.adapters.sleeper.history import MAX_SEASONS
 from ontheclock.adapters.sleeper.source import PollingConfig
+from ontheclock.features import Level, parse_levels
 from ontheclock.prediction.simulate import MAX_RUNS
 
 _COMMIT = re.compile(r"[0-9a-f]{7,64}")
@@ -33,6 +34,8 @@ and sign-in can send the extension's one-time code only to it."""
 MIN_PRODUCTION_TOKEN_LENGTH = 32
 """``secrets.token_urlsafe(32)`` gives 43 characters. Anything much shorter can be
 guessed by trying, and wrong guesses are not slowed down by the per-client limit."""
+MAX_ACCOUNTS_LIMIT = 5000
+"""The most accounts one server keeps (the largest ``max_accounts``)."""
 
 
 class Settings(BaseSettings):
@@ -274,10 +277,31 @@ class Settings(BaseSettings):
     """The Google OAuth client's id (Google Cloud console, "Credentials"). With
     ``google_client_secret`` and ``accounts_db`` it turns on Sign in with Google."""
     google_client_secret: SecretStr | None = None
+    signup: Literal["invite", "open"] = "invite"
+    """Who may make an account by signing in with Google. ``invite`` (the default): only
+    the operator's emails and the invite list. ``open``: anyone with a Google account,
+    up to ``max_accounts`` and ``new_accounts_per_day``; invited people and the
+    operator skip both caps (docs/DEPLOY.md, "Opening sign-up"). Closing it again signs
+    nobody out."""
+    max_accounts: int = Field(default=200, ge=1, le=MAX_ACCOUNTS_LIMIT)
+    """Accounts after which an open sign-up says the server is full."""
+    new_accounts_per_day: int = Field(default=50, ge=1, le=MAX_ACCOUNTS_LIMIT)
+    """New accounts an open sign-up makes per UTC day."""
     admin_emails: str = ""
     """Comma-separated emails of the operator. They may always sign in (no allowlist
     entry needed) and only they see the admin page (``/admin``), where the allowlist is
     kept."""
+    connector: str = "owner"
+    """The Claude connector (``/mcp``, docs/CONNECTOR.md): ``owner`` (the default) lets
+    the operator's own account connect Claude to it, and works only with Sign in with
+    Google, a public address and an admin email; ``off`` is the kill switch. Anything
+    else stops the server from starting."""
+    features: str = ""
+    """Feature switches (:mod:`ontheclock.features`): ``name=level`` pairs, for example
+    ``stand_in=off``. Levels: ``off`` (always wins), ``owner``,
+    ``chosen`` (the owner and accounts ticked on the admin page) and ``all``, none wider
+    than the feature allows. A feature not named keeps its default. A name or level that
+    is not allowed stops the server from starting."""
     extension_ids: str = PINNED_EXTENSION_ID
     """Comma-separated ids of the browser extensions sign-in may hand a session to."""
 
@@ -395,6 +419,21 @@ class Settings(BaseSettings):
             return None
         return value
 
+    @field_validator("connector", mode="before")
+    @classmethod
+    def _connector_mode(cls, value: object) -> object:
+        text = str(value).strip().lower() if value is not None else ""
+        if text not in ("off", "owner"):
+            raise ValueError("ONTHECLOCK_CONNECTOR must be 'off' or 'owner'")
+        return text
+
+    @field_validator("features", mode="before")
+    @classmethod
+    def _feature_levels_are_allowed(cls, value: object) -> object:
+        text = "" if value is None else str(value)
+        parse_levels(text)  # raises FeatureSettingError (a ValueError) with the reason
+        return text
+
     @field_validator("google_client_id", "public_url", mode="before")
     @classmethod
     def _blank_is_none(cls, value: object) -> object:
@@ -421,6 +460,10 @@ class Settings(BaseSettings):
         if domain and _HOST.fullmatch(domain):
             return f"https://{domain}"
         return None
+
+    @property
+    def feature_levels(self) -> dict[str, Level]:
+        return parse_levels(self.features)
 
     @property
     def admin_email_set(self) -> frozenset[str]:
@@ -459,6 +502,17 @@ class Settings(BaseSettings):
         live_budget = self.sleeper_calls_per_minute - self.sleeper_background_calls_per_minute
         affordable = int(live_budget // PollingConfig().calls_per_minute)
         return max(1, min(self.max_live_drafts, affordable))
+
+    @property
+    def signup_problem(self) -> str | None:
+        """In production: why sign-up can't be open, if it can't. Open sign-up keeps
+        strangers' emails, which are sealed only with the data key."""
+        if self.environment == "production" and self.signup == "open" and self.data_key is None:
+            return (
+                "ONTHECLOCK_SIGNUP=open needs ONTHECLOCK_DATA_KEY in production: without it "
+                "the emails of everyone who signs up would be stored unsealed"
+            )
+        return None
 
     @property
     def api_token_problem(self) -> str | None:
