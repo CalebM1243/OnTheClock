@@ -451,15 +451,18 @@ describe("which failed checks offer Try again (#1007 review)", () => {
 
 describe("two checks open at once (#1007 review)", () => {
   it("the old league's late answer never shows once the league has changed", async () => {
-    const releases: Record<string, () => void> = {};
+    // Every request is kept: the lineup is read again for the new league, so more than one
+    // check can be open for it, and only the latest is the live one.
+    const releases: Record<string, Array<() => void>> = { 111: [], 222: [] };
     const fetch: LeagueFetch = (url) => {
       if (url.includes("/lineup")) return Promise.resolve(answer(200, lineup("QB")));
       const id = url.includes("/leagues/111/") ? "111" : "222";
       return new Promise((resolve) => {
-        releases[id] = () =>
+        releases[id]?.push(() =>
           resolve(
             answer(200, id === "111" ? advice(move(WARD)) : advice(move(player("Other", "RB")))),
-          );
+          ),
+        );
       });
     };
     const props = {
@@ -471,16 +474,20 @@ describe("two checks open at once (#1007 review)", () => {
       now: () => NOW,
     };
     const { rerender } = render(<Lineup {...props} leagueId="111" />);
-    await waitFor(() => expect(releases["111"]).toBeDefined());
+    await waitFor(() => expect(releases["111"]).not.toHaveLength(0));
     rerender(<Lineup {...props} leagueId="222" />);
-    await waitFor(() => expect(releases["222"]).toBeDefined());
-    await act(() => releases["111"]?.());
-    await new Promise((r) => setTimeout(r, 20));
+    await waitFor(() => expect(releases["222"]).not.toHaveLength(0));
+    await act(() => releases["111"]?.forEach((release) => release()));
+    await waitFor(() => expect(said()).toContain("Looking for a free player…"));
     expect(said()).not.toContain("Cam Ward");
-    expect(said()).toContain("Looking for a free player…");
-    await act(() => releases["222"]?.());
-    await new Promise((r) => setTimeout(r, 20));
-    expect(said()).toBe("No one on your bench to start there.");
+    // Answer each check of the new league as it is opened, including ones still to come.
+    let answered = 0;
+    await waitFor(() => {
+      const open = releases["222"] ?? [];
+      open.slice(answered).forEach((release) => release());
+      answered = open.length;
+      expect(said()).toBe("No one on your bench to start there.");
+    });
   });
 });
 
@@ -538,9 +545,14 @@ describe("checks that overlap or restart (#1007 review, round 2)", () => {
     await waitFor(() => expect(releases["111"]).not.toHaveLength(0));
     rerender(<Lineup {...props} leagueId="222" />);
     await waitFor(() => expect(releases["222"]).not.toHaveLength(0));
-    await new Promise((r) => setTimeout(r, 30)); // the lineup is read again for the new league
-    await act(() => releases["222"]?.forEach((release) => release()));
-    await waitFor(() => expect(said()).toBe("No one on your bench to start there."));
+    // Answer each check of the new league as it is opened, including ones still to come.
+    let answered = 0;
+    await waitFor(() => {
+      const open = releases["222"] ?? [];
+      open.slice(answered).forEach((release) => release());
+      answered = open.length;
+      expect(said()).toBe("No one on your bench to start there.");
+    });
     await act(() => releases["111"]?.forEach((release) => release()));
     await new Promise((r) => setTimeout(r, 20));
     expect(said()).toBe("No one on your bench to start there.");
