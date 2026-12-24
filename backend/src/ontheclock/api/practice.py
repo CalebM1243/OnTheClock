@@ -601,7 +601,12 @@ espn_router = APIRouter(
 )
 
 
-@espn_router.post("/leagues/{league_id}/practice", response_model=EspnPracticeLeague)
+@espn_router.post(
+    "/leagues/{league_id}/practice",
+    response_model=EspnPracticeLeague,
+    # After a restart the saved league is back first, so an older season is seen as older.
+    dependencies=[restored(Kind.PRACTICE)],
+)
 async def espn_practice_snapshot(
     request: Request, league_id: EspnLeagueId, drafts: Drafts
 ) -> EspnPracticeLeague:
@@ -611,6 +616,10 @@ async def espn_practice_snapshot(
     snapshot = _validate(raw, EspnPracticeSnapshot)
     if not any(t.id == snapshot.team_id for t in snapshot.league.teams):
         raise HTTPException(status_code=422, detail="the person's team is not in the league")
+    newer = drafts.espn_leagues.get(client_address(request), league_id)
+    if newer is not None and newer.season > snapshot.season:
+        # Last season's page changes nothing (#1267).
+        return _espn_out(newer, drafts.espn_leagues.age(newer))
     kept = drafts.espn_leagues.put(client_address(request), league_id, snapshot)
     await keep_copy(request, league_id, Kind.PRACTICE, raw, datetime.now(UTC))
     caller = getattr(request.state, "caller", None)

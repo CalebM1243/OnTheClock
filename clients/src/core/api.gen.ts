@@ -1599,6 +1599,7 @@ export interface ScoutingReport {
   readonly notes: readonly string[];
   readonly platform: string;
   readonly readAt: string | null;
+  readonly season: number | null;
   readonly seasonsRead: readonly string[];
   readonly teams: number;
 }
@@ -2057,6 +2058,7 @@ export interface WaiverAdvice {
   readonly refreshSeconds: number | null;
   readonly resting: readonly string[];
   readonly roster: readonly WaiverPlayer[];
+  readonly season: number | null;
   readonly smallMoves: boolean;
   readonly starters: readonly string[];
   readonly streams: readonly WaiverStream[];

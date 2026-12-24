@@ -49,6 +49,7 @@ function move(add: WaiverPlayer, extra: Partial<WaiverMove> = {}): WaiverMove {
 function advice(...moves: WaiverMove[]): WaiverAdvice {
   return {
     played: [],
+    season: 2026,
     week: 4,
     budgetLeft: null,
     projectionsAt: null,

@@ -509,6 +509,10 @@ async def espn_transactions_from_history(
         graded = await _grade(snapshot, read_at)
     finally:
         slot.release()
+    newer = get_card_store_of(request.app).get(_caller_key(request), league_id)
+    if newer is not None and newer.season > graded.season:
+        # Last season's page changes nothing once this season's history is here (#1267).
+        return TransactionCard.of(newer.card, newer.read_at)
     if _shorter_than_kept(request.app, _caller_key(request), league_id, graded):
         # A read with fewer weeks never replaces a fuller one of the same season (#960).
         return TransactionCard.of(graded.card, read_at)

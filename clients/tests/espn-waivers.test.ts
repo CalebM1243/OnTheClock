@@ -26,6 +26,7 @@ import {
   LeagueReader,
   REFRESH_MS,
   sendSnapshot,
+  WAIVERS_LAST_SEASON,
   snapshotMessage,
   type ReaderFetch,
   type SnapshotMessage,
@@ -665,6 +666,15 @@ describe("the worker's side", () => {
     expect(
       await sendSnapshot({ ok: true, url: "https://s.test", token: "" }, message, refused),
     ).toContain("422");
+  });
+
+  it("says it was last season's page when the server answers about a newer one", async () => {
+    const server = { ok: true, url: "https://s.test", token: "t" } as const;
+    const answering = (season: number | null) => () =>
+      Promise.resolve({ status: 200, json: () => Promise.resolve({ season }) });
+    expect(await sendSnapshot(server, message, answering(2027))).toBe(WAIVERS_LAST_SEASON);
+    expect(await sendSnapshot(server, message, answering(2026))).toBe(WAIVERS_SENT);
+    expect(await sendSnapshot(server, message, answering(null))).toBe(WAIVERS_SENT);
   });
 
   it("reads the trade deadline, and none from a missing or odd value", () => {

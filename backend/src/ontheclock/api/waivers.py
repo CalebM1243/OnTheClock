@@ -281,6 +281,8 @@ class Guillotine(DomainModel):
 
 class WaiverAdvice(DomainModel):
     week: int
+    season: int | None = None
+    """The season the advice is about (``None``: not known)."""
     starters: list[str]
     roster: list[WaiverPlayer]
     moves: list[WaiverMove]
@@ -337,6 +339,7 @@ class WaiverAdvice(DomainModel):
         return cls(
             guillotine=None if view is None else Guillotine.of(view),
             week=advice.week,
+            season=advice.season,
             starters=list(advice.starters),
             roster=[_player(p) for p in advice.roster],
             moves=[_move(m, advice.addable) for m in advice.moves],
@@ -844,7 +847,12 @@ def _caller_key(request: Request) -> str:
 EspnLeagueId = Annotated[str, Path(pattern=r"^\d{1,12}$")]
 
 
-@router.post("/espn/leagues/{league_id}/waivers", response_model=WaiverAdvice)
+@router.post(
+    "/espn/leagues/{league_id}/waivers",
+    response_model=WaiverAdvice,
+    # After a restart the saved read is back first, so an older season is seen as older.
+    dependencies=[restored(Kind.WAIVERS)],
+)
 async def espn_waivers_from_snapshot(
     request: Request,
     league_id: EspnLeagueId,
@@ -855,6 +863,10 @@ async def espn_waivers_from_snapshot(
     answer is also kept for the League page."""
     raw = await _body(request, MAX_SNAPSHOT_BYTES)
     snapshot = _parse(EspnWaiverSnapshot, raw)
+    newer = store.get(_caller_key(request), league_id)
+    if newer is not None and newer.season > snapshot.season:
+        # Last season's page changes nothing: the answer is this season's (#1267).
+        return await _kept_answer(request.app, _caller_key(request), newer, lines)
     read_at = datetime.now(UTC)
     news, corrected = await asyncio.gather(
         _read_news(request.app, snapshot.season, snapshot.period),
