@@ -153,8 +153,13 @@ describe("the saved setup", () => {
   });
 });
 
-function bar(over: Partial<LeagueSetup> = {}, fetch = (() => ok([])) as never) {
+function bar(
+  over: Partial<LeagueSetup> = {},
+  fetch = (() => ok([])) as never,
+  saved: Record<string, string> = {},
+) {
   const store = new Memory();
+  store.data = { ...saved };
   let current: LeagueSetup = { ...DEFAULT_SETUP, ...over };
   function Held(): JSX.Element {
     const [setup, setSetup] = useState(current);
@@ -323,6 +328,8 @@ describe("the Your league bar", () => {
         budget: 200,
         reversalRound: 0,
         maxKeepers: 2,
+        slots: {},
+        passTd: 4,
       },
       players: [],
       costSeason: null,
@@ -360,6 +367,8 @@ describe("the Your league bar", () => {
         budget: 200,
         reversalRound: 0,
         maxKeepers: 2,
+        slots: {},
+        passTd: 4,
       },
       players: [],
       costSeason: null,
@@ -388,31 +397,32 @@ describe("the Your league bar", () => {
     expect(asked.some((u) => u.includes("/keepers/sleeper/1180000000000000001"))).toBe(true);
   });
 
-  it("starts a Sleeper fill from the usual lineup, not the last league's", async () => {
-    const read = {
-      league: {
-        teams: 12,
-        lineup: "1qb",
-        scoring: "ppr",
-        bench: 7,
-        flex: 1,
-        tePremium: 0,
-        kicker: true,
-        draftType: "snake",
-        slot: null,
-        budget: 200,
-        reversalRound: 0,
-        maxKeepers: 2,
-      },
-      players: [],
-      costSeason: null,
-      roundsEarlier: 0,
-    };
-    const fetch = ((url: string) => ok(url.includes("/espn/leagues") ? [] : read)) as never;
-    const { now } = bar(
-      { passTd: 6, slots: { QB: 1, RB: 3, WR: 3, TE: 1, WRRB_FLEX: 1, REC_FLEX: 1, BN: 4 } },
-      fetch,
-    );
+  const league3wr = {
+    teams: 12,
+    lineup: "1qb",
+    scoring: "ppr",
+    bench: 6,
+    flex: 2,
+    tePremium: 0,
+    kicker: false,
+    draftType: "snake",
+    slot: null,
+    budget: 200,
+    reversalRound: 0,
+    maxKeepers: 2,
+    slots: { QB: 1, RB: 2, WR: 3, TE: 1, FLEX: 1, WRRB_FLEX: 1, BN: 6 },
+    passTd: 6,
+  };
+  const readOf = (league: unknown) => ({
+    league,
+    players: [],
+    costSeason: null,
+    roundsEarlier: 0,
+  });
+  const fillFrom = async (league: unknown, over: Partial<LeagueSetup> = {}) => {
+    const fetch = ((url: string) =>
+      ok(url.includes("/espn/leagues") ? [] : readOf(league))) as never;
+    const held = bar({ passTd: 4, ...over }, fetch);
     fireEvent.click(screen.getByRole("button", { name: "Change" }));
     fireEvent.input(screen.getByLabelText("Sleeper league link"), {
       target: { value: "1180000000000000001" },
@@ -421,10 +431,80 @@ describe("the Your league bar", () => {
       target: { value: "someone" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Fill in from Sleeper" }));
-    await waitFor(() => expect(now().source.kind).toBe("sleeper"));
-    expect(now().slots).toEqual({ QB: 1, RB: 2, WR: 2, TE: 1, FLEX: 1, K: 1, DEF: 1, BN: 7 });
-    expect(now().passTd).toBe(4);
-    await screen.findByText(/check those/);
+    await waitFor(() => expect(held.now().source.kind).toBe("sleeper"));
+    return held;
+  };
+
+  it("fills in a Sleeper league's own lineup and passing touchdown", async () => {
+    const { now } = await fillFrom(league3wr, {
+      slots: { QB: 1, RB: 3, WR: 3, TE: 1, K: 1, DEF: 1, BN: 4 },
+    });
+    // Its own spots (3 WR, two flex kinds, no kicker, no D/ST), not the last league's.
+    expect(now().slots).toEqual({
+      QB: 1, RB: 2, WR: 3, TE: 1, FLEX: 1, WRRB_FLEX: 1, BN: 6,
+    }); // prettier-ignore
+    expect(now().passTd).toBe(6);
+    expect(now().formatRead).toBe(true);
+    expect(sheetSettings(now())).toMatchObject({ slots: now().slots });
+    expect(boardFormat(now()).passTd).toBe(6);
+    await screen.findByText(/Filled in from your Sleeper league\./);
+    expect(document.body.textContent).not.toMatch(/Sleeper doesn't say/);
+  });
+
+  it("uses the nearest passing touchdown and says so, and the usual one when not said", async () => {
+    const five = await fillFrom({ ...league3wr, passTd: 5 });
+    expect(five.now().passTd).toBe(4);
+    await screen.findByText(/pays 5 for a passing touchdown.*so 4 is used/);
+    cleanup();
+    const none = await fillFrom({ ...league3wr, passTd: null });
+    expect(none.now().passTd).toBe(4);
+    await screen.findByText(/Sleeper didn't say what a passing touchdown pays/);
+  });
+
+  it("uses the usual lineup, and says so, when Sleeper lists none the pages can hold", async () => {
+    const { now } = await fillFrom({ ...league3wr, slots: {} });
+    expect(now().slots).toEqual({ QB: 1, RB: 2, WR: 2, TE: 1, FLEX: 2, DEF: 1, BN: 6 });
+    await screen.findByText(/one these pages can't hold/);
+  });
+
+  it("reads a Sleeper setup saved before the lineup was read, once, and keeps edits", async () => {
+    const asked: string[] = [];
+    const fetch = ((url: string) => {
+      asked.push(url);
+      return ok(url.includes("/espn/leagues") ? [] : readOf(league3wr));
+    }) as never;
+    const old: Partial<LeagueSetup> = {
+      source: { kind: "sleeper", id: "1180000000000000001" },
+      platform: "sleeper",
+      scoring: "half",
+    };
+    const held = bar(old, fetch, { "ontheclock.keepers.sleeperUser.v1": "someone" });
+    await waitFor(() => expect(held.now().formatRead).toBe(true));
+    expect(held.now().slots.WR).toBe(3);
+    expect(held.now().passTd).toBe(6);
+    expect(held.now().scoring).toBe("half"); // only the lineup and touchdown come over
+    await screen.findByText(/lineup and passing touchdown were read/);
+    expect(asked.filter((u) => u.includes("/keepers/sleeper/")).length).toBe(1);
+    cleanup();
+    // The person changed the touchdown before: it stands, and nothing is read.
+    const asked2: string[] = [];
+    bar(
+      { ...old, passTd: 6, formatRead: true },
+      ((url: string) => {
+        asked2.push(url);
+        return ok([]);
+      }) as never,
+      { "ontheclock.keepers.sleeperUser.v1": "someone" },
+    );
+    await new Promise((r) => setTimeout(r, 20));
+    expect(asked2.some((u) => u.includes("/keepers/sleeper/"))).toBe(false);
+  });
+
+  it("marks a lineup edit as the person's own", () => {
+    const { now } = bar({ source: { kind: "sleeper", id: "1" }, platform: "sleeper" });
+    fireEvent.click(screen.getByRole("button", { name: "Change" }));
+    fireEvent.change(screen.getByLabelText("Quarterbacks"), { target: { value: "sf" } });
+    expect(now().formatRead).toBe(true);
   });
 
   it("keeps the defense when a Sleeper league has no kicker", async () => {
@@ -442,6 +522,8 @@ describe("the Your league bar", () => {
         budget: 200,
         reversalRound: 0,
         maxKeepers: 2,
+        slots: {},
+        passTd: 4,
       },
       players: [],
       costSeason: null,
@@ -477,6 +559,8 @@ describe("the Your league bar", () => {
         budget: 200,
         reversalRound: 0,
         maxKeepers: 2,
+        slots: {},
+        passTd: 4,
       },
       players: [],
       costSeason: null,

@@ -4049,6 +4049,17 @@
       ],
       "title": "Maxkeepers"
      },
+     "passTd": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Passtd"
+     },
      "reversalRound": {
       "default": 0,
       "title": "Reversalround",
@@ -4073,6 +4084,16 @@
        }
       ],
       "title": "Slot"
+     },
+     "slots": {
+      "additionalProperties": {
+       "type": "integer"
+      },
+      "propertyNames": {
+       "$ref": "#/components/schemas/RosterSlot"
+      },
+      "title": "Slots",
+      "type": "object"
      },
      "tePremium": {
       "title": "Tepremium",

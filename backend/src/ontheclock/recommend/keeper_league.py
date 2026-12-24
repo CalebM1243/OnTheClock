@@ -30,6 +30,7 @@ from ontheclock.adapters.sleeper.schemas import (
     SleeperPick,
     SleeperRoster,
 )
+from ontheclock.domain.enums import RosterSlot
 from ontheclock.domain.models import DomainModel
 from ontheclock.recommend.keepers import MAX_KEEPERS
 
@@ -39,6 +40,19 @@ Lineup = Literal["1qb", "sf", "2qb"]
 Scoring = Literal["ppr", "half", "std"]
 Kind = Literal["snake", "linear", "auction"]
 COMPLETE = "complete"
+SETUP_SLOTS = (
+    RosterSlot.QB,
+    RosterSlot.RB,
+    RosterSlot.WR,
+    RosterSlot.TE,
+    RosterSlot.FLEX,
+    RosterSlot.WRRB_FLEX,
+    RosterSlot.REC_FLEX,
+    RosterSlot.SUPER_FLEX,
+    RosterSlot.K,
+    RosterSlot.DEF,
+    RosterSlot.BENCH,
+)
 
 
 class LeagueFormat(DomainModel):
@@ -51,6 +65,11 @@ class LeagueFormat(DomainModel):
     flex: int
     te_premium: float
     kicker: bool
+    slots: dict[RosterSlot, int] = Field(default_factory=dict)
+    """Starting spots (and the bench) by kind, as Sleeper lists them: every flex kind and
+    D/ST has its own count. Positions the pages don't hold (defenders) are left out."""
+    pass_td: float | None = None
+    """Points for a passing touchdown (``None``: Sleeper didn't say)."""
     draft_type: Kind
     reversal_round: int = 0
     slot: int | None = None
@@ -92,6 +111,20 @@ def lineup_of(positions: Sequence[str]) -> tuple[Lineup, int, int, bool]:
     return lineup, count["BN"], min(flex, 3), count["K"] > 0
 
 
+def slots_of(positions: Sequence[str]) -> dict[RosterSlot, int]:
+    """Spots by kind from Sleeper's ``roster_positions`` (kinds the pages don't hold, such
+    as defenders, are left out)."""
+    count = Counter(positions)
+    return {slot: count[slot.value] for slot in SETUP_SLOTS if count[slot.value] > 0}
+
+
+def pass_td_of(scoring: dict[str, float]) -> float | None:
+    """Points per passing touchdown; Sleeper leaves a zero out, and a league that pays
+    nothing for one is not read as one (``None``)."""
+    points = scoring.get("pass_td", 0.0)
+    return points if 0 < points <= 20 else None
+
+
 def scoring_of(scoring: dict[str, float]) -> tuple[Scoring, float]:
     """``(scoring, te_premium)``: points per reception bucketed as the page offers it."""
     ppr = scoring.get("rec", 0.0)
@@ -122,6 +155,8 @@ def format_of(league: SleeperLeague, upcoming: SleeperDraft | None, user_id: str
         flex=flex,
         te_premium=te_premium,
         kicker=kicker,
+        slots=slots_of(league.roster_positions),
+        pass_td=pass_td_of(league.scoring_settings),
         draft_type=draft_type,
         reversal_round=reversal,
         slot=slot if slot is not None and 1 <= slot <= teams else None,
