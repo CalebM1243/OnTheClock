@@ -342,6 +342,11 @@ class WaiverAdvice(DomainModel):
     """Wednesday to Saturday: when on Sunday to look again (late news often changes the
     moves)."""
 
+    def as_best_ball(self) -> WaiverAdvice:
+        """The same answer for a Sleeper best ball league (issue #1227): no news says to sit."""
+        alerts = [a.model_copy(update={"best_ball": True}) for a in self.alerts]
+        return self.model_copy(update={"best_ball": True, "alerts": alerts})
+
     @classmethod
     def of(cls, advice: LiveAdvice, view: GuillotineView | None = None) -> WaiverAdvice:
         return cls(
@@ -385,13 +390,11 @@ class WaiverAdvice(DomainModel):
                     over_limit=a.over_limit,
                     in_set_lineup=a.in_set_lineup,
                     started=a.started,
-                    best_ball=advice.best_ball,
                     inactives_out=a.player.doubt_settled,
                 )
                 for a in advice.alerts
             ],
             has_defenders=advice.has_defenders,
-            best_ball=advice.best_ball,
             weekly_source=advice.weekly_source,
             small_moves=advice.small_moves,
             wednesday_forecast=advice.wednesday_forecast,
@@ -610,7 +613,10 @@ async def league_waivers(
         advice = await service.advice(
             league_id, user, refresh=refresh, lines=lines, owner=is_owner(request)
         )
-        return await streamed(advice, lines, advice.guillotine)
+        out = await streamed(advice, lines, advice.guillotine)
+        if advice.guillotine is None and await service.is_best_ball(league_id):
+            out = out.as_best_ball()
+        return out
     except NotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except LeagueNotReadyError as exc:

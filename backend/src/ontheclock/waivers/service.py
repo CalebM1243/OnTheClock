@@ -671,7 +671,6 @@ class WaiverService:
             weekly_source=numbers.source,
             small_moves=helper is not None,
             wednesday_forecast=forecast is not None,
-            best_ball=bool(settings.get("best_ball")) and chop is None,
         )
 
     async def _chopped(
@@ -705,6 +704,14 @@ class WaiverService:
             budget_left=None,
             stream_pool=None,
         )
+
+    async def is_best_ball(self, league_id: str) -> bool:
+        """Whether a Sleeper league is best ball (its lineup sets itself)."""
+        try:
+            league = obj(await self._client.get_raw(f"/league/{league_id}"))
+        except Exception:  # the flag only trims wording; the answer stands
+            return False
+        return bool(finite_numbers(league.get("settings")).get("best_ball"))
 
     async def _league_users(self, league_id: str) -> object:
         """The league's members, kept a day; ``None`` (not kept) when unreadable: only
