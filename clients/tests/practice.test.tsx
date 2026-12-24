@@ -220,31 +220,33 @@ describe("the practice page", () => {
     expect(storage.data["ontheclock.practice.v1"]).toBe("");
   });
 
-  it("reads a Sleeper league's teams before starting with it", async () => {
-    const { fetch, seen } = server((one) =>
+  /** "Your league" as saved on the other Prep pages. */
+  const record = (change: Partial<typeof DEFAULT_SETUP>): Record<string, string> => {
+    const saved = memory();
+    saveSetup(saved, { ...DEFAULT_SETUP, ...change });
+    return { [SETUP_KEY]: saved.getItem(SETUP_KEY) ?? "" };
+  };
+  const quiet = () => ({ start: () => undefined, stop: () => undefined, retry: () => undefined });
+  const teamsServer = () =>
+    server((one) =>
       one.url.includes("/leagues/")
         ? { status: 200, body: { teams: [{ teamId: "4", name: "Gridiron Gurus" }] } }
         : { status: 201, body: state() },
     );
+
+  it("practices in the Sleeper league chosen in Your league, after the person's team is chosen", async () => {
+    const { fetch, seen } = teamsServer();
     render(
       <PracticeApp
         serverUrl={BASE}
-        storage={memory()}
+        storage={memory(record({ source: { kind: "sleeper", id: "1180000000000000001" } }))}
         fetch={fetch}
-        createClient={() => ({
-          start: () => undefined,
-          stop: () => undefined,
-          retry: () => undefined,
-        })}
+        createClient={quiet}
       />,
     );
-    fireEvent.click(screen.getByRole("radio", { name: "Sleeper league" }));
     const start = screen.getByRole("button", { name: "Start the practice draft" });
     expect((start as HTMLButtonElement).disabled).toBe(true);
-    fireEvent.input(screen.getByLabelText(/Sleeper league link/), {
-      target: { value: "https://sleeper.com/leagues/1180000000000000001/team" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Find my league's teams" }));
+    expect(screen.queryByLabelText(/Sleeper league link/)).toBeNull();
     fireEvent.change(await screen.findByLabelText("Which team is yours?"), {
       target: { value: "4" },
     });
@@ -254,12 +256,68 @@ describe("the practice page", () => {
     expect(body).toMatchObject({ sleeperLeague: "1180000000000000001", team: "4" });
   });
 
-  it("opens on the league named in the address and reads its teams by itself", async () => {
-    const { fetch, seen } = server((one) =>
-      one.url.includes("/leagues/")
-        ? { status: 200, body: { teams: [{ teamId: "4", name: "Gridiron Gurus" }] } }
-        : { status: 201, body: state() },
+  it("practices with the league's settings only when asked", async () => {
+    const { fetch, seen } = teamsServer();
+    render(
+      <PracticeApp
+        serverUrl={BASE}
+        storage={memory(
+          record({ source: { kind: "sleeper", id: "1180000000000000001" }, teams: 10, slot: 3 }),
+        )}
+        fetch={fetch}
+        createClient={quiet}
+      />,
     );
+    await screen.findByLabelText("Which team is yours?");
+    fireEvent.click(screen.getByRole("radio", { name: "Its settings only" }));
+    expect(screen.queryByLabelText("Which team is yours?")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Start the practice draft" }));
+    await screen.findByText("You're on the clock.");
+    const body = JSON.parse(seen.find((s) => s.method === "POST")?.body ?? "{}");
+    expect(body).toMatchObject({ teams: 10, slot: 3 });
+    expect(body.sleeperLeague).toBeUndefined();
+  });
+
+  it("sends the settings Your league holds, and no draft spot when it is not known", async () => {
+    const { fetch, seen } = server(() => ({ status: 201, body: state() }));
+    const slots = { QB: 1, RB: 2, WR: 2, TE: 1, FLEX: 2, SUPER_FLEX: 1, BN: 7 };
+    render(
+      <PracticeApp
+        serverUrl={BASE}
+        storage={memory(
+          record({
+            teams: 10,
+            scoring: "half",
+            tePremium: 0.5,
+            auction: true,
+            budget: 300,
+            slot: 0,
+            slots,
+          } as never),
+        )}
+        fetch={fetch}
+        createClient={quiet}
+      />,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Start the practice draft" }));
+    await screen.findByText("You're on the clock.");
+    const body = JSON.parse(seen.find((s) => s.method === "POST")?.body ?? "{}");
+    expect(body).toMatchObject({
+      teams: 10,
+      scoring: "half",
+      lineup: "sf",
+      flex: 2,
+      bench: 7,
+      kicker: false,
+      tePremium: 0.5,
+      draftType: "auction",
+      budget: 300,
+    });
+    expect(body.slot).toBeNull();
+  });
+
+  it("practices in the league named in the address, reading its teams by itself", async () => {
+    const { fetch, seen } = teamsServer();
     render(
       <PracticeApp
         serverUrl={BASE}
@@ -268,13 +326,9 @@ describe("the practice page", () => {
         leagueFromAddress="1180000000000000001"
       />,
     );
-    expect((await screen.findByLabelText<HTMLInputElement>(/Sleeper league link/)).value).toBe(
-      "1180000000000000001",
-    );
-    expect(screen.getByRole("radio", { name: "Sleeper league" }).getAttribute("aria-checked")).toBe(
-      "true",
-    );
     await screen.findByLabelText("Which team is yours?");
+    expect(screen.getByText(/Sleeper league 1180000000000000001/)).toBeTruthy();
+    expect(screen.queryByLabelText(/Sleeper league link/)).toBeNull();
     expect(seen.filter((s) => s.url.includes("/leagues/1180000000000000001"))).toHaveLength(1);
   });
 
@@ -283,10 +337,9 @@ describe("the practice page", () => {
     render(
       <PracticeApp serverUrl={BASE} storage={memory()} fetch={fetch} leagueFromAddress="../etc" />,
     );
-    await screen.findByRole("button", { name: "Start the practice draft" });
-    expect(screen.getByRole("radio", { name: "Settings" }).getAttribute("aria-checked")).toBe(
-      "true",
-    );
+    const start = await screen.findByRole("button", { name: "Start the practice draft" });
+    expect((start as HTMLButtonElement).disabled).toBe(false);
+    expect(screen.queryByLabelText("Which team is yours?")).toBeNull();
     expect(seen).toEqual([]);
   });
 });
@@ -476,111 +529,91 @@ describe("practicing an ESPN league", () => {
       return { status: 201, body: state() };
     });
 
-  it("opens on the ESPN league named in the address and starts in it (#996)", async () => {
+  const barSetup = (
+    id: string,
+    change: Partial<typeof DEFAULT_SETUP> = {},
+  ): Record<string, string> => {
+    const saved = memory();
+    saveSetup(saved, { ...DEFAULT_SETUP, source: { kind: "espn", id }, ...change });
+    return { [SETUP_KEY]: saved.getItem(SETUP_KEY) ?? "" };
+  };
+  const startButton = (): HTMLButtonElement =>
+    screen.getByRole<HTMLButtonElement>("button", { name: "Start the practice draft" });
+  const posted = (seen: { method: string; body?: string }[]): Record<string, unknown> =>
+    JSON.parse(seen.find((s) => s.method === "POST")?.body ?? "{}");
+
+  it("practices in the ESPN league named in the address (#996)", async () => {
     const { fetch, seen } = espnServer();
     setupPage(fetch, {}, "22");
-    const choice = await screen.findByLabelText<HTMLSelectElement>("Which ESPN league?");
-    await waitFor(() => expect(choice.value).toBe("22"));
-    expect(screen.getByRole("radio", { name: "ESPN league" }).getAttribute("aria-checked")).toBe(
-      "true",
-    );
-    fireEvent.click(screen.getByRole("button", { name: "Start the practice draft" }));
+    await screen.findByText(/ESPN league Family \(12 teams, snake\)/);
+    fireEvent.click(startButton());
     await screen.findByText("You're on the clock.");
-    const started = seen.find((s) => s.method === "POST");
-    expect(JSON.parse(started?.body ?? "{}")).toMatchObject({ espnLeague: "22" });
+    expect(posted(seen)).toMatchObject({ espnLeague: "22" });
   });
 
   it("says so when the league in the address isn't kept, and starts nothing in another", async () => {
     const { fetch } = espnServer();
     setupPage(fetch, {}, "99");
     await screen.findByText(/Open this league on ESPN on your computer once/);
-    const start = screen.getByRole("button", { name: "Start the practice draft" });
-    expect((start as HTMLButtonElement).disabled).toBe(true);
-    // The other modes still work.
-    fireEvent.click(screen.getByRole("radio", { name: "Settings" }));
-    expect(
-      screen.getByRole<HTMLButtonElement>("button", { name: "Start the practice draft" }).disabled,
-    ).toBe(false);
+    expect(screen.queryByText(/you practice with its settings/)).toBeNull();
+    expect(startButton().disabled).toBe(true);
   });
 
   it("ignores a damaged league number in the address", async () => {
     const { fetch } = espnServer();
     setupPage(fetch, {}, "12ab");
     await screen.findByRole("button", { name: "Start the practice draft" });
-    expect(screen.getByRole("radio", { name: "Settings" }).getAttribute("aria-checked")).toBe(
-      "true",
-    );
+    expect(startButton().disabled).toBe(false);
     expect(screen.queryByText(/Open this league on ESPN/)).toBeNull();
   });
 
-  /** The same server, but the list of ESPN leagues answers only when `release()` is called. */
-  function slowList(inner: PracticeFetch): { fetch: PracticeFetch; release: () => void } {
+  it("practices in the ESPN league chosen in Your league when the extension sent it", async () => {
+    const { fetch, seen } = espnServer();
+    setupPage(fetch, barSetup("22"));
+    await screen.findByText(/ESPN league Family/);
+    fireEvent.click(startButton());
+    await screen.findByText("You're on the clock.");
+    expect(posted(seen)).toMatchObject({ espnLeague: "22" });
+  });
+
+  it("waits to know whether the extension sent the league before Start can be pressed", async () => {
     let release: () => void = () => undefined;
     const gate = new Promise<void>((resolve) => {
       release = resolve;
     });
+    const { fetch: inner } = espnServer();
     const fetch: PracticeFetch = (url, init) =>
       url.endsWith("/espn-leagues") ? gate.then(() => inner(url, init)) : inner(url, init);
-    return { fetch, release };
-  }
-
-  const barSetup = (id: string): Record<string, string> => {
-    const saved = memory();
-    saveSetup(saved, { ...DEFAULT_SETUP, source: { kind: "espn", id } });
-    return { [SETUP_KEY]: saved.getItem(SETUP_KEY) ?? "" };
-  };
-
-  /** The form is touched with `act`, the bar's league answers late, and the form is still
-   * on Settings (the check waits a moment after the answer, which comes at once). */
-  async function stillOnSettings(act: () => Promise<void>): Promise<void> {
-    const { fetch: inner } = espnServer();
-    const { fetch, release } = slowList(inner);
     setupPage(fetch, barSetup("22"));
-    await act();
+    await screen.findByText("Looking for your ESPN leagues…");
+    expect(startButton().disabled).toBe(true);
     release();
-    await new Promise((resolve) => setTimeout(resolve, 30));
-    expect(screen.getByRole("radio", { name: "Settings" }).getAttribute("aria-checked")).toBe(
-      "true",
-    );
-    expect(screen.queryByLabelText("Which ESPN league?")).toBeNull();
-  }
-
-  it("leaves a form alone when a field was changed before the bar's league arrived", async () => {
-    await stillOnSettings(async () => {
-      const teams = await screen.findByLabelText<HTMLSelectElement>("Teams");
-      fireEvent.change(teams, { target: { value: "10" } });
-    });
-    expect(screen.getByLabelText<HTMLSelectElement>("Teams").value).toBe("10");
+    await screen.findByText(/ESPN league Family/);
+    expect(startButton().disabled).toBe(false);
   });
 
-  it("leaves a form alone when 'I enter every pick' was pressed before it arrived", async () => {
-    await stillOnSettings(async () => {
-      fireEvent.click(await screen.findByRole("radio", { name: "I enter every pick" }));
-    });
-  });
-
-  it("leaves the mode alone when a mode was tapped before the bar's league arrived", async () => {
-    const { fetch: inner } = espnServer();
-    const { fetch, release } = slowList(inner);
-    setupPage(fetch, barSetup("22"));
-    fireEvent.click(await screen.findByRole("radio", { name: "Sleeper league" }));
-    release();
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    expect(screen.getByRole("radio", { name: "Sleeper league" }).getAttribute("aria-checked")).toBe(
-      "true",
-    );
-    expect(screen.queryByLabelText("Which ESPN league?")).toBeNull();
-  });
-
-  it("stays on Settings, saying nothing, when the bar's league isn't kept", async () => {
+  it("practices with the league's settings, saying so, when the extension did not send it", async () => {
     const { fetch, seen } = espnServer();
-    setupPage(fetch, barSetup("99"));
-    await waitFor(() => expect(seen.some((s) => s.url.endsWith("/espn-leagues"))).toBe(true));
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    expect(screen.getByRole("radio", { name: "Settings" }).getAttribute("aria-checked")).toBe(
-      "true",
-    );
-    expect(screen.queryByText(/Open this league on ESPN/)).toBeNull();
+    setupPage(fetch, barSetup("99", { teams: 10, slot: 4 }));
+    await screen.findByText(/Until then you practice with its settings/);
+    fireEvent.click(startButton());
+    await screen.findByText("You're on the clock.");
+    const body = posted(seen);
+    expect(body).toMatchObject({ teams: 10, slot: 4 });
+    expect(body.espnLeague).toBeUndefined();
+  });
+
+  it("practices with an ESPN league's settings alone when asked", async () => {
+    const { fetch, seen } = espnServer();
+    setupPage(fetch, barSetup("22", { teams: 8, slot: 2 }));
+    await screen.findByText(/ESPN league Family/);
+    fireEvent.click(screen.getByRole("radio", { name: "Its settings only" }));
+    expect(screen.queryByText(/ESPN league Family/)).toBeNull();
+    fireEvent.click(startButton());
+    await screen.findByText("You're on the clock.");
+    const body = posted(seen);
+    expect(body).toMatchObject({ teams: 8, slot: 2 });
+    expect(body.espnLeague).toBeUndefined();
   });
 
   it("opens on the Sleeper league in the address even with an ESPN league in the bar", async () => {
@@ -590,129 +623,24 @@ describe("practicing an ESPN league", () => {
         : { status: 200, body: { teams: [] } },
     );
     setupPage(fetch, barSetup("22"), null, "1180208371531350016");
-    expect(
-      (await screen.findByRole("radio", { name: "Sleeper league" })).getAttribute("aria-checked"),
-    ).toBe("true");
+    await screen.findByText(/Sleeper league 1180208371531350016/);
     await new Promise((resolve) => setTimeout(resolve, 20));
-    expect(screen.queryByLabelText("Which ESPN league?")).toBeNull();
+    expect(screen.queryByText(/ESPN league Family/)).toBeNull();
+    expect(screen.queryByRole("radio", { name: "This league's managers" })).toBeNull();
   });
 
-  it("says to open the league on ESPN when none is kept at all", async () => {
+  it("says to open the league on ESPN, with the extension's link, when none is kept at all", async () => {
     const { fetch } = server(() => ({ status: 200, body: [] }));
     setupPage(fetch, {}, "22");
     await screen.findByText(/Open this league on ESPN on your computer once/);
-    expect(screen.queryByLabelText("Which ESPN league?")).toBeNull();
+    expect(screen.getByRole("link", { name: "Get the extension" })).toBeTruthy();
   });
 
-  it("gives the league box a first line while nothing is chosen", async () => {
-    const { fetch } = espnServer();
-    setupPage(fetch, {}, "99");
-    await screen.findByLabelText("Which ESPN league?");
-    // (Chromium shows it selected: the browser test checks that.)
-    expect(screen.getByText("Choose a league")).toBeTruthy();
-  });
-
-  it("starts from the Your league bar's ESPN league when it is kept", async () => {
-    const { fetch } = espnServer();
-    const saved = memory();
-    saveSetup(saved, { ...DEFAULT_SETUP, source: { kind: "espn", id: "22" } });
-    setupPage(fetch, { [SETUP_KEY]: saved.getItem(SETUP_KEY) ?? "" });
-    const choice = await screen.findByLabelText<HTMLSelectElement>("Which ESPN league?");
-    await waitFor(() => expect(choice.value).toBe("22"));
-  });
-
-  it("lists the leagues the extension sent and starts with the chosen one", async () => {
-    const leagues = [
-      {
-        leagueId: "11",
-        name: "Work league",
-        season: 2026,
-        teams: 10,
-        draftType: "snake",
-        yourTeam: "Tacos",
-      },
-      {
-        leagueId: "22",
-        name: "Family",
-        season: 2026,
-        teams: 12,
-        draftType: "auction",
-        yourTeam: null,
-      },
-    ];
-    const { fetch, seen } = server((one) => {
-      if (one.url.endsWith("/espn-leagues")) return { status: 200, body: leagues };
-      if (one.url.includes("/players")) return { status: 200, body: { players: PLAYERS } };
-      return { status: 201, body: state() };
-    });
-    setupPage(fetch);
-    fireEvent.click(await screen.findByRole("radio", { name: "ESPN league" }));
-    const choice = await screen.findByLabelText("Which ESPN league?");
-    screen.getByRole("option", { name: "Work league (10 teams, snake, you: Tacos)" });
-    fireEvent.change(choice, { target: { value: "22" } });
-    fireEvent.click(await screen.findByRole("button", { name: "Start the practice draft" }));
-    await screen.findByText("You're on the clock.");
-    const started = seen.find((s) => s.method === "POST");
-    expect(JSON.parse(started?.body ?? "{}")).toMatchObject({ espnLeague: "22" });
-  });
-
-  it("counts a finished practice draft for the ESPN league it was started for", async () => {
-    const leagues = [
-      {
-        leagueId: "22",
-        name: "Family",
-        season: 2026,
-        teams: 12,
-        draftType: "snake",
-        yourTeam: "Me",
-      },
-    ];
-    const done = state({ complete: true, yourTurn: false, clock: null });
-    const { fetch } = server((one) => {
-      if (one.url.endsWith("/espn-leagues")) return { status: 200, body: leagues };
-      if (one.url.includes("/players")) return { status: 200, body: { players: PLAYERS } };
-      if (one.url.endsWith("/pick")) return { status: 200, body: done };
-      return { status: 201, body: state() };
-    });
-    const storage = memory();
-    render(
-      <PracticeApp
-        serverUrl={BASE}
-        storage={storage}
-        fetch={fetch}
-        createClient={() => ({
-          start: () => undefined,
-          stop: () => undefined,
-          retry: () => undefined,
-        })}
-      />,
-    );
-    fireEvent.click(await screen.findByRole("radio", { name: "ESPN league" }));
-    fireEvent.change(await screen.findByLabelText("Which ESPN league?"), {
-      target: { value: "22" },
-    });
-    fireEvent.click(await screen.findByRole("button", { name: "Start the practice draft" }));
-    await screen.findByText("You're on the clock.");
-    expect(loadReady(storage).practiced).toEqual({});
-    fireEvent.click(await screen.findByRole("button", { name: "Draft Ja'Marr Chase" }));
-    await waitFor(() => expect(Object.keys(loadReady(storage).practiced)).toEqual(["espn:22"]));
-    expect(loadReady(storage).practicing).toEqual({});
-  });
-
-  it("says how to send a league when there is none", async () => {
-    const { fetch } = server(() => ({ status: 200, body: [] }));
-    setupPage(fetch);
-    fireEvent.click(await screen.findByRole("radio", { name: "ESPN league" }));
-    await screen.findByText(/Open your league on fantasy.espn.com/);
-    const start = screen.getByRole("button", { name: "Start the practice draft" });
-    expect((start as HTMLButtonElement).disabled).toBe(true);
-  });
-
-  it("says when the leagues can't be read", async () => {
+  it("says when the leagues can't be read, and practices with the settings meanwhile", async () => {
     const { fetch } = server(() => ({ status: 401, body: {} }));
-    setupPage(fetch);
-    fireEvent.click(await screen.findByRole("radio", { name: "ESPN league" }));
-    await screen.findByText(/Sign in to start your practice draft/);
+    setupPage(fetch, barSetup("22"));
+    await screen.findByText(/Sign in first/);
+    await waitFor(() => expect(startButton().disabled).toBe(false));
   });
 
   it("takes an access key itself once the server turns it away", async () => {

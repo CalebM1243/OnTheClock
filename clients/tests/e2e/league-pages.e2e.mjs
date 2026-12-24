@@ -714,9 +714,13 @@ function screens() {
                 ]),
             );
             // Without the practice draft `remember` saved, the page opens on its setup.
-            await page.evaluate(() => globalThis.localStorage.removeItem("ontheclock.practice.v1"));
+            await page.evaluate(() => {
+                globalThis.localStorage.removeItem("ontheclock.practice.v1");
+                // "Your league" follows the League page's choice: this ESPN league.
+                globalThis.localStorage.setItem("ontheclock.league.platform.v1", "espn");
+                globalThis.localStorage.setItem("ontheclock.league.espn.v1", "111");
+            });
             await page.reload();
-            await page.getByRole("radio", { name: "ESPN league" }).click();
             await page
                 .getByText(/Office League/)
                 .first()
