@@ -945,3 +945,99 @@ def test_an_ask_that_never_ends_stops_holding_a_league_after_a_minute(
         assert ("account:1", "a") not in memory.held
 
     asyncio.run(run())
+
+
+def _on_file(store: LeagueCopies, people: range, leagues: int = 1, size: int = 100) -> None:
+    for account in people:
+        for number in range(leagues):
+            store.save(account, f"l{number}", Kind.WAIVERS, b"x" * size, NOW)
+
+
+def test_leagues_being_read_never_pass_the_size_and_the_rest_wait_their_turn(
+    store: LeagueCopies, memory: Memory, clock: Clock
+) -> None:
+    """After a restart many accounts open at once: what they bring back is read, so it can't
+    be let go of; the size holds because the later ones wait until earlier ones are done."""
+    _on_file(store, range(1, 6))
+    restorer = make(store, memory, clock, memory_bytes=2 * 100 * MEMORY_PER_PAYLOAD_BYTE)
+    app = FastAPI()
+    most = 0
+    done: list[int] = []
+
+    async def one(account: int, gate: asyncio.Event) -> None:
+        nonlocal most
+        async with restorer.reading(app, account, "l0", (Kind.WAIVERS,)):
+            most = max(most, len(memory.held))
+            await gate.wait()
+        done.append(account)
+
+    async def run() -> None:
+        gate = asyncio.Event()
+        tasks = [asyncio.create_task(one(account, gate)) for account in range(1, 6)]
+        await asyncio.sleep(0.05)
+        assert restorer._reserved == 2 * 100 * MEMORY_PER_PAYLOAD_BYTE
+        assert not done
+        # Let each batch finish in turn.
+        for _ in range(5):
+            gate.set()
+            await asyncio.sleep(0.02)
+            gate.clear()
+        gate.set()
+        await asyncio.gather(*tasks)
+
+    asyncio.run(run())
+    assert sorted(done) == [1, 2, 3, 4, 5]
+    assert most <= 2
+    assert restorer._reserved == 0
+
+
+def test_an_ask_that_finds_no_room_in_time_answers_503_and_leaves_the_file_as_it_was(
+    store: LeagueCopies, memory: Memory, clock: Clock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fastapi import HTTPException
+
+    from ontheclock import league_copies
+
+    monkeypatch.setattr(league_copies, "RESERVE_WAIT_SECONDS", 0.05)
+    _on_file(store, range(1, 4))
+    restorer = make(store, memory, clock, memory_bytes=100 * MEMORY_PER_PAYLOAD_BYTE)
+    app = FastAPI()
+
+    async def run() -> None:
+        async with restorer.reading(app, 1, "l0", (Kind.WAIVERS,)):
+            with pytest.raises(HTTPException) as busy:
+                await ask(restorer, 2, "l0")
+            assert busy.value.status_code == 503
+            assert busy.value.headers == {"Retry-After": "5"}
+            # A server's own read gives up quietly.
+            await ask(restorer, 3, "l0", background=True)
+            assert ("account:2", "l0") not in memory.held
+        await ask(restorer, 2, "l0")  # room again: it comes back from the file
+        assert ("account:2", "l0") in memory.held
+        assert restorer._reserved == 0
+
+    asyncio.run(run())
+
+
+def test_a_list_looks_at_each_league_in_turn_and_lets_it_go(
+    store: LeagueCopies, memory: Memory, clock: Clock
+) -> None:
+    _on_file(store, range(1, 2), leagues=6)
+    restorer = make(store, memory, clock, memory_bytes=100 * MEMORY_PER_PAYLOAD_BYTE)
+    seen: list[tuple[str, int]] = []
+
+    async def run() -> None:
+        def visit(league: str) -> None:
+            seen.append((league, len(memory.held)))
+
+        await restorer.restore(FastAPI(), 1, None, (Kind.WAIVERS,), exact=True, each=visit)
+        assert restorer._reserved == 0
+        assert not memory.held
+        assert restorer.in_memory() == 0
+        # They are still on the file: a page for one of them brings it back.
+        await ask(restorer, 1, "l2")
+        assert ("account:1", "l2") in memory.held
+
+    asyncio.run(run())
+    assert sorted(league for league, _ in seen) == [f"l{n}" for n in range(6)]
+    assert {count for _, count in seen} == {1}

@@ -441,6 +441,21 @@ leagues) is kept this long, so the read that asked for it finds it."""
 ASK_MAX_SECONDS = 60.0
 """The longest an ask keeps leagues busy, so a stuck read can never pin memory for good."""
 
+RESERVE_WAIT_SECONDS = 20.0
+"""How long an ask waits for room for the leagues it brings back, before the answer is 503."""
+
+
+class LeaguesBusyError(Exception):
+    """No room for another league within the wait."""
+
+
+@dataclass
+class _Lease:
+    """What one ask has reserved (see :meth:`Restorer._reserve`)."""
+
+    amount: int = 0
+
+
 Release = Callable[[str, str, frozenset[Kind]], None]
 """``(caller key, league id, kinds)``: take what these kinds of read put in the memory
 stores out of them, all at once."""
@@ -487,6 +502,9 @@ class Restorer:
         """When ESPN was read for each read in memory (wall clock)."""
         self._used: dict[tuple[int, str], float] = {}
         """When each league in memory was last used (a send or a page), on ``clock``."""
+        self._reserved = 0
+        """The weight of the reads asks are reading now (see :meth:`_reserve`)."""
+        self._waiting: list[asyncio.Future[None]] = []
         self._asks: dict[tuple[int, str | None], list[float]] = {}
         """Asks that are bringing back and reading leagues right now (:meth:`reading`),
         by account and league (``None``: all the account's), with when each began: those
@@ -660,10 +678,14 @@ class Restorer:
         ask = (account, league_id)
         began = self._clock()
         self._asks.setdefault(ask, []).append(began)
+        lease = _Lease()
         try:
-            await self.restore(app, account, league_id, kinds, exact=exact, background=background)
+            await self.restore(
+                app, account, league_id, kinds, exact=exact, background=background, lease=lease
+            )
             yield
         finally:
+            self._free(lease)
             began_list = self._asks.get(ask, [])
             if began in began_list:
                 began_list.remove(began)
@@ -679,68 +701,179 @@ class Restorer:
         *,
         exact: bool = False,
         background: bool = False,
+        lease: _Lease | None = None,
+        each: Callable[[str], None] | None = None,
     ) -> None:
         """Restore what a route reads: these ``kinds``, of one league or of all. Kinds that
         stand for the same upload are restored together unless ``exact``. ``background``:
         the server's own read (a phone alert, the daily look), which doesn't count as use
         by a person and so is the first to be let go of. To read what it brings back, use
-        :meth:`reading`."""
-        async with self._locks.setdefault(account, asyncio.Lock()):
-            generation = self._forgotten.get(account, 0)
-            if league_id is not None:
-                self._use(account, league_id, background=background)
-            pending = self._pending.get(account)
-            if pending is None:
-                pending = await asyncio.to_thread(self.store.rows, account)
-                if pending is None or self._forgotten.get(account, 0) != generation:
-                    return
-                self._pending[account] = pending
-            tag = None if league_id is None else self.store.tag(league_id)
-            wide = set(kinds) if exact else {one for kind in kinds for one in family(kind)}
-            wanted = {row for row in pending if row[1] in wide and tag in (None, row[0])}
-            if not wanted:
-                return
-            copies = await asyncio.to_thread(self.store.load, account, wanted)
-            pending -= wanted
-            for copy in copies:
-                key = (account, copy.league_id, copy.kind)
-                if any(
-                    (account, copy.league_id, one) in self._current for one in family(copy.kind)
-                ):
-                    continue
-                age = max(0.0, time.time() - copy.read_at.timestamp())
-                try:
-                    apply = await self._work(app, f"account:{account}", copy, age)
-                    if self._forgotten.get(account, 0) == generation and not any(
-                        (account, copy.league_id, one) in self._current for one in family(copy.kind)
-                    ):
-                        apply()
-                        self._current.add(key)
-                        self._weight[key] = len(copy.payload)
-                        self._read_at[key] = copy.read_at.timestamp()
-                        self._safe.add(key)
-                        self._use(
-                            account, copy.league_id, background=background or league_id is None
-                        )
-                        self._put(account, copy.league_id)
-                        if key in self._left:
-                            self._left.pop(key, None)
-                            self.restored_count += 1
-                except Exception as exc:
-                    log.warning(
-                        "espn league copies: a %s read was not restored (%s)",
-                        copy.kind,
-                        type(exc).__name__,
-                    )
-                    if _unusable(exc):
-                        # An upload this code can't use: the page asks for a new one.
-                        await asyncio.to_thread(self.store.drop, account, copy.league_id, copy.kind)
-                    else:
-                        # A part of the server that is off: try again on the next ask.
-                        tag_again = self.store.tag(copy.league_id)
-                        if tag_again is not None:
-                            pending.add((tag_again, copy.kind))
+        :meth:`reading`. ``each``: look at each league as it comes back (the function is
+        called with its id) and let it go again at once, for a list that needs a few fields.
+        Raises 503 when there is no room within ``RESERVE_WAIT_SECONDS`` (not for
+        ``background``, which gives up quietly)."""
+        own = lease is None
+        lease = lease or _Lease()
+        busy = False
+        try:
+            async with self._locks.setdefault(account, asyncio.Lock()):
+                busy = await self._restore_locked(
+                    app, account, league_id, kinds, lease, exact, background, each
+                )
+        finally:
+            if own:
+                self._free(lease)
         await self.trim()
+        if busy and not background:
+            raise HTTPException(
+                503,
+                "Too many leagues are being opened at once. Try again in a moment.",
+                headers={"Retry-After": "5"},
+            )
+
+    async def _restore_locked(
+        self,
+        app: FastAPI,
+        account: int,
+        league_id: str | None,
+        kinds: Collection[Kind],
+        lease: _Lease,
+        exact: bool,
+        background: bool,
+        each: Callable[[str], None] | None,
+    ) -> bool:
+        """The body of :meth:`restore`, with the account's lock held. Whether it gave up
+        for want of room (what is left stays on the file for the next ask)."""
+        generation = self._forgotten.get(account, 0)
+        if league_id is not None:
+            self._use(account, league_id, background=background)
+        pending = self._pending.get(account)
+        if pending is None:
+            pending = await asyncio.to_thread(self.store.rows, account)
+            if pending is None or self._forgotten.get(account, 0) != generation:
+                return False
+            self._pending[account] = pending
+        tag = None if league_id is None else self.store.tag(league_id)
+        wide = set(kinds) if exact else {one for kind in kinds for one in family(kind)}
+        wanted = {row for row in pending if row[1] in wide and tag in (None, row[0])}
+        if not wanted:
+            return False
+        pending -= wanted
+        # One copy at a time when each is looked at and let go of (a list of leagues).
+        todo = set(wanted)
+        batches = [wanted] if each is None else [{row} for row in sorted(wanted)]
+        for batch in batches:
+            copies = await asyncio.to_thread(self.store.load, account, batch)
+            todo -= batch
+            for number, copy in enumerate(copies):
+                try:
+                    await self._bring_back(
+                        app, account, copy, lease, generation, background or league_id is None,
+                        each, pending,
+                    )  # fmt: skip
+                except LeaguesBusyError:
+                    pending.update(todo)
+                    for left in copies[number:]:
+                        again = self.store.tag(left.league_id)
+                        if again is not None:
+                            pending.add((again, left.kind))
+                    return True
+        return False
+
+    async def _bring_back(
+        self,
+        app: FastAPI,
+        account: int,
+        copy: Copy,
+        lease: _Lease,
+        generation: int,
+        quiet: bool,
+        each: Callable[[str], None] | None,
+        pending: set[tuple[str, Kind]],
+    ) -> None:
+        key = (account, copy.league_id, copy.kind)
+        if any((account, copy.league_id, one) in self._current for one in family(copy.kind)):
+            return
+        age = max(0.0, time.time() - copy.read_at.timestamp())
+        weight = len(copy.payload) * MEMORY_PER_PAYLOAD_BYTE
+        await self._reserve(lease, weight)
+        try:
+            apply = await self._work(app, f"account:{account}", copy, age)
+            if self._forgotten.get(account, 0) == generation and not any(
+                (account, copy.league_id, one) in self._current for one in family(copy.kind)
+            ):
+                apply()
+                if each is not None:
+                    each(copy.league_id)
+                    self._release_one(account, copy, pending)
+                    self._free(lease, weight)
+                    return
+                self._current.add(key)
+                self._weight[key] = len(copy.payload)
+                self._read_at[key] = copy.read_at.timestamp()
+                self._safe.add(key)
+                self._use(account, copy.league_id, background=quiet)
+                self._put(account, copy.league_id)
+                if key in self._left:
+                    self._left.pop(key, None)
+                    self.restored_count += 1
+        except Exception as exc:
+            log.warning(
+                "espn league copies: a %s read was not restored (%s)",
+                copy.kind,
+                type(exc).__name__,
+            )
+            if _unusable(exc):
+                # An upload this code can't use: the page asks for a new one.
+                await asyncio.to_thread(self.store.drop, account, copy.league_id, copy.kind)
+            else:
+                # A part of the server that is off: try again on the next ask.
+                tag_again = self.store.tag(copy.league_id)
+                if tag_again is not None:
+                    pending.add((tag_again, copy.kind))
+
+    def _release_one(self, account: int, copy: Copy, pending: set[tuple[str, Kind]]) -> None:
+        """A read that was only looked at: out of the stores again, still on the file."""
+        if self._release is not None:
+            self._release(f"account:{account}", copy.league_id, frozenset({copy.kind}))
+        again = self.store.tag(copy.league_id)
+        if again is not None:
+            pending.add((again, copy.kind))
+
+    async def _reserve(self, lease: _Lease, weight: int) -> None:
+        """Room for a read that is about to be unpacked, beside the reads other asks are
+        reading now (those cannot be let go of). Waits its turn, up to
+        ``RESERVE_WAIT_SECONDS``, then gives up. One read bigger than the whole size may
+        go in when nothing else is."""
+        if not self._memory_bytes:
+            return
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + RESERVE_WAIT_SECONDS
+        while self._reserved and self._reserved + weight > self._memory_bytes:
+            left = deadline - loop.time()
+            if left <= 0:
+                raise LeaguesBusyError
+            waiter: asyncio.Future[None] = loop.create_future()
+            self._waiting.append(waiter)
+            try:
+                await asyncio.wait_for(waiter, left)
+            except TimeoutError:
+                raise LeaguesBusyError from None
+            finally:
+                if waiter in self._waiting:
+                    self._waiting.remove(waiter)
+        self._reserved += weight
+        lease.amount += weight
+
+    def _free(self, lease: _Lease, amount: int | None = None) -> None:
+        """Give back what ``lease`` reserved (or this much of it) and wake the waiting."""
+        amount = lease.amount if amount is None else amount
+        self._reserved -= amount
+        lease.amount -= amount
+        for waiter in self._waiting:
+            if not waiter.done():
+                waiter.set_result(None)
+        self._waiting.clear()
 
     def _drop_aged(self) -> None:
         """Take out the reads past their keep time, from the stores too (they only drop one
@@ -941,6 +1074,16 @@ async def restore_kinds(
     account = _account_id(request)
     if restorer is not None and account is not None:
         await restorer.restore(request.app, account, league_id, kinds, exact=exact)
+
+
+async def restore_each(request: Request, kind: Kind, visit: Callable[[str], None]) -> None:
+    """Look at every league of this person that is only on the file, one at a time (``visit``
+    is called with its id while it is in memory) and let each go again at once: for a list
+    that needs a few fields and not every league in memory at the same time."""
+    restorer: Restorer | None = getattr(request.app.state, "league_restorer", None)
+    account = _account_id(request)
+    if restorer is not None and account is not None:
+        await restorer.restore(request.app, account, None, (kind,), exact=True, each=visit)
 
 
 def restored(*kinds: Kind) -> Any:

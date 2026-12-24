@@ -135,8 +135,13 @@ The count alone never touches a league in use (rounds 2 to 4 are for the size).
   list, an alert, "Alert me for all my leagues", starting a practice draft) is busy until that
   ask's route has run (not until the client has read the answer), like a league being saved:
   nothing lets it go meanwhile, whatever the size, but for 60 seconds at most per ask, so a
-  stuck read can never pin memory. So the size can be passed only by asks running at that
-  moment.
+  stuck read can never pin memory. Bringing leagues back from the file has its own room:
+  before a read is unpacked its weight is reserved beside what the asks running now are
+  reading (they cannot be let go of), and an ask that finds no room waits its turn, up to
+  20 seconds, then answers 503 with `Retry-After` (a server's own read gives up quietly and
+  tries again next time). So many accounts opening at once after a restart stay near the
+  size; one read bigger than the whole size goes in alone. The league list
+  (`/espn/leagues`) looks at each league on the file in turn and lets it go at once.
 - **Counted**: an account's latest ten leagues (the stores and the file keep ten; the eleventh
   takes the oldest out of the stores), and a read until its keep time (7 days; `history_over`
   180 days, the practice league 14). History is one upload, kept as `history` or

@@ -36,7 +36,15 @@ from ontheclock.api.turns import TooManyWaiting, places_of, turns_of
 from ontheclock.config import Settings
 from ontheclock.domain.enums import RosterSlot
 from ontheclock.domain.models import DomainModel
-from ontheclock.league_copies import Apply, Copy, Kind, keep_copy, restore_kinds, restored
+from ontheclock.league_copies import (
+    Apply,
+    Copy,
+    Kind,
+    keep_copy,
+    restore_each,
+    restore_kinds,
+    restored,
+)
 from ontheclock.lineups.espn import espn_week, keep_espn_week
 from ontheclock.lineups.league import LineupWeek
 from ontheclock.powerrank.store import KEEP_SECONDS, PowerStore
@@ -1179,16 +1187,23 @@ async def _refreshed(
     return new
 
 
-@router.get(
-    "/espn/leagues", response_model=list[EspnLeagueKept], dependencies=[restored(Kind.WAIVERS)]
-)
+@router.get("/espn/leagues", response_model=list[EspnLeagueKept])
 async def espn_leagues_kept(
     request: Request, store: Annotated[EspnWaiverStore, Depends(get_espn_store)]
 ) -> list[EspnLeagueKept]:
     """The ESPN leagues the extension sent for this person, most recent first, then those
     whose season is over and only the look-back history is kept (issue #813)."""
     caller = _caller_key(request)
-    found = [EspnLeagueKept.of(k) for k in store.leagues(caller)]
+    kept = store.leagues(caller)
+    # The leagues only on the file are looked at one at a time and let go of again: a list
+    # needs a few fields, not every league unpacked in memory at once.
+    await restore_each(
+        request,
+        Kind.WAIVERS,
+        lambda league_id: kept.extend(k for k in [store.get(caller, league_id)] if k is not None),
+    )
+    kept.sort(key=lambda one: one.at, reverse=True)
+    found = [EspnLeagueKept.of(k) for k in kept]
     # After a restart the finished leagues' history copies are still on disk, whether or not
     # a live league was found (the live ones' histories are not needed to list them).
     await restore_kinds(request, None, Kind.HISTORY_OVER, exact=True)
