@@ -3048,6 +3048,20 @@
     "title": "EdgeRow",
     "type": "object"
    },
+   "EndedByHand": {
+    "additionalProperties": false,
+    "properties": {
+     "ended": {
+      "title": "Ended",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "ended"
+    ],
+    "title": "EndedByHand",
+    "type": "object"
+   },
    "EspnLeagueKept": {
     "additionalProperties": false,
     "properties": {
@@ -13766,6 +13780,28 @@
     ]
    }
   },
+  "/api/v1/practice/by-hand": {
+   "delete": {
+    "description": "Ends this client's drafts entered by hand, so a practice draft can start (the\nperson confirmed: it can't be undone).",
+    "operationId": "practice_end_by_hand_api_v1_practice_by_hand_delete",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/EndedByHand"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Practice End By Hand",
+    "tags": [
+     "practice"
+    ]
+   }
+  },
   "/api/v1/practice/espn-leagues": {
    "get": {
     "description": "The ESPN leagues this person's extension sent from league pages, most recent\nfirst (kept in memory for two weeks).",
@@ -13787,6 +13823,28 @@
      }
     },
     "summary": "Espn Practice Leagues",
+    "tags": [
+     "practice"
+    ]
+   }
+  },
+  "/api/v1/practice/from-draft": {
+   "post": {
+    "description": "Go on by hand from a draft being followed (the live feed died): a new by-hand\ndraft with its settings, teams and picks so far. The followed draft keeps running.",
+    "operationId": "practice_from_draft_api_v1_practice_from_draft_post",
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PracticeState"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Practice From Draft",
     "tags": [
      "practice"
     ]
