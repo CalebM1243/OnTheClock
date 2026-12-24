@@ -71,13 +71,13 @@ changed or dropped to match; nothing in a rerun row is published before then.
 | --- | --- |
 | 1, 2, 3, 4 | Allowed after the rerun, with the plain rates beside them. Top-three finishes (#2) leads if titles shrink. |
 | 5 | Allowed: "About 3 more points a week than managers' own lineups", with "on past Sleeper leagues, checking before every kickoff". It compares with managers of every skill, so the Stats page gives the small print (7,207 teams, 14 extreme-scoring leagues left out) and the 0.9 against managers who check often. Never put 3 next to "managers who check often". |
-| 6, 7 | Allowed once the live pick model is confirmed (55% v 39%, odds that come true). Never pair 55% with "a third". |
+| 6, 7 | Allowed now, confirmed 24 Dec against the live model's own report: next pick in our top five 55.5% v 38.9% for draft rankings alone (176,659 picks, 1,000 real 2026 drafts it had not seen), and the odds that come true (said 75%, happened 75%). Never pair 55% with "a third". If a newer model goes live, 6, 7 and 15 change together, and this row is the one place that holds their figures. |
 | 8, 9, 10 | Allowed with their small print. #9 and #10 say "in replays of past Sleeper leagues". |
 | 11 | Not in ads. The Sunday look compares our advice with itself and sits next to waivers; the Stats page may carry it with the line that active managers still did better than our waiver advice. |
 | 12 | Allowed after the rerun, in a superflex post only, saying it is the superflex drafts (521 of 3,000), a slice picked because it did best. |
 | 13 | Not allowed: tested on Sleeper managers while the bids exist only in ESPN leagues, and real managers who bid this way did not win more. |
 | 14 | Allowed with its small print (survival odds that came true). |
-| 15 | Allowed after the model check, as "built from more than 45,000 real drafts" or "we collected nearly 100,000 real drafts to build and test it". Never "trained on" 99,430 or 100,000 drafts. |
+| 15 | Allowed now: "built from more than 45,000 real drafts" (42,549 for the draft-position averages plus 3,000 to fit the model, 45,549 in all) or "we collected nearly 100,000 real drafts to build and test it". Never "trained on" 99,430 or 100,000 drafts. |
 | 16, 17 | Held: auctions until the new bids are replayed, trades until the January test. |
 
 ## Numbers on public pages
