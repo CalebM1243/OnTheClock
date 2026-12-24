@@ -208,9 +208,16 @@ function Body(props: {
   const { board, notes } = props;
   if (board === null)
     return (
-      <p class="ots-status" role="status">
-        Building your board…
-      </p>
+      <div class="otb-loading">
+        <p class="otb-count" role="status">
+          Building your board…
+        </p>
+        <div class="ots-skel" aria-hidden="true">
+          {Array.from({ length: 8 }, (_, i) => (
+            <i key={i} />
+          ))}
+        </div>
+      </div>
     );
   if (board.kind === "needs-key") return <KeyForm wrongKey={board.wrongKey} onKey={props.onKey} />;
   if (board.kind === "problem")
@@ -226,13 +233,13 @@ function Body(props: {
     );
   return (
     <>
-      <About board={board.value} />
       {notes.problem !== "" && (
         <p class="otd-problem" role="alert">
           {notes.problem}
         </p>
       )}
       <Chosen board={board.value} view={props.view} notes={notes} onSeeNotes={props.onSeeNotes} />
+      <About board={board.value} />
     </>
   );
 }

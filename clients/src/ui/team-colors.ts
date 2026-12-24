@@ -80,3 +80,16 @@ export function teamColor(team: string | null): TeamColor {
   if (fill === undefined) return NONE;
   return { fill, ink: DARK_INK.has(code) ? "#1a1210" : "#ffffff" };
 }
+
+/** The brightest teams, darker: as a wash behind text their own color is too light. */
+const WASH: Readonly<Record<string, string>> = {
+  PIT: "#8f6c00",
+  NO: "#7d6b45",
+  LV: "#6d7478",
+  SEA: "#3f7d14",
+};
+
+/** The color for a wash behind a row or card: words on it stay at 4.5:1 or better. */
+export function teamWash(team: string | null): string {
+  return WASH[(team ?? "").toUpperCase()] ?? teamColor(team).fill;
+}

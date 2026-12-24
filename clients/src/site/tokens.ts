@@ -217,6 +217,7 @@ export const TOKENS_CSS = `
   --ot-radius-sm: ${RADIUS.sm}px; --ot-radius-md: ${RADIUS.md}px; --ot-radius-lg: ${RADIUS.lg}px; --ot-radius-pill: ${RADIUS.pill}px;
   --ot-control: ${CONTROL}px;
   --ot-font: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --ot-font-head: var(--ot-font);
 }
 @media (prefers-color-scheme: light) {
   :root:not([data-theme="dark"]) { color-scheme: light; ${LIGHT_VARS} }

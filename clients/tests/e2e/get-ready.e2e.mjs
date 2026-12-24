@@ -130,8 +130,13 @@ try {
         // First visit, 11 August: nothing printed, no practice.
         const first = await visit(browser, base, device, "2027-08-11T15:00:00Z");
         const open = await first.page.locator(".ots-ready").evaluate((e) => e.open);
+        const phone = device === PHONE;
+        check(
+            open !== phone,
+            `${name}: the list is ${phone ? "one line" : "open"} on the first visit`,
+        );
+        if (phone) await first.page.locator(".ots-ready summary").click();
         const said = await text(first.page);
-        check(open, `${name}: the list is open on the first visit`);
         check(
             /Your draft: Fri, Aug 27, 7:00 PM CDT/.test(said),
             `${name}: the draft date is shown in this time zone`,
