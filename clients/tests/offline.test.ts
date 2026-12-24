@@ -310,7 +310,12 @@ describe("registering the worker", () => {
   function run(over: { standalone?: boolean; controlled?: boolean; script: string }) {
     const register = vi.fn(() => Promise.resolve());
     const appended: { src: string }[] = [];
-    const workers = { register, controller: over.controlled === true ? {} : null };
+    const workers = {
+      register,
+      controller: over.controlled === true ? {} : null,
+      addEventListener: () => undefined,
+      startMessages: () => undefined,
+    };
     const doc = {
       currentScript: { src: `${SCOPE}${over.script}` },
       readyState: "complete",
@@ -324,9 +329,12 @@ describe("registering the worker", () => {
       matchMedia: () => ({ matches: over.standalone === true }),
     };
     // eslint-disable-next-line @typescript-eslint/no-implied-eval
-    new Function("window", "document", "navigator", read(over.script))(win, doc, {
-      serviceWorker: workers,
-    });
+    new Function("window", "document", "navigator", "location", read(over.script))(
+      win,
+      doc,
+      { serviceWorker: workers },
+      { href: `${SCOPE}stats/` },
+    );
     return { register, appended: appended.map((tag) => tag.src) };
   }
 
