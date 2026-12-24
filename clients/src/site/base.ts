@@ -169,7 +169,7 @@ const TITLE_CSS = `
 .ots-title p { margin: 0; color: var(--ot-text-2); font-size: var(--ot-text-base); max-width: 62ch; }
 .ots-empty { display: flex; flex-direction: column; align-items: center; gap: var(--ot-space-4); padding: var(--ot-space-6) var(--ot-space-4); text-align: center; }
 .ots-empty p { margin: 0; max-width: 34ch; color: var(--ot-text-2); }
-.ots-empty a { display: inline-block; padding: 4px 0; }
+.ots-empty a { display: inline-flex; align-items: center; min-height: 44px; }
 .ots-empty-art { display: grid; gap: 8px; width: min(240px, 100%); }
 .ots-empty-art i { height: 36px; border-radius: var(--ot-radius-md); border: 1.5px dashed var(--ot-line-strong); background: radial-gradient(circle at 20px 50%, var(--ot-line-strong) 9px, transparent 9.5px), linear-gradient(var(--ot-line-strong), var(--ot-line-strong)) 40px 50% / 46% 6px no-repeat; }
 .ots-empty-art i:nth-child(2) { opacity: .7; } .ots-empty-art i:nth-child(3) { opacity: .4; }
