@@ -21,6 +21,7 @@ from ontheclock.waivers.espn import (
     espn_players,
     roster_positions,
 )
+from ontheclock.waivers.live import LivePlayer
 from ontheclock.waivers.matchup import WeekLines
 from ontheclock.waivers.replay import lineup_seats
 
@@ -79,9 +80,20 @@ def espn_week(
     byes: Mapping[str, int] | None = None,
     games: WeekLines | None = None,
     sleeper: Mapping[int, float] | None = None,
+    *,
+    as_team: int | None = None,
+    players: Mapping[str, LivePlayer] | None = None,
 ) -> LineupWeek:
+    """The week of the person's own team, or, with ``as_team``, as that team's own Lineup
+    tab would read it (no opponent, no seats of its own). ``players``: what
+    :func:`espn_players` made, when it is already at hand for another team."""
+    if as_team is not None:
+        snapshot = snapshot.model_copy(
+            update={"team_id": as_team, "opponent_team_id": None, "lineup": None}
+        )
     seats = lineup_seats(roster_positions(snapshot.lineup_slot_counts))
-    players = espn_players(snapshot, statuses, byes, games, read_at, sleeper)
+    if players is None:
+        players = espn_players(snapshot, statuses, byes, games, read_at, sleeper)
 
     def team(t: EspnSnapshotTeam) -> LineupTeam:
         away = set(t.reserve)

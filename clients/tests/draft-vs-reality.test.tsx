@@ -116,7 +116,8 @@ describe("draft vs reality loading", () => {
     expect(await read(404)).toMatchObject({ kind: "problem" });
     expect(await read(200, { picks: 1 })).toMatchObject({ kind: "problem" });
     const espn = await loadDraftReport(give(404), BASE, TOKEN, "espn", "555");
-    expect((espn as { message: string }).message).toContain("built the extension yourself");
+    expect((espn as { message: string }).message).toContain("open the league on ESPN again");
+    expect((espn as { message: string }).message).not.toContain("npm");
     const offline: LeagueFetch = () => Promise.reject(new Error("offline"));
     expect(await loadDraftReport(offline, BASE, TOKEN, "sleeper", LEAGUE)).toMatchObject({
       kind: "problem",
@@ -160,6 +161,27 @@ describe("draft vs reality page", () => {
     expect(screen.getByText("Biggest busts")).toBeTruthy();
     expect(screen.getByText(/Round 1: Star Back \(RB\), pick 1/)).toBeTruthy();
     expect(screen.getByText(/Graded on 14 played weeks/)).toBeTruthy();
+  });
+
+  it("says '1 played week' after one week and '2 played weeks' after two", async () => {
+    for (const [weeksGraded, text] of [
+      [1, /Graded on 1 played week\./],
+      [2, /Graded on 2 played weeks\./],
+    ] as const) {
+      const fetch: LeagueFetch = () => Promise.resolve(answer(200, { ...REPORT, weeksGraded }));
+      render(
+        <DraftVsReality
+          serverUrl={BASE}
+          fetch={fetch}
+          token={TOKEN}
+          platform="sleeper"
+          leagueId={LEAGUE}
+          onKey={() => undefined}
+        />,
+      );
+      expect(await screen.findByText(text)).toBeTruthy();
+      cleanup();
+    }
   });
 
   it("labels an auction by price", () => {
