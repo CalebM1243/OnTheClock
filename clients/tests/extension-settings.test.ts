@@ -160,6 +160,32 @@ describe("messages from a page", () => {
       expect(readToWorker({ kind })).toEqual({ kind });
   });
 
+  it("reads a request to go on by hand only for a followable draft and a real team", () => {
+    const feed = `espn-${"ab12".repeat(8)}`;
+    expect(readToWorker({ kind: "openPractice", draftId: "1180000000000000990", slot: 3 })).toEqual(
+      {
+        kind: "openPractice",
+        draftId: "1180000000000000990",
+        slot: 3,
+      },
+    );
+    expect(readToWorker({ kind: "openPractice", draftId: feed, slot: 12, extra: 1 })).toEqual({
+      kind: "openPractice",
+      draftId: feed,
+      slot: 12,
+    });
+    for (const bad of [
+      { draftId: "../x", slot: 1 },
+      { draftId: feed, slot: 0 },
+      { draftId: feed, slot: 65 },
+      { draftId: feed, slot: "3" },
+      { draftId: 7, slot: 3 },
+      { slot: 3 },
+    ]) {
+      expect(readToWorker({ kind: "openPractice", ...bad })).toBeNull();
+    }
+  });
+
   it.each([
     null,
     undefined,

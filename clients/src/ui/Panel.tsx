@@ -31,6 +31,7 @@ import type {
   DynastyBanner,
   AuctionRow,
   AuctionView,
+  ByHandOffer,
   ClockView,
   FinderBoard,
   ConnectionView,
@@ -71,6 +72,9 @@ export interface PanelProps {
   readonly onCopyDiagnostics?: () => Promise<boolean>;
   readonly onCollapse?: () => void;
   readonly onOpenSettings?: () => void;
+  /** Where "Go on by hand" leads, offered while the board is behind in a draft that can be
+   * entered by hand. Left out: no button. */
+  readonly onGoByHand?: (offer: ByHandOffer) => void;
   readonly initialTab?: TabId;
   /** A filter already on (stills and tests); left out, the finder starts clear. */
   readonly initialFinder?: FinderState;
@@ -1222,6 +1226,7 @@ export function Panel(props: PanelProps): JSX.Element {
         onOpenSettings={props.onOpenSettings}
       />
       <KeeperHint query={view.keepers} page={props.keepersPage} />
+      <ByHandHint offer={view.byHand} onGo={props.onGoByHand} />
 
       {hasTabs ? <Tabs tabs={tabs} tab={tab} onChoose={setTab} ids={ids} /> : null}
 
@@ -1380,6 +1385,37 @@ function Header(props: {
         ) : null}
       </div>
     </header>
+  );
+}
+
+/** The board has stayed behind: carry the board the server has to the Practice page, to go on
+ * entering picks by hand there. The live draft keeps running, so nothing is lost if the
+ * feed comes back. */
+function ByHandHint(props: {
+  readonly offer: ByHandOffer | null;
+  readonly onGo: ((offer: ByHandOffer) => void) | undefined;
+}) {
+  const { offer, onGo } = props;
+  const [opened, setOpened] = useState(false);
+  if (offer === null || onGo === undefined) return null;
+  return (
+    <div class="otc-notice" data-kind="info" data-testid="by-hand-offer">
+      <span>
+        {opened
+          ? "Opened in a new tab, which holds the picks you enter. Pressing again makes another copy of the board as it is now."
+          : "Still behind? Go on from this board by entering the picks yourself. It opens in a new tab and this draft keeps running."}
+      </span>
+      <button
+        type="button"
+        class="otc-btn"
+        onClick={() => {
+          setOpened(true);
+          onGo(offer);
+        }}
+      >
+        {opened ? "Open another copy" : "Go on by hand"}
+      </button>
+    </div>
   );
 }
 
