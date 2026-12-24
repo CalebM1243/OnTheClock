@@ -450,10 +450,11 @@ class LeaguesBusyError(Exception):
 
 
 @dataclass
-class _Lease:
-    """What one ask has reserved (see :meth:`Restorer._reserve`)."""
+class _Hold:
+    """An ask reading leagues (see :meth:`Restorer.reading`). ``began``: when its restore
+    was done (until then it holds for as long as the restore takes, however long that is)."""
 
-    amount: int = 0
+    began: float = float("inf")
 
 
 Release = Callable[[str, str, frozenset[Kind]], None]
@@ -502,13 +503,17 @@ class Restorer:
         """When ESPN was read for each read in memory (wall clock)."""
         self._used: dict[tuple[int, str], float] = {}
         """When each league in memory was last used (a send or a page), on ``clock``."""
-        self._reserved = 0
-        """The weight of the reads asks are reading now (see :meth:`_reserve`)."""
+        self._inflight = 0
+        """The weight of the reads being unpacked now: not yet in memory, about to be."""
+        self._wanted = 0
+        """The weight of the reads waiting for room (their room is made by letting go)."""
         self._waiting: list[asyncio.Future[None]] = []
-        self._asks: dict[tuple[int, str | None], list[float]] = {}
+        self._restoring: set[tuple[int, str]] = set()
+        """Leagues being brought back right now: never let go of."""
+        self._asks: dict[tuple[int, str | None], list[_Hold]] = {}
         """Asks that are bringing back and reading leagues right now (:meth:`reading`),
-        by account and league (``None``: all the account's), with when each began: those
-        leagues are busy, for at most ``ASK_MAX_SECONDS`` each."""
+        by account and league (``None``: all the account's): those leagues are busy, for at
+        most ``ASK_MAX_SECONDS`` after the ask's restore is done."""
         self._stamp: dict[tuple[int, str], int] = {}
         """The order leagues were put in the stores (the stores keep an account's latest
         ten)."""
@@ -545,8 +550,11 @@ class Restorer:
                 total += size
         return MEMORY_PER_PAYLOAD_BYTE * total
 
+    def _needed(self) -> int:
+        return self.estimated_bytes() + self._inflight + self._wanted
+
     def _over_budget(self) -> bool:
-        return self._memory_bytes > 0 and self.estimated_bytes() > self._memory_bytes
+        return self._memory_bytes > 0 and self._needed() > self._memory_bytes
 
     def _over(self, hard: bool = False) -> bool:
         """Over the limits: the count and the size, or (``hard``) the size alone, which is
@@ -676,21 +684,19 @@ class Restorer:
         ends: a league it asked for (or all the account's) is never let go of meanwhile, so
         what it brought back or listed is there to read. Read inside the block."""
         ask = (account, league_id)
-        began = self._clock()
-        self._asks.setdefault(ask, []).append(began)
-        lease = _Lease()
+        hold = _Hold()
+        self._asks.setdefault(ask, []).append(hold)
         try:
-            await self.restore(
-                app, account, league_id, kinds, exact=exact, background=background, lease=lease
-            )
+            await self.restore(app, account, league_id, kinds, exact=exact, background=background)
+            hold.began = self._clock()
             yield
         finally:
-            self._free(lease)
-            began_list = self._asks.get(ask, [])
-            if began in began_list:
-                began_list.remove(began)
-            if not began_list:
+            holds = self._asks.get(ask, [])
+            if hold in holds:
+                holds.remove(hold)
+            if not holds:
                 self._asks.pop(ask, None)
+            self._wake()
 
     async def restore(
         self,
@@ -701,7 +707,6 @@ class Restorer:
         *,
         exact: bool = False,
         background: bool = False,
-        lease: _Lease | None = None,
         each: Callable[[str], None] | None = None,
     ) -> None:
         """Restore what a route reads: these ``kinds``, of one league or of all. Kinds that
@@ -712,17 +717,10 @@ class Restorer:
         called with its id) and let it go again at once, for a list that needs a few fields.
         Raises 503 when there is no room within ``RESERVE_WAIT_SECONDS`` (not for
         ``background``, which gives up quietly)."""
-        own = lease is None
-        lease = lease or _Lease()
-        busy = False
-        try:
-            async with self._locks.setdefault(account, asyncio.Lock()):
-                busy = await self._restore_locked(
-                    app, account, league_id, kinds, lease, exact, background, each
-                )
-        finally:
-            if own:
-                self._free(lease)
+        async with self._locks.setdefault(account, asyncio.Lock()):
+            busy = await self._restore_locked(
+                app, account, league_id, kinds, exact, background, each
+            )
         await self.trim()
         if busy and not background:
             raise HTTPException(
@@ -737,7 +735,6 @@ class Restorer:
         account: int,
         league_id: str | None,
         kinds: Collection[Kind],
-        lease: _Lease,
         exact: bool,
         background: bool,
         each: Callable[[str], None] | None,
@@ -768,9 +765,14 @@ class Restorer:
             for number, copy in enumerate(copies):
                 try:
                     await self._bring_back(
-                        app, account, copy, lease, generation, background or league_id is None,
-                        each, pending,
-                    )  # fmt: skip
+                        app,
+                        account,
+                        copy,
+                        generation,
+                        background or league_id is None,
+                        each,
+                        pending,
+                    )
                 except LeaguesBusyError:
                     pending.update(todo)
                     for left in copies[number:]:
@@ -785,7 +787,6 @@ class Restorer:
         app: FastAPI,
         account: int,
         copy: Copy,
-        lease: _Lease,
         generation: int,
         quiet: bool,
         each: Callable[[str], None] | None,
@@ -796,7 +797,13 @@ class Restorer:
             return
         age = max(0.0, time.time() - copy.read_at.timestamp())
         weight = len(copy.payload) * MEMORY_PER_PAYLOAD_BYTE
-        await self._reserve(lease, weight)
+        league = (account, copy.league_id)
+        self._restoring.add(league)
+        try:
+            await self._make_room(weight)
+        except BaseException:
+            self._restoring.discard(league)
+            raise
         try:
             apply = await self._work(app, f"account:{account}", copy, age)
             if self._forgotten.get(account, 0) == generation and not any(
@@ -806,7 +813,6 @@ class Restorer:
                 if each is not None:
                     each(copy.league_id)
                     self._release_one(account, copy, pending)
-                    self._free(lease, weight)
                     return
                 self._current.add(key)
                 self._weight[key] = len(copy.payload)
@@ -831,6 +837,10 @@ class Restorer:
                 tag_again = self.store.tag(copy.league_id)
                 if tag_again is not None:
                     pending.add((tag_again, copy.kind))
+        finally:
+            self._inflight -= weight
+            self._restoring.discard(league)
+            self._wake()
 
     def _release_one(self, account: int, copy: Copy, pending: set[tuple[str, Kind]]) -> None:
         """A read that was only looked at: out of the stores again, still on the file."""
@@ -840,36 +850,46 @@ class Restorer:
         if again is not None:
             pending.add((again, copy.kind))
 
-    async def _reserve(self, lease: _Lease, weight: int) -> None:
-        """Room for a read that is about to be unpacked, beside the reads other asks are
-        reading now (those cannot be let go of). Waits its turn, up to
-        ``RESERVE_WAIT_SECONDS``, then gives up. One read bigger than the whole size may
-        go in when nothing else is."""
+    def _fits(self, weight: int) -> bool:
+        if not self._memory_bytes:
+            return True
+        if self._needed() - self._wanted + weight <= self._memory_bytes:
+            return True
+        # One read bigger than the whole size goes in when nothing else is there.
+        return self._inflight == 0 and self.estimated_bytes() == 0
+
+    async def _make_room(self, weight: int) -> None:
+        """Room for a read about to be unpacked: everything in memory, what is being unpacked
+        and this read must fit the size. Idle leagues go first; if that is not enough it waits
+        its turn for asks to finish, up to ``RESERVE_WAIT_SECONDS``, then gives up."""
         if not self._memory_bytes:
             return
         loop = asyncio.get_running_loop()
         deadline = loop.time() + RESERVE_WAIT_SECONDS
-        while self._reserved and self._reserved + weight > self._memory_bytes:
-            left = deadline - loop.time()
-            if left <= 0:
-                raise LeaguesBusyError
-            waiter: asyncio.Future[None] = loop.create_future()
-            self._waiting.append(waiter)
-            try:
-                await asyncio.wait_for(waiter, left)
-            except TimeoutError:
-                raise LeaguesBusyError from None
-            finally:
-                if waiter in self._waiting:
-                    self._waiting.remove(waiter)
-        self._reserved += weight
-        lease.amount += weight
+        self._wanted += weight
+        try:
+            while True:
+                await self.trim()
+                if self._fits(weight):
+                    self._inflight += weight
+                    return
+                left = deadline - loop.time()
+                if left <= 0:
+                    raise LeaguesBusyError
+                waiter: asyncio.Future[None] = loop.create_future()
+                self._waiting.append(waiter)
+                try:
+                    await asyncio.wait_for(waiter, min(left, 1.0))
+                except TimeoutError:
+                    pass
+                finally:
+                    if waiter in self._waiting:
+                        self._waiting.remove(waiter)
+        finally:
+            self._wanted -= weight
 
-    def _free(self, lease: _Lease, amount: int | None = None) -> None:
-        """Give back what ``lease`` reserved (or this much of it) and wake the waiting."""
-        amount = lease.amount if amount is None else amount
-        self._reserved -= amount
-        lease.amount -= amount
+    def _wake(self) -> None:
+        """Something that held memory ended: the asks waiting for room look again."""
         for waiter in self._waiting:
             if not waiter.done():
                 waiter.set_result(None)
@@ -908,13 +928,12 @@ class Restorer:
     def _asked(self, ask: tuple[int, str | None]) -> bool:
         """An ask for this is reading, and began less than ``ASK_MAX_SECONDS`` ago."""
         now = self._clock()
-        return any(now - began < ASK_MAX_SECONDS for began in self._asks.get(ask, ()))
+        return any(now - hold.began < ASK_MAX_SECONDS for hold in self._asks.get(ask, ()))
 
     def _busy(self, league: tuple[int, str]) -> bool:
         """A save, a restore or an ask reading it is going on: it is never let go of then."""
-        lock = self._locks.get(league[0])
         asked = self._asked((league[0], None)) or self._asked(league)
-        return league in self._saving or asked or (lock is not None and lock.locked())
+        return league in self._saving or league in self._restoring or asked
 
     # How far each round of letting go reaches: the leagues held back per account, and
     # whether a league with no copy on the file may go.
@@ -1038,6 +1057,7 @@ class Restorer:
         if pending is not None:
             pending.update(row for row in rows if row[0] == tag)
         self.let_go_count += 1
+        self._wake()
 
 
 def _unusable(exc: Exception) -> bool:

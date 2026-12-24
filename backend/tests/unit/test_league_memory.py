@@ -6,7 +6,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import sqlite3
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -947,48 +947,61 @@ def test_an_ask_that_never_ends_stops_holding_a_league_after_a_minute(
     asyncio.run(run())
 
 
-def _on_file(store: LeagueCopies, people: range, leagues: int = 1, size: int = 100) -> None:
+def _on_file(store: LeagueCopies, people: Iterable[int], leagues: int = 1, size: int = 100) -> None:
     for account in people:
         for number in range(leagues):
             store.save(account, f"l{number}", Kind.WAIVERS, b"x" * size, NOW)
 
 
 def test_leagues_being_read_never_pass_the_size_and_the_rest_wait_their_turn(
-    store: LeagueCopies, memory: Memory, clock: Clock
+    store: LeagueCopies, clock: Clock, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """After a restart many accounts open at once: what they bring back is read, so it can't
-    be let go of; the size holds because the later ones wait until earlier ones are done."""
-    _on_file(store, range(1, 6))
-    restorer = make(store, memory, clock, memory_bytes=2 * 100 * MEMORY_PER_PAYLOAD_BYTE)
+    """After a restart 20 accounts ask for each of their 10 leagues at once: memory (what is
+    in it and what is being unpacked) never passes the size, and every answer is the league
+    or a 503, never a missing league."""
+    from fastapi import HTTPException
+
+    from ontheclock import league_copies
+
+    monkeypatch.setattr(league_copies, "RESERVE_WAIT_SECONDS", 3.0)
+    people, leagues, size = 20, 10, 100
+    _on_file(store, range(1, people + 1), leagues=leagues, size=size)
+    limit = 12 * size * MEMORY_PER_PAYLOAD_BYTE
+    memory = Memory()
+    restorer = make(store, memory, clock, memory_bytes=limit)
     app = FastAPI()
     most = 0
-    done: list[int] = []
+    answers: list[str] = []
+    real = memory.work
 
-    async def one(account: int, gate: asyncio.Event) -> None:
+    async def work(app_: object, caller: str, copy: Copy, age: float) -> Apply:
         nonlocal most
-        async with restorer.reading(app, account, "l0", (Kind.WAIVERS,)):
-            most = max(most, len(memory.held))
-            await gate.wait()
-        done.append(account)
+        await asyncio.sleep(0)
+        most = max(most, restorer.estimated_bytes() + restorer._inflight)
+        return await real(app_, caller, copy, age)
+
+    restorer._work = work
+
+    async def one(account: int, league: str) -> None:
+        try:
+            async with restorer.reading(app, account, league, (Kind.WAIVERS,)):
+                await asyncio.sleep(0.001)
+                answers.append("ok" if (f"account:{account}", league) in memory.held else "404")
+        except HTTPException as busy:
+            answers.append(str(busy.status_code))
 
     async def run() -> None:
-        gate = asyncio.Event()
-        tasks = [asyncio.create_task(one(account, gate)) for account in range(1, 6)]
-        await asyncio.sleep(0.05)
-        assert restorer._reserved == 2 * 100 * MEMORY_PER_PAYLOAD_BYTE
-        assert not done
-        # Let each batch finish in turn.
-        for _ in range(5):
-            gate.set()
-            await asyncio.sleep(0.02)
-            gate.clear()
-        gate.set()
-        await asyncio.gather(*tasks)
+        await asyncio.gather(
+            *[one(a, f"l{n}") for a in range(1, people + 1) for n in range(leagues)]
+        )
 
     asyncio.run(run())
-    assert sorted(done) == [1, 2, 3, 4, 5]
-    assert most <= 2
-    assert restorer._reserved == 0
+    assert len(answers) == people * leagues
+    assert set(answers) <= {"ok", "503"}
+    assert answers.count("ok") > 20
+    assert most <= limit, (most, limit, answers.count("ok"))
+    assert restorer._inflight == 0
+    assert not restorer._restoring
 
 
 def test_an_ask_that_finds_no_room_in_time_answers_503_and_leaves_the_file_as_it_was(
@@ -1014,7 +1027,7 @@ def test_an_ask_that_finds_no_room_in_time_answers_503_and_leaves_the_file_as_it
             assert ("account:2", "l0") not in memory.held
         await ask(restorer, 2, "l0")  # room again: it comes back from the file
         assert ("account:2", "l0") in memory.held
-        assert restorer._reserved == 0
+        assert restorer._inflight == 0
 
     asyncio.run(run())
 
@@ -1031,7 +1044,7 @@ def test_a_list_looks_at_each_league_in_turn_and_lets_it_go(
             seen.append((league, len(memory.held)))
 
         await restorer.restore(FastAPI(), 1, None, (Kind.WAIVERS,), exact=True, each=visit)
-        assert restorer._reserved == 0
+        assert restorer._inflight == 0
         assert not memory.held
         assert restorer.in_memory() == 0
         # They are still on the file: a page for one of them brings it back.

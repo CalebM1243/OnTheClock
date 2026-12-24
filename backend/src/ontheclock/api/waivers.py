@@ -1194,16 +1194,18 @@ async def espn_leagues_kept(
     """The ESPN leagues the extension sent for this person, most recent first, then those
     whose season is over and only the look-back history is kept (issue #813)."""
     caller = _caller_key(request)
-    kept = store.leagues(caller)
+    kept = [(k.at, EspnLeagueKept.of(k)) for k in store.leagues(caller)]
     # The leagues only on the file are looked at one at a time and let go of again: a list
-    # needs a few fields, not every league unpacked in memory at once.
-    await restore_each(
-        request,
-        Kind.WAIVERS,
-        lambda league_id: kept.extend(k for k in [store.get(caller, league_id)] if k is not None),
-    )
-    kept.sort(key=lambda one: one.at, reverse=True)
-    found = [EspnLeagueKept.of(k) for k in kept]
+    # needs a few fields, so only those are kept, never the unpacked league.
+
+    def look(league_id: str) -> None:
+        one = store.get(caller, league_id)
+        if one is not None:
+            kept.append((one.at, EspnLeagueKept.of(one)))
+
+    await restore_each(request, Kind.WAIVERS, look)
+    kept.sort(key=lambda pair: pair[0], reverse=True)
+    found = [one for _, one in kept]
     # After a restart the finished leagues' history copies are still on disk, whether or not
     # a live league was found (the live ones' histories are not needed to list them).
     await restore_kinds(request, None, Kind.HISTORY_OVER, exact=True)
