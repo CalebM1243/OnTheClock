@@ -12,9 +12,10 @@
  *
  * Text only, no ids, names or tokens; nothing here talks to ESPN.
  */
+import { SERVER_OFF, SERVER_OFF_RESULT } from "../core/host-answer";
 import { SIGN_IN_FIRST, type KeyValueStore } from "./settings";
 
-export type NoteKind = "sent" | "signin" | "espn" | "not-yours" | "unreachable";
+export type NoteKind = "sent" | "signin" | "espn" | "not-yours" | "unreachable" | "off";
 
 /** What the worker's answer to the waivers send means for the person: null when there is
  * nothing to say (not one of the worker's own answers, a finished season's 409, a 413, 422
@@ -24,6 +25,7 @@ export function classifySend(result: string): NoteKind | null {
   if (!result.startsWith("waivers: ")) return null;
   if (result.startsWith("waivers: sent ")) return "sent";
   if (result.includes(SIGN_IN_FIRST) || /server answered 40[13]$/.test(result)) return "signin";
+  if (result.endsWith(SERVER_OFF_RESULT)) return "off";
   if (result.endsWith("couldn't reach the server") || /server answered 50[234]$/.test(result)) {
     return "unreachable";
   }
@@ -32,7 +34,7 @@ export function classifySend(result: string): NoteKind | null {
 
 /** Only these two can be mended by reading again (the others wait for the person). */
 export function retryable(kind: NoteKind | null): boolean {
-  return kind === "signin" || kind === "unreachable";
+  return kind === "signin" || kind === "unreachable" || kind === "off";
 }
 
 export type NoteAction = "settings" | "league";
@@ -68,6 +70,11 @@ export const NOTE_TEXT: Record<NoteKind, Omit<NoteView, "kind">> = {
   unreachable: {
     title: "OnTheClock couldn't be reached",
     lines: ["Couldn't reach OnTheClock. It will try again by itself."],
+    action: null,
+  },
+  off: {
+    title: "OnTheClock's server is off",
+    lines: [SERVER_OFF],
     action: null,
   },
 };

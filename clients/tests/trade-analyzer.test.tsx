@@ -429,7 +429,8 @@ describe("trades worth offering", () => {
     const urls: string[] = [];
     const fetch: LeagueFetch = (url, init) => {
       urls.push(`${init.method ?? "GET"} ${url} ${init.body ?? ""}`);
-      if (url.endsWith("/trade-ideas")) return Promise.resolve(answer(status, ideas));
+      if (url.endsWith("/trade-ideas"))
+        return Promise.resolve(answer(status, status === 200 ? ideas : { detail: "x" }));
       return Promise.resolve(answer(200, TRADE_LEAGUE));
     };
     return { fetch, urls };
@@ -1015,7 +1016,7 @@ describe("remembering offers", () => {
     const fetch: LeagueFetch = (url, init) => {
       if (url.endsWith("/trade-ideas")) {
         calls += 1;
-        if (calls > 1) return Promise.resolve(answer(503, {}));
+        if (calls > 1) return Promise.resolve(answer(503, { detail: "x" }));
       }
       return inner(url, init);
     };
