@@ -1,6 +1,6 @@
 /**
  * The stats page's headline: the draft edge over ALL measured seasons together, with
- * the range for any season, never one good season alone (docs/CLAIMS.md).
+ * the range of their average, never one good season alone (docs/CLAIMS.md).
  *
  * Every season is first scaled to a full season (17 weeks): a season measured over 13
  * weeks is worth 13/17 of one. The estimate is the seat-weighted mean of those scaled
@@ -94,16 +94,4 @@ export function headToHead(seasons: Seasons | null): HeadToHead | null {
     titles,
     titleLift: titles.advice / titles.manager - 1,
   };
-}
-
-/** The season whose full-season points are most of the pooled lead, when it is more than
- * half of the sum of the positive leads; else null. Worked out from the rows. */
-export function leadingSeason(edge: Edge): string | null {
-  const leads = edge.rows.map((row) => ({
-    season: row.season,
-    lead: Math.max(0, row.withOdds.value * toFull(row)),
-  }));
-  const total = leads.reduce((sum, row) => sum + row.lead, 0);
-  const top = leads.toSorted((a, b) => b.lead - a.lead)[0];
-  return top !== undefined && leads.length > 1 && top.lead > total / 2 ? top.season : null;
 }

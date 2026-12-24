@@ -630,9 +630,6 @@ function Highlights({ items }: { readonly items: readonly Highlight[] }): JSX.El
   );
 }
 
-/** The complete small print for every claim made elsewhere in short form (ads, the front
- * page, the store): who the comparison was with, what was and was not included, and the
- * numbers we keep out of headlines. Linked as "How we tested" (docs/CLAIMS.md). */
 /** The season holding more than half of the summed title leads, worked out from the rows. */
 function titleLeader(rows: readonly Seasons["rows"][number][]): string | null {
   const leads = rows.map((row) => ({
@@ -644,6 +641,9 @@ function titleLeader(rows: readonly Seasons["rows"][number][]): string | null {
   return top !== undefined && leads.length > 1 && top.lead > total / 2 ? top.season : null;
 }
 
+/** The complete small print for every claim made elsewhere in short form (ads, the front
+ * page, the store): who the comparison was with, what was and was not included, and the
+ * numbers we keep out of headlines. Linked as "How we tested" (docs/CLAIMS.md). */
 function HowWeTested(props: { readonly board: Scoreboard }): JSX.Element {
   const { seasons } = props.board;
   const head = headToHead(seasons);
