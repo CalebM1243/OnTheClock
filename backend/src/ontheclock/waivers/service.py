@@ -396,8 +396,10 @@ class WaiverService:
         team = _team_of(rosters, user.user_id)
         lineup = _lineup(league)
         run_day = settings.get("waiver_day_of_week")
+        games = None if lines is None else await lines.week(int(season), week)
         window = news_window(
             self._clock(),
+            kickoffs=None if games is None else [g.kickoff for g in games.games.values()],
             run_day=None if run_day is None else int(run_day),
             daily=bool(settings.get("daily_waivers")),
         )
