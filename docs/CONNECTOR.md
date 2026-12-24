@@ -17,7 +17,21 @@ Read-only: it can't change a lineup, claim a player or touch a league. Tools (al
 |---|---|---|
 | `my_leagues` | The ESPN leagues the browser extension has read, and the Sleeper leagues of a username (given in the call, or saved on the consent page): platform, league id, season, number of teams, team names, and when ESPN was last read | "Which fantasy leagues do I have in Handcuff?" |
 
-More tools (lineup, waivers, trades, odds) follow in issue #1146.
+| `lineup_advice` | This week's lineup check: projected points and win chance now and with the suggested changes, each start/sit swap, weak spots, close calls, live score | "Is my lineup right this week?" |
+| `waiver_advice` | Free agents worth adding, who to drop, points gained, bid, injury alerts, the most added players | "Who should I pick up?" |
+| `league_rosters` | Every team's best players (position, NFL team, injury, rest-of-season points); name one team for all its players | "What does the team I'm trading with have?" |
+| `check_trade` | A trade by player names: each side's rest-of-season and weekly-lineup points change and which side is favoured; an unclear or unknown name is asked about, never guessed | "Would giving Alpha for Bravo be good for me?" |
+| `season_outlook` | Power ranking with ratings, plus playoff and title chances (the ranking still comes when the odds are not available) | "How does my season look?" |
+| `opponents` | The other managers' drafting habits where known, and my head-to-head record against each | "What are the other managers like?" |
+| `recent_moves` | The latest trades and pickups (14 days by default, at most 20) and who came out ahead | "What trades happened lately?" |
+
+Each of these takes an optional `league` (name or id; not needed with one league; with
+several and none named, or a name that fits two, the choices come back instead of a
+guess) and an optional `sleeper_username`. Each answer names its week and is cut to
+12,000 characters at a whole item, saying what was left out. ESPN answers say when the
+extension last read the league and warn when that was over 3 hours ago. A refusal from
+the app (404, 409, 422, 429) becomes a plain sentence marked as an error. Only a league
+the signed-in account itself has can be named; nothing else is reachable.
 
 League, team and manager names are written by other people. They only ever appear in named
 data fields (control characters removed, length capped), and the server tells Claude they
