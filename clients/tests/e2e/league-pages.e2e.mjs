@@ -393,8 +393,8 @@ async function switchTo(page, platform) {
     await page.getByRole("button", { name: platform, exact: true }).click();
 }
 
-/** The Playoff odds page on a phone: the chance is on screen at once and the chart and
- * table open on the newest week, not the oldest. */
+/** The Playoff odds page on a phone: the chance is on screen at once and the
+ * table opens on the newest week, not the oldest. */
 async function oddsProblems(page, device, extremes) {
     const out = [];
     const width = device.viewport.width;
@@ -409,11 +409,9 @@ async function oddsProblems(page, device, extremes) {
         );
     const atEnd = (locator) =>
         locator.evaluate((el) => el.scrollWidth - el.clientWidth - el.scrollLeft <= 1);
-    const chart = page.locator(".otl-scroll").first();
-    if (!(await atEnd(chart))) out.push("odds: the chart does not open on the newest week");
     await page.getByText("Show as a table").click();
     await page.waitForTimeout(100);
-    if (!(await atEnd(page.locator(".otl-scroll").nth(1))))
+    if (!(await atEnd(page.locator(".otl-scroll"))))
         out.push("odds: the table does not open on the newest week");
     const shown = (await now.locator(".otl-now-num").textContent())
         ?.trim()
@@ -514,7 +512,8 @@ function screens() {
                         await leagueBarShowsWhole(page);
                         await page.getByRole("button", { name: shown }).click();
                         await leagueBarShowsWhole(page);
-                        await page.getByLabel("Or paste a league link").fill(LEAGUE);
+                        await page.getByText("Use a league link instead").click();
+                        await page.getByLabel("Sleeper league link or number").fill(LEAGUE);
                         await page.getByLabel("Your Sleeper username").fill("someone");
                         await page.getByRole("button", { name: "Use this league" }).click();
                         await page.getByRole("heading", { name: /waiver moves/ }).waitFor();

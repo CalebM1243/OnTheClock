@@ -33,7 +33,7 @@ import { EspnDrafts, type EspnDraft, type ReadFeeds } from "./espn-drafts";
 import { DraftBox, FollowLeague, submitDraft, type ReadLeague } from "./league-draft";
 import { browserReadFeeds, useRefind, type DraftShape } from "./espn-refind";
 import { loadRemembered, saveRemembered, type Remembered, type TextStore } from "./remembered";
-import { clearSavedLeague } from "../site/saved-league";
+import { signOutHere } from "../site/sign-out";
 import { keepScreenOn } from "./wakelock";
 
 export { loadRemembered, saveRemembered, type Remembered, type TextStore };
@@ -365,14 +365,8 @@ async function signOutThen(
   store: TextStore,
   setAccount: (change: (was: Account | null) => Account | null) => void,
 ): Promise<void> {
-  try {
-    await signOut?.();
-  } catch {
-    // The server can't be reached: this page still forgets who was signed in.
-  } finally {
-    clearSavedLeague(store); // clear saved setup on sign out
-    setAccount((was) => (was === null ? null : { ...was, signedIn: false, email: null }));
-  }
+  await signOutHere(store, async () => signOut?.());
+  setAccount((was) => (was === null ? null : { ...was, signedIn: false, email: null }));
 }
 
 /** What is remembered once the draft is followed under the id `to`, as the team in
@@ -579,6 +573,7 @@ export function App(props: AppProps): JSX.Element {
   }
   return (
     <LivePanel
+      wholePage
       theme={siteTheme}
       store={store}
       refind={refind}

@@ -67,13 +67,20 @@ export function SignInPage(props: {
   readonly onKey: (key: string) => void;
   /** The footer's current link, where the page is in the footer. */
   readonly current?: string;
+  /** What just happened, said above the card ("You're signed out."). */
+  readonly note?: string;
 }): JSX.Element {
   const [title, heading, sentence] = WORDS[props.page];
   const signup = useAccountProbe()?.signup;
   return (
     <div class="ots-frame">
-      <PageHeader page={props.page === "account" ? null : props.page} heading={null} />
+      <PageHeader page={props.page} heading={null} />
       <PageTitle>{title}</PageTitle>
+      {props.note !== undefined && (
+        <p class="ots-status" role="status">
+          {props.note}
+        </p>
+      )}
       <section class="ots-card ots-gate" aria-labelledby="ots-gate-title">
         <Door />
         <h2 id="ots-gate-title">{heading}</h2>

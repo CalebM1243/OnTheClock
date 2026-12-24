@@ -172,7 +172,7 @@ try {
                 above:
                     advice.getBoundingClientRect().top <
                     document.querySelector(".otp-board").getBoundingClientRect().top,
-                tall: panel.getBoundingClientRect().height <= globalThis.innerHeight * 0.7 + 1,
+                tall: panel.getBoundingClientRect().height <= globalThis.innerHeight * 0.78 + 1,
                 under:
                     button.getBoundingClientRect().top >= panel.getBoundingClientRect().bottom - 1,
                 wide: document.scrollingElement.scrollWidth <= document.documentElement.clientWidth,

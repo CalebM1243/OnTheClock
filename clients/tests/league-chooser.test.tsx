@@ -166,7 +166,7 @@ describe("choosing a league on the League page", () => {
     fireEvent.input(screen.getByLabelText("Your Sleeper username"), { target: { value: "me" } });
     fireEvent.click(screen.getByRole("button", { name: "Find my leagues" }));
     expect((await screen.findByRole("alert")).textContent).toContain("Paste your league's link");
-    fireEvent.input(screen.getByLabelText("Or paste a league link"), {
+    fireEvent.input(screen.getByLabelText("Sleeper league link or number"), {
       target: { value: `https://sleeper.com/leagues/${ONE}/team` },
     });
     fireEvent.click(screen.getByRole("button", { name: "Use this league" }));
@@ -379,7 +379,9 @@ describe("review fixes", () => {
     view(store, fetch);
     // Switch to another league by pasting its link while the name is still being read.
     fireEvent.click(screen.getByRole("button", { name: "Switch league" }));
-    fireEvent.input(screen.getByLabelText("Or paste a league link"), { target: { value: TWO } });
+    fireEvent.input(screen.getByLabelText("Sleeper league link or number"), {
+      target: { value: TWO },
+    });
     fireEvent.click(screen.getByRole("button", { name: "Use this league" }));
     expect(loadChoice(store)).toEqual({ leagueId: TWO, username: "me" });
     late.resolve(answer(200, LISTED));

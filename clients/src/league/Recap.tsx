@@ -1,10 +1,12 @@
 /**
- * The season recap: league awards as big colored cards that screenshot well. Sharing is
+ * The season recap: league awards as cards that screenshot well. Sharing is
  * copy-only (text or a screenshot you take): there is no public link.
  */
 import type { JSX } from "preact";
 import { useState } from "preact/hooks";
 
+import { TeamDisc } from "../site/TeamDisc";
+import { Figure } from "./TeamRow";
 import { buildAwards, recapText, type RecapInput } from "./recap";
 
 export function Recap({ input }: { readonly input: RecapInput }): JSX.Element {
@@ -25,15 +27,32 @@ export function Recap({ input }: { readonly input: RecapInput }): JSX.Element {
     );
   };
   return (
-    <section class="otr-recap" aria-labelledby="otr-title">
-      <h2 id="otr-title">Season recap</h2>
+    <section class="otl-page otr-recap" aria-labelledby="otr-title">
+      <div class="otl-headline">
+        <h2 id="otr-title" data-page-heading>
+          The season's awards
+        </h2>
+        <span class="otr-share">
+          <span role="status">{said}</span>
+          <button type="button" class="ot-btn" data-kind="primary" onClick={copy}>
+            Copy as text
+          </button>
+        </span>
+      </div>
       <ul class="otr-grid">
-        {awards.map((a) => (
-          <li key={a.id} class={`otr-award otr-${a.tone}`}>
-            <span class="otr-title">{a.title}</span>
-            <strong class="otr-winner">{a.winner}</strong>
-            <span class="otr-stat">{a.stat}</span>
-            {a.detail !== "" && <span class="otr-detail">{a.detail}</span>}
+        {awards.map((a, i) => (
+          <li key={a.id} class={`ots-card otr-award${i === 0 ? " otl-leadcard" : ""}`}>
+            {a.team !== undefined && (
+              <TeamDisc team={a.team} name={a.winner} size={i === 0 ? "l" : "m"} />
+            )}
+            <span class="otl-team-words">
+              <span class="otl-kicker">{a.title}</span>
+              <strong class="otr-winner">{a.winner}</strong>
+              {a.detail !== "" && <span class="otl-team-sub">{a.detail}</span>}
+            </span>
+            <Figure tone={a.stat.startsWith("+") ? "up" : a.stat.startsWith("-") ? "down" : "flat"}>
+              {a.stat}
+            </Figure>
           </li>
         ))}
       </ul>
@@ -41,12 +60,6 @@ export function Recap({ input }: { readonly input: RecapInput }): JSX.Element {
         Hindsight: every award looks back at weeks already played. Trade and pickup awards use the
         Trades and pickups tab's grades.
       </p>
-      <div class="otr-share">
-        <button type="button" class="otl-refresh" onClick={copy}>
-          Copy as text
-        </button>
-        <span role="status">{said}</span>
-      </div>
     </section>
   );
 }

@@ -2,7 +2,14 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/pr
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { PageHeader } from "../src/site/PageHeader";
-import { ALL_PAGES, SITE_FOOTER, SITE_PAGES, SiteNav, sectionOf } from "../src/ui/SiteNav";
+import {
+  ALL_PAGES,
+  SITE_ACCOUNT,
+  SITE_FOOTER,
+  SITE_PAGES,
+  SiteNav,
+  sectionOf,
+} from "../src/ui/SiteNav";
 
 afterEach(cleanup);
 
@@ -11,7 +18,11 @@ describe("SiteNav", () => {
     expect(SITE_PAGES.map((s) => s.label)).toEqual(["League", "Draft", "Prep", "Results", "Guide"]);
     render(<SiteNav current={null} />);
     const links = screen.getAllByRole("link", { hidden: true });
-    expect(links.map((a) => a.getAttribute("href"))).toEqual(SITE_PAGES.map((s) => s.href));
+    // The five page links, then Account set apart at the end.
+    expect(links.map((a) => a.getAttribute("href"))).toEqual([
+      ...SITE_PAGES.map((s) => s.href),
+      SITE_ACCOUNT.href,
+    ]);
     expect(links.filter((a) => a.getAttribute("aria-current") === "page")).toHaveLength(0);
   });
 
@@ -23,7 +34,9 @@ describe("SiteNav", () => {
         .getAllByRole("link", { hidden: true })
         .filter((a) => a.getAttribute("aria-current") === "page");
       expect(marked).toHaveLength(1);
-      expect(marked[0]?.getAttribute("href")).toBe(sectionOf(current)?.href);
+      expect(marked[0]?.getAttribute("href")).toBe(
+        current === "account" ? SITE_ACCOUNT.href : sectionOf(current)?.href,
+      );
     },
   );
 

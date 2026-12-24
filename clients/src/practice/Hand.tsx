@@ -10,7 +10,7 @@ import { NEEDS_HTTPS } from "../stats/load";
 import type { ComponentChildren, JSX, RefObject } from "preact";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 
-import { PlayerList, Picks, type Failure, type Sender } from "./Board";
+import { PicksSoFar, PlayerList, type Failure, type Sender } from "./Board";
 import {
   endPractice,
   makePick,
@@ -403,8 +403,7 @@ export function HandBoard(props: {
           />
         </>
       )}
-      <Picks title="Your team" picks={draft.mine} teams={draft.teams} />
-      <Picks title="Latest picks" picks={[...draft.recent].reverse()} teams={draft.teams} />
+      <PicksSoFar draft={draft} />
     </section>
   );
 }

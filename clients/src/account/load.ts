@@ -5,12 +5,13 @@
  */
 import { readableDetail } from "../site/problem-words";
 import { isHostAnswer, SERVER_OFF } from "../core/host-answer";
-import type { AccountDataOut, DeletedOut, ImportedLeagueOut } from "../core/api.gen";
+import type { AccountDataOut, DeletedOut, ImportedLeagueOut, KeptOut } from "../core/api.gen";
 import { checkServerUrl } from "../core/server-url";
 import { NEEDS_HTTPS } from "../stats/load";
 
 export const ACCOUNT_PATH = "/api/v1/account";
 export const IMPORTS_PATH = "/api/v1/imports";
+export const ALERTS_PATH = "/api/v1/alerts";
 export const LOAD_TIMEOUT_MS = 15_000;
 
 export type AccountFetch = (
@@ -243,4 +244,51 @@ export function deleteImport(
     timeoutMs,
     `${IMPORTS_PATH}/${league}`,
   );
+}
+
+export type LoadedAlerts =
+  { readonly kind: "ok"; readonly available: boolean; readonly devices: number } | Failure;
+
+/** Whether phone alerts can be had here and on how many phones they are set up for this
+ * account (the Lineup tab sets them). Never throws. */
+export function loadAlerts(
+  fetchFn: AccountFetch,
+  baseUrl: string,
+  token: string,
+  timeoutMs = LOAD_TIMEOUT_MS,
+): Promise<LoadedAlerts> {
+  return call<LoadedAlerts>(
+    fetchFn,
+    baseUrl,
+    token,
+    { method: "GET" },
+    (status, body, sentKey) => {
+      if (status !== 200) return failure(status, body, sentKey);
+      const value = body as { available?: unknown; devices?: unknown } | null;
+      return typeof value?.available === "boolean" &&
+        typeof value.devices === "number" &&
+        Number.isInteger(value.devices) &&
+        value.devices >= 0
+        ? { kind: "ok", available: value.available, devices: value.devices }
+        : { kind: "problem", message: "The server's answer didn't make sense." };
+    },
+    timeoutMs,
+    ALERTS_PATH,
+  );
+}
+
+export interface KeptSplit {
+  /** The places that hold something (or whose count failed, which is never hidden). */
+  readonly shown: readonly KeptOut[];
+  /** The places that hold nothing. */
+  readonly empty: readonly KeptOut[];
+}
+
+/** Split what is kept into what holds something and what holds nothing. A count that
+ * failed (-1) is "shown": the person may not be told "nothing" when we don't know. */
+export function splitKept(kept: readonly KeptOut[]): KeptSplit {
+  return {
+    shown: kept.filter((k) => k.count !== 0),
+    empty: kept.filter((k) => k.count === 0),
+  };
 }

@@ -20,6 +20,9 @@ export interface SheetRow {
   readonly position: Position | null;
   /** "1.03", "keeper", "$25"; null for an open slot or when the draft gave none. */
   readonly pick: string | null;
+  /** For his picture: the platform's key ("sleeper:4046") and his NFL team. */
+  readonly playerId: string | null;
+  readonly nflTeam: string | null;
 }
 
 export interface TeamSheet {
@@ -137,6 +140,8 @@ export function teamSheet(snapshot: DraftSnapshot, team: TeamState | undefined):
     name: entry?.player.name ?? null,
     position: entry?.player.position ?? null,
     pick: entry === null ? null : pickText(entry, teams, auction),
+    playerId: entry?.player.playerKey ?? null,
+    nflTeam: entry?.player.nflTeam ?? null,
   });
   const filled = fill(entries, slots);
   const matches = team === undefined || sameOpen(openAfter(slots, filled), team.openSlots);

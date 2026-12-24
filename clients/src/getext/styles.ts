@@ -1,6 +1,7 @@
 /** The extension page's own styles, over the shared site look and the stats page's. */
 export const GETEXT_CSS = `
-.ots-frame { max-width: 1040px; }
+/* The frame is as wide as every other page's (#1308); reading text stays narrow. */
+.ots-frame > :not(.ots-header, .ot-sitefoot) { max-width: 760px; }
 .ots-card p, .ote-get p, .ote-steps { color: var(--ot-text-2); } .ote-get p { margin: 0 0 var(--ot-space-4); max-width: 56ch; }
 .ote-top { display: grid; gap: var(--ot-space-5); margin: var(--ot-space-2) 0 var(--ot-space-5); }
 .ote-get .ots-title { margin: 0 0 var(--ot-space-3); }

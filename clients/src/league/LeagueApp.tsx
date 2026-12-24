@@ -15,7 +15,7 @@ import {
   rememberPlatform,
   rememberSleeper,
 } from "../site/league-link";
-import { LeagueBar, LeagueChooser } from "./LeagueChooser";
+import { LeagueBar } from "./LeagueChooser";
 import {
   loadChoice,
   loadPlatform,
@@ -24,9 +24,8 @@ import {
   type LeagueChoice,
   type Platform,
 } from "./load";
-import { KeyForm } from "../site/KeyForm";
-import { useAccountProbe } from "../site/account-probe";
 import { KeyContext, LockContext } from "./NeedsKey";
+import { StartPage } from "./StartPage";
 import { OpponentsGate } from "./OpponentsGate";
 import { TabBar } from "./TabBar";
 import type { TabProps } from "./types";
@@ -73,12 +72,7 @@ function Tabs(props: {
   readonly onPick: (id: string) => void;
 }): JSX.Element {
   const { view } = props;
-  return (
-    <>
-      <PageTitle id={view === MORE_ID ? MORE_TITLE_ID : undefined}>{tabLabel(view)}</PageTitle>
-      <TabBar tabs={MAIN_TABS} view={view} onPick={props.onPick} />
-    </>
-  );
+  return <TabBar tabs={MAIN_TABS} view={view} onPick={props.onPick} />;
 }
 
 /** The browser title follows the open page: "Lineup - Handcuff", "More - Handcuff". */
@@ -241,18 +235,6 @@ function rememberedUser(storage: TextStore): {
   };
 }
 
-/** Signed out, with Google sign-in on: the sign-in form comes before the chooser, since
- * nothing below it can read a league until the person has signed in. Without Google, or
- * with a key already in use, nothing shows here (today's key form appears when needed). */
-function SignInFirst(props: {
-  readonly token: string;
-  readonly onKey: (key: string) => void;
-}): JSX.Element | null {
-  const probe = useAccountProbe();
-  if (props.token !== "" || probe === null || !probe.google || probe.signedIn) return null;
-  return <KeyForm wrongKey={false} onKey={props.onKey} />;
-}
-
 /** An alert's link is read before the first draw (issue #1008): the page starts at the
  * linked league and tab, so nothing is read for the league used last and then again. The
  * address is kept until the address watcher hands it over once. */
@@ -269,16 +251,6 @@ function useStartLink(props: LeagueAppProps) {
     return first;
   };
   return { startLink, handedOver };
-}
-
-function FirstChoice(props: Parameters<typeof LeagueChooser>[0]): JSX.Element {
-  return (
-    <section class="ots-card" aria-labelledby="otl-pick-title">
-      <h2 id="otl-pick-title">Choose your league</h2>
-      <SignInFirst token={props.token} onKey={props.onKey} />
-      <LeagueChooser {...props} />
-    </section>
-  );
 }
 
 export function LeagueApp(props: LeagueAppProps): JSX.Element {
@@ -351,11 +323,15 @@ function LeaguePage(props: LeagueAppProps): JSX.Element {
       <div class="ots-frame" ref={frame}>
         <PageHeader page="league" heading={null} />
         {!needsLeague && (
-          <LeagueBar {...chooser} open={switching} onOpen={setSwitching} epoch={epoch} />
+          <LeagueBar {...chooser} open={switching} onOpen={setSwitching} epoch={epoch}>
+            <PageTitle id={view === MORE_ID ? MORE_TITLE_ID : undefined}>
+              {tabLabel(view)}
+            </PageTitle>
+          </LeagueBar>
         )}
-        <Tabs view={view} onPick={open} />
+        {!needsLeague && <Tabs view={view} onPick={open} />}
         {needsLeague ? (
-          <FirstChoice {...chooser} />
+          <StartPage {...chooser} />
         ) : (
           <OpenPage
             key={epoch}
