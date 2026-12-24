@@ -1,8 +1,9 @@
 /** The account page (`/app/account/`): what is kept, and deleting it. */
+import { startHref } from "../src/site/account-probe";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { AccountApp, SIGN_IN_HREF } from "../src/account/AccountApp";
+import { AccountApp } from "../src/account/AccountApp";
 import {
   ACCOUNT_PATH,
   ALERTS_PATH,
@@ -258,8 +259,8 @@ describe("the page", () => {
     const { fetch } = server();
     render(<AccountApp serverUrl={BASE} storage={store} fetch={fetch} />);
     const google = await screen.findByRole("link", { name: "Sign in with Google" });
-    expect(google.getAttribute("href")).toBe(SIGN_IN_HREF);
-    expect(SIGN_IN_HREF).toBe("/auth/google/start?next=%2Fapp%2Faccount%2F");
+    expect(google.getAttribute("href")).toBe(startHref("/app/account/"));
+    expect(startHref("/app/account/")).toBe("/auth/google/start?next=%2Fapp%2Faccount%2F");
     fireEvent.input(screen.getByLabelText("Access key"), {
       target: { value: ` ${TOKEN} ` },
     });

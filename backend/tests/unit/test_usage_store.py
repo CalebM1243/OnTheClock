@@ -260,3 +260,20 @@ def test_a_closed_store_takes_calls_without_failing(path: Path, clock: Clock) ->
     store.mark(1, Feature.LINEUP)
     store.signed_up("direct")
     store.flush(everyone)
+
+
+def test_at_most_twenty_tags_a_day_are_kept_and_the_rest_are_other(tmp_path: Path) -> None:
+    with closing(UsageStore(tmp_path / "usage.sqlite3")) as store:
+        for n in range(22):
+            store.signed_up(f"tag-{n}")
+        store.signed_up("tag-0")
+        store.signed_up("direct")
+        store.signed_up("extension")
+        kept = {source: made for _, source, made in store.read().signups}
+        waiting = store.waiting().sources
+    assert kept["tag-0"] == 2
+    assert "tag-19" in kept
+    assert "tag-20" not in kept
+    assert kept["other"] == 2
+    assert (kept["direct"], kept["extension"]) == (1, 1)
+    assert waiting == kept

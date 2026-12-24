@@ -29,6 +29,7 @@ from zoneinfo import ZoneInfo
 from ontheclock.damaged import verify
 from ontheclock.sqlite_erase import erase_deleted, erase_log
 from ontheclock.usage.features import Feature, name_of
+from ontheclock.usage.tags import OWN_WORDS
 
 log = logging.getLogger(__name__)
 
@@ -36,6 +37,8 @@ USAGE_FILE = "usage.sqlite3"
 CENTRAL = ZoneInfo("America/Chicago")
 MARK_DAYS = 35
 TOTAL_DAYS = 800
+TAGS_PER_DAY = 20
+"""Different link tags counted in one day; more are ``other``."""
 ACTIVE, ACTIVE_7, ACTIVE_30 = "active", "active_7", "active_30"
 WINDOWS = ((ACTIVE_7, 7), (ACTIVE_30, 30))
 BUSY_TIMEOUT_MS = 250
@@ -181,6 +184,7 @@ class UsageStore:
         now = self._now()
         try:
             with self._writing() as db:
+                source = self._room_for(db, source)
                 db.execute(
                     "INSERT INTO signups (day, source, made) VALUES (?, ?, 1) "
                     "ON CONFLICT (day, source) DO UPDATE SET made = made + 1",
@@ -198,6 +202,15 @@ class UsageStore:
             return
         if self.on_signup is not None:
             self.on_signup()
+
+    def _room_for(self, db: sqlite3.Connection, source: str) -> str:
+        """``source``, or ``other`` for a tag too many today: a stranger who makes up
+        links can't grow the file."""
+        if source in OWN_WORDS:
+            return source
+        rows = db.execute("SELECT source FROM signups WHERE day = ?", (self.today().isoformat(),))
+        tags = {name for (name,) in rows} - OWN_WORDS
+        return source if source in tags or len(tags) < TAGS_PER_DAY else "other"
 
     @contextmanager
     def _writing(self) -> Iterator[sqlite3.Connection]:

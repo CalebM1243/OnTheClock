@@ -31,6 +31,7 @@ from starlette.requests import HTTPConnection
 
 from ontheclock.api.body_limit import BodyLimit
 from ontheclock.api.security import holds_a_key
+from ontheclock.usage.tags import link_tag
 
 DASHBOARD_PATH = "/app"
 THEME_INIT_HASH = "sha256-+V8iH/tvOE/mWky5zl0fBy4GtGgTLPDG0i2BmoQsPrY="
@@ -139,8 +140,11 @@ def mount_dashboard(app: FastAPI, folder: Path) -> None:
     app.mount(DASHBOARD_PATH, StaticFiles(directory=folder, html=True), name="dashboard")
 
     @app.get("/", include_in_schema=False)
-    async def home() -> RedirectResponse:
-        return RedirectResponse(DASHBOARD_PATH + "/", status_code=307)
+    async def home(request: Request) -> RedirectResponse:
+        # A link's tag (issue #1160) is the only part of the query passed on.
+        tag = link_tag(request.query_params.getlist("from"))
+        query = "" if tag is None else f"?from={tag}"
+        return RedirectResponse(DASHBOARD_PATH + "/" + query, status_code=307)
 
     @app.get("/robots.txt", include_in_schema=False)
     async def robots() -> Response:

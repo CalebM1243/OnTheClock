@@ -227,6 +227,8 @@ def render(numbers: UsageNumbers, *, places: str, phones: str, extra: str = "") 
             [(SOURCE_WORDS.get(source, source), n) for source, n in numbers.sources],
             "Nobody new in this time.",
         )
+        + "<p>To count where people come from, share a link with a tag on the end, such as "
+        "<code>/?from=reddit</code> after the site's address.</p>"
         + _pairs(
             "Turned away",
             [(REFUSED_WORDS[reason], n) for reason, n in numbers.refused.items()],

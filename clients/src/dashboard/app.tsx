@@ -29,6 +29,7 @@ import { DraftPlayers } from "../player/draft-players";
 import { SiteFooter } from "../ui/SiteNav";
 import { GoogleOrKey } from "../site/KeyForm";
 import { PageHeader } from "../site/PageHeader";
+import { startHref } from "../site/account-probe";
 import { GetReadyLineLater } from "../site/GetReadyLine";
 import { EspnDrafts, type EspnDraft, type ReadFeeds } from "./espn-drafts";
 import { DraftBox, FollowLeague, submitDraft, type ReadLeague, Unread } from "./league-draft";
@@ -88,7 +89,7 @@ export interface AppProps {
 /** The server's sign-in page, coming back to this page (and draft) after. */
 export function signInHref(draftId: string | null): string {
   const back = draftId === null ? "/app/" : `/app/?${new URLSearchParams({ draft: draftId })}`;
-  return `/auth/google/start?${new URLSearchParams({ next: back })}`;
+  return startHref(back);
 }
 
 /** Send the person's word on the team in `slot` and put the answer in `store`,

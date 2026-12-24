@@ -87,6 +87,8 @@ class Flow:
     nonce: str
     started: float
     next_path: str = DEFAULT_NEXT
+    tag: str | None = None
+    """The ``from`` tag of the link a browser sign-in started on (usage counts)."""
     binding: str | None = None
     """SHA-256 of the browser's flow cookie (a browser sign-in)."""
     redirect: str | None = None
@@ -165,11 +167,11 @@ class SignIn:
 
     # ------------------------------------------------------------------ starting
 
-    def start_web(self, next_path: str | None) -> tuple[str, str]:
+    def start_web(self, next_path: str | None, tag: str | None = None) -> tuple[str, str]:
         """A browser sign-in: Google's address to send it to, and the value of the
         flow cookie to set on it."""
         binding = secrets.token_urlsafe(32)
-        url = self._start(next_path=safe_next(next_path), binding=_digest(binding))
+        url = self._start(next_path=safe_next(next_path), tag=tag, binding=_digest(binding))
         return url, binding
 
     def start_extension(self, redirect: str, challenge: str, client_state: str) -> str:

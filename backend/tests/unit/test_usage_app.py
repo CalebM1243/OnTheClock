@@ -15,6 +15,7 @@ import pytest
 from fastapi import FastAPI, HTTPException
 from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
+from httpx2 import Response
 
 from ontheclock.accounts import AccountStore
 from ontheclock.api import usage as api_usage
@@ -393,6 +394,85 @@ def test_refused_sign_ins_are_counted_by_reason(
         client.__exit__(None, None, None)
     assert refused == [(reason, 1)]
     assert signups == []
+
+
+TAGGED = {"signup": "open", "data_key": "k" * 43}
+
+
+def tagged_sign_in(
+    client: TestClient, google: FakeGoogle, sub: str, **query: str | list[str]
+) -> Response:
+    """A browser sign-in that starts from the given query, by a person named ``sub``."""
+    google.subject, google.email = sub, f"{sub}@example.com"
+    started = client.get("/auth/google/start", params=query)
+    state, code = google.authorize(started.headers["location"])
+    return client.get("/auth/google/callback", params={"state": state, "code": code})
+
+
+def test_a_link_with_a_tag_counts_the_new_account_under_it(
+    tmp_path: Path, google: FakeGoogle, clock: Clock
+) -> None:
+    app, client = signing_server(tmp_path, google, clock, **TAGGED)
+    try:
+        answer = tagged_sign_in(client, google, "a", next="/app/practice/", **{"from": "Reddit"})
+        tagged_sign_in(client, google, "a", **{"from": "friend"})  # returning: nothing
+        tagged_sign_in(client, google, "b")
+        counted = counts(app, SIGNUPS)
+    finally:
+        client.__exit__(None, None, None)
+    assert counted == [("direct", 1), ("reddit", 1)]
+    assert answer.headers["location"] == "/app/practice/"
+
+
+@pytest.mark.parametrize(
+    "tag",
+    ["<script>", "a" * 25, "two words", "direct", "Extension", "other", "", "\u212a", ["a", "b"]],
+)
+def test_a_bad_tag_counts_as_direct_and_the_sign_in_works(
+    tmp_path: Path, google: FakeGoogle, clock: Clock, tag: str | list[str]
+) -> None:
+    app, client = signing_server(tmp_path, google, clock, **TAGGED)
+    try:
+        answer = tagged_sign_in(client, google, "a", **{"from": tag})
+        counted = counts(app, SIGNUPS)
+    finally:
+        client.__exit__(None, None, None)
+    assert answer.status_code == 303
+    assert counted == [("direct", 1)]
+
+
+def test_a_refused_or_cancelled_sign_in_adds_no_tag(
+    tmp_path: Path, google: FakeGoogle, clock: Clock
+) -> None:
+    app, client = signing_server(tmp_path, google, clock)  # invite only
+    try:
+        tagged_sign_in(client, google, "a", **{"from": "reddit"})
+        client.get("/auth/google/start", params={"from": "reddit"})
+        client.get("/auth/google/callback", params={"error": "access_denied", "state": "x"})
+        counted = counts(app, SIGNUPS)
+    finally:
+        client.__exit__(None, None, None)
+    assert counted == []
+
+
+@pytest.mark.parametrize(
+    ("query", "to"),
+    [
+        ("", "/app/"),
+        ("?from=Reddit", "/app/?from=reddit"),
+        ("?from=reddit&next=https://evil.example&x=1", "/app/?from=reddit"),
+        ("?from=%0d%0aSet-Cookie", "/app/"),
+        ("?from=direct", "/app/"),
+        ("?from=a&from=b", "/app/"),
+    ],
+)
+def test_the_front_door_keeps_only_a_good_tag(tmp_path: Path, query: str, to: str) -> None:
+    folder = tmp_path / "dashboard"
+    folder.mkdir()
+    (folder / "index.html").write_text("<p>app</p>")
+    app = create_app(settings(tmp_path, dashboard_dir=folder))
+    with TestClient(app, base_url=ORIGIN, follow_redirects=False) as client:
+        assert client.get("/" + query).headers["location"] == to
 
 
 def test_the_writer_survives_a_failing_write(

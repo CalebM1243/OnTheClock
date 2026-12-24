@@ -66,6 +66,7 @@ from ontheclock.signin import (
     SignIn,
     SignInError,
 )
+from ontheclock.usage.tags import link_tag
 
 log = logging.getLogger(__name__)
 
@@ -180,7 +181,8 @@ def start(
         except SignInError as exc:
             return _message_page("Sign-in refused", str(exc), status=400, again=False)
         return RedirectResponse(url, status_code=302)
-    url, binding = signin.start_web(next_path)
+    tag = link_tag(request.query_params.getlist("from"))
+    url, binding = signin.start_web(next_path, tag)
     response = RedirectResponse(url, status_code=302)
     _set_cookie(response, FLOW_COOKIE, binding, int(FLOW_SECONDS))
     return response
@@ -209,7 +211,7 @@ async def callback(
         user = await signin.google_user(code or "", flow)
     except SignInError as exc:
         return _refused(flow, "failed", "Sign-in didn't finish", str(exc), 400)
-    source = "extension" if flow.for_extension else "direct"
+    source = "extension" if flow.for_extension else flow.tag or "direct"
     try:
         account = await asyncio.to_thread(
             store.admit_google,

@@ -200,6 +200,24 @@ async function main() {
                 .getAttribute("href")) === "/auth/google/start?next=%2Fapp%2F",
             "the button starts Google sign-in and comes back to the app",
         );
+
+        // A link with a tag (issue #1160): the sign-in link carries it, nothing is stored.
+        const kept = () =>
+            run.page.evaluate(() => [
+                Object.keys(localStorage),
+                Object.keys(sessionStorage),
+                document.cookie,
+            ]);
+        const withoutTag = JSON.stringify(await kept());
+        await run.page.goto(`${run.url}/?from=Reddit`);
+        const tagged = run.page.getByRole("link", { name: "Sign in with Google", exact: true });
+        await tagged.first().waitFor();
+        check(
+            (await tagged.first().getAttribute("href")) ===
+                "/auth/google/start?next=%2Fapp%2F&from=reddit",
+            "a link's tag goes on the sign-in link",
+        );
+        check(JSON.stringify(await kept()) === withoutTag, "the tag is not stored in the browser");
         await phone2.close();
 
         // The words don't jump when the server's answer arrives late: before it, the button

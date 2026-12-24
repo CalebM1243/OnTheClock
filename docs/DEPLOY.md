@@ -705,6 +705,12 @@ deploy; what is already kept is still deleted on time and with its account.
   people used it on an average day of the chosen time (and the time before it).
 * Totals only: the page names nobody.
 
+**Where new people came from:** share a link with a tag on the end of the site's address,
+such as `/?from=reddit`. A tag is up to 24 letters, digits and `-`. A new account that
+signs in from that link counts under the tag on the usage page. Someone who goes to
+another page before signing in counts as `direct`, as does a bad tag. At most 20 different
+tags are counted a day; more go to `other`.
+
 ## If something goes wrong
 
 * **502 from the domain while the deploy is healthy**: the domain's target port is
