@@ -12,6 +12,7 @@ from pydantic import TypeAdapter, ValidationError
 from ontheclock.adapters.errors import UnexpectedPayloadError
 from ontheclock.adapters.sleeper.mapping import (
     build_context,
+    map_pick,
     map_picks,
     map_roster,
     map_traded_picks,
@@ -799,3 +800,36 @@ def test_a_best_ball_league_is_known_as_one(flag: int | None, expected: bool) ->
         league=SleeperLeague.model_validate(league),
     )
     assert ctx.best_ball is expected
+
+
+# ------------------------------------------------------- two-way players (#1217)
+
+
+def with_db_defender(scenario: str) -> tuple[DraftContext, SleeperPick]:
+    """The scenario's context, and its first pick as Sleeper sends Travis Hunter's:
+    a DB by its own word."""
+    context = context_for(scenario)
+    raw = load_sleeper(scenario, "picks")[0]
+    raw["metadata"]["position"] = "DB"
+    return context, SleeperPick.model_validate(raw)
+
+
+def test_a_two_way_player_is_read_as_the_position_that_fills_a_spot() -> None:
+    context, pick = with_db_defender("league_snake_3rr")
+    mapped = map_pick(pick, context, FIXED_NOW, listed=Position.WR)
+    assert mapped.player.position is Position.WR
+
+
+def test_a_league_with_db_spots_keeps_him_a_db() -> None:
+    context, pick = with_db_defender("league_snake_3rr")
+    slots = context.roster.slots | {RosterSlot.DB: 1}
+    context = context.model_copy(
+        update={"roster": context.roster.model_copy(update={"slots": slots})}
+    )
+    assert map_pick(pick, context, FIXED_NOW, listed=Position.WR).player.position is Position.DB
+
+
+@pytest.mark.parametrize("listed", [None, Position.DB, Position.LB])
+def test_without_a_listing_that_fills_a_spot_the_pick_says(listed: Position | None) -> None:
+    context, pick = with_db_defender("league_snake_3rr")
+    assert map_pick(pick, context, FIXED_NOW, listed=listed).player.position is Position.DB

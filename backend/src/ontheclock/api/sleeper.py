@@ -150,9 +150,11 @@ async def draft_context(draft_id: SleeperIdPath, client: Client) -> DraftContext
 
 
 @router.get("/drafts/{draft_id}/picks", response_model=list[DraftPick])
-async def draft_picks(draft_id: SleeperIdPath, client: Client) -> list[DraftPick]:
+async def draft_picks(request: Request, draft_id: SleeperIdPath, client: Client) -> list[DraftPick]:
+    held = getattr(request.app.state, "sleeper_players", None)
     try:
-        source = SleeperDraftSource(client, draft_id)
+        players = None if held is None else held.positions
+        source = SleeperDraftSource(client, draft_id, players=players)
         return await source.fetch_picks(await source.load_context())
     except _ADAPTER_ERRORS as exc:
         raise _to_http(exc) from exc

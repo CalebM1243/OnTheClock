@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
+
 import pytest
 
 from ontheclock.adapters.sleeper import PollingConfig, SleeperClient, SleeperDraftSource
-from ontheclock.domain import DraftStatus, DraftType
+from ontheclock.domain import DraftStatus, DraftType, Position
 from ontheclock.domain.events import ContextLoaded, PickMade
 from ontheclock.engine import DraftEngine
 from tests.conftest import FIXED_NOW, FakeSleeperAPI, load_sleeper
@@ -102,3 +104,55 @@ async def test_live_stream_drives_the_engine(
     assert engine is not None
     assert engine.status is DraftStatus.COMPLETE
     assert len(engine.picks) == len(load_sleeper(scenario, "picks"))
+
+
+# ------------------------------------------------------- two-way players (#1217)
+
+
+@dataclass(frozen=True)
+class Listed:
+    position: Position | None
+
+
+async def test_the_player_list_arriving_later_corrects_the_board_once(
+    fake_sleeper: FakeSleeperAPI, sleeper_client: SleeperClient
+) -> None:
+    fake_sleeper.load_scenario("league_snake_3rr")
+    draft_id = load_sleeper("league_snake_3rr", "draft")["draft_id"]
+    picks = load_sleeper("league_snake_3rr", "picks")[:10]
+    picks[0]["metadata"]["position"] = "DB"
+    fake_sleeper.responses[f"/draft/{draft_id}/picks"] = picks
+    hunter = picks[0]["player_id"]
+    held: list[dict[str, Listed] | None] = [None]
+    reads = 0
+
+    async def sleep(_: float) -> None:
+        nonlocal reads
+        reads += 1
+        if reads == 3:
+            held[0] = {}  # (a list without him changes nothing)
+        if reads == 6:
+            held[0] = {hunter: Listed(Position.WR)}
+        if reads == 20:
+            draft = fake_sleeper.responses[f"/draft/{draft_id}"]
+            fake_sleeper.responses[f"/draft/{draft_id}"] = draft | {"status": "complete"}
+
+    source = SleeperDraftSource(
+        sleeper_client,
+        draft_id,
+        clock=lambda: FIXED_NOW,
+        monotonic=lambda: reads * 2.0,
+        sleep=sleep,
+        players=lambda: held[0],
+    )
+    events = [event async for event in source.events()]
+    engine = DraftEngine(events[0].context)  # type: ignore[union-attr]
+    engine.apply_all(events[1:])
+
+    sent = [
+        e.pick.player.position for e in events if isinstance(e, PickMade) and e.pick.pick_no == 1
+    ]
+    assert sent == [Position.DB, Position.WR]
+    assert engine.snapshot().anomalies == ()
+    first = next(p for p in engine.snapshot().picks if p.pick_no == 1)
+    assert first.player.position is Position.WR

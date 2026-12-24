@@ -352,7 +352,12 @@ def create_app(
             _standing_in(app, client),
         ):
             hub = DraftHub(
-                lambda draft_id: SleeperDraftSource(live, draft_id, config=polling),
+                lambda draft_id: SleeperDraftSource(
+                    live,
+                    draft_id,
+                    config=polling,
+                    players=app.state.sleeper_players.positions,
+                ),
                 SessionLimits(
                     max_sessions=settings.max_live_drafts + settings.max_fed_drafts,
                     max_polled=settings.live_drafts_limit,

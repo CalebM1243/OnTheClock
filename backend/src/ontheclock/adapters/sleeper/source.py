@@ -69,11 +69,11 @@ import logging
 import math
 import time
 import zlib
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
 from contextlib import suppress
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, Protocol
 
 from ontheclock.adapters.epoch import from_epoch_ms
 from ontheclock.adapters.errors import (
@@ -83,7 +83,13 @@ from ontheclock.adapters.errors import (
     WatchTimeoutError,
 )
 from ontheclock.adapters.sleeper.client import SleeperClient
-from ontheclock.adapters.sleeper.mapping import build_context, map_block, map_pick
+from ontheclock.adapters.sleeper.mapping import (
+    build_context,
+    fitting_position,
+    map_block,
+    map_pick,
+    map_player,
+)
 from ontheclock.adapters.sleeper.schemas import (
     SleeperDraft,
     SleeperLeague,
@@ -92,7 +98,7 @@ from ontheclock.adapters.sleeper.schemas import (
     SleeperTradedPick,
     SleeperUser,
 )
-from ontheclock.domain.enums import DraftStatus, DraftType
+from ontheclock.domain.enums import DraftStatus, DraftType, Position
 from ontheclock.domain.events import (
     AuctionBlock,
     AuctionBlockChanged,
@@ -107,6 +113,15 @@ from ontheclock.domain.events import (
 from ontheclock.domain.models import DraftContext, DraftPick
 
 log = logging.getLogger(__name__)
+
+
+class _HasPosition(Protocol):
+    @property
+    def position(self) -> Position | None: ...
+
+
+Listing = Callable[[], Mapping[str, _HasPosition] | None]
+"""Sleeper's player list by player id, or ``None`` while it isn't held."""
 
 
 def _utcnow() -> datetime:
@@ -217,6 +232,7 @@ class SleeperDraftSource:
         clock: Callable[[], datetime] = _utcnow,
         monotonic: Callable[[], float] = time.monotonic,
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+        players: Listing | None = None,
     ) -> None:
         self._client = client
         self._draft_id = draft_id
@@ -224,6 +240,11 @@ class SleeperDraftSource:
         self._clock = clock
         self._monotonic = monotonic
         self._sleep = sleep
+        self._players = players
+        self._sent: dict[int, tuple[Position | None, DraftPick]] = {}
+        """Every pick on the board as last sent, with the position its own data gave."""
+        self._fitted: tuple[object, object] = (None, None)
+        """The player list and roster the positions on the board were last read with."""
         self._league_data: _LeagueData | None = None
         self._league_stale = False
         """The kept league data is to be read again (see :meth:`_load_league_data`)."""
@@ -512,8 +533,11 @@ class SleeperDraftSource:
         return [self._map(p, context, observed_at) for p in sorted(picks, key=_pick_no)]
 
     def _map(self, pick: SleeperPick, context: DraftContext, observed_at: datetime) -> DraftPick:
+        listing = None if self._players is None else self._players()
+        entry = None if listing is None else listing.get(pick.player_id)
         try:
-            return map_pick(pick, context, observed_at)
+            listed = None if entry is None else entry.position
+            return map_pick(pick, context, observed_at, listed=listed)
         except (ValueError, KeyError) as exc:  # includes pydantic's ValidationError
             raise UnexpectedPayloadError(
                 f"pick {pick.pick_no} does not fit draft {self._draft_id}: {exc}"
@@ -630,6 +654,8 @@ class SleeperDraftSource:
         self._block_said = (None, None)
         self._checked_moment = 0
         self._doubted, self._claim = False, None
+        self._sent.clear()
+        self._fitted = (None, None)
         self._next_draft_check = self._monotonic() + self._draft_interval()
         yield ContextLoaded(context=context)
 
@@ -821,6 +847,7 @@ class SleeperDraftSource:
             changed = await self._poll_picks()
             if draft is not None and self._is_auction:
                 self._picks_read(draft, changed)
+        self._refit()
         if status is not DraftStatus.PAUSED:
             self._paused_read_at = -math.inf  # the next pause reads at once
         if reread:
@@ -847,6 +874,24 @@ class SleeperDraftSource:
         if draft.last_picked == self._picks_mark:
             return False
         return self._fed_picks() is not None or self._take_token()
+
+    def _refit(self) -> None:
+        """The player list has arrived (or changed), or the league's spots have: picks
+        already sent whose position reads differently now are sent again."""
+        listing = None if self._players is None else self._players()
+        roster = self._live_context.roster
+        if listing is None or (listing is self._fitted[0] and roster == self._fitted[1]):
+            return
+        self._fitted = (listing, roster)
+        for pick_no, (own, pick) in self._sent.items():
+            entry = listing.get(pick.player.platform_id)
+            listed = None if entry is None else entry.position
+            position = fitting_position(own, listed, roster)
+            if position is not pick.player.position:
+                player = pick.player.model_copy(update={"position": position})
+                pick = pick.model_copy(update={"player": player})
+                self._sent[pick_no] = (own, pick)
+                self._pending.append(PickMade(pick=pick))
 
     def _paused_picks_due(self) -> bool:
         """While paused the picks are read every ``idle_seconds``, however often the
@@ -912,6 +957,7 @@ class SleeperDraftSource:
         it was wrong (or the commissioner undid them): it is not believed for a while."""
         log.info("draft %s: picks from %d were undone or changed", self._draft_id, from_pick_no)
         self._seen = {k: v for k, v in self._seen.items() if k < from_pick_no}
+        self._sent = {k: v for k, v in self._sent.items() if k < from_pick_no}
         self._pending.append(PicksInvalidated(from_pick_no=from_pick_no))
         if self._fed is not None:
             self._distrust("Sleeper removed a pick that was fed")
@@ -979,6 +1025,7 @@ class SleeperDraftSource:
             self._unmapped.discard(pick_no)
             self._stuck.discard(pick_no)
             self._seen[pick_no] = _made(sleeper_pick)
+            self._sent[pick_no] = (map_player(sleeper_pick).position, pick)
             self._pending.append(PickMade(pick=pick))
 
         self._polled = True
@@ -986,9 +1033,9 @@ class SleeperDraftSource:
             made = await self._time_of_latest(observed_at)
             event = self._pending[stamp]
             if made is not None and isinstance(event, PickMade):
-                self._pending[stamp] = PickMade(
-                    pick=event.pick.model_copy(update={"picked_at": made})
-                )
+                stamped = event.pick.model_copy(update={"picked_at": made})
+                self._pending[stamp] = PickMade(pick=stamped)
+                self._sent[stamped.pick_no] = (self._sent[stamped.pick_no][0], stamped)
         if newly_held:
             # Most likely our copy of the draft is out of date: re-read it on the next
             # tick. If the same pick still doesn't fit afterwards it is reported once as

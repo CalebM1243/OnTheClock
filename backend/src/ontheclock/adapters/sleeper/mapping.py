@@ -503,6 +503,12 @@ def map_player(pick: SleeperPick) -> PlayerRef:
     )
 
 
+def _drafted(pick: SleeperPick, listed: Position | None, roster: RosterRequirements) -> PlayerRef:
+    player = map_player(pick)
+    position = fitting_position(player.position, listed, roster)
+    return player.model_copy(update={"position": position})
+
+
 def _manager_for_pick(pick: SleeperPick, context: DraftContext) -> str:
     known = {m.platform_id for m in context.managers}
     if pick.roster_id is not None and str(pick.roster_id) in known:
@@ -519,7 +525,33 @@ def _manager_for_pick(pick: SleeperPick, context: DraftContext) -> str:
     )
 
 
-def map_pick(pick: SleeperPick, context: DraftContext, observed_at: datetime) -> DraftPick:
+def fitting_position(
+    position: Position | None, listed: Position | None, roster: RosterRequirements
+) -> Position | None:
+    """The position a drafted player fills in this league. A pick carries one position;
+    Sleeper's player list may know another (a two-way player: a cornerback who also
+    plays receiver is a receiver where there is no spot for a cornerback). The pick's
+    own stands while a starting spot takes it."""
+    if listed is None or listed is position:
+        return position
+    starts = {
+        fills
+        for slot, count in roster.slots.items()
+        if count and slot.is_starter
+        for fills in slot.eligible
+    }
+    return listed if position not in starts and listed in starts else position
+
+
+def map_pick(
+    pick: SleeperPick,
+    context: DraftContext,
+    observed_at: datetime,
+    *,
+    listed: Position | None = None,
+) -> DraftPick:
+    """``listed``: the player's position in Sleeper's player list, when it is held (see
+    :func:`fitting_position`)."""
     teams = context.settings.teams
     round_pick = (pick.pick_no - 1) % teams + 1
     if context.settings.draft_type is not DraftType.AUCTION:
@@ -541,7 +573,7 @@ def map_pick(pick: SleeperPick, context: DraftContext, observed_at: datetime) ->
         round_pick=round_pick,
         draft_slot=pick.draft_slot,
         manager=manager,
-        player=map_player(pick),
+        player=_drafted(pick, listed, context.roster),
         is_keeper=bool(pick.is_keeper),
         auction_amount=(
             pick.metadata.amount if context.settings.draft_type is DraftType.AUCTION else None
