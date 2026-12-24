@@ -53,6 +53,7 @@ from ontheclock.api import (
     admin_espn_numbers,
     admin_models,
     admin_problems,
+    admin_usage,
     admin_wednesday,
     alerts,
     auth,
@@ -79,6 +80,7 @@ from ontheclock.api import (
     swap,
     trades,
     transactions,
+    usage,
     waivers,
     web,
 )
@@ -328,6 +330,7 @@ def create_app(
             app.state.imports = imported
             try:
                 async with (
+                    usage.counting(app, settings),
                     _phone_alerts(app, settings),
                     connector.running(app, settings),
                     serving(app),
@@ -404,6 +407,7 @@ def create_app(
                 app, settings, predictions, advice, reports
             )
             practice = _start_practice(app, settings, predictions, advice, client, reports)
+            usage.watch_channels(app)
             try:
                 yield
             finally:
@@ -439,6 +443,7 @@ def create_app(
         openapi_url=None if production else "/openapi.json",
     )
     app.state.settings = settings
+    app.add_middleware(usage.CountUse)  # innermost: it reads the route and the caller
     # Gives each request a place to say who it is from, so Sleeper calls can take turns.
     app.add_middleware(AccountScope)
     # The accounts file is opened when the server starts (the lifespan): until then the
@@ -1044,6 +1049,7 @@ def _add_account_data(app: FastAPI) -> None:
     )
 
     _register_board_notes(app, holders)
+    usage.add_holder(app, holders)
     _register_trade_offers(app, holders)
     holders.register(
         "espn-transactions",
@@ -1189,6 +1195,7 @@ def _add_signin(app: FastAPI, settings: Settings) -> None:
         logging.getLogger(__name__).warning("Sign in with Google is off: %s", problem)
     app.include_router(auth.router)
     app.include_router(admin_problems.router)
+    app.include_router(admin_usage.router)
     app.include_router(access.router)
     _add_account_data(app)
     app.include_router(account.router)

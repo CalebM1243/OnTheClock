@@ -106,6 +106,7 @@ def test_the_server_registers_every_per_account_store(app: FastAPI) -> None:
         "practice-espn-leagues",
         "problem-reports",
         "trade-offers",
+        "usage-days",
     )
 
 

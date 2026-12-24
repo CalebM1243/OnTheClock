@@ -150,6 +150,11 @@ server sends only data.)
   page, app version, browser and window size shown above the Send button, and the account
   if signed in. It counts under what the ticks above already cover; the notice says so.
   Only the operator reads it, and it is deleted with the account.
+- Usage notes: the server notes which parts of the app an account used on which day
+  (no times, leagues or players; deleted after 35 days and with the account; no outside
+  analytics). Before the first upload, check this against Chrome's current wording for
+  "User activity" (today it names clicks, keystrokes, mouse movement and scrolling, none
+  of which is collected) and tick it if it covers this.
 - Not collected: health, financial and payment, personal communications, location,
   web history, user activity (clicks, keystrokes, mouse movement).
 

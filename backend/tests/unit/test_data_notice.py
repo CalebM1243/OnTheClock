@@ -50,6 +50,11 @@ SAID_IN_NOTICE: dict[str, tuple[str, ...]] = {
         "A report is deleted 30 days after it has been dealt with",
     ),
     "trade-offers": ("Trade ideas you mark as offered",),
+    "usage-days": (
+        "which parts of it your account used on which day",
+        "deleted after 35 days and with your account",
+        "No outside analytics service is used",
+    ),
 }
 """Holder name -> phrases the notice must contain (whitespace-insensitive)."""
 

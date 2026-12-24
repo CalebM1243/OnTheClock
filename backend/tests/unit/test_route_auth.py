@@ -50,6 +50,7 @@ PUBLIC: dict[tuple[str, str], str] = {
     ("POST", "/oauth/revoke"): "ends a connection only for the token it is sent",
     ("GET", "/oauth/connections"): "needs a browser session (answers 401 without one)",
     ("POST", "/oauth/disconnect"): "needs a browser session, this site's origin and a token",
+    ("GET", "/admin/usage"): "redirects to sign-in; the page needs an operator session",
     ("GET", "/admin/problems"): "redirects to sign-in; the page needs an operator session",
     ("POST", "/admin/problems/handled"): "redirects to sign-in; needs an operator session",
     ("POST", "/admin/problems/reopen"): "redirects to sign-in; needs an operator session",

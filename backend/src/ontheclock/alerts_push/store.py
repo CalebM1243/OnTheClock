@@ -274,6 +274,12 @@ class PushStore:
                 log.warning("phone alerts: a saved phone can't be opened")
         return out
 
+    def accounts_with_a_phone(self) -> int:
+        """How many accounts have alerts on for at least one phone."""
+        with self._lock:
+            row = self._db.execute("SELECT COUNT(DISTINCT account) FROM devices").fetchone()
+        return int(row[0])
+
     def remove(self, account: int, endpoint: str) -> bool:
         with self._writing() as db:
             gone = db.execute(
