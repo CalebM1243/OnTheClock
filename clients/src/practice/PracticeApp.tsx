@@ -10,7 +10,7 @@
 import type { ComponentChildren, JSX } from "preact";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 
-import { ChannelClient, type ChannelOptions } from "../core/channel";
+import { ChannelClient, type ChannelOptions, type ChannelStatus } from "../core/channel";
 import { DraftStore } from "../core/state";
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
 import { LivePanel } from "../ui/LivePanel";
@@ -106,8 +106,12 @@ function Advice(props: {
       onStatus: (status) => {
         // A finished draft's board and report stay readable when the server lets the
         // draft go: the panel keeps what it has instead of showing a "not found" hint.
-        if (finished.current && status.phase === "stopped" && status.reason === "notFound") return;
-        store.dispatch({ kind: "status", status, at: Date.now() });
+        // The panel says "Draft over" (true, and it keeps the report) instead of "Not found"
+        // or a "Reconnecting" that nothing is trying any more.
+        const lost = status.phase === "stopped" && status.reason === "notFound";
+        const shown: ChannelStatus =
+          finished.current && lost ? { phase: "stopped", reason: "finished", detail: "" } : status;
+        store.dispatch({ kind: "status", status: shown, at: Date.now() });
       },
       onMessage: (message) => store.dispatch({ kind: "message", message, heardAt: Date.now() }),
     };

@@ -216,8 +216,17 @@ describe("a finished draft the server has let go", () => {
     const { options } = page(normal(state));
     await screen.findByText("Bijan Robinson");
     await waitFor(() => expect(options()).not.toBeNull());
+    options()?.onStatus({
+      phase: "waiting",
+      attempt: 1,
+      retryInMs: 1000,
+      why: "closed",
+      code: 1006,
+    });
+    options()?.onStatus({ phase: "connecting", attempt: 2 });
     options()?.onStatus({ phase: "stopped", reason: "notFound", detail: "no such draft" });
-    await new Promise((r) => setTimeout(r, 30));
+    await screen.findAllByText("Draft over");
+    expect(screen.queryByText(/Reconnecting/)).toBeNull();
     expect(screen.queryByText("This practice draft has ended")).toBeNull();
     expect(screen.queryByText(/Sleeper: check/)).toBeNull();
     expect(screen.queryByText("Not found")).toBeNull();
