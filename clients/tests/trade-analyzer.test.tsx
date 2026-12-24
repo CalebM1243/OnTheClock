@@ -112,6 +112,22 @@ const ANALYSIS: TradeAnalysisOut = {
   ],
 };
 
+/** Waits for the two sides, then opens both rosters ("Add a player"). */
+async function sidesReady() {
+  await screen.findByRole("heading", { name: /^(You give|Team giving)$/ });
+  openRosters();
+}
+
+function openRosters() {
+  for (const button of screen.queryAllByRole("button", { name: /^Add a player/ }))
+    fireEvent.click(button);
+}
+
+/** Opens the trade ideas, once the server has said there are some. */
+async function findView() {
+  fireEvent.click(await screen.findByRole("button", { name: "Find a trade" }));
+}
+
 function answer(status: number, body: unknown = {}) {
   return { status, json: () => Promise.resolve(body) };
 }
@@ -270,7 +286,7 @@ describe("trade analyzer page", () => {
         username="me_user"
       />,
     );
-    await screen.findByText("Trade analyzer");
+    await sidesReady();
     // What PlayerPoints.window() counts: the playoffs only once the regular season is over.
     expect(screen.getByText(/the playoffs,\s+once it\s+is over/)).toBeTruthy();
     const button = screen.getByRole("button", { name: "Analyze trade" });
@@ -331,7 +347,7 @@ describe("trade analyzer page", () => {
           username={null}
         />,
       );
-      await screen.findByText("Trade analyzer");
+      await sidesReady();
       // The ideas panel's own waiting line is a status too: look at the deadline note.
       const notes = screen.getAllByRole("status").map((el) => el.textContent ?? "");
       expect(notes.some((note) => text.test(note))).toBe(true);
@@ -455,18 +471,19 @@ describe("trades worth offering", () => {
   it("asks for the person's team and opens an idea in the analyzer", async () => {
     const { fetch, urls } = server(IDEAS);
     show(fetch);
+    await findView();
     await screen.findByText(/can't tell whether yours will be accepted/);
     expect(urls).toContain(
       `POST ${SERVER}/api/v1/sleeper/leagues/${LEAGUE}/trade-ideas {"team":"1"}`,
     );
     expect(screen.getByText(/\+2\.5 points a week for you, -1\.2 for/)).toBeTruthy();
     expect(document.body.textContent).not.toMatch(/helps both|win-win/i);
-    const analyze = screen.getByRole<HTMLButtonElement>("button", { name: "Analyze trade" });
-    expect(analyze.disabled).toBe(true);
     fireEvent.click(
       screen.getByRole("button", { name: "Open in the analyzer: Wide One for Other Back" }),
     );
+    const analyze = await screen.findByRole<HTMLButtonElement>("button", { name: "Analyze trade" });
     await waitFor(() => expect(analyze.disabled).toBe(false));
+    openRosters();
     const checked = screen
       .getAllByRole<HTMLInputElement>("checkbox")
       .filter((box) => box.checked)
@@ -479,24 +496,29 @@ describe("trades worth offering", () => {
     const [idea] = IDEAS.ideas;
     const drops = [p("w1", "Spare Guy", "WR", 5)];
     show(server({ ...IDEAS, ideas: [{ ...idea!, drops }] }).fetch);
+    await findView();
     await screen.findByText("You'd have to drop Spare Guy to fit your roster.");
     cleanup();
     show(server(IDEAS).fetch);
+    await findView();
     await screen.findByText(/can't tell whether yours will be accepted/);
     expect(document.body.textContent).not.toContain("have to drop");
   });
 
   it("says when nothing is worth offering, or why there can be no ideas", async () => {
     show(server({ ...IDEAS, ideas: [] }).fetch);
+    await findView();
     await screen.findByText("No trade looks worth offering this week.");
     cleanup();
     show(server({ ...IDEAS, ideas: [], unavailable: "Trade ideas start in week 4." }).fetch);
+    await findView();
     await screen.findByText("Trade ideas start in week 4.");
   });
 
   it("shows nothing for a hidden league", async () => {
     const hidden = server({ ...IDEAS, hidden: true, ideas: [] });
     show(hidden.fetch);
+    await findView();
     await waitFor(() => expect(screen.queryByText("Trades worth offering")).toBeNull());
     await screen.findByRole("button", { name: "Analyze trade" });
   });
@@ -504,6 +526,7 @@ describe("trades worth offering", () => {
   it("asks the ESPN route on ESPN leagues and says how that was tested", async () => {
     const espn = server(IDEAS);
     show(espn.fetch, "espn");
+    await findView();
     await screen.findByText(/only tested on made-up leagues/);
     expect(espn.urls.join()).toContain(`/api/v1/espn/leagues/${LEAGUE}/trade-ideas {"team":"1"}`);
     expect(screen.getByText(/analyzer values players its own way/)).toBeTruthy();
@@ -511,6 +534,7 @@ describe("trades worth offering", () => {
     expect(document.body.textContent).not.toMatch(/helps both|win-win/i);
     cleanup();
     show(server(IDEAS).fetch);
+    await findView();
     await screen.findByText(/can't tell whether yours will be accepted/);
     expect(document.body.textContent).not.toContain("made-up leagues");
   });
@@ -518,12 +542,14 @@ describe("trades worth offering", () => {
   it("shows the server's reason when an ESPN league lacks scoring rules", async () => {
     const why = "Open your league on ESPN with the newest extension first.";
     show(server({ ...IDEAS, ideas: [], unavailable: why }).fetch, "espn");
+    await findView();
     await screen.findByText(why);
   });
 
   it("offers another try when the server takes too long", async () => {
     const { fetch, urls } = server({}, 503);
     show(fetch);
+    await findView();
     await screen.findByText("The server couldn't look for trades just now.");
     fireEvent.click(screen.getByRole("button", { name: "Look again" }));
     await waitFor(() => expect(urls.filter((u) => u.includes("trade-ideas"))).toHaveLength(2));
@@ -608,6 +634,7 @@ describe("who tends to trade", () => {
       ],
     };
     show(LABELLED, two);
+    await findView();
     await screen.findByText("Cats", { exact: false });
     const order = screen
       .getAllByRole("button", { name: /^Open in the analyzer/ })
@@ -652,7 +679,7 @@ describe("who starts more or less", () => {
         username="me_user"
       />,
     );
-    await screen.findByText("Trade analyzer");
+    await sidesReady();
     fireEvent.click(screen.getByLabelText(/Star Back/));
     fireEvent.click(screen.getByLabelText(/Other Back/));
     fireEvent.click(screen.getByRole("button", { name: "Analyze trade" }));
@@ -753,6 +780,7 @@ describe("offers for one player", () => {
   it("has a button for each skill player, named after him, once ideas are shown", async () => {
     const { fetch } = served(usual);
     show(fetch);
+    await sidesReady();
     await screen.findByRole("button", { name: "Find offers for him: Other Back" });
     expect(screen.getByRole("button", { name: "Find a trade for him: Star Back" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Find a trade for him: Wide One" })).toBeTruthy();
@@ -761,8 +789,9 @@ describe("offers for one player", () => {
 
   it("has no buttons when no ideas are shown, and none for a kicker or defense", async () => {
     show(served(() => ({ ...IDEAS, hidden: true, ideas: [] })).fetch);
+    await findView();
     await screen.findByRole("button", { name: "Analyze trade" });
-    expect(screen.queryByRole("button", { name: /Find (offers|a trade)/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Find (offers|a trade) for him/ })).toBeNull();
     cleanup();
     const league = {
       ...TRADE_LEAGUE,
@@ -774,13 +803,15 @@ describe("offers for one player", () => {
     const fetch: LeagueFetch = (url) =>
       Promise.resolve(answer(200, url.endsWith("/trade-ideas") ? IDEAS : league));
     show(fetch);
+    await sidesReady();
     await screen.findByText(/can't tell whether yours will be accepted/);
-    expect(screen.queryByRole("button", { name: /Find (offers|a trade)/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Find (offers|a trade) for him/ })).toBeNull();
   });
 
   it("asks for one player to get, shows every offer for him, and goes back", async () => {
     const { fetch, bodies } = served(usual);
     show(fetch);
+    await sidesReady();
     fireEvent.click(await screen.findByRole("button", { name: "Find offers for him: Other Back" }));
     await screen.findByRole("heading", { name: "Offers for Other Back" });
     await screen.findByText(/Offers for a player you name gained about half a point/);
@@ -795,6 +826,7 @@ describe("offers for one player", () => {
   it("asks for one player to give", async () => {
     const { fetch, bodies } = served(usual);
     show(fetch);
+    await sidesReady();
     fireEvent.click(await screen.findByRole("button", { name: "Find a trade for him: Wide One" }));
     await screen.findByRole("heading", { name: "Offers for Wide One" });
     expect(bodies.at(-1)).toBe('{"team":"1","give":"w1"}');
@@ -802,6 +834,7 @@ describe("offers for one player", () => {
 
   it("opens one of the offers in the analyzer", async () => {
     show(served(usual).fetch);
+    await sidesReady();
     fireEvent.click(await screen.findByRole("button", { name: "Find offers for him: Other Back" }));
     fireEvent.click(
       await screen.findByRole("button", {
@@ -817,6 +850,7 @@ describe("offers for one player", () => {
 
   it("says so when no offer for him passes the checks", async () => {
     show(served((b) => (b.includes('"get"') ? { ...IDEAS, ideas: [] } : IDEAS)).fetch);
+    await sidesReady();
     fireEvent.click(await screen.findByRole("button", { name: "Find offers for him: Other Back" }));
     await screen.findByText(
       "No offer for Other Back passes our checks: each one hurts you, costs them more than 2 points a week, or doesn't look like trades people make.",
@@ -832,6 +866,7 @@ describe("offers for one player", () => {
           : IDEAS,
       ).fetch,
     );
+    await sidesReady();
     fireEvent.click(await screen.findByRole("button", { name: "Find offers for him: Other Back" }));
     await screen.findByText("He couldn't be matched.");
     fireEvent.click(screen.getByRole("button", { name: "Back to the usual ideas" }));
@@ -840,10 +875,12 @@ describe("offers for one player", () => {
 
   it("marks the player being looked at", async () => {
     show(served(usual).fetch);
+    await sidesReady();
     const button = await screen.findByRole("button", { name: "Find offers for him: Other Back" });
     expect(button.getAttribute("aria-pressed")).toBe("false");
     fireEvent.click(button);
     await screen.findByRole("heading", { name: "Offers for Other Back" });
+    fireEvent.click(screen.getByRole("button", { name: "Check a trade" }));
     expect(
       screen
         .getByRole("button", { name: "Find offers for him: Other Back" })
@@ -912,6 +949,7 @@ describe("remembering offers", () => {
 
   it("shows no buttons without an account that keeps offers", async () => {
     show(keeping(false).fetch);
+    await findView();
     await screen.findByText(/can't tell whether yours will be accepted/);
     expect(screen.queryByRole("button", { name: /I offered this/ })).toBeNull();
     expect(screen.queryByRole("button", { name: /Not interested/ })).toBeNull();
@@ -921,6 +959,7 @@ describe("remembering offers", () => {
   it("marks an idea offered, looks again without it, and lists it", async () => {
     const { fetch, calls } = keeping(true);
     show(fetch);
+    await findView();
     fireEvent.click(
       await screen.findByRole("button", { name: "I offered this: Wide One for Other Back" }),
     );
@@ -946,6 +985,7 @@ describe("remembering offers", () => {
   it("records the answer and takes a mark back", async () => {
     const { fetch, calls } = keeping(true);
     show(fetch);
+    await findView();
     fireEvent.click(await screen.findByRole("button", { name: /Not interested: Wide One/ }));
     await screen.findByText(/You weren't interested\./);
     expect(calls.some((c) => c.includes('"status":"not_interested"'))).toBe(true);
@@ -962,6 +1002,7 @@ describe("remembering offers", () => {
   it("offers the same two buttons for a trade analyzed here", async () => {
     const { fetch, calls } = keeping(true);
     show(fetch);
+    await findView();
     fireEvent.click(
       await screen.findByRole("button", { name: "Open in the analyzer: Wide One for Other Back" }),
     );
@@ -982,6 +1023,7 @@ describe("remembering offers", () => {
 
   it("says so when the offer can't be saved", async () => {
     show(keeping(true, 403).fetch);
+    await findView();
     fireEvent.click(await screen.findByRole("button", { name: /I offered this: Wide One/ }));
     await waitFor(() =>
       expect(document.body.textContent).toContain("Offers are kept for signed-in accounts only."),
@@ -991,6 +1033,7 @@ describe("remembering offers", () => {
   it("keeps the list when the ideas are hidden, so an open offer can still be answered", async () => {
     const { fetch, calls } = keeping(true, 200, true, true);
     show(fetch);
+    await findView();
     await screen.findByText("Your offers");
     expect(screen.queryByText("Trades worth offering")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "They said no" }));
@@ -1002,6 +1045,7 @@ describe("remembering offers", () => {
 
   it("shows a failed save in the list when the ideas are hidden", async () => {
     show(keeping(true, 403, true, true).fetch);
+    await findView();
     fireEvent.click(await screen.findByRole("button", { name: "They accepted" }));
     await screen.findByText("Offers are kept for signed-in accounts only.");
     expect(screen.getByText("Your offers")).toBeTruthy();
@@ -1009,6 +1053,7 @@ describe("remembering offers", () => {
 
   it("shows nothing for hidden ideas when there are no offers", async () => {
     show(keeping(true, 200, true, false).fetch);
+    await findView();
     await screen.findByRole("button", { name: "Analyze trade" });
     await waitFor(() => expect(screen.queryByText("Your offers")).toBeNull());
   });
@@ -1024,6 +1069,7 @@ describe("remembering offers", () => {
       return inner(url, init);
     };
     show(fetch);
+    await findView();
     fireEvent.click(await screen.findByRole("button", { name: "They accepted" }));
     await screen.findByText("The server couldn't look for trades just now.");
     expect(screen.getByText("Your offers")).toBeTruthy();
@@ -1032,6 +1078,7 @@ describe("remembering offers", () => {
   it("never says the app sends an offer", async () => {
     const { fetch } = keeping(true);
     show(fetch);
+    await findView();
     fireEvent.click(await screen.findByRole("button", { name: /I offered this: Wide One/ }));
     await screen.findByText("Your offers");
     expect(document.body.textContent).not.toMatch(
@@ -1120,27 +1167,48 @@ describe("checking an offer you received (#946)", () => {
     expect(confidenceLine({ ...bothLose, confidence: odds("2") }, "1")).toContain("(here Rams)");
   });
 
-  it("has a button at the top that goes to the analyzer, only while trades are listed", async () => {
-    const scrolled = vi.fn();
-    Element.prototype.scrollIntoView = scrolled;
+  it("opens on the check, with a switch to the ideas only while there are some", async () => {
     open(IDEAS);
-    const button = await screen.findByRole("button", { name: "Got an offer? Check it" });
-    fireEvent.click(button);
-    expect(scrolled).toHaveBeenCalledWith({ block: "start" });
-    expect(document.activeElement?.textContent).toBe("Trade analyzer");
+    await sidesReady();
+    const find = await screen.findByRole("button", { name: "Find a trade" });
+    expect(screen.getByRole("button", { name: "Check a trade" }).getAttribute("aria-pressed")).toBe(
+      "true",
+    );
+    fireEvent.click(find);
+    expect(find.getAttribute("aria-pressed")).toBe("true");
+    expect(screen.queryByRole("button", { name: "Analyze trade" })).toBeNull();
     cleanup();
     open({ ...IDEAS, hidden: true, ideas: [] });
-    await screen.findByText("Trade analyzer");
-    await waitFor(() => expect(screen.queryByText(/Open in the analyzer/)).toBeNull());
-    expect(screen.queryByRole("button", { name: "Got an offer? Check it" })).toBeNull();
+    await sidesReady();
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Find a trade" })).toBeNull());
+    expect(screen.getByRole("button", { name: "Analyze trade" })).toBeTruthy();
+  });
+
+  it("gives focus back to Add a player when the roster closes, and filters by name", async () => {
+    open(IDEAS);
+    await screen.findByRole("heading", { name: "You give" });
+    const add = screen.getByRole("button", { name: "Add a player: You give" });
+    fireEvent.click(add);
+    fireEvent.input(screen.getByRole("searchbox", { name: "Search players: You give" }), {
+      target: { value: "wide" },
+    });
+    expect(screen.getAllByRole("checkbox")).toHaveLength(1);
+    fireEvent.click(screen.getByRole("checkbox"));
+    fireEvent.click(screen.getByRole("button", { name: "Done" }));
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    await waitFor(() =>
+      expect(document.activeElement?.getAttribute("aria-label")).toBe("Add a player: You give"),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Remove Wide One" }));
+    expect(screen.queryByRole("button", { name: "Remove Wide One" })).toBeNull();
   });
 
   it("shows what is picked beside Analyze trade once each side has a player", async () => {
     open(IDEAS);
-    await screen.findByText("Trade analyzer");
-    expect(screen.queryByText(/^You give/)).toBeNull();
+    await sidesReady();
+    expect(screen.queryByText(/^You give .*, get /)).toBeNull();
     fireEvent.click(screen.getByLabelText(/Star Back/));
-    expect(screen.queryByText(/^You give/)).toBeNull(); // only one side so far
+    expect(screen.queryByText(/^You give .*, get /)).toBeNull(); // only one side so far
     fireEvent.click(screen.getByLabelText(/Other Back/));
     expect(screen.getByText("You give Star Back, get Other Back")).toBeTruthy();
     fireEvent.click(screen.getByLabelText(/Hurt Guy/));
@@ -1149,7 +1217,7 @@ describe("checking an offer you received (#946)", () => {
 
   it("starts the result with your side, headed You", async () => {
     open(IDEAS);
-    await screen.findByText("Trade analyzer");
+    await sidesReady();
     fireEvent.click(screen.getByLabelText(/Star Back/));
     fireEvent.click(screen.getByLabelText(/Other Back/));
     fireEvent.click(screen.getByRole("button", { name: "Analyze trade" }));
@@ -1158,7 +1226,7 @@ describe("checking an offer you received (#946)", () => {
     expect(screen.getByRole("heading", { name: "You" })).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Rams" })).toBeTruthy();
     expect(screen.queryByRole("heading", { name: "Little Lambs" })).toBeNull();
-    expect(screen.getByText(/^You get/).textContent).toBe("You get Other Back for Star Back");
+    expect(screen.getByText(/^You get .+/).textContent).toBe("You get Other Back for Star Back");
     // the notes below stay
     expect(screen.getByText(/Estimate, not a promise/)).toBeTruthy();
   });
@@ -1180,7 +1248,7 @@ describe("checking an offer you received (#946)", () => {
         username="me_user"
       />,
     );
-    await screen.findByText("Trade analyzer");
+    await sidesReady();
     fireEvent.click(screen.getByLabelText(/Star Back/));
     fireEvent.click(screen.getByLabelText(/Other Back/));
     expect(screen.getByText("Little Lambs gives Star Back, gets Other Back")).toBeTruthy();
@@ -1194,7 +1262,7 @@ describe("checking an offer you received (#946)", () => {
 
   it("starts with you when your team is the second side of the trade", async () => {
     open(IDEAS);
-    await screen.findByText("Trade analyzer");
+    await sidesReady();
     // pick the Rams on the left: Little Lambs (you) moves to the right
     fireEvent.change(screen.getAllByRole("combobox")[0]!, { target: { value: "2" } });
     fireEvent.click(screen.getByLabelText(/Other Back/));
@@ -1205,7 +1273,7 @@ describe("checking an offer you received (#946)", () => {
     expect(screen.getByText(/^Costs you about 30\.0 points/)).toBeTruthy();
     expect(screen.getByRole("heading", { name: "You" })).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Rams" })).toBeTruthy();
-    expect(screen.getByText(/^You get/).textContent).toBe("You get Other Back for Star Back");
+    expect(screen.getByText(/^You get .+/).textContent).toBe("You get Other Back for Star Back");
   });
 });
 
@@ -1261,6 +1329,7 @@ describe("Try again on a wait that never ends (#1007)", () => {
         await vi.advanceTimersByTimeAsync(0);
       });
       expect(ideas).toHaveLength(1);
+      fireEvent.click(screen.getByRole("button", { name: "Find a trade" }));
       await act(async () => {
         await vi.advanceTimersByTimeAsync(15_000);
       });

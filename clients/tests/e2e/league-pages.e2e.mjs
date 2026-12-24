@@ -469,14 +469,31 @@ function screens() {
                     if (id === "trade") {
                         // One tap from the top to the analyzer, then one player from each
                         // side, then the analysis.
-                        await page.locator(".otl-trade-players input").first().waitFor();
-                        await page.getByRole("button", { name: "Got an offer? Check it" }).click();
+                        // The check is what opens; each side's roster opens from its card.
+                        await page
+                            .getByRole("button", { name: "Find a trade", exact: true })
+                            .waitFor();
+                        // A card's button goes once its roster is open, so the second one first.
+                        await page
+                            .getByRole("button", { name: /^Add a player/ })
+                            .nth(1)
+                            .click();
+                        await page.getByRole("button", { name: /^Add a player/ }).click();
                         const phone = (page.viewportSize()?.width ?? 1000) <= 640;
                         for (const team of await page.locator(".otl-trade-team").all()) {
-                            await team.locator(".otl-trade-players input").first().check();
+                            await team
+                                .locator(".otl-trade-players input[type=checkbox]")
+                                .first()
+                                .check();
                             // The last player of a long list can be reached under the bar.
-                            await team.locator(".otl-trade-players input").last().check();
-                            await team.locator(".otl-trade-players input").last().uncheck();
+                            await team
+                                .locator(".otl-trade-players input[type=checkbox]")
+                                .last()
+                                .check();
+                            await team
+                                .locator(".otl-trade-players input[type=checkbox]")
+                                .last()
+                                .uncheck();
                         }
                         if (phone) await phoneTradeFits(page);
                         await page.getByRole("button", { name: "Analyze trade" }).click();
@@ -486,6 +503,9 @@ function screens() {
                             .first()
                             .waitFor();
                         // A suggested trade fills both sides of the analyzer.
+                        await page
+                            .getByRole("button", { name: "Find a trade", exact: true })
+                            .click();
                         await page.locator(".otl-ideas button").first().click();
                         await page.getByRole("button", { name: "Analyze trade" }).click();
                         await page.getByRole("heading", { name: shown }).waitFor();
@@ -546,6 +566,7 @@ function screens() {
                     json(route, tradeIdeasWithOffers(extremes)),
                 );
                 await openTab(page, "Trade analyzer");
+                await page.getByRole("button", { name: "Find a trade", exact: true }).click();
                 await page.getByRole("heading", { name: "Your offers" }).waitFor();
                 await page.getByRole("button", { name: "They accepted" }).waitFor();
             },
@@ -563,7 +584,15 @@ function screens() {
                 );
                 await openTab(page, "Trade analyzer");
                 // (On a phone the button shows once the player is ticked.)
-                const theirs = page.locator(".otl-trade-team").nth(1).locator("input");
+                await page.getByRole("button", { name: "Find a trade", exact: true }).waitFor();
+                await page
+                    .getByRole("button", { name: /^Add a player/ })
+                    .nth(1)
+                    .click();
+                const theirs = page
+                    .locator(".otl-trade-team")
+                    .nth(1)
+                    .locator("input[type=checkbox]");
                 for (let k = 0; k < 12; k += 1) {
                     if (
                         (await page.getByRole("button", { name: /^Find offers for him/ }).count()) >
@@ -604,6 +633,10 @@ function screens() {
             act: async (page) => {
                 await page.route("**/trade-ideas", (route) => json(route, body, status));
                 await openTab(page, "Trade analyzer");
+                // With ideas, they are behind the switch; when they can't be loaded there is
+                // only the check, and the reason shows below it.
+                if (status === 200)
+                    await page.getByRole("button", { name: "Find a trade", exact: true }).click();
                 await page.getByText(text).waitFor();
             },
         });
@@ -636,6 +669,7 @@ function screens() {
                 });
                 await switchTo(page, "ESPN");
                 await openTab(page, "Trade analyzer");
+                await page.getByRole("button", { name: "Find a trade", exact: true }).click();
                 await page.getByText(text).first().waitFor();
             },
         });
