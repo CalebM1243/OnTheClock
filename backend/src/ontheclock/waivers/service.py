@@ -69,7 +69,12 @@ from ontheclock.waivers.matchup import EASTERN, GameLines, WeekLines, started_pl
 from ontheclock.waivers.news import CALM_SECONDS, NewsWindow, news_window, refresh_seconds
 from ontheclock.waivers.replay import NOT_ROSTER, ReplayError, lineup_seats
 from ontheclock.waivers.rules import position_limits
-from ontheclock.waivers.season_end import final_week, sleeper_over, sleeper_season
+from ontheclock.waivers.season_end import (
+    LAST_NFL_WEEK,
+    final_week,
+    sleeper_over,
+    sleeper_season,
+)
 from ontheclock.waivers.sleeper_average import SleeperAverage
 from ontheclock.waivers.small_moves import WednesdayOutlook, Window, week_window
 from ontheclock.waivers.stand_in import (
@@ -608,7 +613,7 @@ class WaiverService:
         roster = _active(team)
         started, locked = await self._kickoffs(lines, int(season), week, players, team, lineup)
         # Off the event loop: the lineup search takes a fair part of a second in big leagues.
-        regular, _, playoffs = sleeper_season(settings, len(rosters))
+        regular, _, playoffs = season_weeks(settings, len(rosters))
         last_week, season_end = last_regular_week(settings), final_week(regular, playoffs)
         chop: SleeperElimination | None = None
         if is_guillotine(league):
@@ -1229,10 +1234,22 @@ def _team_of(rosters: Sequence[Any], user_id: str) -> Mapping[str, Any]:
     raise NotFoundError("that user has no team in this league")
 
 
+def season_weeks(settings: Mapping[str, float], teams: int) -> tuple[int, int, int]:
+    """:func:`~ontheclock.waivers.season_end.sleeper_season`, knowing that Sleeper's
+    ``playoff_week_start`` 0 is a league without playoffs: every NFL week counts."""
+    if settings.get("playoff_week_start") == 0:
+        _, playoff_teams, _ = sleeper_season(settings, teams)
+        return LAST_NFL_WEEK, playoff_teams, 0
+    return sleeper_season(settings, teams)
+
+
 def last_regular_week(settings: Mapping[str, float]) -> int | None:
     """The league's last regular-season week: ``playoff_week_start`` less one (as the
-    backtest's replay reads it); ``None`` when missing or not a week."""
+    backtest's replay reads it), the last NFL week for 0 (no playoffs); ``None`` when
+    missing or not a week."""
     start = settings.get("playoff_week_start")
+    if start == 0:
+        return LAST_NFL_WEEK
     if start is None or start != int(start) or not 2 <= start <= MAX_WEEK + 1:
         return None
     return int(start) - 1
