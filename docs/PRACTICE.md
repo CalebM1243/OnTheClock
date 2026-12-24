@@ -44,15 +44,29 @@ on the page is the live one, fed by the same `PracticeSource`.
   whose draft order isn't set is refused by hand instead of shuffled; traded picks and keepers
   aren't read (said in the draft's notes).
 - **Registry**: a practice draft never ends a by-hand draft of the same account (it is refused
-  with a message if only by-hand drafts are left to make room); a finished by-hand draft makes room like a practice draft; a new by-hand draft ends the oldest
+  with a 409 and a message if only by-hand drafts are left to make room, and the page offers to end
+  them after asking: `DELETE .../by-hand` ends the account's by-hand drafts, 200 `{ended: n}`); a finished by-hand draft makes room like a practice draft; a new by-hand draft ends the oldest
   practice draft first, then the oldest by-hand one.
 - **Same advice**: with the same board, a by-hand draft's advice is equal to a practice draft's,
   and after pick, undo, other pick equal to a draft that never had the first pick
   (`tests/unit/test_practice_by_hand.py`; the odds' seed is pinned there, since it includes the
   draft's id and the board's version). The page is checked in a browser at 1280 px (typing and
   Enter only, 60 picks) and 390 px (touch) in `clients/tests/e2e/practice-hand.e2e.mjs`.
-- Not covered: auctions, keepers, changing a pick in the middle (undo back to it), switching a
-  live draft over by itself.
+- **Go on from a followed draft**: `POST /api/v1/practice/from-draft` with `{draftId, slot}` (a
+  Sleeper draft id or an ESPN feed id, and the person's board column) copies the board the server
+  already follows into a new by-hand draft: settings, teams, order, traded picks, scoring and every
+  pick so far, in one request. A pick the list doesn't have goes in as someone not on the list.
+  Same ownership as the live channel: another account's feed, or a draft the server isn't
+  following, is a 404 (the same answer); an auction, a draft with keepers, an order not set, a
+  board with a missing pick, or a draft that is over is a 422. The followed draft keeps running
+  (`PracticeDrafts.from_board`, `tests/unit/test_practice_from_board.py`). The panel offers it as
+  **Go on by hand** on the phone page and in the extension once the board has been behind for 20
+  seconds (`useBehindFor` in `ui/LivePanel.tsx`): it opens `/app/practice/?from=<draft>&slot=<n>`
+  in a new tab, which makes the request and takes the ask out of the address. Nothing is kept in
+  the browser for that draft, so after a server restart press the button again. The browser test is
+  `clients/tests/e2e/by-hand-carry.e2e.mjs`.
+- Not covered: auctions, keepers, changing a pick in the middle (undo back to it), joining the
+  hand-entered picks back into the live draft.
 
 ## ESPN leagues
 
@@ -68,6 +82,18 @@ as a snake) and team names. It is then held like a chosen-settings draft (Sleepe
 players, no league to read past drafts from), so every computer seat starts from the
 average drafter: past ESPN seasons are not used here yet. Deleting the account forgets
 its leagues. The extension must be rebuilt for the new message.
+
+**One league on every page (#993).** The same read also gives the prep pages their league.
+`GET /api/v1/practice/espn-leagues` carries, besides the name and teams, the person's
+real first-round draft spot (`draftSlot`: `null` until ESPN has set a whole order, and
+always `null` for an auction, never the practice draft's random one), the scoring
+(`ppr`, `half` or `std`, only when the league scores exactly that per reception; else
+`null`: "check this"), the tight end bonus, passing touchdown (4 or 6), the lineup and
+bench in the cheat sheet's slots and an auction's budget (`practice/espn.py:espn_facts`,
+which maps the league with the same code a practice draft uses). "Your league"
+(`clients/src/site/espn-known.ts`) merges this with the waivers read
+(`GET /api/v1/espn/leagues`) by league id and fills the setup from it, so Board, Cheat
+sheet, Keepers, Scouting and the practice draft show one spot, size and scoring.
 
 ## Auctions
 
@@ -99,8 +125,40 @@ Routes: `POST /api/v1/practice/{id}/nominate {playerId, maxBid}` and
 `POST /api/v1/practice/{id}/bid {maxBid}`; the state's `auction` holds the money, the
 phase (`nominate` / `bid` / none), the player up and the last sale.
 
+On the page: a bid or the live channel finding no such draft (a server restart) shows the
+"ended" card below, not the bid form and the panel's Sleeper/ESPN hint. "New draft" in the
+middle of an auction asks first ("Leave this auction? Your N players and $X left are
+lost"); a snake draft or a finished auction goes straight on. "0" typed in the bid box is
+refused like any other number that can't be a bid (the Pass button is the pass). A player the
+pick models' table lists with no fantasy position (a two-way player Sleeper calls a
+defensive back) gets the position the projections read for him, when they name him.
+
 Limits (`practice/drafts.py`): 60 drafts held, 2 per account (a third replaces the
 oldest), ended after 3 h idle or 12 h in all; one draft's work runs under its own lock and
 a run of computer picks longer than 20 s finishes on best-by-ADP. Memory only: nothing
 is written, and deleting the account ends its drafts. A league's id and names never
 leave the person's own draft.
+
+A restart ends every practice draft, so an automatic deploy waits for them: `/healthz`
+`liveDrafts` counts a draft used in the last 10 minutes (30 for a by-hand board), not
+one left open (`PracticeLimits.active_seconds`, `by_hand_active_seconds`).
+
+## Opening on a league
+
+- `/app/practice/?league=<sleeper id>` opens on "Sleeper league" and reads it.
+- `/app/practice/?espn=<digits>` opens on "ESPN league" with that league chosen (the League page's
+  "Practice in this league" card sends it). If the league isn't among `GET /practice/espn-leagues`
+  the page says to open it on ESPN on the computer once, chooses nothing, and the other modes
+  still work. Anything that isn't digits is ignored.
+- With neither in the address, an ESPN league in "Your league" opens the form on it when it is
+  kept; otherwise the form starts on "Settings" as before.
+
+## When a draft has ended, and where a new one opens
+
+- A practice draft the server no longer has (a restart, three idle hours, the same account
+  starting others elsewhere) answers 404. The page then shows one card, "This practice draft has
+  ended", with one "Start a new one" button that starts with the same settings (the settings
+  screen when the page never had them, after a reload). No clock line, Draft buttons or report
+  line stay.
+- A new draft opens at the top of the page, once per draft and never on a pick, so the panel's
+  best pick is on the first screen of a phone (browser test `practice-top.e2e.mjs`).

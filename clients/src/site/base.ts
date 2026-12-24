@@ -24,6 +24,7 @@ html, body { margin: 0; min-height: 100%; background: var(--ot-bg); color: var(-
 .ots-header { display: flex; align-items: center; justify-content: space-between; gap: var(--ot-space-2) var(--ot-space-4); flex-wrap: wrap; padding-bottom: var(--ot-space-3); margin-bottom: var(--ot-space-1); border-bottom: 1px solid var(--ot-line); }
 .ots-header h1 { margin: 0; font-size: var(--ot-text-lg); font-weight: 700; display: flex; align-items: center; gap: 10px; letter-spacing: -0.01em; }
 .ots-header h1 svg { color: var(--ot-accent); flex: none; }
+.ots-header h1 .ots-brand { font-weight: inherit; }
 .ots-header h1 span { color: var(--ot-muted); font-weight: 500; }
 .ots-header h1 span::before { content: "/" / ""; margin-right: 10px; color: var(--ot-line-strong); }
 .ots-header h1 span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -32,6 +33,9 @@ html, body { margin: 0; min-height: 100%; background: var(--ot-bg); color: var(-
   .ots-header h1 { flex: 1 1 0; min-width: 0; white-space: nowrap; }
   .ots-header { padding-bottom: var(--ot-space-2); }
 }
+/* Under 375 px (a narrow Android, or text at 130%) the page's name matters more than the
+   brand: "OnTheClock /" is hidden but still read out, so the name shows whole. */
+@media (max-width: 374px) { .ots-header h1 .ots-brand { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; } .ots-header h1 span::before { content: none; } }
 .ots-pages { display: flex; flex-wrap: wrap; gap: 2px; margin: calc(-1 * var(--ot-space-1)) 0 0; }
 .ots-pages a { display: inline-flex; align-items: center; min-height: var(--ot-control); padding: 0 var(--ot-space-3); border-bottom: 2px solid transparent; color: var(--ot-muted); font-size: var(--ot-text-sm); font-weight: 600; text-decoration: none; white-space: nowrap; }
 .ots-pages a:hover { color: var(--ot-text); }
@@ -53,6 +57,15 @@ html, body { margin: 0; min-height: 100%; background: var(--ot-bg); color: var(-
 
 :where(.ots-frame) :where(details) { font-size: var(--ot-text-sm); }
 :where(.ots-frame) :where(summary) { cursor: pointer; color: var(--ot-text-2); min-height: 32px; display: list-item; line-height: 32px; }
+/* Only pages inside .ots-frame get this. The static Guide, Terms and Privacy pages, the extension
+   options page and the draft overlay's news fold (.otc-news) keep their own marks on purpose. */
+/* One mark for everything that opens: a chevron that turns when open. It is a ::before so it
+   survives a page giving its own summary display:flex, which hides the browser's marker. */
+.ots-frame summary { list-style: none; }
+.ots-frame summary::-webkit-details-marker { display: none; }
+.ots-frame summary::before { content: ""; display: inline-block; flex: none; box-sizing: border-box; width: 7px; height: 7px; margin: 0 10px 2px 3px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(-45deg); transition: transform .12s; }
+.ots-frame details[open] > summary::before { transform: rotate(45deg); margin-bottom: 4px; }
+@media (prefers-reduced-motion: reduce) { .ots-frame summary::before { transition: none; } }
 :where(.ots-frame) :where(table) { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; font-size: var(--ot-text-sm); }
 :where(.ots-frame) :where(th, td) { text-align: left; padding: var(--ot-space-2) var(--ot-space-3) var(--ot-space-2) 0; border-bottom: 1px solid var(--ot-line); vertical-align: top; }
 :where(.ots-frame) :where(thead th, th[scope="col"]) { color: var(--ot-muted); font-weight: 600; font-size: var(--ot-text-xs); text-transform: uppercase; letter-spacing: .05em; vertical-align: bottom; }
@@ -67,6 +80,7 @@ const BUTTONS = `
 :where(.ots-frame) :where(button:disabled) { cursor: not-allowed; }
 .ot-btn, :where(.ots-card) :where(button:not([class])) { display: inline-flex; align-items: center; justify-content: center; gap: var(--ot-space-2); min-height: var(--ot-control); padding: 0 var(--ot-space-4); border-radius: var(--ot-radius-md); border: 1px solid var(--ot-line-strong); background: var(--ot-raised); color: var(--ot-text); font: inherit; font-size: var(--ot-text-sm); font-weight: 600; cursor: pointer; white-space: nowrap; }
 .ot-btn:hover:not(:disabled), :where(.ots-card) :where(button:not([class]):hover:not(:disabled)) { border-color: var(--ot-muted); }
+.ot-btn[data-wrap="true"] { white-space: normal; text-align: center; padding-top: var(--ot-space-1); padding-bottom: var(--ot-space-1); }
 .ot-btn[data-kind="primary"] { background: var(--ot-accent); border-color: var(--ot-accent); color: var(--ot-accent-ink); font-weight: 700; }
 .ot-btn[data-kind="primary"]:hover:not(:disabled) { background: #ffc14d; border-color: #ffc14d; }
 .ot-btn[data-kind="quiet"] { background: transparent; border-color: transparent; color: var(--ot-link); padding: 0 var(--ot-space-2); }
@@ -79,7 +93,7 @@ const FIELDS = `
 :where(.ots-frame) :where(input:not([type="checkbox"], [type="radio"]), select, textarea) { box-sizing: border-box; min-height: var(--ot-control); padding: 0 var(--ot-space-3); border-radius: var(--ot-radius-md); border: 1px solid var(--ot-line-strong); background: var(--ot-inset); color: var(--ot-text); font: inherit; font-size: var(--ot-text-base); min-width: 0; }
 /* Safari on iPhone zooms the page in on a field whose text is under 16px, and stays there. */
 @media (pointer: coarse), (max-width: 480px) { :where(.ots-frame) :where(input:not([type="checkbox"], [type="radio"]), select, textarea) { font-size: 16px; } }
-:where(.ots-frame) :where(input::placeholder) { color: var(--ot-faint); }
+:where(.ots-frame) :where(input, textarea)::placeholder { color: var(--ot-muted); opacity: 1; }
 :where(.ots-frame) :where(input:hover, select:hover) { border-color: var(--ot-muted); }
 :where(.ots-frame) :where(input[aria-invalid="true"]) { border-color: var(--ot-bad); }
 `;
@@ -101,6 +115,7 @@ const SWITCHES = `
 .ot-tabbar button:hover { color: var(--ot-text); }
 .ot-tabbar button[aria-pressed="true"], .ot-tabbar button[aria-selected="true"] { color: var(--ot-text); border-bottom-color: var(--ot-accent); }
 .ot-tabbar button:focus-visible { outline-offset: -2px; }
+@media (forced-colors: active) { .ot-tabbar button { border-bottom-color: Canvas; } .ot-tabbar button[aria-pressed="true"], .ot-tabbar button[aria-selected="true"] { border-bottom-color: Highlight; } }
 `;
 
 /** Small shared pieces: badges, positive/negative numbers, empty states. */

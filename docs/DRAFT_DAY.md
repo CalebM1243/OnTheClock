@@ -18,7 +18,11 @@ at 6.2 s from the saved copy of its projections.
    and trying it that early is only a rehearsal.
 2. Print the cheat sheet (`/app/cheatsheet/` on the server). It works on paper whatever
    happens to any server.
-3. **No merges on draft day.** A merge to main deploys automatically (the server is
+3. Save your notes: on the Prep page, My notes, press **Save my notes to a file** and keep
+   the file (on an iPhone, Save to Files). The tags and notes you typed by hand are the one
+   thing on the server that can't be made again if its disk is lost. After a loss, make a new
+   account, open My notes and press **Load notes from a file**.
+4. **No merges on draft day.** A merge to main deploys automatically (the server is
    restarted and drafts under way are waited for, but don't test it). On GitHub:
    Actions, "deploy", the **...** menu, Disable workflow. Enable it again afterwards.
 
@@ -57,6 +61,13 @@ Enter the picks yourself:
    the server has it.
 5. The panel beside the box is the live one (advice, who lasts, opponents), on the board you
    make. The advice equals what the live draft gives for the same picks.
+
+If the panel stays **Behind** for 20 seconds, it offers **Go on by hand** (phone page and
+extension; snake drafts without keepers). It opens the Practice page in a new tab with the board
+the server already has, every pick so far included, so only the next picks are typed. The live
+draft keeps running in the first tab, so nothing is lost if the feed comes back. The picks
+entered after going on are not kept in the browser (the page says so): after a server restart,
+press the button again. Pressing it twice makes a second copy of the board as it was.
 
 A league whose draft order isn't set yet is refused (use Settings and your draft spot), and traded
 picks and keepers are not read: the pick on the clock may then belong to another team than shown.

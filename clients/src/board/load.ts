@@ -3,6 +3,7 @@
  * globals: the page passes its own `fetch`. Every call is bounded by a timeout and never
  * throws; an access key goes only to a server the dashboard would send it to.
  */
+import { hostAnswered, SERVER_OFF } from "../core/host-answer";
 import type { BoardOut, NoteOut } from "../core/api.gen";
 import { checkServerUrl } from "../core/server-url";
 import { NEEDS_HTTPS } from "../stats/load";
@@ -24,6 +25,8 @@ export type Result<T> =
   | { readonly kind: "needs-key"; readonly wrongKey: boolean }
   | { readonly kind: "problem"; readonly message: string };
 
+/** The answer to a 429; loading a notes file waits and goes on when it sees it. */
+export const TOO_MANY = "Too many tries from here. Wait a minute.";
 export const LOAD_TIMEOUT_MS = 30_000;
 export const MAX_NOTE = 500;
 
@@ -55,7 +58,7 @@ function failure(status: number, token: string): Result<never> {
     case 409:
       return { kind: "problem", message: "There are no projections for this season yet." };
     case 429:
-      return { kind: "problem", message: "Too many tries from here. Wait a minute." };
+      return { kind: "problem", message: TOO_MANY };
     case 503:
       return {
         kind: "problem",
@@ -92,6 +95,7 @@ async function call<T>(
       credentials: "same-origin",
     });
     if (answer.status === 401 && !secure) return { kind: "problem", message: NEEDS_HTTPS };
+    if (await hostAnswered(answer)) return { kind: "problem", message: SERVER_OFF };
     if (answer.status !== 200) return failure(answer.status, secure ? token : "");
     const value = read(await answer.json());
     return value === undefined ? { kind: "problem", message: UNEXPECTED } : { kind: "ok", value };

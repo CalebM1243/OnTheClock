@@ -224,7 +224,9 @@ class EspnDraftSource:
         self._closed = False
         self._streaming = False
         self._overflowed = False
-        self.started_at = self.last_push = self.last_heard = monotonic()
+        self.started_at = self.last_push = self.last_heard = self.last_lines = monotonic()
+        """``last_lines``: when a batch that carried lines (not just a heartbeat) was
+        last applied: a page whose room is dead still beats every 10 s."""
         """``last_heard``: when a pick line (or the room's state on join) was last read."""
         self.unreadable = 0
         """Pick lines in a row that could not be read."""
@@ -421,6 +423,8 @@ class EspnDraftSource:
                 events.extend(self.tracker.apply(each, observed_at))
         self.lines_read += read
         self.last_push = self._monotonic()
+        if batch:
+            self.last_lines = self.last_push
         self._goodbye_at = None
         if self._reported is not None:
             # Missing picks filled meanwhile must not clear what this feed reported.
@@ -450,6 +454,26 @@ class EspnDraftSource:
         if self._goodbye_at is None:
             self._goodbye_at = self._monotonic()
         self._wake.set()
+
+    def leading(self) -> bool:
+        """True while a page is plainly feeding this source: it has not ended, was not
+        told goodbye for longer than the grace, and was heard within ``quiet_seconds``.
+        Another page of the same account follows a feed only while this holds; past it,
+        that page takes over with a feed of its own."""
+        if self._closed:
+            return False
+        now = self._monotonic()
+        if (
+            self._goodbye_at is not None
+            and now - self._goodbye_at >= self.limits.goodbye_grace_seconds
+        ):
+            return False
+        return now - self.last_push < self.limits.quiet_seconds
+
+    def lines_quiet(self) -> bool:
+        """True when no batch has carried a line for ``quiet_seconds``, whatever the
+        heartbeats say: the page feeding this source hears nothing from its room."""
+        return self._monotonic() - self.last_lines >= self.limits.quiet_seconds
 
     def rematch(self, index: SleeperIndex) -> None:
         """Match the board's players again, now that Sleeper's player list is here."""
@@ -604,6 +628,8 @@ class EspnFeeds:
         # the one started after it, so a viewer of the old one can be sent on.
         self._last: OrderedDict[tuple[str, tuple[str, str]], str] = OrderedDict()
         self._moved: OrderedDict[str, str] = OrderedDict()
+        self._ended_owners: OrderedDict[str, object | None] = OrderedDict()
+        """Who started each ended feed: its board can be read for some minutes more."""
         self._lists: dict[tuple[str, str, str], tuple[EspnPlayer, ...]] = {}
         """The last player list each client sent for a league and season."""
 
@@ -745,6 +771,12 @@ class EspnFeeds:
             latest = newer
         return None if latest == feed_id else self.get(latest)
 
+    def owner_of(self, feed_id: str) -> object | None:
+        """Who started ``feed_id``, also after it ended; ``None``: not known, or started
+        without a caller."""
+        feed = self.get(feed_id)
+        return feed.owner if feed is not None else self._ended_owners.get(feed_id)
+
     def open_feeds(self) -> list[EspnFeed]:
         """Every feed that has not ended, oldest first."""
         self._prune()
@@ -762,6 +794,9 @@ class EspnFeeds:
     def end(self, feed_id: str) -> None:
         feed = self._feeds.pop(feed_id, None)
         if feed is not None:
+            self._ended_owners[feed_id] = feed.owner
+            while len(self._ended_owners) > MAX_REMEMBERED_FEEDS:
+                self._ended_owners.popitem(last=False)
             feed.source.close()
             if self._on_end is not None:
                 try:

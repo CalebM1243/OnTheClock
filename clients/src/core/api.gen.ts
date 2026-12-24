@@ -135,6 +135,12 @@ export interface AuctionRow {
   readonly title: SeasonRate;
 }
 
+export interface AutoSubOut {
+  readonly before: string;
+  readonly starter: LineupPlayerOut;
+  readonly sub: LineupPlayerOut;
+}
+
 export interface AvailabilityReport {
   readonly adpKey: string;
   readonly afterPickNo: number | null;
@@ -549,7 +555,12 @@ export interface EdgeRow {
   readonly withoutOddsAnySeason: Interval;
 }
 
+export interface EndedByHand {
+  readonly ended: number;
+}
+
 export interface EspnLeagueKept {
+  readonly drafted: boolean | null;
   readonly guillotine: boolean;
   readonly leagueId: string;
   readonly readAt: string;
@@ -563,10 +574,16 @@ export interface EspnLeagueKept {
  * An ESPN league the person's extension sent, to practice in.
  */
 export interface EspnPracticeLeague {
+  readonly budget: number | null;
+  readonly draftSlot: number | null;
   readonly draftType: string;
   readonly leagueId: string;
   readonly name: string;
+  readonly passTd: 4 | 6 | null;
+  readonly scoring: "ppr" | "half" | "std" | null;
   readonly season: number;
+  readonly slots: Readonly<Partial<Record<RosterSlot, number>>>;
+  readonly tePremium: number | null;
   readonly teams: number;
   readonly yourTeam: string | null;
 }
@@ -872,6 +889,7 @@ export interface LineupMoveOut {
 }
 
 export interface LineupOut {
+  readonly autoSubs?: readonly AutoSubOut[];
   readonly best: readonly LineupSeatOut[];
   readonly changes: readonly LineupSwapOut[];
   readonly closeCalls: readonly LineupSwapOut[];
@@ -1757,13 +1775,20 @@ export interface ShownHabit {
 }
 
 export interface SleeperLeagueFormat {
+  readonly draftId: string | null;
+  readonly draftSlot: number | null;
   readonly guillotine: boolean;
+  readonly hasPlayers: boolean | null;
+  readonly name: string | null;
+  readonly status: string | null;
 }
 
 export interface SleeperUserLeague {
+  readonly draftId: string | null;
   readonly guillotine: boolean;
   readonly leagueId: string;
   readonly name: string;
+  readonly status: string | null;
   readonly teams: number | null;
 }
 

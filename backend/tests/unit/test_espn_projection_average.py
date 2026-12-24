@@ -363,7 +363,7 @@ def test_sleeper_is_read_while_either_use_is_on(injuries: bool, average: bool, m
         assert (api_waivers.get_espn_news(app) is not None) is made
 
 
-def test_a_knockout_leagues_late_bids_and_lineup_are_averaged() -> None:
+def test_a_knockout_leagues_guillotine_bids_and_lineup_are_averaged() -> None:
     snapshot = knockout_snapshot()
     games = WeekLines(
         {t: Game(None, None, True, KICKOFF) for t in filter(None, map(nfl_team, PRO_TEAMS))},

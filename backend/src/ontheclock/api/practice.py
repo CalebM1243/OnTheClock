@@ -38,13 +38,15 @@ from ontheclock.api.security import (
     require_token,
     websocket_session,
 )
-from ontheclock.domain.models import DomainModel
+from ontheclock.domain.enums import RosterSlot
+from ontheclock.domain.models import MAX_TEAMS, DomainModel
 from ontheclock.engine import UpcomingPick
 from ontheclock.league_copies import Apply, Copy, Kind, keep_copy, restored
 from ontheclock.practice.auction import AuctionTurnError, AuctionView
 from ontheclock.practice.drafts import (
     PRACTICE_ID_PATTERN,
     DraftFullError,
+    HandDraftsOpenError,
     HeldDraft,
     NothingToUndoError,
     NotYourTurnError,
@@ -55,9 +57,10 @@ from ontheclock.practice.drafts import (
     StaleBoardError,
     TooManyPracticeDraftsError,
 )
-from ontheclock.practice.espn import EspnPracticeSnapshot
+from ontheclock.practice.espn import EspnPracticeSnapshot, KeptLeague, espn_facts
 from ontheclock.practice.league import PracticeSettings
 from ontheclock.prediction.live import PredictionUnavailableError
+from ontheclock.sessions.hub import DraftSession
 
 log = logging.getLogger(__name__)
 
@@ -183,6 +186,13 @@ class PracticePick(DomainModel):
     a lost answer) nothing changes and the answer is 409."""
 
 
+class FromDraft(DomainModel):
+    """The draft being followed to carry over, and which team in it is the person's."""
+
+    draft_id: str = Field(pattern=r"^(\d{1,25}|espn-[0-9a-f]{32})$")
+    slot: int = Field(ge=1, le=MAX_TEAMS)
+
+
 class PracticeUndo(DomainModel):
     last_pick_no: int | None = Field(default=None, ge=1)
     """The pick the page believes is the last; if it isn't, nothing changes (409)."""
@@ -217,6 +227,40 @@ class EspnPracticeLeague(DomainModel):
     teams: int
     draft_type: str
     your_team: str | None
+    draft_slot: int | None = None
+    """The person's first-round spot in ESPN's order; ``None`` until ESPN sets a whole one
+    (and for an auction)."""
+    scoring: Literal["ppr", "half", "std"] | None = None
+    """Only when the league scores exactly that many points a reception; ``None``: check."""
+    te_premium: float | None = None
+    pass_td: Literal[4, 6] | None = None
+    slots: dict[RosterSlot, int] = Field(default_factory=dict)
+    """The lineup and bench in the cheat sheet's slots (empty: not readable)."""
+    budget: int | None = None
+    """An auction's budget."""
+
+
+MAX_ESPN_NAME = 60
+
+
+def _espn_out(kept: KeptLeague) -> EspnPracticeLeague:
+    """A kept ESPN league as the pages read it (what ESPN left unset is ``None``)."""
+    mine = next((t for t in kept.league.teams if t.id == kept.team_id), None)
+    facts = espn_facts(kept)
+    return EspnPracticeLeague(
+        league_id=kept.league_id,
+        name=kept.name[:MAX_ESPN_NAME],
+        season=kept.season,
+        teams=len(kept.league.teams),
+        draft_type=(kept.league.settings.draft_settings.type or "SNAKE").lower(),
+        your_team=None if mine is None else mine.display_name,
+        draft_slot=facts.draft_slot,
+        scoring=facts.scoring,
+        te_premium=facts.te_premium,
+        pass_td=facts.pass_td,
+        slots=facts.slots,
+        budget=facts.budget,
+    )
 
 
 def _clock(pick: UpcomingPick | None) -> ClockOut | None:
@@ -328,6 +372,26 @@ def _mine(request: Request, drafts: PracticeDrafts, draft_id: str) -> HeldDraft:
     return draft
 
 
+def _followed(request: Request, draft_id: str, caller: Caller | None) -> DraftSession:
+    """The session following ``draft_id`` (a Sleeper draft, or an ESPN feed), if the caller
+    may read it; else the same 404 either way (as the live channel answers)."""
+    state = request.app.state
+    gone = HTTPException(status_code=404, detail="that draft is not open on the server")
+    if draft_id.startswith("espn-"):
+        hub, feeds = getattr(state, "espn_hub", None), getattr(state, "espn_feeds", None)
+        owner = None if feeds is None else feeds.owner_of(draft_id)
+        if caller is not None and not may_read_owned(owner, caller):
+            raise gone
+    else:
+        hub = getattr(state, "draft_hub", None)
+    found: DraftSession | None = None if hub is None else hub.get(draft_id)
+    if found is None:
+        raise gone
+    if caller is not None:
+        found.watched_by(caller.key)
+    return found
+
+
 def _refused(exc: Exception) -> HTTPException:
     if isinstance(exc, TooManyPracticeDraftsError):
         return HTTPException(status_code=503, detail=str(exc), headers={"Retry-After": "60"})
@@ -338,6 +402,7 @@ def _refused(exc: Exception) -> HTTPException:
         | AuctionTurnError
         | DraftFullError
         | NothingToUndoError
+        | HandDraftsOpenError
         | StaleBoardError,
     ):
         return HTTPException(status_code=409, detail=str(exc))
@@ -366,6 +431,37 @@ async def start_practice(request: Request, drafts: Drafts) -> PracticeState:
     return _state(await draft.view())
 
 
+@router.post(
+    "/from-draft",
+    response_model=PracticeState,
+    status_code=201,
+    dependencies=[restored(Kind.PRACTICE)],
+)
+async def practice_from_draft(request: Request, drafts: Drafts) -> PracticeState:
+    """Go on by hand from a draft being followed (the live feed died): a new by-hand
+    draft with its settings, teams and picks so far. The followed draft keeps running."""
+    body = _validate(await _body(request, 1_000), FromDraft)
+    caller = getattr(request.state, "caller", None)
+    session = _followed(request, body.draft_id, caller if isinstance(caller, Caller) else None)
+    if not session.is_ready:
+        raise HTTPException(status_code=409, detail="that draft has not been read yet")
+    engine = session.engine
+    team = engine.context.slot_to_manager_id.get(body.slot)
+    if team is None:
+        raise HTTPException(status_code=422, detail=f"no team in slot {body.slot} of that draft")
+    try:
+        draft = await drafts.from_board(
+            engine.context,
+            engine.picks,
+            team,
+            owner=caller if isinstance(caller, Caller) else None,
+            client=client_address(request),
+        )
+    except (PracticeError, PredictionUnavailableError, AdapterError) as exc:
+        raise _refused(exc) from exc
+    return _state(await draft.view())
+
+
 @router.get("/leagues/{league_id}", response_model=PracticeTeams)
 async def practice_league(league_id: SleeperLeagueId, drafts: Drafts) -> PracticeTeams:
     """A Sleeper league's teams, to choose which is yours."""
@@ -382,20 +478,7 @@ async def practice_league(league_id: SleeperLeagueId, drafts: Drafts) -> Practic
 async def espn_practice_leagues(request: Request, drafts: Drafts) -> list[EspnPracticeLeague]:
     """The ESPN leagues this person's extension sent from league pages, most recent
     first (kept in memory for two weeks)."""
-    out = []
-    for kept in drafts.espn_leagues.leagues(client_address(request)):
-        mine = next((t for t in kept.league.teams if t.id == kept.team_id), None)
-        out.append(
-            EspnPracticeLeague(
-                league_id=kept.league_id,
-                name=kept.name,
-                season=kept.season,
-                teams=len(kept.league.teams),
-                draft_type=(kept.league.settings.draft_settings.type or "SNAKE").lower(),
-                your_team=None if mine is None else mine.display_name,
-            )
-        )
-    return out
+    return [_espn_out(kept) for kept in drafts.espn_leagues.leagues(client_address(request))]
 
 
 @router.get("/{draft_id}", response_model=PracticeState)
@@ -479,6 +562,17 @@ async def practice_bid(request: Request, draft_id: PracticeId, drafts: Drafts) -
         raise _refused(exc) from exc
 
 
+class EndedByHand(DomainModel):
+    ended: int
+
+
+@router.delete("/by-hand", response_model=EndedByHand)
+async def practice_end_by_hand(request: Request, drafts: Drafts) -> EndedByHand:
+    """Ends this client's drafts entered by hand, so a practice draft can start (the
+    person confirmed: it can't be undone)."""
+    return EndedByHand(ended=drafts.end_by_hand(client_address(request)))
+
+
 @router.delete("/{draft_id}", status_code=204)
 async def practice_end(request: Request, draft_id: PracticeId, drafts: Drafts) -> None:
     _mine(request, drafts, draft_id)
@@ -508,15 +602,7 @@ async def espn_practice_snapshot(
     if await forget_if_deleted(request.app, caller.account if isinstance(caller, Caller) else None):
         # Deleted while this was sent (issue #226): the snapshot is dropped again.
         raise HTTPException(status_code=401, detail="This account no longer exists.")
-    mine = next(t for t in kept.league.teams if t.id == kept.team_id)
-    return EspnPracticeLeague(
-        league_id=league_id,
-        name=kept.name,
-        season=kept.season,
-        teams=len(kept.league.teams),
-        draft_type=(kept.league.settings.draft_settings.type or "SNAKE").lower(),
-        your_team=mine.display_name,
-    )
+    return _espn_out(kept)
 
 
 # The channel takes its token in its first message, so it is not under the router's

@@ -240,6 +240,15 @@ async function main() {
             (await fits(page)) && sideways.whole && sideways.scrolls,
             `on a phone held sideways the advice is not boxed into a strip (${JSON.stringify(sideways)})`,
         );
+        // The panel's pinned clock is there too, and focus is kept from under it.
+        const pinned = await page.evaluate(() => ({
+            sticky: globalThis.getComputedStyle(document.querySelector(".otc-clock")).position,
+            padding: globalThis.getComputedStyle(document.documentElement).scrollPaddingTop,
+        }));
+        check(
+            pinned.sticky === "sticky" && parseFloat(pinned.padding) >= 48,
+            `held sideways the clock is pinned and the page keeps focus clear of it (${JSON.stringify(pinned)})`,
+        );
         await page.setViewportSize({ width: 390, height: 844 });
 
         await page.getByRole("tab", { name: "Who lasts" }).tap();
@@ -303,12 +312,13 @@ async function main() {
         );
         // The strategies page too: one card per strategy and its chart.
         await page.goto(`${serverUrl}/strategies/index.html`);
-        await page.getByText("Points per season against the advice", { exact: true }).waitFor();
+        await page.getByText("Draft strategies", { exact: true }).waitFor();
         check(
             (await fits(page)) &&
                 (await page.locator("svg.ots-chart").count()) === 1 &&
-                (await page.locator(".otg-card").count()) === strategies.strategies.length,
-            "the strategies page uses the remembered key, shows every strategy and fits a phone",
+                (await page.locator(".otg-row").count()) === strategies.strategies.length &&
+                (await page.evaluate(() => document.documentElement.scrollHeight)) <= 2600,
+            "the strategies page uses the remembered key, shows every strategy, fits a phone and is short",
         );
         await page.goto(`${serverUrl}/?draft=123`);
         await page.getByText("You're on the clock").waitFor();

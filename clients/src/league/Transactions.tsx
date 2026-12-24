@@ -2,6 +2,7 @@
  * The season's trades and pickups, graded by who really benefited: each side's real
  * starting lineup points against the same team had the move never happened.
  */
+import { Stale } from "./Stale";
 import type { JSX } from "preact";
 
 import { More } from "./More";
@@ -21,6 +22,7 @@ import { WhatIf } from "./WhatIf";
 import { loadTransactions, type LeagueFetch, type LoadedCard, type Platform } from "./load";
 import { Loading } from "./Loading";
 import { NeedsKey } from "./NeedsKey";
+import { plural } from "./plural";
 
 export interface TransactionsProps {
   readonly serverUrl: string;
@@ -39,7 +41,11 @@ const SHOWN = 8;
  * the ESPN schedule. */
 export const NO_WHATIF =
   "No what-if standings yet: the league needs at least one trade and one played head-to-head " +
-  "week. For ESPN, the extension must be from after 16 Dec 2026 (npm run build:extension).";
+  "week. For ESPN, the extension must be from after 16 Dec 2026.";
+
+/** The same for a Sleeper league, which has no extension to be too old. */
+export const NO_WHATIF_SLEEPER =
+  "No what-if standings yet: the league needs at least one trade and one played head-to-head week.";
 
 export function Transactions(props: TransactionsProps): JSX.Element {
   const { serverUrl, fetch, token, platform, leagueId } = props;
@@ -60,6 +66,7 @@ export function Transactions(props: TransactionsProps): JSX.Element {
   if (loaded.kind === "needs-key") {
     return <NeedsKey wrongKey={loaded.wrongKey} />;
   }
+  if (loaded.kind === "stale") return <Stale message={loaded.message} />;
   if (loaded.kind !== "ok") {
     return (
       <div class="ots-status">
@@ -78,7 +85,9 @@ export function Transactions(props: TransactionsProps): JSX.Element {
   }
   if (props.as === "luck") {
     const names = loaded.card.teamNames;
-    return <LuckPanel luck={loaded.card.luck} label={(t) => teamLabel(names, t)} />;
+    return (
+      <LuckPanel luck={loaded.card.luck} label={(t) => teamLabel(names, t)} platform={platform} />
+    );
   }
   if (props.as === "regret") {
     return (
@@ -91,7 +100,7 @@ export function Transactions(props: TransactionsProps): JSX.Element {
   if (props.as === "whatif") {
     const whatif = loaded.card.whatif;
     return whatif === null || whatif === undefined ? (
-      <p class="ots-status">{NO_WHATIF}</p>
+      <p class="ots-status">{platform === "espn" ? NO_WHATIF : NO_WHATIF_SLEEPER}</p>
     ) : (
       <WhatIf whatif={whatif} names={loaded.card.teamNames} />
     );
@@ -201,11 +210,11 @@ function TradesSection(props: {
         </ShowAll>
       )}
       <p class="otl-note">
-        Graded on {card.weeksGraded} played weeks. A trade is judged by the starting lineup a
-        manager could have set, with the trade against the same roster without it: starters are
-        picked by their average over the weeks they played this season, then paid what they really
-        scored that week. A bench player's one huge week doesn't count for a lineup nobody would
-        have set, and the roster without the trade is cut to the real roster's size. Three bad
+        Graded on {plural(card.weeksGraded, "played week")}. A trade is judged by the starting
+        lineup a manager could have set, with the trade against the same roster without it: starters
+        are picked by their average over the weeks they played this season, then paid what they
+        really scored that week. A bench player's one huge week doesn't count for a lineup nobody
+        would have set, and the roster without the trade is cut to the real roster's size. Three bad
         players for one star still favors the star's team. Open spots count as a replacement-level
         pickup.
       </p>

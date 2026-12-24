@@ -16,7 +16,7 @@ two windows (US Eastern time) and less often otherwise:
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from datetime import datetime, time, timedelta
 from enum import StrEnum
 from zoneinfo import ZoneInfo
@@ -43,6 +43,8 @@ QUICK_SECONDS = 5 * 60
 """How old this week's projections may get inside a news window."""
 CALM_SECONDS = 30 * 60
 """... and outside one."""
+GAME_REACH = timedelta(hours=36)
+"""A game day needs a kickoff of the advised week this close, before or after."""
 
 
 class NewsWindow(StrEnum):
@@ -51,11 +53,18 @@ class NewsWindow(StrEnum):
 
 
 def news_window(
-    at: datetime, *, run_day: int | None = None, daily: bool = False
+    at: datetime,
+    *,
+    run_day: int | None = None,
+    daily: bool = False,
+    kickoffs: Iterable[datetime] | None = None,
 ) -> NewsWindow | None:
     """The news window ``at`` falls in for a league (``at`` must carry a time zone).
     ``run_day``: the league's ``waiver_day_of_week``; ``None`` or out of range reads as
-    Wednesday. ``daily``: the league runs waivers every day."""
+    Wednesday. ``daily``: the league runs waivers every day. ``kickoffs``: the advised
+    week's kickoffs; a game day then needs one within :data:`GAME_REACH` of ``at`` (the
+    week before the opener has Thursdays with no game). ``None``: no readable schedule,
+    so the weekday and hour alone decide."""
     if at.tzinfo is None:
         raise ValueError("at needs a time zone")
     local = at.astimezone(EASTERN)
@@ -66,7 +75,11 @@ def news_window(
     if daily and _next_daily_run(local) - local <= DAILY_LEAD:
         return NewsWindow.WAIVER_RUN
     span = GAME_DAYS.get(local.weekday())
-    if span is not None and span[0] <= local.time() < span[1]:
+    if (
+        span is not None
+        and span[0] <= local.time() < span[1]
+        and (kickoffs is None or any(abs(k - at) <= GAME_REACH for k in kickoffs))
+    ):
         return NewsWindow.GAME_DAY
     return None
 
