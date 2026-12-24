@@ -6,6 +6,7 @@
  * empty list: what a page already has is never lost.
  */
 import type { EspnLeagueKept } from "../core/api.gen";
+import type { Slots } from "../cheatsheet/settings";
 import type { TextStore } from "../dashboard/remembered";
 import { loadEspnLeagues, request, type LeagueFetch } from "../league/load";
 import {
@@ -31,6 +32,9 @@ export interface EspnKnown {
   readonly budget: number | null;
   /** Null when only the waivers read exists, which doesn't say. */
   readonly auction: boolean | null;
+  /** True when the practice read is there: only then are a null spot or scoring ESPN's
+   * own word ("not set", "fits none of the three") and not just "not read". */
+  readonly read: boolean;
 }
 
 const LOAD_MS = 15_000;
@@ -58,6 +62,7 @@ function fromPractice(raw: unknown): EspnKnown | null {
     passTd: orNull(raw.passTd, isPassTd),
     budget: orNull(raw.budget, isWhole),
     auction: typeof raw.draftType === "string" ? raw.draftType === "auction" : null,
+    read: true,
   };
 }
 
@@ -72,7 +77,15 @@ const fromKept = (k: EspnLeagueKept): EspnKnown => ({
   passTd: null,
   budget: null,
   auction: null,
+  read: false,
 });
+
+/** A draft spot past the size the pages use (an 18-team league's 18th) is "not known": the
+ * pages would otherwise show and print a pick that isn't the person's. */
+function spotWithinSize(l: EspnKnown): EspnKnown {
+  const size = l.teams === null ? MAX_TEAMS : fitTeams(l.teams);
+  return l.draftSlot !== null && l.draftSlot > size ? { ...l, draftSlot: null } : l;
+}
 
 /** Both copies of each league, merged by league id: the practice read's values win, the
  * waivers read's lineup stays when it has one (it is read every week). Leagues whose
@@ -87,7 +100,10 @@ export function mergeKnown(
     if (known !== null) byId.set(known.leagueId, known);
   }
   for (const k of kept) {
-    if (k.seasonOver) continue;
+    if (k.seasonOver) {
+      byId.delete(k.leagueId); // a finished season is not offered, whichever copy there is
+      continue;
+    }
     const have = byId.get(k.leagueId);
     byId.set(
       k.leagueId,
@@ -100,7 +116,9 @@ export function mergeKnown(
           },
     );
   }
-  return [...byId.values()].filter((l) => l.teams !== null || Object.keys(l.slots).length > 0);
+  return [...byId.values()]
+    .filter((l) => l.teams !== null || Object.keys(l.slots).length > 0)
+    .map(spotWithinSize);
 }
 
 /** Every ESPN league the extension has read for this person. Never throws. */
@@ -138,7 +156,7 @@ export function setupFromKnown(known: EspnKnown, setup: LeagueSetup): Partial<Le
         : { kind: "espn", id: known.leagueId, name },
     platform: "espn",
     teams: known.teams === null ? setup.teams : fitTeams(known.teams),
-    slot: known.draftSlot === null ? 0 : Math.min(known.draftSlot, MAX_TEAMS),
+    slot: known.draftSlot ?? 0,
     ...(known.scoring === null
       ? { scoringChecked: false }
       : { scoring: known.scoring, scoringChecked: true }),
@@ -161,10 +179,16 @@ export function wordsAfterFill(known: EspnKnown): string {
 
 const SEEN_KEY = "ontheclock.espn.seen.v1";
 
+/** What ESPN itself last said of a league (only from a read that had the practice copy). */
 interface Seen {
   readonly slot: number | null;
   readonly teams: number | null;
   readonly scoring: Scoring | null;
+  readonly auction: boolean | null;
+  readonly tePremium: number | null;
+  readonly passTd: number | null;
+  readonly budget: number | null;
+  readonly lineup: string;
 }
 
 function seenMap(store: TextStore): Record<string, Seen> {
@@ -176,14 +200,28 @@ function seenMap(store: TextStore): Record<string, Seen> {
   }
 }
 
+const lineupKey = (slots: Slots): string =>
+  JSON.stringify(
+    Object.entries(slots)
+      .filter(([, n]) => (n ?? 0) > 0)
+      .sort(),
+  );
+
 const seenOf = (known: EspnKnown): Seen => ({
   slot: known.draftSlot,
   teams: known.teams === null ? null : fitTeams(known.teams),
   scoring: known.scoring,
+  auction: known.auction,
+  tePremium: known.tePremium,
+  passTd: known.passTd,
+  budget: known.budget,
+  lineup: lineupKey(known.slots),
 });
 
-/** Remember what ESPN said now, so a later change can be told from the person's own edit. */
+/** Remember what ESPN said now, so a later change can be told from the person's own edit.
+ * A read without the practice copy says nothing about those fields and is not kept. */
 export function rememberSeen(store: TextStore, known: EspnKnown): void {
+  if (!known.read) return;
   try {
     store.setItem(SEEN_KEY, JSON.stringify({ ...seenMap(store), [known.leagueId]: seenOf(known) }));
   } catch {
@@ -191,37 +229,140 @@ export function rememberSeen(store: TextStore, known: EspnKnown): void {
   }
 }
 
-/** Changes ESPN made to the league this page uses, compared with the page's setup: the
- * values to take and one line for each. A value the person set after ESPN's last word is
- * left alone (ESPN has not changed since), and an unread value (null) is never a change. */
-export function changesOnEspn(
+type Patch = { -readonly [K in keyof LeagueSetup]?: LeagueSetup[K] };
+
+/** One field's comparison: ESPN's value now, ESPN's value last time (undefined: never
+ * seen) and the page's. ESPN's value is taken when it differs from the page's and is
+ * either new to us or moved since ESPN's last word (a typed value ESPN hasn't changed
+ * since stays). */
+const takes = <T>(now: T, was: T | undefined, here: T, seen: boolean): boolean =>
+  now !== here && (!seen || was !== now);
+
+interface Sync {
+  readonly known: EspnKnown;
+  readonly setup: LeagueSetup;
+  readonly was: Seen | undefined;
+  readonly patch: Patch;
+  readonly lines: string[];
+}
+
+/** "was 5, now 10" when ESPN itself said something else before, else what the page had. */
+function says(
+  was: string | number | null | undefined,
+  here: string | number,
+  now: string | number,
+  what: string,
+): string {
+  return was !== undefined && was !== null && was !== now
+    ? `${what.charAt(0).toUpperCase()}${what.slice(1)} changed on ESPN: was ${was}, now ${now}.`
+    : `ESPN has ${what}: ${now}. It was ${here} here.`;
+}
+
+function syncSpot(c: Sync): void {
+  const { known, setup, was, patch, lines } = c;
+  if (known.auction === true) {
+    if (setup.slot !== 0) patch.slot = 0;
+    return;
+  }
+  const now = known.draftSlot;
+  if (now !== null) {
+    if (setup.slot === 0) {
+      patch.slot = now;
+      lines.push(`ESPN has your draft spot: ${now}.`);
+    } else if (takes(now, was?.slot ?? undefined, setup.slot, was !== undefined)) {
+      patch.slot = now;
+      lines.push(says(was?.slot, setup.slot, now, "your draft spot"));
+    }
+  } else if (was !== undefined && was.slot !== null && setup.slot !== 0) {
+    patch.slot = 0;
+    lines.push("ESPN no longer has a draft order, so your draft spot isn't known now.");
+  }
+}
+
+function syncSizeAndScoring(c: Sync): void {
+  const { known, setup, was, patch, lines } = c;
+  const seen = was !== undefined;
+  const teams = known.teams === null ? null : fitTeams(known.teams);
+  if (teams !== null && takes(teams, was?.teams ?? undefined, setup.teams, seen)) {
+    patch.teams = teams;
+    lines.push(says(was?.teams, setup.teams, teams, "your league's size"));
+  }
+  syncScoring(c);
+}
+
+function syncScoring(c: Sync): void {
+  const { known, setup, was, patch, lines } = c;
+  const seen = was !== undefined;
+  if (known.scoring !== null) {
+    if (!setup.scoringChecked) {
+      // A league saved before its scoring was read: now it is, nothing to say.
+      patch.scoring = known.scoring;
+      patch.scoringChecked = true;
+    } else if (takes(known.scoring, was?.scoring ?? undefined, setup.scoring, seen)) {
+      patch.scoring = known.scoring;
+      const before = was?.scoring ?? null;
+      lines.push(
+        before !== null && before !== known.scoring
+          ? `Your league's scoring changed on ESPN: was ${scoringWords(before)}, now ${scoringWords(known.scoring)}.`
+          : `ESPN has your scoring: ${scoringWords(known.scoring)}. It was ${scoringWords(setup.scoring)} here.`,
+      );
+    }
+  } else if (setup.scoringChecked && (was?.scoring ?? null) !== null) {
+    patch.scoringChecked = false;
+    lines.push("ESPN's scoring now fits none of PPR, half PPR or standard: check it.");
+  }
+}
+
+function syncFormat(c: Sync): void {
+  const { known, setup, was, patch, lines } = c;
+  const seen = was !== undefined;
+  if (
+    known.auction !== null &&
+    takes(known.auction, was?.auction ?? undefined, setup.auction, seen)
+  ) {
+    patch.auction = known.auction;
+    lines.push(
+      `Your league's draft type changed on ESPN: it is ${known.auction ? "an auction" : "a snake draft"}.`,
+    );
+  }
+  if (Object.keys(known.slots).length > 0 && lineupKey(known.slots) !== lineupKey(setup.slots)) {
+    if (!seen || was.lineup !== lineupKey(known.slots)) {
+      patch.slots = known.slots;
+      lines.push("Your league's lineup changed on ESPN.");
+    }
+  }
+  const quiet: [keyof Seen & keyof LeagueSetup, number | null][] = [
+    ["tePremium", known.tePremium],
+    ["passTd", known.passTd],
+    ["budget", known.budget],
+  ];
+  for (const [field, now] of quiet) {
+    if (
+      now !== null &&
+      takes(now, (was?.[field] ?? undefined) as number | undefined, setup[field], seen)
+    ) {
+      (patch as Record<string, unknown>)[field] = now;
+    }
+  }
+}
+
+/** What ESPN's read of this league changes on a page that already has it: the values to
+ * take and a line for each that matters. Only a read that had the practice copy counts
+ * (without it a missing value just means "not read"), and every field the fill-in sets is
+ * compared, not three of them. */
+export function syncWithEspn(
   store: TextStore,
   known: EspnKnown,
   setup: LeagueSetup,
 ): { readonly patch: Partial<LeagueSetup>; readonly lines: readonly string[] } {
-  const was = seenMap(store)[known.leagueId];
-  const now = seenOf(known);
-  const patch: { -readonly [K in keyof LeagueSetup]?: LeagueSetup[K] } = {};
-  const lines: string[] = [];
-  const moved = (before: unknown, after: unknown): boolean => was === undefined || before !== after;
-  if (now.slot !== null && now.slot !== setup.slot && moved(was?.slot, now.slot)) {
-    patch.slot = now.slot;
-    lines.push(
-      setup.slot === 0
-        ? `ESPN has your draft spot: ${now.slot}.`
-        : `Your draft spot changed on ESPN: was ${setup.slot}, now ${now.slot}.`,
-    );
+  const c: Sync = { known, setup, was: seenMap(store)[known.leagueId], patch: {}, lines: [] };
+  if (!known.read) return { patch: {}, lines: [] };
+  syncSpot(c);
+  syncSizeAndScoring(c);
+  syncFormat(c);
+  const name = (known.name ?? "").trim();
+  if (setup.source.kind === "espn" && setup.source.name === undefined && name !== "") {
+    c.patch.source = { kind: "espn", id: known.leagueId, name };
   }
-  if (now.teams !== null && now.teams !== setup.teams && moved(was?.teams, now.teams)) {
-    patch.teams = now.teams;
-    lines.push(`Your league's size changed on ESPN: was ${setup.teams}, now ${now.teams}.`);
-  }
-  if (now.scoring !== null && now.scoring !== setup.scoring && moved(was?.scoring, now.scoring)) {
-    patch.scoring = now.scoring;
-    patch.scoringChecked = true;
-    lines.push(
-      `Your league's scoring changed on ESPN: was ${scoringWords(setup.scoring)}, now ${scoringWords(now.scoring)}.`,
-    );
-  }
-  return { patch, lines };
+  return { patch: c.patch, lines: c.lines };
 }

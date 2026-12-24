@@ -409,8 +409,8 @@ function SheetHead(props: {
       </h2>
       {props.made.spotNotKnown === true && (
         <p class="cs-spot-unknown" role="note">
-          Your draft spot isn't known, so this sheet is for pick {slot}. Set “Your draft spot” and
-          make it again.
+          Your draft spot isn't known, so this sheet is for pick {slot}. Press “Change settings”,
+          set your draft spot and make it again.
         </p>
       )}
       <p>

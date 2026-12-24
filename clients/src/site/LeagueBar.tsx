@@ -13,7 +13,7 @@ import { leagueIdFrom, readLeague, type KeepersFetch } from "../keepers/load";
 import { sendLeagueToLeaguePage } from "./league-link";
 import type { LeagueFetch } from "../league/load";
 import {
-  changesOnEspn,
+  syncWithEspn,
   loadKnownEspn,
   rememberSeen,
   setupFromKnown,
@@ -363,7 +363,6 @@ function onlyLeague(known: readonly EspnKnown[], setup: LeagueSetup): EspnKnown 
 function EspnWatch(props: LeagueBarProps & Setter) {
   const { setup, set, storage } = props;
   const [known, setKnown] = useState<readonly EspnKnown[] | null>(null);
-  const [first] = useState(() => !hasSavedLeague(storage));
   const [said, setSaid] = useState("");
   useEffect(() => {
     let live = true;
@@ -377,15 +376,22 @@ function EspnWatch(props: LeagueBarProps & Setter) {
   useEffect(() => {
     if (known === null) return;
     const only = onlyLeague(known, setup);
-    if (first && only !== undefined) {
+    // Asked when the read is in, not when the page opened: anything the person set meanwhile
+    // is saved and stands.
+    if (!hasSavedLeague(storage) && only !== undefined) {
       setSaid(usedWords(only, applyEspn(set, setup, storage, only)));
       return;
     }
     const id = setup.source.kind === "espn" ? setup.source.id : null;
     const mine = known.find((l) => l.leagueId === id);
     if (mine === undefined) return;
-    const { patch, lines } = changesOnEspn(storage, mine, setup);
-    if (lines.length > 0) set(patch);
+    if (!setup.settingsRead) {
+      // Named on the League page with the last league's numbers: fill in the whole league.
+      setSaid(usedWords(mine, applyEspn(set, setup, storage, mine)));
+      return;
+    }
+    const { patch, lines } = syncWithEspn(storage, mine, setup);
+    if (Object.keys(patch).length > 0) set(patch);
     rememberSeen(storage, mine);
     setSaid(lines.join(" "));
     // Once per read: `set` and `setup` change with the fill itself.
@@ -398,7 +404,7 @@ function EspnWatch(props: LeagueBarProps & Setter) {
           {said}
         </p>
       )}
-      {only === undefined || first ? null : (
+      {only === undefined || !hasSavedLeague(storage) ? null : (
         <div class="ots-league-fill">
           <p class="ots-league-note">
             Your ESPN league {leagueName(only)}

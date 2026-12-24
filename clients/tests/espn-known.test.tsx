@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { LeagueBar } from "../src/site/LeagueBar";
 import {
-  changesOnEspn,
+  syncWithEspn,
   loadKnownEspn,
   mergeKnown,
   rememberSeen,
@@ -189,41 +189,158 @@ describe("what a league fills in", () => {
 });
 
 describe("changes made on ESPN", () => {
-  const known = mergeKnown([kept("1")], [practice("1", { draftSlot: 10 })])[0] as EspnKnown;
-  const setup: LeagueSetup = { ...DEFAULT_SETUP, teams: 12, slot: 5, scoring: "half" };
+  const known = (over: Partial<EspnKnown> = {}): EspnKnown => ({
+    ...(mergeKnown([kept("1")], [practice("1", { draftSlot: 10 })])[0] as EspnKnown),
+    ...over,
+  });
+  const setup: LeagueSetup = {
+    ...DEFAULT_SETUP,
+    teams: 12,
+    slot: 5,
+    scoring: "half",
+    scoringChecked: true,
+    tePremium: 0.5,
+    passTd: 6,
+    slots: kept("1").slots,
+  };
 
   it("takes a moved draft spot and says it once", () => {
     const store = new Memory();
-    rememberSeen(store, { ...known, draftSlot: 5 });
-    const got = changesOnEspn(store, known, setup);
+    rememberSeen(store, known({ draftSlot: 5 }));
+    const got = syncWithEspn(store, known(), setup);
     expect(got.patch).toEqual({ slot: 10 });
     expect(got.lines).toEqual(["Your draft spot changed on ESPN: was 5, now 10."]);
-    rememberSeen(store, known);
-    expect(changesOnEspn(store, known, { ...setup, slot: 10 }).lines).toEqual([]);
+    rememberSeen(store, known());
+    expect(syncWithEspn(store, known(), { ...setup, slot: 10 }).lines).toEqual([]);
   });
 
   it("keeps a spot the person typed after ESPN's last word", () => {
     const store = new Memory();
-    rememberSeen(store, known);
-    expect(changesOnEspn(store, known, setup).lines).toEqual([]);
+    rememberSeen(store, known());
+    expect(syncWithEspn(store, known(), { ...setup, slot: 4 }).patch).toEqual({});
+  });
+
+  it("is not fooled by a read that failed in between (the practice copy missing)", () => {
+    const store = new Memory();
+    rememberSeen(store, known()); // ESPN says 10
+    const waiversOnly = mergeKnown([kept("1")], [])[0] as EspnKnown;
+    rememberSeen(store, waiversOnly); // a visit without the practice copy: remembers nothing
+    expect(syncWithEspn(store, waiversOnly, { ...setup, slot: 4 })).toEqual({
+      patch: {},
+      lines: [],
+    });
+    // ESPN says 10 again: the 4 typed here stays.
+    expect(syncWithEspn(store, known(), { ...setup, slot: 4 }).patch).toEqual({});
+  });
+
+  it("always takes ESPN's spot while the page has none", () => {
+    const store = new Memory();
+    rememberSeen(store, known());
+    const got = syncWithEspn(store, known(), { ...setup, slot: 0 });
+    expect(got.patch).toEqual({ slot: 10 });
+    expect(got.lines).toEqual(["ESPN has your draft spot: 10."]);
+  });
+
+  it("does not say 'changed on ESPN' when ESPN had said nothing before", () => {
+    const got = syncWithEspn(new Memory(), known(), setup);
+    expect(got.lines).toContain("ESPN has your draft spot: 10. It was 5 here.");
+    expect(got.lines.join(" ")).not.toMatch(/changed on ESPN: was 5/);
   });
 
   it("tells size and scoring changes, and never treats an unread value as a change", () => {
     const store = new Memory();
-    rememberSeen(store, { ...known, teams: 10, scoring: "ppr" });
-    const got = changesOnEspn(store, known, { ...setup, teams: 10, scoring: "ppr", slot: 10 });
-    expect(got.lines).toEqual([
+    rememberSeen(store, known({ teams: 10, scoring: "ppr", draftSlot: 10 }));
+    const here = { ...setup, teams: 10, scoring: "ppr" as const, slot: 10 };
+    expect(syncWithEspn(store, known(), here).lines).toEqual([
       "Your league's size changed on ESPN: was 10, now 12.",
       "Your league's scoring changed on ESPN: was PPR, now half PPR.",
     ]);
-    const unread = { ...known, draftSlot: null, scoring: null };
-    expect(changesOnEspn(store, unread, setup).lines).toEqual([]);
+    const waiversOnly = mergeKnown([kept("1")], [])[0] as EspnKnown;
+    expect(syncWithEspn(store, waiversOnly, setup).lines).toEqual([]);
   });
 
-  it("says the spot is found when none was known", () => {
-    expect(changesOnEspn(new Memory(), known, { ...setup, slot: 0 }).lines).toEqual([
-      "ESPN has your draft spot: 10.",
+  it("counts a league saved with 'check this' as read, and takes its name, without a word", () => {
+    const store = new Memory();
+    const old: LeagueSetup = {
+      ...setup,
+      scoringChecked: false,
+      slot: 10,
+      source: { kind: "espn", id: "1" },
+    };
+    const got = syncWithEspn(store, known(), old);
+    expect(got.patch).toMatchObject({ scoringChecked: true, source: { name: "Sunday League" } });
+    expect(got.lines).toEqual([]);
+  });
+
+  it("brings 'check this' back when ESPN's scoring fits none of the three", () => {
+    const store = new Memory();
+    rememberSeen(store, known());
+    const got = syncWithEspn(store, known({ scoring: null }), { ...setup, slot: 10 });
+    expect(got.patch).toEqual({ scoringChecked: false });
+    expect(got.lines[0]).toContain("fits none of PPR, half PPR or standard");
+  });
+
+  it("follows a draft type, lineup and bonuses ESPN changed, and a withdrawn order", () => {
+    const store = new Memory();
+    rememberSeen(store, known());
+    const here = { ...setup, slot: 10 };
+    const superflex = { QB: 1, RB: 2, WR: 2, TE: 1, SUPER_FLEX: 1, BN: 6 };
+    const changed = syncWithEspn(
+      store,
+      known({
+        auction: true,
+        draftSlot: null,
+        slots: superflex,
+        tePremium: 1,
+        passTd: 4,
+        budget: 200,
+      }),
+      here,
+    );
+    expect(changed.patch).toMatchObject({
+      auction: true,
+      slots: superflex,
+      tePremium: 1,
+      passTd: 4,
+      slot: 0,
+    });
+    expect(changed.lines).toEqual([
+      "Your league's draft type changed on ESPN: it is an auction.",
+      "Your league's lineup changed on ESPN.",
     ]);
+    const withdrawn = syncWithEspn(store, known({ draftSlot: null }), here);
+    expect(withdrawn.patch).toEqual({ slot: 0 });
+    expect(withdrawn.lines).toEqual([
+      "ESPN no longer has a draft order, so your draft spot isn't known now.",
+    ]);
+  });
+
+  it("says nothing of the draft spot for an auction", () => {
+    const got = syncWithEspn(new Memory(), known({ auction: true, draftSlot: null }), {
+      ...setup,
+      auction: true,
+      slot: 0,
+    });
+    expect(got.lines.join(" ")).not.toContain("draft spot");
+  });
+});
+
+describe("the leagues the pages may use", () => {
+  it("never lists a finished season, with either copy", () => {
+    expect(mergeKnown([kept("1", { seasonOver: true })], [practice("1")])).toEqual([]);
+  });
+
+  it("treats a spot past the size the pages use as not known", () => {
+    const [big] = mergeKnown(
+      [kept("1", { teams: 18 })],
+      [practice("1", { teams: 18, draftSlot: 18 })],
+    );
+    expect(big?.draftSlot).toBeNull();
+    const [fits] = mergeKnown(
+      [kept("1", { teams: 18 })],
+      [practice("1", { teams: 18, draftSlot: 16 })],
+    );
+    expect(fits?.draftSlot).toBe(16);
   });
 });
 
@@ -308,5 +425,57 @@ describe("the bar on a page", () => {
     );
     await screen.findByText(/Using your ESPN league/);
     expect(screen.queryByText(/Draft spot not set/)).toBeNull();
+  });
+
+  it("keeps what the person sets while the first read is on its way", async () => {
+    const store = new Memory();
+    let release = (): void => {};
+    const gate = new Promise<void>((r) => (release = r));
+    const reads = { kept: [kept("1")], practice: [practice("1")] };
+    const inner = server(() => reads);
+    const slow = ((url: string, init: unknown) =>
+      gate.then(() => (inner as (u: string, i: unknown) => unknown)(url, init))) as never;
+    const { now } = bar(store, slow);
+    fireEvent.click(screen.getByRole("button", { name: "Change" }));
+    fireEvent.input(screen.getByLabelText("Teams"), { target: { value: "8" } });
+    release();
+    await screen.findByRole("button", { name: "Use my ESPN league" });
+    expect(now().teams).toBe(8);
+    expect(now().source.kind).toBe("typed");
+  });
+
+  it("fills in a league named on the League page whole, not value by value", async () => {
+    const store = new Memory();
+    const { now } = bar(
+      store,
+      server(() => ({ kept: [kept("424242")], practice: [practice("424242", { draftSlot: 10 })] })),
+      {
+        source: { kind: "espn", id: "424242" },
+        settingsRead: false,
+        slot: 5,
+        auction: true,
+        tePremium: 2,
+      },
+    );
+    await waitFor(() => expect(now().settingsRead).toBe(true));
+    expect(now()).toMatchObject({ slot: 10, auction: false, tePremium: 0.5, scoring: "half" });
+    expect(screen.queryByText(/settings were not read/)).toBeNull();
+  });
+
+  it("clears 'check this' on a league saved by the earlier version, and names it", async () => {
+    const store = new Memory();
+    const { now } = bar(
+      store,
+      server(() => ({ kept: [kept("1")], practice: [practice("1")] })),
+      {
+        source: { kind: "espn", id: "1" },
+        scoringChecked: false,
+        scoring: "half",
+        slot: 10,
+        teams: 12,
+      },
+    );
+    await waitFor(() => expect(now().scoringChecked).toBe(true));
+    expect(now().source).toEqual({ kind: "espn", id: "1", name: "Sunday League" });
   });
 });

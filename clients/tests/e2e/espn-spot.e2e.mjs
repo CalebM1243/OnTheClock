@@ -47,6 +47,26 @@ const practice = () => ({
     budget: null,
 });
 
+// A made-up four-team sheet: only what the page needs to draw it.
+const SHEET = {
+    snapshot: {
+        version: 1,
+        picksMade: 0,
+        context: {
+            season: "2027",
+            settings: { teams: 4, rounds: 4, draftType: "snake", reversalRound: 0 },
+            slotToManagerId: { 1: "m1", 2: "m2", 3: "m3", 4: "m4" },
+            tradedPicks: [],
+            managers: [{ platformId: "m1", teamName: "Alpha", displayName: "a" }],
+            roster: { slots: { QB: 1, RB: 2, WR: 2, TE: 1 }, positionLimits: {} },
+        },
+    },
+    advice: { advice: { auction: null, advice: { options: [] } }, projections: {} },
+    availability: null,
+    noOddsBecause: null,
+    board: [],
+};
+
 const lineOf = async (tab, wanted) => {
     const line = tab.locator(".ots-league-line").first();
     await line.waitFor({ timeout: WAIT });
@@ -75,6 +95,7 @@ try {
             if (url.endsWith("/api/v1/practice/espn-leagues")) {
                 return route.fulfill({ json: [practice()] });
             }
+            if (url.endsWith("/api/v1/sheet")) return route.fulfill({ json: SHEET });
             return route.fulfill({ json: [] });
         });
         state.spot = 5;
@@ -96,6 +117,22 @@ try {
             lines.every((l) => l.includes("pick 5")),
             `${label}: every page shows draft spot 5`,
             lines,
+        );
+        // The practice page offers the same league with the same size.
+        await tab.goto(`${base}/practice/`, { waitUntil: "load" });
+        await tab.getByRole("radio", { name: "ESPN league" }).click();
+        await tab.locator("option", { hasText: "Sunday League" }).waitFor({
+            state: "attached",
+            timeout: WAIT,
+        });
+        const offered = await tab
+            .getByLabel("Which ESPN league?")
+            .locator("option")
+            .allInnerTexts();
+        verify(
+            offered.some((o) => o.includes("Sunday League (12 teams")),
+            `${label}: the practice page lists the same league, 12 teams`,
+            offered,
         );
         // ESPN moves the person to pick 10: the next page opened says so once and uses it.
         state.spot = 10;
@@ -120,6 +157,16 @@ try {
         verify(!none.includes("pick "), `${label}: no draft order on ESPN shows no spot`, none);
         await tab.getByText("Draft spot not set on ESPN yet").first().waitFor({ timeout: WAIT });
         await tab.getByText("will be for pick 1").waitFor({ timeout: WAIT });
+        // Made anyway, the printed sheet says it is for pick 1, in a row of its own.
+        await tab.getByRole("button", { name: "Make my sheet" }).click();
+        const note = tab.getByText("Your draft spot isn't known, so this sheet is for pick 1");
+        await note.waitFor({ timeout: WAIT });
+        const box = await note.boundingBox();
+        verify(
+            box !== null && box.width >= Math.min(300, device.viewport.width - 60),
+            `${label}: the note on the sheet is a full row, not a squeezed column`,
+            box,
+        );
         verify(true, `${label}: the sheet says before it is made that it will be for pick 1`);
         await context.close();
     }
