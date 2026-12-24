@@ -16,6 +16,7 @@ import {
   type PracticeFetch,
   type PracticeState,
 } from "../src/practice/load";
+import { DEFAULT_SETUP, saveSetup, SETUP_KEY } from "../src/site/league-setup";
 import { PracticeApp, rememberedDraft } from "../src/practice/PracticeApp";
 import { NEEDS_HTTPS } from "../src/stats/load";
 
@@ -435,6 +436,7 @@ describe("practicing an ESPN league", () => {
   function setupPage(
     fetch: PracticeFetch,
     saved: Record<string, string> = {},
+    espnFromAddress: string | null = null,
   ): ReturnType<typeof memory> {
     const storage = memory(saved);
     render(
@@ -442,6 +444,7 @@ describe("practicing an ESPN league", () => {
         serverUrl={BASE}
         storage={storage}
         fetch={fetch}
+        espnFromAddress={espnFromAddress}
         createClient={() => ({
           start: () => undefined,
           stop: () => undefined,
@@ -451,6 +454,70 @@ describe("practicing an ESPN league", () => {
     );
     return storage;
   }
+
+  const TWO_ESPN = [
+    {
+      leagueId: "11",
+      name: "Work league",
+      season: 2026,
+      teams: 10,
+      draftType: "snake",
+      yourTeam: "Tacos",
+    },
+    { leagueId: "22", name: "Family", season: 2026, teams: 12, draftType: "snake", yourTeam: null },
+  ];
+  const espnServer = () =>
+    server((one) => {
+      if (one.url.endsWith("/espn-leagues")) return { status: 200, body: TWO_ESPN };
+      if (one.url.includes("/players")) return { status: 200, body: { players: PLAYERS } };
+      return { status: 201, body: state() };
+    });
+
+  it("opens on the ESPN league named in the address and starts in it (#996)", async () => {
+    const { fetch, seen } = espnServer();
+    setupPage(fetch, {}, "22");
+    const choice = await screen.findByLabelText<HTMLSelectElement>("Which ESPN league?");
+    await waitFor(() => expect(choice.value).toBe("22"));
+    expect(screen.getByRole("radio", { name: "ESPN league" }).getAttribute("aria-checked")).toBe(
+      "true",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Start the practice draft" }));
+    await screen.findByText("You're on the clock.");
+    const started = seen.find((s) => s.method === "POST");
+    expect(JSON.parse(started?.body ?? "{}")).toMatchObject({ espnLeague: "22" });
+  });
+
+  it("says so when the league in the address isn't kept, and starts nothing in another", async () => {
+    const { fetch } = espnServer();
+    setupPage(fetch, {}, "99");
+    await screen.findByText(/Open this league on ESPN on your computer once/);
+    const start = screen.getByRole("button", { name: "Start the practice draft" });
+    expect((start as HTMLButtonElement).disabled).toBe(true);
+    // The other modes still work.
+    fireEvent.click(screen.getByRole("radio", { name: "Settings" }));
+    expect(
+      screen.getByRole<HTMLButtonElement>("button", { name: "Start the practice draft" }).disabled,
+    ).toBe(false);
+  });
+
+  it("ignores a damaged league number in the address", async () => {
+    const { fetch } = espnServer();
+    setupPage(fetch, {}, "12ab");
+    await screen.findByRole("button", { name: "Start the practice draft" });
+    expect(screen.getByRole("radio", { name: "Settings" }).getAttribute("aria-checked")).toBe(
+      "true",
+    );
+    expect(screen.queryByText(/Open this league on ESPN/)).toBeNull();
+  });
+
+  it("starts from the Your league bar's ESPN league when it is kept", async () => {
+    const { fetch } = espnServer();
+    const saved = memory();
+    saveSetup(saved, { ...DEFAULT_SETUP, source: { kind: "espn", id: "22" } });
+    setupPage(fetch, { [SETUP_KEY]: saved.getItem(SETUP_KEY) ?? "" });
+    const choice = await screen.findByLabelText<HTMLSelectElement>("Which ESPN league?");
+    await waitFor(() => expect(choice.value).toBe("22"));
+  });
 
   it("lists the leagues the extension sent and starts with the chosen one", async () => {
     const leagues = [

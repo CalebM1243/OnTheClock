@@ -1,6 +1,6 @@
 /** The practice page's first screen: the league to practice in. */
 import type { JSX } from "preact";
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 
 import {
   DEFAULT_SETTINGS,
@@ -14,6 +14,20 @@ import {
   type PracticeState,
   type Team,
 } from "./load";
+
+/** The digits of an ESPN league's number. */
+export const ESPN_ID = /^\d{1,20}$/;
+
+/** An ESPN league the form should open on. `fromLink`: the address named it, so say so
+ * when it can't be practiced; otherwise it is the "Your league" bar's and is used only
+ * when it can. */
+export interface WantedEspn {
+  readonly id: string;
+  readonly fromLink: boolean;
+}
+
+export const ESPN_NOT_KEPT =
+  "Open this league on ESPN on your computer once, then it can be practiced here.";
 
 type Mode = "settings" | "league" | "espn";
 
@@ -262,10 +276,11 @@ function EspnFields(props: {
   readonly api: Client;
   readonly chosen: string | null;
   readonly onChoose: (league: string | null) => void;
+  readonly wanted: WantedEspn | null;
 }): JSX.Element {
   const [leagues, setLeagues] = useState<readonly EspnLeague[] | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
-  const { api, onChoose } = props;
+  const { api, onChoose, wanted } = props;
   useEffect(() => {
     let live = true;
     setProblem(null);
@@ -276,12 +291,14 @@ function EspnFields(props: {
         return;
       }
       setLeagues(answer.value);
-      onChoose(answer.value[0]?.leagueId ?? null);
+      const found = answer.value.find((l) => l.leagueId === wanted?.id);
+      // A league named in the address that isn't kept is not swapped for another one.
+      onChoose(found?.leagueId ?? (wanted?.fromLink ? null : (answer.value[0]?.leagueId ?? null)));
     });
     return () => {
       live = false;
     };
-  }, [api, onChoose]);
+  }, [api, onChoose, wanted?.id, wanted?.fromLink]);
   if (problem !== null) {
     return (
       <div class="otd-problem" role="alert">
@@ -290,9 +307,16 @@ function EspnFields(props: {
     );
   }
   if (leagues === null) return <p class="otp-note">Looking for your ESPN leagues…</p>;
+  const missing =
+    wanted?.fromLink === true && !leagues.some((l) => l.leagueId === wanted.id) ? (
+      <p class="otp-note" role="status">
+        {ESPN_NOT_KEPT}
+      </p>
+    ) : null;
   if (leagues.length === 0) {
     return (
       <p class="otp-note">
+        {missing === null ? null : <>{ESPN_NOT_KEPT} </>}
         No ESPN league yet. Open your league on fantasy.espn.com in the browser where the OnTheClock
         extension is on. It sends the league's settings and teams here (not your login). Then come
         back and choose it.
@@ -300,18 +324,21 @@ function EspnFields(props: {
     );
   }
   return (
-    <Choice
-      label="Which ESPN league?"
-      value={props.chosen ?? ""}
-      options={leagues.map(
-        (l) =>
-          [
-            l.leagueId,
-            `${l.name} (${l.teams} teams, ${l.draftType}${l.yourTeam === null ? "" : `, you: ${l.yourTeam}`})`,
-          ] as const,
-      )}
-      onChange={(league) => onChoose(league === "" ? null : league)}
-    />
+    <>
+      {missing}
+      <Choice
+        label="Which ESPN league?"
+        value={props.chosen ?? ""}
+        options={leagues.map(
+          (l) =>
+            [
+              l.leagueId,
+              `${l.name} (${l.teams} teams, ${l.draftType}${l.yourTeam === null ? "" : `, you: ${l.yourTeam}`})`,
+            ] as const,
+        )}
+        onChange={(league) => onChoose(league === "" ? null : league)}
+      />
+    </>
   );
 }
 
@@ -384,6 +411,7 @@ function SetupBody(props: {
   readonly onEspn: (league: string | null) => void;
   readonly onLeague: (league: string | null, team: string | null) => void;
   readonly initialLeague: string | null;
+  readonly wantedEspn: WantedEspn | null;
 }): JSX.Element {
   const { mode, byHand, settings } = props;
   return (
@@ -411,7 +439,12 @@ function SetupBody(props: {
       ) : mode === "league" ? (
         <LeagueFields api={props.api} initial={props.initialLeague} onChoose={props.onLeague} />
       ) : (
-        <EspnFields api={props.api} chosen={props.espn} onChoose={props.onEspn} />
+        <EspnFields
+          api={props.api}
+          chosen={props.espn}
+          onChoose={props.onEspn}
+          wanted={props.wantedEspn}
+        />
       )}
     </>
   );
@@ -448,9 +481,37 @@ export function SetupForm(props: {
   readonly keptPicks?: number;
   /** A league named by the page's address: opens on it and reads it. */
   readonly league?: string | null;
+  /** An ESPN league to open on (see `WantedEspn`). A Sleeper league in the address wins. */
+  readonly espn?: WantedEspn | null;
 }): JSX.Element {
   const named = props.league ? leagueIdFromInput(props.league) : null;
-  const [mode, setMode] = useState<Mode>(named === null ? "settings" : "league");
+  const wantedEspn = named === null ? (props.espn ?? null) : null;
+  const [mode, setModeNow] = useState<Mode>(
+    named !== null ? "league" : wantedEspn?.fromLink === true ? "espn" : "settings",
+  );
+  const picked = useRef(false);
+  const setMode = (next: Mode): void => {
+    picked.current = true;
+    setModeNow(next);
+  };
+  // The bar's ESPN league opens the form on "ESPN league" once it is known to be kept.
+  useEffect(() => {
+    if (wantedEspn === null || wantedEspn.fromLink) return undefined;
+    let live = true;
+    void espnLeagues(props.api).then((answer) => {
+      if (
+        live &&
+        !picked.current &&
+        answer.ok &&
+        answer.value.some((l) => l.leagueId === wantedEspn.id)
+      ) {
+        setModeNow("espn");
+      }
+    });
+    return () => {
+      live = false;
+    };
+  }, [props.api, wantedEspn?.id, wantedEspn?.fromLink]);
   const [settings, setSettings] = useState<PracticeSettings>(DEFAULT_SETTINGS);
   const [league, setLeague] = useState<{ league: string | null; team: string | null }>({
     league: null,
@@ -509,6 +570,7 @@ export function SetupForm(props: {
         onEspn={setEspn}
         onLeague={(l, team) => setLeague({ league: l, team })}
         initialLeague={named}
+        wantedEspn={wantedEspn}
       />
       {problem === null ? null : (
         <div class="otd-problem" role="alert">

@@ -104,3 +104,13 @@ oldest), ended after 3 h idle or 12 h in all; one draft's work runs under its ow
 a run of computer picks longer than 20 s finishes on best-by-ADP. Memory only: nothing
 is written, and deleting the account ends its drafts. A league's id and names never
 leave the person's own draft.
+
+## Opening on a league
+
+- `/app/practice/?league=<sleeper id>` opens on "Sleeper league" and reads it.
+- `/app/practice/?espn=<digits>` opens on "ESPN league" with that league chosen (the League page's
+  "Practice in this league" card sends it). If the league isn't among `GET /practice/espn-leagues`
+  the page says to open it on ESPN on the computer once, chooses nothing, and the other modes
+  still work. Anything that isn't digits is ignored.
+- With neither in the address, an ESPN league in "Your league" opens the form on it when it is
+  kept; otherwise the form starts on "Settings" as before.

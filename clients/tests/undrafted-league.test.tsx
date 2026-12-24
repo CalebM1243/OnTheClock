@@ -221,6 +221,10 @@ describe("an ESPN league that hasn't drafted", () => {
       screen.getByText(/Open the draft room on your computer with the extension on/),
     ).toBeTruthy();
     expect(screen.queryByRole("link", { name: "Follow this league's draft" })).toBeNull();
+    // Practice opens on this ESPN league (#996).
+    expect(screen.getByRole("link", { name: "Practice in this league" }).getAttribute("href")).toBe(
+      "/app/practice/?espn=4455",
+    );
   });
 
   it("keeps today's text when the kept data can't say", async () => {
