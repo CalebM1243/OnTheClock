@@ -735,13 +735,30 @@ describe("connectionView", () => {
       { now: 200_000, troubleSince: 0, statusAt: null },
     );
     expect(long.label).toBe("Reconnecting");
+    // Without a board too, and 4000 (not an update close) never says Updating.
+    for (const code of [1001, 1012]) {
+      const noBoard = connectionView(
+        { phase: "waiting", attempt: 9, retryInMs: 3000, why: "", code },
+        false,
+        { now: 200_000, troubleSince: 0, statusAt: null },
+      );
+      expect(noBoard.label).toBe("Reconnecting");
+      expect(noBoard.detail).toContain("The server is restarting.");
+      expect(noBoard.detail).not.toContain("Updating");
+    }
+    const other = connectionView(
+      { phase: "waiting", attempt: 1, retryInMs: 3000, why: "", code: 4000 },
+      false,
+    );
+    expect(other.label).toBe("Reconnecting");
+    expect(other.detail).toContain("The server is restarting.");
   });
 
   it.each([
     [4429, "429"],
     [4503, "can't read this draft from Sleeper"],
     [4408, "first message in time"],
-    [1012, "Updating, back in a few seconds"],
+    [4000, "restarting"],
     [1006, "Can't reach the server"],
     [undefined, "Can't reach the server"],
     [4999, "code 4999"],

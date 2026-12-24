@@ -360,7 +360,8 @@ def main(argv: list[str], env: dict[str, str] | None = None) -> int:
             [
                 "Deploy: the automatic deploy failed, was rolled back, did not run because a "
                 "check failed on main, or was held back at the 4:17 AM quiet hour because "
-                "more than five drafts were under way (it tries again the next night). "
+                "more than five drafts were under way (it tries again the next night; a night run can also be lost to a queued push, "
+                "a skipped cron or a late start). "
                 "The server may be on an older commit."
             ]
             if argv[1] == "failed"

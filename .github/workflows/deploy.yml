@@ -3,7 +3,7 @@ name: deploy
 # Deploys main's newest code whose checks have all passed (deploy/deploy_target.py) to
 # Railway once no draft is under way on the live server (a restart mid-draft cuts
 # everyone drafting off), then checks /healthz and rolls back if the new server is not
-# right (deploy/ci-deploy.sh). A push waits four hours for the drafts to end and then
+# right (deploy/ci-deploy.sh). A push waits 15 minutes for the drafts to end and then
 # does NOT deploy (exit 3, a notice): the scheduled run at 4:17 AM Central deploys the
 # newest ready commit, after 20 minutes for zero drafts and then with five or fewer
 # under way; with more it fails (the deploy alert) and tries again the next night. Code only: the models stay on the server's volume, put
@@ -57,8 +57,11 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       deployed: ${{ steps.deploy.outputs.deployed }}
-    # Up to four hours waiting for a draft under way to end (deploy/ci-deploy.sh; 20
-    # minutes in the quiet-hour run), plus the checks and the deploy itself.
+    # Up to 15 minutes waiting for a draft under way to end (deploy/ci-deploy.sh; 20
+    # minutes in the quiet-hour run), plus the checks and the deploy itself. Short on
+    # purpose: the whole workflow shares one queue (concurrency below) holding one
+    # running and one pending run, and a push run waiting for hours would keep the
+    # quiet-hour run waiting too.
     timeout-minutes: 330
     environment:
       name: production

@@ -627,7 +627,7 @@ export function waitingReason(code: number | undefined): string {
     case 1001:
     case 1012:
     case 4000:
-      return "Updating, back in a few seconds.";
+      return "The server is restarting.";
     case undefined:
     case 1006:
       return "Can't reach the server (no network, a blocked address, or the server is down).";

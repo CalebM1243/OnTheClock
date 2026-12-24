@@ -18,7 +18,8 @@
 #   OTC_HEALTH_TIMEOUT   seconds for the new server to answer /healthz (default 300)
 #   OTC_POLL_SECONDS     seconds between /healthz looks (default 5)
 #   OTC_DRAFT_WAIT       seconds to wait at most while the live server says drafts are
-#                        under way (default 14400: four hours). Then it does NOT deploy:
+#                        under way (default 900: 15 minutes, short so that a waiting push run does not hold
+#                        the quiet-hour run back in the workflow's one queue). Then it does NOT deploy:
 #                        it exits 3 and leaves the commit to the quiet-hour run (OTC_NIGHT),
 #                        so an update never lands at a random hour in a busy season.
 #   OTC_DRAFT_POLL       seconds between those looks (default 60)
@@ -49,7 +50,7 @@ up_timeout="${OTC_UP_TIMEOUT:-1200}"
 health_timeout="${OTC_HEALTH_TIMEOUT:-300}"
 poll="${OTC_POLL_SECONDS:-5}"
 config_check="${OTC_CONFIG_CHECK:-1}"
-draft_wait="${OTC_DRAFT_WAIT:-14400}"
+draft_wait="${OTC_DRAFT_WAIT:-900}"
 draft_poll="${OTC_DRAFT_POLL:-60}"
 night="${OTC_NIGHT:-0}"
 night_wait="${OTC_NIGHT_WAIT:-1200}"
