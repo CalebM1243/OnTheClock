@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 from pathlib import Path
+from typing import Any, cast
 
 from fastapi.testclient import TestClient
 
@@ -301,11 +302,11 @@ def test_the_sleeper_routes_keep_marks_per_account(
             "slotToManagerId"
         ]["5"]
 
-        def opponent(who: str) -> dict[str, object]:
+        def opponent(who: str) -> dict[str, Any]:
             report = api.get(f"{DRAFT}/availability", params={"slot": 3}, headers=auth(who))
             assert report.status_code == 200, report.text
             (found,) = [o for o in report.json()["opponents"] if o["managerId"] == seat]
-            return found
+            return dict(found)
 
         bob_before = api.get(
             f"{DRAFT}/availability", params={"slot": 3}, headers=auth("bob")
@@ -342,5 +343,5 @@ def test_the_sleeper_routes_keep_marks_per_account(
         ).json() == {"teams": []}
         assert opponent("alice")["presence"] == "auto"
         # Deleting the account drops what it said (the holder is registered).
-        counts = api.app.state.account_data.counts(1)
+        counts = cast(Any, api.app).state.account_data.counts(1)
         assert counts["autopick-marks"] == 0
