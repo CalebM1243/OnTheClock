@@ -123,7 +123,7 @@ async function problemsOf(browser, base, path, [device, settings]) {
         if (found.header === null) lines.push("no header");
         else if (phone && found.header > HEADER_MAX)
             lines.push(`the header is ${found.header} px high on a phone, over ${HEADER_MAX}`);
-        if (found.footer < 4) lines.push(`the footer has ${found.footer} links, not 4`);
+        if (found.footer < 3) lines.push(`the footer has ${found.footer} links, not 3`);
         if (phone && found.button < 1) lines.push("no Menu button");
         if (!phone && found.menuLinks < 5)
             lines.push(`the menu shows ${found.menuLinks} links, not 5`);

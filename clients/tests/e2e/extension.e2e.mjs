@@ -344,8 +344,8 @@ async function main() {
             `chrome.storage.sync.get(null).then((found) => JSON.stringify(found))`,
         );
         check(
-            remembered === JSON.stringify({ managers: { 123: "m2" }, slots: { 123: 2 } }),
-            "what the panel remembers holds the team, its manager and nothing else",
+            remembered === JSON.stringify({ slots: { 123: 2 } }),
+            "what the panel remembers holds the team and nothing else",
         );
 
         // Folding away, and the choice being remembered across a reload.

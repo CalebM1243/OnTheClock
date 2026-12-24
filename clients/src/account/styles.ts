@@ -7,6 +7,7 @@ export const ACCOUNT_CSS = `
 @media (max-width: 520px) { .ota-facts { grid-template-columns: minmax(0, 1fr); gap: 2px; } .ota-facts dd + dt { margin-top: var(--ot-space-3); } }
 .ota-facts dt { color: var(--ot-muted); }
 .ota-facts dd { margin: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.ota-facts dd a { display: inline-block; padding: 3px 0; }
 .ota-signout { margin-top: var(--ot-space-2); min-height: 44px; padding: 0 var(--ot-space-4); }
 .ota-more { margin: var(--ot-space-2) 0 0; }
 .ota-more a { display: inline-flex; align-items: center; min-height: 44px; }

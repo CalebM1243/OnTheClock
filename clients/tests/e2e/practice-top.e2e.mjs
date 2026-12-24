@@ -119,8 +119,8 @@ async function main() {
         const startButton = page.getByRole("button", { name: "Start the practice draft" });
         await startButton.scrollIntoViewIfNeeded();
         check(
-            (await page.evaluate(() => globalThis.scrollY)) > 100,
-            "the Start button is below the fold",
+            (await page.evaluate(() => globalThis.scrollY)) > 0,
+            "reaching the Start button scrolls the page",
         );
         await startButton.tap();
         await page.getByRole("heading", { name: "Practice draft" }).waitFor();

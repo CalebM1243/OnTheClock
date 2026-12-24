@@ -121,7 +121,7 @@ export const PRACTICE_CSS = `
   .otp-draft { grid-template-columns: minmax(0, 1fr); padding: env(safe-area-inset-top) env(safe-area-inset-right) max(16px, env(safe-area-inset-bottom)) env(safe-area-inset-left); }
   .otp-board, .otp-advice { grid-column: 1; grid-row: auto; }
   .otp-board { padding: 0 12px; }
-  .otp-advice { position: static; height: auto; display: block; }
+  .otp-advice { order: -1; position: static; height: auto; display: block; }
   .otp-advice > .otc { height: 100%; max-height: 78dvh; border-radius: 0; }
   /* The title and "New draft" lead the page. They stay after the advice for the keyboard. */
   .otp-draft:has(#otp-heading) { position: relative; padding-top: calc(60px + env(safe-area-inset-top)); }
