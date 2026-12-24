@@ -17,12 +17,34 @@ pages.
 | Who lasts | how often its percentages came true | any claim about winning | [SCOREBOARD.md](SCOREBOARD.md#pick-prediction-who-the-other-managers-take) |
 | Waivers, trades | "Suggestions. Not shown to beat active managers" | any gain | [WAIVERS.md](WAIVERS.md), [TRADES.md](TRADES.md) |
 
+## Marketing wording (owner's decision, 24 Dec 2026)
+
+Marketing may say what the app is *for* and show our past results as results, never as a
+promise. Allowed, each only with its small print:
+
+* "Built to help you win your league" (also "...your fantasy league", "...your fantasy
+  football league") and the question "Will it win me my league?". A purpose, not a result.
+* "More trips to the playoffs: 63% with Handcuff's picks, 53% with the manager's own."
+  Small print: "Replays of 1,200 real Sleeper drafts from 2025 and 2026 (first 13 weeks), one
+  team in each, scored on real results. Same draft spot, no trades or waiver claims for
+  either side. The managers are of any skill; not shown against the most active managers."
+  Source: [SCOREBOARD.md](SCOREBOARD.md) head to head (63.2% v 51.9% in 2025, 63.2% v
+  53.9% in 2026, 600 drafts each).
+* "Our picks outscored the manager's own in nearly two out of three drafts", same kind of
+  small print, 3,000 drafts. Source: SCOREBOARD.md advice edge (67% and 62%, 1,500 each).
+* The lineup claim above, unchanged.
+
+Not to be said: any title number (a similar gap came mostly from one finish), that it
+beats sharp or active managers, any waiver or trade gain, "proven to win", "guaranteed",
+"beats the experts", or any other "win your league". The test allows only the two
+wordings above.
+
 ## Numbers on public pages
 
 | Number | Where | Row |
 | --- | --- | --- |
 | Draft points a season, with its range | Stats page headline, computed over every season in `scoreboard.json` | Draft |
-| Seats better off, first place, title shares | Stats page tiles | Draft |
+| Seats better off, first place, playoff shares | Stats page tiles (titles are not a headline) | Draft |
 | Pick-prediction hit rates | Stats page | Who lasts |
 | About 0.9 points a week, about half under ESPN's lineup spots | guide section 8, How sure line | Lineups |
 | Trade analyzer named the winner 60% of the time | guide section 9 | Waivers, trades (no gain claimed) |
@@ -39,5 +61,5 @@ season is never the headline; each season shows below it as a smaller tile.
 
 `clients/tests/public-claims.test.ts` fails when public text (guide, privacy, terms and
 the other pages, the store listing, the README, the scoreboard and strategies data)
-contains: "guaranteed", "beats the experts", "win your league", "proven to win".
-This file is the only place those phrases may be written.
+contains: "guaranteed", "beats the experts", "win your league", "proven to win", except
+the two wordings in Marketing wording. This file is the only place the phrases may be written.

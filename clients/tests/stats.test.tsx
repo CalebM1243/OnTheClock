@@ -228,7 +228,7 @@ describe("StatsApp", () => {
     render(<StatsApp serverUrl="https://x.test" storage={new Store()} fetch={fetch} />);
     await screen.findByText("How fast advice arrives");
     expect(screen.queryByText("Head to head: weekly wins, playoffs and titles")).toBeNull();
-    expect(screen.queryByText(/won the league title/)).toBeNull();
+    expect(screen.queryByText(/made the playoffs: advice/)).toBeNull();
     expect(document.querySelectorAll("svg.ots-chart").length).toBe(5 + 1);
   });
 

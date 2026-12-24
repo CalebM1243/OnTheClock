@@ -89,7 +89,7 @@ function Hero(props: {
   const pooled = pooledEdge(props.edge);
   if (pooled === null) return null;
   const many = pooled.seasons.length > 1;
-  const titles = titleShares(props.seasons);
+  const playoffs = playoffShares(props.seasons);
   return (
     <section class="ots-hero" aria-labelledby="ots-hero-title">
       <p class="ots-kicker">
@@ -118,10 +118,10 @@ function Hero(props: {
           value={`${pct(pooled.firstPlaceAdvice, 1)} vs ${pct(pooled.firstPlaceManager, 1)}`}
           label="finished first: advice vs the real manager"
         />
-        {titles !== null && (
+        {playoffs !== null && (
           <Tile
-            value={`${pct(titles.advice, 1)} vs ${pct(titles.manager, 1)}`}
-            label="won the league title: advice vs the real manager"
+            value={`${pct(playoffs.advice)} vs ${pct(playoffs.manager)}`}
+            label="made the playoffs: advice vs the real manager"
           />
         )}
         {props.edge.rows.map((row) => (
@@ -136,14 +136,18 @@ function Hero(props: {
   );
 }
 
-/** Title shares of the seasons' "test part" rows, seat-weighted, or null with none. */
-export function titleShares(seasons: Seasons | null): { advice: number; manager: number } | null {
+/** Playoff shares of the seasons' "test part" rows, seat-weighted, or null with none.
+ * Titles are not in the hero: a similar title gap came mostly from one finish (docs/CLAIMS.md). */
+export function playoffShares(seasons: Seasons | null): { advice: number; manager: number } | null {
   const rows = seasons?.rows.filter((row) => row.scope.startsWith("test part")) ?? [];
   const seats = rows.reduce((sum, row) => sum + row.seats, 0);
   if (seats === 0) return null;
   const share = (pick: (row: (typeof rows)[number]) => number): number =>
     rows.reduce((sum, row) => sum + pick(row) * row.seats, 0) / seats;
-  return { advice: share((row) => row.title.advice), manager: share((row) => row.title.manager) };
+  return {
+    advice: share((row) => row.playoffs.advice),
+    manager: share((row) => row.playoffs.manager),
+  };
 }
 
 function Tile(props: { readonly value: string; readonly label: string }): JSX.Element {
