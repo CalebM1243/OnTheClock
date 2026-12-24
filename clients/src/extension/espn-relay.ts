@@ -18,6 +18,7 @@
  *   most `maxRestarts` times;
  * - the lines kept per page are capped at `MAX_LINES`.
  */
+import { isHostAnswer, mayBeHostAnswer, SERVER_OFF_DRAFT } from "../core/host-answer";
 import { isUrgent, MAX_LINE_CHARS } from "../core/espn";
 import type { Timers } from "../core/channel";
 import { serverFor, type ServerSettings } from "./settings";
@@ -201,6 +202,8 @@ interface Answer {
   readonly headers: { get(name: string): string | null };
   /** The body as JSON; undefined when not read or not JSON. */
   readonly json: unknown;
+  /** The hosting answered, not OnTheClock (the server is switched off): see host-answer.ts. */
+  readonly host: boolean;
 }
 
 function detailOf(answer: Answer): string {
@@ -216,6 +219,7 @@ function whyRefused(answer: Answer | null): string | undefined {
 
 function retryNote(reply: Answer | null, why: string | undefined): string {
   if (reply === null) return "The server can't be reached; trying again.";
+  if (reply.host) return SERVER_OFF_DRAFT;
   return why === undefined ? "The server is busy; trying again." : `${why}; trying again.`;
 }
 
@@ -378,8 +382,15 @@ export class EspnRelay {
         signal: controller.signal,
       });
       let json: unknown = undefined;
-      if (read) json = await reply.json().catch(() => undefined);
-      return { status: reply.status, headers: reply.headers, json };
+      // The body also tells the host's "Application not found" from our own 404.
+      if (read || mayBeHostAnswer(reply.status)) json = await reply.json().catch(() => undefined);
+      return {
+        status: reply.status,
+        headers: reply.headers,
+        json,
+        // Our own "busy" answers may carry Retry-After; the host's never do.
+        host: reply.headers.get("Retry-After") === null && isHostAnswer(reply.status, json),
+      };
     };
     try {
       // Network down, or given up on: null.
@@ -514,6 +525,11 @@ export class EspnRelay {
     count: number,
   ): void {
     const status = reply?.status;
+    if (reply?.host === true) {
+      // Not "the feed was ended": the hosting answered. Keep the lines and try again.
+      this.failed(port, capture, reply, () => void this.flush(port, capture));
+      return;
+    }
     switch (status) {
       case 200: {
         capture.sent = Math.min(capture.lines.length, capture.sent + count);

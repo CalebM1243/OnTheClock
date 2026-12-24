@@ -20,8 +20,10 @@ is published: no rebuild on anyone's computer.
     manifest with one;
   - `http://localhost/*` and `http://127.0.0.1/*` are asked for only when someone
     points the extension at a server on their own computer, not at install.
-- **For a friend before the listing exists, send `npm run package:extension`'s zip, never
-  the store zip.** The store zip has no `"key"`, so an unpacked copy of it gets a random
+- **For a friend before the listing exists, send them `/app/extension/` on the server
+  (it serves `npm run package:extension`'s zip, built into the image), never the store zip.
+  If the listing is published first, that page should link to the store and the hand-install
+  zip and its out-of-date notice (#953) can go.** The store zip has no `"key"`, so an unpacked copy of it gets a random
   id and Google sign-in refuses it. The hand-install zip passes the same store rules
   (checked the same way when it is packaged) apart from its key and the localhost
   addresses, and its HOW-TO-INSTALL.txt links the guide, the privacy policy, the terms

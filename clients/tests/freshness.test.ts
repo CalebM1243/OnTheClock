@@ -20,6 +20,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it, vi } from "vitest";
 
 import { buildIdPlugin } from "../scripts/build-id-plugin.mjs";
+import { extensionFingerprint } from "../scripts/extension-fingerprint.mjs";
 import { sourceFingerprint } from "../scripts/source-fingerprint.mjs";
 import {
   ATTENTION_KEY,
@@ -178,7 +179,10 @@ describe("the source fingerprint", () => {
     buildIdPlugin(root).generateBundle.call({ emitFile: (file) => emitted.push(file) });
     expect(emitted).toHaveLength(1);
     expect(emitted[0]?.fileName).toBe("build-id.json");
-    expect(JSON.parse(emitted[0]?.source ?? "")).toEqual({ source: sourceFingerprint(root) });
+    expect(JSON.parse(emitted[0]?.source ?? "")).toEqual({
+      source: sourceFingerprint(root),
+      extension: extensionFingerprint(root),
+    });
     expect(statSync(join(root, "src")).isDirectory()).toBe(true);
   });
 });

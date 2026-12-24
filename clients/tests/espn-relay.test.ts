@@ -464,6 +464,51 @@ describe("EspnRelay", () => {
     expect(rig.call.body.lines).toEqual(["SELECTED 1 2 3", "SELECTED 2 3 4"]);
   });
 
+  it("keeps a draft going through two minutes of the host's 404, then carries on when the server is back", async () => {
+    const rig = new Rig({ maxRestarts: 1 });
+    const port = await rig.page();
+    await rig.startFeed(port);
+    rig.lines(port, ["SELECTED 1 2 3"]);
+    await rig.tick(FLUSH_DELAY_MS);
+    const host = { status: "error", code: 404, message: "Application not found" };
+    // More answers than maxRestarts: it is never read as "the feed was ended".
+    const before = rig.calls.length;
+    for (let waited = 0; waited < 120_000; waited += 60_000) {
+      const count = rig.calls.length;
+      rig.call.answer(404, host);
+      await settle();
+      expect(port.last).toEqual({
+        kind: "espnProblem",
+        detail: "The server is switched off; trying again.",
+        fatal: false,
+      });
+      expect(rig.call.url).toContain(FEED);
+      await rig.tick(60_000);
+      expect(rig.calls.length).toBe(count + 1);
+    }
+    expect(rig.calls.length).toBeGreaterThan(before + 1);
+    expect(rig.calls.every((c) => !c.url.endsWith("/feeds") || c === rig.calls[0])).toBe(true);
+    rig.call.answer(200, {});
+    await settle();
+    expect(rig.call.body.lines).toEqual(["SELECTED 1 2 3"]);
+    rig.lines(port, ["SELECTED 2 3 4"]);
+    await rig.tick(MIN_BATCH_GAP_MS + FLUSH_DELAY_MS);
+    expect(rig.call.body.lines).toEqual(["SELECTED 2 3 4"]);
+    expect(port.told.some((m) => m.kind === "espnProblem" && m.fatal)).toBe(false);
+  });
+
+  it("tells the host's 502 from a start the same way", async () => {
+    const rig = new Rig();
+    const port = await rig.page();
+    rig.call.answer(502, undefined);
+    await settle();
+    expect(port.last).toEqual({
+      kind: "espnProblem",
+      detail: "The server is switched off; trying again.",
+      fatal: false,
+    });
+  });
+
   it("gives up after too many restarts", async () => {
     const rig = new Rig({ maxRestarts: 1 });
     const port = await rig.page();

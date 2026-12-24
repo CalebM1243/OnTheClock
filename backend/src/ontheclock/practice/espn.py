@@ -28,7 +28,7 @@ from ontheclock.adapters.espn.mapping import build_context
 from ontheclock.adapters.espn.schemas import EspnLeague
 from ontheclock.domain.enums import DraftStatus, DraftType, LeagueKind, Platform, RosterSlot
 from ontheclock.domain.models import DraftContext, ExtensionModel
-from ontheclock.practice.league import MIN_TEAMS, YOU, LeagueNotUsableError
+from ontheclock.practice.league import MIN_TEAMS, ORDER_NOT_SET, YOU, LeagueNotUsableError
 from ontheclock.sessions.sheet import SHEET_SLOTS
 
 KEEP_SECONDS = 14 * 24 * 3600.0
@@ -176,7 +176,7 @@ def espn_facts(kept: KeptLeague) -> EspnFacts:
 
 
 def espn_practice_context(
-    kept: KeptLeague, *, draft_id: str, season: str, rng: random.Random
+    kept: KeptLeague, *, draft_id: str, season: str, rng: random.Random, need_order: bool = False
 ) -> DraftContext:
     """The kept league as a practice draft still to be held, the person's team named
     "You". Raises :class:`LeagueNotUsableError` with the reason it can't be."""
@@ -202,6 +202,8 @@ def espn_practice_context(
         raise LeagueNotUsableError("your team is not in this league")
     slot_map = dict(read.slot_to_manager_id)
     if sorted(slot_map) != list(range(1, len(ids) + 1)) or sorted(slot_map.values()) != ids:
+        if need_order:
+            raise LeagueNotUsableError(ORDER_NOT_SET)
         order = list(ids)
         rng.shuffle(order)
         slot_map = dict(enumerate(order, start=1))

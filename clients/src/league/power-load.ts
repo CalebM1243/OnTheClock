@@ -3,6 +3,7 @@
  * (`GET /api/v1/{sleeper|espn}/leagues/{league}/power`). Never throws.
  */
 import type { PowerRankings } from "../core/api.gen";
+import { startsOnceOf } from "./season-over";
 import {
   ESPN_HISTORY_404,
   LOAD_TIMEOUT_MS,
@@ -34,6 +35,8 @@ export function loadPower(
     path,
     async (answer, sent) => {
       if (answer.status === 409) {
+        const starts = await startsOnceOf(answer);
+        if (starts !== null) return { kind: "stale", message: starts, waiting: true };
         return { kind: "problem", message: "No week of this league has been played yet." };
       }
       if (answer.status !== 200) return failure(answer.status, sent, notFound);

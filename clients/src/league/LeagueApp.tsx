@@ -7,12 +7,12 @@ import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
-import { chooseLinked, parseDeepLink } from "./deep-link";
+import { parseDeepLink } from "./deep-link";
 import {
   rememberEspn,
+  rememberLinked,
   rememberPlatform,
   rememberSleeper,
-  writeLeagueToSetup,
 } from "../site/league-link";
 import { LeagueBar, LeagueChooser } from "./LeagueChooser";
 import {
@@ -23,6 +23,8 @@ import {
   type LeagueChoice,
   type Platform,
 } from "./load";
+import { KeyForm } from "../site/KeyForm";
+import { useAccountProbe } from "../site/account-probe";
 import { KeyContext } from "./NeedsKey";
 import { OpponentsGate } from "./OpponentsGate";
 import { TabBar } from "./TabBar";
@@ -59,11 +61,12 @@ function useOpenTab(tabHistory: TabHistory | undefined) {
 }
 
 /** The access key, kept in the browser as it is set. */
-function useRememberedKey(storage: TextStore): [string, (key: string) => void] {
+function useRememberedKey(storage: TextStore, after: () => void): [string, (key: string) => void] {
   const [token, setToken] = useState(() => loadRemembered(storage).token);
   const set = (key: string): void => {
     saveRemembered(storage, { ...loadRemembered(storage), token: key });
     setToken(key);
+    after();
   };
   return [token, set];
 }
@@ -114,34 +117,63 @@ function OpenPage(
   return (
     <>
       {isMoreTab(view) && <BackToMore onBack={() => onOpen(MORE_ID)} />}
-      <OpponentsGate {...shared} tab={TABS.find((tab) => tab.id === view) ?? FIRST_TAB} />
+      <OpponentsGate
+        {...shared}
+        onOpenTab={onOpen}
+        tab={TABS.find((tab) => tab.id === view) ?? FIRST_TAB}
+      />
     </>
   );
 }
 
+const SLEEPER_USER_KEY = "ontheclock.league.sleeperUser";
+
+/** The Sleeper username typed in the chooser, kept so a trip away to sign in loses nothing. */
+function rememberedUser(storage: TextStore): {
+  readonly savedUser: string | undefined;
+  readonly onUserTyped: (user: string) => void;
+} {
+  return {
+    savedUser: storage.getItem(SLEEPER_USER_KEY) ?? undefined,
+    onUserTyped: (user) => {
+      try {
+        storage.setItem(SLEEPER_USER_KEY, user.slice(0, 40));
+      } catch {
+        // Nowhere to keep it: the person types it again after signing in.
+      }
+    },
+  };
+}
+
+/** Signed out, with Google sign-in on: the sign-in form comes before the chooser, since
+ * nothing below it can read a league until the person has signed in. Without Google, or
+ * with a key already in use, nothing shows here (today's key form appears when needed). */
+function SignInFirst(props: {
+  readonly token: string;
+  readonly onKey: (key: string) => void;
+}): JSX.Element | null {
+  const probe = useAccountProbe();
+  if (props.token !== "" || probe === null || !probe.google || probe.signedIn) return null;
+  return <KeyForm wrongKey={false} onKey={props.onKey} />;
+}
+
 export function LeagueApp(props: LeagueAppProps): JSX.Element {
   const { storage, links, tabHistory, serverUrl, fetch } = props;
-  const [token, setKey] = useRememberedKey(storage);
+  const [token, useKey] = useRememberedKey(storage, () => changed());
   const { platform, setPlatform, choice, setChoice, reload } = useSavedLeague(storage);
   const [switching, setSwitching] = useState(false);
   const { view, open, show } = useOpenTab(tabHistory);
-  // Counts league changes and tapped alerts: a tab already open reads the league again.
-  const [epoch, setEpoch] = useState(0);
+  const [epoch, setEpoch] = useState(0); // league changes and tapped alerts: tabs read again
   const changed = (): void => {
     reload(); // what is saved now: a different key may have cleared the league
     setSwitching(false);
     setEpoch((n) => n + 1);
   };
-  const useKey = (key: string): void => {
-    setKey(key);
-    changed();
-  };
   useEffect(() => {
     const opened = (hash: string): void => {
       const link = parseDeepLink(hash);
       if (link === null) return;
-      chooseLinked(storage, link);
-      writeLeagueToSetup(storage);
+      rememberLinked(storage, link);
       show(link.tab);
       changed();
     };
@@ -154,6 +186,7 @@ export function LeagueApp(props: LeagueAppProps): JSX.Element {
     storage,
     fetch,
     token,
+    now: props.now,
     onKey: useKey,
     platform,
     choice,
@@ -165,6 +198,7 @@ export function LeagueApp(props: LeagueAppProps): JSX.Element {
       rememberSleeper(storage, next);
       changed();
     },
+    ...rememberedUser(storage),
     onEspn: (leagueId: string): void => {
       rememberEspn(storage, leagueId);
       changed();
@@ -184,6 +218,7 @@ export function LeagueApp(props: LeagueAppProps): JSX.Element {
         {needsLeague ? (
           <section class="ots-card" aria-labelledby="otl-pick-title">
             <h2 id="otl-pick-title">Choose your league</h2>
+            <SignInFirst token={token} onKey={useKey} />
             <LeagueChooser {...chooser} />
           </section>
         ) : (

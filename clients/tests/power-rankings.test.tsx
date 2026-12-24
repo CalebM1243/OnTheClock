@@ -197,3 +197,28 @@ describe("power rankings", () => {
     expect(urls.some((u) => u.endsWith(`/sleeper/leagues/${LEAGUE}/power`))).toBe(true);
   });
 });
+
+describe("power rankings after one or two weeks", () => {
+  async function stats(history: number[]): Promise<string> {
+    const body = { ...POWER, teams: [team({ history })] };
+    render(
+      <PowerRankings
+        serverUrl="https://example.test"
+        fetch={() => Promise.resolve(answer(200, body))}
+        token={TOKEN}
+        platform="sleeper"
+        leagueId={LEAGUE}
+      />,
+    );
+    await screen.findByText(/All-play/);
+    return document.querySelector(".otl-power-stats")?.textContent ?? "";
+  }
+
+  it("leaves out last 3 until three weeks are in", async () => {
+    expect(await stats([1])).not.toContain("last 3");
+    cleanup();
+    expect(await stats([1, 1])).not.toContain("last 3");
+    cleanup();
+    expect(await stats([1, 1, 1])).toContain("last 3: 130.1");
+  });
+});

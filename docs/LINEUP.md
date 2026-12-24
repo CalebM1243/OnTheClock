@@ -39,6 +39,24 @@ beside it: "10.5 (Questionable, 16.7 if he plays)", or "(16.7 if he plays)" when
 already printed beside his name. The Waivers tab prints the same numbers and no longer has its
 own Start/Bench column; it points here.
 
+## A spot nobody on the bench can fill (issue #943)
+
+"No one on your bench to start there" now continues with the free player the Waivers tab
+lists for that spot: "Free now: Cam Ward (QB · TEN)." (he can be added now) or "Put in a
+claim for Cam Ward (QB · TEN)." (only claimed), with a button "See the pickup on Waivers".
+Each open spot gets the next move the Waivers answer lists whose position fits the slot
+(a flex takes a running back, receiver or tight end; a superflex also a quarterback), who
+counts above 0 this week (the gain covers four weeks, so a listed player can be out or on a
+bye now: `counted` when set, else `projected`), whose game hasn't started and who no earlier
+spot was given. If that one can only be claimed the page says "Put in a claim for" him; the
+phone message skips him and looks further, since it names only players who can be added now.
+A player who can't be added today or can't be told is passed over like one who scores
+nothing; nobody is named when none is left. The Waivers
+answer is read only when such a spot exists, so every other visit makes no extra request;
+while it loads or if it fails the page shows today's sentence and the button. The same
+rule, `cover_for` in `alerts_push/cover.py`, names him in the phone messages
+(docs/ALERTS.md); `clients/src/league/cover.ts` is the page's twin.
+
 ## Changes too small to act on
 
 * When all the changes together promise **under 1 point** and no starter is empty, out or on
@@ -408,3 +426,17 @@ behind (409) is plain text with a quiet "Look again" button, not an error.
 ## Alerts before kickoff
 
 The same advice is pushed to a phone when something needs doing: [ALERTS.md](ALERTS.md).
+
+## A page left open stays current (#1001)
+
+The Lineup tab and both panels of the Waivers tab share `clients/src/league/keep-current.tsx`.
+On waking (`visibilitychange` to visible, `pageshow`, `online`) the answer shown is read again
+when it arrived 2 minutes ago or more, one request at a time. While the page is visible it is
+read again every 5 minutes (Waivers keeps the server's own `refreshSeconds`), never while hidden.
+What is on screen stays while asking; only a real answer replaces it. A lost read says
+"Couldn't get a newer lineup. This one is from 9:50 AM." with a Try again button, and tries
+again after 5 and 15 seconds, then at the 5-minute pace.
+
+An ESPN league list that fails to load (#1002) is a failure, never "your last ESPN visit is more
+than a week old": with a league this browser chose, the tab goes on with it; without one, it
+shows the message and a Try again button (`clients/src/league/espn-choice.ts`).

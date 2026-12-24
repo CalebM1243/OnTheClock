@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "OnTheClock",
-  "version": "0.1.0",
+  "version": "0.1.2",
   "description": "Live fantasy football draft help on Sleeper and ESPN: who will still be there at your next pick, and who to take now.",
   "minimum_chrome_version": "116",
   "icons": {

@@ -251,3 +251,39 @@ def test_an_odd_league_has_one_team_sitting_out() -> None:
         pairings=[EspnPairing(2, 1, 5), EspnPairing(2, 2, 3)],
     )
     assert season.opponent[1].tolist() == [4, 2, 1, -1, 0]
+
+
+def test_an_espn_league_in_the_playoffs_gets_a_bracket_rebuilt_from_the_seeds() -> None:
+    regular = _season_games(teams=4, weeks=3, scored=3)
+    semis = [EspnGame(4, 4, 1, 80.0, 130.0), EspnGame(4, 3, 2, 120.0, 100.0)]
+    games = [
+        SimpleNamespace(
+            week=g.week, home=g.home, away=g.away, home_score=g.home_score, away_score=g.away_score
+        )
+        for g in [*regular, *semis]
+    ]
+    weeks = [
+        SimpleNamespace(week=w, teams=[SimpleNamespace(id=t) for t in range(1, 5)])
+        for w in (1, 2, 3, 4)
+    ]
+    snapshot = SimpleNamespace(weeks=weeks, games=games, regular_weeks=3, playoff_teams=4, teams=[])
+    report = espn_report(snapshot, NOW)
+    assert report is not None
+    assert report.in_season is False
+    bracket = report.bracket
+    assert bracket is not None
+    assert bracket.round == "final"
+    assert "ESPN brackets are untested" in bracket.caveats
+    assert "rebuilt from the seeds" in bracket.caveats
+    by_team = {t.team: t for t in bracket.teams}
+    assert by_team[4].state == "out"
+    assert by_team[4].out_round == "semifinals"
+    assert by_team[1].state == "in"
+    assert by_team[3].state == "in"
+    assert by_team[1].title + by_team[3].title == pytest.approx(1.0)
+
+
+def test_an_espn_league_still_in_its_regular_season_has_no_bracket() -> None:
+    report = espn_report(_snapshot(), NOW)
+    assert report is not None
+    assert report.bracket is None

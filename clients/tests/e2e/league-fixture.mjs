@@ -560,6 +560,56 @@ export function playoffOdds(extremes = false) {
     };
 }
 
+/** The same league once its playoffs have started: semifinals, two teams on a bye,
+ * a team out in the quarterfinals, the rest missed. */
+export function playoffOddsInPlayoffs(extremes = false) {
+    const base = playoffOdds(extremes);
+    const row = (team, extra) => ({
+        team,
+        title: 0,
+        state: "in",
+        outRound: null,
+        opponent: null,
+        winThis: null,
+        projected: null,
+        holes: [],
+        titleIfFilled: null,
+        ...extra,
+    });
+    return {
+        ...base,
+        inSeason: false,
+        bracket: {
+            round: "semifinals",
+            week: 16,
+            basis: "points",
+            readAt: "2026-12-23T00:00:00Z",
+            twoWeek: false,
+            note: null,
+            caveats: extremes ? ["rebuilt from the seeds", "ESPN brackets are untested"] : [],
+            teams: [
+                row(4, {
+                    title: 0.38,
+                    opponent: 9,
+                    winThis: extremes ? 0.999 : 0.62,
+                    projected: 131,
+                }),
+                row(9, {
+                    title: 0.17,
+                    opponent: 4,
+                    winThis: extremes ? 0.001 : 0.38,
+                    projected: 119,
+                }),
+                row(2, { title: 0.27, opponent: 6, winThis: 0.55, projected: 124 }),
+                row(6, { title: 0.18, opponent: 2, winThis: 0.45, projected: 121 }),
+                row(1, { state: "out", outRound: "quarterfinals" }),
+                row(7, { state: "out", outRound: "quarterfinals" }),
+                row(3, { state: "out", outRound: null }),
+            ],
+        },
+    };
+}
+
 /** Head-to-head records of every pair of teams, with the names managers gave the teams
  * (very long ones in the extremes league, and an emoji one). */
 export function rivalries(extremes = false) {
@@ -636,7 +686,9 @@ export function tradeLeague() {
     };
 }
 export function tradeIdeas(extremes = false) {
-    const [mine, ...others] = tradeLeague().teams;
+    const league = tradeLeague();
+    const mine = league.teams.find((t) => t.mine);
+    const others = league.teams.filter((t) => !t.mine);
     const gives = [mine.players[1], ...(extremes ? [mine.players[2]] : [])];
     return {
         week: 10,
@@ -659,7 +711,9 @@ export function tradeIdeas(extremes = false) {
 }
 /** Offers for one named player (the first on the first other team): all with his team. */
 export function tradeIdeasNamed(extremes = false) {
-    const [mine, team] = tradeLeague().teams;
+    const league = tradeLeague();
+    const mine = league.teams.find((t) => t.mine);
+    const team = league.teams.find((t) => !t.mine);
     const found = tradeIdeas(extremes);
     return {
         ...found,
@@ -702,7 +756,9 @@ export function tradeIdeasWithOffers(extremes = false) {
 }
 export function tradeAnalysis(extremes = false) {
     const league = tradeLeague();
-    const [a, b] = league.teams;
+    // The person's own team first, as the analyzer opens (they are "You" in the answer).
+    const a = league.teams.find((t) => t.mine);
+    const b = league.teams.find((t) => !t.mine);
     const side = (team, gives, gets, delta) => ({
         teamId: team.teamId,
         label: team.label,
@@ -731,7 +787,7 @@ export function tradeAnalysis(extremes = false) {
         weeksCounted: 7,
         projectionsAt: "2026-12-15T12:00:00Z",
         byesKnown: true,
-        confidence: { favoured: "2", gap: big * 2.5, rate: 0.65 },
+        confidence: { favoured: b.teamId, gap: big * 2.5, rate: 0.65 },
         sides: [
             side(a, [a.players[0]], [b.players[0], b.players[1]], -big),
             side(b, [b.players[0], b.players[1]], [a.players[0]], big),

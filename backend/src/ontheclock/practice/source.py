@@ -22,6 +22,7 @@ from ontheclock.domain.events import (
     ContextLoaded,
     DraftEvent,
     PickMade,
+    PicksInvalidated,
     StatusChanged,
 )
 from ontheclock.domain.models import DraftContext, DraftPick
@@ -46,7 +47,13 @@ class PracticeSource:
 
     async def fetch_picks(self, context: DraftContext) -> list[DraftPick]:
         del context
-        return [e.pick for e in self._log if isinstance(e, PickMade)]
+        picks: dict[int, DraftPick] = {}
+        for event in self._log:
+            if isinstance(event, PickMade):
+                picks[event.pick.pick_no] = event.pick
+            elif isinstance(event, PicksInvalidated):
+                picks = {n: p for n, p in picks.items() if n < event.from_pick_no}
+        return [picks[n] for n in sorted(picks)]
 
     def add(self, pick: DraftPick, *, last: bool = False) -> None:
         """One more pick, in pick order. ``last``: the board is full."""
@@ -57,6 +64,12 @@ class PracticeSource:
                 StatusChanged(previous=DraftStatus.DRAFTING, current=DraftStatus.COMPLETE)
             )
         self._done = self._done or last
+        self._poke()
+
+    def invalidate(self, from_pick_no: int) -> None:
+        """Picks from ``from_pick_no`` on were taken back (a by-hand draft's undo); a
+        consumer that replays the log drops them as it does for a platform's."""
+        self._log.append(PicksInvalidated(from_pick_no=from_pick_no))
         self._poke()
 
     def block(self, event: AuctionBlockChanged) -> None:
