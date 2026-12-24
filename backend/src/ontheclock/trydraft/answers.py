@@ -11,7 +11,7 @@ import json
 from dataclasses import dataclass
 
 from ontheclock.domain.models import DomainModel
-from ontheclock.trydraft.pack import Pack
+from ontheclock.trydraft.pack import Kept, Pack
 
 
 @dataclass(frozen=True)
@@ -26,6 +26,8 @@ class Answers:
     first: Body
     by_path: dict[str, Body]
     """Every board but the first, and every ending, by its path."""
+    kept: Kept
+    """For going on with the draft after signing in. Never sent."""
 
 
 def _body(value: object) -> Body:
@@ -46,4 +48,4 @@ def answers_of(pack: Pack) -> Answers:
         "standsIn": pack.stands_in,
         "board": _dumped(pack.boards[""]),
     }
-    return Answers(pack.id, _body(first), by_path)
+    return Answers(pack.id, _body(first), by_path, pack.kept)

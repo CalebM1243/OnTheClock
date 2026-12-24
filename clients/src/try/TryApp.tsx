@@ -66,6 +66,7 @@ function Screen(props: {
         ending={view.ending}
         ours={view.ours}
         account={props.account}
+        place={view.place}
         heading={heading}
         onAgain={visit.again}
       />

@@ -409,22 +409,38 @@ class PracticeDraft(HeldDraft):
             clock = self.engine.on_the_clock()
             if clock is None or clock.manager_id != self.me.platform_id:
                 raise NotYourTurnError("it is not your turn")
-            live = self._live
-            j = live.universe.index.get(player_id, -1)
-            extra = self._extra.get(player_id)
-            if (
-                j < 0
-                and extra is not None
-                and extra.player_key not in self.engine.taken_player_keys()
-            ):
-                pick = self._apply(clock, extra)
-            elif j < 0 or not bool(live.state.available[0, j]):
-                raise PlayerUnavailableError("that player is not available")
-            else:
-                pick = self._apply(clock, self._player(j))
+            pick = self._apply(clock, self._find(player_id))
             self.source.add(pick, last=self.engine.is_complete())
             await self._run_cpu()
             return self._view()
+
+    async def replay(self, player_ids: Sequence[str]) -> None:
+        """Put these players on the board, one pick each, from where it stands: the
+        picks of a try-a-draft pack, every seat's. Raises
+        :class:`PlayerUnavailableError` if one can't be taken."""
+        async with self._lock:
+            for pick in await asyncio.to_thread(self._replayed, player_ids):
+                self.source.add(pick)
+
+    def _replayed(self, player_ids: Sequence[str]) -> list[DraftPick]:
+        made: list[DraftPick] = []
+        for player_id in player_ids:
+            clock = self.engine.on_the_clock()
+            if clock is None:
+                raise PlayerUnavailableError("the board is full")
+            made.append(self._apply(clock, self._find(player_id)))
+        return made
+
+    def _find(self, player_id: str) -> PlayerRef:
+        """The player ``player_id`` can still be taken as."""
+        live = self._live
+        j = live.universe.index.get(player_id, -1)
+        extra = self._extra.get(player_id)
+        if j < 0 and extra is not None and extra.player_key not in self.engine.taken_player_keys():
+            return extra
+        if j < 0 or not bool(live.state.available[0, j]):
+            raise PlayerUnavailableError("that player is not available")
+        return self._player(j)
 
     def _player(self, j: int) -> PlayerRef:
         return self._positioned([_player_of(self._live.universe, j)])[0]
@@ -1003,13 +1019,7 @@ class PracticeDrafts:
             draft = await self._auction(context, me, owner, client, np_rng)
         else:
             draft = await self._snake(context, me, owner, client, np_rng)
-        self._replace_oldest(client, by_hand=by_hand)
-        self._drafts[draft_id] = draft
-        try:
-            await draft.start()
-        except BaseException:
-            self.end(draft_id)
-            raise
+        await self._hold(draft, client, by_hand=by_hand)
         log.info(
             "practice draft %s started: %d teams, %d rounds",
             draft_id, context.settings.teams, context.settings.rounds,
@@ -1076,15 +1086,47 @@ class PracticeDrafts:
         # The players of the list by key; anyone else is "someone not on this list".
         known = {p.player_key: p.platform_id for p, _ in draft._pool}
         await draft.enter([known.get(p.player.player_key, UNLISTED) for p in ordered])
-        self._replace_oldest(client, by_hand=True)
+        await self._hold(draft, client, by_hand=True)
+        log.info("practice draft %s carried over %d picks", draft_id, len(ordered))
+        return draft
+
+    async def from_picks(
+        self,
+        settings: PracticeSettings,
+        picks: Sequence[str],
+        *,
+        seed: int,
+        owner: object | None,
+        client: str,
+    ) -> PracticeDraft:
+        """A practice draft that goes on from ``picks``, made in order from an empty board
+        with the computer seats' room seeded by ``seed`` (a try-a-draft pack's picks).
+        A pick that can't be made raises :class:`PlayerUnavailableError` before anything
+        of this client's is ended."""
+        self._prune()
+        self._check_room(client, by_hand=False)
+        draft_id = PRACTICE_PREFIX + secrets.token_hex(16)
+        slot = settings.slot or 1
+        context = context_for(settings, draft_id=draft_id, season=self._season(), slot=slot)
+        me = context.manager(manager_id(slot))
+        rng = np.random.default_rng(seed)
+        draft = await self._snake(context, me, owner, client, rng)
+        await draft.replay(picks)
+        await self._hold(draft, client, by_hand=False)
+        log.info("practice draft %s went on from %d picks", draft_id, len(picks))
+        return draft
+
+    async def _hold(self, draft: HeldDraft, client: str, *, by_hand: bool) -> None:
+        """Keep a new draft (the client's oldest makes room) and run it to the person's
+        turn."""
+        draft_id = draft.context.draft_id
+        self._replace_oldest(client, by_hand=by_hand)
         self._drafts[draft_id] = draft
         try:
             await draft.start()
         except BaseException:
             self.end(draft_id)
             raise
-        log.info("practice draft %s carried over %d picks", draft_id, len(ordered))
-        return draft
 
     async def _snake(
         self,

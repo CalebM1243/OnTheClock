@@ -22,7 +22,12 @@ export type View =
   | { readonly kind: "failed"; readonly place: Place | null }
   | { readonly kind: "board"; readonly board: Board; readonly pack: string; readonly path: string }
   | { readonly kind: "between"; readonly picks: readonly Seen[]; readonly then: View }
-  | { readonly kind: "result"; readonly ending: Ending; readonly ours: Ending };
+  | {
+      readonly kind: "result";
+      readonly ending: Ending;
+      readonly ours: Ending;
+      readonly place: Place;
+    };
 
 type Facts = Pick<First, "numbersFrom" | "standsIn">;
 
@@ -54,7 +59,7 @@ async function screenAt(fetchFn: TryFetch, place: Place): Promise<View | "gone">
   const [a, b] = await Promise.all([theirs, ours]);
   if ("error" in a) return a.error === "gone" ? "gone" : { kind: "failed", place };
   if ("error" in b) return b.error === "gone" ? "gone" : { kind: "failed", place };
-  return { kind: "result", ending: a.ok, ours: b.ok };
+  return { kind: "result", ending: a.ok, ours: b.ok, place };
 }
 
 export function useVisit(fetchFn: TryFetch, reducedMotion: boolean): Visit {
