@@ -1063,7 +1063,7 @@ def _add_healthz(app: FastAPI, settings: Settings) -> None:
             # Drafts under way that someone follows: an automatic deploy waits for none
             # (deploy/ci-deploy.sh), as a restart would cut them off mid-draft. A count
             # only, which says nothing of whose.
-            "liveDrafts": _drafts_under_way(request.app),
+            "liveDrafts": _drafts_under_way(request.app) + _practice_in_use(request.app),
             "status": "ok",
             "version": __version__,
             "environment": settings.environment,
@@ -1226,6 +1226,13 @@ def _drafts_under_way(app: FastAPI) -> int:
         for name in ("live_channels", "espn_channels")
         if (channels := getattr(app.state, name, None)) is not None
     )
+
+
+def _practice_in_use(app: FastAPI) -> int:
+    """Practice drafts and by-hand boards in use, for ``/healthz`` only: the captures'
+    ``busy`` test must not count them. 0 before the service exists and after it closes."""
+    held = getattr(app.state, "practice_drafts", None)
+    return held.in_use() if held is not None else 0
 
 
 async def _predictions(
