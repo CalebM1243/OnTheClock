@@ -572,13 +572,25 @@ function screens() {
                 json(
                     route,
                     new URL(route.request().url()).pathname.endsWith("/api/v1/espn/leagues")
-                        ? [{ leagueId: "111", season: 2027, readAt }]
+                        ? [
+                              {
+                                  leagueId: "111",
+                                  season: 2027,
+                                  readAt,
+                                  teams: 12,
+                                  slots: { QB: 1, RB: 2, WR: 2, TE: 1, FLEX: 1, BN: 6 },
+                                  guillotine: false,
+                                  seasonOver: false,
+                                  drafted: false,
+                              },
+                          ]
                         : { ...report, platform: "espn", readAt },
                 ),
             );
-            await page.evaluate(() =>
-                globalThis.localStorage.setItem("ontheclock.league.platform.v1", "espn"),
-            );
+            await page.evaluate(() => {
+                globalThis.localStorage.setItem("ontheclock.league.platform.v1", "espn");
+                globalThis.localStorage.setItem("ontheclock.league.espn.v1", "111");
+            });
             await page.reload();
             await page
                 .getByText(/9 days old/)
