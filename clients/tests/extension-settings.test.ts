@@ -17,6 +17,8 @@ import {
   checkServerUrl,
   DEFAULT_SERVER_URL,
   loadPanelMemory,
+  parsePanelTheme,
+  rememberTheme,
   loadServerSettings,
   rememberCollapsed,
   rememberSlot,
@@ -113,7 +115,11 @@ describe("what is remembered", () => {
 
   it("remembers a team per draft, the newest fifty, and ignores what is not a team", async () => {
     const storage = new FakeStorage();
-    expect(await loadPanelMemory(storage)).toEqual({ slots: {}, collapsed: false });
+    expect(await loadPanelMemory(storage)).toEqual({
+      slots: {},
+      collapsed: false,
+      theme: "device",
+    });
     for (let i = 1; i <= 55; i += 1) await rememberSlot(storage, String(1000 + i), (i % 12) + 1);
     await rememberSlot(storage, "1010", 5);
     await rememberCollapsed(storage, true);
@@ -138,9 +144,27 @@ describe("what is remembered", () => {
     expect(await loadPanelMemory(storage)).toEqual({
       slots: { "12": 3, [`espn-${"0a".repeat(16)}`]: 4 },
       collapsed: false,
+      theme: "device",
     });
     storage.data = { slots: "nope" };
     expect((await loadPanelMemory(storage)).slots).toEqual({});
+  });
+
+  it("remembers the panel's colours: light, dark, or the device's; anything else is the device's", async () => {
+    const storage = new FakeStorage();
+    expect((await loadPanelMemory(storage)).theme).toBe("device");
+    await rememberTheme(storage, "dark");
+    expect(storage.data.theme).toBe("dark");
+    expect((await loadPanelMemory(storage)).theme).toBe("dark");
+    await rememberTheme(storage, "light");
+    expect((await loadPanelMemory(storage)).theme).toBe("light");
+    await rememberTheme(storage, "device");
+    expect((await loadPanelMemory(storage)).theme).toBe("device");
+    for (const odd of ["blue", "", 7, null, { theme: "dark" }]) {
+      storage.data = { theme: odd };
+      expect((await loadPanelMemory(storage)).theme).toBe("device");
+    }
+    expect(parsePanelTheme("LIGHT")).toBe("device");
   });
 });
 

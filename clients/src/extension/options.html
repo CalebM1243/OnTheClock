@@ -258,6 +258,11 @@
                 outline: 2px solid var(--ot-link);
                 outline-offset: 2px;
             }
+            fieldset#colors {
+                border: 0;
+                margin: 0;
+                padding: 0;
+            }
             label.check {
                 flex-direction: row;
                 align-items: center;
@@ -411,6 +416,27 @@
                         >.
                     </li>
                 </ul>
+            </section>
+            <section aria-labelledby="colors-title">
+                <h2 id="colors-title">Colors</h2>
+                <p>
+                    Light, dark, or the same as your device. This changes the panel on draft pages
+                    and this page. The website has its own switch in its footer.
+                </p>
+                <fieldset id="colors" aria-labelledby="colors-title">
+                    <label class="check">
+                        <input type="radio" name="colors" value="device" checked />
+                        Same as device
+                    </label>
+                    <label class="check">
+                        <input type="radio" name="colors" value="light" />
+                        Light
+                    </label>
+                    <label class="check">
+                        <input type="radio" name="colors" value="dark" />
+                        Dark
+                    </label>
+                </fieldset>
             </section>
             <section aria-labelledby="espn-title">
                 <h2 id="espn-title">ESPN leagues kept up to date</h2>

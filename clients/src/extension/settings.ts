@@ -81,12 +81,26 @@ export async function saveServerSettings(
 export interface PanelMemory {
   readonly slots: Readonly<Record<string, number>>;
   readonly collapsed: boolean;
+  /** The colours the person chose for the panel on draft pages: "device" (the default),
+   * "light" or "dark". Separate from the website's choice: the extension cannot read the
+   * website's storage without a new permission. */
+  readonly theme: PanelThemeChoice;
+}
+
+export type PanelThemeChoice = "device" | "light" | "dark";
+
+/** The word kept for the theme; anything else found there counts as "device". */
+export function parsePanelTheme(raw: unknown): PanelThemeChoice {
+  return raw === "light" || raw === "dark" ? raw : "device";
 }
 
 const MAX_DRAFTS = 50;
 
+/** The key in `chrome.storage.sync` that holds the panel's colour choice. */
+export const THEME_STORAGE_KEY = "theme";
+
 export async function loadPanelMemory(store: KeyValueStore): Promise<PanelMemory> {
-  const raw = await store.get(["slots", "collapsed"]);
+  const raw = await store.get(["slots", "collapsed", THEME_STORAGE_KEY]);
   const slots: Record<string, number> = {};
   if (typeof raw.slots === "object" && raw.slots !== null) {
     for (const [draftId, slot] of Object.entries(raw.slots as Record<string, unknown>)) {
@@ -100,7 +114,11 @@ export async function loadPanelMemory(store: KeyValueStore): Promise<PanelMemory
       }
     }
   }
-  return { slots, collapsed: raw.collapsed === true };
+  return {
+    slots,
+    collapsed: raw.collapsed === true,
+    theme: parsePanelTheme(raw[THEME_STORAGE_KEY]),
+  };
 }
 
 export async function rememberSlot(
@@ -117,4 +135,8 @@ export async function rememberSlot(
 
 export async function rememberCollapsed(store: KeyValueStore, collapsed: boolean): Promise<void> {
   await store.set({ collapsed });
+}
+
+export async function rememberTheme(store: KeyValueStore, theme: PanelThemeChoice): Promise<void> {
+  await store.set({ [THEME_STORAGE_KEY]: theme });
 }
