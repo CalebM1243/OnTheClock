@@ -221,9 +221,21 @@ async def test_a_board_past_the_limit_is_refused(monkeypatch: pytest.MonkeyPatch
 async def test_you_is_the_name_of_the_team_the_copy_is_for() -> None:
     held = drafts()
     live = await live_board(held, picks=3)
-    copy = await carried(held, live)
-    named = [m.platform_id for m in copy.context.managers if m.display_name == "You"]
-    assert named == [live.me.platform_id]
+    named = live.context.model_copy(
+        update={
+            "managers": tuple(
+                m.model_copy(update={"display_name": f"Team {m.platform_id}"})
+                for m in live.context.managers
+            )
+        }
+    )
+    assert all(m.display_name != "You" for m in named.managers)
+    copy = await held.from_board(
+        named, live.engine.picks, live.me.platform_id, owner=None, client="c"
+    )
+    assert [m.platform_id for m in copy.context.managers if m.display_name == "You"] == [
+        live.me.platform_id
+    ]
 
 
 async def test_the_oldest_copy_makes_room_for_a_new_one_from_the_same_browser() -> None:

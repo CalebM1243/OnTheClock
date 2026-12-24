@@ -218,11 +218,14 @@ function useRestart(
 ): {
   readonly restartProblem: string | null;
   readonly startAgain: (copy: HandCopy) => void;
-  readonly dropHand: () => void;
+  /** Drops the browser's copy: the offer's own button always, a board's "drop" only when
+   * the copy is that board's own (another draft's copy is not on screen to be dropped). */
+  readonly dropHand: (board?: string) => void;
 } {
   const [restartProblem, setRestartProblem] = useState<string | null>(null);
-  const dropHand = (): void => {
-    saveHandCopy(storage, null);
+  const dropHand = (board?: string): void => {
+    const kept = loadHandCopy(storage);
+    if (board === undefined || kept === null || kept.draftId === board) saveHandCopy(storage, null);
     show(null);
     redraw(); // the offer is read from storage: draw it again
   };
@@ -353,7 +356,7 @@ export function PracticeApp(props: PracticeAppProps): JSX.Element {
             copy={kept}
             problem={restartProblem}
             onRestart={startAgain}
-            onDrop={dropHand}
+            onDrop={() => dropHand()}
           />
         )}
       </SetupScreen>
@@ -368,7 +371,7 @@ export function PracticeApp(props: PracticeAppProps): JSX.Element {
       sender={sender}
       onChange={setDraft}
       onNew={() => show(null)}
-      onDrop={dropHand}
+      onDrop={() => dropHand(draft?.draftId)}
       onGone={gone}
       keyForm={keyForm}
     />
