@@ -671,6 +671,7 @@ class WaiverService:
             weekly_source=numbers.source,
             small_moves=helper is not None,
             wednesday_forecast=forecast is not None,
+            best_ball=bool(settings.get("best_ball")) and chop is None,
         )
 
     async def _chopped(

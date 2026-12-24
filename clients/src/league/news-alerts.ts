@@ -151,6 +151,7 @@ function nextWeek(move: WaiverMove): string {
  * lineup the person set (`undefined`: a server from before it was sent; `null`: not known).
  * With no word on that he is told to sit only if he'd start healthy, else kept on the bench. */
 function sitFirst(alert: WaiverAlert): string {
+  if (alert.bestBall === true) return "He can't score this week.";
   if (alert.inSetLineup === true) return "Bench him.";
   if (alert.inSetLineup === false) return "He's already on your bench.";
   return alert.inLineup ? "Bench him." : "Keep him on the bench.";
@@ -189,6 +190,7 @@ export function actionText(
     case "sit":
       return `${sitFirst(alert)} ${sitRest(alert, label, hasMoves)}`;
     case "watch":
+      if (alert.bestBall === true) return "Sleeper counts your best lineup by itself.";
       return watchText(alert.inLineup, benched, alert.inSetLineup, alert.inactivesOut);
     case "played":
       return "His game has started, so only the weeks after this one count.";

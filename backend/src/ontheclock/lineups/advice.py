@@ -711,9 +711,52 @@ def _against(full: _Roster, mine: _Mine, notes: list[str]) -> _Against:
     return _Against(chance, theirs, theirs_best)
 
 
+BEST_BALL_NOTE = "Best ball: Sleeper counts your best lineup by itself, so there is nothing to set."
+
+
+def _best_set(week: LineupWeek) -> LineupWeek:
+    """``week`` with both teams set to their best lineup: what a best ball league scores."""
+    roster = _Roster(week)
+
+    def best(team: LineupTeam) -> LineupTeam:
+        active = sorted(dict.fromkeys(team.active))[:MAX_PLAYERS_SHOWN]
+        worth = {p: max(roster.score(p).mean, 0.0) for p in active}
+        chosen = best_lineup(week.seats, active, roster.positions, worth)
+        seated = dict(zip(range(len(week.seats)), [p or EMPTY for _, p in roster.seating(chosen)]))
+        return replace(
+            team, starters=tuple(seated[i] for i in range(len(week.seats))), in_slot_order=True
+        )
+
+    return replace(
+        week,
+        best_ball=False,
+        mine=best(week.mine),
+        opponent=None if week.opponent is None else best(week.opponent),
+    )
+
+
+def _best_ball(week: LineupWeek) -> Advice:
+    advice = advise(_best_set(week))
+    return replace(
+        advice,
+        holes=(),
+        changes=(),
+        upside=None,
+        close_calls=(),
+        fine=False,
+        points_best=advice.points_set,
+        odds_best=advice.odds_set,
+        odds_if_they_fix=None,
+        notes=(*advice.notes, BEST_BALL_NOTE),
+        after=advice.best,
+    )
+
+
 def advise(week: LineupWeek) -> Advice:
     if week.out:
         return Advice(True, (), 0.0, 0.0, None, None, None, None)
+    if week.best_ball:
+        return _best_ball(week)
     full = _Roster(week)
     notes: list[str] = []
     if week.live is not None and week.live.note is not None:
@@ -922,6 +965,8 @@ class SetPoints:
 def set_lineup_points(week: LineupWeek) -> SetPoints:
     """What ``week.mine``'s set lineup is expected to score: the same numbers the Lineup
     tab shows for a team's set lineup, and what filling its holes would add."""
+    if week.best_ball:
+        week = _best_set(week)
     full = _Roster(week)
     mine = _mine(full, [])
     lineup = [*mine.locked.values(), *mine.current]

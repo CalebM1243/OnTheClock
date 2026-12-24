@@ -7559,6 +7559,12 @@
     "additionalProperties": false,
     "description": "Each team's real starting lineup against its best lineup in hindsight.",
     "properties": {
+     "bestBall": {
+      "default": false,
+      "title": "Bestball",
+      "type": "boolean",
+      "x-omitted": true
+     },
      "blunders": {
       "items": {
        "$ref": "#/components/schemas/RegretBlunderOut"
@@ -10845,6 +10851,12 @@
       "title": "Alerts",
       "type": "array"
      },
+     "bestBall": {
+      "default": false,
+      "title": "Bestball",
+      "type": "boolean",
+      "x-omitted": true
+     },
      "budgetLeft": {
       "anyOf": [
        {
@@ -11079,6 +11091,12 @@
        }
       ],
       "title": "Adds"
+     },
+     "bestBall": {
+      "default": false,
+      "title": "Bestball",
+      "type": "boolean",
+      "x-omitted": true
      },
      "inLineup": {
       "title": "Inlineup",
