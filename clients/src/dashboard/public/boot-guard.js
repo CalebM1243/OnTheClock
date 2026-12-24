@@ -106,6 +106,23 @@
     });
   });
 
+  // Opened from the home screen (or a worker is already in place): app-mode.js, beside this
+  // file, after the page has drawn. A browser tab without either loads nothing more.
+  var me = document.currentScript;
+  function appMode() {
+    var workers = navigator.serviceWorker;
+    if (!workers || !me) return;
+    var standalone =
+      navigator.standalone === true ||
+      (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches);
+    if (!standalone && !workers.controller) return;
+    var script = document.createElement("script");
+    script.src = new URL("app-mode.js", me.src).href;
+    document.head.appendChild(script);
+  }
+  if (document.readyState === "complete") appMode();
+  else window.addEventListener("load", appMode);
+
   // This script is loaded `async`, so it can arrive after a script has already failed (the
   // errors were missed) or after the page finished: the text still on screen then means the
   // app never started.
