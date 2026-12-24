@@ -175,6 +175,7 @@ const TITLE_CSS = `
 .ots-empty-art i:nth-child(2) { opacity: .7; } .ots-empty-art i:nth-child(3) { opacity: .4; }
 .ots-skel { display: grid; gap: var(--ot-space-2); } .ots-skel i { height: 64px; border-radius: var(--ot-radius-md); background: var(--ot-surface); }
 @media (prefers-reduced-motion: no-preference) { .ots-skel i { animation: ots-wait 1.4s ease-in-out infinite alternate; } .ots-skel i:nth-child(even) { animation-delay: .2s; } }
+.ots-loading { margin-top: var(--ot-space-4); } .ots-loading p { margin: var(--ot-space-3) 0 0; color: var(--ot-muted); font-size: var(--ot-text-sm); }
 @keyframes ots-wait { from { opacity: .45; } }
 `;
 

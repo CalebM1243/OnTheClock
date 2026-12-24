@@ -1,19 +1,24 @@
 /** The stats page's own styles, over the shared site look (site/base.ts, which the
  * dashboard's styles start with). The setup form reuses the dashboard's (`.otd-setup`). */
 export const STATS_CSS = `
-.ots-hero { padding: var(--ot-space-5) 0 var(--ot-space-4); border-bottom: 1px solid var(--ot-line); }
-.ots-hero h2 { margin: var(--ot-space-3) 0 var(--ot-space-1); display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--ot-space-2) var(--ot-space-3); font-weight: 600; }
-.ots-big { font-size: var(--ot-text-display); font-weight: 700; color: var(--ot-text); line-height: 1; font-variant-numeric: tabular-nums; letter-spacing: -0.03em; }
+.ots-hero { display: flex; flex-direction: column; gap: var(--ot-space-5); padding: var(--ot-space-5); border-radius: var(--ot-radius-lg); background: linear-gradient(150deg, color-mix(in srgb, var(--ot-accent) 20%, var(--ot-surface)), var(--ot-surface) 58%); }
+.ots-hero-main { display: grid; gap: var(--ot-space-5); }
+.ots-hero h3 { margin: var(--ot-space-3) 0 var(--ot-space-4); display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--ot-space-2) var(--ot-space-3); font-weight: 600; }
+.ots-big { font: 700 var(--ot-text-hero)/.9 var(--ot-font-head); color: var(--ot-text); font-variant-numeric: tabular-nums; }
 .ots-big-unit { font-size: var(--ot-text-lg); color: var(--ot-text-2); font-weight: 500; }
-.ots-sub { margin: 0 0 var(--ot-space-5); color: var(--ot-muted); font-size: var(--ot-text-sm); }
-.ots-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 0; border-top: 1px solid var(--ot-line); }
-.ots-tile { padding: var(--ot-space-3) var(--ot-space-4) 0 0; display: flex; flex-direction: column; gap: 2px; }
-.ots-tile + .ots-tile { padding-left: var(--ot-space-4); border-left: 1px solid var(--ot-line); }
-.ots-tile strong { font-size: var(--ot-text-lg); font-weight: 650; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
-.ots-tile span { color: var(--ot-muted); font-size: var(--ot-text-sm); line-height: 1.35; }
+.ots-sub { margin: 0 0 var(--ot-space-2); color: var(--ot-text-2); font-size: var(--ot-text-sm); max-width: 62ch; }
+.ots-share { display: flex; align-items: center; gap: var(--ot-space-4); }
+.ots-share .ots-tile { padding: 0; background: none; } .ots-share .ots-tile strong { font-size: var(--ot-text-display); }
+.ots-seats { flex: none; display: grid; grid-template-columns: repeat(10, 9px); gap: 4px; } .ots-seats i { height: 9px; border-radius: 2px; background: var(--ot-line-strong); } .ots-seats .ots-seat-on { background: var(--ot-series-1); }
+.ots-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: var(--ot-space-3); }
+.ots-tile { display: flex; flex-direction: column; gap: 6px; padding: var(--ot-space-3) var(--ot-space-4); border-radius: var(--ot-radius-md); background: var(--ot-inset); }
+.ots-tile strong { font: 700 var(--ot-text-xl)/1 var(--ot-font-head); font-variant-numeric: tabular-nums; }
+.ots-tile span { color: var(--ot-text-2); font-size: var(--ot-text-sm); line-height: 1.35; }
+.ots-pair { display: grid; gap: 3px; } .ots-pair i { height: 6px; border-radius: 2px; background: var(--ot-series-1); } .ots-pair i + i { background: var(--ot-series-2); }
+@media (min-width: 900px) { .ots-hero { padding: var(--ot-space-6); } .ots-hero-main { grid-template-columns: minmax(0, 1fr) auto; align-items: center; } }
 .ots-head { margin: 0 0 var(--ot-space-4); }
-.ots-card h3.ots-head-kicker { margin: 0 0 var(--ot-space-2); font-size: var(--ot-text-xs); font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--ot-accent-text); }
-.ots-headline { margin: 0; font-size: var(--ot-text-xl); line-height: 1.25; font-weight: 650; letter-spacing: -0.01em; text-wrap: balance; max-width: 40ch; }
+.ots-card h3.ots-head-kicker { margin: 0 0 var(--ot-space-2); font-size: var(--ot-text-xs); font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--ot-muted); }
+.ots-headline { margin: 0; font: 700 var(--ot-text-xl)/1.15 var(--ot-font-head); text-wrap: balance; max-width: 40ch; }
 .ots-head-sub { margin: var(--ot-space-2) 0 0; color: var(--ot-muted); font-size: var(--ot-text-sm); }
 .ots-fold { margin-top: var(--ot-space-3); }
 .ots-fold > summary { color: var(--ot-muted); font-size: var(--ot-text-xs); letter-spacing: .04em; }
@@ -43,7 +48,8 @@ export const STATS_CSS = `
 .ots-two { display: grid; grid-template-columns: 1fr; gap: var(--ot-space-4); }
 @media (min-width: 900px) { .ots-two { grid-template-columns: 1fr 1fr; } }
 .ots-highlights { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--ot-space-4); }
-.ots-hl-value { display: block; font-size: var(--ot-text-xl); font-weight: 700; color: var(--ot-text); font-variant-numeric: tabular-nums; margin-bottom: var(--ot-space-1); }
+.ots-hl-value { display: block; margin-bottom: var(--ot-space-2); font: 700 var(--ot-text-title)/1 var(--ot-font-head); color: var(--ot-text); font-variant-numeric: tabular-nums; }
 .ots-status button { min-height: var(--ot-control); padding: 0 18px; border-radius: var(--ot-radius-md); border: 0; background: var(--ot-accent); color: var(--ot-accent-ink); font: inherit; font-weight: 700; cursor: pointer; }
-@media (max-width: 520px) { .ots-big { font-size: var(--ot-text-display); } .ots-tile + .ots-tile { padding-left: 0; border-left: 0; } .ots-tile { border-bottom: 1px solid var(--ot-line); padding-bottom: var(--ot-space-3); } .ots-headline { font-size: var(--ot-text-lg); } }
+.ots-two > .ots-card { min-width: 0; }
+@media (max-width: 520px) { .ots-headline { font-size: var(--ot-text-lg); } }
 `;
