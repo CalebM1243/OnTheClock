@@ -1,16 +1,19 @@
 /**
- * One side of a trade on "Check a trade": a card with the players chosen (picture, name,
- * number, a remove button) and "Add a player", which opens the team's roster as a list with
- * a search field and closes again after Done. Choosing and removing only change the picks.
+ * One side of a trade on "Check a trade": a card with the team, the players chosen (picture,
+ * name, number, a remove button) and "Add a player", which opens the team's roster as a wall
+ * of faces with a search field and closes again after Done. Choosing and removing only change
+ * the picks.
  */
 import type { JSX } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 
 import type { TradeLeagueOut, TradePlayerOut, TradeTeamOut } from "../core/api.gen";
 import { Icon } from "../site/Icon";
+import { TeamDisc } from "../site/TeamDisc";
 import { Pic } from "./pics";
 import { plural } from "./plural";
 import type { NamedPlayer } from "./trade-load";
+import { Meta, teamNumber } from "./TradePieces";
 
 export interface TeamCardProps {
   readonly title: string;
@@ -44,12 +47,46 @@ export function TeamCard(props: TeamCardProps): JSX.Element {
   const id = `otl-side-${props.title.replace(/\W+/g, "-").toLowerCase()}`;
   return (
     <section class="ots-card otl-trade-team" aria-labelledby={id}>
-      <div class="otl-team-head">
-        <h2 id={id} tabIndex={-1}>
+      <TeamHead {...props} id={id} />
+      {open ? (
+        <Roster {...props} onToggle={toggle} onDone={() => setOpen(false)} />
+      ) : (
+        <>
+          <Chosen {...props} players={chosen} onRemove={toggle} />
+          <button
+            ref={add}
+            type="button"
+            class={chosen.length === 0 ? "otl-add otl-add-first" : "otl-add"}
+            aria-label={`Add a player: ${props.title}`}
+            onClick={() => setOpen(true)}
+          >
+            <span class="otl-add-mark" aria-hidden="true">
+              <Icon name="plus" />
+            </span>
+            Add a player
+          </button>
+        </>
+      )}
+    </section>
+  );
+}
+
+/** Whose side it is: the team's disc, what it does in the trade, and its name as a list to
+ * pick another team from. */
+function TeamHead(props: TeamCardProps & { readonly id: string }): JSX.Element {
+  const { team, league } = props;
+  const tendency = team === undefined || team.mine ? null : (team.tendency ?? null);
+  return (
+    <div class="otl-side-top">
+      {team !== undefined && (
+        <TeamDisc team={teamNumber(team.teamId)} name={team.label} mine={team.mine} />
+      )}
+      <div class="otl-side-words">
+        <h2 id={props.id} tabIndex={-1}>
           {props.title}
         </h2>
-        <label class="otl-pick">
-          Team
+        <label>
+          <span class="otl-sr">Team</span>
           <select value={team?.teamId ?? ""} onChange={(e) => props.onTeam(e.currentTarget.value)}>
             {league.teams
               .filter((t) => t.teamId !== props.exclude)
@@ -60,25 +97,9 @@ export function TeamCard(props: TeamCardProps): JSX.Element {
               ))}
           </select>
         </label>
+        {tendency !== null && <p class="otl-team-sub">{tendency}</p>}
       </div>
-      {team?.tendency !== undefined && team.tendency !== null && (
-        <p class="otl-note otl-tend">{team.tendency}</p>
-      )}
-      <Chosen players={chosen} reserve={team?.reserve ?? []} onRemove={toggle} />
-      {open ? (
-        <Roster {...props} onToggle={toggle} onDone={() => setOpen(false)} />
-      ) : (
-        <button
-          ref={add}
-          type="button"
-          class="otl-small otl-add"
-          aria-label={`Add a player: ${props.title}`}
-          onClick={() => setOpen(true)}
-        >
-          Add a player
-        </button>
-      )}
-    </section>
+    </div>
   );
 }
 
@@ -86,43 +107,43 @@ export function teamName(team: TradeTeamOut): string {
   return `${team.label}${team.mine ? " (you)" : ""} · ${team.record}`;
 }
 
-function meta(p: TradePlayerOut, reserve: readonly string[]): string {
-  const parts = [p.position, p.team].filter(Boolean).join(" · ");
-  return reserve.includes(p.playerId) ? `${parts} · IR` : parts;
-}
-
-function Who(props: { readonly p: TradePlayerOut; readonly reserve: readonly string[] }) {
-  const { p } = props;
-  return (
-    <span class="otl-trade-name">
-      {p.name}
-      <span class="otl-trade-meta">{meta(p, props.reserve)}</span>
-      {p.injury !== null && <span class="otl-hurt"> {p.injury}</span>}
-    </span>
-  );
-}
-
-function Chosen(props: {
-  readonly players: readonly TradePlayerOut[];
-  readonly reserve: readonly string[];
-  readonly onRemove: (id: string) => void;
-}): JSX.Element | null {
+function Chosen(
+  props: TeamCardProps & {
+    readonly players: readonly TradePlayerOut[];
+    readonly onRemove: (id: string) => void;
+  },
+): JSX.Element | null {
+  const { team, onFind } = props;
   if (props.players.length === 0) return null;
   return (
     <ul class="otl-chosen">
       {props.players.map((p) => (
         <li key={p.playerId}>
           <Pic player={p} />
-          <Who p={p} reserve={props.reserve} />
-          <span class="otl-trade-pts">{p.rosPoints.toFixed(0)}</span>
+          <span class="otl-tface-words">
+            <strong>{p.name}</strong>{" "}
+            <Meta player={p} reserve={team?.reserve?.includes(p.playerId) === true} />
+          </span>
+          <span class="otl-fig">
+            <span class="otl-fig-num">{p.rosPoints.toFixed(0)}</span>{" "}
+            <span class="otl-fig-under">pts</span>
+          </span>
           <button
             type="button"
-            class="otl-small otl-remove"
+            class="otl-remove"
             aria-label={`Remove ${p.name}`}
             onClick={() => props.onRemove(p.playerId)}
           >
             <Icon name="x" />
           </button>
+          {onFind !== null && FINDABLE.has(p.position ?? "") && team !== undefined && (
+            <FindButton
+              player={p}
+              kind={team.mine ? "give" : "get"}
+              active={props.named?.playerId === p.playerId}
+              onFind={onFind}
+            />
+          )}
         </li>
       ))}
     </ul>
@@ -141,6 +162,7 @@ function Roster(
   useEffect(() => search.current?.focus({ preventScroll: true }), []);
   const q = query.trim().toLowerCase();
   const players = (team?.players ?? []).filter((p) => q === "" || p.name.toLowerCase().includes(q));
+  const full = gives.size >= league.maxPlayers;
   return (
     <div
       class="otl-roster"
@@ -148,44 +170,70 @@ function Roster(
         if (e.key === "Escape") props.onDone();
       }}
     >
-      <input
-        ref={search}
-        type="search"
-        aria-label={`Search players: ${props.title}`}
-        placeholder="Search players"
-        value={query}
-        onInput={(e) => setQuery(e.currentTarget.value)}
-      />
+      <div class="otl-roster-top">
+        <input
+          ref={search}
+          type="search"
+          aria-label={`Search players: ${props.title}`}
+          placeholder="Search players"
+          value={query}
+          onInput={(e) => setQuery(e.currentTarget.value)}
+        />
+        <button type="button" class="ot-btn" onClick={props.onDone}>
+          Done
+        </button>
+      </div>
+      {players.length === 0 && <p class="otl-team-sub">Nobody by that name on this team.</p>}
       <ul class="otl-trade-players">
         {players.map((p) => (
-          <li key={p.playerId} class={gives.has(p.playerId) ? "otl-ticked" : undefined}>
-            <label>
-              <input
-                type="checkbox"
-                checked={gives.has(p.playerId)}
-                onChange={() => props.onToggle(p.playerId)}
-              />
-              <Who p={p} reserve={team?.reserve ?? []} />
-              <span class="otl-trade-pts">{p.rosPoints.toFixed(0)}</span>
-            </label>
-            {props.onFind !== null && FINDABLE.has(p.position ?? "") && team !== undefined && (
-              <FindButton
-                player={p}
-                kind={team.mine ? "give" : "get"}
-                active={props.named?.playerId === p.playerId}
-                onFind={props.onFind}
-              />
-            )}
-          </li>
+          <Tile
+            key={p.playerId}
+            player={p}
+            reserve={team?.reserve?.includes(p.playerId) === true}
+            chosen={gives.has(p.playerId)}
+            full={full}
+            onToggle={props.onToggle}
+          />
         ))}
       </ul>
-      <p class="otl-note">
+      <p class="otl-fig-under">
         Numbers: expected points over the {plural(league.weeksCounted, "week")} counted.
       </p>
-      <button type="button" class="otl-small otl-done" onClick={props.onDone}>
-        Done
-      </button>
     </div>
+  );
+}
+
+/** One player of the roster: the whole tile is the checkbox. */
+function Tile(props: {
+  readonly player: TradePlayerOut;
+  readonly reserve: boolean;
+  readonly chosen: boolean;
+  readonly full: boolean;
+  readonly onToggle: (id: string) => void;
+}): JSX.Element {
+  const { player: p, chosen } = props;
+  return (
+    <li>
+      <label class="otl-tile-pick" data-chosen={chosen ? "" : undefined}>
+        <input
+          type="checkbox"
+          checked={chosen}
+          disabled={props.full && !chosen}
+          onChange={() => props.onToggle(p.playerId)}
+        />
+        <Pic player={p} />
+        <strong>{p.name}</strong>{" "}
+        <span class="op-meta">
+          {p.position !== null && (
+            <span class="op-pos" data-pos={p.position}>
+              {p.position}
+            </span>
+          )}{" "}
+          <span>{p.rosPoints.toFixed(0)}</span>{" "}
+          {(p.injury !== null || props.reserve) && <span class="otl-hurt">{p.injury ?? "IR"}</span>}
+        </span>
+      </label>
+    </li>
   );
 }
 
@@ -208,6 +256,7 @@ function FindButton(props: {
       onClick={() => props.onFind({ kind, playerId: player.playerId, name: player.name })}
     >
       {text}
+      <Icon name="chevron-right" />
     </button>
   );
 }

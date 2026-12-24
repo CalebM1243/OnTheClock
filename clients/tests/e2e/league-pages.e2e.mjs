@@ -362,9 +362,8 @@ async function leagueBarShowsWhole(page) {
     if (button === null || button.height < 40) throw new Error("Switch league is cut");
 }
 
-/** On a phone the trade analyzer has no box that scrolls inside the page, a player's
- * "find" button shows only once he is ticked, and "Analyze trade" is in view with what is
- * picked once each side has a player (#946). */
+/** On a phone the trade analyzer has no box that scrolls inside the page, and "Analyze
+ * trade" is in view with what is picked once each side has a player (#946). */
 async function phoneTradeFits(page) {
     const boxes = await page
         .locator(".otl-trade-players")
@@ -372,12 +371,6 @@ async function phoneTradeFits(page) {
     for (const [client, scroll] of boxes)
         if (client < scroll)
             throw new Error(`a player list scrolls inside: ${client} of ${scroll}`);
-    const shown = await page
-        .locator(".otl-trade-players li:not(.otl-ticked) .otl-find-offers")
-        .evaluateAll(
-            (buttons) => buttons.filter((b) => b.getBoundingClientRect().height > 0).length,
-        );
-    if (shown > 0) throw new Error("a find button shows for a player nobody ticked");
     const bar = await page.locator(".otl-analyze-bar").boundingBox();
     const height = page.viewportSize()?.height ?? 0;
     if (bar === null || bar.y + bar.height > height + 1 || bar.y < 0)
@@ -497,7 +490,7 @@ function screens() {
                         await page.getByRole("button", { name: "Analyze trade" }).click();
                         await page.getByRole("heading", { name: shown }).waitFor();
                         await page
-                            .getByText(/^(Good for you|Costs you|About even for you)/)
+                            .getByText(/^(Better|Worse|About even) for you$/)
                             .first()
                             .waitFor();
                         // A suggested trade fills both sides of the analyzer.
@@ -582,7 +575,7 @@ function screens() {
                         : json(route, tradeIdeas(extremes)),
                 );
                 await openTab(page, "Trade analyzer");
-                // (On a phone the button shows once the player is ticked.)
+                // (The button stands under a chosen player, so he is chosen first.)
                 await page.getByRole("button", { name: "Find a trade", exact: true }).waitFor();
                 await page
                     .getByRole("button", { name: /^Add a player/ })
@@ -592,14 +585,9 @@ function screens() {
                     .locator(".otl-trade-team")
                     .nth(1)
                     .locator("input[type=checkbox]");
-                for (let k = 0; k < 12; k += 1) {
-                    if (
-                        (await page.getByRole("button", { name: /^Find offers for him/ }).count()) >
-                        0
-                    )
-                        break;
-                    await theirs.nth(k).check();
-                }
+                // Six players are never all kickers and defenses, who have no button.
+                for (let k = 0; k < 6; k += 1) await theirs.nth(k).check();
+                await page.getByRole("button", { name: "Done", exact: true }).click();
                 await page
                     .getByRole("button", { name: /^Find offers for him/ })
                     .first()
@@ -669,6 +657,8 @@ function screens() {
                 await switchTo(page, "ESPN");
                 await openTab(page, "Trade analyzer");
                 await page.getByRole("button", { name: "Find a trade", exact: true }).click();
+                // How far to trust the ideas is folded under them.
+                if (state === "") await page.getByText("How good are these ideas?").click();
                 await page.getByText(text).first().waitFor();
             },
         });
