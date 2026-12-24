@@ -228,6 +228,16 @@ describe("news that the draft itself changed (#1213)", () => {
     expect(readDraftChanged({ kind: SLEEPER_PICK_SEEN, draftId: DRAFT })).toBeNull();
   });
 
+  it("carries who chooses from the page's script to the panel (#1273)", () => {
+    const page = new Page();
+    installSleeperTap(page, () => page.now);
+    const moment = { last_action_at: "5000", nominating_slot: "4" };
+    const body = { draft_id: DRAFT, type: "auction", status: "drafting", metadata: moment };
+    page.open().hear(JSON.stringify([null, null, `draft:${DRAFT}`, "draft_updated", body]));
+    const heard = page.posted.map((p) => readBlockMessage(p.message)).find((m) => m !== null);
+    expect(heard?.news.nominatingSlot).toBe(4);
+  });
+
   it("is passed on by the tap", () => {
     const page = new Page();
     installSleeperTap(page, () => page.now);
