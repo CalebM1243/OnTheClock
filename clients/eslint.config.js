@@ -8,19 +8,7 @@ export default tseslint.config(
   {
     languageOptions: {
       parserOptions: {
-        projectService: {
-          allowDefaultProject: [
-            "eslint.config.js",
-            "scripts/*.mjs",
-            "tests/e2e/*.mjs",
-            "tests/espn-live/*.mjs",
-            "tests/sleeper-live/*.mjs",
-            "src/dashboard/public/sw.js",
-            "src/dashboard/public/boot-guard.js",
-          ],
-          // The default is 8; the scripts and e2e files above are a few more than that.
-          maximumDefaultProjectFileMatchCount_THIS_WILL_SLOW_DOWN_LINTING: 60,
-        },
+        projectService: true,
         tsconfigRootDir: import.meta.dirname,
       },
     },
@@ -88,6 +76,7 @@ export default tseslint.config(
     ],
     ...tseslint.configs.disableTypeChecked,
     languageOptions: {
+      parserOptions: { program: null, project: false, projectService: false },
       globals: {
         console: "readonly",
         URL: "readonly",
@@ -98,6 +87,10 @@ export default tseslint.config(
         document: "readonly",
         history: "readonly",
         self: "readonly",
+        Event: "readonly",
+        HTMLDetailsElement: "readonly",
+        MessageEvent: "readonly",
+        WebSocket: "readonly",
       },
     },
   },
