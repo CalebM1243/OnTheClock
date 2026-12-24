@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import asyncio
+from dataclasses import replace
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -15,11 +17,14 @@ from ontheclock.adapters.sleeper.client import (
 from ontheclock.alerts_push.loop import SleeperWaiverReader
 from ontheclock.alerts_push.store import League
 from ontheclock.alerts_push.sunday import waiver_lines
+from ontheclock.api.waivers import streamed
 from ontheclock.domain.enums import Position
+from ontheclock.domain.enums import RosterSlot as Slot
 from ontheclock.waivers.addable import Add
-from ontheclock.waivers.live import LivePlayer, advise
+from ontheclock.waivers.live import LiveMove, LivePlayer, advise
 from ontheclock.waivers.matchup import Game, WeekLines
 from ontheclock.waivers.service import WaiverService
+from ontheclock.waivers.spot_pool import SpotPool
 from tests.conftest import FakeSleeperAPI
 from tests.unit.test_alerts_loop import at
 from tests.unit.test_alerts_sunday import Lines as SundayLines
@@ -220,3 +225,101 @@ def test_the_sunday_alert_names_the_next_best_drop(
     assert "w2" not in drops
     assert read.advice.moves[0].drop is not None
     assert f"drop {read.advice.moves[0].drop.name}" in first
+
+
+@pytest.mark.parametrize(
+    ("day", "clock"),
+    [("2026-12-20", "23:30"), ("2026-12-21", "21:30"), ("2026-12-22", "10:00")],
+)
+def test_a_claim_after_the_last_kickoff_may_drop_a_locked_bench_player(
+    league: FakeSleeperAPI,  # noqa: F811
+    day: str,
+    clock: str,
+) -> None:
+    """Sunday night, Monday night and Tuesday: the claim runs after the week's games."""
+    rows = [
+        _on("q1", "QB", 20, "KC"), _on("r1", "RB", 14, "BUF"), _on("w1", "WR", 12, "BUF"),
+        _on("w3", "WR", 9, "BUF"), _on("w2", "WR", 3, "KC"), _on("fa", "RB", 25, "KC"),
+    ]  # fmt: skip
+    for row in rows:  # season totals: the later weeks are per game
+        row["stats"] = {key: value * 17 for key, value in row["stats"].items()}
+    games = {
+        "KC": Game(-3, 44, True, at("2026-12-20", "13:00")),
+        "BUF": Game(3, 44, True, at("2026-12-20", "16:25")),
+        "SF": Game(3, 44, True, at("2026-12-21", "20:15")),
+    }
+    for number in (14, 15):
+        league.responses[f"/league/{LEAGUE}/transactions/{number}"] = []
+    now = at(day, clock)
+    body = _page(
+        league, rows, Lines(WeekLines(games, now), now),
+        {"bench_lock": 1, "waiver_day_of_week": 2, "waiver_clear_days": 2,
+         "playoff_week_start": 18},
+        ["QB", "RB", "WR", "FLEX", "BN"],
+        players=["q1", "r1", "w1", "w3", "w2"], starters=["q1", "r1", "w1", "w3"],
+    )  # fmt: skip
+    moves = [(m["add"]["playerId"], m["drop"] and m["drop"]["playerId"]) for m in body["moves"]]
+    assert moves == [("fa", "w2")]
+
+
+def test_two_open_spots_and_one_move_leave_room_for_the_defense(
+    league: FakeSleeperAPI,  # noqa: F811
+) -> None:
+    rows = [
+        _on("q1", "QB", 20, "KC"), _on("r1", "RB", 14, "KC"), _on("w1", "WR", 12, "KC"),
+        _on("w3", "WR", 3, "KC"), _on("fa", "RB", 15, "KC"), _on("BUF", "DEF", 7, "BUF"),
+    ]  # fmt: skip
+    body = _page(
+        league, rows, Lines(WEEK, SUNDAY - timedelta(days=2)), {},
+        ["QB", "RB", "WR", "FLEX", "DEF", "BN"], players=["q1", "r1", "w1", "w3"],
+    )  # fmt: skip
+    [move], [swap] = body["moves"], body["streams"]
+    assert move["drop"] is None
+    assert (swap["drop"], swap["needsDrop"]) == (None, False)
+
+
+def test_the_second_of_two_defenses_needs_a_drop_with_one_open_spot(
+    league: FakeSleeperAPI,  # noqa: F811
+) -> None:
+    rows = [
+        _on("q1", "QB", 20, "KC"), _on("r1", "RB", 14, "KC"), _on("w1", "WR", 12, "KC"),
+        _on("w3", "WR", 9, "KC"), _on("r3", "RB", 8, "KC"),
+        *(_on(team, "DEF", 7, team) for team in ("SF", "BUF")),
+    ]  # fmt: skip
+    body = _page(
+        league, rows, Lines(DEFENSES, SUNDAY - timedelta(days=2)), {},
+        ["QB", "RB", "WR", "FLEX", "DEF", "DEF"], players=["q1", "r1", "w1", "w3", "r3"],
+    )  # fmt: skip
+    assert [s["needsDrop"] for s in body["streams"]] == [False, True]
+
+
+def test_a_move_to_injured_reserve_takes_no_open_spot() -> None:
+    mine = {"r1": _man("r1", Position.RB, 14), "fa": _man("fa", Position.RB, 15)}
+    advice = advise(
+        week=10, roster_positions=["RB", "DEF", "BN"], roster=["r1"],
+        rostered=frozenset({"r1"}), players=mine, budget_left=None, projections_at=None,
+    )  # fmt: skip
+    defense = LivePlayer("BUF", "BUF", Position.DEF, "BUF", None, 7.0, 7.0)
+    move = LiveMove(add=mine["fa"], drop=None, gain=1.0, bid=None, to_ir=mine["r1"])
+    pool = SpotPool(1, False, (), (defense,), frozenset(), open_spots=1)
+    advice = replace(advice, season=2026, moves=(move,), stream_pool=pool)
+    out = asyncio.run(streamed(advice, Lines(DEFENSES, SUNDAY - timedelta(days=2))))  # type: ignore[arg-type]
+    assert [s.needs_drop for s in out.streams] == [False]
+
+
+def test_a_player_who_can_be_added_now_never_comes_back_with_a_locked_drop() -> None:
+    mine = {
+        "q1": (Position.QB, 20.0), "r1": (Position.RB, 14.0), "w1": (Position.WR, 12.0),
+        "w3": (Position.WR, 9.0), "w2": (Position.WR, 3.0),
+    }  # fmt: skip
+    players = {pid: _man(pid, position, pts) for pid, (position, pts) in mine.items()}
+    players["fa"] = _man("fa", Position.RB, 30)
+    players["later"] = _man("later", Position.WR, 4)
+    starters = {"q1": Slot.QB, "r1": Slot.RB, "w1": Slot.WR, "w3": Slot.FLEX}
+    advice = advise(
+        week=10, roster_positions=["QB", "RB", "WR", "FLEX", "BN"], roster=list(mine),
+        rostered=frozenset(mine), players=players, budget_left=100, projections_at=None,
+        started=frozenset({"w2"}), bench_locked=frozenset({"w2"}), locked=starters,
+        addable={"fa": Add.NOW, "later": Add.CLAIM}, add_now_first=True,
+    )  # fmt: skip
+    assert "fa" not in [m.add.player_id for m in advice.moves]

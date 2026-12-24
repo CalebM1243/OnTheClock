@@ -34,7 +34,7 @@ from ontheclock.domain.enums import Position, RosterSlot
 from ontheclock.domain.models import ScoringSettings
 from ontheclock.inseason.seasons import finite_numbers
 from ontheclock.sessions.tasks import looked_at
-from ontheclock.waivers.addable import Add, add_now_first, sleeper_addable
+from ontheclock.waivers.addable import Add, add_now_first, sleeper_addable, sunday_played
 from ontheclock.waivers.elimination_sleeper import (
     SleeperElimination,
     elimination_state,
@@ -624,7 +624,7 @@ class WaiverService:
         helper, forecast = await self._small_moves(
             season, week, players, outlook, numbers, table, lines, asked=owner and chop is None
         )
-        addable, sunday = await self._addable(
+        addable, sunday, played_sunday = await self._addable(
             lines, league_id, int(season), week, players, rostered, rosters, settings
         )
         # Off the event loop: the lineup search takes a fair part of a second in big leagues.
@@ -656,6 +656,7 @@ class WaiverService:
             bench_locked=bench_locked,
             addable=addable,
             add_now_first=sunday,
+            claims_after=played_sunday,
             leave_out=leave_out,
             set_lineup=frozenset(str(p) for p in _list(team.get("starters")) if str(p) != "0")
             or None,
@@ -1045,11 +1046,11 @@ class WaiverService:
         rostered: frozenset[str],
         rosters: Sequence[Any],
         settings: Mapping[str, float],
-    ) -> tuple[dict[str, Add], bool]:
+    ) -> tuple[dict[str, Add], bool, bool]:
         """Who of the free players can be added now, and whether those come first (a
         Sunday before the games). Never raises for an unreadable extra."""
         if lines is None:
-            return {}, False
+            return {}, False, False
         this = await lines.week(season, week)
         last = await lines.week(season, week - 1) if week > 1 else None
         weeks: list[WeekLines] | None = None
@@ -1071,7 +1072,7 @@ class WaiverService:
         # A chopped team's players still listed on it can't be added by anyone.
         listed = {p for r in rosters if isinstance(r, dict) for p in _players(r)}
         states.update({p: Add.UNKNOWN for p in states.keys() & listed})
-        return states, add_now_first(now, this)
+        return states, add_now_first(now, this), sunday_played(now, this)
 
     async def _transactions(self, league_id: str, week: int) -> list[object] | None:
         key = (league_id, week)

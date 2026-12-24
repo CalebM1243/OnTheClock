@@ -527,6 +527,7 @@ def advise(
     leave_out: frozenset[Position] = frozenset(),
     set_lineup: frozenset[str] | None = None,
     bench_locked: frozenset[str] = frozenset(),
+    claims_after: bool = False,
 ) -> LiveAdvice:
     """This week's lineup and best moves for a team. ``rostered``: every player on any
     team in the league (never offered). ``last_week``: the league's last regular-season
@@ -552,7 +553,8 @@ def advise(
     ``set_lineup``: who the person has set to start (``None``: not known), sent with each
     injury alert. ``bench_locked``: bench players the platform won't let go until this
     week's games are over (Sleeper's ``bench_lock``): frozen like the others, except that
-    a claim, which runs after the games, may still drop them.
+    a claim, which runs after the games, may still drop them. ``claims_after``: Sunday's
+    games have started, so claims are picked that way even with no game left today.
     ``leave_out``: positions nobody is added from, left out of the free players before
     any move is picked (the late Sunday and Monday looks leave out kickers and
     defenses); a player already on the team is unaffected."""
@@ -600,7 +602,7 @@ def advise(
     movable = [p for p in returning if p not in frozen]
     stash = [p for p in stash if p not in frozen]
     view, ir_returns = _activate(view, movable, stash, open_ir, players, helper)
-    ahead = waiting if add_now_first else frozenset[str]()
+    ahead = waiting if add_now_first or (claims_after and bench_locked) else frozenset[str]()
     moves = _moves(view, players, budget_left, helper, started, ahead, bench_locked)
     stuck = len(movable) < len(returning)
     lock_hold: LockHold = ""
