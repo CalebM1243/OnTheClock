@@ -852,13 +852,10 @@ def test_an_undo_keeps_kept_players_and_follows_traded_picks() -> None:
 def no_wide_undo(monkeypatch: pytest.MonkeyPatch) -> None:
     """Make any removal by the several-picks rules fail the test (the one-pick rule of
     #1075, which has its own tests, is left as it is)."""
-    original = PickTracker._remove_from
-
     def refuse(self: PickTracker, number: int) -> list[DraftEvent]:
         raise AssertionError(f"picks removed from {number}")
 
     monkeypatch.setattr(PickTracker, "_remove_from", refuse)
-    assert original  # the real one stays reachable for the tests that want it
 
 
 def test_a_missed_line_is_never_taken_for_an_undo(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -962,8 +959,8 @@ def test_a_completed_draft_that_is_undone_is_open_again() -> None:
     records = [(int(board.context.owner_of_pick(n)), 1000 + n) for n in range(1, total - 9)]
     feed(board, f"INIT {encode_init(records, league_id=LEAGUE)}")
     events = feed(board, selecting(board, total - 9))
-    assert board.status is DraftStatus.DRAFTING
-    assert any(isinstance(e, StatusChanged) for e in events)
+    assert [e.current for e in events if isinstance(e, StatusChanged)] == [DraftStatus.DRAFTING]
+    assert not board.complete
 
 
 # ------------------------------------------------------------ auctions
