@@ -71,6 +71,15 @@ Amber is for the one next action: the link to ESPN or Sleeper is the page's only
 use the text color. The build leaves comments out of `styles.ts` and `base.ts`
 (`scripts/css-comments-plugin.mjs`), so they cost nothing on a phone.
 
+`MatchupCard.tsx` is the matchup at the top of This week (and, in a later change, Lineup): your
+team and the opponent with projected points, a bar for the chance to win (green for what the
+lineup changes add) and the sentence under it. It shows only what is known: no opponent, no
+odds, a guillotine league or a knocked-out team each leave out what they lack. A job row is one
+button: a position tag (`ot-pos`), what to do in bold, the rest small, and the points on the
+right with how long they hold ("this week", "next weeks"). "How sure are we?" is one fold: its
+closed line (`howSureShort`) and its open sentences (`howSureText`) come from the same case. From
+900 px wide, the jobs sit left and "Best lineup" (`BestLineup.tsx`) on the right.
+
 Lineup, Waivers and This week each end their list with a link to the league's team page on
 ESPN or Sleeper (`GoLink.tsx`, address in `platform-link.ts`, from the league id only). The pages
 for adding players could not be confirmed from a public source, so both links use the team page.

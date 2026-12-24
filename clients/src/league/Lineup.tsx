@@ -20,6 +20,7 @@ import type {
   LineupSwapOut,
   WaiverAdvice,
 } from "../core/api.gen";
+import { BestLineupTable, range } from "./BestLineup";
 import { Counted, RainNote, shownPoints } from "./counted";
 import { LINEUP_CSS } from "./lineup.styles";
 import { coverTexts } from "./cover";
@@ -227,14 +228,6 @@ export function chanceChange(value: number, goal: Goal = "win"): string {
 
 function pointsChange(value: number): string {
   return `${value >= 0 ? "+" : "−"}${Math.abs(value).toFixed(1)} pts`;
-}
-
-/** The likely scores, or "final" once his game is over. "3–12"; with a score below zero,
- * "-4 to 8" so the signs don't run together. */
-function range(player: LineupPlayerOut): string {
-  if (typeof player.scored === "number" && player.low === player.high) return "final";
-  const [a, b] = [player.low.toFixed(0), player.high.toFixed(0)];
-  return a.startsWith("-") || b.startsWith("-") ? `${a} to ${b}` : `${a}–${b}`;
 }
 
 function who(player: LineupPlayerOut): string {
@@ -789,40 +782,7 @@ function Advised(props: { readonly lineup: LineupOut; readonly go?: Go }): JSX.E
         <h2 id="otl-lineup-best" tabIndex={-1}>
           Best lineup
         </h2>
-        <table class="otl-table">
-          <thead>
-            <tr>
-              <th scope="col">Slot and player</th>
-              <th scope="col">Range</th>
-              <th scope="col">Pts</th>
-            </tr>
-          </thead>
-          <tbody>
-            {lineup.best.map((seat, i) => (
-              <tr key={`${seat.slot}-${i}`}>
-                <td>
-                  <span class="otl-slot">{seat.slot.replace("_", " ")}</span>{" "}
-                  {seat.player === null ? "No one to start" : seat.player.name}
-                  {seat.player?.locked === true && (
-                    <span class="otl-locked">
-                      {typeof seat.player.scored === "number"
-                        ? ` locked, ${seat.player.scored.toFixed(1)} so far`
-                        : " locked"}
-                    </span>
-                  )}
-                  {(seat.player?.injury ?? null) !== null && (
-                    <span class="otl-hurt"> {seat.player?.injury}</span>
-                  )}
-                  {seat.player !== null && <Counted player={seat.player} tag={false} />}
-                </td>
-                <td class="num">{seat.player === null ? "–" : range(seat.player)}</td>
-                <td class="num">
-                  {seat.player === null ? "–" : shownPoints(seat.player).toFixed(1)}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <BestLineupTable lineup={lineup} />
         <p class="otl-note">
           Odds and ranges are estimates from this week's projections and how far real scores have
           landed from them. A range covers 8 weeks in 10. Once a game starts its players are locked

@@ -213,6 +213,20 @@ async function firstJobInView(browser, base) {
             const height = settings.viewport.height;
             if (box === null || box.y + box.height > height)
                 found.push(`${device}: first job below the fold`);
+            // The matchup, every job (up to three) and the one amber button are all in view.
+            const every = await page.locator(".otl-job").count();
+            const all = await page
+                .locator(".otl-job")
+                .evaluateAll((els) =>
+                    els.slice(0, 3).map((el) => el.getBoundingClientRect().bottom),
+                );
+            const go = await page.locator('.otl-go a[data-kind="primary"]').first().boundingBox();
+            const match = await page.locator(".otl-match").first().boundingBox();
+            if (match === null || all.some((b) => b > height))
+                found.push(`${device}: the matchup or a job is below the fold`);
+            if (go === null) found.push(`${device}: no amber button on This week`);
+            else if (device === "390 x 844" && go.y + go.height > height && every <= 3)
+                found.push(`${device}: the amber button is below the fold`);
             if (bar.wide || bar.buttons !== 5)
                 found.push(`${device}: the buttons do not fit (${bar.buttons})`);
         } finally {
