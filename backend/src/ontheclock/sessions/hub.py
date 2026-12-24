@@ -488,8 +488,8 @@ class DraftHub:
         """Let go of one of ``members`` for an asker (``owner``, or nobody in particular).
         A draft can go only when every account holding it holds at least two of
         ``members`` and more than the asker plus one, so nobody loses their only draft.
-        One that is not being drafted right now goes first, then one nobody has open, then the one whose holders hold
-        most, then the least recently used.
+        One that is not being drafted right now goes first, then one nobody has open,
+        then the one whose holders hold most, then the least recently used.
         True if one was let go."""
         now, idle = self._monotonic(), self.limits.idle_seconds
 
