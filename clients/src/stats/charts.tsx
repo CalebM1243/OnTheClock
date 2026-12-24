@@ -12,7 +12,6 @@
 import type { ComponentChildren, JSX } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 
-
 export const OURS = "var(--ot-series-1)";
 export const OTHER = "var(--ot-series-2)";
 const SURFACE = "var(--ot-surface)";

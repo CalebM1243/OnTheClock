@@ -60,7 +60,13 @@ function Curve(props: {
       >
         {ticksY.map((v) => (
           <g key={v}>
-            <line x1={PAD.left} x2={width - PAD.right} y1={y(v)} y2={y(v)} stroke="var(--ot-grid)" />
+            <line
+              x1={PAD.left}
+              x2={width - PAD.right}
+              y1={y(v)}
+              y2={y(v)}
+              stroke="var(--ot-grid)"
+            />
             <text x={PAD.left - 8} y={y(v) + 4} text-anchor="end" class="otdy-tick">
               {v.toFixed(0)}
             </text>
