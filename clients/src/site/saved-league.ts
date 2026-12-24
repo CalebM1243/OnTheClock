@@ -5,6 +5,7 @@
  * when a different key replaces the saved one, so the next person starts clean.
  */
 import type { TextStore } from "../dashboard/remembered";
+import { dropCarry, type CookieJar } from "./carry-cookie";
 
 /** Every local-storage key that holds league choices or settings. */
 export const SAVED_LEAGUE_KEYS: readonly string[] = [
@@ -33,8 +34,13 @@ export const SAVED_LEAGUE_KEYS: readonly string[] = [
 
 type Clearable = TextStore & { removeItem?(key: string): void };
 
-/** Forget the saved league. Never throws (blocked storage has nothing to forget). */
-export function clearSavedLeague(store: TextStore): void {
+/** Forget the saved league, and the copy of it kept for an iPhone's home-screen app.
+ * Never throws (blocked storage has nothing to forget). */
+export function clearSavedLeague(
+  store: TextStore,
+  jar: CookieJar | null = typeof document === "undefined" ? null : document,
+): void {
+  if (jar !== null) dropCarry(jar);
   const target = store as Clearable;
   for (const key of SAVED_LEAGUE_KEYS) {
     try {

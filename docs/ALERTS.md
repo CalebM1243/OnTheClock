@@ -15,7 +15,14 @@ token has no account to keep a phone for.
 
 **iPhone and iPad** (iOS 16.4 or newer): Safari only allows alerts for a page on the Home
 Screen, so the card shows the steps first: Share, Add to Home Screen, open it from
-there. The installed app keeps its own storage, so sign in again in it.
+there. Adding the page copies the sign-in cookie (iOS 17.2 or newer) but never
+`localStorage`, so sign in **before** adding; if the app asks, sign in once there. The
+chosen league goes over in the `otc_carry` cookie (docs/DATA_MAP.md); an access key is
+typed again. The two share one session: signing out in Safari signs out the app too.
+
+**Still to check on a real iPhone**, once: sign in in Safari, add the page, open the app
+(signed in, on the right league?); then sign out in the app and sign in there. Write both
+outcomes here.
 
 ## When it alerts
 
