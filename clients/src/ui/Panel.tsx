@@ -578,10 +578,12 @@ function AuctionSheet(props: {
             <b class="display num">${sheet.maxBid}</b>
             <span>most you can bid on one player</span>
           </div>
-          <div>
-            <b class="display num">${sheet.othersMaxBid}</b>
-            <span>most anyone else can bid</span>
-          </div>
+          {sheet.othersMaxBid === null ? null : (
+            <div>
+              <b class="display num">${sheet.othersMaxBid}</b>
+              <span>most anyone else can bid</span>
+            </div>
+          )}
         </div>
         {sheet.heat === null ? null : <p class="otc-heat">{sheet.heat}</p>}
       </section>

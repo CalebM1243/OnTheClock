@@ -10,7 +10,7 @@ import { describe, expect, it } from "vitest";
 import { ChannelClient } from "../src/core/channel";
 import { parseMessage } from "../src/core/messages";
 import { EMPTY_STATE, reduce } from "../src/core/state";
-import { buildView } from "../src/core/view";
+import { AUCTION_UNREADABLE, buildView } from "../src/core/view";
 import {
   demoAuctionMessages,
   demoDraftReport,
@@ -67,7 +67,8 @@ describe("the auction sheet of an advice", () => {
       ...first.slice(3).map((o: Any) => o.playerId),
     ]);
     expect(sheet.nominate.length).toBe((auction[1] as Any).advice.auction.nominate.length - 1);
-    expect(repaired).toHaveLength(2);
+    expect(repaired).toEqual(["dropped 3 bad item(s) of the auction sheet"]);
+    expect(message.auctionItemsDropped).toBe(2);
     expect(message.advice.advice).toEqual(adviceBefore);
   });
 
@@ -94,6 +95,65 @@ describe("the auction sheet of an advice", () => {
     expect(b.repaired).toEqual(["dropped auction.onBlock"]);
     const c = mended(auction[1], (m) => delete m.advice.auction.onBlock);
     expect(c.message.advice.auction.onBlock).toBeNull();
+  });
+});
+
+describe("what the panel says when the auction sheet was left out", () => {
+  const SENTENCES = /no picks left|No players left to buy|roster is full/i;
+  const viewOf = (message: unknown) => {
+    let state = EMPTY_STATE;
+    for (const m of [auction[0], message])
+      state = reduce(state, { kind: "message", message: m as Any });
+    const advice = buildView(state, 7, NOW).advice;
+    return advice;
+  };
+
+  it("says the prices could not be read, not that nothing is left, when the sheet is gone", () => {
+    for (const change of [
+      (m: Any) => (m.advice.auction.budgetLeft = null),
+      (m: Any) => (m.advice.auction.spotsLeft = null),
+      (m: Any) => (m.advice.auction.maxBid = "x"),
+      (m: Any) => (m.advice.auction.options = null),
+      (m: Any) => m.advice.auction.options.forEach((o: Any) => delete o.price),
+    ]) {
+      const { message } = mended(auction[1], change);
+      const advice = viewOf(message);
+      expect(advice.status).toBe("none");
+      expect(advice.reason).toBe(AUCTION_UNREADABLE);
+      expect(advice.reason).not.toMatch(SENTENCES);
+    }
+  });
+
+  it("says how many players were left off the sheet, and still shows the rest", () => {
+    const one = mended(auction[1], (m) => (m.advice.auction.options[0].price = null));
+    const advice = viewOf(one.message);
+    expect(advice.status).toBe("ready");
+    expect(advice.notes).toContain("1 player's price couldn't be read.");
+    const two = mended(auction[1], (m) => {
+      m.advice.auction.options[0].price = null;
+      m.advice.auction.options[1].worth = "x";
+    });
+    expect(viewOf(two.message).notes).toContain("2 players' prices couldn't be read.");
+    const clean = viewOf(auction[1]);
+    expect(clean.notes.join(" ")).not.toContain("couldn't be read");
+  });
+
+  it("leaves out only the line a bad figure feeds, and keeps the bids", () => {
+    const base = viewOf(auction[1]);
+    const { message, repaired } = mended(auction[1], (m) => {
+      m.advice.auction.othersMaxBid = "lots";
+      m.advice.auction.roomHeat = null;
+      m.advice.auction.pricesMissing = { x: 1 };
+      m.advice.auction.roomMoney = "x";
+    });
+    const advice = viewOf(message);
+    expect(advice.status).toBe("ready");
+    expect(advice.auction?.othersMaxBid).toBeNull();
+    expect(advice.auction?.heat).toBeNull();
+    expect(advice.auction?.rows).toEqual(base.auction?.rows);
+    expect(advice.auction?.maxBid).toBe(base.auction?.maxBid);
+    expect(advice.notes.join(" ")).not.toContain("no price for");
+    expect(repaired).toBeUndefined();
   });
 });
 
@@ -150,7 +210,15 @@ describe("other optional parts", () => {
     expect(message.snapshot.picks[0].auctionAmount).toBeNull();
     expect(message.snapshot.context.roster.slots).not.toHaveProperty("QB");
     expect(message.snapshot.context.roster.slots.RB).toBeGreaterThan(0);
-    expect(repaired?.length).toBe(5);
+    // One note for the slots and one counting the four odd prices; a missing one is no note.
+    expect(repaired).toHaveLength(2);
+    expect(repaired?.[1]).toBe("4 price(s) or budget(s) on the board were not numbers");
+    const missing = mended(auction[0], (m) => {
+      for (const team of m.snapshot.teams) delete team.maxBid;
+      for (const pick of m.snapshot.picks) delete pick.auctionAmount;
+    });
+    expect(missing.repaired).toBeUndefined();
+    expect(missing.message.snapshot.teams[0].maxBid).toBeNull();
   });
 });
 
@@ -175,7 +243,11 @@ describe("what the panel shows after any odd optional part", () => {
       const view = buildView(state, slot, NOW);
       JSON.stringify(view, (_key, value: unknown) => {
         if (typeof value === "number" && !Number.isFinite(value)) bad.push("non-finite number");
-        if (typeof value === "string" && /undefined|NaN|\[object/.test(value)) bad.push(value);
+        if (
+          typeof value === "string" &&
+          /undefined|NaN|\[object|You have no picks left|No players left to buy/.test(value)
+        )
+          bad.push(value);
         return value;
       });
     }

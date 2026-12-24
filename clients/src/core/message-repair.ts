@@ -8,9 +8,14 @@
  * here: a bad part is dropped (or made safe) and said in the list this returns, which
  * the channel passes to the log. A well-formed message is not changed and gives [].
  *
- * Mended: the auction sheet of an advice (a bad scalar or list drops the sheet, a bad
- * item drops the item), the research note, the history of a report, and the money and
- * slot counts of a board.
+ * Mended: the auction sheet of an advice (what the bids need, `budgetLeft`, `maxBid` and
+ * `spotsLeft`, or a list with no readable item drops the sheet; a bad item drops the
+ * item; a bad figure only for a line of the panel leaves that line out), the research
+ * note, the history of a report, and the money and slot counts of a board.
+ *
+ * The panel must not state something false for what was left out: a dropped sheet sets
+ * `auctionUnreadable` and dropped items set `auctionItemsDropped` on the advice message,
+ * and the view says so (see `AUCTION_UNREADABLE` in view.ts).
  */
 
 type Json = Record<string, unknown>;
@@ -26,17 +31,18 @@ const isNumberOrNull = (value: unknown): boolean => value === null || isNumber(v
 const isTextOrNull = (value: unknown): boolean => value === null || isText(value);
 
 const OPTION_NUMBERS = ["bidUpTo", "gain", "points", "price", "worth"] as const;
-const AUCTION_NUMBERS = [
-  "budgetLeft",
-  "dollarsPerPoint",
-  "maxBid",
-  "myDollarsPerPoint",
-  "othersMaxBid",
-  "pricesMissing",
-  "roomHeat",
-  "roomMoney",
-  "spotsLeft",
-] as const;
+/** What the bids themselves need: without any of these the sheet is left out. */
+const AUCTION_NEEDED = ["budgetLeft", "maxBid", "spotsLeft"] as const;
+/** Figures that only feed a line of the panel: a bad one leaves out that line (NaN for
+ * the room's heat, which the view reads as "no line"; 0 where nothing is said of it). */
+const AUCTION_LINES: Readonly<Record<string, number>> = {
+  dollarsPerPoint: 0,
+  myDollarsPerPoint: 0,
+  othersMaxBid: Number.NaN,
+  pricesMissing: 0,
+  roomHeat: Number.NaN,
+  roomMoney: 0,
+};
 
 /** An optional field an older or newer server may leave out reads as null. */
 function nullIfMissing(option: Json, key: string): void {
@@ -58,24 +64,46 @@ function validOption(option: unknown): boolean {
   );
 }
 
-/** Keep the good items of a list; false when it is not a list. */
-function keepGood(owner: Json, key: string, notes: string[]): boolean {
+/** Keep the good items of a list; the number dropped, or null when it is not a list. */
+function keepGood(owner: Json, key: string): number | null {
   const list = owner[key];
-  if (!Array.isArray(list)) return false;
+  if (!Array.isArray(list)) return null;
   const good = list.filter(validOption);
-  if (good.length !== list.length) {
-    notes.push(`dropped ${list.length - good.length} bad item(s) of auction.${key}`);
-    owner[key] = good;
+  owner[key] = good;
+  return list.length - good.length;
+}
+
+/** Drop the sheet and say so on the message, so the panel says it too. */
+function dropSheet(message: Json, draft: Json, notes: string[]): void {
+  notes.push("dropped the auction sheet (a part of it was not readable)");
+  delete draft.auction;
+  message.auctionUnreadable = true;
+}
+
+/** The lists and the figures of an auction sheet; the bad list items are dropped (and
+ * counted in `auctionItemsDropped`). False when the sheet cannot be shown. */
+function auctionReadable(message: Json, auction: Json, notes: string[]): boolean {
+  if (auction.nominate === undefined) auction.nominate = [];
+  const had = Array.isArray(auction.options) ? auction.options.length : 0;
+  const dropped = keepGood(auction, "options");
+  const droppedNominate = keepGood(auction, "nominate");
+  if (dropped === null || droppedNominate === null) return false;
+  if (had > 0 && dropped === had) return false;
+  if (!AUCTION_NEEDED.every((key) => isNumber(auction[key]))) return false;
+  if (dropped + droppedNominate > 0) {
+    notes.push(`dropped ${dropped + droppedNominate} bad item(s) of the auction sheet`);
   }
+  if (dropped > 0) message.auctionItemsDropped = dropped;
+  const odd = Object.keys(AUCTION_LINES).filter((key) => !isNumber(auction[key]));
+  for (const key of odd) auction[key] = AUCTION_LINES[key];
   return true;
 }
 
-function mendAuction(draft: Json, notes: string[]): void {
+function mendAuction(message: Json, draft: Json, notes: string[]): void {
   const auction = draft.auction;
   if (auction === undefined || auction === null) return;
-  if (!isObject(auction) || !auctionReadable(auction, notes)) {
-    notes.push("dropped the auction sheet (a part of it was not readable)");
-    delete draft.auction;
+  if (!isObject(auction) || !auctionReadable(message, auction, notes)) {
+    dropSheet(message, draft, notes);
     return;
   }
   const block = auction.onBlock;
@@ -85,16 +113,6 @@ function mendAuction(draft: Json, notes: string[]): void {
   } else if (block === undefined) {
     auction.onBlock = null;
   }
-}
-
-/** The lists and numbers of an auction sheet; its bad list items are dropped. */
-function auctionReadable(auction: Json, notes: string[]): boolean {
-  if (auction.nominate === undefined) auction.nominate = [];
-  return (
-    keepGood(auction, "options", notes) &&
-    keepGood(auction, "nominate", notes) &&
-    AUCTION_NUMBERS.every((key) => isNumber(auction[key]))
-  );
 }
 
 function researchReadable(research: Json): boolean {
@@ -113,7 +131,7 @@ function mendResearch(message: Json, notes: string[]): void {
 /** Repairs for an advice message. */
 export function mendAdvice(message: Json): string[] {
   const notes: string[] = [];
-  if (isObject(message.advice)) mendAuction(message.advice, notes);
+  if (isObject(message.advice)) mendAuction(message, message.advice, notes);
   mendResearch(message, notes);
   return notes;
 }
@@ -139,11 +157,16 @@ export function mendAvailability(message: Json): string[] {
   return ["dropped the report's history (it was not readable)"];
 }
 
-function mendMoney(owner: Json, keys: readonly string[], where: string, notes: string[]): void {
+/** Money fields: missing reads as null, with no note; an odd one is made null and
+ * counted in `odd`. */
+function mendMoney(owner: Json, keys: readonly string[], odd: { count: number }): void {
   for (const key of keys) {
-    if (isNumberOrNull(owner[key])) continue;
-    owner[key] = null;
-    notes.push(`${where}.${key} was not a number`);
+    const value = owner[key];
+    if (value === undefined) owner[key] = null;
+    else if (!isNumberOrNull(value)) {
+      owner[key] = null;
+      odd.count += 1;
+    }
   }
 }
 
@@ -163,16 +186,18 @@ export function mendLive(message: Json): string[] {
   const snapshot = message.snapshot;
   if (!isObject(snapshot)) return notes;
   if (isObject(snapshot.context)) mendSlots(snapshot.context, notes);
+  const odd = { count: 0 };
   for (const team of Array.isArray(snapshot.teams) ? snapshot.teams : []) {
     if (!isObject(team)) continue;
-    mendMoney(team, ["budgetLeft", "budgetSpent", "maxBid"], "team", notes);
+    mendMoney(team, ["budgetLeft", "budgetSpent", "maxBid"], odd);
     for (const entry of Array.isArray(team.entries) ? team.entries : []) {
-      if (isObject(entry)) mendMoney(entry, ["auctionAmount"], "entry", notes);
+      if (isObject(entry)) mendMoney(entry, ["auctionAmount"], odd);
     }
   }
   for (const pick of Array.isArray(snapshot.picks) ? snapshot.picks : []) {
-    if (isObject(pick)) mendMoney(pick, ["auctionAmount"], "pick", notes);
+    if (isObject(pick)) mendMoney(pick, ["auctionAmount"], odd);
   }
+  if (odd.count > 0) notes.push(`${odd.count} price(s) or budget(s) on the board were not numbers`);
   return notes;
 }
 
