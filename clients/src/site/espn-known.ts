@@ -315,7 +315,7 @@ function syncScoring(c: Sync): void {
   }
 }
 
-function syncFormat(c: Sync): void {
+function syncDraftType(c: Sync): void {
   const { known, setup, was, patch, lines } = c;
   const seen = was !== undefined;
   if (
@@ -330,6 +330,11 @@ function syncFormat(c: Sync): void {
         : `ESPN has this league as ${kind}.`,
     );
   }
+}
+
+function syncLineup(c: Sync): void {
+  const { known, setup, was, patch, lines } = c;
+  const seen = was !== undefined;
   if (Object.keys(known.slots).length > 0 && lineupKey(known.slots) !== lineupKey(setup.slots)) {
     if (!seen || was.lineup !== lineupKey(known.slots)) {
       patch.slots = known.slots;
@@ -338,6 +343,12 @@ function syncFormat(c: Sync): void {
       );
     }
   }
+}
+
+/** The tight end bonus, passing touchdown and budget: taken without a word. */
+function syncQuiet(c: Sync): void {
+  const { known, setup, was, patch } = c;
+  const seen = was !== undefined;
   const quiet: [keyof Seen & keyof LeagueSetup, number | null][] = [
     ["tePremium", known.tePremium],
     ["passTd", known.passTd],
@@ -364,7 +375,9 @@ export function syncWithEspn(
 ): { readonly patch: Partial<LeagueSetup>; readonly lines: readonly string[] } {
   const c: Sync = { known, setup, was: seenMap(store)[known.leagueId], patch: {}, lines: [] };
   if (!known.read) return { patch: {}, lines: [] };
-  syncFormat(c);
+  syncDraftType(c);
+  syncLineup(c);
+  syncQuiet(c);
   syncSpot(c);
   syncSizeAndScoring(c);
   const name = (known.name ?? "").trim();
