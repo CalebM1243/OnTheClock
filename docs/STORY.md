@@ -21,7 +21,10 @@ reason, never a half-told week. An ESPN league the extension has not read answer
   week is the one before it. A season that is over (or past) is finished through its
   last week.
 * **ESPN:** the history holds the weeks before ESPN's current one, so every week in it is
-  finished.
+  finished. When the season is over (ESPN's period has moved past the league's last scoring
+  period) the extension makes one last read in which the final week is included, so the
+  final recap does appear once that read has run (`readFinal`); until then the newest
+  recap is the week before.
 
 Games of a week that is not finished are cut from the schedule before anything is
 worked out, so a half-played week cannot reach a record, a ranking or the race.
@@ -44,7 +47,11 @@ worked out, so a half-played week cannot reach a record, a ranking or the race.
   points for, expected wins, luck, power rank and last week's, and `race`: `in` or `out`
   when the playoffs are certain or out of reach **on wins alone** whatever happens in the
   weeks left (a tie on wins is never counted for or against a team: tie-breaks are the
-  platform's own). Plus `nextGames`: next week's pairings with the teams' records and
+  platform's own). **Limit:** this holds only for leagues that seed by record. A league
+  that gives its division winners a spot whatever their record (`Schedule` does not know
+  divisions, so the facts cannot tell) can have a team called `out` while a division
+  winner with fewer wins takes a spot, or `in` and still lose it; wording built on `race`
+  must say "on wins alone". Plus `nextGames`: next week's pairings with the teams' records and
   their head-to-head.
 
 It reuses the code behind the League tabs: `luck` (records, expected wins, luck, the

@@ -163,7 +163,7 @@ class WeekStory(DomainModel):
         )
 
 
-def choose(card: Card, week: int | None, history: list[Game] | None = None) -> WeekFacts:
+def choose(card: Card, week: int | None) -> WeekFacts:
     """The facts of ``week`` (the last finished one by default), or a 409 saying why
     there are none: a week is never half told."""
     book = card.story
