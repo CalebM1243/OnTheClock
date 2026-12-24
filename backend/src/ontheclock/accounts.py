@@ -1017,12 +1017,14 @@ class AccountStore:
         page = min(max(page, 0), pages - 1)
         return ordered[page * per_page : (page + 1) * per_page], pages
 
-    def admit_google(self, subject: str, email: str) -> Account:
+    def admit_google(
+        self, subject: str, email: str, *, on_new: Callable[[], None] | None = None
+    ) -> Account:
         """The account of this Google user, made if they are allowed in and are new:
         :meth:`sign_in_check` and the insert happen in one transaction, so two people
         can't both take the last place. Raises :class:`SignInRefusedError`. Someone let in
         by the open door goes on the invite list, so closing sign-up again signs them
-        out of nothing."""
+        out of nothing. ``on_new`` is called, after the commit, if the account is new."""
         email = normal_email(email)
         if not subject or len(subject) > 255:
             raise AccountError("Google sent no usable user id")
@@ -1050,6 +1052,8 @@ class AccountStore:
             with self._lock:
                 self._made_here_today(subject)  # starts the day's set
                 self._made.add(self._person_hash(subject))
+        if existing is None and on_new is not None:
+            on_new()
         with self._lock:
             return self._by_id[account_id]
 
