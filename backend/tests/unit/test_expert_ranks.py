@@ -464,7 +464,7 @@ async def test_advice_does_not_wait_for_the_ranks() -> None:
 
 
 def test_the_switch_is_off_unless_set() -> None:
-    assert Settings().advice_consensus is False
+    assert Settings().advice_consensus == "off"
     assert _expert_mix(Settings()) is None
     mix = _expert_mix(Settings(advice_consensus=True, advice_consensus_weight=0.5))
     assert mix is not None

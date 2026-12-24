@@ -373,6 +373,7 @@ def create_app(
                 advice=advice,
                 reports=reports,
                 drafts=app.state.draft_allowance,
+                admin_emails=settings.admin_email_set,
             )
             app.state.live_channels = channels
             # ESPN drafts: fed by the extension in the draft room, so they cost no
@@ -400,7 +401,7 @@ def create_app(
     if problem := settings.api_token_problem:
         # Refuse to start with a token that could be guessed; the message has no token.
         raise RuntimeError(problem)
-    if problem := settings.signup_problem:
+    if problem := settings.signup_problem or settings.consensus_problem:
         raise RuntimeError(problem)
     production = settings.environment == "production"
     # The interactive docs and the schema are for development; a deployed server keeps
@@ -1689,13 +1690,14 @@ def _advice_service(
         news=checks_from_settings(settings),
         planner_seconds=settings.planner_seconds,
         experts=_expert_mix(settings) if projections is not None else None,
+        experts_for="all" if settings.advice_consensus == "all" else "owner",
     )
 
 
 def _expert_mix(settings: Settings) -> ExpertMix | None:
     """FantasyPros' expert ranks mixed into draft advice, only when switched on (they
     are for personal, non-commercial use)."""
-    if not settings.advice_consensus:
+    if settings.advice_consensus == "off":
         return None
     return ExpertMix(ConsensusSource(http_fetch()), settings.advice_consensus_weight)
 
@@ -1821,6 +1823,7 @@ def espn_parts(
         drafts=drafts,
         may_read=may_read,
         moved_to=moved_to,
+        admin_emails=settings.admin_email_set,
     )
     return feeds, hub, channels, advice.players
 
@@ -1920,6 +1923,7 @@ def practice_parts(
         advice=advice,
         reports=reports,
         may_read=may_read,
+        admin_emails=settings.admin_email_set,
     )
     return drafts, hub, channels
 

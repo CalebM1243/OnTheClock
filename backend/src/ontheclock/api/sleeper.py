@@ -26,6 +26,7 @@ from ontheclock.api.security import (
     Caller,
     DraftAllowance,
     client_address,
+    is_owner,
     limit_client,
     require_token,
 )
@@ -481,7 +482,9 @@ async def draft_advice(
     if since == engine.version:
         return Response(status_code=204)
     try:
-        served = await advice.advice(session, manager_id, client=client_address(request))
+        served = await advice.advice(
+            session, manager_id, client=client_address(request), owner=is_owner(request)
+        )
     except AdviceNotSetUpError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     except AdviceUnavailableError as exc:
@@ -523,7 +526,7 @@ async def draft_report(
         raise HTTPException(status_code=503, detail="draft reports are not set up on this server")
     session, _engine = await followed(request, hub, draft_id)
     try:
-        return await reports.report(session)
+        return await reports.report(session, owner=is_owner(request))
     except AdviceNotSetUpError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     except AdviceUnavailableError as exc:

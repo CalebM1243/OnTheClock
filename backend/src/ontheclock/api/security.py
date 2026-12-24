@@ -103,10 +103,12 @@ def is_owner(request: Request) -> bool:
     caller = getattr(request.state, "caller", None)
     if not isinstance(caller, Caller):
         return False
-    if caller.account is None:
-        return True
-    admins: frozenset[str] = request.app.state.settings.admin_email_set
-    return caller.account.email in admins
+    return caller_is_owner(caller, request.app.state.settings.admin_email_set)
+
+
+def caller_is_owner(caller: Caller, admins: frozenset[str]) -> bool:
+    """:func:`is_owner` for a caller already known (a live channel's)."""
+    return caller.account is None or caller.account.email in admins
 
 
 def may_read_owned(owner: object | None, caller: Caller) -> bool:

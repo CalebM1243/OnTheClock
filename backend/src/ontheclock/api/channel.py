@@ -105,6 +105,7 @@ from ontheclock.api.security import (
     DraftAllowance,
     Gate,
     Verdict,
+    caller_is_owner,
     request_address,
     websocket_session,
 )
@@ -339,6 +340,7 @@ class LiveChannels:
         still_valid: Callable[[Caller], bool] | None = None,
         may_read: Callable[[Caller, str], bool] | None = None,
         moved_to: MovedTo | None = None,
+        is_owner: Callable[[Caller], bool] | None = None,
         monotonic: Callable[[], float] = time.monotonic,
     ) -> None:
         """``advice=None``: a client that asks for advice is told there is none
@@ -348,8 +350,12 @@ class LiveChannels:
         once it says no (the key was rotated, the account disabled or deleted), the
         connection is closed with 4401. ``may_read``: whether a caller may watch a
         draft (ESPN feeds: only the account that started one); no means "not found".
-        ``moved_to``: the id that took over a draft, if the caller may be told of one."""
+        ``moved_to``: the id that took over a draft, if the caller may be told of one.
+        ``is_owner``: whether a caller is the server's operator, which decides who gets
+        the expert-rank mix (``ONTHECLOCK_ADVICE_CONSENSUS=owner``); without it, only a
+        caller with no account (the shared token, or a local server with no keys)."""
         self._may_read = may_read
+        self._is_owner = is_owner
         self._moved_to = moved_to
         self.limits = limits or ChannelLimits()
         self.hub = hub
@@ -372,6 +378,12 @@ class LiveChannels:
         """How many times a board was serialised (for tests)."""
         self._open: set[_Connection] = set()
         """Connections past their hello (see :meth:`drafts_under_way`)."""
+
+    def is_owner(self, caller: Caller) -> bool:
+        """Whether ``caller`` is the server's operator."""
+        if self._is_owner is not None:
+            return self._is_owner(caller)
+        return caller.account is None
 
     def __len__(self) -> int:
         return sum(self._by_client.values())
@@ -604,6 +616,9 @@ class _Connection:
         self.manager_id = manager_id
         self.top = hello.top
         self.client = caller.key
+        check = channels.is_owner
+        self.owner = check(caller)
+        """Whether this caller is the operator: who gets the expert-rank mix."""
         self.sent_live: object = None
         self.sent_block: object = None
         """The session and the word on its auction block last sent."""
@@ -907,7 +922,7 @@ class _Connection:
         deadline = now() + limits.report_seconds
         while now() < deadline:
             asking = asyncio.create_task(
-                reports.report(session), name=f"channel-report-{self.draft_id}"
+                reports.report(session, owner=self.owner), name=f"channel-report-{self.draft_id}"
             )
             try:
                 while not asking.done():
@@ -940,7 +955,7 @@ class _Connection:
         service = self.channels.advice
         if service is None:
             raise AdviceNotSetUpError("pick advice is not set up on this server")
-        return await service.advice(session, manager_id, client=self.client)
+        return await service.advice(session, manager_id, client=self.client, owner=self.owner)
 
     async def _reopen(self) -> bool:
         """The feed gave up on the platform. Its last board has been sent; every so
@@ -1125,6 +1140,7 @@ def channels_for(
     drafts: DraftAllowance | None = None,
     may_read: Callable[[Caller, str], bool] | None = None,
     moved_to: MovedTo | None = None,
+    admin_emails: frozenset[str] = frozenset(),
 ) -> LiveChannels:
     """The channels of an app with this gate (its keys are the channel's)."""
     return LiveChannels(
@@ -1138,4 +1154,5 @@ def channels_for(
         still_valid=gate.still_valid,
         may_read=may_read,
         moved_to=moved_to,
+        is_owner=lambda caller: caller_is_owner(caller, admin_emails),
     )

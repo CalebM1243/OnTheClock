@@ -105,13 +105,17 @@ class Settings(BaseSettings):
     """ESPN waiver pages: corrected kicker and defense values from Sleeper's weekly stats,
     and the lower claim floor (docs/WAIVERS.md, "ESPN leagues"). Off: ESPN's own numbers
     at the old floor. Needs ``in_season_form``."""
-    advice_consensus: bool = False
+    advice_consensus: Literal["off", "owner", "all"] = "off"
     """Mix FantasyPros' expert consensus ranks into the projections a draft is advised
     on (75/25 by position; :mod:`ontheclock.valuation.blend` has what that measured).
     Read daily from DynastyProcess' public files; ranks over 14 days old are not used.
-    Waivers, trades and the saved copies keep Sleeper's numbers. Off by default: the
-    ranks are for personal, non-commercial use only, so a public or paid server must
-    keep this off until a licence is in place (issue #222)."""
+    Waivers, trades and the saved copies keep Sleeper's numbers. ``off`` (default): no
+    one. ``owner``: only the operator (``is_owner``: the shared token, or an account
+    signed in with an admin email); everyone else gets Sleeper's numbers and no
+    ``expertRanks``. ``all``: everyone. The ranks are for personal, non-commercial use
+    only, so a server open to sign-up must not use ``all`` (it refuses to start,
+    :attr:`consensus_problem`). ``true`` and ``false`` still mean ``all`` and ``off``
+    (issue #1111)."""
     advice_consensus_weight: float = Field(default=0.25, ge=0, le=1)
     """The ranks' share of the mix."""
     advice_projections_hours: float = Field(default=6.0, gt=0, le=168)
@@ -351,6 +355,21 @@ class Settings(BaseSettings):
             return text.strip().lstrip("\ufeff").strip() or None
         return value
 
+    @field_validator("advice_consensus", mode="before")
+    @classmethod
+    def _consensus_word(cls, value: object) -> object:
+        """``true``/``false`` (and their usual spellings) keep their old meaning."""
+        if isinstance(value, bool):
+            return "all" if value else "off"
+        if isinstance(value, str):
+            word = value.strip().lower()
+            if word in {"true", "1", "yes", "on"}:
+                return "all"
+            if word in {"false", "0", "no", "", "none"}:
+                return "off"
+            return word
+        return value
+
     @field_validator("data_key", mode="before")
     @classmethod
     def _blank_data_key_is_no_key(cls, value: object) -> object:
@@ -480,6 +499,18 @@ class Settings(BaseSettings):
             return (
                 "ONTHECLOCK_SIGNUP=open needs ONTHECLOCK_DATA_KEY in production: without it "
                 "the emails of everyone who signs up would be stored unsealed"
+            )
+        return None
+
+    @property
+    def consensus_problem(self) -> str | None:
+        """Why the expert ranks can't be on for everyone on this server, if they can't:
+        open sign-up means strangers' accounts, and the ranks may not be given to them."""
+        if self.signup == "open" and self.advice_consensus == "all":
+            return (
+                "ONTHECLOCK_ADVICE_CONSENSUS=all can't be used with ONTHECLOCK_SIGNUP=open: "
+                "on an open server the expert ranks stay with the operator. Use "
+                "ONTHECLOCK_ADVICE_CONSENSUS=owner (only the operator's drafts use them) or off"
             )
         return None
 

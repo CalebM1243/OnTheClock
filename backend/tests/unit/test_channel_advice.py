@@ -192,7 +192,12 @@ class Adviser:
         self.waits.append(seconds)
 
     async def advice(
-        self, session: DraftSession, manager_id: str, *, client: str | None = None
+        self,
+        session: DraftSession,
+        manager_id: str,
+        *,
+        client: str | None = None,
+        owner: bool = False,
     ) -> ServedAdvice:
         self.calls.append((session.engine.version, manager_id, client))
         await self.gate.wait()

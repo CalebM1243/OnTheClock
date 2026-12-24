@@ -502,6 +502,21 @@ unsealed. Do this only after the security recheck in [SECURITY.md](SECURITY.md).
 * A person who deletes their own account comes off the invite list; while sign-up is open
   they may come straight back with a new account.
 
+### Expert ranks on a server others use
+
+`ONTHECLOCK_ADVICE_CONSENSUS` decides who is advised on the expert-rank mix
+([PROJECTIONS.md](PROJECTIONS.md#the-expert-ranks-for-the-owners-drafts-only)):
+
+| Value | Who gets the mix |
+| --- | --- |
+| `off` (default) | nobody |
+| `owner` | only you: the shared token, or an account signed in with one of your `ONTHECLOCK_ADMIN_EMAILS`; every other account gets Sleeper's numbers and no `expertRanks` |
+| `all` | every account (`true` means this). With `ONTHECLOCK_SIGNUP=open` the server **refuses to start** |
+
+For your own draft on the server the public uses, set `ONTHECLOCK_ADVICE_CONSENSUS=owner`
+and deploy (in July, before the rehearsal), then sign in with your admin email. To check:
+the advice you get has `projections.expertRanks`; a second account's does not.
+
 ### 12. Use it
 
 * **Invite list**: open `https://<your domain>/admin`, sign in, add or remove emails,
