@@ -34,12 +34,12 @@ export const ESPN_API_HOST = "lm-api-reads.fantasy.espn.com";
 /** The hosts the Web Store build may reach from install on. */
 export const INSTALL_HOSTS = [SERVER_HOST];
 
-/** Addresses only a developer's own server uses: asked for when needed, not at install. */
+/** Addresses only a developer's own server uses: not in the store build at all. */
 const LOCAL_HOSTS = ["http://localhost/*", "http://127.0.0.1/*"];
 
-/** Hosts the store build asks for only when needed: a developer's own server, and ESPN's
- * data host (from the switch that keeps opened leagues current). */
-const LATER_HOSTS = [...LOCAL_HOSTS, `https://${ESPN_API_HOST}/*`];
+/** The one host the store build may ask for later: ESPN's data host, from the switch that
+ * keeps opened leagues current. It has no permission for a server of one's own. */
+export const LATER_HOSTS = [`https://${ESPN_API_HOST}/*`];
 
 export const MAX_NAME = 75;
 export const MAX_SHORT_NAME = 12;
@@ -51,11 +51,9 @@ export function forWebStore(manifest) {
     delete out.key;
     const later = (out.host_permissions ?? []).filter((host) => LATER_HOSTS.includes(host));
     out.host_permissions = (out.host_permissions ?? []).filter(
-        (host) => !LATER_HOSTS.includes(host),
+        (host) => !LATER_HOSTS.includes(host) && !LOCAL_HOSTS.includes(host),
     );
-    out.optional_host_permissions = [
-        ...new Set([...(out.optional_host_permissions ?? []), ...later]),
-    ];
+    out.optional_host_permissions = later;
     return out;
 }
 
@@ -139,12 +137,11 @@ export function storeProblems(manifest, files, iconSizes = {}) {
                 `host permission ${host} at install: only ${INSTALL_HOSTS.join(", ")} may be`,
             );
     }
-    for (const host of manifest.optional_host_permissions ?? []) {
-        const parsed = hostOf(host);
-        const local = LOCAL_HOSTS.includes(host);
-        if (!local && (parsed === null || parsed.scheme !== "https"))
-            problems.push(`optional host permission ${host} is not https`);
-    }
+    for (const host of manifest.optional_host_permissions ?? [])
+        if (!LATER_HOSTS.includes(host))
+            problems.push(
+                `optional host permission ${host}: the store build may only ask for ${LATER_HOSTS.join(", ")}`,
+            );
     if (JSON.stringify(manifest).includes("<all_urls>"))
         problems.push("<all_urls> is never needed");
 

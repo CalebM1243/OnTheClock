@@ -18,8 +18,9 @@ is published: no rebuild on anyone's computer.
   hand-install build (`scripts/webstore.mjs`):
   - no `"key"` in the manifest: the store gives the item its own id and refuses a
     manifest with one;
-  - `http://localhost/*` and `http://127.0.0.1/*` are asked for only when someone
-    points the extension at a server on their own computer, not at install.
+  - it cannot reach any server but OnTheClock's: it has no `localhost` or "any website"
+    permission, and its settings page takes an access key but no server address. The
+    hand-install build keeps both.
 - **For a friend before the listing exists, send them `/app/extension/` on the server
   (it serves `npm run package:extension`'s zip, built into the image), never the store zip.
   If the listing is published first, that page should link to the store and the hand-install
@@ -125,7 +126,6 @@ pages, so nothing in them suggests either company made it.
 | Optional permission `background`                                          | Asked only when the user turns on the settings page switch "Also when no Chrome window is open", and given back when they turn it off. It lets Chrome start with the computer and keep running with no window, so the reads of leagues the user has opened go on while every window is closed. Never asked at install.                                                                                                                                                                   |
 | Optional host permission `https://lm-api-reads.fantasy.espn.com/*`        | ESPN's data host. Asked only when the user turns on the settings page switch "Keep my ESPN leagues up to date when ESPN isn't open". With it, the extension's own background requests for a league the user has already opened carry their ESPN login automatically, so the league is read again without a tab. The login is never read, stored or sent to Handcuff. Read-only; at most 10 leagues, one request at a time. Turning the switch off gives it back. Never asked at install. |
 | Host permission `https://ontheclock-production.up.railway.app/*`          | OnTheClock's own server: the extension sends it the draft's picks and gets the advice back.                                                                                                                                                                                                                                                                                                                                                                                              |
-| Optional host permission `https://*/*` (and localhost)                    | Asked only when the user types the address of their own OnTheClock server in the settings; never at install.                                                                                                                                                                                                                                                                                                                                                                             |
 | Content scripts on sleeper.com, sleeper.app and fantasy.espn.com/football | Read the draft room as it happens (picks, teams, clock, auction bids) and, on ESPN league pages, the rosters, free agents, trades, transactions and standings the League page needs; show the panel beside the board. ESPN league pages also get a "Share past drafts" button; only when pressed, it reads the league's finished drafts, shows what sharing does and, if the person agrees, sends them to be saved.                                                                      |
 
 **Remote code:** No, I am not using remote code. (All code is in the package; the
@@ -163,6 +163,21 @@ Then tick all three certifications: data is not sold to third parties; not used 
 transferred for purposes unrelated to the single purpose; not used or transferred to
 determine creditworthiness or for lending. Each one is true and the privacy policy says
 so.
+
+## Test instructions tab
+
+Paste this, and type the access key in the dashboard where it says `ACCESS KEY`. Never
+write a real key in this repository.
+
+> 1. The settings page opens on install: read "What it reads" and press Agree and continue.
+> 2. At the bottom open "I have an access key", paste `ACCESS KEY` and press Save. It says "Ready".
+> 3. Open https://sleeper.com, start any NFL mock draft and pick a team: the panel appears at the right.
+> 4. The ESPN league features need an ESPN fantasy football league of your own; see the store screenshots.
+> 5. Settings: "Keep my ESPN leagues up to date" reads leagues you opened with no ESPN tab; the box under it does so with no window open.
+> 6. "Withdraw agreement" stops everything. The extension never changes anything in a league.
+> 7. Sign in with Google works for any Google account once sign-up is open; until then use the key.
+
+Attach a picture of the League page on the website with the instructions, for step 4.
 
 ## Distribution
 
@@ -261,6 +276,9 @@ page works. What is left is yours, in this order (backlog issues in brackets):
    pages, before a _public_ listing [#222]. An _Unlisted_ listing for invited people
    needs less.
 5. After the first upload, add the store's extension id to `ONTHECLOCK_EXTENSION_IDS`.
-6. The pictures show the draft panel only. If you want the League page in the store,
+6. Just before each upload, make an access key for the reviewer, type it in the Test
+   instructions tab, and remove it once the review is over. Keep the server up during
+   the review, and have 2-step verification on for the developer account.
+7. The pictures show the draft panel only. If you want the League page in the store,
    run `npm run build && npm run store:images` after adding a shot to `SHOTS` in
    `clients/scripts/store-images.mjs`; the existing five are still accurate.

@@ -61,13 +61,23 @@ export function serverFor(
   return { ok: true, url: checked.url };
 }
 
+/** Set by the build (scripts/build-extension.mjs): true in the Chrome Web Store version. */
+declare const __OTC_WEBSTORE__: boolean;
+
+export function storeVersion(): boolean {
+  return typeof __OTC_WEBSTORE__ !== "undefined" && __OTC_WEBSTORE__;
+}
+
 export async function loadServerSettings(store: KeyValueStore): Promise<ServerSettings> {
   const raw = await store.get([...SERVER_KEYS, CONSENT_KEY]);
   const saved = typeof raw.serverUrl === "string" ? raw.serverUrl.trim() : "";
+  // The store version talks to Handcuff's server only. A key or sign-in kept for another
+  // server is that server's, so it is not used either.
+  const elsewhere = storeVersion() && saved !== "" && saved !== DEFAULT_SERVER_URL;
   return {
-    serverUrl: saved === "" ? DEFAULT_SERVER_URL : saved,
-    token: typeof raw.token === "string" ? raw.token : "",
-    signedInAs: typeof raw.signedInAs === "string" ? raw.signedInAs : "",
+    serverUrl: saved === "" || elsewhere ? DEFAULT_SERVER_URL : saved,
+    token: !elsewhere && typeof raw.token === "string" ? raw.token : "",
+    signedInAs: !elsewhere && typeof raw.signedInAs === "string" ? raw.signedInAs : "",
     agreed: hasAgreed(raw[CONSENT_KEY]),
   };
 }

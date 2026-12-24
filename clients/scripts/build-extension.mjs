@@ -14,9 +14,9 @@
 //
 // --webstore is the store build as the Chrome Web Store takes it
 // (`npm run package:webstore`): no "key" (the store gives the item its own id and
-// refuses a manifest with one), and the localhost addresses (only a developer's own
-// server uses them) and ESPN's data host (only for keeping leagues current with no tab
-// open) asked for when needed instead of at install (see webstore.mjs).
+// refuses a manifest with one), no host it could ask for but ESPN's data host (only for
+// keeping leagues current with no tab open), and a settings page with no server address
+// (see webstore.mjs and src/extension/store-page.ts).
 //
 // A content script and a service worker are each one classic script file, so each
 // entry is bundled alone (Vite's library mode, one build per entry).
@@ -70,6 +70,7 @@ for (const [name, entry, format] of [
             __OTC_DEV_BUILD__: JSON.stringify(buildId),
             __OTC_SOURCE__: JSON.stringify(sourceId),
             __OTC_EXT__: JSON.stringify(extensionId),
+            __OTC_WEBSTORE__: JSON.stringify(webstore),
         },
         build: {
             outDir: out,

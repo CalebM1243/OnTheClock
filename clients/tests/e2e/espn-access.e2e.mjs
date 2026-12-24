@@ -8,7 +8,6 @@
 // and for Handcuff's server; nothing reaches the internet.
 import { execFileSync } from "node:child_process";
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { createServer as httpServer } from "node:http";
 import { createServer as httpsServer } from "node:https";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -20,6 +19,7 @@ import { agreeFirst } from "./agreed.mjs";
 const root = fileURLToPath(new URL("../..", import.meta.url));
 const WAIT = 20_000;
 const HOST = "lm-api-reads.fantasy.espn.com";
+const SERVER = "ontheclock-production.up.railway.app";
 const SWID = "{0A1B2C3D-0000-4000-8000-ABCDEFABCDEF}";
 const TOKEN = "espn-background-e2e-token-0123456789";
 const LEAGUE_ID = "1249989";
@@ -153,10 +153,14 @@ async function main() {
     );
     await new Promise((resolve) => espn.listen(0, "127.0.0.1", resolve));
 
-    // The stand-in Handcuff server. The store build has no host permission for it, so
-    // it answers with the headers any web page would need.
+    // The stand-in for Handcuff's own server, the only one the store build talks to: the
+    // browser is told its address is this machine.
     const posts = [];
-    const ours = httpServer((request, response) => {
+    const tls = {
+        key: readFileSync(join(work, "key.pem")),
+        cert: readFileSync(join(work, "cert.pem")),
+    };
+    const ours = httpsServer(tls, (request, response) => {
         const cors = {
             "access-control-allow-origin": "*",
             "access-control-allow-headers": "authorization, content-type",
@@ -174,7 +178,7 @@ async function main() {
         });
     });
     await new Promise((resolve) => ours.listen(0, "127.0.0.1", resolve));
-    const serverUrl = `http://127.0.0.1:${ours.address().port}`;
+    const serverUrl = `https://${SERVER}`;
     const waiversPosts = () => posts.filter((url) => url.endsWith(`/${LEAGUE_ID}/waivers`));
 
     const profile = join(work, "profile");
@@ -190,7 +194,8 @@ async function main() {
         args: [
             `--disable-extensions-except=${extension}`,
             `--load-extension=${extension}`,
-            `--host-resolver-rules=MAP ${HOST} 127.0.0.1:${espn.address().port}`,
+            `--host-resolver-rules=MAP ${HOST} 127.0.0.1:${espn.address().port}, ` +
+                `MAP ${SERVER} 127.0.0.1:${ours.address().port}`,
             "--ignore-certificate-errors",
             "--no-proxy-server",
             "--disable-features=LocalNetworkAccessChecks,BlockInsecurePrivateNetworkRequests,PrivateNetworkAccessChecks",

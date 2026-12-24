@@ -37,8 +37,10 @@ import {
   parsePanelTheme,
   rememberTheme,
   serverFor,
+  storeVersion,
   THEME_STORAGE_KEY,
 } from "./settings";
+import { forStoreVersion } from "./store-page";
 
 // See background.ts: the worker closes the saved settings to content scripts when it
 // starts. Doing it here as well means it has been done before a token is first saved.
@@ -72,6 +74,9 @@ const setupResult = element("setup-result", HTMLDivElement);
 const signInButton = element("signin", HTMLButtonElement);
 const signOutButton = element("signout", HTMLButtonElement);
 const checkButton = element("check", HTMLButtonElement);
+const testButton = element("test", HTMLButtonElement);
+// The elements are found first: the store version then takes the server address out.
+if (storeVersion()) forStoreVersion(document);
 /** Whether the saved server offers Sign in with Google; `null` until known, or when it
  * can't be told (then both ways in are offered). */
 let google: boolean | null = null;
@@ -82,7 +87,7 @@ const keyQuick = element("key-quick", HTMLInputElement);
 const buttons = [
   element("save", HTMLButtonElement),
   element("save-key", HTMLButtonElement),
-  element("test", HTMLButtonElement),
+  testButton,
   checkButton,
   element("withdraw", HTMLButtonElement),
   signInButton,
@@ -224,7 +229,7 @@ keyForm.addEventListener("submit", (event) => {
     // The advanced fields then show the key now saved, so a later Save there keeps it.
   ).then(() => refresh({ fields: true }));
 });
-element("test", HTMLButtonElement).addEventListener("click", () => {
+testButton.addEventListener("click", () => {
   void busy(result, () => testConnection(deps, serverUrl.value));
 });
 checkButton.addEventListener("click", () => void check());

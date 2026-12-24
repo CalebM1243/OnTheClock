@@ -540,8 +540,9 @@
                             </div>
                         </form>
                         <p id="key-saved" hidden>
-                            Using the access key you saved. To change it, open "Another server, or
-                            an access key" below.
+                            Using the access key you saved. To change it, open "<span id="fold-name"
+                                >Another server, or an access key</span
+                            >" below.
                         </p>
                         <p id="signed-in" hidden>Signed in as <strong id="email"></strong>.</p>
                         <div class="row">
@@ -684,13 +685,13 @@
                 </div>
             </div>
             <details id="advanced">
-                <summary>Another server, or an access key</summary>
-                <p>
+                <summary id="advanced-title">Another server, or an access key</summary>
+                <p id="advanced-intro">
                     For a server of your own, or an access key you were given instead of an invite.
                     Both values stay on this computer.
                 </p>
                 <form id="form" novalidate>
-                    <label>
+                    <label id="server-field">
                         Server address
                         <input
                             id="serverUrl"
@@ -708,7 +709,7 @@
                     <label>
                         Access key
                         <input id="token" type="password" autocomplete="off" spellcheck="false" />
-                        <small
+                        <small id="token-note"
                             >An access key (otc_…). Leave empty to sign in with Google instead, or
                             for a local server without keys.</small
                         >
