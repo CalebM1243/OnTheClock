@@ -3,6 +3,11 @@ import { describe, expect, it } from "vitest";
 import {
   EspnCapture,
   HISTORY_BUDGET_MS,
+  LEAGUE_GAP_MS,
+  LEAGUE_RETRY_MS,
+  NOT_ANSWERING,
+  SIGN_IN_PROBLEM,
+  UNKNOWN_LEAGUE,
   MAX_REREADS,
   READ_TIMEOUT_MS,
   REREAD_EVERY_MS,
@@ -78,8 +83,15 @@ class Win implements CaptureWindow {
   readonly location = { href: PAGE, origin: ORIGIN };
   readonly posted: unknown[] = [];
   readonly listeners: ((event: MessageEvent) => void)[] = [];
-  addEventListener(_type: "message", listener: (event: MessageEvent) => void): void {
-    this.listeners.push(listener);
+  private readonly others = new Map<string, () => void>();
+  addEventListener(type: "message", listener: (event: MessageEvent) => void): void;
+  addEventListener(type: "online" | "visibilitychange", listener: () => void): void;
+  addEventListener(type: string, listener: (event: MessageEvent) => void): void {
+    if (type === "message") this.listeners.push(listener);
+    else this.others.set(type, listener as unknown as () => void);
+  }
+  fire(type: "online" | "visibilitychange"): void {
+    this.others.get(type)?.();
   }
   postMessage(message: unknown): void {
     this.posted.push(message);
@@ -107,6 +119,7 @@ class Rig {
   > = {};
   changes = 0;
   invalidated = false;
+  isHidden = false;
   clock = 0;
   /** Reads whose URL has this in it never answer; they fail when aborted. */
   hangs: string | null = null;
@@ -153,6 +166,7 @@ class Rig {
       setTimeout: (callback, ms) => this.timers.set(callback, ms),
       clearTimeout: (handle) => this.timers.clear(handle),
       onChange: () => (this.changes += 1),
+      hidden: () => this.isHidden,
       digest: (text) => Promise.resolve(fakeDigest(text)),
       now: () => this.timers.time + this.clock,
     });
@@ -299,21 +313,142 @@ describe("EspnCapture", () => {
     expect(rig.changes).toBe(3);
   });
 
-  it("says so when the league can't be read, after a few tries", async () => {
+  const answerWith = (status: number, headers?: Record<string, string>) => () =>
+    Promise.resolve({
+      ok: status === 200,
+      status,
+      headers: { get: (name: string) => headers?.[name] ?? null },
+      json: () => Promise.resolve(status === 200 ? LEAGUE : {}),
+    });
+  const leagueReads = (rig: Rig) => rig.reads.filter((r) => r.url.includes("/leagues/")).length;
+
+  it("waits between tries and starts once ESPN answers, with the lines heard meanwhile", async () => {
     const rig = new Rig();
+    const good = rig.answers.league;
     rig.answers.league = () => Promise.reject(new Error("network"));
     rig.capture.begin();
+    rig.win.tap([], true);
+    rig.win.tap(["SELECTED 1 2 3"]);
     await settle();
-    expect(rig.reads).toHaveLength(3);
-    expect(rig.capture.problem).toMatchObject({ fatal: true });
-    expect(rig.capture.problem?.detail).toContain("signed in to ESPN");
-    expect(rig.port.said).toEqual([]);
+    expect(leagueReads(rig)).toBe(1);
+    await rig.tick(LEAGUE_RETRY_MS[0]);
+    expect(leagueReads(rig)).toBe(2);
+    rig.answers.league = good!;
+    await rig.tick(LEAGUE_RETRY_MS[1]);
+    expect(rig.port.said.some((m) => m.kind === "espnStart")).toBe(true);
+    expect(rig.port.lines()).toEqual(["SELECTED 1 2 3"]);
+    expect(rig.capture.problem).toBeNull();
+  });
+
+  it("keeps asking a failing ESPN, slowly, and says so", async () => {
+    const rig = new Rig();
+    rig.answers.league = answerWith(503);
+    rig.capture.begin();
+    await settle();
+    for (let second = 0; second < 300; second += 1) await rig.tick(1_000);
+    expect(leagueReads(rig)).toBeLessThanOrEqual(10);
+    expect(rig.capture.problem).toEqual({ detail: NOT_ANSWERING, fatal: false });
+    rig.answers.league = answerWith(200);
+    await rig.tick(REREAD_EVERY_MS);
+    expect(rig.port.said.some((m) => m.kind === "espnStart")).toBe(true);
+    expect(rig.capture.problem).toBeNull();
+  });
+
+  it("waits as long as a 429 asks", async () => {
+    const rig = new Rig();
+    rig.answers.league = answerWith(429, { "Retry-After": "30" });
+    rig.capture.begin();
+    await settle();
+    await rig.tick(29_000);
+    expect(leagueReads(rig)).toBe(1);
+    await rig.tick(1_000);
+    expect(leagueReads(rig)).toBe(2);
+  });
+
+  it("reads again when a signed-out person comes back to the page, at most every 10 s", async () => {
+    const rig = new Rig();
+    rig.answers.league = answerWith(401);
+    rig.capture.begin();
+    await settle();
+    expect(leagueReads(rig)).toBe(1);
+    expect(rig.capture.problem).toEqual({ detail: SIGN_IN_PROBLEM, fatal: true });
+    await rig.tick(10 * 60_000);
+    expect(leagueReads(rig)).toBe(1);
+    rig.isHidden = true;
+    rig.win.fire("visibilitychange");
+    await settle();
+    expect(leagueReads(rig)).toBe(1);
+    rig.isHidden = false;
+    rig.win.fire("visibilitychange");
+    await settle();
+    expect(leagueReads(rig)).toBe(2);
+    rig.win.fire("online");
+    rig.win.fire("visibilitychange");
+    await settle();
+    expect(leagueReads(rig)).toBe(2);
+    // Asked for too soon: the read waits until 10 s have passed since the last one.
+    rig.answers.league = answerWith(200);
+    await rig.tick(LEAGUE_GAP_MS - 1);
+    expect(leagueReads(rig)).toBe(2);
+    await rig.tick(1);
+    expect(rig.port.said.some((m) => m.kind === "espnStart")).toBe(true);
+    expect(rig.capture.problem).toBeNull();
+  });
+
+  it("reads a league ESPN doesn't know once", async () => {
+    const rig = new Rig();
+    rig.answers.league = answerWith(404);
+    rig.capture.begin();
+    await settle();
+    await rig.tick(10 * 60_000);
+    rig.win.fire("online");
+    await settle();
+    expect(leagueReads(rig)).toBe(1);
+    expect(rig.capture.problem).toEqual({ detail: UNKNOWN_LEAGUE, fatal: true });
+  });
+
+  it("stops waiting once the page is done with", async () => {
+    const rig = new Rig();
+    rig.answers.league = answerWith(503);
+    rig.capture.begin();
+    await settle();
+    rig.capture.stop();
+    await rig.tick(10 * 60_000);
+    expect(leagueReads(rig)).toBe(1);
+  });
+
+  it("stops asking once the extension was updated under the page", async () => {
+    const rig = new Rig();
+    rig.answers.league = answerWith(503);
+    rig.capture.begin();
+    await settle();
+    rig.invalidated = true;
+    rig.port.drop();
+    await rig.tick(1_000);
+    const reads = leagueReads(rig);
+    await rig.tick(10 * 60_000);
+    expect(leagueReads(rig)).toBe(reads);
+    expect(rig.capture.problem?.detail).toContain("reload");
+  });
+
+  it("keeps connecting to an idle worker while the league isn't read yet", async () => {
+    const rig = new Rig();
+    rig.answers.league = answerWith(503);
+    rig.capture.begin();
+    await settle();
+    for (let drop = 0; drop < 15; drop += 1) {
+      rig.port.drop();
+      await rig.tick(30_000);
+    }
+    expect(rig.capture.problem?.detail).toBe(NOT_ANSWERING);
+    rig.answers.league = answerWith(200);
+    await rig.tick(REREAD_EVERY_MS);
+    expect(rig.port.said.some((m) => m.kind === "espnStart")).toBe(true);
   });
 
   it("stops trying at once when ESPN refuses", async () => {
     const rig = new Rig();
-    rig.answers.league = () =>
-      Promise.resolve({ ok: false, status: 401, json: () => Promise.resolve({}) });
+    rig.answers.league = answerWith(401);
     rig.capture.begin();
     await settle();
     expect(rig.reads).toHaveLength(1);
