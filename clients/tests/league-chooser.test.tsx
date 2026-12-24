@@ -71,7 +71,9 @@ describe("the paste box", () => {
     const { fetch } = server();
     view(new Store(), fetch);
     await findLeagues();
-    fireEvent.input(screen.getByLabelText("Or paste a league link"), { target: { value: text } });
+    fireEvent.input(screen.getByLabelText("Sleeper league link or number"), {
+      target: { value: text },
+    });
     fireEvent.click(screen.getByRole("button", { name: "Use this league" }));
   }
 
@@ -87,7 +89,9 @@ describe("the paste box", () => {
     expect((await screen.findByRole("alert")).textContent).toBe(
       "OnTheClock works with Sleeper and ESPN, not Yahoo.",
     );
-    fireEvent.input(screen.getByLabelText("Or paste a league link"), { target: { value: "hmm" } });
+    fireEvent.input(screen.getByLabelText("Sleeper league link or number"), {
+      target: { value: "hmm" },
+    });
     fireEvent.click(screen.getByRole("button", { name: "Use this league" }));
     expect((await screen.findByRole("alert")).textContent).toBe(
       "Paste a Sleeper league link or its number.",
@@ -200,7 +204,7 @@ describe("choosing a league on the League page", () => {
     fireEvent.input(screen.getByLabelText("Your Sleeper username"), { target: { value: "me" } });
     fireEvent.click(screen.getByRole("button", { name: "Find my leagues" }));
     expect((await screen.findByRole("alert")).textContent).toContain("Paste your league's link");
-    fireEvent.input(screen.getByLabelText("Or paste a league link"), {
+    fireEvent.input(screen.getByLabelText("Sleeper league link or number"), {
       target: { value: `https://sleeper.com/leagues/${ONE}/team` },
     });
     fireEvent.click(screen.getByRole("button", { name: "Use this league" }));
@@ -217,10 +221,13 @@ describe("choosing a league on the League page", () => {
     await findLeagues();
     fireEvent.click(screen.getByRole("button", { name: /Chopped/ }));
     await waitFor(() => expect(urls.some((u) => u.includes(`/leagues/${TWO}/waivers`))).toBe(true));
-    // The chooser closed, and focus went back to the button that opened it.
+    // The chooser closed, and focus follows the page that reads the new league (#1204):
+    // its loading line, then its heading, or its error. Never the page body.
     expect(screen.queryByLabelText("Your Sleeper username")).toBeNull();
     await waitFor(() =>
-      expect(document.activeElement).toBe(screen.getByRole("button", { name: "Switch league" })),
+      expect(
+        document.activeElement?.matches("[data-loading], [data-page-heading], [role='alert']"),
+      ).toBe(true),
     );
   });
 
@@ -413,7 +420,9 @@ describe("review fixes", () => {
     view(store, fetch);
     // Switch to another league by pasting its link while the name is still being read.
     fireEvent.click(screen.getByRole("button", { name: "Switch league" }));
-    fireEvent.input(screen.getByLabelText("Or paste a league link"), { target: { value: TWO } });
+    fireEvent.input(screen.getByLabelText("Sleeper league link or number"), {
+      target: { value: TWO },
+    });
     fireEvent.click(screen.getByRole("button", { name: "Use this league" }));
     expect(loadChoice(store)).toEqual({ leagueId: TWO, username: "me" });
     late.resolve(answer(200, LISTED));

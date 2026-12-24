@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render } from "@testing-library/preact";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { THEME_KEY } from "../src/site/theme";
-import { ThemeSwitch } from "../src/ui/ThemeSwitch";
+import { ThemeSwitch, ThemeToggle } from "../src/ui/ThemeSwitch";
 
 function addThemeColorTags(): void {
   document.head.replaceChildren();
@@ -65,5 +65,21 @@ describe("the colour switch", () => {
     document.documentElement.setAttribute("data-theme", "light");
     const { container } = render(<ThemeSwitch idPrefix="t" />);
     expect(radios(container).map((r) => r.checked)).toEqual([false, true, false]);
+  });
+});
+
+describe("the top bar button", () => {
+  it("is named for what it does and shows the other set at once, then back", () => {
+    const { getByRole } = render(<ThemeToggle />);
+    const first = getByRole("button");
+    const label = first.getAttribute("aria-label") ?? "";
+    expect(label).toMatch(/^Switch to (light|dark) colors$/);
+    fireEvent.click(first);
+    const now = document.documentElement.getAttribute("data-theme");
+    expect(label).toBe(`Switch to ${now} colors`);
+    expect(localStorage.getItem(THEME_KEY)).toBe(now);
+    expect(getByRole("button").getAttribute("aria-label")).toBe(
+      `Switch to ${now === "dark" ? "light" : "dark"} colors`,
+    );
   });
 });

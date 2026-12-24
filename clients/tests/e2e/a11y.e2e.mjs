@@ -169,7 +169,8 @@ const leagueShown = {
             ),
         );
         await page.reload();
-        await page.getByLabel("Or paste a league link").fill("1180208371531350016");
+        await page.getByText("Use a league link instead").click();
+        await page.getByLabel("Sleeper league link or number").fill("1180208371531350016");
         await page.getByLabel("Your Sleeper username").fill("someone");
         await page.getByRole("button", { name: "Use this league" }).click();
         await openTab(page, "Waivers");

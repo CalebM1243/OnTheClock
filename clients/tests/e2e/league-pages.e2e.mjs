@@ -213,12 +213,15 @@ async function firstJobInView(browser, base) {
             const height = settings.viewport.height;
             if (box === null || box.y + box.height > height)
                 found.push(`${device}: first job below the fold`);
-            // The matchup, every job (up to three) and the one amber button are all in view.
+            // The matchup, every job (up to three; two on the small phone, since a row shows
+            // both players) and the one amber button are all in view.
+            const most = device === "390 x 844" ? 3 : 2;
             const every = await page.locator(".otl-job").count();
             const all = await page
                 .locator(".otl-job")
-                .evaluateAll((els) =>
-                    els.slice(0, 3).map((el) => el.getBoundingClientRect().bottom),
+                .evaluateAll(
+                    (els, n) => els.slice(0, n).map((el) => el.getBoundingClientRect().bottom),
+                    most,
                 );
             const go = await page.locator('.otl-go a[data-kind="primary"]').first().boundingBox();
             const match = await page.locator(".otl-match").first().boundingBox();
@@ -257,7 +260,11 @@ async function layoutWorks(browser, base) {
                 await remember(page);
                 await page.reload();
                 await openTab(page, label);
-                await page.locator(tab === "lineup" ? ".otl-lineup" : ".otl-wv").waitFor();
+                // The panel's box and the lineup in it share a class: either one will do.
+                await page
+                    .locator(tab === "lineup" ? ".otl-lineup" : ".otl-wv")
+                    .first()
+                    .waitFor();
                 const info = await page.evaluate((which) => {
                     const root = document.querySelector(
                         which === "lineup" ? ".otl-lineup" : ".otl-wv",
@@ -387,8 +394,8 @@ async function switchTo(page, platform) {
     await page.getByRole("button", { name: platform, exact: true }).click();
 }
 
-/** The Playoff odds page on a phone: the chance is on screen at once and the chart and
- * table open on the newest week, not the oldest. */
+/** The Playoff odds page on a phone: the chance is on screen at once and the
+ * table opens on the newest week, not the oldest. */
 async function oddsProblems(page, device, extremes) {
     const out = [];
     const width = device.viewport.width;
@@ -403,11 +410,9 @@ async function oddsProblems(page, device, extremes) {
         );
     const atEnd = (locator) =>
         locator.evaluate((el) => el.scrollWidth - el.clientWidth - el.scrollLeft <= 1);
-    const chart = page.locator(".otl-scroll").first();
-    if (!(await atEnd(chart))) out.push("odds: the chart does not open on the newest week");
     await page.getByText("Show as a table").click();
     await page.waitForTimeout(100);
-    if (!(await atEnd(page.locator(".otl-scroll").nth(1))))
+    if (!(await atEnd(page.locator(".otl-scroll"))))
         out.push("odds: the table does not open on the newest week");
     const shown = (await now.locator(".otl-now-num").textContent())
         ?.trim()
@@ -447,6 +452,21 @@ async function playoffsProblems(page, device, extremes) {
     return out;
 }
 
+/** The pages the four buttons open: they leave keyboard focus on the button. */
+const BUTTON_TABS = new Set(["week", "lineup", "waivers", "trade"]);
+
+/** Every page names its own heading (`data-page-heading`, issue #1204), and a page opened
+ * from the More list has taken keyboard focus there: not on the body, not on a card below. */
+async function headingProblems(page, id) {
+    if ((await page.locator("[data-page-heading]").count()) === 0)
+        return [`${id}: no heading is marked data-page-heading`];
+    if (BUTTON_TABS.has(id)) return [];
+    const onIt = await page.evaluate(
+        () => document.activeElement?.matches("[data-page-heading]") ?? false,
+    );
+    return onIt ? [] : [`${id}: keyboard focus is not on the page's heading`];
+}
+
 /** The screens: a page, what to do on it, and what shows it has its data. */
 function screens() {
     const list = [];
@@ -456,8 +476,10 @@ function screens() {
                 name: `league-${id}${extremes ? "-extremes" : ""}`,
                 path: "/league/",
                 extremes,
-                verify:
-                    id === "odds" ? (page, device) => oddsProblems(page, device, extremes) : null,
+                verify: async (page, device) => [
+                    ...(await headingProblems(page, id)),
+                    ...(id === "odds" ? await oddsProblems(page, device, extremes) : []),
+                ],
                 act: async (page) => {
                     await openTab(page, label);
                     if (id === "trade") {
@@ -508,7 +530,8 @@ function screens() {
                         await leagueBarShowsWhole(page);
                         await page.getByRole("button", { name: shown }).click();
                         await leagueBarShowsWhole(page);
-                        await page.getByLabel("Or paste a league link").fill(LEAGUE);
+                        await page.getByText("Use a league link instead").click();
+                        await page.getByLabel("Sleeper league link or number").fill(LEAGUE);
                         await page.getByLabel("Your Sleeper username").fill("someone");
                         await page.getByRole("button", { name: "Use this league" }).click();
                         await page.getByRole("heading", { name: /waiver moves/ }).waitFor();

@@ -41,7 +41,9 @@ export function Sure(props: {
   return (
     <details class={props.card === true ? "ots-card otl-sure-fold" : "otl-sure-fold"}>
       <summary>
-        <strong>How sure are we?</strong> {closed}
+        <span>
+          <strong>How sure are we?</strong> {closed}
+        </span>
       </summary>
       {parts.map((p) => (
         <p key={p.name} class="otl-sure">

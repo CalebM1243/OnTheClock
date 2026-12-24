@@ -3,7 +3,7 @@
  * restyles a shared class. */
 export const PIECES_CSS = `
 .ots-title { margin: 0; }
-.ots-title h1 { margin: 0; font-family: var(--ot-font); font-size: 32px; line-height: 1.1; font-weight: 700; letter-spacing: -0.01em; color: var(--ot-text); overflow-wrap: anywhere; }
+.ots-title h1 { margin: 0; font-family: var(--ot-font-head); font-size: 32px; line-height: 1.1; font-weight: 700; color: var(--ot-text); overflow-wrap: anywhere; }
 .ots-title p { margin: var(--ot-space-1) 0 0; color: var(--ot-muted); font-size: var(--ot-text-base); }
 .ots-skel { display: flex; flex-direction: column; gap: var(--ot-space-3); width: 100%; box-sizing: border-box; }
 .ots-skel-card, .ots-skel-rows { background: var(--ot-surface); border: 1px solid var(--ot-line); border-radius: var(--ot-radius-lg); padding: var(--ot-space-4); display: flex; flex-direction: column; gap: var(--ot-space-3); box-sizing: border-box; }

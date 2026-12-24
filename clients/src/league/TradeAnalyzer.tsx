@@ -307,6 +307,7 @@ function AnalyzerCards(props: {
       <div class="otl-trade-cols">
         <TeamCard
           title={mine ? "You give" : "Team giving"}
+          lands
           league={league}
           team={a}
           exclude={null}

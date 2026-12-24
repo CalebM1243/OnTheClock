@@ -74,6 +74,11 @@ export interface NotReady {
   readonly mode: "over" | "waiting" | "again";
 }
 
+/** What a Sleeper league that hasn't drafted is told by Lineup, Waivers and Trades when the
+ * league's state didn't arrive in time to hide them (issue #1228): nothing to look again for. */
+export const NOT_DRAFTED_TEXT =
+  "This league hasn't drafted yet. Lineup and pickups start once it has.";
+
 /** A 409's words (its parsed JSON, read once): the calm sentence only when the server says
  * the season hasn't begun; the season-over sentences as they are; otherwise the server's
  * own words (an ESPN read a week behind), with a way to look again. */
@@ -87,6 +92,8 @@ export function notReady(json: unknown): NotReady {
   const said = text.trim().toLowerCase();
   if (said === "this league's season is over") return { message: SEASON_OVER_TEXT, mode: "over" };
   if (BEFORE_SEASON_DETAILS.has(said)) return { message: BEFORE_WEEK_ONE, mode: "waiting" };
+  if (said === "this league hasn't drafted yet")
+    return { message: NOT_DRAFTED_TEXT, mode: "waiting" };
   if (said.startsWith(WEEK_ONE_DATED)) return { message: text, mode: "waiting" };
   return { message: text, mode: "again" };
 }
@@ -344,6 +351,31 @@ function readEspnLeagues(
     },
     timeoutMs,
   );
+}
+
+/** The names of the person's ESPN leagues, by league id. The waivers read keeps no name; the
+ * copy kept for practice drafts does. Empty when it can't be read. Never throws. */
+export async function loadEspnNames(
+  fetchFn: LeagueFetch,
+  baseUrl: string,
+  token: string,
+): Promise<ReadonlyMap<string, string>> {
+  const leagues = await request<unknown>(
+    fetchFn,
+    baseUrl,
+    token,
+    "/api/v1/practice/espn-leagues",
+    async (answer) => (answer.status === 200 ? answer.json() : []),
+    LOAD_TIMEOUT_MS,
+  );
+  const names = new Map<string, string>();
+  for (const league of Array.isArray(leagues) ? leagues : []) {
+    const { leagueId, name } = (league ?? {}) as { leagueId?: unknown; name?: unknown };
+    if (typeof leagueId !== "string" || typeof name !== "string") continue;
+    // A league without a name comes as "ESPN league 12345": no better than our own words.
+    if (name.trim() !== "" && name !== `ESPN league ${leagueId}`) names.set(leagueId, name.trim());
+  }
+  return names;
 }
 
 /** What the server says of a Sleeper league's kind: a guillotine league, and how many

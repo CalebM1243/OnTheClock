@@ -39,7 +39,6 @@ before the first paint, so there is no flash. Its source is ``clients/src/site/t
 (put inline by ``scripts/theme-init-plugin.mjs``); tests on both sides compare this hash
 with that file. If the two drift apart, only the saved choice stops working, never the page."""
 
-
 PICTURE_HOSTS = "https://a.espncdn.com https://sleepercdn.com"
 """The two image servers the player pictures come from (``ONTHECLOCK_PLAYER_PICTURES``)."""
 

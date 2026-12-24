@@ -11,7 +11,7 @@ import {
   saveChoice,
   type LeagueFetch,
 } from "../src/league/load";
-import { Rivalries, gameText } from "../src/league/Rivalries";
+import { Rivalries, gameSides } from "../src/league/Rivalries";
 import { extremes, recordText, streakText, versus } from "../src/league/rivalry";
 
 afterEach(cleanup);
@@ -63,6 +63,16 @@ class Store implements TextStore {
 function answer(status: number, body: unknown = {}) {
   return { status, json: () => Promise.resolve(body) };
 }
+
+/** A game in one line, winner first, from its two sides. */
+const gameText = (...args: Parameters<typeof gameSides>): string =>
+  gameSides(...args)
+    .map((side) => `${side.name} ${side.points}`)
+    .join(", ");
+
+/** The words under a small heading: "Nemesis Bench Warmers 0-3 your record". */
+const highlight = (kicker: string): string =>
+  screen.getByText(kicker).closest(".otl-half-team")?.textContent ?? "";
 
 describe("versus", () => {
   it("reads a pair from either side", () => {
@@ -182,16 +192,20 @@ describe("the Rivalries tab", () => {
     storage: store,
   });
 
-  it("shows records for the first team, then for the one picked, and remembers it", async () => {
+  it("calls nobody you until a team is picked, then shows its records and remembers it", async () => {
     const store = new Store();
     render(<Rivalries {...props(store, () => Promise.resolve(answer(200, DATA)))} />);
     await waitFor(() =>
       expect(screen.getByText("Your record against each leaguemate")).toBeTruthy(),
     );
-    expect(screen.getByText(/Nemesis:/).parentElement?.textContent).toContain("Team 3 (1-3-1)");
+    expect(screen.getByText(/Pick your team above/)).toBeTruthy();
+    expect(screen.queryByText("Nemesis")).toBeNull();
+    expect(document.body.textContent).not.toContain("(you)");
     expect(screen.getByText(/3 games with managers/)).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Your team"), { target: { value: "1" } });
+    await waitFor(() => expect(highlight("Nemesis")).toMatch(/Team 3.*1-3-1/));
     fireEvent.change(screen.getByLabelText("Your team"), { target: { value: "3" } });
-    await waitFor(() => expect(screen.getByText(/Favorite victim:/)).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("Favorite victim")).toBeTruthy());
     expect(store.getItem("ontheclock.league.rivalry-team.v1")).toBe("3");
     expect(screen.getByText("Closest games")).toBeTruthy();
     expect(screen.getByText("Biggest blowouts")).toBeTruthy();
@@ -209,22 +223,23 @@ describe("the Rivalries tab", () => {
       "Team 2",
       "<img src=x onerror=alert(1)> 🏈",
     ]);
-    expect(screen.getByText(/Nemesis:/).parentElement?.textContent).toContain("Little Lambs (1-4)");
-    expect(screen.getByText(/Favorite victim:/).parentElement?.textContent).toContain(
-      "<img src=x onerror=alert(1)> 🏈 (2-0)",
-    );
+    expect(highlight("Nemesis")).toMatch(/Little Lambs.*1-4/);
+    expect(highlight("Favorite victim")).toContain("<img src=x onerror=alert(1)> 🏈");
+    expect(highlight("Favorite victim")).toContain("2-0");
     expect(container.textContent).toContain("Little Lambs");
     // Closest game: team 1 against team 2 (the picked team is "(you)").
-    expect(container.textContent).toContain("Team 2 (you) 99.5, Little Lambs 99.0");
+    expect(container.textContent).toMatch(/Team 2 \(you\)\s*99\.5\s*Little Lambs\s*99\.0/);
     expect(container.querySelector("img")).toBeNull(); // names are text, never markup
   });
 
   it("opens an answer that has no names at all", async () => {
     const old = JSON.parse(JSON.stringify(DATA)) as Record<string, unknown>;
     delete old.teamNames;
-    render(<Rivalries {...props(new Store(), () => Promise.resolve(answer(200, old)))} />);
+    const store = new Store();
+    store.setItem("ontheclock.league.rivalry-team.v1", "1");
+    render(<Rivalries {...props(store, () => Promise.resolve(answer(200, old)))} />);
     expect(await screen.findByText("Your record against each leaguemate")).toBeTruthy();
-    expect(screen.getByText(/Nemesis:/).parentElement?.textContent).toContain("Team 3 (1-3-1)");
+    expect(highlight("Nemesis")).toMatch(/Team 3.*1-3-1/);
   });
 
   it("starts on the person's own team when ESPN told us which it is", async () => {

@@ -5,12 +5,13 @@
  * here is new advice, and each row opens the tab it came from.
  */
 import { GoLink, type Go } from "./GoLink";
-import type { JSX } from "preact";
+import type { ComponentChildren, JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
 import type { LineupOut, WaiverAdvice } from "../core/api.gen";
 import { BestLineupTable } from "./BestLineup";
 import { PicturesFrom } from "./pics";
+import { Half, PlayerRow } from "./PlayerRow";
 import { MatchupCard } from "./MatchupCard";
 import { RAIN_RETRY_MS, ReadAt } from "./Lineup";
 import { loadLineup, type LoadedLineup } from "./lineup-load";
@@ -31,7 +32,9 @@ import {
   type Job,
   type Pickups,
 } from "./this-week";
+import { SEASON_OVER_START } from "./season-over";
 import type { LeagueTab, TabProps } from "./types";
+import { WEEK_CSS } from "./week.styles";
 import { autoRefreshMs, lookAgainText, LockNote } from "./Waivers";
 
 /** Both answers, each as it arrives (null while it is on the way), each kept current the
@@ -85,43 +88,84 @@ function useRainRetry(read: LiveRead<LoadedLineup>): void {
   }, [pending, asked, ask, loaded]);
 }
 
+/** A lineup change or a pickup; the whole row opens the tab it came from. */
 function JobRow(props: { readonly job: Job; readonly onOpen: (id: string) => void }): JSX.Element {
   const { job } = props;
+  const alone = job.points === null;
+  const status = job.status === null ? null : <span class="otl-job-status"> {job.status}</span>;
+  const words = (text: string, mine: boolean): JSX.Element => (
+    <>
+      {text}
+      {mine && status}
+    </>
+  );
   return (
     <li>
       <button type="button" class="otl-job" onClick={() => props.onOpen(job.from)}>
-        {job.position !== null && (
-          <span class="ot-pos" data-pos={job.position} aria-hidden="true">
-            {job.position}
-          </span>
-        )}
-        <span class="otl-job-main">
-          <span class="otl-job-title">
-            {job.title}
-            {job.status !== null && job.points === null && (
-              <span class="otl-job-status"> {job.status}</span>
-            )}
-          </span>
-          {job.detail !== null && (
-            <span class="otl-job-detail">
-              {job.detail}
-              {job.status !== null && job.points !== null && (
-                <span class="otl-job-status"> {job.status}</span>
-              )}
-            </span>
-          )}
-          {job.by !== null && <span class="otl-job-by">{job.by}</span>}
-        </span>
-        {job.points !== null && (
-          <span class="otl-job-right">
-            <span class={`otl-job-pts${job.points.startsWith("+") ? " ot-up" : ""}`}>
-              {job.points}
-            </span>
-            {job.span !== null && <span class="otl-job-span">{job.span}</span>}
-          </span>
-        )}
+        <PlayerRow
+          first={
+            <Half
+              player={job.who?.player ?? null}
+              points={job.who?.points ?? null}
+              text={words(job.title, alone)}
+            />
+          }
+          second={
+            job.detail === null ? null : (
+              <Half
+                player={job.other?.player ?? null}
+                points={job.other?.points ?? null}
+                text={words(job.detail, !alone)}
+                out
+              />
+            )
+          }
+          by={[[job.moves, job.by].filter((part) => part !== null).join(" · ")]}
+          points={job.points}
+          span={job.span}
+        />
       </button>
     </li>
+  );
+}
+
+/** Grey shapes of what is coming, about its size, so the page does not jump when it lands. */
+function Shapes(props: { readonly rows: number }): JSX.Element {
+  return (
+    <div class="otl-shapes" aria-hidden="true">
+      {Array.from({ length: props.rows }, (_, i) => (
+        <div key={i} class="otl-shape-row">
+          <i class="otl-shape-face" />
+          <i class="otl-shape-words" />
+          <i class="otl-shape-num" />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** Nothing has arrived yet: the matchup and the jobs as shapes, and the sentence below. */
+function FirstLoad(props: { readonly onAgain: () => void }): JSX.Element {
+  return (
+    <div class="otl-weekpage">
+      <div class="ots-card otl-match otl-shapes" aria-hidden="true">
+        <div class="otl-msides">
+          {["you", "them"].map((side) => (
+            <div key={side} class="otl-mside" data-you={side === "you"}>
+              <i class="otl-shape-face" />
+              <i class="otl-shape-num" />
+            </div>
+          ))}
+        </div>
+        <i class="otl-shape-bar" />
+      </div>
+      <section class="ots-card otl-week">
+        <Shapes rows={3} />
+        <Loading shape="none" onAgain={props.onAgain}>
+          Reading your lineup and waiver moves…
+        </Loading>
+      </section>
+    </div>
   );
 }
 
@@ -132,7 +176,14 @@ function Missing(props: {
   readonly onAgain: () => void;
 }): JSX.Element | null {
   const { loaded } = props;
-  if (loaded === null) return <Loading>{`Reading your ${props.name}…`}</Loading>;
+  if (loaded === null) {
+    return (
+      <>
+        <Shapes rows={2} />
+        <Loading shape="none">{`Reading your ${props.name}…`}</Loading>
+      </>
+    );
+  }
   if (loaded.kind === "ok") return null;
   const why = loaded.kind === "problem" ? loaded.message : "";
   return (
@@ -150,16 +201,58 @@ function outLine(lineup: LineupOut): string {
   return lineup.noOdds ?? lineup.notes[0] ?? "Your team has no lineup to set this week.";
 }
 
+/** A league whose season has ended: what is still worth opening. */
+function SeasonOver(props: {
+  readonly message: string;
+  readonly onOpen: (id: string) => void;
+}): JSX.Element {
+  return (
+    <section class="ots-card otl-calm" aria-labelledby="otl-over-title">
+      <CalmMark kind="flag" />
+      <h2 id="otl-over-title">That's the season</h2>
+      <p>{props.message}</p>
+      <button
+        type="button"
+        class="ot-btn"
+        data-kind="primary"
+        onClick={() => props.onOpen("recap")}
+      >
+        See your season recap
+      </button>
+    </section>
+  );
+}
+
+/** The small drawing over a page with nothing to do. */
+function CalmMark(props: { readonly kind: "check" | "flag" }): JSX.Element {
+  return (
+    <span class="otl-calm-mark" data-kind={props.kind} aria-hidden="true">
+      <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor">
+        <path
+          d={props.kind === "check" ? "M5 12.5l4.5 4.5L19 7.5" : "M6 21V4h12l-3 4 3 4H6"}
+          stroke-width="2.4"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        />
+      </svg>
+    </span>
+  );
+}
+
 /** What replaces the whole tab: a key to enter, an old ESPN read, or a finished season. */
 function blocked(
   lineup: LoadedLineup | null,
   advice: Loaded | null,
   onAgain: () => void,
+  onOpen: (id: string) => void,
 ): JSX.Element | null {
+  if (lineup === null && advice === null) return <FirstLoad onAgain={onAgain} />;
   const failed = [lineup, advice].filter((r) => r !== null && r.kind !== "ok") as Failure[];
   const key = failed.find((f) => f.kind === "needs-key");
   if (key?.kind === "needs-key") return <NeedsKey wrongKey={key.wrongKey} />;
   const stale = failed.find((f) => f.kind === "stale");
+  if (stale?.kind === "stale" && stale.message.startsWith(SEASON_OVER_START))
+    return <SeasonOver message={stale.message} onOpen={onOpen} />;
   if (stale?.kind === "stale")
     return (
       <Stale
@@ -204,7 +297,7 @@ function Head(props: {
   const { mine } = props;
   return (
     <>
-      <h2 id="otl-week-title">
+      <h2 id="otl-week-title" data-page-heading>
         {props.week === undefined ? "This week" : `Do now, week ${props.week}`}
       </h2>
       {mine !== null && mine.best.length === 0 && <p class="otl-note">{outLine(mine)}</p>}
@@ -212,24 +305,55 @@ function Head(props: {
   );
 }
 
-/** The rows: lineup jobs, then pickups, with what goes with the pickups. */
-function Rows(props: {
-  readonly all: readonly Job[];
-  readonly picked: Pickups | null;
-  readonly go?: Go;
+/** The rows under one small heading, left out when it is the only group. */
+function Group(props: {
+  readonly name: string | null;
+  readonly jobs: readonly Job[];
   readonly onOpen: (id: string) => void;
+  readonly children?: ComponentChildren;
 }): JSX.Element {
   return (
     <>
-      {props.all.length > 0 && (
-        <ul class="otl-jobs">
-          {props.all.map((job) => (
-            <JobRow key={job.key} job={job} onOpen={props.onOpen} />
-          ))}
-        </ul>
-      )}
-      {props.all.length > 0 && <GoLink go={props.go} what="lineup" />}
-      {props.picked !== null && <PickupNotes picked={props.picked} onOpen={props.onOpen} />}
+      {props.name !== null && <h3 class="otl-group">{props.name}</h3>}
+      <ul class="otl-jobs">
+        {props.jobs.map((job) => (
+          <JobRow key={job.key} job={job} onOpen={props.onOpen} />
+        ))}
+      </ul>
+      {props.children}
+    </>
+  );
+}
+
+/** Who must leave injured reserve (first, so it needs no name), the lineup jobs, then the
+ * pickups, each under its name. */
+function Rows(props: {
+  readonly w: Work;
+  readonly go?: Go;
+  readonly onOpen: (id: string) => void;
+}): JSX.Element {
+  const { w, onOpen } = props;
+  const pickups = w.picked?.pickups ?? [];
+  const groups = [
+    { name: null, jobs: w.ir },
+    { name: "Your lineup", jobs: w.jobs },
+    { name: "Pickups", jobs: pickups },
+  ].filter((group) => group.jobs.length > 0);
+  // The one link to the site stands under what it is for: the lineup, else the last group.
+  const linked = groups.find((group) => group.jobs === w.jobs) ?? groups[groups.length - 1];
+  return (
+    <>
+      {groups.map((group) => (
+        <Group
+          key={group.name ?? "first"}
+          name={groups.length > 1 ? group.name : null}
+          jobs={group.jobs}
+          onOpen={onOpen}
+        >
+          {group === linked && <GoLink go={props.go} what="lineup" />}
+        </Group>
+      ))}
+      {w.picked !== null && <PickupNotes picked={w.picked} onOpen={onOpen} />}
     </>
   );
 }
@@ -244,7 +368,8 @@ function Foot(props: {
   const again = theirs?.lookAgain ?? null;
   const { mine } = props;
   return (
-    <>
+    <div class="otl-foot">
+      {again !== null && <p class="otl-window">{lookAgainText(again)}</p>}
       {mine !== null && <ReadAt lineup={mine} platform={props.platform} />}
       {mine?.notes.map((note) => (
         <p key={note} class="otl-note">
@@ -253,13 +378,12 @@ function Foot(props: {
       ))}
       {theirs !== null && <LockNote hold={theirs.lockHold} />}
       {theirs?.guillotine?.over === true && <p class="otl-note">{LEAGUE_OVER}</p>}
-      {again !== null && <p class="otl-window">{lookAgainText(again)}</p>}
       <Sure
         lineup={props.mine}
         lateBid={theirs === null ? null : theirs.moves.some((m) => typeof m.weeksLeft === "number")}
         platform={props.platform}
       />
-    </>
+    </div>
   );
 }
 
@@ -271,6 +395,7 @@ function workOut(lineup: LoadedLineup | null, advice: Loaded | null) {
   const mine = lineup?.kind === "ok" ? lineup.lineup : null;
   const theirs = advice?.kind === "ok" ? advice.advice : null;
   const jobs = mine === null ? [] : lineupJobs(mine, theirs);
+  const ir = theirs === null ? [] : irJobs(theirs);
   // A pickup is checked against the lineup changes, so it waits for the lineup's answer.
   const picked = theirs !== null && lineup !== null ? pickupJobs(theirs, mine) : null;
   return {
@@ -278,11 +403,15 @@ function workOut(lineup: LoadedLineup | null, advice: Loaded | null) {
     theirs,
     picked,
     changes: mine === null ? 0 : changeCount(mine),
-    all: [...(theirs === null ? [] : irJobs(theirs)), ...jobs, ...(picked?.pickups ?? [])],
+    ir,
+    jobs,
+    count: ir.length + jobs.length + (picked?.pickups.length ?? 0),
     week: weekOf(mine, theirs),
     waiting: theirs !== null && lineup === null,
   };
 }
+
+type Work = ReturnType<typeof workOut>;
 
 export function ThisWeekView(props: {
   readonly lineup: LoadedLineup | null;
@@ -300,23 +429,26 @@ export function ThisWeekView(props: {
     props.leagueId === undefined
       ? undefined
       : { platform: props.platform, leagueId: props.leagueId };
-  const instead = blocked(lineup, advice, props.onAgain);
+  const instead = blocked(lineup, advice, props.onAgain, props.onOpen);
   if (instead !== null) return instead;
   const w = workOut(lineup, advice);
   const best = w.mine !== null && w.mine.best.length > 0 ? w.mine : null;
   return (
     <div class="otl-weekpage" data-wide={best !== null}>
+      {w.mine !== null && <MatchupCard lineup={w.mine} changes={w.changes} />}
       <div class="otl-weekmain">
-        {w.mine !== null && <MatchupCard lineup={w.mine} changes={w.changes} />}
         <section class="ots-card otl-week" aria-labelledby="otl-week-title">
           <Head week={w.week} mine={w.mine} />
           {props.notice}
-          <Rows all={w.all} picked={w.picked} onOpen={props.onOpen} {...(go ? { go } : {})} />
-          {w.waiting && <Loading>Checking pickups against your lineup…</Loading>}
+          <Rows w={w} onOpen={props.onOpen} {...(go ? { go } : {})} />
+          {w.waiting && <Loading shape="none">Checking pickups against your lineup…</Loading>}
           <Missing name="lineup" loaded={lineup} onAgain={props.onAgain} />
           <Missing name="waiver moves" loaded={advice} onAgain={props.onAgain} />
-          {nothingToDo(w.mine, w.theirs, w.all.length) && (
-            <p class="otl-week-nothing">Nothing to do right now.</p>
+          {nothingToDo(w.mine, w.theirs, w.count) && (
+            <div class="otl-calm">
+              <CalmMark kind="check" />
+              <p class="otl-week-nothing">Nothing to do right now.</p>
+            </div>
           )}
           <Foot mine={w.mine} theirs={w.theirs} platform={props.platform} />
         </section>
@@ -390,6 +522,7 @@ function WeekLoaded(props: TabProps & { readonly leagueId: string }): JSX.Elemen
 export const thisWeekTab: LeagueTab = {
   id: "week",
   label: "This week",
+  css: WEEK_CSS,
   panel: (props) => (
     <PicturesFrom platform={props.platform}>
       <ThisWeekPanel {...props} />

@@ -11,7 +11,7 @@ export const STATS_CSS = `
 .ots-tile + .ots-tile { padding-left: var(--ot-space-4); border-left: 1px solid var(--ot-line); }
 .ots-tile strong { font-size: var(--ot-text-lg); font-weight: 650; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
 .ots-tile span { color: var(--ot-muted); font-size: var(--ot-text-sm); line-height: 1.35; }
-.ots-card { border-color: var(--ot-line); background: transparent; border-radius: var(--ot-radius-md); padding: var(--ot-space-5) var(--ot-space-5) var(--ot-space-4); }
+
 .ots-head { margin: 0 0 var(--ot-space-4); }
 .ots-card h3.ots-head-kicker { margin: 0 0 var(--ot-space-2); font-size: var(--ot-text-xs); font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--ot-accent-text); }
 .ots-headline { margin: 0; font-size: var(--ot-text-xl); line-height: 1.25; font-weight: 650; letter-spacing: -0.01em; text-wrap: balance; max-width: 40ch; }

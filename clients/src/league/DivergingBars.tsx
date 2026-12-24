@@ -3,10 +3,12 @@
  * large the number: the longest bar stops short of the edge by the label's width. */
 import type { JSX } from "preact";
 
+import { TeamDisc } from "../site/TeamDisc";
 import { CHARTKIT_CSS } from "./chartkit";
 
 export interface BarRow {
-  readonly key: string | number;
+  /** The team's number: it picks the disc's color. */
+  readonly key: number;
   readonly name: string;
   readonly value: number;
   /** The text at the bar's end, with its sign. */
@@ -28,15 +30,13 @@ export function labelReserve(texts: readonly string[]): number {
 export function DivergingBars(props: {
   readonly rows: readonly BarRow[];
   readonly summary: string;
-  /** luck: amber and blue; gain (default): green and red, always with a signed label. */
-  readonly tone?: "luck" | "gain";
 }): JSX.Element {
   const { rows } = props;
   const reserve = labelReserve(rows.map((r) => r.text));
   const biggest = Math.max(1e-9, ...rows.map((r) => Math.abs(r.value)));
   return (
     <ul
-      class={`otc-bars${props.tone === "luck" ? " otc-luck" : ""}`}
+      class="otc-bars"
       aria-label={props.summary}
       style={{ "--otc-reserve": `${reserve.toFixed(1)}em` }}
     >
@@ -53,6 +53,7 @@ export function DivergingBars(props: {
         const value = <span class="otc-val">{row.text}</span>;
         return (
           <li key={row.key} class="otc-row">
+            <TeamDisc team={row.key} name={row.name} size="s" />
             <span class="otc-name">{row.name}</span>
             <span class="otc-track">
               <span class="otc-half otc-left">
@@ -72,19 +73,16 @@ export function DivergingBars(props: {
 }
 
 export const BARS_CSS = `${CHARTKIT_CSS}
-.otc-bars { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; --otc-pos: var(--ot-gain); --otc-neg: var(--ot-loss); }
-.otc-bars.otc-luck { --otc-pos: var(--ot-accent-mark); --otc-neg: var(--ot-series-2); }
-.otc-row { display: grid; grid-template-columns: minmax(6.5em, 30%) 1fr; align-items: center; gap: 10px; min-height: 30px; }
-.otc-name { color: var(--ot-text-2); font-size: 14px; line-height: 1.25; text-align: right; overflow-wrap: anywhere; }
+.otc-bars { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.otc-row { display: grid; grid-template-columns: 28px minmax(6em, 30%) 1fr; align-items: center; gap: 10px; min-height: 40px; }
+.otc-name { color: var(--ot-text); font-size: var(--ot-text-sm); font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }
 .otc-track { display: grid; grid-template-columns: 1fr 1fr; align-items: center; min-height: 26px; }
 .otc-half { display: flex; align-items: center; gap: 6px; min-width: 0; }
-.otc-left { justify-content: flex-end; border-right: 1px solid var(--ot-axis); padding-right: 0; }
-.otc-right { justify-content: flex-start; padding-left: 0; }
-.otc-left .otc-val { margin-right: 0; }
-.otc-bar { height: 20px; min-width: 2px; flex: none; }
-.otc-pos { background: var(--otc-pos); border-radius: 0 4px 4px 0; }
-.otc-neg { background: var(--otc-neg); border-radius: 4px 0 0 4px; }
-.otc-val { color: var(--ot-text); font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.otc-left .otc-val { order: 0; }
-@media (max-width: 480px) { .otc-row { grid-template-columns: minmax(5em, 34%) 1fr; gap: 6px; } .otc-name { font-size: 13px; } }
+.otc-left { justify-content: flex-end; border-right: 1px solid var(--ot-axis); }
+.otc-right { justify-content: flex-start; }
+.otc-bar { height: 16px; min-width: 2px; flex: none; }
+.otc-pos { background: var(--ot-gain); border-radius: 0 4px 4px 0; }
+.otc-neg { background: var(--ot-loss); border-radius: 4px 0 0 4px; }
+.otc-val { color: var(--ot-text); font-family: var(--ot-font-head); font-size: var(--ot-text-md); font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+@media (max-width: 480px) { .otc-row { grid-template-columns: 28px minmax(5em, 27%) 1fr; gap: var(--ot-space-2); } }
 `;

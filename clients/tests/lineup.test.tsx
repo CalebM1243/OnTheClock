@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
+import { options } from "preact";
 import { afterEach, describe, expect, it } from "vitest";
 
 import type { LineupOut, LineupPlayerOut } from "../src/core/api.gen";
@@ -107,7 +108,7 @@ function view(lineup: LineupOut): string {
 describe("player pictures on the Lineup tab", () => {
   it("puts a picture before each player in a change, a hole, and the best lineup", () => {
     const { container } = render(<LineupView lineup={LINEUP} now={NOW} onRefresh={() => {}} />);
-    expect(container.querySelectorAll(".otl-swapline .op-pic").length).toBeGreaterThanOrEqual(4);
+    expect(container.querySelectorAll(".otl-row .op-pic").length).toBeGreaterThanOrEqual(4);
     expect(container.querySelector(".otl-hole .op-pic")).not.toBeNull();
     expect(container.querySelector(".otl-table .op-pic")).not.toBeNull();
     for (const pic of container.querySelectorAll(".op-pic")) {
@@ -337,7 +338,7 @@ describe("the Lineup tab's words", () => {
     };
     const best = [{ slot: "RB", player: played }];
     const text = view({ ...LINEUP, live, best });
-    expect(text).toContain("So far 14.2 to 38.2");
+    expect(text).toMatch(/LiveLittle Lambs14\.2.*Rams38\.2/);
     expect(text).toContain("Players still to finish: 1 of yours, 2 of theirs.");
     expect(text).toContain("these odds are rough");
     expect(text).toContain("You trail by 24.0 with 1 of your players left.");
@@ -381,7 +382,7 @@ describe("the Lineup tab's words", () => {
     const text = view({ ...LINEUP, live: ended });
     expect(text).toContain("Games have ended since ESPN was read (");
     expect(text).toContain("final scores aren't counted");
-    expect(text).toMatch(/So far, as of \w{3} [\d:]+ [AP]M 31\.0 to 32\.0/);
+    expect(text).toMatch(/Scores so farLittle Lambs31\.0.*Rams32\.0/);
     expect(text).toContain("as of ESPN's last read (some games have ended since)");
     expect(standingText(ended)).toBeNull();
   });
@@ -399,7 +400,7 @@ describe("the Lineup tab's words", () => {
       asOf: "2026-12-23T13:10:00Z",
     };
     const text = view({ ...LINEUP, live: some });
-    expect(text).toMatch(/So far, as of \w{3} [\d:]+ [AP]M 14\.2 to 9\.0/);
+    expect(text).toMatch(/Scores so farLittle Lambs14\.2.*Rams9\.0/);
     expect(text).toContain("Games have started since ESPN was read");
   });
 
@@ -631,6 +632,41 @@ describe("the rain forecast still being read", () => {
     await waitFor(() => expect(calls).toBe(2));
     await new Promise((r) => setTimeout(r, 100));
     expect(calls).toBe(2);
+  });
+
+  it("counts the second ask even when the answer's re-render runs before its callback (#1095)", async () => {
+    // A re-render and the effects it triggers happen at once, the way a busy machine can
+    // order them: the effect that asked is cleaned up before the ask's own callback runs.
+    const was = { render: options.debounceRendering, frame: options.requestAnimationFrame };
+    options.debounceRendering = (run) => run();
+    options.requestAnimationFrame = (run) => run();
+    try {
+      let calls = 0;
+      const fetch: LeagueFetch = () => {
+        calls += 1;
+        return Promise.resolve(answer(200, { ...LINEUP, rainPending: true }));
+      };
+      render(
+        <Lineup
+          serverUrl={SERVER}
+          fetch={lineupOnly(fetch)}
+          token={TOKEN}
+          platform="sleeper"
+          leagueId={LEAGUE}
+          username="me"
+          now={() => NOW}
+          rainRetryMs={10}
+        />,
+      );
+      await waitFor(() => expect(calls).toBe(2));
+      await new Promise((r) => setTimeout(r, 100));
+      expect(calls).toBe(2);
+    } finally {
+      if (was.render === undefined) delete options.debounceRendering;
+      else options.debounceRendering = was.render;
+      if (was.frame === undefined) delete options.requestAnimationFrame;
+      else options.requestAnimationFrame = was.frame;
+    }
   });
 
   it("keeps the lineup on screen when the second ask fails, and says to refresh", async () => {

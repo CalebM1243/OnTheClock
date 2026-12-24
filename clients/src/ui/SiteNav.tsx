@@ -9,7 +9,7 @@ import type { JSX } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 
 import type { ProblemFrom } from "../site/problem-from";
-import { ThemeSwitch, THEME_SWITCH_CSS } from "./ThemeSwitch";
+import { ThemeSwitch, ThemeToggle, THEME_SWITCH_CSS } from "./ThemeSwitch";
 
 export type SitePage =
   | "panel"
@@ -210,6 +210,7 @@ export function SiteNav({ current }: { readonly current: SitePage | null }): JSX
           <ThemeSwitch idPrefix="menu" />
         </div>
       </div>
+      <ThemeToggle />
     </nav>
   );
 }

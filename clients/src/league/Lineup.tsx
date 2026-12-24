@@ -8,7 +8,7 @@
 import { GoLink, type Go } from "./GoLink";
 import type { JSX } from "preact";
 import { createContext } from "preact";
-import { useContext, useEffect, useState } from "preact/hooks";
+import { useContext, useEffect, useRef, useState } from "preact/hooks";
 
 import type {
   AutoSubOut,
@@ -24,6 +24,7 @@ import { BestLineupTable, range } from "./BestLineup";
 import { MatchupCard } from "./MatchupCard";
 import { Sure } from "./Sure";
 import { Pic, PicturesFrom } from "./pics";
+import { Half, PlayerRow } from "./PlayerRow";
 import { Counted, RainNote, shownPoints } from "./counted";
 import { LINEUP_CSS } from "./lineup.styles";
 import { DEFENDER_HOLE, DEFENDER_SLOTS } from "../core/idp";
@@ -45,6 +46,7 @@ import { NoLeague, useChosenLeague } from "./Moves";
 import { PhoneAlerts } from "./PhoneAlerts";
 import type { LeagueTab, TabProps } from "./types";
 import { Loading } from "./Loading";
+import { More } from "./More";
 import { Stale } from "./Stale";
 import { NeedsKey } from "./NeedsKey";
 
@@ -54,6 +56,8 @@ export const RAIN_RETRY_MS = 4000;
 export interface LineupProps {
   /** Show the small "Phone alerts" link in the heading (the card is below). */
   readonly alertsLink?: boolean;
+  /** Called once the lineup has arrived or failed (the page below it waits for that). */
+  readonly onSettled?: (() => void) | undefined;
   readonly serverUrl: string;
   readonly fetch: LeagueFetch;
   readonly token: string;
@@ -158,23 +162,29 @@ export function Lineup(props: LineupProps): JSX.Element {
   const pickups = usePickups(props, loaded);
   // The rain forecast was still being read: ask once more, by itself, in a few seconds.
   const [asked, setAsked] = useState(false);
+  // Set as soon as the ask comes back, whatever the page has done since: the answer's own
+  // re-render can clean the effect up before this callback runs, and a state set only
+  // "while live" would then be lost, and the page would ask a third time (#1095).
+  const askedOnce = useRef(false);
   const pending = loaded?.kind === "ok" && loaded.lineup.rainPending;
   useEffect(() => {
-    if (!pending || asked) return undefined;
-    let live = true;
+    if (!pending || asked || askedOnce.current) return undefined;
     const timer = setTimeout(() => {
       // Quietly: the lineup stays on the screen, and only a good answer replaces it.
       // "Asked" is set once the answer is in, so a slow answer isn't thrown away.
       void ask().then((result) => {
         // "skipped": another read was already under way; its answer carries the rain too.
-        if (live && result !== "skipped") setAsked(true);
+        if (result === "skipped") return;
+        askedOnce.current = true;
+        setAsked(true);
       });
     }, props.rainRetryMs ?? RAIN_RETRY_MS);
-    return () => {
-      live = false;
-      clearTimeout(timer);
-    };
+    return () => clearTimeout(timer);
   }, [pending, asked, props.rainRetryMs, ask, loaded]);
+  const settled = loaded !== null;
+  useEffect(() => {
+    if (settled) props.onSettled?.();
+  }, [settled]);
   if (loaded === null) return <Loading onAgain={read.restart}>Working out your lineup…</Loading>;
   if (loaded.kind === "needs-key") return <NeedsKey wrongKey={loaded.wrongKey} />;
   if (loaded.kind === "stale")
@@ -236,51 +246,54 @@ function pointsChange(value: number): string {
   return `${value >= 0 ? "+" : "−"}${Math.abs(value).toFixed(1)} pts`;
 }
 
-function who(player: LineupPlayerOut): string {
-  const about = [player.position, player.team].filter(Boolean).join(" · ");
-  return about === "" ? player.name : `${player.name} (${about})`;
-}
-
+/** A change as a row with faces: who goes in, who comes out, what it adds, and until when. */
 function Swap(props: {
   readonly swap: LineupSwapOut;
   readonly goal: Goal;
   readonly ranges?: boolean;
+  /** The spot this fills, in place of the player to sit. */
+  readonly hole?: { readonly text: string; readonly player: LineupPlayerOut | null };
+  /** Say until when it can be done. */
+  readonly timed?: boolean;
 }): JSX.Element {
-  const { swap, goal } = props;
-  const line = (label: string, player: LineupPlayerOut): JSX.Element => (
-    <p class="otl-line otl-swapline">
-      <span class="otl-verb">{label}</span>{" "}
-      <span>
-        <Pic player={player} size={props.ranges === true ? "s" : "m"} />
-        <strong>{who(player)}</strong>{" "}
-        <span class="otl-proj">{shownPoints(player).toFixed(1)}</span>
-        <Counted player={player} />
-        {props.ranges === true && (
-          <span class="otl-range">
-            {range(player) === "final" ? "final" : `usually ${range(player)}`}
-          </span>
-        )}
-      </span>
-    </p>
+  const { swap, goal, hole } = props;
+  const about = (player: LineupPlayerOut): string => {
+    const points = `${shownPoints(player).toFixed(1)} pts`;
+    if (props.ranges !== true) return points;
+    return `${points}, ${range(player) === "final" ? "final" : `usually ${range(player)}`}`;
+  };
+  const half = (verb: string, player: LineupPlayerOut, out: boolean): JSX.Element => (
+    <Half
+      player={player}
+      points={about(player)}
+      text={
+        <>
+          {verb} {player.name}
+          <Counted player={player} />
+        </>
+      }
+      out={out}
+    />
   );
+  const start = swap.start === null ? null : half("Start", swap.start, false);
+  const second =
+    hole !== undefined ? (
+      <Half player={hole.player} text={hole.text} out />
+    ) : swap.sit !== null ? (
+      half("Sit", swap.sit, start !== null)
+    ) : null;
+  const at = props.timed === true ? deadline([hole?.player ?? null, ...swapPlayers(swap)]) : null;
   return (
-    <>
-      {swap.start !== null && line("Start", swap.start)}
-      {swap.sit !== null && line("Sit", swap.sit)}
-      {swap.moves.map((move) => (
-        <p key={move.player.playerId} class="otl-line otl-swapline">
-          <span class="otl-verb">Move</span>{" "}
-          <span>
-            <Pic player={move.player} size="s" />
-            {move.player.name} to {move.slot.replace("_", " ")}
-          </span>
-        </p>
-      ))}
-      <p class="otl-effect">
-        {pointsChange(swap.pointsChange)}
-        {swap.oddsChange !== null && ` · ${chanceChange(swap.oddsChange, goal)}`}
-      </p>
-    </>
+    <PlayerRow
+      first={start ?? second ?? <></>}
+      second={start === null ? null : second}
+      by={[
+        ...swap.moves.map((move) => `Move ${move.player.name} to ${move.slot.replace("_", " ")}`),
+        at === null ? "" : <span class="otl-by-when">Do this before {dayAndTime(at)}.</span>,
+      ]}
+      points={pointsChange(swap.pointsChange)}
+      span={swap.oddsChange === null ? null : chanceChange(swap.oddsChange, goal)}
+    />
   );
 }
 
@@ -301,11 +314,6 @@ export function deadline(players: readonly (LineupPlayerOut | null)[]): string |
     if (first === null || Date.parse(at) < Date.parse(first)) first = at;
   }
   return first;
-}
-
-function By(props: { readonly players: readonly (LineupPlayerOut | null)[] }): JSX.Element | null {
-  const at = deadline(props.players);
-  return at === null ? null : <p class="otl-window">Do this before {dayAndTime(at)}.</p>;
 }
 
 export function swapPlayers(swap: LineupSwapOut): (LineupPlayerOut | null)[] {
@@ -340,15 +348,21 @@ function HoleItem(props: {
       ? `${hole.slot} is empty`
       : `${hole.slot}: ${hole.player.name} (${hole.reason})`;
   const defender = DEFENDER_SLOTS.includes(hole.slot);
+  if (hole.fix !== null) {
+    return (
+      <li class="otl-swap otl-row otl-hole">
+        <Swap swap={hole.fix} goal={props.goal} hole={{ text: what, player: hole.player }} timed />
+      </li>
+    );
+  }
   return (
     <li class="otl-swap otl-hole">
-      <p class="otl-line">
-        {hole.player !== null && <Pic player={hole.player} />}
-        <strong>{what}</strong>
-      </p>
-      {hole.fix === null && defender ? (
+      <div class="otl-row">
+        <PlayerRow first={<Half player={hole.player} text={what} />} />
+      </div>
+      {defender ? (
         <p class="otl-effect">{DEFENDER_HOLE}</p>
-      ) : hole.fix === null ? (
+      ) : (
         <>
           <p class="otl-effect">
             No one on your bench to start there.{cover !== "" && ` ${cover}`}
@@ -368,11 +382,6 @@ function HoleItem(props: {
               See the pickup on Waivers
             </button>
           )}
-        </>
-      ) : (
-        <>
-          <Swap swap={{ ...hole.fix, sit: null }} goal={props.goal} />
-          <By players={[hole.player, ...swapPlayers(hole.fix)]} />
         </>
       )}
     </li>
@@ -411,20 +420,6 @@ function Scoreboard(props: { readonly live: LineupLiveOut }): JSX.Element {
         <p class="otl-note">
           Games have started since ESPN was read{read === "" ? "" : ` (${read})`}, so their scores
           aren't counted. Open the league on ESPN on your computer to see them.
-        </p>
-      )}
-      {live.known && (
-        <p class="otl-score">
-          {live.unscored || live.ended
-            ? `So far, as of ${read === "" ? "ESPN's last read" : read} `
-            : "So far "}
-          <strong>{live.points.toFixed(1)}</strong>
-          {live.opponentPoints !== null && (
-            <>
-              {" "}
-              to <strong>{live.opponentPoints.toFixed(1)}</strong>
-            </>
-          )}
         </p>
       )}
       <p class="otl-note">
@@ -507,7 +502,6 @@ function Matchup(props: {
       lineup={lineup}
       changes={changes}
       title={`Week ${lineup.week} lineup`}
-      hideScore
       aside={props.aside}
       scope={oddsScope(lineup.live)}
     >
@@ -640,9 +634,8 @@ function ToDo(props: { readonly lineup: LineupOut; readonly go?: Go }): JSX.Elem
           )}
           <ul class="otl-swaps">
             {changes.map((swap) => (
-              <li key={`${swap.start?.playerId}-${swap.sit?.playerId}`} class="otl-swap">
-                <Swap swap={swap} goal={goal} />
-                <By players={swapPlayers(swap)} />
+              <li key={`${swap.start?.playerId}-${swap.sit?.playerId}`} class="otl-swap otl-row">
+                <Swap swap={swap} goal={goal} timed />
               </li>
             ))}
           </ul>
@@ -674,10 +667,12 @@ function AutoSubs(props: { readonly lineup: LineupOut }): JSX.Element | null {
       <ul class="otl-swaps">
         {pairs.map((pair) => (
           <li key={`${pair.starter.playerId}-${pair.sub.playerId}`} class="otl-swap">
-            <p class="otl-line">
-              <Pic player={pair.sub} size="s" />
-              Name <strong>{pair.sub.name}</strong> for <strong>{pair.starter.name}</strong>{" "}
-              (Questionable). If he's ruled out, {pair.sub.name} goes in by himself.
+            <p class="otl-line otl-face-line">
+              <Pic player={pair.sub} />
+              <span>
+                Name <strong>{pair.sub.name}</strong> for <strong>{pair.starter.name}</strong>{" "}
+                (Questionable). If he's ruled out, {pair.sub.name} goes in by himself.
+              </span>
             </p>
           </li>
         ))}
@@ -726,8 +721,10 @@ function Risk(props: { readonly lineup: LineupOut }): JSX.Element | null {
               ? "You're ahead on projection, so the steadier player wins more often."
               : "You're behind on projection, so the player with the bigger range wins more often."}
       </p>
-      <div class="otl-swap">
-        <Swap swap={upside.swap} goal={goal} ranges />
+      <div class="otl-lone">
+        <div class="otl-swap otl-row">
+          <Swap swap={upside.swap} goal={goal} ranges />
+        </div>
       </div>
     </section>
   );
@@ -808,12 +805,14 @@ function BestLineup(props: { readonly lineup: LineupOut }): JSX.Element {
         Best lineup
       </h2>
       <BestLineupTable lineup={props.lineup} />
-      <p class="otl-note">
-        Odds and ranges are estimates from this week's projections and how far real scores have
-        landed from them. A range covers 8 weeks in 10. Once a game starts its players are locked
-        and their scores count; refresh for the newest. OnTheClock never changes your lineup: make
-        changes on your league's site.
-      </p>
+      <More label="How these are worked out">
+        <p class="otl-note">
+          Odds and ranges are estimates from this week's projections and how far real scores have
+          landed from them. A range covers 8 weeks in 10. Once a game starts its players are locked
+          and their scores count; refresh for the newest. OnTheClock never changes your lineup: make
+          changes on your league's site.
+        </p>
+      </More>
     </section>
   );
 }
@@ -834,7 +833,7 @@ function Lower(props: { readonly lineup: LineupOut }): JSX.Element {
           </p>
           <ul class="otl-swaps">
             {lineup.closeCalls.map((swap) => (
-              <li key={`${swap.start?.playerId}-${swap.sit?.playerId}`} class="otl-swap">
+              <li key={`${swap.start?.playerId}-${swap.sit?.playerId}`} class="otl-swap otl-row">
                 <Swap swap={swap} goal={goalOf(lineup)} ranges />
               </li>
             ))}
@@ -849,6 +848,9 @@ function Lower(props: { readonly lineup: LineupOut }): JSX.Element {
 
 function LineupPanel(props: TabProps): JSX.Element {
   const leagueId = useChosenLeague(props);
+  // The alerts card is drawn once the lineup has arrived (or failed): before that it would
+  // be the only thing on the page, and jump down when the lineup comes (#1204).
+  const [lineupIn, setLineupIn] = useState(false);
   if (typeof leagueId !== "string") {
     return (
       <NoLeague
@@ -872,9 +874,10 @@ function LineupPanel(props: TabProps): JSX.Element {
         username={username}
         now={now}
         onOpenTab={props.onOpenTab}
+        onSettled={() => setLineupIn(true)}
         {...(push ? { alertsLink: true } : {})}
       />
-      {push && (
+      {push && lineupIn && (
         <PhoneAlerts
           serverUrl={serverUrl}
           fetch={fetch}
