@@ -191,6 +191,10 @@ class AvailabilityReport(DomainModel):
     share of simulated drafts."""
     history: HistoryReport | None = None
     """Which past drafts set the managers' starting styles, if any were looked up."""
+    marks_waiting: bool = False
+    """True when the account's autopick marks have no simulation of their own yet (the
+    server runs only a few different sets per draft at once): these are the shared
+    odds, without them, until a place is free. Never set by the predictor itself."""
 
 
 # ------------------------------------------------------------------------- loading

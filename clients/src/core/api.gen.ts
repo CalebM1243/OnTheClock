@@ -144,6 +144,7 @@ export interface AvailabilityReport {
   readonly followingPickNo: number | null;
   readonly history: HistoryReport | null;
   readonly managerId: string;
+  readonly marksWaiting: boolean;
   readonly modelName: string;
   readonly nextPickNo: number | null;
   readonly oddsCorrected: boolean;

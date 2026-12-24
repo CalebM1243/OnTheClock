@@ -487,7 +487,7 @@ async def feed_presence(
         session, engine = await hub.engine(feed_id)
     except AdapterError as exc:
         raise _unavailable(exc) from exc
-    return say_presence(session, engine, predictions, slot, body.presence)
+    return say_presence(session, engine, predictions, slot, body.presence, client_address(request))
 
 
 # The channel takes its token in its first message, so it is not under the router's

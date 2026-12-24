@@ -65,6 +65,7 @@ Per account (account-data holders):
 | `espn-rivalries` | each pair of teams' head-to-head record, team names | extension on an ESPN league page | 7 days, 10 leagues | "If you draft…" |
 | `espn-scouting` | the scouting report: each team's drafting habits, team names (never the drafts) | extension on an ESPN league page | 7 days, 10 leagues | "If you draft…" |
 | `espn-live-drafts` | an ESPN draft room: league settings, team names, owner keys (hashed in the browser), ESPN's player list, the picks | extension in the draft room | while followed: 12 h at most, 30 min after the tab goes quiet. The league's number and ESPN's player list are remembered after that, for a reload, until a restart or the account is deleted | "If you draft…" (added here) |
+| `autopick-marks` | which teams of a draft you marked "on autopick" or "there" (team ids, no names), per draft; they change only your own odds and advice | your clicks on the draft page | until a restart (8 drafts at most per account) or the account is deleted | "If you draft…" |
 | `practice-espn-leagues` | an ESPN league's settings and team names for practice drafts | extension on a league page | 14 days, 10 leagues | "If you draft…" (added here) |
 | `practice-drafts` | practice drafts being held (board, the league's names) | dashboard | while held | "If you draft…" (added here) |
 | `draft-rewinds` | the result of rewinding a past Sleeper draft | dashboard | until a restart or the season's files change; 64 results or fewer in all | "If you use it" |
@@ -75,7 +76,6 @@ Shared, not per account (public data, or counters):
 |---|---|---|
 | Sleeper drafts being followed (board, Sleeper display names), fed by the server or by the extension's picks | while followed | public draft rooms shared by everyone watching |
 | Sleeper league reads for the report card, draft report, playoff odds, waivers (`?user=` username) | 10 minutes, 50 leagues; usernames-to-ids 1,000 | public Sleeper data, not tied to the account that asked |
-| Who is picking for a team in a Sleeper draft ("on autopick", "back"), as someone watching said | while the draft is followed | about the draft room, not the account; shared by everyone watching it |
 | Draft allowance: which drafts an account follows | the idle time of a draft (minutes) | counter for per-account limits; holds ids only |
 | Live news per-draft flags | the last 200 drafts | keyed by draft, holds player news only |
 

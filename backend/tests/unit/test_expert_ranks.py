@@ -479,6 +479,9 @@ async def test_the_served_advice_is_on_the_mix_and_says_so_only_when_switched_on
         def recent(self, *args: Any) -> None:
             return None
 
+        def words(self, *args: Any) -> tuple[()]:
+            return ()
+
     async def served(experts: ExpertMix | None) -> dict[str, Any]:
         advice = AdviceService(
             ProjectionStore(Sleeper().fetch),

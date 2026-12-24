@@ -826,6 +826,11 @@
       "title": "Managerid",
       "type": "string"
      },
+     "marksWaiting": {
+      "default": false,
+      "title": "Markswaiting",
+      "type": "boolean"
+     },
      "modelName": {
       "title": "Modelname",
       "type": "string"
@@ -14674,7 +14679,7 @@
   },
   "/api/v1/sleeper/drafts/{draft_id}/presence": {
    "put": {
-    "description": "Tell the predictions who is making a team's picks, over what they read from the\npicks themselves: a seat you can see is on autopick, or a manager you know is\nthere. It holds for everyone watching this draft until it is set back to ``auto``;\nthe next ``/availability`` and ``/advice`` (and the channel, by itself) reflect it.",
+    "description": "Tell the predictions who is making a team's picks, over what they read from the\npicks themselves: a seat you can see is on autopick, or a manager you know is\nthere. It holds for the caller's own account only, until it is set back to ``auto``:\nnobody else's odds or advice change. The next ``/availability`` and ``/advice`` (and\nthe channel, by itself) reflect it.",
     "operationId": "draft_presence_api_v1_sleeper_drafts__draft_id__presence_put",
     "parameters": [
      {

@@ -2097,6 +2097,10 @@ function oddsView(
   if (report.unknownPlayersDrafted > 0) {
     notes.push(`${report.unknownPlayersDrafted} drafted players are unknown to the model.`);
   }
+  // Older servers don't send the flag.
+  if ((report as { marksWaiting?: boolean }).marksWaiting === true) {
+    notes.push("Your autopick marks are waiting: these odds don't have them yet.");
+  }
   const fresh = report.engineVersion === snapshot.version;
   const players = withoutTaken(report.players, fresh, takenPlayers(snapshot));
   // The statuses come with the advice: the report only has the odds.
