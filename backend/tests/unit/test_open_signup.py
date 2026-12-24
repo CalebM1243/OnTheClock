@@ -494,3 +494,19 @@ def test_admin_buttons_bring_you_back_to_the_page_you_were_on(
         headers={"Origin": ORIGIN},
     )
     assert "page=" not in nowhere.headers["location"]
+
+
+def test_the_owner_deleting_an_account_drops_the_open_doors_entry_but_not_their_own(
+    tmp_path: Path, clock: Clock
+) -> None:
+    with make_store(tmp_path, clock, signup_open=True) as store:
+        store.allow_email(FRIEND)
+        store.admit_google("f", FRIEND)
+        stranger_account = store.admit_google(*stranger(1))
+        store.delete(stranger_account.name)
+        assert [e.email for e in store.allowed_emails()] == [FRIEND]
+    with make_store(tmp_path, clock, signup_open=False) as store:
+        assert store.sign_in_check(*stranger(1)) == "not_invited"  # nothing of them is kept
+        friend = store.admit_google("f", FRIEND)
+        store.delete(friend.name)
+        assert store.sign_in_check("f", FRIEND) == "allowed"  # the owner's invite stays

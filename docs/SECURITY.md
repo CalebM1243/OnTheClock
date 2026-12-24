@@ -99,8 +99,9 @@ linked from the extension's settings, the dashboard and the privacy policy) show
 kept and deletes the account, its sessions, what the server keeps for it
 (`ontheclock/account_data.py`) and their email's invite-list entry, in one go. For
 them, `admin accounts delete <name>` (or the admin page) deletes the account, its
-sessions and what the server keeps for it; also take their email off the invite list on
-the admin page, or they can sign in again and get a new account.
+sessions and what the server keeps for it, and their email's invite-list entry if open
+sign-up wrote it. An entry you wrote yourself stays: take it off on the admin page, or
+they can sign in again and get a new account. While sign-up is open they can anyway.
 
 ## Before anyone else gets access
 

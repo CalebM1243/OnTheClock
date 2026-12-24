@@ -798,10 +798,14 @@ class AccountStore:
         return self.get(name)
 
     def delete(self, name: str) -> None:
-        """The operator deletes an account (its invite-list entry stays: that is the
-        operator's to change)."""
+        """The operator deletes an account. An invite-list entry the owner wrote stays
+        (that is theirs to change); one the open door wrote goes with the account, since
+        the server made it and the admin page doesn't show it."""
         with self._writing() as db:
             account_id = self._id_of(db, name)
+            account = self._by_id.get(account_id)
+            if account is not None and account.email is not None:
+                self._drop_open_door_entry(db, account.email)
             db.execute("DELETE FROM sessions WHERE account_id = ?", (account_id,))
             db.execute("DELETE FROM accounts WHERE id = ?", (account_id,))
         self._erase_log()
