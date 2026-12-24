@@ -293,6 +293,7 @@ async function main() {
         const safari = await phone.newPage();
         await safari.addInitScript(prepare);
         await safari.goto(`${origin}/app/league/#lineup`);
+        await safari.getByText("An iPhone only sends alerts to apps on your Home Screen").click();
         await safari.getByText("Add to Home Screen").waitFor();
         check(true, "an iPhone is told to add the page to the Home Screen first");
         if (SHOTS) {

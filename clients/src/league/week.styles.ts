@@ -7,7 +7,7 @@ export const WEEK_CSS = `
   .otl-weekpage[data-wide="true"] { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); align-items: start; }
   .otl-weekbest { display: block; }
 }
-.otl-match { display: flex; flex-direction: column; gap: var(--ot-space-2); }
+.otl-match { display: flex; flex-direction: column; gap: var(--ot-space-1); }
 .otl-match p { margin: 0; }
 .otl-msides { display: flex; align-items: baseline; gap: var(--ot-space-3); min-width: 0; }
 .otl-mside { display: flex; flex-direction: column; min-width: 0; flex: 1 1 0; }

@@ -161,8 +161,8 @@ function allBody(props: PhoneAlertsProps, on: boolean, waivers: boolean): object
 
 function InstallSteps(): JSX.Element {
   return (
-    <>
-      <p>An iPhone only sends alerts to apps on your Home Screen. Do this once:</p>
+    <details class="otl-more">
+      <summary>An iPhone only sends alerts to apps on your Home Screen. Do this once</summary>
       <ol class="otl-steps">
         <li>
           In Safari, tap the <strong>Share</strong> button.
@@ -174,7 +174,7 @@ function InstallSteps(): JSX.Element {
         <li>Come back to the Lineup tab and turn alerts on.</li>
       </ol>
       <p class="otl-note">Needs iOS 16.4 or newer.</p>
-    </>
+    </details>
   );
 }
 
@@ -551,7 +551,9 @@ export function PhoneAlerts(props: PhoneAlertsProps): JSX.Element | null {
   const unread = state.kind === "check-failed" || state.kind === "unsure";
   return (
     <section class="ots-card otl-alerts" aria-labelledby="otl-alerts-title">
-      <h2 id="otl-alerts-title">Phone alerts</h2>
+      <h2 id="otl-alerts-title" tabIndex={-1}>
+        Phone alerts
+      </h2>
       {unread && (
         <>
           <p class="otl-note">{state.kind === "unsure" ? UNSURE_PHONE : CHECK_FAILED}</p>

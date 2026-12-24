@@ -19,6 +19,9 @@ import type {
 } from "../core/api.gen";
 import { dayAndTime, deadline, swapPlayers } from "./Lineup";
 
+/** A title without its closing full stop. */
+const bare = (text: string): string => text.replace(/\.$/, "");
+
 const gain = (value: number): string =>
   `${value >= 0 ? "+" : "−"}${Math.abs(value).toFixed(1)} pts`;
 
@@ -87,10 +90,10 @@ function holeJob(hole: LineupHoleOut, i: number, cover: string): Job {
       points: null,
       by: null,
       position: hole.player?.position ?? null,
-      title: who,
+      title: seat,
       detail: `Nobody on your bench can start there.${cover === "" ? "" : ` ${cover}`}`,
       span: null,
-      status: null,
+      status: hole.player === null ? null : hole.reason,
       from: "lineup",
     };
   }
@@ -101,7 +104,7 @@ function holeJob(hole: LineupHoleOut, i: number, cover: string): Job {
     points: gain(hole.fix.pointsChange),
     by: by([hole.player, ...swapPlayers(hole.fix)]),
     position: hole.fix.start?.position ?? hole.player?.position ?? null,
-    title: fix,
+    title: bare(fix),
     detail: `Fix ${seat}`,
     span: "this week",
     status: hole.player === null ? null : hole.reason,
@@ -116,7 +119,7 @@ function changeJob(swap: LineupSwapOut): Job {
     points: gain(swap.pointsChange),
     by: by(swapPlayers(swap)),
     position: swap.start?.position ?? swap.sit?.position ?? null,
-    title: sentence(swapParts(swap)),
+    title: bare(sentence(swapParts(swap))),
     detail: null,
     span: "this week",
     status: null,
@@ -139,12 +142,7 @@ function keptByLineup(lineup: LineupOut): Set<string> {
   );
 }
 
-function weeksText(weeks: number | null | undefined): string {
-  if (typeof weeks !== "number") return "Over the next weeks";
-  return weeks === 1 ? "This week" : `Over ${weeks} weeks`;
-}
-
-/** The short form of `weeksText`, for under the points. */
+/** How long the points hold, small, under them. */
 function weeksShort(move: WaiverMove): string {
   if (move.fromNextWeek) return "from next week";
   const weeks = move.weeksLeft;
@@ -182,11 +180,7 @@ function moveJob(move: WaiverMove): Job {
     key: `add-${move.add.playerId}`,
     text: `${verb(move.addable)} ${move.add.name}${bidText(move.bid)}${what}.`,
     points: `+${move.gain.toFixed(1)} pts`,
-    by: joined([
-      orderText(move) || null,
-      howNote(move.addable, move.add.name),
-      move.fromNextWeek ? "From next week" : weeksText(move.weeksLeft),
-    ]),
+    by: joined([orderText(move) || null, howNote(move.addable, move.add.name)]),
     position: move.add.position,
     title: `${verb(move.addable)} ${move.add.name}${bidText(move.bid)}`,
     detail:
@@ -245,7 +239,7 @@ export function irJobs(advice: WaiverAdvice): Job[] {
       points: null,
       by: joined([room, "You can't add anyone until this is done"]),
       position: back.player.position,
-      title: dropHim ? `Drop ${back.player.name}.` : `Move ${back.player.name} out of IR.`,
+      title: bare(dropHim ? `Drop ${back.player.name}.` : `Move ${back.player.name} out of IR.`),
       detail: null,
       span: null,
       status: null,
