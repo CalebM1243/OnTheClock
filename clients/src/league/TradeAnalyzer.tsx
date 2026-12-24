@@ -20,6 +20,7 @@ import type {
 import { ANALYZER_CSS } from "./analyzer.styles";
 import { loadChoice, weeklySourceText, type LeagueFetch, type Platform } from "./load";
 import { NoLeague, useChosenLeague } from "./Moves";
+import { plural } from "./plural";
 import { TradeIdeas } from "./TradeIdeas";
 import { MarkButtons, useOffers, type OffersState } from "./TradeOffers";
 import {
@@ -347,7 +348,9 @@ function TeamPicker(props: {
           </li>
         ))}
       </ul>
-      <p class="otl-note">Numbers: expected points over the {league.weeksCounted} weeks counted.</p>
+      <p class="otl-note">
+        Numbers: expected points over the {plural(league.weeksCounted, "week")} counted.
+      </p>
     </fieldset>
   );
 }
