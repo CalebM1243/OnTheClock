@@ -104,7 +104,6 @@ def test_every_number_on_the_page() -> None:
         assert words in text
     assert text.count("<i") == 60
     assert all(PART_WORDS[feature] in text for feature in SHOWN)
-    assert "Week recap" not in text
 
 
 def test_nothing_is_shown_as_before_until_there_is_a_before() -> None:

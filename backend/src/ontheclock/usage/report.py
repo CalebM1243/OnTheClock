@@ -28,7 +28,7 @@ SHOWN = tuple(
     for feature in Feature
     if feature is Feature.CLAUDE_CONNECTOR or any(feature & used for used in COUNTED.values())
 )
-"""The parts with something that can mark them (the weekly recap has none yet)."""
+"""The parts with something that can mark them."""
 
 
 @dataclass(frozen=True)
