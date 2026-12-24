@@ -4,6 +4,7 @@
  * state can't be read, gets the tab as before.
  */
 import type { JSX } from "preact";
+import { finishLine, useFinish, type FinishRead } from "./finish";
 import { useEffect, useState } from "preact/hooks";
 
 import { Empty } from "../site/Empty";
@@ -103,8 +104,12 @@ function useLeagueState(props: TabProps): Known | null {
   return known !== null && known.league === league ? known : null;
 }
 
-function SeasonOver(props: { readonly onOpen?: ((id: string) => void) | undefined }): JSX.Element {
+function SeasonOver(
+  props: FinishRead & { readonly onOpen?: ((id: string) => void) | undefined },
+): JSX.Element {
   const { onOpen } = props;
+  const finish = useFinish(props);
+  const line = finish === null ? null : finishLine(finish);
   return (
     <Empty
       heading={SEASON_OVER}
@@ -113,8 +118,25 @@ function SeasonOver(props: { readonly onOpen?: ((id: string) => void) | undefine
         ? {}
         : { action: { label: "See the season recap", onClick: () => onOpen("recap") } })}
     >
+      {line !== null && <strong class="otl-finish">{line}. </strong>}
       This league's games are all played.
     </Empty>
+  );
+}
+
+/** The season-over card of the league this browser shows. */
+function Ended(props: TabProps & { readonly espnId: string | null }): JSX.Element {
+  const choice = loadChoice(props.storage);
+  return (
+    <SeasonOver
+      serverUrl={props.serverUrl}
+      fetch={props.fetch}
+      token={props.token}
+      platform={props.platform}
+      leagueId={props.platform === "sleeper" ? (choice?.leagueId ?? null) : props.espnId}
+      username={choice?.username ?? ""}
+      onOpen={props.onOpenTab}
+    />
   );
 }
 
@@ -185,7 +207,7 @@ export function DraftGate(props: TabProps & { readonly children: () => JSX.Eleme
   if (known === null) return beside ? children() : <Loading>Reading the league…</Loading>;
   const { state } = known;
   if (state === null || state.kind === "drafted") return children();
-  if (state.kind === "over") return <SeasonOver onOpen={shared.onOpenTab} />;
+  if (state.kind === "over") return <Ended {...shared} espnId={known.espnId ?? null} />;
   const leagueId =
     shared.platform === "sleeper" ? (loadChoice(shared.storage)?.leagueId ?? null) : null;
   return (

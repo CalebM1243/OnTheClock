@@ -17,8 +17,7 @@ import { markMine, teamLabel, type TeamNames as Names } from "./names";
 import { Figure, toneOf, type Tone } from "./TeamRow";
 import { Profiles } from "./Profiles";
 import { LuckPanel } from "./Luck";
-import { useRecapDraft } from "./DraftVsReality";
-import { Recap } from "./Recap";
+import { RecapPanel } from "./RecapPanel";
 import { RegretPanel } from "./Regret";
 import { WhatIf } from "./WhatIf";
 import { loadTransactions, type LeagueFetch, type LoadedCard, type Platform } from "./load";
@@ -72,17 +71,8 @@ function useCard(props: TransactionsProps): readonly [LoadedCard | null, () => v
 }
 
 export function Transactions(props: TransactionsProps): JSX.Element {
-  const { serverUrl, fetch, token, platform, leagueId, username } = props;
+  const { platform } = props;
   const [loaded, retry] = useCard(props);
-  const draft = useRecapDraft(
-    fetch,
-    serverUrl,
-    token,
-    platform,
-    leagueId,
-    props.as === "recap",
-    username,
-  );
   if (loaded === null) return <Loading>Grading your league's moves…</Loading>;
   if (loaded.kind !== "ok") return <NotRead loaded={loaded} retry={retry} />;
   // The recap is text for a group chat, where "(you)" would be wrong.
@@ -106,16 +96,7 @@ export function Transactions(props: TransactionsProps): JSX.Element {
       <WhatIf whatif={whatif} names={card.teamNames} />
     );
   }
-  if (props.as === "recap")
-    return (
-      <Recap
-        input={{
-          transactions: card,
-          ...(draft === undefined ? {} : { draft }),
-          teamName: (team) => teamLabel(card.teamNames, team),
-        }}
-      />
-    );
+  if (props.as === "recap") return <RecapPanel {...props} card={card} />;
   return <CardView card={card} />;
 }
 

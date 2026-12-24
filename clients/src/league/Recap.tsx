@@ -50,15 +50,19 @@ export function Recap({ input }: { readonly input: RecapInput }): JSX.Element {
               <strong class="otr-winner">{a.winner}</strong>
               {a.detail !== "" && <span class="otl-team-sub">{a.detail}</span>}
             </span>
-            <Figure tone={a.stat.startsWith("+") ? "up" : a.stat.startsWith("-") ? "down" : "flat"}>
-              {a.stat}
-            </Figure>
+            {a.stat !== "" && (
+              <Figure
+                tone={a.stat.startsWith("+") ? "up" : a.stat.startsWith("-") ? "down" : "flat"}
+              >
+                {a.stat}
+              </Figure>
+            )}
           </li>
         ))}
       </ul>
       <p class="otl-note">
         Hindsight: every award looks back at weeks already played. Trade and pickup awards use the
-        Trades and pickups tab's grades.
+        Trades and pickups tab's grades. Bench points and luck count the regular season only.
       </p>
     </section>
   );
