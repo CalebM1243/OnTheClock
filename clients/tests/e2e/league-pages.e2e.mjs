@@ -576,9 +576,11 @@ function screens() {
                         : { ...report, platform: "espn", readAt },
                 ),
             );
-            await page.evaluate(() =>
-                globalThis.localStorage.setItem("ontheclock.league.platform.v1", "espn"),
-            );
+            // The League page's choice is what Scouting's bar reads (an ESPN league: its id).
+            await page.evaluate(() => {
+                globalThis.localStorage.setItem("ontheclock.league.platform.v1", "espn");
+                globalThis.localStorage.setItem("ontheclock.league.espn.v1", "111");
+            });
             await page.reload();
             await page
                 .getByText(/9 days old/)
@@ -688,6 +690,7 @@ function screens() {
             path: "/keepers/",
             extremes,
             act: async (page) => {
+                await page.getByText("Read my keepers from Sleeper").click();
                 await page.getByLabel("League link or id").fill(LEAGUE);
                 await page.getByLabel("Your Sleeper username").fill("someone");
                 await page.getByRole("button", { name: "Read my league" }).click();

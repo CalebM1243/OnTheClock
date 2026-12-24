@@ -11,7 +11,12 @@ import type { SleeperLeagueRead } from "../league/draft-state";
 import { leagueIdFromInput } from "../league/load";
 
 /** Reads a Sleeper league's state (the server's `format` answer); null: can't be read. */
-export type ReadLeague = (leagueId: string, token: string) => Promise<SleeperLeagueRead | null>;
+export type ReadLeague = (
+  leagueId: string,
+  token: string,
+  /** A Sleeper username: the answer then holds that user's seat in the draft. */
+  user?: string,
+) => Promise<SleeperLeagueRead | null>;
 
 export const NOT_A_DRAFT = "That is not a Sleeper draft. Paste the draft's link, or its number.";
 export const LEAGUE_UNREAD =

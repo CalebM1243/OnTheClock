@@ -25,7 +25,11 @@ interface Known {
   readonly league: string;
   readonly state: LeagueState | null;
   readonly name: string | null;
+  /** The ESPN league the card is about (digits), when it is one. */
+  readonly espnId?: string | null;
 }
+
+const ESPN_ID = /^\d{1,20}$/;
 
 /** Answers kept for a short while per page, so moving between tabs doesn't ask again. */
 const KEPT_MS = 20_000;
@@ -75,7 +79,12 @@ function useLeagueState(props: TabProps): Known | null {
           result.kind === "ok"
             ? (result.leagues.find((k) => k.leagueId === chosen) ?? result.leagues[0])
             : undefined;
-        done({ league, state: espnState(shown), name: null });
+        done({
+          league,
+          state: espnState(shown),
+          name: null,
+          espnId: shown !== undefined && ESPN_ID.test(shown.leagueId) ? shown.leagueId : null,
+        });
       });
     }
     return () => {
@@ -99,11 +108,24 @@ function SeasonOver(props: { readonly onOpen?: ((id: string) => void) | undefine
   );
 }
 
+/** Where "Practice in this league" goes: Practice opens on the league (a Sleeper one as
+ * `?league=`, an ESPN one as `?espn=`). */
+function practiceHref(props: {
+  readonly platform: TabProps["platform"];
+  readonly leagueId: string | null;
+  readonly espnId?: string | null;
+}): string {
+  const id = props.platform === "espn" ? props.espnId : props.leagueId;
+  if (id === undefined || id === null) return "/app/practice/";
+  return `/app/practice/?${new URLSearchParams({ [props.platform === "espn" ? "espn" : "league"]: id })}`;
+}
+
 /** What a league that hasn't played week 1 gets in place of the tab. */
 function BeforeDraft(props: {
   readonly state: Extract<LeagueState, { kind: "pre-draft" | "drafting" }>;
   readonly platform: TabProps["platform"];
   readonly leagueId: string | null;
+  readonly espnId?: string | null;
 }): JSX.Element {
   const { state } = props;
   const drafting = state.kind === "drafting";
@@ -111,10 +133,7 @@ function BeforeDraft(props: {
   const old = state.kind === "pre-draft" && oldReadText(state.readAt ?? null, Date.now()) !== "";
   const follow =
     state.draftId === null ? null : `/app/?${new URLSearchParams({ draft: state.draftId })}`;
-  const practice =
-    props.leagueId === null
-      ? "/app/practice/"
-      : `/app/practice/?${new URLSearchParams({ league: props.leagueId })}`;
+  const practice = practiceHref(props);
   return (
     <section class="ots-card" aria-labelledby="otl-draft-title">
       <h2 id="otl-draft-title">
@@ -157,5 +176,12 @@ export function DraftGate(props: TabProps & { readonly children: () => JSX.Eleme
   if (state.kind === "over") return <SeasonOver onOpen={shared.onOpenTab} />;
   const leagueId =
     shared.platform === "sleeper" ? (loadChoice(shared.storage)?.leagueId ?? null) : null;
-  return <BeforeDraft state={state} platform={shared.platform} leagueId={leagueId} />;
+  return (
+    <BeforeDraft
+      state={state}
+      platform={shared.platform}
+      leagueId={leagueId}
+      espnId={known.espnId ?? null}
+    />
+  );
 }

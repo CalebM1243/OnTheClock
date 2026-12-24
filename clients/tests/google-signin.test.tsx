@@ -1,4 +1,5 @@
 /** Sign in with Google on every page that asks for an access key (issue 951). */
+import type { JSX } from "preact";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -14,6 +15,8 @@ import {
   probeAccount,
 } from "../src/site/account-probe";
 import { KeyForm } from "../src/site/KeyForm";
+import { KeepersApp } from "../src/keepers/KeepersApp";
+import { ScoutingApp } from "../src/scouting/ScoutingApp";
 import { startOn } from "./more-tabs";
 
 class Store implements TextStore {
@@ -329,5 +332,62 @@ describe("the account page", () => {
     await waitFor(() =>
       expect(screen.queryByRole("link", { name: "Sign in with Google" })).toBeNull(),
     );
+  });
+});
+
+describe("the league bar on the Keepers and Scouting pages", () => {
+  const refuse = (() => Promise.resolve({ status: 401, json: () => Promise.resolve({}) })) as never;
+
+  async function fillIn(path: string, page: JSX.Element): Promise<void> {
+    history.replaceState(null, "", path);
+    render(page);
+    fireEvent.click(screen.getByRole("button", { name: "Change", exact: true } as never));
+    fireEvent.input(screen.getByLabelText("Sleeper league link"), {
+      target: { value: "1180208371531350016" },
+    });
+    fireEvent.input(screen.getAllByLabelText("Your Sleeper username")[0] as HTMLElement, {
+      target: { value: "me_1" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Fill in from Sleeper" }));
+    await screen.findByText(/This server wants an access key/);
+  }
+
+  it("offers Sign in with Google on Scouting, coming back to the page", async () => {
+    serverSays(me(true));
+    await fillIn(
+      "/app/scouting/",
+      <ScoutingApp serverUrl="https://x.test" storage={new Store()} fetch={refuse} />,
+    );
+    const link = await screen.findByRole("link", { name: "Sign in with Google" });
+    expect(link.getAttribute("href")).toBe(googleStartHref("/app/scouting/"));
+  });
+
+  it("offers it on Keepers too, and only when the server has it on", async () => {
+    serverSays(me(false));
+    await fillIn(
+      "/app/keepers/",
+      <KeepersApp serverUrl="https://x.test" storage={new Store()} fetch={refuse} />,
+    );
+    await waitFor(() =>
+      expect(screen.queryByRole("link", { name: "Sign in with Google" })).toBeNull(),
+    );
+    cleanup();
+    forgetAccountProbe();
+    serverSays(me(true));
+    await fillIn(
+      "/app/keepers/",
+      <KeepersApp serverUrl="https://x.test" storage={new Store()} fetch={refuse} />,
+    );
+    const link = await screen.findByRole("link", { name: "Sign in with Google" });
+    expect(link.getAttribute("href")).toBe(googleStartHref("/app/keepers/"));
+  });
+
+  it("offers it when the ESPN leagues need the key", async () => {
+    serverSays(me(true));
+    history.replaceState(null, "", "/app/scouting/");
+    render(<ScoutingApp serverUrl="https://x.test" storage={new Store()} fetch={refuse} />);
+    fireEvent.click(screen.getByRole("button", { name: "Change" }));
+    expect(await screen.findByText(/This server wants an access key/)).toBeTruthy();
+    expect(await screen.findByRole("link", { name: "Sign in with Google" })).toBeTruthy();
   });
 });

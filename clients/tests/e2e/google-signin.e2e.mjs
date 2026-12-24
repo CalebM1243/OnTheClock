@@ -75,13 +75,16 @@ const FIRST_STEP = {
     "/app/practice/": async (page) =>
         page.getByRole("button", { name: "Start the practice draft" }).click(),
     "/app/keepers/": async (page) => {
+        await page.getByText("Read my keepers from Sleeper").click();
         await page.getByLabel("League link or id").fill("1180208371531350016");
         await page.getByLabel("Your Sleeper username").fill("me_1");
         await page.getByRole("button", { name: "Read my league" }).click();
     },
     "/app/scouting/": async (page) => {
-        await page.getByLabel("Sleeper league link or ID").fill("1180208371531350016");
-        await page.getByRole("button", { name: "Scout the league" }).click();
+        await page.getByRole("button", { name: "Change", exact: true }).click();
+        await page.getByLabel("Sleeper league link").fill("1180208371531350016");
+        await page.getByLabel("Your Sleeper username").fill("me_1");
+        await page.getByRole("button", { name: "Fill in from Sleeper" }).click();
     },
     "/app/cheatsheet/": async (page) => {
         await page.getByRole("button", { name: "A Sleeper draft" }).click();
