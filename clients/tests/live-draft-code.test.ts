@@ -27,13 +27,17 @@ function pages(dir = DASHBOARD, found: string[] = []): string[] {
  * build, and dynamic `import()` loads later, so neither counts. */
 export function realImports(source: string): string[] {
   const found: string[] = [];
-  const pattern = /^\s*(import|export)\s+([^;]*?)\s*from\s*["']([^"']+)["']|^\s*import\s*["']([^"']+)["']/gm;
+  const pattern =
+    /^\s*(import|export)\s+([^;]*?)\s*from\s*["']([^"']+)["']|^\s*import\s*["']([^"']+)["']/gm;
   for (const m of source.matchAll(pattern)) {
     const clause = (m[2] ?? "").trim();
     if (m[1] !== undefined && /^(import|export)\s+type\b/.test(`${m[1]} ${clause}`)) continue;
     const names = /^\{([^}]*)\}$/.exec(clause);
     if (names !== null) {
-      const parts = names[1]!.split(",").map((s) => s.trim()).filter((s) => s !== "");
+      const parts = names[1]!
+        .split(",")
+        .map((s) => s.trim())
+        .filter((s) => s !== "");
       if (parts.length > 0 && parts.every((s) => s.startsWith("type "))) continue;
     }
     found.push(m[3] ?? m[4]!);
@@ -44,7 +48,13 @@ export function realImports(source: string): string[] {
 function resolveModule(from: string, spec: string): string | null {
   if (!spec.startsWith(".")) return null;
   const base = resolve(dirname(from), spec).replace(/\.js$/, "");
-  for (const candidate of [base, `${base}.ts`, `${base}.tsx`, join(base, "index.ts"), join(base, "index.tsx")]) {
+  for (const candidate of [
+    base,
+    `${base}.ts`,
+    `${base}.tsx`,
+    join(base, "index.ts"),
+    join(base, "index.tsx"),
+  ]) {
     if (existsSync(candidate) && statSync(candidate).isFile()) return candidate;
   }
   return null;
@@ -93,6 +103,8 @@ describe("live-draft code stays off pages that do not follow a draft", () => {
 
   it("ignores type-only imports and sees real ones", () => {
     expect(realImports(`import type { A } from "./a";\nimport { type B } from "./b";`)).toEqual([]);
-    expect(realImports(`import { x } from "./c";\nexport { y } from "./d";\nimport "./e";`)).toEqual(["./c", "./d", "./e"]);
+    expect(
+      realImports(`import { x } from "./c";\nexport { y } from "./d";\nimport "./e";`),
+    ).toEqual(["./c", "./d", "./e"]);
   });
 });
