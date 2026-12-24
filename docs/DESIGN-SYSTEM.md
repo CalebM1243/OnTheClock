@@ -125,3 +125,7 @@ for adding players could not be confirmed from a public source, so both links us
   bar (never colour alone). Axis text `--ot-chart-label`, grid `--ot-grid`.
 - Sizes: text 12/13/15/17/20/24 px; spacing in steps of 4 px; radius 6 (small), 10
   (controls), 14 (cards); anything tappable at least 44 px high on a phone.
+
+## Icons
+
+One line set: drawings copied from [Lucide](https://lucide.dev) (`lucide-static` 1.96.0, ISC license, text in `docs/LUCIDE-LICENSE.txt`), inline in `clients/src/site/Icon.tsx` (24 px grid, 2 px line, `currentColor`, `aria-hidden`). Add a drawing by copying its paths from that version; a test fails when one is used nowhere. Always beside a word, except close and back (those keep an `aria-label`).

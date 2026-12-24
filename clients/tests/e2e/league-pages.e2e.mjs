@@ -979,7 +979,7 @@ async function newLineShown(browser, base, device) {
 }
 
 /** Keyboard focus and the title (#1017): a page opened from More takes focus on its heading,
- * "‹ More" on More's, and a timed re-read moves nothing. The title follows the page. */
+ * "Back to More" on More's, and a timed re-read moves nothing. The title follows the page. */
 async function focusKept(browser, base) {
     const page = await browser.newPage(DESKTOP);
     page.setDefaultTimeout(WAIT);
@@ -1023,7 +1023,7 @@ async function focusKept(browser, base) {
                 (await page.evaluate(() => globalThis.scrollY)) === top,
             "a timed re-read moves neither focus nor the page",
         );
-        await page.getByRole("button", { name: "‹ More" }).focus();
+        await page.getByRole("button", { name: "Back to More" }).focus();
         await page.keyboard.press("Enter");
         await page.waitForFunction(() => document.activeElement?.id === "otl-more-title");
         await titled("More - OnTheClock", "the More list is titled More");

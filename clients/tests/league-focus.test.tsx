@@ -1,6 +1,6 @@
 /**
  * Keyboard focus and the browser title on the League page (issue #1017): a page opened from
- * More, or "‹ More", puts focus on that page's heading; the four tab buttons, a first load and
+ * More, or "Back to More", puts focus on that page's heading; the four tab buttons, a first load and
  * a timed re-read do not move it; the title follows the open page.
  */
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
@@ -102,7 +102,7 @@ describe("keyboard focus on the League page", () => {
     expect(heading.getAttribute("tabindex")).toBe("-1");
     expect(scroll).toHaveBeenCalledWith(0, 0);
     heading.remove();
-    press("‹ More");
+    press("Back to More");
     await waitFor(() => expect(document.activeElement?.textContent).toBe("More"));
   });
 
