@@ -201,6 +201,22 @@ function PageLinks(): JSX.Element {
   );
 }
 
+/** What went wrong with the box, and a page to go to for it when there is one. */
+function ProblemLine(props: { readonly problem: Problem }): JSX.Element {
+  const { message, link } = props.problem;
+  return (
+    <div class="otd-problem" role="alert">
+      {message}
+      {link === undefined ? null : (
+        <>
+          {" "}
+          <a href={link.href}>{link.label}</a>
+        </>
+      )}
+    </div>
+  );
+}
+
 /** The account's ESPN drafts, asked for with the signed-in session or the typed key. */
 function EspnDraftsFor(props: {
   readonly setup: {
@@ -293,17 +309,7 @@ function Setup(props: {
           onToken={setToken}
           onSignOut={props.onSignOut}
         />
-        {problem === null ? null : (
-          <div class="otd-problem" role="alert">
-            {problem.message}
-            {problem.link === undefined ? null : (
-              <>
-                {" "}
-                <a href={problem.link.href}>{problem.link.label}</a>
-              </>
-            )}
-          </div>
-        )}
+        {problem === null ? null : <ProblemLine problem={problem} />}
         <button type="submit" disabled={reading}>
           Follow the draft
         </button>

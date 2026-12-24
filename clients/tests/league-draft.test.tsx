@@ -150,20 +150,20 @@ describe("the draft page", () => {
     expect((await screen.findByRole("alert")).textContent).toBe(
       "Sign in first, then follow the draft.",
     );
-    const box = screen.getByLabelText("Draft link or number", { exact: false }) as HTMLInputElement;
+    const box = screen.getByLabelText<HTMLInputElement>("Draft link or number", { exact: false });
     expect(box.value).toBe(`https://sleeper.com/leagues/${LEAGUE}`);
   });
 
   it("puts a league number carried back from sign-in into the box, and follows nothing", () => {
     const created = show(read(null), { paste: LEAGUE });
-    const box = screen.getByLabelText("Draft link or number", { exact: false }) as HTMLInputElement;
+    const box = screen.getByLabelText<HTMLInputElement>("Draft link or number", { exact: false });
     expect(box.value).toBe(LEAGUE);
     expect(created).toEqual([]);
   });
 
   it("puts nothing in the box for a carried value that is not a league number", () => {
     show(read(null), { paste: "<script>alert(1)</script>" });
-    const box = screen.getByLabelText("Draft link or number", { exact: false }) as HTMLInputElement;
+    const box = screen.getByLabelText<HTMLInputElement>("Draft link or number", { exact: false });
     expect(box.value).toBe("");
   });
 
