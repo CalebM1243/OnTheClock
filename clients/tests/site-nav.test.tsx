@@ -143,7 +143,7 @@ describe("PageHeader", () => {
       "Keepers",
     );
     // The menu marks the section.
-    const menu = screen.getByRole("navigation", { name: "OnTheClock pages" });
+    const menu = screen.getByRole("navigation", { name: "Handcuff pages" });
     expect(menu.querySelector('[aria-current="page"]')?.textContent).toBe("Prep");
   });
 
@@ -158,7 +158,7 @@ describe("PageHeader", () => {
     render(<PageHeader page="dynasty" title="dynasty" />);
     expect(screen.getByRole("heading", { level: 1 }).textContent).toContain("dynasty");
     expect(screen.queryByRole("navigation", { name: /pages$/ })?.getAttribute("aria-label")).toBe(
-      "OnTheClock pages",
+      "Handcuff pages",
     );
   });
 });

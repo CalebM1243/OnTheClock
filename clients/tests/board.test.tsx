@@ -296,6 +296,32 @@ describe("BoardApp", () => {
     ).toBeTruthy();
   });
 
+  it("draws an empty list for a search with no match, and compares no tiers while searching", async () => {
+    const { fetch } = server();
+    render(<BoardApp serverUrl="https://otc.example" storage={new Memory()} fetch={fetch} />);
+    await screen.findByText("4 players in 2 tiers");
+    expect(screen.queryByText(/^next tier is/)).toBeTruthy();
+    const search = screen.getByRole("searchbox");
+    fireEvent.input(search, { target: { value: "player" } });
+    expect(screen.queryByText(/^next tier is/)).toBeNull();
+    fireEvent.input(search, { target: { value: "zzzz" } });
+    expect(screen.getByText(/No player or team matches “zzzz”/)).toBeTruthy();
+  });
+
+  it("goes back to the list's top when the position changes far down it", async () => {
+    const { fetch } = server();
+    render(<BoardApp serverUrl="https://otc.example" storage={new Memory()} fetch={fetch} />);
+    await screen.findByText("4 players in 2 tiers");
+    const section = document.querySelector(".otb-section") as HTMLElement;
+    const scrolled = vi.fn();
+    section.scrollIntoView = scrolled;
+    fireEvent.click(screen.getByRole("button", { name: "RB" }));
+    expect(scrolled).not.toHaveBeenCalled();
+    section.getBoundingClientRect = () => ({ top: -900 }) as DOMRect;
+    fireEvent.click(screen.getByRole("button", { name: "WR" }));
+    expect(scrolled).toHaveBeenCalledOnce();
+  });
+
   it("lists injured players apart from the tiers, with a badge", async () => {
     const injured: BoardOut = {
       ...BOARD,
@@ -326,6 +352,8 @@ describe("BoardApp", () => {
     const { fetch } = server(injured);
     render(<BoardApp serverUrl="https://otc.example" storage={new Memory()} fetch={fetch} />);
     await screen.findByText("Overall tiers");
+    // Said above the list too, not only in the fold under it.
+    expect(screen.getByText(/These are 2026 season projections/)).toBeTruthy();
     expect(screen.getByText(/✚ IR \(as of 2026\)/)).toBeTruthy();
     expect(screen.getByTitle(/Hurt Star was listed IR last season: still ranked/)).toBeTruthy();
     expect(screen.queryByText("Injured, not tiered")).toBeNull();

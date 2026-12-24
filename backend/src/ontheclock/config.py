@@ -45,6 +45,10 @@ class Settings(BaseSettings):
 
     environment: Literal["local", "test", "production"] = "local"
     log_level: str = "INFO"
+    player_pictures: bool = True
+    """``ONTHECLOCK_PLAYER_PICTURES=off`` takes the player pictures and team logos out of the
+    pages: the content policy stops allowing the two image servers, so no picture is
+    requested and every player shows his letters on his team's color."""
     sleeper_base_url: str = "https://api.sleeper.app/v1"
     sleeper_timeout_seconds: float = 10.0
     sleeper_calls_per_minute: float = Field(
@@ -58,6 +62,10 @@ class Settings(BaseSettings):
     """Wait before the first retry of a failed Sleeper call; it doubles per retry."""
     sleeper_max_wait_seconds: float = Field(default=5.0, ge=0)
     """A Sleeper call that would wait longer than this for its turn fails instead."""
+    sleeper_share_reads: bool = True
+    """The season pages and alerts keep Sleeper's answers for a few seconds and share
+    them (``adapters/sleeper/shared.py``). Off: every page asks Sleeper itself (the load
+    measurement's "before" runs, and a way back if sharing is ever suspect)."""
     sleeper_background_share: float = Field(default=0.3, gt=0, lt=1)
     """The part of the budget that everything except following live drafts may use
     (one-off lookups, reading past drafts). The rest is kept for live polling, so a

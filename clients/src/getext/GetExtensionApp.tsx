@@ -31,7 +31,7 @@ export interface GetExtensionProps {
   readonly folderFor?: (version: string) => string;
 }
 
-const folderOf = (version: string): string => `OnTheClock-${version}`;
+const folderOf = (version: string): string => `Handcuff-${version}`;
 
 /** On a phone: a computer is needed, and the link can be sent there. */
 function PhoneNotice(props: {
@@ -81,7 +81,7 @@ export function GetExtensionApp(props: GetExtensionProps): JSX.Element {
       <section class="ots-card" aria-labelledby="ote-what">
         <h2 id="ote-what">What it is for</h2>
         <p>
-          OnTheClock's Chrome extension reads your ESPN draft room and your ESPN league, which ESPN
+          Handcuff's Chrome extension reads your ESPN draft room and your ESPN league, which ESPN
           shares no other way. Sleeper leagues need no extension.
         </p>
         {props.phone && <PhoneNotice url={url} share={props.share} copy={props.copy} />}

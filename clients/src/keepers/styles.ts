@@ -1,6 +1,6 @@
 /** The keeper page's styles, over the shared site look and the League page's forms. */
 export const KEEPERS_CSS = `
-.otk-fold > summary { min-height: 44px; line-height: 44px; cursor: pointer; font-weight: 600; }
+.otk-fold > summary { font-weight: 600; }
 .otk-fold[open] > summary { margin-bottom: var(--ot-space-2); }
 .otk-fold > p { margin: 0; }
 .otk-grid { display: grid; gap: var(--ot-space-3); grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }

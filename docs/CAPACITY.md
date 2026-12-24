@@ -1,6 +1,6 @@
 # Capacity: how many drafts one server handles
 
-> **Set `ONTHECLOCK_MAX_ACCOUNTS` (added by PR 1118, default 200) to at most 50 for accounts that may all open Lineup and Waivers in the same five minutes on this plan (100 refuses 1% and the slowest tenth waits 5 s), and `ONTHECLOCK_MAX_ADVISED_DRAFTS` to 20 per CPU of advice, because on a Sunday morning our Sleeper call queue breaks first and on a draft evening the CPU does.** The account cap counts all accounts, not the ones awake at once, so it is a guide: issue #1123 is the fix that lets it go higher.
+> **Set `ONTHECLOCK_MAX_ACCOUNTS` (added by PR 1118, default 200) to at most 200 for accounts that may all open Lineup and Waivers in the same five minutes on this plan (with shared reads, 200 is clean; 400 refuses 4%), and `ONTHECLOCK_MAX_ADVISED_DRAFTS` to 20 per CPU of advice, because on a Sunday morning our Sleeper call queue breaks first and on a draft evening the CPU does.** The account cap counts all accounts, not the ones awake at once, so it is a guide.
 
 Measured 2026-12-15 with the load test (`backend/tests/load/run.py`) against a server
 process of its own, never production. The server ran as it does on Railway (the same app
@@ -67,6 +67,36 @@ the real number of accounts that fit is therefore lower than this table for peop
 open more than Lineup and Waivers.
 **Not run:** the 10-minute window, more than one CPU, real league histories, the
 Wednesday forecast job and the other tabs.
+
+### Sunday again, with shared reads (issue #1123, measured 2026-12-24)
+
+The season pages and alerts now keep a few answers and share one call between requests
+for the same thing (`adapters/sleeper/shared.py`: the week 60 s, a username's id 1 h,
+league members 1 day, league, rosters, matchups, transactions and a user's league list
+20 s; a person's Refresh skips them; `ONTHECLOCK_SLEEPER_SHARE_READS=false` is the "before"
+switch). Calls for the pages also take turns between accounts (`adapters/fair.py`), and
+the server's own calls (phone alerts) take every second turn and may wait 30 s; kept answers are dropped once past their time and held to 8 MB of JSON; an account that asks for 20 league numbers Sleeper doesn't know in 10 minutes is refused
+more first reads of leagues for a while. Same run as above (5-minute window, one CPU,
+600 calls a minute), raw JSON in `/mnt/project-files/capacity-1123/raw/`.
+
+| Accounts | Refused | Lineup p50 / p90 / max (s) | Waivers p50 / p90 / max (s) | Sleeper calls per account | Alerts: first / last sent (s), accounts reached |
+|---|---|---|---|---|---|
+| 50 | 0 | 0.19 / 0.29 / 2.2 | 0.12 / 0.22 / 0.45 | 13.0 (max 19) | 29 / 33, 25 of 25 |
+| 100 | 0 (was 1%) | 0.21 / **0.36** / 1.9 | 0.13 / 0.31 / 0.67 | 13.0 (max 19) | 36 / **47**, 50 of 50 (was 343 s) |
+| 200 | 0 (was 25%) | 0.22 / 1.4 / 2.2 | 0.14 / 0.76 / 1.9 | 13.9 (max 21) | 60 / 115, 100 of 100 |
+| 400 | **50 of 1,161 (4%)**, "Sleeper is unavailable" | 4.7 / 6.5 / 7.1 | 2.6 / 3.5 / 4.3 | 12.5 | 150 / 455, 200 of 200 |
+
+These four rows were measured before alert work got its own turns (the stand-in accounts pause between pages, so the difference is not expected to show); they were not rerun. Calls by kind at 100 accounts, before (2,021 calls) and after (1,302): the week 497 to 6,
+username lookups 495 to 50 (one per account that alerts), league members 198 to 100,
+league 350 to 245, rosters 349 to 245, matchups 197 to 242, transactions 282 to 284,
+user leagues 150 to 136 (matchups and transactions went up a little: more pages
+finished, none refused). **Refusals now start between 200 and 400 accounts** in this
+window. The issue's aim of 10 calls an account was not reached (13): the rest are
+reads of the person's own league, each read once or twice, and Lineup and Waivers
+are usually opened more than 20 s apart, so a longer keep would be the only way to
+share them, and it would put an alert on an older roster. This stand-in league has no
+history (see above), so the real number is lower for people who open more tabs.
+**Not run:** the 10-minute window, more than one CPU, real histories.
 
 ### Refusing kindly: `ONTHECLOCK_MAX_ADVISED_DRAFTS`
 

@@ -104,7 +104,7 @@ async function main() {
         const line = await options.locator("#attention-lines").innerText();
         check(
             line.startsWith(
-                "A newer OnTheClock is ready. Download it, replace the folder's contents, then press the round arrow on chrome://extensions.",
+                "A newer Handcuff is ready. Download it, replace the folder's contents, then press the round arrow on chrome://extensions.",
             ),
             "a day after the server has newer extension code, the settings page says to download it",
         );

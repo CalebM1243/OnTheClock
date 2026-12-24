@@ -1,6 +1,6 @@
 # What public text may claim
 
-One table of what OnTheClock may say about itself in public: the Stats page, the
+One table of what Handcuff may say about itself in public: the Stats page, the
 Strategies page, the guide, the store listing, the README and the front page. It
 exists so a stranger can trust the words and so nobody promises what our own tests did
 not show.

@@ -92,7 +92,7 @@ function BidBox(props: {
     >
       <p>
         <strong>Up for bids:</strong>{" "}
-        <span class="otp-pos" data-pos={block.position ?? ""}>
+        <span class="ot-pos" data-pos={block.position ?? ""}>
           {block.position ?? "?"}
         </span>{" "}
         {block.name}

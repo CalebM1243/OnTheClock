@@ -1,5 +1,5 @@
 /**
- * The stats page: what OnTheClock has measured about itself, each number with what it
+ * The stats page: what Handcuff has measured about itself, each number with what it
  * means, its interval where it has one, and its source. Everything shown comes from
  * the server's `GET /api/v1/stats`, which serves the checked-in scoreboard data, so the
  * page never holds a number of its own.
