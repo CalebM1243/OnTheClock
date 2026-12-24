@@ -348,5 +348,5 @@ export const DRAFT_NIGHT_CSS = `
 .otd-done { display: flex; flex-direction: column; gap: 8px; }
 .otd-done p, .ots-new-season p { margin: 0; color: var(--ot-text); }
 .ots-new-season { display: flex; flex-direction: column; gap: 8px; }
-.otd-done .ot-btn { min-height: 48px; text-decoration: none; }
+.otd-done .ot-btn { min-height: 50px; font-size: 15px; font-weight: 700; text-decoration: none; }
 `;
