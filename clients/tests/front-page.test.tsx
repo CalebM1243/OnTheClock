@@ -140,17 +140,29 @@ describe("the front page", () => {
     expect(list.textContent).toContain("you make every move yourself");
   });
 
-  it("shows one replay result with its small print beside it, and no guarantee or title claim", () => {
+  it("shows the playoff numbers big, with a short replay qualifier and a link to how it was tested", () => {
     page(probe("open"));
     const block = screen.getByRole("region", { name: "Results from past seasons" });
-    expect(block.textContent).toContain("63% with Handcuff's picks, 53% with the manager's own");
-    expect(block.textContent).toContain("Replays of 1,200 real Sleeper drafts");
-    expect(block.textContent).toContain("against real Sleeper managers of any skill");
+    expect(block.textContent).toContain("More trips to the playoffs");
+    expect(block.querySelector(".otf-big-yes")?.textContent).toBe("63%");
+    expect(block.textContent).toContain("with Handcuff's picks");
+    expect(block.textContent).toContain("53%");
+    expect(block.textContent).toContain("with the manager's own");
+    expect(block.textContent).toContain(
+      "In replays of 1,200 real drafts, before any trades or pickups.",
+    );
+    expect(screen.getByRole("link", { name: "How we tested" }).getAttribute("href")).toBe(
+      "stats/#how-we-tested",
+    );
     expect(block.textContent).toContain("About 0.9 more points a week from your lineup.");
-    expect(block.textContent).toContain("About half that with ESPN's lineup spots.");
-    expect(block.textContent).toContain("no trades or waiver claims for either side");
+    expect(block.textContent).toContain("On past Sleeper leagues, checking before every kickoff.");
+    // The long small print lives on the Stats page, not here.
+    expect(block.textContent).not.toContain("no trades or waiver claims");
+  });
+
+  it("never says proven, guaranteed, a ranking, a title number, or what users got", () => {
+    page(probe("open"));
     const text = document.body.textContent ?? "";
-    // Never "proven", a guarantee, a ranking claim, a title number, or a user's own result.
     expect(text).not.toMatch(
       /proven|guarantee|number one|#1|champion|title|\bbest\b|you will win/i,
     );

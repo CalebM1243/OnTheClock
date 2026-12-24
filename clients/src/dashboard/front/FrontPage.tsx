@@ -76,21 +76,18 @@ export function Mark(props: { readonly size: number }): JSX.Element {
   );
 }
 
-/** The results the page shows, in the owner's words (12-24, claims wording in docs/CLAIMS.md),
- * each with its small print. They are replays of past seasons, not what users got, and say so
- * beside the number. */
-export const RESULTS: readonly { readonly line: string; readonly smallPrint: string }[] = [
-  {
-    line: "More trips to the playoffs: 63% with Handcuff's picks, 53% with the manager's own.",
-    smallPrint:
-      "Replays of 1,200 real Sleeper drafts from 2025 and 2026 (first 13 weeks), one team in each, scored on real results, against real Sleeper managers of any skill. Same draft spot, no trades or waiver claims for either side.",
-  },
-  {
-    line: "About 0.9 more points a week from your lineup.",
-    smallPrint:
-      "On past Sleeper leagues, checking before every kickoff, against managers who check often. About half that with ESPN's lineup spots.",
-  },
-];
+/** The results the page shows, in the owner's words (12-24; wording rules in docs/CLAIMS.md).
+ * Replays of past seasons, not what users got; the page says so beside the numbers and the
+ * full method is on the Stats page, which the link leads to. */
+export const RESULT = {
+  title: "More trips to the playoffs",
+  with: { value: "63%", label: "with Handcuff's picks" },
+  without: { value: "53%", label: "with the manager's own" },
+  qualifier: "In replays of 1,200 real drafts, before any trades or pickups.",
+  lineup: "About 0.9 more points a week from your lineup.",
+  lineupNote: "On past Sleeper leagues, checking before every kickoff.",
+  how: { label: "How we tested", href: "stats/#how-we-tested" },
+} as const;
 
 /** What the app covers, in the order of a season. Drafts first: they are the specialty. */
 export const COVERS: readonly { readonly title: string; readonly text: string }[] = [
@@ -161,6 +158,31 @@ function KeyBox(props: {
   );
 }
 
+/** The results block: the playoff numbers big, the replay qualifier, and the way to the method. */
+function Result(): JSX.Element {
+  return (
+    <section class="otf-result" aria-label="Results from past seasons">
+      <p class="otf-result-title">{RESULT.title}</p>
+      <div class="otf-result-numbers">
+        <p>
+          <strong class="otf-big otf-big-yes">{RESULT.with.value}</strong>
+          <span>{RESULT.with.label}</span>
+        </p>
+        <p>
+          <strong class="otf-big">{RESULT.without.value}</strong>
+          <span>{RESULT.without.label}</span>
+        </p>
+      </div>
+      <p class="otf-result-print">
+        {RESULT.qualifier} <a href={RESULT.how.href}>{RESULT.how.label}</a>
+      </p>
+      <p class="otf-result-lineup">
+        {RESULT.lineup} <span>{RESULT.lineupNote}</span>
+      </p>
+    </section>
+  );
+}
+
 /** What the app covers, and what it does not cover yet. */
 function Covers(): JSX.Element {
   return (
@@ -218,14 +240,7 @@ export function FrontPage(props: {
         height={520}
         alt="The Handcuff panel in a draft: the top pick for your team with its reasons, and the other options with each one's chance of still being there at your next pick."
       />
-      <section class="otf-result" aria-label="Results from past seasons">
-        {RESULTS.map((result) => (
-          <div key={result.line}>
-            <p class="otf-result-line">{result.line}</p>
-            <p class="otf-result-print">{result.smallPrint}</p>
-          </div>
-        ))}
-      </section>
+      <Result />
       <div class="otf-actions">
         <a class="otf-secondary" href="extension/">
           Get the Chrome extension
@@ -298,11 +313,16 @@ export const FRONT_CSS = `
 .otf p, .otf ul { margin: 0; }
 .otf-brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 20px; color: var(--ot-accent); letter-spacing: -0.01em; }
 .otf-mark { flex: none; }
-.otf-result > div { display: flex; flex-direction: column; gap: 6px; }
-.otf-result > div + div { border-top: 1px solid var(--ot-line); padding-top: 12px; }
 .otf-result { border: 1px solid var(--ot-line); border-radius: 14px; background: var(--ot-surface); padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; }
-.otf-result-line { color: var(--ot-text); font-size: 17px; font-weight: 700; }
-.otf-result-print { color: var(--ot-muted); font-size: 13px; line-height: 1.45; }
+.otf-result-title { color: var(--ot-text-2); font-size: 15px; font-weight: 700; }
+.otf-result-numbers { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.otf-result-numbers p { display: flex; flex-direction: column; gap: 2px; }
+.otf-result-numbers span { color: var(--ot-muted); font-size: 14px; }
+.otf-big { font-size: 52px; line-height: 1; font-weight: 800; letter-spacing: -0.03em; color: var(--ot-muted); }
+.otf-big-yes { color: var(--ot-accent); }
+.otf-result-lineup span { color: var(--ot-muted); }
+.otf-result-lineup { color: var(--ot-text-2); font-size: 14px; border-top: 1px solid var(--ot-line); padding-top: 10px; }
+.otf-result-print { color: var(--ot-muted); font-size: 14px; }
 .otf-covers h2 { margin: 6px 0 8px; font-size: 18px; }
 .otf-covers ul { padding: 0; list-style: none; display: flex; flex-direction: column; gap: 12px; color: var(--ot-text-2); font-size: 15px; }
 .otf-covers strong { color: var(--ot-text); display: block; font-size: 16px; }
