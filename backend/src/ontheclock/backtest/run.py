@@ -85,12 +85,20 @@ from ontheclock.valuation.value import Baseline
 from ontheclock.workers import run_jobs
 
 ADVICE = "advice"
+ADVICE_PLANNED = "advice-planned"
+"""Snake replays only: the same advice put in the whole-draft planner's order, as the live
+server serves it for the pick on the clock (see ``AdviceDrafter.planned``). Never in the
+default set, so ``advice`` rows keep their meaning."""
 ADVICE_NO_ODDS = "advice-no-odds"
 ADP = "adp"
 LINEUPS = ("best", "projected", "wire", "replay")
 """How a week's lineup is set; see :attr:`BacktestConfig.lineups`."""
 ACTUAL = "actual"
 STRATEGIES = (ADVICE, ADVICE_NO_ODDS, ADP, ACTUAL)
+OPTIONAL_STRATEGIES = (ADVICE_PLANNED,)
+"""Strategies a run can ask for by name that the default set leaves out."""
+PREDICTING = (ADVICE, ADVICE_PLANNED)
+"""The strategies that need a pick model."""
 AUCTION_STRATEGIES = (ADVICE, ACTUAL)
 """What an auction replay compares: the auction advice (it uses no pick odds) and the
 real manager."""
@@ -176,9 +184,11 @@ class BacktestConfig:
             raise ValueError("part must be tune or test")
         if self.open_seal and self.part is not None:
             raise ValueError("the sealed drafts are in neither part: open the seal without one")
-        unknown = set(self.strategies) - set(STRATEGIES)
+        unknown = set(self.strategies) - set(STRATEGIES) - set(OPTIONAL_STRATEGIES)
         if unknown or not self.strategies:
-            raise ValueError(f"unknown strategies: {sorted(unknown)} (have {STRATEGIES})")
+            raise ValueError(
+                f"unknown strategies: {sorted(unknown)} (have {STRATEGIES + OPTIONAL_STRATEGIES})"
+            )
         if len(set(self.strategies)) != len(self.strategies):
             raise ValueError("a strategy is listed twice")
         if self.auction is not None:
@@ -242,6 +252,15 @@ class SeatResult(ReportModel):
     """Strategy -> the same team's points in each world of the season (see
     ``BacktestConfig.season_worlds``). Not written with the report: it is only what
     the comparisons' season luck is worked out from."""
+    plans: dict[str, tuple[int, int, int]] = Field(
+        default_factory=dict, exclude_if=lambda value: not value
+    )
+    """``advice-planned`` only. Strategy -> (picks planned, picks the server makes no plan
+    for, picks whose plan failed) at this seat. Left out of the report for every other
+    run, so older rows stay byte for byte the same."""
+    roster: dict[str, list[str]] = Field(default_factory=dict, exclude_if=lambda value: not value)
+    """``advice-planned`` only. Strategy -> the players it drafted (platform ids), for the
+    pooled "without the most helpful player" row (:mod:`ontheclock.backtest.pooled`)."""
     outbid_sales: dict[str, list[tuple[str, int, int]]] = Field(default_factory=dict)
     """Auctions only. Strategy -> each player it outbid another team for: (player id,
     what that team really paid, what the strategy paid)."""
@@ -319,6 +338,12 @@ class BacktestReport(ReportModel):
     stopped_early: bool
     seconds: float
     advice_fell_back: int = 0
+    planner_picks: dict[str, int] | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
+    """``advice-planned`` only: seat picks \"planned\", \"not_planned\" (the server makes no
+    plan for the draft, or there are no pick odds) and \"failed\" (the plan raised); in
+    all three today's advice picked, or the planner's order did."""
     """Seat picks the advice had no option for (the ADP drafter made them)."""
     seal_opened: bool = False
     """Whether this run replayed the sealed final-test drafts (and only those)."""
@@ -639,6 +664,19 @@ def _comparison(
     )
 
 
+def _planner_picks(rows: Sequence[SeatResult]) -> dict[str, int] | None:
+    """Picks planned, not planned and failed over every ``advice-planned`` seat, or
+    ``None`` when that strategy did not run."""
+    plans = [one for row in rows for name, one in row.plans.items() if name == ADVICE_PLANNED]
+    if not plans:
+        return None
+    return {
+        "planned": sum(p[0] for p in plans),
+        "not_planned": sum(p[1] for p in plans),
+        "failed": sum(p[2] for p in plans),
+    }
+
+
 def _group(
     rows: Sequence[SeatResult], strategies: Sequence[str], config: BacktestConfig
 ) -> GroupResult:
@@ -670,6 +708,9 @@ def _group(
     rng = np.random.default_rng(config.seed)
     comparisons: list[Comparison] = []
     pairs = [
+        (ADVICE_PLANNED, ADVICE),
+        (ADVICE_PLANNED, ADP),
+        (ADVICE_PLANNED, ACTUAL),
         (ADVICE, ADP),
         (ADVICE_NO_ODDS, ADP),
         (ADVICE, ADVICE_NO_ODDS),
@@ -701,7 +742,7 @@ def _drafter(
     if name == ADP:
         return adp, None
     predictor = None
-    if name == ADVICE and data.model is not None:
+    if name in PREDICTING and data.model is not None:
         predictor = LivePredictor(
             data.model,
             table,
@@ -717,6 +758,7 @@ def _drafter(
         rng=np.random.default_rng(_seed(config.seed, f"{draft.draft_hash}:{seat}")),
         settings=config.advice,
         team=config.team,
+        planned=name == ADVICE_PLANNED,
     )
     return advice, advice
 
@@ -750,7 +792,11 @@ def _usable(
     reasons: Counter[str] = Counter()
     seen = 0
     usable: list[CorpusDraft] = []
-    predicts = ADVICE in config.strategies and data.model is not None and config.auction is None
+    predicts = (
+        any(n in config.strategies for n in PREDICTING)
+        and data.model is not None
+        and config.auction is None
+    )
     if predicts:
         _check_split(data, config)
     for draft in drafts:
@@ -850,6 +896,9 @@ class _Played:
     outbid: int | None = None
     money_left: int | None = None
     outbid_sales: list[tuple[str, int, int]] | None = None
+    plans: tuple[int, int, int] | None = None
+    """``advice-planned`` only: picks planned, picks the server makes no plan for, picks
+    whose plan failed."""
 
 
 def _seat_result(
@@ -894,6 +943,8 @@ def _seat_result(
         outbid={n: t.outbid for n, t in played.items() if t.outbid is not None},
         money_left={n: t.money_left for n, t in played.items() if t.money_left is not None},
         outbid_sales={n: t.outbid_sales for n, t in played.items() if t.outbid_sales},
+        plans={n: t.plans for n, t in played.items() if t.plans is not None},
+        roster={n: list(t.roster) for n, t in played.items() if t.plans is not None},
         world_points={
             name: scores for name, team in played.items() if (scores := in_worlds(team.roster))
         },
@@ -994,6 +1045,12 @@ def replay_draft(
                 played[name] = _Played(
                     roster, score_weeks(roster), result.substitutions, len(result.gone)
                 )
+                if advice is not None and advice.planned:
+                    played[name].plans = (
+                        advice.plans_made,
+                        advice.plans_skipped,
+                        advice.plans_failed,
+                    )
             if advice is not None:
                 fell_back += advice.fell_back
         rows.append(_seat_result(draft, seat, played, league, positions, in_worlds))
@@ -1105,7 +1162,7 @@ def run_backtest(
     strategies = tuple(
         name
         for name in config.strategies
-        if name != ADVICE or data.model is not None or config.auction is not None
+        if name not in PREDICTING or data.model is not None or config.auction is not None
     )
     if not strategies:
         raise ValueError("no strategy left to run (advice needs a pick model)")
@@ -1162,7 +1219,11 @@ def run_backtest(
         by_bucket[row.bucket].append(row)
         by_third[_seat_third(row.seat, row.teams)].append(row)
     held_out = None
-    if data.model is not None and data.split is not None and ADVICE in strategies:
+    if (
+        data.model is not None
+        and data.split is not None
+        and any(n in strategies for n in PREDICTING)
+    ):
         split = data.split
         held_out = (
             f"{split.test_share:.0%} of {split.test_season} by draft id"
@@ -1181,6 +1242,7 @@ def run_backtest(
         stopped_early=stopped,
         seconds=round(clock() - start, 1),
         advice_fell_back=fell_back,
+        planner_picks=_planner_picks(rows),
         seal_opened=config.open_seal,
         auction=config.auction,
         auction_margin=None if config.auction is None else config.auction_margin,
