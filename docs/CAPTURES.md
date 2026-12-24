@@ -174,7 +174,7 @@ stay on the volume or in the git-ignored `data/` folder and are never committed.
 server keeps none), `capturesNote` (why, never an error's text: details are in the
 server log and on the admin route) and `capturesHead` (the chain head) and
 `capturesLinesAt` (the last read of player lines that worked, whether or not they had
-changed; the workflow logs it). It is `late` when, in season, Sleeper's
+changed; the workflow logs it) and `capturesRankersAt` (the same for ESPN's analysts' ranks, below). It is `late` when, in season, Sleeper's
 calendar hasn't been read for 36 hours, this week's projections are more than 30 hours
 old, player status more than 50 hours old, or any regular-season week since captures
 began has no projections at all ("missed week 5"). It is `full` at 95% of the size
@@ -193,6 +193,23 @@ projections are saved daily, whatever the calendar says, as in spring. The 2027 
 stand on these copies. The default limit is 300 MB (the volume is 500 MB): a second
 season's files count too, and at 200 MB the store would thin its player lines from
 mid-November 2027.
+
+**ESPN's analysts' own ranks** (`espn-rankers`, issue #877). ESPN's open
+default-league address (`.../leaguedefaults/3?view=kona_player_info&scoringPeriodId=0`, no
+login) holds, on each player, `player.rankings["0"]`: the pre-season places of eight named
+analysts (`rankSourceId` 3 Karabell, 5 Cockcroft, 6 Yates, 7 Clay, 9 Bowen, 10 Dopp,
+11 Moody, 12 Loza) within position. **Id 0 is ESPN's own average and has `rank` 0: it is
+kept as sent and 0 is never a place.** Unknown ids are kept too. ESPN wipes the lists when
+the next season starts, so they are saved once a day (23 hours apart) from 1 August to the
+first kickoff of the season (10 September if the schedule can't be read), whatever Sleeper's
+calendar says. Per player only the ESPN id, position id and each entry's `rankType`,
+`slotId`, `rankSourceId`, `rank` and `averageRank` are kept, nothing else (no names, no
+other week). Places are within position: group by (`rankType`, `slotId`), never across.
+An answer is kept only if at least 3 analysts (not id 0) each rank 150 or more players in
+`PPR`, and it is read with a 40 MB limit (December's answer was 27 MB). A failure is logged
+and never makes the health `late` or touches another kind; `capturesRankersAt` on
+`/healthz` shows the last good read. The lists are for private measurement and are never
+committed or shown.
 
 `.github/workflows/captures-health.yml` checks it every morning from April to January and fails on `late`, `full`, or no answer. A failed scheduled run emails the
 repository's owner.
