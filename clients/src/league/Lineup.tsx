@@ -50,6 +50,8 @@ import { NeedsKey } from "./NeedsKey";
 export const RAIN_RETRY_MS = 4000;
 
 export interface LineupProps {
+  /** Show the small "Phone alerts" link in the heading (the card is below). */
+  readonly alertsLink?: boolean;
   readonly serverUrl: string;
   readonly fetch: LeagueFetch;
   readonly token: string;
@@ -203,6 +205,7 @@ export function Lineup(props: LineupProps): JSX.Element {
         leagueId={leagueId}
         onRefresh={again}
         rainAsked={asked}
+        {...(props.alertsLink === true ? { aside: <AlertsLink /> } : {})}
         notice={<Freshness read={read} what="a newer lineup" />}
         news={<WhatChanged news={news.news} now={now()} onDismiss={news.dismiss} />}
       />
@@ -483,6 +486,7 @@ function MatchupNotes(props: {
 
 /** The matchup first, with the age of the projections and what games have begun to say. */
 function Matchup(props: {
+  readonly aside: JSX.Element | null;
   readonly lineup: LineupOut;
   readonly now: number;
   readonly onRefresh: () => void;
@@ -496,6 +500,7 @@ function Matchup(props: {
       changes={changes}
       title={`Week ${lineup.week} lineup`}
       hideScore
+      aside={props.aside}
       scope={oddsScope(lineup.live)}
     >
       <MatchupNotes lineup={lineup} todo={todo} />
@@ -731,6 +736,8 @@ export function LineupView(props: {
   readonly notice?: JSX.Element | null;
   /** The line saying what is new since the last read (`WhatChanged`). */
   readonly news?: JSX.Element | null;
+  /** Small, at the right end of the matchup's heading. */
+  readonly aside?: JSX.Element | null;
 }): JSX.Element {
   const { lineup } = props;
   const go =
@@ -742,7 +749,12 @@ export function LineupView(props: {
     <div class="otl-lineup" data-wide={!out}>
       {props.notice}
       <div class="otl-lineup-left">
-        <Matchup lineup={lineup} now={props.now} onRefresh={props.onRefresh} />
+        <Matchup
+          lineup={lineup}
+          now={props.now}
+          onRefresh={props.onRefresh}
+          aside={props.aside ?? null}
+        />
         {/* No seats: a knocked-out team, with nothing to set. The matchup says why. */}
         {!out && <ToDo lineup={lineup} {...(go ? { go } : {})} />}
         <Sure lineup={lineup} lateBid={null} platform={props.platform} card />
@@ -760,6 +772,23 @@ export function LineupView(props: {
       />
       {props.news}
     </div>
+  );
+}
+
+/** A link to the Phone alerts card below, small enough to sit in the matchup's heading. */
+function AlertsLink(): JSX.Element {
+  return (
+    <button
+      type="button"
+      class="otl-alertlink"
+      onClick={() => {
+        const title = document.getElementById("otl-alerts-title");
+        title?.scrollIntoView({ block: "start" });
+        title?.focus();
+      }}
+    >
+      Phone alerts
+    </button>
   );
 }
 
@@ -825,19 +854,6 @@ function LineupPanel(props: TabProps): JSX.Element {
   const username = platform === "sleeper" ? (loadChoice(storage)?.username ?? null) : null;
   return (
     <div class="otl-lineup">
-      {push && (
-        <button
-          type="button"
-          class="otl-alertlink"
-          onClick={() => {
-            const title = document.getElementById("otl-alerts-title");
-            title?.scrollIntoView({ block: "start" });
-            title?.focus();
-          }}
-        >
-          Phone alerts
-        </button>
-      )}
       <Lineup
         serverUrl={serverUrl}
         fetch={fetch}
@@ -847,6 +863,7 @@ function LineupPanel(props: TabProps): JSX.Element {
         username={username}
         now={now}
         onOpenTab={props.onOpenTab}
+        {...(push ? { alertsLink: true } : {})}
       />
       {push && (
         <PhoneAlerts

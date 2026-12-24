@@ -2,12 +2,18 @@
 export const LINEUP_CSS = `
 .otl-lineup, .otl-wv, .otl-lineup-left, .otl-lineup-right { display: flex; flex-direction: column; gap: var(--ot-space-4); min-width: 0; }
 .otl-wv-left, .otl-wv-right { display: flex; flex-direction: column; gap: var(--ot-space-4); min-width: 0; }
-.otl-wv-top:empty { display: none; }
+.otl-wv-head { display: flex; flex-direction: column; gap: var(--ot-space-4); }
+.otl-wv-head:empty { display: none; }
 @media (min-width: 900px) {
   .otl-lineup[data-wide="true"], .otl-wv { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); align-items: start; }
   .otl-lineup[data-wide="true"] > *, .otl-wv > * { grid-column: 1 / -1; }
-  .otl-lineup[data-wide="true"] > .otl-lineup-left, .otl-wv > .otl-wv-left { grid-column: 1; }
+  .otl-lineup[data-wide="true"] > .otl-lineup-left, .otl-wv > .otl-wv-left, .otl-wv > .otl-wv-roster { grid-column: 1; }
   .otl-lineup[data-wide="true"] > .otl-lineup-right, .otl-wv > .otl-wv-right { grid-column: 2; }
+  .otl-wv { grid-template-rows: auto auto 1fr; }
+  .otl-wv > .otl-wv-head { grid-row: 1; }
+  .otl-wv > .otl-wv-left { grid-row: 2; }
+  .otl-wv > .otl-wv-right { grid-row: 2 / 4; }
+  .otl-wv > .otl-wv-roster { grid-row: 3; }
 }
 .otl-lineup > p.ots-card { margin: 0; }
 .ots-card .otl-score { margin: 0 0 var(--ot-space-1); font-size: var(--ot-text-md); font-variant-numeric: tabular-nums; }
@@ -31,7 +37,7 @@ export const LINEUP_CSS = `
 .otl-seat { display: block; padding-left: 44px; text-indent: -44px; }
 .otl-seat .otl-slot { min-width: 44px; text-indent: 0; }
 .otl-notes > * { margin: 0 0 var(--ot-space-2); font-size: var(--ot-text-sm); color: var(--ot-muted); }
-.otl-alertlink { align-self: flex-start; background: none; border: 0; padding: 0; min-height: 44px; color: var(--ot-link); font: inherit; font-size: var(--ot-text-sm); text-decoration: underline; cursor: pointer; }
+.otl-alertlink { background: none; border: 0; padding: 0 var(--ot-space-1); min-height: 44px; flex: none; color: var(--ot-link); font: inherit; font-size: var(--ot-text-sm); text-decoration: underline; cursor: pointer; }
 .otl-slot { display: inline-block; min-width: 3.4em; color: var(--ot-muted); font-size: var(--ot-text-xs); font-weight: 700; }
 .ots-card .otl-steps { margin: var(--ot-space-2) 0; padding-left: 1.4rem; }
 .otl-steps li { margin-bottom: var(--ot-space-2); }

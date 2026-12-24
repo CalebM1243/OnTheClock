@@ -266,7 +266,14 @@ async function layoutWorks(browser, base) {
                         ...root.querySelectorAll(
                             ":scope > section, :scope > div > section, :scope > details, :scope > div > details",
                         ),
-                    ].filter((el) => el.getBoundingClientRect().height > 0);
+                    ].filter(
+                        // Only a card with something to tab to has a keyboard order.
+                        (el) =>
+                            el.getBoundingClientRect().height > 0 &&
+                            el.querySelector(
+                                "a[href], button, input, select, summary, [tabindex]",
+                            ) !== null,
+                    );
                     const rect = (el) => el.getBoundingClientRect();
                     // A full-width card ends a block: inside a block the order seen is a column
                     // at a time, and the blocks follow each other.
@@ -289,7 +296,7 @@ async function layoutWorks(browser, base) {
                         } else block.push(el);
                     }
                     flush();
-                    const change = root.querySelector("#otl-lineup-changes, #otl-lineup-holes");
+                    const change = root.querySelector(".otl-swap");
                     return {
                         height: rect(root).height,
 
@@ -311,10 +318,10 @@ async function layoutWorks(browser, base) {
                     tab === "lineup" &&
                     device.startsWith("390") &&
                     info.changeBottom !== null &&
-                    info.changeBottom > 844 + 300
+                    info.changeBottom > 844
                 )
                     found.push(
-                        `${label} at ${device}: the first change is far down (${Math.round(info.changeBottom)} px)`,
+                        `${label} at ${device}: the first change is not fully on the first screen (${Math.round(info.changeBottom)} px)`,
                     );
             } finally {
                 await page.close();

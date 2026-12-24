@@ -450,10 +450,10 @@ export function AdviceView(props: {
     guillotine !== null && !guillotineFirst ? <GuillotineSection league={guillotine} /> : null;
   return (
     <div class="otl-wv">
-      {props.fresh !== undefined && <Freshness read={props.fresh} what="newer moves" />}
-      {guillotine !== null && guillotineFirst && <GuillotineSection league={guillotine} />}
-      {!out && (
-        <div class="otl-wv-top">
+      <div class="otl-wv-head">
+        {props.fresh !== undefined && <Freshness read={props.fresh} what="newer moves" />}
+        {guillotine !== null && guillotineFirst && <GuillotineSection league={guillotine} />}
+        {!out && (
           <AlertsSection
             key={props.seen?.key}
             advice={advice}
@@ -461,8 +461,8 @@ export function AdviceView(props: {
             now={props.now}
             label={playerLabel}
           />
-        </div>
-      )}
+        )}
+      </div>
       <div class="otl-wv-left">
         {!out && (
           <MovesSection
@@ -473,10 +473,12 @@ export function AdviceView(props: {
             {...(props.go ? { go: props.go } : {})}
           />
         )}
-        <RosterSection advice={advice} />
       </div>
       <div class="otl-wv-right">
         <WaiverAside advice={advice} now={props.now} out={out} guillotine={guillotineAside} />
+      </div>
+      <div class="otl-wv-roster">
+        <RosterSection advice={advice} />
       </div>
       {props.news}
     </div>
