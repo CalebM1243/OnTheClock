@@ -27,6 +27,7 @@ from ontheclock.adapters.errors import (
 from ontheclock.adapters.sleeper import PollingConfig, SleeperClient, SleeperDraftSource
 from ontheclock.adapters.sleeper.client import FRESH_PARAM
 from ontheclock.domain import DraftStatus
+from ontheclock.domain.enums import RosterSlot
 from ontheclock.domain.events import (
     ContextLoaded,
     DraftEvent,
@@ -36,6 +37,7 @@ from ontheclock.domain.events import (
     SourceRecovered,
     StatusChanged,
 )
+from ontheclock.domain.models import DraftContext
 from ontheclock.engine import DraftEngine
 from tests.conftest import FIXED_NOW, FakeSleeperAPI, load_sleeper
 
@@ -55,6 +57,7 @@ class Driver:
         self.fake = fake
         self.now = 0.0
         self.sleeps: list[float] = []
+        self.limit = 3600.0
         self._schedule: list[tuple[float, Change]] = []
 
     def at(self, seconds: float, *changes: Change) -> None:
@@ -70,7 +73,7 @@ class Driver:
         self.now += seconds
         while self._schedule and self._schedule[0][0] <= self.now:
             self._schedule.pop(0)[1](self.fake)
-        if self.now > 3600:  # pragma: no cover - guard against a hung test
+        if self.now > self.limit:  # pragma: no cover - guard against a hung test
             raise AssertionError("polling loop did not finish")
 
     def source(
@@ -1313,3 +1316,158 @@ def test_the_hint_budget_is_bounded() -> None:
         PollingConfig(nudged_polls_per_minute=-1)
     with pytest.raises(ValueError, match="nudged_polls_per_minute"):
         PollingConfig(nudged_polls_per_minute=10_000)
+
+
+# ------------------------------------------- league settings and changed picks (#1214)
+
+LEAGUE_ID = "1180000000000000001"
+LEAGUE = f"/league/{LEAGUE_ID}"
+ROSTERS = f"{LEAGUE}/rosters"
+USERS = f"{LEAGUE}/users"
+
+
+def contexts(events: list[DraftEvent]) -> list[DraftContext]:
+    return [e.context for e in events if isinstance(e, ContextLoaded)]
+
+
+def late_changes(fake: FakeSleeperAPI) -> None:
+    """A commissioner's late edits: scoring, lineup spots, a manager and a keeper."""
+    league = fake.responses[LEAGUE]
+    fake.responses[LEAGUE] = league | {
+        "scoring_settings": league["scoring_settings"] | {"rec": 0.0},
+        "roster_positions": ["QB", "QB", *league["roster_positions"][2:]],
+    }
+    users = fake.responses[USERS]
+    fake.responses[USERS] = [users[0] | {"display_name": "New Manager"}, *users[1:]]
+    rosters = fake.responses[ROSTERS]
+    fake.responses[ROSTERS] = [rosters[0] | {"keepers": ["5020"]}, *rosters[1:]]
+
+
+def pre_draft(driver: Driver) -> None:
+    set_status("pre_draft")(driver.fake)
+    driver.fake.responses[PICKS] = []
+
+
+async def test_late_league_changes_arrive_when_the_draft_starts(
+    driver: Driver, sleeper_client: SleeperClient
+) -> None:
+    pre_draft(driver)
+    driver.at(20, late_changes)
+    driver.at(40, set_status("drafting"))
+    driver.at(70, set_status("complete"))
+    events = await collect(driver.source(sleeper_client))
+
+    first, last = contexts(events)[0], contexts(events)[-1]
+    assert first.scoring.points_per_reception == 1.0
+    assert last.scoring.points_per_reception == 0.0
+    assert last.roster.slots[RosterSlot.QB] == 2
+    assert "5020" in [k.player_platform_id for k in last.keepers]
+    owner = driver.fake.responses[ROSTERS][0]
+    assert last.manager(str(owner["roster_id"])).display_name == "New Manager"
+
+
+async def test_a_failed_league_read_at_the_start_keeps_the_old_copy_and_tries_again(
+    driver: Driver, sleeper_client: SleeperClient
+) -> None:
+    pre_draft(driver)
+    good = driver.fake.responses[LEAGUE]
+    changed: list[Any] = []
+
+    def break_it(fake: FakeSleeperAPI) -> None:
+        late_changes(fake)
+        changed.append(fake.responses[LEAGUE])
+        fake.responses[LEAGUE] = "not a league"
+
+    def mend_it(fake: FakeSleeperAPI) -> None:
+        fake.responses[LEAGUE] = changed[0]
+
+    driver.at(20, break_it)
+    driver.at(30, set_status("drafting"))
+    driver.at(100, mend_it)
+    driver.at(160, set_status("complete"))
+    events = await collect(driver.source(sleeper_client))
+
+    assert not [e for e in events if isinstance(e, SourceDegraded)]
+    status = next(e.current for e in events if isinstance(e, StatusChanged))
+    assert status is DraftStatus.DRAFTING
+    assert good["scoring_settings"]["rec"] == 1.0
+    assert contexts(events)[-1].scoring.points_per_reception == 0.0
+
+
+async def test_league_data_is_read_again_every_few_minutes_before_the_start_only(
+    driver: Driver, sleeper_client: SleeperClient
+) -> None:
+    pre_draft(driver)
+    driver.limit = 8000
+    driver.at(3600, late_changes)
+    reads: list[int] = []
+    driver.at(7200, lambda f: reads.append(f.calls.count(LEAGUE)))
+    driver.at(7210, set_status("complete"))
+    events = await collect(driver.source(sleeper_client))
+
+    assert 15 <= reads[0] < 30
+    assert contexts(events)[-1].scoring.points_per_reception == 0.0
+
+
+async def test_a_changed_draft_order_reads_the_league_again(
+    driver: Driver, sleeper_client: SleeperClient
+) -> None:
+    def reorder(fake: FakeSleeperAPI) -> None:
+        late_changes(fake)
+        order = fake.responses[DRAFT]["draft_order"]
+        (a, x), (b, y) = list(order.items())[:2]
+        fake.responses[DRAFT] = fake.responses[DRAFT] | {"draft_order": order | {a: y, b: x}}
+
+    driver.at(5, reorder)
+    driver.at(70, set_status("complete"))
+    events = await collect(driver.source(sleeper_client))
+    assert contexts(events)[-1].scoring.points_per_reception == 0.0
+
+
+def edit_pick(pick_no: int, **changes: Any) -> Change:
+    def apply(fake: FakeSleeperAPI) -> None:
+        picks = copy.deepcopy(fake.responses[PICKS])
+        picks[pick_no - 1] |= changes
+        fake.responses[PICKS] = picks
+
+    return apply
+
+
+async def test_a_pick_moved_to_another_team_is_sent_again(
+    driver: Driver, sleeper_client: SleeperClient, all_picks: list[dict[str, Any]]
+) -> None:
+    driver.fake.responses[PICKS] = all_picks[:10]
+    moved_to = next(
+        p["roster_id"] for p in all_picks[:10] if p["roster_id"] != all_picks[3]["roster_id"]
+    )
+    driver.at(5, edit_pick(4, roster_id=moved_to))
+    driver.at(70, set_status("complete"))
+    events = await collect(driver.source(sleeper_client))
+
+    assert [e.from_pick_no for e in events if isinstance(e, PicksInvalidated)] == [4]
+    last = [e.pick for e in events if isinstance(e, PickMade) and e.pick.pick_no == 4][-1]
+    assert last.manager.platform_id == str(moved_to)
+
+
+async def test_an_auction_sale_given_to_another_team_at_another_price(
+    fake_sleeper: FakeSleeperAPI, sleeper_client: SleeperClient
+) -> None:
+    fake_sleeper.load_scenario("league_auction")
+    draft_id = load_sleeper("league_auction", "draft")["draft_id"]
+    path = f"/draft/{draft_id}"
+    sales = load_sleeper("league_auction", "picks")[:8]
+    fake_sleeper.responses[f"{path}/picks"] = sales
+    fake_sleeper.responses[path] = fake_sleeper.responses[path] | {"status": "drafting"}
+    driver = Driver(fake_sleeper)
+    edited = copy.deepcopy(sales)
+    edited[3]["roster_id"] = 5
+    edited[3]["metadata"]["amount"] = "17"
+    driver.at(5, lambda f: f.responses.__setitem__(f"{path}/picks", edited))
+    driver.at(
+        70, lambda f: f.responses.__setitem__(path, f.responses[path] | {"status": "complete"})
+    )
+    events = await collect(driver.source(sleeper_client, draft_id))
+
+    assert [e.from_pick_no for e in events if isinstance(e, PicksInvalidated)] == [4]
+    last = [e.pick for e in events if isinstance(e, PickMade) and e.pick.pick_no == 4][-1]
+    assert (last.manager.platform_id, last.auction_amount) == ("5", 17)
