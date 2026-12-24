@@ -1201,3 +1201,66 @@ describe("Overlay on a finished draft", () => {
     expect(r.port.said).toContainEqual({ kind: "watch", draftId: "123", slot: 2 });
   });
 });
+
+describe("Overlay follows the team when the draft order changes", () => {
+  /** A live message whose board puts manager `who` in column `column` and another
+   * manager in the column `who` left (or none: `who` gone). */
+  function reshuffled(order: Record<string, string>): ToPage {
+    const live = demoMessages(demo()).find((m) => m.type === "live")!;
+    const context = { ...live.snapshot.context, slotToManagerId: order };
+    return { kind: "message", message: { ...live, snapshot: { ...live.snapshot, context } } };
+  }
+  const watched = (r: Rig): (number | null)[] =>
+    r.port.said.flatMap((m) => (m.kind === "watch" ? [m.slot] : []));
+
+  it("remembers who holds the chosen column, then goes where they go", async () => {
+    const r = rig();
+    r.storage.data = { slots: { "123": 3 } };
+    await r.start();
+    r.port.send({ kind: "status", status: { phase: "open" } });
+    r.port.send(reshuffled({ "3": "mine", "10": "other" }));
+    await settle();
+    expect(r.storage.data.managers).toEqual({ "123": "mine" });
+    r.port.send(reshuffled({ "10": "mine", "3": "other" }));
+    await settle();
+    expect(watched(r)).toEqual([3, 10]);
+    expect(r.storage.data.slots).toEqual({ "123": 10 });
+    await r.see("The draft order changed: your first pick is now 1.10.");
+    // The same board again changes nothing.
+    r.port.send(reshuffled({ "10": "mine", "3": "other" }));
+    expect(watched(r)).toEqual([3, 10]);
+  });
+
+  it("uses the manager saved earlier, even if the order changed while the page was closed", async () => {
+    const r = rig();
+    r.storage.data = { slots: { "123": 3 }, managers: { "123": "mine" } };
+    await r.start();
+    r.port.send(reshuffled({ "10": "mine", "3": "other" }));
+    await settle();
+    expect(watched(r)).toEqual([3, 10]);
+  });
+
+  it("asks for the team again when the manager has left the draft", async () => {
+    const r = rig();
+    r.storage.data = { slots: { "123": 3 }, managers: { "123": "mine" } };
+    await r.start();
+    r.port.send(reshuffled({ "3": "other" }));
+    await settle();
+    expect(watched(r)).toEqual([3, null]);
+    expect(r.storage.data.slots).toEqual({});
+    expect(r.storage.data.managers).toEqual({});
+    await r.see("no longer in this draft");
+  });
+
+  it("forgets the old manager when the person picks another team by hand", async () => {
+    const r = rig();
+    r.storage.data = { slots: { "123": 7 } };
+    await r.start();
+    r.feed();
+    await settle();
+    expect(Object.keys(r.storage.data.managers as object)).toEqual(["123"]);
+    await r.changeTeam(5);
+    expect(r.storage.data.slots).toEqual({ "123": 5 });
+    expect(r.storage.data.managers ?? {}).toEqual({});
+  });
+});

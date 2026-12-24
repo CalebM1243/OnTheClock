@@ -16,11 +16,12 @@ import { useTags } from "./useTags";
 import type { JSX } from "preact";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 
-import type { Presence } from "../core/api.gen";
+import type { DraftContext, Presence } from "../core/api.gen";
 import { ChannelClient, ESPN_FEED_ID, type ChannelOptions } from "../core/channel";
 import type { Hello } from "../core/messages";
 import { sayPresence, type FetchLike } from "../core/presence";
 import { checkServerUrl } from "../core/server-url";
+import { checkSeat } from "../core/seat-follow";
 import { draftIdFromInput } from "../core/sleeper";
 import { DraftStore } from "../core/state";
 import type { ByHandOffer, Refind } from "../core/view";
@@ -506,23 +507,54 @@ async function signOutThen(
 function movedTo(was: Remembered, to: string, slot: number | null): Remembered {
   const { [to]: _old, ...others } = was.slots;
   return withoutLooked(
-    { ...was, draftId: to, slots: slot === null ? others : { ...others, [to]: slot } },
+    withoutManager(
+      { ...was, draftId: to, slots: slot === null ? others : { ...others, [to]: slot } },
+      to,
+    ),
     to,
   );
+}
+
+/** `draftId`'s team is no manager in particular until a live board says who holds it. */
+function withoutManager(was: Remembered, draftId: string): Remembered {
+  const { managers, ...rest } = was;
+  if (managers === undefined || !Object.hasOwn(managers, draftId)) return was;
+  const { [draftId]: _old, ...left } = managers;
+  return Object.keys(left).length === 0 ? rest : { ...rest, managers: left };
+}
+
+/** The board says who holds the team's column. */
+function withManager(was: Remembered, draftId: string, managerId: string): Remembered {
+  return { ...was, managers: { ...was.managers, [draftId]: managerId } };
+}
+
+/** The team's manager moved to `slot` in the draft order: the team stays, its column moves. */
+function withMovedSeat(was: Remembered, draftId: string, slot: number): Remembered {
+  const { [draftId]: _old, ...others } = was.slots;
+  return { ...was, slots: { ...others, [draftId]: slot } };
+}
+
+/** The team's manager left the draft: no team is held for it (the panel asks). */
+function withoutSeat(was: Remembered, draftId: string): Remembered {
+  const { [draftId]: _old, ...others } = was.slots;
+  return withoutLooked(withoutManager({ ...was, slots: others }, draftId), draftId);
 }
 
 /** What is remembered once `slot` is chosen for `draftId`: the newest choice goes
  * last, so the oldest drafts are the ones forgotten. */
 function withSlot(was: Remembered, draftId: string, slot: number): Remembered {
   const { [draftId]: _old, ...others } = was.slots;
-  return withoutLooked({ ...was, slots: { ...others, [draftId]: slot } }, draftId);
+  return withoutLooked(
+    withoutManager({ ...was, slots: { ...others, [draftId]: slot } }, draftId),
+    draftId,
+  );
 }
 
 /** `slot` was found by the page (not chosen by hand): it is looked up again next time. */
 function withLookedSlot(was: Remembered, draftId: string, slot: number): Remembered {
   const { [draftId]: _old, ...others } = was.slots;
   const looked = [...(was.looked ?? []).filter((id) => id !== draftId), draftId];
-  return { ...was, slots: { ...others, [draftId]: slot }, looked };
+  return withoutManager({ ...was, slots: { ...others, [draftId]: slot }, looked }, draftId);
 }
 
 /** `draftId`'s team is a hand-made choice from now on. */
@@ -553,12 +585,16 @@ function useChannel(
     readonly token: string;
     /** The ESPN draft room was reloaded: this id took over the one followed. */
     readonly onMoved: (to: string, slot: number | null) => void;
+    /** A live board arrived: the draft order may have changed under the team. */
+    readonly onLive: (context: DraftContext) => void;
   },
 ): void {
   const { draftId, slot, token } = following;
   // The latest one, without opening the channel again when only it has changed.
   const moved = useRef(following.onMoved);
   moved.current = following.onMoved;
+  const live = useRef(following.onLive);
+  live.current = following.onLive;
   useEffect(() => {
     if (draftId === null) return undefined;
     opened.current += 1;
@@ -572,7 +608,10 @@ function useChannel(
         onStatus: (status) => store.dispatch({ kind: "status", status, at: Date.now() }),
         onMessage: (message) => {
           if (message.type === "moved") moved.current(message.draftId, message.slot);
-          else store.dispatch({ kind: "message", message, heardAt: Date.now() });
+          else {
+            store.dispatch({ kind: "message", message, heardAt: Date.now() });
+            if (message.type === "live") live.current(message.snapshot.context);
+          }
         },
       },
       props.createClient,
@@ -688,13 +727,14 @@ export function App(props: AppProps): JSX.Element {
 
   const now = { following, draftId, slot, remembered, update };
   const { refind, noteDraft } = useEspnRefind(props, store, now);
-  const seat = useSeat(props, now);
+  const team = useTeam(props, now);
 
   useChannel(props, store, opened, setClient, {
     draftId: following ? draftId : null,
     slot,
     token: remembered.token,
     onMoved: (to, column) => update(movedTo(remembered, to, column)),
+    onLive: team.onLive,
   });
 
   if (!following || draftId === null) {
@@ -729,12 +769,12 @@ export function App(props: AppProps): JSX.Element {
         store={store}
         refind={refind}
         slot={slot}
-        findingTeam={seat.finding}
-        notice={seat.notice}
+        findingTeam={team.finding}
+        notice={team.notice}
         tags={tags}
         keepersPage="keepers/"
         onGoByHand={openPractice}
-        onChooseSlot={(chosen) => chooseSlot(store, now, chosen)}
+        onChooseSlot={(chosen) => chooseSlot(store, now, chosen, team.forget)}
         onSayPresence={(team, presence) => {
           const ticket = opened.current;
           const current = (): boolean => opened.current === ticket;
@@ -745,6 +785,53 @@ export function App(props: AppProps): JSX.Element {
       />
     </DraftPlayers>
   );
+}
+
+/** The team held belongs to a manager, not to a column: when a live board puts that
+ * manager in another column (the commissioner reshuffled), the page follows them there
+ * and says so once. A manager who left the draft clears the team, so the panel asks. */
+function useOrderChange(now: SeatNow): {
+  readonly onLive: (context: DraftContext) => void;
+  readonly notice: string | null;
+  readonly clear: () => void;
+} {
+  const [said, setSaid] = useState<{ draftId: string; text: string } | null>(null);
+  const latest = useRef(now);
+  latest.current = now;
+  useEffect(() => {
+    if (!now.following) setSaid(null);
+  }, [now.following]);
+  const onLive = (context: DraftContext): void => {
+    const { following, draftId, slot, remembered, update } = latest.current;
+    if (!following || draftId === null || slot === null) return;
+    const check = checkSeat(context, remembered.managers?.[draftId] ?? null, slot);
+    if (check.kind === "same") return;
+    if (check.kind === "learn") {
+      update(withManager(remembered, draftId, check.managerId));
+      return;
+    }
+    setSaid({ draftId, text: check.notice });
+    update(
+      check.kind === "gone"
+        ? withoutSeat(remembered, draftId)
+        : withMovedSeat(remembered, draftId, check.slot),
+    );
+  };
+  const notice = said !== null && said.draftId === now.draftId ? said.text : null;
+  return { onLive, notice, clear: () => setSaid(null) };
+}
+
+/** What keeps the person's team right: their seat in a league's draft, and their
+ * manager when the order changes. */
+function useTeam(props: AppProps, now: SeatNow) {
+  const seat = useSeat(props, now);
+  const order = useOrderChange(now);
+  return {
+    finding: seat.finding,
+    notice: seat.notice ?? order.notice,
+    onLive: order.onLive,
+    forget: order.clear,
+  };
 }
 
 /** How long the panel says "Finding your team…" before it asks, as it always has. */
@@ -811,13 +898,15 @@ function useSeat(
 /** The person picked a team by hand: it is kept, and never looked for again. The same
  * team as is held changes nothing but that; another one drops what the old team's
  * channel held, now and not a frame later. */
-function chooseSlot(store: DraftStore, now: SeatNow, chosen: number): void {
+function chooseSlot(store: DraftStore, now: SeatNow, chosen: number, forget: () => void): void {
   const { draftId, slot, remembered } = now;
   if (draftId === null) return;
   if (chosen === slot) {
     if ((remembered.looked ?? []).includes(draftId)) now.update(withoutLooked(remembered, draftId));
     return;
   }
+  // What is held is another team's (or no team's): drop it now, not a frame later.
+  forget();
   store.dispatch({ kind: "reset" });
   now.update(withSlot(remembered, draftId, chosen));
 }

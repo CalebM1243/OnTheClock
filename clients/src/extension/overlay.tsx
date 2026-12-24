@@ -26,12 +26,14 @@ import { PANEL_CSS } from "../ui/styles";
 import { DOCK_STYLE_ID, dockWidth, dockedHostCss, pageCss, type DockSpec } from "./dock";
 import type { ToPage, ToWorker } from "./protocol";
 import {
+  forgetSlot,
   loadPanelMemory,
   rememberCollapsed,
   rememberSlot,
   type KeyValueStore,
   type PanelThemeChoice,
 } from "./settings";
+import { checkSeat } from "../core/seat-follow";
 
 /** The part of a `chrome.runtime.Port` that is used. */
 export interface WorkerPort {
@@ -103,6 +105,11 @@ export class Overlay {
   private draftId: string | null = null;
   private notice: string | null = null;
   private slot: number | null = null;
+  /** The manager in `slot` on the board (null: not seen yet). The team is theirs, so
+   * when the draft order changes the panel follows them to their new column. */
+  private managerId: string | null = null;
+  /** Said once when the order changed under the person's team. */
+  private seatNotice: string | null = null;
   /** The person picked another team (now or before): the board no longer moves it. */
   private chosen = false;
   /** A choice made while the person's own column wasn't known: the first board that
@@ -240,9 +247,11 @@ export class Overlay {
     let slot: number | null;
     let collapsed = false;
     let chosen = false;
+    let managerId: string | null = null;
     try {
       const memory = await loadPanelMemory(this.deps.storage);
       chosen = memory.slots[draftId] !== undefined;
+      managerId = memory.managers[draftId] ?? null;
       slot = memory.slots[draftId] ?? this.deps.defaultSlot?.(draftId) ?? null;
       collapsed = memory.collapsed;
       this.theme = memory.theme;
@@ -252,6 +261,8 @@ export class Overlay {
     }
     if (this.dead || this.generation !== generation) return;
     this.slot = slot;
+    this.managerId = managerId;
+    this.seatNotice = null;
     this.chosen = chosen;
     this.unsettled = chosen;
     this.ownColumn = null;
@@ -310,7 +321,7 @@ export class Overlay {
         <LivePanel
           store={this.store}
           slot={this.slot}
-          notice={this.notice}
+          notice={this.seatNotice ?? this.notice}
           collapsed={this.collapsed}
           theme={this.theme === "device" ? undefined : this.theme}
           onChooseSlot={(slot) => this.chooseSlot(slot)}
@@ -364,6 +375,8 @@ export class Overlay {
     this.unsettled = this.ownColumn === null;
     if (slot === this.slot) return;
     void rememberSlot(this.deps.storage, this.draftId, slot).catch(() => undefined);
+    this.managerId = null;
+    this.seatNotice = null;
     this.follow(this.draftId, slot);
   }
 
@@ -378,7 +391,44 @@ export class Overlay {
     this.ownColumn = slot;
     if (this.unsettled) this.chosen = slot !== this.slot;
     this.unsettled = false;
-    if (!this.chosen && slot !== this.slot) this.follow(this.draftId, slot);
+    if (!this.chosen && slot !== this.slot) {
+      this.managerId = null;
+      this.follow(this.draftId, slot);
+    }
+  }
+
+  /** The team held is a manager, not a column: when the board moves them, so does the
+   * panel (and the saved choice), with one word about it. */
+  private followSeat(message: ChannelMessage): void {
+    const draftId = this.draftId;
+    if (draftId === null || this.slot === null || message.type !== "live") return;
+    // The person's own ESPN team is followed by `followOwnTeam`; this is for a team
+    // chosen (or remembered) in the panel.
+    if (!this.chosen) return;
+    const check = checkSeat(message.snapshot.context, this.managerId, this.slot);
+    if (check.kind === "same") return;
+    if (check.kind === "learn") {
+      this.managerId = check.managerId;
+      void rememberSlot(this.deps.storage, draftId, this.slot, check.managerId).catch(
+        () => undefined,
+      );
+      return;
+    }
+    this.seatNotice = check.notice;
+    this.store.dispatch({ kind: "otherTeam" });
+    if (check.kind === "gone") {
+      this.slot = null;
+      this.managerId = null;
+      this.chosen = false;
+      void forgetSlot(this.deps.storage, draftId).catch(() => undefined);
+    } else {
+      this.slot = check.slot;
+      void rememberSlot(this.deps.storage, draftId, check.slot, this.managerId).catch(
+        () => undefined,
+      );
+    }
+    this.draw();
+    this.say({ kind: "watch", draftId, slot: this.slot });
   }
 
   private follow(draftId: string, slot: number): void {
@@ -491,6 +541,7 @@ export class Overlay {
           heardAt: (this.deps.now ?? Date.now)(),
         });
         this.followOwnTeam(message.message);
+        this.followSeat(message.message);
       } else if (message.kind === "presence") this.presenceAnswered(message.result);
       else if (message.kind === "facts") this.facts = message.facts;
       else if (message.kind === "tags") {
