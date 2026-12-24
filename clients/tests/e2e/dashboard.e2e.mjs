@@ -303,12 +303,13 @@ async function main() {
         );
         // The strategies page too: one card per strategy and its chart.
         await page.goto(`${serverUrl}/strategies/index.html`);
-        await page.getByText("Points per season against the advice", { exact: true }).waitFor();
+        await page.getByText("Draft strategies", { exact: true }).waitFor();
         check(
             (await fits(page)) &&
                 (await page.locator("svg.ots-chart").count()) === 1 &&
-                (await page.locator(".otg-card").count()) === strategies.strategies.length,
-            "the strategies page uses the remembered key, shows every strategy and fits a phone",
+                (await page.locator(".otg-row").count()) === strategies.strategies.length &&
+                (await page.evaluate(() => document.documentElement.scrollHeight)) <= 2600,
+            "the strategies page uses the remembered key, shows every strategy, fits a phone and is short",
         );
         await page.goto(`${serverUrl}/?draft=123`);
         await page.getByText("You're on the clock").waitFor();

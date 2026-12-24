@@ -19,6 +19,7 @@ type Failure =
 
 export type LoadedDrafts =
   { readonly kind: "ok"; readonly drafts: readonly RewindDraftOut[] } | Failure;
+export type LoadedSeasons = { readonly kind: "ok"; readonly seasons: readonly string[] } | Failure;
 export type LoadedRewind = { readonly kind: "ok"; readonly rewind: DraftRewindOut } | Failure;
 
 /** A rewind's first read of a season fetches its stats: give it time. */
@@ -89,6 +90,30 @@ async function problem(answer: Answer): Promise<Failure> {
     default:
       return { kind: "problem", message: `The server answered ${answer.status}. Try again soon.` };
   }
+}
+
+/** The seasons the server has files for (`GET /api/v1/rewind`); an empty list means no
+ * draft can be replayed yet. Never throws. */
+export function loadSeasons(
+  fetchFn: RewindFetch,
+  baseUrl: string,
+  token: string,
+  timeoutMs = LIST_TIMEOUT_MS,
+): Promise<LoadedSeasons> {
+  return request<LoadedSeasons>(
+    fetchFn,
+    baseUrl,
+    token,
+    "/api/v1/rewind",
+    async (answer) => {
+      if (answer.status !== 200) return problem(answer);
+      const body = await answer.json();
+      return Array.isArray(body) && body.every((one) => typeof one === "string")
+        ? { kind: "ok", seasons: body }
+        : { kind: "problem", message: UNEXPECTED };
+    },
+    timeoutMs,
+  );
 }
 
 /** The person's finished Sleeper drafts of the seasons rewinds cover. Never throws. */
