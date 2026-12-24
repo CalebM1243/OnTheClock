@@ -1097,7 +1097,7 @@ function marginReason(
         return `About level with ${runnerUp.name} with the rest of the draft played out.`;
       }
       const said = far ? String(Math.round(runnerUp.behindBest)) : ahead;
-      return `${far ? "about " : ""}${said} ${said === "1" ? "point" : "points"} a season ahead of ${runnerUp.name} with the rest of the draft played out.`;
+      return `${far ? "About " : ""}${said} ${said === "1" ? "point" : "points"} a season ahead of ${runnerUp.name} with the rest of the draft played out.`;
     }
     return `${ahead} ${ahead === "1" ? "point" : "points"} of team value ahead of the next option, ${runnerUp.name}.`;
   }

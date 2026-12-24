@@ -126,10 +126,10 @@ describe("toss-ups", () => {
     const far = buildView(withGap(5.6, true), 7, NOW).advice.best!;
     expect(far.tossUp).toBeNull();
     expect(far.reasons.join(" ")).toContain(
-      "about 6 points a season ahead of Kyren Williams with the rest of the draft played out.",
+      "About 6 points a season ahead of Kyren Williams with the rest of the draft played out.",
     );
     const near = buildView(withGap(3.4, true), 7, NOW).advice.best!;
-    expect(near.reasons.join(" ")).toContain("about 3 points a season ahead");
+    expect(near.reasons.join(" ")).toContain("About 3 points a season ahead");
   });
 
   it("between turns, a whole-draft lead inside the line is 'about level', with no number", () => {
@@ -141,7 +141,7 @@ describe("toss-ups", () => {
       expect(best.reasons.join(" ")).not.toMatch(/ahead of|\d points/);
     }
     const past = buildView(withGap(3.1, true, 20), 7, NOW).advice.best!;
-    expect(past.reasons.join(" ")).toContain("about 3 points a season ahead of Kyren Williams");
+    expect(past.reasons.join(" ")).toContain("About 3 points a season ahead of Kyren Williams");
   });
 
   it("leaves out 'a season' when the order is not the planner's, and 'ahead of' when it is a toss-up", () => {
