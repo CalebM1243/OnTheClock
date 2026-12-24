@@ -509,6 +509,107 @@ describe("EspnRelay", () => {
     });
   });
 
+  it("asks for nothing more once the server says the draft is complete", async () => {
+    const rig = new Rig();
+    const port = await rig.page();
+    await rig.startFeed(port);
+    rig.lines(port, ["SELECTED 1 2 3"]);
+    await rig.tick(FLUSH_DELAY_MS);
+    rig.call.answer(200, { complete: true });
+    await settle();
+    const count = rig.calls.length;
+    rig.lines(port, ["CLOCK 1 0"]);
+    await rig.tick(10 * 60_000);
+    expect(rig.calls).toHaveLength(count);
+    expect(port.closed).toBe(false);
+  });
+
+  it("wakes a finished draft for a pick: one new feed, told every line", async () => {
+    const rig = new Rig();
+    const port = await rig.page();
+    await rig.startFeed(port);
+    rig.lines(port, ["SELECTED 1 2 3"]);
+    await rig.tick(FLUSH_DELAY_MS);
+    rig.call.answer(200, { complete: true });
+    await settle();
+    rig.lines(port, ["SELECTING 2", "SELECTED 2 3 4"]);
+    await rig.tick(MIN_BATCH_GAP_MS);
+    expect(rig.call.url).toContain(FEED);
+    rig.call.answer(404, { detail: "gone" });
+    await settle();
+    await rig.startFeed(port, FEED_2);
+    await rig.tick(0);
+    expect(rig.call.body.lines).toEqual(["SELECTED 1 2 3", "SELECTING 2", "SELECTED 2 3 4"]);
+    rig.call.answer(200, { complete: true });
+    await settle();
+    const count = rig.calls.length;
+    await rig.tick(10 * 60_000);
+    expect(rig.calls).toHaveLength(count);
+    expect(rig.calls.filter((c) => c.url.endsWith("/feeds"))).toHaveLength(2);
+  });
+
+  it("goes on with a finished board's feed when it takes the pick", async () => {
+    const rig = new Rig();
+    const port = await rig.page();
+    await rig.startFeed(port);
+    rig.lines(port, ["SELECTED 1 2 3"]);
+    await rig.tick(FLUSH_DELAY_MS);
+    rig.call.answer(200, { complete: true });
+    await settle();
+    rig.lines(port, ["SELECTED 2 3 4"]);
+    await rig.tick(MIN_BATCH_GAP_MS);
+    rig.call.answer(200, { complete: false });
+    await settle();
+    await rig.tick(HEARTBEAT_MS);
+    expect(rig.call.body.lines).toEqual([]);
+  });
+
+  it("falls silent on a page opened after the draft ended", async () => {
+    const rig = new Rig();
+    const port = await rig.page();
+    rig.lines(port, ["INIT {}", "CLOCK 1 0"]);
+    await rig.startFeed(port);
+    await rig.tick(0);
+    rig.call.answer(200, { complete: true });
+    await settle();
+    const count = rig.calls.length;
+    await rig.tick(10 * 60_000);
+    expect(rig.calls).toHaveLength(count);
+  });
+
+  it("sends the picks a complete answer had not reached", async () => {
+    const rig = new Rig();
+    const port = await rig.page();
+    const lines = Array.from({ length: BATCH }, (_, i) => `CLOCK ${i}`);
+    rig.lines(port, lines);
+    rig.lines(port, ["SELECTED 2 3 4"]);
+    await rig.startFeed(port);
+    await rig.tick(0);
+    rig.call.answer(200, { complete: true });
+    await settle();
+    await rig.tick(MIN_BATCH_GAP_MS);
+    expect(rig.call.body.lines).toEqual(["SELECTED 2 3 4"]);
+  });
+
+  it("does not forget earlier restarts on an answer that says complete", async () => {
+    const rig = new Rig({ maxRestarts: 1 });
+    const port = await rig.page();
+    await rig.startFeed(port);
+    rig.lines(port, ["SELECTED 1 2 3"]);
+    await rig.tick(FLUSH_DELAY_MS);
+    rig.call.answer(404, {});
+    await settle();
+    await rig.startFeed(port, FEED_2);
+    await rig.tick(0);
+    rig.call.answer(200, { complete: true });
+    await settle();
+    rig.lines(port, ["SELECTED 2 3 4"]);
+    await rig.tick(MIN_BATCH_GAP_MS);
+    rig.call.answer(404, {});
+    await settle();
+    expect(port.last).toMatchObject({ kind: "espnProblem", fatal: true });
+  });
+
   it("gives up after too many restarts", async () => {
     const rig = new Rig({ maxRestarts: 1 });
     const port = await rig.page();

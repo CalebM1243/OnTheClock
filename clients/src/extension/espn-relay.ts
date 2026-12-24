@@ -21,6 +21,8 @@
  *   room's lines, and asks the old feed id every `HEARTBEAT_MS` with an empty batch.
  *   Only when that answers 404 (the newer page closed, or went quiet) does it start a
  *   feed of its own, with every line;
+ * - an answer that says the draft is `complete` ends the sending: no heartbeats and
+ *   no new feed until the room sends a pick or a bid again (a commissioner's undo);
  * - the lines kept per page are capped at `MAX_LINES`.
  */
 import { isHostAnswer, mayBeHostAnswer, SERVER_OFF_DRAFT } from "../core/host-answer";
@@ -174,6 +176,8 @@ interface Capture {
   /** When this run of failures began (`timers.now()`), or null. */
   troubleSince: number | null;
   restarts: number;
+  /** The server said the draft is over: nothing is sent until a pick or a bid. */
+  finished: boolean;
   timer: unknown;
   /** When `timer` is due (`timers.now()`). */
   due: number;
@@ -227,6 +231,11 @@ function detailOf(answer: Answer): string {
   return `the server answered ${answer.status}`;
 }
 
+function saysComplete(answer: Answer | null): boolean {
+  const body = answer?.json as { complete?: unknown } | null | undefined;
+  return typeof body === "object" && body !== null && body.complete === true;
+}
+
 function whyRefused(answer: Answer | null): string | undefined {
   return answer?.status === 429 ? detailOf(answer) : undefined;
 }
@@ -275,6 +284,7 @@ export class EspnRelay {
       failures: 0,
       troubleSince: null,
       restarts: 0,
+      finished: false,
       timer: null,
       due: 0,
       holdUntil: 0,
@@ -446,6 +456,7 @@ export class EspnRelay {
     const start = capture.start;
     if (start === null || capture.stopped) return;
     this.clearTimer(capture);
+    capture.finished = false;
     capture.generation += 1;
     const generation = capture.generation;
     capture.busy = true;
@@ -572,6 +583,10 @@ export class EspnRelay {
         capture.sent = Math.min(capture.lines.length, capture.sent + count);
         capture.failures = 0;
         capture.troubleSince = null;
+        if (saysComplete(reply)) {
+          this.finish(port, capture);
+          return;
+        }
         capture.restarts = 0;
         this.scheduleRest(port, capture);
         return;
@@ -598,6 +613,18 @@ export class EspnRelay {
       default:
         this.failed(port, capture, reply, () => void this.flush(port, capture));
     }
+  }
+
+  /** The board is full: stop here, unless a pick the answer had not reached waits. The
+   * lines are kept, so a later pick (a commissioner's undo) can start a feed again. */
+  private finish(port: CapturePort, capture: Capture): void {
+    if (capture.lines.slice(capture.sent).some(isUrgent)) {
+      this.scheduleRest(port, capture);
+      return;
+    }
+    capture.finished = true;
+    capture.sent = capture.lines.length;
+    this.clearTimer(capture);
   }
 
   /** The server ended this page's feed for a newer page's: follow that one. */
@@ -679,6 +706,8 @@ export class EspnRelay {
   private linesArrived(port: CapturePort, capture: Capture, urgent: boolean): void {
     // Following: the lines are kept (for a take-over); the heartbeat asks, nothing else.
     if (capture.following !== null) return;
+    if (capture.finished && !urgent) return;
+    capture.finished = false;
     const now = this.deps.timers.now();
     const gap = capture.postedAt === null ? 0 : capture.postedAt + MIN_BATCH_GAP_MS - now;
     const ms = Math.max(urgent ? 0 : FLUSH_DELAY_MS, gap, capture.holdUntil - now);
