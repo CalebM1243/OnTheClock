@@ -10,6 +10,7 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
+from ontheclock.keep_seconds import WEEK_SECONDS
 from ontheclock.playoffodds.espn_title import get_lines_store_of
 from ontheclock.playoffodds.lineup_basis import TeamLine
 from ontheclock.waivers.espn_store import EspnWaiverStore, Kept
@@ -89,5 +90,19 @@ def test_news_worked_out_for_an_older_read_never_replaces_a_newer_one() -> None:
     applied = store.update("me", new, replace(new.advice, budget_left=9), {}, frozenset({"7"}))
     assert applied is not None
     assert applied is store.get("me", "1")
-    assert (applied.advice.budget_left, applied.started) == (9, {"7"})
+    assert (applied.advice.budget_left, applied.started) == (9, frozenset({"7"}))
     assert store.update("somebody else", applied, late, {}, frozenset()) is None
+
+
+def test_a_read_put_back_after_a_restart_keeps_its_age() -> None:
+    # Six days old when the server restarted: it goes a day later, not a week later.
+    clock = 1_000_000.0
+    store = EspnWaiverStore(lambda: clock)
+    advice = LiveAdvice(14, (), (), (), None, None, season=2026)
+    day = 24 * 3600.0
+    store.put("me", "1", 2026, advice, READ, age=6 * day)
+    kept = store.get("me", "1")
+    assert kept is not None
+    assert store.age(kept) == 6 * day
+    clock += WEEK_SECONDS - 6 * day + 1
+    assert store.get("me", "1") is None
