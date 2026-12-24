@@ -74,11 +74,17 @@ account at the same size):
 With sign-up open, `espn_numbers` keeps the operator's account only (the table above is
 for an invite-only server): everyone else's league read writes nothing there.
 
-**The two volumes.** The three totals use at most 70 MB of disk (the uploads are in
-memory). On the **0.5 GB** volume the in-season captures need the rest (up to 300 MB, and
-the weekly files need 260 MB free, issue 859), so leave the defaults. On a **5 GB** volume
-set `ONTHECLOCK_LEAGUE_COPIES_TOTAL_MB=500`: that is 12,000 accounts of one league or 1,200
-of ten, so the 5,000 account limit is reached first for the usual one or two leagues.
+**The two volumes.** The server looks at the size of its volume when it starts and picks
+the totals itself; the settings only override it. On a volume of **1 GB or less** (Railway's
+0.5 GB) the saved league pages get 20 MB, the shared past drafts 20 MB in all and 3 MB an
+account (reserve 5 MB), and ESPN's dated numbers 20 MB: 65 MB of disk in all, so the
+in-season captures (up to 300 MB, and the weekly files need 260 MB free, issue 859) keep
+their room. On a larger volume (the 5 GB one) they are 50, 100 and 10 MB, 20 MB for the
+numbers and 12 MB of reserve: 182 MB at most. Nothing has to be set on Railway for either.
+With a 5 GB volume and many accounts, set `ONTHECLOCK_LEAGUE_COPIES_TOTAL_MB=500` (about
+12,000 accounts of one league or 1,200 of ten, so the 5,000 account limit is reached first
+for the usual one or two leagues) and raise `ONTHECLOCK_IMPORTS_TOTAL_MB` if many share
+drafts.
 
 **Memory is the limit, not disk.** The leagues of accounts that sent something in the last
 7 days stay in memory: 200 accounts of two leagues is about 650 MB on top of the server's

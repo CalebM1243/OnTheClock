@@ -57,6 +57,7 @@ without the key.
 
 from __future__ import annotations
 
+import contextlib
 import logging
 import shutil
 import sqlite3
@@ -252,8 +253,11 @@ class ImportStore:
         and the floor. A delete that finds the disk full gives it back
         (:meth:`_deleting`). Best effort: never fails the store."""
         try:
-            if self.reserve_path.exists():
-                return
+            if (
+                self.reserve_path.exists()
+                and self.reserve_path.stat().st_size >= self.reserve_bytes
+            ):
+                return  # a larger one (a smaller share than before) is left as it is
             if self.free_bytes() < self.min_free_bytes + self.reserve_bytes:
                 return
             temporary = self.reserve_path.with_name(self.reserve_path.name + ".part")
@@ -263,6 +267,10 @@ class ImportStore:
             temporary.replace(self.reserve_path)
         except OSError as exc:
             log.warning("imports: no reserve kept (%s)", type(exc).__name__)
+            with contextlib.suppress(OSError):  # a half-written file would take the space
+                self.reserve_path.with_name(self.reserve_path.name + ".part").unlink(
+                    missing_ok=True
+                )
 
     def _release_reserve(self) -> bool:
         try:

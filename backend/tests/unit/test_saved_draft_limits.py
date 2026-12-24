@@ -6,6 +6,7 @@ from __future__ import annotations
 import sqlite3
 from collections.abc import Iterator
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -203,8 +204,8 @@ def test_healthz_shows_the_shared_drafts_share_and_the_free_disk(
 
 def test_the_limits_are_settings_with_the_defaults_above() -> None:
     settings = Settings(environment="test")
-    assert settings.imports_account_mb * 1_000_000 == imports_module.ACCOUNT_BYTES
-    assert settings.imports_total_mb * 1_000_000 == imports_module.TOTAL_BYTES
+    assert settings.imports_account_limit_mb * 1_000_000 == imports_module.ACCOUNT_BYTES
+    assert settings.imports_total_limit_mb * 1_000_000 == imports_module.TOTAL_BYTES
     assert settings.imports_min_free_mb * 1_000_000 == imports_module.MIN_FREE_BYTES
 
 
@@ -218,3 +219,152 @@ def test_the_app_passes_the_settings_to_the_store(tmp_path: Path, fake_sleeper: 
             7_000_000,
             0,
         )
+
+
+# ------------------------------------------------------------- review of 9c5a1e21
+
+
+def test_expiring_old_drafts_also_uses_the_reserve_on_a_full_disk(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with ImportStore(tmp_path / IMPORTS_FILE, min_free_bytes=0) as store:
+        store.add("1", "espn", LEAGUE, [draft("2025")])
+        real = store._writing
+        calls = {"n": 0}
+
+        def failing_once():  # type: ignore[no-untyped-def]
+            calls["n"] += 1
+            if calls["n"] == 1:
+                raise sqlite3.OperationalError("database or disk is full")
+            return real()
+
+        monkeypatch.setattr(store, "_writing", failing_once)
+        assert store.expire() == 0
+        assert not store.reserve_path.exists()
+        assert calls["n"] == 2
+
+
+def test_healthz_free_disk_is_in_megabytes(tmp_path: Path, fake_sleeper: object) -> None:
+    import shutil
+
+    with imports_api(tmp_path) as api:
+        said = api.get("/healthz").json()["diskFreeMb"]
+    real = shutil.disk_usage(tmp_path).free // 1_000_000
+    assert abs(said - real) <= max(200, real // 10)
+
+
+def test_the_reserve_is_kept_only_while_the_floor_stays_free(tmp_path: Path) -> None:
+    with ImportStore(tmp_path / IMPORTS_FILE, min_free_bytes=1_000_000) as store:
+        store.reserve_path.unlink(missing_ok=True)
+        free = {"now": 1_000_000 + store.reserve_bytes - 1}
+        store.free_bytes = lambda: free["now"]  # type: ignore[method-assign]
+        store._hold_reserve()
+        assert not store.reserve_path.exists()
+        free["now"] += 1
+        store._hold_reserve()
+        assert store.reserve_path.exists()
+
+
+def test_a_half_written_reserve_is_removed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    with ImportStore(tmp_path / IMPORTS_FILE, min_free_bytes=0) as store:
+        store.reserve_path.unlink()
+
+        def full(*_: object) -> None:
+            raise OSError(28, "No space left on device")
+
+        monkeypatch.setattr(Path, "replace", full)
+        store._hold_reserve()
+        monkeypatch.undo()
+        assert not store.reserve_path.exists()
+        assert list(tmp_path.glob("*.part")) == []
+
+
+def test_a_store_open_only_to_delete_has_the_settings_too(tmp_path: Path) -> None:
+    from ontheclock.main import _imports_for_deletion
+
+    path = tmp_path / IMPORTS_FILE
+    with ImportStore(path, min_free_bytes=0):
+        pass
+    settings = Settings(
+        environment="test", imports_account_mb=3, imports_total_mb=7, imports_min_free_mb=0
+    )
+    closed = _imports_for_deletion(path, None, settings)
+    with closed as found:
+        assert isinstance(found, ImportStore)
+        store = found
+        assert not store.readable
+        assert (store.max_account_bytes, store.max_total_bytes, store.min_free_bytes) == (
+            3_000_000,
+            7_000_000,
+            0,
+        )
+        assert store.reserve_bytes == 5_000_000
+
+
+# ----------------------------------------------- limits chosen from the volume
+
+
+class _Usage:
+    def __init__(self, total: int) -> None:
+        self.total = total
+        self.free = 10**12
+
+
+def _settings(tmp_path: Path, **values: Any) -> Settings:
+    return Settings(environment="test", accounts_db=tmp_path / "data" / "accounts.db", **values)
+
+
+def test_a_small_volume_gets_the_smaller_totals_and_a_large_one_the_defaults(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("ontheclock.config.shutil.disk_usage", lambda _: _Usage(500_000_000))
+    small = _settings(tmp_path)
+    assert small.small_volume
+    assert (small.imports_account_limit_mb, small.imports_total_limit_mb) == (3, 20)
+    assert small.league_copies_limit_mb == 20
+    monkeypatch.setattr("ontheclock.config.shutil.disk_usage", lambda _: _Usage(5_000_000_000))
+    large = _settings(tmp_path)
+    assert not large.small_volume
+    assert (large.imports_account_limit_mb, large.imports_total_limit_mb) == (10, 100)
+    assert large.league_copies_limit_mb == 50
+    monkeypatch.setattr("ontheclock.config.shutil.disk_usage", lambda _: _Usage(1_000_000_000))
+    assert _settings(tmp_path).small_volume, "1 GB or less counts as small"
+
+
+def test_a_setting_overrides_the_volume(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("ontheclock.config.shutil.disk_usage", lambda _: _Usage(500_000_000))
+    chosen = _settings(
+        tmp_path, imports_account_mb=8, imports_total_mb=60, league_copies_total_mb=45
+    )
+    assert (chosen.imports_account_limit_mb, chosen.imports_total_limit_mb) == (8, 60)
+    assert chosen.league_copies_limit_mb == 45
+
+
+def test_a_volume_that_cannot_be_read_counts_as_small_and_no_file_means_not(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def broken(_: object) -> None:
+        raise OSError("no such device")
+
+    monkeypatch.setattr("ontheclock.config.shutil.disk_usage", broken)
+    assert _settings(tmp_path).small_volume
+    assert not Settings(environment="test").small_volume
+
+
+def test_the_app_uses_the_volume_size_for_its_stores(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fake_sleeper: object
+) -> None:
+    monkeypatch.setattr("ontheclock.config.shutil.disk_usage", lambda _: _Usage(500_000_000))
+    with imports_api(tmp_path, imports_min_free_mb=0) as api:
+        store = api.app.state.imports  # type: ignore[attr-defined]
+        assert (store.max_account_bytes, store.max_total_bytes) == (3_000_000, 20_000_000)
+
+
+def test_the_reserve_is_written_again_when_an_accounts_share_grows(tmp_path: Path) -> None:
+    path = tmp_path / IMPORTS_FILE
+    with ImportStore(path, min_free_bytes=0, max_account_bytes=3_000_000) as small:
+        assert small.reserve_path.stat().st_size == 5_000_000
+    with ImportStore(path, min_free_bytes=0, max_account_bytes=10_000_000) as larger:
+        assert larger.reserve_path.stat().st_size == 12_000_000
+    with ImportStore(path, min_free_bytes=0, max_account_bytes=3_000_000) as smaller:
+        assert smaller.reserve_path.stat().st_size == 12_000_000, "a larger one is left"

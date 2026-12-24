@@ -680,7 +680,7 @@ def _league_copies(app: FastAPI, settings: Settings) -> Iterator[None]:
     beside = settings.accounts_db
     path = None if beside is None else beside.with_name(COPIES_FILE)
     with opened_copies(
-        path, _data_key(settings), max_total_bytes=settings.league_copies_total_mb * 1_000_000
+        path, _data_key(settings), max_total_bytes=settings.league_copies_limit_mb * 1_000_000
     ) as store:
         app.state.league_restorer = (
             None
@@ -1466,8 +1466,8 @@ class _ImportLimits(TypedDict):
 def _import_limits(settings: Settings) -> _ImportLimits:
     """The size limits of the shared past drafts (``imports_*_mb``)."""
     return {
-        "max_account_bytes": settings.imports_account_mb * 1_000_000,
-        "max_total_bytes": settings.imports_total_mb * 1_000_000,
+        "max_account_bytes": settings.imports_account_limit_mb * 1_000_000,
+        "max_total_bytes": settings.imports_total_limit_mb * 1_000_000,
         "min_free_bytes": settings.imports_min_free_mb * 1_000_000,
     }
 
