@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from ontheclock.api.web import API_CSP, DASHBOARD_CSP, THEME_INIT_HASH
+from ontheclock.api.web import API_CSP, DASHBOARD_CSP, THEME_INIT_HASH, dashboard_csp
 from ontheclock.config import Settings
 from ontheclock.main import create_app
 
@@ -133,3 +133,20 @@ def test_without_a_dashboard_there_is_no_home_page() -> None:
     with api() as client:
         assert client.get("/").status_code == 404
         assert client.get("/app/").status_code == 404
+
+
+def test_pictures_off_leaves_both_image_servers_out_of_the_policy() -> None:
+    off = dashboard_csp(pictures=False)
+    assert "img-src 'self' data:;" in off
+    assert "espncdn" not in off
+    assert "sleepercdn" not in off
+    assert dashboard_csp(pictures=True) == DASHBOARD_CSP
+
+
+def test_the_pictures_switch_reaches_the_served_policy(tmp_path: Path) -> None:
+    (tmp_path / "index.html").write_text("<p>hi</p>")
+    for value, expected in (("off", False), ("on", True)):
+        settings = Settings(environment="test", dashboard_dir=tmp_path, player_pictures=value)
+        with TestClient(create_app(settings)) as client:
+            policy = client.get("/app/").headers["Content-Security-Policy"]
+        assert ("espncdn" in policy) is expected
