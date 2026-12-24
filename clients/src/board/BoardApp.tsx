@@ -138,6 +138,13 @@ function useNotes(props: BoardAppProps, token: string, attempt: number): NotesSt
     });
     return true;
   };
+  const readAll: NoteActions["readAll"] = async () => {
+    const result = await loadNotes(fetch, serverUrl, token);
+    if (result.kind !== "ok") return null;
+    const all = new Map(result.value.map((n) => [n.playerId, n]));
+    setById(all);
+    return all;
+  };
   const restore: NoteActions["restore"] = async (list) => {
     let done = 0;
     for (const n of list) {
@@ -158,7 +165,7 @@ function useNotes(props: BoardAppProps, token: string, attempt: number): NotesSt
     }
     return { done, failed: null };
   };
-  return { byId, save, restore, problem };
+  return { byId, save, readAll, restore, problem };
 }
 
 function Body(props: {

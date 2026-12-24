@@ -20,7 +20,7 @@ import {
 import type { NoteActions } from "./views";
 
 /** Hand the file to the browser: the share sheet where there is one (an iPhone's Files),
- * otherwise a download. Returns whether anything was offered. */
+ * otherwise a download. Returns false when the person closed the share sheet. */
 async function offerFile(name: string, text: string): Promise<boolean> {
   const file = new File([text], name, { type: "application/json" });
   const nav = navigator as Navigator & {
@@ -32,7 +32,7 @@ async function offerFile(name: string, text: string): Promise<boolean> {
       await nav.share({ files: [file], title: name });
       return true;
     } catch (error) {
-      if ((error as { name?: string }).name === "AbortError") return true; // they closed it
+      if ((error as { name?: string }).name === "AbortError") return false; // they closed it
       // anything else: fall through to a plain download
     }
   }
@@ -47,26 +47,34 @@ async function offerFile(name: string, text: string): Promise<boolean> {
   return true;
 }
 
+const UNREAD =
+  "Your saved notes could not be read just now, so nothing was done. Try again in a moment.";
+
 type State =
   | { readonly kind: "idle" }
   | { readonly kind: "message"; readonly text: string }
   | { readonly kind: "confirm"; readonly plan: Plan; readonly text: string }
   | { readonly kind: "working" };
 
-export function NotesFile(props: {
-  readonly board: BoardOut;
-  readonly notes: NoteActions;
-}): JSX.Element {
-  const { board, notes } = props;
+function useFileActions(board: BoardOut, notes: NoteActions) {
   const [state, setState] = useState<State>({ kind: "idle" });
-  const input = useRef<HTMLInputElement>(null);
   const names = new Map(board.players.map((p) => [p.playerId, p.name]));
 
   const save = async (): Promise<void> => {
+    const all = await notes.readAll();
+    if (all === null) {
+      setState({ kind: "message", text: UNREAD });
+      return;
+    }
     const at = new Date();
-    const text = notesFileText(notes.byId.values(), (id) => names.get(id), at);
-    await offerFile(notesFileName(at), text);
-    setState({ kind: "message", text: "Your notes were saved to a file." });
+    const text = notesFileText(all.values(), (id) => names.get(id), at);
+    const kept = await offerFile(notesFileName(at), text);
+    setState({
+      kind: "message",
+      text: kept
+        ? "Your notes were saved to a file."
+        : "The share sheet was closed. Nothing was saved.",
+    });
   };
 
   const read = async (file: File | undefined): Promise<void> => {
@@ -76,7 +84,12 @@ export function NotesFile(props: {
       setState({ kind: "message", text: parsed.message });
       return;
     }
-    const plan = planLoad(notes.byId, parsed.notes);
+    const all = await notes.readAll();
+    if (all === null) {
+      setState({ kind: "message", text: UNREAD });
+      return;
+    }
+    const plan = planLoad(all, parsed.notes);
     const text = planText(plan);
     if (text === "")
       return void setState({
@@ -97,6 +110,15 @@ export function NotesFile(props: {
         : `Loaded ${result.done} of ${list.length} notes, then stopped: ${result.failed} Load the same file again to finish.`;
     setState({ kind: "message", text });
   };
+  return { state, setState, save, read, apply };
+}
+
+export function NotesFile(props: {
+  readonly board: BoardOut;
+  readonly notes: NoteActions;
+}): JSX.Element {
+  const { state, setState, save, read, apply } = useFileActions(props.board, props.notes);
+  const input = useRef<HTMLInputElement>(null);
 
   return (
     <div class="otb-file">

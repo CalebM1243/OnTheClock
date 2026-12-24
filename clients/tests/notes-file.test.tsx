@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/preact";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { BoardApp } from "../src/board/BoardApp";
 import type { BoardFetch } from "../src/board/load";
@@ -13,6 +13,12 @@ import {
   planText,
 } from "../src/board/notes-file";
 import type { BoardOut, BoardPlayer, NoteOut } from "../src/core/api.gen";
+
+beforeAll(() => {
+  // The notes in these tests are dated in 2027; a date after "now" counts as unknown.
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-08-20T12:00:00Z") });
+});
+afterAll(() => vi.useRealTimers());
 
 afterEach(() => {
   cleanup();
@@ -214,7 +220,7 @@ describe("the notes file", () => {
       [
         note(1, "target", "same"),
         note(2, "avoid", "old text", "2027-06-01T00:00:00Z"),
-        note(3, "watch", "my newer text", "2027-09-01T00:00:00Z"),
+        note(3, "watch", "my newer text", "2027-08-10T00:00:00Z"),
         note(4, "target", "kept: file has no date"),
       ].map((n) => [n.playerId, n]),
     );
@@ -367,7 +373,7 @@ describe("saving and loading on My notes", () => {
   });
 
   it("keeps the newer text already saved", async () => {
-    const api = server([note(1, "target", "mine, typed later", "2027-09-01T00:00:00Z")]);
+    const api = server([note(1, "target", "mine, typed later", "2027-08-10T00:00:00Z")]);
     await open(api);
     choose(
       notesFileText(
@@ -393,5 +399,66 @@ describe("saving and loading on My notes", () => {
     await screen.findByText("Loaded 1 note.");
     expect(document.querySelector("img")).toBeNull();
     expect(screen.getByText(/<img src=x/)).toBeTruthy();
+  });
+
+  it("does nothing but say so when the saved notes can't be read", async () => {
+    const api = server([note(1, "target", "newer, typed later", "2027-08-10T00:00:00Z")]);
+    const real = api.fetch;
+    let down = false;
+    const fetch: BoardFetch = (url, init) =>
+      down && url.endsWith("/board/notes")
+        ? Promise.resolve({ status: 503, json: () => Promise.resolve({}) })
+        : real(url, init);
+    await open({ ...api, fetch });
+    down = true;
+    fireEvent.click(screen.getByRole("button", { name: "Save my notes to a file" }));
+    await screen.findByText(/could not be read just now, so nothing was done/);
+    expect(shared).toBeNull();
+    choose(
+      notesFileText([note(1, "avoid", "old", "2027-07-01T00:00:00Z")], () => undefined, SAVED),
+    );
+    await screen.findByText(/could not be read just now, so nothing was done/);
+    expect(screen.queryByRole("group", { name: "Load these notes?" })).toBeNull();
+    expect(api.puts()).toBe(0);
+  });
+
+  it("does not say saved when the share sheet is closed", async () => {
+    Object.defineProperty(navigator, "share", {
+      configurable: true,
+      value: () => Promise.reject(Object.assign(new Error("x"), { name: "AbortError" })),
+    });
+    await open(server([note(1, "target", "x")]));
+    fireEvent.click(screen.getByRole("button", { name: "Save my notes to a file" }));
+    await screen.findByText("The share sheet was closed. Nothing was saved.");
+    expect(screen.queryByText("Your notes were saved to a file.")).toBeNull();
+  });
+});
+
+describe("file edge cases", () => {
+  const n = (c: string) =>
+    Array.from({ length: MAX_NOTES }, (_, i) =>
+      note(i, "target", c.repeat(c === "😀" ? 250 : 500)),
+    );
+  it.each(["a", "é", "—", "😀", "\n"])("accepts a full file of %j notes", (c) => {
+    const text = notesFileText(n(c), () => "Player Name Long", SAVED);
+    expect(new Blob([text]).size).toBeLessThanOrEqual(MAX_FILE_BYTES);
+    expect(parseNotesFile(text).kind).toBe("ok");
+  });
+  it("reads a file that starts with a byte order mark", () => {
+    const text = "\uFEFF" + notesFileText([note(1, "target", "x")], () => undefined, SAVED);
+    expect(parseNotesFile(text).kind).toBe("ok");
+  });
+  it("never lets a date in the future win over a saved note", () => {
+    const text = JSON.stringify({
+      kind: "ontheclock-draft-notes",
+      version: 1,
+      notes: [
+        { playerId: "sleeper:1", tag: "avoid", note: "f", updatedAt: "2099-01-01T00:00:00Z" },
+      ],
+    });
+    const parsed = parseNotesFile(text);
+    if (parsed.kind !== "ok") throw new Error("should parse");
+    const have = new Map([[note(1, "target", "mine").playerId, note(1, "target", "mine")]]);
+    expect(planLoad(have, parsed.notes).change).toHaveLength(0);
   });
 });

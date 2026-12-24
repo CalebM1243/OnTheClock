@@ -12,8 +12,8 @@ export const FILE_KIND = "ontheclock-draft-notes";
 export const FILE_VERSION = 1;
 /** The server keeps this many notes per account. */
 export const MAX_NOTES = 400;
-/** 400 notes of 500 characters, with room for the names; anything bigger is not ours. */
-export const MAX_FILE_BYTES = 600_000;
+/** 400 notes of 500 four-byte characters, with room for names; anything bigger is not ours. */
+export const MAX_FILE_BYTES = 1_000_000;
 const PLAYER_ID = /^sleeper:[A-Za-z0-9_]{1,40}$/;
 
 const TOO_BIG_MESSAGE = "This file is too big to be a notes file. Nothing was changed.";
@@ -63,10 +63,14 @@ export function notesFileName(savedAt: Date): string {
   return `ontheclock-draft-notes-${savedAt.toISOString().slice(0, 10)}.json`;
 }
 
-function milliseconds(value: unknown): number {
+const DAY_MS = 86_400_000;
+
+/** A note's date; 0 when unknown. A date in the future (a wrong clock, or a file made to
+ * win) counts as unknown, so it never beats a note saved here. */
+function milliseconds(value: unknown, now = Date.now()): number {
   if (typeof value !== "string") return 0;
   const ms = Date.parse(value);
-  return Number.isFinite(ms) ? ms : 0;
+  return Number.isFinite(ms) && ms <= now + DAY_MS ? ms : 0;
 }
 
 function entryOf(raw: unknown): FileNote | undefined {
@@ -89,7 +93,7 @@ function entriesOf(text: string): unknown[] | string {
   if (text.length > MAX_FILE_BYTES) return TOO_BIG_MESSAGE;
   let body: unknown;
   try {
-    body = JSON.parse(text);
+    body = JSON.parse(text.replace(/^\uFEFF/, "")); // a BOM, from an editor, is harmless
   } catch {
     return NOT_OURS;
   }
