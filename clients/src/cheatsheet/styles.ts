@@ -33,6 +33,11 @@ export const CHEATSHEET_CSS = `
 .ots-frame .cs-windows th[scope=row] { white-space: nowrap; font-weight: 700; }
 .ots-frame .cs-windows thead th { font-weight: 700; background: #eee; }
 .cs-basis { color: #444; white-space: nowrap; }
+.cs-mark { font-weight: 700; margin-right: 2px; }
+.cs-mark-avoid { text-decoration: none; }
+.cs-marks { margin: 0 0 6px; }
+.cs-marks p { margin: 2px 0; font-size: 11px; }
+.cs-hurt { font-weight: 700; }
 .cs-foot { margin: 8px 0 0; font-size: 10.5px; color: #333; }
 @page { size: letter portrait; margin: 0.4in; }
 @media print {

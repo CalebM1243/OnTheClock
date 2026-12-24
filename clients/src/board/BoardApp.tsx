@@ -97,6 +97,7 @@ export function BoardApp(props: BoardAppProps): JSX.Element {
         view={view}
         notes={notes}
         onKey={useKey}
+        onSeeNotes={() => setView("notes")}
         onRetry={() => setAttempt((n) => n + 1)}
       />
       <SiteFooter />
@@ -147,6 +148,7 @@ function Body(props: {
   readonly view: View;
   readonly notes: NotesState;
   readonly onKey: (key: string) => void;
+  readonly onSeeNotes: () => void;
   readonly onRetry: () => void;
 }): JSX.Element {
   const { board, notes } = props;
@@ -176,7 +178,7 @@ function Body(props: {
           {notes.problem}
         </p>
       )}
-      <Chosen board={board.value} view={props.view} notes={notes} />
+      <Chosen board={board.value} view={props.view} notes={notes} onSeeNotes={props.onSeeNotes} />
     </>
   );
 }
@@ -185,6 +187,7 @@ function Chosen(props: {
   readonly board: BoardOut;
   readonly view: View;
   readonly notes: NoteActions;
+  readonly onSeeNotes: () => void;
 }): JSX.Element {
   const { board, view, notes } = props;
   const byId = useMemo(
@@ -193,7 +196,7 @@ function Chosen(props: {
   );
   switch (view) {
     case "tiers":
-      return <TiersView board={board} notes={notes} />;
+      return <TiersView board={board} notes={notes} onSeeNotes={props.onSeeNotes} />;
     case "gaps":
       return <GapsView board={board} notes={notes} />;
     case "movers":
