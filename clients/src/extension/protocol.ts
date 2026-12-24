@@ -25,6 +25,9 @@ export type ToWorker =
   /** Opens the Practice page in a new tab, going on by hand from the draft being
    * followed (its Sleeper draft id or ESPN feed id) for the team in `slot`. */
   | { readonly kind: "openPractice"; readonly draftId: string; readonly slot: number }
+  /** Opens "Report a problem" in a new tab, from the panel on a Sleeper or ESPN page. The
+   * worker adds the extension's version; the page says only which site it is on. */
+  | { readonly kind: "openProblem"; readonly site: "espn" | "sleeper" }
   /** Keeps the worker awake while a draft page is open; needs no answer. */
   | { readonly kind: "ping" }
   /** The page has just heard a pick: the server may read the picks now. */
@@ -50,30 +53,33 @@ export type ToPage =
   /** The person's prep-board tags on players, for the panel's badges. */
   | { readonly kind: "tags"; readonly tags: readonly PlayerTag[] };
 
+/** Messages that carry nothing but their kind. */
+const PLAIN_KINDS: ReadonlySet<string> = new Set([
+  "retry",
+  "openSettings",
+  "ping",
+  "pickSeen",
+  "blockSeen",
+  "online",
+  "offline",
+]);
+
 /** Check a message from a page before acting on it. A content script runs in a page
  * we do not control, so the worker trusts nothing about what it is sent. */
 export function readToWorker(value: unknown): ToWorker | null {
   if (typeof value !== "object" || value === null) return null;
   const message = value as Record<string, unknown>;
+  if (typeof message.kind === "string" && PLAIN_KINDS.has(message.kind))
+    return { kind: message.kind } as ToWorker;
   switch (message.kind) {
     case "watch":
       return readWatch(message);
-    case "retry":
-      return { kind: "retry" };
-    case "openSettings":
-      return { kind: "openSettings" };
     case "openPractice":
       return readOpenPractice(message);
-    case "ping":
-      return { kind: "ping" };
-    case "pickSeen":
-      return { kind: "pickSeen" };
-    case "blockSeen":
-      return { kind: "blockSeen" };
-    case "online":
-      return { kind: "online" };
-    case "offline":
-      return { kind: "offline" };
+    case "openProblem":
+      return message.site === "espn" || message.site === "sleeper"
+        ? { kind: "openProblem", site: message.site }
+        : null;
     case "presence":
       return readPresence(message);
     default:

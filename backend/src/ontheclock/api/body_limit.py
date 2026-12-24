@@ -54,10 +54,17 @@ LARGER: tuple[tuple[str, int], ...] = (
 )
 """Path prefixes allowed more than :data:`DEFAULT_LIMIT` (they cap the body themselves)."""
 
+SMALLER: tuple[tuple[str, int], ...] = (("/api/v1/problems", 12 * 1024),)
+"""Routes open without a key that take a body, with the smaller ceiling they allow
+everyone (a problem report: 2,000 characters and a few short fields)."""
+
 _MAX_LENGTH_DIGITS = 18
 
 
 def limit_for(path: str) -> int:
+    for prefix, limit in SMALLER:
+        if path == prefix or path.startswith(prefix + "/"):
+            return limit
     for prefix, limit in LARGER:
         if path == prefix or path.startswith(prefix + "/"):
             return limit

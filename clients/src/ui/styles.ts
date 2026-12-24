@@ -58,7 +58,10 @@ export const PANEL_CSS = `
 .otc-notice { margin: 10px 12px 0; padding: 9px 12px; border-radius: 10px; background: #2a1c14; border: 1px solid #5a3420; color: #ffd0b8; font-size: 12.5px; display: flex; gap: 10px; align-items: center; justify-content: space-between; flex-shrink: 0; overflow-wrap: anywhere; }
 .otc-notice[data-stacked="true"] { flex-wrap: wrap; }
 .otc-notice[data-stacked="true"] > span { flex: 1 1 12em; min-width: 0; }
-.otc-notice-extra { flex-basis: 100%; display: flex; }
+.otc-notice-extra { flex-basis: 100%; display: flex; gap: 8px; flex-wrap: wrap; }
+.otc-report { margin: 14px 0 4px; text-align: center; }
+.otc-linkbtn { border: 0; background: none; padding: 0 8px; min-height: 32px; color: var(--faint); font: inherit; font-size: 12px; text-decoration: underline; cursor: pointer; }
+.otc-linkbtn:hover { color: var(--text); }
 .otc-notice[data-kind="info"] { background: var(--raised); border-color: var(--line); color: var(--soft); }
 .otc-btn { height: 30px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--raised); color: var(--text); font-size: 12.5px; font-weight: 600; flex-shrink: 0; }
 .otc-btn:hover { border-color: var(--faint); }
@@ -352,6 +355,7 @@ button.otc-foot:focus-visible { outline: 2px solid var(--link); outline-offset: 
   .otc button, .otc select { -webkit-tap-highlight-color: transparent; }
   .otc-tab { height: 44px; font-size: 14px; }
   .otc-btn, .otc-select { height: 44px; }
+  .otc-linkbtn { min-height: 44px; }
   .otc-find-input { height: 44px; }
   .otc-find-btn { height: 40px; }
   .otc-find-open { height: 40px; }

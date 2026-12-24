@@ -38,6 +38,14 @@ PUBLIC: dict[tuple[str, str], str] = {
     ("GET", "/auth/me"): "says whether this browser is signed in (no data otherwise)",
     ("POST", "/auth/signout"): "ends this browser's own session",
     ("GET", "/admin"): "redirects to sign-in; the page needs an operator session",
+    ("GET", "/admin/problems"): "redirects to sign-in; the page needs an operator session",
+    ("POST", "/admin/problems/handled"): "redirects to sign-in; needs an operator session",
+    ("POST", "/admin/problems/reopen"): "redirects to sign-in; needs an operator session",
+    ("POST", "/admin/problems/delete"): "redirects to sign-in; needs an operator session",
+    ("GET", "/api/v1/problems/about"): "the server's version and whether reports are on, "
+    "for the report page (nothing else)",
+    ("POST", "/api/v1/problems"): "a report from someone who may be signed out: same origin "
+    "only, 12 kB, every field checked, limits per account, address and day (#1162)",
 }
 REFUSED = {401, 403}
 # A websocket must close with 4401 (wrong key) before it sends anything.
