@@ -143,7 +143,10 @@ function Hero(props: {
         ))}
       </div>
       <p class="ots-sub">
-        <a href="#how-we-tested">How we tested</a>: the complete small print for every number here.
+        <a class="ots-source" href="#how-we-tested">
+          How we tested
+        </a>
+        : the complete small print for every number here.
       </p>
     </section>
   );
