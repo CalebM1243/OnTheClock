@@ -559,7 +559,7 @@ describe("Overlay", () => {
     r.port.drop();
     r.timers.advance(1000);
     await settle();
-    await r.see("OnTheClock was updated. Reload this page to reconnect.");
+    await r.see("Handcuff was updated. Reload this page to reconnect.");
     r.timers.advance(600_000);
     expect(r.ports).toHaveLength(1);
   });

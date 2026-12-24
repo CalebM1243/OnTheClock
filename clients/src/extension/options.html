@@ -3,7 +3,7 @@
     <head>
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
-        <title>OnTheClock settings</title>
+        <title>Handcuff settings</title>
         <style>
             :root {
                 color-scheme: dark;
@@ -297,17 +297,31 @@
                 <svg
                     width="26"
                     height="26"
-                    viewBox="0 0 24 24"
+                    viewBox="12 12 72 72"
                     fill="none"
-                    stroke="currentColor"
-                    stroke-width="2.2"
-                    stroke-linecap="round"
                     aria-hidden="true"
+                    focusable="false"
                 >
-                    <circle cx="12" cy="13" r="8" />
-                    <path d="M12 9v4l2.5 2.5M9.5 2.5h5" />
+                    <mask id="otm-a" maskUnits="userSpaceOnUse" x="0" y="0" width="96" height="96">
+                        <rect width="96" height="96" fill="white" />
+                        <path d="M24 48Q48 21 72 48Q48 75 24 48Z" fill="black" />
+                    </mask>
+                    <g mask="url(#otm-a)">
+                        <rect x="17" y="16" width="17" height="64" rx="8.5" fill="#ffb224" />
+                        <rect x="62" y="16" width="17" height="64" rx="8.5" fill="#f6f1e6" />
+                    </g>
+                    <mask id="otm-b" maskUnits="userSpaceOnUse" x="0" y="0" width="96" height="96">
+                        <path d="M29.5 48Q48 26 66.5 48Q48 70 29.5 48Z" fill="white" />
+                        <path
+                            d="M41 48H55M44 44v8M52 44v8"
+                            stroke="black"
+                            stroke-width="2.6"
+                            stroke-linecap="round"
+                        />
+                    </mask>
+                    <rect x="24" y="30" width="48" height="36" fill="#ffb224" mask="url(#otm-b)" />
                 </svg>
-                OnTheClock
+                Handcuff
             </h1>
             <section id="attention" aria-labelledby="attention-title" hidden>
                 <h2 id="attention-title">Needs a look</h2>
@@ -384,7 +398,7 @@
                         finds your team from the room. It uses your ESPN login, which stays in this
                         browser, to read your league's settings. In the season, open your league
                         page on ESPN (your team or the league home): a note in the corner says when
-                        OnTheClock has read it, and
+                        Handcuff has read it, and
                         <a href="https://ontheclock-production.up.railway.app/app/league/"
                             >the League page</a
                         >
@@ -398,8 +412,8 @@
                     </li>
                     <li>
                         The bar at the bottom of the panel shows what your team still needs. Tap it
-                        to open <strong>My team</strong>. A <strong>!</strong> on OnTheClock's
-                        toolbar button means this page has something for you to do.
+                        to open <strong>My team</strong>. A <strong>!</strong> on Handcuff's toolbar
+                        button means this page has something for you to do.
                     </li>
                     <li>
                         Mock drafts work too, and are the best way to try it before your real draft.
@@ -412,7 +426,7 @@
                             href="https://ontheclock-production.up.railway.app/app/"
                             target="_blank"
                             rel="noopener noreferrer"
-                            >OnTheClock on the web</a
+                            >Handcuff on the web</a
                         >.
                     </li>
                 </ul>
@@ -441,13 +455,12 @@
             <section aria-labelledby="espn-title">
                 <h2 id="espn-title">ESPN leagues kept up to date</h2>
                 <p>
-                    After you open an ESPN league once, OnTheClock keeps reading it in the
-                    background while Chrome is running, so alerts and the Lineup and Waivers tabs
-                    stay current. It uses your ESPN login without ever seeing or saving it, reads
-                    only leagues you opened this season (at most 10), and stops when you sign out.
-                    With the second switch below (off at first), Chrome also starts with your
-                    computer and keeps reading with no window open; turning it off gives that
-                    permission back.
+                    After you open an ESPN league once, Handcuff keeps reading it in the background
+                    while Chrome is running, so alerts and the Lineup and Waivers tabs stay current.
+                    It uses your ESPN login without ever seeing or saving it, reads only leagues you
+                    opened this season (at most 10), and stops when you sign out. With the second
+                    switch below (off at first), Chrome also starts with your computer and keeps
+                    reading with no window open; turning it off gives that permission back.
                 </p>
                 <label class="check">
                     <input id="espn-on" type="checkbox" checked />
@@ -519,7 +532,7 @@
                             placeholder="https://ontheclock-production.up.railway.app"
                         />
                         <small
-                            >Leave empty for OnTheClock's own server. Use http://127.0.0.1:8000 for
+                            >Leave empty for Handcuff's own server. Use http://127.0.0.1:8000 for
                             one running on this computer.</small
                         >
                     </label>

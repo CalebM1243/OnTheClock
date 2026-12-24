@@ -13,14 +13,14 @@ import { readShare, SHARE_MESSAGE, type ShareAnswer, type ShareRequest } from ".
 
 export const PANEL_ID = "ontheclock-espn-share";
 
-export const CONSENT_TITLE = "Share this league's past drafts with OnTheClock?";
+export const CONSENT_TITLE = "Share this league's past drafts with Handcuff?";
 export const CONSENT_LINES: readonly string[] = [
   "Sent: each finished draft of this league (this season's and up to three earlier ones): " +
     "every pick, the draft order, the league's settings and scoring, and a scrambled code " +
     "for each manager.",
   "Not sent: your ESPN password or cookies, ESPN account ids, or any person's, team's or " +
     "league's name.",
-  "The OnTheClock server keeps the drafts for your account, encrypted, with the league and " +
+  "The Handcuff server keeps the drafts for your account, encrypted, with the league and " +
     "managers replaced by codes. Whoever runs the server may use them to improve the pick " +
     "predictions.",
   "Delete them any time here or on your account page. Drafts already copied into a training " +

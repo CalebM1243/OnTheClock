@@ -190,7 +190,7 @@ form.addEventListener("submit", (event) => {
     true,
   );
 });
-// Step 1's key box: the key for the server already saved (OnTheClock's own, unless
+// Step 1's key box: the key for the server already saved (Handcuff's own, unless
 // another was set under the advanced settings).
 keyForm.addEventListener("submit", (event) => {
   event.preventDefault();

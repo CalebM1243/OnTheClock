@@ -406,7 +406,7 @@ def create_app(
     # The interactive docs and the schema are for development; a deployed server keeps
     # its surface to what the clients use. (Scripts read app.openapi() directly.)
     app = FastAPI(
-        title="OnTheClock",
+        title="Handcuff",
         version=__version__,
         lifespan=lifespan,
         docs_url=None if production else "/docs",

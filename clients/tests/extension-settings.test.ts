@@ -64,7 +64,7 @@ describe("checkServerUrl", () => {
 });
 
 describe("the privacy link", () => {
-  it("points at the notice of the server in use, or OnTheClock's own", () => {
+  it("points at the notice of the server in use, or Handcuff's own", () => {
     expect(privacyHref(DEFAULT_SERVER_URL)).toBe(`${DEFAULT_SERVER_URL}/app/privacy/`);
     expect(privacyHref("https://mine.example/base/")).toBe(
       "https://mine.example/base/app/privacy/",
@@ -76,7 +76,7 @@ describe("the privacy link", () => {
 });
 
 describe("where the extension connects", () => {
-  it("needs a sign-in for OnTheClock's own server, but not for a server of one's own", () => {
+  it("needs a sign-in for Handcuff's own server, but not for a server of one's own", () => {
     expect(serverFor({ serverUrl: DEFAULT_SERVER_URL, token: "" })).toEqual({
       ok: false,
       problem: SIGN_IN_FIRST,
@@ -253,7 +253,7 @@ describe("the settings page", () => {
     });
   });
 
-  it("uses OnTheClock's own server when no address is given", async () => {
+  it("uses Handcuff's own server when no address is given", async () => {
     const d = deps();
     expect(await save(d, "  ", "")).toMatchObject({ kind: "good" });
     expect(d.requestOrigin).toHaveBeenCalledWith(`${DEFAULT_SERVER_URL}/*`);
@@ -297,7 +297,7 @@ describe("the settings page", () => {
       ),
     ).toEqual({
       kind: "bad",
-      text: "OnTheClock's server is switched off or restarting. Your league is fine. Try again in a few minutes.",
+      text: "Handcuff's server is switched off or restarting. Your league is fine. Try again in a few minutes.",
     });
     expect(
       (

@@ -1,6 +1,6 @@
 {
-    "name": "OnTheClock",
-    "short_name": "OnTheClock",
+    "name": "Handcuff",
+    "short_name": "Handcuff",
     "description": "Fantasy football draft, waiver and lineup advice.",
     "id": "./",
     "start_url": "./league/",

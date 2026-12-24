@@ -650,7 +650,7 @@ export function Sheet(props: {
       ))}
       <p class="cs-foot">
         Tiers group players of one position whose value is close; take the last of a tier before
-        reaching for the next position. Printed from OnTheClock
+        reaching for the next position. Printed from Handcuff
         {auction !== null &&
           "; prices are what the room is likely to pay up to the most worth bidding"}
         . “Model” picks come from the server's pick predictions, “ADP” picks are rougher guesses.

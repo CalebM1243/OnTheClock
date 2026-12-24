@@ -11,7 +11,7 @@
  */
 
 export interface ServerSettings {
-  /** e.g. `https://example.up.railway.app`; OnTheClock's own server unless the person
+  /** e.g. `https://example.up.railway.app`; Handcuff's own server unless the person
    * saved another. */
   readonly serverUrl: string;
   /** What the server is sent as `Authorization: Bearer`: the session from signing in
@@ -21,7 +21,7 @@ export interface ServerSettings {
   readonly signedInAs?: string;
 }
 
-/** OnTheClock's server, built in so nobody has to type an address. The manifest lets
+/** Handcuff's server, built in so nobody has to type an address. The manifest lets
  * the extension reach it without asking. */
 export const DEFAULT_SERVER_URL = "https://ontheclock-production.up.railway.app";
 
@@ -37,10 +37,10 @@ export { checkServerUrl, type UrlCheck } from "../core/server-url";
 import { checkServerUrl } from "../core/server-url";
 
 export const SIGN_IN_FIRST =
-  "Sign in first: open OnTheClock's settings and sign in with Google, or enter your access key there.";
+  "Sign in first: open Handcuff's settings and sign in with Google, or enter your access key there.";
 
 /** Where to connect with these settings, or why not: no server, a bad address, or
- * OnTheClock's own server without a sign-in (it would only refuse). A server of the
+ * Handcuff's own server without a sign-in (it would only refuse). A server of the
  * person's own may have no keys, so it is tried without one. */
 export function serverFor(
   settings: ServerSettings,

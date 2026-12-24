@@ -933,7 +933,7 @@ class AlertLoop:
             line = f"Couldn't check your {name} lineup, open the league on {name}."
             if outdated:
                 line = (
-                    f"Couldn't check your {name} lineup. Update the OnTheClock extension, "
+                    f"Couldn't check your {name} lineup. Update the Handcuff extension, "
                     f"then open the league on {name}."
                 )
             told = Told()

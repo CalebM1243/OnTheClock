@@ -34,7 +34,7 @@ function showNotice(text: string | null): void {
     host.style.cssText = NOTICE_CSS;
     document.documentElement.append(host);
   }
-  host.textContent = `OnTheClock: ${text}`;
+  host.textContent = `Handcuff: ${text}`;
 }
 
 if (window.top === window) {
@@ -50,7 +50,7 @@ if (window.top === window) {
     onChange: () => {
       const problem = capture.problem;
       showNotice(capture.feedId === null && problem !== null ? problem.detail : null);
-      if (problem !== null) console.warn(`OnTheClock: ${problem.detail}`);
+      if (problem !== null) console.warn(`Handcuff: ${problem.detail}`);
     },
   });
   if (capture.room !== null) {

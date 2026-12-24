@@ -1,5 +1,5 @@
 /**
- * The OnTheClock panel: one component for the in-page overlay and the dashboard.
+ * The Handcuff panel: one component for the in-page overlay and the dashboard.
  * It renders a `PanelView` and nothing else; all wording and numbers are decided in
  * `core/view.ts`.
  *
@@ -1214,7 +1214,7 @@ export function Panel(props: PanelProps): JSX.Element {
       class="otc"
       data-theme={props.theme}
       data-testid="otc-panel"
-      aria-label="OnTheClock"
+      aria-label="Handcuff"
       onKeyDown={sheet.onKeyDown}
     >
       <Header
@@ -1338,7 +1338,7 @@ function Header(props: {
     <header class="otc-head">
       <div class="otc-brand display">
         <Logo />
-        <span>OnTheClock</span>
+        <span>Handcuff</span>
       </div>
       <div class="otc-head-right">
         <span class="otc-status" role="status">
@@ -1433,7 +1433,7 @@ function KeeperHint(props: { readonly query: string | null; readonly page: strin
       <span>
         Keeper league: see which of your players are worth the pick they cost on{" "}
         {props.page === undefined ? (
-          "the OnTheClock dashboard's Keepers page."
+          "the Handcuff dashboard's Keepers page."
         ) : (
           <a href={`${props.page}${props.query}`} target="_blank" rel="noopener noreferrer">
             the Keepers page
@@ -1643,7 +1643,7 @@ export function Pill(props: {
       data-theme={props.theme}
       data-mode={trouble === null ? (clock?.mode ?? "") : ""}
       onClick={props.onExpand}
-      aria-label={`OnTheClock: ${text}. Open panel`}
+      aria-label={`Handcuff: ${text}. Open panel`}
     >
       <Logo size={18} />
       <span>{text}</span>
