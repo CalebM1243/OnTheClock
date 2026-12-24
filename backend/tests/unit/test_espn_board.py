@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import base64
 import struct
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from itertools import pairwise
 
 import pytest
@@ -744,3 +744,326 @@ def test_an_undo_twice_with_a_clock_line_between_ends_on_the_last_replacement() 
     feed(board, selecting(board, 6))
     assert board.picks[5].player.platform_id == "7777"
     assert board.missing() == ()
+
+
+# ------------------------------------- the room undoes several picks, or the whole draft
+
+
+def pick_ids(board: PickTracker) -> dict[int, str]:
+    return {n: p.player.platform_id for n, p in sorted(board.picks.items())}
+
+
+def redo(board: PickTracker, first: int, last: int, base: int) -> list[DraftEvent]:
+    """The room's picks ``first``..``last`` again, as players ``base + n``."""
+    events: list[DraftEvent] = []
+    for n in range(first, last + 1):
+        events += feed(board, selecting(board, n), owner_line(board, n, base + n))
+    return events
+
+
+def truth(first: int, last: int, base: int, old: int = 1000) -> dict[int, str]:
+    return {n: str(base + n if n >= first else old + n) for n in range(1, last + 1)}
+
+
+@pytest.mark.parametrize("back", [2, 3, 5, 8])
+def test_an_undo_back_several_picks_is_followed_to_the_rooms_board(back: int) -> None:
+    board = tracker()
+    play(board, 30)
+    feed(board, selecting(board, 31))
+    first = 31 - back
+    events = redo(board, first, 30, 6000)
+    events += feed(board, selecting(board, 31))
+    assert pick_ids(board) == truth(first, 30, 6000)
+    assert board.missing() == ()
+    assert [e.from_pick_no for e in events if isinstance(e, PicksInvalidated)][:1] == [first]
+    assert board._cursor == 30
+    # and the draft goes on from there
+    feed(board, owner_line(board, 31, 7031), selecting(board, 32))
+    assert board.picks[31].player.platform_id == "7031"
+
+
+def test_an_undo_of_twenty_three_picks_is_followed_through_the_rooms_list() -> None:
+    # Clock lines repeat every two rounds, so they cannot tell 3 picks from 23: the list can.
+    board = tracker()
+    play(board, 30)
+    records = [(int(board.context.owner_of_pick(n)), 1000 + n) for n in range(1, 8)]
+    feed(board, f"INIT {encode_init(records, league_id=LEAGUE)}", selecting(board, 8))
+    assert sorted(board.picks) == list(range(1, 8))
+    redo(board, 8, 30, 6000)
+    assert pick_ids(board) == truth(8, 30, 6000)
+
+
+def test_an_undo_of_five_picks_ends_with_the_true_thirty_picks() -> None:
+    board = tracker()
+    play(board, 25)
+    feed(board, selecting(board, 26))
+    redo(board, 21, 30, 6000)
+    assert len(board.picks) == 30
+    assert pick_ids(board) == truth(21, 30, 6000)
+    assert board.missing() == ()
+
+
+def test_the_same_players_picked_again_after_an_undo_change_nothing() -> None:
+    board = tracker()
+    play(board, 12)
+    feed(board, selecting(board, 13))
+    redo(board, 8, 12, 1000)
+    assert pick_ids(board) == truth(8, 12, 1000)
+    assert board.missing() == ()
+
+
+def test_an_undo_with_one_different_pick_among_the_replays_ends_on_the_rooms_board() -> None:
+    board = tracker()
+    play(board, 12)
+    feed(board, selecting(board, 13))
+    feed(board, selecting(board, 8), owner_line(board, 8, 1008))
+    feed(board, selecting(board, 9), owner_line(board, 9, 6009), selecting(board, 10))
+    feed(board, owner_line(board, 10, 6010), selecting(board, 11), owner_line(board, 11, 6011))
+    feed(board, selecting(board, 12))
+    assert pick_ids(board) == {**truth(9, 11, 6000), 8: "1008"}
+    assert board.missing() == ()
+
+
+def test_an_undo_across_a_turn_in_a_snake_is_followed() -> None:
+    board = tracker()
+    teams = board.context.settings.teams
+    last = teams + 4
+    play(board, last)
+    feed(board, selecting(board, last + 1))
+    first = teams - 1  # picks of two rounds, across the turn between them
+    redo(board, first, last, 6000)
+    assert pick_ids(board) == truth(first, last, 6000)
+
+
+def test_an_undo_keeps_kept_players_and_follows_traded_picks() -> None:
+    board = tracker()
+    owner = board.context.owner_of_pick
+    board.keepers([(25, int(owner(25)), 7025)], NOW)
+    traded = TradedPick(round=2, original_manager_id=owner(12), owner_manager_id=owner(11))
+    board.context = board.context.model_copy(update={"traded_picks": (traded,)})
+    play(board, 24)
+    feed(board, selecting(board, 26))
+    redo(board, 10, 24, 6000)
+    assert board.picks[25].is_keeper
+    assert pick_ids(board) == {**truth(10, 24, 6000), 25: "7025"}
+    assert board.picks[12].manager.platform_id == owner(11)
+
+
+def no_wide_undo(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Make any removal by the several-picks rules fail the test (the one-pick rule of
+    #1075, which has its own tests, is left as it is)."""
+    original = PickTracker._remove_from
+
+    def refuse(self: PickTracker, number: int) -> list[DraftEvent]:
+        raise AssertionError(f"picks removed from {number}")
+
+    monkeypatch.setattr(PickTracker, "_remove_from", refuse)
+    assert original  # the real one stays reachable for the tests that want it
+
+
+def test_a_missed_line_is_never_taken_for_an_undo(monkeypatch: pytest.MonkeyPatch) -> None:
+    no_wide_undo(monkeypatch)
+    board = tracker()
+    feed(board, "STATE 1")
+    for n in range(1, 60):
+        lines = [selecting(board, n), owner_line(board, n, 1000 + n)]
+        if n % 4 == 0:
+            lines = lines[1:]  # the clock line is lost
+        elif n % 7 == 0:
+            lines = lines[:1]  # the pick line is lost
+        feed(board, *lines)
+
+
+def test_a_whole_draft_with_random_lost_lines_never_removes_a_right_pick(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import random
+
+    no_wide_undo(monkeypatch)
+    for seed in range(40):
+        rng = random.Random(seed)  # noqa: S311 - a test shuffle, not a secret
+        board = tracker()
+        total = board.context.settings.total_picks
+        feed(board, "STATE 1")
+        for n in range(1, total + 1):
+            lines = [selecting(board, n), owner_line(board, n, 1000 + n)]
+            if rng.random() < 0.12:  # one of the two lines is lost
+                lines.pop(rng.randrange(2))
+            if rng.random() < 0.1:
+                lines = lines + lines[:1]  # a line repeated
+            feed(board, *lines)
+
+
+def test_a_rejoin_list_and_the_next_clock_line_remove_the_undone_picks() -> None:
+    board = tracker()
+    play(board, 25)
+    records = [(int(board.context.owner_of_pick(n)), 1000 + n) for n in range(1, 21)]
+    events = feed(board, f"INIT {encode_init(records, league_id=LEAGUE)}")
+    assert len(board.picks) == 25  # the list alone removes nothing
+    assert not [e for e in events if isinstance(e, PicksInvalidated)]
+    events = feed(board, selecting(board, 21))
+    assert [e.from_pick_no for e in events if isinstance(e, PicksInvalidated)] == [21]
+    assert sorted(board.picks) == list(range(1, 21))
+    redo(board, 21, 24, 6000)
+    assert pick_ids(board) == truth(21, 24, 6000)
+
+
+def test_a_whole_board_list_and_the_next_clock_line_remove_the_undone_picks() -> None:
+    board = tracker()
+    play(board, 25)
+    teams = [int(board.context.owner_of_pick(n)) for n in range(1, 161)]
+    records = [(teams[n - 1], 1000 + n) for n in range(1, 21)]
+    blob = encode_init(records, league_id=LEAGUE, board_size=160, board_teams=teams)
+    feed(board, f"INIT {blob}")
+    assert len(board.picks) == 25
+    feed(board, selecting(board, 21))
+    assert sorted(board.picks) == list(range(1, 21))
+    assert board._cursor == 20
+
+
+def test_a_short_list_and_a_clock_line_that_fits_the_board_remove_nothing() -> None:
+    board = tracker()
+    play(board, 25)
+    records = [(int(board.context.owner_of_pick(n)), 1000 + n) for n in range(1, 21)]
+    feed(board, f"INIT {encode_init(records, league_id=LEAGUE)}")
+    events = feed(board, selecting(board, 26))  # the owner of the next empty pick
+    assert not [e for e in events if isinstance(e, PicksInvalidated)]
+    assert len(board.picks) == 25
+    feed(board, selecting(board, 21))  # the list is gone: one clock line alone
+    assert len(board.picks) == 25
+
+
+def test_a_list_we_could_not_read_and_a_clock_line_remove_nothing() -> None:
+    board = tracker()
+    play(board, 25)
+    feed(board, f"INIT {encode_init([], league_id=LEAGUE)}", selecting(board, 3))
+    assert len(board.picks) == 25
+
+
+def test_a_reset_draft_starts_the_board_again() -> None:
+    board = tracker()
+    play(board, 25)
+    blob = encode_init([], league_id=LEAGUE, board_size=160, my_team=8)
+    feed(board, "STATE 0", f"INIT {blob}")
+    assert len(board.picks) == 25
+    events = feed(board, "STATE 1", selecting(board, 1))
+    assert [e.from_pick_no for e in events if isinstance(e, PicksInvalidated)] == [1]
+    assert board.picks == {}
+    assert board.missing() == ()
+    redo(board, 1, 5, 6000)
+    assert pick_ids(board) == {n: str(6000 + n) for n in range(1, 6)}
+
+
+def test_a_completed_draft_that_is_undone_is_open_again() -> None:
+    board = tracker()
+    total = board.context.settings.total_picks
+    play(board, total)
+    assert board.status is DraftStatus.COMPLETE
+    records = [(int(board.context.owner_of_pick(n)), 1000 + n) for n in range(1, total - 9)]
+    feed(board, f"INIT {encode_init(records, league_id=LEAGUE)}")
+    events = feed(board, selecting(board, total - 9))
+    assert board.status is DraftStatus.DRAFTING
+    assert any(isinstance(e, StatusChanged) for e in events)
+
+
+# ------------------------------------------------------------ auctions
+
+
+def auction_board() -> PickTracker:
+    board = tracker(draft_type="AUCTION")
+    feed(board, "STATE 1")
+    for i in range(1, 8):
+        feed(board, f"SOLD {i} {1000 + i} 0 {10 + i}")
+    return board
+
+
+def at(board: PickTracker, seconds: int, *lines: str) -> list[DraftEvent]:
+    events: list[DraftEvent] = []
+    when = NOW + timedelta(seconds=seconds)
+    for line in lines:
+        events += board.apply(parse_line(line, league_id=LEAGUE), when)
+    return events
+
+
+def sales(board: PickTracker) -> list[tuple[int, str, str, int | None]]:
+    return [
+        (n, p.manager.platform_id, p.player.platform_id, p.auction_amount)
+        for n, p in sorted(board.picks.items())
+    ]
+
+
+def test_a_player_sold_again_to_another_team_replaces_the_first_sale() -> None:
+    board = auction_board()
+    events = feed(board, "SOLD 9 1003 0 40")
+    assert [e.from_pick_no for e in events if isinstance(e, PicksInvalidated)] == [3]
+    assert sales(board) == [
+        (1, "1", "1001", 11), (2, "2", "1002", 12), (3, "4", "1004", 14),
+        (4, "5", "1005", 15), (5, "6", "1006", 16), (6, "7", "1007", 17),
+        (7, "9", "1003", 40),
+    ]  # fmt: skip
+    assert board.missing() == ()
+
+
+def test_a_player_sold_again_for_another_price_to_the_same_team_is_a_new_sale() -> None:
+    board = auction_board()
+    feed(board, "SOLD 7 1007 0 30")
+    assert sales(board)[-1] == (7, "7", "1007", 30)
+    assert len(board.picks) == 7
+
+
+def test_the_same_sale_again_is_a_replay_and_changes_nothing() -> None:
+    board = auction_board()
+    events = feed(board, "SOLD 3 1003 0 13", "SOLD 3 1003 0 13")
+    assert not [e for e in events if isinstance(e, PicksInvalidated)]
+    assert len(board.picks) == 7
+
+
+def test_a_keeper_is_never_replaced_by_a_sale() -> None:
+    board = tracker(draft_type="AUCTION")
+    board.keepers([(1, 4, 7001, 20)], NOW)
+    events = feed(board, "STATE 1", "SOLD 2 7001 0 5")
+    assert not [e for e in events if isinstance(e, PicksInvalidated)]
+    assert board.picks[1].manager.platform_id == "4"
+
+
+def test_bidding_on_the_latest_sale_later_says_it_was_undone() -> None:
+    board = auction_board()
+    at(board, 0, "BID 3 1007 5")
+    assert 7 in board.picks  # right after nothing: the sale was at NOW, 0 s
+    events = at(board, 10, "BID 3 1007 5")
+    assert [e.from_pick_no for e in events if isinstance(e, PicksInvalidated)] == [7]
+    assert sorted(board.picks) == [1, 2, 3, 4, 5, 6]
+    assert board.block is not None
+    assert board.block.player_key == "espn:1007"
+    # sold again, to someone else
+    at(board, 20, "SOLD 4 1007 0 22")
+    assert sales(board)[-1] == (7, "4", "1007", 22)
+
+
+def test_a_bid_clock_for_the_latest_sale_says_it_was_undone() -> None:
+    board = auction_board()
+    events = at(board, 10, "CLOCK 2 30000 3 1007 5")
+    assert [e.from_pick_no for e in events if isinstance(e, PicksInvalidated)] == [7]
+    assert sorted(board.picks) == [1, 2, 3, 4, 5, 6]
+
+
+def test_a_bid_line_within_three_seconds_of_the_sale_is_a_repeat() -> None:
+    board = auction_board()
+    events = at(board, 2, "BID 3 1007 5")
+    assert not [e for e in events if isinstance(e, PicksInvalidated)]
+    assert 7 in board.picks
+
+
+def test_the_bids_an_old_sale_is_replayed_with_do_not_undo_it() -> None:
+    board = auction_board()
+    events = at(board, 60, "BID 3 1003 5", "CLOCK 2 30000 3 1004 5")
+    assert not [e for e in events if isinstance(e, PicksInvalidated)]
+    assert len(board.picks) == 7
+
+
+def test_a_sale_undone_in_the_middle_closes_the_gap_in_the_order_won() -> None:
+    board = auction_board()
+    events = feed(board, "SOLD 9 1002 0 99")
+    assert [e.from_pick_no for e in events if isinstance(e, PicksInvalidated)] == [2]
+    assert [n for n, *_ in sales(board)] == list(range(1, 8))
+    assert sales(board)[-1] == (7, "9", "1002", 99)
