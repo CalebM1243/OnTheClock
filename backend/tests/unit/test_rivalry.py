@@ -126,15 +126,33 @@ def test_owners_skip_team_zero_and_teams_without_a_manager() -> None:
     assert owners("not a list") == {}
 
 
+def _league_of(settings: dict[str, Any], season: str = "2026") -> dict[str, Any]:
+    return {"season": season, "settings": settings}
+
+
 def test_regular_season_stops_before_the_playoffs() -> None:
-    assert regular_weeks({"settings": {"playoff_week_start": 15, "last_scored_leg": 17}}) == 14
-    assert regular_weeks({"settings": {"last_scored_leg": 9}}) == 9
-    assert regular_weeks({"settings": {"playoff_week_start": 15, "last_scored_leg": 6}}) == 6
-    assert regular_weeks({}) == 18
+    done = {"season": "2026", "season_type": "post"}
+    assert regular_weeks(_league_of({"playoff_week_start": 15, "last_scored_leg": 17}), done) == 14
+    assert regular_weeks(_league_of({"last_scored_leg": 9}), done) == 9
+    assert regular_weeks(_league_of({"playoff_week_start": 15, "last_scored_leg": 6}), done) == 6
+    assert regular_weeks(_league_of({}), done) == 18
     # A playoff start of 19 or later cuts nothing: every scored week is regular.
-    assert regular_weeks({"settings": {"playoff_week_start": 19, "last_scored_leg": 18}}) == 18
-    assert regular_weeks({"settings": {"playoff_week_start": 25, "last_scored_leg": 17}}) == 17
-    assert regular_weeks({"settings": {"playoff_week_start": 1, "last_scored_leg": 17}}) == 17
+    assert regular_weeks(_league_of({"playoff_week_start": 19, "last_scored_leg": 18}), done) == 18
+    assert regular_weeks(_league_of({"playoff_week_start": 25, "last_scored_leg": 17}), done) == 17
+    assert regular_weeks(_league_of({"playoff_week_start": 1, "last_scored_leg": 17}), done) == 17
+
+
+def test_weeks_nobody_has_played_are_not_read() -> None:
+    league = _league_of({"playoff_week_start": 15})  # nothing scored yet: 18 weeks by itself
+    pre = {"season": "2026", "season_type": "pre", "week": 1}
+    assert regular_weeks(league, pre) == 0
+    assert regular_weeks(league, {**pre, "season_type": "regular"}) == 0  # week 1 running
+    assert regular_weeks(league, {**pre, "season_type": "regular", "week": 6}) == 5
+    assert regular_weeks(league, {**pre, "season_type": "regular", "week": 17}) == 14
+    assert regular_weeks(league, {**pre, "season_type": "off"}) == 14
+    # A past season's league is read whole when the NFL has moved on, never when it hasn't begun.
+    assert regular_weeks(_league_of({"playoff_week_start": 15}, "2025"), pre) == 14
+    assert regular_weeks(_league_of({"playoff_week_start": 15}, "2027"), pre) == 0
 
 
 NOW, BEFORE = "1180000000000000001", "1180000000000000002"
@@ -150,6 +168,7 @@ def _league(season: str, previous: str, weeks: int = 2) -> dict[str, Any]:
 @pytest.fixture
 def league(fake_sleeper: FakeSleeperAPI) -> FakeSleeperAPI:
     r = fake_sleeper.responses
+    r["/state/nfl"] = {"season": "2026", "season_type": "post", "week": 18}
     r[f"/league/{NOW}"] = _league("2026", BEFORE)
     r[f"/league/{NOW}/rosters"] = [
         {"roster_id": 1, "owner_id": "a"},
@@ -197,6 +216,7 @@ def test_a_missing_current_league_is_404_and_no_games_yet_is_409(
 ) -> None:
     with _api() as api:
         assert api.get(f"/api/v1/sleeper/leagues/{NOW}/rivalries").status_code == 404
+        fake_sleeper.responses["/state/nfl"] = {"season": "2026", "season_type": "post"}
         other = "1180000000000000009"  # (Sleeper's answers are cached per path)
         fake_sleeper.responses[f"/league/{other}"] = _league("2026", "0")
         fake_sleeper.responses[f"/league/{other}/rosters"] = [{"roster_id": 1, "owner_id": "a"}]
@@ -278,6 +298,7 @@ def test_a_long_chain_is_read_back_six_seasons_and_no_more(
 ) -> None:
     ids = [f"11800000000000001{n:02d}" for n in range(MAX_SEASONS + 1)]
     r = fake_sleeper.responses
+    r["/state/nfl"] = {"season": "2026", "season_type": "post", "week": 18}
     for n, league_id in enumerate(ids):
         previous = ids[n + 1] if n + 1 < len(ids) else "0"
         r[f"/league/{league_id}"] = _league(str(2026 - n), previous, weeks=1)
@@ -291,3 +312,36 @@ def test_a_long_chain_is_read_back_six_seasons_and_no_more(
     assert body["seasons"] == MAX_SEASONS == 6
     assert body["games"] == MAX_SEASONS
     assert f"/league/{ids[-1]}" not in fake_sleeper.calls
+    assert fake_sleeper.calls.count("/state/nfl") == 1  # asked once for the whole chain
+
+
+def test_a_season_before_its_first_week_reads_no_matchups_but_last_year_still_counts(
+    league: FakeSleeperAPI,
+) -> None:
+    for state in (
+        {"season": "2026", "season_type": "pre", "week": 1},
+        {"season": "2026", "season_type": "regular", "week": 1},
+    ):
+        league.responses["/state/nfl"] = state
+        league.calls.clear()
+        with _api() as api:
+            body = api.get(f"/api/v1/sleeper/leagues/{NOW}/rivalries").json()
+        assert body["games"] == 2  # only last season's two weeks
+        assert not [c for c in league.calls if c.startswith(f"/league/{NOW}/matchups/")]
+
+
+def test_a_league_with_no_week_played_anywhere_is_409(fake_sleeper: FakeSleeperAPI) -> None:
+    r = fake_sleeper.responses
+    r["/state/nfl"] = {"season": "2026", "season_type": "pre", "week": 1}
+    r[f"/league/{NOW}"] = {"season": "2026", "previous_league_id": "0", "settings": {}}
+    r[f"/league/{NOW}/rosters"] = [{"roster_id": 1, "owner_id": "a"}]
+    with _api() as api:
+        assert api.get(f"/api/v1/sleeper/leagues/{NOW}/rivalries").status_code == 409
+    assert not [c for c in fake_sleeper.calls if "/matchups/" in c]
+
+
+def test_the_running_week_is_left_out_of_the_games(league: FakeSleeperAPI) -> None:
+    league.responses["/state/nfl"] = {"season": "2026", "season_type": "regular", "week": 2}
+    with _api() as api:
+        body = api.get(f"/api/v1/sleeper/leagues/{NOW}/rivalries").json()
+    assert body["games"] == 3  # this season's week 1 only, plus both of last season's
