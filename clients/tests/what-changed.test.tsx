@@ -440,6 +440,16 @@ describe("the line on an open Lineup page", () => {
     expect(line()).toContain(`New since ${first}: start A, sit B`);
   });
 
+  it("keeps an older injury before a newer change to make", async () => {
+    render(<Lineup {...props()} leagueId="1180208371531350016" />);
+    await time(0);
+    body = { ...BASE, holes: [hole("Bijan Robinson")] };
+    await time(5 * MIN + 100);
+    body = { ...body, changes: [swap("A", "B")] }; // new change; Bijan is still out
+    await time(5 * MIN + 100);
+    expect(line()).toMatch(/^New since .*?: Bijan Robinson is Out, start A, sit B/);
+  });
+
   it("Show me goes to the change's own heading while Fix first is on the page", async () => {
     body = { ...BASE, holes: [hole("Bijan Robinson")] }; // already out when the page opened
     render(<Lineup {...props()} leagueId="1180208371531350016" />);
