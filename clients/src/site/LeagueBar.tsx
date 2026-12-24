@@ -10,17 +10,19 @@ import { useEffect, useState } from "preact/hooks";
 
 import type { EspnLeagueKept } from "../core/api.gen";
 import type { TextStore } from "../dashboard/remembered";
-import type { LeagueFormat } from "../core/api.gen";
 import { leagueIdFrom, readLeague, type KeepersFetch } from "../keepers/load";
-import { cleanSlots } from "../cheatsheet/settings";
-import { loadEspnLeagues, type LeagueFetch } from "../league/load";
+import { currentPath, googleStartHref, useAccountProbe } from "./account-probe";
+import { sendLeagueToLeaguePage } from "./league-link";
+import { loadChoice, loadEspnLeagues, type LeagueFetch } from "../league/load";
 import {
   MAX_TEAMS,
   fitTeams,
+  setupFromSleeper,
   sizeNote,
   MIN_TEAMS,
   benchOf,
   cleanSetup,
+  loadSetup,
   describeSetup,
   scoringWords,
   flexOf,
@@ -57,8 +59,11 @@ export interface LeagueBarProps {
 
 function useSetup(props: LeagueBarProps): (patch: Partial<LeagueSetup>) => void {
   return (patch) => {
-    const merged = cleanSetup({ ...props.setup, ...patch }, props.setup);
+    // Any fill or edit says the settings are the person's (they were read or typed).
+    const merged = cleanSetup({ ...props.setup, settingsRead: true, ...patch }, props.setup);
     saveSetup(props.storage, merged);
+    // A league filled in is the League page's league too.
+    if ("source" in patch) sendLeagueToLeaguePage(props.storage);
     props.onChange(merged);
   };
 }
@@ -72,12 +77,18 @@ function NumberBox(props: {
   readonly min: number;
   readonly max: number;
   readonly step?: number;
+  /** A box that may be left empty: empty is 0 ("not known"). */
+  readonly blank?: boolean;
   readonly onValue: (value: number) => void;
 }): JSX.Element {
-  const [text, setText] = useState(String(props.value));
+  const shown = (value: number): string =>
+    props.blank === true && value === 0 ? "" : String(value);
+  const [text, setText] = useState(shown(props.value));
   // A league filled in (or any other change) shows in the box, unless it already says so.
   useEffect(() => {
-    setText((typed) => (Number(typed) === props.value ? typed : String(props.value)));
+    setText((typed) =>
+      (typed.trim() === "" ? 0 : Number(typed)) === props.value ? typed : shown(props.value),
+    );
   }, [props.value]);
   const decimal = props.step !== undefined && props.step < 1;
   return (
@@ -89,16 +100,21 @@ function NumberBox(props: {
         min={props.min}
         max={props.max}
         step={props.step ?? 1}
+        placeholder={props.blank === true ? "not known" : undefined}
         value={text}
         onInput={(e) => {
           const typed = e.currentTarget.value;
           setText(typed);
+          if (props.blank === true && typed.trim() === "") {
+            props.onValue(0);
+            return;
+          }
           const n = Number(typed);
           const fine = decimal || Number.isInteger(n);
           if (typed.trim() !== "" && Number.isFinite(n) && fine && n >= props.min && n <= props.max)
             props.onValue(n);
         }}
-        onBlur={() => setText(String(props.value))}
+        onBlur={() => setText(shown(props.value))}
       />
     </label>
   );
@@ -175,6 +191,7 @@ function DraftFields(props: LeagueBarProps & Setter) {
     <>
       <NumberBox
         label="Your draft spot"
+        blank
         value={setup.slot}
         min={1}
         max={setup.teams}
@@ -212,12 +229,31 @@ function DraftFields(props: LeagueBarProps & Setter) {
   );
 }
 
+const KEY_WORDS = "This server wants an access key: put it in on the Account page.";
+
 function failureWords(
   failure: { kind: "needs-key"; wrongKey: boolean } | { kind: "problem"; message: string },
 ): string {
-  return failure.kind === "needs-key"
-    ? "This server wants an access key: put it in on the Account page."
-    : failure.message;
+  return failure.kind === "needs-key" ? KEY_WORDS : failure.message;
+}
+
+/** What a fill or read says. When the server wants a key, Sign in with Google is offered
+ * too (when the server has it on), as on the other pages. */
+function Said(props: { readonly message: string }): JSX.Element | null {
+  const google = useAccountProbe()?.google === true;
+  if (props.message === "") return null;
+  return (
+    <>
+      <p class="ots-league-note" role="status">
+        {props.message}
+      </p>
+      {props.message === KEY_WORDS && google ? (
+        <a class="otd-google" href={googleStartHref(currentPath())}>
+          Sign in with Google
+        </a>
+      ) : null}
+    </>
+  );
 }
 
 /** A league filled in from Sleeper: its link and your username. */
@@ -229,32 +265,46 @@ function savedUser(storage: LeagueBarProps["storage"]): string {
   }
 }
 
-function sleeperSetup(l: LeagueFormat, id: string, slot: number): Partial<LeagueSetup> {
-  // From the usual lineup, not the last league's: Sleeper's answer has the quarterback
-  // lineup, flex spots (all kinds), bench and whether there is a kicker, nothing more.
-  const slots = withSlots(cleanSlots(undefined), {
-    lineup: l.lineup,
-    flex: l.flex,
-    bench: l.bench,
-  });
-  return {
-    source: { kind: "sleeper", id },
-    platform: "sleeper",
-    teams: fitTeams(l.teams),
-    scoring: l.scoring,
-    scoringChecked: true,
-    tePremium: l.tePremium,
-    passTd: 4,
-    auction: l.draftType === "auction",
-    budget: l.budget,
-    slot: l.slot !== null && l.slot > 0 ? Math.min(l.slot, fitTeams(l.teams)) : slot,
-    slots: l.kicker ? slots : { ...slots, K: 0 },
-  };
+type SetupSetter = (patch: Partial<LeagueSetup>) => void;
+
+const SLEEPER_FILLED =
+  "Filled in from your Sleeper league. Sleeper doesn't say how many RB, WR and TE start or what a passing touchdown pays: check those (4 points and the usual 2 RB, 2 WR, 1 TE are used).";
+
+/** Read a Sleeper league into the setup; the words to show afterwards. */
+async function readSleeperInto(
+  props: LeagueBarProps,
+  set: SetupSetter,
+  id: string,
+  user: string,
+  /** An automatic read only lands if this still holds when the answer arrives. */
+  stillWanted: () => boolean = () => true,
+): Promise<string> {
+  const answer = await readLeague(
+    props.fetch as KeepersFetch,
+    props.serverUrl,
+    props.token,
+    id,
+    user,
+    0,
+  );
+  if (!stillWanted()) return "";
+  if (answer.kind !== "ok") return failureWords(answer);
+  try {
+    props.storage.setItem(USER_KEY, user.trim());
+  } catch {
+    // The username is only a convenience.
+  }
+  set(setupFromSleeper(answer.value.league, id));
+  return `${sizeNote(answer.value.league.teams)}${SLEEPER_FILLED}`;
 }
 
-function SleeperFill(props: LeagueBarProps & { readonly set: (p: Partial<LeagueSetup>) => void }) {
+const USERNAME = /^[A-Za-z0-9_]{1,40}$/;
+
+function SleeperFill(props: LeagueBarProps & Setter) {
   const { storage, set } = props;
-  const [link, setLink] = useState("");
+  const [link, setLink] = useState(
+    props.setup.source.kind === "sleeper" ? props.setup.source.id : "",
+  );
   const [user, setUser] = useState(() => savedUser(storage));
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
@@ -264,34 +314,14 @@ function SleeperFill(props: LeagueBarProps & { readonly set: (p: Partial<LeagueS
       setMessage("That isn't a Sleeper league link or number.");
       return;
     }
-    if (!/^[A-Za-z0-9_]{1,40}$/.test(user.trim())) {
+    if (!USERNAME.test(user.trim())) {
       setMessage("Type your Sleeper username.");
       return;
     }
     setBusy(true);
     setMessage("");
-    const answer = await readLeague(
-      props.fetch as KeepersFetch,
-      props.serverUrl,
-      props.token,
-      id,
-      user,
-      0,
-    );
+    setMessage(await readSleeperInto(props, set, id, user));
     setBusy(false);
-    if (answer.kind !== "ok") {
-      setMessage(failureWords(answer));
-      return;
-    }
-    try {
-      storage.setItem(USER_KEY, user.trim());
-    } catch {
-      // The username is only a convenience.
-    }
-    set(sleeperSetup(answer.value.league, id, props.setup.slot));
-    setMessage(
-      `${sizeNote(answer.value.league.teams)}Filled in from your Sleeper league. Sleeper doesn't say how many RB, WR and TE start or what a passing touchdown pays: check those (4 points and the usual 2 RB, 2 WR, 1 TE are used).`,
-    );
   };
   return (
     <form
@@ -311,12 +341,89 @@ function SleeperFill(props: LeagueBarProps & { readonly set: (p: Partial<LeagueS
       <button type="submit" class="ot-btn" disabled={busy}>
         {busy ? "Reading…" : "Fill in from Sleeper"}
       </button>
-      {message === "" ? null : (
-        <p class="ots-league-note" role="status">
-          {message}
-        </p>
-      )}
+      <Said message={message} />
     </form>
+  );
+}
+
+/** Fill in an ESPN league the extension read; the words to show (a size it can't take). */
+function applyEspn(set: SetupSetter, setup: LeagueSetup, league: EspnLeagueKept): string {
+  set({
+    source: { kind: "espn", id: league.leagueId },
+    platform: "espn",
+    teams: league.teams === null ? setup.teams : fitTeams(league.teams),
+    // ESPN's scoring isn't in what the extension reads: never guessed silently.
+    scoringChecked: false,
+    ...(Object.keys(league.slots).length > 0 ? { slots: league.slots } : {}),
+  });
+  return league.teams === null ? "" : sizeNote(league.teams);
+}
+
+/** The Sleeper username for a league: the one the League page chose it with, else the one
+ * typed last. */
+function knownUser(storage: LeagueBarProps["storage"], leagueId: string): string {
+  const choice = loadChoice(storage);
+  if (choice !== null && choice.leagueId === leagueId) return choice.username;
+  return savedUser(storage).trim();
+}
+
+/** A league named without its settings (chosen on the League page): say so, and fill them
+ * in from that league in one press. */
+function UnreadNote(props: LeagueBarProps & Setter & { readonly onForm: () => void }) {
+  const { setup, set } = props;
+  const [message, setMessage] = useState("");
+  const [busy, setBusy] = useState(false);
+  const fill = async (auto = false): Promise<void> => {
+    const { source } = setup;
+    if (source.kind === "typed") return;
+    setBusy(true);
+    if (source.kind === "sleeper") {
+      const user = knownUser(props.storage, source.id);
+      // Read by itself, the answer is used only if the saved setup still names this league
+      // with its settings unread (nothing was typed or picked meanwhile).
+      const same = (): boolean => {
+        const now = loadSetup(props.storage);
+        return now.source.kind === "sleeper" && now.source.id === source.id && !now.settingsRead;
+      };
+      if (USERNAME.test(user)) {
+        setMessage(await readSleeperInto(props, set, source.id, user, auto ? same : undefined));
+      } else {
+        setMessage('Type your Sleeper username below and press "Fill in from Sleeper".');
+        props.onForm();
+      }
+    } else {
+      const got = await loadEspnLeagues(props.fetch as LeagueFetch, props.serverUrl, props.token);
+      const league = got.kind === "ok" ? got.leagues.find((l) => l.leagueId === source.id) : null;
+      if (league === null || league === undefined) {
+        setMessage("The extension hasn't read this league yet: set the numbers below.");
+        props.onForm();
+      } else {
+        setMessage(applyEspn(set, setup, league));
+      }
+    }
+    setBusy(false);
+  };
+  const { source } = setup;
+  const named = source.kind === "sleeper" && !setup.settingsRead ? source.id : null;
+  // A league named on the League page is read by itself once, when the name is known.
+  useEffect(() => {
+    if (named !== null && USERNAME.test(knownUser(props.storage, named))) void fill(true);
+  }, [named]);
+  if (setup.settingsRead && message === "") return null;
+  return (
+    <div class="ots-league-fill">
+      {setup.settingsRead ? null : (
+        <>
+          <p class="ots-league-note">
+            This league's settings were not read: the numbers above are only a starting guess.
+          </p>
+          <button type="button" class="ot-btn" disabled={busy} onClick={() => void fill()}>
+            {busy ? "Reading…" : "Fill in from this league"}
+          </button>
+        </>
+      )}
+      <Said message={message} />
+    </div>
   );
 }
 
@@ -326,14 +433,16 @@ function EspnFill(props: LeagueBarProps & { readonly set: (p: Partial<LeagueSetu
   useEffect(() => {
     let live = true;
     void loadEspnLeagues(props.fetch as LeagueFetch, props.serverUrl, props.token).then((got) => {
-      if (live && got.kind === "ok") setLeagues(got.leagues);
+      if (!live) return;
+      if (got.kind === "ok") setLeagues(got.leagues);
+      else if (got.kind === "needs-key") setNote(KEY_WORDS);
     });
     return () => {
       live = false;
     };
   }, [props.fetch, props.serverUrl, props.token]);
   const usable = leagues.filter((l) => l.teams !== null || Object.keys(l.slots).length > 0);
-  if (usable.length === 0) return null;
+  if (usable.length === 0 && note === "") return null;
   return (
     <div class="ots-league-espn">
       {usable.map((league) => (
@@ -341,27 +450,13 @@ function EspnFill(props: LeagueBarProps & { readonly set: (p: Partial<LeagueSetu
           type="button"
           class="ot-btn"
           key={league.leagueId}
-          onClick={() => {
-            setNote(league.teams === null ? "" : sizeNote(league.teams));
-            props.set({
-              source: { kind: "espn", id: league.leagueId },
-              platform: "espn",
-              teams: league.teams === null ? props.setup.teams : fitTeams(league.teams),
-              // ESPN's scoring isn't in what the extension reads: never guessed silently.
-              scoringChecked: false,
-              ...(Object.keys(league.slots).length > 0 ? { slots: league.slots } : {}),
-            });
-          }}
+          onClick={() => setNote(applyEspn(props.set, props.setup, league))}
         >
           Use ESPN league {league.leagueId}
           {league.teams === null ? "" : ` (${league.teams} teams)`}
         </button>
       ))}
-      {note === "" ? null : (
-        <p class="ots-league-note" role="status">
-          {note}
-        </p>
-      )}
+      <Said message={note} />
     </div>
   );
 }
@@ -396,6 +491,7 @@ export function LeagueBar(props: LeagueBarProps): JSX.Element {
         </p>
       )}
       {props.note === undefined ? null : <p class="ots-league-note">{props.note}</p>}
+      <UnreadNote {...props} set={set} onForm={() => setOpen(true)} />
       {open ? (
         <>
           {setup.scoringChecked ? null : (

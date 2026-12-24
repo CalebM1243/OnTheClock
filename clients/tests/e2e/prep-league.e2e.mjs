@@ -106,6 +106,21 @@ try {
     );
     check(rows === 1, "the four board views are on one row");
     await phone.context.close();
+
+    // Keepers: the league set on the board is the one asked about, and on a phone the
+    // list of players to keep starts within 420 px.
+    const keepers = await browser.newContext(PHONE);
+    const kp = await keepers.newPage();
+    await kp.route("**/api/v1/**", (route) => route.fulfill({ json: [] }));
+    await kp.goto(`${base}/keepers/`, { waitUntil: "load" });
+    await kp.getByRole("heading", { name: "Players you may keep" }).waitFor({ timeout: WAIT });
+    const line = await kp.locator(".ots-league-line").innerText();
+    check(line.includes("10 teams"), "the keeper page shows Your league", line);
+    const listTop = await kp
+        .getByRole("heading", { name: "Players you may keep" })
+        .evaluate((e) => Math.round(e.getBoundingClientRect().top + globalThis.scrollY));
+    check(listTop <= 420, `at 390 px "Players you may keep" starts at ${listTop} px (420 or less)`);
+    await keepers.close();
     console.log("e2e: passed");
 } finally {
     await browser.close();
