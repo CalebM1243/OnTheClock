@@ -307,7 +307,10 @@ async function main() {
         await new Promise((resolve) => setTimeout(resolve, 1_000));
         const whileOpen = waiversPosts().length;
         await makeStaleAndWake(worker);
-        await until("a snapshot with the finished draft open", () => waiversPosts().length > whileOpen);
+        await until(
+            "a snapshot with the finished draft open",
+            () => waiversPosts().length > whileOpen,
+        );
         check(true, "a finished draft left open in a tab does not stop the background reads");
         await draft.close();
 

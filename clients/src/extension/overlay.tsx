@@ -453,8 +453,7 @@ export class Overlay {
       if (message.kind === "status") {
         this.status(message.status);
         this.keepAwake();
-      }
-      else if (message.kind === "message") {
+      } else if (message.kind === "message") {
         const heard = message.message;
         if (heard.type === "moved" && this.deps.moved !== undefined) {
           // The channel closes right after: leave it for the new feed before the close
