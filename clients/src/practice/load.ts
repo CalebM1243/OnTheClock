@@ -3,7 +3,7 @@
  * page passes its own `fetch`. Every call answers, never throws, and gives up after
  * `timeoutMs`.
  */
-import { OUR_SIDE, readableDetail } from "../site/problem-words";
+import { readableDetail } from "../site/problem-words";
 import { ask, unanswered } from "../core/ask";
 import { SERVER_OFF } from "../core/host-answer";
 import type {
@@ -15,7 +15,7 @@ import type {
 } from "../core/api.gen";
 import { checkServerUrl } from "../core/server-url";
 import { leagueIdFromInput } from "../league/load";
-import { NEEDS_HTTPS, UNREACHABLE } from "../core/words";
+import { BUSY, NEEDS_HTTPS, UNREACHABLE, errorText } from "../core/words";
 
 export { leagueIdFromInput };
 
@@ -88,9 +88,9 @@ export function problemFor(status: number, sent: string | null): string {
   }
   if (status === 404) return "That practice draft has ended. Start a new one.";
   if (status === 429 || status === 503) {
-    return detail ?? "The server is busy. Try again in a minute.";
+    return detail ?? BUSY;
   }
-  return detail ?? (status >= 500 ? OUR_SIDE : `The server answered ${status}.`);
+  return detail ?? errorText(status);
 }
 
 async function detailOf(answer: { json(): Promise<unknown> }): Promise<string | null> {
@@ -165,7 +165,7 @@ export async function startFromDraft(
     ? {
         ...answer,
         message:
-          "The server isn't following that draft any more (or it belongs to another account). Open the draft panel on it, then try again.",
+          "We aren't following that draft any more (or it belongs to another account). Open the draft panel on it, then try again.",
       }
     : answer;
 }

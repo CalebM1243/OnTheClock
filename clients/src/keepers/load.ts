@@ -5,7 +5,7 @@
  */
 import { readableDetail } from "../site/problem-words";
 import { ask, noAnswerProblem, unanswered } from "../core/ask";
-import { NEEDS_HTTPS } from "../core/words";
+import { BAD_ANSWER, NEEDS_HTTPS, errorText } from "../core/words";
 import type { FoundPlayer, KeeperPlanOut, LeagueReadOut } from "../core/api.gen";
 import { allFlexOf, benchOf, hasKicker, lineupOf, type LeagueSetup } from "../site/league-setup";
 
@@ -71,7 +71,7 @@ export interface Candidate {
   readonly cost: string;
 }
 
-const UNEXPECTED = "The server's answer wasn't what this page expects.";
+const UNEXPECTED = BAD_ANSWER;
 
 function failure(status: number, sent: string, detail: string | null): Failure {
   switch (status) {
@@ -82,14 +82,11 @@ function failure(status: number, sent: string, detail: string | null): Failure {
     case 422:
     case 502:
     case 503:
-      return {
-        kind: "problem",
-        message: readableDetail(status, detail) ?? `The server answered ${status}.`,
-      };
+      return { kind: "problem", message: readableDetail(status, detail) ?? errorText(status) };
     case 429:
       return { kind: "problem", message: "Too many tries from here. Wait a minute." };
     default:
-      return { kind: "problem", message: `The server answered ${status}. Try again soon.` };
+      return { kind: "problem", message: errorText(status) };
   }
 }
 

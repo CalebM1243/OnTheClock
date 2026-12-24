@@ -579,8 +579,8 @@ function EndedDraft(props: {
       <section class="otp-restart otp-ended" role="status" aria-label="Practice draft ended">
         <h2>This practice draft has ended</h2>
         <p>
-          The server lets a practice draft go after a restart, after three hours with nothing
-          picked, or when the same account starts others elsewhere.
+          A practice draft is let go after a restart, after three hours with nothing picked, or when
+          the same account starts others elsewhere.
         </p>
         {settings === null ? (
           <button type="button" onClick={() => show(null)}>

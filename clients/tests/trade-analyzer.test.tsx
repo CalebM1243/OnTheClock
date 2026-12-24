@@ -187,7 +187,7 @@ describe("trade analyzer data", () => {
       [404, "wasn't found"],
       [409, "isn't ready yet"],
       [429, "Wait a minute"],
-      [500, "answered 500"],
+      [500, "500"],
     ];
     for (const [status, expected] of cases) {
       const r = await loadTradeLeague(
@@ -219,7 +219,7 @@ describe("trade analyzer data", () => {
       LEAGUE,
       null,
     );
-    expect(thrown).toMatchObject({ kind: "problem", message: expect.stringContaining("reach") });
+    expect(thrown).toMatchObject({ kind: "problem", message: expect.stringContaining("connect") });
   });
 
   it("posts the trade and shows the server's reason for a refused one", async () => {
@@ -419,7 +419,7 @@ describe("trade analyzer page", () => {
         username={null}
       />,
     );
-    await screen.findByText("Error 500");
+    await screen.findByText(/500/);
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     await screen.findByText(/access key/);
   });
@@ -554,7 +554,7 @@ describe("trades worth offering", () => {
     const { fetch, urls } = server({}, 503);
     show(fetch);
     await findView();
-    await screen.findByText("The server couldn't look for trades just now.");
+    await screen.findByText("We couldn't look for trades just now.");
     fireEvent.click(screen.getByRole("button", { name: "Look again" }));
     await waitFor(() => expect(urls.filter((u) => u.includes("trade-ideas"))).toHaveLength(2));
   });
@@ -1085,7 +1085,7 @@ describe("remembering offers", () => {
     show(fetch);
     await findView();
     fireEvent.click(await screen.findByRole("button", { name: "They accepted" }));
-    await screen.findByText("The server couldn't look for trades just now.");
+    await screen.findByText("We couldn't look for trades just now.");
     expect(screen.getByText("Your offers")).toBeTruthy();
   });
 

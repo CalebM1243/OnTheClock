@@ -3,7 +3,7 @@
  * the page. No browser globals here: the page passes its own `fetch`.
  */
 import { ask, noAnswerProblem, unanswered } from "../core/ask";
-import { NEEDS_HTTPS } from "../core/words";
+import { BAD_ANSWER, NEEDS_HTTPS, errorText } from "../core/words";
 
 export { NEEDS_HTTPS };
 import type { Scoreboard } from "../core/api.gen";
@@ -72,16 +72,16 @@ async function readAnswer<T>(
       const body = await answer.json();
       return looksRight(body)
         ? { kind: "ok", board: body }
-        : { kind: "problem", message: "The server's answer wasn't what this page expects." };
+        : { kind: "problem", message: BAD_ANSWER };
     }
     case 401:
       return { kind: "needs-key", wrongKey: token !== "" };
     case 429:
       return { kind: "problem", message: "Too many tries from here. Wait a minute." };
     case 503:
-      return { kind: "problem", message: "The server isn't open yet." };
+      return { kind: "problem", message: "We aren't open yet." };
     default:
-      return { kind: "problem", message: `The server answered ${answer.status}.` };
+      return { kind: "problem", message: errorText(answer.status) };
   }
 }
 

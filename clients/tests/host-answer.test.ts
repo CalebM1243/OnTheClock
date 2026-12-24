@@ -109,7 +109,7 @@ describe.each(Object.entries(LOADERS))("%s", (_name, load) => {
       if (scenario.ours) {
         expect(said).not.toContain("switched off");
       } else {
-        expect(said).toContain("Handcuff's server is switched off or restarting");
+        expect(said).toContain("We're switched off or restarting");
         expect(said).toContain("Your league is fine");
         for (const wrong of WRONG) expect(said).not.toMatch(wrong);
       }

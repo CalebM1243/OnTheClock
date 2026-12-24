@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/preact";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { UNREACHABLE, errorText } from "../src/core/words";
 import { NO_CONNECTION, OUR_SIDE, readableDetail } from "../src/site/problem-words";
 import { plainProblem, Problem, ProblemRow } from "../src/site/Problem";
 
@@ -8,12 +9,12 @@ afterEach(cleanup);
 
 describe("what a failed read says", () => {
   it("keeps the status for a report and never the server's trouble", () => {
-    expect(plainProblem("The server answered 500. Try again soon.")).toEqual({
+    expect(plainProblem(errorText(500))).toEqual({
       sentence: OUR_SIDE,
       code: "Error 500",
       offline: false,
     });
-    expect(plainProblem("Couldn't reach the server. Try again in a moment.")).toEqual({
+    expect(plainProblem(UNREACHABLE)).toEqual({
       sentence: NO_CONNECTION,
       code: null,
       offline: true,
@@ -40,7 +41,7 @@ describe("what a failed read says", () => {
 describe("the block and the row", () => {
   it("draws one alert with one button, amber only when it is the page's action", () => {
     const again = vi.fn();
-    render(<Problem page what="this week" message="The server answered 500." onRetry={again} />);
+    render(<Problem page what="this week" message={errorText(500)} onRetry={again} />);
     const alert = screen.getByRole("alert");
     expect(alert.textContent).toContain("We couldn't load this week");
     expect(alert.textContent).toContain("Error 500");

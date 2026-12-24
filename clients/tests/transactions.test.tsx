@@ -152,7 +152,7 @@ describe("transactions", () => {
     expect(await read(404)).toMatchObject({ kind: "problem" });
     const espn404 = await loadTransactions(give(404), base, TOKEN, "espn", "555");
     expect(espn404).toMatchObject({ kind: "problem" });
-    expect((espn404 as { message: string }).message).toContain("after the server restarts");
+    expect((espn404 as { message: string }).message).toContain("Open your league on ESPN");
     expect((espn404 as { message: string }).message).not.toContain("npm");
     expect(await read(200, { moves: 1 })).toMatchObject({ kind: "problem" });
     const offline: LeagueFetch = () => Promise.reject(new Error("offline"));

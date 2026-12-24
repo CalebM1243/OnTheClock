@@ -7,7 +7,7 @@
  */
 import { readableDetail } from "../site/problem-words";
 import { ask, noAnswerProblem, unanswered } from "../core/ask";
-import { NEEDS_HTTPS } from "../core/words";
+import { BAD_ANSWER, NEEDS_HTTPS, errorText } from "../core/words";
 import type {
   OfferIn,
   OffersOut,
@@ -38,7 +38,7 @@ export type LoadedTradeLeague = { readonly kind: "ok"; readonly league: TradeLea
 export type LoadedTradeIdeas = { readonly kind: "ok"; readonly found: TradeIdeasOut } | Problem;
 export type LoadedTrade = { readonly kind: "ok"; readonly analysis: TradeAnalysisOut } | Problem;
 
-const UNEXPECTED = "The server's answer wasn't what this page expects.";
+const UNEXPECTED = BAD_ANSWER;
 
 async function call(
   fetchFn: LeagueFetch,
@@ -93,7 +93,7 @@ function failure(status: number, sent: string, json: unknown, platform: Platform
     case 429:
       return { kind: "problem", message: "Too many tries from here. Wait a minute." };
     default:
-      return { kind: "problem", message: `The server answered ${status}. Try again soon.` };
+      return { kind: "problem", message: errorText(status) };
   }
 }
 
@@ -181,7 +181,7 @@ export async function loadTradeIdeas(
   const got = await call(fetchFn, baseUrl, token, path, body, timeoutMs);
   if ("kind" in got) return got;
   if (got.status === 503) {
-    return { kind: "problem", message: "The server couldn't look for trades just now." };
+    return { kind: "problem", message: "We couldn't look for trades just now." };
   }
   if (got.status !== 200) return failure(got.status, got.sent, got.json, platform);
   return looksLikeIdeas(got.json)

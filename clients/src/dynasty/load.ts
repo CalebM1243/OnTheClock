@@ -5,7 +5,7 @@
  * own `fetch`. Neither ever throws, and each gives up after a timeout.
  */
 import { ask, noAnswerProblem, unanswered } from "../core/ask";
-import { NEEDS_HTTPS } from "../core/words";
+import { BAD_ANSWER, NEEDS_HTTPS, errorText } from "../core/words";
 import type { TradeFormat, DynastyTradeOut, DynastyTradeValues } from "../core/api.gen";
 
 export type DynastyFetch = (
@@ -29,7 +29,7 @@ export type Checked = { readonly kind: "ok"; readonly trade: DynastyTradeOut } |
 export const VALUES_PATH = "/api/v1/dynasty/trade-values";
 export const CHECK_PATH = "/api/v1/dynasty/trade-check";
 export const TIMEOUT_MS = 20_000;
-const UNEXPECTED = "The server's answer wasn't what this page expects.";
+const UNEXPECTED = BAD_ANSWER;
 
 export interface PickChoice {
   readonly season: number;
@@ -93,7 +93,7 @@ export function failure(status: number, token: string): Failure {
     case 401:
       return { kind: "needs-key", wrongKey: token !== "" };
     case 422:
-      return { kind: "problem", message: "The server couldn't read that trade." };
+      return { kind: "problem", message: "We couldn't read that trade." };
     case 429:
       return { kind: "problem", message: "Too many tries from here. Wait a minute." };
     case 503:
@@ -102,7 +102,7 @@ export function failure(status: number, token: string): Failure {
         message: "The dynasty list can't be read right now. Try again in a minute.",
       };
     default:
-      return { kind: "problem", message: `The server answered ${status}.` };
+      return { kind: "problem", message: errorText(status) };
   }
 }
 

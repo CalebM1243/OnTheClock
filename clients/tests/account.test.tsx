@@ -139,7 +139,13 @@ describe("loading the account", () => {
   it.each([
     [409, { kind: "no-account" }],
     [429, { kind: "problem", message: "Too many requests. Wait a minute." }],
-    [500, { kind: "problem", message: "The server answered 500." }],
+    [
+      500,
+      {
+        kind: "problem",
+        message: "Something went wrong on our side. Try again in a minute. (500)",
+      },
+    ],
   ])("reads a %i", async (status, expected) => {
     const loaded = await loadAccount(() => Promise.resolve(answer(status, null)), BASE, TOKEN);
     expect(loaded).toEqual(expected);
@@ -160,7 +166,7 @@ describe("loading the account", () => {
     const broken = () => Promise.resolve({ status: 500, json: () => Promise.reject(new Error()) });
     expect(await loadAccount(broken, BASE, "")).toEqual({
       kind: "problem",
-      message: "The server answered 500.",
+      message: "Something went wrong on our side. Try again in a minute. (500)",
     });
   });
 
@@ -209,7 +215,10 @@ describe("deleting the account", () => {
         TOKEN,
         "jake",
       );
-      expect(result).toEqual({ kind: "problem", message: "The server answered 422." });
+      expect(result).toEqual({
+        kind: "problem",
+        message: "Something went wrong on our side. Try again in a minute. (422)",
+      });
     }
   });
 

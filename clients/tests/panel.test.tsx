@@ -175,7 +175,7 @@ describe("Panel", () => {
       }),
     );
     const message = screen.getByText(
-      "The server did not answer after several tries. Check your internet connection, then try again.",
+      "We couldn't connect after several tries. Check your internet, then try again.",
     );
     // The buttons sit with the message they answer, not at the far end of the panel.
     const empty = message.closest(".otc-empty")!;

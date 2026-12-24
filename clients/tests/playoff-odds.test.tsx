@@ -273,7 +273,7 @@ describe("loading playoff odds", () => {
     expect((await at(401)).kind).toBe("needs-key");
     expect(await at(200, { nope: 1 })).toEqual({
       kind: "problem",
-      message: "The server's answer wasn't what this page expects.",
+      message: "Something went wrong on our side. Reload the page.",
     });
     expect(looksLikeOdds(null)).toBe(false);
   });

@@ -7,7 +7,7 @@ import { readableDetail } from "../site/problem-words";
 import type { KeptOut } from "../core/api.gen";
 import { ask, noAnswerProblem, unanswered } from "../core/ask";
 import { isHostAnswer, SERVER_OFF } from "../core/host-answer";
-import { NEEDS_HTTPS } from "../core/words";
+import { BAD_ANSWER, NEEDS_HTTPS, errorText } from "../core/words";
 import type { AccountDataOut, DeletedOut, ImportedLeagueOut } from "../core/api.gen";
 
 export const ACCOUNT_PATH = "/api/v1/account";
@@ -77,9 +77,9 @@ function failure(status: number, body: unknown, sentKey: boolean): Failure {
   if (status === 409) return { kind: "no-account" };
   if (status === 429) return { kind: "problem", message: "Too many requests. Wait a minute." };
   if (status === 403)
-    return { kind: "problem", message: "The server refused this request. Reload the page." };
+    return { kind: "problem", message: "We couldn't accept that request. Reload the page." };
   const said = readableDetail(status, (body as { detail?: unknown } | null)?.detail);
-  return { kind: "problem", message: said ?? `The server answered ${status}.` };
+  return { kind: "problem", message: said ?? errorText(status) };
 }
 
 export function looksLikeAccountData(body: unknown): body is AccountDataOut {
@@ -128,7 +128,7 @@ export function loadAccount(
       if (status !== 200) return failure(status, body, sentKey);
       return looksLikeAccountData(body)
         ? { kind: "ok", data: body }
-        : { kind: "problem", message: "The server's answer didn't make sense." };
+        : { kind: "problem", message: BAD_ANSWER };
     },
     timeoutMs,
   );
@@ -152,7 +152,7 @@ export function deleteAccount(
       if (status !== 200) return failure(status, body, sentKey);
       return looksLikeDeleted(body)
         ? { kind: "deleted", result: body }
-        : { kind: "problem", message: "The server's answer didn't make sense." };
+        : { kind: "problem", message: BAD_ANSWER };
     },
     timeoutMs,
   );
@@ -204,7 +204,7 @@ export function loadImports(
       if (status !== 200) return failure(status, body, sentKey);
       return Array.isArray(body) && body.every(looksLikeImport)
         ? { kind: "ok", leagues: body }
-        : { kind: "problem", message: "The server's answer didn't make sense." };
+        : { kind: "problem", message: BAD_ANSWER };
     },
     timeoutMs,
     IMPORTS_PATH,
@@ -256,7 +256,7 @@ export function loadAlerts(
         Number.isInteger(value.devices) &&
         value.devices >= 0
         ? { kind: "ok", available: value.available, devices: value.devices }
-        : { kind: "problem", message: "The server's answer didn't make sense." };
+        : { kind: "problem", message: BAD_ANSWER };
     },
     timeoutMs,
     ALERTS_PATH,

@@ -673,7 +673,7 @@ export function Sheet(props: {
       )}
       {windows.length === 0 && auction === null && (
         <p class="cs-foot">
-          No pick windows: the server has no pick predictions or ADP for this draft
+          No pick windows: there are no pick predictions or ADP for this draft
           {noOddsText(props.made)}.
         </p>
       )}
@@ -687,7 +687,7 @@ export function Sheet(props: {
         reaching for the next position. Printed from Handcuff
         {auction !== null &&
           "; prices are what the room is likely to pay up to the most worth bidding"}
-        . “Model” picks come from the server's pick predictions, “ADP” picks are rougher guesses.
+        . “Model” picks come from Handcuff's pick predictions, “ADP” picks are rougher guesses.
       </p>
     </article>
   );

@@ -206,7 +206,7 @@ describe("loading", () => {
     expect((await loadRewind(odd, SERVER, "", DRAFT, "c")).kind).toBe("problem");
     const broken: RewindFetch = () => Promise.reject(new Error("offline"));
     const down = await loadDrafts(broken, SERVER, "", "c");
-    expect(down.kind === "problem" && down.message).toContain("Couldn't reach");
+    expect(down.kind === "problem" && down.message).toContain("We can't connect");
   });
 });
 

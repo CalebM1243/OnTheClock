@@ -4,7 +4,7 @@
  * throws; an access key goes only to a server the dashboard would send it to.
  */
 import { ask, noAnswerProblem, unanswered } from "../core/ask";
-import { NEEDS_HTTPS } from "../core/words";
+import { BAD_ANSWER, NEEDS_HTTPS, errorText } from "../core/words";
 import type { BoardOut, NoteOut } from "../core/api.gen";
 import { TAGS, type Tag } from "./model";
 
@@ -61,14 +61,14 @@ function failure(status: number, token: string): Result<never> {
     case 503:
       return {
         kind: "problem",
-        message: "The server can't read the projections right now. Try again in a minute.",
+        message: "We can't read the projections right now. Try again in a minute.",
       };
     default:
-      return { kind: "problem", message: `The server answered ${status}. Try again soon.` };
+      return { kind: "problem", message: errorText(status) };
   }
 }
 
-const UNEXPECTED = "The server's answer wasn't what this page expects.";
+const UNEXPECTED = BAD_ANSWER;
 
 async function call<T>(
   fetchFn: BoardFetch,

@@ -115,7 +115,7 @@ describe("draft vs reality loading", () => {
     expect(await read(404)).toMatchObject({ kind: "problem" });
     expect(await read(200, { picks: 1 })).toMatchObject({ kind: "problem" });
     const espn = await loadDraftReport(give(404), BASE, TOKEN, "espn", "555");
-    expect((espn as { message: string }).message).toContain("open the league on ESPN again");
+    expect((espn as { message: string }).message).toContain("Open your league on ESPN");
     expect((espn as { message: string }).message).not.toContain("npm");
     const offline: LeagueFetch = () => Promise.reject(new Error("offline"));
     expect(await loadDraftReport(offline, BASE, TOKEN, "sleeper", LEAGUE)).toMatchObject({

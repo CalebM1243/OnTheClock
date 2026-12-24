@@ -5,7 +5,7 @@
  * No browser globals here: the page passes its own `fetch`.
  */
 import { ask, noAnswerProblem, unanswered } from "../core/ask";
-import { NEEDS_HTTPS } from "../core/words";
+import { BAD_ANSWER, NEEDS_HTTPS } from "../core/words";
 import type { ScoutingReport } from "../core/api.gen";
 import type { LeagueFetch, Platform } from "../league/load";
 
@@ -27,10 +27,10 @@ const EXPIRED =
   "The last ESPN read of this league's past drafts has expired. Open the league on ESPN with " +
   "the extension, then look again.";
 const UNAVAILABLE: Record<Platform, string> = {
-  sleeper: "Sleeper or the server is unavailable. Try again soon.",
-  espn: "The server is unavailable. Try again soon.",
+  sleeper: "Sleeper isn't answering, or something went wrong on our side. Try again soon.",
+  espn: "Something went wrong on our side. Try again soon.",
 };
-const UNEXPECTED = "The server sent something this page doesn't understand. Reload the page.";
+const UNEXPECTED = BAD_ANSWER;
 
 /** A league's scouting report. Never throws; gives up after `timeoutMs`. */
 export async function loadScouting(

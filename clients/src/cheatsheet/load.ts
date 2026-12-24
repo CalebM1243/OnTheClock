@@ -5,7 +5,7 @@
  */
 import { readableDetail } from "../site/problem-words";
 import { ask, noAnswerProblem, unanswered } from "../core/ask";
-import { NEEDS_HTTPS } from "../core/words";
+import { BAD_ANSWER, NEEDS_HTTPS, errorText } from "../core/words";
 import type { DraftSnapshot, Sheet, SheetSettings } from "../core/api.gen";
 
 export type SheetFetch = (
@@ -34,7 +34,7 @@ const MAX_NOT_READY = 6;
 const DEFAULT_RETRY_MS = 2_000;
 const BASE = "/api/v1/sleeper/drafts";
 
-const UNEXPECTED = "The server answered with something this page doesn't understand.";
+const UNEXPECTED = BAD_ANSWER;
 
 export interface Server {
   readonly fetch: SheetFetch;
@@ -102,14 +102,12 @@ async function get<T>(
     if (answer.status === 404) {
       return {
         kind: "problem",
-        message: "The server doesn't know that draft. Check the link or number.",
+        message: "We can't find that draft. Check the link or number.",
       };
     }
     return {
       kind: "problem",
-      message:
-        readableDetail(answer.status, detail(answer.body)) ??
-        `The server answered ${answer.status}.`,
+      message: readableDetail(answer.status, detail(answer.body)) ?? errorText(answer.status),
     };
   }
 }

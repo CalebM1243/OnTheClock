@@ -101,8 +101,8 @@ describe("loadStats", () => {
 
   it.each([
     [429, "Wait a minute"],
-    [503, "isn't open yet"],
-    [500, "answered 500"],
+    [503, "aren't open yet"],
+    [500, "(500)"],
   ])("explains a %i", async (status, words) => {
     const loaded = await loadStats(
       () => Promise.resolve(answer(status, { detail: "x" })),

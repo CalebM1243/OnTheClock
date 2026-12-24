@@ -152,7 +152,7 @@ describe("loading the chart and checking a trade", () => {
     [422, "couldn't read"],
     [429, "Wait a minute"],
     [503, "can't be read right now"],
-    [500, "answered 500"],
+    [500, "(500)"],
   ])("explains a %i", async (status, words) => {
     const loaded = await loadValues(
       () => Promise.resolve(answer(status, { detail: "x" })),

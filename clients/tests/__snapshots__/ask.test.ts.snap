@@ -16,35 +16,35 @@ exports[`account > 401 without 1`] = `
 
 exports[`account > body never ends 1`] = `
 {
-  "result": "{"kind":"problem","message":"The server's answer didn't make sense."}",
+  "result": "{"kind":"problem","message":"Something went wrong on our side. Reload the page."}",
   "sent": true,
 }
 `;
 
 exports[`account > never answers 1`] = `
 {
-  "result": "{"kind":"problem","message":"Couldn't reach the server. Try again in a moment."}",
+  "result": "{"kind":"problem","message":"We can't connect. Check your internet, then try again."}",
   "sent": true,
 }
 `;
 
 exports[`account > no connection 1`] = `
 {
-  "result": "{"kind":"problem","message":"Couldn't reach the server. Try again in a moment."}",
+  "result": "{"kind":"problem","message":"We can't connect. Check your internet, then try again."}",
   "sent": true,
 }
 `;
 
 exports[`account > off 404 1`] = `
 {
-  "result": "{"kind":"problem","message":"OnTheClock's server is switched off or restarting. Your league is fine. Try again in a few minutes."}",
+  "result": "{"kind":"problem","message":"We're switched off or restarting. Your league is fine. Try again in a few minutes."}",
   "sent": true,
 }
 `;
 
 exports[`account > off 502 1`] = `
 {
-  "result": "{"kind":"problem","message":"OnTheClock's server is switched off or restarting. Your league is fine. Try again in a few minutes."}",
+  "result": "{"kind":"problem","message":"We're switched off or restarting. Your league is fine. Try again in a few minutes."}",
   "sent": true,
 }
 `;
@@ -72,35 +72,35 @@ exports[`alerts > 401 without 1`] = `
 
 exports[`alerts > body never ends 1`] = `
 {
-  "result": "{"kind":"problem","message":"Couldn't reach the server. Try again in a moment."}",
+  "result": "{"kind":"problem","message":"We can't connect. Check your internet, then try again."}",
   "sent": true,
 }
 `;
 
 exports[`alerts > never answers 1`] = `
 {
-  "result": "{"kind":"problem","message":"Couldn't reach the server. Try again in a moment."}",
+  "result": "{"kind":"problem","message":"We can't connect. Check your internet, then try again."}",
   "sent": true,
 }
 `;
 
 exports[`alerts > no connection 1`] = `
 {
-  "result": "{"kind":"problem","message":"Couldn't reach the server. Try again in a moment."}",
+  "result": "{"kind":"problem","message":"We can't connect. Check your internet, then try again."}",
   "sent": true,
 }
 `;
 
 exports[`alerts > off 404 1`] = `
 {
-  "result": "{"kind":"problem","message":"OnTheClock's server is switched off or restarting. Your league is fine. Try again in a few minutes."}",
+  "result": "{"kind":"problem","message":"We're switched off or restarting. Your league is fine. Try again in a few minutes."}",
   "sent": true,
 }
 `;
 
 exports[`alerts > off 502 1`] = `
 {
-  "result": "{"kind":"problem","message":"OnTheClock's server is switched off or restarting. Your league is fine. Try again in a few minutes."}",
+  "result": "{"kind":"problem","message":"We're switched off or restarting. Your league is fine. Try again in a few minutes."}",
   "sent": true,
 }
 `;
@@ -128,35 +128,35 @@ exports[`board > 401 without 1`] = `
 
 exports[`board > body never ends 1`] = `
 {
-  "result": "{"kind":"problem","message":"Couldn't reach the server. Try again in a moment."}",
+  "result": "{"kind":"problem","message":"We can't connect. Check your internet, then try again."}",
   "sent": true,
 }
 `;
 
 exports[`board > never answers 1`] = `
 {
-  "result": "{"kind":"problem","message":"Couldn't reach the server. Try again in a moment."}",
+  "result": "{"kind":"problem","message":"We can't connect. Check your internet, then try again."}",
   "sent": true,
 }
 `;
 
 exports[`board > no connection 1`] = `
 {
-  "result": "{"kind":"problem","message":"Couldn't reach the server. Try again in a moment."}",
+  "result": "{"kind":"problem","message":"We can't connect. Check your internet, then try again."}",
   "sent": true,
 }
 `;
 
 exports[`board > off 404 1`] = `
 {
-  "result": "{"kind":"problem","message":"OnTheClock's server is switched off or restarting. Your league is fine. Try again in a few minutes."}",
+  "result": "{"kind":"problem","message":"We're switched off or restarting. Your league is fine. Try again in a few minutes."}",
   "sent": true,
 }
 `;
 
 exports[`board > off 502 1`] = `
 {
-  "result": "{"kind":"problem","message":"OnTheClock's server is switched off or restarting. Your league is fine. Try again in a few minutes."}",
+  "result": "{"kind":"problem","message":"We're switched off or restarting. Your league is fine. Try again in a few minutes."}",
   "sent": true,
 }
 `;
@@ -184,35 +184,35 @@ exports[`cheatsheet > 401 without 1`] = `
 
 exports[`cheatsheet > body never ends 1`] = `
 {
-  "result": "{"kind":"problem","message":"The server answered with something this page doesn't understand."}",
+  "result": "{"kind":"problem","message":"Something went wrong on our side. Reload the page."}",
   "sent": true,
 }
 `;
 
 exports[`cheatsheet > never answers 1`] = `
 {
-  "result": "{"kind":"problem","message":"Couldn't reach the server. Try again in a moment."}",
+  "result": "{"kind":"problem","message":"We can't connect. Check your internet, then try again."}",
   "sent": true,
 }
 `;
 
 exports[`cheatsheet > no connection 1`] = `
 {
-  "result": "{"kind":"problem","message":"Couldn't reach the server. Try again in a moment."}",
+  "result": "{"kind":"problem","message":"We can't connect. Check your internet, then try again."}",
   "sent": true,
 }
 `;
 
 exports[`cheatsheet > off 404 1`] = `
 {
-  "result": "{"kind":"problem","message":"OnTheClock's server is switched off or restarting. Your league is fine. Try again in a few minutes."}",
+  "result": "{"kind":"problem","message":"We're switched off or restarting. Your league is fine. Try again in a few minutes."}",
   "sent": true,
 }
 `;
 
 exports[`cheatsheet > off 502 1`] = `
 {
-  "result": "{"kind":"problem","message":"OnTheClock's server is switched off or restarting. Your league is fine. Try again in a few minutes."}",
+  "result": "{"kind":"problem","message":"We're switched off or restarting. Your league is fine. Try again in a few minutes."}",
   "sent": true,
 }
 `;
@@ -240,35 +240,35 @@ exports[`dynasty > 401 without 1`] = `
 
 exports[`dynasty > body never ends 1`] = `
 {
-  "result": "{"kind":"problem","message":"Couldn't reach the server. Try again in a moment."}",
+  "result": "{"kind":"problem","message":"We can't connect. Check your internet, then try again."}",
   "sent": true,
 }
 `;
 
 exports[`dynasty > never answers 1`] = `
 {
-  "result": "{"kind":"problem","message":"Couldn't reach the server. Try again in a moment."}",
+  "result": "{"kind":"problem","message":"We can't connect. Check your internet, then try again."}",
   "sent": true,
 }
 `;
 
 exports[`dynasty > no connection 1`] = `
 {
-  "result": "{"kind":"problem","message":"Couldn't reach the server. Try again in a moment."}",
+  "result": "{"kind":"problem","message":"We can't connect. Check your internet, then try again."}",
   "sent": true,
 }
 `;
 
 exports[`dynasty > off 404 1`] = `
 {
-  "result": "{"kind":"problem","message":"OnTheClock's server is switched off or restarting. Your league is fine. Try again in a few minutes."}",
+  "result": "{"kind":"problem","message":"We're switched off or restarting. Your league is fine. Try again in a few minutes."}",
   "sent": true,
 }
 `;
 
 exports[`dynasty > off 502 1`] = `
 {
-  "result": "{"kind":"problem","message":"OnTheClock's server is switched off or restarting. Your league is fine. Try again in a few minutes."}",
+  "result": "{"kind":"problem","message":"We're switched off or restarting. Your league is fine. Try again in a few minutes."}",
   "sent": true,
 }
 `;
@@ -296,35 +296,35 @@ exports[`keepers > 401 without 1`] = `
 
 exports[`keepers > body never ends 1`] = `
 {
-  "result": "{"kind":"problem","message":"Couldn't reach the server. Try again in a moment."}",
+  "result": "{"kind":"problem","message":"We can't connect. Check your internet, then try again."}",
   "sent": true,
 }
 `;
 
 exports[`keepers > never answers 1`] = `
 {
-  "result": "{"kind":"problem","message":"Couldn't reach the server. Try again in a moment."}",
+  "result": "{"kind":"problem","message":"We can't connect. Check your internet, then try again."}",
   "sent": true,
 }
 `;
 
 exports[`keepers > no connection 1`] = `
 {
-  "result": "{"kind":"problem","message":"Couldn't reach the server. Try again in a moment."}",
+  "result": "{"kind":"problem","message":"We can't connect. Check your internet, then try again."}",
   "sent": true,
 }
 `;
 
 exports[`keepers > off 404 1`] = `
 {
-  "result": "{"kind":"problem","message":"OnTheClock's server is switched off or restarting. Your league is fine. Try again in a few minutes."}",
+  "result": "{"kind":"problem","message":"We're switched off or restarting. Your league is fine. Try again in a few minutes."}",
   "sent": true,
 }
 `;
 
 exports[`keepers > off 502 1`] = `
 {
-  "result": "{"kind":"problem","message":"OnTheClock's server is switched off or restarting. Your league is fine. Try again in a few minutes."}",
+  "result": "{"kind":"problem","message":"We're switched off or restarting. Your league is fine. Try again in a few minutes."}",
   "sent": true,
 }
 `;
@@ -352,35 +352,35 @@ exports[`league > 401 without 1`] = `
 
 exports[`league > body never ends 1`] = `
 {
-  "result": "{"kind":"problem","message":"Couldn't reach the server. Try again in a moment."}",
+  "result": "{"kind":"problem","message":"We can't connect. Check your internet, then try again."}",
   "sent": true,
 }
 `;
 
 exports[`league > never answers 1`] = `
 {
-  "result": "{"kind":"problem","message":"Couldn't reach the server. Try again in a moment."}",
+  "result": "{"kind":"problem","message":"We can't connect. Check your internet, then try again."}",
   "sent": true,
 }
 `;
 
 exports[`league > no connection 1`] = `
 {
-  "result": "{"kind":"problem","message":"Couldn't reach the server. Try again in a moment."}",
+  "result": "{"kind":"problem","message":"We can't connect. Check your internet, then try again."}",
   "sent": true,
 }
 `;
 
 exports[`league > off 404 1`] = `
 {
-  "result": "{"kind":"problem","message":"OnTheClock's server is switched off or restarting. Your league is fine. Try again in a few minutes."}",
+  "result": "{"kind":"problem","message":"We're switched off or restarting. Your league is fine. Try again in a few minutes."}",
   "sent": true,
 }
 `;
 
 exports[`league > off 502 1`] = `
 {
-  "result": "{"kind":"problem","message":"OnTheClock's server is switched off or restarting. Your league is fine. Try again in a few minutes."}",
+  "result": "{"kind":"problem","message":"We're switched off or restarting. Your league is fine. Try again in a few minutes."}",
   "sent": true,
 }
 `;
@@ -408,35 +408,35 @@ exports[`practice > 401 without 1`] = `
 
 exports[`practice > body never ends 1`] = `
 {
-  "result": "{"ok":false,"status":0,"message":"Couldn't reach the server. Try again in a moment."}",
+  "result": "{"ok":false,"status":0,"message":"We can't connect. Check your internet, then try again."}",
   "sent": true,
 }
 `;
 
 exports[`practice > never answers 1`] = `
 {
-  "result": "{"ok":false,"status":0,"message":"Couldn't reach the server. Try again in a moment."}",
+  "result": "{"ok":false,"status":0,"message":"We can't connect. Check your internet, then try again."}",
   "sent": true,
 }
 `;
 
 exports[`practice > no connection 1`] = `
 {
-  "result": "{"ok":false,"status":0,"message":"Couldn't reach the server. Try again in a moment."}",
+  "result": "{"ok":false,"status":0,"message":"We can't connect. Check your internet, then try again."}",
   "sent": true,
 }
 `;
 
 exports[`practice > off 404 1`] = `
 {
-  "result": "{"ok":false,"status":503,"message":"OnTheClock's server is switched off or restarting. Your league is fine. Try again in a few minutes."}",
+  "result": "{"ok":false,"status":503,"message":"We're switched off or restarting. Your league is fine. Try again in a few minutes."}",
   "sent": true,
 }
 `;
 
 exports[`practice > off 502 1`] = `
 {
-  "result": "{"ok":false,"status":503,"message":"OnTheClock's server is switched off or restarting. Your league is fine. Try again in a few minutes."}",
+  "result": "{"ok":false,"status":503,"message":"We're switched off or restarting. Your league is fine. Try again in a few minutes."}",
   "sent": true,
 }
 `;
@@ -464,35 +464,35 @@ exports[`rewind > 401 without 1`] = `
 
 exports[`rewind > body never ends 1`] = `
 {
-  "result": "{"kind":"problem","message":"Couldn't reach the server. Try again in a moment."}",
+  "result": "{"kind":"problem","message":"We can't connect. Check your internet, then try again."}",
   "sent": true,
 }
 `;
 
 exports[`rewind > never answers 1`] = `
 {
-  "result": "{"kind":"problem","message":"Couldn't reach the server. Try again in a moment."}",
+  "result": "{"kind":"problem","message":"We can't connect. Check your internet, then try again."}",
   "sent": true,
 }
 `;
 
 exports[`rewind > no connection 1`] = `
 {
-  "result": "{"kind":"problem","message":"Couldn't reach the server. Try again in a moment."}",
+  "result": "{"kind":"problem","message":"We can't connect. Check your internet, then try again."}",
   "sent": true,
 }
 `;
 
 exports[`rewind > off 404 1`] = `
 {
-  "result": "{"kind":"problem","message":"OnTheClock's server is switched off or restarting. Your league is fine. Try again in a few minutes."}",
+  "result": "{"kind":"problem","message":"We're switched off or restarting. Your league is fine. Try again in a few minutes."}",
   "sent": true,
 }
 `;
 
 exports[`rewind > off 502 1`] = `
 {
-  "result": "{"kind":"problem","message":"OnTheClock's server is switched off or restarting. Your league is fine. Try again in a few minutes."}",
+  "result": "{"kind":"problem","message":"We're switched off or restarting. Your league is fine. Try again in a few minutes."}",
   "sent": true,
 }
 `;
@@ -520,35 +520,35 @@ exports[`scouting > 401 without 1`] = `
 
 exports[`scouting > body never ends 1`] = `
 {
-  "result": "{"kind":"problem","message":"Couldn't reach the server. Try again in a moment."}",
+  "result": "{"kind":"problem","message":"We can't connect. Check your internet, then try again."}",
   "sent": true,
 }
 `;
 
 exports[`scouting > never answers 1`] = `
 {
-  "result": "{"kind":"problem","message":"Couldn't reach the server. Try again in a moment."}",
+  "result": "{"kind":"problem","message":"We can't connect. Check your internet, then try again."}",
   "sent": true,
 }
 `;
 
 exports[`scouting > no connection 1`] = `
 {
-  "result": "{"kind":"problem","message":"Couldn't reach the server. Try again in a moment."}",
+  "result": "{"kind":"problem","message":"We can't connect. Check your internet, then try again."}",
   "sent": true,
 }
 `;
 
 exports[`scouting > off 404 1`] = `
 {
-  "result": "{"kind":"problem","message":"OnTheClock's server is switched off or restarting. Your league is fine. Try again in a few minutes."}",
+  "result": "{"kind":"problem","message":"We're switched off or restarting. Your league is fine. Try again in a few minutes."}",
   "sent": true,
 }
 `;
 
 exports[`scouting > off 502 1`] = `
 {
-  "result": "{"kind":"problem","message":"OnTheClock's server is switched off or restarting. Your league is fine. Try again in a few minutes."}",
+  "result": "{"kind":"problem","message":"We're switched off or restarting. Your league is fine. Try again in a few minutes."}",
   "sent": true,
 }
 `;
@@ -583,28 +583,28 @@ exports[`sendAlerts > body never ends 1`] = `
 
 exports[`sendAlerts > never answers 1`] = `
 {
-  "result": ""Couldn't reach the server. Try again in a moment."",
+  "result": ""We can't connect. Check your internet, then try again."",
   "sent": true,
 }
 `;
 
 exports[`sendAlerts > no connection 1`] = `
 {
-  "result": ""Couldn't reach the server. Try again in a moment."",
+  "result": ""We can't connect. Check your internet, then try again."",
   "sent": true,
 }
 `;
 
 exports[`sendAlerts > off 404 1`] = `
 {
-  "result": ""OnTheClock's server is switched off or restarting. Your league is fine. Try again in a few minutes."",
+  "result": ""We're switched off or restarting. Your league is fine. Try again in a few minutes."",
   "sent": true,
 }
 `;
 
 exports[`sendAlerts > off 502 1`] = `
 {
-  "result": ""Couldn't reach the server. Try again in a moment."",
+  "result": ""We can't connect. Check your internet, then try again."",
   "sent": true,
 }
 `;
@@ -632,35 +632,35 @@ exports[`stats > 401 without 1`] = `
 
 exports[`stats > body never ends 1`] = `
 {
-  "result": "{"kind":"problem","message":"Couldn't reach the server. Try again in a moment."}",
+  "result": "{"kind":"problem","message":"We can't connect. Check your internet, then try again."}",
   "sent": true,
 }
 `;
 
 exports[`stats > never answers 1`] = `
 {
-  "result": "{"kind":"problem","message":"Couldn't reach the server. Try again in a moment."}",
+  "result": "{"kind":"problem","message":"We can't connect. Check your internet, then try again."}",
   "sent": true,
 }
 `;
 
 exports[`stats > no connection 1`] = `
 {
-  "result": "{"kind":"problem","message":"Couldn't reach the server. Try again in a moment."}",
+  "result": "{"kind":"problem","message":"We can't connect. Check your internet, then try again."}",
   "sent": true,
 }
 `;
 
 exports[`stats > off 404 1`] = `
 {
-  "result": "{"kind":"problem","message":"OnTheClock's server is switched off or restarting. Your league is fine. Try again in a few minutes."}",
+  "result": "{"kind":"problem","message":"We're switched off or restarting. Your league is fine. Try again in a few minutes."}",
   "sent": true,
 }
 `;
 
 exports[`stats > off 502 1`] = `
 {
-  "result": "{"kind":"problem","message":"OnTheClock's server is switched off or restarting. Your league is fine. Try again in a few minutes."}",
+  "result": "{"kind":"problem","message":"We're switched off or restarting. Your league is fine. Try again in a few minutes."}",
   "sent": true,
 }
 `;
@@ -744,35 +744,35 @@ exports[`trade > 401 without 1`] = `
 
 exports[`trade > body never ends 1`] = `
 {
-  "result": "{"kind":"problem","message":"The server's answer wasn't what this page expects."}",
+  "result": "{"kind":"problem","message":"Something went wrong on our side. Reload the page."}",
   "sent": true,
 }
 `;
 
 exports[`trade > never answers 1`] = `
 {
-  "result": "{"kind":"problem","message":"Couldn't reach the server. Try again in a moment."}",
+  "result": "{"kind":"problem","message":"We can't connect. Check your internet, then try again."}",
   "sent": true,
 }
 `;
 
 exports[`trade > no connection 1`] = `
 {
-  "result": "{"kind":"problem","message":"Couldn't reach the server. Try again in a moment."}",
+  "result": "{"kind":"problem","message":"We can't connect. Check your internet, then try again."}",
   "sent": true,
 }
 `;
 
 exports[`trade > off 404 1`] = `
 {
-  "result": "{"kind":"problem","message":"OnTheClock's server is switched off or restarting. Your league is fine. Try again in a few minutes."}",
+  "result": "{"kind":"problem","message":"We're switched off or restarting. Your league is fine. Try again in a few minutes."}",
   "sent": true,
 }
 `;
 
 exports[`trade > off 502 1`] = `
 {
-  "result": "{"kind":"problem","message":"OnTheClock's server is switched off or restarting. Your league is fine. Try again in a few minutes."}",
+  "result": "{"kind":"problem","message":"We're switched off or restarting. Your league is fine. Try again in a few minutes."}",
   "sent": true,
 }
 `;

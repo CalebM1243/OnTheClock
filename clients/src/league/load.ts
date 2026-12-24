@@ -5,7 +5,7 @@
  */
 import { ask, noAnswerProblem, unanswered } from "../core/ask";
 import type { HostCheckable } from "../core/host-answer";
-import { NEEDS_HTTPS, UNREACHABLE } from "../core/words";
+import { BAD_ANSWER, NEEDS_HTTPS, UNREACHABLE, errorText } from "../core/words";
 import type {
   EspnLeagueKept,
   RivalriesOut,
@@ -33,7 +33,12 @@ export type LeagueFetch = (
 export type Loaded =
   | { readonly kind: "ok"; readonly advice: WaiverAdvice }
   | { readonly kind: "needs-key"; readonly wrongKey: boolean }
-  | { readonly kind: "problem"; readonly message: string }
+  | {
+      readonly kind: "problem";
+      readonly message: string;
+      /** An error on our side: asking again may fix it. */
+      readonly retry?: true;
+    }
   /** Not a failure: the answer is a week behind and only the person can bring it up to
    * date (an ESPN league has to be opened on ESPN again). Shown calmly, not in red.
    * `over`: the season is over; `waiting`: the season starts with week 1. Neither has
@@ -82,7 +87,7 @@ export function notReady(json: unknown): NotReady {
   if (over !== null) return { message: over, mode: "over" };
   const text = (json as { detail?: unknown } | null)?.detail;
   if (typeof text !== "string" || text === "" || text.length > 300) {
-    return { message: "The server says this isn't ready yet. Try again soon.", mode: "again" };
+    return { message: "This isn't ready yet. Try again soon.", mode: "again" };
   }
   const said = text.trim().toLowerCase();
   if (said === "this league's season is over") return { message: SEASON_OVER_TEXT, mode: "over" };
@@ -410,11 +415,10 @@ export const ESPN_404 =
 
 /** Why the trades card has nothing for an ESPN league, and what to do. */
 export const ESPN_HISTORY_404 =
-  "No season history from ESPN yet. The extension sends it after it reads your league on " +
-  "ESPN: open any page of the league while signed in to ESPN and give it a minute, then " +
-  "press Try again. Also after the server restarts: open the league on ESPN again.";
+  "No season history yet. Open your league on ESPN with the extension on, wait a minute, " +
+  "then press Try again.";
 
-export const UNEXPECTED = "The server's answer wasn't what this page expects.";
+export const UNEXPECTED = BAD_ANSWER;
 
 async function readAnswer(answer: Answer, token: string, notFound: string): Promise<Loaded> {
   if (answer.status === 409) return staleFrom(await answer.json().catch(() => null));
@@ -447,7 +451,7 @@ export function failure(status: number, token: string, notFound: string): Failur
     case 429:
       return { kind: "problem", message: TOO_MANY };
     default:
-      return { kind: "problem", message: `The server answered ${status}. Try again soon.` };
+      return { kind: "problem", message: errorText(status), retry: true };
   }
 }
 
@@ -455,11 +459,7 @@ export function failure(status: number, token: string, notFound: string): Failur
  * A refused key, a missing league or a league out of season answers the same each time. */
 export function canTryAgain(failed: Failure): boolean {
   if (failed.kind !== "problem") return false;
-  return (
-    failed.message === LOST_REQUEST ||
-    failed.message === TOO_MANY ||
-    failed.message.startsWith("The server answered ")
-  );
+  return failed.message === LOST_REQUEST || failed.message === TOO_MANY || failed.retry === true;
 }
 
 export function looksLikeAdvice(body: unknown): body is WaiverAdvice {
