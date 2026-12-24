@@ -79,15 +79,16 @@ describe("how a move is made", () => {
 
   it("shows it on the move, with no bid for one added now", () => {
     const text = view({});
-    expect(text).toContain(`Into an open spot · add ${PLAYER.name} now`);
-    expect(text).not.toContain("bid $");
+    expect(text).toContain("Into an open spot");
+    expect(text).toContain(`Add ${PLAYER.name} now`);
+    expect(text).not.toMatch(/bid \$/i);
     expect(text).not.toContain("Look again");
     expect(text).toContain("not proven to beat competitive managers");
   });
 
   it("keeps the bid on a claim", () => {
     expect(view({ moves: [{ ...MOVE, addable: "claim", bid: 9 }] })).toContain(
-      `bid $9 · claim ${PLAYER.name}`,
+      `Bid $9 · claim ${PLAYER.name}`,
     );
   });
 });
@@ -114,9 +115,9 @@ describe("look again on Sunday", () => {
 describe("player pictures on the Waivers tab", () => {
   it("puts the added player's picture and logo before his name", () => {
     view({});
-    const move = document.querySelector(".otl-move") as HTMLElement;
+    const move = document.querySelector(".otl-advice") as HTMLElement;
     expect(move.querySelector(".op-pic")).not.toBeNull();
     expect(move.querySelector(".op-head")?.getAttribute("src")).toContain("/players/thumb/9.jpg");
-    expect(move.querySelector("strong")?.textContent).toContain("Add Cal Pickup (WR, KC)");
+    expect(move.querySelector(".otl-half")?.textContent).toMatch(/^Add Cal Pickup\s+WR\s+KC/);
   });
 });

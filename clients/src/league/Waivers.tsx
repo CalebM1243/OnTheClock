@@ -4,8 +4,9 @@
  * expected lineup, and how old the projections behind it are. Read-only.
  */
 import { Pic, PicturesFrom } from "./pics";
+import { Half, PlayerRow } from "./PlayerRow";
 import { GoLink, type Go } from "./GoLink";
-import type { JSX } from "preact";
+import type { ComponentChildren, JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
 import type {
@@ -317,8 +318,10 @@ function MovesSection(props: {
         Week {advice.week} waiver moves
       </h2>
       <p class="otl-age">
-        {age === "" ? "Projection age unknown." : `Projections ${age}.`}
-        {advice.budgetLeft !== null && `Waiver money (FAAB) left: $${advice.budgetLeft}.`}{" "}
+        <span>
+          {age === "" ? "Projection age unknown." : `Projections ${age}.`}
+          {advice.budgetLeft !== null && ` Waiver money (FAAB) left: $${advice.budgetLeft}.`}
+        </span>{" "}
         <button type="button" class="otl-refresh" onClick={props.onRefresh}>
           Refresh
         </button>
@@ -347,7 +350,7 @@ function MovesSection(props: {
           </p>
         )
       ) : (
-        <ol class="otl-moves otl-rows">
+        <ol class="otl-jobs">
           {advice.moves.map((move) => (
             <MoveItem
               key={move.add.playerId}
@@ -446,23 +449,17 @@ export function AdviceView(props: {
   const out = advice.guillotine?.youAreOut === true;
   const guillotine = advice.guillotine ?? null;
   // The table of teams leads only when there's no advice of your own to put above it.
-  const guillotineFirst = out || guillotine?.over === true;
-  const guillotineAside =
-    guillotine !== null && !guillotineFirst ? <GuillotineSection league={guillotine} /> : null;
+  const table = guillotine === null ? null : <GuillotineSection league={guillotine} />;
+  const tableFirst = out || guillotine?.over === true;
+  // News worth acting on leads; "no news" waits below the moves.
+  const loud = advice.alerts.length > 0;
+  const news = <News advice={advice} seen={props.seen} now={props.now} out={out} />;
   return (
     <div class="otl-wv">
       <div class="otl-wv-head">
         {props.fresh !== undefined && <Freshness read={props.fresh} what="newer moves" />}
-        {guillotine !== null && guillotineFirst && <GuillotineSection league={guillotine} />}
-        {!out && (
-          <AlertsSection
-            key={props.seen?.key}
-            advice={advice}
-            seen={props.seen}
-            now={props.now}
-            label={playerLabel}
-          />
-        )}
+        {tableFirst && table}
+        {loud && news}
       </div>
       <div class="otl-wv-left">
         {!out && (
@@ -476,7 +473,14 @@ export function AdviceView(props: {
         )}
       </div>
       <div class="otl-wv-right">
-        <WaiverAside advice={advice} now={props.now} out={out} guillotine={guillotineAside} />
+        <WaiverAside
+          advice={advice}
+          now={props.now}
+          out={out}
+          guillotine={tableFirst ? null : table}
+        >
+          {!loud && news}
+        </WaiverAside>
       </div>
       <div class="otl-wv-roster">
         <RosterSection advice={advice} />
@@ -486,11 +490,26 @@ export function AdviceView(props: {
   );
 }
 
+function News(props: {
+  readonly advice: WaiverAdvice;
+  readonly seen: SeenStore | undefined;
+  readonly now: number;
+  /** A knocked-out team gets no news about its players. */
+  readonly out: boolean;
+}): JSX.Element | null {
+  const { advice, seen, now } = props;
+  if (props.out) return null;
+  return (
+    <AlertsSection key={seen?.key} advice={advice} seen={seen} now={now} label={playerLabel} />
+  );
+}
+
 function WaiverAside(props: {
   readonly advice: WaiverAdvice;
   readonly now: number;
   readonly out: boolean;
   readonly guillotine: JSX.Element | null;
+  readonly children: ComponentChildren;
 }): JSX.Element {
   const { advice } = props;
   return (
@@ -498,6 +517,7 @@ function WaiverAside(props: {
       {!props.out && <StreamSection advice={advice} now={props.now} />}
       {props.guillotine}
       <TrendingSection advice={advice} now={props.now} />
+      {props.children}
     </>
   );
 }
@@ -519,7 +539,13 @@ function RosterSection(props: { readonly advice: WaiverAdvice }): JSX.Element {
           {advice.roster.map((player) => (
             <tr key={player.playerId}>
               <td>
-                <PlayerName player={player} inTable />
+                <span class="otl-seat">
+                  <Pic player={player} size="s" />
+                  <span class="otl-seat-who">
+                    <NameNotes player={player} inTable />{" "}
+                    {player.team !== null && <span class="otl-seat-team">{player.team}</span>}
+                  </span>
+                </span>
               </td>
               <td>{player.position ?? "?"}</td>
               <td class="num">
@@ -551,7 +577,7 @@ function StreamSection(props: { readonly advice: WaiverAdvice; readonly now: num
       {streams.length === 0 ? (
         <p>No defense swap to make this week beyond any move above.</p>
       ) : (
-        <ul class="otl-moves otl-rows">
+        <ul class="otl-jobs">
           {streams.map((stream) => (
             <StreamItem key={stream.add.playerId} stream={stream} />
           ))}
@@ -568,23 +594,34 @@ function StreamSection(props: { readonly advice: WaiverAdvice; readonly now: num
 
 function StreamItem(props: { readonly stream: WaiverStream }): JSX.Element {
   const { stream } = props;
-  const against =
-    stream.current === null
-      ? "your DEF spot is empty"
-      : `${playerLabel(stream.current)}: ${stream.currentPoints.toFixed(1)}`;
+  const { current, drop } = stream;
+  // The defense he replaces is usually the one to drop: its points then sit beside its name.
+  const same = drop !== null && current?.playerId === drop.playerId;
+  const now = `${stream.currentPoints.toFixed(1)} pts`;
   return (
-    <li class="otl-move">
-      <strong>
-        Add <PlayerName player={stream.add} />
-      </strong>
-      <span class="otl-gain">{stream.addPoints.toFixed(1)} pts</span>
-      <span class="otl-why">
-        Against {against}
-        {stream.drop !== null && ` · drop ${playerLabel(stream.drop)}`}
-        {stream.needsDrop && " · your roster is full, so drop someone to make room"}
-        {stream.bid !== null && ` · bid $${stream.bid}`}
-        {howToAdd(stream.addable, stream.add.name)}
-      </span>
+    <li class="otl-advice otl-row">
+      <PlayerRow
+        first={<AddHalf player={stream.add} />}
+        second={
+          drop === null ? null : (
+            <Half player={drop} text={`Drop ${drop.name}`} points={same ? now : null} out />
+          )
+        }
+        by={[
+          joined(
+            current === null
+              ? "Your DEF spot is empty"
+              : same
+                ? ""
+                : `${playerLabel(current)} projects ${now}`,
+            stream.needsDrop ? "your roster is full, so drop someone to make room" : "",
+            stream.bid === null ? "" : `bid $${stream.bid}`,
+            howToAdd(stream.addable, stream.add.name),
+          ),
+        ]}
+        points={`${stream.addPoints.toFixed(1)} pts`}
+        span="this week"
+      />
     </li>
   );
 }
@@ -603,7 +640,7 @@ function TrendingSection(props: { readonly advice: WaiverAdvice; readonly now: n
       {advice.trending.length === 0 ? (
         <p>None of the players most added across Sleeper today is free here.</p>
       ) : (
-        <ol class="otl-moves otl-rows">
+        <ol class="otl-jobs">
           {advice.trending.map((trend) => (
             <TrendItem
               key={trend.player.playerId}
@@ -642,17 +679,20 @@ function TrendItem(props: {
 }): JSX.Element {
   const { trend } = props;
   return (
-    <li class="otl-move">
-      <strong>
-        <PlayerName player={trend.player} />
-      </strong>
-      <span class="otl-gain">{trend.adds.toLocaleString("en-US")} adds</span>
-      <span class="otl-why">
-        {props.suggested ? "Suggested above" : trendWorth(trend)}
-        {!props.suggested && trend.worthClaim ? howToAdd(trend.addable, trend.player.name) : ""}
-      </span>
-      <LimitNote limit={trend.overLimit} player={trend.player} />
-      <NewsAge player={trend.player} now={props.now} />
+    <li class="otl-advice otl-row">
+      <PlayerRow
+        first={<Half player={trend.player} text={<NameNotes player={trend.player} />} />}
+        by={[
+          props.suggested
+            ? "Suggested above"
+            : trendWorth(trend) +
+              (trend.worthClaim ? howToAdd(trend.addable, trend.player.name) : ""),
+          limitText(trend.overLimit, trend.player),
+          newsAge(trend.player, props.now),
+        ]}
+        points={trend.adds.toLocaleString("en-US")}
+        span="adds"
+      />
     </li>
   );
 }
@@ -729,63 +769,81 @@ function MoveItem(props: {
   readonly small: boolean;
 }): JSX.Element {
   const { move } = props;
+  const order = orderText(move);
+  const weeks = overWeeks(move.weeksLeft).trim();
   return (
-    <li class="otl-move">
-      <strong>
-        Add <PlayerName player={move.add} />
-      </strong>
-      <span class="otl-gain ot-up">
-        +{move.gain.toFixed(1)} pts{overWeeks(move.weeksLeft)}
-        {props.small && " · small gain"}
-      </span>
-      <span class="otl-why">
-        {move.drop !== null
-          ? `Drop ${playerLabel(move.drop)}`
-          : move.toIr
-            ? `Move ${playerLabel(move.toIr)} to IR`
-            : "Into an open spot"}
-        {move.bid !== null && ` · bid $${move.bid}`}
-        {howToAdd(move.addable, move.add.name)}
-        {move.fromNextWeek && fromNextWeek(move.addable, move.add.name)}
-      </span>
-      <OrderNote move={move} />
-      <LimitNote limit={move.overLimit} player={move.add} />
-      <NewsAge player={move.add} now={props.now} />
+    <li class="otl-advice otl-row">
+      <PlayerRow
+        first={<AddHalf player={move.add} />}
+        second={
+          move.drop !== null ? (
+            <Half player={move.drop} text={`Drop ${move.drop.name}`} out />
+          ) : move.toIr ? (
+            <Half player={move.toIr} text={`Move ${move.toIr.name} to IR`} out />
+          ) : (
+            <Half player={null} text="Into an open spot" out />
+          )
+        }
+        by={[
+          joined(
+            move.bid === null ? "" : `bid $${move.bid}`,
+            howToAdd(move.addable, move.add.name),
+            move.fromNextWeek ? fromNextWeek(move.addable, move.add.name) : "",
+          ),
+          order === "" ? "" : <span class="otl-hurt">{order}</span>,
+          limitText(move.overLimit, move.add),
+          newsAge(move.add, props.now),
+        ]}
+        points={`+${move.gain.toFixed(1)} pts`}
+        span={dotted(weeks, props.small ? "small gain" : "") || null}
+      />
     </li>
   );
 }
 
-/** A move worked out as if the ones above it were done says so (issue #941). */
-function OrderNote(props: { readonly move: WaiverMove }) {
-  const text = orderText(props.move);
-  return text === "" ? null : <span class="otl-hurt otl-order">{text}</span>;
+/** The parts of a line that say something, with dots between. */
+function dotted(...parts: readonly string[]): string {
+  return parts
+    .map((part) => part.replace(/^ · /, ""))
+    .filter((part) => part !== "")
+    .join(" · ");
 }
 
-function LimitNote(props: {
-  readonly limit: number | null | undefined;
-  readonly player: WaiverPlayer;
-}) {
-  const text = limitText(props.limit, props.player);
-  return text === "" ? null : <span class="otl-news">{text}</span>;
+/** The same as a line of its own: "Bid $7 · claim Al Back". */
+function joined(...parts: readonly string[]): string {
+  const text = dotted(...parts);
+  return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
 /** How old Sleeper's numbers on a suggested player are: news may have moved since. */
-function NewsAge(props: { readonly player: WaiverPlayer; readonly now: number }) {
-  const age = ageText(props.player.updatedAt, props.now);
-  if (age === "") return null;
-  return <span class="otl-news">Sleeper's projection for him: {age}</span>;
+function newsAge(player: WaiverPlayer, now: number): string {
+  const age = ageText(player.updatedAt, now);
+  return age === "" ? "" : `Sleeper's projection for him: ${age}`;
 }
 
-/** `inTable`: the roster table prints the counted number in its own column. */
-function PlayerName(props: {
+function AddHalf(props: { readonly player: WaiverPlayer }): JSX.Element {
+  return (
+    <Half
+      player={props.player}
+      text={
+        <>
+          Add <NameNotes player={props.player} />
+        </>
+      }
+    />
+  );
+}
+
+/** His name with what to know about his health. `inTable`: the roster table prints the
+ * counted number in its own column. */
+function NameNotes(props: {
   readonly player: WaiverPlayer;
   readonly inTable?: boolean;
 }): JSX.Element {
   const { player } = props;
   return (
     <>
-      <Pic player={player} size={props.inTable === true ? "s" : "m"} />
-      {playerLabel(player)}
+      {player.name}
       {player.injury !== null && <span class="otl-hurt"> ({player.injury})</span>}
       <Counted player={player} tag={player.injury === null} main={props.inTable !== true} />
       {player.statusChanged && (

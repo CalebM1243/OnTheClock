@@ -3,7 +3,6 @@
  * table and button rules here. */
 import { PLAYER_PIC_CSS } from "../ui/player-pic.styles";
 import { NEWS_CSS } from "./news.styles";
-import { WEEK_CSS } from "./week.styles";
 
 export const LEAGUE_CSS = `
 #app { height: auto; display: block; }
@@ -54,7 +53,7 @@ export const LEAGUE_CSS = `
 .otl-bar { display: flex; flex-direction: column; gap: var(--ot-space-3); }
 .otl-bar-line { display: flex; align-items: center; justify-content: space-between; gap: var(--ot-space-3); }
 .otl-bar-text { display: flex; flex-direction: column; gap: 2px; margin: 0; min-width: 0; }
-.otl-bar-text strong { font-size: var(--ot-text-base); overflow-wrap: anywhere; }
+.otl-bar-text strong { font-family: var(--ot-font-head); font-size: var(--ot-text-xl); line-height: 1.15; overflow-wrap: anywhere; }
 .otl-bar-text span { color: var(--ot-muted); font-size: var(--ot-text-sm); overflow-wrap: anywhere; }
 .otl-bar-line .ot-btn { flex: none; }
 .otl-bar-note { margin: 0; color: var(--ot-muted); font-size: var(--ot-text-sm); }
@@ -100,5 +99,4 @@ export const LEAGUE_CSS = `
 @media (max-width: 480px) { .otl-go .ot-btn { width: 100%; } }
 .otl-missing { display: flex; flex-direction: column; gap: var(--ot-space-2); align-items: flex-start; }
 ${NEWS_CSS}
-${WEEK_CSS}
 ${PLAYER_PIC_CSS}`;
