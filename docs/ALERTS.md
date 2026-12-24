@@ -53,9 +53,17 @@ league, so a league that can't be read is still named. With none known it is "Sl
 league" or "ESPN league", and equal names get their place in the list ("ESPN league 2").
 A name is other people's text: line breaks and control characters are removed and it is
 cut at 40 characters. It is never logged. Equal lines are merged only inside one league.
-The 12-line limit counts the name lines, and the list never ends on a name before "More in
-your lineup.". This holds for lineup alerts, the reminder, the Sunday waiver alert and
-the late looks.
+The 12-line limit counts the name lines, and the list never ends on a name. When all the
+lines fit, that is the message. When they don't, the leagues come most important first (a
+league goes by its most important line) and each is cut to its most important lines before
+any league is left out: a starter who is out with a cover first, then swaps by gain,
+largest first, then the rest ("couldn't check", "open your league"), and "No one on your
+bench can fill in" last. An ESPN league that is shown keeps its "As of your ESPN visit"
+line. The last line names the leagues left out, "Also check: Alpha, Beta, Gamma and 2 more."
+(after "More in your lineup." when lines were cut as well). This holds for lineup alerts,
+the reminder, the Saturday and Sunday messages, and the late looks, through one helper.
+This also applies to a single named league with more than 12 lines: before this change
+its lines were cut by their order, now they are cut by importance like any other league.
 
 ### Rain
 

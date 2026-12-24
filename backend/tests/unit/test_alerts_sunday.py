@@ -482,8 +482,8 @@ def test_more_than_fits_points_to_the_tab(store: PushStore) -> None:
     world.run_to(EARLY)
     [body] = world.bodies
     lines = body.split("\n")
-    assert len(lines) == 12
-    assert lines[-1] == "More on your Waivers tab."
+    assert len(lines) <= 12
+    assert lines[-1].startswith("More on your Waivers tab. Also check: Sleeper league")  # #926
 
 
 def test_a_league_saved_before_the_waiver_box_still_opens(store: PushStore) -> None:
