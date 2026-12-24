@@ -370,8 +370,8 @@ describe("transactions", () => {
 });
 
 describe("Transactions as the season recap", () => {
-  it("shows awards under the team names it was given", async () => {
-    const named = { ...CARD, teamNames: { "3": "Gridiron Gang" } };
+  it("shows awards under the plain team names, without (you)", async () => {
+    const named = { ...CARD, teamNames: { "3": "Gridiron Gang" }, myTeam: 3 };
     const fetch: LeagueFetch = () => Promise.resolve(answer(200, named));
     render(
       <Transactions
@@ -386,6 +386,7 @@ describe("Transactions as the season recap", () => {
     );
     expect((await screen.findAllByText("Gridiron Gang")).length).toBeGreaterThan(0);
     expect(screen.getAllByText("Team 5").length).toBeGreaterThan(0);
+    expect(document.body.textContent).not.toContain("(you)");
   });
 });
 

@@ -51,7 +51,7 @@ export const NO_WHATIF =
 export const NO_WHATIF_SLEEPER =
   "No what-if standings yet: the league needs at least one trade and one played head-to-head week.";
 
-/** The graded card, with "(you)" on the person's own team, and a way to read it again. */
+/** The graded card and a way to read it again. */
 function useCard(props: TransactionsProps): readonly [LoadedCard | null, () => void] {
   const { serverUrl, fetch, token, platform, leagueId, username } = props;
   const [loaded, setLoaded] = useState<LoadedCard | null>(null);
@@ -61,8 +61,7 @@ function useCard(props: TransactionsProps): readonly [LoadedCard | null, () => v
     setLoaded(null);
     void loadTransactions(fetch, serverUrl, token, platform, leagueId, undefined, username).then(
       (result) => {
-        if (live)
-          setLoaded(result.kind === "ok" ? { ...result, card: marked(result.card) } : result);
+        if (live) setLoaded(result);
       },
     );
     return () => {
@@ -85,59 +84,61 @@ export function Transactions(props: TransactionsProps): JSX.Element {
     username,
   );
   if (loaded === null) return <Loading>Grading your league's moves…</Loading>;
-  if (loaded.kind === "needs-key") {
-    return <NeedsKey wrongKey={loaded.wrongKey} />;
-  }
-  if (loaded.kind === "stale") return <Stale message={loaded.message} />;
-  if (loaded.kind !== "ok") {
-    return (
-      <div class="ots-status">
-        <p class="otd-problem" role="alert">
-          {loaded.message}
-        </p>
-        <button type="button" onClick={retry}>
-          Try again
-        </button>
-      </div>
-    );
-  }
+  if (loaded.kind !== "ok") return <NotRead loaded={loaded} retry={retry} />;
+  // The recap is text for a group chat, where "(you)" would be wrong.
+  const card = props.as === "recap" ? loaded.card : marked(loaded.card);
   if (props.as === "managers") {
-    const names = loaded.card.teamNames;
-    return <Profiles profiles={loaded.card.profiles ?? []} label={(t) => teamLabel(names, t)} />;
+    const names = card.teamNames;
+    return <Profiles profiles={card.profiles ?? []} label={(t) => teamLabel(names, t)} />;
   }
   if (props.as === "luck") {
-    const names = loaded.card.teamNames;
-    return (
-      <LuckPanel luck={loaded.card.luck} label={(t) => teamLabel(names, t)} platform={platform} />
-    );
+    const names = card.teamNames;
+    return <LuckPanel luck={card.luck} label={(t) => teamLabel(names, t)} platform={platform} />;
   }
   if (props.as === "regret") {
-    return (
-      <RegretPanel
-        regret={loaded.card.regret}
-        label={(team) => teamLabel(loaded.card.teamNames, team)}
-      />
-    );
+    return <RegretPanel regret={card.regret} label={(team) => teamLabel(card.teamNames, team)} />;
   }
   if (props.as === "whatif") {
-    const whatif = loaded.card.whatif;
+    const whatif = card.whatif;
     return whatif === null || whatif === undefined ? (
       <p class="ots-status">{platform === "espn" ? NO_WHATIF : NO_WHATIF_SLEEPER}</p>
     ) : (
-      <WhatIf whatif={whatif} names={loaded.card.teamNames} />
+      <WhatIf whatif={whatif} names={card.teamNames} />
     );
   }
   if (props.as === "recap")
     return (
       <Recap
         input={{
-          transactions: loaded.card,
+          transactions: card,
           ...(draft === undefined ? {} : { draft }),
-          teamName: (team) => teamLabel(loaded.card.teamNames, team),
+          teamName: (team) => teamLabel(card.teamNames, team),
         }}
       />
     );
-  return <CardView card={loaded.card} />;
+  return <CardView card={card} />;
+}
+
+/** Why there is no card: a key, an old extension, or a read to try again. */
+function NotRead(props: {
+  readonly loaded: Exclude<LoadedCard, { kind: "ok" }>;
+  readonly retry: () => void;
+}): JSX.Element {
+  const { loaded, retry } = props;
+  if (loaded.kind === "needs-key") {
+    return <NeedsKey wrongKey={loaded.wrongKey} />;
+  }
+  if (loaded.kind === "stale") return <Stale message={loaded.message} />;
+  return (
+    <div class="ots-status">
+      <p class="otd-problem" role="alert">
+        {loaded.message}
+      </p>
+      <button type="button" onClick={retry}>
+        Try again
+      </button>
+    </div>
+  );
 }
 
 /** The card with "(you)" on the person's own team. */
