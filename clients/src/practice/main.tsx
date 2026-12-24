@@ -17,6 +17,7 @@ if (host !== null) {
       storage={localStorage}
       fetch={(url, init) => fetch(url, init)}
       leagueFromAddress={new URLSearchParams(location.search).get("league")}
+      espnFromAddress={new URLSearchParams(location.search).get("espn")}
     />,
     host,
   );
