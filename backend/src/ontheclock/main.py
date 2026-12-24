@@ -208,14 +208,14 @@ async def _warming(app: FastAPI, settings: Settings) -> AsyncIterator[None]:
 
 
 @asynccontextmanager
-async def _trying_drafts(
-    app: FastAPI, settings: Settings, predictions: PredictionService, advice: AdviceService
-) -> AsyncIterator[None]:
+async def _trying_drafts(app: FastAPI, settings: Settings) -> AsyncIterator[None]:
     """Keep the try-draft pack made, when switched on (:mod:`ontheclock.trydraft`)."""
     app.state.try_draft = None
     if not settings.try_draft_pack or settings.kept_dir is None:
         yield
         return
+    predictions: PredictionService = app.state.predictions
+    advice: AdviceService = app.state.advice
     keeper = PackKeeper(
         PackStore(settings.kept_dir / "try"),
         builder_make(
@@ -361,6 +361,7 @@ def create_app(
                     _phone_alerts(app, settings),
                     connector.running(app, settings),
                     serving(app),
+                    _trying_drafts(app, settings),
                     _warming(app, settings),
                     _probing(app, settings),
                     _alert_loop(app),
@@ -435,8 +436,7 @@ def create_app(
             )
             practice = _start_practice(app, settings, predictions, advice, client, reports)
             try:
-                async with _trying_drafts(app, settings, predictions, advice):
-                    yield
+                yield
             finally:
                 # First the people watching: they are told, then nothing asks any more.
                 await channels.close()
