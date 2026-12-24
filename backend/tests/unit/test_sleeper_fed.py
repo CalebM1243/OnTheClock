@@ -28,6 +28,7 @@ from tests.unit.test_sleeper_source import (
     SCENARIO,
     Change,
     Driver,
+    Wakeable,
     collect,
     picks_made,
     set_picks,
@@ -1580,3 +1581,50 @@ async def test_a_claim_whose_read_failed_is_tried_again(
     contexts = [at for at, e in events if isinstance(e, ContextLoaded)]
     assert len(contexts) >= 2
     assert contexts[1] < 25  # not left to the regular read
+
+
+@pytest.mark.parametrize(
+    ("status", "kind", "shown"),
+    [("pre_draft", "snake", 0), ("paused", "snake", 0), ("drafting", "auction", 10)],
+)
+async def test_reads_that_follow_a_feed_are_paced(
+    fake_sleeper: FakeSleeperAPI,
+    sleeper_client: SleeperClient,
+    all_picks: list[dict[str, Any]],
+    status: str,
+    kind: str,
+    shown: int,
+) -> None:
+    fake_sleeper.load_scenario(SCENARIO)
+    fake_sleeper.responses[PICKS] = all_picks[:shown]
+    fake_sleeper.responses[DRAFT] |= {"status": status, "type": kind}
+    driver = Wakeable(fake_sleeper)
+    source = driver.source(sleeper_client)
+    for at in range(1, 300):
+        driver.at(at, feed(source, all_picks[:shown]))
+    spent: list[int] = []
+    driver.at(300, lambda f: spent.append(len(f.calls)))
+    driver.at(300, set_status("complete"), set_picks(all_picks))
+    await collect(source)
+    assert spent[0] / 5 <= source._config.calls_per_minute
+
+
+@pytest.mark.parametrize("status", ["pre_draft", "paused"])
+async def test_a_new_pick_fed_while_the_draft_is_not_running_is_looked_at_at_once(
+    fake_sleeper: FakeSleeperAPI,
+    sleeper_client: SleeperClient,
+    all_picks: list[dict[str, Any]],
+    status: str,
+) -> None:
+    fake_sleeper.load_scenario(SCENARIO)
+    fake_sleeper.responses[PICKS] = []
+    fake_sleeper.responses[DRAFT] |= {"status": status}
+    driver = Wakeable(fake_sleeper)
+    source = driver.source(sleeper_client)
+    driver.at(41, set_picks(all_picks[:1]), set_status("drafting"), feed(source, all_picks[:1]))
+    reads: list[int] = []
+    driver.at(40, lambda f: reads.append(f.calls.count(DRAFT)))
+    driver.at(43, lambda f: reads.append(f.calls.count(DRAFT)))
+    driver.at(60, set_status("complete"))
+    await collect(source)
+    assert reads[1] > reads[0]

@@ -263,6 +263,7 @@ class SleeperDraftSource:
         self._last_tick_at = -math.inf
         self._follow_ups: list[float] = []
         self._hinted = False  # the wake was a hint (look_now), not a feed
+        self._read_asked = False  # the wake is for a read of Sleeper, not only a feed
         self._picks_were_fed = False
         # Auctions (see _tick): the block last sent, and the draft's last_picked as of
         # the last picks read that had every sale (with the reads made since it moved).
@@ -412,6 +413,7 @@ class SleeperDraftSource:
             return  # asked again with the next feed
         self._claim, self._claim_at = claim, now
         self._doubted = True
+        self._read_asked = True
 
     def feed_unreadable(self, viewer: str | None = None) -> bool:
         """The extension could not read Sleeper. What it fed stays true only until its
@@ -425,6 +427,7 @@ class SleeperDraftSource:
         if not self._fed_in_use() or not self._take_token():
             return False
         self._fed = None
+        self._read_asked = True
         self._wake.set()
         return True
 
@@ -610,7 +613,13 @@ class SleeperDraftSource:
         older = self._league_data
         if older is not None and not self._league_stale:
             return older
+        if older is not None and (
+            self._monotonic() - self._league_read_at < self._config.draft_seconds
+        ):
+            return older  # still marked stale: a refresh a little later reads it
         fresh = older is not None
+        if fresh:
+            self._league_read_at = self._monotonic()  # a failed read counts too
         try:
             league, users, rosters = await asyncio.gather(
                 self._client.get_league(league_id, fresh=fresh),
@@ -676,6 +685,7 @@ class SleeperDraftSource:
             had_stuck_picks = bool(self._stuck)
             self._last_tick_at = self._monotonic()
             self._wake.clear()  # a hint from now on is about a pick this read may miss
+            self._read_asked = False
             try:
                 done = await self._tick()
             except (PlatformUnavailableError, UnexpectedPayloadError) as exc:
@@ -710,8 +720,17 @@ class SleeperDraftSource:
             await self._wait_for_next_read()
 
     async def _wait_for_next_read(self) -> None:
-        if not await self._nap(self._next_wait()):
-            return
+        wait = self._next_wait()
+        due = self._monotonic() + wait
+        while True:
+            if not await self._nap(wait):
+                return
+            if self._read_asked or self._reread or self._feed_worth_a_look():
+                break
+            self._wake.clear()  # the regular read stands
+            wait = due - self._monotonic()
+            if wait <= 0:
+                return
         # Told a pick was just made, or fed: read now.
         gap = self._last_tick_at + NUDGE_MIN_GAP_SECONDS - self._monotonic()
         if gap > 0:
@@ -734,14 +753,30 @@ class SleeperDraftSource:
             return False
         if context.settings.draft_type is DraftType.AUCTION:
             return False
-        if self._wake.is_set():
+        if self._wake.is_set() and self._read_asked:
             self._hinted = True
             return True  # a read is already coming
         if not self._take_token():
             return False
         self._hinted = True
+        self._read_asked = True
         self._wake.set()
         return True
+
+    def _feed_worth_a_look(self) -> bool:
+        """Whether a feed is looked at now, before the next regular read: when it answers
+        without a call to Sleeper, or, while the draft is not running, when it has picks
+        the board doesn't and the hint allowance pays for the read (the draft, its traded
+        picks and maybe the picks)."""
+        if self._live_context.status is DraftStatus.DRAFTING:
+            if self._fed_picks() is None:
+                return False
+            return not self._is_auction or self._fed_draft() is not None
+        # (Before the start no picks have been checked, so ``_fed_picks`` has none.)
+        fed = self._fed
+        if fed is None or not self._fed_in_use():
+            return False
+        return any(p.pick_no not in self._seen for p in fed.picks) and self._take_token(2)
 
     def _take_token(self, calls: int = 1) -> bool:
         rate = self._config.nudged_polls_per_minute / 60 / self._slowdown

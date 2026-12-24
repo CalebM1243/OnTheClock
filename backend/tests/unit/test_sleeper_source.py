@@ -1424,6 +1424,34 @@ async def test_a_changed_draft_order_reads_the_league_again(
     assert contexts(events)[-1].scoring.points_per_reception == 0.0
 
 
+@pytest.mark.parametrize("league_answers", [True, False])
+async def test_the_league_is_read_no_more_than_once_in_a_while(
+    fake_sleeper: FakeSleeperAPI, sleeper_client: SleeperClient, league_answers: bool
+) -> None:
+    fake_sleeper.load_scenario(SCENARIO)
+    driver = Wakeable(fake_sleeper)
+    source = driver.source(sleeper_client)
+
+    def change(fake: FakeSleeperAPI) -> None:
+        settings = fake.responses[DRAFT]["settings"]
+        fake.responses[DRAFT] = fake.responses[DRAFT] | {
+            "status": "paused",  # read at every wake, not only every draft_seconds
+            "settings": settings | {"pick_timer": settings["pick_timer"] + 1},
+        }
+        if not league_answers:
+            fake.responses[LEAGUE] = "not a league"
+        source.look_now()
+
+    for at in range(5, 125):
+        driver.at(at, change)
+    reads: list[int] = []
+    driver.at(5, lambda f: reads.append(f.calls.count(LEAGUE)))
+    driver.at(125, lambda f: reads.append(f.calls.count(LEAGUE)))
+    driver.at(130, set_status("complete"))
+    await collect(source)
+    assert reads[1] - reads[0] <= 5  # two minutes, one read in 30 s
+
+
 def edit_pick(pick_no: int, **changes: Any) -> Change:
     def apply(fake: FakeSleeperAPI) -> None:
         picks = copy.deepcopy(fake.responses[PICKS])
