@@ -15,6 +15,7 @@ import {
   ESPN_CHOICE_KEY,
   leagueIdFromInput,
   loadEspnLeagues,
+  loadSleeperKind,
   loadUserLeagues,
   oldReadText,
   validUsername,
@@ -24,6 +25,7 @@ import {
   type LoadedUserLeagues,
   type Platform,
 } from "./load";
+import { IDP_NOTICE } from "../core/idp";
 import { KeyForm } from "../site/KeyForm";
 import { GetExtension } from "../ui/GetExtension";
 import { useAccountProbe } from "../site/account-probe";
@@ -361,6 +363,26 @@ function OldRead(props: {
   return text === "" ? null : <span class="otl-old-read">{text}</span>;
 }
 
+/** How many defender spots the chosen Sleeper league starts (0 for any other, and while
+ * the server hasn't said). */
+function useDefenders(props: ChooserProps): number {
+  const { serverUrl, fetch, token, platform } = props;
+  const leagueId = platform === "sleeper" ? props.choice?.leagueId : undefined;
+  const [spots, setSpots] = useState(0);
+  useEffect(() => {
+    setSpots(0);
+    if (leagueId === undefined) return undefined;
+    let live = true;
+    void loadSleeperKind(fetch, serverUrl, token, leagueId).then((kind) => {
+      if (live) setSpots(kind?.defenders ?? 0);
+    });
+    return () => {
+      live = false;
+    };
+  }, [fetch, serverUrl, token, leagueId]);
+  return spots;
+}
+
 /** The bar above the tabs: which league is being read, and a way to switch. */
 export function LeagueBar(
   props: ChooserProps & {
@@ -384,6 +406,7 @@ export function LeagueBar(
       live = false;
     };
   }, [fetch, serverUrl, token, storage, platform, props.epoch]);
+  const defenders = useDefenders(props);
   const button = useRef<HTMLButtonElement>(null);
   const wasOpen = useRef(false);
   useEffect(() => {
@@ -417,6 +440,11 @@ export function LeagueBar(
           Switch league
         </button>
       </div>
+      {defenders > 0 && (
+        <p class="otl-bar-note" role="note">
+          {IDP_NOTICE}
+        </p>
+      )}
       {props.open && (
         <div id="otl-chooser">
           <LeagueChooser {...props} />
