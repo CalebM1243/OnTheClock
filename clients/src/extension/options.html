@@ -10,6 +10,8 @@
                 --ot-bg: #1a1210;
                 --ot-text: #f8f1e6;
                 --ot-accent-mark: #ffb224;
+                --ot-mark-starter: #ffb224;
+                --ot-mark-backup: #f6f1e6;
                 --ot-muted: #c0ae9b;
                 --ot-line: #443229;
                 --ot-surface: #261b17;
@@ -26,6 +28,8 @@
                     --ot-bg: #f4f1ea;
                     --ot-text: #1c1713;
                     --ot-accent-mark: #a86500;
+                    --ot-mark-starter: #d98a00;
+                    --ot-mark-backup: #1c1713;
                     --ot-muted: #5f5449;
                     --ot-line: #dcd4c6;
                     --ot-surface: #ffffff;
@@ -42,6 +46,8 @@
                 --ot-bg: #f4f1ea;
                 --ot-text: #1c1713;
                 --ot-accent-mark: #a86500;
+                --ot-mark-starter: #d98a00;
+                --ot-mark-backup: #1c1713;
                 --ot-muted: #5f5449;
                 --ot-line: #dcd4c6;
                 --ot-surface: #ffffff;
@@ -307,8 +313,22 @@
                         <path d="M24 48Q48 21 72 48Q48 75 24 48Z" fill="black" />
                     </mask>
                     <g mask="url(#otm-a)">
-                        <rect x="17" y="16" width="17" height="64" rx="8.5" fill="#ffb224" />
-                        <rect x="62" y="16" width="17" height="64" rx="8.5" fill="#f6f1e6" />
+                        <rect
+                            x="17"
+                            y="16"
+                            width="17"
+                            height="64"
+                            rx="8.5"
+                            fill="var(--ot-mark-starter, #ffb224)"
+                        />
+                        <rect
+                            x="62"
+                            y="16"
+                            width="17"
+                            height="64"
+                            rx="8.5"
+                            fill="var(--ot-mark-backup, #f6f1e6)"
+                        />
                     </g>
                     <mask id="otm-b" maskUnits="userSpaceOnUse" x="0" y="0" width="96" height="96">
                         <path d="M29.5 48Q48 26 66.5 48Q48 70 29.5 48Z" fill="white" />
@@ -319,7 +339,14 @@
                             stroke-linecap="round"
                         />
                     </mask>
-                    <rect x="24" y="30" width="48" height="36" fill="#ffb224" mask="url(#otm-b)" />
+                    <rect
+                        x="24"
+                        y="30"
+                        width="48"
+                        height="36"
+                        fill="var(--ot-mark-starter, #ffb224)"
+                        mask="url(#otm-b)"
+                    />
                 </svg>
                 Handcuff
             </h1>
