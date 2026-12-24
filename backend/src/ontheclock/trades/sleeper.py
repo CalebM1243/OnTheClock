@@ -24,9 +24,11 @@ from ontheclock.adapters.sleeper.team_names import owner_team_names
 from ontheclock.adapters.sleeper.weeks import read_week
 from ontheclock.domain.enums import Position, RosterSlot
 from ontheclock.inseason.seasons import finite_numbers
+from ontheclock.trades.keeping import keeping
 from ontheclock.trades.league import TradeLeague, TradeTeam
 from ontheclock.trades.tendency import FIRST_WEEK, sleeper_events, tendencies
 from ontheclock.waivers.elimination_sleeper import is_guillotine
+from ontheclock.waivers.keeping import keeps_players
 from ontheclock.waivers.knowledge import Outlook
 from ontheclock.waivers.live import LivePlayer
 from ontheclock.waivers.matchup import GameLines
@@ -94,7 +96,9 @@ class TradeService:
         rows = await self._waivers.season_rows(season, owner=owner)
         adp = adp_of(rows, ppr=scoring.get("rec", 0.0), superflex=superflex)
         tendency = await self._tendency(league_id, league, state, read)
-        return replace(read, adp=adp, weekly_source=source, tendency=tendency)
+        read = replace(read, adp=adp, weekly_source=source, tendency=tendency)
+        keeps = keeps_players(finite_numbers(league.get("settings")))
+        return keeping(read) if keeps else read
 
     async def _tendency(
         self,

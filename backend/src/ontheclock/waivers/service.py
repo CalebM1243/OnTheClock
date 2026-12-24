@@ -43,6 +43,7 @@ from ontheclock.waivers.elimination_sleeper import (
 )
 from ontheclock.waivers.helper import Helper
 from ontheclock.waivers.ir_slots import ir_allowed
+from ontheclock.waivers.keeping import ReadChart, keeping, keeps_players, kept_players
 from ontheclock.waivers.knowledge import Estimate, Knowledge, News
 from ontheclock.waivers.live import (
     MAX_SEATS,
@@ -304,12 +305,14 @@ class WaiverService:
         wednesday: WednesdayStore | None = None,
         lines: GameLines | None = None,
         average: SleeperAverage | None = None,
+        dynasty_chart: ReadChart | None = None,
     ) -> None:
         """``lines``: the schedule, for the kickoffs that end a Questionable player's
         doubt where a page passes none. ``average``: ESPN's number, for the pages that
         ask for the average (:meth:`league_players`); ``None``: Sleeper's alone."""
         self._client = client
         self._average = average
+        self._dynasty_chart = dynasty_chart
         self._lines = lines
         self._stand_in = stand_in
         self._wednesday = wednesday
@@ -634,6 +637,7 @@ class WaiverService:
         )
         # Off the event loop: the lineup search takes a fair part of a second in big leagues.
         bench_locked = _bench_locked(settings, roster, started, locked)
+        keep = None if chop else await self._kept_for_later(settings, len(rosters), lineup)
         advice = await asyncio.to_thread(
             advise,
             week=week,
@@ -659,6 +663,7 @@ class WaiverService:
             started=started,
             locked=locked,
             bench_locked=bench_locked,
+            keep=keep or frozenset(),
             min_bid=_min_bid(settings),
             addable=addable,
             add_now_first=sunday,
@@ -669,6 +674,8 @@ class WaiverService:
         )
         if chop is not None:
             advice = await self._chopped(advice, chop, league_id, league, rosters, team)
+        if keep is not None:
+            advice = keeping(advice)
         return replace(
             advice,
             news_window=None if window is None else window.value,
@@ -677,6 +684,15 @@ class WaiverService:
             small_moves=helper is not None,
             wednesday_forecast=forecast is not None,
         )
+
+    async def _kept_for_later(
+        self, settings: Mapping[str, float], teams: int, lineup: Sequence[str]
+    ) -> frozenset[str] | None:
+        """The players worth keeping in a league that keeps its players, else ``None``."""
+        if not keeps_players(settings):
+            return None
+        seats = lineup_seats(lineup)
+        return await kept_players(self._dynasty_chart, settings, teams=teams, seats=seats)
 
     async def _chopped(
         self,

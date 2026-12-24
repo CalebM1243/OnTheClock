@@ -71,6 +71,7 @@ from ontheclock.trades.espn_finder import (
     scoring_of,
 )
 from ontheclock.trades.finder import Idea, blocked, find_trades, hidden, unavailable
+from ontheclock.trades.keeping import KeepingTradeLeague
 from ontheclock.trades.league import TradeLeague, TradeTeam
 from ontheclock.trades.offers import (
     Marked,
@@ -131,6 +132,8 @@ class TradeLeagueOut(DomainModel):
     """When trades close (ESPN); ``None``: no deadline or not known."""
     deadline_week: int | None = None
     """Trades close after this week's last game (Sleeper)."""
+    keeps_players: bool = False
+    """The league keeps players from year to year: the numbers count this season only."""
 
 
 class TradeRequest(DomainModel):
@@ -247,6 +250,7 @@ def league_out(league: TradeLeague) -> TradeLeagueOut:
         weekly_source=league.weekly_source,
         deadline_at=league.deadline_at,
         deadline_week=league.deadline_week,
+        keeps_players=isinstance(league, KeepingTradeLeague),
     )
 
 

@@ -38,6 +38,8 @@ from ontheclock.api.turns import TooManyWaiting, places_of, turns_of
 from ontheclock.config import Settings
 from ontheclock.domain.enums import RosterSlot
 from ontheclock.domain.models import DomainModel
+from ontheclock.dynasty.current_chart import current_chart
+from ontheclock.dynasty.trade_value import Chart, TradeFormat
 from ontheclock.keep_seconds import keep_for
 from ontheclock.league_copies import (
     Apply,
@@ -53,7 +55,7 @@ from ontheclock.lineups.espn import espn_week, keep_espn_week
 from ontheclock.lineups.league import LineupWeek
 from ontheclock.playoffodds.espn_title import keep_espn_lines
 from ontheclock.powerrank.store import KEEP_SECONDS, PowerStore
-from ontheclock.sessions.advice import AdviceService
+from ontheclock.sessions.advice import AdviceService, ProjectionStore, current_draft_season
 from ontheclock.sessions.espn_players import SleeperPlayerList
 from ontheclock.sessions.kept import KeptCopies
 from ontheclock.sessions.sheet import SHEET_SLOTS
@@ -79,6 +81,7 @@ from ontheclock.waivers.espn_news import (
 )
 from ontheclock.waivers.espn_numbers import EspnNumbers
 from ontheclock.waivers.espn_store import EspnWaiverStore, Kept, LeagueShape
+from ontheclock.waivers.keeping import KeepingAdvice, ReadChart
 from ontheclock.waivers.kickoff_times import Matchup, sleeper_kickoffs
 from ontheclock.waivers.live import LiveAdvice, LiveMove, LivePlayer, LockHold
 from ontheclock.waivers.matchup import Candidate, GameLines, WeekLines, picks
@@ -330,6 +333,9 @@ class WaiverAdvice(DomainModel):
     """The moves are valued with our Wednesday forecast (QB, RB, WR, TE)."""
     lock_hold: LockHold = ""
     """ESPN: why there is no move, when locked roster spots are the reason."""
+    keeps_players: bool = False
+    """The league keeps players from year to year: the moves count this season only, and
+    players worth keeping are never the drop."""
     guillotine: Guillotine | None = None
     """Set for a guillotine league only."""
     look_again: datetime | None = None
@@ -388,6 +394,7 @@ class WaiverAdvice(DomainModel):
             small_moves=advice.small_moves,
             wednesday_forecast=advice.wednesday_forecast,
             lock_hold=advice.lock_hold,
+            keeps_players=isinstance(advice, KeepingAdvice),
             ir_returns=[
                 WaiverIrReturn(
                     player=_player(r.player),
@@ -583,6 +590,15 @@ def _sleeper_average(app: FastAPI) -> SleeperAverage | None:
     return SleeperAverage(projections, players)
 
 
+def _dynasty_chart(app: FastAPI) -> ReadChart:
+    async def read(fmt: TradeFormat) -> Chart | None:
+        store: ProjectionStore | None = getattr(app.state, "projections", None)
+        found = None if store is None else await current_chart(store, fmt, current_draft_season())
+        return None if found is None else found[0]
+
+    return read
+
+
 def get_waivers_of(app: FastAPI) -> WaiverService:
     service: WaiverService | None = getattr(app.state, "waivers", None)
     if service is None:
@@ -593,6 +609,7 @@ def get_waivers_of(app: FastAPI) -> WaiverService:
             wednesday=getattr(app.state, "wednesday", None),
             lines=game_lines_of(app),
             average=_sleeper_average(app),
+            dynasty_chart=_dynasty_chart(app),
         )
         app.state.waivers = service
     return service

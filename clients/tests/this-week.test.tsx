@@ -144,6 +144,7 @@ const ADVICE: WaiverAdvice = {
   smallMoves: false,
   wednesdayForecast: false,
   lockHold: "",
+  keepsPlayers: false,
   trendingAt: null,
   newsWindow: null,
   refreshSeconds: null,

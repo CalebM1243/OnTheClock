@@ -531,6 +531,7 @@ def advise(
     bench_locked: frozenset[str] = frozenset(),
     claims_after: bool = False,
     min_bid: int = 0,
+    keep: frozenset[str] = frozenset(),
 ) -> LiveAdvice:
     """This week's lineup and best moves for a team. ``rostered``: every player on any
     team in the league (never offered). ``last_week``: the league's last regular-season
@@ -558,12 +559,14 @@ def advise(
     week's games are over (Sleeper's ``bench_lock``): frozen like the others, except that
     a claim, which runs after the games, may still drop them. ``claims_after``: Sunday's
     games have started, so claims are picked that way even with no game left today.
-    ``min_bid``: the league's smallest bid; a claim is never suggested under it, nor when the money left (after the
-    claims listed above it) is under it.
+    ``min_bid``: the league's smallest bid; a claim is never suggested under it, nor when
+    the money left (after the claims listed above it) is under it.
+    ``keep``: players worth keeping for later seasons: never a drop, though they may go
+    to injured reserve.
     ``leave_out``: positions nobody is added from, left out of the free players before
     any move is picked (the late Sunday and Monday looks leave out kickers and
     defenses); a player already on the team is unaffected."""
-    addable, frozen = dict(addable or {}), frozen | bench_locked
+    addable, frozen, bench_locked = dict(addable or {}), frozen | bench_locked, bench_locked - keep
     seats = lineup_seats(roster_positions)
     unlisted = unlisted or {}
     players = with_unlisted(players, unlisted, [*roster, *returning])
@@ -596,7 +599,7 @@ def advise(
         position_limits=position_limits or {},
         budget_total=budget_total,
         locked=locked,
-        frozen=frozen,
+        frozen=frozen | keep,
     )
     view, later = _with_looks(view, started, before_kickoff, helper)
     # A locked player can't be moved, in or out of injured reserve.
@@ -614,7 +617,7 @@ def advise(
         # Nobody can be added until he is out of injured reserve.
         moves, lock_hold = (), "ir"
     elif frozen and not moves:
-        unlocked = replace(view, frozen=frozenset())
+        unlocked = replace(view, frozen=keep)
         if _moves(unlocked, players, budget_left, helper, later, ahead, bench_locked):
             lock_hold = "drops"
     listed = [*roster, *returning]
