@@ -140,6 +140,10 @@ server sends only data.)
 - Website content: **yes** (draft boards, rosters, weekly lineups and points, player lists,
   team names, trades, pickups and standings on Sleeper and ESPN fantasy football pages; the
   privacy policy lists each read, and docs/DATA_MAP.md what the server does with it).
+- "Report a problem" (optional, only when a person presses it): the text they write plus the
+  page, app version, browser and window size shown above the Send button, and the account
+  if signed in. It counts under what the ticks above already cover; the notice says so.
+  Only the operator reads it, and it is deleted with the account.
 - Not collected: health, financial and payment, personal communications, location,
   web history, user activity (clicks, keystrokes, mouse movement).
 

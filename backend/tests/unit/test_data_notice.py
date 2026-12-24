@@ -43,6 +43,10 @@ SAID_IN_NOTICE: dict[str, tuple[str, ...]] = {
     "phone-alerts": ("phone alerts", "push address"),
     "practice-drafts": ("A practice draft started from an ESPN league page",),
     "practice-espn-leagues": ("up to 14 days",),
+    "problem-reports": (
+        'If you press "Report a problem"',
+        "A report is deleted 30 days after it has been dealt with",
+    ),
     "trade-offers": ("Trade ideas you mark as offered",),
 }
 """Holder name -> phrases the notice must contain (whitespace-insensitive)."""
