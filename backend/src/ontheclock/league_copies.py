@@ -61,6 +61,8 @@ class Kind(StrEnum):
     HISTORY_OVER = "history_over"
     """The same upload from a league whose season is over (issue #813): kept for months."""
     RIVALRIES = "rivalries"
+    RIVALRIES_OVER = "rivalries_over"
+    """The same upload from a league whose history is kept for months (issue #975)."""
     SCOUTING = "scouting"
     PRACTICE = "practice"
 
@@ -70,6 +72,7 @@ KEEP_SECONDS: Mapping[Kind, float] = {
     Kind.HISTORY: 7 * DAY,
     Kind.HISTORY_OVER: SEASON_OVER_SECONDS,
     Kind.RIVALRIES: 7 * DAY,
+    Kind.RIVALRIES_OVER: SEASON_OVER_SECONDS,
     Kind.SCOUTING: 7 * DAY,
     Kind.PRACTICE: 14 * DAY,
 }
@@ -78,6 +81,8 @@ KEEP_SECONDS: Mapping[Kind, float] = {
 _FAMILY: Mapping[Kind, frozenset[Kind]] = {
     Kind.HISTORY: frozenset({Kind.HISTORY, Kind.HISTORY_OVER}),
     Kind.HISTORY_OVER: frozenset({Kind.HISTORY, Kind.HISTORY_OVER}),
+    Kind.RIVALRIES: frozenset({Kind.RIVALRIES, Kind.RIVALRIES_OVER}),
+    Kind.RIVALRIES_OVER: frozenset({Kind.RIVALRIES, Kind.RIVALRIES_OVER}),
 }
 """Kinds that are one upload, saved under whichever fits its season: the newest of them
 replaces the others, and a route that reads one reads both."""
