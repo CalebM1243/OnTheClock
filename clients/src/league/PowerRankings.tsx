@@ -117,6 +117,13 @@ function PowerView(props: { readonly power: Power }): JSX.Element {
   );
 }
 
+/** The team's sentence without its points a game: that number stands beside it. */
+export function withoutAverage(blurb: string): string {
+  return blurb
+    .replace(/^Holds at /, "Holds steady at ")
+    .replace(/ at \d+(\.\d+)? points a game/, "");
+}
+
 function PowerRow(props: { readonly team: PowerTeamOut; readonly teams: number }): JSX.Element {
   const { team, teams } = props;
   const move = movementText(team.movement, team.previousRank);
@@ -143,10 +150,9 @@ function PowerRow(props: { readonly team: PowerTeamOut; readonly teams: number }
           </>
         }
       >
-        <span class="otl-power-blurb">{team.blurb}</span>
-        <span class="otl-power-stats">
-          {allPlayRecord(team)} against everyone
-          {team.history.length >= 3 ? ` · last 3: ${team.recentPoints.toFixed(1)}` : ""}
+        <span class="otl-power-blurb">
+          {withoutAverage(team.blurb)}{" "}
+          <span class="otl-power-stats">{allPlayRecord(team)} against everyone.</span>
         </span>
       </TeamRow>
     </li>
@@ -220,7 +226,7 @@ export const POWER_CSS = `
 .otl-down { color: var(--ot-bad); }
 .otl-same { color: var(--ot-muted); }
 .otl-power-blurb { color: var(--ot-text-2); font-size: var(--ot-text-sm); line-height: 1.35; overflow-wrap: anywhere; }
-.otl-power-stats { color: var(--ot-muted); font-size: var(--ot-text-xs); font-variant-numeric: tabular-nums; }
+.otl-power-stats { color: var(--ot-muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .otl-power-line { display: block; }
 /* On a phone the words under the name take the row's whole width. */
 @media (max-width: 520px) {
@@ -228,8 +234,7 @@ export const POWER_CSS = `
   .otl-power-row .otl-team-words { display: contents; }
   .otl-power-row .otl-team-name { grid-area: 1 / 3; }
   .otl-power-row .otl-team-right { grid-area: 1 / 4; }
-  .otl-power-row .otl-power-blurb, .otl-power-row .otl-power-stats { grid-column: 1 / -1; }
-  .otl-power-row .otl-power-blurb { margin-top: 6px; }
+  .otl-power-row .otl-power-blurb { grid-column: 1 / -1; margin-top: 2px; }
   .otl-power-row .otl-place, .otl-power-row:first-child .otl-place { padding-top: 0; }
 }
 @media (min-width: 700px) {

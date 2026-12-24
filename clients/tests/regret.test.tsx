@@ -52,7 +52,7 @@ function view(regret: RegretOut | null) {
 describe("lineup regret", () => {
   it("shows the leaderboard, the week grid and the costliest week", () => {
     view(REGRET);
-    expect(screen.getByText(/left the most on its bench/)).toBeTruthy();
+    expect(screen.getByText(/Left the most/)).toBeTruthy();
     expect(screen.getAllByText(/Team 4/).length).toBeGreaterThan(0);
     expect(screen.getByText(/87% of best lineup/)).toBeTruthy();
     expect(screen.getByText(/1 lost win/)).toBeTruthy();
@@ -72,7 +72,7 @@ describe("lineup regret", () => {
 
   it("leaves out lost wins when the schedule was not read", () => {
     view({ ...REGRET, opponentsKnown: false });
-    screen.getByText(/left the most on its bench/);
+    screen.getByText(/Left the most/);
     expect(screen.queryByText(/lost win/)).toBeNull();
   });
 
@@ -106,9 +106,9 @@ describe("lineup regret tab", () => {
 describe("one played week", () => {
   it("says 1 week, not 1 weeks", () => {
     view({ ...REGRET, weeks: 1 });
-    expect(screen.getByText(/points over 1 week\./)).toBeTruthy();
+    expect(screen.getByText(/^pts in 1 week$/)).toBeTruthy();
     cleanup();
     view({ ...REGRET, weeks: 2 });
-    expect(screen.getByText(/points over 2 weeks\./)).toBeTruthy();
+    expect(screen.getByText(/^pts in 2 weeks$/)).toBeTruthy();
   });
 });

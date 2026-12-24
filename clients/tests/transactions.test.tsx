@@ -278,7 +278,7 @@ describe("transactions", () => {
     const facts = document.querySelector(".otl-stats")?.textContent ?? "";
     expect(facts).toMatch(/1\s*\+28\.0 pts net/);
     expect(facts).toMatch(/2\s*1 added points \(50%\)/);
-    expect(facts).toMatch(/93%\s*of the best lineup, 55 pts left on the bench/);
+    expect(facts).toMatch(/Best lineup\s*93%\s*55 pts benched/);
     expect(screen.getByText("Dropped Dan, 41 pts for others")).toBeTruthy();
     expect(screen.getByText("Not known")).toBeTruthy();
   });

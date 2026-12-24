@@ -65,8 +65,9 @@ export function Profiles(props: ProfilesProps): JSX.Element {
         <p class="otl-note">
           A pickup counts as added points when the lineup a manager could have set (starters picked
           by their season average, paid their real points that week) scored more with him than
-          without. Badges go only to a clear leader; a tie earns none. Lineup accuracy is points
-          started over the points of the best lineup the roster allowed that week.
+          without. Badges go only to a clear leader; a tie earns none. Best lineup is points started
+          over the points of the best lineup the roster allowed each week; benched is the
+          difference.
         </p>
       </More>
     </div>
@@ -105,23 +106,19 @@ function Manager(props: {
       <dl class="otl-stats">
         <Stat
           name="Trades"
-          big={p.trades === 0 ? "None" : String(p.trades)}
+          big={String(p.trades)}
           small={p.trades === 0 ? "" : `${signed(p.tradeNet)} pts net`}
           tone={p.trades === 0 ? undefined : toneOf(p.tradeNet)}
         />
         <Stat
           name="Pickups"
-          big={p.pickups === 0 ? "None" : String(p.pickups)}
+          big={String(p.pickups)}
           small={p.pickups === 0 ? "" : `${p.pickupHits} added points (${percent(p.hitRate ?? 0)})`}
         />
         <Stat
-          name="Lineups"
+          name="Best lineup"
           big={p.lineupEfficiency === null ? "Not known" : percent(p.lineupEfficiency)}
-          small={
-            p.lineupEfficiency === null
-              ? ""
-              : `of the best lineup, ${p.benchPoints.toFixed(0)} pts left on the bench`
-          }
+          small={p.lineupEfficiency === null ? "" : `${p.benchPoints.toFixed(0)} pts benched`}
         />
       </dl>
       {p.dropRegret !== null && (

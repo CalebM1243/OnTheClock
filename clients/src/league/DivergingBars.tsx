@@ -74,7 +74,7 @@ export function DivergingBars(props: {
 
 export const BARS_CSS = `${CHARTKIT_CSS}
 .otc-bars { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
-.otc-row { display: grid; grid-template-columns: 28px minmax(6em, 30%) 1fr; align-items: center; gap: 10px; min-height: 40px; }
+.otc-row { display: grid; grid-template-columns: 28px minmax(6em, 30%) 1fr; align-items: center; gap: 10px; min-height: 40px; padding: 4px 0; box-sizing: border-box; }
 .otc-name { color: var(--ot-text); font-size: var(--ot-text-sm); font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }
 .otc-track { display: grid; grid-template-columns: 1fr 1fr; align-items: center; min-height: 26px; }
 .otc-half { display: flex; align-items: center; gap: 6px; min-width: 0; }
@@ -84,5 +84,5 @@ export const BARS_CSS = `${CHARTKIT_CSS}
 .otc-pos { background: var(--ot-gain); border-radius: 0 4px 4px 0; }
 .otc-neg { background: var(--ot-loss); border-radius: 4px 0 0 4px; }
 .otc-val { color: var(--ot-text); font-family: var(--ot-font-head); font-size: var(--ot-text-md); font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
-@media (max-width: 480px) { .otc-row { grid-template-columns: 28px minmax(5em, 27%) 1fr; gap: var(--ot-space-2); } }
+@media (max-width: 480px) { .otc-row { grid-template-columns: 28px minmax(5em, 40%) 1fr; gap: var(--ot-space-2); } }
 `;

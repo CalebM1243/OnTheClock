@@ -82,23 +82,18 @@ function Worst(props: { readonly regret: RegretOut; readonly label: Label }): JS
           <span class="otl-kicker">Left the most</span>
           <strong class="otl-team-name">{label(worst.team)}</strong>
         </span>
-        <Figure tone="down" under="pts">
-          {worst.regret.toFixed(1)}
-        </Figure>
+        <Figure under={`pts in ${plural(regret.weeks, "week")}`}>{worst.regret.toFixed(1)}</Figure>
       </div>
-      <p class="otb-lead">{lead(regret, label)}</p>
+      {regret.opponentsKnown && <p class="otb-lead">{lead(regret)}</p>}
     </section>
   );
 }
 
-function lead(regret: RegretOut, label: Label): string {
-  const worst = regret.teams[0] as RegretTeamOut;
-  const head = `${label(worst.team)} left the most on its bench: ${worst.regret.toFixed(1)} points over ${plural(regret.weeks, "week")}.`;
-  if (!regret.opponentsKnown) return head;
+function lead(regret: RegretOut): string {
   const lost = regret.teams.reduce((n, t) => n + t.winsLost, 0);
-  if (lost === 0) return `${head} No team lost a game it could have won with its best lineup.`;
+  if (lost === 0) return `No team lost a game it could have won with its best lineup.`;
   const what = lost === 1 ? "loss would have been a win" : "losses would have been wins";
-  return `${head} Across the league, ${lost} ${what} with the best lineup.`;
+  return `Across the league, ${lost} ${what} with the best lineup.`;
 }
 
 function Leaderboard(props: { readonly regret: RegretOut; readonly label: Label }): JSX.Element {
