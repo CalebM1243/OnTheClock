@@ -28,7 +28,7 @@ describe("the ESPN draft page's content script", () => {
   it("gives the panel what the capture has to say", async () => {
     vi.stubGlobal("chrome", {
       runtime: { getManifest: () => ({ version: "1" }) },
-      storage: { sync: {} },
+      storage: { sync: {}, onChanged: { addListener: () => undefined } },
     });
     await import("../src/extension/espn-content");
     expect(seen[0]?.notice?.()).toBe("Still reading.");

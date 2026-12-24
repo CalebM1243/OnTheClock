@@ -8,6 +8,8 @@
 import type { JSX } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 
+import { ThemeSwitch, THEME_SWITCH_CSS } from "./ThemeSwitch";
+
 export type SitePage =
   | "panel"
   | "practice"
@@ -122,13 +124,16 @@ export const SITE_NAV_CSS = `
 .ot-sitefoot a:hover { color: var(--ot-text, #f8f1e6); }
 .ot-sitefoot a[aria-current="page"] { color: var(--ot-text, #f8f1e6); font-weight: 650; }
 @media print { .ot-sitefoot { display: none; } }
-`;
+${THEME_SWITCH_CSS}`;
 
 /** The small footer on every page: the links that are not in the menu. `current` is the
  * footer page you are on, if it is one of them. */
 export function SiteFooter({ current }: { readonly current?: string }): JSX.Element {
   return (
     <footer class="ot-sitefoot" aria-label="More OnTheClock pages">
+      <div class="ot-theme-foot">
+        <ThemeSwitch idPrefix="foot" />
+      </div>
       {SITE_FOOTER.map((item) => (
         <a
           key={item.href}
@@ -178,6 +183,9 @@ export function SiteNav({ current }: { readonly current: SitePage | null }): JSX
             {item.label}
           </a>
         ))}
+        <div class="ot-theme-menu">
+          <ThemeSwitch idPrefix="menu" />
+        </div>
       </div>
     </nav>
   );

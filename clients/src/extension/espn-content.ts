@@ -1,5 +1,6 @@
 /** The ESPN draft page's content script: glue between the page, `chrome`, the
  * capture (`EspnCapture`) and the panel (`Overlay`). */
+import { parsePanelTheme, THEME_STORAGE_KEY } from "./settings";
 import { EspnCapture, type CapturePortLike } from "./espn-capture";
 import { ESPN_PORT_NAME } from "./espn-relay";
 import { ESPN_DOCK } from "./dock";
@@ -54,7 +55,7 @@ if (window.top === window) {
   });
   if (capture.room !== null) {
     capture.begin();
-    new Overlay({
+    const overlay = new Overlay({
       document,
       href: () => location.href,
       connect: () => port(PORT_NAME),
@@ -69,6 +70,12 @@ if (window.top === window) {
       defaultSlot: () => capture.slot,
       ownTeam: () => capture.room?.teamId?.toString() ?? null,
       dock: ESPN_DOCK,
-    }).start();
+    });
+    overlay.start();
+    chrome.storage.onChanged.addListener((changes, area) => {
+      const change = changes[THEME_STORAGE_KEY];
+      if (area === "sync" && change !== undefined)
+        overlay.setTheme(parsePanelTheme(change.newValue));
+    });
   }
 }

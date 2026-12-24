@@ -897,6 +897,27 @@ describe("Overlay docked beside the page (ESPN)", () => {
     expect(pageStyle()).toBe(pageCss(PANEL_WIDTH));
   });
 
+  it("draws in the colours the person chose for the panel, from the first draw", async () => {
+    extraDeps = { draftId: () => FEED, defaultSlot: () => 4 };
+    const r = rig();
+    r.storage.data = { theme: "light" };
+    await r.start();
+    expect(r.overlay.panel?.querySelector(".otc")?.getAttribute("data-theme")).toBe("light");
+    r.overlay.setTheme("dark");
+    await settle();
+    expect(r.overlay.panel?.querySelector(".otc")?.getAttribute("data-theme")).toBe("dark");
+    r.overlay.setTheme("device");
+    await settle();
+    expect(r.overlay.panel?.querySelector(".otc")?.hasAttribute("data-theme")).toBe(false);
+  });
+
+  it("follows the device when no colours were chosen", async () => {
+    extraDeps = { draftId: () => FEED, defaultSlot: () => 4 };
+    const r = rig();
+    await r.start();
+    expect(r.overlay.panel?.querySelector(".otc")?.hasAttribute("data-theme")).toBe(false);
+  });
+
   it("starts folded without taking room when it was left folded", async () => {
     setWidth(1920);
     extraDeps = { draftId: () => FEED, defaultSlot: () => 4, dock: ESPN_DOCK };

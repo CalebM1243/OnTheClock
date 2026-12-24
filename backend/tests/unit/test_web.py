@@ -2,14 +2,18 @@
 
 from __future__ import annotations
 
+import base64
+import hashlib
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 
-from ontheclock.api.web import API_CSP, DASHBOARD_CSP
+from ontheclock.api.web import API_CSP, DASHBOARD_CSP, THEME_INIT_HASH
 from ontheclock.config import Settings
 from ontheclock.main import create_app
+
+REPO_ROOT = Path(__file__).resolve().parents[3]
 
 
 @pytest.fixture
@@ -103,6 +107,21 @@ def test_the_dashboard_policy_is_what_the_clients_expect() -> None:
         "base-uri 'none'",
     ):
         assert rule in DASHBOARD_CSP
+
+
+def test_the_script_policy_is_self_plus_the_one_colour_script_by_its_hash() -> None:
+    rule = next(r for r in DASHBOARD_CSP.split("; ") if r.startswith("script-src"))
+    sources = rule.split()[1:]
+    assert sources == ["'self'", f"'{THEME_INIT_HASH}'"]
+    assert "unsafe-inline" not in DASHBOARD_CSP.split("style-src")[0]
+
+
+def test_the_colour_script_hash_is_that_of_the_file_the_build_puts_inline() -> None:
+    # One shared file: scripts/theme-init-plugin.mjs inlines it, and clients/tests/
+    # theme-init.test.ts makes the same comparison from the other side.
+    script = (REPO_ROOT / "clients/src/site/theme-init.js").read_text(encoding="utf-8").strip()
+    digest = base64.b64encode(hashlib.sha256(script.encode("utf-8")).digest()).decode("ascii")
+    assert THEME_INIT_HASH == f"sha256-{digest}"
 
 
 def test_a_dashboard_folder_without_its_page_is_refused_at_start(tmp_path: Path) -> None:

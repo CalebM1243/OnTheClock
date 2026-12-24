@@ -57,11 +57,16 @@ export { Logo };
 
 export type TabId = "advice" | "odds" | "opponents" | "report";
 
+/** The colour set the person chose for the panel (none: the device decides). */
+export type PanelTheme = "light" | "dark";
+
 /** The person's word on who makes the picks of the team in `slot`. */
 export type SayPresence = (slot: number, presence: Presence) => void;
 
 export interface PanelProps {
   readonly view: PanelView;
+  /** Light or dark when the person chose one; left out, the panel follows the device. */
+  readonly theme?: PanelTheme | undefined;
   readonly onChooseSlot: (slot: number) => void;
   /** The page is looking up which team is the person's: the picker says so, and waits. */
   readonly findingTeam?: boolean;
@@ -1207,6 +1212,7 @@ export function Panel(props: PanelProps): JSX.Element {
   return (
     <section
       class="otc"
+      data-theme={props.theme}
       data-testid="otc-panel"
       aria-label="OnTheClock"
       onKeyDown={sheet.onKeyDown}
@@ -1611,6 +1617,7 @@ function youAreUp(view: PanelView): string | null {
 /** The collapsed panel: a small button that says whose turn it is. */
 export function Pill(props: {
   readonly view: PanelView;
+  readonly theme?: PanelTheme | undefined;
   readonly onExpand: () => void;
 }): JSX.Element {
   const { clock, connection, boardBehind } = props.view;
@@ -1633,6 +1640,7 @@ export function Pill(props: {
     <button
       type="button"
       class="otc-pill"
+      data-theme={props.theme}
       data-mode={trouble === null ? (clock?.mode ?? "") : ""}
       onClick={props.onExpand}
       aria-label={`OnTheClock: ${text}. Open panel`}

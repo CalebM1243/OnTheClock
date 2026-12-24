@@ -25,7 +25,13 @@ import { LivePanel } from "../ui/LivePanel";
 import { PANEL_CSS } from "../ui/styles";
 import { DOCK_STYLE_ID, dockWidth, dockedHostCss, pageCss, type DockSpec } from "./dock";
 import type { ToPage, ToWorker } from "./protocol";
-import { loadPanelMemory, rememberCollapsed, rememberSlot, type KeyValueStore } from "./settings";
+import {
+  loadPanelMemory,
+  rememberCollapsed,
+  rememberSlot,
+  type KeyValueStore,
+  type PanelThemeChoice,
+} from "./settings";
 
 /** The part of a `chrome.runtime.Port` that is used. */
 export interface WorkerPort {
@@ -105,6 +111,7 @@ export class Overlay {
   /** The column of the person's own team on the latest board that placed it. */
   private ownColumn: number | null = null;
   private collapsed = false;
+  private theme: PanelThemeChoice = "device";
   private host: HTMLElement | null = null;
   private root: ShadowRoot | null = null;
   private port: WorkerPort | null = null;
@@ -186,6 +193,13 @@ export class Overlay {
     this.store.dispatch({ kind: "block", news, heardAt: (this.deps.now ?? Date.now)() });
   }
 
+  /** The person changed the panel's colours in the settings: redraw in the new set. */
+  setTheme(theme: PanelThemeChoice): void {
+    if (theme === this.theme) return;
+    this.theme = theme;
+    this.draw();
+  }
+
   /** The panel's (closed) shadow root, for the tests: the page cannot ask for it. */
   get panel(): ShadowRoot | null {
     return this.root;
@@ -224,6 +238,7 @@ export class Overlay {
       chosen = memory.slots[draftId] !== undefined;
       slot = memory.slots[draftId] ?? this.deps.defaultSlot?.(draftId) ?? null;
       collapsed = memory.collapsed;
+      this.theme = memory.theme;
     } catch {
       // Nothing remembered: the person is asked for their team again.
       slot = this.deps.defaultSlot?.(draftId) ?? null;
@@ -290,6 +305,7 @@ export class Overlay {
           slot={this.slot}
           notice={this.notice}
           collapsed={this.collapsed}
+          theme={this.theme === "device" ? undefined : this.theme}
           onChooseSlot={(slot) => this.chooseSlot(slot)}
           onSayPresence={(slot, presence) => this.sayPresence(slot, presence)}
           onRetry={() => this.retry()}

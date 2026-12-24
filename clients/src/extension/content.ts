@@ -3,6 +3,7 @@ import { readBlockMessage, readSleeperDraft } from "../core/auction-block";
 import { readPickSeen } from "../core/sleeper";
 import { Overlay, type WorkerPort } from "./overlay";
 import { PORT_NAME } from "./protocol";
+import { parsePanelTheme, THEME_STORAGE_KEY } from "./settings";
 
 function connect(): WorkerPort {
   const port = chrome.runtime.connect({ name: PORT_NAME });
@@ -31,6 +32,11 @@ if (window.top === window) {
     readDraft: (draftId) => readSleeperDraft((url, init) => fetch(url, init), draftId),
   });
   overlay.start();
+  // The panel's colours, changed in the settings page, apply to a panel already open.
+  chrome.storage.onChanged.addListener((changes, area) => {
+    const change = changes[THEME_STORAGE_KEY];
+    if (area === "sync" && change !== undefined) overlay.setTheme(parsePanelTheme(change.newValue));
+  });
   // News from the tap in the page (`sleeper-tap.ts`). Anything in the page can post
   // it. A pick hint can only ask the server for an early read, which the server
   // paces; the block is checked field by field and only ever shown as text. (The
