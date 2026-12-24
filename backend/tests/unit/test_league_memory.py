@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 
 from ontheclock import main as main_module
 from ontheclock.accounts import AccountStore
@@ -1022,8 +1022,9 @@ def test_an_ask_that_finds_no_room_in_time_answers_503_and_leaves_the_file_as_it
                 await ask(restorer, 2, "l0")
             assert busy.value.status_code == 503
             assert busy.value.headers == {"Retry-After": "5"}
-            # A server's own read gives up quietly.
-            await ask(restorer, 3, "l0", background=True)
+            # A server's own read fails the same way: its reader counts it as not read.
+            with pytest.raises(HTTPException):
+                await ask(restorer, 3, "l0", background=True)
             assert ("account:2", "l0") not in memory.held
         await ask(restorer, 2, "l0")  # room again: it comes back from the file
         assert ("account:2", "l0") in memory.held
@@ -1054,3 +1055,122 @@ def test_a_list_looks_at_each_league_in_turn_and_lets_it_go(
     asyncio.run(run())
     assert sorted(league for league, _ in seen) == [f"l{n}" for n in range(6)]
     assert {count for _, count in seen} == {1}
+
+
+def _cut_off_ask(restorer: Restorer, account: int, league: str | None, wait: float) -> Any:
+    async def go() -> None:
+        with contextlib.suppress(TimeoutError):
+            async with asyncio.timeout(wait):
+                await restorer.restore(FastAPI(), account, league, (Kind.WAIVERS,))
+
+    return go()
+
+
+def test_a_read_cut_off_while_it_waits_for_room_leaves_the_league_on_the_file(
+    store: LeagueCopies, memory: Memory, clock: Clock
+) -> None:
+    _on_file(store, range(1, 3))
+    restorer = make(store, memory, clock, memory_bytes=100 * MEMORY_PER_PAYLOAD_BYTE)
+
+    async def run() -> None:
+        async with restorer.reading(FastAPI(), 1, "l0", (Kind.WAIVERS,)):
+            await _cut_off_ask(restorer, 2, "l0", 0.05)  # an alert's time limit
+            assert ("account:2", "l0") not in memory.held
+        await ask(restorer, 2, "l0")  # the owner's own page still finds it
+        assert ("account:2", "l0") in memory.held
+        assert restorer._inflight == 0
+        assert not restorer._restoring
+
+    asyncio.run(run())
+
+
+def test_a_read_cut_off_while_it_works_leaves_the_league_on_the_file(
+    store: LeagueCopies, clock: Clock
+) -> None:
+    _on_file(store, range(1, 2), leagues=2)
+    memory = Memory()
+    restorer = make(store, memory, clock)
+    slow = True
+
+    async def work(app_: object, caller: str, copy: Copy, age: float) -> Apply:
+        if slow:
+            await asyncio.sleep(5)
+        return await Memory.work(memory, app_, caller, copy, age)
+
+    restorer._work = work
+
+    async def run() -> None:
+        nonlocal slow
+        await _cut_off_ask(restorer, 1, None, 0.05)
+        assert not memory.held
+        slow = False
+        await ask(restorer, 1, "l1")
+        assert ("account:1", "l1") in memory.held
+        await ask(restorer, 1, "l0")
+        assert ("account:1", "l0") in memory.held
+        assert restorer._inflight == 0
+
+    asyncio.run(run())
+
+
+def test_asks_that_need_several_reads_do_not_wait_for_each_other(
+    store: LeagueCopies, clock: Clock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """10 people with 3 leagues each and room for 20: all answered (one after the other),
+    none of them left waiting with part of what they need in hand."""
+    from ontheclock import league_copies
+
+    monkeypatch.setattr(league_copies, "RESERVE_WAIT_SECONDS", 5.0)
+    _on_file(store, range(1, 11), leagues=3)
+    memory = Memory()
+    restorer = make(store, memory, clock, memory_bytes=20 * 100 * MEMORY_PER_PAYLOAD_BYTE)
+    answers: list[int] = []
+
+    async def one(account: int) -> None:
+        try:
+            async with restorer.reading(FastAPI(), account, None, (Kind.WAIVERS,)):
+                await asyncio.sleep(0.01)
+                assert len([1 for who, _ in memory.held if who == f"account:{account}"]) == 3
+                answers.append(200)
+        except HTTPException as busy:
+            answers.append(busy.status_code)
+
+    async def run() -> None:
+        await asyncio.gather(*[one(account) for account in range(1, 11)])
+
+    asyncio.run(run())
+    assert answers == [200] * 10
+
+
+def test_one_ask_bigger_than_the_whole_size_goes_in_alone(
+    store: LeagueCopies, memory: Memory, clock: Clock
+) -> None:
+    _on_file(store, range(1, 2), leagues=5)
+    restorer = make(store, memory, clock, memory_bytes=3 * 100 * MEMORY_PER_PAYLOAD_BYTE)
+
+    async def run() -> None:
+        async with restorer.reading(FastAPI(), 1, None, (Kind.WAIVERS,)):
+            assert len(memory.held) == 5
+        assert restorer._inflight == 0
+
+    asyncio.run(run())
+
+
+def test_the_alert_reader_counts_a_read_with_no_room_as_failed_not_missing(
+    store: LeagueCopies, memory: Memory, clock: Clock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fastapi import HTTPException as Http
+
+    from ontheclock import league_copies
+
+    monkeypatch.setattr(league_copies, "RESERVE_WAIT_SECONDS", 0.05)
+    _on_file(store, range(1, 3))
+    restorer = make(store, memory, clock, memory_bytes=100 * MEMORY_PER_PAYLOAD_BYTE)
+
+    async def run() -> None:
+        async with restorer.reading(FastAPI(), 1, "l0", (Kind.WAIVERS,)):
+            with pytest.raises(Http):
+                async with restorer.reading(FastAPI(), 2, "l0", (Kind.WAIVERS,), background=True):
+                    pytest.fail("found no room, so nothing to read")
+
+    asyncio.run(run())

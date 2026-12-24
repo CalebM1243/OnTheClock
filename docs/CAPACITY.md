@@ -139,7 +139,10 @@ The count alone never touches a league in use (rounds 2 to 4 are for the size).
   before a read is unpacked, everything in memory plus what is being unpacked plus this read
   must fit the size; idle leagues are let go of first, and if that is not enough the ask waits
   its turn (up to 20 seconds, woken when an ask ends), then answers 503 with `Retry-After` (a
-  server's own read gives up quietly and tries again next time). Only leagues being brought
+  server's own read fails the same way, so an alert counts it as not read, never as a league
+  that was never sent). Room is made for all the reads of one ask at once, so asks that need
+  several never wait for each other with part in hand; a read cut off while waiting or
+  working leaves its league on the file for the next ask. Only leagues being brought
   back, saved or read by a running ask are busy (not all of an account's leagues while its
   lock is held), and an ask's 60 seconds start once its restore is done. So many accounts
   opening at once after a restart stay near the size; one read bigger than the whole size

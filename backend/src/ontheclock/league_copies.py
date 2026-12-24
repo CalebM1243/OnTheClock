@@ -450,6 +450,18 @@ class LeaguesBusyError(Exception):
 
 
 @dataclass
+class _Room:
+    """What a batch of reads has reserved and not yet brought back."""
+
+    left: int = 0
+
+
+def age_of(copy: Copy) -> float:
+    """How long ago ESPN was read for this copy."""
+    return max(0.0, time.time() - copy.read_at.timestamp())
+
+
+@dataclass
 class _Hold:
     """An ask reading leagues (see :meth:`Restorer.reading`). ``began``: when its restore
     was done (until then it holds for as long as the restore takes, however long that is)."""
@@ -715,14 +727,15 @@ class Restorer:
         by a person and so is the first to be let go of. To read what it brings back, use
         :meth:`reading`. ``each``: look at each league as it comes back (the function is
         called with its id) and let it go again at once, for a list that needs a few fields.
-        Raises 503 when there is no room within ``RESERVE_WAIT_SECONDS`` (not for
-        ``background``, which gives up quietly)."""
+        Raises 503 when there is no room within ``RESERVE_WAIT_SECONDS`` (a server's own read
+        too: its reader counts that as a read that failed, not as a league that was never
+        sent)."""
         async with self._locks.setdefault(account, asyncio.Lock()):
             busy = await self._restore_locked(
                 app, account, league_id, kinds, exact, background, each
             )
         await self.trim()
-        if busy and not background:
+        if busy:
             raise HTTPException(
                 503,
                 "Too many leagues are being opened at once. Try again in a moment.",
@@ -759,28 +772,71 @@ class Restorer:
         # One copy at a time when each is looked at and let go of (a list of leagues).
         todo = set(wanted)
         batches = [wanted] if each is None else [{row} for row in sorted(wanted)]
-        for batch in batches:
-            copies = await asyncio.to_thread(self.store.load, account, batch)
-            todo -= batch
-            for number, copy in enumerate(copies):
-                try:
-                    await self._bring_back(
-                        app,
-                        account,
-                        copy,
-                        generation,
-                        background or league_id is None,
-                        each,
-                        pending,
-                    )
-                except LeaguesBusyError:
-                    pending.update(todo)
-                    for left in copies[number:]:
-                        again = self.store.tag(left.league_id)
-                        if again is not None:
-                            pending.add((again, left.kind))
-                    return True
+        copies: list[Copy] = []
+        try:
+            for batch in batches:
+                copies = await asyncio.to_thread(self.store.load, account, batch)
+                todo -= batch
+                await self._bring_batch(
+                    app, account, copies, generation, background or league_id is None, each, pending
+                )
+        except LeaguesBusyError:
+            self._put_back(account, generation, pending, todo, copies)
+            return True
+        except BaseException:
+            # Cut off (an alert's time limit, a shutdown): what was not brought back is
+            # still on the file, so it stays there for the next ask.
+            self._put_back(account, generation, pending, todo, copies)
+            raise
         return False
+
+    def _put_back(
+        self,
+        account: int,
+        generation: int,
+        pending: set[tuple[str, Kind]],
+        todo: set[tuple[str, Kind]],
+        copies: list[Copy],
+    ) -> None:
+        """Rows of reads that were not brought back go back to those still to come, unless
+        the account was forgotten meanwhile."""
+        if self._forgotten.get(account, 0) != generation:
+            return
+        pending.update(todo)
+        for copy in copies:
+            again = self.store.tag(copy.league_id)
+            key = (account, copy.league_id, copy.kind)
+            if again is not None and key not in self._current:
+                pending.add((again, copy.kind))
+
+    async def _bring_batch(
+        self,
+        app: FastAPI,
+        account: int,
+        copies: list[Copy],
+        generation: int,
+        quiet: bool,
+        each: Callable[[str], None] | None,
+        pending: set[tuple[str, Kind]],
+    ) -> None:
+        """Bring back the copies of one batch: room for all of them at once first, so that
+        an ask that needs several never waits for room with some of them in hand."""
+        leagues = {(account, copy.league_id) for copy in copies}
+        self._restoring |= leagues
+        room = _Room()
+        try:
+            for copy in copies:
+                if not any(
+                    (account, copy.league_id, one) in self._current for one in family(copy.kind)
+                ):
+                    room.left += len(copy.payload) * MEMORY_PER_PAYLOAD_BYTE
+            await self._make_room(room)
+            for copy in copies:
+                await self._bring_back(app, account, copy, generation, quiet, each, pending, room)
+        finally:
+            self._inflight -= room.left
+            self._restoring -= leagues
+            self._wake()
 
     async def _bring_back(
         self,
@@ -791,21 +847,14 @@ class Restorer:
         quiet: bool,
         each: Callable[[str], None] | None,
         pending: set[tuple[str, Kind]],
+        room: _Room,
     ) -> None:
         key = (account, copy.league_id, copy.kind)
         if any((account, copy.league_id, one) in self._current for one in family(copy.kind)):
             return
-        age = max(0.0, time.time() - copy.read_at.timestamp())
         weight = len(copy.payload) * MEMORY_PER_PAYLOAD_BYTE
-        league = (account, copy.league_id)
-        self._restoring.add(league)
         try:
-            await self._make_room(weight)
-        except BaseException:
-            self._restoring.discard(league)
-            raise
-        try:
-            apply = await self._work(app, f"account:{account}", copy, age)
+            apply = await self._work(app, f"account:{account}", copy, age_of(copy))
             if self._forgotten.get(account, 0) == generation and not any(
                 (account, copy.league_id, one) in self._current for one in family(copy.kind)
             ):
@@ -838,9 +887,9 @@ class Restorer:
                 if tag_again is not None:
                     pending.add((tag_again, copy.kind))
         finally:
+            # Counted by what is in memory from here (or not at all).
             self._inflight -= weight
-            self._restoring.discard(league)
-            self._wake()
+            room.left -= weight
 
     def _release_one(self, account: int, copy: Copy, pending: set[tuple[str, Kind]]) -> None:
         """A read that was only looked at: out of the stores again, still on the file."""
@@ -858,11 +907,17 @@ class Restorer:
         # One read bigger than the whole size goes in when nothing else is there.
         return self._inflight == 0 and self.estimated_bytes() == 0
 
-    async def _make_room(self, weight: int) -> None:
-        """Room for a read about to be unpacked: everything in memory, what is being unpacked
-        and this read must fit the size. Idle leagues go first; if that is not enough it waits
-        its turn for asks to finish, up to ``RESERVE_WAIT_SECONDS``, then gives up."""
+    async def _make_room(self, room: _Room) -> None:
+        """Room for the reads about to be unpacked (all of an ask's at once): everything in
+        memory, what is being unpacked and these reads must fit the size. Idle leagues go
+        first; if that is not enough it waits its turn for asks to finish, up to
+        ``RESERVE_WAIT_SECONDS``, then gives up. Reads that are bigger than the whole size
+        together go in when nothing else is there."""
+        weight = room.left
+        if not weight:
+            return
         if not self._memory_bytes:
+            self._inflight += weight
             return
         loop = asyncio.get_running_loop()
         deadline = loop.time() + RESERVE_WAIT_SECONDS
@@ -875,6 +930,7 @@ class Restorer:
                     return
                 left = deadline - loop.time()
                 if left <= 0:
+                    room.left = 0
                     raise LeaguesBusyError
                 waiter: asyncio.Future[None] = loop.create_future()
                 self._waiting.append(waiter)
@@ -885,6 +941,9 @@ class Restorer:
                 finally:
                     if waiter in self._waiting:
                         self._waiting.remove(waiter)
+        except BaseException:
+            room.left = 0
+            raise
         finally:
             self._wanted -= weight
 
