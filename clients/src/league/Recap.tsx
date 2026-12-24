@@ -5,7 +5,7 @@
 import type { JSX } from "preact";
 import { useState } from "preact/hooks";
 
-import { buildAwards, recapText, type RecapInput } from "./recap";
+import { buildAwards, recapText, type RecapInput } from "./recap-text";
 
 export function Recap({ input }: { readonly input: RecapInput }): JSX.Element {
   const awards = buildAwards(input);
