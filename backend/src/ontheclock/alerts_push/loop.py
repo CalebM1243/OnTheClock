@@ -62,6 +62,7 @@ from ontheclock.alerts_push.sunday import (
     UNCHECKED_MINUTES as WAIVERS_UNCHECKED_MINUTES,
 )
 from ontheclock.alerts_push.webpush import Delivery, Sender
+from ontheclock.alerts_push.words import AGE_LINE, NOBODY_TO_FILL, THEN_START
 from ontheclock.api.waivers import WaiverAdvice, streamed
 from ontheclock.domain.enums import Position
 from ontheclock.inseason.seasons import finite_numbers
@@ -324,15 +325,15 @@ def _rank(line: str) -> int:
     with a cover, 1 a swap, 2 anything else (couldn't check, open your league), 3 nobody
     on the bench to fill in. The ESPN age line goes with its league (see
     :func:`_footer`)."""
-    if "No one on your bench can fill in" in line:
+    if NOBODY_TO_FILL in line:
         return 3
     if _GAIN.search(line):
-        return 0 if ". Start " in line else 1
+        return 0 if f".{THEN_START}" in line else 1
     return 2
 
 
 def _footer(line: str) -> bool:
-    return line.startswith("As of your ")
+    return line.startswith(AGE_LINE)
 
 
 def _block(lines: list[str], keep: int) -> list[str]:

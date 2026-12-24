@@ -16,6 +16,7 @@ from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
 
 from ontheclock.alerts_push.store import League
+from ontheclock.alerts_push.words import AGE_LINE
 from ontheclock.api.waivers import WaiverAdvice
 from ontheclock.lineups.league import LineupWeek
 from ontheclock.waivers.espn import EspnWaiverSnapshot, season_ended
@@ -62,7 +63,7 @@ TabReader = Callable[[int, str], Awaitable[tuple[WaiverAdvice, Kept] | None]]
 def read_note(read_at: datetime, zone: str) -> str:
     """ "As of ESPN at Sat 9:10 PM.", in the person's time zone when known."""
     local, label = in_zone(read_at, zone)
-    return f"As of ESPN at {local:%a} {clock_text(local)}{label}."
+    return f"{AGE_LINE}{local:%a} {clock_text(local)}{label}."
 
 
 class EspnReader:
