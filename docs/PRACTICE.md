@@ -182,3 +182,20 @@ one left open (`PracticeLimits.active_seconds`, `by_hand_active_seconds`).
   line stay.
 - A new draft opens at the top of the page, once per draft and never on a pick, so the panel's
   best pick is on the first screen of a phone (browser test `practice-top.e2e.mjs`).
+
+## Trying a draft without an account
+
+A stranger will be able to make four picks before signing up (issues #1184 to #1188).
+The server does not work anything out for them: it plays every path once, in quiet time,
+and saves the answers, the "pack" (`backend/src/ontheclock/trydraft/`). 12 teams, PPR,
+one QB and one flex, spot 6, four choices a turn (our first three and the best player
+left by ADP), so 85 boards and 256 endings. After the fourth pick the other rounds are
+filled by ADP and the finished team gets the ordinary draft report.
+
+A pack holds only names, positions, NFL teams and our own worked-out numbers: no
+projections, ADP, injury status, research findings or news (`trydraft/pack.py` lists
+every field). Expert ranks and live news are never asked. It is made once a day from
+1 July to 15 September and once a week otherwise, and when the season or the pick
+models change; only while no draft is in use, at about half a CPU. A try that fails or
+takes over three hours keeps the last pack and waits a day. `ONTHECLOCK_TRY_DRAFT_PACK=true`
+turns the making on, and `/healthz` says when the pack was made (`tryDraftPack`).
