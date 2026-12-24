@@ -66,6 +66,7 @@ export const LEAGUE_CSS = `
 .ots-card .otl-more .otl-note { margin-top: 0; }
 .otl-sure { margin: 0 0 var(--ot-space-3); font-size: var(--ot-text-sm); color: var(--ot-text-2); font-weight: 600; }
 .otl-slow { color: var(--ot-muted); }
+.otl-draft-links { display: flex; flex-wrap: wrap; gap: 0.75rem; }
 .otl-stale p { color: var(--ot-text-2); }
 .ots-status.otl-stale button { border: 1px solid var(--ot-line-strong); background: var(--ot-raised); color: var(--ot-text); font-size: var(--ot-text-sm); font-weight: 600; }
 .otl-hurt { color: var(--ot-bad); font-weight: 600; }

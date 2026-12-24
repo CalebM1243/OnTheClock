@@ -119,18 +119,19 @@ function BeforeDraft(props: {
       </p>
       {props.platform === "espn" ? (
         <p>Open the draft room on your computer with the extension on.</p>
-      ) : follow === null ? null : (
-        <a class="ot-btn" href={follow}>
-          Follow this league's draft
-        </a>
-      )}
-      {drafting ? null : (
-        <p>
+      ) : null}
+      <div class="otl-draft-links">
+        {props.platform === "espn" || follow === null ? null : (
+          <a class="ot-btn" href={follow}>
+            Follow this league's draft
+          </a>
+        )}
+        {drafting ? null : (
           <a class="ot-btn" href={practice}>
             Practice in this league
           </a>
-        </p>
-      )}
+        )}
+      </div>
     </section>
   );
 }
