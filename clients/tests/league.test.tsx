@@ -282,19 +282,19 @@ describe("LeagueApp", () => {
     const { calls, fetch } = server();
     app(new Store(), fetch);
     expect(screen.getByLabelText("Your Sleeper username")).toBeTruthy();
-    expect(screen.getByLabelText("Or paste a league link")).toBeTruthy();
+    expect(screen.getByLabelText("Sleeper league link or number")).toBeTruthy();
     expect(calls).toEqual([]);
   });
 
   it("refuses a bad league or username without asking the server", () => {
     const { calls, fetch } = server();
     app(new Store(), fetch);
-    fireEvent.input(screen.getByLabelText("Or paste a league link"), {
+    fireEvent.input(screen.getByLabelText("Sleeper league link or number"), {
       target: { value: "not a league" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Use this league" }));
     expect(screen.getByRole("alert").textContent).toContain("league link");
-    fireEvent.input(screen.getByLabelText("Or paste a league link"), {
+    fireEvent.input(screen.getByLabelText("Sleeper league link or number"), {
       target: { value: LEAGUE },
     });
     fireEvent.click(screen.getByRole("button", { name: "Use this league" }));
@@ -317,14 +317,16 @@ describe("LeagueApp", () => {
     fireEvent.click(button);
     expect(button.getAttribute("aria-expanded")).toBe("true");
     expect(screen.getByLabelText("Your Sleeper username")).toBeTruthy();
-    expect(screen.getByLabelText("Or paste a league link")).toBeTruthy();
+    expect(screen.getByLabelText("Sleeper league link or number")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "ESPN" }));
     expect(screen.getByRole("button", { name: "Sleeper" })).toBeTruthy();
   });
 
   it("fades the edge of the section buttons while more are past it", async () => {
     const { fetch } = server();
-    app(new Store(), fetch);
+    const store = new Store();
+    saveChoice(store, { leagueId: LEAGUE, username: "me", name: "Test league" });
+    app(store, fetch);
     const bar = screen.getByRole("group", { name: "Section" });
     const names = [...bar.querySelectorAll("button")].map((b) => b.textContent);
     expect(names).toEqual(["This week", "Lineup", "Waivers", "Trades", "More"]);
@@ -345,7 +347,7 @@ describe("LeagueApp", () => {
     const store = new Store();
     const { calls, fetch } = server();
     app(store, fetch);
-    fireEvent.input(screen.getByLabelText("Or paste a league link"), {
+    fireEvent.input(screen.getByLabelText("Sleeper league link or number"), {
       target: { value: `https://sleeper.com/leagues/${LEAGUE}/team` },
     });
     fireEvent.input(screen.getByLabelText("Your Sleeper username"), {

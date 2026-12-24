@@ -58,6 +58,9 @@ const DRAWINGS: Record<string, readonly Part[]> = {
   "chevron-right": ["m9 18 6-6-6-6"],
   "chevron-left": ["m15 18-6-6 6-6"],
   x: ["M18 6 6 18", "m6 6 12 12"],
+  plus: ["M5 12h14", "M12 5v14"],
+  clock: ["M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Z", "M12 7v5l3 2"],
+  check: ["M20 6 9 17l-5-5"],
 } as const;
 
 type Part = string | { readonly [attribute: string]: string };
@@ -75,7 +78,10 @@ export type IconName =
   | "clipboard-list"
   | "chevron-right"
   | "chevron-left"
-  | "x";
+  | "x"
+  | "plus"
+  | "check"
+  | "clock";
 
 export const ICON_NAMES = Object.keys(DRAWINGS) as readonly IconName[];
 

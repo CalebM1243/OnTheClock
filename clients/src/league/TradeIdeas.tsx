@@ -10,7 +10,7 @@
 import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
-import type { TradeIdeaOut, TradeIdeasOut, TradePlayerOut } from "../core/api.gen";
+import type { TradeIdeaOut, TradeIdeasOut } from "../core/api.gen";
 import type { LeagueFetch, Platform } from "./load";
 import {
   IDEAS_TIMEOUT_MS,
@@ -20,7 +20,10 @@ import {
   type NamedPlayer,
 } from "./trade-load";
 import { Loading } from "./Loading";
+import { More } from "./More";
+import { Figure, TeamRow, toneOf } from "./TeamRow";
 import { hasOffers, MarkButtons, OffersPanel, type OffersState } from "./TradeOffers";
+import { names, Swap, teamNumber } from "./TradePieces";
 
 export interface TradeIdeasProps {
   readonly serverUrl: string;
@@ -94,18 +97,18 @@ export function TradeIdeas(props: TradeIdeasProps): JSX.Element | null {
     // offers still need their answers.
     if (!hasOffers(props.offers)) return null;
     return (
-      <div class="ots-card" aria-live="polite">
-        <OffersPanel state={props.offers} alone />
+      <div aria-live="polite">
+        <OffersPanel state={props.offers} />
       </div>
     );
   }
   return (
-    <section class="ots-card" aria-labelledby="otl-ideas-title" aria-live="polite">
+    <section class="otl-found" aria-labelledby="otl-ideas-title" aria-live="polite">
       <h2 id="otl-ideas-title">
         {named === null ? "Trades worth offering" : `Offers for ${named.name}`}
       </h2>
       {named !== null && (
-        <button type="button" class="otl-analyze" onClick={props.onUnname}>
+        <button type="button" class="ot-btn" onClick={props.onUnname}>
           Back to the usual ideas
         </button>
       )}
@@ -117,7 +120,7 @@ export function TradeIdeas(props: TradeIdeasProps): JSX.Element | null {
               ? "Enter your access key on the Waivers tab first."
               : loaded.message}
           </p>
-          <button type="button" class="otl-analyze" onClick={retry}>
+          <button type="button" class="ot-btn" onClick={retry}>
             Look again
           </button>
         </>
@@ -157,31 +160,45 @@ function Found(props: {
   }
   return (
     <>
-      <p>
-        These look like trades managers have made. We can't tell whether yours will be accepted.
-        Nothing is sent to your league.
+      <p class="otl-team-sub">
+        We can't tell whether yours will be accepted. Nothing is sent to your league.
       </p>
       <ol class="otl-ideas">
-        {found.ideas.map((idea) => (
+        {found.ideas.map((idea, index) => (
           <Idea
             key={`${idea.teamId}:${idea.gives.map((p) => p.playerId).join(",")}:${idea.gets
               .map((p) => p.playerId)
               .join(",")}`}
             idea={idea}
+            first={index === 0}
             onOpen={props.onOpen}
             offers={props.offers}
             week={found.week}
           />
         ))}
       </ol>
-      {named !== null ? (
-        <p class="otl-note">
+      <Trust found={found} platform={props.platform} named={named !== null} />
+    </>
+  );
+}
+
+/** How far to trust the ideas, folded under them. */
+function Trust(props: {
+  readonly found: TradeIdeasOut;
+  readonly platform: Platform;
+  readonly named: boolean;
+}): JSX.Element {
+  return (
+    <More label="How good are these ideas?">
+      <p>These look like trades managers have made.</p>
+      {props.named ? (
+        <p>
           Offers for a player you name gained about half a point a week in tests, less than the
           ideas we pick, and that gain isn't proven. Planned numbers are in the analyzer's own
           points, not a promise.
         </p>
       ) : (
-        <p class="otl-note">
+        <p>
           Planned numbers are points a week by the analyzer's own value, scaled like its points, not
           a promise. In tests on past seasons the first idea gained its user about 1.5 points a week
           (about two thirds of what was planned) and cost the other team about 1, and about 1 time
@@ -191,79 +208,85 @@ function Found(props: {
           identical one.
         </p>
       )}
-      {found.ideas.some((i) => i.tendency !== null) && (
-        <p class="otl-note">
+      {props.found.ideas.some((i) => i.tendency !== null) && (
+        <p>
           "More likely to trade" and "Less likely to trade" are the likeliest and least likely third
           of the league by trades and moves so far this season. Managers like that made 1.4 and 0.7
           times the average team's trades later on. It says who to ask, not who will say yes, and it
           changes none of the ideas above.
         </p>
       )}
-      <p class="otl-note">
+      <p>
         Most accepted offers are accepted fast: about 7 in 10 within a day and 19 in 20 within
         three. After three days, try another offer.
       </p>
       {props.platform === "espn" && (
-        <p class="otl-note">
+        <p>
           The test numbers above come from Sleeper leagues. On ESPN leagues this was only tested on
           made-up leagues. Ideas are for redraft leagues. The analyzer values players its own way,
           so it may show a different gain.
         </p>
       )}
-    </>
+    </More>
   );
 }
 
+/** One idea as a card: whom to ask and what it is worth to you, the two sides, and one tap
+ * to check it. */
 function Idea(props: {
   readonly idea: TradeIdeaOut;
+  /** The best idea carries the amber button. */
+  readonly first: boolean;
   readonly onOpen: (idea: TradeIdeaOut) => void;
   readonly offers: OffersState;
   readonly week: number;
 }): JSX.Element {
   const { idea } = props;
+  const what = `${names(idea.gives)} for ${names(idea.gets)}`;
   return (
-    <li class="otl-trade-side">
-      <p>
-        Offer <strong>{names(idea.gives)}</strong> to {idea.label} for{" "}
-        <strong>{names(idea.gets)}</strong>
+    <li class="ots-card otl-idea">
+      <div class="otl-half-team">
+        <TeamRow
+          team={teamNumber(idea.teamId)}
+          name={idea.label}
+          right={
+            <Figure tone={toneOf(idea.yourWeekly)} under="a week for you">
+              {signed(idea.yourWeekly)}
+            </Figure>
+          }
+        >
+          {idea.tendency !== null && <span class="otl-team-sub">{idea.tendency}</span>}
+        </TeamRow>
+      </div>
+      <Swap gives={idea.gives} gets={idea.gets} />
+      <p class="otl-team-sub">
+        For them: {signed(idea.theirWeekly)} points a week.
+        {idea.drops.length > 0 && ` You'd have to drop ${names(idea.drops)} to fit your roster.`}
       </p>
-      {idea.drops.length > 0 && (
-        <p class="otl-why">You'd have to drop {names(idea.drops)} to fit your roster.</p>
-      )}
-      <p class="otl-trade-meta">
-        Planned: {signed(idea.yourWeekly)} points a week for you, {signed(idea.theirWeekly)} for
-        them
-      </p>
-      {idea.tendency !== null && (
-        <p class="otl-trade-meta otl-tend">
-          {idea.label}: {idea.tendency}
-        </p>
-      )}
-      <button
-        type="button"
-        class="otl-analyze"
-        aria-label={`Open in the analyzer: ${names(idea.gives)} for ${names(idea.gets)}`}
-        onClick={() => props.onOpen(idea)}
-      >
-        Open in the analyzer
-      </button>
-      <MarkButtons
-        state={props.offers}
-        what={`${names(idea.gives)} for ${names(idea.gets)}`}
-        entry={{
-          teamId: idea.teamId,
-          label: idea.label,
-          gives: idea.gives.map((p) => p.playerId),
-          gets: idea.gets.map((p) => p.playerId),
-          week: props.week,
-          yourWeekly: idea.yourWeekly,
-          theirWeekly: idea.theirWeekly,
-        }}
-      />
+      <div class="otl-idea-do">
+        <button
+          type="button"
+          class="ot-btn"
+          data-kind={props.first ? "primary" : undefined}
+          aria-label={`Check this trade: ${what}`}
+          onClick={() => props.onOpen(idea)}
+        >
+          Check this trade
+        </button>
+        <MarkButtons
+          state={props.offers}
+          what={what}
+          entry={{
+            teamId: idea.teamId,
+            label: idea.label,
+            gives: idea.gives.map((p) => p.playerId),
+            gets: idea.gets.map((p) => p.playerId),
+            week: props.week,
+            yourWeekly: idea.yourWeekly,
+            theirWeekly: idea.theirWeekly,
+          }}
+        />
+      </div>
     </li>
   );
-}
-
-function names(players: readonly TradePlayerOut[]): string {
-  return players.map((p) => p.name).join(" and ");
 }

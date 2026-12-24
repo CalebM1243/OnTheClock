@@ -50,7 +50,8 @@ def dashboard_csp(*, pictures: bool = True) -> str:
     return (
         f"default-src 'none'; script-src 'self' '{THEME_INIT_HASH}'; connect-src 'self'; "
         f"img-src {images}; "
-        "style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; "
+        "style-src 'unsafe-inline'; font-src 'self'; frame-ancestors 'none'; "
+        "base-uri 'none'; form-action 'self'; "
         # The home-screen app and the worker that shows phone alerts (docs/ALERTS.md).
         "manifest-src 'self'; worker-src 'self'"
     )
@@ -93,7 +94,9 @@ def add_security_headers(app: FastAPI, *, hsts: bool, pictures: bool = True) -> 
         path = request.url.path
         if _is_dashboard(path):
             headers["Content-Security-Policy"] = dashboard_policy
-            if path.startswith(DASHBOARD_PATH + "/assets/") and response.status_code == 200:
+            # Built scripts carry a hash in their name, fonts a version: neither changes.
+            kept = (DASHBOARD_PATH + "/assets/", DASHBOARD_PATH + "/fonts/")
+            if path.startswith(kept) and response.status_code == 200:
                 headers["Cache-Control"] = "public, max-age=31536000, immutable"
             else:
                 headers["Cache-Control"] = "no-cache"

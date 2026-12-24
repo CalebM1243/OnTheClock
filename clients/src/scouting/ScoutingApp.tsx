@@ -41,9 +41,9 @@ export function ScoutingApp(props: ScoutingAppProps): JSX.Element {
   const { source } = setup;
   return (
     <div class="ots-frame">
-      <PageHeader page={"scouting"} />
-      <PageTitle title="Scouting">
-        How the people in your league draft, and who they may take first.
+      <PageHeader page={"scouting"} heading={null} />
+      <PageTitle line="How the people in your league draft, and who they may take first.">
+        Scouting
       </PageTitle>
       <LeagueBar
         setup={setup}

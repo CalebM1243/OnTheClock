@@ -74,6 +74,17 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     );
     const weights = pageWeights(dist);
     let bad = 0;
+    // The fonts are cached for a year and shared by every page: one budget of their own.
+    const fontLimit = budgets.fonts;
+    delete budgets.fonts;
+    const fontBytes = readdirSync(resolve(dist, "fonts"))
+        .filter((name) => name.endsWith(".woff2"))
+        .reduce((sum, name) => sum + statSync(resolve(dist, "fonts", name)).size, 0);
+    const fontsOver = fontLimit === undefined || fontBytes > fontLimit;
+    if (fontsOver) bad += 1;
+    console.log(
+        `${fontsOver ? "OVER" : "ok"}        fonts        ${String(fontBytes).padStart(7)} B      (budget ${fontLimit ?? "-"})`,
+    );
     for (const [page, bytes] of Object.entries(weights).sort()) {
         const limit = budgets[page];
         const note = limit === undefined ? "NO BUDGET" : bytes > limit ? "OVER" : "ok";

@@ -38,7 +38,6 @@ export function oddsSentence(lineup: LineupOut, changes: number): string | null 
 }
 
 /** Where the first number ends: "58%", "Under 1%". */
-const leadLength = (sentence: string): number => sentence.indexOf("%") + 1;
 
 /** The two chances the bar draws: now, and with the changes made (never lower than now). */
 export function barChances(lineup: LineupOut): { now: number; best: number } | null {
@@ -174,10 +173,11 @@ function Verdict(props: {
   }
   const sentence = oddsSentence(lineup, props.changes);
   if (sentence === null) return null;
+  const cut = sentence.indexOf("%") + 1;
   return (
     <p class="otl-odds-line">
-      <strong>{sentence.slice(0, leadLength(sentence))}</strong>
-      {sentence.slice(leadLength(sentence))}
+      <strong>{sentence.slice(0, cut)}</strong>
+      {sentence.slice(cut)}
     </p>
   );
 }

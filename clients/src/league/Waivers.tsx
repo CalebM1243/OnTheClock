@@ -3,6 +3,7 @@
  * extension sent), then see this week's best adds (with the drop and a FAAB bid), your
  * expected lineup, and how old the projections behind it are. Read-only.
  */
+import { Figure } from "./TeamRow";
 import { Pic, PicturesFrom } from "./pics";
 import { Half, PlayerRow, Tag, type RowTag } from "./PlayerRow";
 import { GoLink, type Go } from "./GoLink";
@@ -303,11 +304,16 @@ function streamed(advice: WaiverAdvice): readonly WaiverStream[] {
   return advice.linesAt ? advice.streams : [];
 }
 
+/** The lines were read and no defense swap came of them. */
+function noStream(advice: WaiverAdvice): boolean {
+  return Boolean(advice.linesAt) && advice.streams.length === 0;
+}
+
 /** This week's claims, with the injured reserve notices that block them. */
 function MovesSection(props: {
   readonly advice: WaiverAdvice;
   readonly now: number;
-  readonly go?: Go;
+  readonly go: Go | undefined;
   /** The tab's fold of explanations, last in this card. */
   readonly children: ComponentChildren;
 }): JSX.Element {
@@ -545,8 +551,16 @@ export function AdviceView(props: {
   const tableFirst = out || guillotine?.over === true;
   // News worth acting on leads; "no news" waits below the moves.
   const loud = advice.alerts.length > 0;
+  const quiet = !loud && noStream(advice);
   const news = (
-    <News advice={advice} seen={props.seen} now={props.now} out={out} onOpenTab={props.onOpenTab} />
+    <News
+      advice={advice}
+      seen={props.seen}
+      now={props.now}
+      out={out}
+      also={quiet ? NO_STREAM : null}
+      onOpenTab={props.onOpenTab}
+    />
   );
   const about = <AboutFor {...props} out={out} />;
   return (
@@ -558,7 +572,7 @@ export function AdviceView(props: {
       </div>
       <div class="otl-wv-left">
         {!out && (
-          <MovesSection advice={advice} now={props.now} {...(props.go ? { go: props.go } : {})}>
+          <MovesSection advice={advice} now={props.now} go={props.go}>
             {about}
           </MovesSection>
         )}
@@ -568,6 +582,7 @@ export function AdviceView(props: {
           advice={advice}
           now={props.now}
           out={out}
+          quiet={quiet}
           guillotine={tableFirst ? null : table}
         >
           {!loud && news}
@@ -589,6 +604,8 @@ function News(props: {
   readonly now: number;
   /** A knocked-out team gets no news about its players. */
   readonly out: boolean;
+  /** What else was checked and needs nothing. */
+  readonly also: string | null;
   readonly onOpenTab?: ((id: string) => void) | undefined;
 }): JSX.Element | null {
   const { advice, seen, now } = props;
@@ -600,6 +617,7 @@ function News(props: {
       seen={seen}
       now={now}
       label={playerLabel}
+      also={props.also}
       onOpenTab={props.onOpenTab}
     />
   );
@@ -609,13 +627,15 @@ function WaiverAside(props: {
   readonly advice: WaiverAdvice;
   readonly now: number;
   readonly out: boolean;
+  /** No defense to stream: the news card says so among what was checked. */
+  readonly quiet: boolean;
   readonly guillotine: JSX.Element | null;
   readonly children: ComponentChildren;
 }): JSX.Element {
   const { advice } = props;
   return (
     <>
-      {!props.out && <StreamSection advice={advice} />}
+      {!props.out && !props.quiet && <StreamSection advice={advice} />}
       {props.guillotine}
       <TrendingSection advice={advice} now={props.now} />
       {props.children}
@@ -627,42 +647,34 @@ function RosterSection(props: { readonly advice: WaiverAdvice }): JSX.Element {
   const { advice } = props;
   return (
     <section class="ots-card" aria-labelledby="otl-roster-title">
-      <h2 id="otl-roster-title">Your roster this week</h2>
-      <table class="otl-table">
-        <caption class="ot-sr">Your roster this week</caption>
-        <thead>
-          <tr>
-            <th scope="col">Player</th>
-            <th scope="col">Pos</th>
-            <th scope="col">Projected</th>
-          </tr>
-        </thead>
-        <tbody>
-          {advice.roster.map((player) => (
-            <tr key={player.playerId}>
-              <td>
-                <span class="otl-seat">
-                  <Pic player={player} size="s" />
-                  <span class="otl-seat-who">
-                    <NameNotes player={player} inTable />{" "}
-                    {player.team !== null && <span class="otl-seat-team">{player.team}</span>}
-                  </span>
-                </span>
-              </td>
-              <td>{player.position ?? "?"}</td>
-              <td class="num">
-                {shownPoints(player).toFixed(1)}
+      <h2 id="otl-roster-title">Your roster, projected points this week</h2>
+      <ul class="otl-rows">
+        {advice.roster.map((player) => (
+          <li key={player.playerId}>
+            <Pic player={player} />
+            <span class="otl-row-words">
+              <strong>
+                <NameNotes player={player} inTable />
+              </strong>{" "}
+              <span class="op-meta">
+                <span class="op-pos" data-pos={player.position ?? undefined}>
+                  {player.position ?? "?"}
+                </span>{" "}
+                {player.team !== null && <span>{player.team}</span>}{" "}
                 {advice.played?.includes(player.playerId) && (
                   <Tag short="Played" full="played or playing" />
                 )}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+              </span>
+            </span>{" "}
+            <Figure>{shownPoints(player).toFixed(1)}</Figure>
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }
+
+const NO_STREAM = "No defense swap to make this week beyond any move above.";
 
 /** This week's defense swaps from the betting line, apart from the moves above. Shown
  * whenever the lines were read, so "no swap" reads differently from "no lines". */
@@ -674,7 +686,7 @@ function StreamSection({ advice }: { readonly advice: WaiverAdvice }) {
     <section class="ots-card" aria-labelledby="otl-stream-title">
       <h2 id="otl-stream-title">Defense to stream in week {advice.week}</h2>
       {streams.length === 0 ? (
-        <p>No defense swap to make this week beyond any move above.</p>
+        <p>{NO_STREAM}</p>
       ) : (
         <ul class="otl-jobs">
           {streams.map((stream) => (

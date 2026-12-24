@@ -1388,7 +1388,9 @@ export interface ReadPlayer {
 export interface RecentPickOut {
   readonly isYou: boolean;
   readonly name: string;
+  readonly nflTeam: string | null;
   readonly pickNo: number;
+  readonly playerId: string | null;
   readonly position: string | null;
   readonly price: number | null;
   readonly round: number;

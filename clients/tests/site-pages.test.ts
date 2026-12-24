@@ -9,7 +9,7 @@ import { join, resolve } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-import { ALL_PAGES, SITE_FOOTER, SITE_PAGES, sectionOf } from "../src/ui/SiteNav";
+import { ALL_PAGES, SITE_ACCOUNT, SITE_FOOTER, SITE_PAGES, sectionOf } from "../src/ui/SiteNav";
 
 /** Every address of the dashboard build as of 2026-12-23, before the menu was regrouped. */
 const TODAYS_ADDRESSES = [
@@ -48,7 +48,7 @@ describe("the site's addresses", () => {
       s.pages.map((p) => p.href),
     );
     const footer = SITE_FOOTER.map((f) => f.href);
-    const reachable = new Set([...menu, ...rows, ...footer]);
+    const reachable = new Set([...menu, ...rows, ...footer, SITE_ACCOUNT.href]);
     for (const address of TODAYS_ADDRESSES) expect(reachable.has(address), address).toBe(true);
     // The row of a section is reached from a menu link that is itself one of its pages.
     for (const s of SITE_PAGES) expect(s.pages.map((p) => p.href)).toContain(s.href);
@@ -57,7 +57,7 @@ describe("the site's addresses", () => {
   it("has every named page in exactly one section, or the footer", () => {
     for (const p of ALL_PAGES) {
       const inFooter = SITE_FOOTER.some((f) => f.href === p.href);
-      expect(sectionOf(p.page) !== null || inFooter, p.href).toBe(true);
+      expect(sectionOf(p.page) !== null || inFooter || p === SITE_ACCOUNT, p.href).toBe(true);
     }
   });
 });

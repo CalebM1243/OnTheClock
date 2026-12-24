@@ -9,11 +9,14 @@
 import { Fragment, type JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
-import type { AccountDataOut, DeletedOut, ImportedLeagueOut } from "../core/api.gen";
+import type { AccountDataOut, DeletedOut, ImportedLeagueOut, KeptOut } from "../core/api.gen";
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
 import { useAccountProbe } from "../site/account-probe";
 import { PageHeader } from "../site/PageHeader";
+import { Loading } from "../league/Loading";
 import { clearSavedLeague } from "../site/saved-league";
+import { signOutHere } from "../site/sign-out";
+import { EXTENSION_PAGE } from "../getext/load";
 import { GetExtension } from "../ui/GetExtension";
 import { SiteFooter } from "../ui/SiteNav";
 import {
@@ -22,9 +25,12 @@ import {
   deleteAccount,
   deleteImport,
   loadAccount,
+  loadAlerts,
   loadImports,
+  splitKept,
   type AccountFetch,
   type LoadedAccount,
+  type LoadedAlerts,
   type LoadedImports,
 } from "./load";
 
@@ -42,6 +48,7 @@ export function AccountApp(props: AccountAppProps): JSX.Element {
   const [loaded, setLoaded] = useState<LoadedAccount | null>(null);
   const [deleted, setDeleted] = useState<DeletedOut | null>(null);
   const [attempt, setAttempt] = useState(0);
+  const [signedOut, setSignedOut] = useState(false);
 
   useEffect(() => {
     if (deleted !== null) return undefined;
@@ -55,8 +62,18 @@ export function AccountApp(props: AccountAppProps): JSX.Element {
     };
   }, [fetch, serverUrl, token, attempt, deleted]);
 
+  const alerts = useAlerts(props, token, loaded?.kind === "ok" && deleted === null);
+
+  const signOut = (): void => {
+    void signOutHere(storage).then(() => {
+      setToken("");
+      setSignedOut(true);
+      setAttempt((n) => n + 1);
+    });
+  };
   const useKey = (key: string): void => {
     saveRemembered(storage, { ...loadRemembered(storage), token: key });
+    setSignedOut(false);
     setToken(key);
     setAttempt((n) => n + 1);
   };
@@ -70,25 +87,34 @@ export function AccountApp(props: AccountAppProps): JSX.Element {
 
   return (
     <div class="ots-frame">
-      <PageHeader page={null} title="account" />
+      <PageHeader page="account" heading="Account" />
       {deleted !== null ? (
         <Deleted result={deleted} />
       ) : (
-        <Body
-          loaded={loaded}
-          onKey={useKey}
-          onRetry={() => setAttempt((n) => n + 1)}
-          onDelete={(confirm) => deleteAccount(fetch, serverUrl, token, confirm)}
-          onDeleted={onDeleted}
-          shared={
-            <SharedDrafts
-              key={token}
-              load={() => loadImports(fetch, serverUrl, token)}
-              remove={(league) => deleteImport(fetch, serverUrl, token, league)}
-              onChange={() => setAttempt((n) => n + 1)}
-            />
-          }
-        />
+        <>
+          {signedOut && loaded?.kind === "needs-key" && (
+            <p class="ots-status" role="status">
+              You're signed out.
+            </p>
+          )}
+          <Body
+            loaded={loaded}
+            alerts={alerts}
+            onSignOut={signOut}
+            onKey={useKey}
+            onRetry={() => setAttempt((n) => n + 1)}
+            onDelete={(confirm) => deleteAccount(fetch, serverUrl, token, confirm)}
+            onDeleted={onDeleted}
+            shared={
+              <SharedDrafts
+                key={token}
+                load={() => loadImports(fetch, serverUrl, token)}
+                remove={(league) => deleteImport(fetch, serverUrl, token, league)}
+                onChange={() => setAttempt((n) => n + 1)}
+              />
+            }
+          />
+        </>
       )}
       <p class="ota-links">
         <a href="../privacy/">Privacy policy</a>
@@ -99,8 +125,30 @@ export function AccountApp(props: AccountAppProps): JSX.Element {
   );
 }
 
+/** Whether phone alerts are on for the account, read once the account itself has loaded. */
+function useAlerts(props: AccountAppProps, token: string, wanted: boolean): LoadedAlerts | null {
+  const { serverUrl, fetch } = props;
+  const [alerts, setAlerts] = useState<LoadedAlerts | null>(null);
+  useEffect(() => {
+    if (!wanted) {
+      setAlerts(null);
+      return undefined;
+    }
+    let live = true;
+    void loadAlerts(fetch, serverUrl, token).then((result) => {
+      if (live) setAlerts(result);
+    });
+    return () => {
+      live = false;
+    };
+  }, [fetch, serverUrl, token, wanted]);
+  return alerts;
+}
+
 function Body(props: {
   readonly loaded: LoadedAccount | null;
+  readonly alerts: LoadedAlerts | null;
+  readonly onSignOut: () => void;
   readonly onKey: (key: string) => void;
   readonly onRetry: () => void;
   readonly onDelete: DeleteCall;
@@ -108,11 +156,13 @@ function Body(props: {
   readonly shared: JSX.Element;
 }): JSX.Element {
   const { loaded } = props;
-  if (loaded === null) return <p class="ots-status">Loading your account…</p>;
+  if (loaded === null) return <Loading shape="card">Loading your account…</Loading>;
   if (loaded.kind === "ok")
     return (
       <Account
         data={loaded.data}
+        alerts={props.alerts}
+        onSignOut={props.onSignOut}
         onDelete={props.onDelete}
         onDeleted={props.onDeleted}
         shared={props.shared}
@@ -146,52 +196,147 @@ type DeleteCall = (confirm: string) => ReturnType<typeof deleteAccount>;
 
 function Account(props: {
   readonly data: AccountDataOut;
+  readonly alerts: LoadedAlerts | null;
+  readonly onSignOut: () => void;
   readonly onDelete: DeleteCall;
   readonly onDeleted: (result: DeletedOut) => void;
   readonly shared: JSX.Element;
 }): JSX.Element {
   const { data } = props;
-  const signedIn = data.sessions.length;
   return (
     <div class="ots-page">
-      <section class="ots-card" aria-labelledby="ota-kept">
-        <h2 id="ota-kept">What Handcuff keeps about you</h2>
-        <dl class="ota-facts">
-          <dt>Account name</dt>
-          <dd>{data.name}</dd>
-          <dt>Signs in with</dt>
-          <dd>{data.signIn === "google" ? "Google" : "an access key"}</dd>
-          {data.email !== null && (
-            <>
-              <dt>Email</dt>
-              <dd>{data.email}</dd>
-            </>
-          )}
-          <dt>Made</dt>
-          <dd>{dayText(data.createdAt)}</dd>
-          <dt>Last used</dt>
-          <dd>{data.lastSeenAt === null ? "never" : dayText(data.lastSeenAt)}</dd>
-          <dt>Signed in on</dt>
-          <dd>
-            {signedIn === 0
-              ? "no browser or extension"
-              : `${signedIn} ${signedIn === 1 ? "browser or extension" : "browsers and extensions"}`}
-          </dd>
-          {data.kept.map((kept) => (
-            <Fragment key={kept.what}>
-              <dt>{kept.what}</dt>
-              <dd>{kept.count < 0 ? "couldn't be counted just now" : kept.count}</dd>
-            </Fragment>
-          ))}
-        </dl>
+      <YourAccount data={data} onSignOut={props.onSignOut} />
+      <OnYourDevices data={data} alerts={props.alerts} />
+      {/* Room for the Colors control (#1168) and a later card (#1192). */}
+      <div class="ota-slot" data-slot="after-devices" />
+      <WhatWeKeep data={data} />
+      {props.shared}
+      <DeleteSection name={data.name} onDelete={props.onDelete} onDeleted={props.onDeleted} />
+    </div>
+  );
+}
+
+/** Who you are, how you sign in, and the way out. Always the first card. */
+function YourAccount(props: {
+  readonly data: AccountDataOut;
+  readonly onSignOut: () => void;
+}): JSX.Element {
+  const { data } = props;
+  const [busy, setBusy] = useState(false);
+  return (
+    <section class="ots-card" aria-labelledby="ota-you">
+      <h2 id="ota-you">Your account</h2>
+      <dl class="ota-facts">
+        <dt>{data.email !== null ? "Email" : "Account name"}</dt>
+        <dd>{data.email ?? data.name}</dd>
+        <dt>Signs in with</dt>
+        <dd>{data.signIn === "google" ? "Google" : "an access key"}</dd>
+        <dt>Member since</dt>
+        <dd>{dayText(data.createdAt)}</dd>
+      </dl>
+      <button
+        type="button"
+        class="ota-signout"
+        disabled={busy}
+        onClick={() => {
+          setBusy(true);
+          props.onSignOut();
+        }}
+      >
+        {busy ? "Signing out…" : "Sign out"}
+      </button>
+      {data.signIn === "key" && (
+        <p class="ots-meaning">Signing out also forgets your access key on this device.</p>
+      )}
+    </section>
+  );
+}
+
+function phoneAlertsText(alerts: LoadedAlerts | null): string {
+  if (alerts === null) return "checking…";
+  if (alerts.kind !== "ok") return "couldn't be checked just now";
+  if (alerts.devices > 0)
+    return `on for ${alerts.devices} ${alerts.devices === 1 ? "phone" : "phones"}`;
+  return alerts.available ? "off" : "not available on this server";
+}
+
+/** Where this account is signed in and what else it can be used on. */
+function OnYourDevices(props: {
+  readonly data: AccountDataOut;
+  readonly alerts: LoadedAlerts | null;
+}): JSX.Element {
+  const signedIn = props.data.sessions.length;
+  return (
+    <section class="ots-card" aria-labelledby="ota-devices">
+      <h2 id="ota-devices">On your devices</h2>
+      <dl class="ota-facts">
+        <dt>Signed in on</dt>
+        <dd>
+          {signedIn === 0
+            ? "no browser or extension"
+            : `${signedIn} ${signedIn === 1 ? "browser or extension" : "browsers and extensions"}`}
+        </dd>
+        <dt>Phone alerts</dt>
+        <dd>
+          {phoneAlertsText(props.alerts)}
+          {" · "}
+          <a href="/app/league/#lineup">Set them up in the Lineup tab</a>
+        </dd>
+      </dl>
+      <p class="ota-more">
+        <a href={EXTENSION_PAGE}>Get the Chrome extension</a>
+      </p>
+    </section>
+  );
+}
+
+function KeptList(props: { readonly items: readonly KeptOut[] }): JSX.Element {
+  return (
+    <dl class="ota-facts">
+      {props.items.map((kept) => (
+        <Fragment key={kept.what}>
+          <dt>{kept.what}</dt>
+          <dd>{kept.count < 0 ? "couldn't be counted just now" : kept.count}</dd>
+        </Fragment>
+      ))}
+    </dl>
+  );
+}
+
+/** What is kept, closed: one line says how much; open, only what is not 0, and the rest of
+ * the full list one more tap away (the privacy notice promises that people can see it all). */
+function WhatWeKeep(props: { readonly data: AccountDataOut }): JSX.Element {
+  const { kept } = props.data;
+  const { shown, empty } = splitKept(kept);
+  const failed = shown.filter((k) => k.count < 0).length;
+  const holding = shown.length - failed;
+  const line =
+    holding === 0 && failed === 0
+      ? "We keep nothing about you beyond this account."
+      : `We keep something about you in ${holding} of ${kept.length} places.${failed > 0 ? " Some counts couldn't be read just now." : ""}`;
+  return (
+    <section class="ots-card" aria-labelledby="ota-kept">
+      <h2 id="ota-kept">What we keep about you</h2>
+      <p>{line}</p>
+      <details class="ota-fold">
+        <summary>Show what is kept</summary>
+        {shown.length > 0 && <KeptList items={shown} />}
+        {empty.length > 0 && (
+          <details class="ota-fold">
+            <summary>
+              {shown.length === 0
+                ? `Nothing is kept in any of the ${empty.length} places we could keep something`
+                : `Nothing is kept in the other ${empty.length} places we could keep something`}
+            </summary>
+            <KeptList items={empty} />
+          </details>
+        )}
         <p class="ots-meaning">
           Your access key and sign-in cookies are never stored, only a fingerprint of them. The{" "}
           <a href="../privacy/">privacy policy</a> says what else is kept and why.
         </p>
-      </section>
-      {props.shared}
-      <DeleteSection name={data.name} onDelete={props.onDelete} onDeleted={props.onDeleted} />
-    </div>
+      </details>
+    </section>
   );
 }
 

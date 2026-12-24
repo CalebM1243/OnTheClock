@@ -8,6 +8,7 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
+import { SITE_CSS } from "../src/site/base";
 
 const root = join(__dirname, "..", "src");
 const SHARED = /\.(ots-card|ot-btn|ot-seg|ot-chips|ot-tabbar|ot-badge|ot-pos)(?![\w-])/;
@@ -90,10 +91,41 @@ describe("the shared pieces", () => {
     const found = pages.flatMap(({ path, name }) =>
       [...read(path).matchAll(/font-size:\s*([^;"'}]+)/g)]
         .map((m) => (m[1] ?? "").trim())
-        // A picture's initials grow with the picture (--d), not with the text.
-        .filter((value) => !/^(var\(--ot-text-[a-z]+\)|inherit|\$\{|calc\(var\(--d\))/.test(value))
+        // A picture's initials grow with the picture (--d), not with the text; 16 px is the
+        // smallest an iPhone does not zoom in on (#1222).
+        .filter(
+          (value) =>
+            !/^(var\(--ot-text-[a-z]+\)|max\(16px, 1em\)|inherit|\$\{|calc\(var\(--d\))/.test(
+              value,
+            ),
+        )
         .map((value) => `${name}: ${value}`),
     );
+    expect(found).toEqual([]);
+  });
+
+  it("give every field its own border color, 3:1 on the page", () => {
+    const found = files(root)
+      .map((path) => ({ path, name: relative(root, path).replaceAll("\\", "/") }))
+      .filter(({ name }) => !name.startsWith("extension/"))
+      .flatMap(({ path, name }) =>
+        rules(read(path))
+          .filter(({ selector }) =>
+            selector
+              .split(",")
+              // A ::before or ::after is a drawing, not a field.
+              .filter((one) => !one.includes("::"))
+              .some((one) =>
+                /(^|\s|\()(input|select|textarea)\b[^\s]*$|-(input|select)$/.test(one.trim()),
+              ),
+          )
+          .flatMap(({ selector, body }) =>
+            [...body.matchAll(/(?:^|;)\s*border: [^;]*solid ([^;]+)/g)]
+              .map((m) => (m[1] ?? "").trim())
+              .filter((color) => !/^var\(--(ot-)?field\)$/.test(color))
+              .map((color) => `${name}: ${selector} uses ${color}`),
+          ),
+      );
     expect(found).toEqual([]);
   });
 
@@ -107,5 +139,16 @@ describe("the shared pieces", () => {
           .map((value) => `${name}: ${value}`),
       );
     expect(found).toEqual([]);
+  });
+});
+
+describe("small movements (#1236)", () => {
+  it("last 200 ms at most and stop when the device asks for less motion", () => {
+    const times = [...SITE_CSS.matchAll(/(?:transition|animation):([^;}]*)/g)].map((m) => m[1]!);
+    // The loading shapes breathe for as long as the wait lasts.
+    const moves = times.filter((value) => !value.trim().startsWith("ots-skel-"));
+    expect(moves.filter((value) => /\d(ms|s)\b/.test(value))).toEqual([]);
+    expect(SITE_CSS).toContain("--ot-fast: 120ms; --ot-slow: 200ms;");
+    expect(SITE_CSS).toContain("animation: none !important; transition: none !important;");
   });
 });

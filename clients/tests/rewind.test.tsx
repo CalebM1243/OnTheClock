@@ -344,7 +344,7 @@ describe("which seasons are ready", () => {
     store.setItem("ontheclock.rewind.user.v1", "caleb");
     const fetch = answering({ "/api/v1/rewind": { status: 200, body: [] } }, seen);
     render(<RewindApp serverUrl={SERVER} storage={store} fetch={fetch} />);
-    await screen.findByText("No past season is ready to replay yet.");
+    await screen.findByText("No past season is ready to replay yet");
     expect(screen.queryByLabelText("Sleeper username")).toBeNull();
     expect(screen.queryByRole("button", { name: "Find my drafts" })).toBeNull();
     expect(seen.every((one) => one.includes("/api/v1/rewind "))).toBe(true);

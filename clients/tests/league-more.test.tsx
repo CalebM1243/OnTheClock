@@ -93,8 +93,8 @@ describe("the League page's buttons and the More list", () => {
     fireEvent.click(screen.getByRole("button", { name: "More" }));
     expect(pressed("More")).toBe(true);
     expect(pressed("Lineup")).toBe(false);
-    const heading = screen.getByRole("heading", { name: "More" });
-    const list = heading.closest("section") as HTMLElement;
+    expect(screen.getByRole("heading", { level: 1, name: "More" })).toBeTruthy();
+    const list = screen.getByRole("region", { name: "More" });
     expect(within(list).getByRole("heading", { name: "The race" })).toBeTruthy();
     expect(within(list).getByRole("heading", { name: "Looking back" })).toBeTruthy();
     expect(within(list).getAllByRole("button")).toHaveLength(10);
@@ -166,8 +166,9 @@ describe("the League page's buttons and the More list", () => {
   it("keeps the league chooser in place of the list until a league is chosen", () => {
     app({}, false);
     expect(screen.getByLabelText("Your Sleeper username")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "More" }));
-    expect(screen.getByLabelText("Your Sleeper username")).toBeTruthy();
-    expect(screen.queryByRole("heading", { name: "The race" })).toBeNull();
+    expect(screen.getByRole("heading", { level: 1, name: "Choose your league" })).toBeTruthy();
+    // The tabs have nothing to read yet: they come with the league.
+    expect(screen.queryByRole("group", { name: "Section" })).toBeNull();
+    expect(screen.getByRole("heading", { name: "What you get" })).toBeTruthy();
   });
 });

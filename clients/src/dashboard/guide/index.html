@@ -69,6 +69,11 @@
                 margin: 0 auto;
                 padding: 2rem 1.25rem 4rem;
             }
+            h1,
+            h2 {
+                font-family:
+                    "Barlow Condensed", "Barlow Condensed Fallback", "Arial Narrow", sans-serif;
+            }
             h1 {
                 font-size: 1.6rem;
                 line-height: 1.25;
@@ -213,6 +218,24 @@
             .site-foot a:hover {
                 color: var(--ot-text);
             }
+            .site-bar nav a.site-account {
+                margin-left: 10px;
+                position: relative;
+            }
+            .site-row a.site-account::before {
+                content: "";
+                position: absolute;
+                left: -6px;
+                top: 10px;
+                bottom: 10px;
+                width: 1px;
+                background: #3a4553;
+            }
+            .site-fold nav a.site-account {
+                margin: 6px 0 0;
+                border-top: 1px solid #2a323d;
+                border-radius: 0 0 8px 8px;
+            }
             .site-fold {
                 display: none;
             }
@@ -344,6 +367,7 @@
                     <a href="/app/board/">Prep</a>
                     <a href="/app/stats/">Results</a>
                     <a href="/app/guide/" aria-current="page">Guide</a>
+                    <a class="site-account" href="/app/account/">Account</a>
                 </nav>
                 <details class="site-fold">
                     <summary>Menu</summary>
@@ -353,6 +377,7 @@
                         <a href="/app/board/">Prep</a>
                         <a href="/app/stats/">Results</a>
                         <a href="/app/guide/" aria-current="page">Guide</a>
+                        <a class="site-account" href="/app/account/">Account</a>
                     </nav>
                 </details>
             </div>
@@ -899,7 +924,7 @@
                     weeks counting more.
                 </li>
                 <li>
-                    <strong>Trade analyzer</strong>: pick the players each team would give and see
+                    <strong>Trades</strong>: pick the players each team would give and see
                     what the trade is worth to each team, in projected points over the rest of the
                     regular season: the change in the projected points of its best starting lineup.
                     Nothing is sent to your league. Near your league's trade deadline, the tab says
@@ -910,7 +935,7 @@
             <h3 id="guillotine">Guillotine leagues</h3>
             <p>
                 Handcuff recognizes an ESPN guillotine (Knockout) league. What if, Luck, Rivalries,
-                Playoff odds, Power rankings and Trade analyzer need head-to-head games, so they say
+                Playoff odds, Power rankings and Trades need head-to-head games, so they say
                 they don't apply. The waiver moves do not yet allow for teams being eliminated, so
                 don't rely on their bids in this format.
             </p>
@@ -1077,10 +1102,13 @@
                 <a href="/app/account/">your account page</a>. To remove the extension, click
                 <strong>Remove</strong> on it at chrome://extensions.
             </p>
+            <p class="updated">
+                Headlines use Barlow Condensed, under the
+                <a href="../fonts/OFL.txt">SIL Open Font License</a>.
+            </p>
         </main>
         <footer class="site-foot" aria-label="More Handcuff pages">
             <a href="/app/dynasty/">Dynasty trades</a>
-            <a href="/app/account/">Account</a>
             <a href="/app/privacy/">Privacy</a>
             <a href="/app/terms/">Terms</a>
         </footer>

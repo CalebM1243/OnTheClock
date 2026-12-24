@@ -14,7 +14,7 @@ import {
   rememberPlatform,
   rememberSleeper,
 } from "../site/league-link";
-import { LeagueBar, LeagueChooser } from "./LeagueChooser";
+import { LeagueBar } from "./LeagueChooser";
 import {
   loadChoice,
   loadPlatform,
@@ -23,17 +23,17 @@ import {
   type LeagueChoice,
   type Platform,
 } from "./load";
-import { KeyForm } from "../site/KeyForm";
-import { useAccountProbe } from "../site/account-probe";
 import { KeyContext } from "./NeedsKey";
+import { StartPage } from "./StartPage";
 import { OpponentsGate } from "./OpponentsGate";
 import { TabBar } from "./TabBar";
 import type { TabProps } from "./types";
-import { BackToMore, MORE_ID, MoreList } from "./MoreList";
+import { BackToMore, MORE_ID, MORE_TITLE_ID, MoreList } from "./MoreList";
 import { FIRST_TAB, MAIN_TABS, TABS, isMoreTab } from "./tabs";
 import type { TabHistory } from "./tab-history";
 import type { LeagueAppProps } from "./types";
 import { PageHeader } from "../site/PageHeader";
+import { PageTitle } from "../site/PageTitle";
 import { SiteFooter } from "../ui/SiteNav";
 
 export type { LeagueAppProps } from "./types";
@@ -60,13 +60,25 @@ function useOpenTab(tabHistory: TabHistory | undefined, linkedTab: string | null
   return { view, open, show };
 }
 
+/** The name of an open page: a tab's label, or "More" for the list. */
+function tabLabel(view: string): string {
+  return view === MORE_ID ? "More" : (TABS.find((tab) => tab.id === view) ?? FIRST_TAB).label;
+}
+
+/** The page's title (the open tab's name) over the four tab buttons. */
+function Tabs(props: {
+  readonly view: string;
+  readonly onPick: (id: string) => void;
+}): JSX.Element {
+  const { view } = props;
+  return <TabBar tabs={MAIN_TABS} view={view} onPick={props.onPick} />;
+}
+
 /** The browser title follows the open page: "Lineup - Handcuff", "More - Handcuff". */
 function useTabTitle(view: string): void {
   useEffect(() => {
     if (typeof document === "undefined") return;
-    const label =
-      view === MORE_ID ? "More" : (TABS.find((tab) => tab.id === view) ?? FIRST_TAB).label;
-    document.title = `${label} - Handcuff`;
+    document.title = `${tabLabel(view)} - Handcuff`;
   }, [view]);
 }
 
@@ -90,9 +102,11 @@ function usePageFocus(view: string, frame: { readonly current: HTMLElement | nul
     const root = frame.current;
     if (root === null) return undefined;
     const find = (): HTMLElement | null =>
+      (view === MORE_ID ? root.querySelector<HTMLElement>(`#${MORE_TITLE_ID}`) : null) ??
       Array.from(root.querySelectorAll<HTMLElement>(PAGE_HEADING)).find(
         (h) => h.closest("footer") === null,
-      ) ?? null;
+      ) ??
+      null;
     const focusIt = (heading: HTMLElement): void => {
       if (!heading.hasAttribute("tabindex")) heading.setAttribute("tabindex", "-1");
       heading.focus({ preventScroll: true });
@@ -220,18 +234,6 @@ function rememberedUser(storage: TextStore): {
   };
 }
 
-/** Signed out, with Google sign-in on: the sign-in form comes before the chooser, since
- * nothing below it can read a league until the person has signed in. Without Google, or
- * with a key already in use, nothing shows here (today's key form appears when needed). */
-function SignInFirst(props: {
-  readonly token: string;
-  readonly onKey: (key: string) => void;
-}): JSX.Element | null {
-  const probe = useAccountProbe();
-  if (props.token !== "" || probe === null || !probe.google || probe.signedIn) return null;
-  return <KeyForm wrongKey={false} onKey={props.onKey} />;
-}
-
 /** An alert's link is read before the first draw (issue #1008): the page starts at the
  * linked league and tab, so nothing is read for the league used last and then again. The
  * address is kept until the address watcher hands it over once. */
@@ -248,16 +250,6 @@ function useStartLink(props: LeagueAppProps) {
     return first;
   };
   return { startLink, handedOver };
-}
-
-function FirstChoice(props: Parameters<typeof LeagueChooser>[0]): JSX.Element {
-  return (
-    <section class="ots-card" aria-labelledby="otl-pick-title">
-      <h2 id="otl-pick-title">Choose your league</h2>
-      <SignInFirst token={props.token} onKey={props.onKey} />
-      <LeagueChooser {...props} />
-    </section>
-  );
 }
 
 export function LeagueApp(props: LeagueAppProps): JSX.Element {
@@ -310,19 +302,22 @@ export function LeagueApp(props: LeagueAppProps): JSX.Element {
       changed();
     },
   };
-  // A Sleeper league has to be chosen before any tab has anything to read: the chooser
-  // takes the tab's place, so no tab has to send the person elsewhere.
+  // No Sleeper league chosen yet: the chooser takes the tab's place.
   const needsLeague = platform === "sleeper" && choice === null;
   return (
     <KeyContext.Provider value={useKey}>
       <div class="ots-frame" ref={frame}>
-        <PageHeader page="league" title="league" />
+        <PageHeader page="league" heading={null} />
         {!needsLeague && (
-          <LeagueBar {...chooser} open={switching} onOpen={setSwitching} epoch={epoch} />
+          <LeagueBar {...chooser} open={switching} onOpen={setSwitching} epoch={epoch}>
+            <PageTitle id={view === MORE_ID ? MORE_TITLE_ID : undefined}>
+              {tabLabel(view)}
+            </PageTitle>
+          </LeagueBar>
         )}
-        <TabBar tabs={MAIN_TABS} view={view} onPick={open} />
+        {!needsLeague && <Tabs view={view} onPick={open} />}
         {needsLeague ? (
-          <FirstChoice {...chooser} />
+          <StartPage {...chooser} />
         ) : (
           <OpenPage
             key={epoch}
