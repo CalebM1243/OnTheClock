@@ -947,6 +947,7 @@ export interface LeagueFormat {
   readonly bench: number;
   readonly budget: number;
   readonly catchPoints: number | null;
+  readonly defenders: number;
   readonly draftDate: number | null;
   readonly draftRounds?: number;
   readonly draftType: "snake" | "linear" | "auction";
@@ -1609,6 +1610,7 @@ export interface PracticeTeam {
 }
 
 export interface PracticeTeams {
+  readonly defenders: number;
   readonly teams: readonly PracticeTeam[];
 }
 
@@ -2149,6 +2151,7 @@ export interface ShownHabit {
 
 export interface SleeperLeagueFormat {
   readonly bestBall?: boolean;
+  readonly defenders: number;
   readonly draftId: string | null;
   readonly draftSlot: number | null;
   readonly draftStart: number | null;

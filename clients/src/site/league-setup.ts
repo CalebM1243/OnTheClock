@@ -95,6 +95,9 @@ export interface LeagueSetup {
   readonly formatName?: string;
   /** A league whose coming Sleeper draft takes rookies only (issue #1578). */
   readonly rookie?: RookieDraft | undefined;
+  /** Starting spots for individual defenders (DL, LB, DB, IDP flex) in a filled-in Sleeper
+   * league; 0 when none or not read. We don't rate defenders, so the pages say so. */
+  readonly defenders: number;
 }
 
 export interface RookieDraft {
@@ -125,6 +128,7 @@ export const DEFAULT_SETUP: LeagueSetup = {
   budget: 200,
   slot: 0,
   slots: cleanSlots(undefined),
+  defenders: 0,
 };
 
 // ------------------------------------------------------------ what the slots say
@@ -210,6 +214,8 @@ function wholeFields(v: Record<string, unknown>): Partial<LeagueSetup> {
   if (slot >= 0) out.slot = slot;
   const real = whole(v.leagueTeams, 1, 64, 0);
   if (real > 0) out.leagueTeams = real;
+  const defenders = whole(v.defenders, 0, 20, -1);
+  if (defenders >= 0) out.defenders = defenders;
   return out;
 }
 
@@ -556,8 +562,9 @@ export function setupFromSleeper(
  * these were read). */
 export function sleeperFormat(
   l: LeagueFormat,
-): Pick<LeagueSetup, "slots" | "passTd" | "formatRead"> {
+): Pick<LeagueSetup, "slots" | "passTd" | "formatRead" | "defenders"> {
   return {
+    defenders: l.defenders ?? 0,
     slots: sleeperSlots(l) ?? usualSlots(l),
     passTd: passTdFrom(l.passTd).value,
     formatRead: true,

@@ -13,6 +13,7 @@ import { RereadLater } from "./RereadLater";
 import type { TextStore } from "../dashboard/remembered";
 import { readLeague, type KeepersFetch } from "../keepers/load";
 import { GoogleButton } from "../ui/GoogleButton";
+import { IDP_NOTICE } from "../core/idp";
 import { currentPath, googleStartHref, useAccountProbe } from "./account-probe";
 import { loadSetupWithLeague, sendLeagueToLeaguePage } from "./league-link";
 import { loadChoice, type LeagueFetch } from "../league/load";
@@ -520,6 +521,11 @@ export function LeagueBar(props: LeagueBarProps): JSX.Element {
       </div>
       <Said message={said} />
       {props.note === undefined ? null : <p class="ots-league-note">{props.note}</p>}
+      {setup.defenders > 0 ? (
+        <p class="ots-league-note" role="note">
+          {IDP_NOTICE}
+        </p>
+      ) : null}
       {tag ? (
         <Todo
           todo={todo}

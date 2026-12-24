@@ -6,7 +6,7 @@
  * Team and player names come from other people (a team can be called anything).
  * They pass through here as plain strings and are only ever rendered as text.
  */
-import { defenderNeeds, defenderSpotsIn } from "./idp";
+import { IDP_PANEL_NOTE, defenderNeeds, defenderSpotsIn } from "./idp";
 import { allPicksIn, gradeLine, ownDraftEnd, shortWords } from "./your-team";
 import type {
   AuctionAdvice,
@@ -358,6 +358,9 @@ export interface AdviceView {
   readonly gone: string | null;
   /** The name in `gone`, for the spoken line; null when `gone` is. */
   readonly goneName: string | null;
+  /** In a league that starts defenders, once the picks left are no more than the open
+   * starting spots: "Fill your defenders now: 7 spots open, 7 picks left"; else null. */
+  readonly fillDefenders: string | null;
 }
 
 export interface PlanView {
@@ -1450,6 +1453,7 @@ function noAdvice(
     plan: null,
     gone: null,
     goneName: null,
+    fillDefenders: null,
     checking: false,
     pending: null,
     turn: null,
@@ -2277,7 +2281,51 @@ function momentOf(clock: ClockView | null, nowMs: number): AdviceMoment {
   return { nowMs, myTurn: true, turn: clock.turn ?? null, secondsLeft: clock.secondsLeft };
 }
 
+/** What a league that starts defenders adds to the advice: the one line that we don't
+ * rate them and, late in the draft, the card that says to fill those spots. A league that
+ * starts none gets its view back untouched. */
+function withDefenders(
+  view: AdviceView,
+  snapshot: DraftSnapshot,
+  managerId: string | null,
+): AdviceView {
+  const slots = snapshot.context.roster.slots as Readonly<Record<string, number | undefined>>;
+  if (defenderSpotsIn(slots) === 0) return view;
+  const notes = [IDP_PANEL_NOTE, ...view.notes];
+  const team =
+    managerId === null
+      ? undefined
+      : snapshot.teams.find((candidate) => candidate.managerId === managerId);
+  if (view.status !== "ready" || team === undefined) return { ...view, notes };
+  const open = defenderSpotsIn(team.openSlots);
+  const picksLeft = team.rosterSpotsLeft;
+  // The same count as the bar's "Need ...": the open starting spots, bench not counted.
+  if (open === 0 || picksLeft === 0 || picksLeft > team.openStarters) return { ...view, notes };
+  const spots = team.openStarters === 1 ? "1 spot open" : `${team.openStarters} spots open`;
+  const left =
+    view.auction !== null && team.budgetLeft !== null
+      ? `$${team.budgetLeft} left`
+      : picksLeft === 1
+        ? "1 pick left"
+        : `${picksLeft} picks left`;
+  return { ...view, notes, fillDefenders: `Fill your defenders now: ${spots}, ${left}` };
+}
+
 function adviceView(
+  state: DraftState,
+  snapshot: DraftSnapshot,
+  managerId: string | null,
+  nflTeams: ReadonlyMap<string, string>,
+  moment: AdviceMoment,
+): AdviceView {
+  return withDefenders(
+    adviceViewFor(state, snapshot, managerId, nflTeams, moment),
+    snapshot,
+    managerId,
+  );
+}
+
+function adviceViewFor(
   state: DraftState,
   snapshot: DraftSnapshot,
   managerId: string | null,
@@ -2685,6 +2733,7 @@ function snakeAdvice(
     connectionLost: lostFor !== null,
     best,
     ...listParts(state, snapshot, served, rows, betweenTurns),
+    fillDefenders: null,
     checking,
     pending,
     turn: moment.turn,

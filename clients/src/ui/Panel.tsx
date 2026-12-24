@@ -1005,6 +1005,15 @@ function AuctionSheet(props: {
 /** A true minus sign: a hyphen sits too low and too short beside figures. */
 const MINUS = "\u2212";
 
+function FillDefenders({ text }: { readonly text: string | null }) {
+  if (text === null) return null;
+  return (
+    <section class="otc-dynasty otc-fill" aria-label="Defenders">
+      <span class="otc-dynasty-title">{text}</span>
+    </section>
+  );
+}
+
 /** Which dynasty draft this is, and, until the numbers are calibrated, that they
  * are a first estimate. */
 function Dynasty({ banner }: { readonly banner: DynastyBanner | null }) {
@@ -1375,6 +1384,7 @@ function AdviceList(props: {
   if (advice.status === "ready" && advice.auction !== null) {
     return (
       <>
+        <FillDefenders text={advice.fillDefenders} />
         <Dynasty banner={advice.dynasty} />
         <AuctionSheet sheet={advice.auction} notes={advice.notes} finder={finder} />
       </>
@@ -1404,6 +1414,7 @@ function AdviceOptions(props: {
   const list = useBoxOnTop(finder.expanded, null, false);
   return (
     <div class="otc-fade" ref={list} data-open={finder.expanded || undefined}>
+      <FillDefenders text={advice.fillDefenders} />
       <Dynasty banner={advice.dynasty} />
       {plan === null ? (
         <BestCard advice={advice} mine={mine} finder={finder} />
