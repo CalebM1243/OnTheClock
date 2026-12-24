@@ -3,7 +3,7 @@
  * the team's logo on its edge, and beside it his name and "position · team".
  *
  * The picture is decoration: the name and team are always written beside it, so it is
- * hidden from screen readers. Its box has a fixed size, so nothing moves when a picture
+ * hidden from screen readers. His letters are drawn by the style sheet from `data-letters`, so they never get into copied or searched text. Its box has a fixed size, so nothing moves when a picture
  * arrives late, never arrives, or is blocked. Pictures load only near the screen.
  */
 import type { ComponentChildren, JSX } from "preact";
@@ -96,7 +96,10 @@ export function PlayerPic(props: {
         ) : showHead ? (
           <Picture key={head} class="op-head" src={head} onFail={fail(head)} />
         ) : (
-          <span class="op-letters">{defense ? (player.team ?? "D") : letters(player.name)}</span>
+          <span
+            class="op-letters"
+            data-letters={defense ? (player.team ?? "D") : letters(player.name)}
+          />
         )}
       </span>
       {!defense && size !== "s" && showLogo && (
