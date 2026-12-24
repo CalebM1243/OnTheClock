@@ -5,6 +5,7 @@
  * Pure functions, no browser globals: the page prints what they return.
  */
 import { bareId } from "../core/player-id";
+import { tagOf, type PlayerTag } from "../core/tags";
 import type {
   AvailabilityReport,
   DraftContext,
@@ -40,6 +41,35 @@ export function isUnavailable(row: Row): boolean {
     row.injury !== null &&
     UNAVAILABLE.has(row.injury.trim().toUpperCase())
   );
+}
+
+/** The person's targets who are listed out (injured reserve, out, PUP), best value
+ * first: the sheet names them in one line. Tags only select; nothing else changes. */
+export function targetsOut(
+  rows: readonly Row[],
+  tags: ReadonlyMap<string, PlayerTag>,
+): readonly Row[] {
+  return rows
+    .filter((r) => isUnavailable(r) && tagOf(tags, r.id)?.tag === "target")
+    .sort((a, b) => b.value - a.value);
+}
+
+/** How many of the person's targets are not on the sheet at all: the server sends only
+ * the most valuable players, so a hurt or deep target can be missing. Players already
+ * taken in a draft that has begun are left out of the count (`takenIds`). */
+export function targetsMissing(
+  rows: readonly Row[],
+  tags: ReadonlyMap<string, PlayerTag>,
+  takenIds: ReadonlySet<string> = new Set(),
+): number {
+  const onSheet = new Set(rows.map((r) => bareId(r.id)));
+  let missing = 0;
+  for (const t of tags.values()) {
+    if (t.tag !== "target") continue;
+    const id = bareId(t.playerId);
+    if (!onSheet.has(id) && !takenIds.has(id)) missing += 1;
+  }
+  return missing;
 }
 
 export interface Tier {

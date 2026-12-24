@@ -7,6 +7,7 @@ import type {
   ServedAdvice,
   SheetPlayer,
 } from "../src/core/api.gen";
+import type { PlayerTag } from "../src/core/tags";
 import { CheatSheetApp, readAtLine, Sheet } from "../src/cheatsheet/CheatSheetApp";
 import { loadSetup } from "../src/site/league-setup";
 import {
@@ -996,5 +997,206 @@ describe("windows at the turn of a snake draft", () => {
   it("keeps the next-pick rule at the last pick and without a team count", () => {
     const last = windowsOf(picksOf(1).slice(-1), board, null, 12)[0];
     expect(last?.targets.length).toBeGreaterThan(0); // now or never
+  });
+});
+
+describe("your targets and players to avoid on the sheet", () => {
+  const snapshot = { version: 1, picksMade: 0, context: context() };
+  const boardRow = (
+    id: string,
+    name: string,
+    position: string,
+    value: number,
+    injury?: string,
+  ) => ({
+    playerId: id,
+    name,
+    position,
+    nflTeam: "KC",
+    points: value * 2,
+    value,
+    adp: null,
+    ...(injury === undefined ? {} : { injury }),
+  });
+  const made = (board: unknown[], projections: Record<string, unknown> = {}) =>
+    ({
+      slot: 1,
+      sheet: {
+        snapshot,
+        advice: {
+          advice: { auction: null, advice: { options: [] }, rosterWithoutProjection: [] },
+          projections: { standsInFor: null, ...projections },
+        },
+        availability: null,
+        noOddsBecause: null,
+        board,
+      },
+    }) as never;
+  const BOARD = [
+    boardRow("sleeper:1", "Star Back", "RB", 90),
+    boardRow("sleeper:2", "Bust Back", "RB", 80),
+    boardRow("sleeper:3", "Hurt Wideout", "WR", 70, "IR"),
+    boardRow("sleeper:4", "Plain Wideout", "WR", 60),
+    boardRow("sleeper:5", "Maybe Wideout", "WR", 50, "Questionable"),
+  ];
+  const tag = (playerId: string, kind: PlayerTag["tag"]): PlayerTag => ({
+    playerId,
+    tag: kind,
+    note: "",
+  });
+  const tags = (...list: PlayerTag[]) => new Map(list.map((t) => [t.playerId, t]));
+
+  it("prints a mark for each, a key, and a line for the targets who are out", () => {
+    render(
+      <Sheet
+        made={made(BOARD)}
+        tags={tags(
+          tag("sleeper:1", "target"),
+          tag("sleeper:2", "avoid"),
+          tag("sleeper:3", "target"),
+          tag("sleeper:5", "target"),
+          tag("sleeper:4", "watch"),
+        )}
+      />,
+    );
+    expect(screen.getAllByRole("img", { name: "target" })).toHaveLength(3);
+    expect(screen.getAllByRole("img", { name: "avoid" })).toHaveLength(1);
+    expect(screen.getByText(/Key: ★ your target · ✕ player to avoid/)).toBeTruthy();
+    // Questionable is not out; the listed IR target is.
+    expect(screen.getByText("Your targets who are out: Hurt Wideout (IR)")).toBeTruthy();
+    expect(screen.queryByText(/Maybe Wideout \(Questionable\)\)/)).toBeNull();
+  });
+
+  it("reads tags spelled with or without the sleeper: prefix", () => {
+    render(<Sheet made={made(BOARD)} tags={tags(tag("1", "target"), tag("sleeper:2", "avoid"))} />);
+    expect(screen.getAllByRole("img", { name: "target" })).toHaveLength(1);
+    expect(screen.getAllByRole("img", { name: "avoid" })).toHaveLength(1);
+  });
+
+  it("names a hurt player who is not a target nowhere in the line", () => {
+    render(<Sheet made={made(BOARD)} tags={tags(tag("sleeper:2", "avoid"))} />);
+    expect(screen.queryByText(/Your targets who are out/)).toBeNull();
+    expect(screen.getByText(/Key: ✕ player to avoid/)).toBeTruthy();
+    expect(screen.queryByText(/★ your target/)).toBeNull();
+  });
+
+  it("is identical to today's page when there are no tags", () => {
+    const plain = render(<Sheet made={made(BOARD)} />);
+    const before = plain.container.textContent;
+    cleanup();
+    const empty = render(<Sheet made={made(BOARD)} tags={new Map()} />);
+    expect(empty.container.textContent).toBe(before);
+    expect(empty.container.querySelector(".cs-mark")).toBeNull();
+    expect(before).not.toContain("Key:");
+    cleanup();
+    // A tag on a player that isn't on the sheet changes no row.
+    const other = render(<Sheet made={made(BOARD)} tags={tags(tag("sleeper:999", "avoid"))} />);
+    expect(other.container.textContent).toBe(before);
+  });
+
+  it("says when a target is not on the sheet at all, unless the draft already took him", () => {
+    const line = "1 of your targets isn't on this sheet. Look at My notes on the prep board.";
+    render(<Sheet made={made(BOARD)} tags={tags(tag("sleeper:999", "target"))} />);
+    expect(screen.getByText(line)).toBeTruthy();
+    cleanup();
+    render(
+      <Sheet
+        made={made(BOARD)}
+        tags={tags(tag("sleeper:999", "target"), tag("sleeper:998", "target"), tag("998", "avoid"))}
+      />,
+    );
+    expect(screen.getByText(/2 of your targets aren't on this sheet/)).toBeTruthy();
+    cleanup();
+    // Taken by a pick: not missing. Not a target: no line.
+    const begun = made(BOARD) as unknown as {
+      sheet: { snapshot: { picks?: unknown[] } };
+    };
+    begun.sheet.snapshot = {
+      ...begun.sheet.snapshot,
+      picks: [{ player: { playerKey: "sleeper:999", platformId: "999" } }],
+    };
+    render(<Sheet made={begun as never} tags={tags(tag("sleeper:999", "target"))} />);
+    expect(screen.queryByText(/isn't on this sheet/)).toBeNull();
+    cleanup();
+    render(<Sheet made={made(BOARD)} tags={tags(tag("sleeper:999", "watch"))} />);
+    expect(screen.queryByText(/isn't on this sheet/)).toBeNull();
+  });
+
+  it("calls nobody out while another season's numbers stand in", () => {
+    render(
+      <Sheet made={made(BOARD, { standsInFor: "2027" })} tags={tags(tag("sleeper:3", "target"))} />,
+    );
+    expect(screen.queryByText(/Your targets who are out/)).toBeNull();
+    // He stays in his tier, marked, and is not "missing" either.
+    expect(screen.getAllByRole("img", { name: "target" })).toHaveLength(1);
+    expect(screen.queryByText(/isn't on this sheet/)).toBeNull();
+  });
+
+  it("counts a target who is not printed (cut by the per-position limit) as missing", () => {
+    const qbs = Array.from({ length: 40 }, (_, i) =>
+      boardRow(`sleeper:${300 + i}`, `Arm ${i}`, "QB", 100 - i * 2),
+    );
+    render(<Sheet made={made([...BOARD, ...qbs])} tags={tags(tag("sleeper:339", "target"))} />);
+    expect(screen.queryByRole("img", { name: "target" })).toBeNull();
+    expect(screen.getByText(/1 of your targets isn't on this sheet/)).toBeTruthy();
+    // And the key never explains a star that isn't there.
+    expect(screen.queryByText(/Key:/)).toBeNull();
+  });
+
+  it("lists every target who is out, even past the five shown per position", () => {
+    const many = Array.from({ length: 7 }, (_, i) =>
+      boardRow(`sleeper:${100 + i}`, `Out ${i}`, "WR", 40 - i, "IR"),
+    );
+    render(
+      <Sheet
+        made={made([...BOARD, ...many])}
+        tags={tags(...many.map((p) => tag(p.playerId, "target")))}
+      />,
+    );
+    expect(screen.getByText(/Out 0 \(IR\).*Out 6 \(IR\)/)).toBeTruthy();
+  });
+
+  it("marks players in the pick windows too", () => {
+    const board = Array.from({ length: 30 }, (_, i) => ({
+      ...boardRow(`sleeper:${i + 1}`, `Guy ${i + 1}`, "WR", 100 - i),
+      adp: i + 1,
+    }));
+    render(<Sheet made={made(board)} tags={tags(tag("sleeper:4", "target"))} />);
+    expect(screen.getAllByRole("img", { name: "target" }).length).toBeGreaterThan(0);
+  });
+
+  it("shows marks on the page from the tags call, and works as today when it fails", async () => {
+    const reply = {
+      snapshot,
+      advice: (made([]) as unknown as { sheet: { advice: unknown } }).sheet.advice,
+      availability: null,
+      noOddsBecause: null,
+      board: BOARD,
+    };
+    const go = async (loadTags: (token: string) => Promise<readonly PlayerTag[] | null>) => {
+      const { fn } = fetcher({
+        "/live": [{ status: 200, body: { snapshot } }],
+        "/sheet": [{ status: 200, body: reply }],
+      });
+      render(
+        <CheatSheetApp
+          serverUrl="https://otc.example"
+          storage={memory()}
+          fetch={fn}
+          loadTags={loadTags}
+        />,
+      );
+      fireEvent.click(screen.getByText("Make my sheet"));
+      await screen.findByLabelText("Backup draft cheat sheet");
+    };
+    await go(() => Promise.resolve([tag("sleeper:1", "target")]));
+    await waitFor(() => expect(screen.getAllByRole("img", { name: "target" })).toHaveLength(1));
+    cleanup();
+    await go(() => Promise.reject(new Error("down")));
+    expect(screen.queryByRole("img", { name: "target" })).toBeNull();
+    expect(screen.getByText("Star Back")).toBeTruthy();
+    cleanup();
+    await go(() => Promise.resolve(null));
+    expect(screen.queryByText(/Key:/)).toBeNull();
   });
 });

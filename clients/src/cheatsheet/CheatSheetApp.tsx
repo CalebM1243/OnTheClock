@@ -8,9 +8,12 @@ import type { JSX } from "preact";
 import { useState } from "preact/hooks";
 
 import type { DraftSnapshot, Sheet as SheetBody, SheetSettings } from "../core/api.gen";
+import { bareId } from "../core/player-id";
 import { draftIdFromInput } from "../core/sleeper";
+import { tagOf, type PlayerTag, type TagKind } from "../core/tags";
 import { projectionNotes } from "../core/view";
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
+import { useTags } from "../dashboard/useTags";
 import {
   loadBoard,
   loadSheetFromSettings,
@@ -22,6 +25,8 @@ import {
 import {
   myPickNumbers,
   rowsOf,
+  targetsMissing,
+  targetsOut,
   tiersByPosition,
   windowsOf,
   type PositionTiers,
@@ -40,6 +45,8 @@ export interface CheatSheetProps {
   readonly storage: TextStore;
   readonly fetch: SheetFetch;
   readonly sleep?: (ms: number) => Promise<void>;
+  /** Reads the person's prep-board tags (marks on the sheet); without it, none. */
+  readonly loadTags?: (token: string) => Promise<readonly PlayerTag[] | null>;
 }
 
 interface Made {
@@ -68,6 +75,7 @@ export function CheatSheetApp(props: CheatSheetProps): JSX.Element {
   const [step, setStep] = useState<Step>({ kind: "idle" });
   const [mode, setMode] = useState<Mode>("settings");
   const [setup, setSetup] = useState<LeagueSetup>(() => loadSetup(storage));
+  const tags = useTags(props.loadTags, token);
   const changeSetup = (next: LeagueSetup): void => {
     // Kept as typed (a lineup with no starters says so and can't be sent); what is saved
     // is checked, so a lineup with no starters is saved as ESPN's usual one.
@@ -134,6 +142,7 @@ export function CheatSheetApp(props: CheatSheetProps): JSX.Element {
         setup={setup}
         onSetup={changeSetup}
         bar={{ serverUrl: props.serverUrl, token, fetch: props.fetch }}
+        tags={tags}
       />
       <SiteFooter />
     </div>
@@ -161,6 +170,7 @@ interface StepProps {
   readonly setup: LeagueSetup;
   readonly onSetup: (setup: LeagueSetup) => void;
   readonly bar: Pick<LeagueBarProps, "serverUrl" | "token" | "fetch">;
+  readonly tags: ReadonlyMap<string, PlayerTag>;
 }
 
 function ModeSwitch(props: { readonly mode: Mode; readonly onMode: (mode: Mode) => void }) {
@@ -180,7 +190,7 @@ function ModeSwitch(props: { readonly mode: Mode; readonly onMode: (mode: Mode) 
 function StepView(props: StepProps): JSX.Element {
   const { step } = props;
   if (step.kind === "sheet") {
-    return <Sheet made={step.made} onBack={() => props.onMode(props.mode)} />;
+    return <Sheet made={step.made} tags={props.tags} onBack={() => props.onMode(props.mode)} />;
   }
   return (
     <section class="ots-card cs-noprint" aria-labelledby="cs-title">
@@ -290,14 +300,53 @@ function TeamPicker(props: {
 
 // ------------------------------------------------------------------ the sheet
 
+/** Bare ids of the players the draft has already taken. */
+function takenIds(snapshot: DraftSnapshot): ReadonlySet<string> {
+  const ids = new Set<string>();
+  for (const pick of snapshot.picks ?? []) {
+    ids.add(bareId(pick.player.playerKey));
+    ids.add(bareId(pick.player.platformId));
+  }
+  return ids;
+}
+
+const NO_TAGS: ReadonlyMap<string, PlayerTag> = new Map();
+
 function money(n: number | null): string {
   return n === null ? "" : `$${n}`;
 }
 
-function PlayerName(props: { readonly row: Row; readonly auction: boolean }): JSX.Element {
+/** The marks that are printed: a star for a target, a cross for a player to avoid. They
+ * read in black and white, and have a word for screen readers. */
+const MARKS: Partial<Record<TagKind, { readonly glyph: string; readonly word: string }>> = {
+  target: { glyph: "★", word: "target" },
+  avoid: { glyph: "✕", word: "avoid" },
+};
+
+function markOf(tags: ReadonlyMap<string, PlayerTag>, row: Row): TagKind | undefined {
+  const tag = tagOf(tags, row.id)?.tag;
+  return tag === "target" || tag === "avoid" ? tag : undefined;
+}
+
+function Mark(props: { readonly kind: TagKind | undefined }): JSX.Element | null {
+  const mark = props.kind === undefined ? undefined : MARKS[props.kind];
+  if (mark === undefined) return null;
+  return (
+    <span class={`cs-mark cs-mark-${props.kind}`} role="img" aria-label={mark.word}>
+      {mark.glyph}
+    </span>
+  );
+}
+
+function PlayerName(props: {
+  readonly row: Row;
+  readonly auction: boolean;
+  readonly tags: ReadonlyMap<string, PlayerTag>;
+}): JSX.Element {
   const { row } = props;
   return (
     <span class="cs-player">
+      <Mark kind={markOf(props.tags, row)} />
       {row.name}
       {row.team !== null && <small> {row.team}</small>}
       {row.injury !== undefined && row.injury !== null && (
@@ -317,6 +366,7 @@ function PlayerName(props: { readonly row: Row; readonly auction: boolean }): JS
 function PositionCard(props: {
   readonly group: PositionTiers;
   readonly auction: boolean;
+  readonly tags: ReadonlyMap<string, PlayerTag>;
 }): JSX.Element {
   return (
     <section class="cs-pos">
@@ -325,7 +375,7 @@ function PositionCard(props: {
         <p key={tier.number} class="cs-tier">
           <b>{tier.number}</b>
           {tier.rows.map((row) => (
-            <PlayerName key={row.id} row={row} auction={props.auction} />
+            <PlayerName key={row.id} row={row} auction={props.auction} tags={props.tags} />
           ))}
         </p>
       ))}
@@ -333,7 +383,7 @@ function PositionCard(props: {
         <p class="cs-tier cs-out">
           <b>Injured</b>
           {props.group.out.map((row) => (
-            <PlayerName key={row.id} row={row} auction={props.auction} />
+            <PlayerName key={row.id} row={row} auction={props.auction} tags={props.tags} />
           ))}
         </p>
       )}
@@ -341,9 +391,25 @@ function PositionCard(props: {
   );
 }
 
-function WindowRow(props: { readonly window: Window }): JSX.Element {
+function WindowRow(props: {
+  readonly window: Window;
+  readonly tags: ReadonlyMap<string, PlayerTag>;
+}): JSX.Element {
   const { window: w } = props;
-  const names = (rows: readonly Row[]): string => rows.map((r) => r.name).join(", ");
+  const names = (rows: readonly Row[]): JSX.Element | string =>
+    rows.length === 0 ? (
+      ""
+    ) : (
+      <>
+        {rows.map((r, i) => (
+          <>
+            {i > 0 && ", "}
+            <Mark kind={markOf(props.tags, r)} />
+            {r.name}
+          </>
+        ))}
+      </>
+    );
   return (
     <tr>
       <th scope="row">
@@ -354,6 +420,32 @@ function WindowRow(props: { readonly window: Window }): JSX.Element {
       <td>{names(w.ifFalls) || "—"}</td>
       <td class="cs-basis">{w.basis === "model" ? "model" : "ADP"}</td>
     </tr>
+  );
+}
+
+function WindowsTable(props: {
+  readonly windows: readonly Window[];
+  readonly tags: ReadonlyMap<string, PlayerTag>;
+}): JSX.Element | null {
+  const { windows, tags } = props;
+  if (windows.length === 0) return null;
+  return (
+    <table class="cs-windows">
+      <caption>Your picks: who to take at each one</caption>
+      <thead>
+        <tr>
+          <th scope="col">Pick</th>
+          <th scope="col">Take here: likely there now, gone by your next turn</th>
+          <th scope="col">If he falls</th>
+          <th scope="col">From</th>
+        </tr>
+      </thead>
+      <tbody>
+        {windows.map((w) => (
+          <WindowRow key={w.pickNo} window={w} tags={tags} />
+        ))}
+      </tbody>
+    </table>
   );
 }
 
@@ -381,7 +473,49 @@ export function readAtLine(readAt: string | null | undefined, timeZone?: string)
   return `Player numbers read ${text}. Print again on draft day.`;
 }
 
-export function Sheet(props: { readonly made: Made; readonly onBack?: () => void }): JSX.Element {
+/** The sheet's marks: the key (only for marks that appear) and the targets who are out. */
+function MarksNote(props: {
+  /** The players whose names are printed on the sheet (not all the server sent). */
+  readonly printed: readonly Row[];
+  /** Targets listed out, named in their own line; none while another season stands in. */
+  readonly out: readonly Row[];
+  readonly tags: ReadonlyMap<string, PlayerTag>;
+  readonly taken: ReadonlySet<string>;
+}): JSX.Element | null {
+  const { out } = props;
+  const missing = targetsMissing([...props.printed, ...out], props.tags, props.taken);
+  const marks = new Set(props.printed.map((r) => markOf(props.tags, r)));
+  if (!marks.has("target") && !marks.has("avoid") && out.length === 0 && missing === 0) return null;
+  const key = [marks.has("target") && "★ your target", marks.has("avoid") && "✕ player to avoid"]
+    .filter((x) => x !== false)
+    .join(" · ");
+  return (
+    <div class="cs-marks">
+      {key !== "" && <p class="cs-key">Key: {key}</p>}
+      {out.length > 0 && (
+        <p class="cs-hurt">
+          Your targets who are out:{" "}
+          {out.map((r) => `${r.name} (${(r.injury ?? "").trim()})`).join(", ")}
+        </p>
+      )}
+      {missing > 0 && (
+        <p class="cs-hurt">
+          {missing === 1
+            ? "1 of your targets isn't on this sheet."
+            : `${missing} of your targets aren't on this sheet.`}{" "}
+          Look at My notes on the prep board.
+        </p>
+      )}
+    </div>
+  );
+}
+
+export function Sheet(props: {
+  readonly made: Made;
+  readonly tags?: ReadonlyMap<string, PlayerTag>;
+  readonly onBack?: () => void;
+}): JSX.Element {
+  const tags = props.tags ?? NO_TAGS;
   const { slot } = props.made;
   const { snapshot, advice: served, availability: report, board } = props.made.sheet;
   const context = snapshot.context;
@@ -390,6 +524,14 @@ export function Sheet(props: { readonly made: Made; readonly onBack?: () => void
   const groups = tiersByPosition(rows, context, served.projections.standsInFor !== null);
   const upcoming = myPickNumbers(context, slot).filter((p) => p.pickNo > snapshot.picksMade);
   const windows = windowsOf(upcoming, rows, report, context.settings.teams);
+  const standsIn = served.projections.standsInFor !== null;
+  // Only what is printed counts for the marks, the key and "isn't on this sheet".
+  const printed = [
+    ...groups.flatMap((g) => [...g.tiers.flatMap((t) => t.rows), ...g.out]),
+    ...windows.flatMap((w) => [...w.targets, ...w.ifFalls]),
+  ];
+  // Injury statuses of a season that is over are not shown as out (as in the tiers).
+  const out = standsIn ? [] : targetsOut(rows, tags);
   return (
     <article class="cs-sheet" aria-label="Backup draft cheat sheet">
       <header class="cs-head">
@@ -411,29 +553,13 @@ export function Sheet(props: { readonly made: Made; readonly onBack?: () => void
           Print
         </button>
       </header>
+      <MarksNote printed={printed} out={out} tags={tags} taken={takenIds(snapshot)} />
       <div class="cs-grid">
         {groups.map((g) => (
-          <PositionCard key={g.position} group={g} auction={auction !== null} />
+          <PositionCard key={g.position} group={g} auction={auction !== null} tags={tags} />
         ))}
       </div>
-      {windows.length > 0 && (
-        <table class="cs-windows">
-          <caption>Your picks: who to take at each one</caption>
-          <thead>
-            <tr>
-              <th scope="col">Pick</th>
-              <th scope="col">Take here: likely there now, gone by your next turn</th>
-              <th scope="col">If he falls</th>
-              <th scope="col">From</th>
-            </tr>
-          </thead>
-          <tbody>
-            {windows.map((w) => (
-              <WindowRow key={w.pickNo} window={w} />
-            ))}
-          </tbody>
-        </table>
-      )}
+      <WindowsTable windows={windows} tags={tags} />
       {windows.length > 0 && report === null && (
         <p class="cs-foot">
           No pick predictions{noOddsText(props.made)}: every window is a rougher guess from ADP.
