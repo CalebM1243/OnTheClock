@@ -575,7 +575,6 @@ class PredictionService:
         draft.generation += 1
         draft.earlier = {**draft.earlier, **draft.reports}
         draft.reports.clear()
-        draft.waiting_marks.clear()
         draft.session.notify()  # whoever is watching the draft can ask for the new one
 
     # ------------------------------------------------- the user's word on a manager

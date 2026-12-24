@@ -344,7 +344,9 @@ shared by everyone watching the same draft, so a leaguemate could mark teams wro
 spoil your odds. It is now kept per account and draft (issue #1110): it changes only the
 odds and advice of the account that said it, accounts with the same marks share one
 simulation, at most four different sets are simulated per draft at once, and it is
-dropped with the account. `test_marks_per_account.py` covers two accounts on one Sleeper
+dropped with the account. The numbers are constants, not settings (`MAX_WORD_SETS = 4`
+sets per draft, `PRESENCE_PER_ACCOUNT = 8` drafts per account, both in
+`sessions/predictions.py`), so changing either is a deliberate edit. `test_marks_per_account.py` covers two accounts on one Sleeper
 draft and on one ESPN league.
 
 ## Live news checks between picks (money)

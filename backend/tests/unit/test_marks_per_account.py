@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import asyncio
 from pathlib import Path
-from typing import Any, cast
+from typing import Any, ClassVar, cast
 
 from fastapi.testclient import TestClient
 
@@ -18,7 +18,8 @@ from ontheclock.accounts import AccountStore
 from ontheclock.config import Settings
 from ontheclock.domain import Presence
 from ontheclock.main import create_app
-from ontheclock.prediction.live import AvailabilityReport
+from ontheclock.prediction.live import AvailabilityReport, LivePredictor
+from ontheclock.sessions import DraftSession
 from ontheclock.sessions.predictions import MAX_WORD_SETS, PredictionService
 from tests.conftest import FakeSleeperAPI
 from tests.unit.test_predictions_service import QUICK, Followed, Workshop, settle
@@ -33,6 +34,7 @@ from tests.unit.test_presence import (
 from tests.unit.test_presence import (
     models_dir as models_dir,
 )
+from tests.unit.test_sessions_advice import Odds, Sleeper, report_for, service_with
 
 ALICE = caller_key(1)
 BOB = caller_key(2)
@@ -345,3 +347,155 @@ def test_the_sleeper_routes_keep_marks_per_account(
         # Deleting the account drops what it said (the holder is registered).
         counts = cast(Any, api.app).state.account_data.counts(1)
         assert counts["autopick-marks"] == 0
+
+
+# ------------------------------------------------- what the reviewer's mutants found
+
+
+class Deaf(Workshop):
+    """A workshop whose simulations ignore the stop signal, as one that is already past
+    its last check when it is told to stop does."""
+
+    def predictor_for(self, context: Any) -> LivePredictor:
+        predictor = super().predictor_for(context)
+        real = predictor.predict
+
+        def predict(*args: Any, **kwargs: Any) -> AvailabilityReport:
+            return real(*args, **{**kwargs, "stop": None})
+
+        predictor.predict = predict  # type: ignore[method-assign]
+        return predictor
+
+
+async def test_a_simulation_that_ends_after_its_marks_were_given_up_leaves_no_report() -> None:
+    workshop, service = _service(Deaf())
+    draft = Followed()
+    draft.pick()
+    try:
+        service.set_presence(draft.session, "m3", Presence.AUTOPICK, ALICE)
+        workshop.hold()
+        task = asyncio.create_task(service.availability(draft.session, "m1", client=ALICE))
+        await workshop.wait_started()
+        service.set_presence(draft.session, "m3", Presence.AUTO, ALICE)  # nobody holds them now
+        workshop.gate.set()
+        report = await task  # the waiter still gets what it asked for ...
+        assert _autopick_of(report, "m3") == 1.0
+        # ... but nothing is kept for marks that nobody holds.
+        assert service._drafts[draft.draft_id].reports == {}
+    finally:
+        workshop.gate.set()
+        await service.close()
+
+
+async def test_a_place_that_frees_wakes_those_waiting_for_one() -> None:
+    _workshop, service = _service()
+    draft = Followed()
+    draft.pick()
+    try:
+        service.set_presence(draft.session, "m3", Presence.AUTOPICK, ALICE)
+        shared = await service.availability(draft.session, "m1")
+        kept = service._drafts[draft.draft_id]
+        waiting = shared.model_copy(update={"marks_waiting": True})
+        kept.waiting_marks[("m1", (("m2", "present"),))] = (shared, waiting)
+        woken = draft.notified
+        await service.availability(draft.session, "m1", client=ALICE)  # a job ends
+        assert draft.notified == woken + 1
+        assert kept.waiting_marks == {}
+    finally:
+        await service.close()
+
+
+async def test_a_waiting_account_gets_the_shared_odds_of_each_new_board() -> None:
+    workshop, service = _service()
+    draft = Followed()
+    draft.pick()
+    try:
+        accounts, tasks = await _four_sets_running(service, workshop, draft)
+        workshop.gate.set()
+        await asyncio.gather(*tasks)
+        draft.pick()  # a new board; all four places are taken again
+        workshop.hold()
+        again = [
+            asyncio.create_task(service.availability(draft.session, "m1", client=who))
+            for who in accounts[:MAX_WORD_SETS]
+        ]
+        await settle()
+        late = asyncio.create_task(service.availability(draft.session, "m1", client=accounts[4]))
+        await settle()
+        workshop.gate.set()
+        await asyncio.gather(*again)
+        flagged = await late
+        assert flagged.marks_waiting
+        assert flagged.engine_version == draft.engine.version  # this board's, not the last
+    finally:
+        workshop.gate.set()
+        await service.close()
+
+
+def test_erasing_an_account_through_the_registry_drops_its_marks_only() -> None:
+    app = create_app(Settings(environment="test"))
+    with TestClient(app):
+        service = app.state.predictions
+        holders = app.state.account_data
+        draft = Followed()
+        service.set_presence(draft.session, "m3", Presence.AUTOPICK, caller_key(7))
+        service.set_presence(draft.session, "m2", Presence.PRESENT, caller_key(8))
+        assert holders.counts(7)["autopick-marks"] == 1
+        assert holders.counts(8)["autopick-marks"] == 1
+        assert holders.forget(7).counts == {"autopick-marks": 1}
+        assert holders.counts(7)["autopick-marks"] == 0
+        assert service.presence(draft.session, caller_key(7)) == {}
+        assert service.presence(draft.session, caller_key(8)) == {"m2": Presence.PRESENT}
+
+
+class ByMarks(Odds):
+    """Stands in for the predictions with odds that differ by the asking account's marks
+    (Alice and Carol said the same; Bob something else)."""
+
+    MARKS: ClassVar[dict[str, Any]] = {
+        ALICE: (("m3", "autopick"),),
+        CAROL: (("m3", "autopick"),),
+        BOB: (("m3", "present"),),
+    }
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.made: dict[object, AvailabilityReport] = {}
+
+    def words(self, session: DraftSession, client: str | None = None) -> Any:
+        return self.MARKS.get(client or "", ())
+
+    def recent(
+        self, session: DraftSession, manager_id: str, client: str | None = None
+    ) -> AvailabilityReport | None:
+        key = self.words(session, client)
+        if key not in self.made:
+            chance = 0.1 if key == self.MARKS[ALICE] else 0.6
+            self.made[key] = report_for(cast(Any, session), manager_id, chance)
+        return self.made[key]
+
+    def is_current(
+        self, session: DraftSession, report: AvailabilityReport, client: str | None = None
+    ) -> bool:
+        return True
+
+
+async def test_advice_is_kept_per_set_of_marks() -> None:
+    """Two accounts with different marks on one draft each get advice on their own odds;
+    each one's advice stays kept while the other asks (no recalculating in turns)."""
+    followed = Followed()
+    followed.pick()
+    service = service_with(Sleeper(), ByMarks())
+    try:
+        first = await service.advice(followed.session, "m2", client=ALICE)
+        other = await service.advice(followed.session, "m2", client=BOB)
+        assert other is not first
+        assert service.calculations == 2
+        assert await service.advice(followed.session, "m2", client=ALICE) is first
+        assert await service.advice(followed.session, "m2", client=BOB) is other
+        assert service.calculations == 2
+        # Someone with the same marks as Alice shares her calculation.
+        assert await service.advice(followed.session, "m2", client=CAROL) is first
+        assert service.calculations == 2
+    finally:
+        await service.close()
