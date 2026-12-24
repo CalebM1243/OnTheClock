@@ -467,7 +467,7 @@ describe("on the other pages", () => {
     expect(loadReady(store).facts["espn:111"]?.drafted).toBe(false);
   });
 
-  it("says how much is left on the Draft page, linking to the list", () => {
+  it("says how much is left on the Draft page, linking to the list", async () => {
     const store = new Memory();
     saveSetup(store, espn);
     rememberFacts(store, "espn:111", {
@@ -482,11 +482,12 @@ describe("on the other pages", () => {
         loadAccount={() => Promise.resolve({ google: false, signedIn: false, email: null })}
       />,
     );
-    const link = screen.getByRole("link", { name: /Get ready: 2 things left/ });
+    const link = await screen.findByRole("link", { name: /Get ready: 2 things left/ });
     expect(link.getAttribute("href")).toBe("/app/board/");
   });
 
-  it("leaves the Draft page as it was with no league chosen, or once it has drafted", () => {
+  it("leaves the Draft page as it was with no league chosen, or once it has drafted", async () => {
+    const later = () => new Promise((resolve) => setTimeout(resolve, 60)); // the line loads after the page
     const typed = new Memory();
     const { unmount } = render(
       <App
@@ -495,6 +496,7 @@ describe("on the other pages", () => {
         loadAccount={() => Promise.resolve({ google: false, signedIn: false, email: null })}
       />,
     );
+    await later();
     expect(screen.queryByText(/Get ready:/)).toBeNull();
     unmount();
     const done = new Memory();
@@ -507,6 +509,7 @@ describe("on the other pages", () => {
         loadAccount={() => Promise.resolve({ google: false, signedIn: false, email: null })}
       />,
     );
+    await later();
     expect(screen.queryByText(/Get ready:/)).toBeNull();
   });
 });

@@ -25,9 +25,7 @@ import type { Refind } from "../core/view";
 import { LivePanel } from "../ui/LivePanel";
 import { SiteFooter } from "../ui/SiteNav";
 import { PageHeader } from "../site/PageHeader";
-import { GetReadyLine } from "../site/GetReady";
-import { loadSetup } from "../site/league-setup";
-import { loadReady } from "../site/ready";
+import { GetReadyLineLater } from "../site/GetReadyLine";
 import { EspnDrafts, type EspnDraft, type ReadFeeds } from "./espn-drafts";
 import { browserReadFeeds, useRefind, type DraftShape } from "./espn-refind";
 import { loadRemembered, saveRemembered, type Remembered, type TextStore } from "./remembered";
@@ -216,7 +214,7 @@ function Setup(props: {
         }}
       >
         <p>Follow a draft from this device: who to take, and who will still be there.</p>
-        <GetReadyLine setup={loadSetup(props.storage)} ready={loadReady(props.storage)} />
+        <GetReadyLineLater storage={props.storage} />
         <EspnDrafts
           serverUrl={props.serverUrl}
           token={signedIn ? "" : token.trim()}
