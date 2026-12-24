@@ -5,7 +5,9 @@ The extension reads the schedule's winners-bracket games (``playoffTierType`` is
 away team (a bye has no away team) and ESPN's own ``winner``. This follows the bracket
 from the seeds round by round with those real games: a decided game is as ESPN decided
 it, a pairing ESPN made by hand is played as ESPN made it, and a round ESPN has not
-listed yet is the next round of the winners. Anything that makes no sense raises
+listed yet (or lists in part) is filled from the winners. The teams in the field are the
+ones ESPN's first round names (its own seeding and tie-breaks decide who is in), with
+byes it leaves out going to the best seeds not named. Anything that makes no sense raises
 ``ValueError`` and the caller rebuilds the bracket from the seeds.
 """
 
@@ -52,39 +54,23 @@ def field_from_espn(
     regular_weeks: int,
     reseed: bool,
 ) -> Parsed:
-    """The bracket as ESPN plays it. ``seeded``: the teams in seed order (best first)."""
-    field_teams = list(seeded[:playoff_teams])
-    if len(field_teams) < 2:
+    """The bracket as ESPN plays it. ``seeded``: the teams in our seed order (best first),
+    which stands in for ESPN's own where it is not sent (ties, re-seeding)."""
+    need = min(playoff_teams, len(seeded))
+    if need < 2:
         raise ValueError("the playoffs need two teams")
     seed = {t: i for i, t in enumerate(seeded)}
-    rounds = math.ceil(math.log2(len(field_teams)))
-    size = 1 << rounds
-    by_week: dict[int, list[EspnBracketGame]] = defaultdict(list)
-    for game in listed:
-        if game.week <= regular_weeks:
-            raise ValueError("a bracket game in the regular season")
-        if game.home not in seed or (game.away is not None and game.away not in seed):
-            raise ValueError("the bracket names a team that is not in the league")
-        if game.winner not in (HOME, AWAY, "UNDECIDED"):
-            raise ValueError("a bracket game with an unknown winner")
-        if game.away == game.home:
-            raise ValueError("a team plays itself")
-        by_week[game.week].append(game)
+    by_week = _by_week(listed, seed, regular_weeks)
+    rounds = math.ceil(math.log2(need))
     weeks = sorted(by_week)
-    if weeks and (weeks != list(range(weeks[0], weeks[0] + len(weeks))) or len(weeks) > rounds):
+    if not weeks or len(weeks) > rounds:
         raise ValueError("the bracket's rounds do not make sense")
-    if weeks and weeks[0] != regular_weeks + 1:
-        raise ValueError("the bracket does not start after the regular season")
     counts = (1,) * rounds
-    slots: list[int | None] = [
-        field_teams[s] if s < len(field_teams) else None for s in bracket_order(size)
-    ]
+    base = Field((), 0, rounds, seed, reseed, counts)
+    games = _first_round(by_week[weeks[0]], seed, seeded, need, rounds)
     out: dict[int, int] = {}
-    for r in range(rounds):
-        pairs = list(zip(slots[::2], slots[1::2], strict=True))
-        games = _round(by_week.get(regular_weeks + 1 + r), pairs, seed)
-        if games is None:  # ESPN lists nothing for this round yet: it is the winners' round
-            return Parsed(Field(_games_of(pairs), r, rounds, seed, reseed, counts), None, out)
+    r = 0
+    while True:
         if any(g.a is not None and g.b is not None and g.winner is None for g in games):
             return Parsed(Field(tuple(games), r, rounds, seed, reseed, counts), None, out)
         winners: list[int | None] = []
@@ -97,46 +83,102 @@ def field_from_espn(
         alive = [w for w in winners if w is not None]
         if len(alive) <= 1:
             return Parsed(None, alive[0] if alive else None, out)
+        r += 1
+        if r >= rounds:
+            raise ValueError("the bracket has more rounds than its teams give")
         base = Field((), r, rounds, seed, reseed, counts)
-        slots = [t for g in _reseeded(base, alive) for t in (g.a, g.b)] if reseed else list(winners)
-    raise ValueError("the bracket has more rounds than its teams give")
+        games = _next_round(by_week.get(regular_weeks + 1 + r), winners, alive, base)
 
 
-def _games_of(pairs: Sequence[tuple[int | None, int | None]]) -> tuple[Game, ...]:
-    return tuple(Game(a, b) for a, b in pairs)
+def _by_week(
+    listed: Sequence[EspnBracketGame], seed: Mapping[int, int], regular_weeks: int
+) -> dict[int, list[EspnBracketGame]]:
+    by_week: dict[int, list[EspnBracketGame]] = defaultdict(list)
+    for game in listed:
+        if game.week <= regular_weeks:
+            raise ValueError("a bracket game in the regular season")
+        if game.home not in seed or (game.away is not None and game.away not in seed):
+            raise ValueError("the bracket names a team that is not in the league")
+        if game.winner not in (HOME, AWAY, "UNDECIDED"):
+            raise ValueError("a bracket game with an unknown winner")
+        if game.away == game.home:
+            raise ValueError("a team plays itself")
+        by_week[game.week].append(game)
+    weeks = sorted(by_week)
+    if weeks and (weeks[0] != regular_weeks + 1 or weeks != list(range(weeks[0], weeks[-1] + 1))):
+        raise ValueError("the bracket's rounds have a gap or do not start after the regular season")
+    return by_week
 
 
-def _round(
-    listed: Sequence[EspnBracketGame] | None,
-    pairs: Sequence[tuple[int | None, int | None]],
-    seed: Mapping[int, int],
-) -> list[Game] | None:
-    """The round's games in bracket order with ESPN's winners, ``None`` when ESPN lists none."""
-    if not listed:
-        return None
-    two_sided = [g for g in listed if g.away is not None]
-    actual = {frozenset((g.home, g.away)): g for g in two_sided}
-    if len(actual) != len(two_sided):
-        raise ValueError("a pairing is listed twice")
-    expected = {frozenset(p) for p in pairs if p[0] is not None and p[1] is not None}
-    if set(actual) == expected:
-        out: list[Game] = []
-        for a, b in pairs:
-            if a is None or b is None:
-                out.append(Game(a, b))
-                continue
-            g = actual[frozenset((a, b))]
-            out.append(Game(a, b, _side(g)))
-        return out
-    # A pairing ESPN made by hand: play the games as ESPN lists them, if they are the
-    # teams still in and no one else (a bye team is one the listing leaves out).
-    still = {t for p in pairs for t in p if t is not None}
-    named = {t for g in two_sided for t in (g.home, g.away)}
-    byes = still - named
-    if not named <= still:
-        raise ValueError("the bracket's teams are not the teams still in")
-    games = [Game(g.home, g.away, _side(g)) for g in two_sided]
-    games += [Game(t, None) for t in sorted(byes, key=lambda t: seed.get(t, 99))]
-    if len(games) & (len(games) - 1):
+def _in_bracket_order(entities: Sequence[Game], seed: Mapping[int, int]) -> list[Game]:
+    """Games (and byes) in bracket order, the best seed first against the worst: neighbours
+    meet in the next round, so a bye shares its half with a game."""
+    key = [min(seed.get(t, 99) for t in (g.a, g.b) if t is not None) for g in entities]
+    ranked = sorted(range(len(entities)), key=lambda i: key[i])
+    size = len(entities)
+    if size & (size - 1):
         raise ValueError("the bracket is not a whole number of games wide")
-    return games
+    return [entities[ranked[place]] for place in bracket_order(size)]
+
+
+def _first_round(
+    listed: Sequence[EspnBracketGame],
+    seed: Mapping[int, int],
+    seeded: Sequence[int],
+    need: int,
+    rounds: int,
+) -> list[Game]:
+    """The first round: the teams ESPN names, plus the best seeds it leaves out as byes."""
+    named: list[int] = []
+    for g in listed:
+        named.extend(t for t in (g.home, g.away) if t is not None)
+    if len(named) != len(set(named)):
+        raise ValueError("a team plays twice in a round")
+    if len(named) > need:
+        raise ValueError("the bracket names more teams than make the playoffs")
+    field = [*named, *[t for t in seeded if t not in set(named)][: need - len(named)]]
+    two_sided = [g for g in listed if g.away is not None]
+    resting = [t for t in field if t not in {x for g in two_sided for x in (g.home, g.away)}]
+    if len(resting) != (1 << rounds) - need:
+        raise ValueError("the first round does not match the size of the field")
+    entities = [Game(g.home, g.away, _side(g)) for g in two_sided]
+    entities += [Game(t, None) for t in resting]
+    return _in_bracket_order(entities, seed)
+
+
+def _next_round(
+    listed: Sequence[EspnBracketGame] | None,
+    winners: Sequence[int | None],
+    alive: Sequence[int],
+    base: Field,
+) -> list[Game]:
+    """A later round: ESPN's games that are known, the rest from the winners. A one-sided
+    game here means the opponent is not known yet."""
+    if base.reseed:
+        derived = _reseeded(base, alive)
+    else:
+        if None in winners:
+            raise ValueError("a round has no winner to move on")
+        derived = [Game(a, b) for a, b in zip(winners[::2], winners[1::2], strict=True)]
+    known = [g for g in listed or () if g.away is not None]
+    if not known:
+        return derived
+    named = [t for g in known for t in (g.home, g.away)]
+    if len(named) != len(set(named)) or not set(named) <= set(alive):
+        raise ValueError("the bracket names teams that are no longer in")
+    by_pair = {frozenset((g.home, g.away)): g for g in known}
+    if set(by_pair) <= {frozenset((g.a, g.b)) for g in derived}:
+        # What ESPN lists are games the winners make: keep the order, add its winners.
+        return [
+            Game(g.a, g.b, _side(by_pair[frozenset((g.a, g.b))]))
+            if g.b is not None and frozenset((g.a, g.b)) in by_pair
+            else g
+            for g in derived
+        ]
+    left = [t for t in alive if t not in set(named)]
+    if len(left) % 2:
+        raise ValueError("a round has an odd team out")
+    left.sort(key=lambda t: base.seed.get(t, 99))
+    entities = [Game(g.home, g.away, _side(g)) for g in known]
+    entities += [Game(left[i], left[-1 - i]) for i in range(len(left) // 2)]
+    return _in_bracket_order(entities, base.seed)

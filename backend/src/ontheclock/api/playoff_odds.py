@@ -310,7 +310,16 @@ def _espn_bracket(
     try:
         if listed:
             report = bracket_report(
-                games, ids, done, start=1, now=now, reseed=reseed, espn=listed, round_weeks=weeks
+                games,
+                ids,
+                done,
+                start=1,
+                now=now,
+                reseed=reseed,
+                espn=listed,
+                round_weeks=weeks,
+                finished=max((w.week for w in getattr(snapshot, "weeks", ())), default=0),
+                week_scores=_week_scores(snapshot),
             )
             if "rebuilt from the seeds" not in report.caveats:
                 return report
@@ -326,6 +335,16 @@ def _espn_bracket(
     except (ValueError, KeyError, IndexError) as exc:
         log.info("ESPN history makes no title odds: %s", exc)
         return None
+
+
+def _week_scores(snapshot: Any) -> dict[tuple[int, int], float]:
+    """(team, scoring week) -> what the team's starters scored, from the history's weeks."""
+    return {
+        (t.id, w.week): sum(float(t.points.get(str(p), 0.0)) for p in t.starters)
+        for w in getattr(snapshot, "weeks", ())
+        for t in w.teams
+        if hasattr(t, "starters") and hasattr(t, "points")
+    }
 
 
 def keep_espn_odds(

@@ -63,6 +63,16 @@ def _snapshot(
     )
 
 
+def _scored(snapshot: SimpleNamespace, week: int, points: dict[int, float]) -> SimpleNamespace:
+    """``snapshot`` with each team's starter points in a scoring week (one starter each)."""
+    teams = [
+        SimpleNamespace(id=t, starters=[t], points={str(t): p}) for t, p in sorted(points.items())
+    ]
+    snapshot.weeks = [w for w in snapshot.weeks if w.week != week]
+    snapshot.weeks.append(SimpleNamespace(week=week, teams=teams))
+    return snapshot
+
+
 def _b(week: int, home: int, away: int | None, winner: str = "UNDECIDED") -> SimpleNamespace:
     return SimpleNamespace(week=week, home=home, away=away, winner=winner)
 
@@ -242,3 +252,184 @@ def test_the_extension_message_is_read_and_unknown_winners_refused() -> None:
     base["bracket"] = [{"week": 4, "home": 3, "away": 2, "winner": "TIE"}]
     with pytest.raises(ValidationError):
         EspnHistorySnapshot.model_validate(base)
+
+
+# ------------------------------------------------------------ the review of PR 1059
+
+
+def test_the_field_is_the_teams_espn_names_not_the_ones_we_would_pick() -> None:
+    # Four of six make it: ESPN has 6v2 and 5v4 (2 won a division), we would have 3 in.
+    bracket = _report(_snapshot(6, 4, [], [_b(4, 6, 2), _b(4, 5, 4)]))
+    assert bracket.caveats == ()
+    by = _by_team(bracket)
+    assert by[6].opponent == 2
+    assert by[5].opponent == 4
+    assert by[2].state == "in"
+    assert by[3].state == "out"
+    assert by[3].title == 0.0
+    assert by[1].state == "out"
+
+
+def test_byes_the_listing_leaves_out_go_to_the_best_seeds_not_named() -> None:
+    # 6 teams make it; ESPN lists 5v2 and 3v1 only: 6 and 4 rest.
+    by = _by_team(_report(_snapshot(6, 6, [], [_b(4, 5, 2), _b(4, 3, 1)])))
+    assert by[6].opponent is None
+    assert by[4].opponent is None
+    assert by[6].win_this == by[4].win_this == 1.0
+
+
+def test_a_bye_shares_a_half_with_a_game_when_the_pairings_are_not_ours() -> None:
+    # 6 and 4 rest, 5v2 and 3v1: the two byes must not meet in the semifinals.
+    listed = [_b(4, 6, None), _b(4, 4, None), _b(4, 5, 2), _b(4, 3, 1)]
+    played = [EspnGame(4, 5, 2, 140.0, 100.0), EspnGame(4, 3, 1, 140.0, 100.0)]
+    listed_done = [_b(4, 6, None), _b(4, 4, None), _b(4, 5, 2, W), _b(4, 3, 1, W)]
+    by = _by_team(_report(_snapshot(6, 6, played, listed_done)))
+    # Round 2: 6 plays the winner of 3v1 (team 3), 4 plays the winner of 5v2 (team 5).
+    assert by[6].opponent == 3
+    assert by[4].opponent == 5
+    assert by[6].opponent != 4
+    assert sum(t.title for t in by.values()) == pytest.approx(1.0)
+    first = _by_team(_report(_snapshot(6, 6, [], listed)))
+    assert sum(t.title for t in first.values()) == pytest.approx(1.0)
+    assert first[6].title > first[1].title
+
+
+def test_a_hand_made_pairing_with_byes_keeps_each_bye_beside_a_game() -> None:
+    listed_done = [_b(4, 6, None), _b(4, 5, None), _b(4, 4, 2, W), _b(4, 3, 1, W)]
+    played = [EspnGame(4, 4, 2, 140.0, 100.0), EspnGame(4, 3, 1, 140.0, 100.0)]
+    by = _by_team(_report(_snapshot(6, 6, played, listed_done)))
+    assert {by[6].opponent, by[5].opponent} == {3, 4}
+
+
+def test_a_later_round_listed_with_one_side_each_is_not_known_yet() -> None:
+    played = [EspnGame(4, 3, 2, 140.0, 100.0), EspnGame(4, 4, 1, 140.0, 100.0)]
+    listed = [
+        _b(4, 6, None),
+        _b(4, 5, None),
+        _b(4, 3, 2, W),
+        _b(4, 4, 1, W),
+        _b(5, 6, None),
+        _b(5, 5, None),
+    ]
+    bracket = _report(_snapshot(6, 6, played, listed))
+    assert bracket.round == "semifinals"
+    by = _by_team(bracket)
+    assert sum(1 for t in by.values() if t.state == "in") == 4
+    assert by[6].opponent == 3
+    assert by[5].opponent == 4
+
+
+def test_a_round_listed_in_part_uses_what_is_known_and_fills_the_rest() -> None:
+    played = [EspnGame(4, 3, 2, 140.0, 100.0), EspnGame(4, 4, 1, 140.0, 100.0)]
+    listed = [
+        _b(4, 6, None),
+        _b(4, 5, None),
+        _b(4, 3, 2, W),
+        _b(4, 4, 1, W),
+        _b(5, 6, 3),
+    ]
+    bracket = _report(_snapshot(6, 6, played, listed))
+    assert bracket.caveats == ()
+    by = _by_team(bracket)
+    assert by[6].opponent == 3
+    assert by[5].opponent == 4
+
+
+def test_the_first_week_of_a_two_week_round_counts() -> None:
+    semis = [EspnGame(4, 4, 1, 130.0, 80.0), EspnGame(4, 3, 2, 120.0, 100.0)]
+    listed = [_b(4, 4, 1, W), _b(4, 3, 2, W), _b(5, 4, 3)]
+    first_week = [EspnGame(5, 3, 4, 160.0, 100.0)]
+    snap = _snapshot(4, 4, [*semis, *first_week], listed, playoff_round_weeks=[1, 2])
+    _scored(snap, 5, {3: 160.0, 4: 100.0})
+    bracket = _report(snap)
+    by = _by_team(bracket)
+    assert by[3].title > 0.6 > 0.4 > by[4].title
+    assert bracket.two_week is True
+    assert bracket.week == 6  # the second week of the final is the one still to play
+    # Team 3's projection is the 160 it scored plus a normal week.
+    assert by[3].projected is not None
+    assert by[3].projected > 160.0
+
+
+def test_a_long_round_before_it_starts_is_two_weeks_and_says_so() -> None:
+    semis = [EspnGame(4, 4, 1, 130.0, 80.0), EspnGame(4, 3, 2, 120.0, 100.0)]
+    listed = [_b(4, 4, 1, W), _b(4, 3, 2, W), _b(5, 4, 3)]
+    bracket = _report(_snapshot(4, 4, semis, listed, playoff_round_weeks=[1, 2]))
+    assert bracket.two_week is True
+    assert bracket.week == 5
+
+
+def test_a_one_week_round_before_a_two_week_final_is_still_settled_from_points() -> None:
+    semis = [EspnGame(4, 4, 1, 130.0, 80.0), EspnGame(4, 3, 2, 120.0, 100.0)]
+    bracket = _report(
+        _snapshot(4, 4, semis, [_b(4, 4, 1), _b(4, 3, 2)], playoff_round_weeks=[1, 2])
+    )
+    by = _by_team(bracket)
+    assert by[1].state == by[2].state == "out"
+    assert bracket.round == "final"
+
+
+def test_a_round_of_two_weeks_is_not_settled_from_a_half_played_column() -> None:
+    # The final's column holds 160 v 100 after week one: still undecided.
+    semis = [EspnGame(4, 4, 1, 130.0, 80.0), EspnGame(4, 3, 2, 120.0, 100.0)]
+    listed = [_b(4, 4, 1, W), _b(4, 3, 2, W), _b(5, 4, 3)]
+    snap = _snapshot(4, 4, [*semis, EspnGame(5, 3, 4, 160.0, 100.0)], listed)
+    snap.playoff_round_weeks = [1, 2]
+    bracket = _report(snap)
+    assert bracket.round == "final"
+    assert _by_team(bracket)[3].state == "in"
+    assert _by_team(bracket)[4].state == "in"
+
+
+def _parse(listed: list[EspnBracketGame], playoff_teams: int = 4) -> Any:
+    return field_from_espn(
+        listed,
+        seeded=[6, 5, 4, 3, 2, 1],
+        playoff_teams=playoff_teams,
+        regular_weeks=3,
+        reseed=False,
+    )
+
+
+@pytest.mark.parametrize(
+    "listed",
+    [
+        [
+            EspnBracketGame(4, 6, 5),
+            EspnBracketGame(5, 4, 3),
+            EspnBracketGame(6, 6, 4),
+            EspnBracketGame(7, 6, 4),
+        ],  # too many rounds
+        [EspnBracketGame(4, 6, 5), EspnBracketGame(4, 4, 3), EspnBracketGame(6, 6, 4)],  # a gap
+        [EspnBracketGame(4, 6, 6), EspnBracketGame(4, 4, 3)],  # a team plays itself
+        [EspnBracketGame(4, 6, 99), EspnBracketGame(4, 4, 3)],  # an unknown away team
+        [EspnBracketGame(4, 6, 5), EspnBracketGame(4, 5, 4)],  # a team twice in a round
+        [EspnBracketGame(4, 6, 5), EspnBracketGame(4, 4, 3), EspnBracketGame(4, 2, 1)],  # too many
+        [EspnBracketGame(4, 6, 5)],  # too few games for the field
+        [EspnBracketGame(5, 6, 5), EspnBracketGame(5, 4, 3)],  # does not start after the season
+    ],
+)
+def test_odd_listings_are_refused(listed: list[EspnBracketGame]) -> None:
+    with pytest.raises(ValueError, match=r"\w"):
+        _parse(listed)
+
+
+def test_a_later_round_naming_teams_that_are_out_is_refused() -> None:
+    listed = [
+        EspnBracketGame(4, 6, 5, W),
+        EspnBracketGame(4, 4, 3, W),
+        EspnBracketGame(5, 6, 3),  # team 3 lost
+    ]
+    with pytest.raises(ValueError, match=r"\w"):
+        _parse(listed)
+
+
+def test_a_field_that_is_not_a_whole_number_of_games_wide_is_refused() -> None:
+    with pytest.raises(ValueError, match=r"\w"):
+        field_from_espn(
+            [EspnBracketGame(4, 6, 5), EspnBracketGame(4, 4, 3), EspnBracketGame(4, 2, 1)],
+            seeded=[6, 5, 4, 3, 2, 1],
+            playoff_teams=6,
+            regular_weeks=3,
+            reseed=False,
+        )
