@@ -312,6 +312,7 @@ def test_a_long_chain_is_read_back_six_seasons_and_no_more(
     assert body["seasons"] == MAX_SEASONS == 6
     assert body["games"] == MAX_SEASONS
     assert f"/league/{ids[-1]}" not in fake_sleeper.calls
+    assert fake_sleeper.calls.count("/state/nfl") == 1  # asked once for the whole chain
 
 
 def test_a_season_before_its_first_week_reads_no_matchups_but_last_year_still_counts(
