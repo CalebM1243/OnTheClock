@@ -26,7 +26,9 @@ class _Fed(FakeSource):
     def watched_by(self, viewer: str) -> None:
         self.viewers.append(viewer)
 
-    def accept_feed(self, picks: list[Any], draft: Any | None) -> bool:
+    def accept_feed(
+        self, picks: list[Any], draft: Any | None, traded: list[Any] | None = None
+    ) -> bool:
         return True
 
     def feed_unreadable(self, viewer: str | None = None) -> bool:
