@@ -208,9 +208,16 @@ function Body(props: {
   const { board, notes } = props;
   if (board === null)
     return (
-      <p class="ots-status" role="status">
-        Building your board…
-      </p>
+      <div class="otb-loading">
+        <p class="otb-count" role="status">
+          Building your board…
+        </p>
+        <div class="ots-skel" aria-hidden="true">
+          {Array.from({ length: 8 }, (_, i) => (
+            <i key={i} />
+          ))}
+        </div>
+      </div>
     );
   if (board.kind === "needs-key") return <KeyForm wrongKey={board.wrongKey} onKey={props.onKey} />;
   if (board.kind === "problem")
@@ -226,13 +233,14 @@ function Body(props: {
     );
   return (
     <>
-      <About board={board.value} />
       {notes.problem !== "" && (
         <p class="otd-problem" role="alert">
           {notes.problem}
         </p>
       )}
+      <StandIn board={board.value} />
       <Chosen board={board.value} view={props.view} notes={notes} onSeeNotes={props.onSeeNotes} />
+      <About board={board.value} />
     </>
   );
 }
@@ -258,6 +266,21 @@ function Chosen(props: {
     case "notes":
       return <NotesView board={board} players={byId} notes={notes} />;
   }
+}
+
+/** Said above the list, not only in the fold under it, when another season's numbers stand in. */
+function StandIn(props: { readonly board: BoardOut }): JSX.Element | null {
+  const { board } = props;
+  if (!board.standsInFor) return null;
+  return (
+    <p class="otb-count">
+      These are {board.season ?? "last"} season projections,{" "}
+      {board.unread
+        ? `because ${board.standsInFor}'s could not be read`
+        : `until ${board.standsInFor}'s are out`}
+      .
+    </p>
+  );
 }
 
 /** One line on where the numbers come from, so nobody mistakes them for magic. */

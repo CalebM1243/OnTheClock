@@ -19,7 +19,7 @@ export function GoLink(props: {
   const verb = props.what === "lineup" ? "Change it on" : "Make the move on";
   return (
     <p class="otl-go">
-      <a class="ot-btn" href={href} target="_blank" rel="noopener noreferrer">
+      <a class="ot-btn" data-kind="primary" href={href} target="_blank" rel="noopener noreferrer">
         {verb} {siteName(props.go.platform)}
       </a>
     </p>

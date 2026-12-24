@@ -88,7 +88,7 @@ export function PlayerList(props: {
     <ol class="otp-players" aria-label="Players left">
       {props.players.map((player) => (
         <li key={player.playerId}>
-          <span class="otp-pos" data-pos={player.position ?? ""}>
+          <span class="ot-pos" data-pos={player.position ?? ""}>
             {player.position ?? "?"}
           </span>
           <span class="otp-name">
@@ -128,7 +128,7 @@ export function Picks(props: {
                 ? `${pick.round}.${String(pick.pickNo - (pick.round - 1) * props.teams).padStart(2, "0")}`
                 : `$${pick.price}`}
             </span>
-            <span class="otp-pos" data-pos={pick.position ?? ""}>
+            <span class="ot-pos" data-pos={pick.position ?? ""}>
               {pick.position ?? "?"}
             </span>
             <span class="otp-name">
@@ -235,7 +235,7 @@ function Filters(props: {
         autocomplete="off"
         spellcheck={false}
       />
-      <div class="otp-chips" role="group" aria-label="Position">
+      <div class="ot-chips" role="group" aria-label="Position">
         {[null, ...POSITIONS].map((p) => (
           <button
             type="button"

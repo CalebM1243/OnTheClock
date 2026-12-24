@@ -381,16 +381,56 @@ If the domain or the service's name ever changes, set the repository *variables*
 To turn automatic deploys off, delete the `RAILWAY_TOKEN` environment secret (or, in Railway,
 delete the token). New models still go up the usual way: step 7 with `-Models`.
 
-**Server back with an empty disk** (the trial or plan ended and the server stopped, and
-the volume came back empty): Actions > deploy > Run workflow brings it back. When nothing
-answered `/healthz` before the deploy (it asks six times over about a minute) and the new
-server is healthy on the right commit, the deploy accepts it without models, prints a
-warning, and does not roll back. A live server that had models, or that answered without
-saying, followed by one without still rolls back. Then, once:
-1. From the PC: `deploy\railway-deploy.ps1 -Models <folder>` to load the models.
-2. Sign in again (accounts are not copied anywhere).
-3. Turn phone alerts on again on each phone.
-4. Open each ESPN league once so its page is filled again.
+### Server back with an empty disk
+
+The trial or plan ended and the server stopped, and the volume came back empty, or the
+volume was lost. Do these in this order.
+
+1. On the PC, stop the daily copy and put a second copy of it somewhere else:
+   `.\deploy\captures-task.ps1 -Action Unregister`, then copy `data\server-captures` to
+   another folder. Do this first: until
+   [#1296](https://github.com/CalebM1243/OnTheClock/issues/1296) is finished, a daily copy
+   from a rebuilt server can delete the old accounts' ESPN numbers from the PC.
+2. If [sign-up is open](#opening-sign-up-to-anyone), close it first: in Railway
+   **Variables** set `ONTHECLOCK_SIGNUP=invite`. A stranger who signed in before step 4
+   would get an old account's number, and with it that account's saved ESPN numbers.
+   Then Actions > deploy > Run workflow brings the server back. When nothing answered
+   `/healthz` before the deploy (it asks six times over about a minute) and the new server
+   is healthy on the right commit, the deploy accepts it without models, prints a warning,
+   and does not roll back. A live server that had models, or that answered without saying,
+   followed by one without still rolls back. Then, from the PC,
+   `deploy\railway-deploy.ps1 -Models <folder>` (add `-Exclusions <file>` if you have the
+   list of people who asked not to be profiled). **Nobody signs in yet.**
+3. Put the saved files back over the new server's own. It does not matter that it has
+   recorded something by now: the old files replace it. With the Railway CLI (untested
+   here; its [volume manual](https://docs.railway.com/cli/volume) describes it),
+   `railway volume files upload <local> <remote> --overwrite`, where `<local>` is a file
+   or folder and `<remote>` is a path from the volume's root, which the server sees as
+   `/data`:
+   * `manifest.jsonl` and each capture folder to `/captures` (not `task.log`,
+     `espn-numbers`, `wednesday` or `before-*`)
+   * `espn-numbers\` to `/espn-numbers`
+   * the files in `wednesday\` to `/own_week`
+4. Restart the service at once (the service's **Deployments**, the **...** menu,
+   **Restart**). The start gives the uploaded files to the server's user, and new accounts
+   are numbered above the old ones.
+5. `.\deploy\captures-task.ps1 -Action RunNow` must end with exit 0. Then
+   `-Action Register`. **Keep the second copy from step 1** until
+   [#1296](https://github.com/CalebM1243/OnTheClock/issues/1296) is finished: once a new
+   account has saved ESPN numbers, the daily copy removes the old accounts' folders from
+   `data\server-captures`.
+6. Now sign in, turn phone alerts on again on each phone, and open each ESPN league once.
+   Set `ONTHECLOCK_SIGNUP` back to `open` if you closed it in step 2.
+
+What can't come back: accounts, the invite list, notes, saved trade offers, shared past
+drafts, phone alerts, and the list of people who asked not to be profiled if it was kept
+only on the volume. Send that list again **before** past drafts are read. ESPN numbers
+saved after the restore go into a second folder for the same league, because the folder's
+name depends on a secret that is never copied; both folders are good.
+
+**If the server doesn't start because its disk is full** ("database or disk is full" or
+"disk I/O error" in the log), `railway ssh` can't open it. Delete `/own_week` files with
+`railway volume files delete`, or make the volume bigger, then restart.
 
 **Roll back by hand**: in Railway, the service's **Deployments**, an earlier one, the
 **...** menu, **Rollback** (or **Redeploy**). The next merge deploys `main` again; to
@@ -517,6 +557,8 @@ set:
 | `ONTHECLOCK_SIGNUP` | `open` (or `invite` to close it again) |
 | `ONTHECLOCK_MAX_ACCOUNTS` | accounts in all after which new people are told it is full (default 200, at most 5000) |
 | `ONTHECLOCK_NEW_ACCOUNTS_PER_DAY` | new accounts per UTC day (default 50) |
+| `ONTHECLOCK_LEAGUE_COPIES_TOTAL_MB` / `ONTHECLOCK_ESPN_UPLOADS_TOTAL_MB` / `ONTHECLOCK_ESPN_NUMBERS_TOTAL_MB` | the totals of the three saved-ESPN stores (defaults 50, 40, 20; the league pages are 20 on a volume of 1 GB or less; sizes in [CAPACITY.md](CAPACITY.md#saved-espn-data-accounts-against-disk-and-memory-issue-1109-2026-12-24)). While sign-up is open the dated numbers are kept for the operator's account only |
+| `ONTHECLOCK_IMPORTS_ACCOUNT_MB` / `ONTHECLOCK_IMPORTS_TOTAL_MB` / `ONTHECLOCK_IMPORTS_MIN_FREE_MB` | size limits for the shared past drafts: one account (default 10, or 3 on a volume of 1 GB or less), all accounts (100, or 20), and the free disk below which nothing new is saved (100). Not set, the server picks from its volume's size when it starts. A draft is at most 32 teams, 60 rounds and 2,000 picks |
 
 and deploy what Railway offers. In production the server **refuses to start** with
 `open` unless `ONTHECLOCK_DATA_KEY` is set: strangers' emails would otherwise be stored
@@ -651,12 +693,8 @@ session. The database keeps only hashes of sessions, like keys. Details:
   token: `.\deploy\model-promote-task.ps1 -Action Register -NewToken`.
 * **New models are wrong**: `ontheclock admin models rollback` (above) puts the previous
   folder back; a deploy from the PC with `-Models` replaces them too.
-* **Lost the volume**: every account is gone; create them again (new keys). Models come
-  back by themselves from the PC's model task within the hour (`models: missing`, see
-  "A server that lost its models" above). The PC's copy of the in-season records stops
-  with "fewer than ... known here" until you either put the copy back on the new, still
-  empty server or run `captures-task.ps1 -Action RunNow -NewRecord` once: see
-  [CAPTURES.md](CAPTURES.md), "After the server lost its disk".
+* **Lost the volume**: every account is gone. Follow "Server back with an empty disk"
+  above, in its order: saved files go back before anyone signs in.
 * **Roll back**: in the service's **Deployments**, pick an earlier one, **Rollback**
   (or **Redeploy**).
 * **The deploy workflow failed**: open the run in **Actions**. "a check did not pass":

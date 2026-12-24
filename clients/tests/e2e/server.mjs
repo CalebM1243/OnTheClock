@@ -8,6 +8,8 @@ import { readFileSync, readdirSync } from "node:fs";
 import { createServer } from "node:http";
 import { extname, join } from "node:path";
 
+import { themeInitHash } from "../../scripts/theme-init-plugin.mjs";
+
 /** One websocket text frame, server to client (never masked). */
 function frame(text) {
     const data = Buffer.from(text);
@@ -64,7 +66,7 @@ const TYPES = {
 };
 
 const DASHBOARD_CSP =
-    "default-src 'none'; script-src 'self'; connect-src 'self'; img-src 'self' data:; " +
+    `default-src 'none'; script-src 'self' '${themeInitHash()}'; connect-src 'self'; img-src 'self' data:; ` +
     "style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; " +
     "manifest-src 'self'; worker-src 'self'";
 

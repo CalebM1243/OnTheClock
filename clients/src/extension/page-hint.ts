@@ -60,17 +60,17 @@ export function hintText(hint: PageHint, read?: number | "never", now = Date.now
   switch (hint) {
     case "welcome":
       return {
-        title: "Welcome to OnTheClock",
+        title: "Welcome to Handcuff",
         lines: [
           "Two steps and you're ready: sign in below, then check your setup.",
-          "After that, open your draft room on Sleeper or ESPN and the panel appears on its own. In the season, open your ESPN league page and OnTheClock reads it for the Lineup and Waivers pages (Sleeper: use the website).",
+          "After that, open your draft room on Sleeper or ESPN and the panel appears on its own. In the season, open your ESPN league page and Handcuff reads it for the Lineup and Waivers pages (Sleeper: use the website).",
         ],
       };
     case "draft":
       return {
         title: "You're in a draft room",
         lines: [
-          "The panel sits at the right side of the draft page. If you closed it, look for the small OnTheClock button at the bottom right.",
+          "The panel sits at the right side of the draft page. If you closed it, look for the small Handcuff button at the bottom right.",
           "If nothing is there, check your setup below, then reload the draft page.",
         ],
       };
@@ -85,7 +85,7 @@ export function hintText(hint: PageHint, read?: number | "never", now = Date.now
       return {
         title: "This is your ESPN league",
         lines: [
-          "OnTheClock reads it for the Lineup and Waivers pages, and keeps it up to date while Chrome is open.",
+          "Handcuff reads it for the Lineup and Waivers pages, and keeps it up to date while Chrome is open.",
           read === undefined || read === "never"
             ? "It hasn't been read yet. Sign in below if you haven't, then reload this page."
             : `Last read ${ago(read, now)}.`,
@@ -101,7 +101,7 @@ export function hintText(hint: PageHint, read?: number | "never", now = Date.now
       };
     case "other":
       return {
-        title: "OnTheClock works in draft rooms and ESPN league pages",
+        title: "Handcuff works in draft rooms and ESPN league pages",
         lines: [
           "It runs on Sleeper draft pages (sleeper.com/draft/nfl/…), ESPN fantasy football draft rooms (fantasy.espn.com/football/draft…) and your ESPN league pages (fantasy.espn.com/football/…).",
         ],

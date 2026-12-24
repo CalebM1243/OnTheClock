@@ -27,7 +27,7 @@ from ontheclock.sessions.espn_players import SleeperPlayerList
 
 log = logging.getLogger(__name__)
 
-NEEDS_ACCOUNT = "Sharing needs your own OnTheClock account: sign in on the extension's settings."
+NEEDS_ACCOUNT = "Sharing needs your own Handcuff account: sign in on the extension's settings."
 NOT_SET_UP = (
     "This server doesn't save drafts yet: its operator has to set "
     "ONTHECLOCK_DATA_KEY and ONTHECLOCK_IMPORT_SALT."
