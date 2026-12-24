@@ -1,6 +1,7 @@
 /** The account page's own styles, over the shared site look and the stats page's. */
 export const ACCOUNT_CSS = `
-.ots-frame { max-width: 760px; }
+/* The frame is as wide as every other page's (#1308); reading text stays narrow. */
+.ots-frame > :not(.ots-header, .ot-sitefoot) { max-width: 760px; }
 .ots-card p { color: var(--ot-text-2); }
 .ota-facts { display: grid; grid-template-columns: minmax(120px, 16em) minmax(0, 1fr); gap: var(--ot-space-2) var(--ot-space-4); margin: 0 0 var(--ot-space-3); }
 /* A phone has no room for two columns: each value goes under its name. */

@@ -74,7 +74,7 @@ export function SignInPage(props: {
   const signup = useAccountProbe()?.signup;
   return (
     <div class="ots-frame">
-      <PageHeader page={props.page === "account" ? null : props.page} heading={null} />
+      <PageHeader page={props.page} heading={null} />
       <PageTitle>{title}</PageTitle>
       {props.note !== undefined && (
         <p class="ots-status" role="status">

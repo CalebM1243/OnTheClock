@@ -132,15 +132,6 @@
             .site-name b {
                 font-weight: inherit;
             }
-            .site-name span {
-                color: var(--ot-muted);
-                font-weight: 500;
-            }
-            .site-name span::before {
-                content: "/";
-                margin-right: 10px;
-                color: var(--ot-line-strong);
-            }
             .site-row {
                 display: flex;
                 gap: 2px;
@@ -209,12 +200,6 @@
                 .site-bar {
                     padding: 0 12px;
                     margin-top: 12px;
-                }
-            }
-            @media (max-width: 374px) {
-                .site-name b,
-                .site-name span::before {
-                    display: none;
                 }
             }
             @media (max-width: 720px) {
@@ -325,7 +310,7 @@
                             fill="var(--ot-mark-starter, #ffb224)"
                             mask="url(#ott-b)"
                         /></svg
-                    ><b>Handcuff</b> <span>terms</span></a
+                    ><b>Handcuff</b></a
                 >
                 <nav class="site-row" aria-label="Handcuff pages">
                     <a href="/app/league/">League</a>

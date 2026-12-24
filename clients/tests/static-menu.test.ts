@@ -38,11 +38,7 @@ describe.each(["guide", "privacy", "terms"])("the %s page", (name) => {
   });
 });
 
-describe.each([
-  ["guide", "guide"],
-  ["privacy", "privacy"],
-  ["terms", "terms"],
-])("the %s page's logo and name", (name, label) => {
+describe.each(["guide", "privacy", "terms"])("the %s page's logo and name", (name) => {
   const doc = page(name);
   const logo = readFileSync(resolve("src/ui/common.tsx"), "utf8");
   it("has the app's logo", () => {
@@ -55,10 +51,21 @@ describe.each([
       expect(logo).toContain(`d="${path}"`);
     expect(svg?.querySelectorAll("rect[rx='8.5']").length).toBe(2);
   });
-  it("has the name and the page's own label, and links to the app", () => {
+  it("has the name with nothing after it, and links to the app", () => {
     const link = doc.querySelector("a.site-name");
     expect(link?.getAttribute("href")).toBe("/app/");
     expect(link?.querySelector("b")?.textContent).toBe("Handcuff");
-    expect(link?.querySelector("span")?.textContent).toBe(label);
+    expect(link?.textContent?.trim()).toBe("Handcuff");
+  });
+});
+
+describe.each(["guide", "privacy", "terms"])("the %s page's header frame", (name) => {
+  it("is as wide, and as far in from the edges, as the app's (#1308)", () => {
+    const html = readFileSync(resolve(`src/dashboard/${name}/index.html`), "utf8");
+    const app = /\.ots-frame \{[^}]*max-width: (\d+px)/.exec(
+      readFileSync(resolve("src/site/base.ts"), "utf8"),
+    )?.[1];
+    expect(app).toBe("1080px");
+    expect(html).toMatch(new RegExp(`\\.site-bar,\\s*\\.site-foot \\{\\s*max-width: ${app};`));
   });
 });

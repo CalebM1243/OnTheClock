@@ -26,17 +26,10 @@ html, body { margin: 0; min-height: 100%; background: var(--ot-bg); color: var(-
 .ots-header .ots-logoline { margin: 0; font-size: var(--ot-text-lg); font-weight: 700; display: flex; align-items: center; gap: 10px; letter-spacing: -0.01em; }
 .ots-header .ots-logoline svg { color: var(--ot-accent-text); flex: none; }
 .ots-header .ots-logoline .ots-brand { font-weight: inherit; }
-.ots-header .ots-logoline span { color: var(--ot-muted); font-weight: 500; }
-.ots-header .ots-logoline span::before { content: "/" / ""; margin-right: 10px; color: var(--ot-line-strong); }
-.ots-header .ots-logoline span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 720px) {
-  /* The title and the Menu button share one line; a title too long for it is cut, not wrapped. */
   .ots-header .ots-logoline { flex: 1 1 0; min-width: 0; white-space: nowrap; }
   .ots-header { padding-bottom: var(--ot-space-2); }
 }
-/* Under 375 px (a narrow Android, or text at 130%) the page's name matters more than the
-   brand: "Handcuff /" is hidden but still read out, so the name shows whole. */
-@media (max-width: 374px) { .ots-header .ots-logoline .ots-brand { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; } .ots-header .ots-logoline span::before { content: none; } }
 .ots-pages { display: flex; flex-wrap: wrap; gap: 2px; margin: calc(-1 * var(--ot-space-1)) 0 0; }
 .ots-pages a { display: inline-flex; align-items: center; min-height: var(--ot-control); padding: 0 var(--ot-space-3); border-bottom: 2px solid transparent; color: var(--ot-muted); font-size: var(--ot-text-sm); font-weight: 600; text-decoration: none; white-space: nowrap; }
 .ots-pages a:hover { color: var(--ot-text); }
