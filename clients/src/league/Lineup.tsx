@@ -24,7 +24,7 @@ import { Counted, RainNote, shownPoints } from "./counted";
 import { LINEUP_CSS } from "./lineup.styles";
 import { coverTexts } from "./cover";
 import { loadLineup, type LoadedLineup } from "./lineup-load";
-import { WhatChanged, useNews, whatChanged } from "./what-changed";
+import { WhatChanged, lineupItemHolds, useNews, whatChanged } from "./what-changed";
 import { Freshness, useLiveRead } from "./keep-current";
 import {
   ageText,
@@ -143,7 +143,12 @@ export function Lineup(props: LineupProps): JSX.Element {
     replaces: (answer) => answer.kind !== "problem",
   });
   const { loaded, ask, refresh: again } = read;
-  const news = useNews(loaded?.kind === "ok" ? loaded.lineup : null, read.arrivedAt, whatChanged);
+  const news = useNews(
+    loaded?.kind === "ok" ? loaded.lineup : null,
+    read.arrivedAt,
+    whatChanged,
+    lineupItemHolds,
+  );
   const pickups = usePickups(props, loaded);
   // The rain forecast was still being read: ask once more, by itself, in a few seconds.
   const [asked, setAsked] = useState(false);
@@ -197,7 +202,7 @@ export function Lineup(props: LineupProps): JSX.Element {
         onRefresh={again}
         rainAsked={asked}
         notice={<Freshness read={read} what="a newer lineup" />}
-        news={<WhatChanged news={news.news} onDismiss={news.dismiss} />}
+        news={<WhatChanged news={news.news} now={now()} onDismiss={news.dismiss} />}
       />
     </PickupContext.Provider>
   );
@@ -781,7 +786,9 @@ function Advised(props: { readonly lineup: LineupOut; readonly go?: Go }): JSX.E
       )}
       {survive && survive.teamsLeft > 1 && <AtRisk survive={survive} />}
       <section class="ots-card" aria-labelledby="otl-lineup-best">
-        <h2 id="otl-lineup-best">Best lineup</h2>
+        <h2 id="otl-lineup-best" tabIndex={-1}>
+          Best lineup
+        </h2>
         <table class="otl-table">
           <thead>
             <tr>
