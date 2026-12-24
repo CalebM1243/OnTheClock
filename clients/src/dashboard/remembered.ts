@@ -3,7 +3,7 @@
  * the last draft, the team per draft). Its own module so the stats page can share the
  * key without loading the draft panel.
  */
-import { ESPN_FEED_ID } from "../core/channel";
+import { ESPN_FEED_ID } from "../core/ids";
 import { draftIdFromInput } from "../core/sleeper";
 
 /** A draft worth remembering: a Sleeper draft's number or an ESPN feed id. */

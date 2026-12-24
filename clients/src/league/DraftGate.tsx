@@ -14,6 +14,7 @@ import {
   oldReadText,
   type LeagueFetch,
 } from "./load";
+import { chosenEspnLeague } from "./espn-choice";
 import type { TabProps } from "./types";
 
 /** The tabs this stands in front of. */
@@ -73,7 +74,11 @@ function useLeagueState(props: TabProps): Known | null {
         );
       }
     } else {
-      void loadEspnLeagues(fetch, serverUrl, token, STATE_TIMEOUT_MS).then((result) => {
+      // The read the bar shares; the gate itself waits no longer than its own limit.
+      const late = new Promise<{ kind: "late" }>((r) =>
+        setTimeout(() => r({ kind: "late" }), STATE_TIMEOUT_MS),
+      );
+      void Promise.race([loadEspnLeagues(fetch, serverUrl, token), late]).then((result) => {
         const chosen = storage.getItem(ESPN_CHOICE_KEY);
         const shown =
           result.kind === "ok"
@@ -170,7 +175,9 @@ function BeforeDraft(props: {
 export function DraftGate(props: TabProps & { readonly children: () => JSX.Element }): JSX.Element {
   const { children, ...shared } = props;
   const known = useLeagueState(shared);
-  if (known === null) return <p class="ots-status">Reading the league…</p>;
+  // A league this browser chose is read beside its state (#1008), not after it.
+  const beside = shared.platform === "espn" && chosenEspnLeague(shared.storage) !== null;
+  if (known === null) return beside ? children() : <p class="ots-status">Reading the league…</p>;
   const { state } = known;
   if (state === null || state.kind === "drafted") return children();
   if (state.kind === "over") return <SeasonOver onOpen={shared.onOpenTab} />;

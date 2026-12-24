@@ -1,5 +1,5 @@
 /** Finding a Sleeper draft's id in what a page or a person gives us. */
-import { DRAFT_ID } from "./channel";
+import { DRAFT_ID } from "./ids";
 
 /** The draft a Sleeper page shows, from its address; null on any other page. */
 export function draftIdFromUrl(href: string): string | null {

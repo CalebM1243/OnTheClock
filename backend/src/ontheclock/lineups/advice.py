@@ -137,6 +137,10 @@ class Advice:
     fine: bool = False
     """The set lineup is worth keeping: the best one adds too few points to act on, and
     its swaps are among the close calls."""
+    after: tuple[tuple[str, str | None], ...] = ()
+    """Slot and player of the lineup the page tells the manager to have: the set seats,
+    with the hole fixes and the listed changes made (``best`` also has the swaps too small
+    to list, seated afresh). Empty when there is no lineup to set."""
 
 
 class _Roster:
@@ -478,6 +482,39 @@ def _set_aside(
     return listed, small, after
 
 
+def _after_seats(
+    roster: _Roster,
+    by_seat: Sequence[str],
+    after: set[str],
+    found: Sequence[Hole],
+    listed: Sequence[Swap],
+) -> list[str | None]:
+    """Who sits in each of ``roster``'s seats once the fixes and the listed changes are
+    made: everybody who stays keeps the seat he is set in, and each player brought in
+    takes the seat of the one he replaces (or the nearest he can reach)."""
+    placed: list[str | None] = [p if p in after else None for p in by_seat]
+    index = {p: i for i, p in enumerate(by_seat) if p != EMPTY}
+    seats = roster.week.seats
+    wants: list[tuple[str, int | None]] = []
+    for hole in found:
+        if hole.fix is None or hole.fix.start is None:
+            continue
+        if hole.player is not None:
+            target = index.get(hole.player)
+        else:
+            target = next(
+                (i for i, p in enumerate(by_seat) if p == EMPTY and seats[i].value == hole.slot),
+                None,
+            )
+        wants.append((hole.fix.start, target))
+    wants += [(s.start, index.get(s.sit or "")) for s in listed if s.start is not None]
+    wants += [(p, None) for p in sorted(after)]
+    for player, target in wants:
+        if player in after and player not in placed:
+            roster.place(placed, player, target)
+    return placed
+
+
 def _single_swaps(
     planner: _Planner, lineup: set[str], active: Sequence[str]
 ) -> list[tuple[str, str]]:
@@ -699,6 +736,7 @@ def advise(week: LineupWeek) -> Advice:
     wins = None if week.knockout is not None else planner
     theirs, known = against.theirs, week.mine.starters is not None
     open_seats = iter(roster.seating(lineup))
+    open_after = iter(_after_seats(roster, mine.by_seat, after, found, listed))
     return Advice(
         starters_known=known,
         best=tuple(
@@ -723,6 +761,10 @@ def advise(week: LineupWeek) -> Advice:
         survive=survive,
         scoreboard=_scoreboard(full, then_in, theirs) if known else None,
         fine=bool(small) and not listed and not found,
+        after=tuple(
+            (seat.value, locked[i]) if i in locked else (seat.value, next(open_after))
+            for i, seat in enumerate(week.seats)
+        ),
     )
 
 

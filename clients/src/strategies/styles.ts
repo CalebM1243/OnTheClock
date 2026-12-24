@@ -21,8 +21,6 @@ export const STRATEGIES_CSS = `
 .otg-rows { display: flex; flex-direction: column; }
 .ots-frame .otg-row { margin: 0; border-top: 1px solid var(--ot-line); }
 .otg-row:first-child { border-top: 0; }
-.otg-row > summary::after { content: "+"; margin-left: auto; color: var(--ot-faint); font-weight: 700; }
-.otg-row[open] > summary::after { content: "\\2212"; }
 .otg-row > summary { display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--ot-space-3); min-height: 44px; padding: 8px 0; cursor: pointer; line-height: 1.3; }
 .otg-name { font-weight: 650; }
 .otg-effects { color: var(--ot-muted); font-size: var(--ot-text-sm); }
