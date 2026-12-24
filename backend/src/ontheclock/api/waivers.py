@@ -36,7 +36,16 @@ from ontheclock.api.turns import TooManyWaiting, places_of, turns_of
 from ontheclock.config import Settings
 from ontheclock.domain.enums import RosterSlot
 from ontheclock.domain.models import DomainModel
-from ontheclock.league_copies import Apply, Copy, Kind, keep_copy, restore_kinds, restored
+from ontheclock.keep_seconds import keep_for
+from ontheclock.league_copies import (
+    Apply,
+    Copy,
+    Kind,
+    keep_copy,
+    read_ran_out,
+    restore_kinds,
+    restored,
+)
 from ontheclock.lineups.espn import espn_week, keep_espn_week
 from ontheclock.lineups.league import LineupWeek
 from ontheclock.powerrank.store import KEEP_SECONDS, PowerStore
@@ -793,7 +802,8 @@ async def espn_waivers_from_snapshot(
         games=games,
         settled=settled,
     )
-    await keep_copy(request, league_id, Kind.WAIVERS, raw, read_at)
+    kind = Kind.WAIVERS_PRE if snapshot.drafted is False else Kind.WAIVERS
+    await keep_copy(request, league_id, kind, raw, read_at)
     await _keep_numbers(request, league_id, snapshot, read_at, lines)
     await forget_if_deleted(request.app, _caller_account(request))
     return await streamed(advice, lines, guillotine_view(snapshot))
@@ -859,6 +869,7 @@ def _keep_waivers(
         sleeper=sleeper,
         corrected=corrected,
         settled=settled,
+        keep=keep_for(snapshot.drafted),
     )
     _keep_for_trades(app, caller, league_id, snapshot, read_at, age, statuses, byes, games, sleeper)
     keep_espn_week(app, caller, league_id, snapshot, read_at, age, statuses, byes, games, sleeper)
@@ -918,6 +929,10 @@ def _keep_for_trades(
     get_trade_store_of(app).put(caller, league_id, league, age=age)
 
 
+BEFORE_DRAFT = (
+    "This league was last read on ESPN before its draft, more than a week ago: open it on "
+    "ESPN again (with the extension) to see this week."
+)
 REOPEN = (
     "The NFL week has moved on since this league was read: open it on ESPN again "
     "(with the extension) to see this week. Once the NFL regular season is over there "
@@ -1054,9 +1069,16 @@ async def _current_of(
     app: FastAPI, caller: str, league_id: str, *, this_week_only: bool, ended_ok: bool = False
 ) -> Kept | None:
     """:func:`current_league` without a request (the phone alerts)."""
-    kept = get_espn_store_of(app).get(caller, league_id)
+    store = get_espn_store_of(app)
+    kept = store.get(caller, league_id)
     if kept is None:
         return None
+    if kept.keep > KEEP_SECONDS and store.age(kept) >= KEEP_SECONDS:
+        # Kept for weeks because the league had not drafted: a read from before the draft
+        # is never this week's advice (issue #997). The League page still lists it.
+        if ended_ok:
+            return None
+        raise HTTPException(status_code=409, detail=BEFORE_DRAFT)
     if not ended_ok:
         await _check_season_over(app, kept)
     if get_espn_news(app) is None:
@@ -1214,6 +1236,12 @@ async def espn_waivers_kept(
 ) -> WaiverAdvice:
     kept = await current_league(request, league_id)
     if kept is None:
+        if await read_ran_out(request, league_id, "waivers"):
+            raise HTTPException(
+                status_code=410,
+                detail="The last ESPN read of this league has expired: "
+                "open the league on ESPN with the extension.",
+            )
         raise HTTPException(
             status_code=404,
             detail="No ESPN read of this league yet: open the league on ESPN with the extension.",

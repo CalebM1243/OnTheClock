@@ -220,9 +220,14 @@
                     time they open the league's pages (at most every 30 minutes). From ESPN it sends
                     every team's player ids and the teams' display names, but never a manager's name
                     or account. The advice worked out from it is kept in the server's memory for up
-                    to a week. From the same ESPN read, the lineup tab also keeps each team's
+                    to a week; for a league that ESPN says has not drafted yet, up to 45 days,
+                    so a holiday away from your computer in August doesn't make it look unread
+                    (once a draft is seen, the week applies again). The same goes for the league's
+                    scouting report. From the same ESPN read, the lineup tab also keeps each team's
                     starters and your opponent for the week (up to seven days, deleted with the
-                    account).
+                    account). After a read runs out, the server remembers only that it ran out
+                    (a keyed hash of the league id and the day), for up to a year, so the pages
+                    can say "expired" and not "never read"; this goes with the account too.
                 </li>
                 <li>
                     The trades and pickups report card also reads the league's season so far from

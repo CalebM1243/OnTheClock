@@ -1848,3 +1848,23 @@ What a League tab waits for, in order of what it cost on a real 16-team league i
   the pages use. Regular season only, once, never blocks startup or `/healthz`, never
   raises, and is cancelled at shutdown. What the first page still pays is CPU: building
   the stats, the outlook and the lineup search.
+
+## A league that has not drafted (issue #997)
+
+After a week away from the computer (a holiday in August), the phone used to say that no
+ESPN league was ever read. Past drafts and the league's shape don't change before the draft, so:
+
+- The extension sends ESPN's `draftDetail.drafted` with the waivers read and the scouting read
+  (`drafted`, `null` when ESPN doesn't say; an older extension sends nothing and is treated as
+  drafted).
+- With `drafted: false` the waivers and scouting reads live 45 days
+  (`UNDRAFTED_SECONDS`), kept on disk as the kinds `waivers_pre` and `scouting_pre`
+  (`ontheclock.league_copies`). One place decides each life: `ontheclock.keep_seconds`
+  (`keep_for`). The next read, with `drafted: true`, puts the week back.
+- The League page lists such a league with "Last read on ESPN 9 days ago. Open the league on
+  your computer to refresh it." once the read is over a week old. The advice tabs (Waivers,
+  Lineup, Trades) never answer from a read over a week old that was kept for weeks: 409, "last
+  read before its draft". The scouting report (past drafts) is still shown, with its age.
+- A waivers or scouting read that was kept and has run out leaves a marker without data; the
+  routes then answer **410** ("expired"), not 404 ("never read"). The marker lasts a year and
+  goes with the account.
