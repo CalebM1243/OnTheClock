@@ -74,15 +74,17 @@ account at the same size):
 With sign-up open, `espn_numbers` keeps the operator's account only (the table above is
 for an invite-only server): everyone else's league read writes nothing there.
 
-**The two volumes.** At the defaults the stores can use up to 182 MB of disk: saved league
-pages 50, ESPN's dated numbers 20, the shared past drafts 100 and their reserve file 12 (the
-uploads are in memory). On the **0.5 GB** volume that is too much beside the in-season
-captures (up to 300 MB, and the weekly files need 260 MB free, issue 859): set
-`ONTHECLOCK_IMPORTS_TOTAL_MB=20`, `ONTHECLOCK_IMPORTS_ACCOUNT_MB=3` (the reserve is that plus
-2 MB) and `ONTHECLOCK_LEAGUE_COPIES_TOTAL_MB=20`, which is 65 MB in all. On a **5 GB** volume
-the defaults fit; set `ONTHECLOCK_LEAGUE_COPIES_TOTAL_MB=500` (about 12,000 accounts of one
-league or 1,200 of ten, so the 5,000 account limit is reached first for the usual one or two
-leagues) and, with many accounts sharing drafts, raise `ONTHECLOCK_IMPORTS_TOTAL_MB`.
+**The two volumes.** The server looks at the size of its volume when it starts and picks
+the totals itself; the settings only override it. On a volume of **1 GB or less** (Railway's
+0.5 GB) the saved league pages get 20 MB, the shared past drafts 20 MB in all and 3 MB an
+account (reserve 5 MB), and ESPN's dated numbers 20 MB: 65 MB of disk in all, so the
+in-season captures (up to 300 MB, and the weekly files need 260 MB free, issue 859) keep
+their room. On a larger volume (the 5 GB one) they are 50, 100 and 10 MB, 20 MB for the
+numbers and 12 MB of reserve: 182 MB at most. Nothing has to be set on Railway for either.
+With a 5 GB volume and many accounts, set `ONTHECLOCK_LEAGUE_COPIES_TOTAL_MB=500` (about
+12,000 accounts of one league or 1,200 of ten, so the 5,000 account limit is reached first
+for the usual one or two leagues) and raise `ONTHECLOCK_IMPORTS_TOTAL_MB` if many share
+drafts.
 
 **Memory is the limit, not disk.** The leagues of accounts that sent something in the last
 7 days stay in memory: 200 accounts of two leagues is about 650 MB on top of the server's

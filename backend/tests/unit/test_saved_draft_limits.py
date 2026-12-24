@@ -6,6 +6,7 @@ from __future__ import annotations
 import sqlite3
 from collections.abc import Iterator
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -203,8 +204,8 @@ def test_healthz_shows_the_shared_drafts_share_and_the_free_disk(
 
 def test_the_limits_are_settings_with_the_defaults_above() -> None:
     settings = Settings(environment="test")
-    assert settings.imports_account_mb * 1_000_000 == imports_module.ACCOUNT_BYTES
-    assert settings.imports_total_mb * 1_000_000 == imports_module.TOTAL_BYTES
+    assert settings.imports_account_limit_mb * 1_000_000 == imports_module.ACCOUNT_BYTES
+    assert settings.imports_total_limit_mb * 1_000_000 == imports_module.TOTAL_BYTES
     assert settings.imports_min_free_mb * 1_000_000 == imports_module.MIN_FREE_BYTES
 
 
@@ -298,3 +299,62 @@ def test_a_store_open_only_to_delete_has_the_settings_too(tmp_path: Path) -> Non
             0,
         )
         assert store.reserve_bytes == 5_000_000
+
+
+# ----------------------------------------------- limits chosen from the volume
+
+
+class _Usage:
+    def __init__(self, total: int) -> None:
+        self.total = total
+        self.free = 10**12
+
+
+def _settings(tmp_path: Path, **values: Any) -> Settings:
+    return Settings(environment="test", accounts_db=tmp_path / "data" / "accounts.db", **values)
+
+
+def test_a_small_volume_gets_the_smaller_totals_and_a_large_one_the_defaults(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("ontheclock.config.shutil.disk_usage", lambda _: _Usage(500_000_000))
+    small = _settings(tmp_path)
+    assert small.small_volume
+    assert (small.imports_account_limit_mb, small.imports_total_limit_mb) == (3, 20)
+    assert small.league_copies_limit_mb == 20
+    monkeypatch.setattr("ontheclock.config.shutil.disk_usage", lambda _: _Usage(5_000_000_000))
+    large = _settings(tmp_path)
+    assert not large.small_volume
+    assert (large.imports_account_limit_mb, large.imports_total_limit_mb) == (10, 100)
+    assert large.league_copies_limit_mb == 50
+    monkeypatch.setattr("ontheclock.config.shutil.disk_usage", lambda _: _Usage(1_000_000_000))
+    assert _settings(tmp_path).small_volume, "1 GB or less counts as small"
+
+
+def test_a_setting_overrides_the_volume(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("ontheclock.config.shutil.disk_usage", lambda _: _Usage(500_000_000))
+    chosen = _settings(
+        tmp_path, imports_account_mb=8, imports_total_mb=60, league_copies_total_mb=45
+    )
+    assert (chosen.imports_account_limit_mb, chosen.imports_total_limit_mb) == (8, 60)
+    assert chosen.league_copies_limit_mb == 45
+
+
+def test_a_volume_that_cannot_be_read_counts_as_small_and_no_file_means_not(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def broken(_: object) -> None:
+        raise OSError("no such device")
+
+    monkeypatch.setattr("ontheclock.config.shutil.disk_usage", broken)
+    assert _settings(tmp_path).small_volume
+    assert not Settings(environment="test").small_volume
+
+
+def test_the_app_uses_the_volume_size_for_its_stores(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fake_sleeper: object
+) -> None:
+    monkeypatch.setattr("ontheclock.config.shutil.disk_usage", lambda _: _Usage(500_000_000))
+    with imports_api(tmp_path, imports_min_free_mb=0) as api:
+        store = api.app.state.imports  # type: ignore[attr-defined]
+        assert (store.max_account_bytes, store.max_total_bytes) == (3_000_000, 20_000_000)

@@ -37,7 +37,8 @@ def _now(minutes: int = 0) -> datetime:
 
 def test_the_totals_are_settings_with_todays_values_as_defaults() -> None:
     settings = Settings(environment="test")
-    assert settings.league_copies_total_mb * 1_000_000 == league_copies.MAX_TOTAL_BYTES
+    assert settings.league_copies_total_mb is None
+    assert settings.league_copies_limit_mb * 1_000_000 == league_copies.MAX_TOTAL_BYTES
     assert settings.espn_uploads_total_mb * 1_000_000 == espn_store.MAX_UPLOAD_BYTES
     assert settings.espn_numbers_total_mb == 20
     with pytest.raises(ValidationError):
