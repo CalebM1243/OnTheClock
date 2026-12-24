@@ -32,6 +32,15 @@ export interface Job {
   /** The points as the tab it came from words them: "+3.4 pts", or "8.1 pts" for a defense. */
   readonly points: string | null;
   readonly by: string | null;
+  /** What the row shows (the words above are its full name for a screen reader): the
+   * player's position, what to do in bold, the rest small, and for how long the points hold. */
+  readonly position: string | null;
+  readonly title: string;
+  readonly detail: string | null;
+  /** "this week", "next weeks": small, under the points. */
+  readonly span: string | null;
+  /** A player who can't play, as a word: "IR", "Doubtful". */
+  readonly status: string | null;
   /** The tab it came from: tapping the row opens it. */
   readonly from: "lineup" | "waivers";
 }
@@ -66,6 +75,7 @@ const by = (players: readonly (LineupPlayerOut | null)[]): string | null => {
 
 function holeJob(hole: LineupHoleOut, i: number, cover: string): Job {
   const key = `hole-${hole.slot}-${i}`;
+  const seat = hole.player === null ? `${hole.slot} is empty` : `${hole.slot}: ${hole.player.name}`;
   const who =
     hole.player === null
       ? `${hole.slot} is empty`
@@ -76,14 +86,25 @@ function holeJob(hole: LineupHoleOut, i: number, cover: string): Job {
       text: `${who}, and nobody on your bench can start there.${cover === "" ? "" : ` ${cover}`}`,
       points: null,
       by: null,
+      position: hole.player?.position ?? null,
+      title: who,
+      detail: `Nobody on your bench can start there.${cover === "" ? "" : ` ${cover}`}`,
+      span: null,
+      status: null,
       from: "lineup",
     };
   }
+  const fix = sentence(swapParts({ ...hole.fix, sit: null }));
   return {
     key,
-    text: `Fix ${who}. ${sentence(swapParts({ ...hole.fix, sit: null }))}`,
+    text: `Fix ${who}. ${fix}`,
     points: gain(hole.fix.pointsChange),
     by: by([hole.player, ...swapPlayers(hole.fix)]),
+    position: hole.fix.start?.position ?? hole.player?.position ?? null,
+    title: fix,
+    detail: `Fix ${seat}`,
+    span: "this week",
+    status: hole.player === null ? null : hole.reason,
     from: "lineup",
   };
 }
@@ -94,6 +115,11 @@ function changeJob(swap: LineupSwapOut): Job {
     text: sentence(swapParts(swap)),
     points: gain(swap.pointsChange),
     by: by(swapPlayers(swap)),
+    position: swap.start?.position ?? swap.sit?.position ?? null,
+    title: sentence(swapParts(swap)),
+    detail: null,
+    span: "this week",
+    status: null,
     from: "lineup",
   };
 }
@@ -116,6 +142,14 @@ function keptByLineup(lineup: LineupOut): Set<string> {
 function weeksText(weeks: number | null | undefined): string {
   if (typeof weeks !== "number") return "Over the next weeks";
   return weeks === 1 ? "This week" : `Over ${weeks} weeks`;
+}
+
+/** The short form of `weeksText`, for under the points. */
+function weeksShort(move: WaiverMove): string {
+  if (move.fromNextWeek) return "from next week";
+  const weeks = move.weeksLeft;
+  if (typeof weeks !== "number") return "next weeks";
+  return weeks === 1 ? "this week" : `${weeks} weeks`;
 }
 
 type Addable = WaiverMove["addable"];
@@ -153,6 +187,16 @@ function moveJob(move: WaiverMove): Job {
       howNote(move.addable, move.add.name),
       move.fromNextWeek ? "From next week" : weeksText(move.weeksLeft),
     ]),
+    position: move.add.position,
+    title: `${verb(move.addable)} ${move.add.name}${bidText(move.bid)}`,
+    detail:
+      move.drop !== null
+        ? `Drop ${move.drop.name}.`
+        : move.toIr
+          ? `Move ${move.toIr.name} to IR.`
+          : null,
+    span: weeksShort(move),
+    status: null,
     from: "waivers",
   };
 }
@@ -169,6 +213,11 @@ function streamJob(stream: WaiverStream): Job {
       full ? "Your roster is full, so drop someone to make room" : null,
       "For this week only",
     ]),
+    position: "DEF",
+    title: `${verb(stream.addable)} ${stream.add.name}${bidText(stream.bid)}`,
+    detail: stream.drop === null ? null : `Drop ${stream.drop.name}.`,
+    span: "this week",
+    status: null,
     from: "waivers",
   };
 }
@@ -195,6 +244,11 @@ export function irJobs(advice: WaiverAdvice): Job[] {
       text: dropHim ? `Drop ${back.player.name}.` : `Move ${back.player.name} out of IR.`,
       points: null,
       by: joined([room, "You can't add anyone until this is done"]),
+      position: back.player.position,
+      title: dropHim ? `Drop ${back.player.name}.` : `Move ${back.player.name} out of IR.`,
+      detail: null,
+      span: null,
+      status: null,
       from: "waivers" as const,
     };
   });

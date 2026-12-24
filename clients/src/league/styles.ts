@@ -2,6 +2,7 @@
  * shared site look (site/base.ts). The keeper and cheat sheet pages reuse the form,
  * table and button rules here. */
 import { NEWS_CSS } from "./news.styles";
+import { WEEK_CSS } from "./week.styles";
 
 export const LEAGUE_CSS = `
 #app { height: auto; display: block; }
@@ -90,15 +91,11 @@ export const LEAGUE_CSS = `
 .otl-back { align-self: flex-start; }
 .otl-week { display: flex; flex-direction: column; gap: var(--ot-space-3); }
 .otl-week h2, .otl-week p { margin: 0; }
-.otl-jobs { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--ot-space-2); }
-.ots-frame .otl-job { display: grid; grid-template-columns: 1fr auto; gap: 2px var(--ot-space-3); align-items: baseline; width: 100%; min-height: 48px; padding: var(--ot-space-2) var(--ot-space-4); box-sizing: border-box; border-radius: var(--ot-radius-md); border: 1px solid var(--ot-line-strong); background: var(--ot-inset); color: var(--ot-text); font: inherit; text-align: left; white-space: normal; cursor: pointer; }
-.otl-job-text { font-weight: 600; overflow-wrap: anywhere; }
-.otl-job-pts { color: var(--ot-text); font-weight: 600; white-space: nowrap; }
-.otl-job-by { grid-column: 1 / -1; color: var(--ot-muted); font-size: var(--ot-text-sm); }
 .otl-odds-line { color: var(--ot-muted); }
 .otl-odds-line strong { color: var(--ot-text); font-size: var(--ot-text-base); }
 .otl-week-nothing { font-weight: 600; }
 .ots-frame .otl-go { margin: var(--ot-space-3) 0; }
 @media (max-width: 480px) { .otl-go .ot-btn { width: 100%; } }
 .otl-missing { display: flex; flex-direction: column; gap: var(--ot-space-2); align-items: flex-start; }
-${NEWS_CSS}`;
+${NEWS_CSS}
+${WEEK_CSS}`;
