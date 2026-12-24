@@ -9,7 +9,7 @@
 import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
-import type { GameOut, GameTextOut, WeekStory } from "../core/api.gen";
+import type { GameTextOut, StoryGameOut, WeekStory } from "../core/api.gen";
 import type { LeagueFetch, Platform } from "./load";
 import { Loading } from "./Loading";
 import { NeedsKey } from "./NeedsKey";
@@ -58,7 +58,7 @@ export function Story(props: StoryProps): JSX.Element {
 }
 
 /** "115.7 – 115.5", the winner's score first. */
-export function scoreLine(g: GameOut): string {
+export function scoreLine(g: StoryGameOut): string {
   return `${g.first.name} ${g.first.points.toFixed(1)}, ${g.second.name} ${g.second.points.toFixed(1)}`;
 }
 
@@ -155,7 +155,7 @@ function Power({ story }: { readonly story: WeekStory }): JSX.Element | null {
   return (
     <section class="ots-card" aria-labelledby="otw-power">
       <h2 id="otw-power">Power rankings after week {story.week}</h2>
-      <table class="otw-power">
+      <table class="otl-table otw-power">
         <thead>
           <tr>
             <th scope="col">Rank</th>
@@ -168,7 +168,7 @@ function Power({ story }: { readonly story: WeekStory }): JSX.Element | null {
           {rows.map((t) => (
             <tr key={t.team}>
               <td>{t.rank}</td>
-              <th scope="row">
+              <td class="otw-name">
                 {t.name}
                 {t.race !== null && (
                   <>
@@ -176,14 +176,29 @@ function Power({ story }: { readonly story: WeekStory }): JSX.Element | null {
                     <span class="otw-tag">{t.race === "in" ? "In the playoffs" : "Out"}</span>
                   </>
                 )}
-              </th>
-              <td>{t.record === null ? "–" : `${t.record.wins}-${t.record.losses}${t.record.ties > 0 ? `-${t.record.ties}` : ""}`}</td>
-              <td>{movementText(t.previousRank === null ? 0 : t.previousRank - (t.rank ?? 0))}</td>
+              </td>
+              <td>
+                {t.record === null
+                  ? "–"
+                  : `${t.record.wins}-${t.record.losses}${t.record.ties > 0 ? `-${t.record.ties}` : ""}`}
+              </td>
+              <td>
+                <Move rank={t.rank ?? 0} previous={t.previousRank} />
+              </td>
             </tr>
           ))}
         </tbody>
       </table>
     </section>
+  );
+}
+
+function Move(props: { readonly rank: number; readonly previous: number | null }): JSX.Element {
+  const m = movementText(props.previous === null ? 0 : props.previous - props.rank, props.previous);
+  return (
+    <span aria-label={m.words} title={m.words}>
+      {m.glyph}
+    </span>
   );
 }
 

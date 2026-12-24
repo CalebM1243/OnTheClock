@@ -236,9 +236,20 @@ def _pts(value: float) -> str:
     return f"{value:.1f}"
 
 
-def _plain(name: str) -> str:
+NAME_LIMIT = 18
+"""A team name longer than this is cut in the sentences (the facts keep it whole): a
+headline with a 90-character name does not fit a phone."""
+
+
+def _clean(name: str) -> str:
     """A team name as plain text on one line: names are typed by other people."""
     return re.sub(r"\s+", " ", re.sub(r"[<>\x00-\x1f]", " ", name)).strip() or "Team"
+
+
+def _plain(name: str) -> str:
+    """A team name for a sentence: cleaned, and cut when long."""
+    text = _clean(name)
+    return text if len(text) <= NAME_LIMIT else text[: NAME_LIMIT - 1].rstrip() + "…"
 
 
 def situation_of(g: GameFacts, awards: Sequence[Award], week_scores: Sequence[float]) -> str:
@@ -407,7 +418,7 @@ def _side_line(s: SideFacts) -> str:
     bench = ", ".join(f"{p.name} {_pts(p.points)}" for p in s.bench[:3])
     rec = _record(s.record)
     return (
-        f"{_plain(s.name)}: {_pts(s.points)}"
+        f"{_clean(s.name)}: {_pts(s.points)}"
         + (f", record {rec}" if rec else "")
         + (f", left {_pts(s.left_on_bench)} on the bench" if s.left_on_bench else "")
         + f". Top starters: {start}. Top bench: {bench}."
@@ -435,7 +446,7 @@ def ai_copy(facts: WeekFacts) -> str:
         )
         if g.series is not None:
             s = g.series
-            rows.append(f"  Meetings: {_plain(g.first.name)} {s.first_wins}-{s.second_wins}")
+            rows.append(f"  Meetings: {_clean(g.first.name)} {s.first_wins}-{s.second_wins}")
         if g.second.swap is not None and g.second.swap.flips:
             sw = g.second.swap
             rows.append(
@@ -444,7 +455,7 @@ def ai_copy(facts: WeekFacts) -> str:
     rows += [f"Award: {line}" for line in award_lines(facts)]
     if not facts.games:
         rows += [
-            f"Score: {_plain(t.name)} {_pts(t.points)}" for t in facts.table if t.points is not None
+            f"Score: {_clean(t.name)} {_pts(t.points)}" for t in facts.table if t.points is not None
         ]
     return f"{AI_INTRO}\n\n--- league facts ---\n" + "\n".join(rows) + "\n--- end of facts ---"
 

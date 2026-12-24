@@ -21,7 +21,8 @@ export type LoadedStory =
   | { readonly kind: "none"; readonly message: string }
   | Failure;
 
-export const NOTHING_YET = "No week of this league has finished yet. The recap appears once a week's games are over.";
+export const NOTHING_YET =
+  "No week of this league has finished yet. The recap appears once a week's games are over.";
 
 export function loadStory(
   fetchFn: LeagueFetch,

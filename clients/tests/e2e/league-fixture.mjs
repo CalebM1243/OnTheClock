@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 // A made-up 12-team league's season (invented teams and players) for the League page's
 // accessibility, phone-fit and chart checks: every tab's server answer, built from one
 // seeded generator so runs are identical. `extremes: true` gives the same league with
@@ -905,4 +906,12 @@ export function lineupAdvice(extremes = false, guillotine = false, fine = false)
             })),
         },
     };
+}
+
+/** A finished week's story, made by the backend from a made-up 12-team league (the facts,
+ * the built-in sentences, both copies); `extremes` has a 90-character name without a space
+ * and an emoji one. */
+export function weekStory(extremes = false) {
+    const all = JSON.parse(readFileSync(new URL("./story-fixture.json", import.meta.url), "utf8"));
+    return extremes ? all.extremes : all.normal;
 }

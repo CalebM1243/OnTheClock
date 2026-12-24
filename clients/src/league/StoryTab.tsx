@@ -34,7 +34,12 @@ function StoryPanel(props: TabProps): JSX.Element {
       />
     );
   }
-  if (failed) return <p class="otd-problem" role="alert">Couldn't load this page. Reload and try again.</p>;
+  if (failed)
+    return (
+      <p class="otd-problem" role="alert">
+        Couldn't load this page. Reload and try again.
+      </p>
+    );
   if (code === null) return <Loading>Reading last week's games…</Loading>;
   return (
     <code.Story
