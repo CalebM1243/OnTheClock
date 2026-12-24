@@ -15,6 +15,13 @@ export function RegretPanel(props: {
   readonly label: Label;
 }): JSX.Element {
   const { regret } = props;
+  if (regret?.bestBall === true) {
+    return (
+      <p class="ots-status">
+        Best ball: Sleeper counts your best lineup by itself, so lineup regret doesn't apply here.
+      </p>
+    );
+  }
   if (regret === null || regret === undefined || regret.teams.length === 0) {
     return <p class="ots-status">No lineups to compare yet: no week has been scored.</p>;
   }

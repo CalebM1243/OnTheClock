@@ -208,6 +208,46 @@ describe("alert wording", () => {
   });
 });
 
+describe("a rising player who adds nothing this week (issue #1196)", () => {
+  const rising = (extra: Partial<WaiverAlert>): WaiverAlert => ({
+    ...OUT_ALERT,
+    kind: "rising",
+    action: "claim",
+    inLineup: false,
+    pointsAtStake: 0,
+    weeks: 1,
+    adds: 100,
+    replacement: null,
+    ...extra,
+  });
+  it("says no help this week, and that the claim is for later weeks", () => {
+    expect(stakeText(rising({}))).toBe("No help this week");
+    expect(actionText(rising({}), playerLabel)).toBe(
+      "Free in your league and rising fast (100 adds today): worth a claim for later weeks.",
+    );
+  });
+  it("never says 'this week' or 'later weeks' where it isn't true", () => {
+    expect(stakeText(rising({ weeks: 6 }))).toBe("Under 0.1 pts over 6 weeks");
+    expect(actionText(rising({ weeks: 6 }), playerLabel)).not.toContain("later weeks");
+    expect(stakeText(rising({ pointsAtStake: 3, weeks: 1 }))).toBe("+3.0 pts this week");
+  });
+  it("keeps 'No effect on your lineup' for an injured player", () => {
+    expect(stakeText({ ...OUT_ALERT, pointsAtStake: 0, inSetLineup: false })).toBe(
+      "No effect on your lineup",
+    );
+  });
+});
+
+describe("best ball (issue #1227)", () => {
+  it("never tells anyone to bench a player whose lineup sets itself", () => {
+    const text = actionText({ ...OUT_ALERT, inSetLineup: true, bestBall: true }, playerLabel);
+    expect(text).toContain("He can't score this week.");
+    expect(text).not.toContain("Bench him");
+    const watch = actionText({ ...OUT_ALERT, action: "watch", bestBall: true }, playerLabel);
+    expect(watch).toBe("Sleeper counts your best lineup by itself.");
+  });
+});
+
 describe("ruled-out wording follows the lineup and the pickups listed (issue #944)", () => {
   const OUT = { ...OUT_ALERT, replacement: null };
   const FIXED = OUT_ALERT;

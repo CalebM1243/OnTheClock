@@ -114,6 +114,10 @@ describe("schedule luck", () => {
     expect(screen.getByRole("img", { name: /Cumulative luck by week/ })).toBeTruthy();
     const rows = within(screen.getByRole("table")).getAllByRole("row");
     expect(rows).toHaveLength(4);
+    expect(
+      within(screen.getByRole("table")).getByRole("columnheader", { name: "vs everyone" }),
+    ).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/all-play/i);
     expect(rows[1]?.textContent).toContain("Little Lambs");
     expect(rows[1]?.textContent).toContain("+1.6");
     expect(rows[3]?.textContent).toContain("-1.4");

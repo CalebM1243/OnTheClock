@@ -16,7 +16,7 @@ import { LineupView } from "../src/league/Lineup";
 import { LeagueApp } from "../src/league/LeagueApp";
 import { ESPN_CHOICE_KEY, ESPN_REOPEN, saveChoice, type LeagueFetch } from "../src/league/load";
 import { openTab } from "./more-tabs";
-import { lineupJobs, MAX_PICKUPS, pickupJobs } from "../src/league/this-week";
+import { holeTitle, lineupJobs, MAX_PICKUPS, pickupJobs } from "../src/league/this-week";
 
 afterEach(cleanup);
 
@@ -547,9 +547,11 @@ describe("the This week tab keeps the caution the other tabs give", () => {
     };
     app(ok(stuck, none));
     await waitFor(() =>
-      expect(rows().some((r) => /K is empty Nobody on your bench can start there/.test(r))).toBe(
-        true,
-      ),
+      expect(
+        rows().some((r) =>
+          /Fill K: the spot is empty\s*Nobody on your bench can start there/.test(r),
+        ),
+      ).toBe(true),
     );
     expect(document.querySelector(".otl-odds-line")?.textContent).toBe("65% to win this week.");
   });
@@ -861,5 +863,20 @@ describe("how points look on This week", () => {
       const text = el.textContent ?? "";
       expect(el.classList.contains("ot-up")).toBe(text.startsWith("+"));
     }
+  });
+});
+
+describe("hole titles (issue #1196)", () => {
+  const hole = (player: { name: string } | null, reason: string) =>
+    ({ slot: "QB", player, reason, fix: null }) as unknown as Parameters<typeof holeTitle>[0];
+  it("says what is wrong in words a beginner knows", () => {
+    expect(holeTitle(hole(null, "empty"))).toBe("Fill QB: the spot is empty");
+    for (const reason of ["Out", "IR", "PUP", "Suspended", "Bye"]) {
+      expect(holeTitle(hole({ name: "Ann" }, reason))).toBe("Fix QB: Ann can't play");
+    }
+    expect(holeTitle(hole({ name: "Bo" }, "Doubtful"))).toBe("Fix QB: Bo is Doubtful");
+    expect(holeTitle(hole({ name: "Cy" }, "no game or no points projected"))).toBe(
+      "Fix QB: Cy has no points projected",
+    );
   });
 });

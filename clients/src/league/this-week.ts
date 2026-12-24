@@ -6,6 +6,7 @@
  * Order: lineup holes, then lineup changes, then at most 3 waiver moves, then the defense
  * to stream. Within a group the server's order is kept.
  */
+import { DEFENDER_HOLE, DEFENDER_SLOTS } from "../core/idp";
 import { coverTexts } from "./cover";
 import { orderText } from "./order";
 import type {
@@ -76,6 +77,19 @@ const by = (players: readonly (LineupPlayerOut | null)[]): string | null => {
   return at === null ? null : `Before ${dayAndTime(at)}`;
 };
 
+/** Reasons that mean he can't play this week. */
+const CANT_PLAY = /^(out|ir|pup|nfi|sus|suspended|bye|injured reserve)\b/i;
+
+/** The words for a hole as the page shows them: "Fix QB: Ann can't play", "Fix RB: Bo is
+ * Doubtful", "Fill K: the spot is empty". */
+export function holeTitle(hole: LineupHoleOut): string {
+  if (hole.player === null) return `Fill ${hole.slot}: the spot is empty`;
+  const name = `Fix ${hole.slot}: ${hole.player.name}`;
+  if (CANT_PLAY.test(hole.reason.trim())) return `${name} can't play`;
+  if (hole.reason === "no game or no points projected") return `${name} has no points projected`;
+  return `${name} is ${hole.reason}`;
+}
+
 function holeJob(hole: LineupHoleOut, i: number, cover: string): Job {
   const key = `hole-${hole.slot}-${i}`;
   const seat = hole.player === null ? `${hole.slot} is empty` : `${hole.slot}: ${hole.player.name}`;
@@ -84,14 +98,18 @@ function holeJob(hole: LineupHoleOut, i: number, cover: string): Job {
       ? `${hole.slot} is empty`
       : `${hole.slot}: ${hole.player.name} (${hole.reason})`;
   if (hole.fix === null) {
+    const defender = DEFENDER_SLOTS.includes(hole.slot);
+    const none = defender
+      ? DEFENDER_HOLE
+      : `Nobody on your bench can start there.${cover === "" ? "" : ` ${cover}`}`;
     return {
       key,
-      text: `${who}, and nobody on your bench can start there.${cover === "" ? "" : ` ${cover}`}`,
+      text: `${holeTitle(hole)}. ${none}`,
       points: null,
       by: null,
       position: hole.player?.position ?? null,
-      title: seat,
-      detail: `Nobody on your bench can start there.${cover === "" ? "" : ` ${cover}`}`,
+      title: holeTitle(hole),
+      detail: none,
       span: null,
       status: hole.player === null ? null : hole.reason,
       from: "lineup",

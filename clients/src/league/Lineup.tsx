@@ -25,6 +25,7 @@ import { MatchupCard } from "./MatchupCard";
 import { Sure } from "./Sure";
 import { Counted, RainNote, shownPoints } from "./counted";
 import { LINEUP_CSS } from "./lineup.styles";
+import { DEFENDER_HOLE, DEFENDER_SLOTS } from "../core/idp";
 import { coverTexts } from "./cover";
 import { loadLineup, type LoadedLineup } from "./lineup-load";
 import { WhatChanged, lineupItemHolds, useNews, whatChanged } from "./what-changed";
@@ -335,12 +336,15 @@ function HoleItem(props: {
     hole.player === null
       ? `${hole.slot} is empty`
       : `${hole.slot}: ${hole.player.name} (${hole.reason})`;
+  const defender = DEFENDER_SLOTS.includes(hole.slot);
   return (
     <li class="otl-swap otl-hole">
       <p class="otl-line">
         <strong>{what}</strong>
       </p>
-      {hole.fix === null ? (
+      {hole.fix === null && defender ? (
+        <p class="otl-effect">{DEFENDER_HOLE}</p>
+      ) : hole.fix === null ? (
         <>
           <p class="otl-effect">
             No one on your bench to start there.{cover !== "" && ` ${cover}`}

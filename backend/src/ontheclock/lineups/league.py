@@ -95,6 +95,9 @@ class LineupWeek:
     max_subs: int | None = None
     """Sleeper leagues with auto-subs on (best ball and guillotine leagues left out): the
     most subs a team may name; ``None`` everywhere else (:mod:`ontheclock.lineups.subs`)."""
+    best_ball: bool = False
+    """Sleeper best ball: the platform counts each team's best lineup by itself, so the set
+    lineup means nothing and no player is locked (issue #1227)."""
     rain_pending: bool = False
     """The rain forecast for a game of this week is still being read and none is held, so
     this answer has no rain in it yet; a later ask will."""

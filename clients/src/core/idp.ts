@@ -21,3 +21,6 @@ export const IDP_PANEL_NOTE =
 export function defenderSpotsIn(slots: Readonly<Record<string, number | undefined>>): number {
   return DEFENDER_SLOTS.reduce((sum, slot) => sum + (slots[slot] ?? 0), 0);
 }
+
+/** What a really empty defender spot says on the Lineup pages: no Waivers link, we don't rate them. */
+export const DEFENDER_HOLE = "Pick a defender on Sleeper: we don't rate them.";
