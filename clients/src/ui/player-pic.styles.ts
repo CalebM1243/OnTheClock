@@ -1,14 +1,14 @@
 /** The player picture and cell (ui/PlayerPic.tsx), over the shared tokens. */
 export const PLAYER_PIC_CSS = `
-.op-pic { --d: 40px; position: relative; flex: none; display: inline-block; width: var(--d); height: var(--d); vertical-align: middle; }
+.op-pic { --logo-plate: #f8f1e6; --d: 40px; position: relative; flex: none; display: inline-block; width: var(--d); height: var(--d); vertical-align: middle; }
 .op-s { --d: 28px; } .op-l { --d: 64px; }
 .op-disc { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; border-radius: 50%; overflow: hidden; background: var(--team); color: var(--team-ink); box-shadow: inset 0 0 0 1px rgb(0 0 0 / .18); }
-.op-disc-logo { background: var(--ot-raised); box-shadow: inset 0 0 0 1px var(--ot-line-strong); }
+.op-disc-logo { background: var(--logo-plate); box-shadow: inset 0 0 0 1px var(--ot-line-strong); }
 .op-pic img { display: block; margin: 0; border: 0; max-width: none; background: none; }
 .op-head { width: 100%; height: 100%; object-fit: cover; transform: scale(1.3); transform-origin: 50% 4%; }
 .op-big-logo { width: 74%; height: 74%; object-fit: contain; }
 .op-letters { font-size: calc(var(--d) * .36); font-weight: 750; letter-spacing: .01em; line-height: 1; }
-.op-logo { position: absolute; right: -5px; bottom: -3px; width: calc(var(--d) * .36 + 5px); height: calc(var(--d) * .36 + 5px); border-radius: 50%; display: flex; align-items: center; justify-content: center; background: var(--ot-surface); box-shadow: 0 0 0 1px var(--ot-line-strong); }
+.op-logo { position: absolute; right: -5px; bottom: -3px; width: calc(var(--d) * .36 + 5px); height: calc(var(--d) * .36 + 5px); border-radius: 50%; display: flex; align-items: center; justify-content: center; background: var(--logo-plate); box-shadow: 0 0 0 1px var(--ot-line-strong); }
 .op-logo-img { width: 82%; height: 82%; object-fit: contain; }
 .op-cell { display: inline-flex; align-items: center; gap: 12px; min-width: 0; max-width: 100%; text-align: left; }
 .op-words { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
