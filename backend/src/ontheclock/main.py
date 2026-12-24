@@ -430,7 +430,6 @@ def create_app(
             "the API answers 503 until one is"
         )
     _add_signin(app, settings)
-    connector.add(app, settings)
     web.add_security_headers(app, hsts=production)
     for router in (
         sleeper.router,
@@ -628,6 +627,11 @@ def _push_subject(settings: Settings) -> str:
     if origin is not None and origin.startswith("https://"):
         return origin
     return "https://github.com/CalebM1243/OnTheClock"
+
+
+def _add_phone_and_connector_holders(app: FastAPI, holders: AccountDataHolders) -> None:
+    _add_alerts_holder(app, holders)
+    connector.add_holder(app, holders)
 
 
 def _add_alerts_holder(app: FastAPI, holders: AccountDataHolders) -> None:
@@ -977,8 +981,7 @@ def _add_account_data(app: FastAPI) -> None:
 
     _add_rewind_holder(app, holders)
     _add_league_copies_holder(app, holders)
-    _add_alerts_holder(app, holders)
-    connector.add_holder(app, holders)
+    _add_phone_and_connector_holders(app, holders)
 
     # Imported league drafts (:mod:`ontheclock.imports`), kept on disk.
     def imported() -> ImportStore | None:
@@ -1049,6 +1052,7 @@ def _add_signin(app: FastAPI, settings: Settings) -> None:
     app.include_router(access.router)
     _add_account_data(app)
     app.include_router(account.router)
+    connector.add(app, settings)  # the Claude connector needs sign-in
 
 
 def _add_healthz(app: FastAPI, settings: Settings) -> None:
