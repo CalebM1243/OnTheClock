@@ -17,7 +17,7 @@ import math
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, replace
 from datetime import datetime
-from typing import Annotated
+from typing import Annotated, Any
 
 from pydantic import Field, model_validator
 
@@ -481,7 +481,22 @@ def espn_advice(
     byes: Mapping[str, int] | None = None,
     sleeper: Mapping[int, float] | None = None,
 ) -> LiveAdvice:
-    """This period's lineup and moves for the person's team. ``read_at``: when the
+    """This period's lineup and moves for the person's team: :func:`espn_inputs`, advised."""
+    return advise(**espn_inputs(snapshot, read_at, games, now, news, corrected, byes, sleeper))
+
+
+def espn_inputs(
+    snapshot: EspnWaiverSnapshot,
+    read_at: datetime,
+    games: WeekLines | None = None,
+    now: datetime | None = None,
+    news: Mapping[int, SleeperStatus] | None = None,
+    corrected: Mapping[str, float] | None = None,
+    byes: Mapping[str, int] | None = None,
+    sleeper: Mapping[int, float] | None = None,
+) -> dict[str, Any]:
+    """The arguments of :func:`~ontheclock.waivers.live.advise` for the person's team this
+    period. ``read_at``: when the
     extension read ESPN (the age of everything shown). ``news``: statuses newer than
     that read, by ESPN id (:mod:`ontheclock.waivers.espn_news`). ``games``, ``byes``:
     from the schedule, when it could be read. ``corrected``: points per game in later
@@ -529,7 +544,7 @@ def espn_advice(
             if LINEUP_SLOTS.get(s.slot_id) not in (None, Slot.BENCH)
         )
     )
-    return advise(
+    return dict(
         set_lineup=set_lineup,
         addable=espn_addable(free, read_at, now or read_at, games),
         add_now_first=add_now_first(now or read_at, games),
