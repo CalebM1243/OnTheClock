@@ -536,3 +536,24 @@ def test_a_trade_offers_file_broken_inside_that_still_opens_is_moved_aside(tmp_p
     with _offer_client(folder) as api:
         assert api.get("/healthz").json()["data"] == "damaged"
     assert _count_aside(folder, OFFERS_FILE) == 1
+
+
+def test_numbers_go_on_above_files_put_back_on_a_new_server(tmp_path: Path) -> None:
+    """A lost disk: the server starts empty, the saved files come back, then it restarts."""
+    settings = Settings(
+        environment="test",
+        accounts_db=tmp_path / ACCOUNTS_FILE,
+        admin_token=SecretStr("x" * 44),
+    )
+    with TestClient(create_app(settings)) as api:
+        assert api.get("/healthz").json()["accounts"] == "none"
+    for account in ("1", "2"):
+        (tmp_path / "espn-numbers" / account / "2026").mkdir(parents=True)
+    with TestClient(create_app(settings)) as api:
+        made = api.post(
+            "/api/v1/admin/accounts",
+            json={"name": "jake"},
+            headers={"Authorization": f"Bearer {'x' * 44}"},
+        )
+        assert made.status_code in (200, 201), made.text
+        assert [a.id for a in api.app.state.accounts.accounts()] == [3]  # type: ignore[attr-defined]

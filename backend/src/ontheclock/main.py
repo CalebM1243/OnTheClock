@@ -1369,22 +1369,19 @@ def _account_store(
     """The accounts file. A file that is not a database is moved aside (docs/DEPLOY.md,
     "If something goes wrong") and the server starts with a new empty one: nobody can
     sign in until the operator makes an account or signs in with an admin email, so
-    nothing opens up. A newer schema or a full disk still stops the start. A new file
-    numbers its accounts above any number the files beside it still hold (#860)."""
+    nothing opens up. A newer schema or a full disk still stops the start. At every
+    start new accounts are numbered above any number the files beside this one still
+    hold (#860); files put back after a lost disk count too (#1294)."""
     path = settings.accounts_db
     if path is None:
         return contextlib.nullcontext()
-    new = not path.exists() or path.stat().st_size == 0
 
     def make() -> AccountStore:
-        nonlocal new
-        floor = highest_account_number(path.parent) if new else 0
-        new = True  # the second try is on a new file
         return AccountStore(
             path,
             always_allowed=settings.admin_email_set,
             key=_data_key(settings),
-            first_number=floor,
+            first_number=highest_account_number(path.parent),
             signup_open=settings.signup == "open",
             max_accounts=settings.max_accounts,
             new_per_day=settings.new_accounts_per_day,
