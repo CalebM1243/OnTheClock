@@ -7,6 +7,7 @@
 // Nothing reaches the internet: the build is served from 127.0.0.1. Every wait has a limit,
 // and the whole run is stopped after three minutes.
 import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { createServer } from "node:http";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -68,6 +69,53 @@ const started = (page) =>
     page.waitForFunction(() => document.querySelector("[data-boot]") === null, null, {
         timeout: 20_000,
     });
+
+/** A real server for the built files that closes the socket halfway through one of them,
+ * until `heal()`. `asked()`: how often that file was requested. */
+async function cutting(dist, name) {
+    const files = await serve(dist);
+    let broken = true;
+    let asked = 0;
+    const server = createServer(async (request, response) => {
+        const path = new URL(request.url, "http://x").pathname;
+        const from = `http://127.0.0.1:${files.address().port}${path}`;
+        const answer = await fetch(from, { signal: AbortSignal.timeout(5000) });
+        const body = Buffer.from(await answer.arrayBuffer());
+        const headers = {
+            "content-type": answer.headers.get("content-type") ?? "application/octet-stream",
+            "content-length": body.length,
+            "cache-control": path.startsWith("/assets/")
+                ? "public, max-age=31536000, immutable"
+                : "no-cache",
+        };
+        if (path.endsWith(name)) asked += 1;
+        response.writeHead(answer.status, headers);
+        if (path.endsWith(name) && broken) {
+            response.write(body.subarray(0, Math.floor(body.length / 2)));
+            setTimeout(() => response.destroy(), 100);
+        } else response.end(body);
+    });
+    server.on("close", () => files.close());
+    await new Promise((done) => server.listen(0, "127.0.0.1", done));
+    return { server, asked: () => asked, heal: () => (broken = false) };
+}
+
+/** The color of a one-pixel screenshot, read back by the browser itself. */
+async function pixel(context, png) {
+    const reader = await context.newPage();
+    const color = await reader.evaluate(async (data) => {
+        const picture = new globalThis.Image();
+        picture.src = `data:image/png;base64,${data}`;
+        await picture.decode();
+        const canvas = globalThis.document.createElement("canvas");
+        const pen = canvas.getContext("2d");
+        pen.drawImage(picture, 0, 0);
+        const [r, g, b] = pen.getImageData(0, 0, 1, 1).data;
+        return `rgb(${r}, ${g}, ${b})`;
+    }, png.toString("base64"));
+    await reader.close();
+    return color;
+}
 
 try {
     check(existsSync(join(dist, "league/index.html")), "the dashboard has been built");
@@ -144,6 +192,45 @@ try {
             cut = false;
             await page.getByRole("link", { name: "Reload" }).click();
             await started(page);
+            await context.close();
+        }
+
+        // 3b. The connection really closes halfway (not just a short answer), then heals: Reload
+        //     asks the server for that script again (Safari's engine would reuse the broken one).
+        {
+            const real = await cutting(dist, shared);
+            const context = await browser.newContext(PHONE);
+            const page = await context.newPage();
+            await page.goto(`http://127.0.0.1:${real.server.address().port}/league/${LINK}`);
+            await page
+                .getByText("This is taking long. Your signal may be weak.")
+                .waitFor({ state: "visible", timeout: 20_000 });
+            const before = real.asked();
+            real.heal();
+            await page.getByRole("link", { name: "Reload" }).click();
+            await started(page);
+            check(real.asked() > before, "Reload asked the server for the cut-off script again");
+            await context.close();
+            real.server.closeAllConnections();
+            real.server.close();
+        }
+
+        // 3c. Before the scripts arrive, the whole screen has the page's color, in both modes.
+        for (const [scheme, want] of [
+            ["dark", "rgb(26, 18, 16)"],
+            ["light", "rgb(244, 241, 234)"],
+        ]) {
+            const context = await browser.newContext({ ...PHONE, colorScheme: scheme });
+            const page = await context.newPage();
+            await page.route("**/*.js", () => undefined); // no script ever arrives
+            await page.goto(base, { waitUntil: "commit" });
+            await page.waitForSelector("[data-boot]", { state: "attached" });
+            const shot = await page.screenshot({
+                clip: { x: 0, y: 0, width: 1, height: 1 },
+                timeout: 10_000,
+            });
+            const corner = await pixel(context, shot);
+            check(corner === want, `${scheme}: the corner of the screen is ${corner}, not white`);
             await context.close();
         }
 

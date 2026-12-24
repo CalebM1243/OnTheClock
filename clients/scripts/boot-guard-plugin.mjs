@@ -6,7 +6,12 @@
 
 const EMPTY_APP = '<main id="app"></main>';
 
+// The page behind the box has the same color (else the browser's white 8 px margin frames
+// it). :where() weighs nothing, so the app's own styles always win once it has started.
 export const BOOT_CSS = `<style>
+:where(html,body){margin:0;background:#1a1210}
+@media(prefers-color-scheme:light){:where(:root:not([data-theme=dark])),:where(:root:not([data-theme=dark]) body){background:#f4f1ea}}
+:where(:root[data-theme=light]),:where(:root[data-theme=light] body){background:#f4f1ea}
 .otc-boot{box-sizing:border-box;min-height:100vh;padding:24px;background:#1a1210;color:#f8f1e6;font:16px/1.5 system-ui,-apple-system,sans-serif}
 @media(prefers-color-scheme:light){:root:not([data-theme=dark]) .otc-boot{background:#f4f1ea;color:#1c1713}}
 :root[data-theme=light] .otc-boot{background:#f4f1ea;color:#1c1713}
@@ -32,7 +37,8 @@ export const BOOT_APP =
 export function withBootGuard(html, path) {
     if (!html.includes(EMPTY_APP)) return html;
     const up = "../".repeat(path.split("/").filter(Boolean).length - 1) || "./";
-    const guard = `<script async src="${up}boot-guard.js"></script>`;
+    // Says both modes exist, so the browser's own first frame isn't white in dark mode.
+    const guard = `<meta name="color-scheme" content="light dark">\n<script async src="${up}boot-guard.js"></script>`;
     const charset = /<meta charset[^>]*>/i;
     const first = charset.test(html)
         ? html.replace(charset, (tag) => `${tag}\n${guard}`)

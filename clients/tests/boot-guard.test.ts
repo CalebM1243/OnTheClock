@@ -60,6 +60,21 @@ describe("the first screen of every page", () => {
     }
   });
 
+  it("paints the page behind the words in the app's colors, in the device's or the saved mode", () => {
+    const built = withBootGuard(
+      readFileSync(join(DASHBOARD, "league/index.html"), "utf8"),
+      "/league/index.html",
+    );
+    expect(built).toContain('<meta name="color-scheme" content="light dark">');
+    for (const rule of [
+      ":where(html,body){margin:0;background:#1a1210}",
+      "@media(prefers-color-scheme:light){:where(:root:not([data-theme=dark])),:where(:root:not([data-theme=dark]) body){background:#f4f1ea}}",
+      ":where(:root[data-theme=light]),:where(:root[data-theme=light] body){background:#f4f1ea}",
+    ]) {
+      expect(built).toContain(rule);
+    }
+  });
+
   it("leaves a running app alone: the text stays only while it is all #app holds", () => {
     const built = withBootGuard(
       readFileSync(join(DASHBOARD, "league/index.html"), "utf8"),
@@ -88,6 +103,8 @@ describe("the guard script", () => {
       broken?: boolean;
       offline?: boolean;
       ready?: string;
+      /** What `fetch` answers for each script; absent: the browser has no `fetch`. */
+      fetch?: (url: string, init: { cache: string }) => Promise<unknown>;
     } = {},
   ) {
     const listeners = new Map<string, Array<(event: any) => void>>();
@@ -117,6 +134,10 @@ describe("the guard script", () => {
       readyState: over.ready ?? "loading",
       addEventListener: on,
       querySelector: () => (over.waiting === false || state.started ? null : {}),
+      querySelectorAll: () => [
+        { src: "https://s/app/assets/league-a.js" },
+        { href: "https://s/app/assets/load-b.js" },
+      ],
     };
     // eslint-disable-next-line @typescript-eslint/no-implied-eval
     new Function(
@@ -127,8 +148,9 @@ describe("the guard script", () => {
       "navigator",
       "setTimeout",
       "Date",
+      "fetch",
       GUARD,
-    )(win, doc, win.sessionStorage, win.location, nav, setTimeout, Date);
+    )(win, doc, win.sessionStorage, win.location, nav, setTimeout, Date, over.fetch);
     const fire = (type: string, event: object) =>
       (listeners.get(type) ?? []).forEach((f) => f(event));
     return { fire, reload, storage, win, state };
@@ -260,6 +282,56 @@ describe("the guard script", () => {
     expect(reload).toHaveBeenCalledTimes(1);
   });
 
+  const answer = () => Promise.resolve({ arrayBuffer: () => Promise.resolve(new ArrayBuffer(1)) });
+
+  it("asks the network for every script again before it reloads by itself", async () => {
+    vi.useFakeTimers();
+    const fetch = vi.fn(answer);
+    const { fire, reload } = page({ fetch });
+    fire("error", script);
+    vi.advanceTimersByTime(3000);
+    expect(reload).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(fetch.mock.calls).toEqual([
+      ["https://s/app/assets/league-a.js", { cache: "reload" }],
+      ["https://s/app/assets/load-b.js", { cache: "reload" }],
+    ]);
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it("does the same from the Reload link, once however often it is pressed", async () => {
+    vi.useFakeTimers();
+    const fetch = vi.fn(answer);
+    const { fire, reload } = page({ fetch });
+    const press = () =>
+      fire("click", { target: { closest: () => ({}) }, preventDefault: vi.fn() });
+    press();
+    press();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it("reloads anyway after 8 seconds when a script never arrives", async () => {
+    vi.useFakeTimers();
+    const { fire, reload } = page({ fetch: () => new Promise(() => undefined) });
+    fire("error", script);
+    await vi.advanceTimersByTimeAsync(3000 + 7999);
+    expect(reload).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(reload).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it("reloads anyway when asking fails", async () => {
+    vi.useFakeTimers();
+    const { fire, reload } = page({ fetch: () => Promise.reject(new Error("offline")) });
+    fire("error", script);
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
   it("reloads from the Reload link, keeping the address", () => {
     const { fire, reload } = page();
     const preventDefault = vi.fn();
@@ -277,7 +349,7 @@ describe("the guard on a real page", () => {
     document.body.replaceChildren();
   });
 
-  function run(appStarted: boolean) {
+  async function run(appStarted: boolean) {
     const app = document.createElement("main");
     app.id = "app";
     const boot = document.createElement("div");
@@ -300,6 +372,7 @@ describe("the guard on a real page", () => {
       "navigator",
       "setTimeout",
       "Date",
+      "fetch",
       GUARD,
     )(
       win,
@@ -312,20 +385,21 @@ describe("the guard on a real page", () => {
       { onLine: true },
       setTimeout,
       Date,
+      undefined,
     );
     listeners.get("error")?.({ target: { tagName: "SCRIPT" } });
-    vi.advanceTimersByTime(3000);
+    await vi.advanceTimersByTimeAsync(3000);
     return reload;
   }
 
-  it("reloads while the text is all the app's place holds", () => {
+  it("reloads while the text is all the app's place holds", async () => {
     vi.useFakeTimers();
-    expect(run(false)).toHaveBeenCalled();
+    expect(await run(false)).toHaveBeenCalled();
   });
 
-  it("never reloads an app that started and left the text beside its own screen", () => {
+  it("never reloads an app that started and left the text beside its own screen", async () => {
     vi.useFakeTimers();
-    const reload = run(true);
+    const reload = await run(true);
     expect(reload).not.toHaveBeenCalled();
   });
 });
