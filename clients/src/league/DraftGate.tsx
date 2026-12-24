@@ -6,6 +6,7 @@
 import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
+import { Empty } from "../site/Empty";
 import { espnState, loadSleeperState, STATE_TIMEOUT_MS, type LeagueState } from "./draft-state";
 import {
   ESPN_CHOICE_KEY,
@@ -15,6 +16,7 @@ import {
   type LeagueFetch,
 } from "./load";
 import { chosenEspnLeague } from "./espn-choice";
+import { Loading } from "./Loading";
 import type { TabProps } from "./types";
 
 /** The tabs this stands in front of. */
@@ -100,16 +102,17 @@ function useLeagueState(props: TabProps): Known | null {
 }
 
 function SeasonOver(props: { readonly onOpen?: ((id: string) => void) | undefined }): JSX.Element {
+  const { onOpen } = props;
   return (
-    <section class="ots-card" aria-labelledby="otl-draft-title">
-      <h2 id="otl-draft-title">{SEASON_OVER}</h2>
-      <p>This league's games are all played.</p>
-      {props.onOpen === undefined ? null : (
-        <button type="button" class="ot-btn" onClick={() => props.onOpen?.("recap")}>
-          See the season recap
-        </button>
-      )}
-    </section>
+    <Empty
+      heading={SEASON_OVER}
+      headingId="otl-draft-title"
+      {...(onOpen === undefined
+        ? {}
+        : { action: { label: "See the season recap", onClick: () => onOpen("recap") } })}
+    >
+      This league's games are all played.
+    </Empty>
   );
 }
 
@@ -139,36 +142,32 @@ function BeforeDraft(props: {
   const follow =
     state.draftId === null ? null : `/app/?${new URLSearchParams({ draft: state.draftId })}`;
   const practice = practiceHref(props);
+  const heading = drafting
+    ? "Your draft is on now"
+    : old
+      ? "Your draft hadn't happened when ESPN was last read"
+      : "Your draft hasn't happened yet";
+  const sentence = `${
+    drafting
+      ? "This page starts with week 1. OnTheClock can help with the draft while it runs."
+      : "This page starts with week 1. Until then OnTheClock helps you draft."
+  }${props.platform === "espn" ? " Open the draft room on your computer with the extension on." : ""}`;
+  const followLink =
+    props.platform === "espn" || follow === null
+      ? null
+      : { label: "Follow this league's draft", href: follow };
+  const practiceAction = { label: "Practice in this league", href: practice };
+  // One amber button: practice before the draft; the live draft while it is on.
+  const action = drafting ? followLink : practiceAction;
   return (
-    <section class="ots-card" aria-labelledby="otl-draft-title">
-      <h2 id="otl-draft-title">
-        {drafting
-          ? "Your draft is on now"
-          : old
-            ? "Your draft hadn't happened when ESPN was last read"
-            : "Your draft hasn't happened yet"}
-      </h2>
-      <p>
-        {drafting
-          ? "This page starts with week 1. OnTheClock can help with the draft while it runs."
-          : "This page starts with week 1. Until then OnTheClock helps you draft."}
-      </p>
-      {props.platform === "espn" ? (
-        <p>Open the draft room on your computer with the extension on.</p>
-      ) : null}
-      <div class="otl-draft-links">
-        {props.platform === "espn" || follow === null ? null : (
-          <a class="ot-btn" href={follow}>
-            Follow this league's draft
-          </a>
-        )}
-        {drafting ? null : (
-          <a class="ot-btn" href={practice}>
-            Practice in this league
-          </a>
-        )}
-      </div>
-    </section>
+    <Empty
+      heading={heading}
+      headingId="otl-draft-title"
+      {...(action === null ? {} : { action })}
+      {...(!drafting && followLink !== null ? { link: followLink } : {})}
+    >
+      {sentence}
+    </Empty>
   );
 }
 
@@ -177,7 +176,7 @@ export function DraftGate(props: TabProps & { readonly children: () => JSX.Eleme
   const known = useLeagueState(shared);
   // A league this browser chose is read beside its state (#1008), not after it.
   const beside = shared.platform === "espn" && chosenEspnLeague(shared.storage) !== null;
-  if (known === null) return beside ? children() : <p class="ots-status">Reading the league…</p>;
+  if (known === null) return beside ? children() : <Loading>Reading the league…</Loading>;
   const { state } = known;
   if (state === null || state.kind === "drafted") return children();
   if (state.kind === "over") return <SeasonOver onOpen={shared.onOpenTab} />;

@@ -29,11 +29,12 @@ import { KeyContext } from "./NeedsKey";
 import { OpponentsGate } from "./OpponentsGate";
 import { TabBar } from "./TabBar";
 import type { TabProps } from "./types";
-import { BackToMore, MORE_ID, MoreList } from "./MoreList";
+import { BackToMore, MORE_ID, MORE_TITLE_ID, MoreList } from "./MoreList";
 import { FIRST_TAB, MAIN_TABS, TABS, isMoreTab } from "./tabs";
 import type { TabHistory } from "./tab-history";
 import type { LeagueAppProps } from "./types";
 import { PageHeader } from "../site/PageHeader";
+import { PageTitle } from "../site/PageTitle";
 import type { ProblemFrom } from "../site/problem-from";
 import { SiteFooter } from "../ui/SiteNav";
 
@@ -61,13 +62,30 @@ function useOpenTab(tabHistory: TabHistory | undefined, linkedTab: string | null
   return { view, open, show };
 }
 
+/** The name of an open page: a tab's label, or "More" for the list. */
+function tabLabel(view: string): string {
+  return view === MORE_ID ? "More" : (TABS.find((tab) => tab.id === view) ?? FIRST_TAB).label;
+}
+
+/** The page's title (the open tab's name) over the four tab buttons. */
+function Tabs(props: {
+  readonly view: string;
+  readonly onPick: (id: string) => void;
+}): JSX.Element {
+  const { view } = props;
+  return (
+    <>
+      <PageTitle id={view === MORE_ID ? MORE_TITLE_ID : undefined}>{tabLabel(view)}</PageTitle>
+      <TabBar tabs={MAIN_TABS} view={view} onPick={props.onPick} />
+    </>
+  );
+}
+
 /** The browser title follows the open page: "Lineup - OnTheClock", "More - OnTheClock". */
 function useTabTitle(view: string): void {
   useEffect(() => {
     if (typeof document === "undefined") return;
-    const label =
-      view === MORE_ID ? "More" : (TABS.find((tab) => tab.id === view) ?? FIRST_TAB).label;
-    document.title = `${label} - OnTheClock`;
+    document.title = `${tabLabel(view)} - OnTheClock`;
   }, [view]);
 }
 
@@ -89,9 +107,11 @@ function usePageFocus(view: string, frame: { readonly current: HTMLElement | nul
     const root = frame.current;
     if (root === null) return undefined;
     const find = (): HTMLElement | null =>
+      (view === MORE_ID ? root.querySelector<HTMLElement>(`#${MORE_TITLE_ID}`) : null) ??
       Array.from(root.querySelectorAll<HTMLElement>(PAGE_HEADING)).find(
         (h) => h.closest("footer") === null,
-      ) ?? null;
+      ) ??
+      null;
     const focusIt = (heading: HTMLElement): void => {
       if (!heading.hasAttribute("tabindex")) heading.setAttribute("tabindex", "-1");
       heading.focus({ preventScroll: true });
@@ -319,17 +339,16 @@ export function LeagueApp(props: LeagueAppProps): JSX.Element {
       changed();
     },
   };
-  // A Sleeper league has to be chosen before any tab has anything to read: the chooser
-  // takes the tab's place, so no tab has to send the person elsewhere.
+  // No Sleeper league chosen yet: the chooser takes the tab's place.
   const needsLeague = platform === "sleeper" && choice === null;
   return (
     <KeyContext.Provider value={useKey}>
       <div class="ots-frame" ref={frame}>
-        <PageHeader page="league" title="league" />
+        <PageHeader page="league" heading={null} />
         {!needsLeague && (
           <LeagueBar {...chooser} open={switching} onOpen={setSwitching} epoch={epoch} />
         )}
-        <TabBar tabs={MAIN_TABS} view={view} onPick={open} />
+        <Tabs view={view} onPick={open} />
         {needsLeague ? (
           <FirstChoice {...chooser} />
         ) : (

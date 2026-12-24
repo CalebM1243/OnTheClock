@@ -1,0 +1,20 @@
+/** The page's name: the one `h1` of every dashboard page, with at most one line of text
+ * under it. The logo line in the header is not a heading. */
+import type { JSX } from "preact";
+
+export function PageTitle(props: {
+  readonly children: string;
+  /** At most one line. Longer explanations go in a fold at the end of the page. */
+  readonly line?: string | undefined;
+  /** An id for the heading, for the code that moves focus to it after a jump. */
+  readonly id?: string | undefined;
+}): JSX.Element {
+  return (
+    <div class="ots-title">
+      <h1 id={props.id} tabIndex={props.id === undefined ? undefined : -1}>
+        {props.children}
+      </h1>
+      {props.line !== undefined && <p>{props.line}</p>}
+    </div>
+  );
+}

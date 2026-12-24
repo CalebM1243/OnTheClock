@@ -7,6 +7,7 @@
  * always wins over them without `!important`. Class names keep the `ots-` prefix the
  * pages already use for the frame, header and card.
  */
+import { PIECES_CSS } from "./pieces";
 import { SITE_NAV_CSS } from "../ui/SiteNav";
 import { TOKENS_CSS } from "./tokens";
 
@@ -22,20 +23,20 @@ html, body { margin: 0; min-height: 100%; background: var(--ot-bg); color: var(-
 #app:has(> .ots-frame) { display: block; height: auto; }
 .ots-frame { width: 100%; min-width: 0; max-width: 1080px; margin: 0 auto; padding: var(--ot-space-5) var(--ot-space-5) var(--ot-space-8); box-sizing: border-box; display: flex; flex-direction: column; gap: var(--ot-space-4); }
 .ots-header { display: flex; align-items: center; justify-content: space-between; gap: var(--ot-space-2) var(--ot-space-4); flex-wrap: wrap; padding-bottom: var(--ot-space-3); margin-bottom: var(--ot-space-1); border-bottom: 1px solid var(--ot-line); }
-.ots-header h1 { margin: 0; font-size: var(--ot-text-lg); font-weight: 700; display: flex; align-items: center; gap: 10px; letter-spacing: -0.01em; }
-.ots-header h1 svg { color: var(--ot-accent-text); flex: none; }
-.ots-header h1 .ots-brand { font-weight: inherit; }
-.ots-header h1 span { color: var(--ot-muted); font-weight: 500; }
-.ots-header h1 span::before { content: "/" / ""; margin-right: 10px; color: var(--ot-line-strong); }
-.ots-header h1 span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ots-header .ots-logoline { margin: 0; font-size: var(--ot-text-lg); font-weight: 700; display: flex; align-items: center; gap: 10px; letter-spacing: -0.01em; }
+.ots-header .ots-logoline svg { color: var(--ot-accent-text); flex: none; }
+.ots-header .ots-logoline .ots-brand { font-weight: inherit; }
+.ots-header .ots-logoline span { color: var(--ot-muted); font-weight: 500; }
+.ots-header .ots-logoline span::before { content: "/" / ""; margin-right: 10px; color: var(--ot-line-strong); }
+.ots-header .ots-logoline span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 720px) {
   /* The title and the Menu button share one line; a title too long for it is cut, not wrapped. */
-  .ots-header h1 { flex: 1 1 0; min-width: 0; white-space: nowrap; }
+  .ots-header .ots-logoline { flex: 1 1 0; min-width: 0; white-space: nowrap; }
   .ots-header { padding-bottom: var(--ot-space-2); }
 }
 /* Under 375 px (a narrow Android, or text at 130%) the page's name matters more than the
    brand: "OnTheClock /" is hidden but still read out, so the name shows whole. */
-@media (max-width: 374px) { .ots-header h1 .ots-brand { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; } .ots-header h1 span::before { content: none; } }
+@media (max-width: 374px) { .ots-header .ots-logoline .ots-brand { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; } .ots-header .ots-logoline span::before { content: none; } }
 .ots-pages { display: flex; flex-wrap: wrap; gap: 2px; margin: calc(-1 * var(--ot-space-1)) 0 0; }
 .ots-pages a { display: inline-flex; align-items: center; min-height: var(--ot-control); padding: 0 var(--ot-space-3); border-bottom: 2px solid transparent; color: var(--ot-muted); font-size: var(--ot-text-sm); font-weight: 600; text-decoration: none; white-space: nowrap; }
 .ots-pages a:hover { color: var(--ot-text); }
@@ -184,4 +185,4 @@ const LEAGUE_BAR = `
 
 /** The tokens and the shared look, for the top of every dashboard page's styles. */
 export const SITE_CSS =
-  TOKENS_CSS + SHELL + BUTTONS + FIELDS + SWITCHES + BITS + LEAGUE_BAR + SITE_NAV_CSS;
+  TOKENS_CSS + SHELL + BUTTONS + FIELDS + SWITCHES + BITS + LEAGUE_BAR + PIECES_CSS + SITE_NAV_CSS;

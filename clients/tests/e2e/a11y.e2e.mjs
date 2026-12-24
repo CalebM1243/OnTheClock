@@ -341,7 +341,7 @@ const rewindNone = {
         await page.route("**/api/v1/rewind", (route) => route.fulfill(json([])));
     },
     act: async (page) => {
-        await page.getByText("No past season is ready to replay yet.").waitFor();
+        await page.getByText("No past season is ready to replay yet").waitFor();
     },
 };
 /** The strategies page with a row and both folds open. */

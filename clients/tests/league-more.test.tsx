@@ -93,8 +93,8 @@ describe("the League page's buttons and the More list", () => {
     fireEvent.click(screen.getByRole("button", { name: "More" }));
     expect(pressed("More")).toBe(true);
     expect(pressed("Lineup")).toBe(false);
-    const heading = screen.getByRole("heading", { name: "More" });
-    const list = heading.closest("section") as HTMLElement;
+    expect(screen.getByRole("heading", { level: 1, name: "More" })).toBeTruthy();
+    const list = screen.getByRole("region", { name: "More" });
     expect(within(list).getByRole("heading", { name: "The race" })).toBeTruthy();
     expect(within(list).getByRole("heading", { name: "Looking back" })).toBeTruthy();
     expect(within(list).getAllByRole("button")).toHaveLength(10);
