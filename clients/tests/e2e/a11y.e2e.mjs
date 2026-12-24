@@ -694,7 +694,23 @@ async function audit(browser, url, device, selector, prepare = null, act = null)
                     ),
             { scope: selector, touch: device === PHONE },
         );
-        return [...layout, ...found, ...small.map((line) => `target-size: ${line}`)];
+        // An iPhone zooms in on a box with text under 16 px (#1222): none on a touch screen.
+        const zooming = !device.hasTouch
+            ? []
+            : await page.evaluate(() =>
+                  [
+                      ...document.querySelectorAll(
+                          '#app :is(input:not([type="checkbox"], [type="radio"]), select, textarea)',
+                      ),
+                  ]
+                      .filter((box) => box.getBoundingClientRect().width > 0)
+                      .filter((box) => parseFloat(globalThis.getComputedStyle(box).fontSize) < 16)
+                      .map(
+                          (box) =>
+                              `ios-zoom: a ${box.tagName.toLowerCase()} "${box.getAttribute("aria-label") ?? box.getAttribute("name") ?? box.id}" is ${globalThis.getComputedStyle(box).fontSize}`,
+                      ),
+              );
+        return [...layout, ...zooming, ...found, ...small.map((line) => `target-size: ${line}`)];
     } finally {
         await page.close();
     }

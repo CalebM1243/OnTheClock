@@ -90,8 +90,12 @@ describe("the shared pieces", () => {
     const found = pages.flatMap(({ path, name }) =>
       [...read(path).matchAll(/font-size:\s*([^;"'}]+)/g)]
         .map((m) => (m[1] ?? "").trim())
-        // A picture's initials grow with the picture (--d), not with the text.
-        .filter((value) => !/^(var\(--ot-text-[a-z]+\)|inherit|\$\{|calc\(var\(--d\))/.test(value))
+        // A picture's initials grow with the picture (--d), not with the text; 16 px is the
+        // smallest an iPhone does not zoom in on (#1222).
+        .filter(
+          (value) =>
+            !/^(var\(--ot-text-[a-z]+\)|max\(16px, 1em\)|inherit|\$\{|calc\(var\(--d\))/.test(value),
+        )
         .map((value) => `${name}: ${value}`),
     );
     expect(found).toEqual([]);
