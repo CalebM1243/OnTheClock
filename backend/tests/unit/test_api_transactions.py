@@ -64,7 +64,7 @@ def league(fake_sleeper: FakeSleeperAPI) -> FakeSleeperAPI:
         {"roster_id": 1, "owner_id": "1", "players": after[0], "settings": {}},
         {"roster_id": 2, "owner_id": "2", "players": after[1], "settings": {}},
     ]
-    r["/state/nfl"] = {"season": "2026", "season_type": "regular", "week": 3}
+    r["/state/nfl"] = {"season": "2026", "season_type": "regular", "week": 4}
     for week in (1, 2, 3):
         a, b = before if week == 1 else after
         r[f"/league/{LEAGUE}/matchups/{week}"] = [_matchup(1, a), _matchup(2, b)]
