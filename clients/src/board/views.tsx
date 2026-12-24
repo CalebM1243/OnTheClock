@@ -287,7 +287,7 @@ export function PlayerRow(props: {
       <span class="otb-rank" title="Rank by our value">
         {player.valueRank}
       </span>
-      <PlayerPic player={player} size={props.large === true ? "l" : "m"} />
+      <PlayerPic player={player} source="sleeper" size={props.large === true ? "l" : "m"} />
       <span class="otb-main">
         <span class="otb-name">{player.name}</span>
         <span class="otb-meta">
