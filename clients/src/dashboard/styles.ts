@@ -8,13 +8,16 @@ export const DASHBOARD_CSS =
   `
 html, body { height: 100%; }
 #app { height: 100dvh; display: flex; justify-content: center; }
-#app > .otc { max-width: 520px; }
-@media (min-width: 560px) { #app { padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); box-sizing: border-box; } #app > .otc { border: 1px solid var(--ot-line); border-radius: var(--ot-radius-lg); } }
+/* The headline font is narrow, so the panel's one name and one number can be the page's sizes. */
+#app { --otc-name: var(--ot-text-title); --otc-key: var(--ot-text-display); }
+#app > .otc { max-width: 640px; }
+#app > .otc[data-rails="team"], #app > .otc[data-rails="both"] { max-width: 1440px; }
 /* The panel fills a phone's screen: keep its head and sides clear of the notch (its foot
    keeps clear of the home bar itself). */
 @media (max-width: 559px) { #app > .otc { padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left); } }
+@media (min-width: 560px) { #app:has(> .otc) { padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); box-sizing: border-box; } }
 .otd-setup { width: 100%; max-width: 440px; margin: auto; padding: max(32px, env(safe-area-inset-top)) max(22px, env(safe-area-inset-right)) max(32px, env(safe-area-inset-bottom)) max(22px, env(safe-area-inset-left)); box-sizing: border-box; display: flex; flex-direction: column; gap: 18px; }
-.ots-frame > .otd-setup { margin: 0 auto; padding: var(--ot-space-2) 0 0; }
+.ots-frame > .otd-setup { margin: 0; max-width: 560px; padding: var(--ot-space-2) 0 0; }
 .otd-setup h1 { margin: 0; font-size: var(--ot-text-xl); display: flex; gap: 10px; align-items: center; }
 .otd-setup h1 svg { color: var(--ot-accent-text); }
 .otd-setup p { margin: 0 0 6px; color: var(--ot-muted); }
@@ -55,7 +58,7 @@ html, body { height: 100%; }
   #app > .otc .otc-head { padding-top: 6px; padding-bottom: 6px; }
   #app > .otc .otc-clock { padding-top: 7px; padding-bottom: 7px; }
   #app > .otc .otc-tabs { padding-top: 8px; }
-  #app > .otc .otc-body { flex: 1 0 auto; overflow: visible; }
+  #app > .otc .otc-main, #app > .otc .otc-body { flex: 1 0 auto; overflow: visible; }
   /* The page scrolls here (not .otc), and the panel's short-window rule pins the clock: keep focus from landing under it. */
   html { scroll-padding-top: 52px; }
 }

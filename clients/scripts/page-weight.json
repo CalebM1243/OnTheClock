@@ -1,6 +1,6 @@
 {
   ".": 77500,
-  ". +boot-app": 87500,
+  ". +boot-app": 90500,
   ". +open": 27500,
   "account": 31000,
   "board": 63500,
@@ -11,7 +11,7 @@
   "keepers": 56000,
   "league": 109000,
   "league +Story": 111500,
-  "practice": 105500,
+  "practice": 109000,
   "privacy": 9000,
   "problem": 28000,
   "rewind": 38500,

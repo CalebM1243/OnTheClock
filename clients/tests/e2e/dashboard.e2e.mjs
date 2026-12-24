@@ -136,9 +136,18 @@ async function main() {
         page.on("console", (message) => {
             if (message.type() === "error") problems.push(message.text());
         });
+        // Player pictures and team logos are the only things asked of another site.
+        const PICTURES = /^https:\/\/(sleepercdn\.com|a\.espncdn\.com)\//;
+        await context.route(PICTURES, (route) =>
+            route.fulfill({
+                contentType: "image/svg+xml",
+                body: '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"/>',
+            }),
+        );
         const outside = [];
         page.on("request", (request) => {
-            if (!request.url().startsWith(serverUrl)) outside.push(request.url());
+            const url = request.url();
+            if (!url.startsWith(serverUrl) && !PICTURES.test(url)) outside.push(url);
         });
 
         // An ESPN draft the computer is following: listed once the key is typed, and
@@ -356,7 +365,7 @@ async function main() {
 
         check(
             outside.length === 0,
-            `it asked nothing of any other site (${outside.join(", ") || "none"})`,
+            `it asked nothing but player pictures of any other site (${outside.join(", ") || "none"})`,
         );
         check(problems.length === 0, `no errors in the page (${problems.join("; ") || "none"})`);
     } finally {

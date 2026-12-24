@@ -164,7 +164,10 @@ async function main() {
         }
         await page.getByLabel("Access key").fill(TOKEN);
         await page.getByRole("button", { name: "Use this key" }).tap();
-        await page.getByLabel("Draft link or number").fill(SLEEPER);
+        // A link, not a bare number: a number is first asked about as a league.
+        await page
+            .getByLabel("Draft link or number")
+            .fill(`https://sleeper.com/draft/nfl/${SLEEPER}`);
         await page.getByRole("button", { name: "Follow the draft" }).tap();
         await page.getByText("Which team is yours?").waitFor();
         await page

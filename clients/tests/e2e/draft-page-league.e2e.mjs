@@ -61,6 +61,10 @@ async function signedOut(browser, base, query = "") {
     await page.route("**/api/v1/**", (route) =>
         route.fulfill({ status: 401, json: { detail: "no" } }),
     );
+    // Signed in here before: someone with nothing saved opens on the front page instead.
+    await page.addInitScript(() =>
+        globalThis.localStorage.setItem("ontheclock.front.signedin.v1", "1"),
+    );
     await page.goto(`${base}/${query}`, { waitUntil: "load" });
     await page.locator(".otd-setup").waitFor({ timeout: WAIT });
     return { context, page };

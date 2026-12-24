@@ -30,6 +30,7 @@ import { LivePanel } from "../ui/LivePanel";
 import { SiteFooter } from "../ui/SiteNav";
 import { GoogleOrKey } from "../site/KeyForm";
 import { PageHeader } from "../site/PageHeader";
+import { PageTitle } from "../site/PageTitle";
 import { GetReadyLineLater } from "../site/GetReadyLine";
 import { EspnDrafts, type EspnDraft, type ReadFeeds } from "./espn-drafts";
 import { wasRead } from "../league/draft-state";
@@ -679,18 +680,24 @@ export function openPractice(offer: ByHandOffer): void {
   window.open(`practice/?${ask.toString()}`, "_blank", "noopener");
 }
 
-/** The line under the title; for someone signed in with no league, the way to choose one. */
+/** The title and its line; for someone signed in with no league, the way to choose one. */
 function SetupIntro(props: {
   readonly signedIn: boolean;
   readonly storage: TextStore;
 }): JSX.Element {
   const answer = useLeagueAnswer(props.storage);
   if (!props.signedIn || !noLeagueYet(answer)) {
-    return <p>Follow a draft from this device: who to take, and who will still be there.</p>;
+    return (
+      <PageTitle title="Draft night">
+        Follow a draft from this device: who to take, and who will still be there.
+      </PageTitle>
+    );
   }
   return (
     <>
-      <p>On draft night this page tells you who to take, and who will still be there next time.</p>
+      <PageTitle title="Draft night">
+        On draft night this page tells you who to take, and who will still be there next time.
+      </PageTitle>
       <a class="otd-choose-league" href="/app/league/">
         Choose your league
       </a>
@@ -790,6 +797,7 @@ export function App(props: AppProps): JSX.Element {
   }
   return (
     <LivePanel
+      wholePage
       theme={siteTheme}
       store={store}
       refind={refind}

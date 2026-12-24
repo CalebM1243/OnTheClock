@@ -45,6 +45,8 @@ function snake(extra: Partial<PracticeState> = {}): PracticeState {
         name: "Bijan Robinson",
         position: "RB",
         price: null,
+        playerId: null,
+        nflTeam: null,
       },
     ],
     leaguemates: [],

@@ -19,6 +19,7 @@ import { useTags } from "../dashboard/useTags";
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
 import { LivePanel } from "../ui/LivePanel";
 import { PageHeader } from "../site/PageHeader";
+import { PageTitle } from "../site/PageTitle";
 import { leagueOfPractice, rememberPracticeDone, rememberPracticeStart } from "../site/ready";
 import { SiteFooter } from "../ui/SiteNav";
 import {
@@ -669,6 +670,11 @@ function SetupScreen(props: {
     <div class="ots-frame">
       <PageHeader page="practice" />
       <div class="otp-setup-wrap">
+        {props.hideForm === true ? null : (
+          <PageTitle title="Practice a draft">
+            A whole draft against computer teams, with the same help as on draft night.
+          </PageTitle>
+        )}
         {props.children}
         {props.hideForm === true ? null : (
           <>

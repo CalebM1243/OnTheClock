@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 
 import { Pic } from "../ui/pics";
 import { AuctionBox, MostField } from "./Auction";
+import { Position } from "./Position";
 import {
   dollars,
   makePick,
@@ -113,14 +114,11 @@ export function PlayerList(props: {
               position: player.position,
               team: player.nflTeam,
             }}
-            size="s"
           />
-          <span class="ot-pos" data-pos={player.position ?? ""}>
-            {player.position ?? "?"}
-          </span>
           <span class="otp-name">
             {player.name}
             <small>
+              <Position position={player.position} />{" "}
               {[player.nflTeam, `Avg pick ${player.adp.toFixed(1)}`].filter(Boolean).join(" · ")}
             </small>
           </span>
@@ -155,17 +153,37 @@ export function Picks(props: {
                 ? `${pick.round}.${String(pick.pickNo - (pick.round - 1) * props.teams).padStart(2, "0")}`
                 : `$${pick.price}`}
             </span>
-            <span class="ot-pos" data-pos={pick.position ?? ""}>
-              {pick.position ?? "?"}
-            </span>
+            <Pic
+              player={{
+                playerId: pick.playerId ?? "",
+                name: pick.name,
+                position: pick.position,
+                team: pick.nflTeam ?? null,
+              }}
+              size="s"
+            />
             <span class="otp-name">
               {pick.name}
-              <small>{pick.team}</small>
+              <small>
+                <Position position={pick.position} /> {pick.team}
+              </small>
             </span>
           </li>
         ))}
       </ol>
     </section>
+  );
+}
+
+/** The person's team and the latest picks: under the players on a phone, a column of their
+ * own on a computer. */
+export function PicksSoFar({ draft }: { readonly draft: PracticeState }): JSX.Element {
+  return (
+    // On a computer this column scrolls by itself, so the keyboard must be able to reach it.
+    <div class="otp-side" role="group" aria-label="Your team and the latest picks" tabIndex={0}>
+      <Picks title="Your team" picks={draft.mine} teams={draft.teams} />
+      <Picks title="Latest picks" picks={[...draft.recent].reverse()} teams={draft.teams} />
+    </div>
   );
 }
 
@@ -433,8 +451,7 @@ export function Board(props: {
           />
         </>
       )}
-      <Picks title="Your team" picks={draft.mine} teams={draft.teams} />
-      <Picks title="Latest picks" picks={[...draft.recent].reverse()} teams={draft.teams} />
+      <PicksSoFar draft={draft} />
     </section>
   );
 }

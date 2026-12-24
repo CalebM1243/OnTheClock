@@ -778,6 +778,9 @@ class RecentPick:
     position: str | None
     price: int | None = None
     """Auction only: what the team paid."""
+    player_id: str | None = None
+    """The platform's player id, for his picture."""
+    nfl_team: str | None = None
 
 
 @dataclass(frozen=True)
@@ -803,6 +806,8 @@ def _recent_pick(pick: DraftPick, me: Manager, names: Mapping[str, str]) -> Rece
         name=pick.player.name,
         position=pick.player.position.value if pick.player.position else None,
         price=pick.auction_amount,
+        player_id=pick.player.platform_id,
+        nfl_team=pick.player.nfl_team,
     )
 
 

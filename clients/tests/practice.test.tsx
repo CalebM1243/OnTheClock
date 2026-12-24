@@ -58,6 +58,8 @@ function state(extra: Partial<PracticeState> = {}): PracticeState {
         name: "Bijan Robinson",
         position: "RB",
         price: null,
+        playerId: null,
+        nflTeam: null,
       },
     ],
     mine: [],

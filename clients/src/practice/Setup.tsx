@@ -639,11 +639,6 @@ export function SetupForm(props: {
         else void start();
       }}
     >
-      <p>
-        Draft a whole league from your phone or computer, snake or auction. The other teams draft
-        the way our pick model expects people to (in an auction, they bid the way real rooms pay),
-        and the panel helps you just as it does live.
-      </p>
       {withLeague ? <InLeague inLeague={inLeague} onChange={setInLeague} /> : null}
       <WhoPicks byHand={byHand} onChange={setByHand} />
       <Where
@@ -668,6 +663,10 @@ export function SetupForm(props: {
         asking={asking ? { kept, onNo: () => setAsking(false) } : null}
         button={{ disabled: !ready || busy, busy, signedOut: signing.signedOut }}
       />
+      <p class="otp-about">
+        The other teams draft the way our pick model expects people to. In an auction, they bid the
+        way real rooms pay.
+      </p>
     </form>
   );
 }

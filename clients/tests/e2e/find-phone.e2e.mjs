@@ -36,6 +36,13 @@ async function open(browser, base, viewport) {
     const context = await browser.newContext({ viewport, isMobile: true, hasTouch: true });
     context.setDefaultTimeout(WAIT);
     const page = await context.newPage();
+    // The key is kept here already: someone with nothing saved opens on the front page.
+    await page.addInitScript((token) => {
+        globalThis.localStorage.setItem(
+            "ontheclock.dashboard.v1",
+            JSON.stringify({ token, draftId: null, slots: {} }),
+        );
+    }, TOKEN);
     await page.goto(`${base}/`);
     await page.getByLabel("Draft link or number").fill("https://sleeper.com/draft/nfl/123");
     await page.getByLabel("Access key").fill(TOKEN);
