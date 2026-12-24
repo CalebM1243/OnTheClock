@@ -138,6 +138,10 @@ describe("what a wrong paste says", () => {
     expect(await resolveInput(link, "", off)).toEqual({ kind: "problem", message: "Server off." });
     const busy: ReadLeague = () => Promise.resolve({ problem: "busy", message: "Wait." });
     expect(await resolveInput(link, "", busy)).toEqual({ kind: "problem", message: "Wait." });
+    // A bare number may be a draft: it is followed whatever stopped the league read.
+    for (const read of [signedOut, off, busy]) {
+      expect(await resolveInput(LEAGUE, "", read)).toEqual({ kind: "draft", draftId: LEAGUE });
+    }
   });
 });
 

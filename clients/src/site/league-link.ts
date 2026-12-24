@@ -18,6 +18,7 @@ import {
   type LeagueChoice,
   type Platform,
 } from "../league/load";
+import { chooseLinked, type DeepLink } from "../league/deep-link";
 import { loadSetup, saveSetup, type LeagueSetup, type Source } from "./league-setup";
 
 interface Store {
@@ -65,6 +66,12 @@ export function writeLeagueToSetup(store: Store): void {
     const next = namingLeague(setup, source);
     if (next !== setup) saveSetup(store, next);
   });
+}
+
+/** A league a tapped alert opened: chosen on the League page and in "Your league". */
+export function rememberLinked(store: Store, link: DeepLink): void {
+  chooseLinked(store, link);
+  writeLeagueToSetup(store);
 }
 
 /** A platform picked on the League page: kept there and in "Your league". */

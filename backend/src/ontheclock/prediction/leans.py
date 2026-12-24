@@ -33,6 +33,7 @@ profiled never gets one (see the top of :mod:`ontheclock.adapters.sleeper.profil
 
 from __future__ import annotations
 
+import os
 from collections import Counter
 from collections.abc import Collection, Iterable, Sequence
 from dataclasses import dataclass
@@ -54,6 +55,16 @@ MAX_DRAFTS = 8
 """Most earlier drafts used per manager."""
 MAX_WEIGHT = 3.0
 """No weight is fitted past this either way."""
+
+
+OFF_ENV = "ONTHECLOCK_LEANS"
+"""Set to ``off`` (also ``0``, ``false``, ``no``) to ignore the lean weights of every
+model without touching the model files: the simple way back to the numbers without
+them. Read at each use, so restarting the server is the only step."""
+
+
+def leans_enabled() -> bool:
+    return os.environ.get(OFF_ENV, "").strip().lower() not in {"off", "0", "false", "no"}
 
 
 @dataclass(frozen=True)
@@ -203,6 +214,8 @@ def lean_offset(
     """(players,) what the lean adds to each player's utility for the manager; ``None``
     when it adds nothing (no weights, no lean, or no player it touches)."""
     if weights is None or not weights.active or lean is None or not lean.drafts:
+        return None
+    if not leans_enabled():
         return None
     out = weights.weights @ lean_features(lean, universe)
     if not np.any(out):

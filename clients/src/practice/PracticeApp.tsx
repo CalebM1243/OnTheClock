@@ -18,7 +18,7 @@ import { useTags } from "../dashboard/useTags";
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
 import { LivePanel } from "../ui/LivePanel";
 import { PageHeader } from "../site/PageHeader";
-import { rememberPracticeDone, rememberPracticeStart } from "../site/ready";
+import { leagueOfPractice, rememberPracticeDone, rememberPracticeStart } from "../site/ready";
 import { SiteFooter } from "../ui/SiteNav";
 import {
   carryOverAsk,
@@ -271,11 +271,14 @@ function useRestart(
 ): {
   readonly restartProblem: string | null;
   readonly startAgain: (copy: HandCopy) => void;
-  readonly dropHand: () => void;
+  /** Drops the browser's copy: the offer's own button always, a board's "drop" only when
+   * the copy is that board's own (another draft's copy is not on screen to be dropped). */
+  readonly dropHand: (board?: string) => void;
 } {
   const [restartProblem, setRestartProblem] = useState<string | null>(null);
-  const dropHand = (): void => {
-    saveHandCopy(storage, null);
+  const dropHand = (board?: string): void => {
+    const kept = loadHandCopy(storage);
+    if (board === undefined || kept === null || kept.draftId === board) saveHandCopy(storage, null);
     show(null);
     redraw(); // the offer is read from storage: draw it again
   };
@@ -338,9 +341,9 @@ function useGone(
   draft: PracticeState | null,
   setLost: (kept: HandCopy | null) => void,
   setDraft: (draft: PracticeState | null) => void,
-  setEnded: (draftId: string | null) => void,
-): (status: number) => void {
-  return (status) => {
+): [(status: number) => void, string | null] {
+  const [endedId, setEnded] = useState<string | null>(null);
+  const gone = (status: number): void => {
     const kept = loadHandCopy(storage);
     if (status !== 404 || draft === null) return;
     // A practice draft the server no longer has: say so (it can't be started again).
@@ -352,31 +355,7 @@ function useGone(
     setLost(kept);
     setDraft(null);
   };
-}
-
-/** Notes which league a new practice draft is for (the Get ready list). */
-function startedFor(
-  storage: TextStore,
-  draft: PracticeState | null,
-  settings: PracticeSettings | undefined,
-): void {
-  if (draft === null || settings === undefined) return;
-  for (const [platform, id] of [
-    ["espn", settings.espnLeague],
-    ["sleeper", settings.sleeperLeague],
-  ] as const) {
-    if (typeof id === "string" && /^\d{1,25}$/.test(id)) {
-      rememberPracticeStart(storage, draft.draftId, `${platform}:${id}`);
-    }
-  }
-}
-
-/** A finished practice draft counts for the league it was started for (Get ready list). */
-function useReadyList(storage: TextStore, draft: PracticeState | null): void {
-  const finished = draft?.complete === true ? draft.draftId : null;
-  useEffect(() => {
-    if (finished !== null) rememberPracticeDone(storage, finished, Date.now());
-  }, [finished]);
+  return [gone, endedId];
 }
 
 export function PracticeApp(props: PracticeAppProps): JSX.Element {
@@ -388,11 +367,14 @@ export function PracticeApp(props: PracticeAppProps): JSX.Element {
     draft,
     setDraft,
   );
-  const [endedId, setEnded] = useState<string | null>(null);
-  const gone = useGone(props.storage, draft, setLost, setDraft, setEnded);
-  const sender = useSender(api, (next) => setDraft(next), gone);
-  // The browser's copy follows every change of a by-hand board.
+  const [gone, endedId] = useGone(props.storage, draft, setLost, setDraft);
+  const sender = useSender(api, setDraft, gone);
+  const finishedId = draft?.complete === true ? draft.draftId : null;
   useEffect(() => {
+    if (finishedId !== null) rememberPracticeDone(props.storage, finishedId, Date.now());
+  }, [finishedId]);
+  useEffect(() => {
+    // The browser's copy follows every change of a by-hand board.
     if (draft === null || !draft.byHand || setup === null) return;
     if (setup.draftId !== null && setup.draftId !== draft.draftId) return;
     saveHandCopy(props.storage, copyOf(draft, setup.settings));
@@ -400,16 +382,17 @@ export function PracticeApp(props: PracticeAppProps): JSX.Element {
   const show = (next: PracticeState | null, settings?: PracticeSettings): void => {
     remember(props.storage, next?.draftId ?? null);
     if (settings !== undefined) setSetup({ draftId: next?.draftId ?? null, settings });
-    startedFor(props.storage, next, settings);
+    // Started for a league: finishing it counts for that league (the Get ready list).
+    const league = settings === undefined ? null : leagueOfPractice(settings);
+    if (next !== null && league !== null)
+      rememberPracticeStart(props.storage, next.draftId, league);
     setLost(null);
     setDraft(next);
   };
-  useReadyList(props.storage, draft);
   const [, setDropped] = useState(0);
   const { restartProblem, startAgain, dropHand } = useRestart(api, props.storage, show, () =>
     setDropped((n) => n + 1),
   );
-  // A carried-over board has no settings of its own to start again from: no copy is kept.
   const carry = useCarryOver(api, props, resuming, (next) => {
     setSetup(null);
     show(next);
@@ -437,9 +420,7 @@ export function PracticeApp(props: PracticeAppProps): JSX.Element {
     );
   }
   if (endedId !== null && endedId === draft.draftId) {
-    return (
-      <EndedDraft api={api} settings={setup?.settings ?? null} keyForm={keyForm} show={show} />
-    );
+    return <EndedDraft api={api} setup={setup} endedId={endedId} keyForm={keyForm} show={show} />;
   }
   return (
     <ActiveDraft
@@ -450,7 +431,7 @@ export function PracticeApp(props: PracticeAppProps): JSX.Element {
       sender={sender}
       onChange={setDraft}
       onNew={() => show(null)}
-      onDrop={dropHand}
+      onDrop={() => dropHand(draft?.draftId)}
       onGone={gone}
       keyForm={keyForm}
     />
@@ -490,7 +471,7 @@ function BeforeDraft(a: {
           copy={kept}
           problem={restartProblem}
           onRestart={startAgain}
-          onDrop={dropHand}
+          onDrop={() => dropHand()}
         />
       )}
     </SetupScreen>
@@ -554,11 +535,18 @@ function ActiveDraft(a: {
  * account starting others elsewhere): one card, and a way to go on. */
 function EndedDraft(props: {
   readonly api: Client;
-  readonly settings: PracticeSettings | null;
+  readonly setup: SetupOf | null;
+  readonly endedId: string;
   readonly keyForm: ComponentChildren;
   readonly show: (draft: PracticeState | null, settings?: PracticeSettings) => void;
 }): JSX.Element {
-  const { api, settings, show } = props;
+  const { api, show } = props;
+  // Only the settings this very draft was started with: a carried board or another draft's
+  // settings are never used to start again.
+  const settings =
+    props.setup?.draftId === null || props.setup?.draftId === props.endedId
+      ? (props.setup?.settings ?? null)
+      : null;
   const onStarted = show;
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);

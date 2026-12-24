@@ -68,7 +68,7 @@ from ontheclock.prediction.dataset import (
     spec_for,
     universe_for,
 )
-from ontheclock.prediction.leans import Lean, build_leans
+from ontheclock.prediction.leans import Lean, build_leans, leans_enabled
 from ontheclock.prediction.models import MAX_SURPRISE, LogitMixture, PickModel
 from ontheclock.prediction.training import replay
 
@@ -536,6 +536,7 @@ def starting_points(
         and isinstance(model, LogitMixture)
         and model.leans is not None
         and model.leans.active
+        and leans_enabled()
     ):
         leans = build_leans(
             _recent_first(h.draft for h in history if h.kind is not EvidenceKind.LEAGUE),

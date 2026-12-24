@@ -79,7 +79,7 @@ export const LEAGUE_CSS = `
 .otl-hurt { color: var(--ot-bad); font-weight: 600; }
 .otl-order { grid-column: 1 / -1; }
 .ots-card .otl-note { color: var(--ot-muted); font-size: var(--ot-text-sm); margin: var(--ot-space-3) 0 0; }
-.otl-tabs button { flex: 1 1 auto; padding: 0 var(--ot-space-2); }
+.otl-tabs button { flex: 1 1 auto; padding: 0 var(--ot-space-1); }
 .otl-menu { display: flex; flex-direction: column; gap: var(--ot-space-4); }
 .otl-menu h2, .otl-menu h3 { margin: 0; }
 .otl-menu h3 { color: var(--ot-muted); font-size: var(--ot-text-sm); font-weight: 600; }

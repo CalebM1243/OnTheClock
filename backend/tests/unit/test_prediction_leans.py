@@ -418,17 +418,118 @@ def test_the_fit_needs_samples() -> None:
         lean_nll(np.zeros(3), [], autopick=False)
 
 
-def test_no_lean_is_built_when_history_is_not_kept_apart() -> None:
+def test_no_lean_is_built_when_history_is_not_kept_apart(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     from dataclasses import replace
 
+    from ontheclock.prediction import leans as leans_module
+    from ontheclock.prediction import priors as priors_module
     from ontheclock.prediction.priors import PriorConfig
 
+    calls: list[int] = []
+    real = leans_module.build_leans
+
+    def spy(*args: object, **kwargs: object) -> object:
+        calls.append(1)
+        return real(*args, **kwargs)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(priors_module, "build_leans", spy)
     model = _model_with(LeanWeights(np.array([1.0, 0.0, 0.0])))
     priors, _ = starting_points(
-        model,
-        live_context(),
-        [_past()],
-        book("2027", "2026"),
-        replace(PriorConfig(), apart=False),
+        model, live_context(), [_past()], book("2027", "2026"), replace(PriorConfig(), apart=False)
     )
-    assert not isinstance(priors, Starts)  # a plain dict: no leans carried
+    assert calls == []  # nothing about a person's players is even read
+    assert not isinstance(priors, Starts)
+    starting_points(model, live_context(), [_past()], book("2027", "2026"))
+    assert calls == [1]  # the spy does see the normal case
+
+
+def test_the_switch_turns_the_weights_off_without_touching_the_file(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from ontheclock.prediction.leans import OFF_ENV, Lean, leans_enabled
+
+    one = lean_draft(_earlier(), "alice")
+    assert one is not None
+    weights = LeanWeights(np.array([1.0, 0.0, 0.0]))
+    assert lean_offset(weights, Lean((one,)), _universe()) is not None
+    for word in ("off", "0", "False", " no "):
+        monkeypatch.setenv(OFF_ENV, word)
+        assert not leans_enabled()
+        assert lean_offset(weights, Lean((one,)), _universe()) is None
+    monkeypatch.setenv(OFF_ENV, "on")
+    assert leans_enabled()
+    priors, _ = starting_points(
+        _model_with(weights), live_context(), [_past()], book("2027", "2026")
+    )
+    assert isinstance(priors, Starts)
+    assert priors.leans
+    monkeypatch.setenv(OFF_ENV, "off")
+    priors, _ = starting_points(
+        _model_with(weights), live_context(), [_past()], book("2027", "2026")
+    )
+    assert isinstance(priors, Starts)
+    assert not priors.leans
+
+
+def test_the_command_writes_and_removes_the_weights(tmp_path: Path) -> None:
+    import argparse
+
+    from ontheclock.prediction.cli import run
+
+    save_model(_mixture(), tmp_path / "archetypes.json")
+
+    ns = {"weights": [1.4, -0.7, 0.9]}
+    assert run(argparse.Namespace(command="leans", models=tmp_path, off=False, **ns)) == 0
+    on = load_model(tmp_path / "archetypes.json")
+    assert isinstance(on, LogitMixture)
+    assert on.leans is not None
+    assert on.leans.weights.tolist() == [1.4, -0.7, 0.9]
+    assert (tmp_path / "archetypes.json.before-leans").is_file()
+    assert run(argparse.Namespace(command="leans", models=tmp_path, weights=None, off=True)) == 0
+    off = load_model(tmp_path / "archetypes.json")
+    assert isinstance(off, LogitMixture)
+    assert off.leans is None
+    # The first copy is kept: it still has no weights, and a second write leaves it alone.
+    before = load_model(tmp_path / "archetypes.json.before-leans")
+    assert isinstance(before, LogitMixture)
+    assert before.leans is None
+    with pytest.raises(SystemExit, match="within"):
+        run(argparse.Namespace(command="leans", models=tmp_path, weights=[9, 0, 0], off=False))
+    with pytest.raises(SystemExit, match=r"no archetypes\.json"):
+        run(
+            argparse.Namespace(
+                command="leans", models=tmp_path / "nope", weights=[1, 0, 0], off=False
+            )
+        )
+
+
+def test_the_command_refuses_a_model_without_styles_and_leaves_files_alone(
+    tmp_path: Path,
+) -> None:
+    import argparse
+
+    from ontheclock.prediction.cli import run
+    from ontheclock.prediction.models import AdpNoiseModel
+
+    path = tmp_path / "archetypes.json"
+    save_model(AdpNoiseModel(), path)
+    before = path.read_bytes()
+    with pytest.raises(SystemExit, match="no draft styles"):
+        run(argparse.Namespace(command="leans", models=tmp_path, weights=[1, 0, 0], off=False))
+    assert path.read_bytes() == before
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["archetypes.json"]
+
+
+def test_the_command_leaves_no_half_written_file_behind(tmp_path: Path) -> None:
+    import argparse
+
+    from ontheclock.prediction.cli import run
+
+    save_model(_mixture(), tmp_path / "archetypes.json")
+    run(argparse.Namespace(command="leans", models=tmp_path, weights=[1, 0, 0], off=False))
+    assert sorted(p.name for p in tmp_path.iterdir()) == [
+        "archetypes.json",
+        "archetypes.json.before-leans",
+    ]

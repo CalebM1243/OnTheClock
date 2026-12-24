@@ -107,6 +107,22 @@ describe("keyboard focus on the League page", () => {
     await waitFor(() => expect(document.activeElement?.textContent).toBe("More"));
   });
 
+  it("a quick second tap is not taken for the first page's mark (a late effect)", async () => {
+    globalThis.scrollTo = vi.fn();
+    open("lineup");
+    await screen.findByRole("heading", { name: "Week 16 lineup" });
+    // Plain clicks, no waiting between: the More page's effect has not run yet when the next
+    // page is asked for, as on a slow phone. Its heading must not take the next page's focus.
+    screen.getByRole("button", { name: "More" }).click();
+    await waitFor(() => expect(screen.getByRole("heading", { name: "More" })).toBeTruthy());
+    screen.getByRole("button", { name: "Playoff odds" }).click();
+    await waitFor(() => expect(document.title).toBe("Playoff odds - OnTheClock"));
+    const heading = document.createElement("h2");
+    heading.textContent = "Your title chance";
+    document.querySelector(".otl-tabs")?.after(heading);
+    await waitFor(() => expect(document.activeElement).toBe(heading));
+  });
+
   it("the tab buttons keep focus on the button", async () => {
     open("lineup");
     await screen.findByRole("heading", { name: "Week 16 lineup" });

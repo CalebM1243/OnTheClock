@@ -2,7 +2,7 @@
 import type { JSX } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 
-import { currentPath, googleStartHref, useAccountProbe } from "../site/account-probe";
+import { useAccountProbe } from "../site/account-probe";
 import { GetExtension } from "../ui/GetExtension";
 
 import {
@@ -626,13 +626,9 @@ function Intro(): JSX.Element {
 }
 
 /** The form's choices across a sign-in: what was kept before (put back once; it goes when the
- * draft starts), whether the person is signed out with Google on (then Start signs in first),
- * and the way to keep the choices, go and sign in, or drop them. */
-function useBeforeSignIn(
-  tabProp: KeptStore | null | undefined,
-  api: Client,
-  signIn: ((href: string) => void) | undefined,
-) {
+ * draft starts), whether the person is signed out with Google on (the button then says so),
+ * and the way to keep the choices or drop them. */
+function useBeforeSignIn(tabProp: KeptStore | null | undefined, api: Client) {
   const tab = tabProp === undefined ? tabStore() : tabProp;
   const [back] = useState(() => loadKept(tab));
   const probe = useAccountProbe();
@@ -641,10 +637,6 @@ function useBeforeSignIn(
     signedOut: probe?.google === true && !probe.signedIn && api.token === "",
     keep: (form: KeptForm): void => saveKept(tab, form),
     clear: (): void => clearKept(tab),
-    goSignIn: (form: KeptForm): void => {
-      saveKept(tab, form);
-      (signIn ?? ((href) => location.assign(href)))(googleStartHref(currentPath()));
-    },
   };
 }
 
@@ -710,14 +702,13 @@ export function SetupForm(props: {
   /** An ESPN league to open on (see `WantedEspn`). A Sleeper league in the address wins. */
   readonly espn?: WantedEspn | null;
   /** Where the form's choices wait while the person signs in: this tab's session storage by
-   * default (null: none), and where to go to sign in (the browser's address by default). */
+   * default (null: none). */
   readonly tab?: KeptStore | null;
-  readonly signIn?: (href: string) => void;
 }): JSX.Element {
   const named = props.league ? leagueIdFromInput(props.league) : null;
   const wantedEspn = named === null ? (props.espn ?? null) : null;
   const [mode, setMode, touched] = useStartMode(props.api, named !== null, wantedEspn);
-  const signing = useBeforeSignIn(props.tab, props.api, props.signIn);
+  const signing = useBeforeSignIn(props.tab, props.api);
   const [settings, setSettings, byHand, chooseHand] = useChoices(signing.back);
   const [league, setLeague] = useState<ChosenSleeper>({ league: null, team: null });
   const [espn, setEspn] = useState<string | null>(null);
@@ -752,8 +743,7 @@ export function SetupForm(props: {
       onSubmit={(event) => {
         event.preventDefault();
         if (!ready || busy) return;
-        if (signing.signedOut) signing.goSignIn({ settings, byHand });
-        else if (byHand && (props.keptPicks ?? 0) > 0 && !asking) setAsking(true);
+        if (byHand && (props.keptPicks ?? 0) > 0 && !asking) setAsking(true);
         else void start();
       }}
     >

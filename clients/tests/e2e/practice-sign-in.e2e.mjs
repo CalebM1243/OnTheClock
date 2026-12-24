@@ -30,6 +30,7 @@ try {
     await page.route("**/api/v1/practice**", (route) => {
         const request = route.request();
         if (request.method() === "POST") {
+            if (!state.signedIn) return route.fulfill({ status: 401, json: { detail: "no" } });
             state.starts.push(JSON.parse(request.postData() ?? "{}"));
             return route.fulfill({ status: 500, json: { detail: "stopped here" } });
         }
@@ -45,6 +46,7 @@ try {
         "nothing wider than the screen",
     );
     await page.getByRole("button", { name: "Sign in and start" }).click();
+    await page.getByRole("link", { name: "Sign in with Google" }).click();
     await page.getByRole("button", { name: "Start the practice draft" }).waitFor({ timeout: WAIT });
     check(state.starts.length === 0, "signing in starts no draft by itself");
     check((await page.getByLabel("Teams").inputValue()) === "10", "after sign-in: 10 teams");

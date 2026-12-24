@@ -71,16 +71,12 @@ export async function resolveInput(
   if (quick !== null) return quick;
   const draftId = draftIdFromInput(text);
   const found = await read?.(leagueIdFromInput(text) ?? "", token);
-  if (found !== null && found !== undefined && !wasRead(found)) {
-    // Not "the link is bad": the person can fix this, and the link stays in the box.
-    return found.problem === "signin"
-      ? { kind: "problem", ...SIGN_IN_FIRST_TO_FOLLOW }
-      : { kind: "problem", message: found.message };
-  }
-  if (found === null || found === undefined) {
-    return draftId !== null
-      ? { kind: "draft", draftId }
-      : { kind: "problem", message: LEAGUE_UNREAD };
+  if (found === null || found === undefined || !wasRead(found)) {
+    // A bare number may well be a draft: follow it, as when Sleeper knows no such league.
+    if (draftId !== null) return { kind: "draft", draftId };
+    // Not "the link is bad" when the person can fix it: the link stays in the box.
+    if (found?.problem === "signin") return { kind: "problem", ...SIGN_IN_FIRST_TO_FOLLOW };
+    return { kind: "problem", message: found?.message ?? LEAGUE_UNREAD };
   }
   const { state } = found;
   if (state.kind === "drafted" || state.kind === "over") {

@@ -41,8 +41,8 @@ const kept = (id: string, over: Record<string, unknown> = {}) => ({
   teams: 12,
   slots: { QB: 1, RB: 2, WR: 2, TE: 1, FLEX: 1, BN: 6 },
   guillotine: false,
-  seasonOver: false,
   drafted: true,
+  seasonOver: false,
   ...over,
 });
 

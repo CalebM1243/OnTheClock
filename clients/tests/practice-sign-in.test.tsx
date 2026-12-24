@@ -121,16 +121,15 @@ const pick = (label: string, value: string) =>
   fireEvent.change(screen.getByLabelText(label), { target: { value } });
 
 describe("the practice form, signed out", () => {
-  it("says 'Sign in and start', and keeps the choices for the trip to Google", async () => {
+  it("says 'Sign in and start', and a press keeps the choices and asks for the sign-in", async () => {
     me({ google: true, signedIn: false });
     const tab = new Tab();
-    const signIn = vi.fn();
-    form({ tab, signIn });
+    form({ tab });
     pick("Teams", "10");
     pick("Your draft spot", "7");
     pick("Scoring", "half");
     fireEvent.click(await screen.findByRole("button", { name: "Sign in and start" }));
-    expect(signIn).toHaveBeenCalledWith("/auth/google/start?next=%2Fapp%2F");
+    await screen.findByText("Sign in to start your practice draft.");
     expect(loadKept(tab)?.settings).toMatchObject({ teams: 10, slot: 7, scoring: "half" });
   });
 

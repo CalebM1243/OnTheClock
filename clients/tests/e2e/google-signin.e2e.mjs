@@ -73,24 +73,26 @@ async function visitor(browser, settings, me) {
 /** What a page needs done before it asks for a sign-in: nothing, or one first step. */
 const FIRST_STEP = {
     "/app/practice/": async (page) =>
-        page.getByRole("button", { name: "Start the practice draft" }).click(),
+        // Signed out with Google on, the button says so (issue #1130).
+        page
+            .getByRole("button", { name: /^(Start the practice draft|Sign in and start)$/ })
+            .click(),
     "/app/keepers/": async (page) => {
+        await page.getByText("Read my keepers from Sleeper").click();
         await page.getByLabel("League link or id").fill("1180208371531350016");
         await page.getByLabel("Your Sleeper username").fill("me_1");
         await page.getByRole("button", { name: "Read my league" }).click();
     },
     "/app/scouting/": async (page) => {
-        await page.getByLabel("Sleeper league link or ID").fill("1180208371531350016");
-        await page.getByRole("button", { name: "Scout the league" }).click();
+        await page.getByRole("button", { name: "Change", exact: true }).click();
+        await page.getByLabel("Sleeper league link").fill("1180208371531350016");
+        await page.getByLabel("Your Sleeper username").fill("me_1");
+        await page.getByRole("button", { name: "Fill in from Sleeper" }).click();
     },
     "/app/cheatsheet/": async (page) => {
         await page.getByRole("button", { name: "A Sleeper draft" }).click();
         await page.getByLabel("Sleeper draft link or ID").fill("1180208371531350016");
         await page.getByRole("button", { name: "Find the teams" }).click();
-    },
-    "/app/rewind/": async (page) => {
-        await page.getByLabel("Sleeper username").fill("me_1");
-        await page.getByRole("button", { name: "Find my drafts" }).click();
     },
 };
 
