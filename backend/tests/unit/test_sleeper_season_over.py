@@ -75,6 +75,7 @@ def test_guillotine_and_playoff_less_leagues_are_never_called_over(
         ({}, {"season": "2026", "season_type": "pre", "week": 1}, 0),
         ({}, {"season": "2026", "season_type": "regular", "week": 1}, 0),
         ({}, {"season": "2026", "season_type": "regular", "week": 2}, 1),
+        ({}, {"season": "2026", "season_type": "regular", "week": 0}, 0),
         ({"last_scored_leg": 9}, {"season": "2026", "season_type": "regular", "week": 10}, 9),
         ({"last_scored_leg": 4}, {"season": "2026", "season_type": "regular", "week": 2}, 1),
         ({}, {"season": "2026", "season_type": "post", "week": 1}, 18),
