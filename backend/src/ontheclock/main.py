@@ -324,7 +324,6 @@ def create_app(
         ):
             app.state.accounts = app.state.gate.accounts = accounts
             app.state.imports = imported
-            app.state.problems = reports
             try:
                 async with (
                     _phone_alerts(app, settings),
@@ -333,13 +332,12 @@ def create_app(
                     _warming(app, settings),
                     _probing(app, settings),
                     _alert_loop(app),
-                    _pruning_reports(app),
+                    _pruning_reports(app, reports),
                 ):
                     yield
             finally:
                 app.state.accounts = app.state.gate.accounts = None
                 app.state.imports = None
-                app.state.problems = None
 
     @asynccontextmanager
     async def serving(app: FastAPI) -> AsyncIterator[None]:
@@ -1143,6 +1141,8 @@ def _add_problems_holder(app: FastAPI, holders: AccountDataHolders) -> None:
         store = reports()
         return unopened() if store is None else store.delete_account(account_id)
 
+    app.state.problems = None
+    app.state.problem_address_limit = AddressLimit()
     holders.register(
         "problem-reports",
         "Problem reports you sent",
@@ -1605,8 +1605,10 @@ def _problem_store(
 
 
 @contextlib.asynccontextmanager
-async def _pruning_reports(app: FastAPI) -> AsyncIterator[None]:
-    """Once a day, drop the reports past their time (also done as the store opens)."""
+async def _pruning_reports(app: FastAPI, reports: ProblemStore | None) -> AsyncIterator[None]:
+    """Serves ``reports`` as ``app.state.problems`` while the server runs, and once a day
+    drops the reports past their time (also done as the store opens)."""
+    app.state.problems = reports
 
     async def loop() -> None:
         while True:
@@ -1623,6 +1625,7 @@ async def _pruning_reports(app: FastAPI) -> AsyncIterator[None]:
     try:
         yield
     finally:
+        app.state.problems = None
         task.cancel()
         with contextlib.suppress(asyncio.CancelledError):
             await task
