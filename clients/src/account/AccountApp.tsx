@@ -120,6 +120,7 @@ export function AccountApp(props: AccountAppProps): JSX.Element {
       <p class="ota-links">
         <a href="../privacy/">Privacy policy</a>
         <a href="../terms/">Terms of use</a>
+        <a href="../guide/">User guide</a>
       </p>
       <SiteFooter current="/app/account/" />
     </div>

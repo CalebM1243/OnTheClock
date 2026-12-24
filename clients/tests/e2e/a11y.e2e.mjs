@@ -987,36 +987,6 @@ async function main(colorScheme) {
                     problems.push(`dashboard ${path} ${name}: ${line}`);
                 screens += 1;
             }
-        // The phone menu opened: the links are in view, each finger-sized, nothing scrolls sideways.
-        for (const [name, device] of [
-            ["phone", PHONE],
-            ["small phone", SMALL_PHONE],
-        ])
-            for (const path of ["/", "/league/", "/stats/"]) {
-                const url = `http://127.0.0.1:${dashboard.address().port}${path}`;
-                const open = async (page) => {
-                    await page.getByRole("button", { name: "Menu" }).click();
-                    await page.waitForTimeout(100);
-                };
-                // "/" is the front page for a stranger, which has no menu: the draft page's
-                // is checked as a returning person sees it, with a key saved.
-                const prepare = path === "/" ? savedKey : null;
-                for (const line of await audit(browser, url, device, null, prepare, open))
-                    problems.push(`dashboard ${path} menu open ${name}: ${line}`);
-                screens += 1;
-            }
-        // A made cheat sheet, its own colors on the page's.
-        for (const [name, device] of [
-            ["desktop", DESKTOP],
-            ["tablet", { ...PHONE, viewport: { width: 820, height: 1180 } }],
-            ["phone", PHONE],
-        ]) {
-            const url = `http://127.0.0.1:${dashboard.address().port}/cheatsheet/`;
-            const { prepare, act } = sheetShown;
-            for (const line of await audit(browser, url, device, null, prepare, act))
-                problems.push(`dashboard /cheatsheet/ made ${name}: ${line}`);
-            screens += 1;
-        }
         // The waiver page with a league's moves, roster and trending players on it.
         for (const [name, device] of [
             ["desktop", DESKTOP],

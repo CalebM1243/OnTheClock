@@ -155,7 +155,7 @@ async function main() {
                         const shown = await on.evaluate(() => ({
                             gate: document.querySelectorAll(".ots-gate").length,
                             cards: document.querySelectorAll(".ots-frame > section, main").length,
-                            fields: [...document.querySelectorAll("input, select")].filter((el) =>
+                            fields: [...document.querySelectorAll(".ots-frame > :not(footer) :is(input, select)")].filter((el) =>
                                 el.checkVisibility(),
                             ).length,
                             buttons: document.querySelectorAll(".ots-gate a, .ots-gate button")
