@@ -36,7 +36,7 @@ from ontheclock.waivers.service import (
 from tests.conftest import FakeSleeperAPI
 from tests.unit.test_alerts_evening import CLAIM, Evening
 from tests.unit.test_alerts_loop import at, device
-from tests.unit.test_trades_api import LEAGUE, ROUTE, _row, league
+from tests.unit.test_trades_api import LEAGUE, PROJECTED, ROUTE, _row, league
 
 __all__ = ["league"]  # the Sleeper fixture, used by name
 
@@ -479,3 +479,95 @@ def test_no_kickoff_message_fires_for_a_week_ten_days_off(store: PushStore) -> N
     assert world.sent == []
     world.run_to(at("2027-09-02", "23:30"))
     assert world.sent == []
+
+
+# ------------------------------------------------------------------ each read is its own
+
+
+def _by_week(league: FakeSleeperAPI, week: dict[int, Any], season: Any) -> None:
+    """Week 1 and week 2 (``Any``: rows, or an HTTP status) and the season's rows."""
+
+    def answer(body: Any) -> httpx.Response:
+        return httpx.Response(body) if isinstance(body, int) else httpx.Response(200, json=body)
+
+    made = [
+        league.router.get(
+            url__regex=rf"https://api\.sleeper\.app/projections/nfl/2027/{number}\?"
+        ).mock(return_value=answer(body))
+        for number, body in week.items()
+    ]
+    made.append(
+        league.router.get(url__regex=r"https://api\.sleeper\.com/projections/nfl/2027\?").mock(
+            return_value=answer(season)
+        )
+    )
+    # The first route that matches wins: these go before the fixture's catch-alls.
+    routes = league.router.routes._routes
+    for route in made:
+        routes.remove(route)
+    routes[:0] = made
+
+
+@pytest.mark.parametrize(
+    ("week_one", "week_two", "season"),
+    [
+        (PROJECTED, 500, PROJECTED),  # week 2 cannot be read
+        ([], PROJECTED, PROJECTED),  # week 1 holds nobody
+        (PROJECTED, PROJECTED, 500),  # the season's rows can't be read
+    ],
+)
+def test_each_of_the_three_reads_must_work_or_nothing_is_advised(
+    league: FakeSleeperAPI,
+    make_api: Callable[..., Any],
+    week_one: Any,
+    week_two: Any,
+    season: Any,
+) -> None:
+    _drafted(league)
+    _by_week(league, {1: week_one, 2: week_two}, season)
+    api, _lines = make_api(OPENER - timedelta(days=12))
+    answer = api.get(f"{ROUTE}/lineup", params={"user": "me_user"})
+    assert (answer.status_code, answer.json()["detail"]) == (409, DATED)
+
+
+def test_the_positions_come_from_the_season_rows_when_week_one_has_none() -> None:
+    """A rostered player's position is found in the season rows, so a week 1 row with no
+    player block still counts (and a roster nobody can place is not advised)."""
+    service = _service_with(
+        {1: [{"player_id": "q1", "stats": {"pts_std": 5.0}}], 2: PROJECTED},
+        PROJECTED,
+    )
+    assert asyncio.run(service._week_one_usable("2027", [{"players": ["q1"]}])) is True
+    nobody = _service_with({1: PROJECTED, 2: PROJECTED}, [])
+    assert asyncio.run(nobody._week_one_usable("2027", [{"players": ["zz"]}])) is False
+
+
+def _service_with(weeks: dict[int, Any], season: Any) -> Any:
+    from ontheclock.adapters.sleeper.projections import SleeperStatRow
+    from ontheclock.waivers.service import WaiverService
+
+    def rows(body: Any) -> list[SleeperStatRow]:
+        return [SleeperStatRow.model_validate(r) for r in body]
+
+    class Client:
+        async def get_week_projections(self, year: str, week: int) -> list[SleeperStatRow]:
+            return rows(weeks[week])
+
+        async def get_season_projections(self, year: str) -> list[SleeperStatRow]:
+            return rows(season)
+
+    return WaiverService(Client(), in_season_form=False)  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize(
+    ("offset", "near"),
+    [
+        (timedelta(days=21), True),
+        (timedelta(days=21, seconds=1), False),
+        (timedelta(0), True),
+        (timedelta(seconds=-1), False),
+    ],
+)
+def test_the_window_of_the_schedule_fallback_has_exact_edges(offset: timedelta, near: bool) -> None:
+    start = datetime(2027, 9, 9, tzinfo=EASTERN)
+    assert opener_near(PRE, start - offset) is near

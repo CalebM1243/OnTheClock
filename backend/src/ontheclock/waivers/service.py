@@ -410,7 +410,8 @@ class WaiverService:
             return False
         kinds: dict[str, Position | None] = {}
         for row in (*whole.rows, *first.rows):
-            kinds[row.player_id] = position_of(row)
+            if (kind := position_of(row)) is not None:
+                kinds[row.player_id] = kind
         with_points = {r.player_id for r in first.rows if (r.stats.get("pts_std") or 0.0) > 0.0}
         rostered = {
             p
