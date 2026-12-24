@@ -237,7 +237,7 @@ function Swap(props: {
 }
 
 /** "Sun 12:00 PM" in the reader's time zone, "" when unreadable. */
-function dayAndTime(at: string): string {
+export function dayAndTime(at: string): string {
   const when = new Date(at);
   if (Number.isNaN(when.getTime())) return "";
   const day = when.toLocaleDateString("en-US", { weekday: "short" });
@@ -260,7 +260,7 @@ function By(props: { readonly players: readonly (LineupPlayerOut | null)[] }): J
   return at === null ? null : <p class="otl-window">Do this before {dayAndTime(at)}.</p>;
 }
 
-function swapPlayers(swap: LineupSwapOut): (LineupPlayerOut | null)[] {
+export function swapPlayers(swap: LineupSwapOut): (LineupPlayerOut | null)[] {
   return [swap.start, swap.sit, ...swap.moves.map((move) => move.player)];
 }
 
@@ -378,7 +378,7 @@ function Scoreboard(props: { readonly live: LineupLiveOut }): JSX.Element {
 
 /** ESPN's lineup is only as new as the extension's last read; `projectionsAt` is its time.
  * Without the set lineup (an old extension), no lineup was read to speak of. */
-function ReadAt(props: {
+export function ReadAt(props: {
   readonly lineup: LineupOut;
   readonly platform: Platform | undefined;
 }): JSX.Element | null {
