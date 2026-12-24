@@ -3,6 +3,7 @@
  * starting-lineup points its drafter's class lost without him) against what that
  * draft slot returned across the league, and a hindsight grade per team.
  */
+import { Stale } from "./Stale";
 import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
@@ -100,6 +101,7 @@ export function DraftVsReality(props: DraftVsRealityProps): JSX.Element {
   if (loaded.kind === "needs-key") {
     return <NeedsKey wrongKey={loaded.wrongKey} />;
   }
+  if (loaded.kind === "stale") return <Stale message={loaded.message} />;
   if (loaded.kind !== "ok") {
     return (
       <div class="ots-status">

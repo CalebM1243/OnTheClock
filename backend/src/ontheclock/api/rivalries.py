@@ -26,6 +26,7 @@ from ontheclock.adapters.errors import (
 )
 from ontheclock.api.espn import _body, _parse
 from ontheclock.api.league_names import team_names_of_league
+from ontheclock.api.look_back import ANY_SEASON, history_is_current
 from ontheclock.api.security import limit_client, require_token
 from ontheclock.api.waivers import _caller_account, _caller_key, league_place
 from ontheclock.domain.models import DomainModel
@@ -220,6 +221,10 @@ def espn_rivalries_kept(
     store: Annotated[RivalryStore, Depends(get_rivalry_store)],
 ) -> RivalriesOut:
     kept = store.get(_caller_key(request), league_id)
+    # A value that doesn't say its season (0) is as kept before.
+    season = None if kept is None else kept.value.latest_season or ANY_SEASON
+    if not history_is_current(request, league_id, season):
+        kept = None
     if kept is None:
         raise HTTPException(
             status_code=404,

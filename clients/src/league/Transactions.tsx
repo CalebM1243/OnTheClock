@@ -2,6 +2,7 @@
  * The season's trades and pickups, graded by who really benefited: each side's real
  * starting lineup points against the same team had the move never happened.
  */
+import { Stale } from "./Stale";
 import type { JSX } from "preact";
 
 import { More } from "./More";
@@ -65,6 +66,7 @@ export function Transactions(props: TransactionsProps): JSX.Element {
   if (loaded.kind === "needs-key") {
     return <NeedsKey wrongKey={loaded.wrongKey} />;
   }
+  if (loaded.kind === "stale") return <Stale message={loaded.message} />;
   if (loaded.kind !== "ok") {
     return (
       <div class="ots-status">
