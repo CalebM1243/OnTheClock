@@ -39,7 +39,7 @@ import {
 import { AdvisedButton } from "./Advised";
 import { Board, useSender, type Sender } from "./Board";
 import { KeyForm } from "../site/KeyForm";
-import { SetupForm } from "./Setup";
+import { SetupForm, StartProblem } from "./Setup";
 
 export interface PracticeAppProps {
   readonly serverUrl: string;
@@ -354,7 +354,7 @@ export function PracticeApp(props: PracticeAppProps): JSX.Element {
     );
   }
   if (endedId !== null && endedId === draft.draftId) {
-    return <EndedDraft api={api} settings={setup} onStarted={show} onChoose={() => show(null)} />;
+    return <EndedDraft api={api} settings={setup} keyForm={keyForm} show={show} />;
   }
   return (
     <ActiveDraft
@@ -422,12 +422,14 @@ function ActiveDraft(a: {
 function EndedDraft(props: {
   readonly api: Client;
   readonly settings: PracticeSettings | null;
-  readonly onStarted: (draft: PracticeState, settings: PracticeSettings) => void;
-  readonly onChoose: () => void;
+  readonly keyForm: ComponentChildren;
+  readonly show: (draft: PracticeState | null, settings?: PracticeSettings) => void;
 }): JSX.Element {
-  const { api, settings, onStarted } = props;
+  const { api, settings, show } = props;
+  const onStarted = show;
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  const [handOpen, setHandOpen] = useState(false);
   const again = async (): Promise<void> => {
     if (settings === null) return;
     setBusy(true);
@@ -435,10 +437,13 @@ function EndedDraft(props: {
     const answer = await startPractice(api, settings);
     setBusy(false);
     if (answer.ok) onStarted(answer.value, settings);
-    else setProblem(answer.message);
+    else {
+      setProblem(answer.message);
+      setHandOpen(answer.status === 409);
+    }
   };
   return (
-    <SetupScreen api={api} keyForm={null} onStarted={onStarted} keptPicks={0} hideForm>
+    <SetupScreen api={api} keyForm={props.keyForm} onStarted={onStarted} keptPicks={0} hideForm>
       <section class="otp-restart otp-ended" role="status" aria-label="Practice draft ended">
         <h1>This practice draft has ended</h1>
         <p>
@@ -446,7 +451,7 @@ function EndedDraft(props: {
           picked, or when the same account starts others elsewhere.
         </p>
         {settings === null ? (
-          <button type="button" onClick={props.onChoose}>
+          <button type="button" onClick={() => show(null)}>
             Start a new one
           </button>
         ) : (
@@ -454,11 +459,18 @@ function EndedDraft(props: {
             {busy ? "The other teams are drafting…" : "Start a new one"}
           </button>
         )}
-        {problem === null ? null : (
-          <div class="otd-problem" role="alert">
-            {problem}
-          </div>
-        )}
+        <StartProblem
+          api={api}
+          problem={problem}
+          handOpen={handOpen}
+          onEnded={() => void again()}
+          onNo={() => setHandOpen(false)}
+        />
+        {problem !== null && settings !== null ? (
+          <button type="button" class="otp-quiet" onClick={() => show(null)}>
+            Change the settings
+          </button>
+        ) : null}
       </section>
     </SetupScreen>
   );

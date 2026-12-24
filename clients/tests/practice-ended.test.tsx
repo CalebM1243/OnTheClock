@@ -102,6 +102,39 @@ describe("a practice draft the server no longer has", () => {
     expect(screen.getByText(/You're on the clock/)).toBeTruthy();
   });
 
+  // The page started a draft, it ended, and the next start is refused: the card is not a dead end.
+  async function endedThenRefused(second: Answer): Promise<void> {
+    let starts = 0;
+    const { fetch } = server((one) => {
+      if (one.url.endsWith("/pick")) return { status: 404, body: { detail: "gone" } };
+      if (one.url.includes("/players")) return { status: 200, body: { players: PLAYERS } };
+      if (one.method === "POST") return starts++ === 0 ? { status: 201, body: state() } : second;
+      return { status: 200, body: { ended: 2 } };
+    });
+    app(fetch);
+    fireEvent.click(screen.getByRole("button", START));
+    fireEvent.click(await screen.findByRole("button", { name: "Draft Ja'Marr Chase" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Start a new one" }));
+  }
+
+  it("offers to end by-hand drafts when they are why the new start is refused", async () => {
+    await endedThenRefused({ status: 409, body: { detail: "a draft you are entering by hand" } });
+    await screen.findByRole("group", { name: "End your by-hand drafts" });
+    expect(screen.getByRole("button", { name: "Change the settings" })).toBeTruthy();
+  });
+
+  it("shows the access key box when the key is refused", async () => {
+    await endedThenRefused({ status: 401, body: { detail: "Invalid key" } });
+    await screen.findByLabelText("Access key");
+  });
+
+  it("offers the settings when these settings can't start any more", async () => {
+    await endedThenRefused({ status: 422, body: { detail: "that league's draft is over" } });
+    await screen.findByText("that league's draft is over");
+    fireEvent.click(screen.getByRole("button", { name: "Change the settings" }));
+    await screen.findByRole("button", START);
+  });
+
   it("offers the settings when it has none to start from", async () => {
     const { fetch } = server((one) => {
       if (one.url.endsWith("/pick")) return { status: 404, body: {} };

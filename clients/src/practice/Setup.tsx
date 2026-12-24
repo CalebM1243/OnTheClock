@@ -454,7 +454,8 @@ function HandOpenOffer(props: {
   return (
     <div class="otp-confirm" role="group" aria-label="End your by-hand drafts">
       <span>
-        End the draft(s) you entered by hand and start this one? Their picks are lost for good.
+        End the drafts you entered by hand and start this one? They close on every device. The
+        browser you entered them in may still have the picks.
       </span>
       <button type="button" disabled={busy} onClick={() => void end()}>
         Yes, end them and start
@@ -472,7 +473,7 @@ function HandOpenOffer(props: {
 }
 
 /** Why a start was refused, and when drafts entered by hand are why, the way out. */
-function StartProblem(props: {
+export function StartProblem(props: {
   readonly api: Client;
   readonly problem: string | null;
   readonly handOpen: boolean;
