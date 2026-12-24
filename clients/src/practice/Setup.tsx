@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 
 import { currentPath, googleStartHref, useAccountProbe } from "../site/account-probe";
 import { GetExtension } from "../ui/GetExtension";
+import { IDP_NOTICE } from "../core/idp";
 
 import {
   clearKept,
@@ -17,7 +18,7 @@ import {
   DEFAULT_SETTINGS,
   espnLeagues,
   leagueIdFromInput,
-  leagueTeams,
+  leagueRead,
   endHandDrafts,
   startPractice,
   type Client,
@@ -215,14 +216,29 @@ function KindFields(props: {
   );
 }
 
+/** A league that starts defenders is read but not practiced: say so, offer the settings. */
+function NotRated(props: { readonly onSettings: () => void }): JSX.Element {
+  return (
+    <div class="otp-idp" role="note">
+      <p>{IDP_NOTICE}</p>
+      <button type="button" class="otp-secondary" onClick={props.onSettings}>
+        Practice from the settings
+      </button>
+    </div>
+  );
+}
+
 function LeagueFields(props: {
   readonly api: Client;
+  /** Switches to practicing from the settings (a league that can't be practiced). */
+  readonly onSettings: () => void;
   /** A league to read as soon as the form opens (from the page's address). */
   readonly initial?: string | null;
   readonly onChoose: (league: string | null, team: string | null) => void;
 }): JSX.Element {
   const [link, setLink] = useState(props.initial ?? "");
   const [teams, setTeams] = useState<readonly Team[] | null>(null);
+  const [defenders, setDefenders] = useState(0);
   const [team, setTeam] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -235,13 +251,14 @@ function LeagueFields(props: {
     }
     setBusy(true);
     setProblem(null);
-    const answer = await leagueTeams(props.api, league);
+    const answer = await leagueRead(props.api, league);
     setBusy(false);
     if (!answer.ok) {
       setProblem(answer.message);
       return;
     }
-    setTeams(answer.value);
+    setTeams(answer.value.teams);
+    setDefenders(answer.value.defenders);
     setTeam(null);
     props.onChoose(league, null);
   };
@@ -273,7 +290,8 @@ function LeagueFields(props: {
           {problem}
         </div>
       )}
-      {teams === null ? null : (
+      {teams !== null && defenders > 0 ? <NotRated onSettings={props.onSettings} /> : null}
+      {teams === null || defenders > 0 ? null : (
         <Choice
           label="Which team is yours?"
           value={team ?? ""}
@@ -462,7 +480,12 @@ function SetupBody(props: {
           <SettingsFields settings={settings} byHand={byHand} onChange={props.onSettings} />
         </>
       ) : mode === "league" ? (
-        <LeagueFields api={props.api} initial={props.initialLeague} onChoose={props.onLeague} />
+        <LeagueFields
+          api={props.api}
+          initial={props.initialLeague}
+          onChoose={props.onLeague}
+          onSettings={() => props.onMode("settings")}
+        />
       ) : (
         <EspnFields
           api={props.api}

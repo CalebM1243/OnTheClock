@@ -790,6 +790,7 @@ export interface LastSaleOut {
 export interface LeagueFormat {
   readonly bench: number;
   readonly budget: number;
+  readonly defenders: number;
   readonly draftDate: number | null;
   readonly draftType: "snake" | "linear" | "auction";
   readonly drafted: boolean;
@@ -1312,6 +1313,7 @@ export interface PracticeTeam {
 }
 
 export interface PracticeTeams {
+  readonly defenders: number;
   readonly teams: readonly PracticeTeam[];
 }
 
@@ -1780,6 +1782,7 @@ export interface ShownHabit {
 }
 
 export interface SleeperLeagueFormat {
+  readonly defenders: number;
   readonly draftId: string | null;
   readonly draftSlot: number | null;
   readonly guillotine: boolean;

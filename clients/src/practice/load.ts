@@ -186,8 +186,23 @@ export async function leagueTeams(
   client: Client,
   leagueId: string,
 ): Promise<Answer<readonly Team[]>> {
-  const answer = await call<{ teams: Team[] }>(client, `/leagues/${encodeURIComponent(leagueId)}`);
+  const answer = await leagueRead(client, leagueId);
   return answer.ok ? { ok: true, value: answer.value.teams } : answer;
+}
+
+/** A Sleeper league's teams and how many starting spots take individual defenders (0:
+ * none, or a server from before the count). */
+export async function leagueRead(
+  client: Client,
+  leagueId: string,
+): Promise<Answer<{ readonly teams: readonly Team[]; readonly defenders: number }>> {
+  const answer = await call<{ teams: Team[]; defenders?: number }>(
+    client,
+    `/leagues/${encodeURIComponent(leagueId)}`,
+  );
+  if (!answer.ok) return answer;
+  const { teams, defenders } = answer.value;
+  return { ok: true, value: { teams, defenders: typeof defenders === "number" ? defenders : 0 } };
 }
 
 export function practiceState(client: Client, draftId: string): Promise<Answer<PracticeState>> {
