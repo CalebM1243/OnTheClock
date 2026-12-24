@@ -15,6 +15,7 @@ import {
   ESPN_CHOICE_KEY,
   leagueIdFromInput,
   loadEspnLeagues,
+  loadSleeperKind,
   loadUserLeagues,
   oldReadText,
   validUsername,
@@ -24,7 +25,9 @@ import {
   type LoadedUserLeagues,
   type Platform,
 } from "./load";
+import { IDP_NOTICE } from "../core/idp";
 import { KeyForm } from "../site/KeyForm";
+import { noLeaguesYet, otherPlatform, whatWasPasted, type Problem } from "./pasted";
 import { GetExtension } from "../ui/GetExtension";
 import { useAccountProbe } from "../site/account-probe";
 
@@ -54,6 +57,7 @@ function Platforms(props: ChooserProps): JSX.Element {
         <button
           key={name}
           type="button"
+          data-platform={name}
           aria-pressed={props.platform === name}
           onClick={() => props.onPlatform(name)}
         >
@@ -85,7 +89,7 @@ function SleeperChooser(props: ChooserProps): JSX.Element {
     setUser(next);
     props.onUserTyped?.(next);
   };
-  const [problem, setProblem] = useState("");
+  const [problem, setProblem] = useState<Problem | null>(null);
   const [found, setFound] = useState<LoadedUserLeagues | "loading" | null>(null);
   const done = found !== null && found !== "loading" ? found : null;
   return (
@@ -98,9 +102,15 @@ function SleeperChooser(props: ChooserProps): JSX.Element {
         onFound={setFound}
         onProblem={setProblem}
       />
-      {problem !== "" && (
+      {problem !== null && (
         <p class="otd-problem" role="alert">
-          {problem}
+          {problem.message}
+          {problem.link === undefined ? null : (
+            <>
+              {" "}
+              <a href={problem.link.href}>{problem.link.label}</a>
+            </>
+          )}
         </p>
       )}
       <PasteLeague
@@ -120,17 +130,17 @@ function FindLeagues(
     readonly onUser: (user: string) => void;
     readonly found: LoadedUserLeagues | "loading" | null;
     readonly onFound: (found: LoadedUserLeagues | "loading") => void;
-    readonly onProblem: (problem: string) => void;
+    readonly onProblem: (problem: Problem | null) => void;
   },
 ): JSX.Element {
   const { serverUrl, fetch, token, user, found, onFound } = props;
   const latest = useRef(0);
   const search = (): void => {
     if (!validUsername(user)) {
-      props.onProblem("Enter your Sleeper username.");
+      props.onProblem({ message: "Enter your Sleeper username." });
       return;
     }
-    props.onProblem("");
+    props.onProblem(null);
     onFound("loading");
     const mine = ++latest.current;
     void loadUserLeagues(fetch, serverUrl, token, user).then((result) => {
@@ -168,6 +178,7 @@ function FindLeagues(
           Find my leagues
         </button>
       </form>
+      <FoundCount found={done} />
       {found === "loading" && <p class="ots-status">Looking for your leagues…</p>}
       {done?.kind === "needs-key" && (
         <NeedsSignIn wrongKey={done.wrongKey} token={token} onKey={props.onKey} />
@@ -179,6 +190,7 @@ function FindLeagues(
       )}
       {done?.kind === "ok" && (
         <LeagueList
+          user={user}
           leagues={done.leagues}
           current={props.choice?.leagueId ?? null}
           onPick={(league) =>
@@ -187,6 +199,16 @@ function FindLeagues(
         />
       )}
     </>
+  );
+}
+
+/** "3 leagues found", for screen readers: the line is always there, so the count is spoken. */
+function FoundCount(props: { readonly found: LoadedUserLeagues | null }): JSX.Element {
+  const count = props.found?.kind === "ok" ? props.found.leagues.length : 0;
+  return (
+    <p class="otl-sr" role="status">
+      {count === 0 ? "" : `${count} ${count === 1 ? "league" : "leagues"} found`}
+    </p>
   );
 }
 
@@ -212,7 +234,7 @@ function NeedsSignIn(props: {
 function PasteLeague(props: {
   readonly user: string;
   readonly known: readonly SleeperUserLeague[];
-  readonly onProblem: (problem: string) => void;
+  readonly onProblem: (problem: Problem | null) => void;
   readonly onSleeper: (choice: LeagueChoice) => void;
 }): JSX.Element {
   const [link, setLink] = useState("");
@@ -223,11 +245,15 @@ function PasteLeague(props: {
         event.preventDefault();
         const leagueId = leagueIdFromInput(link);
         if (leagueId === null) {
-          props.onProblem("Paste a Sleeper league link or its number.");
+          props.onProblem(
+            otherPlatform(whatWasPasted(link)) ?? {
+              message: "Paste a Sleeper league link or its number.",
+            },
+          );
         } else if (!validUsername(props.user)) {
-          props.onProblem("Enter your Sleeper username above.");
+          props.onProblem({ message: "Enter your Sleeper username above." });
         } else {
-          props.onProblem("");
+          props.onProblem(null);
           const username = props.user.trim();
           const name = props.known.find((l) => l.leagueId === leagueId)?.name;
           props.onSleeper(
@@ -255,6 +281,7 @@ function PasteLeague(props: {
 }
 
 function LeagueList(props: {
+  readonly user: string;
   readonly leagues: readonly SleeperUserLeague[];
   readonly current: string | null;
   readonly onPick: (league: SleeperUserLeague) => void;
@@ -262,7 +289,7 @@ function LeagueList(props: {
   if (props.leagues.length === 0) {
     return (
       <p class="ots-status">
-        No leagues for that username this season. Check the spelling, or paste a league link below.
+        {noLeaguesYet(props.user).message} <a href="/app/practice/">Go to Practice</a>
       </p>
     );
   }
@@ -361,6 +388,26 @@ function OldRead(props: {
   return text === "" ? null : <span class="otl-old-read">{text}</span>;
 }
 
+/** How many defender spots the chosen Sleeper league starts (0 for any other, and while
+ * the server hasn't said). */
+function useDefenders(props: ChooserProps): number {
+  const { serverUrl, fetch, token, platform } = props;
+  const leagueId = platform === "sleeper" ? props.choice?.leagueId : undefined;
+  const [spots, setSpots] = useState(0);
+  useEffect(() => {
+    setSpots(0);
+    if (leagueId === undefined) return undefined;
+    let live = true;
+    void loadSleeperKind(fetch, serverUrl, token, leagueId).then((kind) => {
+      if (live) setSpots(kind?.defenders ?? 0);
+    });
+    return () => {
+      live = false;
+    };
+  }, [fetch, serverUrl, token, leagueId]);
+  return spots;
+}
+
 /** The bar above the tabs: which league is being read, and a way to switch. */
 export function LeagueBar(
   props: ChooserProps & {
@@ -384,6 +431,7 @@ export function LeagueBar(
       live = false;
     };
   }, [fetch, serverUrl, token, storage, platform, props.epoch]);
+  const defenders = useDefenders(props);
   const button = useRef<HTMLButtonElement>(null);
   const wasOpen = useRef(false);
   useEffect(() => {
@@ -410,6 +458,7 @@ export function LeagueBar(
           ref={button}
           type="button"
           class="ot-btn"
+          data-switch-league
           aria-expanded={props.open}
           aria-controls="otl-chooser"
           onClick={() => props.onOpen(!props.open)}
@@ -417,6 +466,11 @@ export function LeagueBar(
           Switch league
         </button>
       </div>
+      {defenders > 0 && (
+        <p class="otl-bar-note" role="note">
+          {IDP_NOTICE}
+        </p>
+      )}
       {props.open && (
         <div id="otl-chooser">
           <LeagueChooser {...props} />

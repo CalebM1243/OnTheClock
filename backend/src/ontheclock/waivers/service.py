@@ -117,11 +117,27 @@ _log = logging.getLogger(__name__)
 _SEASON = re.compile(r"\d{4}")
 
 
+def _undrafted(league: Mapping[str, Any], rosters: object) -> bool:
+    """A league whose draft is still ahead: Sleeper says ``pre_draft`` or ``drafting`` and
+    no team has a player. A dynasty league before its rookie draft has players, so it is
+    not one (its lineup and waivers are real)."""
+    if league.get("status") not in ("pre_draft", "drafting"):
+        return False
+    return not any(
+        _players(roster)
+        for roster in (rosters if isinstance(rosters, list) else [])
+        if isinstance(roster, dict)
+    )
+
+
 class LeagueNotReadyError(ValueError):
     """The league can't be advised now (not in season, the team not found, ...)."""
 
 
 SEASON_IS_OVER = "this league's season is over"
+NOT_DRAFTED = "this league hasn't drafted yet"
+"""What a league that hasn't drafted is told once its season is on (issue #1228). The page
+matches none of it: it shows the error as a calm line."""
 
 
 EARLY_DAYS = 21
@@ -368,6 +384,8 @@ class WaiverService:
         )
         if found is None:
             raise LeagueNotReadyError(why or before_season)
+        if _undrafted(league, rosters):
+            raise LeagueNotReadyError(NOT_DRAFTED)
         if early and not await self._week_one_usable(season, rosters):
             day = _day(first)
             raise LeagueNotReadyError(before_season if day is None else first_game_words(day))
@@ -700,6 +718,14 @@ class WaiverService:
             budget_left=None,
             stream_pool=None,
         )
+
+    async def is_best_ball(self, league_id: str) -> bool:
+        """Whether a Sleeper league is best ball (its lineup sets itself)."""
+        try:
+            league = obj(await self._client.get_raw(f"/league/{league_id}"))
+        except Exception:  # the flag only trims wording; the answer stands
+            return False
+        return bool(finite_numbers(league.get("settings")).get("best_ball"))
 
     async def _league_users(self, league_id: str) -> object:
         """The league's members (the client keeps them a day); ``None`` when unreadable:

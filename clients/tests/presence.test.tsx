@@ -240,6 +240,38 @@ describe("the panel's control", () => {
     expect(say).toHaveBeenCalledWith(9, "autopick");
   });
 
+  it("is one Tab stop, and the arrow keys move and choose", () => {
+    const say = showOpponents(demoState({ picksMade: 26 }));
+    const group = screen.getByRole("radiogroup", { name: `Who picks for ${AUTOPICK_TEAM}` });
+    const choices = within(group).getAllByRole("radio");
+    expect(choices.map((c) => c.getAttribute("tabindex"))).toEqual(["0", "-1", "-1"]);
+    choices[0]!.focus();
+    fireEvent.keyDown(choices[0]!, { key: "ArrowRight" });
+    expect(say).toHaveBeenLastCalledWith(9, "autopick");
+    expect(document.activeElement).toBe(choices[1]);
+    // The view still holds "Auto" (the answer has not come), so the keys count from it.
+    fireEvent.keyDown(choices[1]!, { key: "ArrowLeft" }); // wraps round to the last
+    expect(say).toHaveBeenLastCalledWith(9, "present");
+    expect(document.activeElement).toBe(choices[2]);
+    fireEvent.keyDown(choices[2]!, { key: "ArrowDown" });
+    expect(say).toHaveBeenLastCalledWith(9, "autopick");
+    fireEvent.keyDown(choices[0]!, { key: "a" });
+    expect(say).toHaveBeenCalledTimes(3);
+  });
+
+  it("keeps focus and ignores the keys while a word is on its way", () => {
+    const say = showOpponents(reduce(demoState({ picksMade: 26 }), { kind: "saying", slot: 9 }));
+    const group = screen.getByRole("radiogroup", { name: `Who picks for ${AUTOPICK_TEAM}` });
+    const choices = within(group).getAllByRole("radio");
+    choices[0]!.focus();
+    expect(choices.every((c) => c.getAttribute("aria-disabled") === "true")).toBe(true);
+    expect(choices.some((c) => (c as HTMLButtonElement).disabled)).toBe(false);
+    fireEvent.keyDown(choices[0]!, { key: "ArrowRight" });
+    fireEvent.click(choices[2]!);
+    expect(say).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(choices[0]);
+  });
+
   it("shows the word said, waits while it is on its way, and says why one failed", () => {
     let state = reduce(demoState({ picksMade: 26 }), { kind: "saying", slot: 9 });
     state = reduce(state, { kind: "said", teams: [{ slot: 9, presence: "autopick" }] });
@@ -254,7 +286,9 @@ describe("the panel's control", () => {
     const groups = screen.getAllByRole("radiogroup");
     expect(groups.filter((g) => g.dataset.busy === "true")).toHaveLength(1);
     // Every team waits, not only the one pressed: one word at a time.
-    expect(screen.getAllByRole("radio").every((b) => (b as HTMLButtonElement).disabled)).toBe(true);
+    expect(
+      screen.getAllByRole("radio").every((b) => b.getAttribute("aria-disabled") === "true"),
+    ).toBe(true);
     cleanup();
     showOpponents(reduce(state, { kind: "sayFailed", detail: "The server could not be reached." }));
     expect(screen.getByRole("alert").textContent).toBe("The server could not be reached.");

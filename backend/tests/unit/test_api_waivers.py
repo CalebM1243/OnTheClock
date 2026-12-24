@@ -504,3 +504,13 @@ def test_a_page_request_never_takes_the_servers_own_turn(
         assert api.get(ROUTE, params={"user": "me_user"}).status_code == 200
     assert seen, "no call went through the queue"
     assert all(name is not None for name in seen), seen
+
+
+def test_a_best_ball_league_says_so_and_any_other_leaves_it_out(league: FakeSleeperAPI) -> None:
+    with _api() as api:
+        assert "bestBall" not in api.get(ROUTE, params={"user": "me_user"}).json()
+    _league_with(league, settings={"best_ball": 1})
+    with _api() as api:
+        body = api.get(ROUTE, params={"user": "me_user"}).json()
+    assert body["bestBall"] is True
+    assert all(alert["bestBall"] is True for alert in body["alerts"])

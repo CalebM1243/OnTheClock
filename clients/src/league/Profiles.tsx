@@ -52,9 +52,9 @@ export function Profiles(props: ProfilesProps): JSX.Element {
   return (
     <>
       <ul class="otl-profiles" aria-label="Managers">
-        {profiles.map((p) => (
+        {profiles.map((p, i) => (
           <li key={p.team} class="ots-card otl-profile">
-            <h2>{label(p.team)}</h2>
+            <h2 {...(i === 0 ? { "data-page-heading": "" } : {})}>{label(p.team)}</h2>
             <p class="otl-badges">
               {p.badges.map((code) => {
                 const badge = BADGES[code];

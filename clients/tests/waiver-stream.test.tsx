@@ -67,7 +67,7 @@ function view(extra: Partial<WaiverAdvice>): void {
   render(<AdviceView advice={advice} now={NOW} onRefresh={() => undefined} />);
 }
 
-const title = /Defense to stream in week 16/;
+const title = /A defense for week 16/;
 
 describe("the defense stream block", () => {
   it("says whose seed is settled, when the server does", () => {

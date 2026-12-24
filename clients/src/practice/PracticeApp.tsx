@@ -42,10 +42,11 @@ import {
   type HandCopy,
 } from "./hand-copy";
 import { AdvisedButton } from "./Advised";
-import { Board, useSender, type Sender } from "./Board";
+import { Board, HEADING_ID, useSender, type Sender } from "./Board";
 import { KeyForm } from "../site/KeyForm";
 import { loadSetupWithLeague } from "../site/league-link";
-import { ESPN_ID, SetupForm, StartProblem, type WantedEspn } from "./Setup";
+import { LeagueBar } from "../site/LeagueBar";
+import { SetupForm, StartProblem } from "./Setup";
 
 export interface PracticeAppProps {
   readonly serverUrl: string;
@@ -74,19 +75,6 @@ export interface PracticeAppProps {
 
 const KEY = "ontheclock.practice.v1";
 const ADVICE = { top: 150, advice: true, adviceTop: 40, report: true } as const;
-
-/** The ESPN league the form should open on: the one in the address (said so when it can't
- * be practiced), else, with no league in the address, the "Your league" bar's, if it is
- * an ESPN league. */
-function wantedEspn(props: PracticeAppProps): WantedEspn | null {
-  const linked = props.espnFromAddress ?? "";
-  if (ESPN_ID.test(linked)) return { id: linked, fromLink: true };
-  if (props.leagueFromAddress) return null;
-  const { source } = loadSetupWithLeague(props.storage);
-  return source.kind === "espn" && ESPN_ID.test(source.id)
-    ? { id: source.id, fromLink: false }
-    : null;
-}
 
 /** The practice draft this browser was last in, if any. */
 export function rememberedDraft(storage: TextStore): string | null {
@@ -361,6 +349,19 @@ function useGone(
   return [gone, endedId];
 }
 
+/** The browser's copy follows every change of a by-hand board. */
+function useHandCopy(
+  storage: TextStore,
+  draft: PracticeState | null,
+  setup: ReturnType<typeof useResume>["setup"],
+): void {
+  useEffect(() => {
+    if (draft === null || !draft.byHand || setup === null) return;
+    if (setup.draftId !== null && setup.draftId !== draft.draftId) return;
+    saveHandCopy(storage, copyOf(draft, setup.settings));
+  }, [draft, setup]);
+}
+
 export function PracticeApp(props: PracticeAppProps): JSX.Element {
   const { api, token, refused, useKey } = useKeyedClient(props);
   const [draft, setDraft] = useState<PracticeState | null>(null);
@@ -376,12 +377,7 @@ export function PracticeApp(props: PracticeAppProps): JSX.Element {
   useEffect(() => {
     if (finishedId !== null) rememberPracticeDone(props.storage, finishedId, Date.now());
   }, [finishedId]);
-  useEffect(() => {
-    // The browser's copy follows every change of a by-hand board.
-    if (draft === null || !draft.byHand || setup === null) return;
-    if (setup.draftId !== null && setup.draftId !== draft.draftId) return;
-    saveHandCopy(props.storage, copyOf(draft, setup.settings));
-  }, [draft, setup]);
+  useHandCopy(props.storage, draft, setup);
   const show = (next: PracticeState | null, settings?: PracticeSettings): void => {
     remember(props.storage, next?.draftId ?? null);
     if (settings !== undefined) setSetup({ draftId: next?.draftId ?? null, settings });
@@ -423,7 +419,16 @@ export function PracticeApp(props: PracticeAppProps): JSX.Element {
     );
   }
   if (endedId !== null && endedId === draft.draftId) {
-    return <EndedDraft api={api} setup={setup} endedId={endedId} keyForm={keyForm} show={show} />;
+    return (
+      <EndedDraft
+        api={api}
+        app={props}
+        setup={setup}
+        endedId={endedId}
+        keyForm={keyForm}
+        show={show}
+      />
+    );
   }
   return (
     <ActiveDraft
@@ -460,7 +465,9 @@ function BeforeDraft(a: {
     <SetupScreen
       api={api}
       league={props.leagueFromAddress ?? null}
-      espn={wantedEspn(props)}
+      espn={props.espnFromAddress ?? null}
+      props={props}
+      token={api.token}
       keyForm={keyForm}
       onStarted={show}
       keptPicks={kept?.entered.length ?? 0}
@@ -497,9 +504,26 @@ function ActiveDraft(a: {
   const { draft, api, sender } = a;
   // A new draft opens at the top, where the advice is (the setup form was scrolled down on
   // a phone). Once per draft: never again on a pick, so the page doesn't move under a finger.
-  useEffect(() => window.scrollTo(0, 0), [draft.draftId]);
+  // Focus goes to the draft's heading (without scrolling, so the scroll above wins): the
+  // page the person was on is gone, and focus must not fall to the top of the document.
+  useEffect(() => {
+    window.scrollTo(0, 0);
+    if (!draft.byHand) document.getElementById(HEADING_ID)?.focus({ preventScroll: true });
+  }, [draft.draftId]);
+  // The advice comes first in the page, so a keyboard reaches the recommended pick before the
+  // list of players; on a computer the grid still puts it in the right-hand column.
   return (
     <div class="otp-draft">
+      <div class="otp-advice">
+        <Advice
+          props={a.props}
+          token={a.token}
+          draft={draft}
+          api={api}
+          sender={sender}
+          onGone={a.onGone}
+        />
+      </div>
       {draft.byHand ? (
         <HandBoard
           api={api}
@@ -520,16 +544,6 @@ function ActiveDraft(a: {
           keyForm={a.keyForm}
         />
       )}
-      <div class="otp-advice">
-        <Advice
-          props={a.props}
-          token={a.token}
-          draft={draft}
-          api={api}
-          sender={sender}
-          onGone={a.onGone}
-        />
-      </div>
     </div>
   );
 }
@@ -538,6 +552,7 @@ function ActiveDraft(a: {
  * account starting others elsewhere): one card, and a way to go on. */
 function EndedDraft(props: {
   readonly api: Client;
+  readonly app: PracticeAppProps;
   readonly setup: SetupOf | null;
   readonly endedId: string;
   readonly keyForm: ComponentChildren;
@@ -571,6 +586,8 @@ function EndedDraft(props: {
       api={api}
       league={null}
       espn={null}
+      props={props.app}
+      token={api.token}
       keyForm={props.keyForm}
       onStarted={onStarted}
       keptPicks={0}
@@ -633,26 +650,41 @@ function ResumeTrouble(props: {
 function SetupScreen(props: {
   readonly api: Client;
   readonly league: string | null;
-  readonly espn: WantedEspn | null;
+  readonly espn: string | null;
+  readonly props: PracticeAppProps;
+  readonly token: string;
   readonly keyForm: ComponentChildren;
   readonly onStarted: (draft: PracticeState, settings: PracticeSettings) => void;
   readonly keptPicks: number;
   readonly hideForm?: boolean;
   readonly children: ComponentChildren;
 }): JSX.Element {
+  const [setup, setSetup] = useState(() => loadSetupWithLeague(props.props.storage));
   return (
     <div class="ots-frame">
       <PageHeader page="practice" />
       <div class="otp-setup-wrap">
         {props.children}
         {props.hideForm === true ? null : (
-          <SetupForm
-            api={props.api}
-            league={props.league}
-            espn={props.espn}
-            onStarted={props.onStarted}
-            keptPicks={props.keptPicks}
-          />
+          <>
+            <LeagueBar
+              setup={setup}
+              onChange={setSetup}
+              storage={props.props.storage}
+              serverUrl={props.props.serverUrl}
+              token={props.token}
+              fetch={props.props.fetch}
+              note="Leave the draft spot empty to be drawn one at random."
+            />
+            <SetupForm
+              api={props.api}
+              setup={setup}
+              league={props.league}
+              espn={props.espn}
+              onStarted={props.onStarted}
+              keptPicks={props.keptPicks}
+            />
+          </>
         )}
         {props.keyForm}
       </div>

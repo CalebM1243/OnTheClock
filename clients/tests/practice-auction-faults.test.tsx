@@ -157,10 +157,10 @@ describe("New draft in the middle of an auction", () => {
   it("asks first, and Stay keeps the auction", async () => {
     const { seen } = page(normal(auction()));
     fireEvent.click(await screen.findByRole("button", { name: "New draft" }));
-    const ask = await screen.findByRole("group", { name: "Leave this auction" });
+    const ask = await screen.findByRole("group", { name: /^Leave this auction\?/ });
     expect(ask.textContent).toMatch(/Your 1 player and \$160 left are lost/);
     fireEvent.click(screen.getByRole("button", { name: "Stay" }));
-    expect(screen.queryByRole("group", { name: "Leave this auction" })).toBeNull();
+    expect(screen.queryByRole("group", { name: /^Leave this auction\?/ })).toBeNull();
     screen.getByText(/Up for bids:/);
     expect(seen.some((s) => s.method === "DELETE")).toBe(false);
   });
@@ -176,7 +176,7 @@ describe("New draft in the middle of an auction", () => {
     const two = auction().mine[0]!;
     page(normal(auction({ mine: [two, { ...two, pickNo: 2, name: "Other Player" }] })));
     fireEvent.click(await screen.findByRole("button", { name: "New draft" }));
-    const ask = await screen.findByRole("group", { name: "Leave this auction" });
+    const ask = await screen.findByRole("group", { name: /^Leave this auction\?/ });
     expect(ask.textContent).toMatch(/Your 2 players and \$160 left are lost/);
   });
 
@@ -194,10 +194,10 @@ describe("New draft in the middle of an auction", () => {
     });
     page(normal(snake));
     fireEvent.click(await screen.findByRole("button", { name: "New draft" }));
-    const ask = await screen.findByRole("group", { name: "Leave this draft" });
+    const ask = await screen.findByRole("group", { name: /^Leave this draft\?/ });
     expect(ask.textContent).toMatch(/Your 1 player is lost/);
     fireEvent.click(screen.getByRole("button", { name: "Stay" }));
-    expect(screen.queryByRole("group", { name: "Leave this draft" })).toBeNull();
+    expect(screen.queryByRole("group", { name: /^Leave this draft\?/ })).toBeNull();
     cleanup();
     page(normal({ ...snake, mine: [] }));
     fireEvent.click(await screen.findByRole("button", { name: "New draft" }));

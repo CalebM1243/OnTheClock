@@ -2,8 +2,10 @@
  * "Draft <name>", in an auction "Put up <name>" (paying up to what the panel says he is
  * worth). It names the panel's own first choice, so it shows only on the person's turn. */
 import type { JSX } from "preact";
+import { useEffect, useRef } from "preact/hooks";
 
 import type { PanelView } from "../core/view";
+import { TURN_ID } from "./Board";
 import { makePick, nominate, type Answer, type Client, type PracticeState } from "./load";
 
 /** The platform's player id, from the key advice uses ("sleeper:4046" is "4046"). */
@@ -55,6 +57,21 @@ export function AdvisedButton(props: {
   readonly onSend: (call: () => Promise<Answer<PracticeState>>) => void;
 }): JSX.Element | null {
   const advised = advisedPlayer(props.view, props.draft, props.boardPicks);
+  const shown = advised !== null;
+  const pressed = useRef(false);
+  // The pressed button goes away once the pick is made: focus goes to the turn line, not to
+  // the top of the page. Nothing moves focus when the person is somewhere else (the search
+  // box), or when the button comes back for the next turn.
+  useEffect(() => {
+    if (!shown) return undefined;
+    return () => {
+      const lost = document.activeElement === null || document.activeElement === document.body;
+      if (pressed.current && lost) {
+        document.getElementById(TURN_ID)?.focus({ preventScroll: true });
+      }
+      pressed.current = false;
+    };
+  }, [shown]);
   if (advised === null) return null;
   const { api, draft } = props;
   const verb = draft.auction === null ? "Draft" : "Put up";
@@ -64,7 +81,14 @@ export function AdvisedButton(props: {
       : nominate(api, draft.draftId, advised.playerId, advised.most);
   return (
     <div class="otp-advised">
-      <button type="button" disabled={props.busy} onClick={() => props.onSend(call)}>
+      <button
+        type="button"
+        disabled={props.busy}
+        onClick={() => {
+          pressed.current = true;
+          props.onSend(call);
+        }}
+      >
         {verb} {advised.name}
       </button>
     </div>

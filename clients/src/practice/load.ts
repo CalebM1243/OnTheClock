@@ -3,6 +3,7 @@
  * page passes its own `fetch`. Every call answers, never throws, and gives up after
  * `timeoutMs`.
  */
+import type { Slots } from "../cheatsheet/settings";
 import { hostAnswered, SERVER_OFF } from "../core/host-answer";
 import type {
   EspnPracticeLeague,
@@ -36,6 +37,10 @@ export interface PracticeSettings {
   readonly flex: number;
   readonly kicker: boolean;
   readonly tePremium: number;
+  /** Points for a passing touchdown (4 when not sent). */
+  readonly passTd?: 4 | 6;
+  /** The league's own lineup and bench; with it, lineup, flex, bench and kicker say nothing. */
+  readonly slots?: Slots;
   /** null: drawn at random. */
   readonly slot: number | null;
   readonly sleeperLeague?: string;
@@ -81,7 +86,7 @@ const PRACTICE = "/api/v1/practice";
 /** What the server's answer `status` means for the person. */
 export function problemFor(status: number, detail: string | null): string {
   if (status === 401 || status === 403) {
-    return "Sign in first: enter your access key below, or sign in on the Draft panel page and come back.";
+    return "Sign in to start your practice draft.";
   }
   if (status === 404) return "That practice draft has ended. Start a new one.";
   if (status === 429 || status === 503) {
@@ -186,8 +191,23 @@ export async function leagueTeams(
   client: Client,
   leagueId: string,
 ): Promise<Answer<readonly Team[]>> {
-  const answer = await call<{ teams: Team[] }>(client, `/leagues/${encodeURIComponent(leagueId)}`);
+  const answer = await leagueRead(client, leagueId);
   return answer.ok ? { ok: true, value: answer.value.teams } : answer;
+}
+
+/** A Sleeper league's teams and how many starting spots take individual defenders (0:
+ * none, or a server from before the count). */
+export async function leagueRead(
+  client: Client,
+  leagueId: string,
+): Promise<Answer<{ readonly teams: readonly Team[]; readonly defenders: number }>> {
+  const answer = await call<{ teams: Team[]; defenders?: number }>(
+    client,
+    `/leagues/${encodeURIComponent(leagueId)}`,
+  );
+  if (!answer.ok) return answer;
+  const { teams, defenders } = answer.value;
+  return { ok: true, value: { teams, defenders: typeof defenders === "number" ? defenders : 0 } };
 }
 
 export function practiceState(client: Client, draftId: string): Promise<Answer<PracticeState>> {

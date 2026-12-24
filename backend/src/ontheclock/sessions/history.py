@@ -115,7 +115,7 @@ class SleeperHistory:
             # can read without the user's login.
             return {}, no_history(context, "past drafts are read for Sleeper leagues only")
         if context.league_id is None:
-            return {}, no_history(context, "this draft has no league to read past drafts of")
+            return {}, no_history(context, "No league, so no past drafts to learn from")
         # Files and the replay of past drafts are kept off the event loop.
         model, book, max_rounds = await asyncio.to_thread(self._loaded)
         try:

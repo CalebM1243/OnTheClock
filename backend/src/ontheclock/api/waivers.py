@@ -20,6 +20,7 @@ from weakref import WeakValueDictionary
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Path, Query, Request
 from pydantic import Field
+from pydantic.config import JsonDict
 
 from ontheclock.account_data import forget_if_deleted
 from ontheclock.accounts import Account
@@ -54,6 +55,7 @@ from ontheclock.lineups.espn import espn_week, keep_espn_week
 from ontheclock.lineups.league import LineupWeek
 from ontheclock.playoffodds.espn_title import keep_espn_lines
 from ontheclock.powerrank.store import KEEP_SECONDS, PowerStore
+from ontheclock.prediction.dataset import defender_spots
 from ontheclock.sessions.advice import AdviceService
 from ontheclock.sessions.espn_players import SleeperPlayerList
 from ontheclock.sessions.kept import KeptCopies
@@ -176,6 +178,10 @@ class WaiverTrend(DomainModel):
     it can't be told (``unknown``); ``None``: not worked out."""
 
 
+OMITTED: JsonDict = {"x-omitted": True}
+"""Marks a flag that is left out of the answer while it is off (as in the Lineup answer)."""
+
+
 class WaiverAlert(DomainModel):
     """News that changes a player's value (docs/WAIVERS.md)."""
 
@@ -201,6 +207,8 @@ class WaiverAlert(DomainModel):
     starters); ``None``: not known."""
     started: bool = False
     """``injury``: his game this week has started."""
+    best_ball: bool = Field(default=False, exclude_if=lambda v: not v, json_schema_extra=OMITTED)
+    """Sleeper best ball: the lineup sets itself, so he is never told to sit."""
     inactives_out: bool = False
     """``injury``, Questionable: the inactive list is out and his number is counted in full
     (the alert doesn't ask to check the inactives); not set for a number of 0."""
@@ -320,6 +328,8 @@ class WaiverAdvice(DomainModel):
     settled."""
     has_defenders: bool = False
     """The league starts, or the team holds, individual defensive players."""
+    best_ball: bool = Field(default=False, exclude_if=lambda v: not v, json_schema_extra=OMITTED)
+    """Sleeper best ball: the lineup sets itself, so no one is told to bench a player."""
     weekly_source: str = "sleeper"
     """Where this week's numbers came from: ``sleeper``; or, when Sleeper's can't be
     read, our ``own`` forecast or the season estimate (``form``)."""
@@ -335,6 +345,11 @@ class WaiverAdvice(DomainModel):
     look_again: datetime | None = None
     """Wednesday to Saturday: when on Sunday to look again (late news often changes the
     moves)."""
+
+    def as_best_ball(self) -> WaiverAdvice:
+        """The same answer for a Sleeper best ball league (issue #1227): no news says to sit."""
+        alerts = [a.model_copy(update={"best_ball": True}) for a in self.alerts]
+        return self.model_copy(update={"best_ball": True, "alerts": alerts})
 
     @classmethod
     def of(cls, advice: LiveAdvice, view: GuillotineView | None = None) -> WaiverAdvice:
@@ -604,7 +619,10 @@ async def league_waivers(
             advice = await service.advice(
                 league_id, user, refresh=refresh, lines=lines, owner=feature_on(request, STAND_IN)
             )
-        return await streamed(advice, lines, advice.guillotine)
+        out = await streamed(advice, lines, advice.guillotine)
+        if advice.guillotine is None and await service.is_best_ball(league_id):
+            out = out.as_best_ball()
+        return out
     except NotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except LeagueNotReadyError as exc:
@@ -644,6 +662,9 @@ class SleeperLeagueFormat(DomainModel):
     draft_slot: int | None = None
     """Only when ``user`` was given: that user's seat in :attr:`draft_id`'s draft order;
     ``None``: no user, order not set, user not in the draft, or a read failed."""
+    defenders: int = 0
+    """Starting spots for individual defenders (DL, LB, DB, IDP flex): 0 in a league that
+    starts none. We don't rate defenders, so the pages say so when this is above 0."""
 
 
 @router.get("/sleeper/leagues/{league_id}/format", response_model=SleeperLeagueFormat)
@@ -677,6 +698,7 @@ async def sleeper_league_format(
         name=name.strip()[:MAX_LEAGUE_NAME] or None if isinstance(name, str) else None,
         status=status,
         draft_id=draft_id,
+        defenders=_defenders_of(league),
         has_players=await _rosters_have_players(request, service, league_id)
         if status in ("pre_draft", "drafting")
         else None,
@@ -684,6 +706,15 @@ async def sleeper_league_format(
         if user is not None and draft_id is not None
         else None,
     )
+
+
+def _defenders_of(league: dict[str, object]) -> int:
+    """Individual-defender starting spots in the league's ``roster_positions`` (0 when the
+    list is missing or odd)."""
+    listed = league.get("roster_positions")
+    if not isinstance(listed, list):
+        return 0
+    return min(defender_spots(p for p in listed if isinstance(p, str)), 20)
 
 
 async def _draft_slot(

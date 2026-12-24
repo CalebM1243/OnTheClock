@@ -6,6 +6,8 @@
  * Everything hangs off `.otc`, sizes are in px (a host page's root font size must not
  * resize the panel), and `all: initial` on the root stops inherited page styles.
  */
+import { PLAYER_PIC_CSS } from "./player-pic.styles";
+
 export const PANEL_CSS = `
 .otc, .otc-pill {
   color-scheme: dark;
@@ -32,6 +34,7 @@ export const PANEL_CSS = `
 }
 .otc a { color: var(--link); }
 .otc .num { font-variant-numeric: tabular-nums; }
+.otc-live { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .otc .otc-sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .otc .display { font-family: "Space Grotesk", Inter, system-ui, sans-serif; letter-spacing: -0.01em; }
 
@@ -227,9 +230,9 @@ export const PANEL_CSS = `
 .otc-seg { display: flex; gap: 2px; padding: 2px; border-radius: 8px; background: var(--bg); border: 1px solid var(--line-soft); }
 .otc-seg[data-busy="true"] { opacity: 0.6; }
 .otc-seg-btn { flex: 1 1 0; height: 24px; padding: 0 6px; border-radius: 6px; border: 0; background: transparent; color: var(--muted); font-size: 11.5px; font-weight: 600; white-space: nowrap; }
-.otc-seg-btn:hover:not(:disabled) { color: var(--text); }
+.otc-seg-btn:hover:not([aria-disabled="true"]) { color: var(--text); }
 .otc-seg-btn[aria-checked="true"] { background: var(--chip); color: var(--text); }
-.otc-seg-btn:disabled { cursor: default; }
+.otc-seg-btn[aria-disabled="true"] { cursor: default; }
 .otc-chips { display: flex; gap: 6px; flex-wrap: wrap; }
 .otc-chip { font-size: 12.5px; padding: 4px 8px; border-radius: 7px; background: var(--chip-2); color: var(--soft); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .otc-chip b { font-weight: 600; color: var(--muted); margin-left: 2px; }
@@ -381,4 +384,4 @@ button.otc-foot:focus-visible { outline: 2px solid var(--link); outline-offset: 
 .otc-pill:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
 @media (prefers-color-scheme: light) { .otc:not([data-theme="dark"]), .otc-pill:not([data-theme="dark"]) { color-scheme: light; --bg: #f4f1ea; --raised: #ffffff; --row: #faf7f1; --line: #dcd4c6; --line-soft: #e6dfd2; --text: #1c1713; --soft: #3a322b; --muted: #5f5449; --faint: #675c50; --accent: #ffb224; --accent-text: #7a4d00; --accent-mark: #a86500; --accent-bg: #fff0cf; --accent-line: #e0b65c; --good: #0e6b43; --mid: #7a4d00; --low: #a03a0c; --link: #1a55a8; --chip: #ebe3d5; --live: #0e7a50; --notice-bg: #fdeee4; --notice-line: #e9b797; --notice-text: #7a2e0c; --clock-sub: #4d3c1c; --qb-bg: #fbe3ea; --qb: #a3123f; --rb-bg: #dcf1e5; --rb: #0b6b40; --wr-bg: #dfebf7; --wr: #0a5a94; --te-bg: #fbe8d3; --te: #8a4b00; --k-bg: #ede4fa; --k: #6a35ad; --def-bg: #eceff2; --def: #4a5560; --grade-b: #0a5a94; --grade-d-bg: #fde3d8; --grade-d: #8f2f0e; --bad: #b3261e; --bad-bg: #fde9e6; --news-bg: #fff3d1; --news-line: #e0c070; --major-bg: #fdeee4; --major-line: #e9b797; --sleeper: #0b6663; --sleeper-bg: #dff3f1; --watch: #6a35ad; --watch-bg: #efe6fa; --chip-2: #ebe3d5; --card-line: #dcd4c6; --strong-line: #8c7e6d; --shadow: rgba(60,40,20,0.25); --ot-mark-starter: #a86500; --ot-mark-backup: #1c1713; } }
 .otc[data-theme="light"], .otc-pill[data-theme="light"] { color-scheme: light; --bg: #f4f1ea; --raised: #ffffff; --row: #faf7f1; --line: #dcd4c6; --line-soft: #e6dfd2; --text: #1c1713; --soft: #3a322b; --muted: #5f5449; --faint: #675c50; --accent: #ffb224; --accent-text: #7a4d00; --accent-mark: #a86500; --accent-bg: #fff0cf; --accent-line: #e0b65c; --good: #0e6b43; --mid: #7a4d00; --low: #a03a0c; --link: #1a55a8; --chip: #ebe3d5; --live: #0e7a50; --notice-bg: #fdeee4; --notice-line: #e9b797; --notice-text: #7a2e0c; --clock-sub: #4d3c1c; --qb-bg: #fbe3ea; --qb: #a3123f; --rb-bg: #dcf1e5; --rb: #0b6b40; --wr-bg: #dfebf7; --wr: #0a5a94; --te-bg: #fbe8d3; --te: #8a4b00; --k-bg: #ede4fa; --k: #6a35ad; --def-bg: #eceff2; --def: #4a5560; --grade-b: #0a5a94; --grade-d-bg: #fde3d8; --grade-d: #8f2f0e; --bad: #b3261e; --bad-bg: #fde9e6; --news-bg: #fff3d1; --news-line: #e0c070; --major-bg: #fdeee4; --major-line: #e9b797; --sleeper: #0b6663; --sleeper-bg: #dff3f1; --watch: #6a35ad; --watch-bg: #efe6fa; --chip-2: #ebe3d5; --card-line: #dcd4c6; --strong-line: #8c7e6d; --shadow: rgba(60,40,20,0.25); --ot-mark-starter: #a86500; --ot-mark-backup: #1c1713; }
-`;
+${PLAYER_PIC_CSS}`;

@@ -10,6 +10,8 @@
  * in a new tab with no referrer and no access back to this page.
  */
 import { InjuryTag } from "./InjuryTag";
+import { Pic } from "./pics";
+import type { PicSize } from "./PlayerPic";
 import { TagBadge } from "./tags";
 import type { HTMLAttributes, JSX } from "preact";
 import { useEffect, useId, useRef, useState } from "preact/hooks";
@@ -80,6 +82,9 @@ export interface PanelProps {
   readonly onReportProblem?: () => void;
   readonly onCollapse?: () => void;
   readonly onOpenSettings?: () => void;
+  /** Back to where a draft is named, offered when this one can't be found. Left out
+   * (the extension's panel): no button. */
+  readonly onChooseAnotherDraft?: () => void;
   /** Where "Go on by hand" leads, offered while the board is behind in a draft that can be
    * entered by hand. Left out: no button. */
   readonly onGoByHand?: (offer: ByHandOffer) => void;
@@ -104,6 +109,9 @@ interface FinderCtx {
   readonly expanded: boolean;
   /** It was opened with a tap just now: the cursor goes into the box (once). */
   readonly focusNow: boolean;
+  /** On a phone-width screen the box and its results are drawn above the best pick, so
+   * the keyboard cannot hide them. Decided as the box opens, never while it is open. */
+  readonly above: boolean;
   readonly toggle: () => void;
   /** The box tells whether it has the cursor. */
   readonly hasCursor: (has: boolean) => void;
@@ -155,9 +163,23 @@ function Player(props: {
   /** Shows the person's own tag on the player, if any (from the prep board). */
   readonly playerId?: string;
   readonly injury?: InjuryView | null;
+  /** His NFL team's letters, for the logo and the color behind his picture. */
+  readonly team?: string | null;
+  readonly size?: PicSize;
 }) {
   return (
     <span class="otc-player">
+      {props.playerId === undefined ? null : (
+        <Pic
+          player={{
+            playerId: props.playerId,
+            name: props.name,
+            position: props.position,
+            team: props.team ?? null,
+          }}
+          size={props.size ?? "m"}
+        />
+      )}
       <Pos position={props.position} />
       <span class="otc-player-text">
         <span class="otc-name-line">
@@ -173,11 +195,31 @@ function Player(props: {
   );
 }
 
+/** The rows to show now, and the "Show more" button. Pressing it moves focus to the first row
+ * it added (the button may be gone once everything shows, and focus would be lost). */
 function useShown(total: number): [number, JSX.Element | null] {
   const [shown, setShown] = useState(FIRST_ROWS);
+  const added = useRef<{ list: Element | null; from: number } | null>(null);
+  useEffect(() => {
+    const wanted = added.current;
+    if (wanted === null) return;
+    added.current = null;
+    const rows = wanted.list?.querySelectorAll<HTMLElement>(":scope > .otc-row, :scope > li");
+    const first = rows?.[wanted.from];
+    if (first === undefined) return;
+    first.tabIndex = -1;
+    first.focus();
+  }, [shown]);
   const more =
     total > shown ? (
-      <button type="button" class="otc-btn otc-more" onClick={() => setShown(shown + MORE_ROWS)}>
+      <button
+        type="button"
+        class="otc-btn otc-more"
+        onClick={(event) => {
+          added.current = { list: event.currentTarget.previousElementSibling, from: shown };
+          setShown(shown + MORE_ROWS);
+        }}
+      >
         Show more
       </button>
     ) : null;
@@ -189,7 +231,7 @@ function Clock({ clock }: { readonly clock: ClockView }) {
   return (
     <section class="otc-clock" data-mode={clock.mode} aria-label="Draft clock">
       <div class="otc-clock-text">
-        <span class="otc-clock-head display" role="status">
+        <span class="otc-clock-head display" tabIndex={-1}>
           {clock.headline}
         </span>
         {clock.sub ? <span class="otc-clock-sub">{clock.sub}</span> : null}
@@ -315,11 +357,7 @@ function PlanCard(props: {
           />
         </span>
       </div>
-      {advice.gone === null ? null : (
-        <p class="otc-gone" role="status">
-          {advice.gone}
-        </p>
-      )}
+      {advice.gone === null ? null : <p class="otc-gone">{advice.gone}</p>}
       <ol class="otc-plan-rows">
         {plan.rows.map((row, index) => (
           <li
@@ -336,9 +374,11 @@ function PlanCard(props: {
             <span class="otc-plan-who">
               <Player
                 playerId={row.playerId}
+                size="s"
                 injury={row.injury}
                 name={row.name}
                 position={row.position}
+                team={row.nflTeam}
                 sub={[row.nflTeam, row.role].filter(Boolean).join(" · ")}
               />
               {row.dynastyLine === null ? null : (
@@ -511,7 +551,7 @@ function Nominate(props: {
         <div class="otc-chips">
           {props.rows.map((row) => (
             <span class="otc-chip num" key={row.playerId} title={row.name}>
-              {row.name} · likely ${row.price}, worth ${row.worth} to you
+              {row.name} · likely to go for ${row.price}, worth ${row.worth} to you
             </span>
           ))}
         </div>
@@ -526,7 +566,7 @@ function Nominate(props: {
       <div class="otc-chips">
         {props.putUp.map((row) => (
           <span class="otc-chip num" key={row.playerId} title={row.name}>
-            {row.name} · worth ${row.worth} to you, likely ${row.price}
+            {row.name} · worth ${row.worth} to you, likely to go for ${row.price}
             {row.price > row.bidUpTo ? " (likely over your bid)" : ""}
           </span>
         ))}
@@ -554,6 +594,16 @@ function OnBlock({ block }: { readonly block: OnBlockView }) {
         )}
       </div>
       <div class="otc-best">
+        {block.name === null ? null : (
+          <Pic
+            player={{
+              playerId: block.playerId,
+              name: block.name,
+              position: block.position,
+              team: block.nflTeam,
+            }}
+          />
+        )}
         <Pos position={block.position} big />
         <div class="otc-best-main">
           <span class="otc-name-line">
@@ -592,10 +642,12 @@ function AuctionSheet(props: {
             <b class="display num">${sheet.maxBid}</b>
             <span>most you can bid on one player</span>
           </div>
-          <div>
-            <b class="display num">${sheet.othersMaxBid}</b>
-            <span>most anyone else can bid</span>
-          </div>
+          {sheet.othersMaxBid === null ? null : (
+            <div>
+              <b class="display num">${sheet.othersMaxBid}</b>
+              <span>most anyone else can bid</span>
+            </div>
+          )}
         </div>
         {sheet.heat === null ? null : <p class="otc-heat">{sheet.heat}</p>}
       </section>
@@ -618,6 +670,15 @@ const MINUS = "\u2212";
 
 /** Which dynasty draft this is, and, until the numbers are calibrated, that they
  * are a first estimate. */
+function FillDefenders({ text }: { readonly text: string | null }) {
+  if (text === null) return null;
+  return (
+    <section class="otc-dynasty otc-fill" aria-label="Defenders">
+      <span class="otc-dynasty-title">{text}</span>
+    </section>
+  );
+}
+
 function Dynasty({ banner }: { readonly banner: DynastyBanner | null }) {
   if (banner === null) return null;
   return (
@@ -657,6 +718,15 @@ function BestCard(props: {
         </span>
       </div>
       <div class="otc-best">
+        <Pic
+          player={{
+            playerId: best.playerId,
+            name: best.name,
+            position: best.position,
+            team: best.nflTeam,
+          }}
+          size="m"
+        />
         <Pos position={best.position} big />
         <div class="otc-best-main">
           <span class="otc-name-line">
@@ -678,7 +748,7 @@ function BestCard(props: {
         </div>
         <div class="otc-best-value">
           <b class="display num">{signedPoints(best.teamValue, MINUS)}</b>
-          <span>team value</span>
+          <span>{best.dynastyLine === null ? "points added" : "team value"}</span>
         </div>
       </div>
       {best.tossUp === null ? null : <p class="otc-tossup">{best.tossUp}</p>}
@@ -689,24 +759,12 @@ function BestCard(props: {
           </li>
         ))}
       </ul>
-      <span class="otc-sr" role="status">
-        {spokenBest(advice, mine)}
-      </span>
       {best.changedFrom === null ? null : (
-        <p class="otc-was" role="status">
-          Was {best.changedFrom} a moment ago.
-        </p>
+        <p class="otc-was">Was {best.changedFrom} a moment ago.</p>
       )}
       <RowFindings findings={best.findings} named />
     </section>
   );
-}
-
-/** What a screen reader hears of the card: nothing while the answer is provisional or for
- * an earlier board, then the first player once, when it is the final one on your turn. */
-function spokenBest(advice: AdviceView, mine: boolean): string {
-  const ready = mine && advice.fresh && !advice.checking;
-  return ready && advice.best !== null ? `Best pick: ${advice.best.name}` : "";
 }
 
 function AdviceTab(props: {
@@ -719,6 +777,7 @@ function AdviceTab(props: {
   if (advice.status === "ready" && advice.auction !== null) {
     return (
       <>
+        <FillDefenders text={advice.fillDefenders} />
         <Dynasty banner={advice.dynasty} />
         <AuctionSheet sheet={advice.auction} notes={advice.notes} finder={finder} />
       </>
@@ -735,34 +794,44 @@ function AdviceTab(props: {
   // One shape whatever the card is (best pick or the plan), so that the finder keeps its
   // place, its text and its focus when the advice changes under it.
   const plan = advice.plan;
+  const finderBox = finder.expanded ? (
+    <Finder
+      key="finder"
+      id={ADVICE_FINDER_ID}
+      state={finder.state}
+      onChange={finder.set}
+      positions={positionsIn(advice.listed)}
+      what="the options"
+      focusOnOpen={finder.focusNow}
+      onFocusChange={finder.hasCursor}
+      onClose={finder.above ? finder.toggle : undefined}
+    />
+  ) : null;
+  const found = isFinding(finder.state) ? (
+    <AdviceFound key="found" advice={advice} odds={props.odds} finder={finder} />
+  ) : null;
+  const card =
+    plan === null ? (
+      <BestCard key="card" advice={advice} mine={mine} finder={finder} />
+    ) : (
+      <PlanCard key="card" advice={advice} plan={plan} finder={finder} />
+    );
   return (
     <div class="otc-fade">
+      <FillDefenders text={advice.fillDefenders} />
       <Dynasty banner={advice.dynasty} />
-      {plan === null ? (
-        <BestCard advice={advice} mine={mine} finder={finder} />
-      ) : (
-        <PlanCard advice={advice} plan={plan} finder={finder} />
-      )}
-      {finder.expanded ? (
-        <Finder
-          id={ADVICE_FINDER_ID}
-          state={finder.state}
-          onChange={finder.set}
-          positions={positionsIn(advice.listed)}
-          what="the options"
-          focusOnOpen={finder.focusNow}
-          onFocusChange={finder.hasCursor}
-        />
-      ) : null}
-      {isFinding(finder.state) ? (
-        <AdviceFound advice={advice} odds={props.odds} finder={finder} />
-      ) : (
+      {finder.above ? finderBox : null}
+      {finder.above ? found : null}
+      {card}
+      {finder.above ? null : finderBox}
+      {finder.above ? null : found}
+      {found === null ? (
         <OptionRows
           rows={advice.others}
           label={advice.oddsLabel}
           title={plan === null ? undefined : plan.afterLabel}
         />
-      )}
+      ) : null}
       <Notes notes={advice.notes} />
     </div>
   );
@@ -813,7 +882,7 @@ function GoneList({ hits }: { readonly hits: readonly GoneHit[] }) {
       <ul class="otc-gonelist" aria-label="Already drafted">
         {hits.slice(0, shown).map((hit) => (
           <li key={`${hit.playerId}-${hit.by}`}>
-            <Player name={hit.name} position={hit.position} />
+            <Player name={hit.name} position={hit.position} playerId={hit.playerId} size="s" />
             <span class="otc-gone-by">Gone: {hit.by}</span>
           </li>
         ))}
@@ -885,8 +954,10 @@ function OddsTable(props: {
       >
         <div class="otc-row-head otc-label" role="row">
           <span role="columnheader">Player</span>
-          <span role="columnheader" class="otc-right">
-            ADP
+          <span role="columnheader" class="otc-right" aria-label="Avg pick">
+            Avg
+            <br />
+            pick
           </span>
           {odds.showNext ? <span role="columnheader">{next}</span> : null}
           <span role="columnheader">{following}</span>
@@ -899,6 +970,8 @@ function OddsTable(props: {
                 name={row.name}
                 position={row.position}
                 injury={row.injury}
+                team={row.nflTeam}
+                size="s"
                 sub={row.nflTeam}
               />
             </span>
@@ -944,14 +1017,34 @@ function PresenceControl({
 }) {
   const slot = row.slot;
   if (slot === null) return null;
+  // One Tab stop for the group, and the arrow keys move and choose, as a radio group's do.
+  // While an answer is awaited the buttons stay (aria-disabled, not disabled), so focus
+  // is not dropped.
+  const at = PRESENCE_CHOICES.findIndex((choice) => choice.value === row.presence);
+  const choose = (index: number, group: HTMLElement | null): void => {
+    const choice = PRESENCE_CHOICES[index];
+    if (choice === undefined || busy) return;
+    if (choice.value !== row.presence) onSay(slot, choice.value);
+    group?.querySelectorAll<HTMLElement>('[role="radio"]')[index]?.focus();
+  };
+  const onKeyDown = (event: KeyboardEvent): void => {
+    const count = PRESENCE_CHOICES.length;
+    let to: number | null = null;
+    if (event.key === "ArrowRight" || event.key === "ArrowDown") to = (at + 1) % count;
+    else if (event.key === "ArrowLeft" || event.key === "ArrowUp") to = (at - 1 + count) % count;
+    if (to === null) return;
+    event.preventDefault();
+    choose(to, event.currentTarget as HTMLElement | null);
+  };
   return (
     <div
       class="otc-seg"
       role="radiogroup"
       aria-label={`Who picks for ${row.name}`}
       data-busy={row.saying ? "true" : "false"}
+      onKeyDown={onKeyDown}
     >
-      {PRESENCE_CHOICES.map((choice) => {
+      {PRESENCE_CHOICES.map((choice, index) => {
         const on = row.presence === choice.value;
         return (
           <button
@@ -960,10 +1053,11 @@ function PresenceControl({
             class="otc-seg-btn"
             key={choice.value}
             aria-checked={on ? "true" : "false"}
+            aria-disabled={busy ? "true" : undefined}
+            tabIndex={on || (at < 0 && index === 0) ? 0 : -1}
             title={choice.title}
-            disabled={busy}
             onClick={() => {
-              if (!on) onSay(slot, choice.value);
+              if (!on && !busy) onSay(slot, choice.value);
             }}
           >
             {choice.label}
@@ -1156,6 +1250,13 @@ function useTab(view: PanelView, initial: TabId | undefined): [TabId, (tab: TabI
   return [chosen, setTab];
 }
 
+/** A phone-width screen: the keyboard leaves it too little room for anything below the box. */
+const NARROW_SCREEN = "(max-width: 600px)";
+
+function isNarrowScreen(): boolean {
+  return typeof matchMedia === "function" && matchMedia(NARROW_SCREEN).matches;
+}
+
 /** The finder's state, kept here (not in a tab) so it survives the advice changing under
  * it and a change of tab, and cleared when a new pick puts the person on the clock: an
  * old filter must not hide the advice. It stays while other teams pick. */
@@ -1163,6 +1264,7 @@ function useFinder(board: FinderBoard, initial: FinderState | undefined): Finder
   const [state, set] = useState<FinderState>(initial ?? NO_FINDER);
   const [asked, setAsked] = useState(false);
   const [focusNow, setFocusNow] = useState(false);
+  const [above, setAbove] = useState(() => isFinding(initial ?? NO_FINDER) && isNarrowScreen());
   const cursor = useRef(false);
   const seen = useRef(board.mineKey);
   useEffect(() => {
@@ -1184,13 +1286,15 @@ function useFinder(board: FinderBoard, initial: FinderState | undefined): Finder
   const expanded = asked || isFinding(state);
   const toggle = () => {
     if (expanded) set(NO_FINDER);
+    // Where the box goes is settled before it is drawn: moving it later closes a keyboard.
+    if (!expanded) setAbove(isNarrowScreen());
     setAsked(!expanded);
     setFocusNow(!expanded);
   };
   const hasCursor = (has: boolean) => {
     cursor.current = has;
   };
-  return { state, set, board, expanded, focusNow, toggle, hasCursor };
+  return { state, set, board, expanded, focusNow, above: expanded && above, toggle, hasCursor };
 }
 
 /** What the panel shows, from the view and the tab the person chose. */
@@ -1259,6 +1363,7 @@ export function Panel(props: PanelProps): JSX.Element {
             connection={view.connection}
             onRetry={props.onRetry}
             onOpenSettings={props.onOpenSettings}
+            onChooseAnother={props.onChooseAnotherDraft}
             onCopy={props.onCopyDiagnostics}
             onReport={props.onReportProblem}
           />
@@ -1379,6 +1484,7 @@ function Header(props: {
             type="button"
             class="otc-icon-btn"
             aria-label="Collapse panel"
+            data-otc-focus="fold"
             onClick={props.onCollapse}
           >
             <svg
@@ -1567,10 +1673,14 @@ function Start(props: {
   readonly connection: ConnectionView;
   readonly onRetry: () => void;
   readonly onOpenSettings: (() => void) | undefined;
+  readonly onChooseAnother?: (() => void) | undefined;
   readonly onCopy: (() => Promise<boolean>) | undefined;
   readonly onReport?: (() => void) | undefined;
 }) {
   const { connection } = props;
+  // A draft that can't be found is not mended by trying it again: the way back to the
+  // link box is the main button, and "Try again" is the plain one.
+  const another = connection.chooseAnother === true ? props.onChooseAnother : undefined;
   if (connection.tone !== "problem" && connection.tone !== "ended") {
     return <Empty busy>Connecting to the draft…</Empty>;
   }
@@ -1578,8 +1688,18 @@ function Start(props: {
   const actions =
     connection.canRetry || settings || props.onCopy || props.onReport ? (
       <div class="otc-empty-actions">
+        {another ? (
+          <button type="button" class="otc-btn" data-primary="true" onClick={another}>
+            Choose another draft
+          </button>
+        ) : null}
         {connection.canRetry ? (
-          <button type="button" class="otc-btn" data-primary="true" onClick={props.onRetry}>
+          <button
+            type="button"
+            class="otc-btn"
+            {...(another ? {} : { "data-primary": "true" })}
+            onClick={props.onRetry}
+          >
             Try again
           </button>
         ) : null}
@@ -1675,6 +1795,7 @@ export function Pill(props: {
       type="button"
       class="otc-pill"
       data-theme={props.theme}
+      data-otc-focus="pill"
       data-mode={trouble === null ? (clock?.mode ?? "") : ""}
       onClick={props.onExpand}
       aria-label={`Handcuff: ${text}. Open panel`}

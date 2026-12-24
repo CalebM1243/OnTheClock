@@ -2,8 +2,9 @@
 import { render } from "preact";
 
 import { fetchTags } from "../core/tags";
-import { loadSleeperState } from "../league/draft-state";
+import { loadSleeperLeague } from "../league/draft-state";
 import { loadChoice } from "../league/load";
+import { PicturesFrom } from "../ui/pics";
 import { PANEL_CSS } from "../ui/styles";
 import { SITE_NAV_CSS } from "../ui/SiteNav";
 import { App, type Account } from "./app";
@@ -32,32 +33,35 @@ if (host !== null) {
   document.head.append(style);
   const choice = loadChoice(localStorage);
   render(
-    <App
-      serverUrl={location.origin}
-      storage={localStorage}
-      draftFromAddress={new URLSearchParams(location.search).get("draft")}
-      leagueId={choice?.leagueId ?? null}
-      leagueUser={choice?.username ?? null}
-      readLeague={(leagueId, token, user) =>
-        loadSleeperState(
-          (url, init) => fetch(url, init),
-          location.origin,
-          token,
-          leagueId,
-          10_000,
-          user ?? null,
-        )
-      }
-      loadAccount={loadAccount}
-      signOut={signOut}
-      loadTags={(token) =>
-        fetchTags(
-          (url, init) => fetch(url, { ...init, credentials: "same-origin", cache: "no-store" }),
-          location.origin,
-          token,
-        )
-      }
-    />,
+    <PicturesFrom platform="sleeper">
+      <App
+        serverUrl={location.origin}
+        storage={localStorage}
+        draftFromAddress={new URLSearchParams(location.search).get("draft")}
+        pasteFromAddress={new URLSearchParams(location.search).get("paste")}
+        leagueId={choice?.leagueId ?? null}
+        leagueUser={choice?.username ?? null}
+        readLeague={(leagueId, token, user) =>
+          loadSleeperLeague(
+            (url, init) => fetch(url, init),
+            location.origin,
+            token,
+            leagueId,
+            10_000,
+            user ?? null,
+          )
+        }
+        loadAccount={loadAccount}
+        signOut={signOut}
+        loadTags={(token) =>
+          fetchTags(
+            (url, init) => fetch(url, { ...init, credentials: "same-origin", cache: "no-store" }),
+            location.origin,
+            token,
+          )
+        }
+      />
+    </PicturesFrom>,
     host,
   );
 }

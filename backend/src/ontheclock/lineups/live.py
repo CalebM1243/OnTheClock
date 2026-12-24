@@ -70,6 +70,7 @@ def live_week(week: LineupWeek, games: WeekLines | None, now: datetime) -> Lineu
             return replace(week, live=Live(started=frozenset(started), note=NO_SCORES))
         share = {}
     points = {p: (week.scored or {}).get(p, 0.0) for p in share}
+    _count_unrated(week, share, points)
     # What is over and what began after the read come from the clock now, not the read.
     unscored: set[str] = set()
     ended: set[str] = set()
@@ -94,7 +95,7 @@ def live_week(week: LineupWeek, games: WeekLines | None, now: datetime) -> Lineu
     return replace(
         week,
         live=Live(
-            frozenset(started),
+            frozenset() if week.best_ball else frozenset(started),  # best ball: no one is locked
             share,
             points,
             scores=True,
@@ -104,6 +105,14 @@ def live_week(week: LineupWeek, games: WeekLines | None, now: datetime) -> Lineu
             as_of=week.scored_at if unscored or ended else None,
         ),
     )
+
+
+def _count_unrated(week: LineupWeek, share: dict[str, float], points: dict[str, float]) -> None:
+    """A starter we don't rate (a defensive player) still scored for his team: his points
+    count as they stand and nothing is left to play (issue #1226)."""
+    for player_id in _starters(week):
+        if week.scored and player_id in week.scored and player_id not in week.players:
+            share[player_id], points[player_id] = 0.0, week.scored[player_id]
 
 
 def _starters(week: LineupWeek) -> set[str]:

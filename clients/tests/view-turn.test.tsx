@@ -150,7 +150,7 @@ describe("toss-ups", () => {
     expect(best.reasons.join(" ")).not.toContain("ahead of");
     const clear = buildView(withGap(5), 7, NOW).advice.best!;
     expect(clear.tossUp).toBeNull();
-    expect(clear.reasons.join(" ")).toContain("5 points of team value ahead of the next option");
+    expect(clear.reasons.join(" ")).toContain("5 points ahead of the next option");
   });
 
   it("says nothing with one option, and not before the turn or on old advice", () => {
@@ -398,7 +398,7 @@ describe("reasonsFor: 'nothing better is at risk'", () => {
     const risky = [option({ stays: 0.9 }), option({ stays: 0.09 }), option({ stays: 0.9 })];
     const words = reasonsFor(best, risky[0], true, "5.02", null, [], false, { rest: risky })[0];
     expect(words).toBe(
-      "97% to still be there at your next pick (5.02), but still the best value now.",
+      "97% chance of lasting to your next pick (5.02), but still the best value now.",
     );
   });
 

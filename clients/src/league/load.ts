@@ -74,6 +74,11 @@ export interface NotReady {
   readonly mode: "over" | "waiting" | "again";
 }
 
+/** What a Sleeper league that hasn't drafted is told by Lineup, Waivers and Trades when the
+ * league's state didn't arrive in time to hide them (issue #1228): nothing to look again for. */
+export const NOT_DRAFTED_TEXT =
+  "This league hasn't drafted yet. Lineup and pickups start once it has.";
+
 /** A 409's words (its parsed JSON, read once): the calm sentence only when the server says
  * the season hasn't begun; the season-over sentences as they are; otherwise the server's
  * own words (an ESPN read a week behind), with a way to look again. */
@@ -87,11 +92,13 @@ export function notReady(json: unknown): NotReady {
   const said = text.trim().toLowerCase();
   if (said === "this league's season is over") return { message: SEASON_OVER_TEXT, mode: "over" };
   if (BEFORE_SEASON_DETAILS.has(said)) return { message: BEFORE_WEEK_ONE, mode: "waiting" };
+  if (said === "this league hasn't drafted yet")
+    return { message: NOT_DRAFTED_TEXT, mode: "waiting" };
   if (said.startsWith(WEEK_ONE_DATED)) return { message: text, mode: "waiting" };
   return { message: text, mode: "again" };
 }
 export const LOST_REQUEST = "Couldn't reach the server. Try again in a moment.";
-const TOO_MANY = "Too many tries from here. Wait a minute.";
+export const TOO_MANY = "Too many tries from here. Wait a minute.";
 const LEAGUE_ID = /^\d{6,25}$/;
 const LEAGUE_IN_LINK = /\/leagues\/(\d{6,25})(?:[/?#]|$)/;
 const USERNAME = /^[A-Za-z0-9_]{1,40}$/;
@@ -346,6 +353,43 @@ function readEspnLeagues(
   );
 }
 
+/** What the server says of a Sleeper league's kind: a guillotine league, and how many
+ * starting spots take individual defenders (IDP). `null` when the server can't say, so
+ * a tab is never hidden, nor a notice shown, on a failed read. Never throws. */
+export async function loadSleeperKind(
+  fetchFn: LeagueFetch,
+  baseUrl: string,
+  token: string,
+  leagueId: string,
+  timeoutMs = LOAD_TIMEOUT_MS,
+): Promise<{ readonly guillotine: boolean; readonly defenders: number } | null> {
+  const result = await request<{
+    kind: "ok";
+    found: { readonly guillotine: boolean; readonly defenders: number } | null;
+  }>(
+    fetchFn,
+    baseUrl,
+    token,
+    `/api/v1/sleeper/leagues/${encodeURIComponent(leagueId)}/format`,
+    async (answer) => {
+      const body = (await answer.json()) as { guillotine?: unknown; defenders?: unknown } | null;
+      const defenders = body?.defenders;
+      return {
+        kind: "ok",
+        found:
+          answer.status === 200
+            ? {
+                guillotine: body?.guillotine === true,
+                defenders: typeof defenders === "number" && defenders > 0 ? defenders : 0,
+              }
+            : null,
+      };
+    },
+    timeoutMs,
+  );
+  return result.kind === "ok" ? result.found : null;
+}
+
 /** Whether a Sleeper league is a guillotine one; `false` when the server can't say,
  * so a tab is never hidden on a failed read. Never throws. */
 export async function loadSleeperGuillotine(
@@ -355,18 +399,8 @@ export async function loadSleeperGuillotine(
   leagueId: string,
   timeoutMs = LOAD_TIMEOUT_MS,
 ): Promise<boolean> {
-  const result = await request<{ kind: "ok"; guillotine: boolean }>(
-    fetchFn,
-    baseUrl,
-    token,
-    `/api/v1/sleeper/leagues/${encodeURIComponent(leagueId)}/format`,
-    async (answer) => {
-      const body = (await answer.json()) as { guillotine?: unknown } | null;
-      return { kind: "ok", guillotine: answer.status === 200 && body?.guillotine === true };
-    },
-    timeoutMs,
-  );
-  return result.kind === "ok" && result.guillotine;
+  const kind = await loadSleeperKind(fetchFn, baseUrl, token, leagueId, timeoutMs);
+  return kind?.guillotine === true;
 }
 
 function looksLikeKept(value: unknown): value is EspnLeagueKept {

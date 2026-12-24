@@ -41,7 +41,7 @@ describe("buildView: on the clock", () => {
     expect(view.clock).toEqual({
       mode: "mine",
       headline: "You're on the clock",
-      sub: "Round 3, pick 7 · 31st overall",
+      sub: "Pick 3.07 · round 3, 31st overall",
       secondsLeft: 52,
     });
   });
@@ -56,9 +56,9 @@ describe("buildView: on the clock", () => {
       projectedPoints: 214,
     });
     expect(view.advice.best?.reasons).toEqual([
-      "Only 7% to still be there at your next pick (4.06).",
+      "Only 7% chance of lasting to your next pick (4.06).",
       "Fills your TE slot.",
-      "11 points of team value ahead of the next option, Kyren Williams.",
+      "11 points ahead of the next option, Kyren Williams.",
     ]);
   });
 
@@ -624,24 +624,36 @@ describe("reasonsFor", () => {
     expect(why(null)).toBe("Put first by playing out the rest of the draft.");
   });
 
+  it("never says 0% chance: under 1% is almost sure to be gone", () => {
+    const first = (stays: number) =>
+      reasonsFor({ ...option, stays }, undefined, true, "2.06", null)[0];
+    expect(first(0)).toBe("Almost sure to be gone by your next pick (2.06).");
+    expect(first(0.004)).toBe("Almost sure to be gone by your next pick (2.06).");
+    expect(first(0.01)).toBe("Only 1% chance of lasting to your next pick (2.06).");
+    expect(first(0.07)).toBe("Only 7% chance of lasting to your next pick (2.06).");
+    expect(first(0.35)).toBe("Only 35% chance of lasting to your next pick (2.06).");
+    expect(first(0.5)).toBe("50% chance of lasting to your next pick (2.06): about a coin flip.");
+    expect(first(0.9)).toMatch(/^90% chance of lasting to your next pick \(2\.06\)/);
+  });
+
   it("words the chance to last by how likely it is", () => {
     expect(reasonsFor({ ...option, stays: 0.8 }, undefined, true, "5.02", null)[0]).toBe(
-      "80% to still be there at your next pick (5.02), but still the best value now.",
+      "80% chance of lasting to your next pick (5.02), but still the best value now.",
     );
     // A best pick sure to last (a defense at 97%, say) is not a bug: nothing is in a
     // hurry, so the panel says the order barely matters.
     expect(reasonsFor({ ...option, stays: 0.97 }, undefined, true, "5.02", null)[0]).toBe(
-      "97% to still be there at your next pick (5.02). Nothing better is at risk before then, so the order barely matters.",
+      "97% chance of lasting to your next pick (5.02). Nothing better is at risk before then, so the order barely matters.",
     );
     expect(reasonsFor({ ...option, stays: 0.896 }, undefined, true, null, null)[0]).toBe(
-      "90% to still be there at your next pick. Nothing better is at risk before then, so the order barely matters.",
+      "90% chance of lasting to your next pick. Nothing better is at risk before then, so the order barely matters.",
     );
     expect(reasonsFor(option, undefined, true, null, null)[0]).toBe(
-      "50% to still be there at your next pick: about a coin flip.",
+      "50% chance of lasting to your next pick: about a coin flip.",
     );
     // The words go by the percent shown: 35% is not a coin flip, 65% is the best value.
     expect(reasonsFor({ ...option, stays: 0.351 }, undefined, true, null, null)[0]).toBe(
-      "Only 35% to still be there at your next pick.",
+      "Only 35% chance of lasting to your next pick.",
     );
     expect(reasonsFor({ ...option, stays: 0.36 }, undefined, true, null, null)[0]).toMatch(
       /about a coin flip/,
@@ -669,7 +681,7 @@ describe("reasonsFor", () => {
   it("says 1 point, not 1 points", () => {
     const runnerUp = { ...option, name: "Next Guy", behindBest: 1 };
     expect(reasonsFor({ ...option, stays: null }, runnerUp, true, null, null)).toContain(
-      "1 point of team value ahead of the next option, Next Guy.",
+      "1 point ahead of the next option, Next Guy.",
     );
   });
 
@@ -725,11 +737,55 @@ describe("connectionView", () => {
     );
   });
 
+  it("says it is updating, not a connection error, when the server closes to restart", () => {
+    for (const code of [1001, 1012]) {
+      const status: ChannelStatus = {
+        phase: "waiting",
+        attempt: 1,
+        retryInMs: 3000,
+        why: "",
+        code,
+      };
+      expect(connectionView(status, false)).toMatchObject({
+        tone: "busy",
+        label: "Updating",
+        detail: "Updating, back in a few seconds.",
+      });
+      const withBoard = connectionView(status, true);
+      expect(withBoard.label).toBe("Updating");
+      expect(withBoard.detail).toContain("Updating, back in a few seconds.");
+    }
+    // A server that stays gone is a problem again after a while.
+    const long = connectionView(
+      { phase: "waiting", attempt: 9, retryInMs: 3000, why: "", code: 1012 },
+      false,
+      { now: 200_000, troubleSince: 0, statusAt: null },
+    );
+    expect(long.label).toBe("Reconnecting");
+    // Without a board too, and 4000 (not an update close) never says Updating.
+    for (const code of [1001, 1012]) {
+      const noBoard = connectionView(
+        { phase: "waiting", attempt: 9, retryInMs: 3000, why: "", code },
+        false,
+        { now: 200_000, troubleSince: 0, statusAt: null },
+      );
+      expect(noBoard.label).toBe("Reconnecting");
+      expect(noBoard.detail).toContain("The server is restarting.");
+      expect(noBoard.detail).not.toContain("Updating");
+    }
+    const other = connectionView(
+      { phase: "waiting", attempt: 1, retryInMs: 3000, why: "", code: 4000 },
+      false,
+    );
+    expect(other.label).toBe("Reconnecting");
+    expect(other.detail).toContain("The server is restarting.");
+  });
+
   it.each([
     [4429, "429"],
     [4503, "can't read this draft from Sleeper"],
     [4408, "first message in time"],
-    [1012, "restarting"],
+    [4000, "restarting"],
     [1006, "Can't reach the server"],
     [undefined, "Can't reach the server"],
     [4999, "code 4999"],
@@ -765,8 +821,12 @@ describe("connectionView", () => {
 
   it("says what to do about a lost draft on either platform", () => {
     const view = connectionView({ phase: "stopped", reason: "notFound", detail: "" }, true);
-    expect(view.detail).toContain("sleeper.com/draft/nfl/");
-    expect(view.detail).toContain("ESPN: open Settings and tap the draft again");
+    expect(view.detail).toContain("We can't find this draft");
+    expect(view.detail).toContain("For ESPN, open the draft room on your computer first.");
+    expect(view.chooseAnother).toBe(true);
+    expect(
+      connectionView({ phase: "stopped", reason: "unauthorized", detail: "" }, true),
+    ).not.toHaveProperty("chooseAnother");
   });
 
   it("counts down to the next try, never below 0, and says 'now' at 0 and while connecting", () => {
@@ -1077,7 +1137,7 @@ describe("buildView: the player on the block", () => {
       secondsLeft: 31,
       verdict: "bid",
       headline: "Bid up to $60",
-      detail: "Worth $60 to you · likely $48",
+      detail: "Worth $60 to you · likely to go for $48",
       bidUpTo: 60,
     });
   });
@@ -1132,7 +1192,7 @@ describe("buildView: the player on the block", () => {
     expect(onBlock(up({}, poorer))).toMatchObject({
       verdict: "bid",
       headline: "Bid up to $40",
-      detail: "Worth $60 to you, more than you can bid · likely $48",
+      detail: "Worth $60 to you, more than you can bid · likely to go for $48",
       bidUpTo: 40,
     });
     expect(onBlock(up({ bid: 45 }, poorer))).toMatchObject({
@@ -1150,7 +1210,7 @@ describe("buildView: the player on the block", () => {
       position: "WR",
       verdict: "bid",
       headline: "Bid up to $7",
-      detail: "Worth $7 to you · likely $16",
+      detail: "Worth $7 to you · likely to go for $16",
     });
     // The same row at or over his worth: let him go; when you lead: hold.
     expect(onBlock(up({ playerId: "zz", bid: 7 }, sheet))).toMatchObject({ verdict: "letGo" });

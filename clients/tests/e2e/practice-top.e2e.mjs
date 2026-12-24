@@ -117,14 +117,17 @@ async function main() {
         );
         await page.reload();
         const startButton = page.getByRole("button", { name: "Start the practice draft" });
-        await startButton.scrollIntoViewIfNeeded();
+        // On a short screen the form is scrolled when Start is pressed.
+        await page.setViewportSize({ width: PHONE.viewport.width, height: 400 });
+        await page.evaluate(() => globalThis.scrollTo(0, document.body.scrollHeight));
         check(
             (await page.evaluate(() => globalThis.scrollY)) > 100,
-            "the Start button is below the fold",
+            "the page was scrolled down before the draft started",
         );
         await startButton.tap();
         await page.getByRole("heading", { name: "Practice draft" }).waitFor();
         await page.waitForFunction(() => globalThis.scrollY === 0);
+        await page.setViewportSize(PHONE.viewport);
         // The best pick itself, not just the panel's edge, is fully on the first screen.
         const best = page.getByText(/^Best pick (now|as of)/).first();
         await best.waitFor().catch(async (e) => {

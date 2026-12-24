@@ -123,7 +123,7 @@ describe("power rankings", () => {
     expect(screen.getByText("Still on top at 120.4 points a game.")).toBeTruthy();
     expect(screen.getByText("up 3 places")).toBeTruthy();
     expect(screen.getByText("down 1 place")).toBeTruthy();
-    expect(screen.getAllByText(/All-play 7-3/)).toHaveLength(3);
+    expect(screen.getAllByText(/7-3 against everyone/)).toHaveLength(3);
     expect(screen.getByRole("img", { name: "Rank by week: 5, 2" })).toBeTruthy();
   });
 
@@ -210,7 +210,7 @@ describe("power rankings after one or two weeks", () => {
         leagueId={LEAGUE}
       />,
     );
-    await screen.findByText(/All-play/);
+    await screen.findByText(/against everyone/);
     return document.querySelector(".otl-power-stats")?.textContent ?? "";
   }
 

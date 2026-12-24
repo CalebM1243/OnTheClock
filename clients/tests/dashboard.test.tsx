@@ -166,6 +166,28 @@ describe("what the dashboard remembers", () => {
   });
 });
 
+describe("the drafts whose team the page found", () => {
+  it("are kept with their team, and nothing else is kept as one", () => {
+    const store = new Store();
+    saveRemembered(store, {
+      token: TOKEN,
+      draftId: null,
+      slots: { 123: 4, 124: 5 },
+      looked: ["123", "999", "../x", `espn-${"a".repeat(32)}`],
+    });
+    expect(loadRemembered(store)).toEqual({
+      token: TOKEN,
+      draftId: null,
+      slots: { 123: 4, 124: 5 },
+      looked: ["123"],
+    });
+    store.data.set(KEY, JSON.stringify({ token: TOKEN, slots: { 123: 4 }, looked: "123" }));
+    expect(loadRemembered(store)).toEqual({ token: TOKEN, draftId: null, slots: { 123: 4 } });
+    store.data.set(KEY, JSON.stringify({ token: TOKEN, slots: {}, looked: ["123"] }));
+    expect(loadRemembered(store).looked).toBeUndefined();
+  });
+});
+
 describe("the dashboard", () => {
   it("asks for a draft first, and says what is wrong with one that is not", () => {
     const { clients } = show();
@@ -598,6 +620,11 @@ describe("signing in", () => {
   it("builds sign-in links that only come back to this page", () => {
     expect(signInHref(null)).toBe("/auth/google/start?next=%2Fapp%2F");
     expect(signInHref("42")).toBe("/auth/google/start?next=%2Fapp%2F%3Fdraft%3D42");
+    // A league that was pasted comes back into the box; a draft still wins.
+    expect(signInHref(null, "1180208371531350016")).toBe(
+      "/auth/google/start?next=%2Fapp%2F%3Fpaste%3D1180208371531350016",
+    );
+    expect(signInHref("42", "1180208371531350016")).toBe(signInHref("42"));
   });
 });
 

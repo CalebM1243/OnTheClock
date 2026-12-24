@@ -45,6 +45,7 @@ import { reportView, type ReportView } from "./report-view";
 import { aheadOfSleeper, pickIds, planIsPending, type DraftState } from "./state";
 import { unappliedNote } from "./unapplied";
 import { bareId } from "./player-id";
+import { IDP_PANEL_NOTE, defenderSpotsIn } from "./idp";
 
 export type Tone = "live" | "busy" | "problem" | "ended";
 
@@ -71,6 +72,9 @@ export interface ConnectionView {
   /** The settings button's words when it is not "Open settings" (also shown over a
    * board that is still on screen). */
   readonly settingsLabel?: string;
+  /** The draft can't be found: where the page can lead back to the link box, that
+   * button comes first. */
+  readonly chooseAnother?: true;
 }
 
 /** An ESPN draft the phone has lost after a server restart: still looking for it
@@ -224,7 +228,7 @@ export interface AuctionView {
   /** The most the team can bid on one player and still fill every spot at $1. */
   readonly maxBid: number;
   /** The most any other team can bid. */
-  readonly othersMaxBid: number;
+  readonly othersMaxBid: number | null;
   /** "This room pays about 25% over usual prices…" when its sales so far have run
    * well over or under the usual prices (the likely prices count it); else null. */
   readonly heat: string | null;
@@ -301,6 +305,11 @@ export interface AdviceView {
   readonly checking: boolean;
   /** "Drake Maye is gone (Team 7, 6.04). He was first on your list."; else null. */
   readonly gone: string | null;
+  /** In a league that starts defenders, once the picks left are no more than the open
+   * starting spots: "Fill your defenders now: 7 spots open, 7 picks left"; else null. */
+  readonly fillDefenders: string | null;
+  /** The name in `gone`, for the spoken line; null when `gone` is. */
+  readonly goneName: string | null;
 }
 
 export interface PlanView {
@@ -555,6 +564,20 @@ function waitingView(
   lostFor: number | null,
 ): ConnectionView {
   const left = waitLeft(status, timing);
+  // The server closed on purpose to update (1001 going away, 1012 restart): say so
+  // instead of showing a connection error. If it stays gone, the usual words take over.
+  if (isUpdateClose(status.code) && (lostFor === null || lostFor < UPDATE_SAYS_FOR_S)) {
+    return {
+      tone: "busy",
+      label: "Updating",
+      detail: hasBoard
+        ? "Updating, back in a few seconds. Check the draft room before you pick."
+        : "Updating, back in a few seconds.",
+      canRetry: true,
+      needsSettings: false,
+      retryLabel: "Try now",
+    };
+  }
   const counted = timing !== undefined && timing.statusAt !== null;
   const again = left <= 0 ? "Trying again now." : `Trying again in ${left} s.`;
   let detail = `${waitingReason(status.code)} ${again}`;
@@ -574,6 +597,15 @@ function waitingView(
     ...split,
   };
 }
+
+/** The server closes with 1001 or 1012 when it restarts, as an update does. */
+function isUpdateClose(code: number | undefined): boolean {
+  return code === 1001 || code === 1012;
+}
+
+/** How long "Updating" is believed; an update takes seconds, so after this a server
+ * that is still gone is a problem, not an update. */
+const UPDATE_SAYS_FOR_S = 90;
 
 function connectionBase(
   status: ChannelStatus,
@@ -645,9 +677,10 @@ function stoppedView(reason: StopReason, detail: string): ConnectionView {
         tone: "problem",
         label: "Not found",
         detail:
-          "The server can't find this draft, or the team you chose is not in it. Sleeper: check the draft's link (sleeper.com/draft/nfl/…). ESPN: open Settings and tap the draft again.",
+          "We can't find this draft, or your team isn't in it. Check the link and enter it again. For ESPN, open the draft room on your computer first.",
         canRetry: true,
         needsSettings: false,
+        chooseAnother: true,
       };
     case "refused":
       return {
@@ -862,7 +895,7 @@ function pickClock(
     return {
       mode: "mine",
       headline: "You're on the clock",
-      sub: `Round ${up.round}, pick ${up.roundPick} · ${ordinal(up.pickNo)} overall`,
+      sub: `Pick ${pickLabel(up.pickNo, teams)} · round ${up.round}, ${ordinal(up.pickNo)} overall`,
       secondsLeft,
     };
   }
@@ -1046,16 +1079,17 @@ function staysReason(
   const next = followingLabel === null ? "your next pick" : `your next pick (${followingLabel})`;
   // The bands go by the percent shown, so the words always fit the number.
   const shown = Math.round(stays * 100);
-  if (shown <= 35) return `Only ${percent(stays)} to still be there at ${next}.`;
+  if (shown < 1) return `Almost sure to be gone by ${next}.`;
+  if (shown <= 35) return `Only ${percent(stays)} chance of lasting to ${next}.`;
   if (shown >= SURE_TO_LAST && nothingBetterAtRisk(runnerUp, extra.rest)) {
     // The pick most worth making now is hardly at risk, so nothing else is more
     // at risk either: which of the two picks gets whom barely matters.
-    return `${percent(stays)} to still be there at ${next}. Nothing better is at risk before then, so the order barely matters.`;
+    return `${percent(stays)} chance of lasting to ${next}. Nothing better is at risk before then, so the order barely matters.`;
   }
   if (shown >= LIKELY_TO_LAST) {
-    return `${percent(stays)} to still be there at ${next}, but still the best value now.`;
+    return `${percent(stays)} chance of lasting to ${next}, but still the best value now.`;
   }
-  return `${percent(stays)} to still be there at ${next}: about a coin flip.`;
+  return `${percent(stays)} chance of lasting to ${next}: about a coin flip.`;
 }
 
 /** Plain-word reasons for the best option, from the numbers behind its score. At
@@ -1110,7 +1144,7 @@ function marginReason(
       const said = far ? String(Math.round(runnerUp.behindBest)) : ahead;
       return `${far ? "About " : ""}${said} ${said === "1" ? "point" : "points"} a season ahead of ${runnerUp.name} with the rest of the draft played out.`;
     }
-    return `${ahead} ${ahead === "1" ? "point" : "points"} of team value ahead of the next option, ${runnerUp.name}.`;
+    return `${ahead} ${ahead === "1" ? "point" : "points"} ahead of the next option, ${runnerUp.name}.`;
   }
   if (planned) return "Put first by playing out the rest of the draft.";
   if (best.nextBest !== null && onTheClock) {
@@ -1211,6 +1245,8 @@ function noAdvice(
     dynasty: null,
     plan: null,
     gone: null,
+    fillDefenders: null,
+    goneName: null,
     checking: false,
   };
 }
@@ -1493,7 +1529,7 @@ function onSheet(
     const worth = capped
       ? `Worth $${option.worth} to you, more than you can bid`
       : `Worth $${option.worth} to you`;
-    const detail = `${worth} · likely $${option.price}`;
+    const detail = `${worth} · likely to go for $${option.price}`;
     return { verdict: "bid", headline: `Bid up to $${most}`, detail, bidUpTo: most };
   }
   const detail =
@@ -1575,6 +1611,22 @@ export function heatLine(heat: number): string | null {
   return `This room pays about ${percent}% ${way} usual prices. Likely prices count it.`;
 }
 
+/** What is said when an auction's sheet could not be read (see `message-repair.ts`): the
+ * advice for an auction is the sheet, so its absence must not read as "no picks left". */
+export const AUCTION_UNREADABLE =
+  "The auction prices couldn't be read. Reload the page or the extension.";
+
+/** The sheet was left out of this answer because it could not be read. */
+function auctionUnreadable(served: ServedAdvice): boolean {
+  return (served as { auctionUnreadable?: boolean }).auctionUnreadable === true;
+}
+
+/** How many players were left off the sheet because their prices could not be read. */
+function auctionItemsDropped(served: ServedAdvice): number {
+  const n = (served as { auctionItemsDropped?: unknown }).auctionItemsDropped;
+  return typeof n === "number" && n > 0 ? n : 0;
+}
+
 /** An auction's advice: the person's budget, and each player's worth, likely price
  * and the most to bid. */
 function auctionView(
@@ -1595,6 +1647,14 @@ function auctionView(
     const sales = sheet.pricesMissing === 1 ? "1 sale" : `${sheet.pricesMissing} sales`;
     notes.push(
       `The board has no price for ${sales}: budgets look fuller than they are, so prices run high.`,
+    );
+  }
+  const dropped = auctionItemsDropped(served);
+  if (dropped > 0) {
+    notes.push(
+      dropped === 1
+        ? "1 player's price couldn't be read."
+        : `${dropped} players' prices couldn't be read.`,
     );
   }
   notes.push(...sourceNotes(served));
@@ -1619,7 +1679,7 @@ function auctionView(
     auction: {
       budget: `$${sheet.budgetLeft} left · ${spots} to fill`,
       maxBid: sheet.maxBid,
-      othersMaxBid: sheet.othersMaxBid,
+      othersMaxBid: Number.isFinite(sheet.othersMaxBid) ? sheet.othersMaxBid : null,
       heat: heatLine(sheet.roomHeat),
       rows: rows.map(row),
       ...nominations(withoutTaken(sheet.nominate, fresh, taken).map(row), rows, row),
@@ -1911,7 +1971,51 @@ interface AdviceMoment {
   readonly myTurn: boolean;
 }
 
+/** What a league that starts defenders adds to the advice: the one line that we don't
+ * rate them and, late in the draft, the card that says to fill those spots. A league that
+ * starts none gets its view back untouched. */
+function withDefenders(
+  view: AdviceView,
+  snapshot: DraftSnapshot,
+  managerId: string | null,
+): AdviceView {
+  const slots = snapshot.context.roster.slots as Readonly<Record<string, number | undefined>>;
+  if (defenderSpotsIn(slots) === 0) return view;
+  const notes = [IDP_PANEL_NOTE, ...view.notes];
+  const team =
+    managerId === null
+      ? undefined
+      : snapshot.teams.find((candidate) => candidate.managerId === managerId);
+  if (view.status !== "ready" || team === undefined) return { ...view, notes };
+  const open = defenderSpotsIn(team.openSlots);
+  const picksLeft = team.rosterSpotsLeft;
+  // The same count as the bar's "Need ...": the open starting spots, bench not counted.
+  if (open === 0 || picksLeft === 0 || picksLeft > team.openStarters) return { ...view, notes };
+  const spots = team.openStarters === 1 ? "1 spot open" : `${team.openStarters} spots open`;
+  const left =
+    view.auction !== null && team.budgetLeft !== null
+      ? `$${team.budgetLeft} left`
+      : picksLeft === 1
+        ? "1 pick left"
+        : `${picksLeft} picks left`;
+  return { ...view, notes, fillDefenders: `Fill your defenders now: ${spots}, ${left}` };
+}
+
 function adviceView(
+  state: DraftState,
+  snapshot: DraftSnapshot,
+  managerId: string | null,
+  nflTeams: ReadonlyMap<string, string>,
+  moment: AdviceMoment,
+): AdviceView {
+  return withDefenders(
+    adviceViewFor(state, snapshot, managerId, nflTeams, moment),
+    snapshot,
+    managerId,
+  );
+}
+
+function adviceViewFor(
   state: DraftState,
   snapshot: DraftSnapshot,
   managerId: string | null,
@@ -1925,6 +2029,11 @@ function adviceView(
     return noAdvice(why.status, why.reason);
   }
   const sheet = served.advice.auction ?? null;
+  // An auction's advice is the sheet (the server sends none for picks): none now is a fault.
+  const isAuction = snapshot.context.settings.draftType === "auction";
+  if (sheet === null && (isAuction || auctionUnreadable(served))) {
+    return noAdvice("none", AUCTION_UNREADABLE);
+  }
   if (sheet !== null)
     return auctionView(served, sheet, snapshot, nflTeams, {
       block: state.block,
@@ -1942,13 +2051,16 @@ function listParts(
   served: ServedAdvice,
   rows: readonly OptionRow[],
   betweenTurns: boolean,
-): Pick<AdviceView, "others" | "listed" | "plan" | "gone"> {
+): Pick<AdviceView, "others" | "listed" | "plan" | "gone" | "goneName"> {
   const ordinary = (served.dynasty ?? null) === null && served.noOddsBecause === null;
   const found =
     betweenTurns && ordinary ? planView(rows, wholeDraftCheckRuns(snapshot.context)) : null;
-  if (found === null) return { others: rows.slice(1), listed: rows, plan: null, gone: null };
+  if (found === null) {
+    return { others: rows.slice(1), listed: rows, plan: null, gone: null, goneName: null };
+  }
   const gone = goneLine(state.gone, snapshot, served.advice.managerId);
-  return { others: found.rest, listed: rows, plan: found.plan, gone };
+  const goneName = gone === null ? null : (state.gone?.name ?? null);
+  return { others: found.rest, listed: rows, plan: found.plan, gone, goneName };
 }
 
 /** Which chance the list shows: none for odds worked out for an earlier board; on the
@@ -2135,6 +2247,7 @@ function snakeAdvice(
     connectionLost: lostFor !== null,
     best,
     ...listParts(state, snapshot, served, rows, betweenTurns),
+    fillDefenders: null,
     checking,
     oddsLabel: yourTurn ? null : oddsLabelFor(onTheClock, hasOdds, mine, following),
     notes,

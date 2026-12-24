@@ -6,6 +6,7 @@
  * sent on the platform.
  */
 import { Stale } from "./Stale";
+import { PicturesFrom } from "./pics";
 import type { JSX } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 
@@ -242,7 +243,7 @@ function AnalyzerCard(props: {
 }): JSX.Element {
   return (
     <section class="ots-card" aria-labelledby="otl-trade-title" data-analyzer>
-      <h2 id="otl-trade-title" tabIndex={-1}>
+      <h2 id="otl-trade-title" data-page-heading tabIndex={-1}>
         Trade analyzer
       </h2>
       <p>
@@ -751,6 +752,10 @@ export const tradeTab: LeagueTab = {
   id: "trade",
   label: "Trade analyzer",
   short: "Trades",
-  panel: (props) => <TradePanel {...props} />,
+  panel: (props) => (
+    <PicturesFrom platform={props.platform}>
+      <TradePanel {...props} />
+    </PicturesFrom>
+  ),
   css: ANALYZER_CSS,
 };
