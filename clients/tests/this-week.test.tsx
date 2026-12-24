@@ -15,6 +15,7 @@ import { AdviceView } from "../src/league/Waivers";
 import { LineupView } from "../src/league/Lineup";
 import { LeagueApp } from "../src/league/LeagueApp";
 import { ESPN_CHOICE_KEY, ESPN_REOPEN, saveChoice, type LeagueFetch } from "../src/league/load";
+import { SEASON_OVER_START } from "../src/league/season-over";
 import { openTab } from "./more-tabs";
 import { lineupJobs, MAX_PICKUPS, pickupJobs } from "../src/league/this-week";
 
@@ -203,9 +204,7 @@ const ok = (lineup: LineupOut = LINEUP, advice: WaiverAdvice = ADVICE) =>
 
 const rows = (): string[] =>
   [...document.querySelectorAll(".otl-job")].map((row) =>
-    [...row.querySelectorAll(":scope > .otl-job-main > *, :scope > .otl-job-right > *")]
-      .map((part) => part.textContent ?? "")
-      .join(" "),
+    (row.textContent ?? "").replace(/\s+/g, " ").trim(),
   );
 const pressed = (name: string): boolean =>
   screen.getByRole("button", { name }).getAttribute("aria-pressed") === "true";
@@ -217,14 +216,18 @@ describe.each([["sleeper"], ["espn"]] as const)("the This week tab on %s", (plat
     const list = rows();
     expect(list).toHaveLength(4);
     expect(list[0]).toMatch(
-      /^Start Fresh Back Fix RB: Hurt Back Out Before .* \+10\.2 pts this week$/,
+      /^Start Fresh Back RB KC 10\.0 pts Fix RB: Hurt Back Out RB KC \+10\.2 pts this week Before .*$/,
     );
-    expect(list[1]).toMatch(/^Start Good One, sit Poor One Before .* \+3\.4 pts this week$/);
-    expect(list[2]).toMatch(/^Add Cal Pickup Drop Ben Bench\. \+8\.3 pts next weeks$/);
-    expect(list[3]).toMatch(/^Add Def A Drop Def B\. For this week only 8\.1 pts this week$/);
+    expect(list[1]).toMatch(
+      /^Start Good One RB KC 10\.0 pts Sit Poor One RB KC 10\.0 pts \+3\.4 pts this week Before .*$/,
+    );
+    expect(list[2]).toMatch(/^Add Cal Pickup WR KC Drop Ben Bench WR KC \+8\.3 pts next weeks$/);
+    expect(list[3]).toMatch(
+      /^Add Def A DEF KC Drop Def B WR KC 8\.1 pts this week For this week only$/,
+    );
     // The deadline comes from the first kickoff, only where the Lineup tab has one.
-    expect(list[0]).toMatch(/Before \w{3} \d{1,2}:\d{2} (AM|PM) /);
-    expect(list[1]).toMatch(/Before \w{3} \d{1,2}:\d{2} (AM|PM) /);
+    expect(list[0]).toMatch(/Before \w{3} \d{1,2}:\d{2} (AM|PM)$/);
+    expect(list[1]).toMatch(/Before \w{3} \d{1,2}:\d{2} (AM|PM)$/);
     expect(list[2]).not.toContain("Before");
   });
 
@@ -425,11 +428,13 @@ describe.each([["sleeper"], ["espn"]] as const)("the This week tab on %s", (plat
     );
   });
 
-  it("gives each row a position tag, a bold title and the points on the right", async () => {
+  it("gives each row both players with pictures, a bold title and the points on the right", async () => {
     app(ok(), platform);
     await waitFor(() => expect(rows().length).toBeGreaterThan(2));
     const first = document.querySelector(".otl-job") as HTMLElement;
-    expect(first.querySelector(".ot-pos")?.getAttribute("data-pos")).toBe("RB");
+    expect(first.querySelectorAll(".op-pic")).toHaveLength(2);
+    expect(first.querySelector(".op-pos")?.getAttribute("data-pos")).toBe("RB");
+    expect(first.querySelector(".otl-half-out")?.textContent).toContain("Hurt Back");
     expect(first.querySelector(".otl-job-title")?.textContent).toBe("Start Fresh Back");
     expect(first.querySelector(".otl-job-status")?.textContent?.trim()).toBe("Out");
     expect(first.querySelector(".otl-job-right")?.textContent).toContain("+10.2 pts");
@@ -489,7 +494,7 @@ describe("the This week tab keeps the caution the other tabs give", () => {
     app(ok(LINEUP, { ...ADVICE, irReturns: [back] }));
     await waitFor(() => expect(rows().length).toBeGreaterThan(2));
     expect(rows()[0]).toMatch(
-      /^Move Iris Reserve out of IR You can't add anyone until this is done$/,
+      /^Move Iris Reserve out of IR WR KC You can't add anyone until this is done$/,
     );
     cleanup();
     app(ok(quiet, { ...none, irReturns: [back] }));
@@ -516,20 +521,20 @@ describe("the This week tab keeps the caution the other tabs give", () => {
     ];
     app(ok(LINEUP, { ...ADVICE, moves: moves.slice(0, 3), streams: [] }));
     await waitFor(() => expect(rows()).toHaveLength(5));
-    expect(rows()[2]).toMatch(/^Claim Cal Claim \(bid \$12\) Drop Ben Bench\./);
-    expect(rows()[3]).toMatch(/Add Nan Never.*Nan Never can't be added today \+.* next weeks$/);
+    expect(rows()[2]).toMatch(/^Claim Cal Claim \(bid \$12\) WR KC Drop Ben Bench/);
+    expect(rows()[3]).toMatch(/Add Nan Never.*\+.* next weeks Nan Never can't be added today$/);
     expect(rows()[4]).toMatch(/Add Una Unsure.*Check that Una Unsure isn't on waivers/);
     cleanup();
     app(ok(LINEUP, { ...ADVICE, moves: [moves[3] as WaiverMove], streams: [] }));
     await waitFor(() => expect(rows()).toHaveLength(3));
-    expect(rows()[2]).toMatch(/^Add Now Nate Drop Fay Bench\./);
+    expect(rows()[2]).toMatch(/^Add Now Nate WR KC Drop Fay Bench/);
   });
 
   it("says the same for the defense, and when the roster is full", async () => {
     const streams = [{ ...STREAM, addable: "claim" as const, bid: 3 }];
     app(ok(LINEUP, { ...ADVICE, moves: [], streams }));
     await waitFor(() => expect(rows()).toHaveLength(3));
-    expect(rows()[2]).toMatch(/^Claim Def A \(bid \$3\) Drop Def B\./);
+    expect(rows()[2]).toMatch(/^Claim Def A \(bid \$3\) DEF KC Drop Def B/);
     cleanup();
     const full = [{ ...STREAM, drop: null, needsDrop: true, addable: "no" as const }];
     app(ok(LINEUP, { ...ADVICE, moves: [], streams: full }));
@@ -659,6 +664,25 @@ describe("every row is on the tab it came from, with the same points", () => {
     expect(container.textContent).toContain("Def A");
     // Defense: the same number the Waivers tab shows, and who it replaces.
     expect(container.textContent).toContain("8.1 pts");
+  });
+});
+
+describe("the This week tab before and after the season's work", () => {
+  it("draws the shapes of the page while nothing has arrived, with the sentence", async () => {
+    const never = new Promise<void>(() => undefined);
+    app(fake({ lineup: { status: 200, wait: never }, waivers: { status: 200, wait: never } }));
+    await screen.findByText("Reading your lineup and waiver moves…");
+    const shapes = document.querySelectorAll(".otl-shapes");
+    expect(shapes.length).toBeGreaterThan(0);
+    for (const one of shapes) expect(one.getAttribute("aria-hidden")).toBe("true");
+  });
+
+  it("points to the recap once the league's season has ended", async () => {
+    const over = { status: 409, body: { detail: `${SEASON_OVER_START} after week 17.` } };
+    app(fake({ lineup: over, waivers: over }));
+    await screen.findByRole("heading", { name: "That's the season" });
+    fireEvent.click(screen.getByRole("button", { name: "See your season recap" }));
+    expect(screen.queryByRole("heading", { name: "That's the season" })).toBeNull();
   });
 });
 
