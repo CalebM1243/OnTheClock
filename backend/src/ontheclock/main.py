@@ -424,8 +424,7 @@ def create_app(
     app.add_middleware(AccountScope)
     # The accounts file is opened when the server starts (the lifespan): until then the
     # gate has no accounts, which in production means closed.
-    app.state.accounts = None
-    app.state.imports = None
+    app.state.accounts = app.state.imports = None
     app.state.gate = Gate(settings, None)
     app.state.client_limit = ClientRateLimit(settings.api_requests_per_minute)
     app.state.draft_allowance = DraftAllowance(

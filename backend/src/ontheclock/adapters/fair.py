@@ -91,12 +91,21 @@ class FairTurns:
         self._queues: dict[str, deque[asyncio.Future[None]]] = {}
         self._order: deque[str] = deque()
         self._pump: asyncio.Task[None] | None = None
+        self._direct = 0
 
     def waiting(self) -> int:
         return sum(len(queue) for queue in self._queues.values())
 
     async def acquire(self) -> None:
         key = self._who() or SYSTEM
+        if not self._queues and not self._direct and (self._pump is None or self._pump.done()):
+            # Nobody to take turns with: the limiter itself decides, as it always did.
+            self._direct += 1
+            try:
+                await self.inner.acquire()
+            finally:
+                self._direct -= 1
+            return
         future: asyncio.Future[None] = asyncio.get_running_loop().create_future()
         queue = self._queues.get(key)
         if queue is None:

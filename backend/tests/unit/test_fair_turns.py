@@ -63,13 +63,21 @@ async def test_one_account_is_served_in_order_and_errors_go_to_their_own_call() 
 
 
 async def test_a_call_waiting_too_long_is_refused_and_leaves_no_trace() -> None:
-    turns = FairTurns(RateLimiter(6, burst=1), max_wait_seconds=0.2, who=lambda: "a")  # 10 s apart
-    await turns.acquire()
+    held = asyncio.Event()
+
+    class Stuck:
+        async def acquire(self) -> None:
+            await held.wait()
+
+    turns = FairTurns(Stuck(), max_wait_seconds=0.2, who=lambda: "a")
+    first = asyncio.create_task(turns.acquire())  # holds the limiter
+    await asyncio.sleep(0)
     with pytest.raises(RequestBudgetExceededError):
         await turns.acquire()
-    for _ in range(3):
-        await asyncio.sleep(0)
+    await asyncio.sleep(0)
     assert turns.waiting() == 0
+    held.set()
+    await first
 
 
 async def test_the_scope_gives_each_request_its_own_account_box() -> None:
@@ -133,3 +141,14 @@ class _Once:
 
     async def __call__(self, scope: dict[str, object], receive: object, send: object) -> None:
         scope["result"] = await self.run()
+
+
+async def test_with_nobody_waiting_the_limiter_alone_decides() -> None:
+    """A limit of no waiting at all still lets a call through when a slot is free."""
+    turns = FairTurns(
+        RateLimiter(60, burst=2, max_wait_seconds=0), max_wait_seconds=0, who=lambda: "a"
+    )
+    await turns.acquire()
+    await turns.acquire()
+    with pytest.raises(RequestBudgetExceededError):
+        await turns.acquire()
