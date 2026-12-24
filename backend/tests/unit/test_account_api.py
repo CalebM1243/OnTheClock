@@ -157,6 +157,10 @@ def test_an_account_sees_what_is_kept_about_it(
         {"what": "Practice drafts being held", "count": 0},
         {"what": "ESPN leagues sent for practice drafts", "count": 0},
         {"what": "Trade ideas you marked as offered or not interested", "count": 0},
+        {
+            "what": "Days you used the app in the last 35 days, and which parts",
+            "count": 0,
+        },
         {"what": "Yahoo drafts being followed live (server memory only)", "count": 0},
     ]
     assert answer.headers["Cache-Control"] == "no-store"
