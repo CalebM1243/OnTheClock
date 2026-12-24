@@ -238,8 +238,10 @@ async function visit(page: Page, moment: Moment, sleeper: Sleeper, run: Run): Pr
     await signIn.click();
     await page.waitForURL((url) => url.origin === APP && !url.pathname.startsWith("/api/"));
     await settle(page);
-    // What a signed-out visitor is answered before signing in is planned.
-    run.faults.splice(0, run.faults.length, ...run.faults.filter((f) => !/: 401 /.test(f)));
+    // What a signed-out visitor is answered before signing in is planned. Only at this
+    // moment: a 401 from an earlier one, when the person was signed in, stays.
+    const planned = `${moment.name}: 401 `;
+    run.faults.splice(0, run.faults.length, ...run.faults.filter((f) => !f.startsWith(planned)));
   }
   const slug = moment.at.slice(0, 10);
   for (const tab of moment.tabs) {
@@ -288,8 +290,9 @@ async function main(): Promise<void> {
   const standIn = serve(sleeper, clock, (path) => unknown.add(path));
   await new Promise<void>((done) => standIn.listen(APP_PORT + 1, "127.0.0.1", done));
   const server = startServer(data);
-  const browser = await launchBrowser();
+  let browser: Awaited<ReturnType<typeof launchBrowser>> | undefined;
   try {
+    browser = await launchBrowser();
     await waitForServer(server.log);
     if (!(await fetch(`${APP}/_allow`, { method: "POST" })).ok)
       throw new Error("could not invite the person");
@@ -317,7 +320,7 @@ async function main(): Promise<void> {
       console.log(`seen: ${moment.name}`);
     }
   } finally {
-    await browser.close();
+    await browser?.close();
     server.child.kill();
     standIn.close();
     rmSync(data, { recursive: true, force: true });
