@@ -173,7 +173,7 @@ function Power({ story }: { readonly story: WeekStory }): JSX.Element | null {
                 {t.race !== null && (
                   <>
                     {" "}
-                    <span class="otw-tag">{t.race === "in" ? "In the playoffs" : "Out"}</span>
+                    <span class="otw-tag">{t.race === "in" ? "In on wins" : "Out on wins"}</span>
                   </>
                 )}
               </td>
