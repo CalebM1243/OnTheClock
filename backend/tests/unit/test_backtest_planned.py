@@ -19,10 +19,12 @@ from ontheclock.backtest.run import (
     ADVICE_PLANNED,
     BacktestConfig,
     BacktestReport,
+    SeasonData,
     run_backtest,
 )
 from ontheclock.backtest.strategies import AdviceDrafter
 from ontheclock.engine import DraftEngine
+from ontheclock.prediction.corpus import CorpusDraft
 from ontheclock.recommend.live import advise_draft
 from ontheclock.sessions import planning as planning_module
 from ontheclock.sessions.advice import ProjectionsUsed, ServedAdvice
@@ -53,11 +55,13 @@ def config(*strategies: str, seed: int = 2025) -> BacktestConfig:
     )
 
 
-def drafts() -> list:
+def drafts() -> list[CorpusDraft]:
     return [*h.adp_drafts(), h.draft(draft_hash="t1"), h.draft(draft_hash="t2")]
 
 
-def one_draft_drafter(strategy: str = ADVICE_PLANNED) -> tuple[object, AdviceDrafter, object]:
+def one_draft_drafter(
+    strategy: str = ADVICE_PLANNED,
+) -> tuple[CorpusDraft, AdviceDrafter, SeasonData]:
     data = season(model=True)
     draft = h.draft(draft_hash="t1")
     table = data.book.table_for(draft)
@@ -87,7 +91,7 @@ def test_each_pick_is_what_the_served_plan_puts_first() -> None:
 
     def checked(engine: DraftEngine, manager: str, gone: frozenset[str] = frozenset()):  # type: ignore[no-untyped-def]
         player = chose(engine, manager, gone)
-        baselines = data.baselines(draft.ppr, draft.te_premium, draft.scoring_table)
+        baselines = list(data.baselines(draft.ppr, draft.te_premium, draft.scoring_table))
         if gone:
             baselines = [b for b in baselines if b.player_id.removeprefix("sleeper:") not in gone]
         report = predictor.predict(engine, manager, rng=np.random.default_rng(0))
@@ -138,7 +142,7 @@ def test_a_draft_the_planner_skips_gives_the_same_roster_as_advice(
     assert both.planner_picks["failed"] == 0
     assert both.planner_picks["not_planned"] > 0
     for row in both.seats:
-        assert row.roster[ADVICE_PLANNED] == row.roster.get(ADVICE, row.roster[ADVICE_PLANNED])
+        assert row.roster[ADVICE_PLANNED] == row.roster[ADVICE]
         assert row.points[ADVICE_PLANNED] == row.points[ADVICE]
         assert row.rank[ADVICE_PLANNED] == row.rank[ADVICE]
 
@@ -214,7 +218,13 @@ def test_advice_rows_are_byte_for_byte_the_same_with_the_planner_beside_them() -
 # ----------------------------------------------------------------------- pooling
 
 
-def seat(draft: str, titles: dict[str, float], roster: list[str], rank: dict[str, float]):
+def seat(
+    draft: str,
+    titles: dict[str, float],
+    roster: list[str],
+    rank: dict[str, float],
+    manager: list[str] | None = None,
+) -> run_module.SeatResult:
     return run_module.SeatResult(
         draft=draft,
         week=None,
@@ -225,12 +235,12 @@ def seat(draft: str, titles: dict[str, float], roster: list[str], rank: dict[str
         rank=rank,
         titles=titles,
         playoffs={name: min(1.0, value * 2) for name, value in titles.items()},
-        roster={ADVICE_PLANNED: roster},
+        roster={ADVICE_PLANNED: roster, ADVICE: [], "actual": manager or []},
         plans={ADVICE_PLANNED: (1, 0, 0)},
     )
 
 
-def report(season_name: str, seats: list) -> BacktestReport:
+def report(season_name: str, seats: list[run_module.SeatResult]) -> BacktestReport:
     return BacktestReport(
         season=season_name,
         weeks=None,
@@ -249,42 +259,85 @@ def report(season_name: str, seats: list) -> BacktestReport:
     )
 
 
-def test_pooled_rows_weigh_each_season_equally_and_drop_the_most_helpful_player() -> None:
-    both = lambda p, a: {ADVICE_PLANNED: p, ADVICE: a}  # noqa: E731
-    ranks = lambda p, a: {ADVICE_PLANNED: p, ADVICE: a}  # noqa: E731
+def pair(planned: float, plain: float) -> dict[str, float]:
+    return {ADVICE_PLANNED: planned, ADVICE: plain}
+
+
+def test_pooled_rows_weigh_each_season_equally() -> None:
     big = report(
         "2025",
         [
-            seat("a", both(0.5, 0.1), ["star", "x"], ranks(1, 4)),
-            seat("b", both(0.1, 0.1), ["y"], ranks(2, 2)),
-            seat("c", both(0.1, 0.1), ["z"], ranks(5, 3)),
-            seat("d", both(0.1, 0.1), ["w"], ranks(3, 3)),
+            seat("a", pair(0.5, 0.1), ["star", "x"], pair(1, 4)),
+            seat("b", pair(0.1, 0.1), ["y"], pair(2, 2)),
+            seat("c", pair(0.1, 0.1), ["z"], pair(5, 3)),
+            seat("d", pair(0.1, 0.1), ["w"], pair(3, 3)),
         ],
     )
-    small = report("2026", [seat("e", both(0.2, 0.2), ["q"], ranks(1, 1))])
-    assert most_helpful(big.seats, ADVICE_PLANNED, ADVICE) in ("star", "x")
+    small = report("2026", [seat("e", pair(0.2, 0.2), ["q"], pair(1, 1))])
     result = pool([big, small])
     rows = {row.name: row for row in result.rows}
     # 2025: planned mean 0.2, advice 0.1; 2026: 0.2 vs 0.2. Equal weight, not by seats.
     assert rows["titles"].strategy == pytest.approx((0.2 + 0.2) / 2)
     assert rows["titles"].versus == pytest.approx((0.1 + 0.2) / 2)
-    assert rows["titles without the most helpful player"].gain == pytest.approx(0.0)
+    assert rows["titles"].rel == pytest.approx(0.2 / 0.15 - 1)
     assert rows["first place by points"].strategy == pytest.approx((0.25 + 1.0) / 2)
     assert rows["top three by points"].strategy == pytest.approx((0.75 + 1.0) / 2)
-    assert "titles" in format_pooled(result)
+    assert rows["titles"].seats == {"2025": 4, "2026": 1}
+    for row in result.rows:
+        assert row.gain_low <= row.gain <= row.gain_high + 1e-9
+        assert row.rel_low is not None
+        assert row.rel_high is not None
+    text = format_pooled(result)
+    assert "titles" in text
+    assert "seats: 2025 4, 2026 1" in text
     with pytest.raises(ValueError, match="two reports"):
         pool([big, big])
     with pytest.raises(ValueError, match="no report"):
         pool([big], "adp", ADVICE)
 
 
+def test_a_player_on_most_teams_who_adds_nothing_is_not_the_one_taken_out() -> None:
+    seats = [seat(f"d{n}", pair(0.1, 0.1), ["filler"], pair(2, 2)) for n in range(6)]
+    seats.append(seat("star", pair(0.9, 0.1), ["breakout", "filler"], pair(1, 5)))
+    seats.append(seat("flat", pair(0.1, 0.1), ["other"], pair(2, 2)))
+    assert most_helpful(seats, ADVICE_PLANNED, ADVICE) == "breakout"
+    result = pool([report("2025", seats)])
+    rows = {row.name: row for row in result.rows}
+    assert rows["titles"].gain > 0.05
+    assert rows["titles without the most helpful player"].gain == pytest.approx(0.0)
+    assert result.removed == {"2025": "breakout"}
+
+
+def test_a_seat_only_the_real_manager_had_him_in_is_dropped_too() -> None:
+    def vs_actual(planned: float, real: float) -> dict[str, float]:
+        return {ADVICE_PLANNED: planned, "actual": real}
+
+    seats = [
+        seat("a", vs_actual(0.9, 0.1), ["star"], vs_actual(1, 5)),
+        seat("b", vs_actual(0.1, 0.5), ["other"], vs_actual(4, 2), manager=["star"]),
+        seat("c", vs_actual(0.1, 0.1), ["x"], vs_actual(2, 2)),
+        seat("d", vs_actual(0.1, 0.1), ["y"], vs_actual(2, 2)),
+    ]
+    assert most_helpful(seats, ADVICE_PLANNED, "actual") == "star"
+    rows = {row.name: row for row in pool([report("2025", seats)], ADVICE_PLANNED, "actual").rows}
+    # a and b both leave (b only because the real manager had him): two flat seats stay.
+    assert rows["titles without the most helpful player"].seats == {"2025": 2}
+    assert rows["titles without the most helpful player"].gain == pytest.approx(0.0)
+
+
+def test_nobody_is_taken_out_when_every_player_is_on_most_teams() -> None:
+    seats = [seat(f"d{n}", pair(0.2, 0.1), ["everyone"], pair(1, 2)) for n in range(4)]
+    assert most_helpful(seats, ADVICE_PLANNED, ADVICE) is None
+    result = pool([report("2025", seats)])
+    assert "titles without the most helpful player" not in {r.name for r in result.rows}
+
+
 def test_the_pool_command_reads_reports(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     from ontheclock import cli
 
-    both = {ADVICE_PLANNED: 0.3, ADVICE: 0.1}
     path = tmp_path / "r.json"
     path.write_text(
-        report("2025", [seat("a", both, ["p"], {ADVICE_PLANNED: 1, ADVICE: 2})]).model_dump_json()
+        report("2025", [seat("a", pair(0.3, 0.1), ["p"], pair(1, 2))]).model_dump_json()
     )
     assert cli.main(["backtest", "pool", "--reports", str(path)]) == 0
     assert "titles" in capsys.readouterr().out

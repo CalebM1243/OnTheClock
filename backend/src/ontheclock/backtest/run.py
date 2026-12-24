@@ -259,8 +259,9 @@ class SeatResult(ReportModel):
     for, picks whose plan failed) at this seat. Left out of the report for every other
     run, so older rows stay byte for byte the same."""
     roster: dict[str, list[str]] = Field(default_factory=dict, exclude_if=lambda value: not value)
-    """``advice-planned`` only. Strategy -> the players it drafted (platform ids), for the
-    pooled "without the most helpful player" row (:mod:`ontheclock.backtest.pooled`)."""
+    """Only when ``advice-planned`` ran. Strategy -> the players it drafted (platform ids; the
+    real manager's too), for the pooled "without the most helpful player" row
+    (:mod:`ontheclock.backtest.pooled`)."""
     outbid_sales: dict[str, list[tuple[str, int, int]]] = Field(default_factory=dict)
     """Auctions only. Strategy -> each player it outbid another team for: (player id,
     what that team really paid, what the strategy paid)."""
@@ -338,13 +339,13 @@ class BacktestReport(ReportModel):
     stopped_early: bool
     seconds: float
     advice_fell_back: int = 0
+    """Seat picks the advice had no option for (the ADP drafter made them)."""
     planner_picks: dict[str, int] | None = Field(
         default=None, exclude_if=lambda value: value is None
     )
     """``advice-planned`` only: seat picks \"planned\", \"not_planned\" (the server makes no
     plan for the draft, or there are no pick odds) and \"failed\" (the plan raised); in
     all three today's advice picked, or the planner's order did."""
-    """Seat picks the advice had no option for (the ADP drafter made them)."""
     seal_opened: bool = False
     """Whether this run replayed the sealed final-test drafts (and only those)."""
     auction: str | None = None
@@ -944,7 +945,11 @@ def _seat_result(
         money_left={n: t.money_left for n, t in played.items() if t.money_left is not None},
         outbid_sales={n: t.outbid_sales for n, t in played.items() if t.outbid_sales},
         plans={n: t.plans for n, t in played.items() if t.plans is not None},
-        roster={n: list(t.roster) for n, t in played.items() if t.plans is not None},
+        roster=(
+            {n: list(t.roster) for n, t in played.items()}
+            if any(t.plans is not None for t in played.values())
+            else {}
+        ),
         world_points={
             name: scores for name, team in played.items() if (scores := in_worlds(team.roster))
         },
