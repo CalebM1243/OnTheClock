@@ -69,6 +69,8 @@ export const WEEK_CSS = `
 .otl-half-out .op-pic { --d: 28px; margin: 0 6px; filter: saturate(.35); opacity: .8; }
 .otl-half-out .op-logo { display: none; }
 .otl-half-out .otl-half-words { flex-direction: row; flex-wrap: wrap; align-items: baseline; gap: 0 7px; }
+.otl-job-tags { box-sizing: border-box; flex: 1 0 100%; display: flex; flex-wrap: wrap; gap: var(--ot-space-1); padding-left: 50px; }
+.otl-job-tags .otl-tag { margin-left: 0; }
 .otl-job-bys { box-sizing: border-box; flex: 1 0 100%; display: flex; flex-direction: column; gap: 2px; padding-left: 50px; }
 .otl-jobs { container-type: inline-size; }
 @container (min-width: 480px) {
@@ -85,7 +87,6 @@ export const WEEK_CSS = `
 .otl-foot { display: flex; flex-direction: column; gap: var(--ot-space-2); margin-top: var(--ot-space-2); }
 .otl-foot:empty { display: none; }
 .ots-card .otl-foot > p { margin: 0; }
-.ots-card .otl-foot > .otl-window { padding: 10px var(--ot-space-3); border-radius: var(--ot-radius-md); background: var(--ot-accent-bg); }
 .otl-calm { display: flex; flex-direction: column; align-items: center; gap: var(--ot-space-3); padding: var(--ot-space-5) var(--ot-space-4); text-align: center; }
 .otl-calm h2, .otl-calm p { margin: 0; max-width: 46ch; }
 .otl-calm-mark { display: flex; align-items: center; justify-content: center; width: 56px; height: 56px; border-radius: 50%; background: var(--ot-good-bg); color: var(--ot-good); }
@@ -104,6 +105,4 @@ export const WEEK_CSS = `
 @keyframes otl-appear { from { opacity: 0; } }
 @keyframes otl-shapes { 0%, 100% { opacity: .6; } 50% { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .otl-shapes i { animation: none; } }
-.otl-sure-fold { font-size: var(--ot-text-sm); color: var(--ot-text-2); }
-.otl-sure-fold .otl-sure { margin: 0 0 var(--ot-space-2); }
 `;

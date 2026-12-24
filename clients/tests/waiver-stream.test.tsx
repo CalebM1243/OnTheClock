@@ -83,8 +83,9 @@ describe("the defense stream block", () => {
     expect(text).toContain("11.5 pts");
     expect(text).toMatch(/Drop Chicago\s+DEF\s+KC\s+6\.2 pts/);
     expect(text).toContain("Bid $0");
-    expect(text).toContain("default scoring");
-    expect(text).toContain("nflverse (CC BY 4.0), read 2 h ago");
+    const fold = document.querySelector(".ots-about")?.textContent;
+    expect(fold).toContain("default scoring");
+    expect(fold).toContain("nflverse (CC BY 4.0), read 2 h ago");
   });
 
   it("names an empty spot and leaves out the bid without FAAB", () => {

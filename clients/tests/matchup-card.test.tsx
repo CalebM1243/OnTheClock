@@ -3,7 +3,7 @@ import { cleanup, render, screen } from "@testing-library/preact";
 import { afterEach, describe, expect, it } from "vitest";
 
 import type { LineupOut, LineupPlayerOut } from "../src/core/api.gen";
-import { howSureShort, howSureText, type Sureness } from "../src/league/HowSure";
+import { howSureText, type Sureness } from "../src/league/HowSure";
 import { WEEK_CSS } from "../src/league/week.styles";
 import {
   barChances,
@@ -185,48 +185,37 @@ describe("the matchup card", () => {
   });
 });
 
-describe("how sure are we: the closed line and the open sentence come from one case", () => {
-  const cases: [string, Sureness, string, RegExp][] = [
+describe("how sure are we: one sentence for each case", () => {
+  const cases: [string, Sureness, RegExp][] = [
     [
       "lineup, Sleeper",
       { tab: "lineup", platform: "sleeper", guillotine: false, weeklySource: "sleeper" },
-      "tested",
       /^How sure: tested\./,
     ],
     [
       "lineup, ESPN",
       { tab: "lineup", platform: "espn", guillotine: false, weeklySource: "sleeper" },
-      "tested on Sleeper leagues only",
       /Not tested on ESPN leagues/,
     ],
     [
       "lineup, own numbers",
       { tab: "lineup", platform: "sleeper", guillotine: false, weeklySource: "own" },
-      "estimates only",
       /^How sure: estimates only\.$/,
     ],
     [
       "lineup, season averages",
       { tab: "lineup", platform: "espn", guillotine: false, weeklySource: "form" },
-      "estimates only",
       /^How sure: estimates only\.$/,
     ],
     [
       "lineup, guillotine",
       { tab: "lineup", platform: "sleeper", guillotine: true, weeklySource: "sleeper" },
-      "estimates only",
       /^How sure: estimates only\.$/,
     ],
-    ["pickups", { tab: "waivers", lateBid: false }, "not proven", /^How sure: not proven/],
-    [
-      "pickups with a late bid",
-      { tab: "waivers", lateBid: true },
-      "tested on made-up and replayed leagues",
-      /made-up leagues and replayed/,
-    ],
+    ["pickups", { tab: "waivers", lateBid: false }, /^How sure: not proven/],
+    ["pickups with a late bid", { tab: "waivers", lateBid: true }, /made-up leagues and replayed/],
   ];
-  it.each(cases)("%s", (_name, what, short, open) => {
-    expect(howSureShort(what)).toBe(short);
+  it.each(cases)("%s", (_name, what, open) => {
     expect(howSureText(what)).toMatch(open);
   });
 });
