@@ -104,6 +104,13 @@ MAX_BLOCK_ID_CHARS = 12
 AUCTION_BID_PHASE = 2
 """``CLOCK 2 <millis> <team> <player> <bid>``: an auction's bid clock."""
 
+SNAKE_CLOCK_PHASE = 6
+"""``CLOCK 6 <millis> <team>``: a snake's pick clock, sent every few seconds."""
+
+CLOCK_SLACK = timedelta(seconds=3)
+"""A pick clock that puts the start of the turn this much before the last pick's time, or
+less, is the time a line takes to arrive, not news."""
+
 AUCTION_NOMINATE_PHASE = 1
 """``CLOCK 1 <millis> <team>``: an auction's nomination clock, with the team choosing."""
 
@@ -243,6 +250,7 @@ class PickTracker:
                 self.autodraft[frame.team_id] = frame.on
             case Clock():
                 events += self._bid_clock(frame, observed_at)
+                events += self._turn_began(frame, observed_at)
             case Ignored():
                 if frame.command in ("TOKEN", "JOINED", "LEFT"):
                     self.stats.refused += 1
@@ -491,6 +499,41 @@ class PickTracker:
             return undone
         bid = Bid(frame.team_id, frame.player_id, frame.amount, frame.millis)
         return undone + self._set_block(self._block_of(bid, observed_at), observed_at)
+
+    def _turn_began(self, frame: Clock, observed_at: datetime) -> list[DraftEvent]:
+        """A snake's pick clock says how long the turn has run. A board read after a
+        reload or a restart dates the last pick to when it was read, so its countdown
+        would start again from full time: date that pick to when this turn began, as its
+        ``picked_at``. Only a turn that began well before the pick's time changes it, so
+        a pick heard live is never sent again."""
+        timer = self.context.settings.pick_timer_seconds
+        if (
+            frame.phase != SNAKE_CLOCK_PHASE
+            or frame.team_id is None
+            or frame.millis is None
+            or not timer
+            or not 0 <= frame.millis <= timer * 1000
+            or self.context.settings.draft_type is DraftType.AUCTION
+            or not self.context.has_pick_order
+            or not self._owns_next_empty(self._cursor, frame.team_id)
+        ):
+            return []
+        last = next(
+            (
+                self.picks[n]
+                for n in sorted(self.picks, reverse=True)
+                if not self.picks[n].is_keeper
+            ),
+            None,
+        )
+        if last is None:
+            return []
+        began = observed_at - timedelta(milliseconds=timer * 1000 - frame.millis)
+        if (last.picked_at or last.observed_at) - began <= CLOCK_SLACK:
+            return []
+        dated = last.model_copy(update={"picked_at": began})
+        self._store(dated)
+        return [PickMade(pick=dated)]
 
     def _set_block(
         self, block: AuctionBlock | None, observed_at: datetime, choosing: int | None = None
