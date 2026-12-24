@@ -694,7 +694,9 @@ function Advised(props: { readonly lineup: LineupOut }): JSX.Element {
       )}
       {survive && survive.teamsLeft > 1 && <AtRisk survive={survive} />}
       <section class="ots-card" aria-labelledby="otl-lineup-best">
-        <h2 id="otl-lineup-best">Best lineup</h2>
+        <h2 id="otl-lineup-best" tabIndex={-1}>
+          Best lineup
+        </h2>
         <table class="otl-table">
           <thead>
             <tr>

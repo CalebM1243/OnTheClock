@@ -7,8 +7,8 @@ import { clockText } from "../src/league/keep-current";
 import { Lineup } from "../src/league/Lineup";
 import type { LeagueFetch } from "../src/league/load";
 import {
+  WhatChanged,
   lineupItemHolds,
-  listItems,
   sinceText,
   waiverItemHolds,
   whatChanged,
@@ -123,7 +123,20 @@ describe("whatChanged", () => {
     const found = whatChanged(BASE, after);
     expect(found).toHaveLength(3);
     expect(found[0]?.text).toBe("Bijan Robinson is Out");
-    expect(listItems(texts(found))).toBe("Bijan Robinson is Out, start A, sit B and 1 more");
+    render(<WhatChanged news={{ items: found, since: START }} now={START} onDismiss={() => {}} />);
+    expect(document.querySelector(".otl-whatsnew")?.textContent).toContain(
+      "Bijan Robinson is Out, start A, sit B and 1 more.",
+    );
+    cleanup();
+  });
+
+  it("tells two empty spots of one name apart, so filling one keeps only the other", () => {
+    const two = { ...BASE, holes: [hole(null), hole(null)] };
+    const found = whatChanged(BASE, two);
+    expect(found.map((item) => item.key)).toEqual(["empty:RB#0", "empty:RB#1"]);
+    const one = { ...BASE, holes: [hole(null)] };
+    expect(lineupItemHolds(found[0] as Item, one)).toBe(true);
+    expect(lineupItemHolds(found[1] as Item, one)).toBe(false);
   });
 });
 
@@ -336,6 +349,20 @@ describe("the line on an open Lineup page", () => {
     expect(line()).not.toContain("Bijan");
     // Same element: it was not removed and added again, so it is not announced again.
     expect([...document.querySelectorAll(".otl-whatsnew-bar p span")]).toContain(kept);
+  });
+
+  it("keeps an older item that is still true when a newer one comes and goes", async () => {
+    render(<Lineup {...props()} leagueId="1180208371531350016" />);
+    await time(0);
+    body = { ...BASE, holes: [hole("Bijan Robinson")] };
+    await time(5 * MIN + 100);
+    body = { ...BASE, holes: [hole("Bijan Robinson"), hole("Tyler Allgeier")] };
+    await time(5 * MIN + 100);
+    expect(line()).toContain("Tyler Allgeier is Out, Bijan Robinson is Out");
+    body = { ...BASE, holes: [hole("Bijan Robinson")] }; // Tyler fixed; Bijan is still out
+    await time(5 * MIN + 100);
+    expect(line()).toContain("Bijan Robinson is Out");
+    expect(line()).not.toContain("Tyler");
   });
 
   it("drops an item whose game has started", async () => {

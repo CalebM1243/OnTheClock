@@ -19,13 +19,6 @@ export interface Item {
 
 const MOST_NAMED = 2;
 
-/** "A, B and 1 more": the first two items, then how many were left out. */
-export function listItems(items: readonly string[]): string {
-  const shown = items.slice(0, MOST_NAMED).join(", ");
-  const rest = items.length - MOST_NAMED;
-  return rest > 0 ? `${shown} and ${rest} more` : shown;
-}
-
 function swapKey(swap: LineupSwapOut): string {
   return `${swap.start?.playerId ?? ""}>${swap.sit?.playerId ?? ""}`;
 }
@@ -48,6 +41,7 @@ export function whatChanged(before: LineupOut, after: LineupOut): Item[] {
     before.holes.flatMap((h) => (h.player === null ? [] : [h.player.playerId])),
   );
   const hadEmpty = before.holes.filter((h) => h.player === null).map((h) => h.slot);
+  const seenEmpty = new Map<string, number>();
   const items: Item[] = [];
   for (const hole of after.holes) {
     if (hole.player !== null) {
@@ -57,9 +51,15 @@ export function whatChanged(before: LineupOut, after: LineupOut): Item[] {
       }
       continue;
     }
+    // Two empty spots of one name are told apart by their order: "RB#0", "RB#1".
+    const nth = seenEmpty.get(hole.slot) ?? 0;
+    seenEmpty.set(hole.slot, nth + 1);
     const at = hadEmpty.indexOf(hole.slot);
     if (at >= 0) hadEmpty.splice(at, 1);
-    else items.push({ key: `empty:${hole.slot}`, text: `${hole.slot} is empty`, target: HOLES });
+    else {
+      const key = `empty:${hole.slot}#${nth}`;
+      items.push({ key, text: `${hole.slot} is empty`, target: HOLES });
+    }
   }
   const hadSwap = new Set(before.changes.map(swapKey));
   for (const change of after.changes.filter((c) => !hadSwap.has(swapKey(c)))) {
@@ -75,7 +75,10 @@ export function lineupItemHolds(item: Item, now: LineupOut): boolean {
   if (kind === "hole") {
     return now.holes.some((h) => h.player?.playerId === id && !h.player.locked);
   }
-  if (kind === "empty") return now.holes.some((h) => h.player === null && h.slot === id);
+  if (kind === "empty") {
+    const [slot = "", nth = "0"] = id.split("#");
+    return now.holes.filter((h) => h.player === null && h.slot === slot).length > Number(nth);
+  }
   const swap = now.changes.find((c) => swapKey(c) === id);
   return swap !== undefined && swap.start?.locked !== true && swap.sit?.locked !== true;
 }
@@ -115,10 +118,15 @@ export interface News {
   readonly since: number;
 }
 
+/** Injuries and empty spots are named before changes to make. */
+function rank(item: Item): number {
+  return /^(hole|empty|injury):/.test(item.key) ? 0 : 1;
+}
+
 /** Compares each answer with the one before it. `value` is the good answer on screen, or
  * `null` (nothing yet, a league change, or a page that isn't an answer): the first answer
- * after that says nothing. New items replace the line; otherwise the items that no longer
- * hold are dropped, and with none left the line goes. */
+ * after that says nothing. New items go before the older ones that still hold; items that
+ * no longer hold are dropped, and with none left the line goes. */
 export function useNews<T>(
   value: T | null,
   arrivedAt: number | null,
@@ -137,9 +145,14 @@ export function useNews<T>(
     if (last !== null && last.value !== value) {
       const found = diff(last.value, value);
       setNews((old) => {
-        if (found.length > 0) return { items: found, since: last.at };
+        // Items from the line on screen that still hold stay, with the new ones before them.
         const kept = old?.items.filter((item) => holds(item, value)) ?? [];
-        return old === null || kept.length === 0 ? null : { items: kept, since: old.since };
+        const have = new Set(found.map((item) => item.key));
+        const items = [...found, ...kept.filter((item) => !have.has(item.key))].sort(
+          (a, b) => rank(a) - rank(b),
+        );
+        if (items.length === 0) return null;
+        return { items, since: kept.length > 0 && old !== null ? old.since : last.at };
       });
     }
     before.current = { value, at: arrivedAt ?? Date.now() };
