@@ -24,6 +24,7 @@ from ontheclock.accounts import AccountStore
 from ontheclock.adapters.espn import rankers as espn_rankers
 from ontheclock.adapters.espn.projections import EspnProjections
 from ontheclock.adapters.espn.source import EspnFeed, EspnFeeds, FeedLimits
+from ontheclock.adapters.fair import AccountScope, FairTurns
 from ontheclock.adapters.hrrr import Hrrr
 from ontheclock.adapters.ratelimit import (
     MAX_ALLOWED_PER_MINUTE,
@@ -35,7 +36,7 @@ from ontheclock.adapters.ratelimit import (
     WhileQuiet,
 )
 from ontheclock.adapters.read_status import NOT_TRIED
-from ontheclock.adapters.sleeper import SleeperClient, SleeperDraftSource
+from ontheclock.adapters.sleeper import SharedSleeperClient, SleeperClient, SleeperDraftSource
 from ontheclock.adapters.sleeper.client import redacting_logs
 from ontheclock.adapters.sleeper.source import PollingConfig
 from ontheclock.alerts_push import espn as espn_alerts
@@ -274,7 +275,11 @@ def _sleeper_limits(
         max_wait_seconds=settings.sleeper_max_wait_seconds,
     )
     drafts: list[DraftHub] = []
-    return limiter, background, _page_limits(limiter, background, drafts), drafts
+    pages = FairTurns(
+        _page_limits(limiter, background, drafts),
+        max_wait_seconds=settings.sleeper_max_wait_seconds,
+    )
+    return limiter, background, pages, drafts
 
 
 def create_app(
@@ -341,7 +346,7 @@ def create_app(
 
         async with (
             _sleeper_client(settings, limiter) as live,
-            _sleeper_client(settings, pages) as client,
+            _sleeper_client(settings, pages, shared=settings.sleeper_share_reads) as client,
             _sleeper_client(settings, LimiterChain(patient, background, limiter)) as reader,
             # In-season captures of Sleeper for waiver backtests (docs/CAPTURES.md),
             # at the back of the queue like the history reads.
@@ -420,10 +425,11 @@ def create_app(
         openapi_url=None if production else "/openapi.json",
     )
     app.state.settings = settings
+    # Gives each request a place to say who it is from, so Sleeper calls can take turns.
+    app.add_middleware(AccountScope)
     # The accounts file is opened when the server starts (the lifespan): until then the
     # gate has no accounts, which in production means closed.
-    app.state.accounts = None
-    app.state.imports = None
+    app.state.accounts = app.state.imports = None
     app.state.gate = Gate(settings, None)
     app.state.client_limit = ClientRateLimit(settings.api_requests_per_minute)
     app.state.draft_allowance = DraftAllowance(
@@ -1646,9 +1652,11 @@ def _model_store(settings: Settings) -> ModelStore | None:
     return ModelStore(settings.models_dir, runs=settings.prediction_runs)
 
 
-def _sleeper_client(settings: Settings, limit: Limiter) -> SleeperClient:
-    """A Sleeper client that waits its turn at ``limit``."""
-    return SleeperClient(
+def _sleeper_client(settings: Settings, limit: Limiter, *, shared: bool = False) -> SleeperClient:
+    """A Sleeper client that waits its turn at ``limit``. ``shared``: the season pages'
+    and alerts' client, which keeps repeated answers for a short time
+    (:mod:`ontheclock.adapters.sleeper.shared`); the others read straight."""
+    return (SharedSleeperClient if shared else SleeperClient)(
         base_url=settings.sleeper_base_url,
         projections_url=settings.sleeper_projections_url,
         timeout_seconds=settings.sleeper_timeout_seconds,

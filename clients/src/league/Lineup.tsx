@@ -280,12 +280,24 @@ function Swap(props: {
   );
 }
 
-/** "Sun 12:00 PM" in the reader's time zone, "" when unreadable. */
-export function dayAndTime(at: string): string {
+const FAR_AHEAD_MS = 6 * 24 * 60 * 60 * 1000;
+
+/** "Sun 12:00 PM" in the reader's time zone, "" when unreadable. With `now`, a time more
+ * than 6 days ahead names its date too ("Sun, Sep 12, 12:00 PM"): a bare weekday that far
+ * off would read as the nearer one. */
+export function dayAndTime(at: string, now?: number): string {
   const when = new Date(at);
   if (Number.isNaN(when.getTime())) return "";
-  const day = when.toLocaleDateString("en-US", { weekday: "short" });
   const time = when.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+  if (now !== undefined && when.getTime() - now > FAR_AHEAD_MS) {
+    const date = when.toLocaleDateString("en-US", {
+      weekday: "short",
+      month: "short",
+      day: "numeric",
+    });
+    return `${date}, ${time}`;
+  }
+  const day = when.toLocaleDateString("en-US", { weekday: "short" });
   return `${day} ${time}`;
 }
 
@@ -301,7 +313,9 @@ export function deadline(players: readonly (LineupPlayerOut | null)[]): string |
 
 function By(props: { readonly players: readonly (LineupPlayerOut | null)[] }): JSX.Element | null {
   const at = deadline(props.players);
-  return at === null ? null : <p class="otl-window">Do this before {dayAndTime(at)}.</p>;
+  return at === null ? null : (
+    <p class="otl-window">Do this before {dayAndTime(at, Date.now())}.</p>
+  );
 }
 
 export function swapPlayers(swap: LineupSwapOut): (LineupPlayerOut | null)[] {
