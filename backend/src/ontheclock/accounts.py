@@ -129,6 +129,10 @@ SEEN_WRITE_TIMEOUT_MS = 50
 best-effort: a key is never refused because it couldn't be written."""
 
 _SCHEMA = """
+CREATE TABLE IF NOT EXISTS signup_days (
+    day TEXT PRIMARY KEY,
+    made INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS accounts (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     name TEXT NOT NULL UNIQUE COLLATE NOCASE,
@@ -852,9 +856,31 @@ class AccountStore:
                 found = holder
         return found
 
+    def _day(self) -> str:
+        return self._now().astimezone(UTC).date().isoformat()
+
     def _new_today(self) -> int:
+        """Accounts made since 00:00 UTC, counting ones since deleted: the most of the
+        day's tally (``signup_days``: a date and a number, nothing personal) and the
+        accounts that still exist from today, so deleting and signing up again doesn't
+        dodge the day cap."""
         start = self._now().astimezone(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
-        return sum(1 for account in self._by_id.values() if account.created_at >= start)
+        existing = sum(1 for account in self._by_id.values() if account.created_at >= start)
+        row = self._db.execute(
+            "SELECT made FROM signup_days WHERE day = ?", (self._day(),)
+        ).fetchone()
+        return max(existing, row[0] if row else 0)
+
+    def _tally_new_account(self, db: sqlite3.Connection) -> None:
+        """One more account made today. Inside a write. Days older than a week go."""
+        today = self._new_today() + 1
+        db.execute(
+            "INSERT INTO signup_days (day, made) VALUES (?, ?) "
+            "ON CONFLICT(day) DO UPDATE SET made = excluded.made",
+            (self._day(), today),
+        )
+        old = (self._now().astimezone(UTC) - timedelta(days=7)).date().isoformat()
+        db.execute("DELETE FROM signup_days WHERE day < ?", (old,))
 
     def _check(self, subject: str, email: str) -> SignInCheck:
         """:meth:`sign_in_check` for a normal email. Holds the lock, memory fresh."""
@@ -1051,6 +1077,7 @@ class AccountStore:
             (name, key_hash(new_key()), GOOGLE_KEY_HINT, _text(self._now())),
         )
         account_id = int(cursor.lastrowid or 0)
+        self._tally_new_account(db)
         # Sealed after the insert: each value is bound to the account's id.
         self._set_google(db, account_id, subject, email)
         return account_id

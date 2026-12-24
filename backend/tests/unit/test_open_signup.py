@@ -511,3 +511,38 @@ def test_the_owner_deleting_an_account_drops_the_open_doors_entry_but_not_their_
         friend = store.admit_google("f", FRIEND)
         store.delete(friend.name)
         assert store.sign_in_check("f", FRIEND) == "allowed"  # the owner's invite stays
+
+
+def test_deleting_and_signing_up_again_still_counts_towards_the_day_cap(
+    tmp_path: Path, clock: Clock
+) -> None:
+    with make_store(tmp_path, clock, signup_open=True, new_per_day=3) as store:
+        for _ in range(2):  # make, delete, make again: 2 made
+            store.delete_own(store.admit_google(*stranger(1)).id)
+        assert store.signup_stats().new_today == 2
+        store.delete_own(store.admit_google(*stranger(1)).id)
+        assert store.sign_in_check(*stranger(2)) == "full_today"
+        assert len(store) == 0  # nobody is left, yet the day is full
+        assert store.sign_in_check(*stranger(1)) == "full_today"
+    with make_store(tmp_path, clock, signup_open=True, new_per_day=3) as store:  # a restart
+        assert store.signup_stats().new_today == 3
+        assert store.sign_in_check(*stranger(2)) == "full_today"
+        clock.advance(timedelta(hours=13))  # past 00:00 UTC
+        assert store.sign_in_check(*stranger(2)) == "allowed"
+
+
+def test_an_existing_person_still_gets_in_when_the_day_is_full_and_old_days_are_dropped(
+    tmp_path: Path, clock: Clock
+) -> None:
+    import sqlite3
+    from contextlib import closing
+
+    with make_store(tmp_path, clock, signup_open=True, new_per_day=1) as store:
+        person = store.admit_google(*stranger(1))
+        assert store.sign_in_check(*stranger(2)) == "full_today"
+        assert store.admit_google(*stranger(1)).id == person.id
+        clock.advance(timedelta(days=8))
+        store.admit_google(*stranger(3))
+    with closing(sqlite3.connect(tmp_path / "accounts.sqlite3")) as db:
+        rows = db.execute("SELECT day, made FROM signup_days").fetchall()
+    assert rows == [("2027-08-09", 1)]  # only a date and a number, and only recent days

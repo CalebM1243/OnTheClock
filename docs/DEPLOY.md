@@ -485,6 +485,7 @@ and deploy what Railway offers. In production the server **refuses to start** wi
 `open` unless `ONTHECLOCK_DATA_KEY` is set: strangers' emails would otherwise be stored
 unsealed. Do this only after the security recheck in [SECURITY.md](SECURITY.md).
 
+* **The day's count** is accounts made since 00:00 UTC, kept as a date and a number, so an account made and deleted still counts.
 * **Raising the cap**: change `ONTHECLOCK_MAX_ACCOUNTS` and deploy. Nobody is signed out.
 * **Closing**: set `ONTHECLOCK_SIGNUP=invite`. Nobody is signed out, and everyone who is in
   can still sign in again, because the open door puts each new person on the invite list (marked, and hidden on `/admin`).
