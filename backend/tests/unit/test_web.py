@@ -121,7 +121,7 @@ def test_the_colour_script_hash_is_that_of_the_file_the_build_puts_inline() -> N
     # theme-init.test.ts makes the same comparison from the other side.
     script = (REPO_ROOT / "clients/src/site/theme-init.js").read_text(encoding="utf-8").strip()
     digest = base64.b64encode(hashlib.sha256(script.encode("utf-8")).digest()).decode("ascii")
-    assert THEME_INIT_HASH == f"sha256-{digest}"
+    assert f"sha256-{digest}" == THEME_INIT_HASH
 
 
 def test_a_dashboard_folder_without_its_page_is_refused_at_start(tmp_path: Path) -> None:
@@ -146,7 +146,9 @@ def test_pictures_off_leaves_both_image_servers_out_of_the_policy() -> None:
 def test_the_pictures_switch_reaches_the_served_policy(tmp_path: Path) -> None:
     (tmp_path / "index.html").write_text("<p>hi</p>")
     for value, expected in (("off", False), ("on", True)):
-        settings = Settings(environment="test", dashboard_dir=tmp_path, player_pictures=value)
+        settings = Settings.model_validate(
+            {"environment": "test", "dashboard_dir": tmp_path, "player_pictures": value}
+        )
         with TestClient(create_app(settings)) as client:
             policy = client.get("/app/").headers["Content-Security-Policy"]
         assert ("espncdn" in policy) is expected
