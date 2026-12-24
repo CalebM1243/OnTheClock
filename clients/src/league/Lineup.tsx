@@ -22,7 +22,7 @@ import { Counted, RainNote, shownPoints } from "./counted";
 import { LINEUP_CSS } from "./lineup.styles";
 import { coverTexts } from "./cover";
 import { LINEUP_409, loadLineup, type LoadedLineup } from "./lineup-load";
-import { WhatChanged, useNews, whatChanged } from "./what-changed";
+import { WhatChanged, lineupItemHolds, useNews, whatChanged } from "./what-changed";
 import { Freshness, useLiveRead } from "./keep-current";
 import {
   ageText,
@@ -102,7 +102,12 @@ export function Lineup(props: LineupProps): JSX.Element {
     replaces: (answer) => answer.kind !== "problem" || answer.message === LINEUP_409,
   });
   const { loaded, ask, refresh: again } = read;
-  const news = useNews(loaded?.kind === "ok" ? loaded.lineup : null, read.arrivedAt, whatChanged);
+  const news = useNews(
+    loaded?.kind === "ok" ? loaded.lineup : null,
+    read.arrivedAt,
+    whatChanged,
+    lineupItemHolds,
+  );
   const pickups = usePickups(props, loaded);
   // The rain forecast was still being read: ask once more, by itself, in a few seconds.
   const [asked, setAsked] = useState(false);
@@ -150,7 +155,7 @@ export function Lineup(props: LineupProps): JSX.Element {
         onRefresh={again}
         rainAsked={asked}
         notice={<Freshness read={read} what="a newer lineup" />}
-        news={<WhatChanged news={news.news} onDismiss={news.dismiss} />}
+        news={<WhatChanged news={news.news} now={now()} onDismiss={news.dismiss} />}
       />
     </PickupContext.Provider>
   );

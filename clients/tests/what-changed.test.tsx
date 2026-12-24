@@ -6,7 +6,15 @@ import type { LineupOut, LineupPlayerOut, LineupSwapOut, WaiverAdvice } from "..
 import { clockText } from "../src/league/keep-current";
 import { Lineup } from "../src/league/Lineup";
 import type { LeagueFetch } from "../src/league/load";
-import { listItems, whatChanged, whatChangedWaivers } from "../src/league/what-changed";
+import {
+  lineupItemHolds,
+  listItems,
+  sinceText,
+  waiverItemHolds,
+  whatChanged,
+  whatChangedWaivers,
+  type Item,
+} from "../src/league/what-changed";
 
 const START = Date.parse("2026-12-27T15:50:00Z");
 const MIN = 60_000;
@@ -70,38 +78,40 @@ const BASE: LineupOut = {
   rainPending: false,
 };
 
+const texts = (items: readonly Item[]): string[] => items.map((item) => item.text);
+
 describe("whatChanged", () => {
   it("names a starter newly ruled out, and the Fix first card is where Show me goes", () => {
     const found = whatChanged(BASE, { ...BASE, holes: [hole("Bijan Robinson")] });
-    expect(found).toEqual({ items: ["Bijan Robinson is Out"], target: "otl-lineup-holes" });
+    expect(found).toEqual([
+      { key: "hole:Bijan Robinson", text: "Bijan Robinson is Out", target: "otl-lineup-holes" },
+    ]);
   });
 
   it("names a new empty spot", () => {
-    expect(whatChanged(BASE, { ...BASE, holes: [hole(null)] })?.items).toEqual(["RB is empty"]);
+    expect(texts(whatChanged(BASE, { ...BASE, holes: [hole(null)] }))).toEqual(["RB is empty"]);
   });
 
   it("names a new change to make, and points to Changes to make", () => {
     const found = whatChanged(BASE, { ...BASE, changes: [swap("Denzel Boston", "Devaughn Vele")] });
-    expect(found).toEqual({
-      items: ["start Denzel Boston, sit Devaughn Vele"],
-      target: "otl-lineup-changes",
-    });
+    expect(texts(found)).toEqual(["start Denzel Boston, sit Devaughn Vele"]);
+    expect(found[0]?.target).toBe("otl-lineup-changes");
   });
 
   it("says nothing when only points or odds moved", () => {
-    expect(whatChanged(BASE, { ...BASE, pointsSet: 90, oddsSet: 0.3, oddsBest: 0.4 })).toBeNull();
+    expect(whatChanged(BASE, { ...BASE, pointsSet: 90, oddsSet: 0.3, oddsBest: 0.4 })).toEqual([]);
   });
 
   it("says nothing when a hole went away, or one that was there stays", () => {
     const had = { ...BASE, holes: [hole("Bijan Robinson")], changes: [swap("A", "B")] };
-    expect(whatChanged(had, BASE)).toBeNull();
-    expect(whatChanged(had, { ...had, pointsSet: 80 })).toBeNull();
+    expect(whatChanged(had, BASE)).toEqual([]);
+    expect(whatChanged(had, { ...had, pointsSet: 80 })).toEqual([]);
   });
 
   it("says nothing for another week or team", () => {
     const out = { ...BASE, holes: [hole("Bijan Robinson")] };
-    expect(whatChanged(BASE, { ...out, week: 17 })).toBeNull();
-    expect(whatChanged(BASE, { ...out, team: "Other" })).toBeNull();
+    expect(whatChanged(BASE, { ...out, week: 17 })).toEqual([]);
+    expect(whatChanged(BASE, { ...out, team: "Other" })).toEqual([]);
   });
 
   it("names injuries first, two at most, then 'and 1 more'", () => {
@@ -111,9 +121,51 @@ describe("whatChanged", () => {
       changes: [swap("A", "B"), swap("C", "D")],
     };
     const found = whatChanged(BASE, after);
-    expect(found?.items).toHaveLength(3);
-    expect(found?.items[0]).toBe("Bijan Robinson is Out");
-    expect(listItems(found?.items ?? [])).toBe("Bijan Robinson is Out, start A, sit B and 1 more");
+    expect(found).toHaveLength(3);
+    expect(found[0]?.text).toBe("Bijan Robinson is Out");
+    expect(listItems(texts(found))).toBe("Bijan Robinson is Out, start A, sit B and 1 more");
+  });
+});
+
+describe("items that stop holding", () => {
+  const [bijan] = whatChanged(BASE, { ...BASE, holes: [hole("Bijan Robinson")] }) as [Item];
+  const [swapItem] = whatChanged(BASE, { ...BASE, changes: [swap("A", "B")] }) as [Item];
+
+  it("a hole holds while it is there and his game has not started", () => {
+    expect(lineupItemHolds(bijan, { ...BASE, holes: [hole("Bijan Robinson")] })).toBe(true);
+    expect(lineupItemHolds(bijan, BASE)).toBe(false);
+    const started = {
+      ...hole("Bijan Robinson"),
+      player: { ...player("Bijan Robinson", "Out"), locked: true },
+    };
+    expect(lineupItemHolds(bijan, { ...BASE, holes: [started] })).toBe(false);
+  });
+
+  it("a change holds while it is advised and neither player is locked", () => {
+    expect(lineupItemHolds(swapItem, { ...BASE, changes: [swap("A", "B")] })).toBe(true);
+    expect(lineupItemHolds(swapItem, BASE)).toBe(false);
+    const locked = { ...swap("A", "B"), sit: { ...player("B"), locked: true } };
+    expect(lineupItemHolds(swapItem, { ...BASE, changes: [locked] })).toBe(false);
+  });
+
+  it("a Waivers item holds while the status or first move does", () => {
+    const advice = (injury: string | null, first: string) =>
+      ({
+        week: 16,
+        roster: [{ playerId: "r1", name: "Roster Guy", injury }],
+        moves: [{ add: { playerId: first, name: first } }],
+      }) as unknown as WaiverAdvice;
+    const [hurt, top] = whatChangedWaivers(advice(null, "x"), advice("Out", "y")) as [Item, Item];
+    expect(waiverItemHolds(hurt, advice("Out", "x"))).toBe(true);
+    expect(waiverItemHolds(hurt, advice(null, "x"))).toBe(false);
+    expect(waiverItemHolds(top, advice("Out", "y"))).toBe(true);
+    expect(waiverItemHolds(top, advice("Out", "x"))).toBe(false);
+  });
+
+  it("names the day when the earlier answer is from another day", () => {
+    const night = Date.parse("2026-12-26T19:34:00");
+    expect(sinceText(night, night + 60_000)).not.toMatch(/^[A-Z][a-z]{2} /);
+    expect(sinceText(night, night + 24 * 3_600_000)).toMatch(/^Sat \d/);
   });
 });
 
@@ -126,21 +178,21 @@ describe("whatChangedWaivers", () => {
     }) as unknown as WaiverAdvice;
 
   it("names a rostered player's new injury status and a different first move", () => {
-    expect(whatChangedWaivers(advice(null, "x"), advice("Out", "x"))?.items).toEqual([
+    expect(texts(whatChangedWaivers(advice(null, "x"), advice("Out", "x")))).toEqual([
       "Roster Guy is now Out",
     ]);
-    expect(whatChangedWaivers(advice(null, "x"), advice(null, "y"))?.items).toEqual([
+    expect(texts(whatChangedWaivers(advice(null, "x"), advice(null, "y")))).toEqual([
       "the top pickup is now y",
     ]);
-    expect(whatChangedWaivers(advice("Out", "x"), advice("Out", "x"))).toBeNull();
+    expect(whatChangedWaivers(advice("Out", "x"), advice("Out", "x"))).toEqual([]);
   });
 
   it("says nothing when an injury cleared, a player is newly rostered, or the week differs", () => {
-    expect(whatChangedWaivers(advice("Questionable", "x"), advice(null, "x"))).toBeNull();
+    expect(whatChangedWaivers(advice("Questionable", "x"), advice(null, "x"))).toEqual([]);
     const claimed = advice("Out", "x");
     const rosterBefore = { ...advice(null, "x"), roster: [] } as WaiverAdvice;
-    expect(whatChangedWaivers(rosterBefore, claimed)).toBeNull();
-    expect(whatChangedWaivers(advice(null, "x"), { ...advice("Out", "y"), week: 17 })).toBeNull();
+    expect(whatChangedWaivers(rosterBefore, claimed)).toEqual([]);
+    expect(whatChangedWaivers(advice(null, "x"), { ...advice("Out", "y"), week: 17 })).toEqual([]);
   });
 
   it("does not announce two near-equal pickups swapping places", () => {
@@ -150,8 +202,8 @@ describe("whatChangedWaivers", () => {
         roster: [],
         moves: ids.map((id) => ({ add: { playerId: id, name: id } })),
       }) as unknown as WaiverAdvice;
-    expect(whatChangedWaivers(moves("a", "b", "c"), moves("b", "a", "c"))).toBeNull();
-    expect(whatChangedWaivers(moves("a", "b", "c"), moves("d", "a", "b"))?.items).toEqual([
+    expect(whatChangedWaivers(moves("a", "b", "c"), moves("b", "a", "c"))).toEqual([]);
+    expect(texts(whatChangedWaivers(moves("a", "b", "c"), moves("d", "a", "b")))).toEqual([
       "the top pickup is now d",
     ]);
   });
@@ -254,5 +306,60 @@ describe("the line on an open Lineup page", () => {
     view.rerender(<Lineup {...props()} leagueId="999999" />);
     await time(0);
     expect(document.querySelector(".otl-whatsnew")?.textContent).toBe("");
+  });
+
+  const line = (): string => document.querySelector(".otl-whatsnew")?.textContent ?? "";
+
+  it("drops the line when the starter is fixed on the site and nothing is new", async () => {
+    render(<Lineup {...props()} leagueId="1180208371531350016" />);
+    await time(0);
+    body = out;
+    await time(5 * MIN + 100);
+    expect(line()).toContain("Bijan Robinson is Out");
+    body = BASE; // benched on the league's site
+    await time(5 * MIN + 100);
+    expect(line()).toBe("");
+  });
+
+  it("drops one of two items that is gone, keeps the other, and does not read it again", async () => {
+    render(<Lineup {...props()} leagueId="1180208371531350016" />);
+    await time(0);
+    body = { ...BASE, holes: [hole("Bijan Robinson"), hole("Tyler Allgeier")] };
+    await time(5 * MIN + 100);
+    const kept = [...document.querySelectorAll(".otl-whatsnew-bar p span")].find((el) =>
+      el.textContent?.includes("Tyler Allgeier"),
+    );
+    expect(line()).toContain("Bijan Robinson is Out, Tyler Allgeier is Out");
+    body = { ...BASE, holes: [hole("Tyler Allgeier")] };
+    await time(5 * MIN + 100);
+    expect(line()).toContain("Tyler Allgeier is Out");
+    expect(line()).not.toContain("Bijan");
+    // Same element: it was not removed and added again, so it is not announced again.
+    expect([...document.querySelectorAll(".otl-whatsnew-bar p span")]).toContain(kept);
+  });
+
+  it("drops an item whose game has started", async () => {
+    render(<Lineup {...props()} leagueId="1180208371531350016" />);
+    await time(0);
+    body = out;
+    await time(5 * MIN + 100);
+    const started = {
+      ...hole("Bijan Robinson"),
+      player: { ...player("Bijan Robinson", "Out"), locked: true },
+    };
+    body = { ...BASE, holes: [started] };
+    await time(5 * MIN + 100);
+    expect(line()).toBe("");
+  });
+
+  it("Show me goes to a heading that is still on the page, never nowhere", async () => {
+    render(<Lineup {...props()} leagueId="1180208371531350016" />);
+    await time(0);
+    body = { ...BASE, holes: [hole("Bijan Robinson")], changes: [swap("A", "B")] };
+    await time(5 * MIN + 100);
+    body = { ...BASE, changes: [swap("A", "B")] }; // Fix first is gone; Changes to make stays
+    await time(5 * MIN + 100);
+    fireEvent.click(screen.getByRole("button", { name: "Show me" }));
+    expect(document.activeElement?.id).toBe("otl-lineup-changes");
   });
 });

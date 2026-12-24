@@ -35,7 +35,7 @@ import { KeyForm } from "../site/KeyForm";
 import type { LeagueAppProps, LeagueTab } from "./types";
 import { Loading } from "./Loading";
 import { chosenEspnLeague } from "./espn-choice";
-import { WhatChanged, useNews, whatChangedWaivers } from "./what-changed";
+import { WhatChanged, useNews, waiverItemHolds, whatChangedWaivers } from "./what-changed";
 import { Freshness, useLiveRead, type Fresh } from "./keep-current";
 import { orderText } from "./order";
 import { Stale } from "./Stale";
@@ -68,13 +68,14 @@ export function SleeperPanel(props: PanelProps): JSX.Element {
     read.loaded?.kind === "ok" ? read.loaded.advice : null,
     read.arrivedAt,
     whatChangedWaivers,
+    waiverItemHolds,
   );
   if (choice === null) return <></>;
   return (
     <Body
       loaded={read.loaded}
       fresh={read}
-      news={<WhatChanged news={news.news} onDismiss={news.dismiss} />}
+      news={<WhatChanged news={news.news} now={now()} onDismiss={news.dismiss} />}
       now={now()}
       onKey={props.onKey}
       onRetry={retry}
@@ -161,6 +162,7 @@ export function EspnPanel(props: PanelProps): JSX.Element {
     loaded?.kind === "ok" ? loaded.advice : null,
     read.arrivedAt,
     whatChangedWaivers,
+    waiverItemHolds,
   );
 
   const retryList = (): void => setAttempt((n) => n + 1);
@@ -182,7 +184,7 @@ export function EspnPanel(props: PanelProps): JSX.Element {
       <Body
         loaded={loaded}
         fresh={read}
-        news={<WhatChanged news={news.news} onDismiss={news.dismiss} />}
+        news={<WhatChanged news={news.news} now={now()} onDismiss={news.dismiss} />}
         now={now()}
         onKey={props.onKey}
         onRetry={read.refresh}
