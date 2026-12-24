@@ -9,6 +9,7 @@ import type { JSX } from "preact";
 
 import type { SeasonResult, Strategies, Strategy, Verdict } from "../core/api.gen";
 import { IntervalChart, type IntervalRow, Legend, Sized } from "../stats/charts";
+import { PageTitle } from "../site/PageTitle";
 import { count, REPO_URL, signed } from "../stats/StatsPage";
 
 export const VERDICT_TEXT: Record<Verdict, string> = {
@@ -120,11 +121,43 @@ export function effects(strategy: Strategy): string {
   return `${list} points a season`;
 }
 
+/** The most points a season any strategy gained or lost, as each side of the bars' line. */
+export function reach(list: readonly Strategy[]): { readonly down: number; readonly up: number } {
+  const all = list.flatMap((s) => shown(s).map((r) => r.points.value));
+  return { down: Math.max(1, -Math.min(0, ...all)), up: Math.max(1, ...all) };
+}
+
+/** The row's numbers as bars, one a season, left of the line for worse than the advice. */
+function EffectBars(props: {
+  readonly strategy: Strategy;
+  readonly reach: { readonly down: number; readonly up: number };
+}): JSX.Element | null {
+  if (shown(props.strategy).length === 0) return null;
+  const { down, up } = props.reach;
+  const zero = (down / (down + up)) * 100;
+  return (
+    <span class="otg-bars" style={{ "--zero": `${zero}%` }} aria-hidden="true">
+      {shown(props.strategy).map((r) => {
+        const width = (Math.abs(r.points.value) / (down + up)) * 100;
+        const left = r.points.value < 0 ? zero - width : zero;
+        return (
+          <i
+            key={r.season}
+            class={r.points.value < 0 ? "otg-less" : "otg-more"}
+            style={{ left: `${left}%`, width: `${width}%` }}
+          />
+        );
+      })}
+    </span>
+  );
+}
+
 /** One strategy as a row: its name and what it did, opening to the rule, the finding and
  * the table. `tag` shows its verdict word where the row's group mixes verdicts. */
 export function StrategyCard(props: {
   readonly strategy: Strategy;
   readonly tag?: boolean;
+  readonly reach?: { readonly down: number; readonly up: number };
 }): JSX.Element {
   const { strategy } = props;
   return (
@@ -132,6 +165,7 @@ export function StrategyCard(props: {
       <summary>
         <span class="otg-name">{strategy.name}</span>
         <span class="otg-effects">{effects(strategy)}</span>
+        <EffectBars strategy={strategy} reach={props.reach ?? reach([strategy])} />
         {props.tag === true && (
           <span class={`otg-verdict otg-${seen(strategy)}`}>{SEEN_TEXT[seen(strategy)]}</span>
         )}
@@ -250,17 +284,24 @@ export function breakdown(list: readonly Strategy[]): string {
 
 export function StrategiesPage({ page }: { readonly page: Strategies }): JSX.Element {
   const rows = chartRows(page.strategies);
+  const most = reach(page.strategies);
   return (
     <div class="ots-page">
-      <section class="ots-hero">
-        <p class="ots-kicker">Draft strategies</p>
-        <h2>{headline(page.strategies)}</h2>
+      <PageTitle title="Draft strategies">Well-known plans, tested against the advice.</PageTitle>
+      <section class="ots-hero otg-answer" aria-labelledby="otg-answer">
+        <h3 id="otg-answer">{headline(page.strategies)}</h3>
         <p class="ots-sub">{breakdown(page.strategies)} Tap a strategy for its numbers.</p>
+        <p class="otg-key">
+          <span class="otg-less">Worse than the advice</span>
+          <span class="otg-more">Better</span>
+          <span>One bar a season, {seasonsTested(page.strategies)}</span>
+        </p>
       </section>
       {grouped(page.strategies).map(({ group, items }) => (
         <section
           key={group.key}
           class="ots-card otg-group"
+          data-group={group.key}
           aria-labelledby={`otg-group-${group.key}`}
         >
           <h3 id={`otg-group-${group.key}`}>
@@ -268,7 +309,7 @@ export function StrategiesPage({ page }: { readonly page: Strategies }): JSX.Ele
           </h3>
           <div class="otg-rows">
             {items.map((s) => (
-              <StrategyCard key={s.id} strategy={s} tag={group.key === "mixed"} />
+              <StrategyCard key={s.id} strategy={s} tag={group.key === "mixed"} reach={most} />
             ))}
           </div>
         </section>
