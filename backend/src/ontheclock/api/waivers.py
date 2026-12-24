@@ -31,11 +31,12 @@ from ontheclock.adapters.espn.mapping import LINEUP_SLOTS
 from ontheclock.adapters.espn.projections import EspnProjections
 from ontheclock.adapters.sleeper.seasons import GUILLOTINE_TYPE, obj
 from ontheclock.api.espn import _body, _parse
-from ontheclock.api.security import Caller, is_owner, limit_client, require_token
+from ontheclock.api.security import Caller, limit_client, require_token
 from ontheclock.api.turns import TooManyWaiting, places_of, turns_of
 from ontheclock.config import Settings
 from ontheclock.domain.enums import RosterSlot
 from ontheclock.domain.models import DomainModel
+from ontheclock.features import STAND_IN, feature_on
 from ontheclock.league_copies import Apply, Copy, Kind, keep_copy, restore_kinds, restored
 from ontheclock.lineups.espn import espn_week, keep_espn_week
 from ontheclock.lineups.league import LineupWeek
@@ -584,7 +585,7 @@ async def league_waivers(
 ) -> WaiverAdvice:
     try:
         advice = await service.advice(
-            league_id, user, refresh=refresh, lines=lines, owner=is_owner(request)
+            league_id, user, refresh=refresh, lines=lines, owner=feature_on(request, STAND_IN)
         )
         return await streamed(advice, lines, advice.guillotine)
     except NotFoundError as exc:

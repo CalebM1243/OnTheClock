@@ -437,6 +437,30 @@ a minute, 3 live drafts followed at once, 6 open live connections, and its own s
 the simulation and advice queues. The whole server follows at most 15 drafts at once
 (Sleeper's rate limit is per server).
 
+## Feature switches (turn a feature on for you, chosen accounts or everyone)
+
+A finished feature that is not public yet is a *listed feature* (`backend/src/ontheclock/
+features.py`, `FEATURES`): a name, a one-line description, the **widest** it may ever be
+opened to (`owner`, `chosen` or `all`) and a default (normally `off`).
+
+* **Turn one on.** Set `ONTHECLOCK_FEATURES` to `name=level` pairs, for example
+  `ONTHECLOCK_FEATURES=stand_in=owner,expert_mix=off`, and restart. Levels: `off`, `owner`
+  (you: the shared token, or an account signed in with an admin email), `chosen` (you and the
+  accounts you tick) and `all`. A feature not named keeps its default. A wrong name or level,
+  or a level wider than the feature's `widest`, stops the server from starting and says why.
+* **Chosen accounts.** With a feature at `chosen`, open `/admin`: each account has a button
+  per such feature (`name: off` / `name: on`). The tick applies from that account's very next
+  request; no sign-out, no restart. Deleting an account (by you or by the person) removes its
+  ticks, and a new account never inherits any.
+* **Kill switch.** Set the feature to `off` and restart. `off` beats ticks and the owner.
+* **Delete the flag** when the feature is public for good: remove its `FEATURES` entry and
+  the `feature_on` calls, then drop it from the variable (a name that is no longer listed
+  stops the server from starting, which is how a stale setting is noticed).
+
+The server's check protects a feature (`feature_on(request, name)` in routes,
+`feature_on_for(features, account_id, name)` in background work). `GET /auth/me` lists the
+features that are on for the caller (`features`) only so a page can show or hide things.
+
 ## Sign in with Google (replaces handing out keys)
 
 Once this is set up, nobody types a server address or a key: the extension already knows
