@@ -555,3 +555,146 @@ def test_traded_picks_follow_their_owner_through_an_undo() -> None:
     assert sorted(board.picks) == [1, 2, 3]
     feed(board, owner_line(board, 4, 7777))
     assert board.picks[4].player.platform_id == "7777"
+
+
+# ------------------------------------------------- missed picks taken for an undo
+
+
+def first_turn_of(board: PickTracker, team: str, after: int) -> int:
+    return next(n for n in range(after + 1, 100) if board.context.owner_of_pick(n) == team)
+
+
+def missed_at_the_turn(board: PickTracker) -> tuple[int, int, int]:
+    """(n, n+1 .. later): picks 1..n heard, the clock for n+1, then the turn team's two
+    picks missed and the clock for its next turn arrives."""
+    teams = board.context.settings.teams
+    return teams - 1, teams, teams + 1
+
+
+def test_two_missed_picks_at_the_turn_are_not_taken_for_an_undo() -> None:
+    board = tracker()
+    n, _, after_turn = missed_at_the_turn(board)
+    play(board, n)
+    team = board.context.owner_of_pick(n)
+    later = first_turn_of(board, team, after_turn - 1)
+    assert later == n + 3
+    # The clock for pick n+1, then picks n+1 and n+2 are missed; the clock for n+3
+    # arrives, and its pick, then the clock for the next team.
+    feed(board, selecting(board, n + 1))
+    feed(board, selecting(board, later))
+    feed(board, owner_line(board, later, 8888))
+    events = feed(board, selecting(board, later + 1))
+    assert board.picks[n].player.platform_id == str(1000 + n)
+    assert board.picks[later].player.platform_id == "8888"
+    assert board.missing() == (n + 1, n + 2)
+    assert any(isinstance(e, PicksInvalidated) for e in events)
+    assert board._cursor == later
+
+
+def test_the_same_lines_with_a_real_undo_keep_the_replacement() -> None:
+    board = tracker()
+    n, _, _ = missed_at_the_turn(board)
+    play(board, n)
+    team = board.context.owner_of_pick(n)
+    feed(board, selecting(board, n + 1), selecting(board, n))
+    feed(board, owner_line(board, n, 8888))
+    events = feed(board, selecting(board, n + 1))
+    assert not [e for e in events if isinstance(e, PicksInvalidated)]
+    assert board.picks[n].player.platform_id == "8888"
+    assert board.picks[n].manager.platform_id == team
+    assert board.missing() == ()
+
+
+def test_a_real_undo_followed_by_the_next_pick_without_a_clock_line_stays() -> None:
+    board = tracker()
+    n, _, _ = missed_at_the_turn(board)
+    play(board, n)
+    feed(board, selecting(board, n + 1), selecting(board, n), owner_line(board, n, 8888))
+    feed(board, owner_line(board, n + 1, 9999), selecting(board, n + 2))
+    assert board.picks[n].player.platform_id == "8888"
+    assert board.picks[n + 1].player.platform_id == "9999"
+    assert board.missing() == ()
+
+
+def test_a_clock_line_after_the_last_pick_drops_nothing() -> None:
+    board = tracker()
+    total = board.context.settings.total_picks
+    play(board, total)
+    assert board.complete
+    team = board.context.owner_of_pick(total)
+    events = feed(board, f"SELECTING {team} 90000", selecting(board, total - 1))
+    assert not [e for e in events if isinstance(e, PicksInvalidated)]
+    assert len(board.picks) == total
+
+
+def test_a_rejoin_after_a_dropped_pick_restores_the_rooms_list() -> None:
+    board = tracker()
+    n, _, _ = missed_at_the_turn(board)
+    play(board, n)
+    feed(board, selecting(board, n + 1), selecting(board, n))
+    assert n not in board.picks
+    records = [(int(board.context.owner_of_pick(k)), 1000 + k) for k in range(1, n + 1)]
+    feed(board, f"INIT {encode_init(records, league_id=LEAGUE)}")
+    assert board.picks[n].player.platform_id == str(1000 + n)
+
+
+def test_kept_picks_at_the_turn_do_not_make_a_clock_line_an_undo() -> None:
+    board = tracker()
+    n, _, _ = missed_at_the_turn(board)
+    play(board, n)
+    board.keepers([(n + 1, int(board.context.owner_of_pick(n + 1)), 7001)], NOW)
+    board.keepers([(n + 2, int(board.context.owner_of_pick(n + 2)), 7002)], NOW)
+    team = board.context.owner_of_pick(n)
+    assert board.context.owner_of_pick(n + 3) == team
+    # The clock line before it was missed: the first clock line is for pick n+3.
+    events = feed(board, selecting(board, n + 3))
+    assert not [e for e in events if isinstance(e, PicksInvalidated)]
+    assert board.picks[n].player.platform_id == str(1000 + n)
+
+
+def test_a_kept_pick_at_the_cursor_is_never_dropped() -> None:
+    board = tracker()
+    team = board.context.owner_of_pick(5)
+    board.keepers([(5, int(team), 7005)], NOW)
+    records = [(int(board.context.owner_of_pick(k)), 1000 + k) for k in range(1, 5)]
+    records.append((int(team), 7005))
+    feed(board, "STATE 1", f"INIT {encode_init(records, league_id=LEAGUE)}")
+    assert board.picks[5].is_keeper
+    assert board._cursor == 5
+    feed(board, selecting(board, 6), selecting(board, 5))
+    assert 5 in board.picks
+
+
+def test_a_dropped_pick_updates_the_pick_count() -> None:
+    board = tracker()
+    play(board, 3)
+    feed(board, selecting(board, 4), selecting(board, 3))
+    assert board.stats.picks == len(board.picks) == 2
+
+
+def test_the_first_clock_line_after_a_join_is_not_an_undo() -> None:
+    board = tracker()
+    play(board, 3, clock=False)
+    assert board.clock is None
+    events = feed(board, selecting(board, 3))
+    assert not [e for e in events if isinstance(e, PicksInvalidated)]
+    assert sorted(board.picks) == [1, 2, 3]
+
+
+def test_a_team_with_two_picks_in_a_row_and_a_stale_clock_is_not_an_undo() -> None:
+    board = tracker()
+    owner = board.context.owner_of_pick
+    n = next(k for k in range(3, 30) if owner(k) == owner(k + 1))
+    play(board, n - 1)
+    # Pick n arrives with no clock line; the clock line for n+1 names the same team.
+    feed(board, owner_line(board, n, 1000 + n))
+    events = feed(board, selecting(board, n + 1))
+    assert not [e for e in events if isinstance(e, PicksInvalidated)]
+    assert n in board.picks
+
+
+def test_two_picks_undone_at_once_wait_for_the_rooms_list() -> None:
+    board = tracker()
+    play(board, 4)
+    feed(board, selecting(board, 5), selecting(board, 3))
+    assert sorted(board.picks) == [1, 2, 3, 4]  # the clock jumped back two: not recovered
