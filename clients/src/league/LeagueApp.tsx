@@ -68,6 +68,17 @@ function useRememberedKey(storage: TextStore): [string, (key: string) => void] {
   return [token, set];
 }
 
+/** The platform and league saved in this browser; `reload` takes up what is saved now. */
+function useSavedLeague(storage: TextStore) {
+  const [platform, setPlatform] = useState<Platform>(() => loadPlatform(storage));
+  const [choice, setChoice] = useState<LeagueChoice | null>(() => loadChoice(storage));
+  const reload = (): void => {
+    setPlatform(loadPlatform(storage));
+    setChoice(loadChoice(storage));
+  };
+  return { platform, setPlatform, choice, setChoice, reload };
+}
+
 /** A league saved before names were kept gets its name from the user's list, quietly. */
 function useLeagueName(
   props: LeagueAppProps,
@@ -110,16 +121,20 @@ function OpenPage(
 
 export function LeagueApp(props: LeagueAppProps): JSX.Element {
   const { storage, links, tabHistory, serverUrl, fetch } = props;
-  const [token, useKey] = useRememberedKey(storage);
-  const [platform, setPlatform] = useState<Platform>(() => loadPlatform(storage));
-  const [choice, setChoice] = useState<LeagueChoice | null>(() => loadChoice(storage));
+  const [token, setKey] = useRememberedKey(storage);
+  const { platform, setPlatform, choice, setChoice, reload } = useSavedLeague(storage);
   const [switching, setSwitching] = useState(false);
   const { view, open, show } = useOpenTab(tabHistory);
   // Counts league changes and tapped alerts: a tab already open reads the league again.
   const [epoch, setEpoch] = useState(0);
   const changed = (): void => {
+    reload(); // what is saved now: a different key may have cleared the league
     setSwitching(false);
     setEpoch((n) => n + 1);
+  };
+  const useKey = (key: string): void => {
+    setKey(key);
+    changed();
   };
   useEffect(() => {
     const opened = (hash: string): void => {
@@ -127,8 +142,6 @@ export function LeagueApp(props: LeagueAppProps): JSX.Element {
       if (link === null) return;
       chooseLinked(storage, link);
       writeLeagueToSetup(storage);
-      setPlatform(loadPlatform(storage));
-      setChoice(loadChoice(storage));
       show(link.tab);
       changed();
     };
@@ -150,7 +163,6 @@ export function LeagueApp(props: LeagueAppProps): JSX.Element {
     },
     onSleeper: (next: LeagueChoice): void => {
       rememberSleeper(storage, next);
-      setChoice(next);
       changed();
     },
     onEspn: (leagueId: string): void => {

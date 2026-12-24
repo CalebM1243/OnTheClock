@@ -62,6 +62,8 @@ export function BoardApp(props: BoardAppProps): JSX.Element {
 
   const useKey = (key: string): void => {
     saveRemembered(storage, { ...loadRemembered(storage), token: key });
+    // A different key starts from a clean league: take what is saved now, not what was open.
+    setSetup(loadSetup(storage));
     setToken(key);
   };
   return (

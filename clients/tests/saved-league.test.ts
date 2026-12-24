@@ -1,4 +1,7 @@
 /** The saved league is cleared on sign out and when a different key replaces the saved one. */
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { join } from "node:path";
+
 import { describe, expect, it } from "vitest";
 
 import { loadRemembered, saveRemembered } from "../src/dashboard/remembered";
@@ -69,5 +72,38 @@ describe("saving a key", () => {
     saveRemembered(store, saved("key-a")); // the first key: nothing was tied to another
     saveRemembered(store, { ...saved("key-a"), draftId: "123" });
     expect(store.getItem("ontheclock.setup.v1")).toBe("kept");
+  });
+
+  it("clears nothing when no key is saved, as when a signed-in person follows a draft", () => {
+    const store = new Memory();
+    saveRemembered(store, saved("key-a"));
+    store.setItem("ontheclock.setup.v1", "kept");
+    saveRemembered(store, saved(""));
+    expect(store.getItem("ontheclock.setup.v1")).toBe("kept");
+  });
+});
+
+/** Kept on purpose: not part of a league (the key, the practice list, alert choices). */
+const KEPT = ["ontheclock.dashboard.v1", "ontheclock.practice.v1", "ontheclock.league.alerts.v1"];
+
+function sources(dir: string): string[] {
+  return readdirSync(dir).flatMap((name) => {
+    const path = join(dir, name);
+    if (statSync(path).isDirectory()) return sources(path);
+    return /\.tsx?$/.test(name) ? [path] : [];
+  });
+}
+
+describe("every saved key", () => {
+  it("is either cleared with the league or kept on purpose", () => {
+    const used = new Set<string>();
+    for (const file of sources("src")) {
+      for (const hit of readFileSync(file, "utf8").matchAll(/"(ontheclock\.[A-Za-z.-]+\.v\d+)"/g)) {
+        used.add(hit[1] ?? "");
+      }
+    }
+    const known = new Set([...SAVED_LEAGUE_KEYS, ...KEPT]);
+    expect([...used].filter((key) => !known.has(key))).toEqual([]);
+    expect(SAVED_LEAGUE_KEYS.filter((key) => !used.has(key))).toEqual([]);
   });
 });

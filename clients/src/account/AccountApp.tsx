@@ -12,6 +12,7 @@ import { useEffect, useState } from "preact/hooks";
 import type { AccountDataOut, DeletedOut, ImportedLeagueOut } from "../core/api.gen";
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
 import { PageHeader } from "../site/PageHeader";
+import { clearSavedLeague } from "../site/saved-league";
 import { SiteFooter } from "../ui/SiteNav";
 import {
   confirms,
@@ -60,6 +61,7 @@ export function AccountApp(props: AccountAppProps): JSX.Element {
   const onDeleted = (result: DeletedOut): void => {
     // The key no longer works anywhere: don't keep it on this device.
     saveRemembered(storage, { ...loadRemembered(storage), token: "" });
+    clearSavedLeague(storage);
     setToken("");
     setDeleted(result);
   };

@@ -5,6 +5,7 @@
  */
 import { ESPN_FEED_ID } from "../core/channel";
 import { draftIdFromInput } from "../core/sleeper";
+import { clearSavedLeague } from "../site/saved-league";
 
 /** A draft worth remembering: a Sleeper draft's number or an ESPN feed id. */
 function followed(text: string): string | null {
@@ -12,8 +13,6 @@ function followed(text: string): string | null {
 }
 
 /** The least of `localStorage` that is used; tests pass their own. */
-import { clearSavedLeague } from "../site/saved-league";
-
 export interface TextStore {
   getItem(key: string): string | null;
   setItem(key: string, value: string): void;
@@ -60,9 +59,12 @@ function rememberedSlots(raw: unknown): Record<string, number> {
 }
 
 export function saveRemembered(store: TextStore, remembered: Remembered): void {
-  // A different key (or none) than the one saved: whatever league was saved with it goes.
+  // A different key than the one saved: whatever league was saved with it goes. Saving no
+  // key (a signed-in person) is not a change of person; sign out and delete clear it.
   const before = loadRemembered(store).token;
-  if (before !== "" && before !== remembered.token) clearSavedLeague(store);
+  if (before !== "" && remembered.token !== "" && before !== remembered.token) {
+    clearSavedLeague(store);
+  }
   const slots = Object.fromEntries(Object.entries(remembered.slots).slice(-MAX_DRAFTS));
   try {
     store.setItem(KEY, JSON.stringify({ ...remembered, slots }));
