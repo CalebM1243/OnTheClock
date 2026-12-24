@@ -647,7 +647,7 @@ function RosterSection(props: { readonly advice: WaiverAdvice }): JSX.Element {
   const { advice } = props;
   return (
     <section class="ots-card" aria-labelledby="otl-roster-title">
-      <h2 id="otl-roster-title">Your roster, projected this week</h2>
+      <h2 id="otl-roster-title">Your roster, projected points this week</h2>
       <ul class="otl-rows">
         {advice.roster.map((player) => (
           <li key={player.playerId}>
@@ -666,7 +666,7 @@ function RosterSection(props: { readonly advice: WaiverAdvice }): JSX.Element {
                 )}
               </span>
             </span>{" "}
-            <Figure under="pts">{shownPoints(player).toFixed(1)}</Figure>
+            <Figure>{shownPoints(player).toFixed(1)}</Figure>
           </li>
         ))}
       </ul>

@@ -330,7 +330,7 @@ describe("what is new since the last visit", () => {
     const again = render(
       <AdviceView advice={older as WaiverAdvice} now={0} onRefresh={() => {}} />,
     );
-    expect(again.container.textContent).toContain("Your roster, projected this week");
+    expect(again.container.textContent).toContain("Your roster, projected points this week");
     expect(again.container.textContent).not.toContain("played or playing");
   });
 

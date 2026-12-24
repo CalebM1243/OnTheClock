@@ -44,16 +44,17 @@ section.otl-danger { border: 2px solid var(--ot-bad); }
 .ots-card .otl-face-line { display: flex; align-items: center; }
 .otl-face-line .op-lead { flex: none; }
 .otl-lineup h2, .otl-wv h2 { font-family: var(--ot-font-head); font-size: var(--ot-text-lg); font-weight: 700; }
-.otl-by-when { color: var(--ot-accent-text); }
+.otl-by-when .ots-icon { vertical-align: -2px; }
+.otl-by-when { color: var(--ot-text-2); }
 .otl-seat-team { color: var(--ot-muted); font-size: var(--ot-text-xs); font-weight: 600; }
 .otl-seat { display: flex; align-items: center; }
 .otl-seat .otl-slot { flex: none; width: 44px; }
 .otl-seat strong { font-weight: 650; line-height: 1.25; }
-.ots-frame .otl-seats td { height: 44px; padding-top: 5px; padding-bottom: 5px; }
+.ots-frame .otl-seats td { height: 44px; padding-top: 4px; padding-bottom: 4px; }
 .ots-frame .otl-seats tr:last-child td { border-bottom: 0; padding-bottom: 0; }
 .ots-frame .otl-seats .otl-seat-pts { padding-right: 0; font-family: var(--ot-font-head); font-size: var(--ot-text-lg); font-weight: 700; }
 .ots-frame .otl-seats th:last-child { padding-right: 0; }
-.otl-benched { color: var(--ot-accent-text); font-weight: 600; }
+.otl-benched { color: var(--ot-text); font-weight: 600; }
 .otl-range { display: inline-flex; flex-direction: column; align-items: flex-end; gap: 5px; color: var(--ot-muted); font-size: var(--ot-text-xs); }
 /* From the low to the high likely score, on one scale for the lineup; the mark is the points. */
 .otl-range-bar { position: relative; display: block; width: 72px; height: 6px; border-radius: var(--ot-radius-pill); background: var(--ot-raised); }
@@ -73,6 +74,12 @@ section.otl-danger { border: 2px solid var(--ot-bad); }
 .otl-row-words { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 2px; padding-right: var(--ot-space-3); overflow-wrap: anywhere; }
 .otl-row-words strong { font-weight: 650; line-height: 1.25; }
 .otl-rows li:last-child { border-bottom: 0; }
+/* The roster is the page's least important list: one line a player on a phone. */
+@media (max-width: 899px) {
+  .otl-rows li { min-height: 44px; }
+  .otl-rows .op-pic { --d: 28px; }
+  .otl-row-words { flex-direction: row; flex-wrap: wrap; align-items: baseline; gap: 0 var(--ot-space-2); }
+}
 @media (min-width: 900px) { .otl-rows { display: grid; grid-template-columns: 1fr 1fr; column-gap: var(--ot-space-8); } }
 .otl-seat-who { min-width: 0; }
 .otl-notes > * { margin: 0 0 var(--ot-space-2); font-size: var(--ot-text-sm); color: var(--ot-muted); }

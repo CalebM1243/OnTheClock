@@ -283,7 +283,13 @@ function Swap(props: {
       second={start === null ? null : second}
       by={[
         ...swap.moves.map((move) => `Move ${move.player.name} to ${move.slot.replace("_", " ")}`),
-        at === null ? "" : <span class="otl-by-when">Do this before {dayAndTime(at)}.</span>,
+        at === null ? (
+          ""
+        ) : (
+          <span class="otl-by-when">
+            <Icon name="clock" size={14} /> Do this before {dayAndTime(at)}.
+          </span>
+        ),
       ]}
       points={pointsChange(swap.pointsChange)}
       span={swap.oddsChange === null ? null : chanceChange(swap.oddsChange, goal)}
