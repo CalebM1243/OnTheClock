@@ -61,7 +61,6 @@ export const LEAGUE_CSS = `
 .otl-headpick { display: none; }
 @media (max-width: 720px) {
   .ots-frame:has(.otl-headpick) { position: relative; }
-  .ots-frame:has(.otl-headpick) .ots-header { min-height: 53px; box-sizing: border-box; }
   .ots-frame .otl-headpick { display: inline-flex; align-items: center; gap: var(--ot-space-1); position: absolute; top: var(--ot-space-5); right: var(--ot-space-5); min-height: var(--ot-control); max-width: 55%; padding: 0 var(--ot-space-3); border: 1px solid var(--ot-line-strong); border-radius: var(--ot-radius-md); background: var(--ot-raised); color: var(--ot-text); font: inherit; font-size: var(--ot-text-sm); font-weight: 600; cursor: pointer; }
   .otl-headpick span::after { content: attr(data-name); }
   .otl-headpick span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
