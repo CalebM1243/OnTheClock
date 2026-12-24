@@ -133,8 +133,10 @@ The count alone never touches a league in use (rounds 2 to 4 are for the size).
   leagues are the server's own reads: they bring a league back, count as used 570 seconds
   ago, and are the first to go again. What any ask brings back or lists (a page, the league
   list, an alert, "Alert me for all my leagues", starting a practice draft) is busy until that
-  ask has read it, like a league being saved: nothing lets it go meanwhile, whatever the size.
-  So the size can be passed only by asks running at that moment.
+  ask's route has run (not until the client has read the answer), like a league being saved:
+  nothing lets it go meanwhile, whatever the size, but for 60 seconds at most per ask, so a
+  stuck read can never pin memory. So the size can be passed only by asks running at that
+  moment.
 - **Counted**: an account's latest ten leagues (the stores and the file keep ten; the eleventh
   takes the oldest out of the stores), and a read until its keep time (7 days; `history_over`
   180 days, the practice league 14). History is one upload, kept as `history` or

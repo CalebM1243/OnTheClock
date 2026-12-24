@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import sqlite3
 from collections.abc import Iterator
 from datetime import UTC, datetime
@@ -859,3 +860,88 @@ def test_the_default_limit_is_a_hundred_and_fifty() -> None:
     from ontheclock.config import Settings
 
     assert Settings().espn_leagues_in_memory == 150
+
+
+def test_an_ask_stops_holding_leagues_when_it_has_run_not_when_the_client_has_read(
+    store: LeagueCopies, memory: Memory, clock: Clock
+) -> None:
+    """A client that never reads its answer must not pin leagues: the hold ends when the
+    route returns (the answer is only queued then)."""
+    from types import SimpleNamespace
+
+    from fastapi import Request
+
+    from ontheclock.league_copies import restored
+
+    restorer = make(store, memory, clock)
+    app = FastAPI()
+    app.state.league_restorer = restorer
+    ran = asyncio.Event()
+    held_while_running: list[bool] = []
+
+    @app.middleware("http")
+    async def caller(request: Request, call_next: Any) -> Any:
+        request.state.caller = SimpleNamespace(account=SimpleNamespace(id=1))
+        return await call_next(request)
+
+    @app.get("/x/{league_id}", dependencies=[restored(Kind.WAIVERS)])
+    async def route(league_id: str) -> dict[str, str]:
+        held_while_running.append(bool(restorer._asks))
+        ran.set()
+        return {"league": league_id}
+
+    async def run() -> None:
+        stuck = asyncio.Event()
+
+        async def receive() -> dict[str, Any]:
+            return {"type": "http.request", "body": b"", "more_body": False}
+
+        async def never_reads(_: dict[str, Any]) -> None:
+            await stuck.wait()
+
+        scope = {
+            "type": "http",
+            "asgi": {"version": "3.0"},
+            "http_version": "1.1",
+            "method": "GET",
+            "scheme": "http",
+            "path": "/x/a",
+            "raw_path": b"/x/a",
+            "query_string": b"",
+            "headers": [],
+            "server": ("test", 80),
+            "client": ("test", 1),
+        }
+        task = asyncio.create_task(app(scope, receive, never_reads))  # type: ignore[arg-type]
+        await asyncio.wait_for(ran.wait(), 10)
+        for _ in range(50):
+            await asyncio.sleep(0.01)
+            if not restorer._asks:
+                break
+        assert held_while_running == [True]
+        assert not restorer._asks
+        task.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await task
+
+    asyncio.run(run())
+
+
+def test_an_ask_that_never_ends_stops_holding_a_league_after_a_minute(
+    store: LeagueCopies, memory: Memory, clock: Clock
+) -> None:
+    restorer = make(store, memory, clock, memory_bytes=250 * MEMORY_PER_PAYLOAD_BYTE)
+
+    async def run() -> None:
+        await send(restorer, memory, 1, "a", Kind.WAIVERS, size=100)
+        reading = restorer.reading(FastAPI(), 1, "a", (Kind.WAIVERS,))
+        await reading.__aenter__()  # never exited: a stuck read
+        clock.pass_(1)
+        for account in (2, 3):
+            await send(restorer, memory, account, "a", Kind.WAIVERS, size=100)
+        assert ("account:1", "a") in memory.held  # busy: the others give way
+        clock.pass_(61)
+        await send(restorer, memory, 4, "a", Kind.WAIVERS, size=100)
+        assert ("account:1", "a") not in memory.held
+
+    asyncio.run(run())

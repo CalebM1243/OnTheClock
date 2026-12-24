@@ -438,6 +438,8 @@ and gone leaves the process some of its pages); docs/CAPACITY.md."""
 BACKGROUND_GRACE_SECONDS = 30.0
 """A league only the server itself read (a phone alert, the daily look over everyone's
 leagues) is kept this long, so the read that asked for it finds it."""
+ASK_MAX_SECONDS = 60.0
+"""The longest an ask keeps leagues busy, so a stuck read can never pin memory for good."""
 
 Release = Callable[[str, str, frozenset[Kind]], None]
 """``(caller key, league id, kinds)``: take what these kinds of read put in the memory
@@ -485,9 +487,10 @@ class Restorer:
         """When ESPN was read for each read in memory (wall clock)."""
         self._used: dict[tuple[int, str], float] = {}
         """When each league in memory was last used (a send or a page), on ``clock``."""
-        self._asks: dict[tuple[int, str | None], int] = {}
+        self._asks: dict[tuple[int, str | None], list[float]] = {}
         """Asks that are bringing back and reading leagues right now (:meth:`reading`),
-        by account and league (``None``: all the account's): those leagues are busy."""
+        by account and league (``None``: all the account's), with when each began: those
+        leagues are busy, for at most ``ASK_MAX_SECONDS`` each."""
         self._stamp: dict[tuple[int, str], int] = {}
         """The order leagues were put in the stores (the stores keep an account's latest
         ten)."""
@@ -655,16 +658,17 @@ class Restorer:
         ends: a league it asked for (or all the account's) is never let go of meanwhile, so
         what it brought back or listed is there to read. Read inside the block."""
         ask = (account, league_id)
-        self._asks[ask] = self._asks.get(ask, 0) + 1
+        began = self._clock()
+        self._asks.setdefault(ask, []).append(began)
         try:
             await self.restore(app, account, league_id, kinds, exact=exact, background=background)
             yield
         finally:
-            left = self._asks[ask] - 1
-            if left:
-                self._asks[ask] = left
-            else:
-                del self._asks[ask]
+            began_list = self._asks.get(ask, [])
+            if began in began_list:
+                began_list.remove(began)
+            if not began_list:
+                self._asks.pop(ask, None)
 
     async def restore(
         self,
@@ -768,10 +772,15 @@ class Restorer:
     def _kinds(self, account: int, league_id: str) -> list[tuple[int, str, Kind]]:
         return [k for k in self._current if k[:2] == (account, league_id)]
 
+    def _asked(self, ask: tuple[int, str | None]) -> bool:
+        """An ask for this is reading, and began less than ``ASK_MAX_SECONDS`` ago."""
+        now = self._clock()
+        return any(now - began < ASK_MAX_SECONDS for began in self._asks.get(ask, ()))
+
     def _busy(self, league: tuple[int, str]) -> bool:
         """A save, a restore or an ask reading it is going on: it is never let go of then."""
         lock = self._locks.get(league[0])
-        asked = (league[0], None) in self._asks or league in self._asks
+        asked = self._asked((league[0], None)) or self._asked(league)
         return league in self._saving or asked or (lock is not None and lock.locked())
 
     # How far each round of letting go reaches: the leagues held back per account, and
@@ -948,4 +957,4 @@ def restored(*kinds: Kind) -> Any:
         async with restorer.reading(request.app, account, league, kinds):
             yield
 
-    return Depends(restore)
+    return Depends(restore, scope="function")
