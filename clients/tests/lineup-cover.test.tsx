@@ -83,9 +83,7 @@ function lineup(slot: string, fixed = false): LineupOut {
     high: 18,
     locked: false,
     rain: false,
-    scored: null,
     counted: null,
-    kickoff: null,
   };
   const dart = {
     playerId: "dart",
@@ -127,9 +125,6 @@ function lineup(slot: string, fixed = false): LineupOut {
     closeCalls: [],
     best: [{ slot: "WR", player: fresh }],
     projectionsAt: "2026-12-15T12:00:00Z",
-    survive: null,
-    live: null,
-    autoSubs: [],
     rainPending: false,
   };
 }
