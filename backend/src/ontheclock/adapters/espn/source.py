@@ -604,6 +604,8 @@ class EspnFeeds:
         # the one started after it, so a viewer of the old one can be sent on.
         self._last: OrderedDict[tuple[str, tuple[str, str]], str] = OrderedDict()
         self._moved: OrderedDict[str, str] = OrderedDict()
+        self._ended_owners: OrderedDict[str, object | None] = OrderedDict()
+        """Who started each ended feed: its board can be read for some minutes more."""
         self._lists: dict[tuple[str, str, str], tuple[EspnPlayer, ...]] = {}
         """The last player list each client sent for a league and season."""
 
@@ -745,6 +747,12 @@ class EspnFeeds:
             latest = newer
         return None if latest == feed_id else self.get(latest)
 
+    def owner_of(self, feed_id: str) -> object | None:
+        """Who started ``feed_id``, also after it ended; ``None``: not known, or started
+        without a caller."""
+        feed = self.get(feed_id)
+        return feed.owner if feed is not None else self._ended_owners.get(feed_id)
+
     def open_feeds(self) -> list[EspnFeed]:
         """Every feed that has not ended, oldest first."""
         self._prune()
@@ -762,6 +770,9 @@ class EspnFeeds:
     def end(self, feed_id: str) -> None:
         feed = self._feeds.pop(feed_id, None)
         if feed is not None:
+            self._ended_owners[feed_id] = feed.owner
+            while len(self._ended_owners) > MAX_REMEMBERED_FEEDS:
+                self._ended_owners.popitem(last=False)
             feed.source.close()
             if self._on_end is not None:
                 try:

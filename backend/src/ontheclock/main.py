@@ -1775,9 +1775,8 @@ def espn_parts(
     )
 
     def may_read(caller: Caller, feed_id: str) -> bool:
-        # A replaced feed's session can outlive it for a moment: it stays its owner's.
-        feed = feeds.get(feed_id) or feeds.moved_to(feed_id)
-        return feed is None or may_read_owned(feed.owner, caller)
+        # A feed's session outlives it for some minutes: it stays its owner's.
+        return may_read_owned(feeds.owner_of(feed_id), caller)
 
     def moved_to(
         caller: Caller, draft_id: str, manager_id: str | None
@@ -1888,7 +1887,8 @@ def practice_parts(
 
     def may_read(caller: Caller, draft_id: str) -> bool:
         draft = drafts.get(draft_id)
-        return draft is None or may_read_owned(draft.owner, caller)
+        # An ended draft's session outlives it for some minutes: nobody reads that.
+        return draft is not None and may_read_owned(draft.owner, caller)
 
     channels = channels_for(
         hub,
