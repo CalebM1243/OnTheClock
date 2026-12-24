@@ -360,7 +360,7 @@ The app opened from the home screen registers the worker (`boot-guard.js` loads
 be fetched (no network, 12 seconds of silence, or a 502, 503 or 504 during a deploy) the
 worker shows `offline.html`, which reloads by itself when the phone is back online. Pages
 are always asked of the network first and are never cached, so a deploy still reaches
-phones at once. Only `offline.html` and `offline.js` are kept.
+phones at once. Only `offline.html` and `offline.js` are kept (and the record below).
 
 **To switch it off** (the worker is what a broken screen would break): ship `sw.js` without
 its `fetch` listener. The file is served with `no-cache` and is fetched again on each
@@ -368,6 +368,25 @@ opening, so phones pick the change up by themselves. Push alerts are unaffected.
 
 **Changing the screen:** `sw.js` names its cache after a hash of the two files, and
 `tests/offline.test.ts` fails until the name is updated.
+
+## Where a tap lands, and the number on the icon
+
+A tap goes to the home-screen app if it is open (moved to the link if it shows another
+page), else opens the app where it is installed, else uses a League tab in the browser,
+else opens a new window. The worker can't see which window is the app, so it asks each
+page (`app-mode.js` answers `standalone` or `browser`; 300 ms of silence counts as
+browser). The League page opened from the home screen writes the word `installed` in the
+browser's cache; nothing else is in it. The Guide, Privacy and Terms pages run no script,
+so an app showing one of them isn't seen as the app.
+
+On iPhone the icon shows the number of our alerts still on the screen (the test alert not
+counted), cleared when the app comes to the front or an alert is tapped. Android shows its
+own dot.
+
+A phone asleep for days may drop the worker; a tap on an iPhone then opens the start page,
+which is League. **Not tried on a real iPhone.** To check once: send a test alert with the
+app closed and tap it, then again with the app open on the Board. Write the outcome here.
+(WebKit bug 268797 reports that opening a window while the app is open can be unreliable.)
 
 ## All my leagues
 

@@ -125,7 +125,8 @@ Shared, not per account (public data, or counters):
 ## In the browser (the web app's cache)
 
 The service worker (`clients/src/dashboard/public/sw.js`) keeps two files of ours in the
-browser's cache, `offline.html` and `offline.js`, the "No signal" screen. Never a league,
+browser's cache, `offline.html` and `offline.js`, the "No signal" screen, and, once the
+app is on the home screen, a record holding only the word `installed`. Never a league,
 a lineup, an API answer or a normal page.
 
 ## In the browser (extension storage)
