@@ -13,7 +13,14 @@ import type { Client, PracticeFetch } from "../src/practice/load";
 import { SetupForm } from "../src/practice/Setup";
 import { setupFromKnown } from "../src/site/espn-known";
 import { LeagueBar } from "../src/site/LeagueBar";
-import { DEFAULT_SETUP, cleanSetup, setupFromSleeper } from "../src/site/league-setup";
+import { rememberEspn, rememberPlatform, rememberSleeper } from "../src/site/league-link";
+import {
+  DEFAULT_SETUP,
+  cleanSetup,
+  loadSetup,
+  saveSetup,
+  setupFromSleeper,
+} from "../src/site/league-setup";
 
 afterEach(cleanup);
 
@@ -94,6 +101,47 @@ describe("the setup", () => {
       filled,
     );
     expect(espn.defenders).toBe(0);
+  });
+});
+
+describe("switching leagues", () => {
+  const idp = () => {
+    const store = new Store();
+    saveSetup(store, {
+      ...DEFAULT_SETUP,
+      platform: "sleeper",
+      source: { kind: "sleeper", id: LEAGUE },
+      defenders: 5,
+    });
+    return store;
+  };
+
+  it.each([
+    [
+      "another Sleeper league",
+      (s: Store) => {
+        rememberPlatform(s, "sleeper");
+        rememberSleeper(s, { leagueId: "1180208371531350017", username: "me" });
+      },
+    ],
+    [
+      "an ESPN league",
+      (s: Store) => {
+        rememberPlatform(s, "espn");
+        rememberEspn(s, "7");
+      },
+    ],
+  ])("forgets the old league's defenders on choosing %s", (_name, choose) => {
+    const store = idp();
+    choose(store);
+    expect(loadSetup(store).defenders).toBe(0);
+  });
+
+  it("keeps them when the same league is chosen again", () => {
+    const store = idp();
+    rememberPlatform(store, "sleeper");
+    rememberSleeper(store, { leagueId: LEAGUE, username: "me" });
+    expect(loadSetup(store).defenders).toBe(5);
   });
 });
 

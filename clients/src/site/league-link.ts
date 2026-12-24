@@ -66,8 +66,8 @@ export function leagueOnLeaguePage(store: Store): Source {
  * read from it, and the bar says so. */
 function namingLeague(setup: LeagueSetup, source: Source): LeagueSetup {
   if (sameSource(setup.source, source)) return setup;
-  // The old league's draft spot and order say nothing about this one.
-  return { ...setup, source, settingsRead: false, slot: 0, linear: false };
+  // The old league's draft spot, order and defender spots say nothing about this one.
+  return { ...setup, source, settingsRead: false, slot: 0, linear: false, defenders: 0 };
 }
 
 /** After a choice on the League page: the record names that league too. */
