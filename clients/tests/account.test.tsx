@@ -583,7 +583,7 @@ describe("Sign out everywhere else", () => {
   it("reads the server's counts", async () => {
     const { fetch, posts } = withOthers({
       status: 200,
-      body: { sessions_ended: 2, phones_removed: 1 },
+      body: { sessionsEnded: 2, phonesRemoved: 1 },
     });
     expect(await signOutOthers(fetch, BASE, TOKEN)).toEqual({
       kind: "done",
@@ -600,7 +600,7 @@ describe("Sign out everywhere else", () => {
   });
 
   it("says what was done and that this browser stays signed in", async () => {
-    const { fetch } = withOthers({ status: 200, body: { sessions_ended: 1, phones_removed: 2 } });
+    const { fetch } = withOthers({ status: 200, body: { sessionsEnded: 1, phonesRemoved: 2 } });
     render(<AccountApp serverUrl={BASE} storage={keyed()} fetch={fetch} />);
     fireEvent.click(await screen.findByRole("button", { name: "Sign out everywhere else" }));
     const note = await screen.findByRole("status");

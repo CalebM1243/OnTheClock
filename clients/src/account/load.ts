@@ -297,14 +297,14 @@ export function signOutOthers(
     fetchFn,
     baseUrl,
     token,
-    { method: "POST", body: "{}" },
+    { method: "POST" },
     (status, body, sentKey) => {
       if (status !== 200) return failure(status, body, sentKey);
-      const value = body as { sessions_ended?: unknown; phones_removed?: unknown } | null;
+      const value = body as { sessionsEnded?: unknown; phonesRemoved?: unknown } | null;
       const count = (n: unknown): n is number =>
         typeof n === "number" && Number.isInteger(n) && n >= 0;
-      return count(value?.sessions_ended) && count(value?.phones_removed)
-        ? { kind: "done", sessionsEnded: value.sessions_ended, phonesRemoved: value.phones_removed }
+      return count(value?.sessionsEnded) && count(value?.phonesRemoved)
+        ? { kind: "done", sessionsEnded: value.sessionsEnded, phonesRemoved: value.phonesRemoved }
         : { kind: "problem", message: "The server's answer didn't make sense." };
     },
     timeoutMs,
