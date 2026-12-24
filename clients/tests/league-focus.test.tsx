@@ -17,7 +17,6 @@ const TOKEN = "league-token-0123456789";
 const LINEUP = {
   week: 16,
   team: "Little Lambs",
-  autoSubs: [],
   opponent: "Rams",
   noOdds: null,
   notes: [],
@@ -36,8 +35,6 @@ const LINEUP = {
   closeCalls: [],
   best: [],
   projectionsAt: "2026-12-27T15:50:00Z",
-  survive: null,
-  live: null,
   rainPending: false,
 } as LineupOut;
 

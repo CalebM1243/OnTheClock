@@ -191,3 +191,8 @@ jobs:
         run: |
           (cd ../backend && uv run python ../clients/scripts/record_channel.py "$RUNNER_TEMP/channel.json")
           OTC_RECORDED_CHANNEL="$RUNNER_TEMP/channel.json" npx vitest run tests/contract.test.ts
+      - name: What the backend's Lineup route sends today still fits
+        timeout-minutes: 3
+        run: |
+          (cd ../backend && uv run python ../clients/scripts/record_lineup.py "$RUNNER_TEMP/lineup.json")
+          OTC_RECORDED_LINEUP="$RUNNER_TEMP/lineup.json" npx vitest run tests/lineup-recorded.test.tsx

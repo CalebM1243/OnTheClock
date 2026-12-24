@@ -38,6 +38,7 @@ import { PageHeader } from "../site/PageHeader";
 import { KeyForm } from "../site/KeyForm";
 import { LeagueBar, type LeagueBarProps } from "../site/LeagueBar";
 import { loadSetup, saveSetup, type LeagueSetup } from "../site/league-setup";
+import { leagueKey, loadReady, printedFor, rememberPrinted, type Printed } from "../site/ready";
 import { SiteFooter } from "../ui/SiteNav";
 
 export interface CheatSheetProps {
@@ -54,6 +55,8 @@ interface Made {
   readonly slot: number;
   /** True when the draft spot was not known and the sheet shows pick 1: it says so. */
   readonly spotNotKnown?: boolean;
+  /** What this sheet is for, as of when it was made (the Get ready list keeps it at Print). */
+  readonly for?: { readonly key: string; readonly printed: Printed };
 }
 
 type Step =
@@ -129,14 +132,7 @@ export function CheatSheetApp(props: CheatSheetProps): JSX.Element {
       setStep(answer);
       return;
     }
-    setStep({
-      kind: "sheet",
-      made: {
-        sheet: answer.value,
-        slot: settings.slot,
-        spotNotKnown: setup.slot === 0 && !setup.auction,
-      },
-    });
+    setStep({ kind: "sheet", made: madeFrom(answer.value, settings, setup, storage) });
   };
   return (
     <div class="ots-frame cs-frame">
@@ -163,6 +159,23 @@ export function CheatSheetApp(props: CheatSheetProps): JSX.Element {
       <SiteFooter />
     </div>
   );
+}
+
+/** A sheet made from the settings, with what it is for (the Get ready list keeps that when
+ * it is printed): the settings sent and the league's date as they were at this moment. */
+function madeFrom(
+  sheet: SheetBody,
+  settings: SheetSettings,
+  setup: LeagueSetup,
+  storage: TextStore,
+): Made {
+  const key = leagueKey(setup.source);
+  const spotNotKnown = setup.slot === 0 && !setup.auction;
+  const base = { sheet, slot: settings.slot, spotNotKnown };
+  if (key === null) return base;
+  const facts = loadReady(storage).facts[key];
+  const spot = spotNotKnown ? 0 : settings.slot;
+  return { ...base, for: { key, printed: printedFor(settings, spot, facts, 0) } };
 }
 
 async function build(server: Server, draftId: string, slot: number): Promise<Step> {
@@ -206,7 +219,21 @@ function ModeSwitch(props: { readonly mode: Mode; readonly onMode: (mode: Mode) 
 function StepView(props: StepProps): JSX.Element {
   const { step } = props;
   if (step.kind === "sheet") {
-    return <Sheet made={step.made} tags={props.tags} onBack={() => props.onMode(props.mode)} />;
+    const { storage } = props;
+    const made = step.made.for;
+    // Printed for a league's settings (not for a Sleeper draft picked by link).
+    const onPrint =
+      props.mode === "settings" && made !== undefined
+        ? () => rememberPrinted(storage, made.key, { ...made.printed, at: Date.now() })
+        : undefined;
+    return (
+      <Sheet
+        made={step.made}
+        tags={props.tags}
+        onBack={() => props.onMode(props.mode)}
+        {...(onPrint === undefined ? {} : { onPrint })}
+      />
+    );
   }
   return (
     <section class="ots-card cs-noprint" aria-labelledby="cs-title">
@@ -492,6 +519,7 @@ export function readAtLine(readAt: string | null | undefined, timeZone?: string)
 function SheetHead(props: {
   readonly made: Made;
   readonly onBack?: (() => void) | undefined;
+  readonly onPrint?: (() => void) | undefined;
 }): JSX.Element {
   const { slot } = props.made;
   const { snapshot, advice: served } = props.made.sheet;
@@ -519,7 +547,14 @@ function SheetHead(props: {
           Change settings
         </button>
       )}
-      <button type="button" class="cs-noprint" onClick={() => window.print()}>
+      <button
+        type="button"
+        class="cs-noprint"
+        onClick={() => {
+          props.onPrint?.();
+          window.print();
+        }}
+      >
         Print
       </button>
     </header>
@@ -567,6 +602,8 @@ export function Sheet(props: {
   readonly made: Made;
   readonly tags?: ReadonlyMap<string, PlayerTag>;
   readonly onBack?: () => void;
+  /** Told when Print is pressed (the Get ready list keeps what the sheet was printed for). */
+  readonly onPrint?: () => void;
 }): JSX.Element {
   const tags = props.tags ?? NO_TAGS;
   const { slot } = props.made;
@@ -587,7 +624,7 @@ export function Sheet(props: {
   const out = standsIn ? [] : targetsOut(rows, tags);
   return (
     <article class="cs-sheet" aria-label="Backup draft cheat sheet">
-      <SheetHead made={props.made} onBack={props.onBack} />
+      <SheetHead made={props.made} onBack={props.onBack} onPrint={props.onPrint} />
       <MarksNote printed={printed} out={out} tags={tags} taken={takenIds(snapshot)} />
       <div class="cs-grid">
         {groups.map((g) => (

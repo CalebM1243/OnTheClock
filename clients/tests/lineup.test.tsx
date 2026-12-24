@@ -25,9 +25,7 @@ function p(name: string, projected = 10, injury: string | null = null): LineupPl
     high: 18,
     locked: false,
     rain: false,
-    scored: null,
     counted: null,
-    kickoff: null,
   };
   return { playerId: name, name, position: "WR", team: "KC", injury, projected, ...range };
 }
@@ -83,9 +81,6 @@ const LINEUP: LineupOut = {
     { slot: "K", player: null },
   ],
   projectionsAt: "2026-12-15T12:00:00Z",
-  survive: null,
-  live: null,
-  autoSubs: [],
   rainPending: false,
 };
 
@@ -806,13 +801,10 @@ describe("how sure the lineup advice is", () => {
 
   // The server leaves `survive` out of the answer when there is none; it is never null.
   it.each([["sleeper"], ["espn"]] as const)(
-    "still says tested when the server leaves survive out (%s)",
+    "says tested when the server leaves survive out (%s)",
     (platform) => {
-      const { survive: _gone, ...sent } = LINEUP;
-      void _gone;
-      const text = sure(sent as unknown as LineupOut, platform);
-      expect(text).not.toBe("How sure: estimates only.");
-      expect(text).toBe(sure(LINEUP, platform));
+      expect("survive" in LINEUP).toBe(false);
+      expect(sure(LINEUP, platform)).not.toBe("How sure: estimates only.");
     },
   );
 

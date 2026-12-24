@@ -3144,6 +3144,17 @@
       ],
       "title": "Budget"
      },
+     "draftDate": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Draftdate"
+     },
      "draftSlot": {
       "anyOf": [
        {
@@ -3158,6 +3169,11 @@
      "draftType": {
       "title": "Drafttype",
       "type": "string"
+     },
+     "drafted": {
+      "default": false,
+      "title": "Drafted",
+      "type": "boolean"
      },
      "leagueId": {
       "title": "Leagueid",
@@ -3181,6 +3197,11 @@
        }
       ],
       "title": "Passtd"
+     },
+     "readAgeSeconds": {
+      "default": 0,
+      "title": "Readageseconds",
+      "type": "integer"
      },
      "scoring": {
       "anyOf": [
@@ -4223,6 +4244,17 @@
       "title": "Budget",
       "type": "integer"
      },
+     "draftDate": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Draftdate"
+     },
      "draftType": {
       "enum": [
        "snake",
@@ -4231,6 +4263,11 @@
       ],
       "title": "Drafttype",
       "type": "string"
+     },
+     "drafted": {
+      "default": false,
+      "title": "Drafted",
+      "type": "boolean"
      },
      "flex": {
       "title": "Flex",
@@ -4783,7 +4820,8 @@
        "$ref": "#/components/schemas/AutoSubOut"
       },
       "title": "Autosubs",
-      "type": "array"
+      "type": "array",
+      "x-omitted": true
      },
      "best": {
       "items": {
@@ -4825,7 +4863,8 @@
        {
         "type": "null"
        }
-      ]
+      ],
+      "x-omitted": true
      },
      "noOdds": {
       "anyOf": [
@@ -4923,7 +4962,8 @@
      "rainPending": {
       "default": false,
       "title": "Rainpending",
-      "type": "boolean"
+      "type": "boolean",
+      "x-omitted": true
      },
      "startersKnown": {
       "title": "Startersknown",
@@ -4937,7 +4977,8 @@
        {
         "type": "null"
        }
-      ]
+      ],
+      "x-omitted": true
      },
      "team": {
       "title": "Team",
@@ -5026,12 +5067,14 @@
         "type": "null"
        }
       ],
-      "title": "Kickoff"
+      "title": "Kickoff",
+      "x-omitted": true
      },
      "locked": {
       "default": false,
       "title": "Locked",
-      "type": "boolean"
+      "type": "boolean",
+      "x-omitted": true
      },
      "low": {
       "title": "Low",
@@ -5063,7 +5106,8 @@
      "rain": {
       "default": false,
       "title": "Rain",
-      "type": "boolean"
+      "type": "boolean",
+      "x-omitted": true
      },
      "scored": {
       "anyOf": [
@@ -5074,7 +5118,8 @@
         "type": "null"
        }
       ],
-      "title": "Scored"
+      "title": "Scored",
+      "x-omitted": true
      },
      "team": {
       "anyOf": [
