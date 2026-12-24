@@ -8,7 +8,7 @@ export const ODDS_CSS = `
 .otl-other .otl-end { fill: var(--ot-faint); font-size: 11px; }
 .otl-mine path { stroke: var(--ot-series-1); stroke-width: 3.5; }
 .otl-mine circle:not(.otl-swing) { fill: var(--ot-series-1); }
-.otl-mine .otl-end { fill: var(--ot-accent); font-size: 12px; font-weight: 700; }
+.otl-mine .otl-end { fill: var(--ot-accent-mark); font-size: 12px; font-weight: 700; }
 .otl-picked path { stroke: var(--ot-series-2); stroke-width: 3; stroke-dasharray: 8 4; }
 .otl-picked rect { fill: var(--ot-series-2); }
 .otl-picked .otl-end { fill: var(--ot-link); font-size: 12px; font-weight: 700; }

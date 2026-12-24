@@ -8,7 +8,6 @@ import { useState } from "preact/hooks";
 
 import type { DynastyValuedPlayer } from "../core/api.gen";
 import { Sized } from "../stats/charts";
-import { CHART } from "../site/tokens";
 
 const HEIGHT = 180;
 const PAD = { left: 40, right: 12, top: 10, bottom: 24 };
@@ -61,7 +60,7 @@ function Curve(props: {
       >
         {ticksY.map((v) => (
           <g key={v}>
-            <line x1={PAD.left} x2={width - PAD.right} y1={y(v)} y2={y(v)} stroke={CHART.grid} />
+            <line x1={PAD.left} x2={width - PAD.right} y1={y(v)} y2={y(v)} stroke="var(--ot-grid)" />
             <text x={PAD.left - 8} y={y(v) + 4} text-anchor="end" class="otdy-tick">
               {v.toFixed(0)}
             </text>

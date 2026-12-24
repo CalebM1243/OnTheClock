@@ -5,7 +5,7 @@ export const REGRET_CSS = `
 .otb-row { display: grid; grid-template-columns: minmax(80px, 150px) 1fr auto; gap: 2px var(--ot-space-3); align-items: center; }
 .otb-name { font-weight: 600; overflow-wrap: anywhere; }
 .otb-bar { height: 12px; border-radius: 6px; background: var(--ot-inset); border: 1px solid var(--ot-line); overflow: hidden; }
-.otb-fill { display: block; height: 100%; background: var(--ot-accent); border-radius: 6px; }
+.otb-fill { display: block; height: 100%; background: var(--ot-accent-mark); border-radius: 6px; }
 .otb-num { font-variant-numeric: tabular-nums; font-weight: 700; color: var(--ot-text); text-align: right; }
 .otb-sub { grid-column: 1 / -1; color: var(--ot-muted); font-size: var(--ot-text-sm); }
 @media (max-width: 520px) { .otb-row { grid-template-columns: 1fr auto; } .otb-bar { grid-column: 1 / -1; grid-row: 2; } .otb-sub { grid-row: 3; } }

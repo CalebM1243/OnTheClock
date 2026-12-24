@@ -88,9 +88,9 @@ const RECONNECT_MAX_MS = 30_000;
 export const MAX_PORT_FAILURES = 10;
 
 const HOST_CSS_OPEN =
-  "all: initial; position: fixed; top: 12px; right: 12px; bottom: 12px; width: 400px; max-width: calc(100vw - 24px); z-index: 2147483000; border-radius: 16px; overflow: hidden; border: 1px solid #2a323d; box-shadow: 0 24px 60px rgba(0,0,0,0.55); display: block;";
+  "all: initial; color-scheme: light dark; position: fixed; top: 12px; right: 12px; bottom: 12px; width: 400px; max-width: calc(100vw - 24px); z-index: 2147483000; border-radius: 16px; overflow: hidden; border: 1px solid light-dark(#dcd4c6, #443229); box-shadow: 0 24px 60px rgba(0,0,0,0.55); display: block;";
 const HOST_CSS_FOLDED =
-  "all: initial; position: fixed; right: 16px; bottom: 16px; z-index: 2147483000; display: block;";
+  "all: initial; color-scheme: light dark; position: fixed; right: 16px; bottom: 16px; z-index: 2147483000; display: block;";
 
 export class Overlay {
   private readonly store = new DraftStore();

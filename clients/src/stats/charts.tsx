@@ -12,14 +12,13 @@
 import type { ComponentChildren, JSX } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 
-import { CHART, COLOR } from "../site/tokens";
 
-export const OURS = CHART.series[0];
-export const OTHER = CHART.series[1];
-const SURFACE = COLOR.surface;
-const INK = COLOR.text;
-const MUTED = COLOR.muted;
-const GRID = CHART.grid;
+export const OURS = "var(--ot-series-1)";
+export const OTHER = "var(--ot-series-2)";
+const SURFACE = "var(--ot-surface)";
+const INK = "var(--ot-text)";
+const MUTED = "var(--ot-muted)";
+const GRID = "var(--ot-grid)";
 
 export const DEFAULT_WIDTH = 640;
 export const STACK_BELOW = 520;
