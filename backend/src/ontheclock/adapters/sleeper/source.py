@@ -243,17 +243,7 @@ class SleeperDraftSource:
         self._monotonic = monotonic
         self._sleep = sleep
         self._players = players
-        self._sent: dict[int, tuple[Position | None, DraftPick]] = {}
-        """Every pick on the board as last sent, with the position its own data gave."""
-        self._fitted: tuple[object, object] = (None, None)
-        """The player list and roster the positions on the board were last read with."""
         self._league_data: _LeagueData | None = None
-        self._league_stale = False
-        """The kept league data is to be read again (see :meth:`_load_league_data`)."""
-        self._league_read_at = -math.inf
-        self._league_life = LEAGUE_SECONDS + zlib.crc32(draft_id.encode()) % LEAGUE_SPREAD
-        """How long before the start the league data is kept: its own for each draft,
-        so drafts that start on the hour don't all read at once."""
         # Live-stream state.
         self._context: DraftContext | None = None
         self._seen: dict[int, _Made] = {}  # pick_no -> who, by which team, for what
@@ -289,13 +279,6 @@ class SleeperDraftSource:
         difference (see :attr:`_shared`)."""
         self._reread = False
         """The next tick reads everything from Sleeper (see :meth:`watched_by`)."""
-        self._doubted = False
-        """A feed said the draft changed: the next tick reads it (see :meth:`_weigh`)."""
-        self._claim: tuple[object, object] | None = None
-        self._claim_at = -math.inf
-        self._known: tuple[SleeperDraft, frozenset[_Trade] | None] | None = None
-        """Sleeper's last answer about the draft and its traded picks (``None``: a
-        draft of no league, whose trades are not read)."""
         self._distrust_until = -math.inf
         self._draft_read_at = -math.inf
         """When Sleeper itself last answered about the draft (see :meth:`_fed_draft`)."""
@@ -303,6 +286,27 @@ class SleeperDraftSource:
         """Sleeper's time of the latest action at the last check of the fed block; a
         fed draft from before it is not used (see :func:`_moment`)."""
         self._verified_at = -math.inf
+        self._init_change_state()
+
+    def _init_change_state(self) -> None:
+        """What is kept to notice what a commissioner changes mid-draft."""
+        self._sent: dict[int, tuple[Position | None, DraftPick]] = {}
+        """Every pick on the board as last sent, with the position its own data gave."""
+        self._fitted: tuple[object, object] = (None, None)
+        """The player list and roster the positions on the board were last read with."""
+        self._league_stale = False
+        """The kept league data is to be read again (see :meth:`_load_league_data`)."""
+        self._league_read_at = -math.inf
+        self._league_life = LEAGUE_SECONDS + zlib.crc32(self._draft_id.encode()) % LEAGUE_SPREAD
+        """How long before the start the league data is kept: its own for each draft,
+        so drafts that start on the hour don't all read at once."""
+        self._doubted = False
+        """A feed said the draft changed: the next tick reads it (see :meth:`_weigh`)."""
+        self._claim: tuple[object, object] | None = None
+        self._claim_at = -math.inf
+        self._known: tuple[SleeperDraft, frozenset[_Trade] | None] | None = None
+        """Sleeper's last answer about the draft and its traded picks (``None``: a
+        draft of no league, whose trades are not read)."""
         self._paused_read_at = -math.inf
         """When a paused draft's picks were last read (see :meth:`_paused_picks_due`)."""
 
