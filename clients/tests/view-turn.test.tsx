@@ -13,6 +13,8 @@ import {
   buildView,
   takenPlayers,
   reasonsFor,
+  TOSS_UP_PLANNED_POINTS,
+  tossUpLine,
   tossUpWith,
 } from "../src/core/view";
 import { demoDynasty, demoMessages } from "../src/demo/scenario";
@@ -32,13 +34,14 @@ function adviceWith(change: (message: any) => void, picksMade = 30): AdviceMessa
   return message;
 }
 
-function withGap(gap: number | null, planned = false): DraftState {
-  const state = demoState({ picksMade: 30 });
+function withGap(gap: number | null, planned = false, picksMade = 30): DraftState {
+  const state = demoState({ picksMade });
   return reduce(state, {
     kind: "message",
     message: adviceWith((message) => {
       message.advice.advice.options[1].behindBest = gap;
       message.advice.advice.orderedBy = planned ? "planner" : "advice";
+      message.advice.onTheClock = picksMade === 30;
     }),
   });
 }
@@ -66,19 +69,79 @@ const option = (over: Partial<Option>): Option => ({
 });
 
 describe("toss-ups", () => {
-  it("is one point, the line the advice itself draws", () => {
+  it("is one point for a quick answer, three for the whole-draft check's", () => {
     expect(TOSS_UP_POINTS).toBe(1);
+    expect(TOSS_UP_PLANNED_POINTS).toBe(3);
+    expect(tossUpLine(false)).toBe(1);
+    expect(tossUpLine(true)).toBe(3);
   });
 
   it.each([
     [0, "Toss-up with Kyren Williams"],
-    [0.9, "Toss-up with Kyren Williams (0.9 points a season)"],
-    [1.0, "Toss-up with Kyren Williams (1 point a season)"],
-    [1.1, null],
+    [0.9, "Toss-up with Kyren Williams"],
+    [1.0, "Toss-up with Kyren Williams"],
+    [1.1, "Toss-up with Kyren Williams"],
+    [2.9, "Toss-up with Kyren Williams"],
+    [3.0, "Toss-up with Kyren Williams"],
+    [3.1, null],
     [null, null],
-  ])("a gap of %s on a planned order", (gap, badge) => {
+  ])("a gap of %s on a planned order (no number said)", (gap, badge) => {
     const best = buildView(withGap(gap, true), 7, NOW).advice.best!;
     expect(best.tossUp).toBe(badge);
+  });
+
+  it.each([
+    [0, "Toss-up with Kyren Williams"],
+    [0.9, "Toss-up with Kyren Williams (0.9 points)"],
+    [1.0, "Toss-up with Kyren Williams (1 point)"],
+    [1.1, null],
+    [2.9, null],
+  ])("a gap of %s on a quick answer", (gap, badge) => {
+    const best = buildView(withGap(gap, false), 7, NOW).advice.best!;
+    expect(best.tossUp).toBe(badge);
+  });
+
+  describe("with several options inside the line", () => {
+    const rows = (...gaps: number[]): Option[] =>
+      gaps.map((gap, index) =>
+        option({ playerId: `p${index}`, name: `Player ${index}`, behindBest: gap }),
+      );
+
+    it("names up to two, in order, and none that are outside it", () => {
+      expect(tossUpWith(rows(0, 0.4, 2.5), true)).toBe("Toss-up with Player 1 and Player 2");
+      expect(tossUpWith(rows(0, 0.4, 2.5, 2.9), true)).toBe("Toss-up with Player 1 and Player 2");
+      expect(tossUpWith(rows(0, 0.4, 3.5), true)).toBe("Toss-up with Player 1");
+      expect(tossUpWith(rows(0, 2, 5), true)).toBe("Toss-up with Player 1");
+    });
+
+    it("skips an option without a gap and keeps the quick answer to one name", () => {
+      expect(tossUpWith(rows(0, 0.4, 0.5), false)).toBe("Toss-up with Player 1 (0.4 points)");
+      expect(tossUpWith(rows(0, 5), true)).toBeNull();
+    });
+  });
+
+  it("says no 'points ahead' with a toss-up, and a far lead in whole points, as 'about'", () => {
+    const tie = buildView(withGap(2.9, true), 7, NOW).advice.best!;
+    expect(tie.reasons.join(" ")).not.toContain("ahead of");
+    const far = buildView(withGap(5.6, true), 7, NOW).advice.best!;
+    expect(far.tossUp).toBeNull();
+    expect(far.reasons.join(" ")).toContain(
+      "About 6 points a season ahead of Kyren Williams with the rest of the draft played out.",
+    );
+    const near = buildView(withGap(3.4, true), 7, NOW).advice.best!;
+    expect(near.reasons.join(" ")).toContain("About 3 points a season ahead");
+  });
+
+  it("between turns, a whole-draft lead inside the line is 'about level', with no number", () => {
+    for (const gap of [2.4, 3]) {
+      const best = buildView(withGap(gap, true, 20), 7, NOW).advice.best!;
+      expect(best.reasons.join(" ")).toContain(
+        "About level with Kyren Williams with the rest of the draft played out.",
+      );
+      expect(best.reasons.join(" ")).not.toMatch(/ahead of|\d points/);
+    }
+    const past = buildView(withGap(3.1, true, 20), 7, NOW).advice.best!;
+    expect(past.reasons.join(" ")).toContain("About 3 points a season ahead of Kyren Williams");
   });
 
   it("leaves out 'a season' when the order is not the planner's, and 'ahead of' when it is a toss-up", () => {
@@ -117,7 +180,7 @@ describe("toss-ups", () => {
         onRetry={() => {}}
       />,
     );
-    expect(screen.getByText("Toss-up with Kyren Williams (0.9 points a season)")).toBeTruthy();
+    expect(screen.getByText("Toss-up with Kyren Williams")).toBeTruthy();
   });
 });
 

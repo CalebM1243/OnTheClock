@@ -39,7 +39,8 @@ from ontheclock.prediction.universe import MIN_LIST_COVER, Universe
 from ontheclock.sessions import advice as advice_module
 from ontheclock.sessions.advice import AdviceLimits, ProjectionStore
 from ontheclock.sessions.predictions import PredictionLimits, PredictionService
-from ontheclock.sessions.room_list import MIN_LISTED, SleeperRoomList
+from ontheclock.sessions.room_list import MIN_LISTED, RoomLists, SleeperRoomList
+from ontheclock.sessions.sheet import SHEET_DRAFT_PREFIX
 from tests.conftest import FakeSleeperAPI
 from tests.factories import make_context, make_pick, make_player
 from tests.prediction_helpers import follower, make_spec, make_table, position_of
@@ -564,6 +565,38 @@ async def test_no_list_for_other_platforms_other_seasons_or_when_nothing_can_be_
     assert platform.calls == []  # which seasons are read is not the caller's choice
     down = FakePlatform(s2027=RuntimeError("down"), s2026=RuntimeError("down"))
     assert await _reader(down)(_sleeper()) is None
+
+
+def _espn_sheet(**overrides: Any) -> DraftContext:
+    return _sleeper(platform=Platform.ESPN, draft_id=f"{SHEET_DRAFT_PREFIX}abc", **overrides)
+
+
+async def test_an_espn_sheet_gets_sleepers_list_but_a_live_espn_draft_does_not() -> None:
+    platform = FakePlatform(s2027=_rows(adp_ppr=1.0, adp_std=1.0))
+    reader = _reader(platform)
+    places = await reader(_espn_sheet())
+    assert places is not None
+    assert len(places) == 80
+    live = _sleeper(platform=Platform.ESPN, draft_id="espn-" + "a" * 32)
+    assert await reader(live) is None  # exactly today's answer
+
+
+async def test_a_cheat_sheet_without_a_readable_list_gets_none_and_does_not_fail() -> None:
+    down = FakePlatform(s2027=RuntimeError("down"), s2026=RuntimeError("down"))
+    assert await _reader(down)(_espn_sheet()) is None
+    assert await RoomLists(_reader(down))(_espn_sheet()) is None
+
+
+async def test_espns_own_ranking_comes_before_sleepers_list_for_a_sheet() -> None:
+    espn = {"x": 1.0}
+
+    async def ranking(_context: Any) -> dict[str, float]:
+        return espn
+
+    platform = FakePlatform(s2027=_rows(adp_ppr=1.0, adp_std=1.0))
+    lists = RoomLists(ranking, _reader(platform))
+    assert await lists(_espn_sheet()) == espn
+    assert platform.calls == []  # ESPN's answered; Sleeper's was not even read
 
 
 # ----------------------------------------------------------------- the server

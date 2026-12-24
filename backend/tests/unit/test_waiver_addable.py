@@ -284,6 +284,32 @@ def test_look_again_from_wednesday_to_saturday() -> None:
     assert look_again(at("2027-11-03", "09:00")) == at("2027-11-07", "12:00")
 
 
+WEEK_1_2027 = lines(
+    KC=at("2027-09-09", "20:20"),  # Thursday
+    BUF=at("2027-09-12", "13:00"),
+    DEN=at("2027-09-13", "20:15"),
+)
+
+
+def test_look_again_names_only_a_sunday_with_games() -> None:
+    for day in ("2027-09-08", "2027-09-09", "2027-09-10", "2027-09-11"):
+        assert look_again(at(day, "09:00"), WEEK_1_2027) == at("2027-09-12", "12:00")
+    # The week before the opener: the coming Sunday (5 Sep) has no game.
+    for day in ("2027-09-01", "2027-09-02", "2027-09-03", "2027-09-04"):
+        assert look_again(at(day, "09:00"), WEEK_1_2027) is None
+    # No readable schedule: the weekday decides, as before.
+    assert look_again(at("2027-09-02", "09:00"), None) == at("2027-09-05", "12:00")
+
+
+def test_look_again_reads_the_sunday_in_eastern_time_not_utc() -> None:
+    # Monday 00:20 UTC is Sunday 8:20 PM Eastern: that Sunday has a game.
+    late = lines(KC=datetime(2027, 9, 13, 0, 20, tzinfo=UTC))
+    assert look_again(at("2027-09-10", "09:00"), late) == at("2027-09-12", "12:00")
+    # Sunday 03:00 UTC is still Saturday night Eastern: no game that Sunday.
+    early = lines(KC=datetime(2027, 9, 12, 3, 0, tzinfo=UTC))
+    assert look_again(at("2027-09-10", "09:00"), early) is None
+
+
 def _player(pid: str, points: float, position: str = "RB") -> LivePlayer:
     return LivePlayer(pid, pid, Position(position), "BUF", None, points, points)
 

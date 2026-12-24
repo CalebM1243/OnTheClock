@@ -7,14 +7,57 @@
 import type { JSX } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 
+import { currentPath, googleStartHref, useAccountProbe } from "./account-probe";
+
+/** Sign in with Google first, the access key folded under it. Used by every page that
+ * offers both, the draft page's setup included. */
+export function GoogleOrKey(props: {
+  readonly href: string;
+  /** Show the key field already open (a key was just turned away). */
+  readonly open?: boolean;
+  readonly children: JSX.Element | readonly JSX.Element[];
+}): JSX.Element {
+  return (
+    <>
+      <a class="otd-google" href={props.href}>
+        Sign in with Google
+      </a>
+      <details class="otd-key" open={props.open === true ? true : undefined}>
+        <summary>Use an access key instead</summary>
+        {props.children}
+      </details>
+    </>
+  );
+}
+
 export function KeyForm(props: {
   readonly wrongKey: boolean;
   readonly onKey: (key: string) => void;
 }): JSX.Element {
   const [value, setValue] = useState("");
+  // The key form shows at once; Google's button joins it if and when the server says so.
+  const google = useAccountProbe()?.google === true;
   // It can sit far from the button that needs it, so bring it into view.
   const form = useRef<HTMLFormElement>(null);
   useEffect(() => form.current?.scrollIntoView?.({ block: "center" }), []);
+  const field = (
+    <label>
+      Access key
+      <input
+        type="password"
+        autocomplete="off"
+        maxLength={512}
+        value={value}
+        onInput={(event) => setValue((event.target as HTMLInputElement).value)}
+      />
+    </label>
+  );
+  const wrong = props.wrongKey && (
+    <p class="otd-problem" role="alert">
+      That key didn't work. Check you copied all of it (it starts with otc_), or ask the person who
+      invited you for a new one.
+    </p>
+  );
   return (
     <form
       ref={form}
@@ -25,24 +68,28 @@ export function KeyForm(props: {
         if (key !== "") props.onKey(key);
       }}
     >
-      <p>This page is open to invited users. Enter your access key.</p>
-      <label>
-        Access key
-        <input
-          type="password"
-          autocomplete="off"
-          maxLength={512}
-          value={value}
-          onInput={(event) => setValue((event.target as HTMLInputElement).value)}
-        />
-      </label>
-      {props.wrongKey && (
-        <p class="otd-problem" role="alert">
-          That key didn't work. Check you copied all of it (it starts with otc_), or ask the person
-          who invited you for a new one.
-        </p>
+      {google ? (
+        <>
+          <p>
+            This page is open to invited users. Sign in with the Google account you were invited
+            with.
+          </p>
+          <GoogleOrKey href={googleStartHref(currentPath())} open={props.wrongKey}>
+            <>
+              {field}
+              {wrong}
+              <button type="submit">Use this key</button>
+            </>
+          </GoogleOrKey>
+        </>
+      ) : (
+        <>
+          <p>This page is open to invited users. Enter your access key.</p>
+          {field}
+          {wrong}
+          <button type="submit">Use this key</button>
+        </>
       )}
-      <button type="submit">Use this key</button>
     </form>
   );
 }

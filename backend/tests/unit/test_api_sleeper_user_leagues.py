@@ -53,10 +53,33 @@ def test_lists_this_seasons_leagues(sleeper: FakeSleeperAPI) -> None:
     assert response.status_code == 200, response.text
     assert response.json() == [
         {"leagueId": "1180000000000000001", "name": "Secret league 1", "teams": 12,
-         "guillotine": False},
+         "guillotine": False, "status": None, "draftId": None},
         {"leagueId": "1180000000000000002", "name": "Secret league 2", "teams": 10,
-         "guillotine": False},
+         "guillotine": False, "status": None, "draftId": None},
     ]  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    ("sent", "status", "draft_id"),
+    [
+        ({"status": "pre_draft", "draft_id": "9001"}, "pre_draft", "9001"),
+        ({"status": "drafting", "draft_id": "9002"}, "drafting", "9002"),
+        ({"status": "in_season", "draft_id": "9003"}, "in_season", "9003"),
+        ({"status": "complete", "draft_id": "9004"}, "complete", "9004"),
+        ({"status": "pre_draft"}, "pre_draft", None),
+        ({"status": "pre_draft", "draft_id": None}, "pre_draft", None),
+        ({"status": "soon", "draft_id": "x1"}, None, None),
+        ({"status": 3, "draft_id": 7}, None, "7"),
+        ({"status": ["pre_draft"]}, None, None),
+        ({"draft_id": "9" * 40}, None, None),
+    ],
+)
+def test_each_league_says_its_state_and_draft_or_null_when_odd(
+    sleeper: FakeSleeperAPI, sent: dict[str, Any], status: str | None, draft_id: str | None
+) -> None:
+    sleeper.responses[f"/user/{ME}/leagues/nfl/2026"] = [_league(1, **sent)]
+    only = _get("me_user").json()[0]
+    assert (only["status"], only["draftId"]) == (status, draft_id)
 
 
 def test_the_season_is_sleepers_league_season_not_the_calendar_one(

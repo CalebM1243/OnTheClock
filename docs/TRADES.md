@@ -684,3 +684,27 @@ on their own (a sibling check on roster moves found odds sizes off by 1.2-1.7x o
 held-out leagues, issue #316). They are commit `db7639d` on the PR 329 branch, also the
 git bundle `trade-analyzer/lineup-odds-full.bundle` in the project files
 (`git fetch <bundle> HEAD`). Bring them back only with a held-out check of their own.
+
+## Checking an offer you received on a phone (#946, 23 Dec 2026)
+
+Client only: no number changes, and the first trade idea is the same.
+
+- **A way in.** "Got an offer? Check it" at the top of the Trades tab goes to the analyzer
+  (it shows while trades are listed). Your team is already picked on the left, so a
+  one-for-one check is that tap, the other team, two players, "Analyze trade".
+- **Phone (640 px wide or less).** Each team's players show at full height, one line each,
+  with no list that scrolls inside the page. "Find a trade for him" / "Find offers for him"
+  shows only under a ticked player. "Analyze trade" stays at the bottom of the screen with
+  what is picked once each side has a player ("You give Hubbard, get Walker III"; with
+  neither side yours: "Team gives X, gets Y"; the bar sticks only from then on). The bar is the last thing in the card, so at
+  the end of a list it never covers a player's checkbox. A browser check holds all of this
+  at 390 and 360 px, laptop size is as it was.
+- **The result starts with you** when your team is one of the two. "Good for you: about
+  +12.5 points over 6 weeks (+2.1 a week).", "Costs you about 3.0 points over 6 weeks (0.5 a
+  week).", or "About even for you." (under 0.5 points; no "a week" when it rounds to 0.0).
+  Then: "In past trades this lopsided, the side ahead (here Rams) came out ahead 61% of the
+  time." It names the side (or "here you"): with both teams gaining, "the better side" was
+  read as yours. The gap between the teams is no longer quoted, since it was read as your
+  gain. Under 55% it is the coin-flip sentence, as
+  before. The cards are headed "You" and the other team's name. With neither side yours,
+  the wording is as before, with team names. Every note below the result is kept.

@@ -6,6 +6,7 @@
 import type { JSX } from "preact";
 
 import type { RegretBlunderOut, RegretOut, RegretTeamOut } from "../core/api.gen";
+import { plural } from "./plural";
 
 /** The tab's panel, given the graded card's regret (``null``: nothing scored yet). */
 export function RegretPanel(props: {
@@ -64,7 +65,7 @@ function RegretView(props: { readonly regret: RegretOut; readonly label: Label }
 
 function lead(regret: RegretOut, label: Label): string {
   const worst = regret.teams[0] as RegretTeamOut;
-  const head = `${label(worst.team)} left the most on its bench: ${worst.regret.toFixed(1)} points over ${regret.weeks} weeks.`;
+  const head = `${label(worst.team)} left the most on its bench: ${worst.regret.toFixed(1)} points over ${plural(regret.weeks, "week")}.`;
   if (!regret.opponentsKnown) return head;
   const lost = regret.teams.reduce((n, t) => n + t.winsLost, 0);
   if (lost === 0) return `${head} No team lost a game it could have won with its best lineup.`;

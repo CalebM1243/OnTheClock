@@ -13,7 +13,7 @@ from datetime import UTC, datetime
 from typing import Annotated, Any, Literal, Self
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, Response
-from pydantic import Field, ValidationError
+from pydantic import Field, ValidationError, model_validator
 
 from ontheclock.adapters.errors import (
     AdapterError,
@@ -255,8 +255,20 @@ class DraftFeed(DomainModel):
     server's own reads, checked the same way, and checked against Sleeper itself (see
     :mod:`ontheclock.adapters.sleeper.source`)."""
 
-    picks: list[dict[str, Any]] = Field(max_length=1000)
+    picks: list[dict[str, Any]] = Field(default_factory=list, max_length=1000)
     draft: dict[str, Any] | None = None
+    unreadable: bool = False
+    """The extension could not read Sleeper: no picks, only this (see
+    :meth:`SleeperDraftSource.feed_unreadable`)."""
+
+    @model_validator(mode="after")
+    def _picks_or_unreadable(self) -> DraftFeed:
+        if self.unreadable:
+            if self.picks or self.draft is not None:
+                raise ValueError("an unreadable notice carries no picks")
+        elif "picks" not in self.model_fields_set:
+            raise ValueError("picks are required")
+        return self
 
 
 class FeedTaken(DomainModel):
@@ -291,8 +303,16 @@ async def feed_draft(request: Request, draft_id: SleeperIdPath, hub: Hub) -> Fee
         feed = DraftFeed.model_validate_json(bytes(body))
     except ValidationError as exc:
         raise HTTPException(status_code=422, detail="unreadable request") from exc
-    allowance: DraftAllowance | None = getattr(request.app.state, "draft_allowance", None)
     caller = getattr(request.state, "caller", None)
+    if feed.unreadable:
+        # Only about a draft that is already followed: it opens nothing and takes no
+        # place, and only the account that feeds it can drop what it fed.
+        existing = hub.get(draft_id)
+        if existing is None:
+            return FeedTaken(taken=False)
+        viewer = caller.key if isinstance(caller, Caller) else None
+        return FeedTaken(taken=existing.feed_unreadable(viewer))
+    allowance: DraftAllowance | None = getattr(request.app.state, "draft_allowance", None)
     held: tuple[DraftAllowance, Caller] | None = None
     if allowance is not None and isinstance(caller, Caller):
         if not allowance.has(caller, draft_id):

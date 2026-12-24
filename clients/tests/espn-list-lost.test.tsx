@@ -34,8 +34,6 @@ const BASE = {
   closeCalls: [],
   best: [],
   projectionsAt: "2026-12-27T15:50:00Z",
-  survive: null,
-  live: null,
   rainPending: false,
 } as LineupOut;
 
@@ -101,7 +99,7 @@ describe("a lost list of ESPN leagues (#1002)", () => {
   it("a good empty list still says no league yet", async () => {
     espn(() => Promise.resolve(answer(200, [])));
     await waitFor(() =>
-      screen.getByText("No ESPN league yet: open your league on ESPN with the extension."),
+      screen.getByText(/^No ESPN league yet: open your league on ESPN with the extension/),
     );
   });
 

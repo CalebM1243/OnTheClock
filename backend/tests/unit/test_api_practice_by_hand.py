@@ -174,9 +174,36 @@ def test_a_practice_draft_never_ends_a_by_hand_draft_through_the_api(
     with practice_api(tmp_path, practice_per_client=1) as api:
         mine = hand(api)["draftId"]
         refused = api.post(PRACTICE, json={"teams": 8, "slot": 3})
-        assert refused.status_code == 422
+        assert refused.status_code == 409
         assert "by hand" in refused.json()["detail"]
         assert api.get(f"{PRACTICE}/{mine}").status_code == 200
+
+
+def test_the_person_can_end_their_by_hand_drafts_and_start_a_practice_draft(
+    fake_sleeper: FakeSleeperAPI, tmp_path: Path
+) -> None:
+    with practice_api(tmp_path, practice_per_client=2) as api:
+        first = hand(api)["draftId"]
+        second = hand(api)["draftId"]
+        assert api.post(PRACTICE, json={"teams": 8, "slot": 3}).status_code == 409
+        ended = api.delete(f"{PRACTICE}/by-hand")
+        assert ended.status_code == 200
+        assert ended.json() == {"ended": 2}
+        assert api.get(f"{PRACTICE}/{first}").status_code == 404
+        assert api.get(f"{PRACTICE}/{second}").status_code == 404
+        assert api.post(PRACTICE, json={"teams": 8, "slot": 3}).status_code == 201
+        # Nothing left to end is not an error.
+        assert api.delete(f"{PRACTICE}/by-hand").json() == {"ended": 0}
+
+
+def test_ending_by_hand_drafts_leaves_a_practice_draft_alone(
+    fake_sleeper: FakeSleeperAPI, tmp_path: Path
+) -> None:
+    with practice_api(tmp_path) as api:
+        practice = api.post(PRACTICE, json={"teams": 8, "slot": 3}).json()["draftId"]
+        hand(api)
+        assert api.delete(f"{PRACTICE}/by-hand").json() == {"ended": 1}
+        assert api.get(f"{PRACTICE}/{practice}").status_code == 200
 
 
 @pytest.mark.parametrize("path", ["/undo"])

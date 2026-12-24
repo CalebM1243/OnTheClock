@@ -19,7 +19,7 @@ export type Sureness =
 export function howSureText(what: Sureness): string {
   if (what.tab === "waivers") {
     return what.lateBid
-      ? "How sure: the bid rule was tested on made-up leagues, not yet on real ones."
+      ? "How sure: the bid rule was tested on made-up leagues and replayed 2025 Sleeper leagues. Not tested on ESPN managers, and real managers who bid this way early haven't won more."
       : "How sure: not proven to beat competitive managers.";
   }
   // Stand-in numbers (our own estimate, or season averages) were never tested this way.
@@ -32,6 +32,14 @@ export function howSureText(what: Sureness): string {
   return "How sure: tested. About +0.9 points a week against competitive managers, if you check before every kickoff.";
 }
 
-export function HowSure(props: { readonly what: Sureness }): JSX.Element {
-  return <p class="otl-sure">{howSureText(props.what)}</p>;
+/** `about` names what the line is about, where two of them stand under each other. */
+export function HowSure(props: { readonly what: Sureness; readonly about?: string }): JSX.Element {
+  const text = howSureText(props.what);
+  return (
+    <p class="otl-sure">
+      {props.about === undefined
+        ? text
+        : text.replace("How sure:", `How sure about ${props.about}:`)}
+    </p>
+  );
 }

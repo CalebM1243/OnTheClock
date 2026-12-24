@@ -127,4 +127,9 @@ export const TOKENS_CSS = `
   --ot-control: ${CONTROL}px;
   --ot-font: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
+/* "Increase contrast" (a phone in bright light, or Windows): the grey notes and the
+   hairlines take the brighter shades. */
+@media (prefers-contrast: more) {
+  :root { --ot-muted: var(--ot-text-2); --ot-faint: var(--ot-text-2); --ot-line: var(--ot-axis); --ot-line-strong: var(--ot-axis); }
+}
 `;
