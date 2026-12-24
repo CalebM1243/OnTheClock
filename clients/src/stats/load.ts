@@ -2,6 +2,7 @@
  * Fetching the stats page's data (`GET /api/v1/stats`) and what each answer means for
  * the page. No browser globals here: the page passes its own `fetch`.
  */
+import { hostAnswered, SERVER_OFF } from "../core/host-answer";
 import type { Scoreboard } from "../core/api.gen";
 import { checkServerUrl } from "../core/server-url";
 
@@ -52,6 +53,7 @@ export async function loadShowcase<T>(
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const answer = await fetchFn(baseUrl + path, { headers, signal: controller.signal });
+    if (await hostAnswered(answer)) return { kind: "problem", message: SERVER_OFF };
     const loaded = await readAnswer(answer, secure ? token : "", looksRight);
     return loaded.kind === "needs-key" && !secure
       ? { kind: "problem", message: NEEDS_HTTPS }

@@ -1,0 +1,50 @@
+// A Vite plugin for the dashboard build: gives every page that starts from `<main
+// id="app">` a first screen that is never blank. Until the app starts (and replaces it) the
+// page says "Opening OnTheClock…", and after 8 seconds "This is taking long" with a
+// Reload link; public/boot-guard.js (async, so a hanging guard can't block the page) reloads the page when a script is lost. No inline
+// script (the content security policy has none): the delay is a CSS animation.
+
+const EMPTY_APP = '<main id="app"></main>';
+
+export const BOOT_CSS = `<style>
+.otc-boot{box-sizing:border-box;min-height:100vh;padding:24px;background:#0f1318;color:#e8eaed;font:16px/1.5 system-ui,-apple-system,sans-serif}
+.otc-boot:not(:only-child){display:none}
+.otc-boot p{margin:0 0 12px}
+.otc-boot-first,.otc-boot-slow{opacity:0;visibility:hidden;animation:otc-boot-show 0s forwards}
+.otc-boot-first{animation-delay:1s}
+.otc-boot-slow{animation-delay:8s}
+.otc-boot a{display:inline-block;padding:12px 20px;border-radius:8px;background:#ffb224;color:#0f1318;font-weight:600;text-decoration:none}
+@keyframes otc-boot-show{to{opacity:1;visibility:visible}}
+</style>`;
+
+export const BOOT_APP =
+    '<main id="app"><div class="otc-boot" data-boot>' +
+    '<p class="otc-boot-first" role="status">Opening OnTheClock…</p>' +
+    '<div class="otc-boot-slow"><p>This is taking long. Your signal may be weak.</p>' +
+    '<a href="" data-boot-reload>Reload</a></div></div></main>';
+
+/**
+ * The page with the placeholder and the guard script. `path`: where the page sits in the
+ * built folder, like `/league/index.html`. A page without an app (static text) is left as is.
+ */
+export function withBootGuard(html, path) {
+    if (!html.includes(EMPTY_APP)) return html;
+    const up = "../".repeat(path.split("/").filter(Boolean).length - 1) || "./";
+    const guard = `<script async src="${up}boot-guard.js"></script>`;
+    const charset = /<meta charset[^>]*>/i;
+    const first = charset.test(html)
+        ? html.replace(charset, (tag) => `${tag}\n${guard}`)
+        : html.replace("<head>", `<head>\n${guard}`);
+    return first.replace("</head>", `${BOOT_CSS}\n</head>`).replace(EMPTY_APP, BOOT_APP);
+}
+
+export function bootGuardPlugin() {
+    return {
+        name: "ontheclock-boot-guard",
+        transformIndexHtml: {
+            // After Vite has rewritten the page's own script tags, so it leaves ours alone.
+            order: "post",
+            handler: (html, context) => withBootGuard(html, context.path),
+        },
+    };
+}

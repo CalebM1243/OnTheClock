@@ -61,6 +61,11 @@ export function SettingsForm(props: {
           </label>
         ))}
       </fieldset>
+      {setup.slot === 0 && !setup.auction && (
+        <p class="cs-hint" role="note">
+          Your draft spot isn't set (above), so the sheet will be for pick 1.
+        </p>
+      )}
       <button type="submit" disabled={!fits}>
         Make my sheet
       </button>

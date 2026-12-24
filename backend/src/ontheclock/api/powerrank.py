@@ -17,6 +17,7 @@ from ontheclock.adapters.errors import (
     PlatformUnavailableError,
     UnexpectedPayloadError,
 )
+from ontheclock.api.look_back import history_is_current
 from ontheclock.api.security import limit_client, require_token
 from ontheclock.api.waivers import _caller_key, league_place
 from ontheclock.domain.models import DomainModel
@@ -148,7 +149,7 @@ async def sleeper_power(
 @router.get(
     "/espn/leagues/{league_id}/power",
     response_model=PowerRankings,
-    dependencies=[restored(Kind.HISTORY)],
+    dependencies=[restored(Kind.HISTORY, Kind.WAIVERS)],
 )
 def espn_power(
     request: Request,
@@ -156,6 +157,8 @@ def espn_power(
     store: Annotated[PowerStore, Depends(get_store)],
 ) -> PowerRankings:
     kept = store.get(_caller_key(request), league_id)
+    if not history_is_current(request, league_id, None if kept is None else kept.season):
+        kept = None
     if kept is None:
         raise HTTPException(
             status_code=404,

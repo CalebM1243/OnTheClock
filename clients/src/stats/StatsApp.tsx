@@ -10,6 +10,7 @@ import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/rem
 import { loadStats, type Loaded, type StatsFetch } from "./load";
 import { StatsPage } from "./StatsPage";
 import { PageHeader } from "../site/PageHeader";
+import { useRewindLinked } from "../rewind/ready";
 import { KeyForm } from "../site/KeyForm";
 import { SiteFooter } from "../ui/SiteNav";
 
@@ -24,6 +25,7 @@ export function StatsApp(props: StatsAppProps): JSX.Element {
   const [token, setToken] = useState(() => loadRemembered(storage).token);
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [attempt, setAttempt] = useState(0);
+  const rewindLinked = useRewindLinked(fetch, serverUrl, token);
 
   useEffect(() => {
     let live = true;
@@ -44,7 +46,7 @@ export function StatsApp(props: StatsAppProps): JSX.Element {
 
   return (
     <div class="ots-frame">
-      <PageHeader page="stats" />
+      <PageHeader page="stats" hide={rewindLinked ? [] : ["rewind"]} />
       <Body loaded={loaded} onKey={useKey} onRetry={() => setAttempt((n) => n + 1)} />
       <SiteFooter />
     </div>

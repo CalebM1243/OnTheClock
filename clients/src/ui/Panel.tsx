@@ -31,6 +31,7 @@ import type {
   DynastyBanner,
   AuctionRow,
   AuctionView,
+  ByHandOffer,
   ClockView,
   FinderBoard,
   ConnectionView,
@@ -62,6 +63,8 @@ export type SayPresence = (slot: number, presence: Presence) => void;
 export interface PanelProps {
   readonly view: PanelView;
   readonly onChooseSlot: (slot: number) => void;
+  /** The page is looking up which team is the person's: the picker says so, and waits. */
+  readonly findingTeam?: boolean;
   /** Left out where there is no server to tell (still pictures): no control is shown. */
   readonly onSayPresence?: SayPresence;
   readonly onRetry: () => void;
@@ -69,6 +72,9 @@ export interface PanelProps {
   readonly onCopyDiagnostics?: () => Promise<boolean>;
   readonly onCollapse?: () => void;
   readonly onOpenSettings?: () => void;
+  /** Where "Go on by hand" leads, offered while the board is behind in a draft that can be
+   * entered by hand. Left out: no button. */
+  readonly onGoByHand?: (offer: ByHandOffer) => void;
   readonly initialTab?: TabId;
   /** A filter already on (stills and tests); left out, the finder starts clear. */
   readonly initialFinder?: FinderState;
@@ -1087,7 +1093,15 @@ function OpponentsTab({
 function TeamPicker(props: {
   readonly view: PanelView;
   readonly onChooseSlot: (slot: number) => void;
+  readonly finding?: boolean;
 }) {
+  if (props.finding === true) {
+    return (
+      <div class="otc-empty" role="status">
+        <div>Finding your team…</div>
+      </div>
+    );
+  }
   return (
     <div class="otc-empty">
       <div>{props.view.slotProblem ?? "Which team is yours?"}</div>
@@ -1212,6 +1226,7 @@ export function Panel(props: PanelProps): JSX.Element {
         onOpenSettings={props.onOpenSettings}
       />
       <KeeperHint query={view.keepers} page={props.keepersPage} />
+      <ByHandHint offer={view.byHand} onGo={props.onGoByHand} />
 
       {hasTabs ? <Tabs tabs={tabs} tab={tab} onChoose={setTab} ids={ids} /> : null}
 
@@ -1228,7 +1243,7 @@ export function Panel(props: PanelProps): JSX.Element {
           </div>
         ) : null}
         {view.hasBoard ? (
-          bodyFor(view, tab, needsTeam, props.onChooseSlot, props.onSayPresence, finder)
+          bodyFor(view, tab, needsTeam, props, finder)
         ) : (
           <Start
             connection={view.connection}
@@ -1243,7 +1258,13 @@ export function Panel(props: PanelProps): JSX.Element {
         <MySheet
           me={view.me}
           sheet={sheet}
-          picker={<TeamPicker view={view} onChooseSlot={props.onChooseSlot} />}
+          picker={
+            <TeamPicker
+              view={view}
+              onChooseSlot={props.onChooseSlot}
+              finding={props.findingTeam === true}
+            />
+          }
         />
       ) : null}
 
@@ -1272,12 +1293,16 @@ function bodyFor(
   view: PanelView,
   tab: TabId,
   needsTeam: boolean,
-  onChooseSlot: (slot: number) => void,
-  onSayPresence: SayPresence | undefined,
+  props: Pick<PanelProps, "onChooseSlot" | "onSayPresence" | "findingTeam">,
   finder: FinderCtx,
 ): JSX.Element {
+  const { onChooseSlot, onSayPresence } = props;
   if (tab === "report" && view.report !== null) return <ReportTab report={view.report} />;
-  if (needsTeam) return <TeamPicker view={view} onChooseSlot={onChooseSlot} />;
+  if (needsTeam) {
+    return (
+      <TeamPicker view={view} onChooseSlot={onChooseSlot} finding={props.findingTeam === true} />
+    );
+  }
   if (tab === "advice") {
     return (
       <AdviceTab
@@ -1360,6 +1385,37 @@ function Header(props: {
         ) : null}
       </div>
     </header>
+  );
+}
+
+/** The board has stayed behind: carry the board the server has to the Practice page, to go on
+ * entering picks by hand there. The live draft keeps running, so nothing is lost if the
+ * feed comes back. */
+function ByHandHint(props: {
+  readonly offer: ByHandOffer | null;
+  readonly onGo: ((offer: ByHandOffer) => void) | undefined;
+}) {
+  const { offer, onGo } = props;
+  const [opened, setOpened] = useState(false);
+  if (offer === null || onGo === undefined) return null;
+  return (
+    <div class="otc-notice" data-kind="info" data-testid="by-hand-offer">
+      <span>
+        {opened
+          ? "Opened in a new tab, which holds the picks you enter. Pressing again makes another copy of the board as it is now."
+          : "Still behind? Go on from this board by entering the picks yourself. It opens in a new tab and this draft keeps running."}
+      </span>
+      <button
+        type="button"
+        class="otc-btn"
+        onClick={() => {
+          setOpened(true);
+          onGo(offer);
+        }}
+      >
+        {opened ? "Open another copy" : "Go on by hand"}
+      </button>
+    </div>
   );
 }
 

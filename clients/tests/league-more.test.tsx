@@ -54,14 +54,15 @@ describe("the League page's buttons and the More list", () => {
         "rivalries",
         "trade",
         "waivers",
+        "week",
         "whatif",
       ].sort(),
     );
     expect(new Set(TABS.map((t) => t.id)).size).toBe(TABS.length);
   });
 
-  it("puts Lineup first and every other page one list away", () => {
-    expect(MAIN_TABS.map((t) => t.id)).toEqual(["lineup", "waivers", "trade"]);
+  it("puts This week first and every other page one list away", () => {
+    expect(MAIN_TABS.map((t) => t.id)).toEqual(["week", "lineup", "waivers", "trade"]);
     const underMore = MORE_GROUPS.flatMap((g) => g.items.map((i) => i.tab.id));
     expect([...MAIN_TABS.map((t) => t.id), ...underMore].sort()).toEqual(
       TABS.map((t) => t.id).sort(),
@@ -80,10 +81,10 @@ describe("the League page's buttons and the More list", () => {
     }
   });
 
-  it("shows four buttons, Lineup open, with Trades short for the trade analyzer", () => {
+  it("shows five buttons, This week open, with Trades short for the trade analyzer", () => {
     app();
-    expect(buttons()).toEqual(["Lineup", "Waivers", "Trades", "More"]);
-    expect(pressed("Lineup")).toBe(true);
+    expect(buttons()).toEqual(["This week", "Lineup", "Waivers", "Trades", "More"]);
+    expect(pressed("This week")).toBe(true);
     expect(pressed("More")).toBe(false);
   });
 
@@ -135,19 +136,19 @@ describe("the League page's buttons and the More list", () => {
     }
   });
 
-  it("opens the More list from the browser history, and an unknown page opens Lineup", () => {
+  it("opens the More list from the browser history, and an unknown page opens This week", () => {
     app({ tabHistory: startOn("more") });
     expect(screen.getByRole("heading", { name: "More" })).toBeTruthy();
     cleanup();
     app({ tabHistory: startOn("nonsense") });
-    expect(pressed("Lineup")).toBe(true);
+    expect(pressed("This week")).toBe(true);
     cleanup();
     app({ tabHistory: startOn("rivalries") });
     expect(pressed("More")).toBe(true);
     expect(screen.getByRole("button", { name: "‹ More" })).toBeTruthy();
   });
 
-  it("opens on Lineup on a fresh visit, with no saved tab or an unreadable one", () => {
+  it("opens on This week on a fresh visit, with no saved tab or an unreadable one", () => {
     const none = {
       current: () => null,
       push: () => undefined,
@@ -155,11 +156,11 @@ describe("the League page's buttons and the More list", () => {
       listen: () => () => undefined,
     };
     app();
-    expect(pressed("Lineup")).toBe(true);
+    expect(pressed("This week")).toBe(true);
     cleanup();
     app({ tabHistory: none });
-    expect(pressed("Lineup")).toBe(true);
-    expect(FIRST_TAB.id).toBe("lineup");
+    expect(pressed("This week")).toBe(true);
+    expect(FIRST_TAB.id).toBe("week");
   });
 
   it("keeps the league chooser in place of the list until a league is chosen", () => {

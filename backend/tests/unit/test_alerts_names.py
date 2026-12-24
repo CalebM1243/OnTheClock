@@ -145,8 +145,11 @@ def test_a_name_that_would_end_the_list_is_dropped(store: PushStore) -> None:  #
     world.watch("2", named("Beta"))
     world.run_to(SUNDAY)
     lines = world.bodies[0].split("\n")
+    # Beta's swap matters more than Alpha's ten "no one can fill in" lines: Beta comes
+    # first, Alpha is cut to fit (#926), and the list never ends on a name.
+    assert lines[0] == "Beta:"
     assert lines[-1] == "More in your lineup."
-    assert "Beta:" not in lines
+    assert len(lines) <= 12
     assert not lines[-2].endswith(":")
 
 
@@ -226,7 +229,8 @@ def test_exactly_twelve_rows_stay_whole() -> None:
 def test_a_name_in_row_eleven_with_more_to_come_is_dropped() -> None:
     first = [str(i) for i in range(9)]
     body = _compose([_due("1", *first), _due("2", "a", "b")], _names_of("1", "2"), "More")
-    assert body == ["N1:", *first, "More"]
+    # Each league is shortened before one is dropped (#926): both stay.
+    assert body == ["N1:", *first[:7], "N2:", "a", "b", "More"]
 
 
 def test_the_same_line_twice_in_one_league_is_said_once() -> None:

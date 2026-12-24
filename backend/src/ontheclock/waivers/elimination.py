@@ -18,7 +18,7 @@ from ontheclock.waivers.espn import (
     espn_advice,
     kickoffs,
 )
-from ontheclock.waivers.guillotine_bids import late_bids
+from ontheclock.waivers.guillotine_bids import guillotine_bids
 from ontheclock.waivers.live import LiveAdvice
 from ontheclock.waivers.matchup import WeekLines
 
@@ -140,7 +140,7 @@ def league_advice(
     """:func:`~ontheclock.waivers.espn.espn_advice`, knowing who is out: a knocked out
     team's players are free even where ESPN still lists them on it, and a person whose
     own team is out has no lineup, move or bid. ``settled``: see
-    :func:`~ontheclock.waivers.guillotine_bids.late_bids`."""
+    :func:`~ontheclock.waivers.guillotine_bids.guillotine_bids`."""
     state = elimination_state(snapshot)
     if state is None:
         return espn_advice(
@@ -168,7 +168,7 @@ def league_advice(
     )
     if snapshot.team_id not in state.out:
         started, _ = kickoffs(snapshot, games, now or read_at)
-        moves = late_bids(
+        moves = guillotine_bids(
             snapshot,
             state,
             started,

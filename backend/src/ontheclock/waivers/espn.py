@@ -202,6 +202,9 @@ class EspnWaiverSnapshot(ExtensionModel):
     (:mod:`ontheclock.waivers.espn_numbers`); ``None`` from older extensions."""
     league_type: Annotated[int, Field(ge=0, le=100)] | None = None
     """ESPN's ``createdAsLeagueType`` (6: Knockout)."""
+    drafted: bool | None = None
+    """ESPN's ``draftDetail.drafted``; ``None`` from older extensions (kept as drafted:
+    a week, not :data:`~ontheclock.keep_seconds.UNDRAFTED_SECONDS`)."""
     first_scoring_period: Annotated[int, Field(ge=1, le=25)] | None = None
     regular_weeks: Annotated[int, Field(ge=1, le=18)] | None = None
     """Matchup periods in the regular season (the trade analyzer's odds, the news
