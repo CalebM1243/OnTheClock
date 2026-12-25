@@ -802,6 +802,9 @@ async function audit(browser, url, device, selector, prepare = null, act = null)
                 .getAnimations()
                 // The draft panel keeps its slow loading spinner; it is not part of #1236.
                 .filter((a) => a.animationName !== "otc-spin")
+                // Nor is what lies in a closed fold: nobody sees it, and Chromium leaves its
+                // animations as they were until the fold opens.
+                .filter((a) => a.effect?.target?.checkVisibility() ?? true)
                 .map((a) => `motion: ${a.animationName ?? a.transitionProperty} still moves`),
         );
         return [
