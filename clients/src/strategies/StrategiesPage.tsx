@@ -118,6 +118,11 @@ function StrategyBody({ strategy }: { readonly strategy: Strategy }): JSX.Elemen
           <Seasons results={strategy.results} caption="Against the advice" />
         </details>
       )}
+      {strategy.id === "handcuff" && (
+        <p class="otg-on">
+          <a href="../handcuffs/">Who backs up your running back?</a>
+        </p>
+      )}
     </div>
   );
 }

@@ -280,6 +280,13 @@ describe("the page", () => {
     expect(document.querySelectorAll(".otg-row")).toHaveLength(PAGE.strategies.length);
   });
 
+  it("ends the Draft handcuff row, and no other, with the way to the backups", () => {
+    render(<StrategiesPage page={PAGE} />);
+    const link = screen.getByRole("link", { name: "Who backs up your running back?" });
+    expect(link.getAttribute("href")).toBe("../handcuffs/");
+    expect(link.closest("details")?.querySelector("h4")?.id).toBe("handcuff");
+  });
+
   it("groups strategies by verdict, each in one group only", () => {
     render(<StrategiesPage page={PAGE} />);
     const verdictsIn = new Map<string, string[]>();

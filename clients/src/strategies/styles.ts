@@ -38,6 +38,8 @@ h4.otg-name { margin: 0; font-family: inherit; }
   .otg-effects { grid-area: 1 / 3; } .otg-bars { grid-area: 1 / 4; } .otg-row > summary > .otg-verdict { grid-area: 1 / 5; justify-self: end; }
 }
 .otg-body { padding: 0 0 var(--ot-space-3); }
+.otg-body .otg-on { margin: 0; }
+.otg-on a { display: inline-flex; align-items: center; min-height: 44px; }
 .otg-body summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; }
 .otg-fold .ots-source { display: inline-flex; align-items: center; min-height: 44px; }
 .otg-fold > summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; font-weight: 600; }
