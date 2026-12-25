@@ -4,6 +4,7 @@ admits fed drafts past the polling limit, and the endpoint takes what Sleeper se
 from __future__ import annotations
 
 import copy
+from collections.abc import Callable
 from typing import Any
 
 import pytest
@@ -11,7 +12,13 @@ import pytest
 from ontheclock.adapters.errors import UnexpectedPayloadError
 from ontheclock.adapters.sleeper import PollingConfig, SleeperClient, SleeperDraftSource
 from ontheclock.adapters.sleeper.source import FOLLOW_UP_SECONDS
-from ontheclock.domain.events import PickMade, PicksInvalidated
+from ontheclock.domain.events import (
+    ContextLoaded,
+    DraftEvent,
+    PickMade,
+    PicksInvalidated,
+    StatusChanged,
+)
 from tests.conftest import FIXED_NOW, FakeSleeperAPI, load_sleeper
 from tests.unit.test_api import LIVE, LIVE_ID, PICKS_PATH, live_api, wait_for
 from tests.unit.test_sleeper_source import (
@@ -21,6 +28,7 @@ from tests.unit.test_sleeper_source import (
     SCENARIO,
     Change,
     Driver,
+    Wakeable,
     collect,
     picks_made,
     set_picks,
@@ -333,7 +341,7 @@ def test_a_session_that_has_ended_takes_no_feed() -> None:
         def watched_by(self, viewer: str) -> None:
             return None
 
-        def accept_feed(self, picks: list[Any], draft: Any | None) -> bool:
+        def accept_feed(self, picks: list[Any], draft: Any | None, traded: Any = None) -> bool:
             self.fed += 1
             return True
 
@@ -1238,7 +1246,7 @@ def test_a_session_that_has_ended_or_takes_no_feed_drops_nothing() -> None:
         def watched_by(self, viewer: str) -> None:
             return None
 
-        def accept_feed(self, picks: list[Any], draft: Any | None) -> bool:
+        def accept_feed(self, picks: list[Any], draft: Any | None, traded: Any = None) -> bool:
             return True
 
         def feed_unreadable(self, viewer: str | None = None) -> bool:
@@ -1333,3 +1341,297 @@ def test_another_account_cannot_drop_the_feed_of_a_draft_it_does_not_feed(
         assert stranger.status_code == 200
         assert stranger.json() == {"taken": False}
         assert api.post(url, json={"unreadable": True}, headers=mine).json() == {"taken": True}
+
+
+# ------------------------------------- what the fed draft says has changed (#1213)
+
+TRADED = f"/draft/{DRAFT_ID}/traded_picks"
+A_TRADE = {"season": "2027", "round": 6, "roster_id": 3, "previous_owner_id": 3, "owner_id": 8}
+
+
+async def timed(source: SleeperDraftSource, driver: Driver) -> list[tuple[float, DraftEvent]]:
+    return [(driver.now, event) async for event in source.events()]
+
+
+def keep_feeding(
+    driver: Driver,
+    source: SleeperDraftSource,
+    picks: list[Any],
+    until: int,
+    **fed: Callable[[FakeSleeperAPI], Any],
+) -> None:
+    """What the extension does: the picks every 10 s, and the draft (and its traded
+    picks) every 30 s from t=5, each as ``fed`` makes it from what Sleeper holds."""
+
+    def post(at: int) -> Change:
+        def apply(fake: FakeSleeperAPI) -> None:
+            with_draft = (at - 5) % 30 == 0
+            made = {name: make(fake) for name, make in fed.items()} if with_draft else {}
+            source.accept_feed(picks, made.get("draft"), made.get("traded"))
+
+        return apply
+
+    for at in range(5, until, 10):
+        driver.at(at, post(at))
+
+
+def current_draft(fake: FakeSleeperAPI) -> Any:
+    return copy.deepcopy(fake.responses[DRAFT])
+
+
+def current_trades(fake: FakeSleeperAPI) -> Any:
+    return copy.deepcopy(fake.responses[TRADED])
+
+
+def trade(fake: FakeSleeperAPI) -> None:
+    fake.responses[TRADED] = [*fake.responses[TRADED], A_TRADE]
+
+
+async def test_a_trade_the_feed_tells_of_is_read_from_sleeper_at_once(
+    driver: Driver, sleeper_client: SleeperClient, all_picks: list[dict[str, Any]]
+) -> None:
+    driver.fake.responses[PICKS] = all_picks[:10]
+    source = driver.source(sleeper_client)
+    driver.at(4.0, trade)
+    keep_feeding(driver, source, all_picks[:10], 40, draft=current_draft, traded=current_trades)
+    driver.at(50.0, set_status("complete"))
+    events = await timed(source, driver)
+
+    contexts = [(at, e.context) for at, e in events if isinstance(e, ContextLoaded)]
+    assert len(contexts) == 2
+    at, context = contexts[1]
+    assert at <= 10  # fed at 5 s; the regular read is at 120 s
+    assert len(context.traded_picks) == len(contexts[0][1].traded_picks) + 1
+
+
+async def test_a_pause_the_feed_tells_of_is_read_from_sleeper_at_once(
+    driver: Driver, sleeper_client: SleeperClient, all_picks: list[dict[str, Any]]
+) -> None:
+    driver.fake.responses[PICKS] = all_picks[:10]
+    source = driver.source(sleeper_client)
+    driver.at(4.0, set_status("paused"))
+    keep_feeding(driver, source, all_picks[:10], 40, draft=current_draft)  # an older extension
+    driver.at(50.0, set_status("complete"))
+    events = await timed(source, driver)
+
+    paused = [at for at, e in events if isinstance(e, StatusChanged)]
+    assert paused[0] <= 10
+
+
+async def test_a_claim_sleeper_does_not_bear_out_changes_nothing_and_costs_little(
+    driver: Driver, sleeper_client: SleeperClient, all_picks: list[dict[str, Any]]
+) -> None:
+    driver.fake.responses[PICKS] = all_picks[:10]
+    source = driver.source(sleeper_client)
+    keep_feeding(
+        driver,
+        source,
+        all_picks[:10],
+        300,
+        draft=current_draft,
+        traded=lambda fake: [*current_trades(fake), A_TRADE],
+    )
+    driver.at(300.0, set_status("complete"))
+    events = await collect(source)
+
+    assert len([e for e in events if isinstance(e, ContextLoaded)]) == 1
+    # A read for each claim 30 s after the last, on top of the three regular ones.
+    assert count(driver, DRAFT) <= 16
+
+
+async def test_claims_that_keep_changing_are_held_to_the_hint_allowance(
+    driver: Driver, sleeper_client: SleeperClient, all_picks: list[dict[str, Any]]
+) -> None:
+    driver.fake.responses[PICKS] = all_picks[:10]
+    source = driver.source(sleeper_client)
+
+    def lie(n: int) -> Change:
+        def apply(_f: FakeSleeperAPI) -> None:
+            source.accept_feed(all_picks[:10], None, [{**A_TRADE, "round": 1 + n % 15}])
+
+        return apply
+
+    for n in range(1, 120):
+        driver.at(n, lie(n))
+    driver.at(120.0, set_status("complete"))
+    await collect(source)
+
+    # 20 calls a minute, in bursts of 3, two calls a claim: about 21 claims in 2 minutes.
+    assert count(driver, TRADED) <= 26
+
+
+async def test_picks_undone_during_a_pause_leave_the_board(
+    driver: Driver, sleeper_client: SleeperClient, all_picks: list[dict[str, Any]]
+) -> None:
+    driver.fake.responses[PICKS] = all_picks[:10]
+    source = driver.source(sleeper_client)
+    driver.at(20.0, set_status("paused"))
+    driver.at(60.0, set_picks(all_picks[:7]))
+    keep_feeding(driver, source, all_picks[:10], 60, draft=current_draft)
+
+    def undone(_f: FakeSleeperAPI) -> None:
+        source.accept_feed(all_picks[:7], None)
+
+    for at in range(65, 100, 10):
+        driver.at(at, undone)
+    driver.at(100.0, set_status("complete"))
+    events = await timed(source, driver)
+
+    removed = [(at, e) for at, e in events if isinstance(e, PicksInvalidated)]
+    assert [e.from_pick_no for _, e in removed] == [8]
+    assert removed[0][0] <= 60 + 30  # one idle interval (a fed draft's is twice 15 s)
+
+
+@pytest.mark.parametrize("traded", [[{"round": "x"}], [{}], ["a pick"]])
+async def test_traded_picks_that_are_not_sleepers_are_refused(
+    driver: Driver, sleeper_client: SleeperClient, traded: list[Any]
+) -> None:
+    source = driver.source(sleeper_client)
+    with pytest.raises(UnexpectedPayloadError):
+        source.accept_feed([], None, traded)
+
+
+def test_the_feed_endpoint_takes_traded_picks_and_bounds_them(
+    fake_sleeper: FakeSleeperAPI,
+) -> None:
+    fake_sleeper.load_scenario("league_snake_3rr")
+    with live_api() as api:
+        url = f"/api/v1/sleeper/drafts/{LIVE_ID}/feed"
+        assert api.post(url, json={"picks": [], "tradedPicks": [A_TRADE]}).status_code == 200
+        assert api.post(url, json={"picks": [], "tradedPicks": [{}]}).status_code == 422
+        many = [A_TRADE] * 1001
+        assert api.post(url, json={"picks": [], "tradedPicks": many}).status_code == 422
+        notice = {"unreadable": True, "tradedPicks": []}
+        assert api.post(url, json=notice).status_code == 422
+
+
+async def test_the_same_claim_is_looked_into_once_in_a_while(
+    driver: Driver, sleeper_client: SleeperClient, all_picks: list[dict[str, Any]]
+) -> None:
+    driver.fake.responses[PICKS] = all_picks[:10]
+    source = driver.source(sleeper_client)
+
+    def claim(_f: FakeSleeperAPI) -> None:
+        source.accept_feed(all_picks[:10], None, [A_TRADE])
+
+    for at in range(1, 26):
+        driver.at(at, claim)
+    reads: list[int] = []
+    driver.at(28.0, lambda _f: reads.append(count(driver, TRADED)))
+    driver.at(40.0, set_status("complete"))
+    await collect(source)
+    assert reads == [2]  # the load, and the one look into the claim
+
+
+async def test_trades_that_move_nothing_this_season_are_no_news(
+    driver: Driver, sleeper_client: SleeperClient, all_picks: list[dict[str, Any]]
+) -> None:
+    driver.fake.responses[PICKS] = all_picks[:10]
+    source = driver.source(sleeper_client)
+    idle = [{**A_TRADE, "season": "2028"}, {**A_TRADE, "owner_id": A_TRADE["roster_id"]}]
+
+    def claim(fake: FakeSleeperAPI) -> None:
+        source.accept_feed(all_picks[:10], None, [*current_trades(fake), *idle])
+
+    driver.at(5.0, claim)
+    reads: list[int] = []
+    driver.at(20.0, lambda _f: reads.append(count(driver, TRADED)))
+    driver.at(40.0, set_status("complete"))
+    await collect(source)
+    assert reads == [1]
+
+
+async def test_a_claim_needs_the_allowance_for_both_its_calls(
+    driver: Driver, sleeper_client: SleeperClient, all_picks: list[dict[str, Any]]
+) -> None:
+    driver.fake.responses[PICKS] = all_picks[:10]
+    source = driver.source(sleeper_client)
+    asked: list[bool] = []
+
+    def claim(tokens: float) -> Change:
+        def apply(_f: FakeSleeperAPI) -> None:
+            source._tokens, source._tokens_at = tokens, driver.now
+            source.accept_feed(all_picks[:10], None, [A_TRADE])
+            asked.append(source._doubted)
+
+        return apply
+
+    driver.at(5.0, claim(1.0))
+    driver.at(10.0, claim(2.0))
+    driver.at(40.0, set_status("complete"))
+    await collect(source)
+    assert asked == [False, True]
+
+
+async def test_a_claim_whose_read_failed_is_tried_again(
+    driver: Driver, sleeper_client: SleeperClient, all_picks: list[dict[str, Any]]
+) -> None:
+    driver.fake.responses[PICKS] = all_picks[:10]
+    source = driver.source(sleeper_client)
+
+    def claim(fake: FakeSleeperAPI) -> None:
+        trade(fake)
+        source.accept_feed(all_picks[:10], None, current_trades(fake))
+        fake.failures.extend([503] * 3)  # every attempt of the next read
+
+    driver.at(5.0, claim)
+    driver.at(40.0, set_status("complete"))
+    events = await timed(source, driver)
+
+    contexts = [at for at, e in events if isinstance(e, ContextLoaded)]
+    assert len(contexts) >= 2
+    assert contexts[1] < 25  # not left to the regular read
+
+
+@pytest.mark.parametrize(
+    ("status", "kind", "shown", "said"),
+    [
+        ("pre_draft", "snake", 0, 0),
+        ("paused", "snake", 0, 0),
+        ("drafting", "auction", 10, 10),
+        ("pre_draft", "snake", 0, 3),  # names picks Sleeper doesn't have
+        ("paused", "snake", 0, 3),
+    ],
+)
+async def test_reads_that_follow_a_feed_are_paced(
+    fake_sleeper: FakeSleeperAPI,
+    sleeper_client: SleeperClient,
+    all_picks: list[dict[str, Any]],
+    status: str,
+    kind: str,
+    shown: int,
+    said: int,
+) -> None:
+    fake_sleeper.load_scenario(SCENARIO)
+    fake_sleeper.responses[PICKS] = all_picks[:shown]
+    fake_sleeper.responses[DRAFT] |= {"status": status, "type": kind}
+    driver = Wakeable(fake_sleeper)
+    source = driver.source(sleeper_client)
+    for at in range(1, 300):
+        driver.at(at, feed(source, all_picks[:said]))
+    spent: list[int] = []
+    driver.at(300, lambda f: spent.append(len(f.calls)))
+    driver.at(300, set_status("complete"), set_picks(all_picks))
+    await collect(source)
+    assert spent[0] / 5 <= source._config.calls_per_minute
+
+
+@pytest.mark.parametrize("status", ["pre_draft", "paused"])
+async def test_a_new_pick_fed_while_the_draft_is_not_running_is_looked_at_at_once(
+    fake_sleeper: FakeSleeperAPI,
+    sleeper_client: SleeperClient,
+    all_picks: list[dict[str, Any]],
+    status: str,
+) -> None:
+    fake_sleeper.load_scenario(SCENARIO)
+    fake_sleeper.responses[PICKS] = []
+    fake_sleeper.responses[DRAFT] |= {"status": status}
+    driver = Wakeable(fake_sleeper)
+    source = driver.source(sleeper_client)
+    driver.at(41, set_picks(all_picks[:1]), set_status("drafting"), feed(source, all_picks[:1]))
+    reads: list[int] = []
+    driver.at(40, lambda f: reads.append(f.calls.count(DRAFT)))
+    driver.at(43, lambda f: reads.append(f.calls.count(DRAFT)))
+    driver.at(60, set_status("complete"))
+    await collect(source)
+    assert reads[1] > reads[0]

@@ -16,6 +16,7 @@ import {
   ALMOST,
   ALMOST_UNREAD,
   BLOCKED,
+  BLOCKED_ON_A_COMPUTER,
   CHECK_FAILED,
   ESPN_NOTE,
   NO_LEAGUE,
@@ -155,13 +156,18 @@ describe("the phone alerts card", () => {
     expect(container.textContent).toBe("");
   });
 
-  it("says how to unblock when permission is refused", async () => {
+  it.each([
+    ["a phone", true, BLOCKED],
+    ["a computer", false, BLOCKED_ON_A_COMPUTER],
+  ])("says how to unblock when permission is refused on %s", async (_name, touch, words) => {
+    vi.stubGlobal("matchMedia", () => ({ matches: touch }));
     card(
       server(ON).fetch,
       browser({ subscribe: () => Promise.resolve(null), blocked: () => true }),
     );
     fireEvent.click(await screen.findByText("Turn on alerts"));
-    await screen.findByText(BLOCKED);
+    await screen.findByText(words);
+    vi.unstubAllGlobals();
   });
 
   it("shows the server's words when it refuses, and stays off", async () => {

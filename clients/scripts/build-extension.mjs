@@ -69,6 +69,8 @@ for (const [name, entry, format] of [
             __OTC_DEV_BUILD__: JSON.stringify(buildId),
             __OTC_SOURCE__: JSON.stringify(sourceId),
             __OTC_EXT__: JSON.stringify(extensionId),
+            // The extension never shows player pictures: their addresses are built out.
+            __OTC_NO_PICTURES__: "true",
         },
         build: {
             outDir: out,

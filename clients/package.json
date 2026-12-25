@@ -31,6 +31,7 @@
     "test:e2e:a11y": "node scripts/run-e2e.mjs a11y",
     "test:e2e:league": "node scripts/run-e2e.mjs league",
     "test:e2e:rest": "node scripts/run-e2e.mjs rest",
+    "test:e2e:webkit": "node scripts/run-e2e.mjs webkit",
     "fixture:espn-league": "node scripts/espn-league-fixture.mjs",
     "publish:extension": "node scripts/publish-extension.mjs"
   },

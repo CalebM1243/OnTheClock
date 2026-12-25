@@ -174,8 +174,8 @@ function Sync-PcTasks {
 
 function Add-WaitingJobs {
     <#
-    Queues the job files of deploy\pc-jobs that were never queued, run or refused, oldest
-    name first. Returns @{ Skipped; Added; Known; Bad; Queued; Stopped }.
+    Queues the job files of deploy\pc-jobs that were never queued, run, refused or set
+    aside (data\jobs\superseded), oldest name first. Returns @{ Skipped; Added; Known; Bad; Queued; Stopped }.
       -Check  { param($path) -> @{ Code; Err } }   the allowlist check (ontheclock jobs check)
       -RespectStop  queue nothing while data\jobs\STOP exists (the tick); without it the
                     jobs are queued and the STOP file only stops them from running
@@ -205,7 +205,7 @@ function Add-WaitingJobs {
         }
         $out = ""
         if ($job.PSObject.Properties["args"] -and $job.args -and $job.args.PSObject.Properties["out"]) { $out = [string]$job.args.out }
-        $seen = @("queue", "running", "done", "failed", "rejected") |
+        $seen = @("queue", "running", "done", "failed", "rejected", "superseded") |
             Where-Object { Test-Path -LiteralPath (Join-Path (Join-Path $jobs $_) "$id.json") }
         if (@($seen).Count -gt 0 -or
             (Test-Path -LiteralPath (Join-Path (Join-Path $jobs "results") $id)) -or

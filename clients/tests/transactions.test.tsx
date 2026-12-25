@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { TransactionCard } from "../src/core/api.gen";
 import type { TextStore } from "../src/dashboard/remembered";
 import { LeagueApp } from "../src/league/LeagueApp";
+import { PicturesFrom } from "../src/league/pics";
 import { Transactions, points, sideText } from "../src/league/Transactions";
 import { loadTransactions, looksLikeCard, saveChoice, type LeagueFetch } from "../src/league/load";
 
@@ -66,8 +67,8 @@ const CARD: TransactionCard = {
           gain: 28,
           weeks: 8,
           firstWeek: 4,
-          getsPhotos: [],
-          givesPhotos: [],
+          getsPlayers: [],
+          givesPlayers: [],
           trail: [5, 12],
           trailWeeks: [4, 5],
         },
@@ -78,8 +79,8 @@ const CARD: TransactionCard = {
           gain: -18,
           weeks: 8,
           firstWeek: 4,
-          getsPhotos: [],
-          givesPhotos: [],
+          getsPlayers: [],
+          givesPlayers: [],
           trail: [5, 12],
           trailWeeks: [4, 5],
         },
@@ -98,8 +99,8 @@ const CARD: TransactionCard = {
           gain: 12.5,
           weeks: 6,
           firstWeek: 4,
-          getsPhotos: [],
-          givesPhotos: [],
+          getsPlayers: [],
+          givesPlayers: [],
           trail: [5, 12],
           trailWeeks: [4, 5],
         },
@@ -213,19 +214,24 @@ describe("transactions", () => {
       ...CARD,
       moves: CARD.moves.map((m) => ({
         ...m,
-        sides: m.sides.map((s) => ({ ...s, getsPhotos: s.gets.map(() => photo) })),
+        sides: m.sides.map((s) => ({
+          ...s,
+          getsPlayers: s.gets.map((name) => ({ playerId: "1", name, position: "WR", team: "KC" })),
+        })),
       })),
     };
     const fetch: LeagueFetch = () => Promise.resolve(answer(200, withPhoto));
     const { container } = render(
-      <Transactions
-        serverUrl="https://example.test"
-        fetch={fetch}
-        token={TOKEN}
-        platform="sleeper"
-        leagueId={LEAGUE}
-        onKey={() => undefined}
-      />,
+      <PicturesFrom platform="sleeper">
+        <Transactions
+          serverUrl="https://example.test"
+          fetch={fetch}
+          token={TOKEN}
+          platform="sleeper"
+          leagueId={LEAGUE}
+          onKey={() => undefined}
+        />
+      </PicturesFrom>,
     );
     await screen.findByText(/Team 3 won the trade/);
     const img = container.querySelector(`img[src="${photo}"]`) as HTMLImageElement;
@@ -302,8 +308,8 @@ describe("transactions", () => {
           gain: 0,
           weeks: 0,
           firstWeek: 4,
-          getsPhotos: [],
-          givesPhotos: [],
+          getsPlayers: [],
+          givesPlayers: [],
           trail: [5, 12],
           trailWeeks: [4, 5],
         },
@@ -318,8 +324,8 @@ describe("transactions", () => {
         gain: 0,
         weeks: 0,
         firstWeek: 4,
-        getsPhotos: [],
-        givesPhotos: [],
+        getsPlayers: [],
+        givesPlayers: [],
         trail: [5, 12],
         trailWeeks: [4, 5],
       }),

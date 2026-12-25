@@ -556,3 +556,27 @@ def test_a_gap_only_in_a_team_that_is_out_gives_no_title_if_filled() -> None:
     )
     assert all(t.title_if_filled is None for t in out_only.teams)
     assert out_only.teams[0].state == "in"
+
+
+async def test_a_finished_league_reads_no_lineups_and_has_no_note(
+    fake_sleeper: FakeSleeperAPI, sleeper_client: Any
+) -> None:
+    _league(
+        fake_sleeper,
+        week=6,
+        season_type="post",
+        status="complete",
+        bracket=_bracket((1, 3), final=3),
+        semi_points={4: 1.0, 1: 2.0, 3: 3.0, 2: 1.0},
+        final_points={1: 1.0, 3: 2.0},
+    )
+    reads: list[str] = []
+
+    async def read(league_id: str) -> tuple[int, Mapping[int, TeamLine], str | None]:
+        reads.append(league_id)
+        return 9, {1: TeamLine(1.0, 1.0, (1.0,))}, None
+
+    got = await _service(fake_sleeper, sleeper_client, read)
+    assert got["report"].round == "done"
+    assert got["report"].note is None
+    assert reads == []
