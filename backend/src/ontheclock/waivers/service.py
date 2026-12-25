@@ -644,8 +644,11 @@ class WaiverService:
             client.get_user(username),
             self._trending_adds(),
         )
-        league = self._remember_league(league_id, obj(value(league_r)))
-        rosters, state, user = value(rosters_r), obj(value(state_r)), value(user_r)
+        league, rosters, state = (
+            self._remember_league(league_id, obj(value(league_r))),
+            value(rosters_r),
+            obj(value(state_r)),
+        )
         season, week = str(league.get("season") or ""), state.get("week")
         week = await self.week_for(
             state, league, rosters, "waiver advice is for the regular season", lines=lines
@@ -655,6 +658,7 @@ class WaiverService:
         if not isinstance(rosters, list):
             raise UnexpectedPayloadError("rosters are not a list")
         settings = _settings_unless_over(league, week, len(rosters))
+        user = value(user_r)
         team = _team_of(rosters, user.user_id)
         lineup = _lineup(league)
         window = await self._news_window(settings, lines, int(season), week)
