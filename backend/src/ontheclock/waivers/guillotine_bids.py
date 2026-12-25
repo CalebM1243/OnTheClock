@@ -46,6 +46,9 @@ MOST_TEAMS = 6
 EARLY_WEEKS = 4
 """Weeks a free player's lift is counted over while more than :data:`MOST_TEAMS` are in."""
 MOST_CLAIMS = 3
+MOST_LOOKED_AT = 20
+"""How many free players are looked at for them, best first: each look works out the lineups
+of every week left again."""
 BID_SHARE = 0.25
 WORTH_A_SHARE = 2.0
 """Points a week a player must add to be bid a share of the money rather than $1."""
@@ -211,7 +214,9 @@ def simple_claims(view: SeatView, teams_left: int | None = None) -> list[Claim]:
     out: list[Claim] = []
     roster = list(view.roster)
     sure = list(view.roster)
-    while len(out) < MOST_CLAIMS:
+    for _ in range(MOST_LOOKED_AT):
+        if len(out) == MOST_CLAIMS:
+            break
         found = best_adds(replace(view, roster=frozenset(roster)), 1)
         if not found or money <= 0:
             break

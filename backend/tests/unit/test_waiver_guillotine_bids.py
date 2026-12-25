@@ -22,6 +22,7 @@ from ontheclock.api.waivers import get_espn_store_of
 from ontheclock.config import Settings
 from ontheclock.domain.enums import Position
 from ontheclock.main import create_app
+from ontheclock.waivers import guillotine_bids as bids
 from ontheclock.waivers.alerts import AlertAction, following
 from ontheclock.waivers.elimination import elimination_state, league_advice
 from ontheclock.waivers.espn import EspnWaiverSnapshot, SleeperStatus, espn_advice
@@ -279,6 +280,27 @@ def test_no_claim_whose_drop_costs_more_than_it_adds(
     read = datetime(2026, 12, 27, tzinfo=UTC)
     advice = league_advice(snapshot, read, WeekLines(games={}, read_at=read), read)
     assert [(m.add.player_id, m.drop and m.drop.player_id) for m in advice.moves] == claims
+
+
+def test_few_free_players_are_looked_at_when_none_is_worth_his_drop(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    looks = 0
+
+    def never(*_: object) -> bool:
+        nonlocal looks
+        looks += 1
+        return False
+
+    monkeypatch.setattr(bids, "_worth_its_drop", never)
+    raw = _full_league().model_dump(by_alias=True)
+    players = [p for p in raw["players"] if p["id"] < 900]
+    free = [_player(1000 + i, 2, 24.0) for i in range(100)]
+    snapshot = EspnWaiverSnapshot.model_validate(raw | {"players": [*players, *free]})
+    state = elimination_state(snapshot)
+    assert state is not None
+    assert guillotine_bids(snapshot, state) == ()
+    assert looks == bids.MOST_LOOKED_AT
 
 
 def test_the_page_knows_which_games_have_kicked_off(monkeypatch: pytest.MonkeyPatch) -> None:
