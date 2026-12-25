@@ -12,6 +12,8 @@ html, body { height: 100%; }
 #app { --otc-name: var(--ot-text-display); --otc-key: var(--ot-text-display); --otc-face: 72px; }
 #app > .otc { --otc-u: var(--ot-u, 1px); max-width: 880px; overflow-y: auto; }
 #app > .otc[data-rails="team"], #app > .otc[data-rails="both"] { max-width: 1440px; }
+/* The panel fills a phone's screen: keep its head and sides clear of the notch. */
+@media (max-width: 559px) { #app > .otc { padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left); } }
 @media (min-width: 560px) { #app:has(> .otc) { padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); box-sizing: border-box; } }
 .otd-setup { width: 100%; max-width: 440px; margin: auto; padding: max(32px, env(safe-area-inset-top)) max(22px, env(safe-area-inset-right)) max(32px, env(safe-area-inset-bottom)) max(22px, env(safe-area-inset-left)); box-sizing: border-box; display: flex; flex-direction: column; gap: 18px; }
 .ots-frame > .otd-setup { margin: 0; max-width: 560px; padding: var(--ot-space-2) 0 0; }

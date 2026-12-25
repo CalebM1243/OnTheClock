@@ -342,7 +342,7 @@ nothing to go by: one warning a day in the log, and `/healthz` shows `schedule: 
 
 | Piece | Where |
 |---|---|
-| Home-screen app | `clients/src/dashboard/public/manifest.webmanifest`, icons drawn by `clients/scripts/icons.mjs` |
+| Home-screen app | `clients/src/dashboard/public/manifest.webmanifest`, icons and iPhone opening pictures drawn by `clients/scripts/icons.mjs`, the head of every page from `clients/scripts/app-head-plugin.mjs` |
 | Service worker: shows a push, opens its link, and shows the "No signal" screen | `clients/src/dashboard/public/sw.js` |
 | The "No signal" screen | `clients/src/dashboard/public/offline.html`, `offline.js` |
 | The card | `clients/src/league/PhoneAlerts.tsx`, `phone-alerts.ts`; the link a tap opens in `deep-link.ts` |

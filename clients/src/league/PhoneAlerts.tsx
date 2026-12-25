@@ -630,10 +630,10 @@ function CardBody(props: {
       {state.kind === "unavailable" && <p class="otl-note">{state.reason}</p>}
       {state.kind === "install" && (
         <InstallSteps
-          platform={props.platform}
-          leagueId={props.leagueId}
-          username={props.username}
-          withKey={props.token !== ""}
+          platform={of.platform}
+          leagueId={of.leagueId}
+          username={of.username}
+          withKey={of.token !== ""}
         />
       )}
       {state.kind === "unsupported" && (

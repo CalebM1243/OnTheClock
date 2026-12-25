@@ -251,6 +251,23 @@ export const WEEK_CSS = `
 @keyframes otl-appear { from { opacity: 0; } }
 @keyframes otl-shapes { 0%, 100% { opacity: .6; } 50% { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .otl-shapes i { animation: none; } }
+.otl-weekpage > .otl-keep { grid-column: 1 / -1; padding-block: var(--ot-space-2); padding-right: var(--ot-space-1); }
+.otl-keep-row { position: relative; display: flex; align-items: center; gap: var(--ot-space-2); }
+.otl-keep-row > * { flex: none; }
+.otl-keep-mark { display: inline-flex; padding: var(--ot-space-1); border-radius: var(--ot-radius-md); background: var(--ot-raised); }
+.otl-keep-row > .otl-keep-words { flex: 1 1 0; min-width: 0; }
+.otl-weekpage .otl-keep .otl-keep-words > * { margin: 0; font-family: inherit; font-size: var(--ot-text-base); line-height: 1.3; }
+.otl-weekpage .otl-keep .otl-keep-words > .otl-note { font-size: var(--ot-text-sm); }
+.ots-frame .otl-keep-open { min-height: 0; margin: -10px 0 -12px; padding: 10px 0 12px; border: 0; background: none; color: inherit; font: inherit; text-align: left; white-space: normal; cursor: pointer; }
+@media (max-width: 339px) { .ots-frame .otl-keep-open { margin: -6px 0; padding: 6px 0; } }
+/* The whole row opens the steps; the x stays above it. */
+.otl-keep-open::after { content: ""; position: absolute; inset: calc(-1 * var(--ot-space-2)) 0; }
+.otl-keep-row > .ots-icon { color: var(--ot-muted); transition: transform var(--ot-fast) ease-out; }
+.otl-keep-row:has([aria-expanded="true"]) > .ots-icon { transform: rotate(90deg); }
+.ots-frame .otl-keep-x { position: relative; z-index: 1; margin-left: calc(-1 * var(--ot-space-2)); display: inline-flex; align-items: center; justify-content: center; width: 44px; min-width: 44px; height: 44px; padding: 0; border: 0; border-radius: var(--ot-radius-md); background: none; color: var(--ot-muted); cursor: pointer; }
+.otl-keep-steps { padding: var(--ot-space-2) var(--ot-space-3) var(--ot-space-2) 0; }
+.otl-keep-steps p { margin: var(--ot-space-2) 0; }
+.otl-keep-steps a { display: inline-flex; align-items: center; min-height: 44px; font-size: var(--ot-text-sm); }
 @media ${WIDE_FROM} {
   /* The faces in one row where all fit at 58 px each, else in two even ones: the list is
      then as wide as half of them, at 64. */

@@ -43,6 +43,8 @@ const server = createServer((request, response) => {
     if (path.startsWith("/api/")) {
         if (!signedIn) return json({ detail: "Sign in" }, 401);
         if (path.includes("lineup")) return json(lineupAdvice());
+        // A league read that 404s means the league is gone (#1549): these are only missing here.
+        if (path.includes("/leagues/")) return json({ detail: "Down" }, 503);
         return json({ detail: "Not found" }, 404);
     }
     let file = join(dashboard, normalize(path.slice("/app".length)));
@@ -93,9 +95,10 @@ try {
         signedIn = true;
         await page.reload();
         await card.waitFor();
-        const list = await page.locator("section.otl-weekbest").boundingBox();
+        // A phone leaves the starters out while there are moves to make before the first kickoff.
+        const list = await page.locator("section.otl-week").boundingBox();
         const box = await page.locator("section.otl-keep").boundingBox();
-        check(box.y >= list.y + list.height, `${scheme}: the row is under the best lineup`);
+        check(box.y >= list.y + list.height, `${scheme}: the row is under what there is to do`);
         check(box.height <= 80, `${scheme}: it is one row`);
         const x = page.getByRole("button", { name: "Don't show this again" });
         const target = await x.boundingBox();

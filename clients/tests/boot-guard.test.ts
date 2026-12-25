@@ -68,8 +68,8 @@ describe("the first screen of every page", () => {
     expect(built).toContain('<meta name="color-scheme" content="light dark">');
     for (const rule of [
       ":where(html,body){margin:0;background:#1a1210}",
-      "@media(prefers-color-scheme:light){:where(:root:not([data-theme=dark])),:where(:root:not([data-theme=dark]) body){background:#f4f1ea}}",
-      ":where(:root[data-theme=light]),:where(:root[data-theme=light] body){background:#f4f1ea}",
+      "@media(prefers-color-scheme:light){:where(:root:not([data-theme=dark])),:where(:root:not([data-theme=dark]) body){background:#f5efe3}}",
+      ":where(:root[data-theme=light]),:where(:root[data-theme=light] body){background:#f5efe3}",
     ]) {
       expect(built).toContain(rule);
     }

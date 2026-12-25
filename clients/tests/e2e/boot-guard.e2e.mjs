@@ -6,7 +6,7 @@
 //
 // Nothing reaches the internet: the build is served from 127.0.0.1. Every wait has a limit,
 // and the whole run is stopped after three minutes.
-/* global fetch */
+/* global fetch, AbortSignal */
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { createServer } from "node:http";
 import { join } from "node:path";
@@ -218,7 +218,7 @@ try {
         // 3c. Before the scripts arrive, the whole screen has the page's color, in both modes.
         for (const [scheme, want] of [
             ["dark", "rgb(26, 18, 16)"],
-            ["light", "rgb(244, 241, 234)"],
+            ["light", "rgb(245, 239, 227)"],
         ]) {
             const context = await browser.newContext({ ...PHONE, colorScheme: scheme });
             const page = await context.newPage();
