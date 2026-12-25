@@ -2,11 +2,25 @@ import { WIDE_FROM } from "../site/wide";
 
 /** The What if tab's own styles (after the league page's shared ones). */
 export const WHATIF_CSS = `
-.otl-topcard .otl-platforms[aria-label="Trades to count"] { margin-bottom: var(--ot-space-4); }
-.otw-standings > li { min-height: 52px; padding: 6px 0; }
+.ots-card .otw-finding { margin: 0; font-family: var(--ot-font-head); font-size: var(--ot-text-xl); font-weight: 700; line-height: 1.2; color: var(--ot-text); text-wrap: pretty; overflow-wrap: anywhere; }
+.ots-frame .otw-table { display: table; width: 100%; margin: 0; border-collapse: collapse; }
+.ots-frame .otw-table :is(th, td) { padding: 6px 0; border: 0; background: none; text-align: left; vertical-align: middle; font-size: var(--ot-text-md); font-weight: 400; text-transform: none; letter-spacing: 0; white-space: normal; }
+.ots-frame .otw-table thead th { padding-top: 0; color: var(--ot-muted); font-size: var(--ot-text-sm); font-weight: 600; }
+.ots-frame .otw-table tbody tr { border-top: 1px solid var(--ot-line); height: 48px; }
+.ots-frame .otw-table :is(thead th:nth-child(n + 2), .otw-was, .otw-now) { padding-left: var(--ot-space-3); text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ots-frame .otw-table .otw-place { width: 32px; color: var(--ot-text-2); font-family: var(--ot-font-head); font-size: var(--ot-text-lg); font-weight: 700; }
+.otw-team { display: flex; align-items: center; gap: var(--ot-space-3); min-width: 0; }
+.ots-frame .otw-table .otw-was { color: var(--ot-text-2); }
+.ots-frame .otw-table .otw-now { color: var(--ot-muted); }
+.ots-frame .otw-table [data-changed] .otw-now { color: var(--ot-text); font-family: var(--ot-font-head); font-size: var(--ot-text-lg); font-weight: 700; }
+.ots-frame .otw-table .otw-now[data-tone="up"] { color: var(--ot-good); }
+.ots-frame .otw-table .otw-now[data-tone="down"] { color: var(--ot-bad); }
+.ots-frame .otw-table tbody .otw-line { height: auto; border-top: 2px dashed var(--ot-accent-line); }
+.ots-frame .otw-table .otw-line td { padding: var(--ot-space-2) 0; color: var(--ot-muted); font-size: var(--ot-text-sm); font-weight: 600; }
+.otw-line + tr { border-top: 0; }
+@media (max-width: 360px) { .otw-table .ots-team { display: none; } }
 /* The switches stay beside the standings they change. */
 @media ${WIDE_FROM} { .otl-page > .otw-switches { position: sticky; top: var(--ot-space-4); } }
-.otl-teams > .otw-cut + li { border-top: 2px dashed var(--ot-accent-line); }
 .otw-trade { display: flex; align-items: flex-start; gap: var(--ot-space-3); width: 100%; min-height: 44px; cursor: pointer; }
 .otw-got { color: var(--ot-text-2); font-size: var(--ot-text-sm); overflow-wrap: anywhere; }
 /* A checkbox drawn as a switch: on means the trade counts. */

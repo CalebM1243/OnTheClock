@@ -460,6 +460,29 @@ function finishedScreens(extremes) {
 }
 
 /** The screens: a page, what to do on it, and what shows it has its data. */
+/** Managers, Power rankings and Trades and pickups keep part of a row, or their charts, behind
+ * a tap: opened, it has to fit as well. */
+async function openRow(page, id) {
+    if (id === "power") {
+        const said = page.locator(".otl-power-blurb");
+        const before = await said.count();
+        await page.locator(".otl-power-open").last().click();
+        check((await said.count()) === before + 1, "a tap on a team opens its sentence");
+    }
+    const phone = (page.viewportSize()?.width ?? 1000) < 700;
+    if (id === "managers" && phone) {
+        await page
+            .getByRole("button", { name: /^More about / })
+            .first()
+            .click();
+        await page.locator(".otl-mgr-fold").waitFor();
+    }
+    if (id === "moves" && phone) {
+        await page.getByText("Charts: every team, week by week").click();
+        await page.getByRole("heading", { name: "Net points from moves, by team" }).waitFor();
+    }
+}
+
 function screens() {
     const list = [];
     for (const extremes of [false, true])
@@ -524,6 +547,7 @@ function screens() {
                             await page.locator(".otl-now, .otl-now-none").first().waitFor();
                         if (shown !== null)
                             await page.getByRole("heading", { name: shown }).waitFor();
+                        await openRow(page, id);
                     }
                 },
             });

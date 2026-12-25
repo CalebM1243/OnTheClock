@@ -3,7 +3,9 @@
  * rate, recent weeks weighted more), with the move since last week, a one-line note
  * built from its numbers, and its rank week by week.
  */
+import { Icon } from "../site/Icon";
 import { Problem } from "../site/Problem";
+import { TeamDisc } from "../site/TeamDisc";
 import { WIDE_FROM } from "../site/wide";
 import { Stale } from "./Stale";
 import type { JSX } from "preact";
@@ -17,7 +19,6 @@ import type { LeagueTab, TabProps } from "./types";
 import { Loading } from "./Loading";
 import { More } from "./More";
 import { NeedsKey } from "./NeedsKey";
-import { Figure, TeamRow } from "./TeamRow";
 import { MORE } from "./more-meta";
 
 export interface PowerRankingsProps {
@@ -91,25 +92,49 @@ export function allPlayRecord(team: PowerTeamOut): string {
   return `${show(wins)}-${show(losses)}`;
 }
 
+/** The rows that keep their sentence in view: the leader, the week's biggest climb and its
+ * biggest fall. Of two level moves the higher ranked team's counts; none in a first week. */
+export function callouts(teams: readonly PowerTeamOut[]): ReadonlySet<number> {
+  const moved = teams.filter((t) => t.previousRank !== null);
+  const most = (way: 1 | -1): PowerTeamOut | undefined =>
+    moved.reduce<PowerTeamOut | undefined>(
+      (best, t) => (t.movement * way > (best?.movement ?? 0) * way ? t : best),
+      undefined,
+    );
+  return new Set([teams[0], most(1), most(-1)].flatMap((t) => (t === undefined ? [] : [t.team])));
+}
+
 function PowerView(props: { readonly power: Power }): JSX.Element {
   const { power } = props;
   const teams = power.teams.length;
+  const said = callouts(power.teams);
   return (
     <section class="ots-card otl-page otl-topcard" aria-labelledby="otl-power-title">
       <h2 id="otl-power-title" data-page-heading>
         Power rankings after week {power.week}
       </h2>
-      <ol class="otl-teams ots-list2">
-        {power.teams.map((team) => (
-          <PowerRow key={team.team} team={team} teams={teams} />
-        ))}
-      </ol>
+      <div>
+        {/* One head for each column of the list; every row says the same to a screen reader. */}
+        <div class="otl-power-heads" aria-hidden="true">
+          {[0, 1].map((column) => (
+            <p key={column}>
+              <span>vs all</span>
+              <span>pts a game</span>
+            </p>
+          ))}
+        </div>
+        <ol class="otl-teams ots-list2">
+          {power.teams.map((team) => (
+            <PowerRow key={team.team} team={team} teams={teams} said={said.has(team.team)} />
+          ))}
+        </ol>
+      </div>
       <More label="How the ranking works">
         <p class="otl-note">
-          Against everyone: your record if you had played every team, every week. Ranked by that
-          record: how many of the other teams each team would have beaten each week, with recent
-          weeks counting more (a week's weight halves every 6 weeks). Ties go to points per game. On
-          40 real Sleeper seasons this predicted the rest of the regular season better than the
+          "Vs all" is your record if you had played every team, every week. Ranked by that record:
+          how many of the other teams each team would have beaten each week, with recent weeks
+          counting more (a week's weight halves every 6 weeks). Ties go to points per game. On 40
+          real Sleeper seasons this predicted the rest of the regular season better than the
           win-loss record did. League average: {power.leagueAveragePoints.toFixed(1)} points a game.
           {power.includesPlayoffs ? " Includes playoff weeks." : ""}
         </p>
@@ -125,37 +150,50 @@ export function withoutAverage(blurb: string): string {
     .replace(/ at \d+(\.\d+)? points a game/, "");
 }
 
-function PowerRow(props: { readonly team: PowerTeamOut; readonly teams: number }): JSX.Element {
-  const { team, teams } = props;
+/** One line a team. `said`: its sentence stands under it; else a tap on the row opens it. */
+function PowerRow(props: {
+  readonly team: PowerTeamOut;
+  readonly teams: number;
+  readonly said: boolean;
+}): JSX.Element {
+  const { team, teams, said } = props;
+  const { name } = team;
+  const [open, setOpen] = useState(false);
   const move = movementText(team.movement, team.previousRank);
   return (
     <li class="otl-power-row">
-      <TeamRow
-        team={team.team}
-        name={team.name}
-        size={team.rank === 1 ? "l" : "m"}
-        place={
-          <>
-            <span aria-hidden="true">{team.rank}</span>
-            <span class="otl-sr">Rank {team.rank}: </span>
-            <span class={`otl-power-move otl-${move.tone}`}>
-              {move.glyph !== "–" && <span aria-hidden="true">{move.glyph}</span>}
-              <span class="otl-sr">{move.words}</span>
-            </span>
-          </>
-        }
-        right={
-          <>
-            <Figure under="pts a game">{team.averagePoints.toFixed(1)}</Figure>
-            <RankLine history={team.history} teams={teams} />
-          </>
-        }
-      >
-        <span class="otl-power-blurb">
-          {withoutAverage(team.blurb)}{" "}
-          <span class="otl-power-stats">{allPlayRecord(team)} against everyone.</span>
+      <span class="otl-place">
+        <span aria-hidden="true">{team.rank}</span>
+        <span class="otl-sr">Rank {team.rank}: </span>
+        <span class={`otl-power-move otl-${move.tone}`}>
+          {team.movement !== 0 && <span aria-hidden="true">{move.glyph}</span>}
+          <span class="otl-sr">{move.words}</span>
         </span>
-      </TeamRow>
+      </span>{" "}
+      <TeamDisc team={team.team} name={name} size={team.rank === 1 ? "l" : "m"} />
+      {said ? (
+        <strong class="otl-team-name">{name}</strong>
+      ) : (
+        <button
+          type="button"
+          class="otl-team-name otl-power-open"
+          aria-expanded={open}
+          onClick={() => setOpen((now) => !now)}
+        >
+          {name}
+          <Icon name="chevron-right" size={14} />
+        </button>
+      )}{" "}
+      <RankLine history={team.history} teams={teams} />{" "}
+      <span class="otl-power-all">
+        {allPlayRecord(team)}
+        <span class="otl-sr"> against everyone</span>
+      </span>{" "}
+      <span class="otl-fig-num">
+        {team.averagePoints.toFixed(1)}
+        <span class="otl-sr"> points a game</span>
+      </span>
+      {(said || open) && <p class="otl-power-blurb">{withoutAverage(team.blurb)}</p>}
     </li>
   );
 }
@@ -217,38 +255,51 @@ function PowerPanel(props: TabProps): JSX.Element {
 }
 
 export const POWER_CSS = `
-.ots-card .otl-power-row { align-items: flex-start; }
-.otl-power-row .otl-place { padding-top: 9px; }
-.otl-power-row:first-child .otl-place { color: var(--ot-text); font-size: var(--ot-text-title); padding-top: 16px; }
+.otl-power-heads { color: var(--ot-muted); font-size: var(--ot-text-xs); }
+.otl-power-heads > p { display: flex; justify-content: flex-end; gap: var(--ot-space-3); margin: 0; text-align: right; }
+.otl-power-heads span:last-child { min-width: 64px; }
+.otl-power-heads > p + p { display: none; }
+.otl-page .otl-power-row { position: relative; display: grid; grid-template-columns: 32px auto minmax(0, 1fr) auto 4.5em 64px; gap: 2px var(--ot-space-3); align-items: center; }
+.otl-power-row .otl-place { width: auto; }
+.otl-power-row:first-child .otl-place { color: var(--ot-text); font-size: var(--ot-text-title); }
 .otl-power-row:first-child .otl-team-name { font-family: var(--ot-font-head); font-size: var(--ot-text-xl); font-weight: 700; line-height: 1.1; }
-.otl-power-row:first-child .otl-fig-num { font-size: var(--ot-text-title); }
+.otl-power-row .otl-fig-num { text-align: right; }
+.otl-power-open { display: flex; align-items: center; gap: var(--ot-space-1); min-height: 44px; padding: 0; border: 0; background: none; color: inherit; font: inherit; font-weight: 650; line-height: 1.25; text-align: left; white-space: normal; cursor: pointer; }
+/* The whole row is the button. */
+.otl-power-open::after { content: ""; position: absolute; inset: 0; border-radius: var(--ot-radius-sm); }
+.otl-power-open:focus-visible { outline: none; }
+.otl-power-open:focus-visible::after { outline: 2px solid var(--ot-focus); outline-offset: 2px; }
+.otl-power-open > svg { flex: none; color: var(--ot-muted); }
+.otl-power-open[aria-expanded="true"] > svg { transform: rotate(90deg); }
 .otl-power-move { font-family: var(--ot-font); font-size: var(--ot-text-xs); font-weight: 700; white-space: nowrap; }
 .otl-up { color: var(--ot-good); }
 .otl-down { color: var(--ot-bad); }
 .otl-same { color: var(--ot-muted); }
-.otl-power-blurb { color: var(--ot-text-2); font-size: var(--ot-text-sm); line-height: 1.35; overflow-wrap: anywhere; }
-.otl-power-stats { color: var(--ot-muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.otl-power-all { min-width: 3.5em; color: var(--ot-text-2); font-size: var(--ot-text-sm); text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ots-card .otl-power-blurb { grid-column: 3 / -1; margin: 0 0 var(--ot-space-1); padding-left: var(--ot-space-3); border-left: 2px solid var(--ot-line-strong); color: var(--ot-text-2); font-size: var(--ot-text-sm); line-height: 1.35; overflow-wrap: anywhere; }
 .otl-power-line { display: block; }
-/* On a phone the words under the name take the row's whole width. */
-@media (max-width: 520px) {
-  .otl-power-row.otl-power-row { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; column-gap: var(--ot-space-3); row-gap: 2px; align-items: center; }
-  .otl-power-row .otl-team-words { display: contents; }
-  .otl-power-row .otl-team-name { grid-area: 1 / 3; }
-  .otl-power-row .otl-team-right { grid-area: 1 / 4; }
-  .otl-power-row .otl-power-blurb { grid-column: 1 / -1; margin-top: 2px; }
-  .otl-power-row .otl-place, .otl-power-row:first-child .otl-place { padding-top: 0; }
+@media (max-width: 699px) {
+  /* Two lines: the record under the name, the chart under the points. */
+  .otl-page .otl-power-row { grid-template-columns: 28px auto minmax(0, 1fr) auto; column-gap: var(--ot-space-2); min-height: 56px; padding-block: 6px; }
+  .otl-power-row > * { grid-row: 1; }
+  .otl-power-row > .otl-power-line { grid-area: 2 / 4; width: 60px; height: 18px; justify-self: end; }
+  .otl-power-row > .otl-power-all { grid-area: 2 / 3; justify-self: start; }
+  .otl-power-row > .otl-power-all::after { content: " vs all"; color: var(--ot-muted); }
+  .otl-power-row > :is(.otl-place, .ots-team) { grid-row: 1 / 3; }
+  .otl-power-row > .otl-power-blurb { grid-area: 3 / 3 / auto / -1; }
+  /* 44 px to a finger, 19 to the row: the record stands on the rest of it. */
+  .otl-power-open { min-height: 0; margin-bottom: -26px; padding-bottom: 26px; }
+  .otl-power-heads span:first-child { display: none; }
 }
 @media (min-width: 700px) {
-  .otl-power-row .otl-team-right { flex-direction: row-reverse; align-items: center; gap: var(--ot-space-5); align-self: center; }
-  .otl-power-row .otl-fig { min-width: 80px; }
-  .otl-power-line { width: 216px; height: 48px; }
+  .otl-power-line { width: 160px; height: 32px; }
 }
 /* A line of words a team: two columns only where they are wide enough to read. */
 @media (max-width: 1199px) { .ots-list2.ots-list2:has(> .otl-power-row) { columns: 1; } }
 @media ${WIDE_FROM} {
-  .otl-power-row .otl-team-right { gap: var(--ot-space-3); }
-  .otl-power-row .otl-fig { min-width: 72px; }
-  .otl-power-line { width: 120px; }
+  .otl-power-heads { columns: 2; column-gap: var(--ot-space-8); }
+  .otl-power-heads > p + p { display: flex; }
+  .otl-power-line { width: 104px; height: 28px; }
 }
 `;
 

@@ -1,6 +1,6 @@
 import { openTab } from "./more-tabs";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { TransactionCard } from "../src/core/api.gen";
 import type { TextStore } from "../src/dashboard/remembered";
@@ -175,7 +175,7 @@ describe("transactions", () => {
         onKey={() => undefined}
       />,
     );
-    expect(await screen.findByText(/Team 3 won the trade/)).toBeTruthy();
+    expect(await screen.findByText(/Team 3 won by [\d.]+ pts/)).toBeTruthy();
     expect(screen.getAllByText("+28.0 pts").length).toBeGreaterThan(0);
     expect(screen.getAllByText("-18.0 pts").length).toBeGreaterThan(0);
     expect(screen.getAllByText("Star Back").length).toBeGreaterThan(0);
@@ -296,7 +296,7 @@ describe("transactions", () => {
         />
       </PicturesFrom>,
     );
-    await screen.findByText(/Team 3 won the trade/);
+    await screen.findByText(/Team 3 won by [\d.]+ pts/);
     const img = container.querySelector(`img[src="${photo}"]`) as HTMLImageElement;
     expect(img.getAttribute("alt")).toBe("");
     fireEvent.error(img);
@@ -316,12 +316,12 @@ describe("transactions", () => {
         onKey={() => undefined}
       />,
     );
-    expect(await screen.findByText(/Little Lambs won the trade/)).toBeTruthy();
+    expect(await screen.findByText(/Little Lambs won by/)).toBeTruthy();
     expect(screen.getAllByText("Little Lambs").length).toBeGreaterThan(0);
     expect(screen.getAllByText("Team 5").length).toBeGreaterThan(0);
   });
 
-  it("shows a card per manager, with badges and plain words for gaps", async () => {
+  it("reads the Managers page from the card", async () => {
     const fetch: LeagueFetch = () => Promise.resolve(answer(200, CARD));
     render(
       <Transactions
@@ -334,16 +334,9 @@ describe("transactions", () => {
         as="managers"
       />,
     );
-    expect(await screen.findByRole("heading", { name: "Team 3" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Every manager" })).toBeTruthy();
     expect(screen.getByText("Trade shark")).toBeTruthy();
-    expect(screen.getByText("Trades added the most lineup points.")).toBeTruthy();
     expect(screen.queryByText("mystery_code")).toBeNull();
-    const facts = document.querySelector(".otl-stats")?.textContent ?? "";
-    expect(facts).toMatch(/1\s*\+28\.0 pts net/);
-    expect(facts).toMatch(/2\s*1 added points \(50%\)/);
-    expect(facts).toMatch(/Best lineup\s*93%\s*55 pts benched/);
-    expect(screen.getByText("Dropped Dan, 41 pts for others")).toBeTruthy();
-    expect(screen.getByText("Not known")).toBeTruthy();
   });
 
   it("says so when a card has no profiles", async () => {
@@ -412,7 +405,7 @@ describe("transactions", () => {
       <LeagueApp serverUrl="https://example.test" storage={store} fetch={fetch} now={() => 0} />,
     );
     await openTab("Trades and pickups");
-    await waitFor(() => expect(screen.getByText(/Team 3 won the trade/)).toBeTruthy());
+    await waitFor(() => expect(screen.getByText(/Team 3 won by [\d.]+ pts/)).toBeTruthy());
     expect(urls.some((u) => u.endsWith(`/sleeper/leagues/${LEAGUE}/transactions`))).toBe(true);
   });
 
@@ -475,19 +468,31 @@ describe("every trade and pickup can be seen", () => {
       />,
     );
 
-  it("shows the top 8 trades, then all 31 on request, and back", async () => {
+  it.each([
+    ["phone", false, 3],
+    ["laptop", true, 4],
+  ])("shows the top trades on a %s, then all 31 on request, and back", async (_, wide, top) => {
+    vi.stubGlobal("matchMedia", () => ({
+      matches: wide,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }));
     const { container } = show({ ...CARD, moves: many(31, "trade") });
     const button = await screen.findByRole("button", { name: "Show all 31 trades" });
     const tradeRows = () => container.querySelectorAll(".otl-trade").length;
-    expect(tradeRows()).toBe(8);
+    expect(tradeRows()).toBe(top);
     expect(button.getAttribute("aria-expanded")).toBe("false");
     fireEvent.click(button);
     expect(tradeRows()).toBe(31);
     expect(screen.getAllByText("trade player 31").length).toBeGreaterThan(0);
-    const back = screen.getByRole("button", { name: "Show the top 8 trades" });
+    const back = screen.getByRole("button", { name: `Show the top ${top} trades` });
     expect(back.getAttribute("aria-expanded")).toBe("true");
     fireEvent.click(back);
-    expect(tradeRows()).toBe(8);
+    expect(tradeRows()).toBe(top);
+    // The charts wait under one line on a phone; the table has the same numbers.
+    const chart = screen.getByRole("heading", { name: "Net points from moves, by team" });
+    expect(chart.closest("details") !== null).toBe(!wide);
+    vi.unstubAllGlobals();
   });
 
   it("lets every pickup be seen too", async () => {
@@ -496,9 +501,23 @@ describe("every trade and pickup can be seen", () => {
     expect(container.querySelectorAll(".otl-pickup")).toHaveLength(12);
   });
 
+  it("does not list a move that only dropped a player as a pickup", async () => {
+    const [, pickup] = CARD.moves;
+    const [mine] = pickup!.sides;
+    show({ ...CARD, moves: [{ ...pickup!, sides: [{ ...mine!, gets: [], gives: ["Dan"] }] }] });
+    expect(await screen.findByText("Nothing to grade yet")).toBeTruthy();
+    expect(screen.queryByText("Best pickup")).toBeNull();
+  });
+
+  it("goes without the trades card in a league that only picked players up", async () => {
+    show({ ...CARD, moves: many(2, "waiver") });
+    expect(await screen.findByText("No trades to grade yet.")).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: /Trades, biggest gap/ })).toBeNull();
+  });
+
   it("has no button when everything already fits", async () => {
-    show({ ...CARD, moves: many(8, "trade") });
-    await screen.findAllByText(/won the trade/);
+    show({ ...CARD, moves: many(5, "trade") });
+    await screen.findAllByText(/won by/);
     expect(screen.queryByRole("button", { name: /Show all/ })).toBeNull();
   });
 });

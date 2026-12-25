@@ -27,22 +27,28 @@ export function signed(value: number): string {
   return `${value > 0 ? "+" : "\u2212"}${text}`;
 }
 
-export function Charts(props: { readonly card: TransactionCard }): JSX.Element | null {
+interface ChartsProps {
+  readonly card: TransactionCard;
+  /** Inside a card that opens, so without cards of their own. */
+  readonly folded?: boolean;
+}
+
+export function Charts(props: ChartsProps): JSX.Element | null {
   const { card } = props;
   if (card.teams.length === 0) return null;
   return (
     <>
-      <NetBars card={card} />
-      <Race card={card} />
+      <NetBars {...props} />
+      <Race {...props} />
     </>
   );
 }
 
-function NetBars(props: { readonly card: TransactionCard }): JSX.Element {
+function NetBars(props: ChartsProps): JSX.Element {
   const { card } = props;
   const rows = [...card.teams].sort((a, b) => b.total - a.total);
   return (
-    <section class="ots-card" aria-labelledby="otl-bars-title">
+    <section class={props.folded ? "otl-graph" : "ots-card"} aria-labelledby="otl-bars-title">
       <h2 id="otl-bars-title">Net points from moves, by team</h2>
       <DivergingBars
         summary={`Net starting-lineup points from trades and pickups. ${rows
@@ -138,7 +144,7 @@ function RaceLines(props: {
   );
 }
 
-function Race(props: { readonly card: TransactionCard }): JSX.Element | null {
+function Race(props: ChartsProps): JSX.Element | null {
   const { card } = props;
   const series = teamSeries(card);
   const weeks = lastWeek(card);
@@ -157,7 +163,7 @@ function Race(props: { readonly card: TransactionCard }): JSX.Element | null {
     .map((s) => `${label(card.teamNames, s.team)} ends at ${endOf(s).toFixed(1)}`)
     .join(", ")}.`;
   return (
-    <section class="ots-card" aria-labelledby="otl-race-title">
+    <section class={props.folded ? "otl-graph" : "ots-card"} aria-labelledby="otl-race-title">
       <h2 id="otl-race-title">How the gains built up, week by week</h2>
       <ChartBox height={H} label={summary}>
         {(w) => (

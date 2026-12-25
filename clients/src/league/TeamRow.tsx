@@ -8,7 +8,7 @@ import type { ComponentChildren, JSX } from "preact";
 import { TeamDisc } from "../site/TeamDisc";
 
 /** Green for a gain, red for a loss; the sign is always in the text too. */
-export type Tone = "up" | "down" | "flat";
+export type Tone = "up" | "down" | "flat" | "none";
 
 export function toneOf(value: number): Tone {
   return value > 0 ? "up" : value < 0 ? "down" : "flat";
