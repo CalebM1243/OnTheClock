@@ -14,7 +14,7 @@ import type {
   TransactionCard,
   WaiverAdvice,
 } from "../core/api.gen";
-import { seasonOverOf, seasonOverSentence, startsOnceOf } from "./season-over";
+import { beforeWeekOne, seasonOverOf, seasonOverSentence } from "./season-over";
 
 export type LeagueFetch = (
   url: string,
@@ -455,6 +455,17 @@ export function staleFrom(json: unknown): Failure {
   return { kind: "stale", message: said.message };
 }
 
+/** A look-back page's 409: calm before week 1 (issue #1403), else a problem saying `none`. */
+export async function lookBack409(
+  answer: { json(): Promise<unknown> },
+  none: string,
+): Promise<Failure> {
+  const said = beforeWeekOne(await answer.json().catch(() => null), none);
+  return said === null
+    ? { kind: "problem", message: none }
+    : { kind: "stale", message: said, waiting: true };
+}
+
 export function failure(status: number, token: string, notFound: string): Failure {
   switch (status) {
     case 401:
@@ -609,11 +620,8 @@ export function loadTransactions(
     token,
     path,
     async (answer, sent) => {
-      if (answer.status === 409) {
-        const starts = await startsOnceOf(answer);
-        if (starts !== null) return { kind: "stale", message: starts, waiting: true };
-        return { kind: "problem", message: "No week of this league has been played yet." };
-      }
+      if (answer.status === 409)
+        return lookBack409(answer, "No week of this league has been played yet.");
       if (answer.status !== 200) return failure(answer.status, sent, notFound);
       const body = await answer.json();
       return looksLikeCard(body)
@@ -655,11 +663,8 @@ export function loadRivalries(
     token,
     path,
     async (answer, sent) => {
-      if (answer.status === 409) {
-        const starts = await startsOnceOf(answer);
-        if (starts !== null) return { kind: "stale", message: starts, waiting: true };
-        return { kind: "problem", message: "No game of this league has been played yet." };
-      }
+      if (answer.status === 409)
+        return lookBack409(answer, "No game of this league has been played yet.");
       if (answer.status !== 200) return failure(answer.status, sent, notFound);
       const body = await answer.json();
       return looksLikeRivalries(body)

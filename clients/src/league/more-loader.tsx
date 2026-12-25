@@ -14,6 +14,7 @@ import { Problem } from "../site/Problem";
 import { Loading } from "./Loading";
 import type { AllLeaguesProps } from "./AllLeagues";
 import type { ChooserProps } from "./LeagueChooser";
+import { MoreHome } from "./more-home";
 import type { MoreId } from "./more-meta";
 import type { LeagueTab, TabProps } from "./types";
 
@@ -170,7 +171,8 @@ export function MorePage(props: TabProps & { readonly page: MoreId }): JSX.Eleme
   const { page, ...shared } = props;
   const it = more.useIt(WHAT[page]);
   // Called, not mounted: pages that share a component keep its state between them.
-  return it.here !== null ? it.here[page].panel(shared) : it.wait;
+  if (it.here === null) return it.wait;
+  return <MoreHome.Provider value={shared}>{it.here[page].panel(shared)}</MoreHome.Provider>;
 }
 
 const allLeagues = part(

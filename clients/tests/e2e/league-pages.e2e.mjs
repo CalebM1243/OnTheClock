@@ -1029,15 +1029,16 @@ function screens() {
                 await page.waitForTimeout(150);
             },
         });
-    // A league that hasn't drafted (#954): each tab leads to the draft, in one tap.
-    for (const [id, label] of [
-        ["lineup", "Lineup"],
-        ["waivers", "Waivers"],
-        ["trade", "Trades"],
+    // A league that hasn't drafted (#954, #1424): the first tab is its draft, the others say
+    // when they open and lead there in one tap.
+    for (const [id, label, opens] of [
+        ["lineup", "Lineup", "Your lineup opens after your draft"],
+        ["waivers", "Waivers", "Waivers open after your draft"],
+        ["trade", "Trades", "Trades open after your draft"],
     ])
         for (const [kind, status, title] of [
-            ["pre", "pre_draft", "Your draft hasn't happened yet"],
-            ["on", "drafting", "Your draft is on now"],
+            ["pre", "pre_draft", opens],
+            ["on", "drafting", opens],
             ["over", "complete", "This season is over"],
         ])
             list.push({
@@ -1055,11 +1056,14 @@ function screens() {
                     await openTab(page, label);
                     await page.getByRole("heading", { name: title }).waitFor();
                     if (status !== "complete") {
+                        await page.getByRole("button", { name: "Go to your draft" }).click();
                         const link = page.getByRole("link", { name: "Follow this league's draft" });
                         check(
                             (await link.getAttribute("href")) === "/app/?draft=9001",
                             "follow link",
                         );
+                        await openTab(page, label);
+                        await page.getByRole("heading", { name: title }).waitFor();
                     }
                     check((await page.getByRole("alert").count()) === 0, `${id} ${kind}: no alert`);
                     check(

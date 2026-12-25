@@ -5,6 +5,7 @@
  * team is labelled at the end of its line, and a table gives the same numbers.
  */
 import { Problem } from "../site/Problem";
+import { BeforeWeekOne } from "./BeforeWeekOne";
 import { Stale } from "./Stale";
 import type { ComponentChildren, JSX } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
@@ -95,7 +96,13 @@ export function PlayoffOdds(props: PlayoffOddsProps): JSX.Element {
   if (loaded.kind === "needs-key") {
     return <NeedsKey wrongKey={loaded.wrongKey} />;
   }
-  if (loaded.kind === "stale") return <Stale message={loaded.message} />;
+  if (loaded.kind === "stale") {
+    return loaded.waiting === true ? (
+      <BeforeWeekOne page="odds" message={loaded.message} />
+    ) : (
+      <Stale message={loaded.message} />
+    );
+  }
   if (loaded.kind !== "ok") {
     return (
       <Problem

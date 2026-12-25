@@ -7,6 +7,7 @@ import { Icon } from "../site/Icon";
 import { Problem } from "../site/Problem";
 import { TeamDisc } from "../site/TeamDisc";
 import { WIDE_FROM } from "../site/wide";
+import { BeforeWeekOne } from "./BeforeWeekOne";
 import { Stale } from "./Stale";
 import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
@@ -47,7 +48,13 @@ export function PowerRankings(props: PowerRankingsProps): JSX.Element {
   if (loaded.kind === "needs-key") {
     return <NeedsKey wrongKey={loaded.wrongKey} />;
   }
-  if (loaded.kind === "stale") return <Stale message={loaded.message} />;
+  if (loaded.kind === "stale") {
+    return loaded.waiting === true ? (
+      <BeforeWeekOne page="power" message={loaded.message} />
+    ) : (
+      <Stale message={loaded.message} />
+    );
+  }
   if (loaded.kind !== "ok") {
     return (
       <Problem

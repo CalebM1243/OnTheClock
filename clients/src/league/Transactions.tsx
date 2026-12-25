@@ -3,6 +3,7 @@
  * starting lineup points against the same team had the move never happened.
  */
 import { Problem } from "../site/Problem";
+import { BeforeWeekOne } from "./BeforeWeekOne";
 import { Stale } from "./Stale";
 import type { JSX } from "preact";
 
@@ -56,20 +57,8 @@ export function Transactions(props: TransactionsProps): JSX.Element {
       live = false;
     };
   }, [fetch, serverUrl, token, platform, leagueId, attempt]);
-  if (loaded === null) return <Loading>Grading your league's moves…</Loading>;
-  if (loaded.kind === "needs-key") {
-    return <NeedsKey wrongKey={loaded.wrongKey} />;
-  }
-  if (loaded.kind === "stale") return <Stale message={loaded.message} />;
-  if (loaded.kind !== "ok") {
-    return (
-      <Problem
-        page
-        what="your league's moves"
-        message={loaded.message}
-        onRetry={() => setAttempt((n) => n + 1)}
-      />
-    );
+  if (loaded?.kind !== "ok") {
+    return <NoCard loaded={loaded} page={props.as} onRetry={() => setAttempt((n) => n + 1)} />;
   }
   if (props.as === "managers") {
     const names = loaded.card.teamNames;
@@ -124,6 +113,27 @@ function NoWhatIf(props: {
       This page replays the season without your league's trades. It opens with the first one that
       swaps players between two teams.
     </Empty>
+  );
+}
+
+/** The page while there is no graded card: loading, a key to enter, or why not. */
+function NoCard(props: {
+  readonly loaded: Exclude<LoadedCard, { kind: "ok" }> | null;
+  readonly page: TransactionsProps["as"];
+  readonly onRetry: () => void;
+}): JSX.Element {
+  const { loaded } = props;
+  if (loaded === null) return <Loading>Grading your league's moves…</Loading>;
+  if (loaded.kind === "needs-key") return <NeedsKey wrongKey={loaded.wrongKey} />;
+  if (loaded.kind === "stale") {
+    return loaded.waiting === true ? (
+      <BeforeWeekOne page={props.page ?? "moves"} message={loaded.message} />
+    ) : (
+      <Stale message={loaded.message} />
+    );
+  }
+  return (
+    <Problem page what="your league's moves" message={loaded.message} onRetry={props.onRetry} />
   );
 }
 

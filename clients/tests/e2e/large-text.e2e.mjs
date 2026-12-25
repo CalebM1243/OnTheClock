@@ -47,10 +47,11 @@ async function broken(page) {
     return wide === null ? words : [wide, ...words];
 }
 
-async function problemsOf(context, { name, url, act, panel }, width) {
+async function problemsOf(context, { name, url, before, act, panel }, width) {
     const page = await context.newPage();
     page.setDefaultTimeout(WAIT);
     try {
+        await before?.(page);
         await page.goto(url);
         await settled(page);
         await act?.(page);

@@ -99,6 +99,50 @@ export const openFolds = (page) =>
         for (const fold of document.querySelectorAll("details:not(.site-fold)")) fold.open = true;
     });
 
+/** Puts other answers in place for one screen: by the end of the address, a status and a body. */
+const answered = (answers) => (page) =>
+    page.route("**/api/v1/**", (route) => {
+        const { pathname } = new URL(route.request().url());
+        const end = Object.keys(answers).find((one) => pathname.endsWith(one));
+        return end === undefined ? route.fallback() : json(route, answers[end][1], answers[end][0]);
+    });
+const LEAGUE = "1180208371531350016";
+const UNDRAFTED = answered({
+    [`/keepers/sleeper/${LEAGUE}`]: [
+        200,
+        {
+            league: {
+                teams: 12,
+                scoring: "ppr",
+                lineup: "1qb",
+                flex: 1,
+                bench: 6,
+                kicker: true,
+                tePremium: 0,
+                passTd: 4,
+                draftType: "snake",
+                budget: 200,
+                slot: 12,
+                draftDate: Date.now() + 13 * 86_400_000,
+                drafted: false,
+            },
+            players: [],
+        },
+    ],
+    "/board": [200, made.usualPicks()],
+    "/format": [
+        200,
+        {
+            guillotine: false,
+            name: "Office",
+            status: "pre_draft",
+            draftId: "9001",
+            hasPlayers: false,
+        },
+    ],
+});
+const NO_WEEK = answered({ "/transactions": [409, { detail: "no week has been played yet" }] });
+
 const address = (server) => `http://127.0.0.1:${server.address().port}`;
 
 /** Presses the buttons of these names, one after the other. */
@@ -109,7 +153,8 @@ const press = (names) => async (page) => {
     }
 };
 
-/** Every screen of the two servers: its name, its address, and what to press to get to it.
+/** Every screen of the two servers: its name, its address, what to do `before` it opens (other
+ * answers), and what to press to get to it.
  * `only` picks some by name. */
 export const screensOf = (site, demo, only) =>
     [
@@ -125,6 +170,18 @@ export const screensOf = (site, demo, only) =>
             url: `${address(site)}/league/`,
             act: press(["More", name]),
         })),
+        ...["Your draft", "Waivers"].map((tab) => ({
+            name: `before the draft: ${tab}`,
+            url: `${address(site)}/league/`,
+            before: UNDRAFTED,
+            act: press([tab]),
+        })),
+        {
+            name: "before week 1: Managers",
+            url: `${address(site)}/league/`,
+            before: NO_WEEK,
+            act: press(["More", "Managers"]),
+        },
         ...DRAFT.map((state) => ({
             name: `draft: ${state}`,
             url: `${address(demo)}/index.html?state=${state}&frozen=1`,

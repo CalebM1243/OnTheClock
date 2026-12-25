@@ -38,10 +38,11 @@ const demo = await serve(join(root, "dist/demo"));
 const screens = screensOf(site, demo, process.argv[2]);
 
 /** What crowds on one screen, in each of its states. */
-async function problemsOf(context, { url, act, panel }) {
+async function problemsOf(context, { url, before, act, panel }) {
     const page = await context.newPage();
     page.setDefaultTimeout(WAIT);
     try {
+        await before?.(page);
         await page.goto(url);
         await settled(page);
         await act?.(page);
