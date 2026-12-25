@@ -25,7 +25,7 @@ from ontheclock.playoffodds.service import (
     OddsNotReadyError,
     OddsService,
     _divisions,
-    _owners,
+    owners_of,
     report_of,
 )
 from ontheclock.playoffodds.weekly import (
@@ -438,7 +438,7 @@ def test_owners_map_each_owner_and_co_owner() -> None:
         {"roster_id": "3", "owner_id": "d"},
         "junk",
     ]
-    assert _owners(rosters) == {"a": 1, "b": 1}
+    assert owners_of(rosters) == {"a": 1, "b": 1}
 
 
 def test_divisions_reach_the_seeding() -> None:

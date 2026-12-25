@@ -53,7 +53,7 @@ function useSeason(props: OffSeasonProps): Answers {
     const username = loadChoice(storage)?.username ?? "";
     void Promise.all([
       loadPlayoffOdds(fetch, serverUrl, token, { platform, leagueId, username }),
-      loadTransactions(fetch, serverUrl, token, platform, leagueId),
+      loadTransactions(fetch, serverUrl, token, platform, leagueId, undefined, username),
     ]).then(([odds, card]) => {
       if (!live) return;
       setGot({

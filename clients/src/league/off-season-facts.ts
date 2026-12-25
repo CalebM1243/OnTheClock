@@ -60,14 +60,15 @@ function numbersOf(
   };
 }
 
-/** The person's own season; null when the playoff answer doesn't say which team is theirs. */
+/** The person's own season; null when neither answer says which team is theirs. A league
+ * without playoffs has its team from the report card (issue #1409). */
 export function mySeason(odds: PlayoffOdds | null, card: TransactionCard | null): MySeason | null {
-  const team = odds?.mine ?? null;
-  if (odds === null || team === null) return null;
+  const team = odds?.mine ?? card?.mine ?? null;
+  if (team === null) return null;
   return {
     team,
-    name: teamLabel(odds.teamNames, team),
-    finish: endOf(odds, team),
+    name: teamLabel(odds?.teamNames ?? card?.teamNames, team),
+    finish: odds === null ? null : endOf(odds, team),
     ...numbersOf(card, team),
   };
 }

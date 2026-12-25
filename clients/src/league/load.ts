@@ -609,8 +609,12 @@ export function loadTransactions(
   platform: Platform,
   leagueId: string,
   timeoutMs = LOAD_TIMEOUT_MS,
+  /** A Sleeper username: the answer then says which team is theirs (`mine`). */
+  username = "",
 ): Promise<LoadedCard> {
-  const path = `/api/v1/${platform}/leagues/${encodeURIComponent(leagueId)}/transactions`;
+  const user =
+    platform === "sleeper" && username !== "" ? `?user=${encodeURIComponent(username)}` : "";
+  const path = `/api/v1/${platform}/leagues/${encodeURIComponent(leagueId)}/transactions${user}`;
   const notFound = platform === "sleeper" ? SLEEPER_404 : ESPN_HISTORY_404;
   return request<LoadedCard>(
     fetchFn,

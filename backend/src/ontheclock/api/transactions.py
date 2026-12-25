@@ -15,7 +15,7 @@ from collections.abc import Sequence
 from datetime import UTC, datetime
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, FastAPI, HTTPException, Path, Request
+from fastapi import APIRouter, Depends, FastAPI, HTTPException, Path, Query, Request
 from pydantic import Field
 from pydantic.config import JsonDict
 
@@ -25,7 +25,9 @@ from ontheclock.adapters.errors import (
     PlatformUnavailableError,
     UnexpectedPayloadError,
 )
+from ontheclock.api import playoff_odds
 from ontheclock.api.espn import _body, _parse
+from ontheclock.api.league_names import own_team
 from ontheclock.api.listed import listed_players
 from ontheclock.api.look_back import history_is_current
 from ontheclock.api.playoff_odds import espn_report_and_inputs, keep_espn_odds
@@ -37,7 +39,7 @@ from ontheclock.keep_seconds import SEASON_OVER_SECONDS, WEEK_SECONDS
 from ontheclock.league_copies import Apply, Copy, Kind, keep_copy, restored
 from ontheclock.luck.compute import LuckTable, luck_of
 from ontheclock.playoffodds.espn_title import EspnTitleInputs
-from ontheclock.playoffodds.service import OddsReport
+from ontheclock.playoffodds.service import OddsReport, OddsService
 from ontheclock.powerrank.espn import weeks_from_espn
 from ontheclock.powerrank.service import LeagueWeeks
 from ontheclock.trades.store import get_trade_store_of
@@ -412,9 +414,16 @@ class TransactionCard(DomainModel):
     or its schedule is not known."""
     regret: RegretOut | None = None
     """Points each team left on its bench (the "Lineup regret" tab)."""
+    mine: int | None = Field(
+        default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED_WHEN_OFF
+    )
+    """The asking person's team; left out when it isn't known. Never part of the kept card, which
+    everyone in the league shares."""
 
     @classmethod
-    def of(cls, card: Card, read_at: datetime | None = None) -> TransactionCard:
+    def of(
+        cls, card: Card, read_at: datetime | None = None, mine: int | None = None
+    ) -> TransactionCard:
         return cls(
             moves=[
                 CardMoveOut(
@@ -461,6 +470,7 @@ class TransactionCard(DomainModel):
             luck=None if card.luck is None else LuckOut.of(card.luck),
             whatif=None if card.whatif is None else WhatIfOut.of(card.whatif),
             regret=None if card.regret is None else RegretOut.of(card.regret),
+            mine=mine,
         )  # fmt: skip
 
 
@@ -493,6 +503,18 @@ def get_card_store(request: Request) -> CardStore:
     return get_card_store_of(request.app)
 
 
+async def sleeper_team(odds: OddsService, card: Card, user: str | None) -> int | None:
+    """The roster of ``user``, from the rosters the report card already read. The name is
+    looked up once and kept, as for playoff odds; a failed lookup only leaves it out."""
+    if not user:
+        return None
+    try:
+        owner = await odds.user_id(user)
+    except (UnexpectedPayloadError, PlatformUnavailableError):
+        return None
+    return None if owner is None else card.owners.get(owner)
+
+
 @router.get(
     "/sleeper/leagues/{league_id}/transactions",
     response_model=TransactionCard,
@@ -501,9 +523,15 @@ def get_card_store(request: Request) -> CardStore:
 async def sleeper_transactions(
     league_id: Annotated[str, Path(pattern=r"^\d{1,25}$")],
     service: Annotated[TransactionService, Depends(get_service)],
+    odds: Annotated[OddsService, Depends(playoff_odds.get_service)],
+    user: Annotated[
+        str | None,
+        Query(pattern=r"^[A-Za-z0-9_]{1,40}$", description="Sleeper username, to find your team"),
+    ] = None,
 ) -> TransactionCard:
     try:
-        return TransactionCard.of(await service.report(league_id), datetime.now(UTC))
+        card = await service.report(league_id)
+        return TransactionCard.of(card, datetime.now(UTC), await sleeper_team(odds, card, user))
     except NotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except TransactionsNotReadyError as exc:
@@ -718,4 +746,6 @@ def espn_transactions_kept(
             status_code=404,
             detail="No ESPN read of this league's moves yet: open it on ESPN with the extension.",
         )
-    return TransactionCard.of(kept.card, kept.read_at)
+    team = own_team(request.app, _caller_key(request), league_id)
+    mine = team if any(t.team == team for t in kept.card.teams) else None
+    return TransactionCard.of(kept.card, kept.read_at, mine)

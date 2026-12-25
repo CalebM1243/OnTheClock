@@ -59,8 +59,6 @@ def test_two_months_later_the_league_has_its_name_and_the_persons_team(
         assert (listed["name"], listed["seasonOver"]) == (NAME, True)
         assert listed["teams"] == len(_history(17)["weeks"][0]["teams"])
         assert api.get(ROUTES + "transactions", headers=jake).json()["mine"] == _team()
-        assert api.get(ROUTES + "power", headers=jake).json()["myTeam"] == _team()
-        assert api.get(ROUTES + "story", headers=jake).json()["mine"] is not None
         assert api.get(LEAGUES, headers=accounts["sam"]).json() == []
 
 

@@ -163,11 +163,11 @@ class OddsService:
         kept = await self._league(league_id)
         mine = None
         if user:
-            owner = await self._user_id(user)
+            owner = await self.user_id(user)
             mine = kept.owners.get(owner) if owner is not None else None
         return kept.report, mine
 
-    async def _user_id(self, user: str) -> str | None:
+    async def user_id(self, user: str) -> str | None:
         key = user.lower()
         if key not in self._users:
             try:
@@ -276,7 +276,7 @@ class OddsService:
                     league_id, league_season, settings, divisions, through, start
                 ),
             )
-        return _Kept(replace(report, team_names=names), _owners(rosters), self._monotonic())
+        return _Kept(replace(report, team_names=names), owners_of(rosters), self._monotonic())
 
     async def _bracket(
         self,
@@ -372,7 +372,7 @@ def _week(value: Any) -> int | None:
     return value if isinstance(value, int) else None
 
 
-def _owners(rosters: list[Any]) -> dict[str, int]:
+def owners_of(rosters: list[Any]) -> dict[str, int]:
     """Each owner's and co-owner's Sleeper user id -> their roster id."""
     out: dict[str, int] = {}
     for roster in rosters:

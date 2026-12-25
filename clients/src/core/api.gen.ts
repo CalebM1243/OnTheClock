@@ -2089,6 +2089,7 @@ export interface TradedPick {
 
 export interface TransactionCard {
   readonly luck: LuckOut | null;
+  readonly mine?: number;
   readonly moves: readonly CardMoveOut[];
   readonly profiles: readonly ManagerProfileOut[];
   readonly readAt: string | null;

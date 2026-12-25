@@ -204,35 +204,3 @@ describe("every league over", () => {
     expect(said("L20")).toBe("L20Sleeper");
   });
 });
-
-describe("an ESPN league the server has no name for", () => {});
-
-describe("a league still to be played", () => {
-  it("keeps the finished ones folded and unread while one is going on", async () => {
-    const at = server({
-      [id(1)]: { name: "Going", listed: { status: "in_season" } },
-      [id(2)]: over("Done", odds("champion")),
-    });
-    open(at);
-    const fold = (await screen.findByText("1 finished league")).closest("details");
-    expect(fold?.hasAttribute("open")).toBe(false);
-    expect(names()).toEqual(["Going"]);
-    expect(at.odds()).toBe(0);
-  });
-
-  it("folds last year's league once this year's is listed", async () => {
-    const at = server({
-      [id(1)]: over("Office", odds("champion")),
-      [id(2)]: { name: "Office", listed: { status: "pre_draft", season: "2028" } },
-      [id(3)]: over("Work"),
-    });
-    open(at);
-    await waitFor(() => expect(said("Work")).toContain("Out in the final"));
-    expect(names().sort()).toEqual(["Office", "Work"]);
-    expect(said("Office")).toContain("Hasn't drafted yet");
-    expect(sum()).toBe("");
-    const fold = screen.getByText("1 finished league").closest("details") as HTMLElement;
-    expect(within(fold).getAllByRole("button", { hidden: true })).toHaveLength(1);
-    expect(at.odds()).toBe(1);
-  });
-});

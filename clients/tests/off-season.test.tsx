@@ -182,6 +182,13 @@ describe("a league whose season is over", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
+  it("shows your numbers in a league without playoffs, from the report card (#1409)", async () => {
+    open({ format: over, card: { ...CARD, mine: 3 } }, "2027-01-20");
+    await screen.findByText("3-10-1");
+    screen.getByRole("button", { name: /Left on your bench/ });
+    expect(screen.queryByText("All its games are played.")).toBeNull();
+  });
+
   it("works for an ESPN league, from the page's own answer", async () => {
     const store = new Store();
     savePlatform(store, "espn");

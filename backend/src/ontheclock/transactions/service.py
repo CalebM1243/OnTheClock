@@ -24,6 +24,7 @@ from ontheclock.domain.enums import Position
 from ontheclock.domain.nfl import normalize_position
 from ontheclock.inseason.seasons import LeagueSeason
 from ontheclock.luck.compute import Standing, luck_of
+from ontheclock.playoffodds.service import owners_of
 from ontheclock.transactions.draft import DraftCard, grade_draft, picks_of
 from ontheclock.transactions.extras import extras_of
 from ontheclock.transactions.grade import grade_season
@@ -190,7 +191,7 @@ class TransactionService:
         if len(self._drafts) >= MAX_KEPT:
             self._drafts.pop(next(iter(self._drafts)))
         self._drafts[league_id] = graded
-        return card_of(
+        card = card_of(
             report,
             names,
             len(data.rosters),
@@ -202,6 +203,7 @@ class TransactionService:
             regret=regret,
             extras=extras_of(league_season),
         )
+        return replace(card, owners=owners_of(rosters))
 
     async def _week(self, league_id: str, kind: str, number: int, league: Any, state: Any) -> Any:
         return await read_week(
