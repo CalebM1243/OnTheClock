@@ -3307,6 +3307,27 @@
       "title": "Guillotine",
       "type": "boolean"
      },
+     "keepersUnset": {
+      "default": false,
+      "title": "Keepersunset",
+      "type": "boolean",
+      "x-omitted": true
+     },
+     "kept": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Kept",
+      "x-omitted": true
+     },
      "leagueId": {
       "title": "Leagueid",
       "type": "string"
@@ -3320,6 +3341,14 @@
         "type": "null"
        }
       ]
+     },
+     "myPlayers": {
+      "items": {
+       "$ref": "#/components/schemas/MyPlayer"
+      },
+      "title": "Myplayers",
+      "type": "array",
+      "x-omitted": true
      },
      "name": {
       "anyOf": [
@@ -6603,6 +6632,48 @@
      "feeds"
     ],
     "title": "MyFeeds",
+    "type": "object"
+   },
+   "MyPlayer": {
+    "additionalProperties": false,
+    "description": "One of the person's own players, to fill in the Keepers page with.",
+    "properties": {
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "playerId": {
+      "title": "Playerid",
+      "type": "string"
+     },
+     "position": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Position"
+     },
+     "team": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Team"
+     }
+    },
+    "required": [
+     "playerId",
+     "name"
+    ],
+    "title": "MyPlayer",
     "type": "object"
    },
    "NoteIn": {

@@ -13,6 +13,7 @@ import {
   sizeNote,
   type LeagueSetup,
 } from "../site/league-setup";
+import { EspnFill, type EspnAsk } from "./EspnFill";
 import { NumberField, TextField } from "./fields";
 import {
   candidatesFromRead,
@@ -188,6 +189,7 @@ export function FillIn(props: {
   readonly reader: LeagueReader;
   readonly empty: boolean;
   readonly now: boolean;
+  readonly espn: EspnAsk;
 }): JSX.Element | null {
   const { reader, empty } = props;
   const league = knownLeague(props.storage, props.setup);
@@ -213,7 +215,10 @@ export function FillIn(props: {
       </p>
     );
   }
-  if (league === null) return null;
+  if (league === null) {
+    const { storage, setup, now, espn } = props;
+    return <EspnFill {...espn} storage={storage} setup={setup} now={now} />;
+  }
   return (
     <div class="otk-fill">
       <button

@@ -602,8 +602,11 @@ export interface EndedByHand {
 export interface EspnLeagueKept {
   readonly drafted: boolean | null;
   readonly guillotine: boolean;
+  readonly keepersUnset?: boolean;
+  readonly kept?: readonly string[];
   readonly leagueId: string;
   readonly leagueKind: LeagueKind | null;
+  readonly myPlayers?: readonly MyPlayer[];
   readonly name: string | null;
   readonly readAt: string;
   readonly season: number;
@@ -1204,6 +1207,16 @@ export interface MyFeed {
 
 export interface MyFeeds {
   readonly feeds: readonly MyFeed[];
+}
+
+/**
+ * One of the person's own players, to fill in the Keepers page with.
+ */
+export interface MyPlayer {
+  readonly name: string;
+  readonly playerId: string;
+  readonly position: string | null;
+  readonly team: string | null;
 }
 
 export interface NoteIn {

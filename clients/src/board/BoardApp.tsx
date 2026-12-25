@@ -36,7 +36,8 @@ import {
   type Auction,
   type NoteActions,
 } from "./views";
-import { KEEPERS_UNSET, type Keeping } from "../league/keeping";
+import { KEEPERS_UNSET } from "../league/keeping";
+import { espnKeeping, type Kept } from "./espn-keeping";
 import { PageHeader } from "../site/PageHeader";
 import { Loading } from "../league/Loading";
 import { KeyForm } from "../site/KeyForm";
@@ -122,29 +123,43 @@ function useFormat(setup: LeagueSetup, rookies: boolean): Format {
   );
 }
 
-/** What to say over the list while a league's keepers aren't set. */
-function KeptNotes({ keeping }: { readonly keeping: Keeping | null }): JSX.Element | null {
-  return keeping?.unset === true ? <p class="otb-empty">{KEEPERS_UNSET}</p> : null;
+/** What to say over the list about a league's keepers. */
+function KeptNotes({ keeping }: { readonly keeping: Kept | null }): JSX.Element {
+  return (
+    <>
+      {keeping?.unset === true && <p class="otb-empty">{KEEPERS_UNSET}</p>}
+      {keeping?.old ? <p class="otb-empty">{keeping.old}</p> : null}
+    </>
+  );
 }
 
-/** Who a chosen Sleeper keeper league has kept, before its draft. A failed read marks nobody. */
-function useKeeping(props: BoardAppProps, token: string, setup: LeagueSetup): Keeping | null {
+/** Who a chosen keeper league has kept, before its draft. A failed read marks nobody. */
+function useKeeping(props: BoardAppProps, token: string, setup: LeagueSetup): Kept | null {
   const { serverUrl, fetch, storage } = props;
-  const id = setup.source.kind === "sleeper" ? setup.source.id : null;
-  const [found, setFound] = useState<{ id: string; keeping: Keeping | null } | null>(null);
+  const { kind: site } = setup.source;
+  const id = setup.source.kind === "typed" ? null : setup.source.id;
+  const [found, setFound] = useState<{ key: string; keeping: Kept | null } | null>(null);
+  const key = `${site} ${id ?? ""}`;
   useEffect(() => {
     if (id === null) return undefined;
     let live = true;
-    void loadKeeping(fetch, serverUrl, token, id).then((got) => {
-      if (!live || got.kind !== "ok") return;
-      if (got.value.kind !== null) rememberKind(storage, id, got.value.kind);
-      setFound({ id, keeping: got.value.keeping });
-    });
+    const tell = (keeping: Kept | null): void => {
+      if (live) setFound({ key, keeping });
+    };
+    if (site === "espn") {
+      void espnKeeping(fetch, serverUrl, token, id).then(tell);
+    } else {
+      void loadKeeping(fetch, serverUrl, token, id).then((got) => {
+        if (!live || got.kind !== "ok") return;
+        if (got.value.kind !== null) rememberKind(storage, id, got.value.kind);
+        tell(got.value.keeping);
+      });
+    }
     return () => {
       live = false;
     };
-  }, [fetch, serverUrl, token, id, storage]);
-  return found !== null && found.id === id ? found.keeping : null;
+  }, [fetch, serverUrl, token, key, storage]);
+  return found !== null && found.key === key ? found.keeping : null;
 }
 
 /** The cheat sheet's prices for an auction "Your league" (#1541); `null` otherwise. The list

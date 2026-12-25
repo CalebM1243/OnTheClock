@@ -1,7 +1,9 @@
 /** An ESPN keeper league is told who to keep, and a redraft one that nobody is (#1542). */
-import { cleanup, render, screen, waitFor } from "@testing-library/preact";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
 import { afterEach, describe, expect, it } from "vitest";
 
+import { espnKeeping } from "../src/board/espn-keeping";
+import { EspnFill } from "../src/keepers/EspnFill";
 import { keeperCount } from "../src/core/espn-waivers";
 import type { EspnLeagueKept } from "../src/core/api.gen";
 import { keepsNobody, onEspn } from "../src/keepers/known-league";
@@ -108,5 +110,59 @@ describe("Keepers with an ESPN league chosen", () => {
     });
     expect(onEspn(store, setup)).toBe(true);
     expect(onEspn(store, DEFAULT_SETUP)).toBe(false);
+  });
+});
+
+const mine = [{ playerId: "p1", name: "Ann Back", position: "RB", team: "SF" }];
+
+describe("an ESPN keeper league before its draft (#1635)", () => {
+  const answers =
+    (kept: EspnLeagueKept): LeagueFetch =>
+    () =>
+      Promise.resolve({ status: 200, json: () => Promise.resolve([kept]) });
+  const ask = (kept: EspnLeagueKept) =>
+    espnKeeping(answers(kept), "https://x.test", "league-token-0123456789", "4242");
+
+  it("tells the Board who is kept, and how old an old read is", async () => {
+    expect(await ask(espn({ kept: ["p1"] }))).toEqual({ kept: ["p1"], unset: false, old: "" });
+    const old = await ask(espn({ keepersUnset: true, readAt: "2000-01-01T00:00:00Z" }));
+    expect(old?.unset).toBe(true);
+    expect(old?.old).toContain("Last read on ESPN");
+    expect(await ask(espn({ leagueKind: "redraft" }))).toBeNull();
+  });
+
+  const fill = (kept: EspnLeagueKept, now = false) => {
+    const given: unknown[] = [];
+    render(
+      <EspnFill
+        storage={new Store()}
+        setup={{ ...DEFAULT_SETUP, source: { kind: "espn", id: "4242" } }}
+        fetch={answers(kept)}
+        serverUrl="https://x.test"
+        token="league-token-0123456789"
+        onCandidates={(found) => given.push(found)}
+        now={now}
+      />,
+    );
+    return given;
+  };
+
+  it("fills in the person's own players, rounds left to type", async () => {
+    const given = fill(espn({ myPlayers: mine }));
+    fireEvent.click(await screen.findByRole("button", { name: "Fill in my players" }));
+    expect(given).toEqual([[{ ...mine[0], cost: "" }]]);
+    screen.getByText("From Office on ESPN");
+  });
+
+  it("fills them in at once when the link asked", async () => {
+    const given = fill(espn({ myPlayers: mine }), true);
+    await screen.findByRole("button", { name: "Fill in my players" });
+    expect(given).toHaveLength(1);
+  });
+
+  it("offers nothing when the read names no player", async () => {
+    fill(espn({}));
+    await new Promise((done) => setTimeout(done, 20));
+    expect(screen.queryByRole("button")).toBeNull();
   });
 });

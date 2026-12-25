@@ -895,7 +895,11 @@ async def _kept(request: Request, league_id: str) -> TradeLeague:
     dependencies=[restored(Kind.WAIVERS, Kind.HISTORY)],
 )
 async def espn_trade_league(request: Request, league_id: EspnId) -> TradeLeagueOut:
-    return await asyncio.to_thread(league_out, await _kept(request, league_id))
+    league = await _kept(request, league_id)
+    out = await asyncio.to_thread(league_out, league)
+    read = get_espn_store_of(request.app).get(_caller_key(request), league_id)
+    keeps = read is not None and read.shape is not None and bool(read.shape.keepers)
+    return out.model_copy(update={"keeps_players": True}) if keeps else out
 
 
 @router.post(

@@ -11,7 +11,7 @@ never submits a claim, and every answer says how old its data is.
 from __future__ import annotations
 
 import asyncio
-from collections.abc import AsyncIterator, Mapping
+from collections.abc import AsyncIterator, Mapping, Sequence
 from contextlib import nullcontext
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
@@ -75,6 +75,7 @@ from ontheclock.waivers.elimination_sleeper import is_guillotine as is_sleeper_g
 from ontheclock.waivers.espn import EspnWaiverSnapshot, SleeperStatus, kickoffs, season_ended
 from ontheclock.waivers.espn_form import LOOK_SECONDS, EspnForm
 from ontheclock.waivers.espn_inputs import EspnInputs
+from ontheclock.waivers.espn_keepers import Held, MyPlayer, held_of, kept_of
 from ontheclock.waivers.espn_news import (
     EspnNews,
     News,
@@ -986,6 +987,19 @@ class EspnLeagueKept(DomainModel):
     league_kind: LeagueKind | None = None
     """``keeper`` or ``redraft``, from how many players ESPN says a team keeps; ``None``:
     not said (an older extension)."""
+    kept: list[str] | None = Field(
+        default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED
+    )
+    """A keeper league before its draft only: the players its teams keep. ``None``: not
+    such a league, not known, or not set yet."""
+    keepers_unset: bool = Field(
+        default=False, exclude_if=lambda v: not v, json_schema_extra=OMITTED
+    )
+    """A keeper league before its draft whose teams still hold last season's players."""
+    my_players: list[MyPlayer] = Field(
+        default_factory=list, exclude_if=lambda v: not v, json_schema_extra=OMITTED
+    )
+    """The person's own team in such a league, for the Keepers page."""
 
     @classmethod
     def of(cls, kept: Kept) -> EspnLeagueKept:
@@ -1555,19 +1569,26 @@ async def espn_leagues_kept(
     """The ESPN leagues the extension sent for this person, most recent first, then those
     whose season is over and only the look-back history is kept (issue #813)."""
     caller = _caller_key(request)
-    kept = [(k.at, EspnLeagueKept.of(k)) for k in store.leagues(caller)]
+
+    def listed_as(one: Kept) -> _Listed:
+        shape, held = one.shape, None
+        if one.snapshot is not None and shape is not None and shape.drafted is False:
+            held = held_of(one.snapshot, shape.keepers)
+        return _Listed(one.at, EspnLeagueKept.of(one), held)
+
+    kept = [listed_as(k) for k in store.leagues(caller)]
     # The leagues only on the file are looked at one at a time and let go of again: a list
     # needs a few fields, so only those are kept, never the unpacked league.
 
-    def look(league_id: str) -> tuple[float, EspnLeagueKept] | None:
+    def look(league_id: str) -> _Listed | None:
         one = store.get(caller, league_id)
-        return None if one is None else (one.at, EspnLeagueKept.of(one))
+        return None if one is None else listed_as(one)
 
-    for at, seen in await restore_each(request, Kind.WAIVERS, look, exact=False):
-        if all(listed.league_id != seen.league_id for _, listed in kept):
-            kept.append((at, seen))
-    kept.sort(key=lambda pair: pair[0], reverse=True)
-    found = [one for _, one in kept]
+    for seen in await restore_each(request, Kind.WAIVERS, look, exact=False):
+        if all(one.league.league_id != seen.league.league_id for one in kept):
+            kept.append(seen)
+    kept.sort(key=lambda one: one.at, reverse=True)
+    found = await _with_keepers(request.app, kept)
     # After a restart the finished leagues' history copies are still on disk, whether or not
     # a live league was found (the live ones' histories are not needed to list them).
     store_of_weeks = _power_store(request.app)
@@ -1597,6 +1618,34 @@ async def espn_leagues_kept(
         if league_id not in listed
     ]
     return found
+
+
+@dataclass(frozen=True)
+class _Listed:
+    """A league of the list."""
+
+    at: float
+    league: EspnLeagueKept
+    held: Held | None = None
+    """An undrafted keeper league's rosters."""
+
+
+async def _with_keepers(app: FastAPI, listed: Sequence[_Listed]) -> list[EspnLeagueKept]:
+    """The leagues, each undrafted keeper league's kept players matched to our ids. The
+    player list is asked for only when there is such a league."""
+    service = get_espn_news(app)
+    index = None
+    if service is not None and any(one.held is not None for one in listed):
+        index = await service.player_index()
+
+    def filled(one: _Listed) -> EspnLeagueKept:
+        if one.held is None or index is None:
+            return one.league
+        found = kept_of(one.held, index)
+        update = {"kept": found.kept, "keepers_unset": found.unset, "my_players": found.mine}
+        return one.league.model_copy(update=update)
+
+    return [filled(one) for one in listed]
 
 
 @router.get(

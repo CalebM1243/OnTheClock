@@ -1960,6 +1960,11 @@ asks first where the league is and shows a card instead of the tab (`DraftGate`)
   dynasty league's rookie draft keeps its tabs; null when Sleeper can't say). The list at
   `/sleeper/users/{name}/leagues` carries `status` and `draftId` too. A league that can't be
   read gets its tabs as before: nothing is guessed.
+- **ESPN keeper league before its draft** (issue #1635): `/espn/leagues` adds `kept` (the
+  players on its teams, matched to our ids), `keepersUnset` (a team holds more than the league
+  lets it keep) and `myPlayers` (the person's own, for the Keepers page). Worked out from the
+  upload already kept; nothing new is read from ESPN. What ESPN really sends for such a league
+  has not been seen, so numbers that don't fit say nothing.
 - **ESPN:** `/espn/leagues` has `drafted`: true when any team had a player, false only when none
   did in scoring period 1 (before the season), else null (an empty read in season says nothing).
   Only `false` shows the card, without a follow link.
