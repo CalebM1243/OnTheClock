@@ -167,6 +167,13 @@ class LineupSurviveOut(DomainModel):
     """This week decides the league."""
 
 
+class LineupNameOut(DomainModel):
+    """A player by name, as much as a line of text needs."""
+
+    name: str
+    position: str | None
+
+
 class LineupLiveOut(DomainModel):
     """Where the week stands once games have started."""
 
@@ -175,6 +182,14 @@ class LineupLiveOut(DomainModel):
     left: int
     """Players of the lineup below with some of their game left."""
     opponent_left: int | None
+    left_names: list[LineupNameOut] | None = Field(
+        default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED
+    )
+    """The players ``left`` counts."""
+    opponent_left_names: list[LineupNameOut] | None = Field(
+        default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED
+    )
+    """The players ``opponent_left`` counts; left out without that count."""
     rough: bool
     """A game is in progress, so the odds are rough."""
     unscored: bool = False
@@ -369,11 +384,18 @@ def lineup_out(week: LineupWeek, kickoffs: Mapping[str, datetime] | None = None)
     board = None
     if advice.scoreboard is not None:
         at = advice.scoreboard
+
+        def names(ids: tuple[str, ...]) -> list[LineupNameOut]:
+            found = (player(p) for p in ids)
+            return [LineupNameOut(name=p.name, position=p.position) for p in found if p]
+
         board = LineupLiveOut(
             points=round(at.points, 2),
             opponent_points=(None if at.opponent_points is None else round(at.opponent_points, 2)),
             left=at.left,
             opponent_left=at.opponent_left,
+            left_names=names(at.left_ids),
+            opponent_left_names=None if at.opponent_left is None else names(at.opponent_left_ids),
             rough=at.rough,
             unscored=at.unscored,
             ended=at.ended,

@@ -164,6 +164,35 @@ export const playoffWeek = (round, state, score) => {
     const body = { ...advice, week: 17, playoffs, ...game };
     return answered({ "/lineup": [200, body] });
 };
+/** A game day with `yours` and `theirs` still to play, by name; `asOf` makes it an older ESPN
+ * read, whose note once pushed the first job off the screen (#1716, #1718). */
+const gameDay = (yours, theirs, asOf = null) => {
+    const names = (all) => all.map((name) => ({ name, position: "WR" }));
+    const live = {
+        points: 61.4,
+        opponentPoints: 58.4,
+        left: yours.length,
+        opponentLeft: theirs.length,
+        leftNames: names(yours),
+        opponentLeftNames: names(theirs),
+        rough: true,
+        unscored: asOf !== null,
+        ended: false,
+        known: true,
+        asOf,
+    };
+    return answered({ "/lineup": [200, { ...made.lineupAdvice(), live }] });
+};
+const GAME_DAYS = [
+    ["older ESPN scores", gameDay(["A", "B", "C", "D"], ["E"], "2026-12-20T01:20:00Z")],
+    [
+        "still to play",
+        gameDay(
+            ["Jameson Williams", "Amon-Ra St. Brown", "Kenneth Walker III"],
+            ["Jahmyr Gibbs", "Jake Bates", "Christian McCaffrey"],
+        ),
+    ],
+];
 const NO_WEEK = answered({ "/transactions": [409, { detail: "no week has been played yet" }] });
 
 const address = (server) => `http://127.0.0.1:${server.address().port}`;
@@ -215,6 +244,14 @@ export const screensOf = (site, demo, only) =>
                 ["bye", playoffWeek("quarterfinals", "bye")],
             ].map(([week, before]) => ({
                 name: `${week}: ${tab}`,
+                url: `${address(site)}/league/`,
+                before,
+                act: press([tab]),
+            })),
+        ),
+        ...["This week", "Lineup"].flatMap((tab) =>
+            GAME_DAYS.map(([day, before]) => ({
+                name: `${day}: ${tab}`,
                 url: `${address(site)}/league/`,
                 before,
                 act: press([tab]),

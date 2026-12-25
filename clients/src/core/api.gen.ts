@@ -925,7 +925,9 @@ export interface LineupLiveOut {
   readonly ended: boolean;
   readonly known: boolean;
   readonly left: number;
+  readonly leftNames?: readonly LineupNameOut[];
   readonly opponentLeft: number | null;
+  readonly opponentLeftNames?: readonly LineupNameOut[];
   readonly opponentPoints: number | null;
   readonly points: number;
   readonly rough: boolean;
@@ -935,6 +937,14 @@ export interface LineupLiveOut {
 export interface LineupMoveOut {
   readonly player: LineupPlayerOut;
   readonly slot: string;
+}
+
+/**
+ * A player by name, as much as a line of text needs.
+ */
+export interface LineupNameOut {
+  readonly name: string;
+  readonly position: string | null;
 }
 
 export interface LineupOut {

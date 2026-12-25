@@ -14,7 +14,7 @@ import type { LineupOut, WaiverAdvice } from "../core/api.gen";
 import { PicturesFrom } from "./pics";
 import { BriefRow } from "./BriefRow";
 import { MoveRow } from "./move-row";
-import { MatchupCard, stageOf } from "./MatchupCard";
+import { MatchupCard, stageOf, ScoresNote } from "./MatchupCard";
 import { WithBoth } from "./WithBoth";
 import { RAIN_RETRY_MS, ReadAt } from "./Lineup";
 import { loadLineup, type LoadedLineup } from "./lineup-load";
@@ -423,6 +423,7 @@ function AboutWeek(props: Parameters<typeof Foot>[0]): JSX.Element {
         <Since read={props.read} at={(mine ?? theirs)?.projectionsAt ?? null} now={props.now} />
       }
     >
+      <ScoresNote lineup={mine} />
       {mine?.notes
         .filter((note) => note.startsWith(AVERAGED_START))
         .map((note) => (
