@@ -433,6 +433,16 @@ describe("the toolbar", () => {
     expect(stop).toHaveBeenCalledWith(null);
     shown(state(), { on: true, mode: "finish" });
     expect(note()).toMatch(/^Taking your top pick each turn/);
+    expect(screen.queryByText(/players sold/)).toBeNull();
+  });
+
+  it("says how far an auction is while it is finished, without announcing every sale", () => {
+    const draft = inAuction({}, { picksMade: 43, totalPicks: 128 });
+    shown(draft, { on: true, mode: "finish" });
+    const far = screen.getByText("43 of 128 players sold. An auction takes a few minutes.");
+    expect(far.closest('[role="status"]')).toBeNull();
+    shown(draft, { on: true, mode: "skip" });
+    expect(screen.queryByText(/players sold/)).toBeNull();
   });
 
   it("starts what its buttons say", () => {

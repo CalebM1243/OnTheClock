@@ -697,3 +697,16 @@ def test_name_matches_gives_the_answers_the_panels_finder_is_tested_against(
     case: dict[str, Any],
 ) -> None:
     assert name_matches(case["needle"], case["name"]) is case["match"]
+
+
+# --------------------------------------------------------------- enough players
+
+
+@pytest.mark.parametrize("draft_type", ["snake", "auction"])
+async def test_a_draft_longer_than_the_player_list_is_refused_at_the_start(draft_type: str) -> None:
+    held = drafts(service(players=100))
+    long = PracticeSettings(teams=10, bench=6, slot=2, draft_type=draft_type)  # type: ignore[arg-type]
+    before = await held.create(SETTINGS, owner="me", client="me")
+    with pytest.raises(PracticeError, match="enough players"):
+        await held.create(long, owner="me", client="me")
+    assert held.get(before.draft_id, "me") is before

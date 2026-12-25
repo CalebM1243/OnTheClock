@@ -104,7 +104,6 @@ export const PRACTICE_CSS = `
 .otp-empty { color: var(--ot-muted); }
 /* The bid stands under the panel's answer, where a snake draft has its Draft button. */
 .otp-auction { flex: 0 0 auto; display: flex; flex-direction: column; gap: 8px; padding: 8px 12px 0; }
-.otp-auction:not(:has(.otp-block)) { padding: 0; }
 .otp-money { margin: 0; color: var(--ot-text-2); }
 .otp-money strong { font-family: var(--ot-font-head); font-size: var(--ot-text-lg); color: var(--ot-text); }
 .otp-block { display: flex; flex-direction: column; gap: 12px; }
@@ -199,6 +198,7 @@ export const PRACTICE_CSS = `
    again when the panel has lost its connection. */
 .otp-draft:not([data-alone]):has(.otc-clock:not([data-behind="true"])) #otp-turn { ${UNSEEN} }
 .otp-draft:has(.otc-clock:not([data-behind="true"]) .otc-clock-money) :is(.otp-money, .otp-auction > .otp-note) { ${UNSEEN} }
+.otp-draft:has(.otc-clock:not([data-behind="true"]) .otc-clock-money) .otp-auction:not(:has(.otp-block)) { padding: 0; }
 .otp-draft:has(.otc-clock:not([data-behind="true"])):has(.otc-block) .otp-up { ${UNSEEN} }
 /* The panel's own short-window rule (it scrolls as one) is for the extension; here the panel sits in a box of limited height and keeps scrolling inside it. */
 @media (max-height: 479px) { .otp-advice > .otc { overflow-y: hidden; } .otp-advice > .otc .otc-main, .otp-advice > .otc .otc-body, .otp-advice > .otc .otc-sheet { flex: 1 1 auto; overflow-y: auto; } }

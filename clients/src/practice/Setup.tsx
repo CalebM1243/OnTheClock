@@ -2,7 +2,7 @@
 import { Loading } from "../league/Loading";
 import { Problem } from "../site/Problem";
 import type { ComponentChildren, JSX } from "preact";
-import { useEffect, useMemo, useRef, useState } from "preact/hooks";
+import { useCallback, useEffect, useMemo, useRef, useState } from "preact/hooks";
 
 import { currentPath, googleStartHref, useAccountProbe } from "../site/account-probe";
 import { MOST, FEWEST } from "../site/can-practice";
@@ -161,6 +161,15 @@ interface Found {
   /** The league as ESPN has it, when it was found. */
   readonly league?: EspnLeague;
 }
+const UNCHECKED: Found = { id: null, checked: false };
+
+/** What was found of the wanted ESPN league (null: none is wanted). It counts for that very
+ * league: nothing of one looked at before is said of the next. */
+function useFound(wanted: string | null) {
+  const [found, setFound] = useState({ wanted, espn: UNCHECKED });
+  const setEspn = useCallback((espn: Found) => setFound({ wanted, espn }), [wanted]);
+  return { espn: found.wanted === wanted ? found.espn : UNCHECKED, setEspn };
+}
 
 /** What the extension sent about the ESPN league chosen in "Your league": it is practiced
  * in when it was sent, and otherwise (not from the address) its settings are. */
@@ -176,7 +185,7 @@ function EspnFields(props: {
     let live = true;
     setProblem(null);
     setLeagues(null);
-    onFound({ id: null, checked: false });
+    onFound(UNCHECKED);
     void espnLeagues(api).then((answer) => {
       if (!live) return;
       if (!answer.ok) {
@@ -439,8 +448,8 @@ function usePlace(props: {
   const linkedEspn =
     sameLeague && named === null && props.espn && ESPN_ID.test(props.espn) ? props.espn : null;
   const [inLeague, setInLeague] = useState(true);
-  const [espn, setEspn] = useState<Found>({ id: null, checked: false });
   const place = placeOf(props.setup, named, linkedEspn, inLeague);
+  const { espn, setEspn } = useFound(place.kind === "espn" ? place.wanted.id : null);
   // Settings alone say nothing of the league's managers: there is only one thing to offer.
   const { kind } = props.setup.source;
   const withLeague = kind === "sleeper" || kind === "espn" || named !== null || linkedEspn !== null;
@@ -823,9 +832,11 @@ function useChoices(props: SetupFormProps) {
   // A league that can't be copied has the spots of the draft offered in its place.
   const cant = cantCopyHere(place, props.setup, sleeper, espn);
   const room = roomFor(cant, byHand, () => spotRoom(place, props.setup, league, espn, byHand));
+  // "Your league" keeps its own spot: it says nothing of another league a link named.
+  const saved = ownLeague(place, props.setup).same ? props.setup.slot : NO_SPOT;
   const spot = useSpot({
     room,
-    saved: props.setup.slot,
+    saved,
     where: placeKey(place),
     back: signing.back?.spot ?? null,
     onOffer: props.onSpot,
@@ -844,6 +855,7 @@ function useChoices(props: SetupFormProps) {
     byHand,
     setByHand,
     room,
+    saved,
     spot,
     body,
     form,
@@ -856,17 +868,16 @@ function useChoices(props: SetupFormProps) {
 /** The draft spot, when there is a choice of one. */
 function SpotField(props: {
   readonly choices: ReturnType<typeof useChoices>;
-  readonly saved: number;
   readonly past: readonly PastDraft[];
 }): JSX.Element | null {
-  const { room, spot, body } = props.choices;
+  const { room, saved, spot, body } = props.choices;
   return room === null ? null : (
     <SpotChoice
       teams={room.teams}
       value={spot.value}
       grades={gradesBySpot(kindOfSettings(body), props.past)}
       inLeague={room.inLeague}
-      saved={props.saved}
+      saved={saved}
       onChange={spot.choose}
     />
   );
@@ -1062,7 +1073,7 @@ export function SetupForm(props: SetupFormProps): JSX.Element {
     if (answer.status === 401 || answer.status === 403) signing.keep(form);
     setRefused({ problem: answer.message, handOpen: answer.status === 409 });
   };
-  const spot = <SpotField choices={choices} saved={props.setup.slot} past={props.past ?? []} />;
+  const spot = <SpotField choices={choices} past={props.past ?? []} />;
   const notes = choices.ownSettings ? (
     <SettingsNotes setup={props.setup} spotMissing={choices.spotMissing} pointed={pointed} />
   ) : null;

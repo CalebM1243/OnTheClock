@@ -78,6 +78,7 @@ AVAILABLE_MAX = 300
 BUDGET_TOO_SMALL = (
     "This league's budget is less than $1 for each roster spot, so its auction can't be practiced."
 )
+TOO_MANY_PICKS = "There aren't enough players for a draft this long. Use fewer teams or bench spots."
 
 
 class PracticeError(Exception):
@@ -214,6 +215,11 @@ class HeldDraft:
     @property
     def context(self) -> DraftContext:
         return self.engine.context
+
+    @property
+    def for_everyone(self) -> int:
+        """How many players the computer seats can draft too (never the extra ones)."""
+        return len(self._pool) - len(self._extra)
 
     @property
     def complete(self) -> bool:
@@ -1085,6 +1091,8 @@ class PracticeDrafts:
             draft = await self._snake(
                 context, me, owner, client, np_rng, left_out.notes(auction=False)
             )
+        if not by_hand and draft.for_everyone < context.settings.total_picks:
+            raise PracticeError(TOO_MANY_PICKS)
         await self._hold(draft, client, by_hand=by_hand)
         log.info(
             "practice draft %s started: %d teams, %d rounds",

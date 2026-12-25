@@ -460,6 +460,12 @@ function Toolbar(props: {
       <p class="otp-note" role="status">
         {toolbarNote(auto, draft, undone)}
       </p>
+      {/* Not a live region: it changes with every sale. */}
+      {auto.mode === "finish" && draft.auction !== null ? (
+        <p class="otp-note">
+          {draft.picksMade} of {draft.totalPicks} players sold. An auction takes a few minutes.
+        </p>
+      ) : null}
     </div>
   );
 }

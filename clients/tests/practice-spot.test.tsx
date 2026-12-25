@@ -192,6 +192,30 @@ describe("the draft spot above Start", () => {
     expect(screen.queryByLabelText("Draft spot")).toBeNull();
   });
 
+  const named = (id: string, slot: number, fetch: PracticeFetch) => (
+    <SetupForm
+      setup={{ ...DEFAULT_SETUP, source: { kind: "espn", id }, slot }}
+      api={{ fetch, baseUrl: "https://otc.example", token: "k" }}
+      tab={null}
+      espn="22"
+      onStarted={() => undefined}
+    />
+  );
+
+  it("never gives a league from a link the spot saved for Your league", async () => {
+    const { fetch, starts } = server();
+    render(named("44", 3, fetch));
+    await screen.findByRole("heading", { name: "Family" });
+    expect(spot().selectedOptions[0]?.textContent).toBe("Same as league");
+    await start(starts);
+    expect(starts[0]).toMatchObject({ espnLeague: "22", slot: null });
+    cleanup();
+    // The link names Your league itself: its spot counts.
+    render(named("22", 3, fetch));
+    await screen.findByRole("heading", { name: "Family" });
+    expect(spot().selectedOptions[0]?.textContent).toBe("Spot 3");
+  });
+
   it("is what the drawn board shows, and a click on a column there chooses it", () => {
     const { container } = page({ teams: 12, slot: 0 }, server().fetch);
     screen.getByText("Choose a draft spot to see your picks.");
@@ -201,6 +225,36 @@ describe("the draft spot above Start", () => {
     if (second === undefined) throw new Error("no board");
     fireEvent.click(second);
     expect(spot().value).toBe("2");
+  });
+});
+
+describe("changing the ESPN league", () => {
+  it("reads the next one after a league too big to copy", async () => {
+    const big = { ...ESPN, leagueId: "20", name: "Big", teams: 20 };
+    const { starts, fetch: other } = server();
+    const fetch: PracticeFetch = (url, init) =>
+      url.endsWith("/espn-leagues")
+        ? Promise.resolve({ status: 200, json: () => Promise.resolve([big, ESPN]) })
+        : other(url, init);
+    const api = { fetch, baseUrl: "https://otc.example", token: "k" };
+    const form = (id: string) => (
+      <SetupForm
+        setup={{ ...DEFAULT_SETUP, source: { kind: "espn", id } }}
+        api={api}
+        tab={null}
+        onStarted={() => undefined}
+      />
+    );
+    const { rerender } = render(form("20"));
+    await screen.findByText("Practice takes 4 to 16 teams. Yours has 20.");
+    rerender(form("22"));
+    await screen.findByRole("heading", { name: "Family" });
+    expect(screen.queryByText(/Yours has 20/)).toBeNull();
+    expect(spot().options).toHaveLength(15);
+    await start(starts);
+    expect(starts[0]).toMatchObject({ espnLeague: "22" });
+    rerender(form("20"));
+    await screen.findByText("Practice takes 4 to 16 teams. Yours has 20.");
   });
 });
 
