@@ -37,3 +37,6 @@ export const WIDE_CSS = `
   .ots-frame :is(.otd-setup, .otf-actions, .otf-key) :is(button, a):hover:not(:disabled) { filter: brightness(1.12); }
 }
 `;
+
+/** A draft on a phone on its side, or in a window as short: the advice stands side by side. */
+export const SIDEWAYS_DRAFT = "(min-width: 640px) and (max-height: 450px)";

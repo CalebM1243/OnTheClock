@@ -247,8 +247,15 @@ async function main() {
             "on a 360-wide phone the advice fits and a long role line wraps, not cut off",
         );
         // On its side the header, clock, tabs and footer once left the advice a strip
-        // under 90 px high, so the page scrolls as a whole there.
+        // under 90 px high. A phone wide enough has one row above the tabs instead
+        // (sideways-draft.e2e.mjs); on the smallest the page scrolls as a whole.
         await page.setViewportSize({ width: 667, height: 375 });
+        const strip = await page.evaluate(() => document.querySelector(".otc-body").clientHeight);
+        check(
+            (await fits(page)) && strip >= 240,
+            `on a phone held sideways the advice has ${strip} px of height`,
+        );
+        await page.setViewportSize({ width: 568, height: 320 });
         const sideways = await page.evaluate(() => {
             const body = document.querySelector(".otc-body");
             return {
@@ -258,7 +265,7 @@ async function main() {
         });
         check(
             (await fits(page)) && sideways.whole && sideways.scrolls,
-            `on a phone held sideways the advice is not boxed into a strip (${JSON.stringify(sideways)})`,
+            `on a small phone held sideways the advice is not boxed into a strip (${JSON.stringify(sideways)})`,
         );
         // The panel's pinned clock is there too, and focus is kept from under it.
         const pinned = await page.evaluate(() => ({
