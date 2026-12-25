@@ -326,9 +326,10 @@ class SignIn:
             return len(self._flows) + len(self._handoffs)
 
 
-_OURS = frozenset({"invalid_client", "unauthorized_client", "deleted_client"})
+_OURS = frozenset({"invalid_client", "deleted_client"})
 """Google's words for a client of ours it no longer accepts. Anything else (an expired or
-wrong code) is one person's sign-in, not our trouble."""
+wrong code, or ``unauthorized_client`` for a code made for another client) is one person's
+sign-in, not our trouble."""
 
 
 def _note_refusal(answer: httpx.Response) -> None:
@@ -336,7 +337,7 @@ def _note_refusal(answer: httpx.Response) -> None:
         error = answer.json().get("error")
     except (ValueError, AttributeError):
         return
-    if error in _OURS:
+    if isinstance(error, str) and error in _OURS:
         log.error("Google does not accept this server's sign-in client (%s)", error)
         outside.bad(outside.GOOGLE)
 

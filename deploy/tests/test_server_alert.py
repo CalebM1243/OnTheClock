@@ -542,6 +542,18 @@ class Reminders(unittest.TestCase):
         sa.remind(github, [self.ONE], NOW + timedelta(days=2))
         self.assertEqual(len(github.issues), 1)
 
+    def test_a_comment_by_anybody_does_not_stop_the_nudge(self) -> None:
+        github = FakeGitHub()
+        sa.remind(github, [self.ONE], NOW)
+        github.comments[1] = [sa.AGAIN_MARKER]
+        sa.remind(github, [self.ONE], NOW + timedelta(days=15))
+        self.assertEqual(len(github.comments[1]), 2)
+
+    def test_many_pull_request_runs_do_not_hide_last_nights(self) -> None:
+        github = FakeGitHub()
+        github.runs = [("pull_request", None)] * 30 + [("schedule", "failed")]
+        self.assertEqual(sa.previous_live_result(github), "failed")
+
     def test_two_on_one_day(self) -> None:
         github = FakeGitHub()
         sa.remind(github, [self.ONE, {**self.ONE, "id": "b"}], NOW)

@@ -581,13 +581,16 @@ def sync(
 
 def past_runs(github: GitHub, workflow: str, look_back: int) -> list[tuple[str, set[str]]]:
     """The last finished runs of ``workflow`` that were not for a pull request, newest
-    first: each one's day and the names of the steps that ran and passed."""
+    first: each one's day and the names of the steps that ran and passed. A busy day's
+    pull request runs must not push them off the list, so a whole page is read."""
     found = github.call(
         "GET",
-        f"/actions/workflows/{workflow}/runs?status=completed&per_page={look_back}",
+        f"/actions/workflows/{workflow}/runs?status=completed&per_page=100",
     )
-    runs = []
-    for run in (found or {}).get("workflow_runs", [])[:look_back]:
+    runs: list[tuple[str, set[str]]] = []
+    for run in (found or {}).get("workflow_runs", []):
+        if len(runs) == look_back:
+            break
         if run.get("event") == "pull_request":
             continue
         jobs = github.call("GET", f"/actions/runs/{int(run['id'])}/jobs?per_page=20")
@@ -732,14 +735,15 @@ def _nudge(github: GitHub, issue: dict[str, Any], now: datetime) -> bool:
     if issue["state"] != "open" or (now - opened).days < NUDGE_DAYS:
         return False
     number = issue["number"]
-    said = github.call("GET", f"/issues/{number}/comments?per_page=100") or []
-    if any(AGAIN_MARKER in (c.get("body") or "") for c in said):
+    body = issue.get("body") or ""
+    if AGAIN_MARKER in body:  # in the issue itself: anybody can write a comment
         return False
     github.call(
         "POST",
         f"/issues/{number}/comments",
-        {"body": f"Still open after two weeks. Close this issue once it is done.\n{AGAIN_MARKER}"},
+        {"body": "Still open after two weeks. Close this issue once it is done."},
     )
+    github.call("PATCH", f"/issues/{number}", {"body": f"{body}\n{AGAIN_MARKER}"})
     return True
 
 

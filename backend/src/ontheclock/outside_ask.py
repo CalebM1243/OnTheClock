@@ -12,7 +12,12 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from ontheclock import outside
-from ontheclock.adapters.errors import NotFoundError
+from ontheclock.adapters.errors import (
+    NotFoundError,
+    PlatformUnavailableError,
+    RequestBudgetExceededError,
+    UnexpectedPayloadError,
+)
 from ontheclock.adapters.sleeper import SleeperClient
 from ontheclock.inseason.capture import check_state
 from ontheclock.inseason.store import CaptureError
@@ -47,7 +52,11 @@ async def ask(client: SleeperClient, now: datetime) -> None:
             rows = await client.get_raw_week_projections(state.season, min(state.week, 18))
         if rows is None and now.month in (5, 6, 7, 8, 9):
             rows = await client.get_raw_season_projections(state.season)
-    except (NotFoundError, CaptureError) as exc:  # no calendar, or not one
+    except RequestBudgetExceededError:  # we did not ask: nothing is known
+        raise
+    except (NotFoundError, CaptureError, PlatformUnavailableError, UnexpectedPayloadError) as exc:
+        # Also when it can't be reached: the pages' own good reads of leagues, from another
+        # address of Sleeper's, would outnumber these few under ``sleeper``.
         log.warning("Sleeper's calendar or projections not as expected (%s)", type(exc).__name__)
         outside.bad(outside.NUMBERS)
         return

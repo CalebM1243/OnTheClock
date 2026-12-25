@@ -205,6 +205,33 @@ def test_a_day_with_no_visitors_still_asks_and_trouble_is_retried_sooner() -> No
     assert state(keeper) == "failed"
 
 
+def test_projections_that_are_refused_count_while_people_read_their_leagues() -> None:
+    clock = Clock()
+    keeper = Outside(None, clock)
+    end = clock.now + timedelta(hours=9)
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/state/nfl"):
+            return httpx.Response(200, json={"season": "2027", "season_type": "regular", "week": 5})
+        return httpx.Response(403 if "projections" in request.url.path else 200, json={})
+
+    reader = client(answer)
+
+    async def sleep(seconds: float) -> None:
+        clock.now += timedelta(seconds=seconds)
+        for _ in range(5):
+            await reader.get_raw("/league/1")
+        if clock.now >= end:
+            raise asyncio.CancelledError
+
+    with listening(keeper), pytest.raises(asyncio.CancelledError):
+        asyncio.run(outside_ask.keep_asking(keeper, lambda: reader, sleep=sleep, clock=clock))
+    shown = keeper.shown()
+    assert shown[SLEEPER]["state"] == "ok"
+    assert shown[NUMBERS]["state"] == "failed"
+    assert shown[NUMBERS]["failedAt"] > "2027-10-05T20"
+
+
 def test_healthz_shows_each_site_and_no_more() -> None:
     with TestClient(create_app(Settings(environment="test"))) as api:
         outside.bad(GOOGLE)
@@ -218,14 +245,15 @@ def test_healthz_shows_each_site_and_no_more() -> None:
     ("status", "error", "told"),
     [
         (401, "invalid_client", True),
-        (400, "unauthorized_client", True),
+        (400, "unauthorized_client", False),
         (401, "deleted_client", True),
         (400, "invalid_grant", False),
         (500, None, False),
+        (503, {"code": 503}, False),
     ],
 )
 def test_only_googles_no_to_our_client_counts(
-    status: int, error: str | None, told: bool, tmp_path: Path
+    status: int, error: object, told: bool, tmp_path: Path
 ) -> None:
     def answer(_request: httpx.Request) -> httpx.Response:
         return httpx.Response(status, json={"error": error})
