@@ -16,6 +16,7 @@ import { fileURLToPath } from "node:url";
 
 import { chromium } from "playwright-core";
 
+import { still } from "./audit.mjs";
 import { bothLineups, lineupAdvice } from "./league-fixture.mjs";
 import { SILHOUETTE, TRADES_CARD } from "./trades-fixture.mjs";
 
@@ -823,6 +824,7 @@ async function audit(browser, url, device, selector, prepare = null, act = null)
             ],
             selector,
         );
+        await still(page);
         await page.addScriptTag({ content: axeSource });
         const result = await page.evaluate(
             (scope) =>
