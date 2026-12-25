@@ -339,7 +339,7 @@ function SignOutOthers(props: {
       </p>
       <button
         type="button"
-        class="ota-signout"
+        class="ot-btn"
         disabled={busy}
         onClick={() => {
           setBusy(true);
