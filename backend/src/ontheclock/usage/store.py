@@ -338,6 +338,7 @@ class UsageStore:
             today = self.today()
             try:
                 self._write(marks, refused, today, exists)
+                marks, refused = {}, Counter()  # written: a later fault must not add them again
                 self._write_broken(broke, today)
                 broke = Counter()
             except (sqlite3.Error, OSError) as exc:

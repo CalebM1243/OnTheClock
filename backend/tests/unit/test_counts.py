@@ -170,3 +170,22 @@ def test_the_lists_match_the_clients() -> None:
     for names, listed in (("ERROR_TYPES", ERROR_TYPES),):
         block = source.split(f"export const {names} = [", 1)[1].split("]", 1)[0]
         assert tuple(part.strip().strip('"') for part in block.split(",") if part.strip()) == listed
+
+
+def test_a_fault_writing_broken_pages_does_not_count_a_refusal_twice(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store = UsageStore(tmp_path / "usage.sqlite3")
+    store.turned_away("full")
+    store.page_broke(BrokenPage("league", "Error", "", "x", "phone"))
+
+    def fail(*_: object) -> None:
+        raise sqlite3.OperationalError("disk full")
+
+    with monkeypatch.context() as broken_disk:
+        broken_disk.setattr(store, "_write_broken", fail)
+        store.flush(lambda _: True)
+    store.flush(lambda _: True)
+    assert [row[-1] for row in store.read().refused] == [1]
+    assert [row[-1] for row in store.read().broke] == [1]
+    store.close()

@@ -2,6 +2,7 @@
  * the draft page, and the front page's styles go. */
 
 import { RESET_CSS, TOKENS_CSS } from "../../site/tokens";
+import { mountPage } from "../../site/Guard";
 import { loadRemembered, saveRemembered } from "../remembered";
 import { Front, FRONT_CSS } from "./FrontPage";
 import { noteSignedIn } from "./stranger";
@@ -22,7 +23,6 @@ function failed(): HTMLElement {
   box.append(link);
   return box;
 }
-import { mountPage } from "../../site/Guard";
 
 export function openFront(host: HTMLElement): void {
   const style = document.createElement("style");
