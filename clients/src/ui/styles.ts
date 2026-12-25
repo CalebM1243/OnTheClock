@@ -160,7 +160,7 @@ export const PANEL_CSS = `
 .otc-reasons-why { flex-shrink: 0; height: 44px; min-width: 44px; margin-block: -4px; padding: 0 10px; border: 0; border-radius: 10px; background: var(--chip); color: var(--text); font-size: 13px; font-weight: 600; cursor: pointer; }
 .otc-landed-next { margin: 0; font-size: 15px; color: var(--soft); }
 .otc-landed .otc-lead .otc-best-value b { color: var(--text); }
-.otc-head-short, .otc-notice-short { display: none; }
+.otc-head-short, .otc-notice-short, .otc-tight { display: none; }
 /* A phone on the person's own turn: the second choice stays in the first screen. */
 @media (max-width: 600px) {
   .otc-card-lead[data-turn="true"] .otc-reasons-row[data-open="false"] > ul { gap: 0; min-height: 2.7em; max-height: 2.7em; overflow: hidden; }

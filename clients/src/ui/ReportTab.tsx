@@ -63,6 +63,19 @@ function Odds({ row }: { readonly row: ReportTeamRow }) {
   );
 }
 
+/** The longest slot name may go on two lines, between its two words. */
+function breakable(label: string): JSX.Element {
+  const [before, after] = label.split("SUPERFLEX");
+  if (before === undefined || after === undefined) return <>{label}</>;
+  return (
+    <>
+      {before}SUPER
+      <wbr />
+      FLEX{after}
+    </>
+  );
+}
+
 function LineupTable({
   lineup,
   name,
@@ -84,7 +97,7 @@ function LineupTable({
       <tbody>
         {lineup.map((slot) => (
           <tr key={slot.key} data-tone={slot.tone ?? undefined}>
-            <th scope="row">{slot.label}</th>
+            <th scope="row">{breakable(slot.label)}</th>
             <td>{slot.player}</td>
             <td class="num">{slot.points}</td>
             <td class="num">

@@ -1,0 +1,163 @@
+// The panel beside ESPN's and Sleeper's draft rooms on a small laptop (#1552): it is a strip
+// 283 to 400 px wide in a window 633 to 650 px high. On the person's turn the best pick, his
+// number and at least one other option are on the first screen, and nothing runs out of the
+// strip. Run on the demo page, which feeds the real panel, with the rooms' own styles and the
+// packed font added as the extension does.
+//
+//   npm run build:demo && node tests/e2e/room-panel.e2e.mjs [screenshot-dir]
+import { mkdirSync, readFileSync } from "node:fs";
+import { readFile } from "node:fs/promises";
+import { createServer } from "node:http";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+import { createServer as createVite } from "vite";
+
+import { launchBrowser } from "./browser.mjs";
+
+const root = fileURLToPath(new URL("../..", import.meta.url));
+const shots = process.argv[2];
+const watchdog = setTimeout(() => {
+    console.error("e2e: still running after two minutes, giving up");
+    process.exit(2);
+}, 120_000);
+
+const vite = await createVite({
+    root,
+    configFile: false,
+    logLevel: "error",
+    optimizeDeps: { noDiscovery: true },
+    server: { middlewareMode: true, ws: false },
+});
+const { ROOM_CSS } = await vite.ssrLoadModule("/src/extension/room.styles.ts");
+const { ESPN_DOCK, PANEL_WIDTH, dockPlace } = await vite.ssrLoadModule("/src/extension/dock.ts");
+await vite.close();
+
+const server = createServer(async (request, response) => {
+    const path = new URL(request.url, "http://x").pathname;
+    try {
+        const body = await readFile(join(root, "dist/demo", path === "/" ? "index.html" : path));
+        response.setHeader("content-type", path.endsWith(".js") ? "text/javascript" : "text/html");
+        response.end(body);
+    } catch {
+        response.statusCode = 404;
+        response.end();
+    }
+});
+await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+
+/** The site's font from its bytes: the demo page has no fonts of its own. */
+const faces = [600, 700]
+    .map((weight) => {
+        const file = join(root, `src/dashboard/public/fonts/barlow-condensed-${weight}-v1.woff2`);
+        const bytes = readFileSync(file).toString("base64");
+        return `@font-face { font-family: "Barlow Condensed"; font-weight: ${weight}; src: url(data:font/woff2;base64,${bytes}); }`;
+    })
+    .join("\n");
+
+const ROOMS = [
+    { name: "ESPN 1280x633", width: 1280, height: 633, panel: dockPlace(1280, ESPN_DOCK).width },
+    // The narrowest strip there is (extension/dock.ts).
+    { name: "ESPN 1273x633", width: 1273, height: 633, panel: 280 },
+    { name: "ESPN 1366x650", width: 1366, height: 650, panel: dockPlace(1366, ESPN_DOCK).width },
+    { name: "Sleeper 1366x650", width: 1366, height: 650, panel: PANEL_WIDTH },
+];
+const failed = [];
+
+function check(ok, what) {
+    console.log(`${ok ? "ok" : "not ok"}: ${what}`);
+    if (!ok) failed.push(what);
+}
+
+/** What is whole on the first screen, and what is wider than its place. */
+function measure() {
+    const panel = document.querySelector(".otc");
+    const content = panel.querySelector(".otc-body");
+    const body = content.getBoundingClientRect();
+    const whole = (element) => {
+        const box = element?.getBoundingClientRect();
+        return box !== undefined && box.top >= body.top - 1 && box.bottom <= body.bottom + 1;
+    };
+    const edge = panel.getBoundingClientRect().right;
+    // Words cut with "…" are meant to be, and those for a screen reader are 1 px wide.
+    const out = [...panel.querySelectorAll("*")].filter((element) => {
+        const box = element.getBoundingClientRect();
+        return box.width > 1 && box.height > 1 && box.right > edge + 1;
+    });
+    return {
+        // A word wider than its own place pushes nothing out: ask each tab.
+        cut: [...panel.querySelectorAll(".otc-tab")]
+            .filter((tab) => tab.scrollWidth > tab.clientWidth)
+            .map((tab) => tab.textContent),
+        sideways: content.scrollWidth - content.clientWidth,
+        name: whole(panel.querySelector(".otc-best-name")),
+        number: whole(panel.querySelector(".otc-lead-band b")),
+        others: [...panel.querySelectorAll(".otc-table .otc-row")].filter(whole).length,
+        plan: [...panel.querySelectorAll(".otc-plan-row")].filter(whole).length,
+        head: Math.round(panel.querySelector(".otc-head").getBoundingClientRect().height),
+        clock: Math.round(panel.querySelector(".otc-clock").getBoundingClientRect().height),
+        out: out.map((element) => element.className || element.tagName).slice(0, 4),
+    };
+}
+
+async function look(browser, room, state, scheme, more = "") {
+    const { width, height } = room;
+    const page = await browser.newPage({ viewport: { width, height }, colorScheme: scheme });
+    try {
+        const { port } = server.address();
+        await page.goto(`http://127.0.0.1:${port}/index.html?state=${state}&frozen=1${more}`);
+        await page.locator(".otc-card, .otc-report-mine").first().waitFor();
+        const place = `#overlay { position: fixed; inset: 4px 4px 4px auto; width: ${room.panel}px !important; }`;
+        // After the panel's own sheet, which the demo page draws with the panel.
+        await page.evaluate((css) => {
+            const style = document.createElement("style");
+            style.textContent = css;
+            document.body.append(style);
+        }, `${faces}\n${ROOM_CSS}\n${place}`);
+        await page.evaluate(() => document.fonts.ready);
+        await page.waitForTimeout(200);
+        const file = `${room.name}-${state}-${scheme}.png`.replaceAll(/[ ]/g, "-");
+        if (shots) await page.locator("#overlay").screenshot({ path: join(shots, file) });
+        return await page.evaluate(measure);
+    } finally {
+        await page.close();
+    }
+}
+
+const browser = await launchBrowser();
+if (shots) mkdirSync(shots, { recursive: true });
+try {
+    for (const room of ROOMS) {
+        const clocks = [];
+        for (const state of ["mine", "checking", "lost", "waiting"]) {
+            const seen = await look(browser, room, state, state === "lost" ? "dark" : "light");
+            const what = `${room.name} (${room.panel} px), ${state}`;
+            if (state === "waiting")
+                check(seen.plan >= 2, `${what}: ${seen.plan} of the plan whole`);
+            else {
+                check(seen.name && seen.number, `${what}: the best pick and his number show`);
+                // The word about a lost connection takes a third of the narrowest panel.
+                const least = state === "lost" && room.panel < 300 ? 0 : 1;
+                check(seen.others >= least, `${what}: ${seen.others} other options whole`);
+            }
+            check(seen.out.length === 0, `${what}: nothing runs out of the panel ${seen.out}`);
+            check(seen.head <= 60, `${what}: the header is one line (${seen.head} px)`);
+            clocks.push(seen.clock);
+        }
+        // The draft is over: its report stands beside the other tabs.
+        for (const scheme of ["light", "dark"]) {
+            const seen = await look(browser, room, "report", scheme, "&tab=report");
+            const what = `${room.name} (${room.panel} px), report, ${scheme}`;
+            check(seen.out.length === 0, `${what}: nothing runs out of the panel ${seen.out}`);
+            check(seen.sideways <= 0, `${what}: it doesn't scroll sideways (${seen.sideways} px)`);
+            check(seen.cut.length === 0, `${what}: every tab's name fits ${seen.cut}`);
+        }
+        check(new Set(clocks).size === 1, `${room.name}: the clock is as tall whoever is up`);
+    }
+} finally {
+    clearTimeout(watchdog);
+    await browser.close();
+    server.close();
+}
+if (failed.length > 0) throw new Error(`e2e: ${failed.length} of the checks above failed`);
+console.log("e2e: passed");

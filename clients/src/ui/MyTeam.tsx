@@ -138,7 +138,11 @@ export function TeamFooter(props: { readonly me: MyTeamView; readonly sheet: Tea
       <span class="otc-foot-main">
         <span class="otc-foot-line">
           <span class="otc-foot-title">{me.sheet.summary}</span>{" "}
-          <span class="otc-foot-text" title={needs}>
+          <span
+            class="otc-foot-text"
+            title={needs}
+            data-need={!me.finished && me.needs.length > 0 ? "" : undefined}
+          >
             {needs}
           </span>
         </span>

@@ -165,10 +165,37 @@ function Chance({ chance, label }: { readonly chance: number | null; readonly la
   );
 }
 
+/** Words with a shorter form for a narrow panel; the page's styles choose which is seen
+ * (extension/room.styles.ts), and a screen reader always hears the full ones. */
+function Fitted({ full, tight }: { readonly full: string; readonly tight: string }): JSX.Element {
+  if (full === tight) return <>{full}</>;
+  return (
+    <>
+      <span class="otc-full">{full}</span>
+      <span class="otc-tight" aria-hidden="true">
+        {tight}
+      </span>
+    </>
+  );
+}
+
+/** A player's team and role in as few words as say it: "KC · Starts" at his own position,
+ * "LAC · FLEX" at another, "NYG · Bench". "Could start" (a spot is still open for him) fits
+ * only alone; his picture has the team's logo. */
+export function tightSub(team: string | null, role: string, position: string | null): string {
+  const starts = /^Starts(?: at (.+))?$/.exec(role);
+  const slot = starts?.[1] === position ? undefined : starts?.[1];
+  if (role.startsWith("Could start")) return "Could start";
+  const short = starts ? (slot ?? "Starts") : "Bench";
+  return team ? `${team} · ${short}` : short;
+}
+
 function Player(props: {
   readonly name: string;
   readonly position: string | null;
   readonly sub?: string | null;
+  /** `sub` said short, for a panel too narrow for it (beside ESPN's room). */
+  readonly tight?: string;
   /** Shows the person's own tag on the player, if any (from the prep board). */
   readonly playerId?: string;
   readonly injury?: InjuryView | null;
@@ -197,9 +224,14 @@ function Player(props: {
           </span>
           <InjuryTag injury={props.injury} />
         </span>
-        <span class="otc-player-sub">
+        <span class="otc-player-sub" title={props.tight && (props.sub ?? "")}>
           <Pos position={props.position} />
-          {props.sub ? ` ${props.sub}` : null}
+          {props.sub ? (
+            <>
+              {" "}
+              <Fitted full={props.sub} tight={props.tight ?? props.sub} />
+            </>
+          ) : null}
         </span>
       </span>
     </span>
@@ -379,6 +411,7 @@ function PlanCard(props: {
           <li
             class="otc-plan-row"
             key={row.playerId}
+            data-row
             data-likely={plan.likely === index ? "true" : "false"}
             data-apart={plan.apart === index ? "true" : "false"}
           >
@@ -396,6 +429,7 @@ function PlanCard(props: {
                 position={row.position}
                 team={row.nflTeam}
                 sub={[row.nflTeam, row.role].filter(Boolean).join(" · ")}
+                tight={tightSub(row.nflTeam, row.role, row.position)}
               />
               {row.dynastyLine === null ? null : (
                 <span class="otc-dynasty-line num">{row.dynastyLine}</span>
@@ -405,7 +439,11 @@ function PlanCard(props: {
             </span>
             <span class="otc-plan-odds">
               <Chance chance={row.chance} label={label} />
-              {plan.likely === index ? <span class="otc-plan-flag">Likely still there</span> : null}
+              {plan.likely === index ? (
+                <span class="otc-plan-flag">
+                  <Fitted full="Likely still there" tight="Likely there" />
+                </span>
+              ) : null}
             </span>
           </li>
         ))}
@@ -466,6 +504,7 @@ function OptionRows(props: {
                 position={row.position}
                 team={row.nflTeam}
                 sub={[row.nflTeam, row.role].filter(Boolean).join(" · ")}
+                tight={tightSub(row.nflTeam, row.role, row.position)}
               />
               {row.dynastyLine === null ? null : (
                 <span class="otc-dynasty-line num">{row.dynastyLine}</span>
@@ -790,7 +829,12 @@ function Reasons(props: {
   const [cut, setCut] = useState(false);
   useLayoutEffect(() => {
     const element = list.current;
-    if (element !== null && !open) setCut(element.scrollHeight > element.clientHeight + 1);
+    if (element === null || open) return;
+    const research = element.closest(".otc-card")?.querySelector(".otc-why");
+    setCut(
+      element.scrollHeight > element.clientHeight + 1 ||
+        (!!research && getComputedStyle(research).display === "none"),
+    );
   });
   // The button goes when pressed: the keyboard's place moves to what it opened.
   const openUp = (): void => {
@@ -921,6 +965,11 @@ function LeadPick({ best, working }: { readonly best: BestPick; readonly working
   );
 }
 
+/** The card's title; while the pick is being worked out it has a shorter form. */
+function CardTitle({ title, working }: { readonly title: string; readonly working: boolean }) {
+  return working ? <Fitted full={title} tight="Finding your pick…" /> : <>{title}</>;
+}
+
 /** The best-pick card (never moved or changed by the finder). */
 function BestCard(props: {
   readonly advice: AdviceView;
@@ -950,7 +999,9 @@ function BestCard(props: {
       style={{ "--pick": teamWash(best.nflTeam) }}
     >
       <div class="otc-card-top">
-        <span class="otc-label">{advice.title}</span>
+        <span class="otc-label">
+          <CardTitle title={advice.title} working={working} />
+        </span>
         <span class="otc-card-end">
           <FindToggle
             expanded={finder.expanded}
@@ -1733,9 +1784,9 @@ function Header(props: {
         <span>Handcuff</span>
       </div>
       <div class="otc-head-right">
-        <span class="otc-status" role="status">
+        <span class="otc-status" role="status" data-label={props.connection.label}>
           <span class="otc-dot" data-tone={props.connection.tone} aria-hidden="true" />
-          {props.connection.label}
+          <span class="otc-status-word">{props.connection.label}</span>
         </span>
         {props.onOpenSettings ? (
           <button
